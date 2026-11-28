@@ -1,13 +1,14 @@
 /** Diagnostic only: observe the existing renderer callback, without scheduling
  * one, changing its timestamp, or changing any capture/acceptance predicate. */
 export function installComparisonLiveness(){
- const root=globalThis,limits={callbacks:64,lifecycle:64,registrations:16,phases:32,errors:16};
+ const root=globalThis,limits={callbacks:64,lifecycle:64,registrations:16,phases:32,errors:16,contextStatusCodeUnits:8192};
  if(root.__landmarkComparisonLiveness)return;
  const errors=[],callbacks=[],lifecycle=[],registrations=[],phases=[],phaseMap=new Map(),wrappedCallbacks=new WeakMap();
  const totals={callbacksEntered:0,callbacksCompleted:0,callbacksThrew:0,rendererCounterChanged:0,observerSequenceChanged:0,
   contextLostAtEntry:0,contextStateUnavailable:0,registrationsEntered:0,registrationsCompleted:0,registrationsThrew:0,
   lifecycleEvents:0,contextLostEvents:0,contextRestoredEvents:0};
- const dropped={callbacks:0,lifecycle:0,registrations:0,phaseCallbacks:0,errors:0};
+ const dropped={callbacks:0,lifecycle:0,registrations:0,phaseCallbacks:0,errors:0,contextStatusMessages:0};
+ let contextEventDetailErrors=0;
  let renderer=null,context=null,installedSet=null,firstCallback=null,lastCallback=null,nextCallbackId=0,activeCallbacks=0;
  let installedAtMs=null,rendererObservedAtMs=null,initialDocument=null,initialContextLost=null;
  const finite=value=>typeof value==='number'&&Number.isFinite(value)?value:null;
@@ -32,7 +33,18 @@ export function installComparisonLiveness(){
  function lifecycleEvent(type,event){
   observe(()=>{
    totals.lifecycleEvents++;if(type==='webglcontextlost')totals.contextLostEvents++;if(type==='webglcontextrestored')totals.contextRestoredEvents++;
+   let contextDetails=null;
+   if(type==='webglcontextlost'||type==='webglcontextrestored'){
+    const field=(name,readValue)=>{try{return readValue();}catch(error){contextEventDetailErrors++;failure('context event '+name,error);return null;}};
+    let statusMessage=field('statusMessage',()=>{const value=event?.statusMessage;if(typeof value!=='string')throw Error('Missing string WebGLContextEvent.statusMessage');return value;});
+    const statusMessageCodeUnits=statusMessage?.length??null;
+    if(statusMessageCodeUnits>limits.contextStatusCodeUnits){dropped.contextStatusMessages++;statusMessage=null;failure('context event statusMessage','Full context status exceeds its8192-code-unit diagnostic bound');}
+    contextDetails={statusMessage,statusMessageCodeUnits,statusMessageRetained:statusMessage!==null,
+     defaultPrevented:field('defaultPrevented',()=>{const value=event?.defaultPrevented;if(typeof value!=='boolean')throw Error('Missing boolean WebGLContextEvent.defaultPrevented');return value;}),
+     cancelable:field('cancelable',()=>{const value=event?.cancelable;if(typeof value!=='boolean')throw Error('Missing boolean WebGLContextEvent.cancelable');return value;})};
+   }
    retain('lifecycle',lifecycle,{type,atMs:now(),trusted:event?.isTrusted===true,persisted:typeof event?.persisted==='boolean'?event.persisted:null,
+    contextDetails,
     phase:phase(),callbacksEntered:totals.callbacksEntered,callbacksCompleted:totals.callbacksCompleted,
     rendererFrame:frame(),observerSequence:sequence(),contextLost:contextLost(),document:documentState()});
   });
@@ -102,6 +114,8 @@ export function installComparisonLiveness(){
  function snapshot(){
   return structuredClone({schema:1,diagnosticOnly:true,affectsOriginalVerdict:false,installedAtMs,rendererObservedAtMs,
    observedAtMs:now(),currentPhase:phase(),limits,totals,dropped,errors,
+   contextEventDetailsPassed:contextEventDetailErrors===0&&dropped.contextStatusMessages===0&&dropped.lifecycle===0,
+   contextEventDetailErrors,
    coverage:{renderer:!!renderer,existingContext:!!context,registrationForwarderInstalled:!!installedSet,
     publicRegistrationStillForwarder:!!installedSet&&renderer?.setAnimationLoop===installedSet,activeCallbacks},
    initialDocument,currentDocument:documentState(),initialContextLost,currentContextLost:contextLost(),
