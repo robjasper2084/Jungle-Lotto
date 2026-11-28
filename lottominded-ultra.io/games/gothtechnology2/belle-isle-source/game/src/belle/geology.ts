@@ -3,6 +3,7 @@ import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {inside,type ParkMap,type ParkTerrain,type Point} from './terrain.ts';
 import {roadIndex} from './streetPlan.ts';
 import {selectGeology,type GeologyTier} from './geologyLod.ts';
+import {uploadInstancePrefix} from './instanceUpload.ts';
 import type {RockReviewPrototype} from './polyhavenRockReview.ts';
 
 export type Boulder={x:number;z:number;y:number;radius:number;height:number;yaw:number;shape:number;hue:number};
@@ -87,7 +88,7 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
    const g=rockGeometry(shape,detail),mesh=new T.InstancedMesh(g,material,boulders.length);
    prepareColoredDetailPool(mesh);
    mesh.name='Clustered mapped mineral boulders '+shape+' '+detail;
-   mesh.castShadow=false;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;mesh.visible=false;
+   mesh.castShadow=false;mesh.receiveShadow=true;mesh.count=0;mesh.visible=false;
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    scene.add(mesh);pools.push({shape,detail,mesh,fallbackGeometry:g,fallbackMaterial:material,reviewActive:false});
    triangles+=(g.index?.count??g.attributes.position.count)/3*boulders.filter(b=>b.shape===shape).length;
@@ -114,7 +115,11 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
     mesh.setMatrixAt(i,dummy.matrix);
     mesh.setColorAt(i,imported?color.setRGB(1,1,1):color.setHSL(.09+b.hue*.045,.065+b.hue*.05,.70+b.hue*.12));
    });
-   if(mesh.count){mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
+   if(mesh.count){
+    mesh.computeBoundingSphere();
+    uploadInstancePrefix(mesh.instanceMatrix,mesh.count);
+    uploadInstancePrefix(mesh.instanceColor,mesh.count);
+   }
   }
   if(review&&typeof document!=='undefined')document.documentElement.dataset.polyhavenRockVisible=String(stats.reviewActiveNear);
  }
@@ -125,7 +130,12 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
    // fallback, including later dressing, without ever saving an imported swap.
    if(!pool.reviewActive)pool.fallbackMaterial=pool.mesh.material;
    const candidate=quality==='high'&&pool.detail==='near'?review[pool.shape]:undefined;
-   pool.mesh.geometry=candidate?.geometry??pool.fallbackGeometry;pool.mesh.material=candidate?.material??pool.fallbackMaterial;pool.reviewActive=!!candidate;
+   const geometry=candidate?.geometry??pool.fallbackGeometry;
+   if(pool.mesh.geometry!==geometry){
+    pool.mesh.geometry=geometry;
+    if(pool.mesh.count)pool.mesh.computeBoundingSphere();
+   }
+   pool.mesh.material=candidate?.material??pool.fallbackMaterial;pool.reviewActive=!!candidate;
   }
  }};
 }

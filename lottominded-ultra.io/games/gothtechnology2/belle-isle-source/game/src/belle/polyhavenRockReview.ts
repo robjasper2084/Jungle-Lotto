@@ -24,6 +24,34 @@ export function fitRockReviewGeometry(geometry:T.BufferGeometry){
 /** Called only by the dedicated review build; no production network traffic. */
 export async function loadRockReview():Promise<RockReviewPrototype[]>{
  const loader=new GLTFLoader();
+ // Both moss shapes use the same embedded maps. Share their decoded image
+ // sources and GPU allocations while leaving each material's texture state
+ // independent. Key by bytes and sampling state, never by the asset's name.
+ const textures=new Map<string,Promise<T.Texture>>();
+ const digest=globalThis.crypto?.subtle;
+ if(digest)loader.register(parser=>({
+  name:'BELLE_shared_rock_texture_sources',
+  loadTexture(index){
+   const definition=parser.json.textures?.[index];
+   const image=parser.json.images?.[definition?.source];
+   if(!Number.isInteger(image?.bufferView)||image.uri||definition.extensions)return null;
+   const sampler=parser.json.samplers?.[definition.sampler];
+   return parser.getDependency('bufferView',image.bufferView).then(async (bytes:ArrayBuffer)=>{
+    const hash=await digest.digest('SHA-256',bytes);
+    const key=JSON.stringify([image.mimeType,sampler,Array.from(new Uint8Array(hash))]);
+    const existing=textures.get(key);
+    if(!existing){
+     const source=parser.loadTexture(index);
+     textures.set(key,source);
+     return source;
+    }
+    const shared=(await existing)?.clone();
+    if(!shared)return parser.loadTexture(index);
+    parser.associations.set(shared,{textures:index});
+    return shared;
+   });
+  }
+ }));
  const prototypes=await Promise.all(REVIEW_ROCK_FILES.map(async file=>{
   const {scene}=await loader.loadAsync('./belle/polyhaven-review/'+file);
   scene.updateMatrixWorld(true);
