@@ -29,6 +29,7 @@ import {FrameBudget,sceneFrameCap} from './frameBudget.ts';
 import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {installGpuFramePacing,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
+import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
 import {installSharedGeometryBuffers} from './sharedGeometryBuffers.ts';
 import {readAntiAliasingMode,enableHardwareAntialiasing} from './antiAliasingPolicy.ts';
@@ -234,6 +235,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const gameGl=renderer.getContext(),gpuDebug=gameGl.getExtension('WEBGL_debug_renderer_info');
  const gpuName=String(gameGl.getParameter(gpuDebug?.UNMASKED_RENDERER_WEBGL??gameGl.RENDERER));
  const softwareStartup=softwareWebGLRenderer(gpuName);
+ const stagedArchitecture=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
+ if(stagedArchitecture&&nativeAppleMetalRenderer(gpuName))installShadowMatrixCache(renderer);
  startup.setSoftwarePreview(softwareStartup);
  // Native Apple Metal canvases use the browser's pacing with the same context-loss
  // and loop-lifecycle guard. Other existing gated backends retain their fence policy.

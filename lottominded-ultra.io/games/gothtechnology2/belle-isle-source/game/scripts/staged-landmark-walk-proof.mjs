@@ -30,6 +30,9 @@ export function readEntrancePulse(events,{name,key}){
 /** Keep the original four corrections and 0.15-radian acceptance. A finite
  * native key pulse ends before observing the result, so observation latency
  * cannot keep steering through the target while a heading poll is pending. */
+const nominalEntranceTurnRate=2.7/1000;
+const entrancePulseRate=(rate,index)=>index===3?Math.max(nominalEntranceTurnRate/2,rate):rate;
+
 export async function turnEntranceHeading({heading,name,receipt,motion,phase,setFirstPerson,focusCanvas,pulse,settleHeading}){
  assert(Number.isFinite(heading),'Missing finite entrance heading');
  Object.assign(receipt,{name,heading,tolerance:.15,maximumCorrections:4,before:await motion(),pulses:[],after:null,complete:false});
@@ -39,8 +42,10 @@ export async function turnEntranceHeading({heading,name,receipt,motion,phase,set
  for(let attempt=0;attempt<4;attempt++){
   assert(current.actor?.onFoot&&!current.actor.firstPerson&&Number.isFinite(current.actor.headingY),'Native entrance turn left third-person walking');
   const delta=angle(heading-current.actor.headingY);if(Math.abs(delta)<=.15)break;
-  const key=delta>0?'a':'d',milliseconds=Math.min(900,Math.max(8,Math.abs(delta)/radiansPerRequestedMs*.75));
-  const correction={name:name+'-pulse-'+attempt,key,milliseconds,radiansPerRequestedMs,before:current,after:null};receipt.pulses.push(correction);
+  // An unusually slow third pulse cannot trigger a long final correction.
+  const rate=entrancePulseRate(radiansPerRequestedMs,attempt);
+  const key=delta>0?'a':'d',milliseconds=Math.min(900,Math.max(8,Math.abs(delta)/rate*.75));
+  const correction={name:name+'-pulse-'+attempt,key,milliseconds,radiansPerRequestedMs:rate,before:current,after:null};receipt.pulses.push(correction);
   await phase(correction.name);correction.native=await pulse(key,milliseconds,correction.name);
   current=await settleHeading(correction.name+'-settled');correction.after=current;
   correction.observedTurnRadians=angle(current.actor.headingY-correction.before.actor.headingY);
@@ -69,11 +74,12 @@ export function assertEntranceTurns(report){
   assert(turn.finalErrorRadians===Math.abs(angle(turn.heading-turn.after.actor.headingY))&&turn.finalErrorRadians<=.15,'Missing actual accepted entrance heading');
   assert(distance(turn.before.actor,turn.after.actor)<.015&&turn.pulses.length<=4,'Entrance turn changed position or its correction limit');
   let radiansPerRequestedMs=2.7/1000;
-  for(const correction of turn.pulses){
+  for(const [index,correction] of turn.pulses.entries()){
    assert(correction.after&&correction.milliseconds>=8&&correction.milliseconds<=900&&['a','d'].includes(correction.key),'Missing bounded native entrance pulse');
    const delta=angle(turn.heading-correction.before.actor.headingY);
-   assert.equal(correction.key,delta>0?'a':'d');assert.equal(correction.radiansPerRequestedMs,radiansPerRequestedMs);
-   assert.equal(correction.milliseconds,Math.min(900,Math.max(8,Math.abs(delta)/radiansPerRequestedMs*.75)));
+   const rate=entrancePulseRate(radiansPerRequestedMs,index);
+   assert.equal(correction.key,delta>0?'a':'d');assert.equal(correction.radiansPerRequestedMs,rate);
+   assert.equal(correction.milliseconds,Math.min(900,Math.max(8,Math.abs(delta)/rate*.75)));
    assert.equal(correction.observedTurnRadians,angle(correction.after.actor.headingY-correction.before.actor.headingY));
    assert(correction.before.actor.onFoot&&correction.after.actor.onFoot&&!correction.before.actor.firstPerson&&!correction.after.actor.firstPerson&&distance(correction.before.actor,correction.after.actor)<.015,'A pulse changed the stationary third-person actor');
    assert.deepEqual(correction.native,readEntrancePulse(report.nativeEvidence.events,correction),'Native entrance pulse timing does not match its actual events');

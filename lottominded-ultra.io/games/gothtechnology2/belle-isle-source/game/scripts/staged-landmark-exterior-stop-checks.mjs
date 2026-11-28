@@ -199,6 +199,25 @@ export async function prepareExteriorShortcut(from,waypoints,first,queries,budge
 }
 
 
+/** Try nearby progress from the actual coast position before spending a replan.
+ * Each alternative spends the existing read-only shortcut budget and must pass
+ * the same complete leg preparation, followed by the normal post-turn checks. */
+async function prepareExteriorStopRecovery(failed,waypoint,queries,budget,receipts,name){
+ if(!['original-stopping-planning-obstacle','original-stopping-corridor'].includes(failed.reason))return;
+ const {from,length}=failed;
+ const step=Math.min(1.75,length*.65),heading=Math.atan2(waypoint.x-from.x,waypoint.z-from.z);
+ if(step<=.55)return;
+ for(const offset of [0,Math.PI/6,-Math.PI/6]){
+  if(budget.attempts>=budget.maximumAttempts||budget.checkedLegs>=budget.maximumLegChecks)return;
+  const to={x:from.x+step*Math.sin(heading+offset),z:from.z+step*Math.cos(heading+offset)};
+  if(distance(to,waypoint)>distance(from,waypoint)-.5)continue;
+  budget.attempts++;budget.checkedLegs++;
+  const [proposal]=await prepareExteriorLegs([{from,to}],queries);
+  receipts.push({name,offset,proposal});
+  if(proposal.clear&&!proposal.complete)return proposal;
+ }
+}
+
 /** Only yields independently clear proposals. Four actual-start replans are
  * shared across route replacements. A consumer failure closes this iterator,
  * so a real turn or post-keydown failure cannot initiate another plan. */
@@ -208,6 +227,8 @@ export async function* exteriorLegProposals({route,label,motion,phase,queryGroun
  Object.assign(receipt,{label,originalWaypointCount,maximumLegs:originalWaypointCount*80,maximumReplans:4,offeredLegs:0,replans:[],rejected:[]});
  receipt.stoppingPlanning=[];
  const shortcutBudget=receipt.shortcutPlanning={...createExteriorShortcutBudget(),enabled:route.layout==='phone'};
+ const recoverFromStop=label.startsWith('conservatory-complete-');
+ if(recoverFromStop)receipt.stopRecovery=[];
  let active=route,generation=0;
  for(;;){
   let replaced=false;
@@ -228,6 +249,14 @@ export async function* exteriorLegProposals({route,label,motion,phase,queryGroun
    if(proposal.stoppingPlanning)receipt.stoppingPlanning.push({name,generation,...proposal.stoppingPlanning});
    if(!proposal.clear){
     receipt.rejected.push({name,stage:'prospective',generation,nativeWIssued:false,proposal});
+    if(recoverFromStop){
+     const alternate=await prepareExteriorStopRecovery(proposal,waypoint,{queryGround,querySweeps},shortcutBudget,receipt.stopRecovery,name);
+     if(alternate){
+      receipt.offeredLegs++;yield{...alternate,name:name+'-recovery'};
+      if(segment===79)throw Error('Native exterior waypoint exceeded its bounded leg count');
+      continue;
+     }
+    }
     assert(generation<receipt.maximumReplans,'Native exterior prospective replanning exceeded its bounded attempts');
     generation++;const planName=label+'-replan-'+generation+'-plan';await phase(planName);
     const replacementReceipt={name:planName,from:current,route:null,error:null};receipt.replans.push(replacementReceipt);
