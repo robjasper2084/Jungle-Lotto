@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
@@ -51,7 +52,7 @@ test('production codec is the exact independently measured native diagnostic sou
 });
 
 test('caller changes only the two query transports and the separately reviewed view-planner import',async()=>{
- let projected=await read('./staged-landmark-exterior-proof.mjs');
+ let projected=projectExteriorAimSource(await read('./staged-landmark-exterior-proof.mjs'));
  const changes=[
   ["import {readStagedRoute} from './staged-landmark-route-transport.mjs';\n",''],
   [" const queryGround=points=>readStagedRoute(page,'routeGround',points);\n"," const queryGround=points=>page.evaluate(points=>window.__stagedLandmarkProof.routeGround(points),points);\n"],

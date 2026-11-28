@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {exteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';
 import {turnEntranceHeading} from './staged-landmark-walk-proof.mjs';
@@ -54,4 +55,38 @@ test('unsafe alternate stops still exhaust only the original four replans',async
  assert.equal(receipt.replans.length,4);assert.equal(receipt.offeredLegs,0);
  assert(receipt.stopRecovery.length>0&&receipt.stopRecovery.every(r=>r.proposal.clear===false));
  assert(receipt.shortcutPlanning.attempts<=32&&receipt.shortcutPlanning.checkedLegs<=128);
+});
+
+const exteriorDriver=await readFile(new URL('./staged-landmark-exterior-proof.mjs',import.meta.url),'utf8');
+const aimStart=exteriorDriver.indexOf(' async function aim('),aimEnd=exteriorDriver.indexOf('\n for(const [id,label,action]',aimStart);
+assert(aimStart>=0&&aimEnd>aimStart,'Missing exterior aiming function');
+const aimDriver=Function('phase','report','page','exterior','angle','frames','assert',exteriorDriver.slice(aimStart,aimEnd)+'\nreturn aim;');
+function aimFixture(initialYaw,acceptDrag=true){
+ let yaw=initialYaw,previousX=0,held=false;
+ const events=[];
+ const mouse={
+  async move(x){if(held&&acceptDrag)yaw-=.003*(x-previousX);previousX=x;events.push('move');},
+  async down(){held=true;events.push('down');},
+  async up(){held=false;events.push('up');},
+ };
+ const exterior=async()=>({camera:{direction:[Math.sin(yaw),0,Math.cos(yaw)],position:[0,0,0]},
+  bounds:{center:[0,0,1]},completeBoundsInFrame:true});
+ const aim=aimDriver(async()=>{}, {viewport:{width:390,height:844}}, {mouse},exterior,
+  value=>Math.atan2(Math.sin(value),Math.cos(value)),async()=>{},assert);
+ return {aim:()=>aim('conservatory','conservatory-complete-front-side'),events};
+}
+
+test('an initially aligned exterior view records a pointer nudge and restores framing',async()=>{
+ const fixture=aimFixture(0),result=await fixture.aim();
+ assert.equal(result.completeBoundsInFrame,true);
+ assert(Math.abs(result.camera.direction[0])<.012);
+ assert.equal(fixture.events.filter(event=>event==='down').length,2);
+ assert.equal(fixture.events.filter(event=>event==='up').length,2);
+});
+
+test('an ordinary exterior turn keeps its direct drag and ignored nudges fail',async()=>{
+ const fixture=aimFixture(.06),result=await fixture.aim();
+ assert(Math.abs(result.camera.direction[0])<.012);
+ assert.equal(fixture.events.filter(event=>event==='down').length,1);
+ await assert.rejects(aimFixture(0,false).aim(),/drag did not move the camera/);
 });

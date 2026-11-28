@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectStopIterator} from './staged-landmark-recovery-projection.mjs';
+import {projectStopIterator,projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
@@ -42,7 +42,7 @@ function fixture(){return fixturePromise??=(async()=>{
 })();}
 
 test('the selected planner preserves the complete C2 constructor and only adds explicit preparation and pre-W evidence',async()=>{
- const source=await read('./staged-landmark-exterior-proof.mjs');let projected=source;
+ const source=await read('./staged-landmark-exterior-proof.mjs');let projected=projectExteriorAimSource(source);
  const transportChanges=[["import {readStagedRoute} from './staged-landmark-route-transport.mjs';\n",""],[" const queryGround=points=>readStagedRoute(page,'routeGround',points);\n"," const queryGround=points=>page.evaluate(points=>window.__stagedLandmarkProof.routeGround(points),points);\n"],[" const querySweeps=segments=>readStagedRoute(page,'routeSweeps',segments);\n"," const querySweeps=segments=>page.evaluate(segments=>window.__stagedLandmarkProof.routeSweeps(segments),segments);\n"]];
  for(const [from,to]of transportChanges){assert.equal(projected.split(from).length,2);projected=projected.replace(from,to);}
  const viewPlannerImport="import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-view-planner.mjs';\n";assert.equal(projected.split(viewPlannerImport).length,2);

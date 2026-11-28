@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectStopTest} from './staged-landmark-recovery-projection.mjs';
+import {projectStopTest,projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
@@ -35,7 +35,7 @@ test('phone planner projects exactly to C3; desktop delegates unchanged and cand
  selected=replaceOnce(selected," if(layout!=='phone')return originalStopPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds,receipt});\n",'');
  selected=replaceOnce(selected,'   const {parent,queue}=searchFewTurnExteriorGrid({points,width,first,ground,blocked,conservativeCorners});\n',originalBfs);
  assert.equal(selected,original,'Every other selected planner byte remains C3');
- let driver=await read('./staged-landmark-exterior-proof.mjs');
+ let driver=projectExteriorAimSource(await read('./staged-landmark-exterior-proof.mjs'));
  const transportChanges=[["import {readStagedRoute} from './staged-landmark-route-transport.mjs';\n",""],[" const queryGround=points=>readStagedRoute(page,'routeGround',points);\n"," const queryGround=points=>page.evaluate(points=>window.__stagedLandmarkProof.routeGround(points),points);\n"],[" const querySweeps=segments=>readStagedRoute(page,'routeSweeps',segments);\n"," const querySweeps=segments=>page.evaluate(segments=>window.__stagedLandmarkProof.routeSweeps(segments),segments);\n"]];
  for(const [from,to]of transportChanges)driver=replaceOnce(driver,from,to);
  const viewImport=afterImport.replace('exterior-few-turn-planner','exterior-view-planner');

@@ -442,13 +442,26 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
  }
  async function aim(id,name){
   await phase(name+'-aim');
+  let initiallyAlignedYaw=null;
   for(let attempt=0;attempt<24;attempt++){
    const read=await exterior(id),center=read.bounds.center,camera=read.camera;
    const yaw=Math.atan2(camera.direction[0],camera.direction[2]),desiredYaw=Math.atan2(center[0]-camera.position[0],center[2]-camera.position[2]);
    const pitch=Math.atan2(-camera.direction[1],Math.hypot(camera.direction[0],camera.direction[2]));
    const desiredPitch=Math.atan2(camera.position[1]-center[1],Math.hypot(center[0]-camera.position[0],center[2]-camera.position[2]));
-   const yawDelta=angle(desiredYaw-yaw),pitchDelta=desiredPitch-pitch;
-   if(Math.abs(yawDelta)<.012&&Math.abs(pitchDelta)<.012){assert(read.completeBoundsInFrame,'Aimed camera still crops the actual full-model bounds');return read;}
+   let yawDelta=angle(desiredYaw-yaw);
+   const pitchDelta=desiredPitch-pitch;
+   if(initiallyAlignedYaw!==null){
+    assert(Math.abs(angle(yaw-initiallyAlignedYaw))>=.012,'The native aiming drag did not move the camera');
+    initiallyAlignedYaw=null;
+   }
+   if(Math.abs(yawDelta)<.012&&Math.abs(pitchDelta)<.012){
+    assert(read.completeBoundsInFrame,'Aimed camera still crops the actual full-model bounds');
+    if(attempt>0)return read;
+    // An already-aligned pose still needs real drag evidence. Nudge off target
+    // and let the original loop aim back before capturing.
+    initiallyAlignedYaw=yaw;
+    yawDelta=.045;
+   }
    // Normal look sensitivity in the untouched fresh context. Read the actual
    // camera after every trusted canvas drag, so ignored input fails the bound.
    const {width,height}=report.viewport,x=width*.5,y=height*.48,clamp=(v,m)=>Math.max(-m,Math.min(m,v));

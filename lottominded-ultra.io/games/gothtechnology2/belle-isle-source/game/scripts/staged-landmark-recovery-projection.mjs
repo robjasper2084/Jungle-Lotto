@@ -32,6 +32,12 @@ export function projectStopIterator(source){
 }
 
 export function projectStopTest(source){
+ source=project(source,[
+  ["import {projectStopIterator,projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';",
+   "import {projectStopIterator} from './staged-landmark-recovery-projection.mjs';"],
+  ["let projected=projectExteriorAimSource(source);\n",
+   "let projected=source;\n"],
+ ]);
  return project(source,[
   ["import {projectStopIterator} from './staged-landmark-recovery-projection.mjs';\n",
    ""],
@@ -41,6 +47,12 @@ export function projectStopTest(source){
 }
 
 export function projectFewTurnTest(source){
+ source=project(source,[
+  ["import {projectStopTest,projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';",
+   "import {projectStopTest} from './staged-landmark-recovery-projection.mjs';"],
+  ["\n let driver=projectExteriorAimSource(await read('./staged-landmark-exterior-proof.mjs'));\n",
+   "\n let driver=await read('./staged-landmark-exterior-proof.mjs');\n"],
+ ]);
  return project(source,[
   ["import {projectStopTest} from './staged-landmark-recovery-projection.mjs';\n",
    ""],
@@ -55,5 +67,14 @@ export function projectRecoveryRunner(source){
    "'src/belle/sharedGeometryBuffers.test.mjs',"],
   ["'scripts/staged-landmark-walk-proof.test.mjs','scripts/staged-landmark-recovery.test.mjs',",
    "'scripts/staged-landmark-walk-proof.test.mjs',"],
+ ]);
+}
+
+export function projectExteriorAimSource(source){
+ return project(source,[
+  ["  await phase(name+'-aim');\n  let initiallyAlignedYaw=null;\n  for(let attempt=0;attempt<24;attempt++){",
+   "  await phase(name+'-aim');\n  for(let attempt=0;attempt<24;attempt++){"],
+  ["   let yawDelta=angle(desiredYaw-yaw);\n   const pitchDelta=desiredPitch-pitch;\n   if(initiallyAlignedYaw!==null){\n    assert(Math.abs(angle(yaw-initiallyAlignedYaw))>=.012,'The native aiming drag did not move the camera');\n    initiallyAlignedYaw=null;\n   }\n   if(Math.abs(yawDelta)<.012&&Math.abs(pitchDelta)<.012){\n    assert(read.completeBoundsInFrame,'Aimed camera still crops the actual full-model bounds');\n    if(attempt>0)return read;\n    // An already-aligned pose still needs real drag evidence. Nudge off target\n    // and let the original loop aim back before capturing.\n    initiallyAlignedYaw=yaw;\n    yawDelta=.045;\n   }",
+   "   const yawDelta=angle(desiredYaw-yaw),pitchDelta=desiredPitch-pitch;\n   if(Math.abs(yawDelta)<.012&&Math.abs(pitchDelta)<.012){assert(read.completeBoundsInFrame,'Aimed camera still crops the actual full-model bounds');return read;}"],
  ]);
 }

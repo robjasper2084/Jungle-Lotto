@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectStopTest,projectFewTurnTest} from './staged-landmark-recovery-projection.mjs';
+import {projectStopTest,projectFewTurnTest,projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {matchesConservatoryViewBounds,conservatoryViewPreference,preferConservatoryViewCandidates} from './staged-landmark-exterior-view-preference.mjs';
@@ -18,7 +18,7 @@ test('selected view planner and executor retain every original C4 byte after onl
  for(const addition of [projection.addition,projection.hook,projection.searchImport])selected=once(selected,addition);
  selected=once(selected,projection.searchAfter,projection.searchBefore);
  selected=once(selected,projection.dispatchAfter,projection.dispatchBefore);assert.equal(selected,original);
- let driver=await read('./staged-landmark-exterior-proof.mjs');
+ let driver=projectExteriorAimSource(await read('./staged-landmark-exterior-proof.mjs'));
  for(const [from,to]of projection.transportPairs)driver=once(driver,from,to);
  assert.equal(hash(once(driver,projection.driverAfter,projection.driverBefore)),'05a6704b271cdada4b94195a3614fda0a407c1aa99a4e36ff8e13e0e950701da');
  for(const forbidden of ['attempt<64','maxLateral:.41','d>=viewDistance&&d<=viewDistance+48','delta<=Math.PI/9','Math.PI*.8+Math.atan2(.4,viewDistance)'])assert(original.includes(forbidden));
