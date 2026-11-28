@@ -1,3 +1,33 @@
+# Final repaired-source staged desktop attribution
+
+This follow-on selects the exact final repaired application and its newly verified staged build. It uses the original #271 observer, original strict driver, original GPS checker and every original native coverage and verdict predicate. No GPU process sampler is installed. No performance repair or release acceptance is asserted.
+
+| Selected input | Pin |
+|---|---|
+| Application head | `6449eaa35a1dca826447dfe7d18e55427b51e5a3` |
+| Application tree | `54fe7d2f1af7dead0d138b8d56d73b9ba6c44d91` |
+| Staged run | `46167899637` |
+| Staged artifact | `15272129512`, `belle-staged-architecture-verified-build` |
+| ZIP bytes | `176939365` |
+| ZIP SHA-256 | `8a19fb93e9dbbec753ffd6d7fd3afba517d8be1700653e184ce8ff0e7e625676` |
+| Index SHA-256 | `1f96987be971942dd95040573288bdb592bd6880f1a415c10bf5f36fba32f1df` |
+
+The final source/build selection is explicit. The earlier C run retained p95 83 ms and one 251.3 ms eligible interval; that failed report and the historical #266/#271 evidence remain separate. This new diagnostic does not overwrite them or claim that their causes are known.
+
+All twelve historical #271 files, including its workflow, are preserved byte for byte under `follow-on/historical/`, with Git blob/SHA-256 identities in `follow-on/binding.json`. The new revision is a direct child of historical `2a238fdc9985290a0efc9ab05c96504704f9dec9`; a depth-two diagnostic checkout supplies that historical commit. The snapshots also materialize its blobs during authenticated sparse checkout.
+
+The executed contract differs only in explicit application/build PIN values. The downloader differs only in the corresponding constants and provenance identities. This README adds this selected-input preamble. The executed workflow changes only those source bindings, the descriptive build-step name, depth-two source checkout, and additive provenance/tests. The original observer, preload, parser, archive implementation, validator and all three original test files remain byte-identical. Exact transformation checks reject changes to any native gate, timeout, category, buffer, input, quality setting or observer body.
+
+The original recursive source archive includes all added binding code and historical snapshots. Original tests execute unmodified in the selected context, with a separate supplemental binding test command. Original process-exit precedence is unchanged. Both the original source verification and the supplemental source/build verification run after capture. No rebuild or asset substitution is permitted.
+
+The full 90-second trace, 1 ms renderer sampling, seven categories, 256 MiB buffer, native W-keyup stop and 60-second post-stop collection deadline are unchanged. Observer overhead prevents treating this run as uninstrumented acceptance.
+
+---
+
+## Historical #271 description and inputs (preserved below)
+
+The following text describes the historical experiment, not the selected final-source build above.
+
 # Pinned staged full-desktop attribution
 
 This separate diagnostic investigates the original staged full-desktop failure on PR #266: **100.1 ms p95**, **299.5 ms maximum**, and **two eligible intervals above 250 ms** (299.5 and 250.2 ms). The original native W interval lasted **90,062 ms**. The original full-scene GPS checks passed separately; there were no application, request, or probe errors. The original failed result remains failed.

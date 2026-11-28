@@ -9,12 +9,12 @@ import urllib.error
 import urllib.request
 import zipfile
 
-ARTIFACT_ID = 15182819328
-RUN_ID = 45966515259
+ARTIFACT_ID = 15272129512
+RUN_ID = 46167899637
 ARTIFACT_NAME = "belle-staged-architecture-verified-build"
-CANDIDATE = "28ca0a857cc114a976c86fd0bd6fc86c93747e62"
-EXPECTED_SHA256 = "8cc39ea5f1aa3e4a5a41b05bedf2b03106bc6349f901133305c69d562bd4f89f"
-EXPECTED_BYTES = 176938133
+CANDIDATE = "6449eaa35a1dca826447dfe7d18e55427b51e5a3"
+EXPECTED_SHA256 = "8a19fb93e9dbbec753ffd6d7fd3afba517d8be1700653e184ce8ff0e7e625676"
+EXPECTED_BYTES = 176939365
 
 
 def file_digest(path):
@@ -90,8 +90,8 @@ def main():
     (evidence / "artifact-provenance.json").write_text(json.dumps({
         "artifactId": ARTIFACT_ID, "runId": RUN_ID, "zipSha256": digest,
         "bytes": EXPECTED_BYTES, "files": len(manifest), "candidate": CANDIDATE, "archive": archive.name,
-        "applicationHead": "28ca0a857cc114a976c86fd0bd6fc86c93747e62",
-        "identicalSourceTree": "0dbb01f0a5ba125c106502fe894dbfeef84a36db",
+        "applicationHead": "6449eaa35a1dca826447dfe7d18e55427b51e5a3",
+        "identicalSourceTree": "54fe7d2f1af7dead0d138b8d56d73b9ba6c44d91",
     }, indent=2) + "\n")
     print("Pinned build verified:", len(manifest), "files; ZIP SHA256", digest)
 

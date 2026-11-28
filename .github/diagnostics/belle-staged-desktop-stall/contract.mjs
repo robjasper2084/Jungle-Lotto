@@ -6,10 +6,10 @@ import {createReadStream} from 'node:fs';
 import {readFile,readdir,lstat} from 'node:fs/promises';
 import {resolve,relative} from 'node:path';
 
-export const PIN=Object.freeze({head:'28ca0a857cc114a976c86fd0bd6fc86c93747e62',candidate:'28ca0a857cc114a976c86fd0bd6fc86c93747e62',
- tree:'0dbb01f0a5ba125c106502fe894dbfeef84a36db',harness:'c722b5810a7693e5ece72ed00b4401e7cde7267a',gpsHarness:'1ef56565ceb8892fb918a6848972ea8b9f37c2fd',
- runId:45966515259,artifactId:15182819328,artifactName:'belle-staged-architecture-verified-build',
- artifactBytes:176938133,artifactSha256:'8cc39ea5f1aa3e4a5a41b05bedf2b03106bc6349f901133305c69d562bd4f89f'});
+export const PIN=Object.freeze({head:'6449eaa35a1dca826447dfe7d18e55427b51e5a3',candidate:'6449eaa35a1dca826447dfe7d18e55427b51e5a3',
+ tree:'54fe7d2f1af7dead0d138b8d56d73b9ba6c44d91',harness:'c722b5810a7693e5ece72ed00b4401e7cde7267a',gpsHarness:'1ef56565ceb8892fb918a6848972ea8b9f37c2fd',
+ runId:46167899637,artifactId:15272129512,artifactName:'belle-staged-architecture-verified-build',
+ artifactBytes:176939365,artifactSha256:'8a19fb93e9dbbec753ffd6d7fd3afba517d8be1700653e184ce8ff0e7e625676'});
 export const MARKER_PREFIX='belle-staged-desktop-stall:';
 export const TRACE_CATEGORIES=Object.freeze(['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
  'v8','disabled-by-default-v8.gc','renderer.scheduler']);
