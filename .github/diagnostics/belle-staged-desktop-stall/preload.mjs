@@ -6,6 +6,7 @@ import {writeFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {verifyPinnedInputs,PIN,sha256} from './contract.mjs';
 import {installStagedDesktopStallTrace} from './observer.mjs';
+import {installOwnedGpuStackObserver} from './owned-gpu/observer.mjs';
 
 const game=resolve(dirname(process.argv[1]||''),'..');
 const evidenceDirectory=resolve(process.env.BELLE_STALL_EVIDENCE||'');
@@ -34,6 +35,7 @@ try{
  await writeFile(resolve(evidenceDirectory,'source-receipt.json'),JSON.stringify(source,null,2)+'\n');
  const require=createRequire(resolve(game,'../../package.json')),{chromium}=require('@playwright/test');
  observer=await installStagedDesktopStallTrace(chromium,{game,output,source,driver,diagnosticSource});
+ installOwnedGpuStackObserver(chromium,{observer,output,source,diagnosticSource});
  // Normal finalization is before the original browser.close(), after its
  // finally wrote report.json. This fallback preserves early-error evidence.
  process.once('beforeExit',()=>{if(observer.evidence.status!=='finished'){

@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "scope": "unchanged-staged-desktop-observer-follow-on",
+  "releaseAcceptance": false,
+  "historicalResultReplaced": false,
+  "originalDiagnostic": {
+    "head": "2a238fdc9985290a0efc9ab05c96504704f9dec9",
+    "tree": "d24fb71a394c1fd3dfa6fb9ab578c2b66404127e",
+    "files": [
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/README.md",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/README.md",
+        "bytes": 6366,
+        "sha256": "006f7d605f981a4ae619ce34afd2cc3877381a092bae61c716567b1e493229be",
+        "gitBlob": "a913f8a2602d88b10c8b64455782b83cd36ab47b"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/archive-source.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/archive-source.mjs",
+        "bytes": 3761,
+        "sha256": "0eebd5f2ca5718de784d58162fd8f233ae338fcf275b233e07ea5ecac3260181",
+        "gitBlob": "5997268e7045d53936bedbb6655df512a5a1cefd"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/contract.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/contract.mjs",
+        "bytes": 21458,
+        "sha256": "74d1886d577f8a23ed8fb2cdc017c0afa9958d36ed23fc366abee68949dbd327",
+        "gitBlob": "8d68d5104bf960695568ec9643edb6d7253b466d"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/download-build.py",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/download-build.py",
+        "bytes": 4404,
+        "sha256": "6e75f981411fa4ad14f4234261a24fdc3cf241483047c836c6f265db1ad98b24",
+        "gitBlob": "a829e24c79c507ad1dd50aaeb13f72fcdb5c3be3"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/observer.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/observer.mjs",
+        "bytes": 23448,
+        "sha256": "ece06e1049d81939c1866b7ea001ec8fead4a48cf759931600ecd940ce8170f0",
+        "gitBlob": "ed829e412c027e327553ee37dbffb5c48624ad74"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/observer.test.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/observer.test.mjs",
+        "bytes": 33436,
+        "sha256": "9d7b5a805c6dbeb8d2c03d651870dbd48f02a2e9851f77d5d3e7c44460e87e03",
+        "gitBlob": "7442d0fac2613c3a529b158f53234f6e9f7637ce"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/preload.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/preload.mjs",
+        "bytes": 3552,
+        "sha256": "b92ea644d1e114623fcfab502e407c0cddb7aef36f82c6882649bff99c1cb9fc",
+        "gitBlob": "f943c512ee1cc8e4d514f7c501c994449f220a31"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/source.test.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/source.test.mjs",
+        "bytes": 6343,
+        "sha256": "1a13c5e1da43832b79608f0e4cb9b6a0de8b834001563e8927e76f0be36733ea",
+        "gitBlob": "6af9f16aab45e0e8e534fbd2eda5d9461c108fb3"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/sustained-trace-json.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/sustained-trace-json.mjs",
+        "bytes": 17965,
+        "sha256": "044966a0de5d039ecc9032021a7ba1cc0ccbc2543b616be7840a1f0805f8534f",
+        "gitBlob": "7cd2800adbcd140f1f476eb26543cc30cb6913d2"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/sustained-trace-json.test.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/sustained-trace-json.test.mjs",
+        "bytes": 11015,
+        "sha256": "d039b95ef99060d3e6edf8bc75870a88f94b03c3d5eec5c7b01206f3c118d221",
+        "gitBlob": "f102f42711734bc638ddb368fca805aaca1d8466"
+      },
+      {
+        "path": ".github/diagnostics/belle-staged-desktop-stall/validate-evidence.mjs",
+        "snapshot": "historical/diagnostics/belle-staged-desktop-stall/validate-evidence.mjs",
+        "bytes": 5412,
+        "sha256": "2ef571e18ba50ec64b8ccd8ad2eab09974f280934b7a00f48c32ce94daffc5a6",
+        "gitBlob": "b0fbaaa30d3d849e07090f726a8b40f305a4909d"
+      },
+      {
+        "path": ".github/workflows/belle-staged-desktop-stall-attribution.yml",
+        "snapshot": "historical/workflows/belle-staged-desktop-stall-attribution.yml",
+        "bytes": 5488,
+        "sha256": "cd93f81073e60d19c97951cc071bd5146072565289f3a1b0dea6c94d2b143c9f",
+        "gitBlob": "c6c60af3d50652c5e6f983a5be55f7e3edaf7224"
+      }
+    ]
+  },
+  "source": {
+    "head": "6449eaa35a1dca826447dfe7d18e55427b51e5a3",
+    "tree": "54fe7d2f1af7dead0d138b8d56d73b9ba6c44d91"
+  },
+  "artifact": {
+    "id": 15272129512,
+    "runId": 46167899637,
+    "name": "belle-staged-architecture-verified-build",
+    "bytes": 176939365,
+    "sha256": "8a19fb93e9dbbec753ffd6d7fd3afba517d8be1700653e184ce8ff0e7e625676",
+    "indexSha256": "1f96987be971942dd95040573288bdb592bd6880f1a415c10bf5f36fba32f1df"
+  },
+  "historicalInput": {
+    "head": "28ca0a857cc114a976c86fd0bd6fc86c93747e62",
+    "tree": "0dbb01f0a5ba125c106502fe894dbfeef84a36db",
+    "runId": 45966515259,
+    "artifactId": 15182819328,
+    "artifactBytes": 176938133,
+    "artifactSha256": "8cc39ea5f1aa3e4a5a41b05bedf2b03106bc6349f901133305c69d562bd4f89f"
+  },
+  "retainedCFailure": {
+    "head": "bbb13ec512cb2d1739c3211b474fcdde13eb0b74",
+    "runId": 46156518290,
+    "jobId": 141015284951,
+    "artifactId": 15268662222,
+    "artifactSha256": "99957425f58558c383dbe707affe908b0bc484385872875c387c280a8a7a2ba3",
+    "reportSha256": "e974dacc0040a1dd05c36b8c0ce2ad98099623fb82e0b9f4110ee1d0de9ae4ca",
+    "p95Ms": 83,
+    "maximumEligibleMs": 251.3,
+    "eligibleIntervalsOver250ms": 1,
+    "status": "failed"
+  }
+}

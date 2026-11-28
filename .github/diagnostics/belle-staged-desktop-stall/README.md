@@ -1,3 +1,19 @@
+# Additive owned-GPU native stack observation
+
+This isolated diagnostic is a direct child of published PR288 `77b97fee4cd8f9a69422a95e8dcdb1ba603d4d5c`. The executed workflow YAML, C3 application/build inputs, original observer/parser/strict driver/GPS, all 39 original tests, full 90-second trace, requested 1 ms renderer sampling, categories, buffer and 60-second collection deadline remain byte-identical to PR288.
+
+The only preload extension is one explicit import and one synchronous installation call for an independently bounded native GPU-process stack observer. It selects only the original browser's CDP GPU PID, verifies ordinary-user ownership/start identity/direct ancestry, and requests 50 seconds of /usr/bin/sample at 10 ms intervals after the first original W-down completes. Separate supervision bounds the child; missing permissions, metadata, stacks or interval containment remain unavailable outcomes. No privilege, browser flag, native input, original deadline or performance threshold changes.
+
+See [owned-gpu/README.md](owned-gpu/README.md) for lifecycle, overhead and interpretation limits. Sampling can perturb the run. Aggregate native stacks do not identify a particular slow frame or certify a repair. Original untraced and PR288 failures remain separate. No GPU observer has yet run merely because this source exists.
+
+All 27 PR288 source files, its original binding policy/tests and inherited historical snapshots are archived under owned-gpu/parent with Git/SHA-256 identities. The new binding requires sole parent PR288 with depth 2, and verifies a small historical Git-tree proof without requiring a third checkout generation. The inherited six binding contracts gain only the exact permitted preload/source-policy transformation and additive negative controls.
+
+## Preserved PR288 description below
+
+The following is the unchanged parent description. Its statement that no GPU sampler is installed describes PR288, not this explicit child extension.
+
+---
+
 # Final repaired-source staged desktop attribution
 
 This follow-on selects the exact final repaired application and its newly verified staged build. It uses the original #271 observer, original strict driver, original GPS checker and every original native coverage and verdict predicate. No GPU process sampler is installed. No performance repair or release acceptance is asserted.

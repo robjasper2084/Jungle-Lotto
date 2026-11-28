@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PIN} from '../contract.mjs';
+import {projectPreload} from '../owned-gpu/source-policy.mjs';
 import {bundle,workflow,originalPaths,assertBinding,assertHistoricalSnapshots,assertSelectedDerivation,selectedFile,selectedWorkflow} from './binding.mjs';
 
 const root=resolve(fileURLToPath(new URL('../../../../',import.meta.url)));
@@ -14,8 +15,9 @@ function changed(map,path,before,after){const result=new Map(map),text=result.ge
 
 test('selected original files derive exactly from the pinned twelve historical snapshots',()=>{
  assert.equal(originals.size,12);assertBinding(binding);assertHistoricalSnapshots(originals,binding);assertSelectedDerivation(originals,selected,binding);
- assert.equal(originalPaths.filter(path=>originals.get(path).equals(selected.get(path))).length,8);
- for(const name of ['observer.mjs','preload.mjs','validate-evidence.mjs','archive-source.mjs','sustained-trace-json.mjs','observer.test.mjs','source.test.mjs','sustained-trace-json.test.mjs'])assert(selected.get(bundle+'/'+name).equals(originals.get(bundle+'/'+name)));
+ assert.equal(originalPaths.filter(path=>originals.get(path).equals(selected.get(path))).length,7);
+ assert.equal(projectPreload(selected.get(bundle+'/preload.mjs').toString()),originals.get(bundle+'/preload.mjs').toString(),'Only the two declared additive preload lines may differ');
+ for(const name of ['observer.mjs','validate-evidence.mjs','archive-source.mjs','sustained-trace-json.mjs','observer.test.mjs','source.test.mjs','sustained-trace-json.test.mjs'])assert(selected.get(bundle+'/'+name).equals(originals.get(bundle+'/'+name)));
 });
 
 test('all new executable PIN values are exactly the verified source and immutable build binding',()=>{
@@ -68,3 +70,9 @@ test('mixed source/build selection and changed replacement sites cannot pass as 
  const path=bundle+'/contract.mjs';assert.throws(()=>selectedFile(path,Buffer.concat([originals.get(path),Buffer.from('\n'+binding.historicalInput.head)]),binding),/historical literal count/);
  const absent=new Map(selected);absent.delete(bundle+'/source.test.mjs');assert.throws(()=>assertSelectedDerivation(originals,absent,binding),/Selected original file membership/);
 });
+
+// Additive owned-GPU contracts execute through the unchanged workflow command.
+import '../owned-gpu/identity.test.mjs';
+import '../owned-gpu/observer.test.mjs';
+import '../owned-gpu/supervisor.test.mjs';
+import '../owned-gpu/source-policy.test.mjs';
