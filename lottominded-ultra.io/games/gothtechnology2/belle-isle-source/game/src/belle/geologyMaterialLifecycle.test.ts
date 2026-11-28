@@ -147,7 +147,7 @@ test('quality switching preserves native pool transforms, active colors, geometr
     const expected=ordinary.pools[i],shape=Math.floor(i/2),imported=quality==='high'&&pool.name.endsWith(' near');
     assert.equal(pool,poolObjects[i]);assert.equal(pool.instanceMatrix,matrices[i]);assert.equal(pool.instanceColor,colors[i]);
     assert.equal(pool.count,expected.count);assert.equal(pool.visible,expected.visible);
-    assert.equal(pool.frustumCulled,expected.frustumCulled);assert.equal(pool.castShadow,expected.castShadow);assert.equal(pool.receiveShadow,expected.receiveShadow);
+    assert.equal(pool.frustumCulled,expected.frustumCulled);assert.equal(pool.castShadow,imported||expected.castShadow);assert.equal(pool.receiveShadow,expected.receiveShadow);
     assert.deepEqual(Array.from(pool.instanceMatrix.array),Array.from(expected.instanceMatrix.array));
     assert.equal(pool.geometry,imported?review[shape].geometry:fallbackGeometry[i]);
     assert.deepEqual(geometryBytes(pool.geometry),imported?reviewBytes[shape]:fallbackBytes[i]);

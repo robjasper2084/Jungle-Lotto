@@ -135,6 +135,7 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
     pool.mesh.geometry=geometry;
     if(pool.mesh.count)pool.mesh.computeBoundingSphere();
    }
+   pool.mesh.castShadow=!!candidate;
    pool.mesh.material=candidate?.material??pool.fallbackMaterial;pool.reviewActive=!!candidate;
   }
  }};

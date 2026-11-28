@@ -17,7 +17,10 @@ export function fitRockReviewGeometry(geometry:T.BufferGeometry){
  const cx=(box.min.x+box.max.x)/2,cz=(box.min.z+box.max.z)/2,h=box.max.y-box.min.y;
  let r=0;for(let i=0;i<position.count;i++)r=Math.max(r,Math.hypot(position.getX(i)-cx,position.getZ(i)-cz));
  if(!Number.isFinite(h)||!Number.isFinite(r)||h<=0||r<=0)throw Error('Rock preview bounds');
- g.translate(-cx,-box.min.y,-cz);g.scale(.78/r,.98/h,.78/r);g.translate(0,-.32,0);
+ // Bury the irregular base slightly while keeping the highest visible
+ // vertex aligned with the existing collider's top.
+ const embed=.10;
+ g.translate(-cx,-box.min.y,-cz);g.scale(.78/r,(.98+embed)/h,.78/r);g.translate(0,-.32-embed,0);
  g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
 

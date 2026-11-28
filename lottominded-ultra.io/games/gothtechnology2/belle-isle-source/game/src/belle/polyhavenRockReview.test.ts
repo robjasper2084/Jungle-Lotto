@@ -10,9 +10,9 @@ test('rock art fits existing registered boulder radius and height without changi
  const p=result.getAttribute('position');
  for(let i=0;i<p.count;i++){
   assert(Math.hypot(p.getX(i),p.getZ(i))<=.780001);
-  assert(p.getY(i)>=-.320001&&p.getY(i)<=.660001);
+  assert(p.getY(i)>=-.420001&&p.getY(i)<=.660001);
  }
- assert(Math.abs(result.boundingBox!.min.y+.32)<1e-5);
+ assert(Math.abs(result.boundingBox!.min.y+.42)<1e-5);
  assert(Math.abs(result.boundingBox!.max.y-.66)<1e-5);
 });
 test('excessive mesh density is rejected instead of loading a full scan',()=>{
