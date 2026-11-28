@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectStopIterator} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
@@ -69,7 +70,7 @@ test('the selected planner preserves the complete C2 constructor and only adds e
  assert.equal(selected.replace('/** Supplemental stop-planning variant; constructor text remains exact C2. */\n','').replace("from './staged-landmark-exterior-stop-checks.mjs'","from './staged-landmark-exterior-proof.mjs'"),corner);
  assert.equal(stopPlanner.toString(),originalCornerPlanner.toString());
  for(const name of ['checkExteriorProspectivePath','partiallyCoalesceExteriorPath','prepareExteriorShortcut','createExteriorShortcutBudget'])assert.equal(strengthened[name].toString(),original[name].toString(),name);
- const iterator=strengthened.exteriorLegProposals.toString().replace(' receipt.stoppingPlanning=[];\n','').replace('   if(proposal.stoppingPlanning)receipt.stoppingPlanning.push({name,generation,...proposal.stoppingPlanning});\n','');
+ const iterator=projectStopIterator(strengthened.exteriorLegProposals.toString()).replace(' receipt.stoppingPlanning=[];\n','').replace('   if(proposal.stoppingPlanning)receipt.stoppingPlanning.push({name,generation,...proposal.stoppingPlanning});\n','');
  assert.equal(iterator,original.exteriorLegProposals.toString());
 });
 

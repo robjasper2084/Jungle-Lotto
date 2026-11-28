@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectStopTest} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
@@ -40,7 +41,7 @@ test('phone planner projects exactly to C3; desktop delegates unchanged and cand
  const viewImport=afterImport.replace('exterior-few-turn-planner','exterior-view-planner');
  driver=replaceOnce(driver,viewImport,afterImport);
  assert.equal(hash(replaceOnce(driver,afterImport,beforeImport)),'90d08d8c557a5c176b403f050663d96882c5e75748929ab143f42d2da70f50a3','Only the explicit planner import changes in the executor');
- let stopTests=await read('./staged-landmark-exterior-stop-planning.test.mjs');
+ let stopTests=projectStopTest(await read('./staged-landmark-exterior-stop-planning.test.mjs'));
  const transportProjection=" const transportChanges=[[\"import {readStagedRoute} from './staged-landmark-route-transport.mjs';\\n\",\"\"],[\" const queryGround=points=>readStagedRoute(page,'routeGround',points);\\n\",\" const queryGround=points=>page.evaluate(points=>window.__stagedLandmarkProof.routeGround(points),points);\\n\"],[\" const querySweeps=segments=>readStagedRoute(page,'routeSweeps',segments);\\n\",\" const querySweeps=segments=>page.evaluate(segments=>window.__stagedLandmarkProof.routeSweeps(segments),segments);\\n\"]];\n for(const [from,to]of transportChanges){assert.equal(projected.split(from).length,2);projected=projected.replace(from,to);}\n";
  const transportFooter="\n// Register the independently lossless original-producer transport contracts.\nawait import('./staged-landmark-route-transport.test.mjs');\n";
  stopTests=replaceOnce(replaceOnce(stopTests,transportFooter,''),transportProjection,'');

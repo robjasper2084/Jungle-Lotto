@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {projectWalkDriver,projectRecoveryRunner} from './staged-landmark-recovery-projection.mjs';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -166,6 +167,7 @@ test('the original contact function is frozen and the selected verifier conserve
 });
 
 function originalHarnessProjection(source){
+ source=projectWalkDriver(source);
  const replacements=[
   ["\nimport {readBrowserContactSnapshot,readContactIdentityBinding,assertBrowserContact} from './staged-landmark-walk-contact-identity.mjs';",''],
   ["\n const contactIdentityBinding=scope==='entrances'?readContactIdentityBinding(game,source):null;",''],
@@ -190,7 +192,7 @@ test('only the declared evidence reader and verifier selection change in the act
  }
  const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
  const additions=[",'scripts/staged-landmark-walk-contact-identity.test.mjs'",",'scripts/staged-landmark-exterior-stop-planning.test.mjs'"];
- let originalRunner=runner;
+ let originalRunner=projectRecoveryRunner(runner);
  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
 });

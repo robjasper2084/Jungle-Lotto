@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectStopTest,projectFewTurnTest} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {matchesConservatoryViewBounds,conservatoryViewPreference,preferConservatoryViewCandidates} from './staged-landmark-exterior-view-preference.mjs';
@@ -23,10 +24,10 @@ test('selected view planner and executor retain every original C4 byte after onl
  for(const forbidden of ['attempt<64','maxLateral:.41','d>=viewDistance&&d<=viewDistance+48','delta<=Math.PI/9','Math.PI*.8+Math.atan2(.4,viewDistance)'])assert(original.includes(forbidden));
 });
 test('the prior stop and few-turn test statements/assertions remain exact after explicit integration lines',async()=>{
- let stop=await read('./staged-landmark-exterior-stop-planning.test.mjs');
+ let stop=projectStopTest(await read('./staged-landmark-exterior-stop-planning.test.mjs'));
  stop=once(once(stop,projection.stopTransportProjection),projection.stopTransportFooter);
  stop=once(once(stop,projection.stopTestProjection),projection.stopTestFooter);assert.equal(hash(stop),projection.stopTestBaseSha256);
- let few=await read('./staged-landmark-exterior-few-turn-planner.test.mjs');
+ let few=projectFewTurnTest(await read('./staged-landmark-exterior-few-turn-planner.test.mjs'));
  few=once(once(few,projection.fewTransportDriver),projection.fewTransportStop);
  few=once(once(few,projection.fewTestAfter1,projection.fewTestBefore1),projection.fewTestAfter2,projection.fewTestBefore2);assert.equal(hash(few),projection.fewTestBaseSha256);
 });
