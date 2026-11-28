@@ -91,6 +91,7 @@ export function readComparisonEndState(originalObserver){
    currentReady:read('current observer readiness',()=>typeof observer?.ready==='function'?observer.ready():null),
    note:'The original finalObserver was collected earlier. These two cheap reads do not re-scan the scene or attest a new rendered frame.'},
   graphics,
+  liveness:read('bounded callback/lifecycle receipt',()=>globalThis.__landmarkComparisonLiveness?.snapshot()??null),
   unavailable:{loopCounters:'No existing public read-only accessor; private instrumentation was not accessed.',
    gpuPacingCounters:'No existing public read-only accessor; private instrumentation was not accessed.',
    actualGpuPacingMode:null,applicationPaused:null,scenePreparing:null},
