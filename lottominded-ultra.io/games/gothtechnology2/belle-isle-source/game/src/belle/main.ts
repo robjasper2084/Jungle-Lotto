@@ -247,7 +247,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
-   const prepareView=async(x:number,y:number,z:number,heading:number)=>{
+   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -256,24 +256,27 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
-    if(primeGameplay){
-     // Select the ride's actual draw pools and shaders before the welcome
-     // flyover hands over to the player. The earlier island warmup still
-     // uses the flyover state and can miss first-use screen variants.
+    if(selectDrawPools){
+     // Use the draw pools for this camera and location so screen warmup
+     // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view);
    };
-   if(warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName)){
-    // The island-side bridge spans are outside the Jefferson launch view.
-    // Warm their real screen and depth pipelines before the first ride.
+   const warmBridge=warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName);
+   if(warmBridge){
     const {a,b}=data.bridge;
-    const dx=b[0]-a[0],dz=b[1]-a[1];
+    const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
     const bridgeX=a[0]+dx*.8,bridgeZ=a[1]+dz*.8;
-    await prepareView(bridgeX,terrain.height(bridgeX,bridgeZ),bridgeZ,Math.atan2(dx,dz));
+    await prepareView(bridgeX,terrain.height(bridgeX,bridgeZ),bridgeZ,heading,true);
+    // Beyond the island-end span the Floral Clock Hill approach selects
+    // a different set of land, foliage and depth draws than the bridge.
+    const landingOffset=55/Math.hypot(dx,dz);
+    const landingX=b[0]+dx*landingOffset,landingZ=b[1]+dz*landingOffset;
+    await prepareView(landingX,terrain.height(landingX,landingZ),landingZ,heading,true);
    }
    const {y,headingY}=core.current;
-   await prepareView(x,y,z,headingY);
+   await prepareView(x,y,z,headingY,primeGameplay||warmBridge);
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
