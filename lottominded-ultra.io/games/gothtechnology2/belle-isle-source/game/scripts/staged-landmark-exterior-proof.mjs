@@ -1,10 +1,11 @@
+import {readStagedRoute} from './staged-landmark-route-transport.mjs';
 /** Additional complete-exterior evidence. Plans use read-only original terrain;
  * all actual travel and camera aiming use the public Guide and native input. */
 import assert from 'node:assert/strict';
 import {createExteriorViewScorer,scoreExteriorViewpoint} from './staged-landmark-exterior-view-advice.mjs';
 import {selectExteriorTurn} from './staged-landmark-aligned-turn.mjs';
 import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
-import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-few-turn-planner.mjs';
+import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-view-planner.mjs';
 import {createExteriorStopSweeps,assertExteriorStopPlanning,exteriorLegProposals as stopSafeExteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';
 
 const originalExteriorTurn=turnExteriorHeading;
@@ -386,8 +387,8 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
  report.exteriorProspectiveRoutes=[];report.exteriorPlanning=[];
  report.manualVisualReviewRequired=true;report.appearanceAccepted=null;report.occlusionAccepted=null;report.collisionAccepted=null;
  report.groundFit=await page.evaluate(()=>window.__stagedLandmarkProof.groundFit());assert(report.groundFit.structuralReceiptPassed,'Actual original terrain and loaded walking surfaces disagree');
- const queryGround=points=>page.evaluate(points=>window.__stagedLandmarkProof.routeGround(points),points);
- const querySweeps=segments=>page.evaluate(segments=>window.__stagedLandmarkProof.routeSweeps(segments),segments);
+ const queryGround=points=>readStagedRoute(page,'routeGround',points);
+ const querySweeps=segments=>readStagedRoute(page,'routeSweeps',segments);
  const originalExteriorSweeps=querySweeps;
  const exterior=id=>page.evaluate(id=>window.__stagedLandmarkProof.exterior(id),id);
  async function setFirstPerson(wanted){
