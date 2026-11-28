@@ -116,20 +116,41 @@ test('High far pools and every Smooth or Automatic pool retain the actual prepar
  const review=prototypes(),f=await fixture(t,review);
  assert(f.dressed.every((material,i)=>material!==f.originalMaterials[i]&&material.userData.realisticSurface),'The normal world dresser must actually replace the original material');
  const kinds=f.dressed.map(material=>material.userData.realisticSurface),hooks=f.dressed.map(material=>material.onBeforeCompile);
+ const rock=f.geology.boulders[0];
  for(const quality of ['high','smooth','automatic','high','automatic','smooth','high']){
-  f.geology.setQuality(quality);
+  f.geology.setQuality(quality);f.geology.update(rock.x,rock.z);
   f.pools.forEach((pool,i)=>{
-   const shape=Math.floor(i/2),imported=quality==='high'&&pool.name.endsWith(' near');
+   const shape=Math.floor(i/2),imported=quality==='high'&&pool.name.endsWith(' near')&&pool.count>0;
    assert.equal(pool.material,imported?review[shape].material:f.dressed[i],quality+' '+pool.name);
    if(!imported){assert.equal(pool.material.onBeforeCompile,hooks[i]);assert.equal(pool.material.userData.realisticSurface,kinds[i]);}
   });
  }
  // A later dressing of a fallback must be retained, while an installed imported
  // material must never become the saved fallback on repeated High requests.
- f.geology.setQuality('smooth');const pool=f.pools[0],latest=pool.material.clone();
+ f.geology.setQuality('smooth');const pool=f.pools[rock.shape*2],latest=pool.material.clone();
  latest.onBeforeCompile=pool.material.onBeforeCompile;latest.customProgramCacheKey=pool.material.customProgramCacheKey;f.ownedMaterials.add(latest);pool.material=latest;
- f.geology.setQuality('high');f.geology.setQuality('high');f.geology.setQuality('automatic');
+ f.geology.setQuality('high');f.geology.update(rock.x,rock.z);
+ assert.equal(pool.material,review[rock.shape].material);
+ f.geology.setQuality('high');f.geology.update(rock.x,rock.z);f.geology.setQuality('automatic');
  assert.equal(pool.material,latest,'Retain the current prepared fallback without capturing a review material');
+});
+
+test('High rock textures join the scene only within range of the playable view',async t=>{
+ const review=prototypes(),f=await fixture(t,review),rock=f.geology.boulders[0];
+ f.geology.setQuality('high');
+ assert.deepEqual(f.pools.map(pool=>pool.material),f.dressed);
+ f.geology.update(rock.x,rock.z,false);
+ assert(f.geology.stats.visibleNear>0);
+ assert.equal(f.geology.stats.reviewActiveNear,0);
+ assert.deepEqual(f.pools.map(pool=>pool.material),f.dressed);
+ // Entering play at the same coordinates must refresh the pooled artwork.
+ f.geology.update(rock.x,rock.z);
+ assert(f.geology.stats.reviewActiveNear>0);
+ assert.equal(f.pools[rock.shape*2].material,review[rock.shape].material);
+ f.geology.update(1e6,1e6);
+ assert.equal(f.geology.stats.reviewActiveNear,0);
+ assert.deepEqual(f.pools.map(pool=>pool.material),f.dressed);
+ assert(f.pools.every(pool=>!pool.castShadow));
 });
 
 test('quality switching preserves native pool transforms, active colors, geometry bytes and collider queries',async t=>{
@@ -144,7 +165,7 @@ test('quality switching preserves native pool transforms, active colors, geometr
   for(const stop of stops){
    f.geology.update(stop.x,stop.z);ordinary.geology.update(stop.x,stop.z);
    f.pools.forEach((pool,i)=>{
-    const expected=ordinary.pools[i],shape=Math.floor(i/2),imported=quality==='high'&&pool.name.endsWith(' near');
+    const expected=ordinary.pools[i],shape=Math.floor(i/2),imported=quality==='high'&&pool.name.endsWith(' near')&&pool.count>0;
     assert.equal(pool,poolObjects[i]);assert.equal(pool.instanceMatrix,matrices[i]);assert.equal(pool.instanceColor,colors[i]);
     assert.equal(pool.count,expected.count);assert.equal(pool.visible,expected.visible);
     assert.equal(pool.frustumCulled,expected.frustumCulled);assert.equal(pool.castShadow,imported||expected.castShadow);assert.equal(pool.receiveShadow,expected.receiveShadow);
