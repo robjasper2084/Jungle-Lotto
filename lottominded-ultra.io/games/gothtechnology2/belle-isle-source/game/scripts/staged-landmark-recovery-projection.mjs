@@ -63,6 +63,7 @@ export function projectFewTurnTest(source){
 
 export function projectRecoveryRunner(source){
  return project(source,[
+  ["'src/belle/openDialogState.test.ts','src/belle/staticLocalTransform.test.ts','src/belle/staticSceneryTransforms.test.ts',", "'src/belle/openDialogState.test.ts',"],
   ["'src/belle/sharedGeometryBuffers.test.mjs','src/belle/shadowMatrixCache.test.mjs',",
    "'src/belle/sharedGeometryBuffers.test.mjs',"],
   ["'scripts/staged-landmark-walk-proof.test.mjs','scripts/staged-landmark-recovery.test.mjs',",
