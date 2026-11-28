@@ -13,10 +13,12 @@ body:has(> .wintergarden[open]) > :not(#game):not(.wintergarden) { display:none 
 .wintergarden::backdrop { background:transparent; backdrop-filter:none; }
 .wintergarden [hidden], .wintergarden-entry[hidden] { display:none; }
 .wintergarden-header {
+ position:static; pointer-events:auto;
  grid-row:1; align-self:start; justify-self:center; width:min(42rem,calc(100% - 1rem));
  display:flex; align-items:center; justify-content:space-between; gap:.65rem;
  padding:.64rem .8rem; margin-top:max(.5rem,env(safe-area-inset-top)); box-sizing:border-box;
 }
+.wintergarden-header > div { padding:0; border:0; background:none; backdrop-filter:none; }
 .wintergarden-header,.wintergarden aside,.wintergarden fieldset {
  background:#121c21ed; border:1px solid #9f8d6f; border-radius:.42rem;
 }
