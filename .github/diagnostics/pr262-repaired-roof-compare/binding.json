@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "scope": "repaired-matched-roof-pair",
+  "description": "Synthetic control and final repaired candidate differ only in the three original Aquarium GLBs and their three loader hash literals. This does not claim the historical original baseline passed.",
+  "historicalBaselinePassClaim": false,
+  "originalDiagnostic": {
+    "head": "c97508d87d9c3ba49c44f6441a1ef978a491a93d",
+    "tree": "6425cc94cb1bacc8614457e3fc2f386f64090517"
+  },
+  "historicalSources": {
+    "before": {
+      "head": "bf2fa1eaef4c529e8428f2ac1d0ac5a897a1e112",
+      "tree": "78a308c1fcacc573b3b8a9d2ca57fe31cdfe73f0"
+    },
+    "candidate": {
+      "head": "c7461c7c095cfb19ba8770b343952adb6eda5624",
+      "tree": "c0154e2ca32101435b622c5c581d9af541cdd041"
+    }
+  },
+  "sources": {
+    "before": {
+      "head": "b2055822ea5c2e115c8de34be15c7bedf5e1ecb9",
+      "tree": "d8bedb9dd08cfd05b054fb1a40449f2246d5e214"
+    },
+    "candidate": {
+      "head": "9f1cc2c71552a123ced255516aa311f6cdb5a2eb",
+      "tree": "6f03a7ca67ef341fa3fb71ab79ebce08cef0efdd"
+    }
+  },
+  "historicalRoofLoader": {
+    "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/stagedLandmarkStudies.ts",
+    "bytes": 9161,
+    "sha256": "80b043426f5f160f5badbd0d9904dea298cbf35e04cb5c7328de6c688c379f07",
+    "gitBlob": "d9101edd5362adf92f3a0d7fd69daa944e92545e"
+  },
+  "retainedHistoricalFailure": {
+    "diagnosticHead": "c97508d87d9c3ba49c44f6441a1ef978a491a93d",
+    "run": 45967212924,
+    "job": 140398657552,
+    "artifact": 15185057851,
+    "bytes": 259556177,
+    "sha256": "a3594c0e6e9de7d9e5a7ed6441e4cdbe6e577917b2892de27c65d56a648a90a3",
+    "status": "failed",
+    "error": "aquarium-rear: Native direct draw order changed",
+    "replacedOrAccepted": false
+  }
+}
