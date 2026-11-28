@@ -4,12 +4,12 @@
   "gamePath": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game",
   "sources": {
     "before": {
-      "head": "bf2fa1eaef4c529e8428f2ac1d0ac5a897a1e112",
-      "tree": "78a308c1fcacc573b3b8a9d2ca57fe31cdfe73f0"
+      "head": "768e09e0db168ad6f58c9fd6ce13e4224b302dea",
+      "tree": "abf26d31d2c07a8c1eb9a7e5e4eb9f5d4bcdbf8f"
     },
     "candidate": {
-      "head": "c7461c7c095cfb19ba8770b343952adb6eda5624",
-      "tree": "c0154e2ca32101435b622c5c581d9af541cdd041"
+      "head": "f2bbbe6945b0a3cdb8f6d68d7cf490cc1bc45576",
+      "tree": "a5cfdf89e7f061b18b7f457f61f58e3896e9f81b"
     }
   },
   "artifact": {
