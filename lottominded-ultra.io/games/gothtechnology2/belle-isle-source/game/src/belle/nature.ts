@@ -105,7 +105,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
   plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(card);
-  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near'),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
+  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,REFERENCE_STYLE),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,REFERENCE_STYLE),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
  }
  // Ground cover is a separate, smaller stage. Source LOD2 models and shared
  // texture atlases avoid the provider's multi-million-polygon scatter setup.
