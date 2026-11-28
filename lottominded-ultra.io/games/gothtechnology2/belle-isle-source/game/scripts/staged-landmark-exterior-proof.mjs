@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createExteriorViewScorer,scoreExteriorViewpoint} from './staged-landmark-exterior-view-advice.mjs';
 import {selectExteriorTurn} from './staged-landmark-aligned-turn.mjs';
 import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
-import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-stop-planner.mjs';
+import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-few-turn-planner.mjs';
 import {createExteriorStopSweeps,assertExteriorStopPlanning,exteriorLegProposals as stopSafeExteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';
 
 const originalExteriorTurn=turnExteriorHeading;

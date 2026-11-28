@@ -42,6 +42,8 @@ function fixture(){return fixturePromise??=(async()=>{
 
 test('the selected planner preserves the complete C2 constructor and only adds explicit preparation and pre-W evidence',async()=>{
  const source=await read('./staged-landmark-exterior-proof.mjs');let projected=source;
+ const fewTurnImport="import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-few-turn-planner.mjs';\n";assert.equal(projected.split(fewTurnImport).length,2);
+ projected=projected.replace(fewTurnImport,"import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-stop-planner.mjs';\n");
  const remove=[
   "import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-stop-planner.mjs';\n",
   "import {createExteriorStopSweeps,assertExteriorStopPlanning,exteriorLegProposals as stopSafeExteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';\n",
@@ -194,3 +196,6 @@ test('safe original routes remain selectable within 64 attempts, and original te
  strengthened.assertExteriorStopPlanning(leg);assert.equal(holeQueries.queryGround([{x:2.55,z:.2}])[0].walkable,false);
  t.diagnostic(JSON.stringify({safeRouteAttempts:receipt.plans[0].attempts.length,safeProspectiveLegs:checked.checkedLegs,maximumSearchAttempts:64,originalTerrainAndBodyFailuresRetained:true,arbitraryGroundContinuityClaim:false,nativeAcceptance:false}));
 });
+
+// Register the additive phone-search contracts in the unchanged CI runner.
+await import('./staged-landmark-exterior-few-turn-planner.test.mjs');
