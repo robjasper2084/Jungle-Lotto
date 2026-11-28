@@ -11,7 +11,7 @@ class DetailEvent extends Event{constructor(detail){super('observe');this.detail
 function target(properties={}){
  const listeners=new Map();
  return {...properties,listeners,addEventListener(type,fn,options){const rows=listeners.get(type)??[];rows.push({fn,options});listeners.set(type,rows);},
-  emit(type,extra={}){const event={type,target:this,isTrusted:true,preventDefault(){throw Error('The diagnostic must not prevent an event');},...extra};
+  emit(type,extra={}){const event={type,target:this,isTrusted:true,statusMessage:'',defaultPrevented:false,cancelable:false,preventDefault(){throw Error('The diagnostic must not prevent an event');},...extra};
    for(const {fn}of listeners.get(type)??[])fn(event);return event;}};
 }
 /** Uses the actual unchanged render observer with deterministic native-method
@@ -174,6 +174,31 @@ test('lifecycle receipts preserve context loss/restoration and window visibility
  assert.equal(report.lifecycle[1].document.hidden,true);assert.equal(report.lifecycle[2].persisted,true);assert.equal(report.currentDocument.focused,true);
  for(const host of [f.document,f.canvas])for(const rows of host.listeners.values())for(const {options}of rows)assert.equal(options.passive,true);
  assert.deepEqual(f.scheduler,{raf:0,cancel:0,timeouts:0,intervals:0});
+});
+
+test('raw context status and existing cancellation fields are preserved without preventing or recovering an event',()=>{
+ const f=fixture(),status='GPU context lost: device reset, \"driver\" detail\n原文 \u0000 tail';
+ f.lose(true);f.canvas.emit('webglcontextlost',{statusMessage:status,defaultPrevented:true,cancelable:true});
+ const report=f.diagnostic.snapshot(),row=report.lifecycle[0];
+ assert.deepEqual(copy(row.contextDetails),{statusMessage:status,statusMessageCodeUnits:status.length,statusMessageRetained:true,defaultPrevented:true,cancelable:true});
+ assert.equal(report.contextEventDetailsPassed,true);assert.equal(report.currentContextLost,true);assert.equal(report.totals.contextRestoredEvents,0);
+ assert.equal(f.canvas.listeners.get('webglcontextlost')[0].options.passive,true);assert.deepEqual(f.scheduler,{raf:0,cancel:0,timeouts:0,intervals:0});
+});
+
+test('oversized context status is an explicit incomplete diagnostic rather than a truncated accepted message',()=>{
+ const f=fixture(),status='x'.repeat(8193);let calls=0;f.renderer.setAnimationLoop(()=>++calls);
+ f.lose(true);f.canvas.emit('webglcontextlost',{statusMessage:status,cancelable:true});assert.equal(f.deliver(null,[1]),1);
+ const report=f.diagnostic.snapshot(),row=report.lifecycle[0];
+ assert.equal(row.contextDetails.statusMessage,null);assert.equal(row.contextDetails.statusMessageCodeUnits,status.length);assert.equal(row.contextDetails.statusMessageRetained,false);
+ assert.equal(report.dropped.contextStatusMessages,1);assert.equal(report.contextEventDetailsPassed,false);assert.equal(report.errors.length,1);assert.equal(calls,1);
+});
+
+test('throwing raw context fields retain the lifecycle event and make diagnostic collection incomplete',()=>{
+ const f=fixture();f.lose(true);const event={type:'webglcontextlost',isTrusted:true,cancelable:true,defaultPrevented:true,get statusMessage(){throw Error('Unreadable actual event status');}};
+ for(const {fn}of f.canvas.listeners.get('webglcontextlost'))fn(event);
+ const report=f.diagnostic.snapshot();assert.equal(report.lifecycle.length,1);assert.equal(report.contextEventDetailErrors,1);assert.equal(report.contextEventDetailsPassed,false);
+ assert.equal(report.lifecycle[0].contextDetails.statusMessage,null);assert.equal(report.lifecycle[0].contextDetails.cancelable,true);
+ assert.match(report.errors[0].message,/Unreadable actual event status/);assert.equal(report.affectsOriginalVerdict,false);
 });
 
 test('histories and phase cardinality stay bounded while lifetime counts and discarded quantities remain explicit',()=>{

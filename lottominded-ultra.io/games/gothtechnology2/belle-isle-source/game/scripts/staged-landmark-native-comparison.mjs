@@ -9,6 +9,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {installLandmarkComparisonObserver} from './landmark-comparison-observer.mjs';
 import {captureComparisonEndState} from './staged-landmark-comparison-end-state.mjs';
 import {installComparisonLiveness} from './staged-landmark-comparison-liveness.mjs';
+import {installComparisonContextEvents,contextDiagnosticPassed} from './staged-landmark-comparison-context-events.mjs';
 import {selectNativeByLabel} from './native-select-typeahead.mjs';
 import {sites,views,viewportFor,sha256,assertSourceAssets,assertCapture,assertNativeRoute,assertModeReport,compareReports,verifyCapturePng,cameraContract,assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
 
@@ -102,7 +103,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
  const {createCoopStaticServer}=await import(pathToFileURL(resolve(game,'scripts/coop-static-server.mjs')).href);
  const {captureCadillacViewportPng}=await import(pathToFileURL(resolve(game,'scripts/cadillac-cdp-viewport-png.mjs')).href);
  const server=createCoopStaticServer(resolve(game,'dist'));
- let browser,context,page,client,stopped=false,timer;
+ let browser,context,page,client,contextEvents,stopped=false,timer;
  const check=()=>{if(stopped||Date.now()-started>=MODE_BUDGET)throw Error('Comparison mode exceeded its 32-minute budget');};
  const phase=async value=>{check();report.phase=value;console.log(new Date().toISOString()+' landmark comparison '+mode+' '+value);if(page)await page.evaluate(value=>{window.__landmarkComparisonInputs.phase=value;},value);};
  const snapshot=async()=>{check();return page.evaluate(()=>window.__landmarkComparisonObserver.snapshot());};
@@ -204,6 +205,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
      .catch(error=>report.errors.push('Staged response receipt: '+error));responseReads.push(task);
    }
   });
+  contextEvents=installComparisonContextEvents({client,page,browser,source:{head:sourceSha,tree:sourceTree},phase:()=>report.phase});await contextEvents.ready;
   await phase('boot');
   await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1',{waitUntil:'domcontentloaded',timeout:30_000});await page.bringToFront();
   await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),null,{timeout:180_000});
@@ -239,6 +241,9 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
    try{report.finalObserver=await bounded(page.evaluate(()=>window.__landmarkComparisonObserver?.snapshot()),10_000,'Final renderer receipt');}catch(error){report.errors.push(String(error));}
    report.endStateDiagnostic=await captureComparisonEndState(page,report);
   }
+  report.contextEventDiagnostic=contextEvents?.snapshotAndStop({phase:report.phase,originalPassedBeforeCleanup:report.passed,afterOriginalEndState:true})??
+   {diagnosticOnly:true,affectsOriginalVerdict:false,passed:false,status:'unavailable',reason:'The original owned game-page session was not available'};
+  report.diagnosticCollectionPassed=contextDiagnosticPassed(report);
   await bounded(Promise.all(responseReads),10_000,'Response receipts').catch(error=>report.errors.push(String(error)));
   await bounded(browser?.close(),10_000,'Browser cleanup').catch(error=>report.errors.push(String(error)));
   server.closeAllConnections();await bounded(new Promise(yes=>server.close(()=>yes())),10_000,'Server cleanup').catch(error=>report.errors.push(String(error)));
@@ -267,6 +272,7 @@ export async function run(){
   assertCheckout(game,sourceSha,sourceTree);Object.assign(result,compareReports(...result.modes));
  }catch(error){result.errors.push(String(error?.stack||error));result.automatedEvidencePassed=false;}
  finally{
+  result.diagnosticCollectionPassed=result.modes.length===2&&result.modes.every(contextDiagnosticPassed);
   const safe=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
   const rows=views.map(view=>'<section><h2>'+safe(view.id)+'</h2><div class="pair">'+['default','staged'].map(mode=>{
    const capture=result.modes.find(m=>m.mode===mode)?.captures.find(c=>c.id===view.id);
@@ -275,7 +281,7 @@ export async function run(){
   await writeFile(resolve(out,'comparison.json'),JSON.stringify(result,null,2)+'\n');
   await writeFile(resolve(out,'index.html'),'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Staged landmark matched native comparison</title><style>body{font:16px system-ui;background:#151b21;color:#eee;margin:24px}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}figure{margin:0}img{max-width:100%;height:auto}section{margin:32px 0}@media(max-width:700px){.pair{grid-template-columns:1fr}}</style><h1>Landmark native comparison — '+safe(layout)+'</h1><p>Source '+safe(sourceSha)+'</p><p>Automated source, camera, and capture evidence: '+(result.automatedEvidencePassed?'PASS':'NOT PASSED')+'. Manual appearance and overlap review remains required. Separate native entrance/contact and ninety-second performance gates remain in force.</p>'+rows);
  }
- console.log(JSON.stringify({sourceSha,layout,automatedEvidencePassed:result.automatedEvidencePassed,captures:result.modes.map(m=>({mode:m.mode,count:m.captures.length,passed:m.passed})),errors:result.errors}));
- if(!result.automatedEvidencePassed)process.exitCode=1;return result;
+ console.log(JSON.stringify({sourceSha,layout,automatedEvidencePassed:result.automatedEvidencePassed,diagnosticCollectionPassed:result.diagnosticCollectionPassed,captures:result.modes.map(m=>({mode:m.mode,count:m.captures.length,passed:m.passed})),errors:result.errors}));
+ if(!result.automatedEvidencePassed||!result.diagnosticCollectionPassed)process.exitCode=1;return result;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))await run();

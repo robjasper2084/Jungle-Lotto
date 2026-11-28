@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import vm from 'node:vm';
+import {projectContextDriver} from './staged-landmark-comparison-context-events.test.mjs';
 import {COMPARISON_END_STATE_DEADLINE_MS,summarizeComparisonObserver,readComparisonEndState,captureComparisonEndState} from './staged-landmark-comparison-end-state.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -11,6 +12,7 @@ const callLine='   report.endStateDiagnostic=await captureComparisonEndState(pag
 const footer="\n// The unchanged CI invocation also runs these separate post-run observation contracts.\nawait import('./staged-landmark-comparison-end-state.test.mjs');\n";
 const originalDriverHash='ba540580fa2eea0b42d3460534858e62a870b92550148de52f5820abc0335776';
 function projectDriver(source){
+ source=projectContextDriver(source);
  for(const addition of ["import {installComparisonLiveness} from './staged-landmark-comparison-liveness.mjs';\n",'  await context.addInitScript(installComparisonLiveness);\n']){
   assert.equal(source.split(addition).length-1,1,'Each liveness-only addition must occur once');source=source.replace(addition,'');
  }
