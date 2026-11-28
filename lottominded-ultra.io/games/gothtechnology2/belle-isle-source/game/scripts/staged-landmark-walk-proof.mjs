@@ -9,6 +9,7 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {runExteriorProof,assertExteriorEvidence} from './staged-landmark-exterior-proof.mjs';
+import {readBrowserContactSnapshot,readContactIdentityBinding,assertBrowserContact} from './staged-landmark-walk-contact-identity.mjs';
 
 const AQUARIUM='107227742',CONSERVATORY='107310050';
 const STAGED_FLAG='VITE_STAGED_BELLE_ARCHITECTURE=1';
@@ -210,6 +211,7 @@ export async function run(){
  const checkout=execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'}).trim();
  const source=process.env.STAGED_LANDMARK_SOURCE_SHA||checkout;
  assert.match(source,/^[0-9a-f]{40}$/);assert.equal(checkout,source,'Checkout must match the requested candidate head');
+ const contactIdentityBinding=scope==='entrances'?readContactIdentityBinding(game,source):null;
  const viewport=layout==='phone'?{width:390,height:844}:{width:1280,height:800},started=Date.now();
  const requireMetal=process.env.ENV_GALLERY_REQUIRE_METAL==='1';
  const requestedRenderer=process.env.STAGED_LANDMARK_RENDERER||(requireMetal?'metal':'software');
@@ -218,6 +220,7 @@ export async function run(){
  if(requestedRenderer==='metal')assert.equal(process.platform,'darwin','The strict Metal proof requires macOS');
  const report={version:1,passed:false,source,checkout,run:process.env.GITHUB_RUN_ID||null,startedAt:new Date(started).toISOString(),
   phase:'setup',scope,layout,viewport,deviceScaleFactor:1,requestedRenderer,stagedFlag:STAGED_FLAG,caseBudgetMs:CASE_MS,snapshots:[],captures:[],passages:[],contacts:[],entranceTurns:[],errors:[],failedRequests:[],
+  contactIdentity:contactIdentityBinding?{...contactIdentityBinding,browserCallbackSource:readBrowserContactSnapshot.toString()}:null,
   limitations:'Actual staged full island, original terrain/colliders, normal default graphics, reduced motion, trusted native browser controls and genuine compositor PNGs. Functional evidence on the recorded renderer; not hardware FPS, physical-device certification, full collision parity or human visual approval.'};
  await mkdir(out,{recursive:true});
  const require=createRequire(resolve(game,'../../package.json'));
@@ -233,6 +236,7 @@ export async function run(){
   if(page)await page.evaluate(value=>{window.__stagedWalkNativeEvidence.phase=value;},name);
  };
  const snapshot=async()=>{checkBudget();return page.evaluate(()=>window.__stagedLandmarkProof.snapshot());};
+ const contactSnapshot=async()=>{checkBudget();return page.evaluate(readBrowserContactSnapshot,contactIdentityBinding);};
  const motion=async()=>{checkBudget();return page.evaluate(()=>window.__stagedLandmarkProof.motion());};
  const keyDown=async key=>{checkBudget();ownedKeys.add(key);await page.keyboard.down(key);};
  const keyUp=async key=>{try{await page.keyboard.up(key);}finally{ownedKeys.delete(key);}};
@@ -337,13 +341,13 @@ export async function run(){
   await turnTo(Math.atan2(dx,dz),name+'-turn');await phase(name);await focusCanvas();
   const before=await snapshot(),axis=du?'u':'v';await keyDown('w');
   let after,contactFailure;
-  try{await waitMotion({type:'contact',id,axis,x:before.actor.x,z:before.actor.z},300_000);after=await snapshot();}
+  try{await waitMotion({type:'contact',id,axis,x:before.actor.x,z:before.actor.z},300_000);after=await contactSnapshot();}
   catch(error){contactFailure=error;}
   finally{await keyUp('w');}
   after??=await snapshot();const trajectory=await trace(name);
   try{
    if(contactFailure)throw contactFailure;
-   const result=assertContact({before,after,trace:trajectory,id,axis});
+   const result=assertBrowserContact({before,after,trace:trajectory,id,axis},contactIdentityBinding);
    report.contacts.push({name,passed:true,...result});
   }catch(error){
    // Keep the failure and its real pose/query evidence, then collect the other

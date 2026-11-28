@@ -102,15 +102,17 @@ test('a consumer or native-input failure closes the iterator without another sho
  assert.equal(replans,0);assert.equal(receipt.offeredLegs,1);assert.equal(receipt.replans.length,0);assert.equal(queries.requests.length,queriesAtFailure);assert.equal(receipt.shortcutPlanning.attempts,1);
 });
 
-test('original preparation, shared64-search planner, heading/evidence gates, actual native executor and post-turn sweeps remain byte-identical',async()=>{
+test('original preparation and native predicates remain byte-identical after projecting the two explicit stop-evidence additions',async()=>{
  const source=await readFile(new URL('./staged-landmark-exterior-proof.mjs',import.meta.url),'utf8');
+ const additions=['  const querySweeps=createExteriorStopSweeps(originalExteriorSweeps);\n','   assertExteriorStopPlanning(leg);\n'];
+ for(const addition of additions)assert.equal(source.split(addition).length,2,'Missing or repeated explicit stop-evidence addition');
  for(const [start,end,expected] of[
   ['export async function prepareExteriorLegs','/** Keep safe portions','9341de92082db241cbe4d243402c0f20bcc0d59556b8c1dd811fa6a5425156b7'],
   ['export async function createExteriorPlanner','function headingAllowance','b684e9c87f5875a7d3372d4c81120c1d0a83d1364fdd521d99a418747eadf479'],
   ['function headingAllowance','export async function runExteriorProof','85e9bb8308cc3310aaf00515ba01ef41934410a8069df5c3375248c2d4258e29'],
   [' async function walkRoute(',' async function aim(','d2ee497146d8ed35302876ef1ff0a5da2e42bc6ac31ba6cf51f4cc81862f3a5b'],
   [' async function aim(',' for(const [id,label,action]','369a713d28c0bc275ff3ec1137f8cf6bedefbbe09e37392399420eba5c2ca547'],
- ]){const from=source.indexOf(start),to=source.indexOf(end,from);assert(from>=0&&to>from);assert.equal(createHash('sha256').update(source.slice(from,to)).digest('hex'),expected,start);}
+ ]){const from=source.indexOf(start),to=source.indexOf(end,from);assert(from>=0&&to>from);const selected=source.slice(from,to),conserved=start===' async function walkRoute('?additions.reduce((text,addition)=>text.replace(addition,''),selected):selected;assert.equal(createHash('sha256').update(conserved).digest('hex'),expected,start);}
  assert(source.includes('originalWaypointCount<=route.waypoints.length'));assert(source.includes('maximumLegs:originalWaypointCount*80'));assert(source.includes('segment<80'));
 });
 

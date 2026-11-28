@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {prepareExteriorLegs,checkExteriorProspectivePath,exteriorLegProposals,createExteriorPlanner} from './staged-landmark-exterior-proof.mjs';
+import {createExteriorStopSweeps,assertExteriorStopPlanning,exteriorLegProposals as selectedExteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';
+import {readStagedRouteSweeps} from '../src/belle/stagedLandmarkGroundFit.ts';
 
 const fixtures=JSON.parse(await readFile(new URL('./staged-landmark-exterior-rejection-fixtures.json',import.meta.url),'utf8')).cases;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -109,18 +111,33 @@ test('a post-keydown consumer failure preserves its exact error and cannot reque
 async function executor({postTurnBlocked=false,movementError=null,settleError=null,archived=null}={}){
  const source=await readFile(new URL('./staged-landmark-exterior-proof.mjs',import.meta.url),'utf8');
  const body=source.slice(source.indexOf(' async function walkRoute('),source.indexOf(' async function aim('));assert(body.startsWith(' async function walkRoute('));
- const report={exteriorProspectiveRoutes:[],exteriorTurns:[],exteriorLegs:[]},inputs=[];let sweepQueries=0,replans=0,frame=1;
+ const report={exteriorProspectiveRoutes:[],exteriorTurns:[],exteriorLegs:[]},inputs=[],sweepEvidence=[];let sweepQueries=0,replans=0,frame=1;
  const actor=archived?{...archived.before}:{x:0,z:0,headingY:Math.PI/2,onFoot:true,firstPerson:true},motion=async()=>({frames:frame++,actor:{...actor}});
- const deps={assert,angle:x=>Math.atan2(Math.sin(x),Math.cos(x)),distance,exteriorLegProposals,report,motion,phase:async()=>{},
+ // The selected wrapper batches the original leg with its supplemental lanes.
+ // Synthetic rows use the real original query producer on explicit test terrain;
+ // they are not additional observations from any archived native artifact.
+ const originalExteriorSweeps=segments=>{
+  assert.equal(segments.filter(segment=>segment.maxForward===.75).length,1);
+  const blocked=postTurnBlocked&&++sweepQueries===2;
+  const terrain={height:()=>2,land:()=>true,obstructed:()=>false,raycastObstacle:()=>blocked?0:null};
+  return segments.map(segment=>{
+   const original=segment.maxForward===.75;
+   if(archived&&original){close(segment.from,archived.before);close(segment.to,archived.goal);assert.equal(segment.maxLateral,archived.maxLateral);assert.equal(segment.maxForward,.75);
+    sweepEvidence.push({origin:'archived-native-original',artifact:archived.artifact});return structuredClone(archived.sweep);}
+   const [row]=readStagedRouteSweeps(terrain,[segment]);
+   sweepEvidence.push({origin:'synthetic-test-query',role:original?'original':'supplemental',nativeObservation:false,row});return row;
+  });
+ };
+ const deps={assert,angle:x=>Math.atan2(Math.sin(x),Math.cos(x)),distance,exteriorLegProposals:selectedExteriorLegProposals,
+  createExteriorStopSweeps,originalExteriorSweeps,assertExteriorStopPlanning,report,motion,phase:async()=>{},
   queryGround:archived?points=>{assert.equal(points.length,archived.ground.length);points.forEach((p,i)=>close(p,archived.ground[i]));return structuredClone(archived.ground);}:ground(2.25),
-  querySweeps:segments=>segments.map(segment=>{if(archived){close(segment.from,archived.before);close(segment.to,archived.goal);assert.equal(segment.maxLateral,archived.maxLateral);assert.equal(segment.maxForward,.75);return structuredClone(archived.sweep);}return sweep(segment,!(postTurnBlocked&&++sweepQueries===2));}),
   turnExteriorHeading:async({receipt,name})=>{inputs.push('turn');Object.assign(receipt,{name,complete:true,before:await motion(),after:await motion()});},
   setFirstPerson:async()=>{},focusCanvas:async()=>{},pulse:async()=>{},settleHeading:async()=>{},
   keyDown:async key=>inputs.push('down:'+key),keyUp:async key=>inputs.push('up:'+key),
   waitMotion:async()=>{if(movementError)throw movementError;},settle:async()=>{if(settleError)throw settleError;},trace:async()=>[]};
  const walk=Function(...Object.keys(deps),'return '+body)(...Object.values(deps));
  let error;try{await walk({waypoints:[archived?archived.goal:{x:10,z:0}]},'executor',async()=>{replans++;if(archived)throw Error('No unobserved native detour is assumed');return{waypoints:[{x:1,z:0}]};});}catch(value){error=value;}
- return{report,inputs,replans,error};
+ return{report,inputs,replans,error,sweepEvidence};
 }
 
 test('the final post-turn sweep still fails before W and preserves both real attempt receipts',async()=>{

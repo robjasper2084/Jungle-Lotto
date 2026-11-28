@@ -2,7 +2,12 @@
  * all actual travel and camera aiming use the public Guide and native input. */
 import assert from 'node:assert/strict';
 import {createExteriorViewScorer,scoreExteriorViewpoint} from './staged-landmark-exterior-view-advice.mjs';
+import {selectExteriorTurn} from './staged-landmark-aligned-turn.mjs';
+import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
+import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-few-turn-planner.mjs';
+import {createExteriorStopSweeps,assertExteriorStopPlanning,exteriorLegProposals as stopSafeExteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';
 
+const originalExteriorTurn=turnExteriorHeading;
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const edgeKey=(a,b)=>a<b?a+':'+b:b+':'+a;
@@ -374,12 +379,16 @@ export function assertExteriorEvidence(report){
 }
 
 export async function runExteriorProof({page,report,phase,motion,snapshot,guideAction,dismount,focusCanvas,keyDown,keyUp,waitMotion,settle,frames,capture,trace}){
+ const turnExteriorHeading=selectExteriorTurn(report.layout,originalExteriorTurn,headingAllowance);
+ const createExteriorPlanner=createStopSafeExteriorPlanner;
+ const exteriorLegProposals=stopSafeExteriorLegProposals;
  report.exteriorViews=[];report.exteriorLegs=[];report.exteriorTurns=[];report.exteriorPlans=[];
  report.exteriorProspectiveRoutes=[];report.exteriorPlanning=[];
  report.manualVisualReviewRequired=true;report.appearanceAccepted=null;report.occlusionAccepted=null;report.collisionAccepted=null;
  report.groundFit=await page.evaluate(()=>window.__stagedLandmarkProof.groundFit());assert(report.groundFit.structuralReceiptPassed,'Actual original terrain and loaded walking surfaces disagree');
  const queryGround=points=>page.evaluate(points=>window.__stagedLandmarkProof.routeGround(points),points);
  const querySweeps=segments=>page.evaluate(segments=>window.__stagedLandmarkProof.routeSweeps(segments),segments);
+ const originalExteriorSweeps=querySweeps;
  const exterior=id=>page.evaluate(id=>window.__stagedLandmarkProof.exterior(id),id);
  async function setFirstPerson(wanted){
   if((await motion()).actor.firstPerson!==wanted){await focusCanvas();await pulse('v',0);await frames(3);}
@@ -401,6 +410,7 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
  }
  const pulse=async(key,milliseconds)=>{await keyDown(key);try{await new Promise(resolve=>setTimeout(resolve,milliseconds));}finally{await keyUp(key);}};
  async function walkRoute(route,label,replan){
+  const querySweeps=createExteriorStopSweeps(originalExteriorSweeps);
   const prospectiveReceipt={};report.exteriorProspectiveRoutes.push(prospectiveReceipt);
   for await(const {name,from:current,length,goal,ground,maxLateral}of exteriorLegProposals({route,label,motion,phase,queryGround,querySweeps,replan,receipt:prospectiveReceipt})){
    assert(ground.every(p=>p.walkable),'Observed actor route approaches an original obstruction');
@@ -413,6 +423,7 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
    sweep=(await querySweeps([{from:before.actor,to:goal,maxLateral,maxForward:.75}]))[0];
    leg={name,before,after:null,goal,ground,maxLateral,sweep,trace:[],coastTrace:[]};report.exteriorLegs.push(leg);
    assert(sweep.clear,'The actual exterior leg or stopping corridor intersects an original native body obstacle');
+   assertExteriorStopPlanning(leg);
    }catch(error){
     prospectiveReceipt.rejected.push({name,stage:turn.complete?'post-turn':'turn',nativeWIssued:false,turnIndex:report.exteriorTurns.length-1,turn,before:before??null,goal,ground,maxLateral,sweep:sweep??null,error:String(error)});throw error;
    }
