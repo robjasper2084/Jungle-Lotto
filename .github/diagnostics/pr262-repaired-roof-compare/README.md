@@ -1,0 +1,42 @@
+# Repaired matched-source roof comparison
+
+This follow-on binds a new, explicitly defined source pair to the unchanged #262 native comparison implementation. It does not replace the historical before source, overwrite its failed evidence, or claim that the historical comparison passed.
+
+| Role | Commit | Tree |
+|---|---|---|
+| Final repaired candidate C2 | `9f1cc2c71552a123ced255516aa311f6cdb5a2eb` | `6f03a7ca67ef341fa3fb71ab79ebce08cef0efdd` |
+| Synthetic repaired control B2 | `b2055822ea5c2e115c8de34be15c7bedf5e1ecb9` | `d8bedb9dd08cfd05b054fb1a40449f2246d5e214` |
+| Historical #262 diagnostic | `c97508d87d9c3ba49c44f6441a1ef978a491a93d` | `6425cc94cb1bacc8614457e3fc2f386f64090517` |
+
+These published commit identities have exactly the same trees as local validation candidate `a5395bd60953ab2ee73b16200bb439a4de90989c` and local control `7b5dfca47783e001c80ca3125b74ea70df6478f9`, respectively. Publication changed commit metadata/ancestry, not source or asset bytes. The earlier prepared diagnostic `ed7eca5a4e2b3b296769bc3e0f76978e901e8cee` and its previous matched-source receipts are retained separately. This revision selects the final route-repaired source pair explicitly; it does not rewrite those earlier observations.
+
+B is a direct child of C. Its entire Git tree differs from C in exactly four files: the three Aquarium GLBs restored byte for byte from historical before `bf2fa1eaef4c529e8428f2ac1d0ac5a897a1e112`, and the three matching hash literals in `stagedLandmarkStudies.ts`. All repaired runtime and test source is otherwise shared. B is a diagnostic control, not a production proposal. The original canonical source and model receipts remain unchanged; the control is verified through the comparison's original model pins and explicit three-hash restoration, not by claiming it is the original commit.
+
+## Unchanged original comparison
+
+The original `.github/diagnostics/pr248-roof-compare` directory retains every implementation, fixture, observer, assertion and test byte. Its only changed file is `pins.json`, where only the two selected source head/tree pairs change. The historical #262 branch and its workflow remain untouched. **The workflow copy on this new diagnostic branch has explicit source/input-binding and additive provenance changes.** It is not described as byte-identical to the historical workflow.
+
+The actual workflow keeps the original path `.github/workflows/belle-pr248-roof-comparison.yml`. Its existing two diagnostic-head selectors remain and the isolated head branch `upgrade-redesign-pr262-repaired-roof-comparison-20261128-v2` is added, targeting the original roof branch `upgrade-redesign-aquarium-roof-ends-20261126`. There is no free-form application ref input or competing workflow. All three original checkout steps and their `persist-credentials: false` settings remain.
+
+`workflow.mjs` constructs the selected workflow copy from the exact historical workflow using only declared source, trigger, supplemental-source checkout and provenance operations. The provenance wrapper requires the executed YAML to match that transformation exactly. The original platform, Chrome setup, locked dependencies, compile commands, complete original contract-suite command, native driver command, four-view/sixteen-image fixture, shadow cadence, geometry/material/camera/order/ownership/mutation checks, pixel outputs, immutable input artifact and limits remain unchanged. Limits remain 15 seconds per transfer, 13 minutes per native variant, 30 minutes per capture step and 45 minutes per job.
+
+All original tests run unmodified against the **actual selected diagnostic and executed workflow context**. The original workflow contract still checks the selected B/C refs, all three credential settings and its original head selector. No test is skipped, filtered, removed or redirected into a different historical context. An earlier uncommitted design retaining unchanged old YAML with new source pins correctly failed this workflow test; that failed local receipt remains separate and was not treated as a pass.
+
+## Explicit additional provenance
+
+The unchanged original provenance implementation now binds the actually executed workflow at its original path. This wrapper additionally:
+
+1. Requires this diagnostic revision to be a direct child of the pinned historical diagnostic `c97508d...`. The diagnostic checkout uses depth two; the two changed historical blobs (old pins and workflow) are also included as supplemental snapshots, so sparse authenticated checkout fetches them. Every other historical core blob is identical to the selected core. Missing or changed historical Git objects fail closed.
+2. Reads the exact historical tree/blob/commit objects, verifies the supplemental snapshots against them, and archives the complete historical diagnostic source/workflow/commit under `historical-diagnostic/`. It preserves the selected comparison bundle, its new source pins and the actual selected workflow through the original provenance implementation.
+3. Verifies all original comparison/test files against the historical checkout and permits only the declared `pins.json:sources` change.
+4. Archives the actually executed selected workflow as `follow-on-workflow.yml` (also retained by original provenance as `workflow.yml`), all supplemental source, and their exact Git/source manifests in `follow-on-source.json`. Metadata explicitly records that this workflow copy's input binding changed.
+5. Verifies both full application trees, direct B-from-C parentage, exact four-file delta, all six original model pins, and exactly three source hash substitutions. The restored complete loader must match the historical loader byte/hash/blob receipt.
+6. Rechecks all diagnostic, workflow and application bindings after capture, in addition to the unchanged original input checks.
+
+`paired-application-source.json` records the full-tree comparison and model/source bytes. Both successful and failed outputs are retained. The historical failed artifact remains identified explicitly in `binding.json`: artifact `15185057851`, run `45967212924`, SHA256 `a3594c0e6e9de7d9e5a7ed6441e4cdbe6e577917b2892de27c65d56a648a90a3`. The new experiment does not relabel or accept it.
+
+## Scope of any successful result
+
+Passing this experiment would demonstrate the original roof closure delta on the repaired matched codebase. It would not, by itself, prove that changes shared by B/C preserve every historical `bf2fa1...` behavior. In particular, a passing repaired pair is not an original-before-versus-final proof of the loader change. Original historical receipts and the independently reproduced original failure remain separate evidence.
+
+The unchanged comparator still reports `releaseAcceptance: false`, requires manual appearance review, and does not assert before/after pixel equivalence. It retains repeated-frame equality and full/cropped pixel differences. Original sustained performance, native public-input walking, full exterior visibility, collision/fit and other application acceptance gates remain separate and must be run on final C.

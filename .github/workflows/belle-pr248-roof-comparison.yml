@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/diagnostics/pr248-roof-compare/**'
       - '.github/workflows/belle-pr248-roof-comparison.yml'
+      - '.github/diagnostics/pr262-repaired-roof-compare/**'
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ env:
 
 jobs:
   native-metal-comparison:
-    if: github.event.pull_request.head.ref == 'upgrade-redesign-pr248-roof-comparison-20261126' || github.event.pull_request.head.ref == 'upgrade-redesign-pr249-evidence-transfer-20261127'
+    if: github.event.pull_request.head.ref == 'upgrade-redesign-pr248-roof-comparison-20261126' || github.event.pull_request.head.ref == 'upgrade-redesign-pr249-evidence-transfer-20261127' || github.event.pull_request.head.ref == 'upgrade-redesign-pr262-repaired-roof-comparison-20261128-v2'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -28,24 +29,26 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: diagnostic
+          fetch-depth: 2
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.github/diagnostics/pr248-roof-compare/
             /.github/workflows/belle-pr248-roof-comparison.yml
+            /.github/diagnostics/pr262-repaired-roof-compare/
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Preserve the exact diagnostic source before any fixture work
+      - name: Preserve the exact follow-on and historical diagnostic sources
         run: |
           set -euo pipefail
           bundle="$GITHUB_WORKSPACE/diagnostic/.github/diagnostics/pr248-roof-compare"
           out="$GITHUB_WORKSPACE/evidence"
           mkdir -p "$out"
-          node "$bundle/provenance.mjs" diagnostic "$GITHUB_WORKSPACE/diagnostic" "$out" "$ROOF_DIAGNOSTIC_SHA"
+          node "$GITHUB_WORKSPACE/diagnostic/.github/diagnostics/pr262-repaired-roof-compare/provenance.mjs" preserve "$GITHUB_WORKSPACE/diagnostic" "$out" "$ROOF_DIAGNOSTIC_SHA"
       - uses: actions/checkout@v4
         with:
-          ref: bf2fa1eaef4c529e8428f2ac1d0ac5a897a1e112
+          ref: b2055822ea5c2e115c8de34be15c7bedf5e1ecb9
           path: before
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -60,7 +63,7 @@ jobs:
             /lottominded-ultra.io/games/gothtechnology2/greater-detroit-graphics/src/
       - uses: actions/checkout@v4
         with:
-          ref: c7461c7c095cfb19ba8770b343952adb6eda5624
+          ref: 9f1cc2c71552a123ced255516aa311f6cdb5a2eb
           path: candidate
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -73,6 +76,10 @@ jobs:
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/staged-architecture/
             /lottominded-ultra.io/games/gothtechnology2/greater-detroit-graphics/src/
+      - name: Verify the exact four-file paired application difference
+        run: |
+          set -euo pipefail
+          node "$GITHUB_WORKSPACE/diagnostic/.github/diagnostics/pr262-repaired-roof-compare/provenance.mjs" pair "$GITHUB_WORKSPACE/diagnostic" "$GITHUB_WORKSPACE/before" "$GITHUB_WORKSPACE/candidate" "$GITHUB_WORKSPACE/evidence" "$ROOF_DIAGNOSTIC_SHA"
       - name: Verify and extract the single immutable shared asset archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,6 +112,7 @@ jobs:
           export ROOF_DISPLAY_ASSET_ROOT="$GITHUB_WORKSPACE/shared-assets"
           export ROOF_DISPLAY_GAME_ROOT="$GITHUB_WORKSPACE/before/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game"
           node --test "$bundle/contract.test.mjs" "$bundle/provenance.test.mjs" "$bundle/evidence-transfer.test.mjs" "$bundle/scoped-submission.test.mjs" "$bundle/landmark-index-manifest.test.mjs" "$bundle/display-index.test.mjs" 2>&1 | tee "$out/contract-tests.log"
+          node --test "$GITHUB_WORKSPACE/diagnostic/.github/diagnostics/pr262-repaired-roof-compare/provenance.test.mjs" 2>&1 | tee "$out/follow-on-contract-tests.log"
       - name: Capture matched native roof views and retain changed pixels
         timeout-minutes: 30
         run: |
@@ -152,11 +160,16 @@ jobs:
           await json(resolve(out,'unchanged-inputs-after.json'),receipt);
           assert(receipt.passed,JSON.stringify(receipt.errors));
           NODE
+      - name: Verify executed follow-on source and paired input binding
+        if: always()
+        run: |
+          set -euo pipefail
+          node "$GITHUB_WORKSPACE/diagnostic/.github/diagnostics/pr262-repaired-roof-compare/provenance.mjs" verify "$GITHUB_WORKSPACE/diagnostic" "$GITHUB_WORKSPACE/before" "$GITHUB_WORKSPACE/candidate" "$GITHUB_WORKSPACE/evidence" "$ROOF_DIAGNOSTIC_SHA"
       - name: Preserve successful and failed comparison evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: belle-pr248-roof-metal-${{ github.event.pull_request.head.sha || github.sha }}-NOT-RELEASE-ACCEPTANCE
+          name: belle-pr262-repaired-roof-metal-${{ github.event.pull_request.head.sha || github.sha }}-NOT-RELEASE-ACCEPTANCE
           path: evidence/
           if-no-files-found: warn
           retention-days: 14
