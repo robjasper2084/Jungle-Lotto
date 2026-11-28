@@ -1,3 +1,5 @@
+import {projectSettingsDriver} from './staged-landmark-settings-trace-source.mjs';
+import './staged-landmark-settings-trace.test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
@@ -20,6 +22,7 @@ function fixture({send=async()=>({}),phase=()=> 'configure-settings',onFailure=n
 const boundary={phase:'aquarium-travel-to-entrance',originalPassedBeforeCleanup:false,afterOriginalEndState:true};
 
 export function projectContextDriver(source){
+ source=projectSettingsDriver(source);
  const replacements=[
   ["import {installComparisonContextEvents,contextDiagnosticPassed} from './staged-landmark-comparison-context-events.mjs';\n",''],
   ['let browser,context,page,client,contextEvents,stopped=false,timer;','let browser,context,page,client,stopped=false,timer;'],
