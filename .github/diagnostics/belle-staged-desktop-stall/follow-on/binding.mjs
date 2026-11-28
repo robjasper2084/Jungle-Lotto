@@ -6,6 +6,8 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gitBlob,sha256,verifyPinnedInputs} from '../contract.mjs';
 import {diagnosticInventory,verifyDiagnosticSource} from '../archive-source.mjs';
+import {extendPreload,extendReadme,verifyOwnedGpuSource,historicalCommitBytes} from '../owned-gpu/source-policy.mjs';
+import {verifyOwnedGpuEvidence} from '../owned-gpu/observer.mjs';
 
 export const bundle='.github/diagnostics/belle-staged-desktop-stall';
 export const workflow='.github/workflows/belle-staged-desktop-stall-attribution.yml';
@@ -85,7 +87,8 @@ export function selectedFile(path,original,binding){
  }else if(path===bundle+'/download-build.py'){
   for(const [before,after,count]of [['ARTIFACT_ID = '+historicalInput.artifactId,'ARTIFACT_ID = '+a.id,1],['RUN_ID = '+historicalInput.runId,'RUN_ID = '+a.runId,1],['EXPECTED_BYTES = '+historicalInput.artifactBytes,'EXPECTED_BYTES = '+a.bytes,1],[historicalInput.artifactSha256,a.sha256,1],[historicalInput.head,s.head,2],[historicalInput.tree,s.tree,1]])text=replaceExact(text,before,after,count);
  }else if(path===workflow)text=selectedWorkflow(text,binding);
- else if(path===bundle+'/README.md')text=selectedReadme(text,binding);
+ else if(path===bundle+'/preload.mjs')text=extendPreload(text);
+ else if(path===bundle+'/README.md')text=extendReadme(selectedReadme(text,binding));
  return Buffer.from(text);
 }
 export function assertHistoricalSnapshots(originals,binding){
@@ -99,33 +102,24 @@ export function assertSelectedDerivation(originals,selected,binding){
 export async function sourceBindingReceipt(root,head){
  const binding=await readJson(resolve(root,supplemental,'binding.json'));assertBinding(binding);
  const inventory=await diagnosticInventory(root,head);
- const parents=git(root,['cat-file','-p',head]).split('\n').filter(row=>row.startsWith('parent ')).map(row=>row.slice(7));
- assert.deepEqual(parents,[historicalHead],'Follow-on must be a direct child of historical #271');
- assert.equal(git(root,['rev-parse',historicalHead+'^{tree}']),historicalTree,'Historical tree changed or unavailable');
- const paths=git(root,['ls-tree','-r','--name-only',historicalHead,'--',bundle,workflow]).split('\n').filter(Boolean).sort();assert.deepEqual(paths,originalPaths);
- const originals=new Map(),selected=new Map();
- for(const row of binding.originalDiagnostic.files){
-  const original=gitBytes(root,['show',historicalHead+':'+row.path]);assert.deepEqual(fileReceipt(row.path,original),row,'Historical Git identity differs from binding');
-  const snapshot=await readFile(resolve(root,supplemental,row.snapshot));assert(snapshot.equals(original),'Historical snapshot differs from pinned Git bytes');
-  originals.set(row.path,original);selected.set(row.path,await readFile(resolve(root,row.path)));
- }
+ const baseline=await verifyOwnedGpuSource(root,head,inventory,binding),originals=baseline.historicalOriginals,selected=new Map();
+ for(const path of originalPaths)selected.set(path,await readFile(resolve(root,path)));
  assertSelectedDerivation(originals,selected,binding);
- const allowed=[...originalPaths,...['binding.json','binding.mjs','binding.test.mjs'].map(path=>supplemental+'/'+path),...binding.originalDiagnostic.files.map(row=>supplemental+'/'+row.snapshot)].sort();
- assert.deepEqual(inventory.files.map(row=>row.path).sort(),allowed,'Follow-on source membership changed');
  return {schema:1,scope:binding.scope,releaseAcceptance:false,historicalResultReplaced:false,binding,diagnostic:inventory,
   originalFiles:originalPaths.length,byteIdenticalOriginalFiles:originalPaths.filter(path=>originals.get(path).equals(selected.get(path))),
   literalBindingFiles:[bundle+'/contract.mjs',bundle+'/download-build.py'],originalObserverAndValidatorsUnchanged:true,
+  originalPreloadUnchanged:false,exactPreloadProjection:true,ownedGpuExtension:baseline.receipt,
   exactWorkflowTransformation:true,originalContractCommandContext:'selected-diagnostic-and-executed-workflow'};
 }
 export async function preserveBinding(root,evidence,head){
  const receipt=await sourceBindingReceipt(root,head),archived=await readJson(resolve(evidence,'diagnostic-source-receipt.json'));
  assert.deepEqual(archived,receipt.diagnostic,'Original source archive does not bind the executed follow-on');
- await writeFile(resolve(evidence,'historical-diagnostic-commit.txt'),gitBytes(root,['cat-file','-p',historicalHead]),{flag:'wx'});
+ await writeFile(resolve(evidence,'historical-diagnostic-commit.txt'),await historicalCommitBytes(root),{flag:'wx'});
  await json(resolve(evidence,'follow-on-binding-source.json'),receipt);return receipt;
 }
 async function verifySourceBinding(root,evidence,head){
  const saved=await readJson(resolve(evidence,'follow-on-binding-source.json'));assert.deepEqual(await sourceBindingReceipt(root,head),saved,'Follow-on source binding changed');
- assert((await readFile(resolve(evidence,'historical-diagnostic-commit.txt'))).equals(gitBytes(root,['cat-file','-p',historicalHead])),'Historical commit archive changed');
+ assert((await readFile(resolve(evidence,'historical-diagnostic-commit.txt'))).equals(await historicalCommitBytes(root)),'Historical commit archive changed');
  await verifyDiagnosticSource(root,evidence);return saved;
 }
 export async function inputBindingReceipt(root,game,evidence,head){
@@ -134,7 +128,7 @@ export async function inputBindingReceipt(root,game,evidence,head){
  return {schema:1,scope:saved.scope,releaseAcceptance:false,diagnosticHead:head,source};
 }
 export async function preserveInputBinding(root,game,evidence,head){const receipt=await inputBindingReceipt(root,game,evidence,head);await json(resolve(evidence,'follow-on-input-binding.json'),receipt);return receipt;}
-export async function verifyBinding(root,game,evidence,head){const saved=await readJson(resolve(evidence,'follow-on-input-binding.json'));assert.deepEqual(await inputBindingReceipt(root,game,evidence,head),saved,'Selected source or immutable staged build changed');return saved;}
+export async function verifyBinding(root,game,evidence,head){const saved=await readJson(resolve(evidence,'follow-on-input-binding.json'));assert.deepEqual(await inputBindingReceipt(root,game,evidence,head),saved,'Selected source or immutable staged build changed');await verifyOwnedGpuEvidence(evidence);return saved;}
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const [command,...args]=process.argv.slice(2);
