@@ -6,6 +6,7 @@ import {resolve,relative,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import startupAssets from '../lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/startupAssets.json' with {type:'json'};
 import {REVIEW_ROCK_FILES} from '../lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/polyhavenRockReviewFiles.ts';
+import rockPins from '../lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/polyhavenRockPins.json' with {type:'json'};
 export const GAME_PATH='lottominded-ultra.io/games/gothtechnology2/arcade/belle-isle-explorer/';
 const packedStartupPaths=new Set(startupAssets.map(path=>GAME_PATH+path+'.gz'));
 const rockRoot=GAME_PATH+'belle/polyhaven-review/';
@@ -41,12 +42,16 @@ export async function stampBelleRelease(site){
   for(const path of packedStartupPaths)if(!files.some(file=>file.path===path))throw Error('Packed startup asset missing: '+path);
  }
  if(js.includes('belle/polyhaven-review/')){
-  for(const path of rockPaths)if(!files.some(file=>file.path===path))throw Error('Poly Haven runtime asset missing: '+path);
-  const provenance=JSON.parse(await readFile(resolve(root,rockRoot,'PROVENANCE.json'),'utf8'));
+  const pinned=js.includes(rockPins.base),notice=rockRoot+'PROVENANCE.json';
+  if(!files.some(file=>file.path===notice))throw Error('Poly Haven runtime asset missing: '+notice);
+  const provenance=JSON.parse(await readFile(resolve(root,notice),'utf8'));
   if(provenance.license!=='CC0-1.0'||provenance.assets?.length!==REVIEW_ROCK_FILES.length)throw Error('Invalid Poly Haven provenance');
   for(const name of REVIEW_ROCK_FILES){
+   const path=rockRoot+name,local=files.find(file=>file.path===path);
+   const canonical=pinned?rockPins.files.find(file=>GAME_PATH+file.path===path):undefined;
    const expected=provenance.assets.find(asset=>asset.file===name)?.sha256;
-   if(files.find(file=>file.path===rockRoot+name)?.sha256!==expected)throw Error('Poly Haven runtime asset hash mismatch: '+name);
+   if(!local&&!canonical)throw Error('Poly Haven runtime asset missing: '+path);
+   if((local&&local.sha256!==expected)||(canonical&&canonical.sha256!==expected))throw Error('Poly Haven runtime asset hash mismatch: '+name);
   }
  }
  if(js.includes('corleo-enter')||js.includes('corleo-actions')){
