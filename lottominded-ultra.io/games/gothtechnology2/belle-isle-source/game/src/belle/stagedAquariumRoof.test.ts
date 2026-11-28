@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
 
 const game=new URL('../../',import.meta.url);
 const receipt=JSON.parse(await readFile(new URL('scripts/staged-landmark-authoring/source/aquarium-roof-ends.json',game),'utf8'));
@@ -121,12 +122,18 @@ test('both endpoint polygons cover each of the 24 roof segments at low, middle a
   }
 });
 
-test('all other assets, collision inputs, placement, LOD and shadow code stay exact',async()=>{
+test('all other assets, collision inputs, placement, LOD and shadow code stay exact outside the pinned readiness registration',async()=>{
   assert.equal(Object.keys(receipt.unchangedAssets).length,9);
   for(const [file,pin] of Object.entries(receipt.unchangedAssets) as [string,any][]){
     const raw=await readFile(new URL('public/belle/staged-architecture/'+file,game));assert.equal(raw.length,pin.bytes);assert.equal(sha(raw),pin.sha256,file);
   }
-  for(const [file,pin] of Object.entries(receipt.collisionInputs.files) as [string,string][]){assert.equal(blob(await readFile(new URL(file,game))),pin,file+' exact authority input');}
+  for(const [file,pin] of Object.entries(receipt.collisionInputs.files) as [string,string][]){
+    const raw=await readFile(new URL(file,game));
+    // Retain the original authority pin. The two explicit loader additions and
+    // new helper are separately pinned; no runtime/evidence bytes are rewritten.
+    const authority=file==='src/belle/world.ts'?originalWorldAuthoritySource(raw,await readFile(new URL('src/belle/waterfrontMaterialReadiness.ts',game))):raw;
+    assert.equal(blob(authority),pin,file+' exact original authority input outside declared readiness registration');
+  }
   assert.equal(blob(await readFile(new URL('public/belle/map.json',game))),receipt.collisionInputs.mapBlob);
   let loader=await readFile(new URL('src/belle/stagedLandmarkStudies.ts',game),'utf8');
   for(const pin of Object.values(receipt.models) as any[]){assert.equal(loader.split(pin.after.sha256).length,2);loader=loader.replace(pin.after.sha256,pin.before.sha256);}
