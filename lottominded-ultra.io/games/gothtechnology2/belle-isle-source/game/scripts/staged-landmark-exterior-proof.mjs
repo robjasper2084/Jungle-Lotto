@@ -2,7 +2,10 @@
  * all actual travel and camera aiming use the public Guide and native input. */
 import assert from 'node:assert/strict';
 import {createExteriorViewScorer,scoreExteriorViewpoint} from './staged-landmark-exterior-view-advice.mjs';
+import {selectExteriorTurn} from './staged-landmark-aligned-turn.mjs';
+import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
 
+const originalExteriorTurn=turnExteriorHeading;
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const edgeKey=(a,b)=>a<b?a+':'+b:b+':'+a;
@@ -374,6 +377,8 @@ export function assertExteriorEvidence(report){
 }
 
 export async function runExteriorProof({page,report,phase,motion,snapshot,guideAction,dismount,focusCanvas,keyDown,keyUp,waitMotion,settle,frames,capture,trace}){
+ const turnExteriorHeading=selectExteriorTurn(report.layout,originalExteriorTurn,headingAllowance);
+ const createExteriorPlanner=createCornerSafeExteriorPlanner;
  report.exteriorViews=[];report.exteriorLegs=[];report.exteriorTurns=[];report.exteriorPlans=[];
  report.exteriorProspectiveRoutes=[];report.exteriorPlanning=[];
  report.manualVisualReviewRequired=true;report.appearanceAccepted=null;report.occlusionAccepted=null;report.collisionAccepted=null;
