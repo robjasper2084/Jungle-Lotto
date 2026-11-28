@@ -1,6 +1,7 @@
 /** Conservative route-search variant. The original constructor is retained as
  * a frozen reference. All original terrain, body, stopping, connector, view and
- * 64-attempt gates are identical; only diagonal corner cutting is disallowed. */
+ * 64-attempt gates are identical. Known corner cuts are avoided first; only a
+ * disconnected search can restore original adjacency on the next attempt. */
 import assert from 'node:assert/strict';
 import {prepareExteriorLegs,checkExteriorProspectivePath,partiallyCoalesceExteriorPath} from './staged-landmark-exterior-proof.mjs';
 import {createExteriorViewScorer} from './staged-landmark-exterior-view-advice.mjs';
@@ -23,6 +24,7 @@ export async function createCornerSafeExteriorPlanner({bounds,camera,layout,quer
  const ground=await query(points);
  async function sweeps(segments){const rows=[];for(let i=0;i<segments.length;i+=2000)rows.push(...await querySweeps(segments.slice(i,i+2000)));assert.equal(rows.length,segments.length,'Incomplete original body-sweep receipt');return rows;}
  async function route(start,bearing,oppositeBearing=null){
+  let conservativeCorners=true;
   const planReceipt={from:{...start},bearing,status:'planning',connectors:[],connectorChanges:[],attempts:[],selected:null,error:null};receipt.plans.push(planReceipt);
   try{
   const starts=points.map((p,i)=>({i,d:distance(start,p)})).filter(v=>ground[v.i].walkable&&v.d<=12).sort((a,b)=>a.d-b.d);
@@ -60,7 +62,7 @@ export async function createCornerSafeExteriorPlanner({bounds,camera,layout,quer
     const neighbours=[];for(const ox of[-1,0,1])for(const oz of[-1,0,1])if((ox||oz)&&x+ox>=0&&x+ox<width&&z+oz>=0&&z+oz<width){
      // A diagonal must not cut a corner already rejected by original terrain.
      // Keep the unchanged edge, body and stopping checks for every offered path.
-     if(ox&&oz&&(!ground[current+ox].walkable||!ground[current+oz*width].walkable))continue;
+     if(conservativeCorners&&ox&&oz&&(!ground[current+ox].walkable||!ground[current+oz*width].walkable))continue;
      neighbours.push(current+ox+oz*width);
     }
     for(const next of neighbours){
@@ -73,6 +75,11 @@ export async function createCornerSafeExteriorPlanner({bounds,camera,layout,quer
    if(!goal){
     const reason=`No connected original-terrain route reaches the required exterior direction (${queue.length} connected cells, ${candidates.length} candidate cells, ${blocked.size} rejected edges)`;
     pathReceipt.disconnected=reason;lastDisconnection=reason;
+    if(conservativeCorners&&attempt<63){
+     conservativeCorners=false;
+     pathReceipt.cornerFallback={nextAttempt:attempt+1,blockedEdges:blocked.size};
+     continue;
+    }
     // Retain the first successful plan unchanged. Only a disconnected search
     // component permits another nearby connector, in the same original order.
     // Its ground, body and complete stopping corridor are checked independently;
