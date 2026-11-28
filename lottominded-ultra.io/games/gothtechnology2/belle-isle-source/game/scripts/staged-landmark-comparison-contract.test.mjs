@@ -318,3 +318,6 @@ test('setting typeahead cannot admit gameplay movement, closed-dialog keys or po
  mode.nativeEvidence.events.at(-1).at=mode.captureWindow.atMs+1;
  assert.throws(()=>assertModeReport(mode),/settings keys occurred after/);
 });
+
+// The unchanged CI invocation also runs these separate post-run observation contracts.
+await import('./staged-landmark-comparison-end-state.test.mjs');
