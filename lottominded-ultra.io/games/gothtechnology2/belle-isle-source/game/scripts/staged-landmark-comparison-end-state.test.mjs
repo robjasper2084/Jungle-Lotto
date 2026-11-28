@@ -11,6 +11,10 @@ const callLine='   report.endStateDiagnostic=await captureComparisonEndState(pag
 const footer="\n// The unchanged CI invocation also runs these separate post-run observation contracts.\nawait import('./staged-landmark-comparison-end-state.test.mjs');\n";
 const originalDriverHash='ba540580fa2eea0b42d3460534858e62a870b92550148de52f5820abc0335776';
 function projectDriver(source){
+ for(const addition of ["import {installComparisonLiveness} from './staged-landmark-comparison-liveness.mjs';\n",'  await context.addInitScript(installComparisonLiveness);\n']){
+  assert.equal(source.split(addition).length-1,1,'Each liveness-only addition must occur once');source=source.replace(addition,'');
+ }
+ assert.equal(hash(source),'f1a1960259c5f7375ca2c434598cb1935d758b948b91599250de08d00c4daa4a','An original #289 driver byte changed');
  for(const addition of [importLine,callLine])assert.equal(source.split(addition).length-1,1,'Each exact additive diagnostic line must occur once');
  const preceding="   try{report.finalObserver=await bounded(page.evaluate(()=>window.__landmarkComparisonObserver?.snapshot()),10_000,'Final renderer receipt');}catch(error){report.errors.push(String(error));}\n";
  assert(source.includes(preceding+callLine),'The observation must follow the unchanged original finalObserver call');
@@ -56,7 +60,7 @@ function browserHarness({lost=[false,false],prior=summarizeComparisonObserver(sy
  return {value:copy(read(freeze(prior))),calls,document,canvas,profile};
 }
 
-test('end-state diagnostic preserves every C3 driver and original contract-test byte through the two-line projection',async()=>{
+test('diagnostic projections preserve every #289/C3 driver and original contract-test byte',async()=>{
  const driver=await readFile(new URL('./staged-landmark-native-comparison.mjs',import.meta.url),'utf8');
  projectDriver(driver);
  for(const change of [
@@ -72,6 +76,9 @@ test('end-state diagnostic preserves every C3 driver and original contract-test 
   ['staged-landmark-comparison-contract.mjs','072e9e58a98b5a86616359cb47c021d0435db72b1855321ea82e426f8df4ab69'],
  ])assert.equal(hash(await readFile(new URL('./'+file,import.meta.url))),expected);
 });
+
+// Retain the existing workflow command while exercising the separate init-script companion.
+await import('./staged-landmark-comparison-liveness.test.mjs');
 
 test('end-state read copies bounded existing UI/observer values and makes only allowed read calls',()=>{
  const {value,calls}=browserHarness();

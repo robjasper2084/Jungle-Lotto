@@ -8,6 +8,7 @@ import {resolve,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {installLandmarkComparisonObserver} from './landmark-comparison-observer.mjs';
 import {captureComparisonEndState} from './staged-landmark-comparison-end-state.mjs';
+import {installComparisonLiveness} from './staged-landmark-comparison-liveness.mjs';
 import {selectNativeByLabel} from './native-select-typeahead.mjs';
 import {sites,views,viewportFor,sha256,assertSourceAssets,assertCapture,assertNativeRoute,assertModeReport,compareReports,verifyCapturePng,cameraContract,assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
 
@@ -190,6 +191,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
   context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:layout==='phone',hasTouch:layout==='phone',reducedMotion:'reduce',serviceWorkers:'block'});
   await context.addInitScript(installLandmarkComparisonObserver,{historyLimit:8});
   await context.addInitScript(installNativeEvidence);
+  await context.addInitScript(installComparisonLiveness);
   page=await context.newPage();page.setDefaultTimeout(90_000);client=await context.newCDPSession(page);
   page.on('pageerror',error=>report.errors.push(String(error)));
   page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
