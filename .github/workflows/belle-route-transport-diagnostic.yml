@@ -1,0 +1,58 @@
+name: Belle Isle route transport diagnostic
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-route-transport-diagnostic.yml'
+      - '.github/diagnostics/belle-route-transport/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-route-transport-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BELLE_ROUTE_TRANSPORT_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  original-object-and-lossless-string:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the unchanged native Chrome and Playwright harness
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Install original source reconstruction dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm ci
+      - name: Verify exact source, full codec contracts and deliberate negative controls
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/route-transport-diagnostic
+          node --test .github/diagnostics/belle-route-transport/transport.test.mjs 2>&1 | tee lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/route-transport-diagnostic/contract-tests.log
+      - name: Measure alternating complete original-object and lossless-string transfers
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -o pipefail
+          node .github/diagnostics/belle-route-transport/benchmark.mjs 2>&1 | tee lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/route-transport-diagnostic/benchmark.log
+      - name: Preserve every diagnostic trial, original output and error
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-route-transport-diagnostic-${{ github.event.pull_request.head.sha || github.sha }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/route-transport-diagnostic/
+          if-no-files-found: warn
+          retention-days: 14
