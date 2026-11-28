@@ -44,12 +44,15 @@ try{
  const card=page.locator('#landmarks .landmark').filter({has:page.getByRole('heading',{name:'RenCen Wintergarden',exact:true})});
  await card.getByRole('button',{name:'Visit Riverwalk entrance'}).click();
  const entry=page.locator('.wintergarden-entry');
+ const rideTools=page.locator('#tools-toggle');
+ const activate=control=>phone?control.tap():control.click();
+ await expect(rideTools).toBeVisible();
  await expect(entry).toBeEnabled({timeout:60000});
  assert.equal(chunks.length,0,'Interior module loaded before entry');
- await entry.click();
+ await activate(entry);
  const dialog=page.getByRole('dialog',{name:'RenCen Wintergarden'});
  await expect(dialog).toBeVisible();
- await expect(page.locator('#ridehud')).toBeHidden();
+ await expect(rideTools).toBeHidden();
  const observe=()=>window.__gdsCamera();
  await page.waitForFunction(()=>window.__gdsCamera().lastInteriorFrame>0);
  const lobby=await page.evaluate(observe);
@@ -99,15 +102,15 @@ try{
  await expect(dialog.locator('[data-level]')).toHaveText('Mezzanine',{timeout:30000});
  report.completed.push('Glass elevator and upper-level walking');
  for(let i=0;i<3;i++){
-  await dialog.getByRole('button',{name:'Return to Riverwalk'}).click();
+  await activate(dialog.getByRole('button',{name:'Return to Riverwalk'}));
   await expect(entry).toBeVisible({timeout:45000});
   await expect(entry).toBeEnabled();
   const outside=await page.evaluate(observe);
   assert.equal(outside.scene,'exterior');
-  await expect(page.locator('#ridehud')).toBeVisible();
+  await expect(rideTools).toBeVisible();
   assert(Math.hypot(outside.position[0]+3085,outside.position[2]-2073)<8,'Wrong exit location');
   if(i<2){
-   await entry.click();
+   await activate(entry);
    await expect(dialog.locator('[data-level]')).toHaveText('Riverwalk lobby');
   }
  }
