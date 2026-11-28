@@ -5,8 +5,12 @@ import {promisify} from 'node:util';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {settingsSha256,settingsGitBlob} from './staged-landmark-settings-trace-contract.mjs';
+import {assertSourceAssets} from './staged-landmark-comparison-contract.mjs';
 
-export const SETTINGS_SOURCE_PARENT=Object.freeze({head:'fdc8b1056907e74582105095289a19dbf7c3ff3a',tree:'3a4f71ff3f9d442d247b961bf777e625569f7bc8'});
+export const SETTINGS_SOURCE_PARENT=Object.freeze({head:'5793818ccddac68631752362e1ef34c80427045c',tree:'73ce0b40e925cb42f9bc0641f6d8f89045a334c4'});
+export const SETTINGS_DIRECT_PARENT_DRIVER_SHA256='ead13006f1979fe1770601b69f2c8b66872e527faa92c4e2508b77c89f118f41';
+export const SETTINGS_PARENT_MANIFEST_BLOB='43cbca5b6d22c21b844ad7dc4f15244d84487fba';
+// Retain the prior #295 inverse as a second unchanged-action proof.
 export const SETTINGS_PARENT_DRIVER_SHA256='eeeed4e0dd88d5a999e1606eff3bb43e0ab106e9f3c02e47f0049e349611c845';
 const prefix='lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/';
 export const SETTINGS_REUSED_HELPERS=Object.freeze({
@@ -17,9 +21,8 @@ export const SETTINGS_REUSED_HELPERS=Object.freeze({
  'supervisor.test.mjs':'062836d3ec9bd85c34ea13564106f6a8d504a35ed0e903a8bebfe3084c741e06',
 });
 const reviewedLayout=new Map([
- ['staged-landmark-native-comparison.mjs','M'],['staged-landmark-comparison-context-events.test.mjs','M'],
- ...['staged-landmark-settings-trace.mjs','staged-landmark-settings-trace-page.mjs','staged-landmark-settings-trace-contract.mjs',
-  'staged-landmark-settings-trace-source.mjs','staged-landmark-settings-trace.test.mjs',...Object.keys(SETTINGS_REUSED_HELPERS).map(x=>'settings-trace-vendor/pr294/'+x)].map(x=>[x,'A']),
+ ...['staged-landmark-native-comparison.mjs','staged-landmark-settings-trace.mjs','staged-landmark-settings-trace-contract.mjs',
+  'staged-landmark-settings-trace-source.mjs','staged-landmark-settings-trace.test.mjs'].map(x=>[x,'M']),
 ].map(([p,status])=>[prefix+p,status]));
 export const SETTINGS_DRIVER_ADDITIONS=Object.freeze([
  "import {installSettingsTrace,installSettingsPageEvidence,settingsCausalPassed} from './staged-landmark-settings-trace.mjs';\n",
@@ -29,7 +32,17 @@ export const SETTINGS_DRIVER_ADDITIONS=Object.freeze([
  "  report.settingsCausalDiagnostic=settingsTrace?.snapshotAndStop(report)??{diagnosticOnly:true,affectsOriginalVerdict:false,passed:false,status:layout==='phone'&&mode==='default'?'unavailable':'not-requested-for-this-mode'};\n",
  '  result.settingsCausalCollectionPassed=result.modes.length===2&&result.modes.every(settingsCausalPassed);\n',
 ]);
+export function projectIndependentStopDriver(source){
+ const substitutions=[
+  ["if(layout==='phone')await context.addInitScript(installSettingsPageEvidence,{enabled:true});","if(layout==='phone'&&mode==='default')await context.addInitScript(installSettingsPageEvidence,{enabled:true});"],
+  ["if(layout==='phone')settingsTrace=installSettingsTrace({browser,context,page,client,game,out,mode,source:{head:sourceSha,tree:sourceTree},build});","if(layout==='phone'&&mode==='default')settingsTrace=installSettingsTrace({browser,context,page,client,game,out,source:{head:sourceSha,tree:sourceTree},build});"],
+  ["status:layout==='phone'?'unavailable':'not-requested-for-this-mode'","status:layout==='phone'&&mode==='default'?'unavailable':'not-requested-for-this-mode'"],
+ ];
+ for(const [current,parent]of substitutions){assert.equal(source.split(current).length-1,1,'Precise both-phone mode binding differs');source=source.replace(current,parent);}
+ assert.equal(settingsSha256(source),SETTINGS_DIRECT_PARENT_DRIVER_SHA256,'A parent #298 driver byte changed');return source;
+}
 export function projectSettingsDriver(source){
+ source=projectIndependentStopDriver(source);
  for(const line of SETTINGS_DRIVER_ADDITIONS){assert.equal(source.split(line).length-1,1,'An exact settings-only addition is absent or repeated');source=source.replace(line,'');}
  const replacements=[
   ['let browser,context,page,client,contextEvents,settingsTrace,stopped=false,timer;','let browser,context,page,client,contextEvents,stopped=false,timer;'],
@@ -62,13 +75,13 @@ export function settingsTreeHash(leaves){
 
 export function settingsCommitParents(raw,tree){
  const headers=raw.split('\n\n',1)[0].split('\n');assert.deepEqual(headers.filter(x=>x.startsWith('tree ')),['tree '+tree]);
- const parents=headers.filter(x=>x.startsWith('parent ')).map(x=>x.slice(7));assert.deepEqual(parents,[SETTINGS_SOURCE_PARENT.head],'Current commit must have the exact sole #295 parent');return parents;
+ const parents=headers.filter(x=>x.startsWith('parent ')).map(x=>x.slice(7));assert.deepEqual(parents,[SETTINGS_SOURCE_PARENT.head],'Current commit must have the exact sole #298 parent');return parents;
 }
 
 export function reverseSettingsTree(currentLeaves,manifest){
  const parent=new Map(currentLeaves.map(row=>[row.path,{...row}]));assert.equal(parent.size,currentLeaves.length);
  const changes=[];
- for(const pin of [...manifest.files,{path:manifest.selfPath,status:'A'}]){
+ for(const pin of [...manifest.files,{path:manifest.selfPath,status:'M',beforeGitBlob:SETTINGS_PARENT_MANIFEST_BLOB}]){
   const current=parent.get(pin.path);assert(current,'A reviewed source leaf is missing');assert.equal(current.mode,'100644');assert.equal(current.type,'blob');
   changes.push({path:pin.path,status:pin.status,beforeMode:pin.status==='A'?'000000':'100644',afterMode:current.mode,beforeBlob:pin.beforeGitBlob??'0'.repeat(40),afterBlob:current.sha});
   if(pin.status==='A')parent.delete(pin.path);
@@ -91,23 +104,36 @@ export function verifySettingsSourceRows({head,tree,parent,parentTree,parents,ch
  const seen=new Set();
  for(const change of changes){
   assert(!seen.has(change.path));seen.add(change.path);assert.equal(change.afterMode,'100644');
-  if(change.path===manifest.selfPath){assert.equal(change.status,'A');continue;}
+  if(change.path===manifest.selfPath){assert.equal(change.status,'M');assert.equal(change.beforeMode,'100644');assert.equal(change.beforeBlob,SETTINGS_PARENT_MANIFEST_BLOB);continue;}
   const pin=expected.get(change.path);assert(pin,'Unreviewed changed file');assert.equal(change.status,pin.status);
   assert.equal(change.status,reviewedLayout.get(change.path));assert.equal(change.beforeMode,change.status==='A'?'000000':'100644');
   assert.equal(change.beforeBlob,pin.beforeGitBlob??'0'.repeat(40));assert.equal(change.afterBlob,pin.afterGitBlob);
   const bytes=files.get(change.path);assert(bytes,'Missing current source bytes');assert.equal(settingsSha256(bytes),pin.afterSha256);assert.equal(settingsGitBlob(bytes),pin.afterGitBlob);
   if(change.path.includes('/settings-trace-vendor/pr294/'))assert.equal(settingsSha256(bytes),SETTINGS_REUSED_HELPERS[change.path.split('/').at(-1)],'Reviewed #294 helper bytes changed');
  }
+ assert.equal(manifest.reusedHelpers.length,Object.keys(SETTINGS_REUSED_HELPERS).length);
+ const helperPaths=new Set();
+ for(const row of manifest.reusedHelpers){
+  const name=row.path.split('/').at(-1);assert.equal(row.path,prefix+'settings-trace-vendor/pr294/'+name);assert(!helperPaths.has(row.path));helperPaths.add(row.path);
+  const bytes=files.get(row.path);assert(bytes,'Missing exact unchanged #294 helper bytes');assert.equal(settingsSha256(bytes),SETTINGS_REUSED_HELPERS[name]);assert.equal(settingsSha256(bytes),row.sha256);assert.equal(settingsGitBlob(bytes),row.gitBlob);
+ }
  const driver=manifest.files.find(x=>x.path.endsWith('/staged-landmark-native-comparison.mjs'));assert(driver);projectSettingsDriver(files.get(driver.path).toString());
  return {head,tree,parent,parentTree,changedPaths:changes.length,wholeParentOutsideReviewedPathsPreserved:true,reviewManifestSelfRequiresIndependentTreeBinding:true};
 }
 
-export async function verifySettingsSource({game,source,build,signal}){
+export function verifySettingsBuildMode(mode,build,sourceAssets){
+ assert(mode==='default'||mode==='staged','Explicit original mode is required');assert.equal(build.mode,mode,'Actual mode and compiled receipt differ');
+ assertSourceAssets(sourceAssets);assert.deepEqual(build.sourceAssets,sourceAssets,'Original source asset pins differ');
+ assert.equal(build.flag,mode==='staged'?'1':'0');assert.equal(build.stagedManifestPresent,mode==='staged');
+ assert.deepEqual(build.builtStagedAssets,mode==='staged'?sourceAssets:[],'Exact mode-specific asset conservation differs');
+ return {mode,flag:build.flag,sourceAssets:sourceAssets.length,builtStagedAssets:build.builtStagedAssets.length,stagedManifestPresent:build.stagedManifestPresent};
+}
+
+export async function verifySettingsSource({game,mode,source,build,signal}){
  const run=promisify(execFile),git=async args=>{signal?.throwIfAborted();return (await run('git',args,{cwd:game,encoding:'utf8',timeout:15000,maxBuffer:8*1024*1024,signal})).stdout.trim();};
  const manifest=JSON.parse(await readFile(new URL('./staged-landmark-settings-trace-manifest.json',import.meta.url),'utf8'));
  const head=await git(['rev-parse','HEAD']),tree=await git(['rev-parse','HEAD^{tree}']);
- assert.equal(source.head,head);assert.equal(source.tree,tree);assert.equal(build.sourceSha,head);assert.equal(build.sourceTree,tree);assert.equal(build.mode,'default');assert.equal(build.flag,'0');
- assert.deepEqual(build.builtStagedAssets,[]);assert.equal(build.stagedManifestPresent,false);
+ assert.equal(source.head,head);assert.equal(source.tree,tree);assert.equal(build.sourceSha,head);assert.equal(build.sourceTree,tree);
  const parents=settingsCommitParents(await git(['cat-file','-p','HEAD']),tree),parent=parents[0];
  const currentLeaves=(await git(['ls-tree','-r','-z','--full-tree','HEAD'])).split('\0').filter(Boolean).map(line=>{
   const m=line.match(/^(\d+) (blob|commit) ([0-9a-f]{40})\t([\s\S]+)$/);assert(m,'Unsupported current source tree leaf');return {mode:m[1],type:m[2],sha:m[3],path:m[4]};
@@ -115,7 +141,11 @@ export async function verifySettingsSource({game,source,build,signal}){
  assert.equal(settingsTreeHash(currentLeaves),tree,'Complete current-tree reconstruction differs');
  const {parentTree,changes}=reverseSettingsTree(currentLeaves,manifest);assert.equal(parentTree,SETTINGS_SOURCE_PARENT.tree,'An unreviewed source or application leaf differs from the exact parent tree');
  assert.equal(await git(['diff','--name-only','HEAD']),'','Tracked source differs from the original exact checkout');
- const repo=await git(['rev-parse','--show-toplevel']),files=new Map();for(const row of manifest.files){signal?.throwIfAborted();files.set(row.path,await readFile(resolve(repo,row.path),{signal}));}
+ const repo=await git(['rev-parse','--show-toplevel']),files=new Map();for(const row of [...manifest.files,...manifest.reusedHelpers]){signal?.throwIfAborted();files.set(row.path,await readFile(resolve(repo,row.path),{signal}));}
+ const assetsManifest=JSON.parse(await readFile(resolve(game,'public/belle/staged-architecture/manifest.json'),{encoding:'utf8',signal}));
+ assert.equal(assetsManifest.productionReady,false);assert.equal(assetsManifest.models.length,4);
+ const sourceAssets=assetsManifest.models.flatMap(model=>model.lods.map(lod=>({site:model.placement.gameMapId||model.placement.gameRoadId,lod:lod.lod,file:lod.file,sha256:lod.sha256,bytes:lod.bytes}))).sort((a,b)=>a.file.localeCompare(b.file));
+ const modeBinding=verifySettingsBuildMode(mode,build,sourceAssets);
  const verified=verifySettingsSourceRows({head,tree,parent,parentTree,parents,changes,manifest,files});
- return {...verified,reviewedManifestSha256:settingsSha256(await readFile(new URL('./staged-landmark-settings-trace-manifest.json',import.meta.url)))};
+ return {...verified,modeBinding,reviewedManifestSha256:settingsSha256(await readFile(new URL('./staged-landmark-settings-trace-manifest.json',import.meta.url)))};
 }

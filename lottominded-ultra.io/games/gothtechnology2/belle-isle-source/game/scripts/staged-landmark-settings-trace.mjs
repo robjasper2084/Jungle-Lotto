@@ -1,4 +1,4 @@
-/** Bounded causal evidence around the unchanged default-phone settings actions.
+/** Bounded causal evidence around the unchanged phone settings actions.
  * Original results/deadlines are never replaced, and teardown never waits here. */
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
@@ -52,13 +52,13 @@ export function assertSettingsPageBinding({browser,context,page,target}){
 }
 
 /** Dependency injection is solely for local synthetic lifecycle controls. */
-export function installSettingsTrace({browser,context,page,client,game,out,source,build},dependencies={}){
+export function installSettingsTrace({browser,context,page,client,game,out,mode,source,build},dependencies={}){
  const now=dependencies.now??(()=>performance.now()),wall=dependencies.wall??(()=>Date.now());
  const setTimer=dependencies.setTimer??setTimeout,clearTimer=dependencies.clearTimer??clearTimeout;
  const inspect=dependencies.inspect??inspectOwnedProcesses,launch=dependencies.launch??defaultFork;
  const output=resolve(out,'settings-causal'),responseTasks=new Set(),pendingTraceReads=new Set(),pendingCpuArchives=new Set(),seenScripts=new Set(),listeners=[],timers=new Set(),analysisAbort=new AbortController();
- const receipt={schema:1,diagnosticOnly:true,releaseAcceptance:false,affectsOriginalVerdict:false,source:structuredClone(source),build:structuredClone(build),
-  scope:'Existing default-phone comparison, settings window only. No recovery, settings substitution, new browser, host-wide scan or90-second performance verdict.',
+ const receipt={schema:1,diagnosticOnly:true,releaseAcceptance:false,affectsOriginalVerdict:false,mode,source:structuredClone(source),build:structuredClone(build),
+  scope:'Existing phone comparison, settings window only. No recovery, settings substitution, new browser, host-wide scan or90-second performance verdict.',
   limits:{...LIMITS,gpu:{...GPU_LIMITS}},status:'installing',passed:false,errors:[],droppedErrors:0,
   scriptReceipts:[],bufferUsage:[],droppedBufferUsage:0,traceCompletions:[],traceStreams:[],samplerStops:[],
   originalCalls:{launch:{channel:'chrome',headless:false,args:['--use-angle=metal']},context:{viewport:targetViewport,deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'}},
@@ -165,7 +165,7 @@ export function installSettingsTrace({browser,context,page,client,game,out,sourc
  }
  const ready=(async()=>{
   try{
-   await mkdir(output,{recursive:true});receipt.sourceVerification=await (dependencies.verifySource??verifySettingsSource)({game,source,build,signal:analysisAbort.signal});active();
+   await mkdir(output,{recursive:true});assert(mode==='default'||mode==='staged','Actual original phone mode is required');receipt.sourceVerification=await (dependencies.verifySource??verifySettingsSource)({game,mode,source,build,signal:analysisAbort.signal});active();
    browserSession=await bounded(browser.newBrowserCDPSession(),'Owned browser CDP session');active();
    on(browserSession,'Tracing.tracingComplete',traceCompleted);
    on(browserSession,'Tracing.bufferUsage',value=>{if(final)return;if(receipt.bufferUsage.length<LIMITS.maximumBufferRows)receipt.bufferUsage.push({...value,observedHostMs:now()});else receipt.droppedBufferUsage++;});
@@ -187,7 +187,6 @@ export function installSettingsTrace({browser,context,page,client,game,out,sourc
     else sampleStartResolve?.();
    }else if(message?.kind==='sample-close'){
     childClosed=true;receipt.sampleClosedObservedHostMs=now();receipt.sampleExit=message.exit;
-    if(!closed)void stop('owned-sample-close');
    }else if(message?.kind==='finished'){
     childFinished=true;receipt.supervisor=message.receipt;
     if(message.receipt?.status!=='completed')fail('native sample',Error('Reviewed owned-GPU supervisor did not complete'));
@@ -198,7 +197,7 @@ export function installSettingsTrace({browser,context,page,client,game,out,sourc
   child.on('error',e=>{fail('supervisor process',e);sampleStartReject?.(e);stopSampler('supervisor-error');});
   child.once('exit',(code,signal)=>{if(final)return;receipt.supervisorExit={code,signal,hostMs:now()};
    if(!childFinished)supervisorReject(Error('Supervisor exited without its complete receipt'));
-   if(!childClosed){fail('supervisor exit',Error('No actual sample-close receipt'));sampleStartReject?.(Error('Supervisor exited before sample start'));if(!closed)void stop('supervisor-exit');}});
+   if(!childClosed){fail('supervisor exit',Error('No actual sample-close receipt'));sampleStartReject?.(Error('Supervisor exited before sample start'));}});
   child.send({type:'start',request},e=>{if(e){fail('supervisor start IPC',e);sampleStartReject?.(e);}});
   child.unref?.();child.channel?.unref?.();
  }
@@ -224,9 +223,13 @@ export function installSettingsTrace({browser,context,page,client,game,out,sourc
    receipt.pageStart=await bounded(page.evaluate(()=>globalThis.__belleSettingsCausalEvidence?.start()),'Settings start marker');active();
    assert(receipt.pageStart?.active&&receipt.pageStart?.markers?.length===1,'Page settings start is unavailable');
    armed=true;receipt.status='recording-settings';receipt.arm.readyHostMs=now();
+   // The observation window is independent of native sample symbol processing.
+   // Original teardown can still end it early; this adds no completion tail.
+   receipt.observationWindow={requestedMs:LIMITS.observationMs,startedHostMs:receipt.arm.readyHostMs,deadlineHostMs:receipt.arm.readyHostMs+LIMITS.observationMs};
+   later(()=>{if(!closed&&!setupExpired){receipt.observationWindow.timerFiredHostMs=now();void stop('fixed-observation-window');}},Math.max(0,Math.ceil(receipt.observationWindow.deadlineHostMs-now())));
    // Unchanged owned sampler has50s execution,55s independent supervisor and60s
    // total parent bound. The original comparison proceeds immediately.
-   later(()=>{if(!childClosed&&!closed){fail('sample total deadline',Error('Owned sampling exceeded60seconds'));stopSampler('total-deadline');void stop('total-deadline');}},Math.max(0,receipt.launchRequestedHostMs+GPU_LIMITS.totalDeadlineMs-now()));
+   later(()=>{if(!childClosed&&!closed){fail('sample total deadline',Error('Owned sampling exceeded60seconds'));stopSampler('total-deadline');}},Math.max(0,receipt.launchRequestedHostMs+GPU_LIMITS.totalDeadlineMs-now()));
   })();work.catch(()=>{});
   arming=(async()=>{try{await bounded(work,'Settings setup barrier',LIMITS.setupMs);return true;}
    catch(e){setupExpired=true;fail('settings setup barrier',e);sampleStartReject?.(e);stopSampler('setup-boundary');void stop('setup-failure');return false;}
@@ -245,7 +248,9 @@ export function installSettingsTrace({browser,context,page,client,game,out,sourc
   },Math.max(0,receipt.stop.completionDeadlineHostMs-now()));
   stopping=(async()=>{
    try{
-    if(armed&&!closed)receipt.pageEnd=await bounded(page.evaluate(()=>globalThis.__belleSettingsCausalEvidence?.stop()),'Settings end marker');
+    let markerError=null;
+    if(armed&&!closed)try{receipt.pageEnd=await bounded(page.evaluate(()=>globalThis.__belleSettingsCausalEvidence?.stop()),'Settings end marker');}
+    catch(e){markerError=e;fail('settings end marker',e);receipt.pageEndFailure={message:errorText(e),hostMs:now()};}
     if(!recording||!cpuRecording){
      if(recording){recording=false;await call(browserSession,'Tracing.end');}
      if(cpuRecording)await bounded(stopCpu(),'Profiler.stop partial archive');
@@ -257,6 +262,9 @@ export function installSettingsTrace({browser,context,page,client,game,out,sourc
     cpuTask=bounded(stopCpu(),'Profiler.stop/archive');cpuTask.catch(e=>fail('Profiler.stop/archive',e));
     receipt.stop.traceEndIssuedHostMs=now();recording=false;await call(browserSession,'Tracing.end');
     await complete;await traceTask;receipt.stop.traceDrainFinishedHostMs=now();const cpu=await cpuTask;active();
+    // A missing marker is still fatal, but it must not discard already returned
+    // CPU/timeline data by skipping their owned stop commands.
+    if(markerError)throw markerError;
     receipt.processesAtEnd=await call(browserSession,'SystemInfo.getProcessInfo');active();
     assert.deepEqual(ownedProcessIds(receipt.processesAtEnd),receipt.identity.ids,'Owned GPU/browser identity changed during settings');
     receipt.identityAfter=await inspect({initial:receipt.processesAtStart,current:receipt.processesAtEnd,uid:process.getuid?.(),previous:receipt.identity,
