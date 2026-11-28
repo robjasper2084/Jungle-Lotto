@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 
-export const SETTINGS_TRACE_LIMITS=Object.freeze({setupMs:5000,operationMs:15000,traceCompletionMs:60000,
+export const SETTINGS_TRACE_LIMITS=Object.freeze({setupMs:5000,observationMs:50000,operationMs:15000,traceCompletionMs:60000,
  traceBufferKiB:262144,maximumTraceBytes:512*1024*1024,maximumCpuBytes:32*1024*1024,
  maximumScriptBytes:16*1024*1024,maximumScripts:16,maximumErrors:64,maximumBufferRows:128});
 export const SETTINGS_MARKER_PREFIX='belle-settings-causal:';
@@ -101,6 +101,7 @@ export function createSettingsTraceAccumulator(cpu,page,{ownedGpuPid=null}={}){
 }
 
 export function settingsCausalPassed(report){
- if(report.layout!=='phone'||report.mode!=='default')return report.settingsCausalDiagnostic?.status==='not-requested-for-this-mode';
- const d=report.settingsCausalDiagnostic;return d?.status==='complete'&&d?.passed===true&&d?.affectsOriginalVerdict===false&&d?.originalVerdict?.passed===report.passed;
+ if(report.layout!=='phone')return report.settingsCausalDiagnostic?.status==='not-requested-for-this-mode';
+ if(report.mode!=='default'&&report.mode!=='staged')return false;
+ const d=report.settingsCausalDiagnostic;return d?.status==='complete'&&d?.passed===true&&d?.mode===report.mode&&d?.affectsOriginalVerdict===false&&d?.originalVerdict?.passed===report.passed;
 }

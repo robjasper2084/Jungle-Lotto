@@ -194,7 +194,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
   await context.addInitScript(installLandmarkComparisonObserver,{historyLimit:8});
   await context.addInitScript(installNativeEvidence);
   await context.addInitScript(installComparisonLiveness);
-  if(layout==='phone'&&mode==='default')await context.addInitScript(installSettingsPageEvidence,{enabled:true});
+  if(layout==='phone')await context.addInitScript(installSettingsPageEvidence,{enabled:true});
   page=await context.newPage();page.setDefaultTimeout(90_000);client=await context.newCDPSession(page);
   page.on('pageerror',error=>report.errors.push(String(error)));
   page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
@@ -208,7 +208,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
    }
   });
   contextEvents=installComparisonContextEvents({client,page,browser,source:{head:sourceSha,tree:sourceTree},phase:()=>report.phase});await contextEvents.ready;
-  if(layout==='phone'&&mode==='default')settingsTrace=installSettingsTrace({browser,context,page,client,game,out,source:{head:sourceSha,tree:sourceTree},build});
+  if(layout==='phone')settingsTrace=installSettingsTrace({browser,context,page,client,game,out,mode,source:{head:sourceSha,tree:sourceTree},build});
   await phase('boot');
   await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1',{waitUntil:'domcontentloaded',timeout:30_000});await page.bringToFront();
   await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),null,{timeout:180_000});
@@ -247,7 +247,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
   }
   report.contextEventDiagnostic=contextEvents?.snapshotAndStop({phase:report.phase,originalPassedBeforeCleanup:report.passed,afterOriginalEndState:true})??
    {diagnosticOnly:true,affectsOriginalVerdict:false,passed:false,status:'unavailable',reason:'The original owned game-page session was not available'};
-  report.settingsCausalDiagnostic=settingsTrace?.snapshotAndStop(report)??{diagnosticOnly:true,affectsOriginalVerdict:false,passed:false,status:layout==='phone'&&mode==='default'?'unavailable':'not-requested-for-this-mode'};
+  report.settingsCausalDiagnostic=settingsTrace?.snapshotAndStop(report)??{diagnosticOnly:true,affectsOriginalVerdict:false,passed:false,status:layout==='phone'?'unavailable':'not-requested-for-this-mode'};
   report.diagnosticCollectionPassed=contextDiagnosticPassed(report);
   await bounded(Promise.all(responseReads),10_000,'Response receipts').catch(error=>report.errors.push(String(error)));
   await bounded(browser?.close(),10_000,'Browser cleanup').catch(error=>report.errors.push(String(error)));

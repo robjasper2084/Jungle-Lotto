@@ -8,8 +8,8 @@ import {mkdtemp,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {installSettingsPageEvidence} from './staged-landmark-settings-trace-page.mjs';
 import {installSettingsTrace,assertSettingsPageBinding,retainCpuStopPromise,summarizeSettingsTraceFile} from './staged-landmark-settings-trace.mjs';
-import {createSettingsTraceAccumulator,SETTINGS_MARKER_PREFIX,SETTINGS_TRACE_CATEGORIES,settingsSha256,settingsCausalPassed} from './staged-landmark-settings-trace-contract.mjs';
-import {projectSettingsDriver,verifySettingsSourceRows,settingsTreeHash,settingsCommitParents,reverseSettingsTree,SETTINGS_SOURCE_PARENT} from './staged-landmark-settings-trace-source.mjs';
+import {createSettingsTraceAccumulator,SETTINGS_MARKER_PREFIX,SETTINGS_TRACE_CATEGORIES,SETTINGS_TRACE_LIMITS,settingsSha256,settingsCausalPassed} from './staged-landmark-settings-trace-contract.mjs';
+import {projectSettingsDriver,projectIndependentStopDriver,verifySettingsSourceRows,verifySettingsBuildMode,settingsTreeHash,settingsCommitParents,reverseSettingsTree,SETTINGS_SOURCE_PARENT,SETTINGS_PARENT_MANIFEST_BLOB} from './staged-landmark-settings-trace-source.mjs';
 import {summarizeTraceSource} from './settings-trace-vendor/pr294/sustained-trace-json.mjs';
 import './settings-trace-vendor/pr294/identity.test.mjs';
 import './settings-trace-vendor/pr294/supervisor.test.mjs';
@@ -17,6 +17,16 @@ import './settings-trace-vendor/pr294/supervisor.test.mjs';
 const clone=x=>structuredClone(x),tick=()=>new Promise(resolve=>setImmediate(resolve));
 const until=async predicate=>{for(let i=0;i<1000;i++){if(predicate())return;await tick();}throw Error('Synthetic operation did not settle');};
 const readEventually=async file=>{for(let i=0;i<1000;i++){try{return await readFile(file);}catch(e){if(e.code!=='ENOENT')throw e;}await tick();}throw Error('Synthetic raw archive was not written: '+file);};
+const collectedReceipt=async out=>{
+ for(let i=0;i<1000;i++){
+  try{const r=JSON.parse(await readFile(join(out,'settings-causal/receipt.json'),'utf8'));
+   if(r.status==='collected-awaiting-original-verdict'&&Number.isFinite(r.collectedBeforeOriginalEndHostMs))return r;
+   if(r.status==='unavailable'||r.status==='failed')throw Error('Synthetic collection failed before the expected positive boundary: '+JSON.stringify(r.errors));
+  }catch(e){if(e.code!=='ENOENT'&&!(e instanceof SyntaxError))throw e;}
+  await tick();
+ }
+ throw Error('Synthetic collection did not finish within the local harness bound');
+};
 function traceFixture(){
  const markers=[{label:'window-start',atMs:1000,detail:null},{label:'quality-change',atMs:1005,detail:{trusted:true,value:'smooth'}},{label:'context-lost',atMs:1015,detail:{trusted:true}},{label:'window-end',atMs:1020,detail:null}];
  const page={url:'http://127.0.0.1:9000/?profile=1',ended:true,markers,errors:[],dropped:0};
@@ -82,14 +92,14 @@ test('actual comparison page binding rejects foreign pages, contexts, targets an
  for(const mutate of [f=>f.context.browser=()=>({}),f=>f.browser.contexts=()=>[f.context,{}],f=>f.context.pages=()=>[f.page,{}],f=>f.page.viewportSize=()=>({width:1280,height:800}),f=>f.target.targetInfo.url='http://127.0.0.1:9001/?profile=1',f=>f.target.targetInfo.type='worker']){const f=pageObjects();mutate(f);assert.throws(()=>assertSettingsPageBinding(f));}
 });
 
-async function lifecycleFixture({browserSessionGate,traceStartGate,verifySourceGate,cpuStopGate,ioRead,withholdTraceCompletion=false,scriptBodyGate,readTraceStream}={}){
+async function lifecycleFixture({mode='default',browserSessionGate,traceStartGate,verifySourceGate,cpuStopGate,ioRead,withholdTraceCompletion=false,scriptBodyGate,readTraceStream,pageEndError,pageEndGate}={}){
  const out=await mkdtemp('/tmp/settings-causal-synthetic-'),f=pageObjects(),fixture=traceFixture(),calls=[],signals=[],timers=new Map();let time=0,next=0,child;
  const inventory={processInfo:[{type:'browser',id:301},{type:'GPU',id:304}]};
  const identity={ids:{browser:301,gpu:304},uid:501,browser:{executable:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'},gpu:{executable:'/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158/Helpers/Google Chrome Helper (GPU).app/Contents/MacOS/Google Chrome Helper (GPU)'}};
  // This synthetic fixture maps the trace GPU PID to the same explicit identity.
  fixture.trace.find(x=>x.args?.name==='GPU Process').pid=304;fixture.trace.find(x=>x.name==='GpuTask').pid=304;
  const session=new EventEmitter();session.send=async(method,args)=>{
-  calls.push({method,args});
+  calls.push({method,args,hostMs:time});
   if(method==='Browser.getVersion')return {product:'Chrome/158.0.8127.89'};
   if(method==='SystemInfo.getProcessInfo')return clone(inventory);
   if(method==='Tracing.start'&&traceStartGate)return traceStartGate;
@@ -97,24 +107,23 @@ async function lifecycleFixture({browserSessionGate,traceStartGate,verifySourceG
   if(method==='IO.read')return ioRead?ioRead(args):{data:JSON.stringify({traceEvents:fixture.trace}),eof:true};
   return {};
  };
- const client={send:async(method,args)=>{calls.push({method,args});if(method==='Target.getTargetInfo')return clone(f.target);if(method==='Profiler.stop')return cpuStopGate??{profile:clone(fixture.cpu)};return {};}};
+ const client={send:async(method,args)=>{calls.push({method,args,hostMs:time});if(method==='Target.getTargetInfo')return clone(f.target);if(method==='Profiler.stop')return cpuStopGate??{profile:clone(fixture.cpu)};return {};}};
  f.browser.newBrowserCDPSession=()=>browserSessionGate??Promise.resolve(session);
- f.page.evaluate=async fn=>{const text=String(fn);if(text.includes('.start()'))return {...clone(fixture.page),active:true,ended:false,markers:[clone(fixture.page.markers[0])]};if(text.includes('.stop()'))return clone(fixture.page);if(text.includes('.cancel()'))return {ended:true};throw Error('Unexpected page evaluation');};
+ f.page.evaluate=async fn=>{const text=String(fn);if(text.includes('.start()'))return {...clone(fixture.page),active:true,ended:false,markers:[clone(fixture.page.markers[0])]};if(text.includes('.stop()')){calls.push({method:'page-end-marker',hostMs:time});if(pageEndError)throw pageEndError;return pageEndGate??clone(fixture.page);}if(text.includes('.cancel()'))return {ended:true};throw Error('Unexpected page evaluation');};
  const source={head:'a'.repeat(40),tree:'b'.repeat(40)},script=Buffer.from('export const example=1;'),build={sourceSha:source.head,sourceTree:source.tree,compiled:[{file:'assets/main.js',bytes:script.length,sha256:settingsSha256(script)}]};
- const controller=installSettingsTrace({...f,client,out,game:'/synthetic',source,build},{platform:'darwin',now:()=>time,wall:()=>1795895000000+time,
+ const controller=installSettingsTrace({...f,client,out,mode,game:'/synthetic',source,build},{platform:'darwin',now:()=>time,wall:()=>1795895000000+time,
   setTimer:(fn,ms)=>{const id=++next;timers.set(id,{fn,at:time+ms});return id;},clearTimer:id=>timers.delete(id),verifySource:()=>verifySourceGate??Promise.resolve({synthetic:true}),inspect:async()=>clone(identity),readTraceStream,
   launch:()=>{child=new EventEmitter();child.connected=true;child.pid=990;child.send=(message,cb)=>{signals.push(message);if(message.type==='start')queueMicrotask(()=>child.emit('message',{kind:'sample-start',sample:{command:'/usr/bin/sample',args:['304','50','10','-f',join(out,'settings-causal/owned-gpu/sample.txt')],startMs:0,startUnixMs:1795895000000},samplerPid:991}));cb?.();};child.unref=()=>{};child.channel={unref(){}};return child;}});
  f.page.emit('response',{url:()=>f.page.url().replace('/?profile=1','/assets/main.js'),status:()=>200,body:async()=>scriptBodyGate??script});
  const advance=ms=>{time+=ms;for(const [id,row]of [...timers])if(row.at<=time){timers.delete(id);row.fn();}};
- const original=()=>({layout:'phone',mode:'default',passed:false,errors:['Original90second fresh-frame timeout'],phase:'aquarium-travel-to-entrance',endStateDiagnostic:{browser:{liveness:{lifecycle:[{type:'webglcontextlost',atMs:1015}]}}}});
- const completeSample=async()=>{advance(50000);await mkdir(join(out,'settings-causal/owned-gpu'),{recursive:true});await writeFile(join(out,'settings-causal/owned-gpu/sample.txt'),'Process: Google Chrome Helper (GPU) [304]\nParent Process: Google Chrome [301]\nCall graph:\nBinary Images:\n');child.emit('message',{kind:'sample-close',exit:{code:0,signal:null}});child.emit('message',{kind:'finished',receipt:{status:'completed',errors:[],exit:{code:0,signal:null}}});};
+ const original=()=>({layout:'phone',mode,passed:false,errors:['Original90second fresh-frame timeout'],phase:'aquarium-travel-to-entrance',endStateDiagnostic:{browser:{liveness:{lifecycle:[{type:'webglcontextlost',atMs:1015}]}}}});
+ const completeSample=async(advanceMs=50000)=>{advance(advanceMs);await mkdir(join(out,'settings-causal/owned-gpu'),{recursive:true});await writeFile(join(out,'settings-causal/owned-gpu/sample.txt'),'Process: Google Chrome Helper (GPU) [304]\nParent Process: Google Chrome [301]\nCall graph:\nBinary Images:\n');child.emit('message',{kind:'sample-close',exit:{code:0,signal:null}});child.emit('message',{kind:'finished',receipt:{status:'completed',errors:[],exit:{code:0,signal:null}}});};
  return {...f,controller,session,client,calls,signals,advance,completeSample,out,original,fixture,script,child:()=>child};
 }
 
 test('synthetic settings capture completes before original boundary and preserves the failed original verdict',async()=>{
  const f=await lifecycleFixture();assert.equal(await f.controller.armBeforeConfigure(),true);await f.completeSample();
- await until(()=>f.calls.some(x=>x.method==='Performance.getMetrics')&&f.calls.filter(x=>x.method==='SystemInfo.getProcessInfo').length===3);
- for(let i=0;i<100;i++)await tick();
+ await collectedReceipt(f.out);
  const original=f.original(),before=clone(original),r=f.controller.snapshotAndStop(original);assert.equal(r.passed,true,JSON.stringify(r.errors));assert.equal(r.status,'complete');assert.deepEqual(original,before);assert.equal(r.originalVerdict.passed,false);assert.equal(r.summary.cpu.negativeDeltas,1);assert.equal(r.nativeSample.identity.pid,304);
  assert.equal(f.calls.filter(x=>x.method==='Tracing.start').length,1);assert.equal(f.calls.filter(x=>x.method==='Profiler.start').length,1);assert.equal(f.calls.filter(x=>x.method==='Profiler.stop').length,1);
  assert.deepEqual(f.calls.find(x=>x.method==='Tracing.start').args.traceConfig.includedCategories,SETTINGS_TRACE_CATEGORIES);
@@ -122,6 +131,35 @@ test('synthetic settings capture completes before original boundary and preserve
  const report={...original,settingsCausalDiagnostic:r};assert.equal(settingsCausalPassed(report),true);assert.equal(report.passed,false);
  assert.equal(r.originalLossWindowComparison.rows[0].signedOriginalMinusCausalMs,0);assert.match(r.originalLossWindowComparison.qualification,/not exact event timestamp identity/);
  assert.match(r.stop.completionBoundScope,/both local analysis passes/);
+ assert.equal(r.stop.trigger,'fixed-observation-window');assert.equal(r.observationWindow.requestedMs,50000);assert.equal(r.observationWindow.timerFiredHostMs-r.observationWindow.startedHostMs,50000);
+});
+
+test('independent50second timer archives raw CPU and trace while native sampler is still processing symbols, without accepting incomplete GPU data',async()=>{
+ const f=await lifecycleFixture();assert.equal(await f.controller.armBeforeConfigure(),true);f.advance(50000);await until(()=>f.calls.some(x=>x.method==='Profiler.stop'));await readEventually(join(f.out,'settings-causal/renderer.cpuprofile.receipt.json'));await until(()=>f.calls.some(x=>x.method==='IO.close'));for(let i=0;i<50;i++)await tick();
+ // Reproduce the retained #298 timing relationship: a little under2seconds of
+ // original-mode life remain after50seconds, and no GPU sample-close yet.
+ f.advance(1951.840958);const original=f.original(),before=clone(original),r=f.controller.snapshotAndStop(original);assert.equal(r.passed,false);assert.equal(r.stop.trigger,'fixed-observation-window');assert.equal(r.sampleClosedObservedHostMs,undefined);assert.equal(r.cpu.bytes,(await readFile(join(f.out,'settings-causal/renderer.cpuprofile'))).length);assert.equal(r.traceStreams[0].complete,true);assert.deepEqual(original,before);
+ assert.equal(f.calls.find(x=>x.method==='Profiler.stop').hostMs,50000);assert.equal(f.calls.filter(x=>x.method==='Profiler.stop').length,1);assert.equal(f.calls.filter(x=>x.method==='Tracing.end').length,1);assert(f.signals.some(x=>x.type==='stop'&&x.reason==='original-end-before-teardown'));
+ const frozen=JSON.stringify(r);await f.completeSample(0);for(let i=0;i<25;i++)await tick();assert.equal(JSON.stringify(f.controller.snapshotAndStop(original)),frozen);
+});
+
+test('early native sampler failure does not stop or extend the independent settings window and cannot qualify a pass',async()=>{
+ const f=await lifecycleFixture();assert.equal(await f.controller.armBeforeConfigure(),true);f.advance(1000);f.child().emit('message',{kind:'sample-close',exit:{code:2,signal:null}});f.child().emit('message',{kind:'finished',receipt:{status:'unavailable',errors:['Original native sample failure'],exit:{code:2,signal:null}}});for(let i=0;i<10;i++)await tick();assert.equal(f.calls.filter(x=>x.method==='Profiler.stop').length,0);
+ f.advance(49000);await until(()=>f.calls.some(x=>x.method==='Profiler.stop'));await readEventually(join(f.out,'settings-causal/renderer.cpuprofile.receipt.json'));for(let i=0;i<50;i++)await tick();const r=f.controller.snapshotAndStop(f.original());assert.equal(r.passed,false);assert.equal(r.stop.trigger,'fixed-observation-window');assert.equal(r.observationWindow.timerFiredHostMs,50000);assert(r.errors.some(x=>x.where==='native sample'));assert.equal(f.calls.filter(x=>x.method==='Tracing.end').length,1);
+});
+
+test('end-marker rejection still stops and archives the owned raw domains while retaining a failed clock contract',async()=>{
+ const markerError=Error('Renderer did not return the end marker'),f=await lifecycleFixture({pageEndError:markerError});assert.equal(await f.controller.armBeforeConfigure(),true);await f.completeSample();await readEventually(join(f.out,'settings-causal/renderer.cpuprofile.receipt.json'));await until(()=>f.calls.some(x=>x.method==='IO.close'));for(let i=0;i<50;i++)await tick();const r=f.controller.snapshotAndStop(f.original());assert.equal(r.passed,false);assert(r.errors.some(x=>x.where==='settings end marker'));assert.equal(r.pageEnd,undefined);assert.equal(r.traceStreams[0].complete,true);assert.equal(f.calls.filter(x=>x.method==='Profiler.stop').length,1);assert.equal(f.calls.filter(x=>x.method==='Tracing.end').length,1);assert.deepEqual(JSON.parse(await readFile(join(f.out,'settings-causal/renderer.cpuprofile'))),f.fixture.cpu);
+});
+
+test('end-marker timeout retains the15second operation bound and still attempts raw stop within the existing60second completion bound',async()=>{
+ let release;const gate=new Promise(yes=>{release=yes;}),f=await lifecycleFixture({pageEndGate:gate});assert.equal(await f.controller.armBeforeConfigure(),true);await f.completeSample();await until(()=>f.calls.some(x=>x.method==='page-end-marker'));assert.equal(f.calls.filter(x=>x.method==='Profiler.stop').length,0);f.advance(15000);await until(()=>f.calls.some(x=>x.method==='Profiler.stop'));await readEventually(join(f.out,'settings-causal/renderer.cpuprofile.receipt.json'));for(let i=0;i<50;i++)await tick();const r=f.controller.snapshotAndStop(f.original()),frozen=JSON.stringify(r);assert.equal(r.passed,false);assert.equal(r.stop.completionDeadlineHostMs-r.stop.requestedHostMs,60000);assert.equal(f.calls.find(x=>x.method==='Profiler.stop').hostMs,65000);assert(r.errors.some(x=>x.where==='settings end marker'&&x.message.includes('15000ms')));release(f.fixture.page);for(let i=0;i<20;i++)await tick();assert.equal(JSON.stringify(f.controller.snapshotAndStop(f.original())),frozen);
+});
+
+test('the staged phone uses the same bounded collector and must independently pass its own diagnostic',async()=>{
+ const f=await lifecycleFixture({mode:'staged'});assert.equal(await f.controller.armBeforeConfigure(),true);await f.completeSample();await collectedReceipt(f.out);const r=f.controller.snapshotAndStop(f.original());assert.equal(r.mode,'staged');assert.equal(r.passed,true,JSON.stringify(r.errors));assert.equal(settingsCausalPassed({...f.original(),settingsCausalDiagnostic:r}),true);
+ assert.equal(settingsCausalPassed({...f.original(),settingsCausalDiagnostic:{status:'not-requested-for-this-mode'}}),false);assert.equal(settingsCausalPassed({...f.original(),settingsCausalDiagnostic:{...r,mode:'default'}}),false);assert.equal(SETTINGS_TRACE_LIMITS.observationMs,50000);
+ assert.equal(settingsCausalPassed({...f.original(),mode:'unknown',settingsCausalDiagnostic:{...r,mode:'unknown'}}),false);
 });
 
 test('early original end synchronously freezes failure, cancels setup and never starts a late sample',async()=>{
@@ -189,7 +227,7 @@ test('first and second local analysis passes abort their file readers at the ori
 });
 
 test('settings driver projection preserves every original #295 action, timeout, second mode and verdict byte',async()=>{
- const source=await readFile(new URL('./staged-landmark-native-comparison.mjs',import.meta.url),'utf8');projectSettingsDriver(source);
+ const source=await readFile(new URL('./staged-landmark-native-comparison.mjs',import.meta.url),'utf8');projectIndependentStopDriver(source);projectSettingsDriver(source);
  for(const [a,b]of [['timeout:90_000','timeout:90_001'],['await configure();','await configure();await configure();'],['MODE_BUDGET=32*60_000','MODE_BUDGET=33*60_000'],['||!result.settingsCausalCollectionPassed','']]){
   assert(source.includes(a),'Mutation anchor missing');assert.throws(()=>projectSettingsDriver(source.replace(a,b)));
  }
@@ -208,7 +246,7 @@ test('depth-one Git keeps the raw sole-parent header while history traversal is 
 });
 
 test('reverse projection detects unknown changed, added, removed or mode-altered leaves without a parent checkout',()=>{
- const before=[{path:'app/scene.ts',mode:'100644',type:'blob',sha:'1'.repeat(40)},{path:'scripts/driver.mjs',mode:'100644',type:'blob',sha:'2'.repeat(40)}],parentTree=settingsTreeHash(before);
+ const before=[{path:'app/scene.ts',mode:'100644',type:'blob',sha:'1'.repeat(40)},{path:'scripts/driver.mjs',mode:'100644',type:'blob',sha:'2'.repeat(40)},{path:'scripts/review.json',mode:'100644',type:'blob',sha:SETTINGS_PARENT_MANIFEST_BLOB}],parentTree=settingsTreeHash(before);
  const manifest={selfPath:'scripts/review.json',files:[{path:'scripts/driver.mjs',status:'M',beforeGitBlob:'2'.repeat(40)},{path:'scripts/collector.mjs',status:'A'}]};
  const current=[before[0],{...before[1],sha:'3'.repeat(40)},{path:'scripts/collector.mjs',mode:'100644',type:'blob',sha:'4'.repeat(40)},{path:manifest.selfPath,mode:'100644',type:'blob',sha:'5'.repeat(40)}];
  assert.equal(reverseSettingsTree(current,manifest).parentTree,parentTree);
@@ -220,14 +258,23 @@ test('reverse projection detects unknown changed, added, removed or mode-altered
 
 test('precise source manifest rejects changed parent, app file, mode, helper bytes and relaxed source pins',async()=>{
  const manifest=JSON.parse(await readFile(new URL('./staged-landmark-settings-trace-manifest.json',import.meta.url),'utf8'));
- const scripts=new URL('.',import.meta.url),files=new Map();for(const row of manifest.files){const relative=row.path.split('/game/scripts/')[1];files.set(row.path,await readFile(new URL(relative,scripts)));}
- const changes=manifest.files.map(x=>({path:x.path,status:x.status,beforeMode:x.status==='A'?'000000':'100644',afterMode:'100644',beforeBlob:x.beforeGitBlob??'0'.repeat(40),afterBlob:x.afterGitBlob}));changes.push({path:manifest.selfPath,status:'A',beforeMode:'000000',afterMode:'100644',beforeBlob:'0'.repeat(40),afterBlob:'c'.repeat(40)});
+ const scripts=new URL('.',import.meta.url),files=new Map();for(const row of [...manifest.files,...manifest.reusedHelpers]){const relative=row.path.split('/game/scripts/')[1];files.set(row.path,await readFile(new URL(relative,scripts)));}
+ const changes=manifest.files.map(x=>({path:x.path,status:x.status,beforeMode:x.status==='A'?'000000':'100644',afterMode:'100644',beforeBlob:x.beforeGitBlob??'0'.repeat(40),afterBlob:x.afterGitBlob}));changes.push({path:manifest.selfPath,status:'M',beforeMode:'100644',afterMode:'100644',beforeBlob:SETTINGS_PARENT_MANIFEST_BLOB,afterBlob:'c'.repeat(40)});
  const input={head:'a'.repeat(40),tree:'b'.repeat(40),parent:SETTINGS_SOURCE_PARENT.head,parentTree:SETTINGS_SOURCE_PARENT.tree,parents:[SETTINGS_SOURCE_PARENT.head],manifest,changes,files};
  assert.equal(verifySettingsSourceRows(input).wholeParentOutsideReviewedPathsPreserved,true);
  for(const mutate of [x=>x.parent='f'.repeat(40),x=>x.parents.push('f'.repeat(40)),x=>x.parentTree='f'.repeat(40),
   x=>x.changes.push({path:'app/runtime.ts',status:'M',beforeMode:'100644',afterMode:'100644',beforeBlob:'1'.repeat(40),afterBlob:'2'.repeat(40)}),
   x=>x.changes[0].afterMode='100755',x=>x.manifest.files[0].afterGitBlob='1'.repeat(40),
-  x=>x.files.set(x.manifest.files.find(r=>r.path.endsWith('/identity.mjs')).path,Buffer.from('changed helper'))]){
+  x=>x.files.set(x.manifest.reusedHelpers.find(r=>r.path.endsWith('/identity.mjs')).path,Buffer.from('changed helper'))]){
   const candidate={...input,manifest:clone(manifest),changes:clone(changes),parents:[...input.parents],files:new Map(files)};mutate(candidate);assert.throws(()=>verifySettingsSourceRows(candidate));
  }
+});
+
+test('actual mode binding retains the exact source asset set and rejects mismatched default/staged flags, assets and manifest claims',()=>{
+ const assets=['107227742','107310050','fixture-third','fixture-fourth'].flatMap((site,n)=>Array.from({length:3},(_,lod)=>({site,lod,file:'model-'+n+'-'+lod+'.glb',bytes:100+n+lod,sha256:String(n+1).repeat(64)})));
+ for(const mode of ['default','staged']){
+  const build={mode,flag:mode==='staged'?'1':'0',sourceAssets:clone(assets),builtStagedAssets:mode==='staged'?clone(assets):[],stagedManifestPresent:mode==='staged'};assert.equal(verifySettingsBuildMode(mode,build,assets).mode,mode);
+  for(const mutate of [x=>x.mode=mode==='staged'?'default':'staged',x=>x.flag=mode==='staged'?'0':'1',x=>x.sourceAssets[0].sha256='0'.repeat(64),x=>x.stagedManifestPresent=!x.stagedManifestPresent,x=>x.builtStagedAssets=mode==='staged'?[]:clone(assets)]){const changed=clone(build);mutate(changed);assert.throws(()=>verifySettingsBuildMode(mode,changed,assets));}
+ }
+ assert.throws(()=>verifySettingsBuildMode(undefined,{},assets));assert.throws(()=>verifySettingsBuildMode('desktop',{},assets));
 });
