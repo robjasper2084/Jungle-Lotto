@@ -7,6 +7,7 @@ import {createRequire} from 'node:module';
 import {resolve,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {installLandmarkComparisonObserver} from './landmark-comparison-observer.mjs';
+import {captureComparisonEndState} from './staged-landmark-comparison-end-state.mjs';
 import {selectNativeByLabel} from './native-select-typeahead.mjs';
 import {sites,views,viewportFor,sha256,assertSourceAssets,assertCapture,assertNativeRoute,assertModeReport,compareReports,verifyCapturePng,cameraContract,assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
 
@@ -234,6 +235,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
    for(const key of [...ownedKeys])try{await bounded(page.keyboard.up(key),10_000,'Native key release');ownedKeys.delete(key);}catch(error){report.errors.push(String(error));}
    try{report.nativeEvidence=await bounded(page.evaluate(()=>window.__landmarkComparisonInputs),10_000,'Native evidence receipt');}catch(error){report.errors.push(String(error));}
    try{report.finalObserver=await bounded(page.evaluate(()=>window.__landmarkComparisonObserver?.snapshot()),10_000,'Final renderer receipt');}catch(error){report.errors.push(String(error));}
+   report.endStateDiagnostic=await captureComparisonEndState(page,report);
   }
   await bounded(Promise.all(responseReads),10_000,'Response receipts').catch(error=>report.errors.push(String(error)));
   await bounded(browser?.close(),10_000,'Browser cleanup').catch(error=>report.errors.push(String(error)));
