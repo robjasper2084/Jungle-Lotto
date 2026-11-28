@@ -1,0 +1,116 @@
+{
+  "parentHead": "fdc8b1056907e74582105095289a19dbf7c3ff3a",
+  "parentTree": "3a4f71ff3f9d442d247b961bf777e625569f7bc8",
+  "selfPath": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-settings-trace-manifest.json",
+  "selfBinding": "This manifest and the complete candidate tree must be pinned independently at publication; no self-referential hash claim.",
+  "files": [
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/settings-trace-vendor/pr294/identity.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "bf11f8ad27ddb5e7b8fa8edb56abc414d337a4dc",
+      "afterSha256": "f784d03d2fb8e0f6992ee7f5cd3ca271e581443ba853ded694905928e4c4532e",
+      "bytes": 10410
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/settings-trace-vendor/pr294/identity.test.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "33f9755ea88691a57e74fe3cbe9e755696654727",
+      "afterSha256": "285c1dad416b24a3b107b5d03a7da62568832745b51e91a00d20b0f6a03d941f",
+      "bytes": 10065
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/settings-trace-vendor/pr294/supervisor.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "abb1c9f2ac6a62639dc25efa1e863f9bfd0f46ad",
+      "afterSha256": "b1114372a8eee42d15da4bcc93c2dec3a538d87d2941156eb4ea0ea21efff23a",
+      "bytes": 9589
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/settings-trace-vendor/pr294/supervisor.test.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "a5283bd15dd3b7a65cae0f7b9ca2f5838e8977ce",
+      "afterSha256": "062836d3ec9bd85c34ea13564106f6a8d504a35ed0e903a8bebfe3084c741e06",
+      "bytes": 5475
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/settings-trace-vendor/pr294/sustained-trace-json.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "7cd2800adbcd140f1f476eb26543cc30cb6913d2",
+      "afterSha256": "044966a0de5d039ecc9032021a7ba1cc0ccbc2543b616be7840a1f0805f8534f",
+      "bytes": 17965
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-comparison-context-events.test.mjs",
+      "status": "M",
+      "mode": "100644",
+      "beforeGitBlob": "0bc7f26768f82c769456adcff70d4e3fde359fb5",
+      "afterGitBlob": "726d4731fff4858c18cd864446527416c8d2588d",
+      "afterSha256": "17dc78f1b5b59895d80c3c92e8c1250937dee1f689707f8b8f0669aa9e2ad384",
+      "bytes": 13683
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-native-comparison.mjs",
+      "status": "M",
+      "mode": "100644",
+      "beforeGitBlob": "1d24b81fadaf2695a4bf46a66b15863a9bca2454",
+      "afterGitBlob": "cc3974d39cae1d053427e45f8bdba74a52b78523",
+      "afterSha256": "ead13006f1979fe1770601b69f2c8b66872e527faa92c4e2508b77c89f118f41",
+      "bytes": 25757
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-settings-trace-contract.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "6f209e44f2ae8a4b848948bab05339867c3a6926",
+      "afterSha256": "a1ab67dc1dfbf1ba8f7ba9be27ccb8cd573cbb6f1273612090c65a08f83cd2d5",
+      "bytes": 10190
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-settings-trace-page.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "86cff6b8aaf9e382b08bc401b9cb5665cddb9ea1",
+      "afterSha256": "0538b8366dee33863da1bee1e36c397f1d7a170d2c0d8c234bb887d25eb8a308",
+      "bytes": 2400
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-settings-trace-source.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "cf5ef0a5d99645d7b58ad44e9981b4fee7d2896d",
+      "afterSha256": "f9170d27d8a01bf1a9bef2de8e3fcf8c90b0eb60fa39130efee12f56c24c7b96",
+      "bytes": 10869
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-settings-trace.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "9048539b91733ed33634ce6e842fc7c2066aeec9",
+      "afterSha256": "e770aa612caeed73e228f343d1ec48014a668d96f44a73bdeecd34ca6cdf3e64",
+      "bytes": 30195
+    },
+    {
+      "path": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/staged-landmark-settings-trace.test.mjs",
+      "status": "A",
+      "mode": "100644",
+      "beforeGitBlob": null,
+      "afterGitBlob": "0cb94b1f6a5bf856cd8eebb0d2ae4f43c575029b",
+      "afterSha256": "ca4bbd00a86a46317d799bda00a32409e92d95210858e22045582b754b800334",
+      "bytes": 29993
+    }
+  ]
+}
