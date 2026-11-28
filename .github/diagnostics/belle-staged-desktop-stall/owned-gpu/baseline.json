@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "scope": "additive-owned-GPU-native-stack-observer",
+  "parentHead": "77b97fee4cd8f9a69422a95e8dcdb1ba603d4d5c",
+  "parentTree": "719a154e922ec2174fed49cb36a04a53bbbe8e5f",
+  "parentHistoricalHead": "2a238fdc9985290a0efc9ab05c96504704f9dec9",
+  "workflowByteIdenticalToParent": true,
+  "appInputUnchanged": true,
+  "files": [
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/README.md",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/README.md",
+      "bytes": 9353,
+      "sha256": "5595bfa38dbe989d2099e5a08d34b5355ea2058367245ca805cbadf9a184caaa",
+      "gitBlob": "156e4fc2d93539fbb51913819ae97465a7063c91"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/archive-source.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/archive-source.mjs",
+      "bytes": 3761,
+      "sha256": "0eebd5f2ca5718de784d58162fd8f233ae338fcf275b233e07ea5ecac3260181",
+      "gitBlob": "5997268e7045d53936bedbb6655df512a5a1cefd"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/contract.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/contract.mjs",
+      "bytes": 21458,
+      "sha256": "c3fcbf843421db9077a5c9f3bff86838ebc97d0e3e602c721518061ff1b8f9a3",
+      "gitBlob": "7e061c24f43ab0fb46c3a27a17b94859c90cb339"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/download-build.py",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/download-build.py",
+      "bytes": 4404,
+      "sha256": "ed100671ebcfa2955784d8a53ee5f97db119329942b89b36585331f0d85bf990",
+      "gitBlob": "6ab81e1791d2c7c24b0192bc03dfa760f12606dd"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/binding.json",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/binding.json",
+      "bytes": 5877,
+      "sha256": "4c9bc7126a66e23eedcad45dcc911b9982c80a37f05e49ef9f61ca0e733d7c10",
+      "gitBlob": "830d3cea198e6065316ced4f0d5c8d349f940f80"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/binding.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/binding.mjs",
+      "bytes": 14789,
+      "sha256": "9f85fcd3584cef9311c51d3f0756c7f6ca700dd6d3f01bd31ddc41a4524e515d",
+      "gitBlob": "f68ee624e6cbf1bd1ad11279b78cffe60dfe4f31"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/binding.test.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/binding.test.mjs",
+      "bytes": 6489,
+      "sha256": "1ed5ed5a58764d3b39553a1ef32817d2009a69ba07fd0ee09e09b5536ae6880f",
+      "gitBlob": "eff8d87e59ac5e5a0551a3d15449bf16f7f579f4"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/README.md",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/README.md",
+      "bytes": 6366,
+      "sha256": "006f7d605f981a4ae619ce34afd2cc3877381a092bae61c716567b1e493229be",
+      "gitBlob": "a913f8a2602d88b10c8b64455782b83cd36ab47b"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/archive-source.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/archive-source.mjs",
+      "bytes": 3761,
+      "sha256": "0eebd5f2ca5718de784d58162fd8f233ae338fcf275b233e07ea5ecac3260181",
+      "gitBlob": "5997268e7045d53936bedbb6655df512a5a1cefd"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/contract.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/contract.mjs",
+      "bytes": 21458,
+      "sha256": "74d1886d577f8a23ed8fb2cdc017c0afa9958d36ed23fc366abee68949dbd327",
+      "gitBlob": "8d68d5104bf960695568ec9643edb6d7253b466d"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/download-build.py",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/download-build.py",
+      "bytes": 4404,
+      "sha256": "6e75f981411fa4ad14f4234261a24fdc3cf241483047c836c6f265db1ad98b24",
+      "gitBlob": "a829e24c79c507ad1dd50aaeb13f72fcdb5c3be3"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/observer.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/observer.mjs",
+      "bytes": 23448,
+      "sha256": "ece06e1049d81939c1866b7ea001ec8fead4a48cf759931600ecd940ce8170f0",
+      "gitBlob": "ed829e412c027e327553ee37dbffb5c48624ad74"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/observer.test.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/observer.test.mjs",
+      "bytes": 33436,
+      "sha256": "9d7b5a805c6dbeb8d2c03d651870dbd48f02a2e9851f77d5d3e7c44460e87e03",
+      "gitBlob": "7442d0fac2613c3a529b158f53234f6e9f7637ce"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/preload.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/preload.mjs",
+      "bytes": 3552,
+      "sha256": "b92ea644d1e114623fcfab502e407c0cddb7aef36f82c6882649bff99c1cb9fc",
+      "gitBlob": "f943c512ee1cc8e4d514f7c501c994449f220a31"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/source.test.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/source.test.mjs",
+      "bytes": 6343,
+      "sha256": "1a13c5e1da43832b79608f0e4cb9b6a0de8b834001563e8927e76f0be36733ea",
+      "gitBlob": "6af9f16aab45e0e8e534fbd2eda5d9461c108fb3"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/sustained-trace-json.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/sustained-trace-json.mjs",
+      "bytes": 17965,
+      "sha256": "044966a0de5d039ecc9032021a7ba1cc0ccbc2543b616be7840a1f0805f8534f",
+      "gitBlob": "7cd2800adbcd140f1f476eb26543cc30cb6913d2"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/sustained-trace-json.test.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/sustained-trace-json.test.mjs",
+      "bytes": 11015,
+      "sha256": "d039b95ef99060d3e6edf8bc75870a88f94b03c3d5eec5c7b01206f3c118d221",
+      "gitBlob": "f102f42711734bc638ddb368fca805aaca1d8466"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/validate-evidence.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/diagnostics/belle-staged-desktop-stall/validate-evidence.mjs",
+      "bytes": 5412,
+      "sha256": "2ef571e18ba50ec64b8ccd8ad2eab09974f280934b7a00f48c32ce94daffc5a6",
+      "gitBlob": "b0fbaaa30d3d849e07090f726a8b40f305a4909d"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/follow-on/historical/workflows/belle-staged-desktop-stall-attribution.yml",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/follow-on/historical/workflows/belle-staged-desktop-stall-attribution.yml",
+      "bytes": 5488,
+      "sha256": "cd93f81073e60d19c97951cc071bd5146072565289f3a1b0dea6c94d2b143c9f",
+      "gitBlob": "c6c60af3d50652c5e6f983a5be55f7e3edaf7224"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/observer.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/observer.mjs",
+      "bytes": 23448,
+      "sha256": "ece06e1049d81939c1866b7ea001ec8fead4a48cf759931600ecd940ce8170f0",
+      "gitBlob": "ed829e412c027e327553ee37dbffb5c48624ad74"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/observer.test.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/observer.test.mjs",
+      "bytes": 33436,
+      "sha256": "9d7b5a805c6dbeb8d2c03d651870dbd48f02a2e9851f77d5d3e7c44460e87e03",
+      "gitBlob": "7442d0fac2613c3a529b158f53234f6e9f7637ce"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/preload.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/preload.mjs",
+      "bytes": 3552,
+      "sha256": "b92ea644d1e114623fcfab502e407c0cddb7aef36f82c6882649bff99c1cb9fc",
+      "gitBlob": "f943c512ee1cc8e4d514f7c501c994449f220a31"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/source.test.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/source.test.mjs",
+      "bytes": 6343,
+      "sha256": "1a13c5e1da43832b79608f0e4cb9b6a0de8b834001563e8927e76f0be36733ea",
+      "gitBlob": "6af9f16aab45e0e8e534fbd2eda5d9461c108fb3"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/sustained-trace-json.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/sustained-trace-json.mjs",
+      "bytes": 17965,
+      "sha256": "044966a0de5d039ecc9032021a7ba1cc0ccbc2543b616be7840a1f0805f8534f",
+      "gitBlob": "7cd2800adbcd140f1f476eb26543cc30cb6913d2"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/sustained-trace-json.test.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/sustained-trace-json.test.mjs",
+      "bytes": 11015,
+      "sha256": "d039b95ef99060d3e6edf8bc75870a88f94b03c3d5eec5c7b01206f3c118d221",
+      "gitBlob": "f102f42711734bc638ddb368fca805aaca1d8466"
+    },
+    {
+      "path": ".github/diagnostics/belle-staged-desktop-stall/validate-evidence.mjs",
+      "snapshot": "parent/diagnostics/belle-staged-desktop-stall/validate-evidence.mjs",
+      "bytes": 5412,
+      "sha256": "2ef571e18ba50ec64b8ccd8ad2eab09974f280934b7a00f48c32ce94daffc5a6",
+      "gitBlob": "b0fbaaa30d3d849e07090f726a8b40f305a4909d"
+    },
+    {
+      "path": ".github/workflows/belle-staged-desktop-stall-attribution.yml",
+      "snapshot": "parent/workflows/belle-staged-desktop-stall-attribution.yml",
+      "bytes": 6591,
+      "sha256": "d3d2aec507afa4ca722faee2bbb8922f48862a86524106f25f6a0d599faf0102",
+      "gitBlob": "c4dc568a2aa06068d7c30744f5b49df05b80e17f"
+    }
+  ],
+  "historicalCommit": {
+    "snapshot": "parent/historical-commit.txt",
+    "bytes": 292,
+    "sha256": "de1d5e95e4645b26d4be33cd9d34bd4be27c47f5a60dd8e8112511c1ecf6a2b9",
+    "gitCommit": "2a238fdc9985290a0efc9ab05c96504704f9dec9"
+  },
+  "historicalTreeProof": "parent/historical-tree-proof.json"
+}
