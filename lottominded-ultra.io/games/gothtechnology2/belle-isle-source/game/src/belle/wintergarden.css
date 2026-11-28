@@ -1,3 +1,5 @@
+/* The shared canvas stays visible while the exterior HUD yields to the interior. */
+body:has(> .wintergarden[open]) > :not(#game):not(.wintergarden) { display:none !important; }
 .wintergarden-entry {
  position:fixed; z-index:20; top:max(6.5rem,env(safe-area-inset-top)); left:50%;
  max-width:calc(100vw - 2rem); transform:translateX(-50%); padding:.7rem 1rem;

@@ -49,6 +49,7 @@ try{
  await entry.click();
  const dialog=page.getByRole('dialog',{name:'RenCen Wintergarden'});
  await expect(dialog).toBeVisible();
+ await expect(page.locator('#ridehud')).toBeHidden();
  const observe=()=>window.__gdsCamera();
  await page.waitForFunction(()=>window.__gdsCamera().lastInteriorFrame>0);
  const lobby=await page.evaluate(observe);
@@ -103,6 +104,7 @@ try{
   await expect(entry).toBeEnabled();
   const outside=await page.evaluate(observe);
   assert.equal(outside.scene,'exterior');
+  await expect(page.locator('#ridehud')).toBeVisible();
   assert(Math.hypot(outside.position[0]+3085,outside.position[2]-2073)<8,'Wrong exit location');
   if(i<2){
    await entry.click();
