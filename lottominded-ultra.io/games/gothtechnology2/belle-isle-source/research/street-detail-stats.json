@@ -1,9 +1,9 @@
 {
   "boxes": 46034,
-  "signs": 55,
+  "signs": 91,
   "crossings": 63,
   "roads": 459,
-  "buildMs": 3601.5694000000003,
+  "buildMs": 1750.8770000000002,
   "notes": [
     "Generated from mapped corridors; curb extents and sign positions are a reconstruction, not a survey.",
     "Central Avenue direction arrows omitted pending confirmation of the 2026 segment boundaries.",
