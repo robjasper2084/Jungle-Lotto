@@ -218,7 +218,7 @@ test('the shipped landmark GLB retains tank interiors, paths, rails, benches and
 
 // Both the original and candidate carry rails, but in different parts of the
 // entrance. Compare actual triangle bounds, not a broad material/name guess.
-async function railTriangleBounds(file:string,keep:(name:string)=>boolean){
+async function railTriangleBounds(file:URL,keep:(name:string)=>boolean){
  const bytes=await readFile(file),jsonBytes=bytes.readUInt32LE(12);
  const gltf=JSON.parse(bytes.subarray(20,20+jsonBytes).toString('utf8'));
  const bin=28+jsonBytes,boxes:{min:number[];max:number[]}[]=[];
@@ -240,10 +240,10 @@ async function railTriangleBounds(file:string,keep:(name:string)=>boolean){
 }
 
 test('retained merged Aquarium rails do not duplicate any staged entrance rail triangles',async()=>{
- const original=await railTriangleBounds(new URL('../../public/belle/landmarks.glb',import.meta.url).pathname,n=>n==='107227742_Aquarium aged handrails');
+ const original=await railTriangleBounds(new URL('../../public/belle/landmarks.glb',import.meta.url),n=>n==='107227742_Aquarium aged handrails');
  assert.equal(original.length,9232);
  for(const file of STUDY_SITES.find(s=>s.id==='107227742')!.files){
-  const staged=await railTriangleBounds(new URL('../../public/belle/staged-architecture/'+file,import.meta.url).pathname,n=>n.startsWith('Entrance/Rail'));
+  const staged=await railTriangleBounds(new URL('../../public/belle/staged-architecture/'+file,import.meta.url),n=>n.startsWith('Entrance/Rail'));
   let separation=Infinity;
   for(const a of original)for(const b of staged){let d2=0;for(let axis=0;axis<3;axis++){const d=Math.max(0,a.min[axis]-b.max[axis],b.min[axis]-a.max[axis]);d2+=d*d;}separation=Math.min(separation,Math.sqrt(d2));}
   if(file===STUDY_SITES.find(s=>s.id==='107227742')!.files[0])assert.ok(staged.length>0);
