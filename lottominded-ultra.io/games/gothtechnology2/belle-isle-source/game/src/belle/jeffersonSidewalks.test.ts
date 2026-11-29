@@ -85,6 +85,29 @@ test('tile-local vertices retain a narrow valid boundary at downtown world coord
  const mesh=scene.children[0] as T.Mesh;assert.notEqual(mesh.position.x,0);assert.equal(mesh.matrixAutoUpdate,false);surface.dispose();
 });
 
+test('adjacent sidewalk panels reuse exact vertices and keep hard-edge normals distinct',()=>{
+ const input=data([
+  {id:'flat',kind:'sidewalk',outer:rectangle(1,1,3,3)},
+  {id:'slope',kind:'sidewalk',outer:rectangle(3,1,5,3)}
+ ]);
+ const surface=createJeffersonSidewalkSurface(input,x=>2+Math.max(0,x-3)*.2);
+ const scene=new T.Scene();surface.addToScene(scene);
+ assert.equal(scene.children.length,1);
+ const mesh=scene.children[0] as T.Mesh,geometry=mesh.geometry;
+ const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),uv=geometry.getAttribute('uv');
+ const seamNormals=new Set<number>();
+ assert.equal(geometry.index!.count,12);
+ assert.ok(position.count<geometry.index!.count,'the two triangles on a panel share vertices');
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i)+mesh.position.x,z=position.getZ(i)+mesh.position.z;
+  assert.equal(uv.getX(i),Math.fround(x/2.4));
+  assert.equal(uv.getY(i),Math.fround(z/2.4));
+  if(x===3&&z===1)seamNormals.add(normal.getX(i));
+ }
+ assert.equal(seamNormals.size,2,'the flat panel and slope retain different normals at their shared corner');
+ surface.dispose();
+});
+
 test('nonfinite queries, missing floors and another terrain level safely preserve existing support',()=>{
  const surface=createJeffersonSidewalkSurface(data([{id:'raised',kind:'sidewalk',outer:rectangle(-5,-5,5,5)}]),()=>2);
  for(const [x,z,base]of [[NaN,0,2],[0,Infinity,2],[0,0,NaN],[0,0,0],[0,0,8]]){const out=sample(4),before=structuredClone(out);assert.equal(surface.sample(x,z,base,out),false);assert.deepEqual(out,before);}
