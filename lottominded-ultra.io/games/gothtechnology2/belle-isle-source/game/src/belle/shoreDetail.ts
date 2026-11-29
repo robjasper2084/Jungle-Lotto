@@ -17,7 +17,7 @@ export function bankGrassGeometry(){
 
 /** One bounded instanced draw per detail kind. Geometry settles into the bank
  * over the outer third of the range, before it leaves the selection pool. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:ShoreInstance[],kind:'rocks'|'plants',name:string){
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string){
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
   oldCompile(shader,renderer);shader.uniforms.shoreViewer=viewer;shader.uniforms.shoreRange=range;
@@ -31,9 +31,10 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  };material.customProgramCacheKey=()=>oldKey+'-shore-distance-settle-v1';
  const capacity=SHORE_BUDGETS.high[kind],mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
  if(instances.length)prepareColoredDetailPool(mesh);
- const locations=new NatureSpatialIndex(instances.map(({x,z},index)=>({x,z,index})));
+ const locations=new NatureSpatialIndex(instances);
  mesh.name=name;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=kind==='rocks';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
- let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity,selected=new Set<number>();
+ let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity;
+ const selected=new Set<number>(),bufferedSlots:number[]=[];
  const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:1};
  function budget(){const b=SHORE_BUDGETS[quality];stats.limit=b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
  budget();
@@ -45,17 +46,26 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    lastX=x;lastZ=z;
    // Keep a fully faded guard band, plus a small preference for existing
    // selections, so crossing a pool boundary does not flicker nearby details.
-   const candidates=locations.within(x,z,stats.range+20).map(item=>({
-    index:item.index,score:Math.sqrt((item.x-x)**2+(item.z-z)**2)-(selected.has(item.index)?12:0),
-   }));
+   const candidates:{index:number;score:number}[]=[];
+   locations.visitWithin(x,z,stats.range+20,(index,distanceSq)=>{
+    candidates.push({index,score:Math.sqrt(distanceSq)-(selected.has(index)?12:0)});
+   });
    candidates.sort((a,b)=>a.score-b.score||a.index-b.index);candidates.length=Math.min(candidates.length,stats.limit);
-   selected=new Set(candidates.map(c=>c.index));mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
+   selected.clear();mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
+   let buffersChanged=false;
    candidates.forEach(({index},slot)=>{
+    selected.add(index);
+    // The source placements are static, so a reused slot still holds the same transform and tint.
+    if(bufferedSlots[slot]===index)return;
+    bufferedSlots[slot]=index;
+    buffersChanged=true;
     const item=instances[index];dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(0,item.yaw,0);dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
     mesh.setMatrixAt(slot,dummy.matrix);mesh.setColorAt(slot,tint.setHex(item.color));
    });
-   mesh.instanceMatrix.needsUpdate=true;
-   if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
+   if(buffersChanged){
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
+   }
   }
  };
 }
