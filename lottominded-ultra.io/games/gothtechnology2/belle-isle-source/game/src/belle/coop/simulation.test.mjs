@@ -27,6 +27,16 @@ test('both Cadillac variants can drive independently, park, and remount',()=>{
  assert.equal(s.cars[0].pose.z,parked.z);
 });
 
+test('a Cadillac crew can start when the current location has no safe land',()=>{
+ const terrain=ground();
+ terrain.map.spawn={x:10,z:10,heading:0};
+ terrain.land=x=>x<60;
+ const pair=new PairSimulation(terrain,manifest({vehicleId:'cadillac'},{vehicleId:'hydraulic-cadillac'}),{x:200,y:2,z:10,heading:0});
+ assert(pair.initial.every(p=>terrain.land(p.x,p.z)&&p.x<30));
+ assert(Math.hypot(pair.initial[0].x-pair.initial[1].x,pair.initial[0].z-pair.initial[1].z)>pair.radius(0)+pair.radius(1));
+ for(let i=0;i<2;i++)assert(pair.cars[i].valid(pair.initial[i].x,pair.initial[i].z,pair.initial[i].heading));
+});
+
 test('both CORLEO seats steer toward their own left and right keyboard inputs',()=>{
  for(const seat of [0,1])for(const right of [false,true]){
   const s=sim({vehicleId:'corleo'},{vehicleId:'corleo:maverick'}),input=new CoopInput(seat?'arrows':'wasd');

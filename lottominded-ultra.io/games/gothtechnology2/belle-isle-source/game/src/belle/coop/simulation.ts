@@ -11,7 +11,7 @@ import type {TerrainSampler,Vec3,ObstacleHit,NavigationObstacle} from '../../../
 import {eucProfile,eucHandling} from '../../../../../swoop-source/src/detroit/electricVehicles.ts';
 import {findPairSpawns,type PlayerManifest,type InputFrame,type Spawn,type Ground,type Seat} from './coop.ts';
 
-export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;bridge?:CarGround['bridge']};
+export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;bridge?:CarGround['bridge'];map?:{spawn?:Omit<Spawn,'y'>}};
 export const COOP_RADIUS=.66;
 const STEP=1/120;
 const neutral=():InputFrame=>({throttle:0,steer:0,brake:false,hop:false,recover:false,interact:false});
@@ -76,7 +76,16 @@ export class PairSimulation{
   this.cars=manifests.map((m,i)=>m.controller==='CarController'?new CarController(this.carGround(i),anchor):undefined);
   const radius=Math.max(...manifests.map((_,i)=>this.radius(i))),airborne=manifests.some(m=>m.controller==='HoverController');
   const ground:Ground=(x,z)=>({height:terrain.height(x,z),land:terrain.land(x,z),blocked:this.spawnBlocked(x,z,radius,airborne)});
-  this.initial=findPairSpawns(anchor,ground,manifests.map((_,i)=>this.radius(i)),(p,i)=>this.carFits(i,p));
+  const radii=manifests.map((_,i)=>this.radius(i));
+  const fits=(p:Spawn,i:number)=>this.carFits(i,p);
+  try{this.initial=findPairSpawns(anchor,ground,radii,fits);}
+  catch(error){
+   // A flight or shore arrival can leave the crew beside water or a narrow path.
+   // Use the regular park start with the same footprint and clearance checks.
+   const start=terrain.map?.spawn;
+   if(!start||!this.cars.some(Boolean))throw error;
+   this.initial=findPairSpawns({...start,y:terrain.height(start.x,start.z)},ground,radii,fits);
+  }
   this.snapshots=this.initial.map(p=>({x:p.x,y:p.y,z:p.z}));
   this.grounds=manifests.map((_,i)=>this.playerTerrain(i));
   this.pending=manifests.map(()=>neutral());this.mounted=manifests.map(()=>true);
