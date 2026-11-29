@@ -4,7 +4,7 @@ import type {NatureRenderProbe} from './renderDiagnostics.ts';
 import {LocalTreeBoundsCache} from './localTreeBoundsCache.ts';
 
 type Stream={attribute:T.BufferAttribute;source:TypedArray};
-type Part={mesh:T.InstancedMesh;base:T.Sphere;streams:Stream[];saved:Map<T.BufferAttribute,Stream>;matrix:Stream|undefined;world:Float64Array;localBounds:LocalTreeBoundsCache};
+type Part={mesh:T.InstancedMesh;base:T.Sphere;geometry:T.BufferGeometry;box:T.Box3;refined?:{bounds:Float64Array;valid:Uint8Array};streams:Stream[];saved:Map<T.BufferAttribute,Stream>;matrix:Stream|undefined;world:Float64Array;localBounds:LocalTreeBoundsCache};
 const FLOAT32_EPSILON=2**-23;
 const IDENTITY_WORLD=new T.Matrix4();
 type TreeShadowView={frustum:T.Frustum;margin:number};
@@ -15,6 +15,8 @@ function affine(matrix:T.Matrix4){const e=matrix.elements;return finiteMatrix(ma
 // precision ulps away from 1. That is not a projective/malformed camera.
 function cameraAffine(matrix:T.Matrix4){const e=matrix.elements;return finiteMatrix(matrix)&&Math.abs(e[3])<1e-12&&Math.abs(e[7])<1e-12&&Math.abs(e[11])<1e-12&&Math.abs(e[15]-1)<1e-12;}
 function finiteSphere(sphere:T.Sphere){return Number.isFinite(sphere.center.x)&&Number.isFinite(sphere.center.y)&&Number.isFinite(sphere.center.z)&&Number.isFinite(sphere.radius)&&sphere.radius>=0;}
+function finiteBox(box:T.Box3){return Number.isFinite(box.min.x)&&Number.isFinite(box.min.y)&&Number.isFinite(box.min.z)&&
+ Number.isFinite(box.max.x)&&Number.isFinite(box.max.y)&&Number.isFinite(box.max.z);}
 function finiteFrustum(frustum:T.Frustum){
  return frustum.planes.every(plane=>Number.isFinite(plane.constant)&&
   Number.isFinite(plane.normal.x)&&Number.isFinite(plane.normal.y)&&Number.isFinite(plane.normal.z)&&plane.normal.lengthSq()>.5);
@@ -65,8 +67,8 @@ export class TreeShadowVisibility {
 /** sqrt(||A||1 * ||A||infinity) bounds the largest linear stretch, including
  * shear. Matrix4.getMaxScaleOnAxis alone is not conservative for sheared parents.
  * Use the stored instance floats, plus a coordinate-scaled float32 margin for
- * the GPU's matrix arithmetic and clip-plane edge rounding. These tree shaders
- * change fragment tint/discard only; they do not displace vertices.
+ * the GPU's matrix arithmetic and clip-plane edge rounding. The input
+ * bounds already include any displacement applied by the crown shader.
  */
 function transformedSphere(source:T.Sphere,matrix:T.Matrix4,target:T.Sphere,intermediateMagnitude=0){
  if(!finiteSphere(source)||!affine(matrix))return false;
@@ -111,15 +113,27 @@ export class TreeInstanceVisibility {
  private readonly projection=new T.Matrix4();private readonly frustum=new T.Frustum();
  private readonly sphere=new T.Sphere();private readonly union=new T.Sphere();
  private readonly paired=new T.Sphere();
- constructor(meshes:readonly T.InstancedMesh[],renderProbe?:NatureRenderProbe,pool:'far'|'near'='far',boundsCounts?:TreeBoundsCounts){
+ private readonly box=new T.Box3();
+ private readonly refineBounds:boolean;
+ constructor(meshes:readonly T.InstancedMesh[],renderProbe?:NatureRenderProbe,pool:'far'|'near'='far',boundsCounts?:TreeBoundsCounts,
+  refineBounds=false){
   this.boundsCounts=boundsCounts;
   this.renderProbe=renderProbe;this.pool=pool;
+  this.refineBounds=refineBounds;
   this.parts=meshes.map(mesh=>{
    mesh.geometry.computeBoundingSphere();
    const base=mesh.geometry.boundingSphere!.clone();
    // Crown wind displaces local x/z by at most .12/.066 before instancing.
-   if(pool==='near'&&mesh.userData.seasonalLeaf)base.radius+=.14;
-   return {mesh,base,streams:[],saved:new Map(),matrix:undefined,world:new Float64Array(16).fill(NaN),localBounds:new LocalTreeBoundsCache(mesh.instanceMatrix.count)};
+   const wind=pool==='near'&&mesh.userData.seasonalLeaf;
+   if(wind)base.radius+=.14;
+   const geometry=mesh.geometry,box=new T.Box3();
+   if(refineBounds){
+    geometry.computeBoundingBox();
+    box.copy(geometry.boundingBox!);
+    if(wind)box.expandByVector(new T.Vector3(.12,0,.066));
+   }
+   const refined=refineBounds?{bounds:new Float64Array(mesh.instanceMatrix.count*6),valid:new Uint8Array(mesh.instanceMatrix.count)}:undefined;
+   return {mesh,base,geometry,box,refined,streams:[],saved:new Map(),matrix:undefined,world:new Float64Array(16).fill(NaN),localBounds:new LocalTreeBoundsCache(mesh.instanceMatrix.count)};
   });
   if(pool==='near')for(const part of this.parts){
    const mesh=part.mesh,raycast=mesh.raycast;
@@ -155,6 +169,7 @@ export class TreeInstanceVisibility {
   }
   for(const part of this.parts){
    const {mesh}=part;part.streams.length=0;
+   part.refined?.valid.fill(0,0,count);
    const attributes=[mesh.instanceMatrix,...(mesh.instanceColor?[mesh.instanceColor]:[]),...Object.values(mesh.geometry.attributes).filter(attribute=>(attribute as T.InstancedBufferAttribute).isInstancedBufferAttribute)];
    for(const attribute of attributes){
     if(!(attribute instanceof T.BufferAttribute)||attribute.count<count||(attribute as T.InstancedBufferAttribute).meshPerAttribute!==1)return;
@@ -212,7 +227,10 @@ export class TreeInstanceVisibility {
  }
 
  private updateBounds(){
-  for(const part of this.parts)part.world.set(part.mesh.matrixWorld.elements);
+  for(const part of this.parts){
+   part.world.set(part.mesh.matrixWorld.elements);
+   part.refined?.valid.fill(0,0,this.count);
+  }
   for(let i=0;i<this.count;i++){
    this.union.makeEmpty();let valid=true;
    for(const part of this.parts){
@@ -226,6 +244,43 @@ export class TreeInstanceVisibility {
    // A malformed bound or transform retains this source instance.
    this.bounds[j+3]=valid?this.union.radius:Infinity;
   }
+ }
+
+ /** A sphere cheaply rejects most trees. Near the edge of the view, test the
+  * authored trunk and canopy bounds separately so a tall tree's vertical
+  * extent cannot keep it in the draw merely because it is beside the camera. */
+ private intersects(frustum:T.Frustum,index:number,margin:number,refine:boolean){
+  if(!refine)return frustum.intersectsSphere(this.sphere);
+  const {center,radius}=this.sphere;
+  let nearEdge=false;
+  for(const plane of frustum.planes){
+   const distance=plane.distanceToPoint(center);
+   if(distance < -radius)return false;
+   if(distance < radius)nearEdge=true;
+  }
+  if(!nearEdge)return true;
+  for(const part of this.parts){
+   const {box,base,mesh,refined}=part;
+   if(!refined||index>=refined.valid.length)return true;
+   const {bounds,valid}=refined;
+   const offset=index*6;
+   if(!valid[index]){
+    this.matrix.fromArray(part.matrix!.source,index*16);
+    this.combined.multiplyMatrices(mesh.matrixWorld,this.matrix);
+    if(!affine(this.combined)||box.isEmpty())return true;
+    // Bound the same two float32 transforms as the sphere broad phase.
+    const magnitude=transformMagnitude(base,this.matrix,mesh.matrixWorld);
+    this.box.copy(box).applyMatrix4(this.combined).expandByScalar(Math.max(.02,16*FLOAT32_EPSILON*(magnitude+1)));
+    if(!finiteBox(this.box))return true;
+    this.box.min.toArray(bounds,offset);
+    this.box.max.toArray(bounds,offset+3);
+    valid[index]=1;
+   }
+   this.box.min.fromArray(bounds,offset);
+   this.box.max.fromArray(bounds,offset+3);
+   if(frustum.intersectsBox(this.box.expandByScalar(margin)))return true;
+  }
+  return false;
  }
 
  render(camera:T.Camera,shadow:TreeShadowView|boolean=false){
@@ -247,13 +302,16 @@ export class TreeInstanceVisibility {
   }
   const e=camera.matrixWorld.elements,cameraMargin=16*FLOAT32_EPSILON*(Math.max(Math.abs(e[12]),Math.abs(e[13]),Math.abs(e[14]))+1);
   const shadowView=typeof shadow==='object'?shadow:undefined;
+  // Alternate card displays can switch geometry between renders. Their
+  // original conservative sphere policy stays in charge until it switches back.
+  const refine=this.refineBounds&&this.parts.every(part=>part.mesh.geometry===part.geometry);
   let kept=0,dirtyStart=this.count,dirtyEnd=0;
   for(let i=0;i<this.count;i++){
    const j=i*4,radius=this.bounds[j+3];
    this.sphere.center.set(this.bounds[j],this.bounds[j+1],this.bounds[j+2]);this.sphere.radius=radius+cameraMargin;
-   if(cull&&Number.isFinite(radius)&&!this.frustum.intersectsSphere(this.sphere)){
+   if(cull&&Number.isFinite(radius)&&!this.intersects(this.frustum,i,cameraMargin,refine)){
     this.sphere.radius=radius+(shadowView?.margin??0);
-    if(!shadowView?.frustum.intersectsSphere(this.sphere))continue;
+    if(!shadowView||!this.intersects(shadowView.frustum,i,shadowView.margin,refine))continue;
    }
    if(kept>=this.shown||this.indices[kept]!==i){
     dirtyStart=Math.min(dirtyStart,kept);dirtyEnd=kept+1;
