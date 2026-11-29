@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {TypedArray} from 'three';
 import type {NatureRenderProbe} from './renderDiagnostics.ts';
 import {LocalTreeBoundsCache} from './localTreeBoundsCache.ts';
+import {uploadInstancePrefix} from './instanceUpload.ts';
 
 type Stream={attribute:T.BufferAttribute;source:TypedArray};
 type Part={mesh:T.InstancedMesh;base:T.Sphere;geometry:T.BufferGeometry;box:T.Box3;refined?:{bounds:Float64Array;valid:Uint8Array};streams:Stream[];saved:Map<T.BufferAttribute,Stream>;matrix:Stream|undefined;world:Float64Array;localBounds:LocalTreeBoundsCache};
@@ -179,10 +180,8 @@ export class TreeInstanceVisibility {
     // Three's first bufferData upload does not consume updateRanges. A later
     // full source rewrite must replace any earlier compact-prefix range even
     // when the new view keeps every source and render() makes no further edit.
-    attribute.clearUpdateRanges();
-    if(count)attribute.addUpdateRange(0,count*attribute.itemSize);
-    attribute.needsUpdate=true;
-    if(this.renderProbe?.active)this.renderProbe.marked('capture',count?count*attribute.itemSize*attribute.array.BYTES_PER_ELEMENT:attribute.array.byteLength);
+    uploadInstancePrefix(attribute,count);
+    if(count&&this.renderProbe?.active)this.renderProbe.marked('capture',count*attribute.itemSize*attribute.array.BYTES_PER_ELEMENT);
     part.streams.push(stream);
     if(attribute===mesh.instanceMatrix)part.matrix=stream;
    }

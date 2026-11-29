@@ -65,10 +65,12 @@ function referenceCapture(state:State){
     // Three's first bufferData upload does not consume updateRanges. A later
     // full source rewrite must replace any earlier compact-prefix range even
     // when the new view keeps every source and render() makes no further edit.
-    attribute.clearUpdateRanges();
-    if(count)attribute.addUpdateRange(0,count*attribute.itemSize);
-    attribute.needsUpdate=true;
-    if(state.renderProbe?.active)state.renderProbe.marked('capture',count?count*attribute.itemSize*attribute.array.BYTES_PER_ELEMENT:attribute.array.byteLength);
+    if(count){
+     attribute.clearUpdateRanges();
+     attribute.addUpdateRange(0,count*attribute.itemSize);
+     attribute.needsUpdate=true;
+     if(state.renderProbe?.active)state.renderProbe.marked('capture',count*attribute.itemSize*attribute.array.BYTES_PER_ELEMENT);
+    }
     part.streams.push(stream);
     if(attribute===mesh.instanceMatrix)part.matrix=stream;
    }
