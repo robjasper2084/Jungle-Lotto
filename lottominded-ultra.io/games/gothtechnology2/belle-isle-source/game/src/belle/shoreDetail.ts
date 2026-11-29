@@ -17,7 +17,8 @@ export function bankGrassGeometry(){
 
 /** Nearby pooled detail fades over the outer third of its viewing range. High
  * rock tiles keep a static instance buffer and can be culled per render camera. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:ShoreInstance[],kind:'rocks'|'plants',name:string,tileHigh=false){
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:ShoreInstance[],kind:'rocks'|'plants',name:string,closeGeometry?:T.BufferGeometry){
+ const tileHigh=!!closeGeometry;
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
   oldCompile(shader,renderer);shader.uniforms.shoreViewer=viewer;shader.uniforms.shoreRange=range;
@@ -34,7 +35,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  if(instances.length)prepareColoredDetailPool(mesh);
  mesh.name=name;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=kind==='rocks';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
  function place(target:T.InstancedMesh,item:ShoreInstance,slot:number){
-  dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(0,item.yaw,0);dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
+  dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(tileHigh?.25*Math.sin(item.x*.78+item.z):0,item.yaw,tileHigh?.31*Math.sin(item.z*.83-item.x):0,'YXZ');dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
   target.setMatrixAt(slot,dummy.matrix);target.setColorAt(slot,tint.setHex(item.color));
  }
  const tiles:T.InstancedMesh[]=[];
@@ -67,7 +68,9 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     mesh.visible=false;stats.visible=0;
     for(const tile of tiles){
      const {center,radius}=tile.boundingSphere!;
-     tile.visible=Math.hypot(x-center.x,z-center.z)<stats.range+radius+8;
+     const distance=Math.hypot(x-center.x,z-center.z);
+     tile.visible=distance<stats.range+radius+8;
+     if(tile.visible)tile.geometry=closeGeometry&&distance<radius+56?closeGeometry:geometry;
      if(tile.visible)stats.visible+=tile.count;
     }
     return;

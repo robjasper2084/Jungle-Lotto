@@ -144,7 +144,7 @@ export function addShoreStrata(scene:T.Scene,map:ParkMap,scree:T.Texture){
    float canalGravel=.80+.28*canalPatch+(shoreHash(floor(canalGrain))-.5)*.15*canalGrainAA;
    float canalWet=1.-smoothstep(1.065,1.40,canalBankWorld.y+(canalPatch-.5)*.12);
    diffuseColor.rgb*=mix(canalTurfTint,vec3(canalGravel),canalSoil)*mix(vec3(1.),vec3(.73,.86,.80),canalWet);
-   float gardenStone=canalGarden*smoothstep(.48,.77,canalBankAcross);
+   float gardenStone=canalGarden*smoothstep(.10,.44,canalBankAcross);
    if(gardenStone>0.)diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(gardenStoneSkin,canalXZ*.92).rgb*mix(1.,.68,canalWet),gardenStone);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    roughnessFactor=mix(roughnessFactor,.61,canalWet*.63);
