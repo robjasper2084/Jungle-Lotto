@@ -6,6 +6,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 type Profile=readonly (readonly [number,number,number])[];
 const corners=['FL','FR','RL','RR'] as const;
 const gold=0xe6ab46,brightGold=0xffcd6a;
+const chrome=0xc1ccd6,brightChrome=0xf1f5fa;
 
 function colorize(geometry:T.BufferGeometry,colorAt:(i:number)=>number){
   const count=geometry.getAttribute('position').count,values=new Float32Array(count*3);
@@ -48,12 +49,12 @@ function makeWireRim(){
       rotation.setFromUnitVectors(axis,direction.normalize());
       midpoint.copy(start).lerp(end,.5);
       spoke.applyQuaternion(rotation).translate(midpoint.x,midpoint.y,midpoint.z);
-      parts.push(colorize(spoke,()=>side>0?brightGold:gold));
+      parts.push(colorize(spoke,()=>side>0?brightChrome:chrome));
     }
   }
   const geometry=mergeGeometries(parts)!;
   parts.forEach(part=>part.dispose());
-  const material=new T.MeshStandardMaterial({name:'Candy red and gold wire finish',vertexColors:true,metalness:.77,roughness:.23});
+  const material=new T.MeshStandardMaterial({name:'Candy red rims with chrome spokes',vertexColors:true,metalness:.77,roughness:.23});
   return new T.Mesh(geometry,material);
 }
 

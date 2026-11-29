@@ -1,6 +1,6 @@
 {
-  "commit": "782fdb2e0312cabb2334fdc5df2770897b3ff90c",
-  "base": "https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/782fdb2e0312cabb2334fdc5df2770897b3ff90c/lottominded-ultra.io/games/gothtechnology2/",
+  "commit": "735f80fe35eea51b71ccbcf0c9e6ae547112849b",
+  "base": "https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/735f80fe35eea51b71ccbcf0c9e6ae547112849b/lottominded-ultra.io/games/gothtechnology2/",
   "files": [
     {
       "path": "belle/vehicles/hydraulics-cadillac.glb",
@@ -9,10 +9,10 @@
       "sha256": "979ec7133647b49100a639344b49dc2ffeb4d8f9cd275cbe7fccd0e1b94f11f3"
     },
     {
-      "path": "assets/DS_Hoodie_Woman_01-CIB7I9_q.glb",
-      "source": "swoop-source/public/exports/rigged-heroes/DS_Hoodie_Woman_01.glb",
-      "bytes": 8751112,
-      "sha256": "7b720fbfe482bb3a76723137e87d966392a21f8304fb6844c064b639910502a1"
+      "path": "assets/DS_Mascot_Suit_01-CZYAymWM.glb",
+      "source": "swoop-source/public/exports/rigged-heroes/DS_Mascot_Suit_01.glb",
+      "bytes": 9044748,
+      "sha256": "c8d68c59c88237b904c4d356a49e8f14aa356cc9c5666f702774ab789f618d7c"
     }
   ]
 }
