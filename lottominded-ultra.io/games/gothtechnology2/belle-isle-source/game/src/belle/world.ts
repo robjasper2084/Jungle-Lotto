@@ -58,6 +58,7 @@ import {loadStartupBytes,loadStartupModel} from './startupAssets.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {addReferenceIsland} from './referenceIsland.ts';
 import {createIslandSky} from './islandSky.ts';
+import {loadShoreRockSkins} from './shoreStone.ts';
 import {addShoreDetails} from './shore.ts';
 import {addShoreStrata} from './shoreStrata.ts';
 import {addGeology} from './geology.ts';
@@ -96,7 +97,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  let decodedBuildings:Awaited<ReturnType<typeof addReferenceArchitecture>>|undefined;
  const buildingLoad=addReferenceArchitecture(referenceBuildings,loader).then(
   buildings=>decodedBuildings=buildings,()=>undefined);
- const [islandSky]=await Promise.all([createIslandSky(scene,renderer,status),loadRealisticMaterials(renderer)]);if(REFERENCE_STYLE)renderer.toneMappingExposure=1.02;
+ const [islandSky,rockSkins]=await Promise.all([createIslandSky(scene,renderer,status),loadShoreRockSkins(renderer),loadRealisticMaterials(renderer)]);if(REFERENCE_STYLE)renderer.toneMappingExposure=1.02;
  const localLights=new LocalLightPool(scene);
  // Surface skins are ready before world creation. Do not fetch the discarded PNG fallback atlases.
  const grass=mat(0x8f9b7e);grass.onBeforeCompile=shader=>{shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nterrainXZ=(modelMatrix*vec4(transformed,1.)).xz;');shader.fragmentShader='varying vec2 terrainXZ;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat meadowVariation=.5+.25*sin(terrainXZ.x*.037+sin(terrainXZ.y*.043)*2.)+.25*sin(terrainXZ.y*.077+terrainXZ.x*.019);diffuseColor.rgb*=mix(vec3(.72,.79,.62),vec3(1.05,1.04,.91),meadowVariation);');};const pavement=mat(0x979b99);finishAsphalt(pavement);const pathMat=mat(0x948f81),concrete=mat(0xbebdb2),sand=mat(0xc3b28c);
@@ -124,7 +125,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  }
  const dryLand:Point[][][]=await fetch('./belle/beach-land.json').then(r=>r.json());for(const p of dryLand)add(poly(p[0],2,p.slice(1)),grass);const beachStats=await addBeach(scene,data,terrain);
  add(buildRiverBank(data,terrain),[riverBankMaterial(),beachStats.material]);
- const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement);const shoreStrata=addShoreStrata(scene,data),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
+ const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement);const shoreStrata=addShoreStrata(scene,data),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
  const waterBanks=addWaterBanks(scene,data,terrain);addWoodlandFloor(scene,data);await yieldStartupTask();
  const water=createWater(scene,renderer,data,terrain,poly);const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
  const gravel=mat(0x8d846c),wood=mat(0x81745b),pavers=pathMat.clone();

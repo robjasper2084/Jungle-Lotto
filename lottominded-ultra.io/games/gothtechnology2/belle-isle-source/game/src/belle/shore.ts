@@ -8,7 +8,7 @@ import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
-import {shoreStoneGeometry,shoreStoneMaterial} from './shoreStone.ts';
+import {shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
 
 /** Bank dressing follows the mapped slope and leaves beaches and bridge openings clear. */
 export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
@@ -102,7 +102,7 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
 }
 
 /** Shoreline surfaces share the controller's mapped bank and ramp heights. */
-export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,grass:T.Material,concrete:T.Material,canalStones:readonly ShoreInstance[]=[]){
+export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,grass:T.Material,concrete:T.Material,skins:ShoreRockSkins,canalStones:readonly ShoreInstance[]=[]){
  const bridge=data.bridge,ux=(bridge.b[0]-bridge.a[0])/bridge.length,uz=(bridge.b[1]-bridge.a[1])/bridge.length;
  const world=(s:number,w:number)=>[bridge.a[0]+ux*s+uz*w,bridge.a[1]+uz*s-ux*w] as Point;
  for(const [start,end]of[[-180,0],[bridge.length,bridge.length+110]]){
@@ -124,7 +124,7 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  for(const stone of canalStones){
   if(!terrain.bridge(stone.x,stone.z).active&&!occupied(stone.x,stone.z,'',stone.sx))plan.stones.push(stone);
  }
- const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(),plan.stones,'rocks','Shoreline riprap');
+ const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap');
  const plants=createShoreDetailPool(scene,bankGrassGeometry(),plantMaterial,plan.plants,'plants','Low riverbank grass');
  const log=new T.CylinderGeometry(.09,.14,1.4,6,1),branch=new T.CylinderGeometry(.035,.065,.55,5,1);
  log.rotateZ(Math.PI/2);branch.rotateZ(-.63);branch.translate(.42,.23,0);

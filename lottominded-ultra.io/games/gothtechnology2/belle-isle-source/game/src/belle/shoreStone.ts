@@ -1,6 +1,25 @@
 import * as T from 'three';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
-import {shoreTextureNoise} from './riverBank.ts';
+import {startupResource,warmTextureList} from './startupWork.ts';
+
+export type ShoreRockSkins={dry:T.Texture;wet:T.Texture};
+export async function loadShoreRockSkins(renderer:T.WebGLRenderer):Promise<ShoreRockSkins>{
+ const loader=new T.TextureLoader();
+ const urls=[new URL('./shoreTextures/limestone.webp',import.meta.url),new URL('./shoreTextures/waterline.webp',import.meta.url)];
+ const loaded=await Promise.allSettled(urls.map(url=>startupResource(loader.loadAsync(url.href),30000,'Shoreline rock texture',t=>t.dispose())));
+ const textures=loaded.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
+ try{
+  const error=loaded.find(r=>r.status==='rejected');
+  if(error)throw error.reason;
+  for(const texture of textures){
+   texture.colorSpace=T.SRGBColorSpace;
+   texture.wrapS=texture.wrapT=T.MirroredRepeatWrapping;
+   texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  }
+  await warmTextureList(renderer,textures);
+  return {dry:textures[0],wet:textures[1]};
+ }catch(error){textures.forEach(t=>t.dispose());throw error;}
+}
 
 /** Broad fractured faces and rounded edges at the same triangle count as
  * the original riprap. The weighted normals keep the larger breaks legible. */
@@ -29,9 +48,11 @@ export function shoreStoneGeometry(){
  return geometry;
 }
 
-export function shoreStoneMaterial(){
+export function shoreStoneMaterial(skins:ShoreRockSkins){
  const material=new T.MeshStandardMaterial({name:'Weathered shoreline limestone',roughness:.89});
+ material.userData.shoreRockSkins=true;
  material.onBeforeCompile=shader=>{
+  shader.uniforms.dryShoreSkin={value:skins.dry};shader.uniforms.wetShoreSkin={value:skins.wet};
   shader.vertexShader='varying vec3 rockWorld; varying float rockFaceHeight;\n'+shader.vertexShader
    .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
     float rockRise=1., rockLean=0.;
@@ -49,26 +70,24 @@ export function shoreStoneMaterial(){
     #endif
     rockWorld=(modelMatrix*rockPosition).xyz;
    `);
-  shader.fragmentShader='varying vec3 rockWorld; varying float rockFaceHeight;\n'+shoreTextureNoise+shader.fragmentShader
-   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    float stoneWet=1.-smoothstep(.06,.81,rockWorld.y);
-    vec2 stoneXZ=vec2(rockWorld.x+.63*rockWorld.y,rockWorld.z-.74*rockWorld.y);
-    float stoneWeather=shoreNoise(stoneXZ*5.25);
-    float stoneVein=rockWorld.y*14.+rockWorld.x*.92+rockWorld.z*1.1+stoneWeather*2.8;
-    float stoneSharp=1.-smoothstep(.35,1.65,fwidth(stoneVein));
-    float stoneSediment=.5+.5*sin(stoneVein);
-    float stoneContact=mix(.72,1.,smoothstep(-.59,.29,rockFaceHeight));
-    diffuseColor.rgb*=mix(vec3(.53,.57,.54),vec3(1.04,.97,.82),smoothstep(.13,.83,stoneWeather))
-     *(1.+(stoneSediment-.5)*.28*stoneSharp)*stoneContact*(1.-stoneWet*.40);
-    // Broken limestone exposes buff planes with thin, discontinuous calcite fissures.
-    float fracturePlane=dot(rockWorld,vec3(.91,2.6,-.73))+.42*stoneWeather;
-    float seamDistance=abs(fract(fracturePlane)-.5);
-    float seam=(1.-smoothstep(.009,.043,seamDistance))*(1.-smoothstep(.02,.22,fwidth(fracturePlane)));
-    float buff=smoothstep(.33,.83,stoneWeather)*smoothstep(-.2,.55,rockFaceHeight);
-    diffuseColor.rgb*=mix(vec3(1.),vec3(1.24,1.12,.96),buff*(1.-stoneWet));
-    diffuseColor.rgb+=vec3(.135,.115,.087)*seam*(.35+.65*buff)*(1.-.72*stoneWet);
-    roughnessFactor=mix(roughnessFactor,.49,stoneWet*.76);
+  shader.fragmentShader='varying vec3 rockWorld; varying float rockFaceHeight; uniform sampler2D dryShoreSkin; uniform sampler2D wetShoreSkin;\n'+`
+   vec3 shoreSkin(sampler2D skin,vec3 point,vec3 weights){
+    return texture2D(skin,point.zy).rgb*weights.x+texture2D(skin,point.xz).rgb*weights.y+
+           texture2D(skin,point.xy).rgb*weights.z;
+   }
+  `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    vec3 face=cross(dFdx(rockWorld),dFdy(rockWorld));
+    vec3 weights=pow(abs(face)/max(length(face),1.e-9),vec3(4.));
+    weights/=max(dot(weights,vec3(1.)),1.e-6);
+    vec3 point=rockWorld*.85;
+    vec3 dry=shoreSkin(dryShoreSkin,point,weights);
+    vec3 damp=shoreSkin(wetShoreSkin,point*1.14+vec3(.37,.19,.63),weights);
+    float grain=dot(dry,vec3(.2126,.7152,.0722));
+    float wet=1.-smoothstep(.11,.84,rockWorld.y+(grain-.35)*.24);
+    float contact=mix(.81,1.,smoothstep(-.66,.20,rockFaceHeight));
+    diffuseColor.rgb=mix(dry,damp,wet)*(.64+.84*diffuseColor.rgb)*contact;
+    roughnessFactor=mix(.86,.49,wet);
    `);
- };material.customProgramCacheKey=()=> 'weathered-shore-limestone-v3';
+ };material.customProgramCacheKey=()=> 'higgsfield-shore-limestone-v1';
  return material;
 }
