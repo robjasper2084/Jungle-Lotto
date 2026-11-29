@@ -36,6 +36,20 @@ function locationTransition(){
  return property(changes[0].arguments![0],'onFollowChanged');
 }
 
+test('dialog checks see open, close, insertion and removal between reads',()=>{
+ const gameDialogs:{hasAttribute:(name:string)=>boolean}[]=[];
+ const dialog=()=>{let open=false;return {hasAttribute:(name:string)=>name==='open'&&open,setOpen:(value:boolean)=>{open=value;}};};
+ const first=dialog(),second=dialog();
+ const js=ts.transpileModule('('+declaration('hasOpenDialog').getText(ast)+')',
+  {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+ const read=vm.runInNewContext(js,{gameDialogs}) as ()=>boolean;
+ assert.equal(read(),false);
+ gameDialogs.push(first);first.setOpen(true);assert.equal(read(),true);
+ first.setOpen(false);assert.equal(read(),false);
+ second.setOpen(true);gameDialogs.push(second);assert.equal(read(),true);
+ gameDialogs.pop();assert.equal(read(),false);
+});
+
 function frameClockFixture(){
  const frameStatements=declaration('frame').body!.statements;
  const end=frameStatements.findIndex(statement=>ts.isExpressionStatement(statement)&&
@@ -49,7 +63,7 @@ function frameClockFixture(){
  const interiorFrames:number[]=[];
  const context={locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},renderer:{},lastInteriorFrame:0,
-  active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,
+  active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
