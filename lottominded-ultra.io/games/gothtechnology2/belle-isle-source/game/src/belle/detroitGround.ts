@@ -1,4 +1,5 @@
 import raw from './detroitDistricts.json' with {type:'json'};
+import riverbank from './wintergardenRiverbank.json' with {type:'json'};
 import type {Point,Landmark} from './terrain.ts';
 
 export type Street={id:string;name:string;width:number;points:Point[]};
@@ -10,7 +11,10 @@ type DistrictData={
   trees:Point[]; stones:[number,number,number][]; gate:Point; cut:Point;
   grid:{x0:number;z0:number;nx:number;nz:number;step:number;heights:number[]}
 };
-export const districts=raw as unknown as DistrictData;
+// The Jefferson extension supplies the RenCen riverbank for both drawing and walking.
+const baseDistricts=raw as unknown as DistrictData;
+const wintergardenBank=riverbank as Point[][][];
+export const districts:DistrictData={...baseDistricts,land:[...baseDistricts.land,...wintergardenBank],flat:[...baseDistricts.flat,...wintergardenBank]};
 const grid=districts.grid;
 export function districtHeight(x:number,z:number):number|undefined {
   const u=(x-grid.x0)/grid.step,v=(z-grid.z0)/grid.step;
