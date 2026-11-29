@@ -18,18 +18,20 @@ type Vehicle={x:number;y:number;z:number;speed:number;rpm:number}|null;
 /** Geographic water surfaces with a bounded near-field mesh and vehicle displacement. */
 export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,terrain:ParkTerrain,polygon:(p:Point[],y:number,holes?:Point[][])=>T.BufferGeometry){
  const fountainNight={value:0},fountain=scottLayout(map),fountainLighting=createFountainLighting();const reflectionTint={value:new T.Color(1,1,1)},skyLight={value:1};
+ const {a,b,length:bridgeLength}=map.bridge;
+ const bridgeAxis={value:new T.Vector4(a[0],a[1],(b[0]-a[0])/bridgeLength,(b[1]-a[1])/bridgeLength)};
  const riverSunDirection={value:new T.Vector3(0,1,0)},riverSunGlint={value:0};
  const time={value:0},centre={value:new T.Vector2()},vehicle={value:new T.Vector4(0,0,0,0)},ripples={value:Array.from({length:12},()=>new T.Vector4(0,0,-100,0))};const shipWake={value:Array.from({length:4},()=>new T.Vector4())},shipShape={value:Array.from({length:4},()=>new T.Vector4())};let active:Vehicle=null,lastRipple=0,cursor=0;
  const activeRipples={value:false};
  const pixels=new Uint8Array(128*128*4);const field=(x:number,y:number)=>Math.sin(x*.147+y*.196+1.7*Math.sin(y*.098))+Math.sin(x*.294-y*.245+.8*Math.sin(x*.098))*.45+Math.sin(x*.687+y*.54)*.18;
  for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4;pixels[i]=128+Math.round((field(x+1,y)-field(x-1,y))*70);pixels[i+1]=128+Math.round((field(x,y+1)-field(x,y-1))*70);pixels[i+2]=pixels[i+3]=255;}
  const normals=realisticWaterNormal()??new T.DataTexture(pixels,128,128);normals.wrapS=normals.wrapT=T.RepeatWrapping;normals.magFilter=T.LinearFilter;normals.minFilter=T.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
- const uniformHeader='uniform sampler2D tracedSky;uniform float tracedSkyReady;'+FOUNTAIN_COLOR_UNIFORMS+'uniform float fountainNight;uniform vec2 fountainCentre;uniform vec3 riverSkyTint;uniform vec3 riverSunDirection;uniform float riverSunGlint;uniform float riverTime;uniform sampler2D riverNormals;uniform vec2 riverCentre;uniform vec4 hoverWash;uniform vec4 riverRipples[12];uniform bool activeRipples;uniform vec4 shipWake[4];uniform vec4 shipShape[4];varying vec3 riverWorld;';
+ const uniformHeader='uniform sampler2D tracedSky;uniform float tracedSkyReady;'+FOUNTAIN_COLOR_UNIFORMS+'uniform float fountainNight;uniform vec2 fountainCentre;uniform vec4 bridgeAxis;uniform float bridgeLength;uniform vec3 riverSkyTint;uniform vec3 riverSunDirection;uniform float riverSunGlint;uniform float riverTime;uniform sampler2D riverNormals;uniform vec2 riverCentre;uniform vec4 hoverWash;uniform vec4 riverRipples[12];uniform bool activeRipples;uniform vec4 shipWake[4];uniform vec4 shipShape[4];varying vec3 riverWorld;';
  function material(kind:'near'|'far'|'lagoon'){
   const m=new T.MeshPhysicalMaterial({color:kind==='lagoon'?0x284b48:0x50859f,roughness:kind==='lagoon'?.12:.28,metalness:kind==='lagoon'?.08:.035,envMapIntensity:kind==='lagoon'?1.15:.85,clearcoat:kind==='lagoon'?.60:0,clearcoatRoughness:.15});
   if(REFERENCE_STYLE){m.color.setHex(kind==='lagoon'?0x335c61:0x2c5966);m.roughness=.20;m.metalness=.015;m.envMapIntensity=.9;m.clearcoat=kind==='lagoon'?.25:0;}
   m.onBeforeCompile=shader=>{
-   Object.assign(shader.uniforms,{tracedSky:skyRadiance.texture,tracedSkyReady:skyRadiance.ready,...fountainLighting.uniforms,fountainNight,fountainCentre:{value:new T.Vector2(fountain.x,fountain.z)},riverSkyTint:reflectionTint,riverSunDirection,riverSunGlint,riverTime:time,riverNormals:{value:normals},riverCentre:centre,hoverWash:vehicle,riverRipples:ripples,activeRipples,shipWake,shipShape});
+   Object.assign(shader.uniforms,{tracedSky:skyRadiance.texture,tracedSkyReady:skyRadiance.ready,...fountainLighting.uniforms,bridgeAxis,bridgeLength:{value:bridgeLength},fountainNight,fountainCentre:{value:new T.Vector2(fountain.x,fountain.z)},riverSkyTint:reflectionTint,riverSunDirection,riverSunGlint,riverTime:time,riverNormals:{value:normals},riverCentre:centre,hoverWash:vehicle,riverRipples:ripples,activeRipples,shipWake,shipShape});
    shader.vertexShader='uniform float riverTime;uniform vec2 riverCentre;varying vec3 riverWorld;\n'+shader.vertexShader;
    // Keep the original near shader text. Every far-ring vertex is at least
    // 200 m from the shared centre, beyond this unchanged 195 m wave fade.
@@ -101,6 +103,38 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  float riverSunAlignment=max(0.,dot(normalize(cameraPosition-riverWorld),riverSunReflection));
  float riverSunSparkle=.78+.22*clamp((r1.x+r2.y)*riverNormalVisibility,-1.,1.);
  ${riverPhotoGlintGLSL(REFERENCE_STYLE)}
+ // Reflect the two rows of MacArthur lamps across the water plane. At each
+ // fragment only the closest pole on either rail can contribute.
+ if(fountainNight>.005){
+  vec2 sight=riverWorld.xz-cameraPosition.xz;
+  vec2 relative=riverWorld.xz-bridgeAxis.xy;
+  vec2 sideAxis=vec2(bridgeAxis.w,-bridgeAxis.z);
+  float along=dot(relative,bridgeAxis.zw),crossBank=dot(relative,sideAxis);
+  if(along>-240.&&along<bridgeLength+240.&&abs(crossBank)<350.){
+   float range=max(length(sight),.01);
+   vec2 direction=sight/range;
+   float crossView=dot(direction,sideAxis);
+   float eyeAcross=dot(cameraPosition.xz-bridgeAxis.xy,sideAxis);
+   if(abs(crossView)>.045)for(int row=0;row<2;row++){
+    float rail=row==0?-11.9:11.9;
+    float crossing=(rail-eyeAcross)/crossView;
+    if(crossing<=range||crossing>1200.)continue;
+    float station=dot(cameraPosition.xz+direction*crossing-bridgeAxis.xy,bridgeAxis.zw);
+    float pole=clamp(floor(station/35.+.5)*35.,0.,floor((bridgeLength-.001)/35.)*35.);
+    float acrossLamp=(station-pole)*crossView;
+    float lampHeight=13.1+4.*sin(3.14159*pole/bridgeLength);
+    float eyeHeight=max(cameraPosition.y-riverWorld.y,.35);
+    float hit=crossing*eyeHeight/(eyeHeight+lampHeight);
+    float crossWidth=min(1.0+crossing*.002,abs(crossView)*12.);
+    float sweep=acrossLamp/(crossWidth+.01);
+    float tail=(range-hit)/max(1.1,hit*.23);
+    float streak=exp(-2.*sweep*sweep-1.6*tail*tail);
+    float phase=dot(riverWorld.xz,vec2(.45,4.1))+riverTime*1.7+r1.x*2.;
+    float glint=.31+.32*(.5+.5*cos(phase))+.37*clamp((r1.y+r2.x)*.5+.5,0.,1.);
+    totalEmissiveRadiance+=vec3(.83,.53,.24)*fountainNight*streak*glint*.46;
+   }
+  }
+ }
 
 `);
    if(kind==='lagoon')shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>

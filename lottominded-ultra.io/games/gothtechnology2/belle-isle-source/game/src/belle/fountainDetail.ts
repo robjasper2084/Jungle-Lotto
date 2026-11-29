@@ -1,3 +1,4 @@
+import {scottCarvings} from './scottCarvings.ts';
 import {FOUNTAIN_COLOR_UNIFORMS,type createFountainLighting} from './fountainLighting.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,7 +8,7 @@ import {scottLayout,cascadePoint,cascadeLevel,CASCADE_STEPS,CASCADE_START,CASCAD
 
 /** Reference-guided Scott terraces and fixed architectural uplights, shared across all viewing distances. */
 export function addScottDetails(scene:T.Scene,map:ParkMap,architecture:T.Object3D,night:{value:number},time:{value:number},lighting:ReturnType<typeof createFountainLighting>){
- const p=scottLayout(map),geometries:T.BufferGeometry[]=[],pools:T.BufferGeometry[]=[],flows:Flow[]=[];
+ const p=scottLayout(map),geometries=scottCarvings(p),pools:T.BufferGeometry[]=[],flows:Flow[]=[];
  const marble=new T.MeshStandardMaterial({name:'Scott cascade carved pale stone',color:0xddd9c8,roughness:.65});
  function dress(original:T.MeshStandardMaterial){const material=original.clone(),base=original.onBeforeCompile,baseKey=original.customProgramCacheKey();material.onBeforeCompile=(shader,r)=>{base(shader,r);Object.assign(shader.uniforms,{...lighting.uniforms,fountainNight:night,fountainCentre:{value:new T.Vector2(p.x,p.z)}});
  shader.vertexShader='varying vec3 fountainWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfountainWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -15,13 +16,35 @@ export function addScottDetails(scene:T.Scene,map:ParkMap,architecture:T.Object3
  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
  float vein=sin(fountainWorld.x*2.2+fountainWorld.y*4.+sin(fountainWorld.z*1.7));
  diffuseColor.rgb*=.97+.03*vein;
+ vec2 carvedXZ=fountainWorld.xz-fountainCentre;
+ float carvingRadius=length(carvedXZ);
+ if(carvingRadius<5. && fountainWorld.y>5.45 && fountainWorld.y<7.20){
+  float angle=atan(carvedXZ.x,carvedXZ.y);
+  vec2 panel=vec2(fract(angle*3.81972+.5)-.5,(fountainWorld.y-6.34)/1.65);
+  float scallop=abs(length(vec2(panel.x*1.9,panel.y*1.32))-.47);
+  float edge=1.-smoothstep(.012,.040+fwidth(panel.y),scallop);
+  float relief=.5+.5*sin(34.*panel.x+8.*panel.y);
+  diffuseColor.rgb*=1.-edge*.23-.06*relief*smoothstep(.33,.46,abs(panel.x));
+ }
+ if(carvingRadius>70.){
+  // Mineral deposits along worn step nosings and dark joints between slabs.
+  float joint=abs(fract(dot(carvedXZ,vec2(.3809,.9246))/2.35+.5)-.5);
+  float seam=(1.-smoothstep(.002,.016+fwidth(joint),joint))*(1.-smoothstep(.015,.11,fwidth(joint)));
+  float worn=.5+.5*sin(dot(carvedXZ,vec2(1.7,.46))+vein);
+  diffuseColor.rgb*=1.-.19*seam-.062*worn;
+ }
  `);shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
  vec2 fp=fountainWorld.xz-fountainCentre;float fr=length(fp),fa=atan(fp.x,fp.y);
  float fixture=pow(.5+.5*cos(fa*8.),8.);
  vec3 amber=fountainPrimary,rose=fountainSecondary;
  vec3 wash=mix(amber,rose,.5+.5*sin(fa*2.+.9));
  float band=exp(-abs(fountainWorld.y-3.3)*.65)+.8*exp(-abs(fountainWorld.y-6.9)*1.1)+.65*exp(-abs(fountainWorld.y-10.1)*1.3);
- float strength=(.16+fixture*.65)*band;
+ float strength=(.24+fixture*.76)*band;
+ if(fr<7.5){
+  float lip=exp(-abs(fountainWorld.y-9.95)*2.3);
+  wash=mix(wash,vec3(1.,.46,.095),.26+.20*lip);
+  strength+=.32*lip;
+ }
  if(fr>20.){wash=mix(amber,rose,.35+.35*sin(fr*.28));strength=.28+.30*pow(.5+.5*cos(fr*.84),6.);}
  totalEmissiveRadiance+=wash*strength*fountainNight;
  `);};material.customProgramCacheKey=()=>baseKey+'-scott-carved-uplight-cycle-v2';return material;}

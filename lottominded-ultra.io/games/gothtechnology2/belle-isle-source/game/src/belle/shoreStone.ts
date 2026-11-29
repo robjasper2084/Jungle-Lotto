@@ -23,7 +23,7 @@ export function shoreStoneGeometry(){
   a.fromBufferAttribute(vertices,i);b.fromBufferAttribute(vertices,i+1).sub(a);c.fromBufferAttribute(vertices,i+2).sub(a);
   b.cross(c).normalize();
   for(let j=i;j<i+3;j++){
-   n.fromBufferAttribute(normals,j).lerp(b,.25).normalize();normals.setXYZ(j,n.x,n.y,n.z);
+   n.fromBufferAttribute(normals,j).lerp(b,.43).normalize();normals.setXYZ(j,n.x,n.y,n.z);
   }
  }
  return geometry;
@@ -60,8 +60,15 @@ export function shoreStoneMaterial(){
     float stoneContact=mix(.72,1.,smoothstep(-.59,.29,rockFaceHeight));
     diffuseColor.rgb*=mix(vec3(.53,.57,.54),vec3(1.04,.97,.82),smoothstep(.13,.83,stoneWeather))
      *(1.+(stoneSediment-.5)*.28*stoneSharp)*stoneContact*(1.-stoneWet*.40);
+    // Broken limestone exposes buff planes with thin, discontinuous calcite fissures.
+    float fracturePlane=dot(rockWorld,vec3(.91,2.6,-.73))+.42*stoneWeather;
+    float seamDistance=abs(fract(fracturePlane)-.5);
+    float seam=(1.-smoothstep(.009,.043,seamDistance))*(1.-smoothstep(.02,.22,fwidth(fracturePlane)));
+    float buff=smoothstep(.33,.83,stoneWeather)*smoothstep(-.2,.55,rockFaceHeight);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.24,1.12,.96),buff*(1.-stoneWet));
+    diffuseColor.rgb+=vec3(.135,.115,.087)*seam*(.35+.65*buff)*(1.-.72*stoneWet);
     roughnessFactor=mix(roughnessFactor,.49,stoneWet*.76);
    `);
- };material.customProgramCacheKey=()=> 'weathered-shore-limestone-v2';
+ };material.customProgramCacheKey=()=> 'weathered-shore-limestone-v3';
  return material;
 }
