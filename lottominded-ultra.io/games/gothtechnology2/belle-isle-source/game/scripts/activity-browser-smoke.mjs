@@ -1,6 +1,7 @@
 /** Real built-game visual smoke. Uses only visible controls; never seeds scores or scene state. */
 import assert from 'node:assert/strict';
 import {recordRequestFailure, prepareBeachWaterline} from './visual-review-evidence.mjs';
+import {previewMediaMiddleware} from './preview-media-server.mjs';
 import {createReadStream} from 'node:fs';
 import {mkdir, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -18,7 +19,9 @@ const softwareGpuWatchdogSeconds = 60;
 const browserImplementation = headless ? 'Full Chromium unified headless' : 'Full Chromium windowed on the CI virtual display';
 const report = {startedAt: new Date().toISOString(), passed: false, manualScreenshotReviewRequired: true, scope: 'Real WebGL rendering and activity UI smoke; no full delivery run, physical-device or performance certification.', browserIsolation: 'Fresh Chromium process per case', browserRuntime: {channel: 'chromium', headless, implementation: browserImplementation, gpuWatchdogSeconds: softwareGpuWatchdogSeconds}, screenshotBackend: 'Playwright legacy screenshot; visible page, existing compositor surface', cases: []};
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.wav':'audio/wav'};
-const server = createServer(async (request, response) => {
+const serveMusic = previewMediaMiddleware(root, {cacheSeconds: 600});
+const server = createServer((request, response) => serveMusic(request, response, () => serveGame(request, response)));
+async function serveGame(request, response) {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (pathname === '/favicon.ico') { response.writeHead(204).end(); return; }
@@ -30,7 +33,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'HEAD') response.end();
     else createReadStream(file).on('error', () => response.destroy()).pipe(response);
   } catch { response.writeHead(404).end('Not found'); }
-});
+}
 
 async function bounded(operation, milliseconds, label) {
   let timer;
