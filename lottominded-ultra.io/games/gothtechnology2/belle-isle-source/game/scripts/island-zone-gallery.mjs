@@ -47,6 +47,11 @@ const rawUrl=process.env.ENV_GALLERY_URL||'http://127.0.0.1:'+server.address().p
 const url=new URL(rawUrl);url.searchParams.set('profile','1');
 const origin=url.href;
 const round=n=>Number(n.toFixed(2));
+async function foregroundState(page){
+ return page.evaluate(()=>({focused:document.hasFocus(),visibility:document.visibilityState,
+   activeElement:document.activeElement?.id,openDialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.id),
+   frames:document.querySelector('#profile')?.dataset.activeFrames,paused:document.querySelector('#pause')?.textContent}));
+}
 async function painted(page){
  const frame=()=>page.locator('#profile').getAttribute('data-active-frames').then(Number);
  const first=await frame();
@@ -111,6 +116,11 @@ try{
   const entry={id:site.id,zone:site.zone,site:site.name,quality,light:light.id,clouds:light.clouds,expectedReference:site.note,passed:false};
   try{
    entry.destination=await travel(page,site);
+   await page.bringToFront();
+   await page.locator('#game').focus();
+   entry.foreground=await foregroundState(page);
+   if(!entry.foreground.focused||entry.foreground.visibility!=='visible'||entry.foreground.openDialogs.length)
+    throw Error('Game did not regain foreground input after travel');
    const frame=await painted(page);
    await expect.poll(()=>page.locator('#profile').getAttribute('data-quality')).toBe(quality);
    await expect.poll(()=>page.locator('#destination').textContent()).toContain(site.destinationName);
@@ -128,6 +138,7 @@ try{
     focused:document.hasFocus(),visibility:document.visibilityState}));
    entry.benchmarkStatus='unverified/software GPU - run physical hardware review';
   }catch(error){
+   entry.foregroundAtFailure=await foregroundState(page).catch(()=>null);
    entry.passed=false;entry.failure=String(error);report.coverageGaps.push(site.id+' '+quality+' '+light.id+': '+error);
   }
   report.visits.push(entry);
