@@ -29,6 +29,41 @@
  #reference-hud{right:12px;top:86px;width:132px;gap:6px}#reference-hud .reference-map-frame{width:132px;height:132px}.reference-speed{font-size:27px}.reference-readout{padding:7px}.reference-place{font-size:10px}.reference-objective{font-size:9px}
  body.sunset-local-preview #reference-hud{top:180px}
 }
+/* The top row belongs to the fixed-stick menu. Keep navigation on the right
+   and cruise beneath Hero-Cam on short portrait phones. */
+@media (max-width:400px) and (min-height:521px) and (max-height:700px) {
+ body.on-hoverbike.touch-controls:not(.island-trial) #reference-hud {
+  top:calc(var(--island-safe-top,0px) + 65px);
+  width:112px;
+  gap:4px;
+ }
+ body.on-hoverbike.touch-controls:not(.island-trial) #reference-hud .reference-map-frame {
+  width:112px;
+  height:112px;
+ }
+ body.on-hoverbike.touch-controls:not(.island-trial) .reference-readout {
+  align-self:flex-end;
+  width:150px;
+  display:grid;
+  grid-template-columns:auto 1fr;
+  align-items:center;
+  column-gap:4px;
+  padding:4px;
+ }
+ body.on-hoverbike.touch-controls:not(.island-trial) .reference-speed {grid-row:span 2;font-size:20px}
+ body.on-hoverbike.touch-controls:not(.island-trial) .reference-speed small {display:block}
+ body.on-hoverbike.touch-controls:not(.island-trial) :is(.reference-place,.reference-objective) {margin-top:0}
+ body.on-hoverbike.touch-controls:not(.island-trial) #hover-hud .hover-cruise:not(.belle-hud-control) {
+  position:fixed;
+  left:calc(var(--hover-safe-left,0px) + 14px);
+  right:auto;
+  top:calc(var(--island-safe-top,0px) + 172px);
+  bottom:auto;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:2px;
+ }
+}
 @media(max-height:520px){
  #sunset-preview{top:8px;left:auto;right:12px;transform:none;max-width:calc(100vw - 210px);width:auto;flex-direction:row}#sunset-preview small{display:none}#sunset-preview select{width:130px}
  /* Use the native compact navigation when vertical space is needed for flight and touch. */
