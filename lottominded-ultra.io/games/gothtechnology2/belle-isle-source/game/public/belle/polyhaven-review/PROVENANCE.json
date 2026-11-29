@@ -1,0 +1,22 @@
+{
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license",
+  "provider": "Poly Haven",
+  "assets": [
+    {
+      "file": "boulder-automatic.glb",
+      "source": "https://polyhaven.com/a/namaqualand_boulder_03",
+      "sha256": "a50c56ecf25cbe1b82f1a0211e9433d2695f4224017dfe3a820d160d6b0a035e"
+    },
+    {
+      "file": "moss-1-automatic.glb",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "sha256": "3d25cd5c7f3cda897382f1a216a1891d4011486d6baf2cd050cb24f8ddade859"
+    },
+    {
+      "file": "moss-2-automatic.glb",
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "sha256": "35bfa44ed938a1ac450a4332cf62b78b686441336214e33093096ee9382e8d78"
+    }
+  ]
+}
