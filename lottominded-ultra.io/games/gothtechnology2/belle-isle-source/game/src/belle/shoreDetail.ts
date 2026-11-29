@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {uploadInstancePrefix} from './instanceUpload.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
 
@@ -54,8 +55,9 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     const item=instances[index];dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(0,item.yaw,0);dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
     mesh.setMatrixAt(slot,dummy.matrix);mesh.setColorAt(slot,tint.setHex(item.color));
    });
-   mesh.instanceMatrix.needsUpdate=true;
-   if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
+   uploadInstancePrefix(mesh.instanceMatrix,mesh.count);
+   mesh.instanceColor?.setUsage(T.DynamicDrawUsage);
+   uploadInstancePrefix(mesh.instanceColor,mesh.count);
   }
  };
 }
