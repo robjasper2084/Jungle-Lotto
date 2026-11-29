@@ -25,3 +25,17 @@ test('Cadillac frames preserve the live variant, steering, gear, and silver acce
  assert.equal(explorerFrame({...silver,mode:'hover'}),undefined);
 });
 test('shared sky accepts only supported finite settings',()=>{assert.ok(networkSky({hour:18.5,cycle:true,dayMinutes:20,clouds:'changing'}));for(const bad of [{hour:24},{dayMinutes:0},{clouds:'broken'},{cycle:'yes'}])assert.equal(networkSky({hour:18.5,cycle:true,dayMinutes:20,clouds:'changing',...bad}),undefined);});
+test('hydraulic stances and hops survive the network with bounded body and axle travel',()=>{
+ const suspension={heave:.14,pitch:-.04,roll:.07,front:.105,rear:0};
+ const car={...frame(1),vehicle:'hydraulic-cadillac',cadillac:{steering:0,gear:'D',suspension}};
+ assert.deepEqual(explorerFrame(car)?.cadillac?.suspension,suspension);
+ const buffer=new ExplorerBuffer();
+ buffer.push(car,100);
+ buffer.push({...car,seq:2,cadillac:{...car.cadillac,suspension:{...suspension,heave:0,front:0}}},200);
+ assert.equal(buffer.sample(280)?.cadillac?.suspension?.heave,.07);
+ assert.equal(buffer.sample(280)?.cadillac?.suspension?.front,.0525);
+ for(const invalid of [null,{...suspension,front:-1},{...suspension,heave:12},{...suspension,roll:NaN}]){
+  assert.equal(explorerFrame({...car,cadillac:{...car.cadillac,suspension:invalid}}),undefined);
+ }
+ assert.equal(explorerFrame({...car,vehicle:'cadillac'}),undefined);
+});

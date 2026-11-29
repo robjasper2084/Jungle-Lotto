@@ -158,6 +158,23 @@ export class CoopSession{
    const stick=document.createElement('div');stick.className='coop-touch-stick';stick.setAttribute('role','group');stick.setAttribute('aria-label','Player '+(seat+1)+' movement joystick');const thumb=document.createElement('i');stick.append(thumb);
    const p:Pane={root,status,stick,thumb,look,input:ZERO(),pointer:null,lookPointer:null,origin:[0,0],last:[0,0]};
    const canInput=()=>this.active&&!this.paused&&!this.dialog.open&&!this.hooks.blocked();
+   const hydraulics=actor.cadillac?.ride.hydraulics;
+   if(hydraulics){
+    const controls=document.createElement('details');controls.className='coop-drive';
+    const summary=document.createElement('summary');summary.textContent='Hydraulics';controls.append(summary);
+    for(const [label,stance] of [['Lower','low'],['Cruise','cruise'],['Raise','raised']] as const){
+     const control=button(label,()=>{if(canInput()&&this.simulation?.mounted[seat])hydraulics.stance(stance);});
+     control.setAttribute('aria-label','Player '+(seat+1)+' '+label.toLowerCase()+' suspension');controls.append(control);
+    }
+    for(const [label,front] of [['Front hop',true],['Rear hop',false]] as const){
+     const control=button(label,()=>{
+      if(!canInput()||!this.simulation?.mounted[seat])return;
+      if(!hydraulics.hop(front,actor.cadillac!.ride.sim.pose.speed))this.alert.textContent='Slow down and let the suspension settle before hopping.';
+     });
+     control.setAttribute('aria-label','Player '+(seat+1)+' '+label.toLowerCase());controls.append(control);
+    }
+    info.append(controls);
+   }
    stick.onpointerdown=e=>{if(!canInput()||e.button!==0||p.pointer!==null)return;e.preventDefault();document.getElementById('game')?.focus();p.pointer=e.pointerId;p.origin=[e.clientX,e.clientY];stick.setPointerCapture(e.pointerId);};
    stick.onpointermove=e=>{if(p.pointer!==e.pointerId||!canInput())return;e.preventDefault();const x=(e.clientX-p.origin[0])/32,y=(p.origin[1]-e.clientY)/32,len=Math.max(1,Math.hypot(x,y));p.input.steer=x/len;p.input.throttle=y/len;p.thumb.style.transform=`translate(${x/len*23}px,${-y/len*23}px)`;};
    const release=(e:PointerEvent)=>{if(p.pointer!==e.pointerId)return;p.pointer=null;p.input.throttle=p.input.steer=0;p.thumb.style.transform='';};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=release;
@@ -228,6 +245,7 @@ export class CoopSession{
    }
    actor.snap=false;
    if(this.collectDiagnostics){const pane=this.panes[seat];pane.root.dataset.rider=actor.manifest.riderId;pane.root.dataset.vehicle=actor.manifest.vehicleId;
+   if(actor.cadillac?.ride.hydraulics)pane.root.dataset.suspensionHeight=String(actor.cadillac.ride.hydraulics.heave);
    pane.root.dataset.x=p.x.toFixed(3);pane.root.dataset.y=p.y.toFixed(3);pane.root.dataset.z=p.z.toFixed(3);pane.root.dataset.heading=String(p.headingY);pane.root.dataset.speed=p.speed.toFixed(3);pane.root.dataset.footError=actor.footError().toFixed(5);
    pane.root.dataset.corleoAction=this.simulation.hovers[seat]?.pose.corleoAction??'';pane.root.dataset.corleoTime=String(this.simulation.hovers[seat]?.pose.corleoTime??0);
    pane.root.dataset.camera=actor.firstPerson?'first':'third';pane.root.dataset.crashBlend=String(p.crashBlend);pane.root.dataset.footBlend=String(p.footBlend);if(actor.firstPerson&&actor.vehicleModel)pane.root.dataset.cameraEyeOffset=actor.camera.position.distanceTo(this.cameraEye).toFixed(5);else delete pane.root.dataset.cameraEyeOffset;

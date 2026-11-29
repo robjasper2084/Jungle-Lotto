@@ -1,6 +1,7 @@
 import * as T from 'three';
 
 const corners=['FL','FR','RL','RR'] as const;
+export type HydraulicPose={heave:number;pitch:number;roll:number;front:number;rear:number};
 export const hydraulicGroups=[
  {key:'0',label:'All wheels',short:'All',corners:[0,1,2,3]},
  {key:'4',label:'Front axle',short:'Front',corners:[0,1]},
