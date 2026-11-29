@@ -19,6 +19,19 @@ export function cadillacModel(variant:CadillacVariant='cadillac'){
     return asset.scene;
   }).catch(error=>{delete source[variant];throw error;});
 }
+/** One material set per visible car. Geometry and textures stay shared. */
+export function cloneCadillacModel(source:T.Group){
+  const model=source.clone(true),materials=new Map<T.Material,T.Material>();
+  const materialFor=(original:T.Material)=>{
+    let copy=materials.get(original);
+    if(!copy){copy=original.clone();materials.set(original,copy);}
+    return copy;
+  };
+  model.traverse(object=>{
+    if(object instanceof T.Mesh)object.material=Array.isArray(object.material)?object.material.map(materialFor):materialFor(object.material);
+  });
+  return {model,dispose:()=>{for(const material of materials.values())material.dispose();}};
+}
 const radius=.346, wheelbase=3.213, track=1.648;
 const clamp=T.MathUtils.clamp;
 const emptyKeys:ReadonlySet<string>=new Set();
@@ -50,7 +63,7 @@ export class CadillacRide {
   private travel=0;
   private lastSpeed=0;
   riding=false;
-  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',hoodieDriver?:GLTF){
+  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',hoodieDriver?:GLTF,controller?:CarController){
     const need=(name:string)=>{const item=model.getObjectByName(name);if(!item)throw Error('Cadillac part missing: '+name);return item;};
     this.body=need(variant==='cadillac'?'SprungBody':'ChassisGeometry');
     if(variant==='cadillac'){this.door=need('DriverDoor');this.steeringWheel=need('SteeringWheel');}
@@ -78,7 +91,7 @@ export class CadillacRide {
       this.access=new CadillacAccess(this.body);
       this.trunk=new CadillacTrunk(this.body,this.access.trunkLid);this.trunkSpeakerAnchor=this.trunk.audioAnchor;
     }
-    this.sim=new CarController(terrain,terrain.map.spawn);
+    this.sim=controller??new CarController(terrain,terrain.map.spawn);
     model.visible=false;
   }
   start(){
@@ -115,6 +128,13 @@ export class CadillacRide {
   toggleTrunk(){return this.toggleAccess('trunk');}
   toggleRearDoor(side:'left'|'right'){return this.toggleAccess(side==='left'?'rearLeft':'rearRight');}
   accessSnapshot(){return this.access?.snapshot();}
+  get networkState(){
+    const access=this.access?.snapshot();
+    return {steering:this.sim.pose.steering,gear:this.sim.gear,...(access?{panels:[access.trunk.progress,access.rearLeft.progress,access.rearRight.progress] as const}:{})};
+  }
+  presentNetworkPanels(progress:readonly [number,number,number]){
+    this.access?.present(progress);this.trunk?.setOpen(progress[0]);
+  }
   setTrunkView(enabled:boolean){
     if(enabled&&(!this.trunk||!this.riding||this.exiting||Math.abs(this.sim.pose.speed)>=.25))return false;
     this.inspectTrunk=enabled;return true;
@@ -128,12 +148,17 @@ export class CadillacRide {
   get exitReady(){return this.exiting&&(!this.door||this.doorAngle>.96)&&!this.access?.held;}
   update(dt:number,input:CarInput,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys){
     if(!this.riding)return;
+    this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input);
+    this.present(dt,night,reduced,keys);
+  }
+  /** Display local, split-screen, or received car state without advancing physics. */
+  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys){
     const smooth=1-Math.exp(-dt*8);
     this.doorAngle=T.MathUtils.lerp(this.doorAngle,Number(this.doorOpen),reduced?1:smooth);
     if(Math.abs(this.doorAngle-Number(this.doorOpen))<.0001)this.doorAngle=Number(this.doorOpen);
     if(this.door)this.door.rotation.y=-this.doorAngle*1.03||0;
     this.access?.update(dt,reduced);this.trunk?.setOpen(this.access!.trunkProgress);
-    const p=this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input);
+    const p=this.sim.pose;
     this.model.position.set(p.x,p.y,p.z);this.model.rotation.y=p.heading;
     if(Math.abs(p.speed)>=.25)this.inspectTrunk=false;
     const acceleration=dt?clamp((p.speed-this.lastSpeed)/dt,-10,6):0;
