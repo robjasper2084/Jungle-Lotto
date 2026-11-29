@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {ParkTerrain,inside,segment,type ParkMap} from './terrain.ts';
 import {greenhouseWorld} from './conservatory.ts';
-import {CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
+import {CONSERVATORY_GAZEBO,CONSERVATORY_GAZEBO_POSTS,CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
 import {addConservatoryGarden} from './conservatoryGarden.ts';
 
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
@@ -30,9 +30,9 @@ test('pond additions keep full plant radii away from paths, glazing, rails and m
     for(let i=1;i<pond.points.length;i++)assert(segment(w.x,w.z,pond.points[i-1],pond.points[i]).d>p.radius);
   }
 });
-test('garden geometry uses five opaque bounded batches and culls outside the conservatory',()=>{
+test('garden geometry uses six opaque bounded batches and culls outside the conservatory',()=>{
   const scene=new T.Scene(),garden=addConservatoryGarden(scene,map);
-  assert.equal(garden.stats.batches,5);assert(garden.stats.triangles<150000);assert(garden.stats.fernCrowns>=50);
+  assert.equal(garden.stats.batches,6);assert(garden.stats.triangles<150000);assert(garden.stats.fernCrowns>=50);
   garden.update(...cfg.center as [number,number]);assert(garden.root.visible);
   for(const o of garden.root.children){
     const mesh=o as T.Mesh,g=mesh.geometry,material=mesh.material as T.MeshStandardMaterial;
@@ -41,4 +41,23 @@ test('garden geometry uses five opaque bounded batches and culls outside the con
     g.dispose();material.dispose();
   }
   garden.update(0,0);assert(!garden.root.visible);
+});
+
+test('gazebo is centered on the mapped terrace with a clear entrance from its connecting path',()=>{
+ const site=CONSERVATORY_GAZEBO,center=greenhouseWorld(cfg,site.u,site.v);
+ const loop=map.roads.find(r=>r.id==='107230555')!.points;
+ assert(inside(center.x,center.z,loop));
+ assert(terrain.land(center.x,center.z));
+ for(const [x,z] of CONSERVATORY_GAZEBO_POSTS){
+  const p=greenhouseWorld(cfg,site.u+x,site.v-z);
+  assert(inside(p.x,p.z,loop)&&terrain.obstructed(p.x,p.z,.1));
+ }
+ const entry=greenhouseWorld(cfg,site.u,site.v+3);
+ const direction={x:(center.x-entry.x)/3,y:0,z:(center.z-entry.z)/3};
+ assert.equal(terrain.raycastObstacle({...entry,y:site.base+.6},direction,2.9,.25),null);
+ const above=site.base+site.ridge+1.5;
+ assert.equal(terrain.raycastFlight({...entry,y:above},direction,4,.2),null);
+ assert(terrain.raycastFlight({...center,y:above},{x:0,y:-1,z:0},3,.2)!>0);
+ const gazebo=addConservatoryGarden(new T.Scene(),map).root.getObjectByName('Conservatory garden gazebo') as T.Mesh;
+ assert(gazebo.castShadow&&gazebo.geometry.attributes.position.count/3<1250);
 });

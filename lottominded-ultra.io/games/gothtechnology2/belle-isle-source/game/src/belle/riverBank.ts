@@ -22,7 +22,7 @@ export function riverBankHeight(offset:number,top=2){
 
 /** The shore lip and the submerged edge share the same joins on both sides
  * of every corner, including the last corner of each island ring. */
-export function riverBankFrames(ring:readonly Point[]){
+export function riverBankFrames(ring:readonly Point[],towardInterior=false){
  const last=ring.at(-1);
  const points=ring[0]?.[0]===last?.[0]&&ring[0]?.[1]===last?.[1]?ring.slice(0,-1):ring.slice();
  const outline=points.filter((point,i)=>!i||Math.hypot(point[0]-points[i-1][0],point[1]-points[i-1][1])>.001);
@@ -31,7 +31,7 @@ export function riverBankFrames(ring:readonly Point[]){
  for(let i=0;i<outline.length;i++){
   const [x,z]=outline[i],[nx,nz]=outline[(i+1)%outline.length];area+=x*nz-z*nx;
  }
- const sign=area>=0?1:-1;
+ const sign=(area>=0?1:-1)*(towardInterior?-1:1);
  const edges=outline.map(([x,z],i)=>{
   const [nx,nz]=outline[(i+1)%outline.length],dx=nx-x,dz=nz-z,length=Math.hypot(dx,dz)||1;
   return [dz/length*sign,-dx/length*sign] as Point;
