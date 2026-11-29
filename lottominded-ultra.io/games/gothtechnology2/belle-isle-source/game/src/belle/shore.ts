@@ -131,7 +131,9 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  });
  terrain.registerBoulders(fieldstones.filter(s=>s.sx>.55).map(s=>({x:s.x,z:s.z,bottom:s.y-s.sy*.2,top:s.y+s.sy*.64,radius:s.sx*.82})));
  plan.stones.push(...fieldstones);
- const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',shoreStoneGeometry(true));
+ const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
+  near:shoreStoneGeometry('near'),distant:shoreStoneGeometry('distant')
+ });
  const plants=createShoreDetailPool(scene,bankGrassGeometry(),plantMaterial,plan.plants,'plants','Low riverbank grass');
  const log=new T.CylinderGeometry(.09,.14,1.4,6,1),branch=new T.CylinderGeometry(.035,.065,.55,5,1);
  log.rotateZ(Math.PI/2);branch.rotateZ(-.63);branch.translate(.42,.23,0);

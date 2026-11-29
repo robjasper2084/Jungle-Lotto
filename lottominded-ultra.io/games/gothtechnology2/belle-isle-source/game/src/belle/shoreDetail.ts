@@ -18,8 +18,8 @@ export function bankGrassGeometry(){
 
 /** Nearby pooled detail fades over the outer third of its viewing range. High
  * rock tiles keep a static instance buffer and can be culled per render camera. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,closeGeometry?:T.BufferGeometry){
- const tileHigh=!!closeGeometry;
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,tileDetail?:{near:T.BufferGeometry;distant:T.BufferGeometry}){
+ const tileHigh=!!tileDetail;
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
   oldCompile(shader,renderer);shader.uniforms.shoreViewer=viewer;shader.uniforms.shoreRange=range;
@@ -39,7 +39,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
   dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(tileHigh?.25*Math.sin(item.x*.78+item.z):0,item.yaw,tileHigh?.31*Math.sin(item.z*.83-item.x):0,'YXZ');dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
   target.setMatrixAt(slot,dummy.matrix);target.setColorAt(slot,tint.setHex(item.color));
  }
- const tiles:T.InstancedMesh[]=[];
+ const tiles:{mesh:T.InstancedMesh;minX:number;maxX:number;minZ:number;maxZ:number}[]=[];
  if(tileHigh){
   const cells=new Map<string,ShoreInstance[]>();
   for(const item of instances){
@@ -50,9 +50,16 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
   for(const cell of cells.values()){
    const tile=new T.InstancedMesh(geometry,material,cell.length);
    tile.name=name+' High';tile.visible=false;tile.receiveShadow=true;
-   cell.forEach((item,i)=>place(tile,item,i));tile.computeBoundingSphere();
+   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+   cell.forEach((item,i)=>{
+    place(tile,item,i);
+    const reach=Math.max(item.sx,item.sy,item.sz)*2;
+    minX=Math.min(minX,item.x-reach);maxX=Math.max(maxX,item.x+reach);
+    minZ=Math.min(minZ,item.z-reach);maxZ=Math.max(maxZ,item.z+reach);
+   });
+   tile.computeBoundingSphere();
    tile.boundingSphere!.radius+=2; // retain the shader-deformed outer faces
-   scene.add(cacheStaticLocalTransform(tile));tiles.push(tile);
+   scene.add(cacheStaticLocalTransform(tile));tiles.push({mesh:tile,minX,maxX,minZ,maxZ});
   }
  }
  let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity;
@@ -61,19 +68,23 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  function budget(){const b=SHORE_BUDGETS[quality];stats.limit=quality==='high'&&tileHigh?instances.length:b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
  budget();
  return {stats,
-  setQuality(value:string){quality=environmentQuality(value);budget();lastX=Infinity;if(quality!=='high')for(const tile of tiles)tile.visible=false;},
+  setQuality(value:string){quality=environmentQuality(value);budget();lastX=Infinity;if(quality!=='high')for(const tile of tiles)tile.mesh.visible=false;},
   update(x:number,z:number){
    viewer.value.set(x,z);
    if(Math.hypot(x-lastX,z-lastZ)<8)return;
    lastX=x;lastZ=z;
-   if(tileHigh&&quality==='high'){
+   if(tileDetail&&quality==='high'){
     mesh.visible=false;stats.visible=0;
-    for(const tile of tiles){
+    for(const {mesh:tile,minX,maxX,minZ,maxZ} of tiles){
      const {center,radius}=tile.boundingSphere!;
      const distance=Math.hypot(x-center.x,z-center.z);
      tile.visible=distance<stats.range+radius+8;
-     if(tile.visible)tile.geometry=closeGeometry&&distance<radius+56?closeGeometry:geometry;
-     if(tile.visible)stats.visible+=tile.count;
+     if(!tile.visible)continue;
+     // Thin banks occupy only part of a tile. Choose detail from the closest
+     // edge of the rocks, leaving eight metres for the next viewer update.
+     const nearest=Math.hypot(Math.max(minX-x,0,x-maxX),Math.max(minZ-z,0,z-maxZ));
+     tile.geometry=nearest<64?tileDetail.near:nearest>=220?tileDetail.distant:geometry;
+     stats.visible+=tile.count;
     }
     return;
    }
