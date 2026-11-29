@@ -57,7 +57,7 @@ const routeHeadingTolerance = 2.7 / 60 / 2 + .0025;
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const finitePoint = (point, length) => Array.isArray(point) && point.length === length && point.every(Number.isFinite);
-let browser, page, nativeTouch, server, timer, moving = false, mouseHeld = false;
+let browser, page, nativeTouch, server, timer, mouseHeld = false;
 const heldKeys = new Set();
 
 async function observe() {
@@ -125,7 +125,6 @@ async function stopInput() {
   for (const code of [...heldKeys]) {
     try { await page.keyboard.up(code); heldKeys.delete(code); } catch (error) { failures.push(error); }
   }
-  moving = false;
   if (failures.length) throw new AggregateError(failures, 'Native input release failed');
 }
 
@@ -163,27 +162,28 @@ async function axes(steer, throttle, run = false) {
       if (!nativeTouch.snapshot().activeIds.length) await nativeTouch.dispatch('touchStart', [center]);
       await nativeTouch.dispatch('touchMove', [{...center, x: center.x + dx, y: center.y + dy}]);
     }
-    moving = true;
     return {pointerType: mouseJoystick ? 'mouse' : 'touch', centerPx: [center.x, center.y], targetPx: [center.x + dx, center.y + dy], radiusPx: radius, displacementPx: [dx, dy], displacementFraction};
   }
-  moving = !!(steer || throttle);
 }
 
 async function settle() {
   await stopInput();
-  await expect.poll(async () => Math.abs((await observe()).pose.speed), {timeout: Math.min(10000, remaining())}).toBeLessThan(.025);
+  await expect.poll(async () => Math.abs((await observe()).pose.speed), {
+    intervals: [50, 100], timeout: Math.min(10000, remaining())
+  }).toBeLessThan(.025);
   // Native on-foot steering has an authored easing tail. Let it settle too.
   await page.waitForTimeout(240);
 }
 
-async function turnTo(heading) {
-  await settle();
+async function turnTo(heading, settledPose) {
+  if (!settledPose) await settle();
   const correction = {requestedHeadingRad: heading, toleranceRad: routeHeadingTolerance, beganMs: elapsed(), pulses: [], completed: false};
   (report.headingCorrections ||= []).push(correction);
   for (let n = 0; n < 24; n++) {
-    const state = await observe(), error = wrap(heading - state.pose.headingY);
+    const pose = n === 0 && settledPose ? settledPose : (await observe()).pose;
+    const error = wrap(heading - pose.headingY);
     if (Math.abs(error) <= routeHeadingTolerance) {
-      correction.finalPose = state.pose;
+      correction.finalPose = pose;
       correction.finalResidualRad = error;
       correction.elapsedMs = elapsed() - correction.beganMs;
       correction.completed = true;
@@ -196,7 +196,7 @@ async function turnTo(heading) {
     const magnitude = fineJoystick ? Math.abs(error) / .5 : 1;
     const steer = (error > 0 ? -1 : 1) * magnitude;
     const holdMs = fineJoystick ? 110 : Math.min(650, Math.max(12, Math.abs(error) / 2.7 * 1000));
-    const pulse = {observedHeadingRad: state.pose.headingY, residualRad: error, steer, requestedActualMagnitude: magnitude, requestedHoldMs: holdMs, beganMs: elapsed()};
+    const pulse = {observedHeadingRad: pose.headingY, residualRad: error, steer, requestedActualMagnitude: magnitude, requestedHoldMs: holdMs, beganMs: elapsed()};
     correction.pulses.push(pulse);
     const nativeJoystick = await axes(steer, 0);
     if (nativeJoystick) pulse.nativeJoystick = nativeJoystick;
@@ -217,17 +217,22 @@ async function walkTo(point, routeEntry, tolerance = .7) {
   const began = elapsed();
   for (let n = 0; n < 240; n++) {
     budget('native walking');
-    const state = await observe(), p = state.pose, d = distance([p.x, p.z], point);
-    if (d <= tolerance) {
+    let pose = (await observe()).pose;
+    let d = distance([pose.x, pose.z], point);
+    const bearing = Math.atan2(point[0] - pose.x, point[1] - pose.z);
+    if (d <= tolerance || Math.abs(wrap(bearing - pose.headingY)) > routeHeadingTolerance) {
       await settle();
-      const arrived = await observe();
-      routeEntry.waypoints.push({requested: point, actual: arrived.pose, distanceM: distance([arrived.pose.x, arrived.pose.z], point), beganMs: began, elapsedMs: elapsed() - began});
-      return;
+      // Braking changes both the distance and the bearing on a short approach.
+      pose = (await observe()).pose;
+      d = distance([pose.x, pose.z], point);
+      if (d <= tolerance) {
+        routeEntry.waypoints.push({requested: point, actual: pose, distanceM: d, beganMs: began, elapsedMs: elapsed() - began});
+        return;
+      }
+      await turnTo(Math.atan2(point[0] - pose.x, point[1] - pose.z), pose);
     }
     if (d < best - .35) { best = d; progressedAt = Date.now(); }
-    if (Date.now() - progressedAt > 16000) throw Error('Native route made no useful progress for 16 seconds near ' + JSON.stringify({point, actual: p, distanceM: d}));
-    const heading = Math.atan2(point[0] - p.x, point[1] - p.z);
-    if (!moving || Math.abs(wrap(heading - p.headingY)) > routeHeadingTolerance) await turnTo(heading);
+    if (Date.now() - progressedAt > 16000) throw Error('Native route made no useful progress for 16 seconds near ' + JSON.stringify({point, actual: pose, distanceM: d}));
     await axes(0, 1, true);
     await page.waitForTimeout(Math.min(3000, Math.max(55, (d - tolerance * .6) / 5.4 * 1000)));
   }
