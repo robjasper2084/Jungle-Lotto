@@ -79,6 +79,19 @@ async function holdForward(){
   }catch(error){await release().catch(()=>{});throw error;}
   return release;
 }
+async function holdBrake(){
+  if(!mobile){await page.locator('#game').focus();await page.keyboard.down('Space');return ()=>page.keyboard.up('Space');}
+  const control=page.locator('#hover-hud [data-hold="Space"]');
+  await expect(control).toBeVisible();
+  const point=await control.evaluate(button=>{
+    const rect=button.getBoundingClientRect();
+    const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    return {x,y,hit:button.contains(document.elementFromPoint(x,y))};
+  });
+  assert.ok(point.hit,'The touch brake is uncovered');
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y,id:1}]});
+  return ()=>touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+}
 try{
   browser=await chromium.launch({channel:'chrome',headless:process.env.BELLE_STARTUP_BROWSER_HEADED!=='1',
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--gpu-watchdog-timeout-seconds=60']});
@@ -124,26 +137,26 @@ try{
     await expect(page.locator('#ride-profile')).toBeHidden();
     checked('direct hoverbike Start with trusted input',started);await shot('direct-start');
 
-    // Fresh profiles preserve the player's Classic preference. The direct
-    // altitude-hold exercise must select Drone with actual visible controls,
-    // rather than assume it was the default or alter saved preferences.
-    await tap(page.locator('#hover-hud .hover-lighting > summary'));
-    await expect(page.locator('#hover-flight-mode')).toBeEnabled();
-    await page.locator('#hover-flight-mode').selectOption('drone');
-    await expect(page.locator('#hover-flight-mode')).toHaveValue('drone');
-    checked('Drone altitude hold selected via UI',await snapshot());
+    const rideOptions=page.locator('#hover-hud .hover-lighting > summary');
+    await tap(rideOptions);
+    await expect(page.locator('#hover-flight-mode')).toHaveCount(0);
+    await expect(page.locator('#hover-drive-gear')).toBeVisible();
+    await tap(rideOptions);
+    checked('Ride options expose drive gear with no Drone mode',await snapshot());
 
     await tap(page.locator('#hover-hud [data-hover="takeoff"]'));
     await expect.poll(async()=>Number.parseFloat(await page.locator('#hover-altitude').textContent()),{timeout:180_000,intervals:[500,1000,2000]}).toBeGreaterThan(.8);
-    await expect(page.locator('#hover-mode')).toHaveText('ALTITUDE HOLD');
+    await expect(page.locator('#hover-mode')).toHaveText('IN FLIGHT');
     await expect(page.locator('#hover-hud')).toHaveAttribute('data-rider-rig','anchored');
     checked('takeoff and anchored rider',await snapshot());
     const release=await holdForward();
     try{await expect.poll(async()=>Number.parseFloat(await page.locator('#hover-speed').textContent()),{timeout:120_000,intervals:[500,1000,2000]}).toBeGreaterThan(0);}
     finally{await bounded(release(),30_000,'release native movement input');}
     checked(mobile?'touch joystick movement':'keyboard throttle movement',await snapshot());
-    await expect.poll(async()=>Number.parseFloat(await page.locator('#hover-speed').textContent()),{timeout:120_000,intervals:[500,1000,2000]}).toBe(0);
-    checked('neutral input holds position',await snapshot());await shot('airborne');
+    const releaseBrake=await holdBrake();
+    try{await expect.poll(async()=>Number.parseFloat(await page.locator('#hover-speed').textContent()),{timeout:120_000,intervals:[500,1000,2000]}).toBe(0);}
+    finally{await bounded(releaseBrake(),30_000,'release native brake input');}
+    checked('brake stops momentum flight before landing',await snapshot());await shot('airborne');
 
     log('observe foreground rendering diagnostics without injecting timing');
     const observed=new Set(),until=Date.now()+60_000;
