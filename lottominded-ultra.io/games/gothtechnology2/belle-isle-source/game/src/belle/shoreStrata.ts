@@ -139,13 +139,12 @@ export function addShoreStrata(scene:T.Scene,map:ParkMap){
    diffuseColor.rgb*=mix(canalTurfTint,vec3(canalGravel),canalSoil)*mix(vec3(1.),vec3(.73,.86,.80),canalWet);
    float grassFringe=1.-smoothstep(.06,.38,canalBankAcross+(canalPatch-.5)*.43);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.218,.085)*(.71+.35*canalPatch),grassFringe*.58);
-   float marl=shoreNoise(canalXZ*3.4+canalBankWorld.y*7.);
-   diffuseColor.rgb*=mix(vec3(.72,.75,.72),vec3(1.21,1.17,1.09),marl)*mix(.86,1.12,canalPatch);
+   diffuseColor.rgb*=mix(vec3(.78,.81,.78),vec3(1.20,1.16,1.10),canalPatch);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    roughnessFactor=mix(roughnessFactor,.61,canalWet*.63);
   `);
  };
- material.customProgramCacheKey=()=> 'canal-joined-shoreline-v2';
+ material.customProgramCacheKey=()=> 'canal-joined-shoreline-v3';
  const mesh=new T.Mesh(geometry,material);
  mesh.name='Joined canal and lagoon banks';
  mesh.receiveShadow=true;
