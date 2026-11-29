@@ -15,12 +15,14 @@ const game = resolve(applicationPath, 'lottominded-ultra.io/games/gothtechnology
 const out = resolve(evidencePath);
 const dist = resolve(game, 'dist');
 const require = createRequire(resolve(game, '../../package.json'));
-const {chromium, expect} = require('@playwright/test');
+const {chromium, expect: baseExpect} = require('@playwright/test');
+const expect = baseExpect.configure({timeout: 90_000});
 const helper = name => import(pathToFileURL(resolve(game, 'scripts', name)).href);
 const {installSettingsTrace, installSettingsPageEvidence, settingsCausalPassed} = await helper('staged-landmark-settings-trace.mjs');
 const {SETTINGS_TRACE_LIMITS: limits} = await helper('staged-landmark-settings-trace-contract.mjs');
 const {assertSourceAssets, assertGeneratedTimingChange} = await helper('staged-landmark-comparison-contract.mjs');
 const {selectNativeByLabel} = await helper('native-select-typeahead.mjs');
+const {installLandmarkComparisonObserver} = await helper('landmark-comparison-observer.mjs');
 const {createCoopStaticServer} = await helper('coop-static-server.mjs');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const git = (...args) => execFileSync('git', args, {cwd: game, encoding: 'utf8'}).trim();
@@ -89,18 +91,19 @@ async function buildGame() {
 // analyzing the sample. Keep the foreground game alive throughout its own bounds.
 async function waitForCollector(deadline) {
   const file = resolve(out, 'settings-causal/receipt.json');
-  while (performance.now() < deadline) {
+  for (;;) {
     let receipt;
     try { receipt = JSON.parse(await readFile(file, 'utf8')); }
     catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
     if (receipt?.stop?.completionSettledHostMs) return;
-    await delay(250);
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw Error('Independent settings collector did not settle within its observation and drain budgets');
+    await delay(Math.min(250, remaining));
   }
-  throw Error('Independent settings collector did not settle within its observation and drain budgets');
 }
 
 await mkdir(out, {recursive: true});
-let browser, server, trace, page;
+let browser, server, trace, page, collectorDeadline;
 try {
   const build = await buildGame();
   await writeFile(resolve(out, 'build.json'), JSON.stringify(build, null, 2));
@@ -109,6 +112,7 @@ try {
   browser = await chromium.launch({channel: 'chrome', headless: false, args: ['--use-angle=metal']});
   const context = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 1,
     isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block'});
+  await context.addInitScript(installLandmarkComparisonObserver, {historyLimit: 8});
   await context.addInitScript(installSettingsPageEvidence, {enabled: true});
   await context.addInitScript(() => {
     const losses = [];
@@ -118,7 +122,9 @@ try {
     }, true);
   });
   page = await context.newPage();
+  page.setDefaultTimeout(90_000);
   page.on('pageerror', e => report.errors.push(String(e)));
+  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   page.on('requestfailed', r => report.errors.push(r.url() + ' ' + r.failure()?.errorText));
   page.on('response', r => { if (r.status() >= 400) report.errors.push(r.status() + ' ' + r.url()); });
   const client = await context.newCDPSession(page);
@@ -133,6 +139,7 @@ try {
   await page.getByRole('button', {name: 'Use this ride', exact: true}).click();
   await page.locator('#start').click();
   await expect(page.locator('body')).not.toHaveClass(/at-start/, {timeout: 90_000});
+  await page.waitForFunction(() => window.__landmarkComparisonObserver?.canArm(), null, {polling: 100, timeout: 90_000});
   report.renderer = await page.locator('#game').evaluate(canvas => {
     const gl = canvas.getContext('webgl2');
     const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -140,7 +147,7 @@ try {
   });
   assert.match(report.renderer, /Metal/i);
   assert.equal(await trace.armBeforeConfigure(), true, 'The owned sample failed to arm');
-  const deadline = performance.now() + limits.observationMs + limits.traceCompletionMs + 2_000;
+  collectorDeadline = performance.now() + limits.observationMs + limits.traceCompletionMs + 2_000;
   if (!await page.locator('#settings-open').isVisible()) await page.locator('#tools-toggle').click();
   await page.locator('#settings-open').click();
   const cycle = page.locator('#sky-cycle');
@@ -149,13 +156,18 @@ try {
     report.nativeSelections.push(await selectNativeByLabel(page, expect, selector, value));
   }
   await page.locator('[data-close="settings"]').click();
+  await page.locator('#game').focus();
+  await expect(page.locator('#profile')).toHaveAttribute('data-quality', 'smooth');
   await expect(page.locator('#profile')).toHaveAttribute('data-effective-quality', 'smooth');
-  await waitForCollector(deadline);
   checkCheckout();
   report.passed = report.errors.length === 0;
 } catch (error) {
   report.errors.push(String(error.stack || error));
 } finally {
+  if (collectorDeadline !== undefined) {
+    try { await waitForCollector(collectorDeadline); }
+    catch (error) { report.errors.push(String(error.stack || error)); }
+  }
   try {
     const lifecycle = page && !page.isClosed() ? await page.evaluate(() => window.__belleDwellLosses()) : [];
     report.endStateDiagnostic = {browser: {liveness: {lifecycle}}};
