@@ -152,19 +152,21 @@ test('dependency owner replacement during preparation is rejected without restor
  await assert.rejects(completion,/dependency owner changed/);assert.equal(parser.getDependency,replacement);
 });
 
-test('the explicitly declared registration preserves every original world authority byte',async()=>{
+test('the declared registration and staged foliage option preserve every original world authority byte',async()=>{
  const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
  const original=originalWorldAuthoritySource(world,helper);
  assert.equal(createHash('sha1').update(Buffer.from('blob '+original.length+'\0')).update(original).digest('hex'),'5dd2bdc7dc7b8703eb7f5bed184d5e7543f11bc2');
  assert(!original.toString().includes('waterfrontMaterialReadiness'));
 });
 
-test('source conservation rejects body, import, registration and helper changes instead of normalizing them',async()=>{
+test('source conservation rejects changes to the world, staged foliage option, registration and helper',async()=>{
  const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url)),text=world.toString();
  const addition="import {waterfrontMaterialReadiness} from './waterfrontMaterialReadiness.ts';\n";
  for(const changed of [text.replace('roughness=.8','roughness=.7'),text.replace(addition,''),text.replace(addition,addition+addition),
   text.replace("from './waterfrontMaterialReadiness.ts'","from './unreviewed-readiness.ts'"),
-  text.replace('.register(waterfrontMaterialReadiness)','.register(otherReadiness)'),text.replace('.register(waterfrontMaterialReadiness)','')]){
+  text.replace('.register(waterfrontMaterialReadiness)','.register(otherReadiness)'),text.replace('.register(waterfrontMaterialReadiness)',''),
+  text.replace('compactMultisampledLeaves=false','compactMultisampledLeaves=true'),
+  text.replace('antialias===false,compactMultisampledLeaves);','antialias===false,!compactMultisampledLeaves);')]){
   assert.notEqual(changed,text,'Negative control must actually mutate source');
   assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world/);
  }
