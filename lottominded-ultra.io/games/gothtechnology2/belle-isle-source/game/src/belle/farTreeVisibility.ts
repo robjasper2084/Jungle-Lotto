@@ -109,6 +109,8 @@ export class TreeInstanceVisibility {
  private readonly pool:'far'|'near';
  private readonly renderProbe?:NatureRenderProbe;
  private count=0;private shown=0;private ready=false;
+ private colorCamera?:T.Camera;
+ private colorCount=0;
  private indices=new Uint32Array(0);private bounds=new Float64Array(0);
  private readonly matrix=new T.Matrix4();private readonly combined=new T.Matrix4();
  private readonly projection=new T.Matrix4();private readonly frustum=new T.Frustum();
@@ -138,10 +140,25 @@ export class TreeInstanceVisibility {
   });
   if(pool==='near')for(const part of this.parts){
    const mesh=part.mesh,raycast=mesh.raycast;
+   // The shared buffers keep the union of view and shadow casters. In the
+   // color pass any trailing shadow-only instances can stay in those buffers
+   // without being submitted. Keep the original instance order in both passes.
+   const before=mesh.onBeforeRender,after=mesh.onAfterRender;
+   let savedCount:number|undefined;
+   mesh.onBeforeRender=(...args)=>{
+    before.apply(mesh,args);
+    if(this.colorCamera===args[2]&&this.colorCount<mesh.count){
+     savedCount=mesh.count;mesh.count=this.colorCount;
+    }
+   };
+   mesh.onAfterRender=(...args)=>{
+    if(savedCount!==undefined){mesh.count=savedCount;savedCount=undefined;}
+    after.apply(mesh,args);
+   };
    // Camera compaction is render-only. Picking and photo occlusion retain
    // all selected sources and their original instance IDs in any direction.
    mesh.raycast=(ray,hits)=>{
-    if(!this.ready||!part.matrix||this.count===this.shown)return raycast.call(mesh,ray,hits);
+    if(!this.ready||!part.matrix||(this.count===this.shown&&mesh.count===this.count))return raycast.call(mesh,ray,hits);
     const display=mesh.instanceMatrix.array,count=mesh.count;
     try{
      mesh.instanceMatrix.array=part.matrix.source;mesh.count=this.count;
@@ -154,6 +171,7 @@ export class TreeInstanceVisibility {
  get visibleCount(){return this.shown;}
 
  capture(sourceIds?:ArrayLike<number>){
+  this.colorCamera=undefined;
   this.ready=false;
   const count=this.parts[0]?.mesh.count??0;
   if(!Number.isSafeInteger(count)||count<0||this.parts.some(({mesh})=>mesh.count!==count||(mesh.castShadow&&this.pool==='far')||mesh.morphTexture))return;
@@ -283,6 +301,7 @@ export class TreeInstanceVisibility {
  }
 
  render(camera:T.Camera,shadow:TreeShadowView|boolean=false){
+  this.colorCamera=undefined;
   // The camera LCD uses a separate layer-only overlay pass. It must not empty
   // the world buffers and force their restoration on every subsequent frame.
   if(!this.ready||!this.parts.some(({mesh})=>mesh.layers.test(camera.layers)))return this.shown;
@@ -301,6 +320,8 @@ export class TreeInstanceVisibility {
   }
   const e=camera.matrixWorld.elements,cameraMargin=16*FLOAT32_EPSILON*(Math.max(Math.abs(e[12]),Math.abs(e[13]),Math.abs(e[14]))+1);
   const shadowView=typeof shadow==='object'?shadow:undefined;
+  if(cull&&shadowView&&this.pool==='near')this.colorCamera=camera;
+  this.colorCount=0;
   // Alternate card displays can switch geometry between renders. Their
   // original conservative sphere policy stays in charge until it switches back.
   const refine=this.refineBounds&&this.parts.every(part=>part.mesh.geometry===part.geometry);
@@ -311,7 +332,7 @@ export class TreeInstanceVisibility {
    if(cull&&Number.isFinite(radius)&&!this.intersects(this.frustum,i,cameraMargin,refine)){
     this.sphere.radius=radius+(shadowView?.margin??0);
     if(!shadowView||!this.intersects(shadowView.frustum,i,shadowView.margin,refine))continue;
-   }
+   }else this.colorCount=kept+1;
    if(kept>=this.shown||this.indices[kept]!==i){
     dirtyStart=Math.min(dirtyStart,kept);dirtyEnd=kept+1;
    }

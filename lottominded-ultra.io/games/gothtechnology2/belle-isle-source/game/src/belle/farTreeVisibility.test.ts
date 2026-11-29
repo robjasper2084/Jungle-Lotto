@@ -88,6 +88,17 @@ test('near tree shadow updates keep both view-visible trees and offscreen caster
  assert.equal(near.render(viewCamera,shadowView),2);
  assert.deepEqual(ids(meshes[0]),[0,1]);
  assert(directional.shadow.camera.matrixWorld.equals(realCamera),'visibility leaves the renderer shadow camera untouched');
+ // Put the offscreen caster last. The shadow and raycaster keep both
+ // sources, but the ordinary color draw can stop at the first instance.
+ fill(meshes,[translation(0,-40),translation(0,40),translation(300,-40)]);
+ near.capture();assert.equal(near.render(viewCamera,shadowView),2);
+ const mesh=meshes[0],args=[renderer as unknown as T.WebGLRenderer,scene,viewCamera,mesh.geometry,mesh.material as T.Material,null!] as const;
+ mesh.onBeforeRender(...args);assert.deepEqual(ids(mesh),[0]);
+ const ray=new T.Raycaster(new T.Vector3(0,3,0),new T.Vector3(0,0,1));
+ assert(ray.intersectObject(mesh).some(hit=>hit.instanceId===1));
+ mesh.onAfterRender(...args);assert.deepEqual(ids(mesh),[0,1]);
+ near.render(viewCamera,true);mesh.onBeforeRender(...args);
+ assert.deepEqual(ids(mesh),[0,1,2]);mesh.onAfterRender(...args);
  const extra=new T.PointLight();extra.castShadow=true;scene.add(extra);
  assert.equal(shadowSelector.forRender(scene,renderer as unknown as T.WebGLRenderer,viewCamera),true);
  assert.equal(near.render(viewCamera,true),3);

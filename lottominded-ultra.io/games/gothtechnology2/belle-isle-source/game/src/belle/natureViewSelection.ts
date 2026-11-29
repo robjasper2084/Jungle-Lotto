@@ -19,16 +19,6 @@ export class NatureViewSelection {
 
 export type NatureInstanceSelection<T>={sources:readonly T[];weights:Float32Array};
 
-/** Keep summer crowns in 3D until they span roughly 40 physical pixels.
- * A telephoto view or larger buffer pushes the transition farther away. */
-export function summerCardEnd(quality:string,month:number,split:boolean,diagnostic:boolean,focalPixels:number){
- if(diagnostic||month<6||month>9)return Infinity;
- if(split)return 145;
- if(quality!=='high'||!(focalPixels>0))return Infinity;
- const end=Math.max(320,Math.ceil(focalPixels*.48/32)*32);
- return end<1300?end:Infinity;
-}
-
 /** Preserve the uploaded instances when their ordered sources and GPU fades
  * are unchanged. Per-camera compaction still runs against these sources. */
 export function reuseNatureInstanceSelection<T>(

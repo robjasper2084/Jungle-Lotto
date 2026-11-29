@@ -5,19 +5,8 @@ import * as T from 'three';
 import {ParkTerrain,segment,type ParkMap} from './terrain.ts';
 import {addSunsetGarden} from './sunsetGarden.ts';
 import {referenceSpawn,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
-import {summerCardEnd} from './natureViewSelection.ts';
 import type {Solid} from './flightCollision.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
-test('summer tree detail follows the actual view and retains seasonal and zoomed geometry',()=>{
- assert.equal(summerCardEnd('high',7,false,false,780),384);
- assert.equal(summerCardEnd('high',7,false,false,781),384);
- assert.equal(summerCardEnd('high',7,false,false,1500),736);
- for(const focal of [0,NaN,Infinity,3000])assert.equal(summerCardEnd('high',7,false,false,focal),Infinity);
- assert.equal(summerCardEnd('high',11,false,false,780),Infinity);
- assert.equal(summerCardEnd('high',7,false,true,780),Infinity);
- assert.equal(summerCardEnd('smooth',7,false,false,780),Infinity);
- assert.equal(summerCardEnd('smooth',7,true,false,780),145);
-});
 test('reference spawn stays on a clear motor road facing the point',()=>{const p=referenceSpawn(map),terrain=new ParkTerrain(map);assert(terrain.land(p.x,p.z));assert(!terrain.obstructed(p.x,p.z,2));assert(Math.sin(p.heading)<-.8);assert(map.roads.some(r=>!r.foot&&r.points.some((b,i)=>i>0&&segment(p.x,p.z,r.points[i-1],b).d<.1)));});
 test('scenery geometry and collision remain bounded and keep route shoulders clear',async()=>{
  const scene=new T.Scene(),terrain=new ParkTerrain(map),solids:Solid[]=[];const add=terrain.flightSolids.add.bind(terrain.flightSolids);terrain.flightSolids.add=s=>{solids.push(s);add(s);};const garden=await addSunsetGarden(scene,map,terrain);
@@ -48,6 +37,16 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
   return total;
  };
  assert(Math.abs(flatArea(0,range)-flatArea(range,range+6))<1e-6);
+ const flowers=garden.root.children.filter((o):o is T.InstancedMesh=>o instanceof T.InstancedMesh&&o.material.name==='Reference late-summer flower heads');
+ const stems=garden.root.children.filter((o):o is T.InstancedMesh=>o instanceof T.InstancedMesh&&o.material.name==='Reference flower stems');
+ assert(flowers.length>1&&flowers.length===stems.length);
+ assert.equal(flowers.reduce((count,bed)=>count+bed.count,0),garden.stats.flowers*5);
+ assert.equal(stems.reduce((count,bed)=>count+bed.count,0),garden.stats.flowers);
+ const firstFlower=new T.Vector3().fromArray(flowers[0].instanceMatrix.array,12);
+ garden.update(SUNSET_GARDEN.x,SUNSET_GARDEN.z,firstFlower.x,firstFlower.z);
+ assert.equal(flowers[0].geometry.index!.count/3,42);
+ garden.update(SUNSET_GARDEN.x,SUNSET_GARDEN.z,3000,3000);
+ assert(flowers.every(bed=>bed.geometry.index!.count/3===8&&bed.boundingSphere));
  const routes=map.roads.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,w:r.width})));
  for(const s of solids){assert(terrain.land(s.x,s.z));assert(Math.hypot(s.x-SUNSET_GARDEN.x,s.z-SUNSET_GARDEN.z)<345);const clearance=Math.min(...routes.map(r=>segment(s.x,s.z,r.a,r.b).d-r.w*.5));assert(clearance>s.radius+.15,`${s.kind} overlaps route at ${s.x},${s.z}`);}
  garden.root.traverse(o=>{if(o instanceof T.Mesh){const p=o.geometry.getAttribute('position');for(let i=0;i<p.count;i++)assert(Number.isFinite(p.getX(i))&&Number.isFinite(p.getY(i))&&Number.isFinite(p.getZ(i)));}});
