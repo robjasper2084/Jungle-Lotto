@@ -9,4 +9,19 @@ test('display names are bounded text and malformed members cannot claim membersh
 test('pose validation rejects stale packets, missing fields and unsafe transforms',()=>{assert.ok(explorerFrame(frame(1)));assert.equal(explorerFrame(frame(1),1),undefined);assert.equal(explorerFrame({...frame(2),pose:{...createPose(),x:Infinity}}),undefined);assert.equal(explorerFrame({...frame(2),pose:{x:0}}),undefined);assert.equal(explorerFrame({...frame(2),seat:2}),undefined);assert.equal(explorerFrame(frame(2,90000)),undefined);});
 test('remote interpolation takes the short path across angle wrap',()=>{const b=new ExplorerBuffer();b.push(frame(1,0,Math.PI-.1),100);b.push(frame(2,10,-Math.PI+.1),200);const out=b.sample(280)!;assert.equal(out.pose.x,5);assert.ok(Math.abs(out.pose.headingY-Math.PI)<1e-8);assert.equal(b.push(frame(1,500),300),false);assert.equal(b.sample(4000),undefined);});
 test('travel and vehicle changes snap without racing across the island',()=>{const b=new ExplorerBuffer();b.push(frame(1),100);b.push(frame(2,500),200);assert.equal(b.sample(201)?.pose.x,500);b.push({...frame(3,501),mode:'hover'},300);assert.equal(b.sample(301)?.mode,'hover');b.push({...frame(4,502),active:false},400);assert.equal(b.sample(401),undefined);});
+test('Cadillac frames preserve the live variant, steering, gear, and silver access panels',()=>{
+ const telemetry={steering:-.32,gear:'R',panels:[1,.25,0]};
+ const silver={...frame(1),vehicle:'cadillac',cadillac:telemetry,brake:true};
+ assert.deepEqual(explorerFrame(silver)?.cadillac,telemetry);
+ const hydraulic={...frame(2,1),vehicle:'hydraulic-cadillac',cadillac:{steering:.14,gear:'D'}};
+ const buffer=new ExplorerBuffer();
+ assert(buffer.push(silver,100));assert(buffer.push(hydraulic,200));
+ assert.equal(buffer.sample(201)?.vehicle,'hydraulic-cadillac');
+ assert.deepEqual(buffer.sample(201)?.cadillac,hydraulic.cadillac);
+ for(const cadillac of [null,{...telemetry,steering:1},{...telemetry,gear:'X'},{...telemetry,panels:[0,2,0]}]){
+  assert.equal(explorerFrame({...silver,cadillac}),undefined);
+ }
+ assert.equal(explorerFrame({...hydraulic,cadillac:telemetry}),undefined);
+ assert.equal(explorerFrame({...silver,mode:'hover'}),undefined);
+});
 test('shared sky accepts only supported finite settings',()=>{assert.ok(networkSky({hour:18.5,cycle:true,dayMinutes:20,clouds:'changing'}));for(const bad of [{hour:24},{dayMinutes:0},{clouds:'broken'},{cycle:'yes'}])assert.equal(networkSky({hour:18.5,cycle:true,dayMinutes:20,clouds:'changing',...bad}),undefined);});

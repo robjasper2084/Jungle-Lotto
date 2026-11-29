@@ -11,6 +11,7 @@ import {ThreeRiderView} from '../../../runtime/elmwood-source/src/detroit/riding
 import {riderProfile,PairSimulation} from './simulation.ts';
 import {assignPlayer,SOURCE_REVISION,type PlayerManifest,type PreparedActor} from './coop.ts';
 import type {VehicleModel} from '../vehicles/models.ts';
+import type {CadillacActor} from '../cadillacActors.ts';
 
 const REQUIRED_BONES=['Hips','Head','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot','LeftArm','LeftForeArm','LeftHand','RightArm','RightForeArm','RightHand'];
 export function riderSourceURL(manifest:PlayerManifest){
@@ -64,8 +65,8 @@ export class CoopAssets{
  }
  dispose(){this.closed=true;for(const asset of this.assets)freeSource(asset);this.assets.clear();this.cache.clear();}
 }
-export type RenderActor=PreparedActor&{manifest:PlayerManifest;view:ThreeRiderView;root:T.Group;apply:(seconds:number)=>void;camera:T.PerspectiveCamera;firstPerson:boolean;yaw:number;pitch:number;snap:boolean;footError:()=>number;setFirstPerson:(value:boolean)=>void;vehicleModel?:VehicleModel};
-export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,simulation:PairSimulation,hoverAsset?:GLTF,vehicleModel?:VehicleModel):RenderActor{
+export type RenderActor=PreparedActor&{manifest:PlayerManifest;view:ThreeRiderView;root:T.Group;apply:(seconds:number)=>void;camera:T.PerspectiveCamera;firstPerson:boolean;yaw:number;pitch:number;snap:boolean;footError:()=>number;setFirstPerson:(value:boolean)=>void;vehicleModel?:VehicleModel;cadillac?:CadillacActor};
+export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,simulation:PairSimulation,hoverAsset?:GLTF,vehicleModel?:VehicleModel,cadillac?:CadillacActor):RenderActor{
  const ownedMaterials=new Set<T.Material>();
  // Vehicle lights mutate material values; isolate materials but reuse immutable mesh data.
  const vehicle=wheel.scene.clone(true);
@@ -76,6 +77,7 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
  view.apply(core.renderPose);view.root.updateMatrixWorld(true);
  const root=new T.Group();root.name=view.root.name;root.add(view.root);
  if(vehicleModel)root.add(vehicleModel.root);
+ if(cadillac)root.add(cadillac.ride.model);
  const contact=createVehicleContactShadow(root,simulation.terrain);contact.setQuality('smooth');
  const hover=hoverAsset?cloneSkeleton(hoverAsset.scene):undefined;
  if(hover){hover.name='Co-op hoverbike '+(manifest.seat+1);hover.getObjectByName('HeroRoot')?.removeFromParent();hover.traverse(o=>{if(o.name==='Hero_FPVArms')o.visible=false;});hover.scale.multiplyScalar(view.motionScale);root.add(hover);}
@@ -87,10 +89,22 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
  const grips=hover?[hover.getObjectByName('Grip_L')!,hover.getObjectByName('Grip_R')!]:[];
  const feet=hover?[hover.getObjectByName('Foot_L')!,hover.getObjectByName('Foot_R')!]:[];
  const seatAnchor=hover?.getObjectByName('SeatAnchor');
- const bindTargets=(limbs:typeof view.arms,anchors:T.Object3D[])=>limbs.map(l=>anchors.slice().sort((a,b)=>l.upper.getWorldPosition(target).distanceToSquared(a.getWorldPosition(hip))-l.upper.getWorldPosition(target).distanceToSquared(b.getWorldPosition(hip)))[0]);
+ const bindTargets=(limbs:typeof view.arms,anchors:T.Object3D[])=>{
+  const a=anchors[0].getWorldPosition(new T.Vector3()),b=anchors[1].getWorldPosition(new T.Vector3());
+  const left=limbs[0].upper.getWorldPosition(target),right=limbs[1].upper.getWorldPosition(hip);
+  return left.distanceToSquared(a)+right.distanceToSquared(b)<=left.distanceToSquared(b)+right.distanceToSquared(a)?anchors:[anchors[1],anchors[0]];
+ };
  let armTargets:T.Object3D[]|undefined,legTargets:T.Object3D[]|undefined;
  const apply=(seconds:number)=>{
   view.apply(core.renderPose);
+  if(cadillac){
+   contact.update(null);
+   const mounted=simulation.mounted[manifest.seat];
+   view.root.visible=!mounted;view.vehicle.visible=false;
+   cadillac.ride.riding=mounted;cadillac.ride.model.visible=true;
+   cadillac.ride.present(seconds,0,false);
+   return;
+  }
   const groundPose=core.renderPose;contact.update({x:groundPose.x,y:groundPose.y,z:groundPose.z,heading:groundPose.headingY,vehicle:hover&&simulation.mounted[manifest.seat]?'hoverbike':'onewheel'});
   if(vehicleModel){const mounted=simulation.mounted[manifest.seat],flight=simulation.hovers[manifest.seat]!;view.root.visible=!mounted;vehicleModel.root.visible=true;vehicleModel.rider.visible=mounted;vehicleModel.update(flight.pose,seconds,mounted,flight.throttleDemand,flight.boostEnergy,true,simulation.braking(manifest.seat));return;}
   if(!hover)return;
@@ -108,11 +122,12 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
   view.legs.forEach((limb,i)=>{legTargets![i].getWorldPosition(target);pole.set(i===0?.3:-.3,.2,1).applyAxisAngle(T.Object3D.DEFAULT_UP,p.heading);solveLimb(limb,target,pole,view.root.getWorldQuaternion(q).multiply(limb.rotation),.98);});
   view.root.updateMatrixWorld(true);
  };
+ if(cadillac)apply(0);
  let disposed=false;
- const actor:RenderActor={manifest,identity:vehicleModel?.root??view.rider,view,root,apply,vehicleModel,setFirstPerson(value){view.rider.visible=!value;vehicleModel?.firstPerson(value&&simulation.mounted[manifest.seat]);},camera:new T.PerspectiveCamera(62,1,.08,22000),firstPerson:false,yaw:0,pitch:.12,snap:true,
+ const actor:RenderActor={manifest,identity:cadillac?.ride.model??vehicleModel?.root??view.rider,view,root,apply,vehicleModel,cadillac,setFirstPerson(value){view.rider.visible=!value;vehicleModel?.firstPerson(value&&simulation.mounted[manifest.seat]);},camera:new T.PerspectiveCamera(62,1,.08,22000),firstPerson:false,yaw:0,pitch:.12,snap:true,
   footError:()=>Math.max(...view.legs.map((l,i)=>l.foot.getWorldPosition(new T.Vector3()).distanceTo(view.footTarget(i,core.renderPose)))),
-  validate:()=>view.legs.length===2&&view.arms.length===2&&view.bones.length>=24&&Number.isFinite(actor.footError())&&(vehicleModel?!!vehicleModel.rider:hoverAsset?!!seatAnchor&&grips.every(Boolean)&&feet.every(Boolean):actor.footError()<.12),
-  dispose:()=>{if(disposed)return;disposed=true;root.removeFromParent();vehicleModel?.dispose();batches?.dispose();controls?.dispose();contact.dispose();view.dispose();for(const m of ownedMaterials)m.dispose();}
+  validate:()=>view.legs.length===2&&view.arms.length===2&&view.bones.length>=24&&Number.isFinite(actor.footError())&&(cadillac?cadillac.ride.model.visible:vehicleModel?!!vehicleModel.rider:hoverAsset?!!seatAnchor&&grips.every(Boolean)&&feet.every(Boolean):actor.footError()<.12),
+  dispose:()=>{if(disposed)return;disposed=true;root.removeFromParent();cadillac?.dispose();vehicleModel?.dispose();batches?.dispose();controls?.dispose();contact.dispose();view.dispose();for(const m of ownedMaterials)m.dispose();}
  };
  return actor;
 }
