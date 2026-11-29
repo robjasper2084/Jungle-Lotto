@@ -24,7 +24,7 @@ import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
 type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
-export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false){
+export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false,compactMultisampledLeaves=false){
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
  const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
  const manifest:Manifest=await json('manifest.json'),plan:NaturePlan=await json('placements.json');if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
@@ -38,6 +38,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
+ const multisampledFarLeaves:ReferenceLeafDisplay[]=[];
  if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
@@ -93,8 +94,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
    if(REFERENCE_STYLE&&part==='leaves'){
-    if(singleSample)applyLeafOutline(season.material);
-    leafDisplays.push(new ReferenceLeafDisplay(mesh,singleSample,low?smoothIndices.get(entry.id):undefined));
+    const multisampledFar=compactMultisampledLeaves&&low&&!singleSample;
+    if(singleSample||multisampledFar)applyLeafOutline(season.material,multisampledFar);
+    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampledFar,low?smoothIndices.get(entry.id):undefined);
+    leafDisplays.push(display);
+    if(multisampledFar)multisampledFarLeaves.push(display);
    }
    (low?far:meshes).push(mesh);
   }
@@ -164,6 +168,9 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   if(singleSample){
    const renderer=args[0],useCards=!renderer.xr.isPresenting&&!(renderer.getRenderTarget()?.samples);
    for(const display of leafDisplays)display.setSingleSample(useCards);
+  }else if(multisampledFarLeaves.length){
+   const renderer=args[0],useCards=!renderer.xr.isPresenting&&!renderer.getRenderTarget();
+   for(const display of multisampledFarLeaves)display.setSingleSample(useCards);
   }
   const selectionStart=renderProbe?.active?renderProbe.now():0;
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);

@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay, applyLeafOutline, rigidLeafGeometry} from './referenceLeafDisplay.ts';
+import {seasonalMaterial} from './seasonalMaterial.ts';
 
 test('rigid leaf cards reproduce every authored vertex and preserve shaded crown cores',()=>{
  for(const id of ['maple','birch','pine','willow'])for(const low of [false,true]){
@@ -55,6 +56,32 @@ test('canopy selection preserves wind, native multisampling, Smooth distant leav
   assert(shader.vertexShader.includes('referenceLeafUV = uv;'));
   assert(shader.fragmentShader.includes('> referenceLeafWidth(referenceLeafUV.y)) discard;'));
  }
+});
+
+test('distant multisampled leaves use the authored outline with alpha-to-coverage',()=>{
+ const tree=referenceTree('birch',true,16);
+ const {material}=seasonalMaterial(tree.foliage,true,true,false,{value:10},true);
+ const keyBefore=material.customProgramCacheKey();
+ applyLeafOutline(material,true);
+ assert.equal(material.alphaToCoverage,true);
+ assert.notEqual(material.customProgramCacheKey(),keyBefore);
+
+ const template=T.ShaderLib.standard;
+ const shader={uniforms:{},vertexShader:template.vertexShader,fragmentShader:template.fragmentShader} as Parameters<T.Material['onBeforeCompile']>[0];
+ material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ assert.match(shader.fragmentShader,/referenceLeafWidth\(referenceLeafUV\.y\) - abs\(referenceLeafUV\.x - 4\.0\)/);
+ assert.match(shader.fragmentShader,/fwidth\(leafEdge\)/);
+ assert.match(shader.fragmentShader,/diffuseColor\.a \*= clamp/);
+ assert.match(shader.fragmentShader,/treeCanopyDensity/);
+
+ const mesh=new T.InstancedMesh(tree.leaves,material,1);
+ const display=new ReferenceLeafDisplay(mesh,true,tree.smoothLeafIndex);
+ assert.equal(mesh.geometry.index!.count/3,1660);
+ assert.equal(tree.leaves.index!.count/3,7960);
+ display.setSingleSample(false);
+ assert.equal(mesh.geometry,tree.leaves);
+ display.setSingleSample(true);
+ assert.equal(mesh.geometry.index!.count/3,1660);
 });
 
 type GoldenGeometry={hashes:Record<string,string>;bounds:{box:{min:number[];max:number[]};sphere:{center:number[];radius:number}}};
