@@ -1,0 +1,49 @@
+name: Belle Isle phone settings GPU sample
+on:
+  push:
+    branches: [diagnostic/belle-phone-settings-dwell-20261128]
+    paths:
+      - .github/diagnostics/belle-phone-settings/**
+      - .github/workflows/belle-phone-settings-dwell.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: macos-15
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [default, staged]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+          sparse-checkout: .github/diagnostics/belle-phone-settings
+      - uses: actions/checkout@v4
+        with:
+          path: application
+          ref: bee9bea2756994a3719d0e6969356f0b8ee793c8
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install locked game dependencies
+        working-directory: application/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm ci
+      - name: Install the native Chrome test runtime
+        working-directory: application/lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Collect the independent settings sample
+        run: node harness/.github/diagnostics/belle-phone-settings/collect.mjs application ${{ matrix.mode }} evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-settings-sample-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
