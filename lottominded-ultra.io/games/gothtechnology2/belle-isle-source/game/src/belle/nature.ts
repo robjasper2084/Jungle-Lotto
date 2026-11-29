@@ -3,7 +3,7 @@ import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
-import {NatureViewSelection} from './natureViewSelection.ts';
+import {NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
@@ -23,7 +23,7 @@ import {natureBudget,type Plant,type NaturePlan} from './naturePlan.ts';
 import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts';
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
-type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
+type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
 export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false){
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
  const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
@@ -146,11 +146,42 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    for(const mesh of pool.meshes){mesh.count=near.length;near.forEach((p,i)=>{if(mesh.userData.seasonalLeaf)mesh.setMatrixAt(i,matrix(p,false,true));else mesh.setMatrixAt(i,matrix(p));mesh.setColorAt(i,plantTint(p));});uploadInstancePrefix(mesh.instanceMatrix,mesh.count);const weights=mesh.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute|undefined;if(weights){near.forEach((p,i)=>weights.setX(i,treeBlend(Math.sqrt(d(p)),cutoff)));uploadInstancePrefix(weights,mesh.count);}const canopy=mesh.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;if(canopy){near.forEach((p,i)=>canopy.setX(i,growth(p).density));uploadInstancePrefix(canopy,mesh.count);}uploadInstancePrefix(mesh.instanceColor,mesh.count);}
    pool.nearVisibility?.capture();
    // Select once per pool so trunks, crowns and stable source IDs share one list.
-   const farSourcePlants=pool.far?pool.plants.filter(p=>d(p)<(diagnostic?PERF_PROBE_REDUCTIONS.farRange:cardsActive?145:quality==='smooth'?850:1300)**2&&(!selected.has(p)||treeBlend(Math.sqrt(d(p)),cutoff)<1)):undefined;
-   if(pool.far&&farSourcePlants)for(const far of pool.far){const visible=farSourcePlants;far.count=visible.length;const weights=far.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;visible.forEach((p,i)=>{if(far.userData.seasonalLeaf)far.setMatrixAt(i,matrix(p,false,true));else far.setMatrixAt(i,matrix(p));far.setColorAt(i,plantTint(p));const distance=Math.sqrt(d(p));weights.setX(i,(selected.has(p)?1-treeBlend(distance,cutoff):1)*(cardsActive?Math.max(0,Math.min(1,(145-distance)/50)):1));});uploadInstancePrefix(weights,far.count);const canopy=far.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;if(canopy){visible.forEach((p,i)=>canopy.setX(i,growth(p).density));uploadInstancePrefix(canopy,far.count);}uploadInstancePrefix(far.instanceMatrix,far.count);uploadInstancePrefix(far.instanceColor,far.count);}
-   const sourceIds=pool.sourceIds;
-   if(farSourcePlants&&sourceIds)for(let i=0;i<farSourcePlants.length;i++)sourceIds[i]=pool.sourceIndices?.get(farSourcePlants[i])??0xffffffff;
-   if(pool.farVisibility&&renderProbe?.active){const start=renderProbe.now();pool.farVisibility.capture(sourceIds);renderProbe.elapsed('captureCpuMs',start);renderProbe.capture();}else pool.farVisibility?.capture(sourceIds);
+   if(pool.far){
+    const radius=diagnostic?PERF_PROBE_REDUCTIONS.farRange:cardsActive?145:quality==='smooth'?850:1300;
+    const sources=pool.plants.filter(p=>d(p)<radius**2&&(!selected.has(p)||treeBlend(Math.sqrt(d(p)),cutoff)<1));
+    const selection=reuseNatureInstanceSelection(pool.farSelection,sources,p=>{
+     const isNear=selected.has(p);
+     if(!cardsActive&&!isNear)return 1;
+     const distance=Math.sqrt(d(p));
+     const fade=isNear?1-treeBlend(distance,cutoff):1;
+     return fade*(cardsActive?Math.max(0,Math.min(1,(145-distance)/50)):1);
+    });
+    if(selection!==pool.farSelection){
+     pool.farSelection=selection;
+     for(const far of pool.far){
+      far.count=sources.length;
+      const weights=far.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;
+      const canopy=far.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;
+      sources.forEach((p,i)=>{
+       far.setMatrixAt(i,matrix(p,false,!!far.userData.seasonalLeaf));
+       far.setColorAt(i,plantTint(p));
+       weights.setX(i,selection.weights[i]);
+       canopy?.setX(i,growth(p).density);
+      });
+      uploadInstancePrefix(weights,far.count);
+      uploadInstancePrefix(canopy,far.count);
+      uploadInstancePrefix(far.instanceMatrix,far.count);
+      uploadInstancePrefix(far.instanceColor,far.count);
+     }
+     const sourceIds=pool.sourceIds;
+     if(sourceIds)for(let i=0;i<sources.length;i++)sourceIds[i]=pool.sourceIndices?.get(sources[i])??0xffffffff;
+     if(pool.farVisibility&&renderProbe?.active){
+      const start=renderProbe.now();
+      pool.farVisibility.capture(sourceIds);
+      renderProbe.elapsed('captureCpuMs',start);renderProbe.capture();
+     }else pool.farVisibility?.capture(sourceIds);
+    }
+   }
    if(pool.card){pool.card.visible=cardsActive;if(cardsActive){const weights=pool.card.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;pool.plants.forEach((p,i)=>weights.setX(i,Math.max(0,Math.min(1,(Math.sqrt(d(p))-95)/50))));weights.needsUpdate=true;}}
   }
  }
