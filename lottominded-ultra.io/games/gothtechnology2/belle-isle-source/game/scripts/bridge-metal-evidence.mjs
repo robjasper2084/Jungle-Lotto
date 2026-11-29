@@ -36,7 +36,7 @@ try {
   requestAnimationFrame(tick);
   window.__THREE_DEVTOOLS__=new EventTarget();
   window.__THREE_DEVTOOLS__.addEventListener('observe',e=>{
-   const r=e.detail;if(!r.renderBufferDirect)return;
+   const r=e.detail;if(!r.renderBufferDirect||r.domElement?.id!=='game')return;
    renderer=r;const gl=r.getContext();timer=gl.getExtension('EXT_disjoint_timer_query_webgl2');
    const original=r.renderBufferDirect;
    r.renderBufferDirect=function(cam,scene,geo,mat,obj,groupIndex){
@@ -57,8 +57,8 @@ try {
    };
   });
   window.bridgeTrace={start(){start=performance.now();now=0;active=true;},stop(){
-   active=false;const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');
-   return {renderer:gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),timerSupported:!!timer,queryCount,poll,disjoint,dropped,peak,sampledFrames:sampledFrames.size,duration:performance.now()-start,frames,groups:[...groups.values()],long};}};
+   active=false;const gl=document.querySelector('#game').getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
+   return {renderer:gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),contextLost:gl.isContextLost(),timerSupported:!!timer,queryCount,poll,disjoint,dropped,peak,sampledFrames:sampledFrames.size,duration:performance.now()-start,frames,groups:[...groups.values()],long};}};
  });
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const url=(process.env.BRIDGE_URL||'http://127.0.0.1:'+server.address().port+'/')+'?profile=1&gds-capture=1';
