@@ -1,0 +1,161 @@
+name: Jefferson PBR isolated KTX2 and native gallery
+
+on:
+  push:
+    branches: [research/jefferson-pbr-integration-20261129]
+    paths:
+      - '.github/workflows/jefferson-pbr-preview.yml'
+      - 'research/geographic/jefferson-pbr-preview/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/jeffersonPhotoMaterials*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/research/jefferson-pbr-integration-20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Record exact candidate commit
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check source, deterministic geometry, signals, and travel
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          npm test
+          node --check scripts/jefferson-gallery.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Recover and rebuild exactly the previously verified five original materials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15330428691/zip" > "$RUNNER_TEMP/reference.zip"
+          echo 'af4e5033f8057d2846608f34cca566b4ae28f6364503d252c6aade45940ebed3  '"$RUNNER_TEMP/reference.zip" | sha256sum -c -
+          python -m pip install -r research/geographic/jefferson-pbr-preview/requirements.txt
+          python research/geographic/jefferson-pbr-preview/reconstruct.py "$RUNNER_TEMP/reference.zip" "$RUNNER_TEMP/jeff-references" "$RUNNER_TEMP/jeff-masters"
+      - name: Obtain exact official KTX-Software 4.4.2 Linux encoder
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 120 -o "$RUNNER_TEMP/ktx.tar.bz2" https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.tar.bz2
+          echo 'a8781bad05f9624edbf910b7f258cd0a4ba7d3e63b49ecc0a0ab440bf6a0a245  '"$RUNNER_TEMP/ktx.tar.bz2" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ktx"
+          tar -xjf "$RUNNER_TEMP/ktx.tar.bz2" -C "$RUNNER_TEMP/ktx"
+          KTX=$(find "$RUNNER_TEMP/ktx" -type f -name ktx -print -quit)
+          test -n "$KTX"
+          echo "KTX=$KTX" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$(dirname "$(dirname "$KTX")")/lib" >> "$GITHUB_ENV"
+      - name: Encode, validate, and compare decoded pixels for all 150 mip levels
+        run: |
+          set -euo pipefail
+          python research/geographic/jefferson-pbr-preview/pack_preview.py "$RUNNER_TEMP/jeff-masters" "$RUNNER_TEMP/jeff-ktx2" --mode ktx2 --ktx "$KTX" --basis "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/node_modules/three/examples/jsm/libs/basis"
+          test ! -e "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/jefferson-photo-review"
+          cp -a "$RUNNER_TEMP/jeff-ktx2" "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/jefferson-photo-review"
+      - name: Preserve encoding receipts and artifacts, including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-pbr-ktx2-materials
+          path: |
+            ${{ runner.temp }}/jeff-ktx2/
+            ${{ runner.temp }}/jeff-masters/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Build and seal every candidate source and built asset
+        env:
+          VITE_JEFFERSON_PHOTO_PREVIEW: ktx2
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm run build
+          node scripts/jefferson-gallery.mjs --write-build-receipt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-pbr-ktx2-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  gallery:
+    needs: build
+    # Both viewports use real Chrome/Metal. The phone lane is viewport emulation.
+    # The existing canonical 90-second sustained-profile workflow stays separate.
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/tsconfig.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: jefferson-pbr-ktx2-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+      - name: Install native Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Exercise the Wintergarden through the game Guide
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          ENV_GALLERY_DEVICE: ${{ matrix.device }}
+          ENV_GALLERY_REQUIRE_METAL: '1'
+        run: node scripts/wintergarden-browser.mjs
+      - name: Preserve Wintergarden frames and timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-pbr-wintergarden-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/wintergarden/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Capture Guide views, nighttime streets, and ground-level sidewalks
+        timeout-minutes: 10
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          ENV_GALLERY_DEVICE: ${{ matrix.device }}
+          ENV_GALLERY_REQUIRE_METAL: '1'
+          ENV_GALLERY_NIGHT: '1'
+          ENV_GALLERY_SIDEWALKS: '1'
+        # The script retains its fixed eight-minute budget, including preparation.
+        run: node scripts/jefferson-gallery.mjs
+      - name: Preserve actual screenshots, partial attempts, and source receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-pbr-gallery-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/jefferson-gallery/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14

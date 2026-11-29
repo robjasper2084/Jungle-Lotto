@@ -40,7 +40,7 @@ export async function loadJeffersonPhotoMaterials(renderer:T.WebGLRenderer,mode:
    for(const role of ['baseColor','normal','orm']){
     const t=await loader.loadAsync(root+id+'/'+role+'.'+mode);owned.push(t);
     if(t.image.width!==512||t.image.height!==512)throw Error('Unexpected Jefferson photo map dimensions: '+id+'/'+role);
-    if(mode==='ktx2'&&(!(t instanceof T.CompressedTexture)||t.mipmaps.length!==10))
+    if(mode==='ktx2'&&(!(t instanceof T.CompressedTexture)||Number(t.format)===Number(T.RGBAFormat)||t.mipmaps.length!==10))
      throw Error('Jefferson preview requires GPU-transcoded KTX2 and complete mip chain: '+id+'/'+role);
     maps.push(t);
    }
