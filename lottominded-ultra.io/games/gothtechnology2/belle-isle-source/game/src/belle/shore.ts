@@ -5,7 +5,7 @@ import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 import {shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
-import {shoreStoneGeometry,shoreStoneMaterial} from './shoreStone.ts';
+import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial} from './shoreStone.ts';
 
 /** Sparse, reproducible bank patches keep beaches, paths and bridge openings clear. */
 export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
@@ -91,7 +91,8 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  for(const stone of canalStones){
   if(!terrain.bridge(stone.x,stone.z).active&&!occupied(stone.x,stone.z,'',stone.sx))plan.stones.push(stone);
  }
- const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(),plan.stones,'rocks','Shoreline riprap');
+ const stoneGeometry=shoreStoneGeometry();
+ const stones=createShoreDetailPool(scene,stoneGeometry,shoreStoneMaterial(),plan.stones,'rocks','Shoreline riprap',shoreStoneBound(stoneGeometry));
  const plants=createShoreDetailPool(scene,bankGrassGeometry(),plantMaterial,plan.plants,'plants','Low riverbank grass');
  const log=new T.CylinderGeometry(.09,.14,1.4,6,1),branch=new T.CylinderGeometry(.035,.065,.55,5,1);
  log.rotateZ(Math.PI/2);branch.rotateZ(-.63);branch.translate(.42,.23,0);

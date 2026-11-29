@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
+import {TreeInstanceVisibility} from './farTreeVisibility.ts';
 
 export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
 
@@ -16,7 +17,7 @@ export function bankGrassGeometry(){
 
 /** One bounded instanced draw per detail kind. Geometry settles into the bank
  * over the outer third of the range, before it leaves the selection pool. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:ShoreInstance[],kind:'rocks'|'plants',name:string){
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:ShoreInstance[],kind:'rocks'|'plants',name:string,viewBound?:T.Sphere){
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
   oldCompile(shader,renderer);shader.uniforms.shoreViewer=viewer;shader.uniforms.shoreRange=range;
@@ -31,6 +32,14 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  const capacity=SHORE_BUDGETS.high[kind],mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
  if(instances.length)prepareColoredDetailPool(mesh);
  mesh.name=name;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=kind==='rocks';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
+ const visibility=viewBound?new TreeInstanceVisibility([mesh],undefined,'near',undefined,false,viewBound):undefined;
+ if(visibility){
+  const before=scene.onBeforeRender;
+  scene.onBeforeRender=function(...args){
+   before.apply(this,args);
+   if(mesh.visible)visibility.render(args[2]);
+  };
+ }
  let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity,selected=new Set<number>();
  const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:1};
  function budget(){const b=SHORE_BUDGETS[quality];stats.limit=b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
@@ -56,6 +65,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    });
    mesh.instanceMatrix.needsUpdate=true;
    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
+   visibility?.capture();
   }
  };
 }

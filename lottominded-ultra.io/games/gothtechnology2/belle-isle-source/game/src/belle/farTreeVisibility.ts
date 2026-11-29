@@ -111,6 +111,8 @@ export class TreeInstanceVisibility {
  private count=0;private shown=0;private ready=false;
  private colorCamera?:T.Camera;
  private colorCount=0;
+ private shadowOnly=new Uint32Array(0);
+ private reordered=false;
  private indices=new Uint32Array(0);private bounds=new Float64Array(0);
  private readonly matrix=new T.Matrix4();private readonly combined=new T.Matrix4();
  private readonly projection=new T.Matrix4();private readonly frustum=new T.Frustum();
@@ -119,13 +121,13 @@ export class TreeInstanceVisibility {
  private readonly box=new T.Box3();
  private readonly refineBounds:boolean;
  constructor(meshes:readonly T.InstancedMesh[],renderProbe?:NatureRenderProbe,pool:'far'|'near'='far',boundsCounts?:TreeBoundsCounts,
-  refineBounds=false){
+  refineBounds=false,localBound?:T.Sphere){
   this.boundsCounts=boundsCounts;
   this.renderProbe=renderProbe;this.pool=pool;
   this.refineBounds=refineBounds;
   this.parts=meshes.map(mesh=>{
    mesh.geometry.computeBoundingSphere();
-   const base=mesh.geometry.boundingSphere!.clone();
+   const base=(localBound??mesh.geometry.boundingSphere!).clone();
    // Crown wind displaces local x/z by at most .12/.066 before instancing.
    const wind=pool==='near'&&mesh.userData.seasonalLeaf;
    if(wind)base.radius+=.14;
@@ -140,9 +142,8 @@ export class TreeInstanceVisibility {
   });
   if(pool==='near')for(const part of this.parts){
    const mesh=part.mesh,raycast=mesh.raycast;
-   // The shared buffers keep the union of view and shadow casters. In the
-   // color pass any trailing shadow-only instances can stay in those buffers
-   // without being submitted. Keep the original instance order in both passes.
+   // The depth pass uses the full union. The color pass only needs its
+   // camera-visible prefix, which preserves the order of visible sources.
    const before=mesh.onBeforeRender,after=mesh.onAfterRender;
    let savedCount:number|undefined;
    mesh.onBeforeRender=(...args)=>{
@@ -158,7 +159,7 @@ export class TreeInstanceVisibility {
    // Camera compaction is render-only. Picking and photo occlusion retain
    // all selected sources and their original instance IDs in any direction.
    mesh.raycast=(ray,hits)=>{
-    if(!this.ready||!part.matrix||(this.count===this.shown&&mesh.count===this.count))return raycast.call(mesh,ray,hits);
+    if(!this.ready||!part.matrix||(!this.reordered&&this.count===this.shown&&mesh.count===this.count))return raycast.call(mesh,ray,hits);
     const display=mesh.instanceMatrix.array,count=mesh.count;
     try{
      mesh.instanceMatrix.array=part.matrix.source;mesh.count=this.count;
@@ -172,11 +173,13 @@ export class TreeInstanceVisibility {
 
  capture(sourceIds?:ArrayLike<number>){
   this.colorCamera=undefined;
+  this.reordered=false;
   this.ready=false;
   const count=this.parts[0]?.mesh.count??0;
   if(!Number.isSafeInteger(count)||count<0||this.parts.some(({mesh})=>mesh.count!==count||(mesh.castShadow&&this.pool==='far')||mesh.morphTexture))return;
   const hasSourceIds=sourceIds!=null&&Number.isSafeInteger(sourceIds.length)&&sourceIds.length>=count;
   if(this.indices.length<count){this.indices=new Uint32Array(count);this.bounds=new Float64Array(count*4);}
+  if(this.pool==='near'&&this.parts.some(part=>part.mesh.castShadow)&&this.shadowOnly.length<count)this.shadowOnly=new Uint32Array(count);
   let reuseLocalBounds=true,firstPart=true;
   for(const {mesh} of this.parts){
    if(!mesh.matrixWorld.equals(IDENTITY_WORLD))reuseLocalBounds=false;
@@ -320,19 +323,28 @@ export class TreeInstanceVisibility {
   }
   const e=camera.matrixWorld.elements,cameraMargin=16*FLOAT32_EPSILON*(Math.max(Math.abs(e[12]),Math.abs(e[13]),Math.abs(e[14]))+1);
   const shadowView=typeof shadow==='object'?shadow:undefined;
-  if(cull&&shadowView&&this.pool==='near')this.colorCamera=camera;
+  if(cull&&shadowView&&this.pool==='near'&&this.shadowOnly.length>=this.count)this.colorCamera=camera;
   this.colorCount=0;
   // Alternate card displays can switch geometry between renders. Their
   // original conservative sphere policy stays in charge until it switches back.
   const refine=this.refineBounds&&this.parts.every(part=>part.mesh.geometry===part.geometry);
-  let kept=0,dirtyStart=this.count,dirtyEnd=0;
+  let kept=0,shadowCount=0,dirtyStart=this.count,dirtyEnd=0;
   for(let i=0;i<this.count;i++){
    const j=i*4,radius=this.bounds[j+3];
    this.sphere.center.set(this.bounds[j],this.bounds[j+1],this.bounds[j+2]);this.sphere.radius=radius+cameraMargin;
    if(cull&&Number.isFinite(radius)&&!this.intersects(this.frustum,i,cameraMargin,refine)){
     this.sphere.radius=radius+(shadowView?.margin??0);
     if(!shadowView||!this.intersects(shadowView.frustum,i,shadowView.margin,refine))continue;
+    if(this.colorCamera){this.shadowOnly[shadowCount++]=i;continue;}
    }else this.colorCount=kept+1;
+   if(kept>=this.shown||this.indices[kept]!==i){
+    dirtyStart=Math.min(dirtyStart,kept);dirtyEnd=kept+1;
+   }
+   this.indices[kept++]=i;
+  }
+  this.reordered=shadowCount>0&&kept>0&&this.shadowOnly[0]<this.indices[kept-1];
+  for(let slot=0;slot<shadowCount;slot++){
+   const i=this.shadowOnly[slot];
    if(kept>=this.shown||this.indices[kept]!==i){
     dirtyStart=Math.min(dirtyStart,kept);dirtyEnd=kept+1;
    }
