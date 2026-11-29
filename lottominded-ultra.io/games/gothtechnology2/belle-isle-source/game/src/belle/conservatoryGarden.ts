@@ -1,20 +1,20 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkMap} from './terrain.ts';
-import {CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
+import {CONSERVATORY_GAZEBO,CONSERVATORY_GAZEBO_POSTS,CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
 
 type V=[number,number,number];
 type Bed={u:number;v:number;rx:number;ry:number};
-type Kind='leaf'|'stone'|'iron'|'pot'|'bark';
+type Kind='leaf'|'stone'|'iron'|'pot'|'bark'|'gazebo';
 
 /** Original geometry informed by the supplied fernery and koi-pond photographs.
- * Five opaque batches, no new textures or per-plant draw calls. Local +z is -v. */
+ * Opaque geometry batches with no new textures or per-plant draw calls. Local +z is -v. */
 export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
   const cfg=map.conservatory,root=new T.Group();
   root.name='Conservatory · fernery and pond photo details';root.visible=false;scene.add(root);
   if(!cfg)return{root,stats:{batches:0,triangles:0,fernCrowns:0,bankPlants:0,reedIslands:0},update(_x:number,_z:number){}};
-  root.position.set(cfg.center[0],2.08,cfg.center[1]);root.rotation.y=cfg.yaw;
-  const groups:Record<Kind,T.BufferGeometry[]>={leaf:[],stone:[],iron:[],pot:[],bark:[]};
+  root.position.set(cfg.center[0],CONSERVATORY_GAZEBO.base,cfg.center[1]);root.rotation.y=cfg.yaw;
+  const groups:Record<Kind,T.BufferGeometry[]>={leaf:[],stone:[],iron:[],pot:[],bark:[],gazebo:[]};
   const foliage:number[]=[],colors:number[]=[];
   const palette=[0x426f24,0x679036,0x315b2c,0x849d3c,0x496f32,0x244b2c];
   let seed=111426,fernCrowns=0;
@@ -157,14 +157,42 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
       blade([p.u+Math.cos(a)*.08,-.98,-p.v+Math.sin(a)*.08],[p.u+Math.cos(a)*r,-.98+h,-p.v+Math.sin(a)*r],.018,[0x829642,0xa1a853,0x597a36][j%3],.10);
     }
   }
+  // The open facet leads directly onto the approach path on the north side.
+  const gazebo=CONSERVATORY_GAZEBO;
+  const timberBox=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0)=>
+    shape(new T.BoxGeometry(1,1,1),[gazebo.u+x,y,-gazebo.v+z],[w,h,d],color,'gazebo',yaw);
+  const octagon=(top:number,bottom:number,height:number,y:number,color:number)=>
+    shape(new T.CylinderGeometry(top,bottom,height,8,1,false,Math.PI/8),[gazebo.u,y,-gazebo.v],[1,1,1],color,'gazebo');
+  octagon(2.31,2.36,.18,-.075,0x79766b);
+  octagon(2.30,2.31,.05,.038,0x9e9684);
+  octagon(gazebo.roofRadius,2.48,.16,gazebo.eave,0x514838);
+  octagon(1.48,gazebo.roofRadius,.58,gazebo.eave+.34,0x384540);
+  octagon(.12,1.48,.57,gazebo.ridge-.285,0x424d47);
+  octagon(.049,.14,.23,gazebo.ridge+.061,0x474637);
+  for(const [i,[x,z]] of CONSERVATORY_GAZEBO_POSTS.entries()){
+    const wood=[0x67533a,0x736047,0x604b36][i%3];
+    timberBox(x,1.39,z,.20,2.66,.20,wood);
+    timberBox(x,.15,z,.29,.28,.29,0x726c5f);
+    timberBox(x,2.53,z,.30,.16,.30,0x877052);
+    const [nx,nz]=CONSERVATORY_GAZEBO_POSTS[(i+1)%8];
+    const dx=nx-x,dz=nz-z,width=Math.hypot(dx,dz),yaw=Math.atan2(-dz,dx);
+    timberBox((x+nx)/2,2.63,(z+nz)/2,width,.14,.22,wood,yaw);
+    if(i===0)continue;
+    timberBox((x+nx)/2,1.02,(z+nz)/2,width,.095,.145,0x7b6548,yaw);
+    timberBox((x+nx)/2,.26,(z+nz)/2,width,.105,.12,wood,yaw);
+    for(let j=1;j<=6;j++){
+      const t=j/7;
+      timberBox(x+dx*t,.64,z+dz*t,.055,.75,.055,j%2?wood:0x887354,yaw);
+    }
+  }
   if(foliage.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(foliage,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();groups.leaf.push(g);}
   let triangles=0,batches=0;
   for(const kind of Object.keys(groups) as Kind[]){
     const pieces=groups[kind];if(!pieces.length)continue;
     const g=mergeGeometries(pieces)!;pieces.forEach(p=>p.dispose());g.computeBoundingSphere();
     const material=new T.MeshStandardMaterial({vertexColors:true,roughness:kind==='iron'?.57:kind==='leaf'?.76:.94,metalness:kind==='iron'?.48:0,side:kind==='leaf'?T.DoubleSide:T.FrontSide});
-    material.name='Conservatory photo garden '+kind;
-    const mesh=new T.Mesh(g,material);mesh.name=material.name;mesh.receiveShadow=true;mesh.castShadow=false;root.add(mesh);
+    material.name=kind==='gazebo'?'Conservatory garden gazebo':'Conservatory photo garden '+kind;
+    const mesh=new T.Mesh(g,material);mesh.name=material.name;mesh.receiveShadow=true;mesh.castShadow=kind==='gazebo';root.add(mesh);
     triangles+=g.attributes.position.count/3;batches++;
   }
   root.updateMatrixWorld(true);root.traverse(o=>{o.matrixAutoUpdate=false;});
