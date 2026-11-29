@@ -3,7 +3,7 @@ const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
 test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');assert(main.indexOf('world.sky.prepareReflections(')<main.indexOf('await sceneWarmup.prepare();'));assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
 
-test('the Metal OneWheel launch warms the selected gameplay scene before releasing controls',()=>{
+test('the Metal OneWheel launch warms the selected gameplay scene on touch devices before releasing controls',()=>{
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  assert.match(prepare,/if\(primeGameplay\)world\.update\(clock,x,z,view,false,false\);\s*await warmRideShadows\(renderer,scene,rider,x,z,view\)/);
@@ -11,7 +11,7 @@ test('the Metal OneWheel launch warms the selected gameplay scene before releasi
  assert.match(read('nature.ts'),/Math\.hypot\(x-lastX,z-lastZ\)<NATURE_VIEW_REFRESH_METRES/);
 
  const launch=main.slice(main.indexOf('start.onclick=async()=>'),main.indexOf('let savedFirst=false'));
- assert.match(launch,/else if\(nativeAppleMetalRenderer\(gpuName\)\)\{[\s\S]+?world\.sky\.preview\(false\);[\s\S]+?await prepareRideShadows\(hero\.root,pose\.x,pose\.z,\{primeGameplay:true\}\);[\s\S]+?startup\.leave\(/);
+ assert.match(launch,/else if\(appleMetal&&aaDevice\.coarsePointer\)\{[\s\S]+?world\.sky\.preview\(false\);[\s\S]+?await prepareRideShadows\(hero\.root,pose\.x,pose\.z,\{primeGameplay:true\}\);[\s\S]+?startup\.leave\(/);
  assert.match(launch,/catch\(error\)\{\s*world\.contactVehicle\(null\);\s*world\.sky\.preview\(!SUNSET_REFERENCE\);\s*throw error;/);
 });
 
