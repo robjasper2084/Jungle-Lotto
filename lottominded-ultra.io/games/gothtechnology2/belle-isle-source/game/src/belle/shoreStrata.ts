@@ -74,12 +74,12 @@ export function buildShoreStrata(map:ParkMap){
     // course of stones. Follow both edge rows so the ledge turns with the shore.
     const n=Math.max(1,Math.ceil(length/.53));
     for(let k=0;k<n;k++){
-     const t=(k+.15+.70*random())/n,across=.15+random()*.78;
+     const t=(k+.15+.70*random())/n,across=.13+random()*.40;
      const coords=[0,1,2].map(axis=>lerp(
       lerp(positions[i+6+axis],positions[i+9+axis],across),
       lerp(positions[j+6+axis],positions[j+9+axis],across),t));
      if(!wet(coords[0],coords[2]))continue;
-     const size=.23+random()*.26,sy=size*.57;
+     const size=.23+random()*.22,sy=size*.57;
      const [h,s,l]=stoneHSL(stoneCharacter(random(),coords[1]<1.12),random());
      stones.push({x:coords[0],y:coords[1]-.1*sy,z:coords[2],yaw:random()*Math.PI*2,
       sx:size*1.27,sy,sz:size*.80,color:tint.setHSL(h,s,l).getHex()});
