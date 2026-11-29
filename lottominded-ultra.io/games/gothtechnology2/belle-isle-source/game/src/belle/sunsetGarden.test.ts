@@ -5,8 +5,19 @@ import * as T from 'three';
 import {ParkTerrain,segment,type ParkMap} from './terrain.ts';
 import {addSunsetGarden} from './sunsetGarden.ts';
 import {referenceSpawn,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
+import {summerCardEnd} from './natureViewSelection.ts';
 import type {Solid} from './flightCollision.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+test('summer tree detail follows the actual view and retains seasonal and zoomed geometry',()=>{
+ assert.equal(summerCardEnd('high',7,false,false,780),384);
+ assert.equal(summerCardEnd('high',7,false,false,781),384);
+ assert.equal(summerCardEnd('high',7,false,false,1500),736);
+ for(const focal of [0,NaN,Infinity,3000])assert.equal(summerCardEnd('high',7,false,false,focal),Infinity);
+ assert.equal(summerCardEnd('high',11,false,false,780),Infinity);
+ assert.equal(summerCardEnd('high',7,false,true,780),Infinity);
+ assert.equal(summerCardEnd('smooth',7,false,false,780),Infinity);
+ assert.equal(summerCardEnd('smooth',7,true,false,780),145);
+});
 test('reference spawn stays on a clear motor road facing the point',()=>{const p=referenceSpawn(map),terrain=new ParkTerrain(map);assert(terrain.land(p.x,p.z));assert(!terrain.obstructed(p.x,p.z,2));assert(Math.sin(p.heading)<-.8);assert(map.roads.some(r=>!r.foot&&r.points.some((b,i)=>i>0&&segment(p.x,p.z,r.points[i-1],b).d<.1)));});
 test('scenery geometry and collision remain bounded and keep route shoulders clear',async()=>{
  const scene=new T.Scene(),terrain=new ParkTerrain(map),solids:Solid[]=[];const add=terrain.flightSolids.add.bind(terrain.flightSolids);terrain.flightSolids.add=s=>{solids.push(s);add(s);};const garden=await addSunsetGarden(scene,map,terrain);
@@ -24,6 +35,8 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
   camera.updateMatrixWorld();tile.onBeforeRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  };
  view(80);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(600);assert.deepEqual(geo.drawRange,{start:range,count:6});
+ tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(1600);assert.deepEqual(geo.drawRange,{start:range,count:6});
  tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  assert.deepEqual(geo.drawRange,{start:0,count:range});assert.equal(range,45);
