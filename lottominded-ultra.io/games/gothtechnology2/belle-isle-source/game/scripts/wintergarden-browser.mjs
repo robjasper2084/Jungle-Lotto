@@ -31,7 +31,10 @@ try{
  page.on('response',response=>{
   if(/\/wintergarden-[^/]+\.js(?:\?|$)/i.test(response.url()))chunks.push(response.status());
  });
- await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1&gds-capture=1',{waitUntil:'domcontentloaded'});
+ const url=new URL(process.env.WINTERGARDEN_TEST_URL||'http://127.0.0.1:'+server.address().port+'/');
+ url.searchParams.set('profile','1');
+ url.searchParams.set('gds-capture','1');
+ await page.goto(url.href,{waitUntil:'domcontentloaded'});
  await page.locator('#welcome[data-state="ready"]').waitFor({timeout:180000});
  report.renderer=await galleryRenderer(page);
  await page.locator('.cinema-ride-picker > summary').click();
