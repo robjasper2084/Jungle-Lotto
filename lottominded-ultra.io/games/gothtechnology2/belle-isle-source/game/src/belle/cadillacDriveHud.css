@@ -41,6 +41,12 @@ body.touch-controls #cadillac-touch-drive:not([hidden]){display:block}
 body.touch-controls #cadillac-hydraulic-panel{bottom:calc(var(--action-size,52px)*var(--control-scale,1)*2 + 30px)}
 body.touch-controls.cadillac-alternate-steering #cadillac-hydraulic-panel{bottom:calc(var(--action-size,52px)*var(--control-scale,1)*2 + 87px);max-height:calc(100dvh - 250px)}
 body.touch-controls #cadillac-hydraulic-panel .cadillac-keypad-help{display:none}
+/* Keep the compact multiplayer badge beside the speed HUD while the keypad guide is visible. */
+body:not(.touch-controls):has(#cadillac-hydraulic-panel:not([hidden])) .belle-comms.rideComms:not(.commsLobby):not([open]){
+ left:max(calc(var(--hud-edge,18px) + 92px),calc(env(safe-area-inset-left) + 92px))!important;
+ right:auto!important;
+ bottom:max(96px,env(safe-area-inset-bottom))!important;
+}
 @media(max-height:540px){
  body.touch-controls #cadillac-hydraulic-panel,
  body.touch-controls.cadillac-alternate-steering #cadillac-hydraulic-panel{
