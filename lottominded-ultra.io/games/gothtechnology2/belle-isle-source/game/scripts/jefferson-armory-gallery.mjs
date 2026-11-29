@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {launchGalleryBrowser,galleryRenderer} from './gallery-renderer.mjs';
-import {walkToArmoryOverview} from './jefferson-armory-overview.mjs';
+import {captureArmoryOverviewPose} from './jefferson-armory-overview.mjs';
 const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
 const {chromium,expect:rawExpect}=require('@playwright/test');
 const expect=rawExpect.configure({timeout:150000});
@@ -65,7 +65,7 @@ try{
  result.place=await page.locator('#place').textContent();
  result.camera=await page.evaluate(()=>window.__gdsCamera?.()||null);
  result.profile=await page.locator('#profile').evaluate(node=>Object.fromEntries(Object.entries(node.dataset)));
- result.overview=await walkToArmoryOverview(page);
+ result.overview=await captureArmoryOverviewPose(page,expect);
  const drawsBefore=await page.evaluate(()=>window.__jeffersonStageStatus().postSwapNewDraws);
  result.overview.gpuFence=await painted(page);
  await expect.poll(()=>page.evaluate(()=>window.__jeffersonStageStatus().postSwapNewDraws)).toBeGreaterThan(drawsBefore);
