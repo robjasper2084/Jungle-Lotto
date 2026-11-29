@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {livingstone,livingstoneWidthAt} from './livingstoneDimensions.ts';
+import {siteSkin} from './siteSkin.ts';
 
 // The entrance has a separate stone lintel in the delivered model. Draw the
 // lettering and nautical carving once, in relief, in its own local coordinates.
@@ -45,20 +47,48 @@ export function finishLivingstoneMarble(root:T.Object3D){
   // and material so adjacent monuments retain their own stone.
   let marble:T.Mesh|undefined;
   root.traverse(o=>{
-    if(o instanceof T.Mesh&&o.name.startsWith('107208288_')&&o.material.name==='Livingstone pale Georgia marble')marble=o;
+    if(!(o instanceof T.Mesh)||!o.name.startsWith('107208288_'))return;
+    o.updateWorldMatrix(true,false);
+    const inverse=o.matrixWorld.clone().invert(),point=new T.Vector3();
+    const geo=o.geometry.clone(),original=geo.getAttribute('position');
+    const positions=new Float32Array(original.count*3),normals=new Float32Array(original.count*3);
+    const sourceNormals=geo.getAttribute('normal'),normal=new T.Vector3();
+    const worldNormal=new T.Matrix3().getNormalMatrix(o.matrixWorld),localNormal=worldNormal.clone().invert();
+    for(let i=0;i<original.count;i++){
+      point.fromBufferAttribute(original,i).applyMatrix4(o.matrixWorld);
+      const scale=livingstoneWidthAt(point.y);
+      const dx=point.x-livingstone.x,dz=point.z-livingstone.z;
+      const slope=(livingstoneWidthAt(point.y+.01)-livingstoneWidthAt(point.y-.01))/.02;
+      normal.fromBufferAttribute(sourceNormals,i).applyNormalMatrix(worldNormal);
+      // Preserve the artist's fluted faces and hard bronze roof edges under the tapered stretch.
+      normal.set(normal.x/scale,normal.y-slope*(normal.x*dx+normal.z*dz)/scale,normal.z/scale);
+      normal.applyNormalMatrix(localNormal).toArray(normals,i*3);
+      const doorClearance=o.material.name==='Patinated bronze'&&point.y<5.5?.035/Math.max(.1,Math.hypot(dx,dz)):0;
+      point.x=livingstone.x+dx*(scale+doorClearance);
+      point.z=livingstone.z+dz*(scale+doorClearance);
+      point.applyMatrix4(inverse).toArray(positions,i*3);
+    }
+    if(o.material.name==='Livingstone pale Georgia marble'){
+      marble=o;
+      geo.setAttribute('carvingPosition',original);
+    }
+    geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    geo.computeBoundingBox();geo.computeBoundingSphere();
+    o.geometry=geo;
   });
   if(!marble)return;
   const mesh=marble;
-  mesh.updateWorldMatrix(true,false);
-  const localFromWorld=mesh.matrixWorld.clone().invert();
+
   const material=(mesh.material as T.MeshStandardMaterial).clone();
+  material.map=siteSkin('marble');
   mesh.material=material;
   const relief=entranceRelief();
   material.onBeforeCompile=shader=>{
-    shader.uniforms.memorialLocal={value:localFromWorld};
+
     shader.uniforms.memorialRelief={value:relief};
-    shader.vertexShader='uniform mat4 memorialLocal; varying vec3 memorialPos;\n'+shader.vertexShader.replace(
-      '#include <worldpos_vertex>','#include <worldpos_vertex>\nmemorialPos=(memorialLocal*modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.vertexShader='attribute vec3 carvingPosition; varying vec3 memorialPos;\n'+shader.vertexShader.replace(
+      '#include <worldpos_vertex>','#include <worldpos_vertex>\nmemorialPos=carvingPosition;');
     shader.fragmentShader='varying vec3 memorialPos;uniform sampler2D memorialRelief;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       vec3 stone=memorialPos;
       float cloud=sin(dot(stone,vec3(1.3,.77,1.1))+.55*sin(stone.y*1.7));
@@ -74,6 +104,6 @@ export function finishLivingstoneMarble(root:T.Object3D){
       }
     `);
   };
-  material.customProgramCacheKey=()=>'livingstone-marble-relief-v1';
+  material.customProgramCacheKey=()=>'livingstone-marble-relief-v2';
   material.needsUpdate=true;
 }

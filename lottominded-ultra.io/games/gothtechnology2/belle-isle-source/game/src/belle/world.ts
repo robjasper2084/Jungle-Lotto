@@ -73,6 +73,7 @@ import {addCanalReflections} from './canalReflections.ts';
 import {localPerformanceProbe} from './performanceProbe.ts';
 import {addGardens} from './gardens.ts';
 import {addMacArthurSpandrels} from './macArthurSpandrels.ts';
+import {finishNatureCenter} from './natureCenterEntrance.ts';
 import {finishLivingstoneMarble} from './livingstoneMarble.ts';
 import {addConservatoryGarden} from './conservatoryGarden.ts';
 import {letterFormalGardenSign,lightConservatoryAtNight,tuneConservatoryMaterial} from './conservatoryVisuals.ts';
@@ -264,6 +265,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
 
  addMacArthurSpandrels(landmarks.scene,data.bridge);
  finishLivingstoneMarble(landmarks.scene);
+ finishNatureCenter(landmarks.scene);
  if(data.conservatory)lightConservatoryAtNight(landmarks.scene,islandSky.nightAmount,data.conservatory);
  const conservatoryGarden=addConservatoryGarden(scene,data);
  if(data.conservatory)letterFormalGardenSign(conservatoryGarden.root);
@@ -286,8 +288,8 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // rendered from across the island even though the enclosing building hid them.
  landmarks.scene.updateMatrixWorld(true);
  const landmarkDraws:{mesh:T.Mesh;center:T.Vector3;radius:number;range:number;shadow:boolean}[]=[];
- landmarks.scene.traverse(o=>{if(!(o instanceof T.Mesh))return;const sphere=o.geometry.boundingSphere!;
-  landmarkDraws.push({mesh:o,center:sphere.center.clone().applyMatrix4(o.matrixWorld),radius:sphere.radius*Math.max(...o.scale.toArray()),range:landmarkDisplayRange(o.name),shadow:o.castShadow});
+ landmarks.scene.traverse(o=>{if(!(o instanceof T.Mesh))return;if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();const sphere=o.geometry.boundingSphere!;
+  landmarkDraws.push({mesh:o,center:sphere.center.clone().applyMatrix4(o.matrixWorld),radius:sphere.radius*o.matrixWorld.getMaxScaleOnAxis(),range:landmarkDisplayRange(o.name),shadow:o.castShadow});
  });
  const landmarkDetail=new LandmarkDetail(landmarks);
  await landmarkDetail.prepareDistant(scene);
