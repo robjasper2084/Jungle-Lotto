@@ -1,0 +1,21 @@
+{
+  "commit": "c69dad2be36cda3b687a188270254dffe6b7cce0",
+  "base": "https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/c69dad2be36cda3b687a188270254dffe6b7cce0/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/",
+  "files": [
+    {
+      "path": "belle/polyhaven-review/boulder-automatic.glb",
+      "bytes": 5193764,
+      "sha256": "a50c56ecf25cbe1b82f1a0211e9433d2695f4224017dfe3a820d160d6b0a035e"
+    },
+    {
+      "path": "belle/polyhaven-review/moss-1-automatic.glb",
+      "bytes": 4210124,
+      "sha256": "3d25cd5c7f3cda897382f1a216a1891d4011486d6baf2cd050cb24f8ddade859"
+    },
+    {
+      "path": "belle/polyhaven-review/moss-2-automatic.glb",
+      "bytes": 4220544,
+      "sha256": "35bfa44ed938a1ac450a4332cf62b78b686441336214e33093096ee9382e8d78"
+    }
+  ]
+}
