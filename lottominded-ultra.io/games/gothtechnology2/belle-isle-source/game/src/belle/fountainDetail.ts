@@ -57,6 +57,21 @@ export function addScottDetails(scene:T.Scene,map:ParkMap,architecture:T.Object3
  function box(x:number,y:number,z:number,w:number,h:number,l:number){geometries.push(transform(new T.BoxGeometry(w,h,l),x,y,z));}
  function pool(x:number,y:number,z:number,w:number,l:number){pools.push(transform(new T.PlaneGeometry(w,l).rotateX(-Math.PI/2),x,y,z));}
  function jet(side:number,along:number,level:number){const a=cascadePoint(p,side+CASCADE_SIDE,along);flows.push({from:[a[0]-p.x,level-2,a[1]-p.z],to:[a[0]-p.x+.16,level-2,a[1]-p.z+.1],rise:1.5,radius:.022,seconds:1.1});}
+ // Water fills the two broad shelves of the authored marble drum. The measured
+ // shelf heights are relative to the delivered marble mesh origin at 2.12 m.
+ for(const [inner,outer,height] of [[5.94,9.17,2.58],[1.84,5.36,5.68]]){
+  const water=new T.RingGeometry(inner*p.scale,outer*p.scale,64).rotateX(-Math.PI/2);
+  pools.push(water.translate(p.x,2.12+height+.031,p.z));
+  const lip=new T.TorusGeometry(outer*p.scale,.046,6,64).rotateX(Math.PI/2);
+  geometries.push(lip.translate(p.x,2.12+height+.055,p.z));
+ }
+ // Receiving bowls under the four lions catch their arcs above the outer pool.
+ for(let i=0;i<4;i++){
+  const a=i*Math.PI/2,x=p.x+Math.sin(a)*13.25*p.scale,z=p.z+Math.cos(a)*13.25*p.scale;
+  const bowl=new T.LatheGeometry([[.71,2.43],[.83,3.03],[1.43,3.29],[1.62,3.57],[1.53,3.61],[1.37,3.46]].map(([r,y])=>new T.Vector2(r,y)),28);
+  geometries.push(bowl.scale(p.scale,1,p.scale).translate(x,0,z));
+  pools.push(new T.CircleGeometry(1.50*p.scale,28).rotateX(-Math.PI/2).translate(x,3.55,z));
+ }
  // Six stepped catch basins, divided side channels, shell bowls and paired stairs.
  for(let i=0;i<CASCADE_STEPS;i++){const start=CASCADE_START+i*CASCADE_RUN,z=start+CASCADE_RUN/2,y=cascadeLevel(i),next=i===5?1.05:cascadeLevel(i+1);
   box(0,(.8+y)/2-.09,z,CASCADE_WIDTH,y-.8+.18,CASCADE_RUN);pool(0,y+.015,z,CASCADE_WIDTH-.6,CASCADE_RUN-.18);
@@ -67,6 +82,18 @@ export function addScottDetails(scene:T.Scene,map:ParkMap,architecture:T.Object3
    const shell=new T.SphereGeometry(1,24,10,0,Math.PI*2,Math.PI*.5,Math.PI*.5);shell.scale(1.15,.27,.86);geometries.push(transform(shell,side*8.4,y+.24,z));pool(side*8.4,y+.20,z,1.4,1.0);jet(side*8.4,z,y+.21);
    const pillar=new T.CylinderGeometry(.25,.3,.8,12);geometries.push(transform(pillar,side*16.15,y+.35,start));}
   for(let j=0;j<34;j++){const x=-12.7+j*(25.4/33),a=cascadePoint(p,x+CASCADE_SIDE,start+CASCADE_RUN),b=cascadePoint(p,x+CASCADE_SIDE,start+CASCADE_RUN+.18);flows.push({from:[a[0]-p.x,y-2,a[1]-p.z],to:[b[0]-p.x,next-2,b[1]-p.z],rise:.015,radius:.025,seconds:.55});}
+ }
+ // Carved shell fans and mask spouts punctuate the head of the three channels.
+ for(const x of [-8.4,0,8.4]){
+  box(x,2.97,CASCADE_START-.18,1.48,.92,.30);
+  const medallion=new T.SphereGeometry(1,14,8).scale(.38,.34,.14);
+  geometries.push(transform(medallion,x,3.01,CASCADE_START+.018));
+  for(let rib=-3;rib<=3;rib++){
+   const line=new T.CylinderGeometry(.025,.055,.38,5);
+   line.rotateZ(-rib*.18);geometries.push(transform(line,x+rib*.075,3.18,CASCADE_START+.147));
+  }
+  const mouth=new T.TorusGeometry(.088,.037,6,14);
+  geometries.push(transform(mouth,x,2.94,CASCADE_START+.163));
  }
  // Stone upper lip and open black safety rail like the supplied cascade views.
  box(0,2.8,CASCADE_START-.15,32.7,.25,.45);
