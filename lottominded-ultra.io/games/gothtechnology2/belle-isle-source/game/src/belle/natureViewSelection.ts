@@ -16,3 +16,15 @@ export class NatureViewSelection {
     this.seenView=true;this.select(x,z);
   }
 }
+
+export type NatureInstanceSelection<T>={sources:readonly T[];weights:Float32Array};
+
+/** Preserve the uploaded instances when their ordered sources and GPU fades
+ * are unchanged. Per-camera compaction still runs against these sources. */
+export function reuseNatureInstanceSelection<T>(
+ previous:NatureInstanceSelection<T>|undefined,sources:readonly T[],weight:(source:T)=>number
+):NatureInstanceSelection<T>{
+ if(previous&&previous.sources.length===sources.length&&sources.every((source,i)=>
+  source===previous.sources[i]&&Object.is(Math.fround(weight(source)),previous.weights[i])))return previous;
+ return {sources,weights:Float32Array.from(sources,weight)};
+}
