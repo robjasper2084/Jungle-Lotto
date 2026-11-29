@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
 
@@ -28,7 +29,8 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    #endif
   `);
  };material.customProgramCacheKey=()=>oldKey+'-shore-distance-settle-v1';
- const capacity=SHORE_BUDGETS.high[kind],mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
+ const spatial=new NatureSpatialIndex(instances);
+ const capacity=Math.min(instances.length,SHORE_BUDGETS.high[kind]),mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
  if(instances.length)prepareColoredDetailPool(mesh);
  mesh.name=name;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=kind==='rocks';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
  let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity,selected=new Set<number>();
@@ -43,12 +45,14 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    lastX=x;lastZ=z;
    // Keep a fully faded guard band, plus a small preference for existing
    // selections, so crossing a pool boundary does not flicker nearby details.
-   const limit=(stats.range+20)**2,candidates:{index:number;score:number}[]=[];
-   for(let index=0;index<instances.length;index++){
-    const item=instances[index],d=(item.x-x)**2+(item.z-z)**2;
-    if(d<limit)candidates.push({index,score:Math.sqrt(d)-(selected.has(index)?12:0)});
+   const candidates:{index:number;score:number}[]=[];
+   spatial.visitWithin(x,z,stats.range+20,(index,d)=>{
+    candidates.push({index,score:Math.sqrt(d)-(selected.has(index)?12:0)});
+   });
+   if(candidates.length>stats.limit){
+    candidates.sort((a,b)=>a.score-b.score||a.index-b.index);
+    candidates.length=stats.limit;
    }
-   candidates.sort((a,b)=>a.score-b.score||a.index-b.index);candidates.length=Math.min(candidates.length,stats.limit);
    selected=new Set(candidates.map(c=>c.index));mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
    candidates.forEach(({index},slot)=>{
     const item=instances[index];dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(0,item.yaw,0);dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();

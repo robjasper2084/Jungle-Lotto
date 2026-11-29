@@ -1,18 +1,25 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,ParkTerrain,type Point} from './terrain.ts';
+import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
+import {pierDeck} from './waterfrontPlan.ts';
+import {yachtDeck} from './yachtClub.ts';
 import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
-import {shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
+import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
 import {shoreStoneGeometry,shoreStoneMaterial} from './shoreStone.ts';
 
-/** Sparse, reproducible bank patches keep beaches, paths and bridge openings clear. */
+/** Bank dressing follows the mapped slope and leaves beaches and bridge openings clear. */
 export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
  const walls:{x:number;z:number;length:number;heading:number}[]=[],stones:ShoreInstance[]=[],plants:ShoreInstance[]=[],driftwood:ShoreInstance[]=[];
  const occupied=roadIndex(data.roads),beaches=data.areas.filter(a=>a.kind==='beach'),woods=data.areas.filter(a=>a.kind==='wood'||a.kind==='forest'),tint=new T.Color();
  const sandy=(x:number,z:number)=>beaches.some(a=>inside(x,z,a.points)||a.points.slice(1).some((p,i)=>segment(x,z,a.points[i],p).d<9));
  let seed=174;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};
+ let armorSeed=93617;
+ const armorRandom=()=>{armorSeed=(Math.imul(armorSeed,1664525)+1013904223)>>>0;return armorSeed/4294967296;};
+ const clearForStone=(x:number,z:number,r:number)=>!sandy(x,z)&&!terrain.bridge(x,z).active&&
+  !occupied(x,z,'',r+.35)&&!terrain.obstructed(x,z,r)&&!clubQuay(x,z,r)&&!clubPierDeck(x,z,r)&&!pierDeck(x,z,r)&&!yachtDeck(x,z,r);
  const banks=[{points:data.shoreline,land:data.mainland,frames:null},...[data.island,...(data.outerIslets??[]).map(i=>i.points)].map(land=>{
   const frames=riverBankFrames(land);
   return {points:frames.length?[...frames.map(frame=>frame.point),frames[0].point]:[],land,frames};
@@ -40,11 +47,37 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
     const normalX=from&&to?T.MathUtils.lerp(from.normal[0],to.normal[0],rockT):nx*outward;
     const normalZ=from&&to?T.MathUtils.lerp(from.normal[1],to.normal[1],rockT):nz*outward;
     const rx=T.MathUtils.lerp(a[0],b[0],rockT)+normalX*offset,rz=T.MathUtils.lerp(a[1],b[1],rockT)+normalZ*offset;
-    if(sandy(rx,rz)||terrain.bridge(rx,rz).active||occupied(rx,rz,'',size*.7+.35)||terrain.obstructed(rx,rz,size*.5))continue;
+    if(!clearForStone(rx,rz,size*1.48))continue;
     const sy=size*(.58+random()*.58);
     const y=(closed?riverBankHeight(offset,T.MathUtils.lerp(topA,topB,rockT)):-.22)-sy*.14;
     const [h,s,l]=stoneHSL(stoneCharacter(random(),y<.65),random());
     stones.push({x:rx,z:rz,y,yaw:random()*Math.PI*2,sx:size*(.98+random()*.50),sy,sz:size*(.74+random()*.45),color:tint.setHSL(h,s,l).getHex()});
+   }
+   if(from&&to&&zone!=='swim-beach'&&zone!=='formal-edge'){
+    // Larger interlocking blocks brace the slope. Smaller pieces fill its crest,
+    // with a second line of darker, partly submerged stones below the blocks.
+    const patch=shorePatch(x,z);
+    const exposure=nearBridge?1.24:wooded?Math.max(0,patch-.43):.46+patch*.76;
+    const spacing=[1.26,1.65,1.06];
+    for(let band=0;band<spacing.length;band++){
+     const density=length/n*exposure/spacing[band];
+     const pieces=Math.floor(density+armorRandom());
+     for(let k=0;k<pieces;k++){
+      const along=(j+(k+.12+.76*armorRandom())/pieces)/n;
+      const lipX=T.MathUtils.lerp(a[0],b[0],along),lipZ=T.MathUtils.lerp(a[1],b[1],along);
+      const drift=.35*Math.sin(lipX*.27+lipZ*.11)+.23*Math.cos(lipZ*.35-lipX*.19);
+      const offset=drift+(band===0?.52+1.7*armorRandom():band===1?2.46+1.58*armorRandom():-.32+1.24*armorRandom());
+      const rx=lipX+T.MathUtils.lerp(from.normal[0],to.normal[0],along)*offset;
+      const rz=lipZ+T.MathUtils.lerp(from.normal[1],to.normal[1],along)*offset;
+      const radius=band===0?.66+.63*armorRandom():band===1?.40+.47*armorRandom():.18+.31*armorRandom();
+      if(!clearForStone(rx,rz,radius*1.51))continue;
+      const sy=radius*(.63+.41*armorRandom());
+      const y=riverBankHeight(offset,T.MathUtils.lerp(topA,topB,along))-.08*sy;
+      const [h,s,l]=stoneHSL(stoneCharacter(armorRandom(),y<.65),armorRandom());
+      stones.push({x:rx,y,z:rz,yaw:Math.atan2(-tz,tx)+(armorRandom()-.5)*Math.PI,
+       sx:radius*(1.08+.43*armorRandom()),sy,sz:radius*(.72+.30*armorRandom()),color:tint.setHSL(h,s,l).getHex()});
+     }
+    }
    }
    if(closed&&style.driftwoodChance>0&&random()<style.driftwoodChance){
     const along=(random()-.5)*3.5,inland=1.2+random()*2.4;

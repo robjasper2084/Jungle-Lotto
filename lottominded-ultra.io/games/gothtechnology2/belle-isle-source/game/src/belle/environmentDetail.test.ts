@@ -12,7 +12,7 @@ test('landmark visibility stays stable inside a culling dead band',()=>{
  assert(visibleWithHysteresis(89,100,visible,10));assert.equal(visibleWithHysteresis(Infinity,100,true),false);
 });
 test('shore pools keep a fixed draw/instance budget and stop drawing far from the bank',()=>{
- const scene=new T.Scene(),instances:ShoreInstance[]=Array.from({length:2200},(_,i)=>({x:(i%40)-20,y:2,z:Math.floor(i/40)-28,yaw:0,sx:1,sy:1,sz:1,color:0x667744}));
+ const scene=new T.Scene(),instances:ShoreInstance[]=Array.from({length:SHORE_BUDGETS.high.rocks+400},(_,i)=>({x:(i%40)-20,y:2,z:Math.floor(i/40)-28,yaw:0,sx:1,sy:1,sz:1,color:0x667744}));
  const pool=createShoreDetailPool(scene,new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial(),instances,'rocks','test bank');
  const mesh=scene.children[0] as T.InstancedMesh;
  for(const quality of ['smooth','automatic','high'] as const){pool.setQuality(quality);pool.update(0,0);assert.equal(mesh.count,SHORE_BUDGETS[quality].rocks);assert.equal(scene.children.length,1);assert(mesh.visible);}
