@@ -1,0 +1,55 @@
+/* The shared canvas stays visible while the exterior HUD yields to the interior. */
+body:has(> .wintergarden[open]) > :not(#game):not(.wintergarden) { display:none !important; }
+.wintergarden-entry {
+ position:fixed; z-index:20; top:max(6.5rem,env(safe-area-inset-top)); left:50%;
+ max-width:calc(100vw - 2rem); transform:translateX(-50%); padding:.7rem 1rem;
+ border:1px solid #d4bc8d; border-radius:.4rem; background:#182126f5; color:#ffedc5;
+}
+.wintergarden[open] {
+ position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+ display:grid; grid-template-rows:auto 1fr auto; margin:0; padding:0; border:0;
+ color:#fff4df; background:transparent; overflow:hidden; touch-action:none;
+}
+.wintergarden::backdrop { background:transparent; backdrop-filter:none; }
+.wintergarden [hidden], .wintergarden-entry[hidden] { display:none; }
+.wintergarden-header {
+ position:static; pointer-events:auto;
+ grid-row:1; align-self:start; justify-self:center; width:min(42rem,calc(100% - 1rem));
+ display:flex; align-items:center; justify-content:space-between; gap:.65rem;
+ padding:.64rem .8rem; margin-top:max(.5rem,env(safe-area-inset-top)); box-sizing:border-box;
+}
+.wintergarden-header > div { padding:0; border:0; background:none; backdrop-filter:none; }
+.wintergarden-header,.wintergarden aside,.wintergarden fieldset {
+ background:#121c21ed; border:1px solid #9f8d6f; border-radius:.42rem;
+}
+.wintergarden-header h2,.wintergarden aside h3 { margin:0; color:#fff1d7; font-size:clamp(.95rem,3.2vw,1.25rem); }
+.wintergarden-header p { margin:.16rem 0 0; font-size:.77rem; color:#d9c49e; }
+.wintergarden button {
+ min-height:44px; margin:0; padding:.32rem .65rem; border-radius:.32rem;
+ border:1px solid #a88b5f; background:#202e36f0; color:#fff1d7; font:600 .79rem system-ui,sans-serif;
+}
+.wintergarden button:disabled { opacity:.55; }
+.wintergarden button:focus-visible,.wintergarden-entry:focus-visible { outline:2px solid #ffdda2; outline-offset:3px; }
+.wintergarden-actions {
+ grid-row:2; align-self:end; justify-self:center; display:flex; flex-wrap:wrap;
+ justify-content:center; gap:.5rem; width:min(34rem,calc(100% - 1rem));
+}
+.wintergarden-actions p,.wintergarden-footer p {
+ margin:0; padding:.45rem .75rem; border-radius:.36rem; background:#111a20ee; font-size:.76rem;
+}
+.wintergarden fieldset { margin:0; padding:.4rem .55rem .55rem; }
+.wintergarden legend { margin-left:.18rem; padding:0 .35rem; border-radius:.2rem; background:#172229; font-size:.8rem; }
+.wintergarden fieldset div { display:flex; flex-wrap:wrap; gap:.4rem; }
+.wintergarden aside {
+ grid-row:2; align-self:center; justify-self:center; width:min(23rem,calc(100% - 2rem));
+ padding:1rem; box-sizing:border-box; font-size:.93rem; line-height:1.5;
+}
+.wintergarden-footer {
+ grid-row:3; justify-self:center; margin:.65rem 0 max(.65rem,env(safe-area-inset-bottom)); text-align:center;
+}
+.wintergarden-touch { display:none; }
+@media (pointer:coarse),(max-width:680px) {
+ .wintergarden-footer p { display:none; }
+ .wintergarden-touch { display:flex; justify-content:center; gap:.45rem; }
+ .wintergarden-touch button { min-width:44px; font-size:1.14rem; }
+}
