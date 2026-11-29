@@ -7,6 +7,8 @@ test('the Metal OneWheel launch warms the selected gameplay scene before releasi
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  assert.match(prepare,/if\(primeGameplay\)world\.update\(clock,x,z,view,false,false\);\s*await warmRideShadows\(renderer,scene,rider,x,z,view\)/);
+ assert.match(prepare,/const distance=NATURE_VIEW_REFRESH_METRES\+1;[\s\S]+?await prepareView\(aheadX,terrain\.height\(aheadX,aheadZ,y\),aheadZ,headingY\);\s*\}\s*await prepareView\(x,y,z,headingY\)/);
+ assert.match(read('nature.ts'),/Math\.hypot\(x-lastX,z-lastZ\)<NATURE_VIEW_REFRESH_METRES/);
 
  const launch=main.slice(main.indexOf('start.onclick=async()=>'),main.indexOf('let savedFirst=false'));
  assert.match(launch,/else if\(nativeAppleMetalRenderer\(gpuName\)\)\{[\s\S]+?world\.sky\.preview\(false\);[\s\S]+?await prepareRideShadows\(hero\.root,pose\.x,pose\.z,\{primeGameplay:true\}\);[\s\S]+?startup\.leave\(/);

@@ -14,6 +14,7 @@ import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
+import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
@@ -271,6 +272,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(bridgeX,terrain.height(bridgeX,bridgeZ),bridgeZ,Math.atan2(dx,dz));
    }
    const {y,headingY}=core.current;
+   if(primeGameplay){
+    // A species can first enter the near draw pool on the first view refresh.
+    // Cross that refresh under the welcome screen, then restore the launch view.
+    const distance=NATURE_VIEW_REFRESH_METRES+1;
+    const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
+    await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
+   }
    await prepareView(x,y,z,headingY);
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
