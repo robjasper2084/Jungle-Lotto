@@ -3,6 +3,8 @@ import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';import {tmp
 import {GAME_PATH,stampBelleRelease,verifyBelleRelease} from './belle-release-pages.mjs';
 import startupAssets from '../lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/startupAssets.json' with {type:'json'};
 import {gzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
+import rockPins from '../lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/polyhavenRockPins.json' with {type:'json'};
 const SHA='a'.repeat(40),BASE='https://example.test/Jungle-Lotto/';
 async function fixture(t){const site=await mkdtemp(resolve(tmpdir(),'belle-release-'));t.after(()=>rm(site,{recursive:true,force:true}));await mkdir(resolve(site,GAME_PATH,'assets'),{recursive:true});await writeFile(resolve(site,'pages-artifact-manifest.json'),JSON.stringify({commit:SHA}));await writeFile(resolve(site,GAME_PATH,'index.html'),'<title>Belle Isle</title><script type="module" src="./assets/main-abc.js"></script>');await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),'console.log("coop-open","coop-overlay","__belleStartupProfile");');await writeFile(resolve(site,GAME_PATH,'assets/main.css'),'body{margin:0}');return site;}
 function network(site,alter=()=>{}){return async(url)=>{const path=decodeURIComponent(new URL(url).pathname.slice('/Jungle-Lotto/'.length));let bytes=await readFile(resolve(site,path));bytes=alter(path,bytes)??bytes;return new Response(bytes,{status:200});};}
@@ -28,6 +30,41 @@ test('CORLEO UI cannot ship without its ten models, whose public bytes are verif
  await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site,(p,b)=>p.endsWith('.glb.gz')?Buffer.from('old model'):b)}),/bundle differs/);
 });
 test('release proof binds deployment health HTML and ES modules too',async t=>{const site=await fixture(t);await writeFile(resolve(site,GAME_PATH,'deployment-health.html'),'<script type="module" src="./health.mjs"></script>');await writeFile(resolve(site,GAME_PATH,'health.mjs'),'export const health=1;');const release=await stampBelleRelease(site);assert.equal(release.files.length,5);assert(release.files.some(f=>f.path.endsWith('health.mjs')));assert.equal((await verifyBelleRelease(BASE,SHA,{fetcher:network(site)})).verifiedFiles.length,5);await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site,(p,b)=>p.endsWith('health.mjs')?Buffer.from('old'):b)}),/bundle differs/);});
+
+test('published Poly Haven meshes must match their admitted derivative hashes',async t=>{
+ const site=await fixture(t),js=resolve(site,GAME_PATH,'assets/main-abc.js');
+ await writeFile(js,(await readFile(js,'utf8'))+';console.log("belle/polyhaven-review/")');
+ await assert.rejects(stampBelleRelease(site),/Poly Haven runtime asset missing/);
+ const folder=resolve(site,GAME_PATH,'belle/polyhaven-review');
+ await mkdir(folder,{recursive:true});
+ const assets=[];
+ for(const file of ['boulder-automatic.glb','moss-1-automatic.glb','moss-2-automatic.glb']){
+  await writeFile(resolve(folder,file),file);
+  assets.push({file,sha256:createHash('sha256').update(file).digest('hex')});
+ }
+ await writeFile(resolve(folder,'PROVENANCE.json'),JSON.stringify({license:'CC0-1.0',assets}));
+ const release=await stampBelleRelease(site);
+ assert.equal(release.files.filter(item=>item.path.includes('/polyhaven-review/')).length,4);
+ await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site,(p,b)=>p.endsWith('.glb')?Buffer.from('old'):b)}),/bundle differs/);
+ await writeFile(resolve(folder,assets[0].file),'changed');
+ await assert.rejects(stampBelleRelease(site),/Poly Haven runtime asset hash mismatch/);
+});
+
+test('Pages can omit shared Poly Haven binaries only with matching provenance and the immutable resolver',async t=>{
+ const site=await fixture(t),js=resolve(site,GAME_PATH,'assets/main-abc.js');
+ const original=await readFile(js,'utf8');
+ const folder=resolve(site,GAME_PATH,'belle/polyhaven-review');
+ await mkdir(folder,{recursive:true});
+ const assets=rockPins.files.map(file=>({file:file.path.split('/').at(-1),sha256:file.sha256}));
+ await writeFile(resolve(folder,'PROVENANCE.json'),JSON.stringify({license:'CC0-1.0',assets}));
+ await writeFile(js,original+';console.log("belle/polyhaven-review/")');
+ await assert.rejects(stampBelleRelease(site),/Poly Haven runtime asset missing/);
+ await writeFile(js,original+';console.log("belle/polyhaven-review/",'+JSON.stringify(rockPins.base)+')');
+ assert.equal((await stampBelleRelease(site)).files.filter(item=>item.path.includes('/polyhaven-review/')).length,1);
+ assets[0].sha256='a'.repeat(64);
+ await writeFile(resolve(folder,'PROVENANCE.json'),JSON.stringify({license:'CC0-1.0',assets}));
+ await assert.rejects(stampBelleRelease(site),/Poly Haven runtime asset hash mismatch/);
+});
 
 test('release verifies the compressed startup assets required by the built game',async t=>{
  const site=await fixture(t),js=resolve(site,GAME_PATH,'assets/main-abc.js');
