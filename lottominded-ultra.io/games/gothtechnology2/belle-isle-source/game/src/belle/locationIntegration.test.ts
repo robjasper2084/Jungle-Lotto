@@ -49,7 +49,7 @@ function frameClockFixture(){
  const interiorFrames:number[]=[];
  const context={locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},renderer:{},lastInteriorFrame:0,
-  active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,
+  active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
