@@ -6,6 +6,7 @@ import {LocationPresentation} from './locationPresentation.ts';
 import {roadContactPresentation} from './roadContactPresentation.ts';
 import {createLocationPerformancePanel} from './locationPerformance.ts';
 import {observeModalMeasurementBoundaries} from './modalMeasurementBoundary.ts';
+import {createOpenDialogState} from './openDialogState.ts';
 import './rideMedia.css';
 import {yieldStartupTask,warmObjectTextures} from './startupWork.ts';
 import {prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
@@ -96,13 +97,7 @@ setSharedSolarCalibration(new URLSearchParams(location.search).has('gds-photo'))
 prepareReferencePreferences();
 configureAssetDelivery();
 const el=<E extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as E;
-// The live collection includes dialogs inserted or removed during the current input event.
-// Reading their open attributes keeps same-task modal and ride boundaries synchronous.
-const gameDialogs=document.getElementsByTagName('dialog');
-function hasOpenDialog(){
- for(let i=0,count=gameDialogs.length;i<count;i++)if(gameDialogs[i].hasAttribute('open'))return true;
- return false;
-}
+const {hasOpenDialog}=createOpenDialogState(document);
 const canvas=el<HTMLCanvasElement>('game'),start=el<HTMLButtonElement>('start');const startup=createStartup();const startupMetrics=new StartupTelemetry();
 Object.defineProperty(window,'__belleStartupProfile',{value:()=>startupMetrics.snapshot(),configurable:true});
 window.addEventListener('pagehide',()=>startupMetrics.dispose(),{once:true});
@@ -264,12 +259,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const core=new RideCore(terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const loader=new GLTFLoader();const renderProbe=createNatureRenderProbe(location.search);const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);el('profile').dataset.jeffersonBuildings=String(world.stats.jefferson.buildings.buildings);el('profile').dataset.jeffersonSignalIntersections=String(world.stats.jefferson.signals.renderedIntersections);el('profile').dataset.jeffersonSidewalkSurfaces=String(world.stats.jefferson.sidewalks.surfaces);el('profile').dataset.jeffersonSidewalkRamps=String(world.stats.jefferson.sidewalks.ramps);el('profile').dataset.jeffersonSidewalkTriangles=String(world.stats.jefferson.sidewalks.topTriangles);el('profile').dataset.macarthurRailMeshes=String(world.stats.bridgeRailFinish.meshes);el('profile').dataset.macarthurRailMaterials=String(world.stats.bridgeRailFinish.newMaterials);world.sky.preview(!SUNSET_REFERENCE);const refreshSkySettings=connectSkySettings(world.sky);const sunsetPreview=SUNSET_REFERENCE?createSunsetPreview(camera,()=>hover,()=>active&&!trials?.active&&!race?.active&&!coop?.active&&!photo?.active,()=>{clear();cameraYaw=0;cameraPitch=.1;snap=true;},data.spawn,data):undefined;
  const frameBudget=new FrameBudget();graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,warmCrossing=false){
+ let clock=0;
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,warmCrossing=false,primeGameplay=false){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
-   const prepareView=async(x:number,y:number,z:number,heading:number)=>{
+   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -278,18 +274,27 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
+    if(selectDrawPools){
+     // Use the draw pools for this camera and location so screen warmup
+     // exercises the pipeline the player will actually see.
+     world.update(clock,x,z,view,false,false);
+    }
     await warmRideShadows(renderer,scene,rider,x,z,view);
    };
-   if(warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName)){
-    // The island-side bridge spans are outside the Jefferson launch view.
-    // Warm their real screen and depth pipelines before the first ride.
+   const warmBridge=warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName);
+   if(warmBridge){
     const {a,b}=data.bridge;
-    const dx=b[0]-a[0],dz=b[1]-a[1];
+    const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
     const bridgeX=a[0]+dx*.8,bridgeZ=a[1]+dz*.8;
-    await prepareView(bridgeX,terrain.height(bridgeX,bridgeZ),bridgeZ,Math.atan2(dx,dz));
+    await prepareView(bridgeX,terrain.height(bridgeX,bridgeZ),bridgeZ,heading,true);
+    // Beyond the island-end span the Floral Clock Hill approach selects
+    // a different set of land, foliage and depth draws than the bridge.
+    const landingOffset=55/Math.hypot(dx,dz);
+    const landingX=b[0]+dx*landingOffset,landingZ=b[1]+dz*landingOffset;
+    await prepareView(landingX,terrain.height(landingX,landingZ),landingZ,heading,true);
    }
    const {y,headingY}=core.current;
-   await prepareView(x,y,z,headingY);
+   await prepareView(x,y,z,headingY,primeGameplay||warmBridge);
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
@@ -636,7 +641,24 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   await sceneWarmup.prepare(cadillac.model);
   await world.prepareCadillacLandmarks(camera,core.current.x,core.current.z);
   cadillac.start();cameraPitch=.1;
- }else if(choice.vehicle!=='onewheel'){await hover!.selectVehicle(choice,scene);await hover!.prepare(scene,true);}startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
+ }else if(choice.vehicle==='onewheel'){
+  status('Preparing the ride view');
+  const pose=core.current;
+  world.sky.preview(false);
+  try{
+   hero.apply(roadContactPresentation(pose,terrain.roadContact));
+   world.contactVehicle({x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:'onewheel'});
+   await prepareRideShadows(hero.root,pose.x,pose.z,false,true);
+  }catch(error){
+   world.contactVehicle(null);
+   world.sky.preview(!SUNSET_REFERENCE);
+   throw error;
+  }
+ }else{
+  await hover!.selectVehicle(choice,scene);
+  await hover!.prepare(scene,true);
+ }
+ startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
  let savedFirst=false,savedQuality='automatic';
  vr=new BelleVR(renderer,scene,camera,terrain,{
   ready:()=>!locationFollowing&&active&&!scenePreparing&&!race?.active&&!trials?.active&&!coop?.active,pose:()=>core.current,places:()=>[{label:'Jefferson Avenue · bridge start',go:()=>el('restart').click()},...vrPlaces],clear:()=>{clear();core.clearPendingActions();},
@@ -685,7 +707,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   viewportWidth:innerWidth,viewportHeight:innerHeight,devicePixelRatio,renderPixelRatio:renderer.getPixelRatio(),targetFrameCap:cap,reducedMotion:reduced,
   locationState:locationFollowing?'follow':realLocation?.snapshot.status??'off',
  }));
- let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,clock=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
+ let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
  locationPerformance?.check();
   if(wintergarden?.active){
    lastMeasurementEligible=false;

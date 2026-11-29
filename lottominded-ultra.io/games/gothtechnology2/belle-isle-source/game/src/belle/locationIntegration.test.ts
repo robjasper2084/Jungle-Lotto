@@ -36,20 +36,6 @@ function locationTransition(){
  return property(changes[0].arguments![0],'onFollowChanged');
 }
 
-test('dialog checks see open, close, insertion and removal between reads',()=>{
- const gameDialogs:{hasAttribute:(name:string)=>boolean}[]=[];
- const dialog=()=>{let open=false;return {hasAttribute:(name:string)=>name==='open'&&open,setOpen:(value:boolean)=>{open=value;}};};
- const first=dialog(),second=dialog();
- const js=ts.transpileModule('('+declaration('hasOpenDialog').getText(ast)+')',
-  {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
- const read=vm.runInNewContext(js,{gameDialogs}) as ()=>boolean;
- assert.equal(read(),false);
- gameDialogs.push(first);first.setOpen(true);assert.equal(read(),true);
- first.setOpen(false);assert.equal(read(),false);
- second.setOpen(true);gameDialogs.push(second);assert.equal(read(),true);
- gameDialogs.pop();assert.equal(read(),false);
-});
-
 function frameClockFixture(){
  const frameStatements=declaration('frame').body!.statements;
  const end=frameStatements.findIndex(statement=>ts.isExpressionStatement(statement)&&
