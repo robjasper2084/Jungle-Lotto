@@ -572,13 +572,22 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const minimap=el<HTMLCanvasElement>('minimap'),navigation=el('navigation'),ctx=minimap.getContext('2d')!;
  let cityMap=false;
  let mapFrame={minX:-600,maxX:4100,minZ:-700,maxZ:2000};
- const px=(x:number)=>(x-mapFrame.minX)/(mapFrame.maxX-mapFrame.minX)*420,pz=(z:number)=>(z-mapFrame.minZ)/(mapFrame.maxZ-mapFrame.minZ)*290;
+ const overviewScale=()=>420/Math.max(mapFrame.maxX-mapFrame.minX,mapFrame.maxZ-mapFrame.minZ);
+ const px=(x:number)=>210+(x-(mapFrame.minX+mapFrame.maxX)/2)*overviewScale(),pz=(z:number)=>210+(z-(mapFrame.minZ+mapFrame.maxZ)/2)*overviewScale();
+ const nativeRanges=[0,1400,700,350,180,80];let nativeZoom=0;
+ const zoomIn=el<HTMLButtonElement>('native-map-in'),zoomOut=el<HTMLButtonElement>('native-map-out');
+ function zoomNative(step:number){
+  nativeZoom=Math.max(0,Math.min(nativeRanges.length-1,nativeZoom+step));
+  zoomOut.disabled=nativeZoom===0;zoomIn.disabled=nativeZoom===nativeRanges.length-1;
+ }
+ zoomNative(0);zoomIn.onclick=()=>zoomNative(1);zoomOut.onclick=()=>zoomNative(-1);
+ minimap.addEventListener('wheel',e=>{if(e.deltaY){e.preventDefault();zoomNative(-Math.sign(e.deltaY));}},{passive:false});
  const mapLayer=document.createElement('canvas');mapLayer.width=minimap.width;mapLayer.height=minimap.height;
  const baseCtx=mapLayer.getContext('2d')!;
  let mapLayerOpacity=-1;
  function drawMapLayer(alpha:number){
   baseCtx.clearRect(0,0,mapLayer.width,mapLayer.height);baseCtx.globalAlpha=alpha;
-  baseCtx.fillStyle='#143f47';baseCtx.fillRect(0,0,420,290);
+  baseCtx.fillStyle='#143f47';baseCtx.fillRect(0,0,420,420);
   function path(points:[number,number][]){
    baseCtx.beginPath();points.forEach((p,i)=>i?baseCtx.lineTo(px(p[0]),pz(p[1])):baseCtx.moveTo(px(p[0]),pz(p[1])));
   }
@@ -586,9 +595,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    path(points);baseCtx.closePath();baseCtx.fillStyle=color;baseCtx.fill();
   }
   if(cityMap){for(const [ring] of districts.land)polygon(ring,'#405044');baseCtx.strokeStyle='#bdc6b5';baseCtx.lineWidth=.8;for(const r of districts.roads){baseCtx.beginPath();r.points.forEach((p,i)=>i?baseCtx.lineTo(px(p[0]),pz(p[1])):baseCtx.moveTo(px(p[0]),pz(p[1])));baseCtx.stroke();}baseCtx.lineWidth=2;baseCtx.strokeStyle='#88be79';baseCtx.beginPath();districts.greenway.forEach(([a,b],i)=>i?baseCtx.lineTo(px(a),pz(b)):baseCtx.moveTo(px(a),pz(b)));baseCtx.stroke();for(const [key,line] of Object.entries(districts.routes)){baseCtx.strokeStyle=(key==='elmwood'?'#edba75':'#9ce1cd');baseCtx.beginPath();line.forEach(([a,b],i)=>i?baseCtx.lineTo(px(a),pz(b)):baseCtx.moveTo(px(a),pz(b)));baseCtx.stroke();}baseCtx.fillStyle='#fff0c4';baseCtx.font='12px system-ui';for(const [label,p] of [['Elmwood',districts.gate],['Swoop Detroit',districts.cut]] as const)baseCtx.fillText(label,px(p[0])+5,pz(p[1])-4);}
-  polygon(data.island,'#506b4b');
+  polygon(data.mainland,'#747968');polygon(data.island,'#506b4b');
+  const areaColors:Record<string,string>={garden:'#899965',wood:'#425e48',forest:'#425e48',beach:'#d4bf8d',pitch:'#809675'};
+  for(const a of data.areas)if(a.kind in areaColors)polygon(a.points,areaColors[a.kind]);
   for(const i of data.outerIslets||[])polygon(i.points,'#506b4b');
   for(const w of data.water){polygon(w.points,'#214951');for(const h of w.holes)polygon(h,'#506b4b');}
+  if(nativeZoom>=2)for(const b of data.buildings)polygon(b.points,'#b9b2a0');
   baseCtx.strokeStyle='#b8c3a3';baseCtx.lineWidth=1;
   for(const r of data.roads){if(!r.foot){path(r.points);baseCtx.stroke();}}
   baseCtx.strokeStyle='#c3c98e';baseCtx.lineWidth=.65;baseCtx.setLineDash([2,2]);
@@ -601,6 +613,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   const locationState=realLocation?.snapshot,gpsFix=locationState?.status==='tracking'?locationState.fix:undefined;
   const nextCity=x< -300||(gpsFix?.x??0)< -300||!!destination&&districtDestinations.includes(destination);
   const nextFrame=nextCity?{minX:-2800,maxX:700,minZ:-1000,maxZ:1800}:{minX:-600,maxX:4100,minZ:-700,maxZ:2000};
+  if(nativeZoom>0){
+   const radius=nativeRanges[nativeZoom],grid=Math.max(4,radius/16),cx=Math.round(x/grid)*grid,cz=Math.round(z/grid)*grid;
+   Object.assign(nextFrame,{minX:cx-radius,maxX:cx+radius,minZ:cz-radius,maxZ:cz+radius});
+  }
   // Keep the device and game rider visible. Round only expanded viewport edges
   // so normal GPS jitter does not repeatedly rebuild the cached map.
   if(gpsFix){const margin=Math.max(40,gpsFix.accuracy);for(const [pointX,pointZ]of [[gpsFix.x,gpsFix.z],[x,z]]){
@@ -610,7 +626,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   if(cityMap!==nextCity||nextFrame.minX!==mapFrame.minX||nextFrame.maxX!==mapFrame.maxX||nextFrame.minZ!==mapFrame.minZ||nextFrame.maxZ!==mapFrame.maxZ)mapLayerOpacity=-1;
   cityMap=nextCity;mapFrame=nextFrame;
   if(mapLayerOpacity!==alpha)drawMapLayer(alpha);
-  ctx.clearRect(0,0,420,290);ctx.drawImage(mapLayer,0,0);
+  ctx.clearRect(0,0,420,420);ctx.drawImage(mapLayer,0,0);
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
  status('Warming up island lighting');await sceneWarmup.prepare();
