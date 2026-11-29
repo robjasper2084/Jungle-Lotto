@@ -22,7 +22,9 @@ export class CarController {
   collided=false;
   private reverseHold=0;
   private autoReverse=false;
-  constructor(readonly terrain:CarGround,spawn:{x:number;z:number;heading:number}) {
+  readonly terrain:CarGround;
+  constructor(terrain:CarGround,spawn:{x:number;z:number;heading:number}) {
+    this.terrain=terrain;
     this.pose={...spawn,y:terrain.height(spawn.x,spawn.z),speed:0,steering:0,pitch:0,roll:0,distance:0};
   }
   /** A grid over the entire body catches corners, small obstacles, and shore edges. */

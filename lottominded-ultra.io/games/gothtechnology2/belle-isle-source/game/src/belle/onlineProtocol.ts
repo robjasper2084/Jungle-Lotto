@@ -1,11 +1,15 @@
 import {createPose,lerpPose,type RidePose} from '../../runtime/ride-core/src/controller.ts';
 import {CLOUD_TYPES,type SkySettings} from './skyModel.ts';
 import {CORLEO_ACTIONS,type CorleoAnimationState} from './vehicles/corleoState.ts';
+import {isCadillacVariant} from './rideChoice.ts';
+import type {CadillacVariant} from './cadillacRide.ts';
+import type {CarGear} from './carController.ts';
 export const BELLE_PROTOCOL='belle-isle-explore-v2';
 export const MAX_EXPLORERS=4;
 export const PLAYER_COLORS=['#62e0d1','#ffc66d','#adabff','#fb91ab'] as const;
 export type Explorer={id:string;name:string;joined:number;protocol:typeof BELLE_PROTOCOL;voice:false|'all'|'squad-a'|'squad-b'};
-export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo';pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue';lights?:boolean;brake?:boolean;energy?:number};
+type CadillacFrame={steering:number;gear:CarGear;panels?:readonly [number,number,number]};
+export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo'|CadillacVariant;pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue';lights?:boolean;brake?:boolean;energy?:number;cadillac?:CadillacFrame};
 const poseKeys=Object.keys(createPose()) as (keyof RidePose)[];
 export function cleanName(v:unknown){return typeof v==='string'?v.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>]/g,'').trim().slice(0,24):'';}
 export function explorer(v:any):Explorer|undefined{if(!v||v.protocol!==BELLE_PROTOCOL||typeof v.id!=='string'||!/^[-a-f0-9]{36}$/.test(v.id)||!cleanName(v.name)||!Number.isSafeInteger(v.joined)||v.joined<0||v.joined>Date.now()+60000||![false,'all','squad-a','squad-b'].includes(v.voice))return;return{id:v.id,name:cleanName(v.name),joined:v.joined,protocol:BELLE_PROTOCOL,voice:v.voice};}
@@ -14,7 +18,12 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  if(!v||!Number.isSafeInteger(v.seq)||v.seq<=last||!v.pose||!['ride','hover','slide'].includes(v.mode)||typeof v.active!=='boolean'||!Number.isFinite(v.seat)||v.seat<0||v.seat>1)return;
  for(const k of poseKeys)if(!Number.isFinite(v.pose[k])||Math.abs(v.pose[k])>1e7)return;
  if(Math.abs(v.pose.x)>20000||Math.abs(v.pose.z)>20000||v.pose.y< -500||v.pose.y>3000||Math.abs(v.pose.speed)>150)return;
- if(v.vehicle!==undefined&&!['onewheel','hoverbike','jetson','corleo'].includes(v.vehicle))return;
+ const isCar=isCadillacVariant(v.vehicle);
+ if(v.vehicle!==undefined&&!isCar&&!['onewheel','hoverbike','jetson','corleo'].includes(v.vehicle))return;
+ if(isCar&&v.mode!=='ride')return;
+ const car=v.cadillac;
+ if(car!==undefined&&(!car||!isCar||!Number.isFinite(car.steering)||Math.abs(car.steering)>.55||!['P','R','N','D'].includes(car.gear)
+    ||car.panels!==undefined&&(v.vehicle!=='cadillac'||!Array.isArray(car.panels)||car.panels.length!==3||!car.panels.every((p:unknown)=>typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=1))))return;
  if(v.pilot!==undefined&&!['professional','maverick'].includes(v.pilot))return;
  if(v.livery!==undefined&&!['industrial','sport_red','sport_blue'].includes(v.livery))return;
  if(v.corleoAction!==undefined||v.corleoTime!==undefined){if(v.vehicle!=='corleo'||!CORLEO_ACTIONS.includes(v.corleoAction)||!Number.isFinite(v.corleoTime)||v.corleoTime<0||v.corleoTime>60)return;}
@@ -22,7 +31,8 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  const selection=v.vehicle===undefined?{}:{vehicle:v.vehicle,...(v.pilot===undefined?{}:{pilot:v.pilot}),...(v.livery===undefined?{}:{livery:v.livery})};
  if(v.corleoPhase!==undefined&&(v.vehicle!=='corleo'||!Number.isFinite(v.corleoPhase)||v.corleoPhase<0||v.corleoPhase>=1))return;
  const telemetry=Object.fromEntries(['lights','brake','energy','corleoAction','corleoTime','corleoPhase'].filter(k=>v[k]!==undefined).map(k=>[k,v[k]]));
- return {seq:v.seq,pose:Object.fromEntries(poseKeys.map(k=>[k,v.pose[k]])) as RidePose,mode:v.mode,seat:v.seat,active:v.active,...selection,...telemetry};
+ const cadillac:CadillacFrame|undefined=car&&{steering:car.steering,gear:car.gear,...(car.panels?{panels:[car.panels[0],car.panels[1],car.panels[2]] as const}:{})};
+ return {seq:v.seq,pose:Object.fromEntries(poseKeys.map(k=>[k,v.pose[k]])) as RidePose,mode:v.mode,seat:v.seat,active:v.active,...selection,...telemetry,...(cadillac?{cadillac}:{})};
 }
 export function networkSky(v:any):SkySettings|undefined{if(!v||!Number.isFinite(v.hour)||v.hour<0||v.hour>=24||typeof v.cycle!=='boolean'||![10,20,60].includes(v.dayMinutes)||!CLOUD_TYPES.includes(v.clouds))return;return{hour:v.hour,cycle:v.cycle,dayMinutes:v.dayMinutes,clouds:v.clouds};}
 /** Receive-time interpolation avoids relying on synchronized device clocks. */

@@ -6,7 +6,7 @@ export function installHoverPresentation(hud:HTMLElement):boolean {
  const summary=hud.querySelector<HTMLElement>('.hover-lighting > summary');
  if(!options||!summary)return false;
  summary.textContent='Ride options';
- summary.setAttribute('aria-label','Ride options: flight mode, LED color, LED effects and high beam');
+ summary.setAttribute('aria-label','Ride options. Drive gear, LED color, LED effects and high beam.');
  hud.dataset.visualPolish='v1';
  return true;
 }

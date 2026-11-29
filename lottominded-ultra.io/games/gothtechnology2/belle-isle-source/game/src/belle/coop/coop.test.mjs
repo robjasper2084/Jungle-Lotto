@@ -14,8 +14,9 @@ test('quick keyboard actions survive between render frames without repeating or 
  b.keyDown('Period');assert.equal(b.read(new Set(),[]).interact,true);assert.equal(b.read(new Set(),[]).interact,false);
 });
 
-test('five heroes, five EUCs, hoverbike and four fitted vehicle choices map to their controllers',()=>{
- assert.equal(RIDERS.length,5);assert.equal(VEHICLES.length,10);
+test('five heroes can use every supported vehicle, including both Cadillacs',()=>{
+ assert.equal(RIDERS.length,5);assert.equal(VEHICLES.length,12);
+ for(const vehicleId of ['cadillac','hydraulic-cadillac'])assert.equal(assignPlayer(0,selection({vehicleId})).controller,'CarController');
  for(const r of RIDERS)for(const v of VEHICLES){const m=assignPlayer(0,selection({riderId:r.id,vehicleId:v.id}));assert.equal(m.riderId,r.id);assert.equal(m.vehicleId,v.id);assert.match(m.rider.blob,/^[0-9a-f]{40}$/);assert(m.requiresRigValidation);}
 });
 test('unknown vehicles and path injection cannot become a player assignment',()=>{

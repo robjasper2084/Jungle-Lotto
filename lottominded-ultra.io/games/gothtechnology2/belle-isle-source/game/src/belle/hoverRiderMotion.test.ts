@@ -7,6 +7,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {HoverControls} from './hoverControls.ts';
 import {HoverController,type HoverInput} from './hoverController.ts';
 import type {ParkTerrain} from './terrain.ts';
+import {HoverFirstPerson} from './hoverFirstPerson.ts';
 import {HoverRiderMotion,HoverRiderRig} from './hoverRiderMotion.ts';
 
 const terrain={land:()=>true,height:()=>2,raycastFlight:()=>null,obstructed:()=>false} as unknown as ParkTerrain;
@@ -121,9 +122,10 @@ async function readAsset(){
  return new GLTFLoader().parseAsync(output.buffer.slice(output.byteOffset,output.byteOffset+output.byteLength),'');
 }
 const assetPromise=readAsset();
-async function actualRider(){
+async function actualRider(fittedBars=false){
  const asset=await assetPromise,model=clone(asset.scene),mixer=new T.AnimationMixer(model),clip=asset.animations.find(c=>c.name.includes('Ride_Steer'))!;
  mixer.clipAction(clip).play();mixer.setTime(clip.duration*.5);model.updateMatrixWorld(true);
+ if(fittedBars)new HoverFirstPerson(model.getObjectByName('HoverBikeRoot')!);
  const rig=HoverRiderRig.create(model);assert(rig);const controls=new HoverControls(model);assert.equal(rig.diagnostics.contacts,4);
  const controller=new HoverController(terrain,{x:0,z:0,heading:0});controller.setMode('drone');assert(controller.startFlight({x:0,y:15,z:0,heading:0}));
  const bar=model.getObjectByName('HandlebarPivot')!,barRest=bar.quaternion.clone(),q=new T.Quaternion(),axis=new T.Vector3(0,1,0);let steer=0;
@@ -153,6 +155,23 @@ test('actual shipped gloves surround the grips and boot soles sit on the support
  for(const hand of hands){const bounds=weightedWorldBounds(model,hand);assert(grips.some(p=>bounds.containsPoint(p)),'each actual glove contains its own grip anchor');}
  const supports=['Foot_L','Foot_R'].map(name=>model.getObjectByName(name)!.getWorldPosition(new T.Vector3()));
  for(const foot of feet){const bounds=weightedWorldBounds(model,foot),centre=bounds.getCenter(new T.Vector3()),support=supports.reduce((a,b)=>a.distanceToSquared(centre)<b.distanceToSquared(centre)?a:b);assert(Math.abs(bounds.min.y-support.y)<.025,'boot sole meets the support without sinking an ankle into it');}
+});
+
+test('the playable hero rests on the saddle and bends both arms to the fitted grips',async()=>{
+ const {rig,model}=await actualRider(true);
+ const seat=model.getObjectByName('SeatAnchor')!.getWorldPosition(new T.Vector3());
+ const pelvis=model.getObjectByName('Hips') as T.Bone;
+ const centre=pelvis.getWorldPosition(new T.Vector3());
+ const body=weightedWorldBounds(model,pelvis);
+ assert(Math.abs(body.min.y-seat.y)<.012,'the lower clothing meets the saddle');
+ assert(centre.z-seat.z>.04&&centre.z-seat.z<.10,'pelvis stays over the forward saddle');
+ assert(rig.diagnostics.handError<.003&&rig.diagnostics.footError<.003);
+ for(const side of ['L','R']){
+  const joint=(name:string)=>model.getObjectByName(name+'_'+side)!.getWorldPosition(new T.Vector3());
+  const elbow=joint('ForeArm');
+  const flex=joint('UpperArm').sub(elbow).angleTo(joint('Hand').sub(elbow));
+  assert(flex>.65&&flex<2.65,'elbow has a natural bend for '+side);
+ }
 });
 
 test('actual skinned rider keeps hands and feet anchored through turns, boost, braking and lift',async t=>{
