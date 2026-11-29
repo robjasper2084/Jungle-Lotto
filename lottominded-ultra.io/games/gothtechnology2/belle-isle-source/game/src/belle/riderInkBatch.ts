@@ -1,15 +1,62 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
+/** Let earlier shadow and color draws finish reading their bone texture while
+ * Three uploads the next pose. All slots read the same current CPU matrices. */
+class BufferedRiderSkeleton extends T.Skeleton {
+ private slots:T.DataTexture[]=[];
+ private nextSlot=0;
+
+ prepare(renderer:Pick<T.WebGLRenderer,'initTexture'>){
+  this.update();
+  this.computeBoneTexture();
+  for(const texture of this.slots)renderer.initTexture(texture);
+ }
+
+ override computeBoneTexture(){
+  this.dispose();
+  super.computeBoneTexture();
+  const first=this.boneTexture!;
+  const {data,width,height}=first.image;
+  this.slots.push(first);
+  while(this.slots.length<3){
+   // Texture.clone() would share the Source and thus the GPU allocation.
+   const slot=new T.DataTexture(data,width,height,T.RGBAFormat,T.FloatType);
+   slot.needsUpdate=true;
+   this.slots.push(slot);
+  }
+  return this;
+ }
+
+ override update(){
+  if(this.slots.length){
+   this.boneTexture=this.slots[this.nextSlot];
+   this.nextSlot=(this.nextSlot+1)%this.slots.length;
+  }
+  super.update();
+ }
+
+ override dispose(){
+  for(const texture of this.slots)if(texture!==this.boneTexture)texture.dispose();
+  this.slots.length=0;this.nextSlot=0;
+  super.dispose();
+ }
+}
+
 // SkeletonUtils.clone gives each skinned primitive a separate palette even
 // when its GLTF skin lists exactly the same bones and inverse bind matrices.
-export function shareRiderPalettes(meshes:readonly T.Mesh[]){
+export function shareRiderPalettes(meshes:readonly T.Mesh[],renderer?:Pick<T.WebGLRenderer,'initTexture'>){
  const palettes:T.Skeleton[]=[];
  for(const mesh of meshes){
   if(!(mesh instanceof T.SkinnedMesh))continue;
   const skin=mesh.skeleton;
   const same=palettes.find(other=>other.boneInverses===skin.boneInverses&&other.bones.length===skin.bones.length&&other.bones.every((bone,i)=>bone===skin.bones[i]));
   if(same)mesh.skeleton=same;
+  else if(renderer&&skin.boneTexture===null&&!(skin instanceof BufferedRiderSkeleton)){
+   const buffered=new BufferedRiderSkeleton(skin.bones,skin.boneInverses);
+   buffered.prepare(renderer);
+   mesh.skeleton=buffered;palettes.push(buffered);
+  }
   else palettes.push(skin);
  }
 }

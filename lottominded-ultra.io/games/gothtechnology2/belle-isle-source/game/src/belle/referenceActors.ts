@@ -4,10 +4,10 @@ import {shareRiderPalettes} from './riderInkBatch.ts';
 /** Cinematic photoreal mode: preserve the original GLTF physically-based materials,
  * authored texture maps, exact geometry and rig. No cartoon shader or outline draw.
  */
-export function cinematicRider(root:T.Object3D){
+export function cinematicRider(root:T.Object3D,renderer?:Pick<T.WebGLRenderer,'initTexture'>){
  const meshes:T.Mesh[]=[];
  root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.referenceInk)meshes.push(o);});
- shareRiderPalettes(meshes);
+ shareRiderPalettes(meshes,renderer);
  return {meshes:meshes.length,unchangedMaterials:true,addedOutlines:0};
 }
 
