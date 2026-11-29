@@ -290,8 +290,8 @@ function wallBand(parts:Parts,p:JeffersonBuildingPlan,y:number,h:number,d:number
  }
 }
 
-function detailedFacade(parts:Parts,p:JeffersonBuildingPlan,pal:Palette,zones?:WellsHeightZones){
- const cfg=p.profile,masonry=cfg.kind==='wells'?pal.stone:cfg.kind==='pasadena'?pal.buff:cfg.kind==='palms'?pal.limestone:pal.brick;
+function detailedFacade(parts:Parts,p:JeffersonBuildingPlan,pal:Palette,zones?:WellsHeightZones,photoWall?:T.MeshStandardMaterial){
+ const cfg=p.profile,masonry=photoWall??(cfg.kind==='wells'?pal.stone:cfg.kind==='pasadena'?pal.buff:cfg.kind==='palms'?pal.limestone:pal.brick);
  const apartment=cfg.kind==='garden-court'||cfg.kind==='pasadena'||cfg.kind==='palms',step=cfg.wallHeight/cfg.floors;
  const entrance=entranceEdge(zones?.main??p);
  const curvedBayStarts=new Set(cfg.kind==='wells'?p.source.points.slice(26,34):[]),curvedBay=p.edges.filter(e=>curvedBayStarts.has(e.a));
@@ -439,13 +439,13 @@ export function registerJeffersonBuildingSolids(terrain:ParkTerrain,plans:readon
   }
  }return added;
 }
-export function addJeffersonBuildings(scene:T.Object3D,terrain:ParkTerrain){
+export function addJeffersonBuildings(scene:T.Object3D,terrain:ParkTerrain,photoWalls?:ReadonlyMap<string,T.MeshStandardMaterial>){
  const plans=planJeffersonBuildings(terrain.map,(x,z)=>terrain.height(x,z)),pal=makePalette(),sites:{near:T.Group;far:T.Group;center:Point;range:number}[]=[];
  const stats={buildings:plans.length,triangles:0,meshes:0,distantTriangles:0,distantMeshes:0,additionalCollisionEnvelopes:registerJeffersonBuildingSolids(terrain,plans),heights:'Palms: documented overall height; other heights: photo/story model estimates',sourceIds:plans.map(p=>p.profile.id)};
  for(const p of plans){
   const root=new T.Group();root.name='Jefferson replica · '+p.profile.name;root.userData.jeffersonId=p.profile.id;root.userData.reference=p.profile.reference;
   const near=new T.Group(),far=new T.Group();near.name=p.profile.name+' · facade detail';far.name=p.profile.name+' · distant massing';near.userData.warmIslandShaders=true;far.userData.warmIslandShaders=true;root.add(near,far);
-  const zones=wellsHeightZones(p),parts=new Parts(p.source,pal);detailedFacade(parts,p,pal,zones);
+  const zones=wellsHeightZones(p),parts=new Parts(p.source,pal),photoWall=photoWalls?.get(p.profile.id);detailedFacade(parts,p,pal,zones,photoWall);
   if(zones)parts.setFootprint(zones.main.source);
   frontDetails(parts,zones?.main??p,pal);stats.triangles+=parts.finish(near,p.profile.name);stats.meshes+=near.children.length;
   // A persistent, cheap silhouette retains mainland architecture from the
@@ -465,7 +465,7 @@ export function addJeffersonBuildings(scene:T.Object3D,terrain:ParkTerrain){
    for(let i=0;i<position.count;i+=3)if([0,1,2].every(j=>position.getY(i+j)>=p.base+p.profile.wallHeight-.001))for(let j=0;j<3;j++)values.push(position.getX(i+j),position.getY(i+j),position.getZ(i+j));
    if(!values.length)continue;
    const upper=new T.BufferGeometry();upper.setAttribute('position',new T.Float32BufferAttribute(values,3));upper.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(values.length/3*2),2));upper.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(values.length).fill(1),3));upper.computeVertexNormals();upper.computeBoundingSphere();
-   const copy=new T.Mesh(upper,mesh.material);copy.name=p.profile.name+' upper silhouette';copy.receiveShadow=true;far.add(copy);stats.distantTriangles+=values.length/9;
+   const copy=new T.Mesh(upper,photoWall&&mesh.material===photoWall?baseMaterial:mesh.material);copy.name=p.profile.name+' upper silhouette';copy.receiveShadow=true;far.add(copy);stats.distantTriangles+=values.length/9;
   }
   stats.distantMeshes+=far.children.length;far.visible=false;
   root.updateMatrixWorld(true);root.traverse(o=>{o.matrixAutoUpdate=false;});scene.add(root);sites.push({near,far,center:p.center,range:p.profile.floors>5?700:420});

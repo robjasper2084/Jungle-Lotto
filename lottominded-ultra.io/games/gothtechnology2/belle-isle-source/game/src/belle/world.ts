@@ -128,7 +128,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const dryLand:Point[][][]=await fetch('./belle/beach-land.json').then(r=>r.json());for(const p of dryLand)add(poly(p[0],2,p.slice(1)),grass);const beachStats=await addBeach(scene,data,terrain);
  add(buildRiverBank(data,terrain),[riverBankMaterial(),beachStats.material]);
  const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement);
- const jeffersonBuildings=addJeffersonBuildings(scene,terrain);
+ const photoMode=import.meta.env.VITE_JEFFERSON_PHOTO_PREVIEW;
+ const photoWalls=photoMode==='ktx2'||photoMode==='png'?await (await import('./jeffersonPhotoMaterials.ts')).loadJeffersonPhotoMaterials(renderer,photoMode):undefined;
+ const jeffersonBuildings=addJeffersonBuildings(scene,terrain,photoWalls);
  const jeffersonSidewalks=createJeffersonSidewalkSurface(jeffersonSidewalkData as unknown as JeffersonSidewalkData,(x,z)=>terrain.height(x,z));
  jeffersonSidewalks.addToScene(scene);terrain.registerPedestrianSupport(jeffersonSidewalks);
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
