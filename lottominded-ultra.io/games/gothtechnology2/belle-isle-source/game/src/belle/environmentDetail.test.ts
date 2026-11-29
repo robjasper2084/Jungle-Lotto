@@ -23,20 +23,34 @@ test('high shore tiles retain placements while switching detail at the rock boun
  const instances:ShoreInstance[]=[1,100].map(x=>({x,y:2,z:x,yaw:0,sx:1,sy:1,sz:1,color:0x667744}));
  const near=new T.IcosahedronGeometry(1,3),standard=new T.IcosahedronGeometry(1,1),distant=new T.IcosahedronGeometry(1);
  const pool=createShoreDetailPool(scene,standard,new T.MeshStandardMaterial(),instances,'rocks','test bank',{near,distant});
- const tile=scene.children[1] as T.InstancedMesh;
- const transforms=tile.instanceMatrix.array.slice();
+ assert.equal(scene.children.length,1);
  pool.setQuality('high');
- for(const [x,z,expected] of [[1,1,near],[50,-72,standard],[50,-240,distant]] as const){
+ const root=scene.children[1];
+ const tile=root.children[0] as T.InstancedMesh;
+ const transforms=Array.from(tile.instanceMatrix.array);
+ pool.update(1,1);
+ const split=root.children[1].children as T.InstancedMesh[];
+ assert.deepEqual(split.map(part=>part.geometry),[near,standard]);
+ assert.equal(tile.visible,false);
+ assert.deepEqual(split.flatMap(part=>Array.from(part.instanceMatrix.array)),transforms);
+ assert.equal(pool.stats.visible,instances.length);
+ for(const [x,z,expected] of [[50,-72,standard],[50,-240,distant]] as const){
   pool.update(x,z);
+  assert.equal(root.children.length,1);
   assert(tile.visible);
   assert.equal(tile.geometry,expected);
   assert.equal(tile.count,instances.length);
-  assert.deepEqual(tile.instanceMatrix.array,transforms);
+  assert.deepEqual(Array.from(tile.instanceMatrix.array),transforms);
  }
  pool.setQuality('smooth');
  pool.update(1,1);
- assert.equal(tile.visible,false);
+ assert.equal(root.parent,null);
+ assert.equal(scene.children.length,1);
  assert.equal((scene.children[0] as T.InstancedMesh).geometry,standard);
+ pool.setQuality('high');
+ pool.update(1,1);
+ assert.equal(scene.children[1],root);
+ assert.deepEqual(root.children[1].children,split);
 });
 test('shore buffers upload when the camera brings different placements into range',()=>{
  const scene=new T.Scene(),instances=[0,26,500].map((x,i)=>({x,y:2,z:0,yaw:0,sx:1,sy:1,sz:1,color:i?0x335522:0x667744}));
