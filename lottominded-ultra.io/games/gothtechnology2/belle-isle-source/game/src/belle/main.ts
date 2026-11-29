@@ -225,8 +225,23 @@ const syncMap=()=>{el('minimap').hidden=mapCollapsed;el('navigation').classList.
 el('minimap-hide').onclick=()=>{mapCollapsed=!mapCollapsed;syncMap();try{localStorage.setItem('belle-map-collapsed',String(mapCollapsed));}catch{}};syncMap();
 import {portalStates} from '../../../../greater-detroit-world/src/connectionMath.ts';
 import {districts,districtDestinations,districtName} from './detroitGround.ts';
+import {nearWintergardenDoor,WINTERGARDEN_DOOR,WINTERGARDEN_NAME,wintergardenArrival,wintergardenExteriorCollision} from './wintergardenLayout.ts';
+import {createWintergardenExterior} from './wintergardenExterior.ts';
+import type {createWintergarden} from './wintergarden.ts';
+import './wintergarden.css';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
-if(new URLSearchParams(location.search).has('gds-capture'))Object.defineProperty(window,'__gdsCamera',{value:()=>{if(locationFollowing)return {unavailable:'Real location follow is private.'};const heading=camera.getWorldDirection(new T.Vector3());return {position:camera.position.toArray(),direction:heading.toArray(),fovDegrees:camera.fov};},configurable:false});
+let wintergarden:ReturnType<typeof createWintergarden>|undefined;
+let lastInteriorFrame=0;
+if(new URLSearchParams(location.search).has('gds-capture')){
+ Object.defineProperty(window,'__gdsCamera',{value:()=>{
+  if(locationFollowing)return {unavailable:'Real location follow is private.'};
+  const inside=!!wintergarden?.active;
+  const view=inside&&wintergarden?wintergarden.camera:camera;
+  const heading=view.getWorldDirection(new T.Vector3());
+  return {position:view.position.toArray(),direction:heading.toArray(),fovDegrees:view.fov,
+   scene:inside?'wintergarden':'exterior',lastInteriorFrame};
+ },configurable:false});
+}
 const rendererOutput={type:T.UnsignedByteType,nodes:false} as const;
 const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreference:'high-performance',outputBufferType:rendererOutput.type});
  // The renderer's ACTUAL WebGL backend, not a user-agent/viewport guess,
@@ -306,6 +321,59 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if((import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_QA_GUIDE==='1')
   destinations.push({id:'jefferson-armory-qa',name:'Detroit Naval Armory Jefferson QA',x:347.303359,z:-198.411080,
     kind:'attraction',viewDistance:58,description:'Review-only visual camera waypoint; roof heights and elevations are not survey verified.'});
+  const wintergardenBase=terrain.height(WINTERGARDEN_DOOR.x,WINTERGARDEN_DOOR.z);
+  terrain.boxes.push(...wintergardenExteriorCollision(wintergardenBase));
+  const wintergardenExterior=createWintergardenExterior(wintergardenBase);
+  wintergardenExterior.visible=false;
+  scene.add(wintergardenExterior);
+  let wintergardenPending=false,wintergardenFailed=false;
+  const wintergardenEntry=document.createElement('button');
+  wintergardenEntry.type='button';wintergardenEntry.className='wintergarden-entry';wintergardenEntry.hidden=true;
+  document.body.append(wintergardenEntry);
+  function atWintergarden(){
+   const pose=core.current;
+   return nearWintergardenDoor(pose.x,pose.z)&&!blocked()&&!trials?.active&&!cadillac?.riding&&!hover?.riding&&!boat?.riding&&
+    !slide?.active&&!photo?.active&&!online?.online;
+  }
+  function wintergardenCanEnter(){
+   return atWintergarden()&&core.current.footBlend>.95&&Math.abs(core.current.speed)<.8;
+  }
+  function updateWintergardenEntry(){
+   const hidden=!atWintergarden();
+   if(wintergardenEntry.hidden!==hidden)wintergardenEntry.hidden=hidden;
+   if(hidden)return;
+   const walking=core.current.footBlend>.95;
+   wintergardenEntry.disabled=wintergardenPending||!walking||Math.abs(core.current.speed)>=.8;
+   const label=wintergardenPending?'Opening Wintergarden…':!walking?'Dismount to enter Wintergarden':wintergardenFailed?'Retry Wintergarden entry':'Enter Wintergarden · E';
+   if(wintergardenEntry.textContent!==label)wintergardenEntry.textContent=label;
+  }
+  async function enterWintergarden(){
+   if(wintergardenPending||!wintergardenCanEnter())return;
+   wintergardenPending=true;wintergardenFailed=false;updateWintergardenEntry();
+   try{
+    const {createWintergarden}=await import('./wintergarden.ts');
+    if(!wintergardenCanEnter())return;
+    wintergarden??=createWintergarden(new URL('./belle/skins/',location.href).href,()=>{
+     clear();snap=true;resetFrameClock=true;canvas.focus({preventScroll:true});
+    });
+    clear();
+    const {x,z}=core.current;
+    natureAudio.update(x,z,true,false,world.sky.hour);
+    wintergardenEntry.hidden=true;
+    wintergarden.enter();
+   }catch(error){
+    wintergardenFailed=true;
+    console.warn('Wintergarden could not open',error);
+   }finally{
+    wintergardenPending=false;updateWintergardenEntry();
+   }
+  }
+  wintergardenEntry.onclick=()=>{void enterWintergarden();};
+  window.addEventListener('keydown',event=>{
+   if(event.code!=='KeyE'||event.repeat||!wintergardenCanEnter()||
+    (event.target as HTMLElement)?.closest('button,a,input,textarea,select,summary,[contenteditable]'))return;
+   event.preventDefault();event.stopImmediatePropagation();void enterWintergarden();
+  },true);
  const pictureView=bridgePictureView(data);
  destinations.push({id:BRIDGE_PICTURE_VIEW_ID,name:BRIDGE_PICTURE_VIEW_NAME,x:pictureView.x,z:pictureView.z,kind:'attraction',viewDistance:0,description:'Real island-side MacArthur Bridge view for comparing the four cinematic styles, using the original playable roadway.'});let destination:ParkMap['landmarks'][number]|undefined;const routepoints=data.roads.flatMap(r=>r.points.slice(1).flatMap((b,i)=>{const a=r.points[i],steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/8));return Array.from({length:steps},(_,j)=>[a[0]+(b[0]-a[0])*j/steps,a[1]+(b[1]-a[1])*j/steps] as [number,number]);})).filter(p=>terrain.land(p[0],p[1])&&!terrain.obstructed(p[0],p[1],2));let snap=true;const vrPlaces:{label:string;go:()=>void}[]=[];
  function jump(x:number,z:number,headingY:number){realLocation?.stopFollow('Avatar follow stopped for game travel.');golf?.stop();trials?.interrupt();activities?.relocated();fishing?.stop();slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();clear();core.reset({position:{x,y:terrain.height(x,z),z},headingY});cameraYaw=0;cameraPitch=.1;snap=true;vr?.relocated();}
@@ -415,6 +483,19 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   card.append(title,note,visit);el('landmarks').append(card);
  };
  const casinoViews=planCasinoWayViews(data,terrain);
+  if(terrain.land(wintergardenArrival.x,wintergardenArrival.z)&&!terrain.obstructed(wintergardenArrival.x,wintergardenArrival.z,1.2)){
+   const card=document.createElement('article');card.className='landmark';card.dataset.kind='attraction';
+   card.dataset.search='rencen renaissance center wintergarden atwater detroit riverwalk';
+   const heading=document.createElement('h3');heading.textContent=WINTERGARDEN_NAME;
+   const description=document.createElement('p');description.textContent='Enter the glass atrium on foot from the Detroit Riverwalk.';
+   const visit=document.createElement('button');visit.type='button';visit.textContent='Visit Riverwalk entrance';
+   visit.onclick=()=>{
+    destination=undefined;jump(wintergardenArrival.x,wintergardenArrival.z,WINTERGARDEN_DOOR.yaw+Math.PI);
+    core.advance(1/60,{dismount:true,instantDismount:true});first=true;cameraPitch=.03;
+    el<HTMLDialogElement>('guide').close();if(!active)start.click();
+   };
+   card.append(heading,description,visit);el('landmarks').append(card);
+  }
  if(casinoViews?.side){const v=casinoViews.side;
   scenicCard('Casino Way Bridge · bank side','Historic red bridge railing from a dry bank. Source: '+CASINO_WAY_REFERENCE.source,v.lookX,v.lookZ,'Visit red bridge',v);
  }
@@ -628,6 +709,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  }));
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
  locationPerformance?.check();
+  if(wintergarden?.active){
+   lastMeasurementEligible=false;
+   if(document.hidden||!renderFocused){previous=now;return;}
+   if(now-lastRender<1000/cap-.8)return;
+   const interiorDt=Math.min(.05,Math.max(0,(now-previous)/1000));
+   previous=now;lastRender=now;
+   wintergarden.frame(renderer,interiorDt,world.sky.nightAmount.value,reduced);
+   lastInteriorFrame=now;
+   return;
+  }
  // The authentic MacArthur start frame must be rendered first. Once ready,
  // the software WebGL island freezes behind the open ride picker. Leaving
  // the picker instantly resumes the normal, unmodified world renderer.
@@ -665,6 +756,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    const displayPose=locationGroundAvailable(locationPoint.x,locationPoint.z)?locationPresentation.update(locationPoint,terrain.height(locationPoint.x,locationPoint.z),dt):null;
    if(displayPose)pose=displayPose;else realLocation?.stopFollow('Avatar follow paused because mapped ground is unavailable.');
   }
+  wintergardenExterior.visible=active&&Math.hypot(pose.x-WINTERGARDEN_DOOR.x,pose.z-WINTERGARDEN_DOOR.z)<840;
+  updateWintergardenEntry();
   companion.update(slide?.active?core.current:manualPose,dt,active&&!vr?.active&&!locationFollowing,!blocked(),!!cadillac?.riding);
   // The seated clone owns character presentation during a Cadillac ride.
   if(!cadillac?.riding)hero.apply(!hover?.riding&&!boat?.riding&&!slide?.active&&!race?.active?roadContactPresentation(pose,terrain.roadContact):pose);

@@ -46,18 +46,38 @@ function frameClockFixture(){
  const visit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='breakMeasurementInterval')boundary=node;ts.forEachChild(node,visit);};
  visit(ast);assert.ok(boundary?.initializer,'Missing actual measurement boundary');
  let wallNow=132,associationsBroken=0;
+ const interiorFrames:number[]=[];
  const context={locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+  wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},renderer:{},lastInteriorFrame:0,
   active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,cap:60,
-  performance:{now:()=>wallNow},clock:0,world:{sky:{observeFrame(){},tick(){}}},coop:undefined,
+  performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
   graphics:{value:'high'},frameBudget:undefined,online:undefined,reduced:true};
  const sandbox=vm.createContext(context);
  const js=ts.transpileModule(`({boundary:${boundary.initializer.getText(ast)},frame(now:number){${prefix}\nreturn {elapsed,dt,eligibleFrame};}})`,
   {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
- return {context,run,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
+ return {context,run,interiorFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
+
+test('Wintergarden frames respect focus and the frame cap and suspend the outdoor clock',()=>{
+ const f=frameClockFixture();
+ f.context.wintergarden.active=true;
+ f.run.frame(125);f.run.frame(130);
+ assert.deepEqual(f.interiorFrames,[.025]);
+ assert.equal(f.context.lastInteriorFrame,125);
+ assert.equal(f.context.clock,0);
+ assert.equal(f.context.lastMeasurementEligible,false);
+ f.context.renderFocused=false;f.run.frame(300);
+ assert.equal(f.context.previous,300);
+ assert.equal(f.interiorFrames.length,1);
+ f.context.renderFocused=true;f.run.frame(320);
+ assert.deepEqual(f.interiorFrames,[.025,.02]);
+ f.context.wintergarden.active=false;f.context.resetFrameClock=true;
+ const outside=f.run.frame(355)!;
+ assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
+});
 
 test('a later modal or focus boundary reanchors on RAF time for GPS and ordinary riding',()=>{
  const f=frameClockFixture(),display=new LocationPresentation();display.begin(createPose());
