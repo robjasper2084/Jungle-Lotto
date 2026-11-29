@@ -361,9 +361,13 @@ export class IslandTrials {
     if (this.run && this.actor) this.run.suspend(this.actor);
   }
 
+  refreshAvailability() {
+    const ready = this.hooks.ready();
+    this.launchers.forEach(launch => { launch.disabled = !ready; });
+  }
   update(seconds: number, actor: TrialPose, now: number) {
     this.actor = {...actor};
-    this.launchers.forEach(launch => { launch.disabled = !this.hooks.ready(); });
+    this.refreshAvailability();
     if (!this.active) return;
     if (this.run && !this.preparing) {
       const allowed = this.hooks.running();
