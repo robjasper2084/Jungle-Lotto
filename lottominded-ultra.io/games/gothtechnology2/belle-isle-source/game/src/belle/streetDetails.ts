@@ -2,6 +2,26 @@ import * as T from 'three';
 import type {StreetPlan,StreetBox} from './streetPlan.ts';
 import {CURB_PROFILE} from './curbProfile.ts';
 
+/** Index the stock templates by the exact position and normal bits. Preserve
+ * the non-indexed triangle order and every discontinuity at a hard edge. */
+function streetTemplate(geometry:T.BufferGeometry,topOnly=false){
+ const position=geometry.attributes.position,normal=geometry.attributes.normal;
+ if(!(position instanceof T.BufferAttribute)||!(normal instanceof T.BufferAttribute))
+  throw Error('Street templates require packed vertex attributes');
+ const bits=(attribute:T.BufferAttribute)=>new Uint32Array(attribute.array.buffer,attribute.array.byteOffset,attribute.array.length);
+ const positionBits=bits(position),normalBits=bits(normal),vertices:number[]=[],indices:number[]=[];
+ const seen=new Map<string,number>();
+ for(let i=0;i<position.count;i++){
+  if(topOnly&&normal.getY(i)<.5)continue;
+  const j=i*3;
+  const key=[positionBits[j],positionBits[j+1],positionBits[j+2],normalBits[j],normalBits[j+1],normalBits[j+2]].join(',');
+  let index=seen.get(key);
+  if(index===undefined){index=vertices.length;seen.set(key,index);vertices.push(i);}
+  indices.push(index);
+ }
+ return {position,normal,vertices,indices};
+}
+
 // Build once from the offline plan. Group by material AND 256 m tile so the
 // renderer can discard distant detail without per-frame object traversal.
 export function addStreetDetails(scene:T.Scene,plan:StreetPlan){
@@ -33,21 +53,22 @@ export function addStreetDetails(scene:T.Scene,plan:StreetPlan){
  // Chamfer the upper edges rather than making curb runs look like sharp blocks.
  const section=new T.Shape();CURB_PROFILE.forEach(([x,y],i)=>i?section.lineTo(x,y):section.moveTo(x,y));section.closePath();
  const curbUnit=new T.ExtrudeGeometry(section,{depth:1,bevelEnabled:false,steps:1});curbUnit.translate(0,0,-.5);
- const groups=new Map<string,{p:number[];n:number[];m:StreetBox['material']}>();
+ const solid=streetTemplate(unit),curb=streetTemplate(curbUnit),paint=streetTemplate(unit,true);
+ const groups=new Map<string,{p:number[];n:number[];indices:number[];m:StreetBox['material']}>();
  for(const b of plan.boxes){
-  const template=b.material==='curb'&&b.h>.03?curbUnit:unit,pos=template.attributes.position,nor=template.attributes.normal;
+  const {position:pos,normal:nor,vertices,indices}=b.h<.03?paint:b.material==='curb'&&b.h>.03?curb:solid;
   const key=Math.floor(b.x/256)+','+Math.floor(b.z/256)+','+b.material;
-  if(!groups.has(key))groups.set(key,{p:[],n:[],m:b.material});const g=groups.get(key)!,co=Math.cos(b.yaw),si=Math.sin(b.yaw);
-  for(let i=0;i<pos.count;i++){
-   // Flat paint/gutters need only the top face, not six box faces.
-   if(b.h<.03&&nor.getY(i)<.5)continue;
+  if(!groups.has(key))groups.set(key,{p:[],n:[],indices:[],m:b.material});const g=groups.get(key)!,co=Math.cos(b.yaw),si=Math.sin(b.yaw);
+  const start=g.p.length/3;
+  for(const index of indices)g.indices.push(start+index);
+  for(const i of vertices){
    const x=pos.getX(i)*b.w,y=pos.getY(i)*b.h,z=pos.getZ(i)*b.l,nx=nor.getX(i),nz=nor.getZ(i);
    g.p.push(b.x+co*x+si*z,b.y+y+(b.grade||0)*z,b.z-si*x+co*z);const ny=nor.getY(i),normalZ=nz-(b.grade||0)*ny,normalLength=Math.hypot(nx,ny,normalZ);g.n.push((co*nx+si*normalZ)/normalLength,ny/normalLength,(-si*nx+co*normalZ)/normalLength);
   }
  }
  unit.dispose();curbUnit.dispose();
  const tiles:{mesh:T.Mesh;x:number;z:number;material:StreetBox['material']}[]=[];
- for(const [key,b]of groups){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));g.computeBoundingSphere();const m=new T.Mesh(g,materials[b.m]);m.name='Street detail '+key;m.receiveShadow=true;scene.add(m);const [x,z]=key.split(',').map(Number);tiles.push({mesh:m,x:x*256+128,z:z*256+128,material:b.m});}
+ for(const [key,b]of groups){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));g.setIndex(b.indices);g.computeBoundingSphere();const m=new T.Mesh(g,materials[b.m]);m.name='Street detail '+key;m.receiveShadow=true;scene.add(m);const [x,z]=key.split(',').map(Number);tiles.push({mesh:m,x:x*256+128,z:z*256+128,material:b.m});}
  // One text atlas for every sign, with actual readable text, solid rear panels,
  // bolted posts and no separate textures per destination.
  const columns=4,cellW=256,cellH=80,rows=Math.ceil(Math.max(1,plan.signs.length)/columns),canvas=document.createElement('canvas');canvas.width=columns*cellW;canvas.height=T.MathUtils.ceilPowerOfTwo(rows*cellH);
