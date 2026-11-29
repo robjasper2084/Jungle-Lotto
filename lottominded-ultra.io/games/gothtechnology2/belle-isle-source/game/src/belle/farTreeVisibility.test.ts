@@ -85,6 +85,33 @@ test('near tree shadow updates keep both view-visible trees and offscreen caster
 const ids=(mesh:T.InstancedMesh)=>Array.from({length:mesh.count},(_,i)=>mesh.geometry.getAttribute('sourceId').getX(i));
 const streams=(mesh:T.InstancedMesh)=>[mesh.instanceMatrix,mesh.instanceColor!,...['lodWeight','canopyDensity','sourceId'].map(name=>mesh.geometry.getAttribute(name) as T.BufferAttribute)];
 
+test('tight tree bounds skip side-of-view geometry and preserve it for the light and next view',()=>{
+ const {meshes,visibility:original}=pair(3,[
+  new T.BoxGeometry(.3,20,.3).translate(0,10,0),
+  new T.BoxGeometry(1,2,1).translate(0,18,0),
+ ]);
+ meshes.forEach(mesh=>mesh.userData.seasonalLeaf=true);
+ const tighter=new TreeInstanceVisibility(meshes,undefined,'far',undefined,true);
+ const source=[translation(0,-10),translation(12,-10),translation(-12,-10)];
+ const start=view(0,4,0,-10);
+ fill(meshes,source);original.capture();
+ assert.equal(original.render(start),3);
+ fill(meshes,source);tighter.capture();
+ assert.equal(tighter.render(start),1);
+ assert.deepEqual(ids(meshes[0]),[0]);
+ const light=new T.OrthographicCamera(-2,2,30,-30,.1,90);
+ light.position.set(12,4,0);light.lookAt(12,4,-10);light.updateMatrixWorld(true);
+ const matrix=new T.Matrix4().multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
+ const shadow={frustum:new T.Frustum().setFromProjectionMatrix(matrix),margin:.02};
+ assert.equal(tighter.render(start,shadow),2);
+ assert.deepEqual(ids(meshes[0]),[0,1]);
+ assert.deepEqual(ids(meshes[1]),[0,1]);
+ assert.equal(tighter.render(view(-12,4,0,-10)),1);
+ assert.deepEqual(ids(meshes[0]),[2]);
+ assert.equal(tighter.render(start,true),3);
+ assert.deepEqual(ids(meshes[0]),[0,1,2]);
+});
+
 test('far trees compact matrix, colour, seasonal density and fade from immutable sources across views',()=>{
  const {meshes,visibility}=pair(4),matrices=[translation(0,-40),translation(0,40),translation(300,-40),translation(0,-70)];
  fill(meshes,matrices);const original=meshes.map(mesh=>streams(mesh).map(attribute=>attribute.array.slice()));
@@ -200,7 +227,8 @@ const farTreeFixtures=[
  {name:'original seasonal GLB',geometry:originalFarTreeGeometry},
 ];
 for(const fixture of farTreeFixtures)test(fixture.name+' vertices visible after float32 transforms survive culling under camera and parent changes',()=>{
- const {meshes,visibility}=pair(6,fixture.geometry());
+ const {meshes,visibility:original}=pair(6,fixture.geometry());
+ const visibility=fixture.name==='reference tree'?new TreeInstanceVisibility(meshes,undefined,'far',undefined,true):original;
  const matrices=Array.from({length:6},(_,i)=>new T.Matrix4().compose(new T.Vector3((i%3-1)*27,0,i<3?-45:35),new T.Quaternion().setFromEuler(new T.Euler(.03,i*.47,.02)),new T.Vector3(.8+i*.09,1.2+i*.04,1.1)));
  fill(meshes,matrices);const scene=new T.Scene();meshes.forEach(mesh=>scene.add(mesh));scene.updateMatrixWorld(true);visibility.capture();
  const point=new T.Vector4(),instancePoint=new T.Vector4(),clip=new T.Vector4();
