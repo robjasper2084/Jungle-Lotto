@@ -159,8 +159,16 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
   }
   // The open facet leads directly onto the approach path on the north side.
   const gazebo=CONSERVATORY_GAZEBO;
-  const timberBox=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0)=>
-    shape(new T.BoxGeometry(1,1,1),[gazebo.u+x,y,-gazebo.v+z],[w,h,d],color,'gazebo',yaw);
+  const timberBox=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,betweenRails=false)=>{
+    const box=new T.BoxGeometry(1,1,1);
+    if(betweenRails){
+      // The top and bottom caps sit entirely inside the horizontal rails.
+      const sides=box.groups.filter(group=>group.materialIndex!==2&&group.materialIndex!==3);
+      box.setIndex(sides.flatMap(group=>Array.from(box.index!.array.slice(group.start,group.start+group.count))));
+      box.clearGroups();
+    }
+    shape(box,[gazebo.u+x,y,-gazebo.v+z],[w,h,d],color,'gazebo',yaw);
+  };
   const octagon=(top:number,bottom:number,height:number,y:number,color:number)=>
     shape(new T.CylinderGeometry(top,bottom,height,8,1,false,Math.PI/8),[gazebo.u,y,-gazebo.v],[1,1,1],color,'gazebo');
   octagon(2.31,2.36,.18,-.075,0x79766b);
@@ -182,7 +190,22 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
     timberBox((x+nx)/2,.26,(z+nz)/2,width,.105,.12,wood,yaw);
     for(let j=1;j<=6;j++){
       const t=j/7;
-      timberBox(x+dx*t,.64,z+dz*t,.055,.75,.055,j%2?wood:0x887354,yaw);
+      timberBox(x+dx*t,.64,z+dz*t,.055,.75,.055,j%2?wood:0x887354,yaw,true);
+    }
+    if(i===1||i===7){
+      // Mount the flower boxes on the two railings that flank the open approach.
+      const midX=(x+nx)/2,midZ=(z+nz)/2;
+      const outward=.12/Math.hypot(midX,midZ),bx=midX*(1+outward),bz=midZ*(1+outward);
+      timberBox(bx,.84,bz,width*.80,.23,.26,0x755538,yaw);
+      for(let j=1;j<=6;j++){
+        const t=(j/7-.5)*.78,u=gazebo.u+bx+dx*t,v=-gazebo.v+bz+dz*t;
+        for(let k=0;k<5;k++){
+          const angle=k*2.4+rnd()*.4,r=.09+.08*rnd();
+          blade([u,.95,v],[u+Math.cos(angle)*r,1.02+rnd()*.10,v+Math.sin(angle)*r],.038,palette[(k+j)%6],.035);
+        }
+        shape(new T.IcosahedronGeometry(1,0),[u,1.12+.035*rnd(),v],[.064,.047,.061],
+          [0xab536b,0xc68d98,0xd8bfa5][j%3],'pot');
+      }
     }
   }
   if(foliage.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(foliage,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();groups.leaf.push(g);}

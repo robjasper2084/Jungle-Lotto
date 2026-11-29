@@ -18,7 +18,7 @@ export function canalRetainingEdge(map:ParkMap){
 
 export function buildShoreStrata(map:ParkMap){
  const positions:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
- const stones:ShoreInstance[]=[],tint=new T.Color(),lerp=T.MathUtils.lerp;
+ const stones:ShoreInstance[]=[],sedges:ShoreInstance[]=[],tint=new T.Color(),lerp=T.MathUtils.lerp;
  let seed=5821;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const retaining=canalRetainingEdge(map);
@@ -40,7 +40,7 @@ export function buildShoreStrata(map:ParkMap){
  for(const {frames,edges:ringEdges,wet} of rings){
   const rows:number[]=[];
   function addRow(x:number,z:number,nx:number,nz:number):number{
-   const width=1.64+.42*Math.sin(x*.087+z*.23)+.32*Math.sin(z*.183-x*.31);
+   const width=2.1+.68*Math.sin(x*.087+z*.23)+.44*Math.sin(z*.183-x*.31);
    // Narrow channels and acute bends get shorter banks instead of a slab
    // extending across the opposite shoreline or over the land at a corner.
    let reach=width;
@@ -65,6 +65,22 @@ export function buildShoreStrata(map:ParkMap){
    const i=a*3,j=b*3;
    const x=(positions[i]+positions[j])*.5,z=(positions[i+2]+positions[j+2])*.5;
    const length=Math.hypot(positions[j]-positions[i],positions[j+2]-positions[i+2]);
+   // Root the wetland tufts into the actual lower face of the mesh, including
+   // island holes and bends where the channel has narrowed the bank.
+   if(length>1.5&&shorePatch(x,z)>.48&&random()<.66){
+    const centre=.22+random()*.56;
+    for(let k=0;k<5;k++){
+     const along=lerp(centre-.19,centre+.19,random()),across=.32+random()*.67;
+     const onSlope=(axis:number)=>lerp(
+      lerp(positions[i+6+axis],positions[i+9+axis],across),
+      lerp(positions[j+6+axis],positions[j+9+axis],across),along);
+     const sx=onSlope(0),sz=onSlope(2);
+     if(!wet(sx,sz))continue;
+     const spread=.82+random()*.65,height=.42+random()*.6;
+     sedges.push({x:sx,y:onSlope(1)-.025,z:sz,yaw:random()*Math.PI*2,sx:spread,sz:spread,sy:height,
+      color:tint.setHSL(.155+random()*.055,.24+random()*.14,.26+random()*.12).getHex()});
+    }
+   }
    if(length<2.2||random()>.07+.20*shorePatch(x,z))return;
    const count=2+Math.floor(random()*3);
    for(let k=0;k<count;k++){
@@ -96,7 +112,7 @@ export function buildShoreStrata(map:ParkMap){
   }
  }
  const ranges=orderPavementIndices(indices,new T.Float32BufferAttribute(positions,3));
- return {positions,colors,uv,indices,ranges,stones,stats:{edges,triangles:indices.length/3}};
+ return {positions,colors,uv,indices,ranges,stones,sedges,stats:{edges,triangles:indices.length/3}};
 }
 
 export function addShoreStrata(scene:T.Scene,map:ParkMap){
@@ -121,15 +137,19 @@ export function addShoreStrata(scene:T.Scene,map:ParkMap){
    float canalGravel=.80+.28*canalPatch+(shoreHash(floor(canalGrain))-.5)*.15*canalGrainAA;
    float canalWet=1.-smoothstep(1.065,1.40,canalBankWorld.y+(canalPatch-.5)*.12);
    diffuseColor.rgb*=mix(canalTurfTint,vec3(canalGravel),canalSoil)*mix(vec3(1.),vec3(.73,.86,.80),canalWet);
+   float grassFringe=1.-smoothstep(.06,.38,canalBankAcross+(canalPatch-.5)*.43);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.218,.085)*(.71+.35*canalPatch),grassFringe*.58);
+   float marl=shoreNoise(canalXZ*3.4+canalBankWorld.y*7.);
+   diffuseColor.rgb*=mix(vec3(.72,.75,.72),vec3(1.21,1.17,1.09),marl)*mix(.86,1.12,canalPatch);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    roughnessFactor=mix(roughnessFactor,.61,canalWet*.63);
   `);
  };
- material.customProgramCacheKey=()=> 'canal-joined-shoreline-v1';
+ material.customProgramCacheKey=()=> 'canal-joined-shoreline-v2';
  const mesh=new T.Mesh(geometry,material);
  mesh.name='Joined canal and lagoon banks';
  mesh.receiveShadow=true;
  limitGroundDrawRange(mesh,data.ranges);
  scene.add(mesh);
- return {stats:data.stats,stones:data.stones};
+ return {stats:data.stats,stones:data.stones,sedges:data.sedges};
 }

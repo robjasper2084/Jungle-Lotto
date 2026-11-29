@@ -1,6 +1,7 @@
 import * as T from 'three';
 
 const corners=['FL','FR','RL','RR'] as const;
+export type HydraulicPose={heave:number;pitch:number;roll:number;front:number;rear:number};
 export const hydraulicCadillacControls='Page Up / Page Down · raise / lower. Hold U, O, J or L for one corner. Right Shift + Z / X · front / rear hop. Right Shift + Y · cruise stance.';
 
 export class CadillacHydraulics {

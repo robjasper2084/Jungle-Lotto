@@ -63,7 +63,7 @@ export class HoverRiderMotion {
 
 interface BoneRest {bone:T.Bone;position:T.Vector3;quaternion:T.Quaternion;scale:T.Vector3}
 interface Limb {upper:T.Bone;lower:T.Bone;end:T.Bone;anchor:T.Object3D;clavicle?:T.Bone;contact:T.Vector3;orientation:T.Quaternion}
-type RigParts={hips:T.Bone;spine:T.Bone;chest:T.Bone;head:T.Bone;arms:[Limb,Limb];legs:[Limb,Limb];bones:T.Bone[]};
+type RigParts={seat:T.Object3D;hips:T.Bone;spine:T.Bone;chest:T.Bone;head:T.Bone;arms:[Limb,Limb];legs:[Limb,Limb];bones:T.Bone[]};
 export interface HoverRiderDiagnostics extends HoverRiderPose {handError:number;footError:number;contacts:number}
 
 function boneName(b:T.Object3D){return b.name.replace(/_\d+$/,'');}
@@ -89,7 +89,11 @@ export class HoverRiderRig {
  private constructor(model:T.Object3D,parts:RigParts){
   this.model=model;this.parts=parts;
   this.rests=parts.bones.map(bone=>({bone,position:bone.position.clone(),quaternion:bone.quaternion.clone(),scale:bone.scale.clone()}));
-  this.hipsRest=parts.hips.position.clone();this.hipsScale=parts.hips.parent!.getWorldScale(this.v0).y;
+  // The hips joint sits above and just ahead of the saddle contact on this mesh.
+  const saddle=parts.seat.getWorldPosition(this.v0);
+  const offset=this.v1.set(0,.045,.075).applyQuaternion(model.getWorldQuaternion(this.q0));
+  this.hipsRest=parts.hips.parent!.worldToLocal(saddle.add(offset)).clone();
+  this.hipsScale=parts.hips.parent!.getWorldScale(this.v0).y;
   for(const chain of [...parts.arms,...parts.legs]){
    chain.orientation.copy(chain.anchor.getWorldQuaternion(this.q0)).invert().multiply(chain.end.getWorldQuaternion(this.q1));
    if(this.calibrateContact(chain,parts.legs.includes(chain)))this.diagnostics.contacts++;
@@ -101,8 +105,8 @@ export class HoverRiderRig {
   const bone=(name:string)=>bones.find(b=>boneName(b)===name),anchor=(name:string)=>objects.find(o=>boneName(o)===name);
   const hips=bone('Hips'),spine=bone('Spine'),chest=bone('Chest'),head=bone('Head');
   const leftHand=bone('Hand_L'),rightHand=bone('Hand_R'),leftFoot=bone('Foot_L'),rightFoot=bone('Foot_R');
-  const gripA=anchor('Grip_L'),gripB=anchor('Grip_R'),footA=anchor('Foot_L'),footB=anchor('Foot_R');
-  if(!hips||!spine||!chest||!head||!leftHand||!rightHand||!leftFoot||!rightFoot||!gripA||!gripB||!footA||!footB)return;
+  const seat=anchor('SeatAnchor'),gripA=anchor('Grip_L'),gripB=anchor('Grip_R'),footA=anchor('Foot_L'),footB=anchor('Foot_R');
+  if(!seat||!hips||!spine||!chest||!head||!leftHand||!rightHand||!leftFoot||!rightFoot||!gripA||!gripB||!footA||!footB)return;
   const grips=matchAnchors(leftHand,rightHand,gripA,gripB),feet=matchAnchors(leftFoot,rightFoot,footA,footB);
   const limb=(side:'L'|'R',leg:boolean,target:T.Object3D):Limb|undefined=>{
    const upper=bone((leg?'Thigh_':'UpperArm_')+side),lower=bone((leg?'Shin_':'ForeArm_')+side),end=bone((leg?'Foot_':'Hand_')+side);
@@ -111,7 +115,7 @@ export class HoverRiderRig {
   };
   const al=limb('L',false,grips[0]),ar=limb('R',false,grips[1]),ll=limb('L',true,feet[0]),lr=limb('R',true,feet[1]);
   if(!al||!ar||!ll||!lr)return;
-  return new HoverRiderRig(model,{hips,spine,chest,head,arms:[al,ar],legs:[ll,lr],bones});
+  return new HoverRiderRig(model,{seat,hips,spine,chest,head,arms:[al,ar],legs:[ll,lr],bones});
  }
  private calibrateContact(chain:Limb,foot:boolean){
   const bounds=new T.Box3(),point=new T.Vector3();
@@ -153,11 +157,11 @@ export class HoverRiderRig {
   const headPitch=T.MathUtils.lerp(base.headPitch,a.headPitch,strength),headRoll=T.MathUtils.lerp(base.headRoll,a.headRoll,strength),look=T.MathUtils.lerp(base.look,a.look,strength);
   for(let i=0;i<this.rests.length;i++){const r=this.rests[i];r.bone.position.copy(r.position);r.bone.quaternion.copy(r.quaternion);r.bone.scale.copy(r.scale);}
   const {hips,spine,chest,head,arms,legs}=this.parts;
-  hips.position.x=this.hipsRest.x-hipLean*(.06+.07*strength)/this.hipsScale;
-  hips.position.y=this.hipsRest.y-compression/this.hipsScale;
+  hips.position.x=this.hipsRest.x-hipLean*(.025+.02*strength)/this.hipsScale;
+  hips.position.y=this.hipsRest.y-Math.min(compression,.012)/this.hipsScale;
   hips.position.z=this.hipsRest.z+pitch*.03/this.hipsScale;
   this.rotate(hips,0,a.hipYaw*strength,hipLean*.08);
-  this.rotate(spine,pitch*.55,0,chestLean*.52);
+  this.rotate(spine,.10+pitch*.55,0,chestLean*.52);
   this.rotate(chest,pitch*.45+a.breath*strength,(a.chestYaw-a.hipYaw)*strength,chestLean*.40);
   this.rotate(head,headPitch,look,headRoll);
   this.model.updateMatrixWorld(true);
