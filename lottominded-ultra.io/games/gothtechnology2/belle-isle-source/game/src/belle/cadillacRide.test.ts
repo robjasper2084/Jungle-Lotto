@@ -158,8 +158,16 @@ test('hydraulic Cadillac fits shared wire rims to the original tires and complet
     const wheel=asset.scene.getObjectByName('WheelGeometry_'+corner)!;
     return wheel.children.find(part=>(part as T.Mesh<T.BufferGeometry,T.Material>).material?.name==='Cadillac_Rubber')!;
   });
-  t.mock.method(GLTFLoader.prototype,'loadAsync',async()=>asset);
+  const silver=await loadFixture(readFileSync('public/belle/vehicles/silver-cadillac.glb'));
+  t.mock.method(GLTFLoader.prototype,'loadAsync',async(url:string)=>url.endsWith('silver-cadillac.glb')?silver:asset);
   const model=await cadillacModel('hydraulic-cadillac');
+  const redCabin=model.getObjectByName('MatchedCadillacCabin')!;
+  const silverSeats=silver.scene.getObjectByName('Coachwork_3') as T.Mesh;
+  const fittedSeats=redCabin.getObjectByName('Coachwork_3') as T.Mesh;
+  assert.equal(fittedSeats.material,silverSeats.material,'use the silver upholstery');
+  assert.equal(fittedSeats.geometry.getAttribute('position'),silverSeats.geometry.getAttribute('position'));
+  assert(fittedSeats.geometry.index!.count<silverSeats.geometry.index!.count,'exclude the silver exterior');
+  assert.notEqual(redCabin.getObjectByName('SteeringWheel'),silver.scene.getObjectByName('SteeringWheel'));
   const rims=['FL','FR','RL','RR'].map((corner,index)=>{
     const rim=model.getObjectByName('Cadillac_Wire_Rim_'+corner) as T.Mesh;
     assert.equal(rim.parent,tireMeshes[index].parent);
@@ -182,6 +190,15 @@ test('hydraulic Cadillac fits shared wire rims to the original tires and complet
   advance(60,new Set(['PageUp','KeyU']));
   assert(body.position.y>0&&body.rotation.z>0);
   assert.equal(ride.accessSnapshot(),undefined);
+  assert(hydraulics.key('Numpad5',false,false,3));advance(60);
+  assert(hydraulics.key('Numpad3',false,false,3));
+  advance(30,new Set(['Numpad8']));
+  const [fl,fr,rl,rr]=hydraulics.diagnostics().travelM;
+  assert.deepEqual([fl,fr,rl],[0,0,0]);assert(rr>.10);
+  for(let i=0;i<60;i++)ride.update(1/60,pedals,0,true,new Set(),-1);
+  assert(hydraulics.diagnostics().travelM[3]<0);
+  assert(ride.sim.pose.speed>1,'touch suspension keeps working during acceleration');
+  ride.start();
   hydraulics.stance('cruise');advance(60);
   assert(Math.abs(body.position.y)<.001);
   assert.equal(hydraulics.hop(true,3),false);

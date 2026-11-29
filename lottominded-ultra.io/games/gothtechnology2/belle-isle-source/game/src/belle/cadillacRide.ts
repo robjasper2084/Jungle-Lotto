@@ -6,16 +6,21 @@ import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cad
 import {CadillacTrunk} from './cadillacTrunk.ts';
 import {CadillacHydraulics} from './cadillacHydraulics.ts';
 import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
-import {HydraulicCadillacDriver} from './hydraulicCadillacDriver.ts';
-import {invalidateAnimatedShadow} from '../../runtime/ride-core/src/shadowBudget.ts';
+import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 export type CadillacVariant='cadillac'|'hydraulic-cadillac';
 const modelUrls={cadillac:'./belle/vehicles/silver-cadillac.glb','hydraulic-cadillac':'./belle/vehicles/hydraulics-cadillac.glb'};
 const source:Partial<Record<CadillacVariant,Promise<T.Group>>>={};
-export function cadillacModel(variant:CadillacVariant='cadillac'){
-  return source[variant]??=new GLTFLoader().loadAsync(modelUrls[variant]).then(asset=>{
-    if(variant==='hydraulic-cadillac')fitCadillacWireWheels(asset.scene);
+export function cadillacModel(variant:CadillacVariant='cadillac'):Promise<T.Group>{
+  return source[variant]??=Promise.all([
+    new GLTFLoader().loadAsync(modelUrls[variant]),
+    variant==='hydraulic-cadillac'?cadillacModel('cadillac'):undefined,
+  ]).then(([asset,silver])=>{
+    if(silver){
+      fitCadillacWireWheels(asset.scene);
+      fitHydraulicCadillacCabin(asset.scene,silver);
+    }
     return asset.scene;
   }).catch(error=>{delete source[variant];throw error;});
 }
@@ -44,7 +49,6 @@ export class CadillacRide {
   readonly trunkSpeakerAnchor?:T.Object3D;
   private inspectTrunk=false;
   private readonly body:T.Object3D;
-  private readonly hydraulicDriver?:HydraulicCadillacDriver;
   private readonly door?:T.Object3D;
   private readonly steeringWheel?:T.Object3D;
   private readonly hubs:{hub:T.Object3D;spin:T.Object3D;front:boolean}[];
@@ -63,28 +67,24 @@ export class CadillacRide {
   private travel=0;
   private lastSpeed=0;
   riding=false;
-  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',hoodieDriver?:GLTF,controller?:CarController){
+  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController){
     const need=(name:string)=>{const item=model.getObjectByName(name);if(!item)throw Error('Cadillac part missing: '+name);return item;};
     this.body=need(variant==='cadillac'?'SprungBody':'ChassisGeometry');
-    if(variant==='cadillac'){this.door=need('DriverDoor');this.steeringWheel=need('SteeringWheel');}
-    else {
-      this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
-      if(hoodieDriver)this.hydraulicDriver=new HydraulicCadillacDriver(this.body,hoodieDriver);
-    }
+    if(variant==='cadillac')this.door=need('DriverDoor');
+    else this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
+    const cabinSource=variant==='cadillac'?model:model.getObjectByName('MatchedCadillacCabin');
+    const cabinBody=cabinSource?.getObjectByName('SprungBody')??this.body;
+    this.steeringWheel=cabinSource?.getObjectByName('SteeringWheel');
     // A passenger-side cabin camera shows the driver's profile and rear passenger.
     // These anchors follow the same suspension transform as the seats and occupants.
     this.interiorEye.name='Cadillac_InteriorCamera';this.interiorEye.position.set(-.61,1.19,.57);
     this.interiorAim.name='Cadillac_InteriorTarget';this.interiorAim.position.set(.10,1.16,-.28);
-    if(variant==='hydraulic-cadillac'){
-      this.interiorEye.position.set(-.64,1.21,.47);
-      this.interiorAim.position.set(.42,1.01,.29);
-    }
-    this.body.add(this.interiorEye,this.interiorAim);
+    cabinBody.add(this.interiorEye,this.interiorAim);
     this.hubs=this.hydraulics?.hubs??['FL','FR','RL','RR'].map(axle=>({hub:need('Hub'+axle),spin:need('Spin'+axle),front:axle.startsWith('F')}));
     model.traverse(o=>{if(o instanceof T.Mesh){
       for(const m of ([] as T.Material[]).concat(o.material))if(m instanceof T.MeshStandardMaterial)this.lenses.set(m.name,m);
     }});
-    if(occupants&&variant==='cadillac')this.cabin=new CadillacCabin(model,occupants.hero,occupants.dog,occupants.heroClips);
+    if(occupants&&cabinSource)this.cabin=new CadillacCabin(cabinSource,occupants.hero,occupants.dog,occupants.heroClips,variant==='hydraulic-cadillac');
     // Cabin fitting preserves the source vertex IDs; partition the fitted index
     // buffers afterward so every door variant retains the steering-column fit.
     if(variant==='cadillac'){
@@ -146,13 +146,13 @@ export class CadillacRide {
     }
   }
   get exitReady(){return this.exiting&&(!this.door||this.doorAngle>.96)&&!this.access?.held;}
-  update(dt:number,input:CarInput,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys){
+  update(dt:number,input:CarInput,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0){
     if(!this.riding)return;
     this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input);
-    this.present(dt,night,reduced,keys);
+    this.present(dt,night,reduced,keys,hydraulicDirection);
   }
   /** Display local, split-screen, or received car state without advancing physics. */
-  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys){
+  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0){
     const smooth=1-Math.exp(-dt*8);
     this.doorAngle=T.MathUtils.lerp(this.doorAngle,Number(this.doorOpen),reduced?1:smooth);
     if(Math.abs(this.doorAngle-Number(this.doorOpen))<.0001)this.doorAngle=Number(this.doorOpen);
@@ -166,7 +166,7 @@ export class CadillacRide {
     this.pitch=T.MathUtils.lerp(this.pitch,reduced?0:acceleration*.004,smooth);
     const sine=Math.sin(p.heading),cosine=Math.cos(p.heading);
     const curvature=Math.tan(p.steering)/wheelbase;
-    const suspension=this.hydraulics?.update(dt,keys);
+    const suspension=this.hydraulics?.update(dt,keys,hydraulicDirection);
     const wheelRadius=this.hydraulics ? .365164 : radius;
     let mean=0;
     for(const {hub,spin,front} of this.hubs){
@@ -187,8 +187,6 @@ export class CadillacRide {
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);
-    this.hydraulicDriver?.update(p.steering);
-    if(this.hydraulicDriver)invalidateAnimatedShadow(this.model);
     this.travel+=Math.abs(p.speed)*dt;
     this.lenses.get('BrakeLens')?.emissive.setRGB(this.sim.braking?.95:.15,.005,.007);
     this.lenses.get('Headlamp')?.emissive.setRGB(.23+.75*night,.21+.67*night,.15+.51*night);
@@ -215,7 +213,7 @@ export class CadillacRide {
       const elevation=clamp(Math.atan2(this.wanted.y,Math.hypot(this.wanted.x,this.wanted.z))-(pitch-.1),-1.35,1.35);
       this.wanted.set(Math.sin(heading)*Math.cos(elevation),Math.sin(elevation),Math.cos(heading)*Math.cos(elevation));
       this.aim.copy(this.interiorEye.position).add(this.wanted);
-      this.body.localToWorld(this.aim);
+      this.interiorEye.parent!.localToWorld(this.aim);
       camera.position.copy(this.eye);
     }else{
       this.aim.set(p.x,p.y+1.03,p.z);
@@ -236,7 +234,7 @@ export class CadillacRide {
   diagnostics(){return {vehicle:this.variant==='cadillac'?'silver-cadillac':this.variant,gear:this.sim.gear,speedMps:this.sim.pose.speed,distanceM:this.travel,
     steeringRad:this.sim.pose.steering,wheelPhaseRad:this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
     suspensionPitchRad:this.body.rotation.x,suspensionRollRad:this.body.rotation.z,braking:this.sim.braking,collision:this.sim.collided,
-    access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
+    hydraulics:this.hydraulics?.diagnostics(),access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
-  dispose(){this.leave();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.hydraulicDriver?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
+  dispose(){this.leave();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
 }
