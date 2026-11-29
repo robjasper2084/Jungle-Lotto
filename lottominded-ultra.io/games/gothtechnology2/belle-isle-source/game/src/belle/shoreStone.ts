@@ -2,10 +2,10 @@ import * as T from 'three';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {startupResource,warmTextureList} from './startupWork.ts';
 
-export type ShoreRockSkins={dry:T.Texture;wet:T.Texture};
+export type ShoreRockSkins={dry:T.Texture;wet:T.Texture;scree:T.Texture};
 export async function loadShoreRockSkins(renderer:T.WebGLRenderer):Promise<ShoreRockSkins>{
  const loader=new T.TextureLoader();
- const urls=[new URL('./shoreTextures/limestone.webp',import.meta.url),new URL('./shoreTextures/waterline.webp',import.meta.url)];
+ const urls=[new URL('./shoreTextures/limestone.webp',import.meta.url),new URL('./shoreTextures/waterline.webp',import.meta.url),new URL('./shoreTextures/scree.webp',import.meta.url)];
  const loaded=await Promise.allSettled(urls.map(url=>startupResource(loader.loadAsync(url.href),30000,'Shoreline rock texture',t=>t.dispose())));
  const textures=loaded.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
  try{
@@ -17,7 +17,7 @@ export async function loadShoreRockSkins(renderer:T.WebGLRenderer):Promise<Shore
    texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   }
   await warmTextureList(renderer,textures);
-  return {dry:textures[0],wet:textures[1]};
+  return {dry:textures[0],wet:textures[1],scree:textures[2]};
  }catch(error){textures.forEach(t=>t.dispose());throw error;}
 }
 

@@ -18,6 +18,9 @@ export function canalRetainingEdge(map:ParkMap){
 
 export function buildShoreStrata(map:ParkMap){
  const positions:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
+ const gardenEdge:number[]=[];
+ const tacoma=map.waterSources?.find(w=>w.name==='Lake Tacoma'),center=map.conservatory?.center;
+ const atGarden=(x:number,z:number)=>!!center&&!!tacoma&&Math.hypot(x-center[0],z-center[1])<180&&tacoma.points.slice(1).some((b,i)=>segment(x,z,tacoma.points[i],b).d<2);
  const stones:ShoreInstance[]=[],tint=new T.Color(),lerp=T.MathUtils.lerp;
  let seed=5821;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -45,13 +48,13 @@ export function buildShoreStrata(map:ParkMap){
    // extending across the opposite shoreline or over the land at a corner.
    let reach=width;
    for(let i=0;i<6&&!wet(x+nx*reach,z+nz*reach);i++)reach*=.5;
-   const start=positions.length/3;
+   const garden=atGarden(x,z),start=positions.length/3;
    for(let i=0;i<offsets.length;i++){
     const across=offsets[i],distance=reach*across,tone=tones[i];
     const roll=i===1||i===2?.10*Math.sin(x*.35+z*.597+i):0;
     positions.push(x+nx*distance,grade[i]+roll,z+nz*distance);
     colors.push(tone.r,tone.g,tone.b);
-    uv.push(across,0);
+    uv.push(across,0);gardenEdge.push(garden?1:0);
    }
    return start;
   }
@@ -65,6 +68,24 @@ export function buildShoreStrata(map:ParkMap){
    const i=a*3,j=b*3;
    const x=(positions[i]+positions[j])*.5,z=(positions[i+2]+positions[j+2])*.5;
    const length=Math.hypot(positions[j]-positions[i],positions[j+2]-positions[i+2]);
+   const lowGardenBank=gardenEdge[a]&&gardenEdge[b];
+   if(lowGardenBank){
+    // The conservatory lawn meets Lake Tacoma in a single low, irregular
+    // course of stones. Follow both edge rows so the ledge turns with the shore.
+    const n=Math.max(1,Math.ceil(length/.53));
+    for(let k=0;k<n;k++){
+     const t=(k+.15+.70*random())/n,across=.15+random()*.78;
+     const coords=[0,1,2].map(axis=>lerp(
+      lerp(positions[i+6+axis],positions[i+9+axis],across),
+      lerp(positions[j+6+axis],positions[j+9+axis],across),t));
+     if(!wet(coords[0],coords[2]))continue;
+     const size=.23+random()*.26,sy=size*.57;
+     const [h,s,l]=stoneHSL(stoneCharacter(random(),coords[1]<1.12),random());
+     stones.push({x:coords[0],y:coords[1]-.1*sy,z:coords[2],yaw:random()*Math.PI*2,
+      sx:size*1.27,sy,sz:size*.80,color:tint.setHSL(h,s,l).getHex()});
+    }
+    return;
+   }
    if(length<2.2||random()>.07+.20*shorePatch(x,z))return;
    const count=2+Math.floor(random()*3);
    for(let k=0;k<count;k++){
@@ -96,20 +117,22 @@ export function buildShoreStrata(map:ParkMap){
   }
  }
  const ranges=orderPavementIndices(indices,new T.Float32BufferAttribute(positions,3));
- return {positions,colors,uv,indices,ranges,stones,stats:{edges,triangles:indices.length/3}};
+ return {positions,colors,uv,gardenEdge,indices,ranges,stones,stats:{edges,triangles:indices.length/3}};
 }
 
-export function addShoreStrata(scene:T.Scene,map:ParkMap){
+export function addShoreStrata(scene:T.Scene,map:ParkMap,scree:T.Texture){
  const data=buildShoreStrata(map),geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
  geometry.setAttribute('color',new T.Float32BufferAttribute(data.colors,3));
+ geometry.setAttribute('gardenEdge',new T.Float32BufferAttribute(data.gardenEdge,1));
  geometry.setAttribute('uv',new T.Float32BufferAttribute(data.uv,2));
  geometry.setIndex(data.indices);geometry.computeVertexNormals();
  const material=new T.MeshStandardMaterial({name:'Canal turf, exposed earth and wet sediment',roughness:.94,vertexColors:true,side:T.DoubleSide});
  material.onBeforeCompile=shader=>{
-  shader.vertexShader='varying vec3 canalBankWorld;varying float canalBankAcross;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
-    '#include <worldpos_vertex>\ncanalBankWorld=(modelMatrix*vec4(transformed,1.)).xyz;canalBankAcross=uv.x;');
-  shader.fragmentShader='varying vec3 canalBankWorld;varying float canalBankAcross;\n'+shoreTextureNoise+shader.fragmentShader;
+  shader.uniforms.gardenStoneSkin={value:scree};
+  shader.vertexShader='attribute float gardenEdge; varying float canalGarden; varying vec3 canalBankWorld;varying float canalBankAcross;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
+    '#include <worldpos_vertex>\ncanalBankWorld=(modelMatrix*vec4(transformed,1.)).xyz;canalBankAcross=uv.x;canalGarden=gardenEdge;');
+  shader.fragmentShader='uniform sampler2D gardenStoneSkin;varying float canalGarden;varying vec3 canalBankWorld;varying float canalBankAcross;\n'+shoreTextureNoise+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
    vec2 canalXZ=canalBankWorld.xz;
    float canalMeadow=.5+.25*sin(canalXZ.x*.037+sin(canalXZ.y*.043)*2.)+.25*sin(canalXZ.y*.077+canalXZ.x*.019);
@@ -121,11 +144,13 @@ export function addShoreStrata(scene:T.Scene,map:ParkMap){
    float canalGravel=.80+.28*canalPatch+(shoreHash(floor(canalGrain))-.5)*.15*canalGrainAA;
    float canalWet=1.-smoothstep(1.065,1.40,canalBankWorld.y+(canalPatch-.5)*.12);
    diffuseColor.rgb*=mix(canalTurfTint,vec3(canalGravel),canalSoil)*mix(vec3(1.),vec3(.73,.86,.80),canalWet);
+   float gardenStone=canalGarden*smoothstep(.48,.77,canalBankAcross);
+   if(gardenStone>0.)diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(gardenStoneSkin,canalXZ*.92).rgb*mix(1.,.68,canalWet),gardenStone);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    roughnessFactor=mix(roughnessFactor,.61,canalWet*.63);
   `);
  };
- material.customProgramCacheKey=()=> 'canal-joined-shoreline-v1';
+ material.customProgramCacheKey=()=> 'canal-joined-shoreline-v2';
  const mesh=new T.Mesh(geometry,material);
  mesh.name='Joined canal and lagoon banks';
  mesh.receiveShadow=true;

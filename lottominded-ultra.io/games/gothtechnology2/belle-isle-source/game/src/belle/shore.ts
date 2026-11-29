@@ -7,6 +7,7 @@ import {yachtDeck} from './yachtClub.ts';
 import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
+import interiorHabitat from './interiorHabitat.json' with {type:'json'};
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
 import {shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
 
@@ -57,8 +58,8 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
     // Larger interlocking blocks brace the slope. Smaller pieces fill its crest,
     // with a second line of darker, partly submerged stones below the blocks.
     const patch=shorePatch(x,z);
-    const exposure=nearBridge?1.24:wooded?Math.max(0,patch-.43):.46+patch*.76;
-    const spacing=[1.26,1.65,1.06];
+    const exposure=nearBridge?1.30:wooded?Math.max(0,patch-.35):.96+patch*.32;
+    const spacing=[1.10,.94,.66,.72];
     for(let band=0;band<spacing.length;band++){
      const density=length/n*exposure/spacing[band];
      const pieces=Math.floor(density+armorRandom());
@@ -66,10 +67,10 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
       const along=(j+(k+.12+.76*armorRandom())/pieces)/n;
       const lipX=T.MathUtils.lerp(a[0],b[0],along),lipZ=T.MathUtils.lerp(a[1],b[1],along);
       const drift=.35*Math.sin(lipX*.27+lipZ*.11)+.23*Math.cos(lipZ*.35-lipX*.19);
-      const offset=drift+(band===0?.52+1.7*armorRandom():band===1?2.46+1.58*armorRandom():-.32+1.24*armorRandom());
+      const offset=drift+(band===0?.60+.95*armorRandom():band===1?2.03+1.11*armorRandom():band===2?-.18+.98*armorRandom():3.13+1.04*armorRandom());
       const rx=lipX+T.MathUtils.lerp(from.normal[0],to.normal[0],along)*offset;
       const rz=lipZ+T.MathUtils.lerp(from.normal[1],to.normal[1],along)*offset;
-      const radius=band===0?.66+.63*armorRandom():band===1?.40+.47*armorRandom():.18+.31*armorRandom();
+      const radius=band===0?.79+.62*armorRandom():band===1?.51+.46*armorRandom():.22+.32*armorRandom();
       if(!clearForStone(rx,rz,radius*1.51))continue;
       const sy=radius*(.63+.41*armorRandom());
       const y=riverBankHeight(offset,T.MathUtils.lerp(topA,topB,along))-.08*sy;
@@ -124,14 +125,20 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  for(const stone of canalStones){
   if(!terrain.bridge(stone.x,stone.z).active&&!occupied(stone.x,stone.z,'',stone.sx))plan.stones.push(stone);
  }
- const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap');
+ const fieldstones=interiorHabitat.stones.map(([x,z,radius,yaw])=>{
+  const y=terrain.height(x,z),sy=radius*.77;
+  return {x,z,y:y+sy*.13,yaw,sx:radius*1.22,sy,sz:radius*.91,color:new T.Color().setHSL(.095,.09,.26+.09*Math.sin(yaw)).getHex()};
+ });
+ terrain.registerBoulders(fieldstones.filter(s=>s.sx>.55).map(s=>({x:s.x,z:s.z,bottom:s.y-s.sy*.2,top:s.y+s.sy*.64,radius:s.sx*.82})));
+ plan.stones.push(...fieldstones);
+ const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',true);
  const plants=createShoreDetailPool(scene,bankGrassGeometry(),plantMaterial,plan.plants,'plants','Low riverbank grass');
  const log=new T.CylinderGeometry(.09,.14,1.4,6,1),branch=new T.CylinderGeometry(.035,.065,.55,5,1);
  log.rotateZ(Math.PI/2);branch.rotateZ(-.63);branch.translate(.42,.23,0);
  const wood=mergeGeometries([log,branch])!;log.dispose();branch.dispose();
  const woodMat=new T.MeshStandardMaterial({name:'Aged driftwood on wooded shores',color:0xffffff,roughness:1,flatShading:true});
  const logs=createShoreDetailPool(scene,wood,woodMat,plan.driftwood,'rocks','Natural riverbank driftwood');
- return {animate:foam.animate,rocks:plan.stones.length,plants:plan.plants.length,driftwood:plan.driftwood.length,stats:{rocks:stones.stats,plants:plants.stats,driftwood:logs.stats,maxDraws:3},
+ return {animate:foam.animate,rocks:plan.stones.length,plants:plan.plants.length,driftwood:plan.driftwood.length,stats:{rocks:stones.stats,plants:plants.stats,driftwood:logs.stats,get maxDraws(){return stones.stats.maxDraws+2;}},
   setQuality(quality:string){stones.setQuality(quality);plants.setQuality(quality);logs.setQuality(quality);},
   update(x:number,z:number){stones.update(x,z);plants.update(x,z);logs.update(x,z);}
  };
