@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
@@ -51,7 +52,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    tile.name=name+' High';tile.visible=false;tile.receiveShadow=true;
    cell.forEach((item,i)=>place(tile,item,i));tile.computeBoundingSphere();
    tile.boundingSphere!.radius+=2; // retain the shader-deformed outer faces
-   scene.add(tile);tiles.push(tile);
+   scene.add(cacheStaticLocalTransform(tile));tiles.push(tile);
   }
  }
  let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity;

@@ -17,6 +17,16 @@ function mapBounds(points:readonly [number,number][]){
  for(const [x,z] of points){minX=Math.min(minX,x);minZ=Math.min(minZ,z);maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z);}
  return {minX,minZ,maxX,maxZ};
 }
+/** Fixed world-space paths can be reused while the rider pans and zooms. */
+function mappedPath(points:readonly [number,number][],closed:boolean){
+ const path=new Path2D();
+ if(points.length){
+  path.moveTo(...points[0]);
+  for(let i=1;i<points.length;i++)path.lineTo(...points[i]);
+  if(closed)path.closePath();
+ }
+ return {path,bounds:mapBounds(points)};
+}
 /** North-up local navigation, drawn from the same mapped geometry as the full island guide. */
 export function createReferenceHud(map:ParkMap,overlay?:ReferenceMapOverlay){
  const panel=document.createElement('section');panel.id='reference-hud';panel.setAttribute('aria-label','Local navigation');
@@ -51,7 +61,7 @@ export function createReferenceHud(map:ParkMap,overlay?:ReferenceMapOverlay){
  button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{pointers.delete(e.pointerId);};
  button.onclick=e=>{if(suppressTap&&e?.detail){suppressTap=false;return;}selectRange((index+1)%ranges.length);};
  button.addEventListener('wheel',e=>{if(!e.deltaY)return;e.preventDefault();selectRange(index+Math.sign(e.deltaY));},{passive:false});
- const speed=panel.querySelector('.reference-speed')!,place=panel.querySelector('.reference-place')!,objective=panel.querySelector('.reference-objective')!;
+ const speedText=panel.querySelector('.reference-speed')!.firstChild!,place=panel.querySelector('.reference-place')!,objective=panel.querySelector('.reference-objective')!;
  const land='#657554',water='#254a59';
  const areaColors:Record<string,string>={wood:'#425e48',forest:'#425e48',beach:'#d4bf8d',garden:'#899965',pitch:'#809675',playground:'#bf9e76',golf_course:'#879966'};
  const polygons=[
@@ -60,31 +70,38 @@ export function createReferenceHud(map:ParkMap,overlay?:ReferenceMapOverlay){
   ...(map.outerIslets||[]).map(i=>({points:i.points,fill:land})),
   ...map.areas.filter(a=>a.kind in areaColors).map(a=>({points:a.points,fill:areaColors[a.kind]})),
   ...map.water.flatMap(w=>[{points:w.points,fill:water},...w.holes.map(points=>({points,fill:land}))])
- ].map(p=>({...p,bounds:mapBounds(p.points)}));
- const roads=map.roads.map(road=>({road,bounds:mapBounds(road.points)}));
- const buildings=map.buildings.map(b=>({points:b.points,bounds:mapBounds(b.points)}));
+ ].map(p=>({fill:p.fill,...mappedPath(p.points,true)}));
+ const roads=map.roads.map(road=>({road,...mappedPath(road.points,false)}));
+ const buildings=map.buildings.map(b=>mappedPath(b.points,true));
+ let lastRange=0;
  return{update(p:Pose,visible:boolean,destination:{x:number;z:number;name:string}|undefined,location:string,competition:boolean){
   panel.hidden=!visible;panel.classList.toggle('reference-competition',competition);if(!visible)return;
   const range=referenceLocationRange(ranges[index],p,overlay?.position()),scale=160/range,px=(x:number)=>160+(x-p.x)*scale,pz=(z:number)=>160+(z-p.z)*scale;
-  rangeLabel.textContent=range+' m'+(range>ranges[index]?' · GPS':'');
-  button.setAttribute('aria-label',`Local map range ${range} metres. Click to change range.`);
+  const rangeText=range+' m'+(range>ranges[index]?' · GPS':'');
+  if(rangeLabel.textContent!==rangeText)rangeLabel.textContent=rangeText;
+  if(range!==lastRange){lastRange=range;button.setAttribute('aria-label',`Local map range ${range} metres. Click to change range.`);}
   ctx.clearRect(0,0,320,320);ctx.fillStyle='#254a59';ctx.fillRect(0,0,320,320);
-  const polygon=(points:readonly [number,number][],fill:string)=>{ctx.beginPath();points.forEach((v,i)=>i?ctx.lineTo(px(v[0]),pz(v[1])):ctx.moveTo(px(v[0]),pz(v[1])));ctx.closePath();ctx.fillStyle=fill;ctx.fill();};
   const intersects=(b:ReturnType<typeof mapBounds>,radius:number)=>
    b.minX<=p.x+radius && b.maxX>=p.x-radius && b.minZ<=p.z+radius && b.maxZ>=p.z-radius;
   const pixel=1/scale;
-  for(const shape of polygons)if(intersects(shape.bounds,range+pixel))polygon(shape.points,shape.fill);
-  if(range<=700)for(const b of buildings)if(intersects(b.bounds,range+pixel))polygon(b.points,'#b9b2a0');
+  ctx.save();
+  ctx.setTransform(scale,0,0,scale,px(0),pz(0));
+  for(const shape of polygons)if(intersects(shape.bounds,range+pixel)){ctx.fillStyle=shape.fill;ctx.fill(shape.path);}
+  if(range<=700){
+   ctx.fillStyle='#b9b2a0';
+   for(const b of buildings)if(intersects(b.bounds,range+pixel))ctx.fill(b.path);
+  }
   ctx.lineJoin='round';ctx.lineCap='round';
-  for(const {road,bounds} of roads){
+  for(const {road,bounds,path} of roads){
    const width=road.foot?1.6:Math.max(2,road.width*scale);
    // Keep the antialiased edge and even the longest allowed miter at bends.
    if(!intersects(bounds,range+pixel*(1+width*ctx.miterLimit)))continue;
-   ctx.strokeStyle=road.foot?'#e3d7b3':'#f3dfb6';ctx.lineWidth=width;
-   ctx.setLineDash(road.foot&&range<=700?[3,4]:[]);
-   ctx.beginPath();road.points.forEach((v,i)=>i?ctx.lineTo(px(v[0]),pz(v[1])):ctx.moveTo(px(v[0]),pz(v[1])));ctx.stroke();
+   ctx.strokeStyle=road.foot?'#e3d7b3':'#f3dfb6';ctx.lineWidth=width*pixel;
+   ctx.setLineDash(road.foot&&range<=700?[3*pixel,4*pixel]:[]);
+   ctx.stroke(path);
   }
-  ctx.setLineDash([]);
+  ctx.restore();
+  ctx.lineJoin='round';ctx.lineCap='round';
   const labels:{left:number;top:number;right:number;bottom:number}[]=[];
   const label=(name:string,x:number,y:number)=>{
    if(labels.length>=4||x<8||x>305||y<42||y>260)return;
@@ -103,7 +120,10 @@ export function createReferenceHud(map:ParkMap,overlay?:ReferenceMapOverlay){
   // GPS is local presentation only; draw after the game rider so a matching
   // position stays visible. The overlay owns validity and clears itself on Stop.
   overlay?.draw(ctx,px,pz);
-  speed.innerHTML=Math.round(Math.abs(p.speed)*2.23694)+' <small>MPH</small>';place.textContent=location;
-  objective.textContent=competition?'Follow the numbered gates':destination?`${destination.name} · ${Math.round(Math.hypot(destination.x-p.x,destination.z-p.z))} m`:'Explore Belle Isle';
+  const mph=Math.round(Math.abs(p.speed)*2.23694)+' ';
+  if(speedText.nodeValue!==mph)speedText.nodeValue=mph;
+  if(place.textContent!==location)place.textContent=location;
+  const targetLabel=competition?'Follow the numbered gates':destination?`${destination.name} · ${Math.round(Math.hypot(destination.x-p.x,destination.z-p.z))} m`:'Explore Belle Isle';
+  if(objective.textContent!==targetLabel)objective.textContent=targetLabel;
  }};
 }

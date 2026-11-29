@@ -17,9 +17,9 @@ test('Local GPS range contains distant fixes and their uncertainty while preserv
 test('the local navigation HUD draws GPS over the rider, clears stopped fixes and does not change the simulation pose',()=>{
  const calls:string[]=[];
  const ctx:any={miterLimit:10,fillStyle:'',clearRect(){calls.push('clear');},fill(){calls.push('fill:'+this.fillStyle);}};
- for(const name of ['fillRect','beginPath','lineTo','moveTo','closePath','stroke','setLineDash','arc','save','translate','rotate','restore'])ctx[name]=()=>{};
+ for(const name of ['fillRect','beginPath','lineTo','moveTo','closePath','stroke','setLineDash','arc','save','setTransform','translate','rotate','restore'])ctx[name]=()=>{};
  class Element {
-  hidden=false;textContent='';innerHTML='';attrs:Record<string,string>={};onclick?:()=>void;
+  hidden=false;textContent='';innerHTML='';firstChild={nodeValue:'0 '};attrs:Record<string,string>={};onclick?:()=>void;
   classList={toggle(){}};
   addEventListener(){}
   setAttribute(key:string,value:string){this.attrs[key]=value;}
@@ -29,6 +29,16 @@ test('the local navigation HUD draws GPS over the rider, clears stopped fixes an
  const zoomIn=new Element(),zoomOut=new Element();
  const elements:Record<string,unknown>={canvas,button,small:rangeLabel,'.map-zoom-in':zoomIn,'.map-zoom-out':zoomOut,
   '.reference-speed':new Element(),'.reference-place':new Element(),'.reference-objective':new Element()};
+ const previousPath=Object.getOwnPropertyDescriptor(globalThis,'Path2D');
+ const paths:{points:number[][];closed:boolean}[]=[];
+ class TestPath{
+  points:number[][]=[];closed=false;
+  constructor(){paths.push(this);}
+  moveTo(x:number,z:number){this.points.push([x,z]);}
+  lineTo(x:number,z:number){this.points.push([x,z]);}
+  closePath(){this.closed=true;}
+ }
+ Object.defineProperty(globalThis,'Path2D',{configurable:true,value:TestPath});
  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>panel,body:{append(){}}}});
  try{
@@ -49,7 +59,8 @@ test('the local navigation HUD draws GPS over the rider, clears stopped fixes an
   assert.equal(rangeLabel.textContent,'80 m');
   for(let n=0;n<8;n++)zoomOut.onclick!();hud.update(rider,true,undefined,'Bridge approach',false);
   assert.equal(rangeLabel.textContent,'2800 m');
+  assert.deepEqual(paths.filter(path=>path.closed).map(path=>path.points),[map.island],'All zoom levels reuse the original shoreline coordinates');
   calls.length=0;hud.update(rider,false,undefined,'Bridge approach',false);
   assert.equal(panel.hidden,true);assert.deepEqual(calls,[],'A hidden HUD does not redraw or read location');
- }finally{if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');}
+ }finally{if(previousPath)Object.defineProperty(globalThis,'Path2D',previousPath);else Reflect.deleteProperty(globalThis,'Path2D');if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');}
 });
