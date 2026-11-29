@@ -1,0 +1,35 @@
+name: Jefferson Wells identity review (isolated)
+on:
+  push:
+    branches: [research/jefferson-texture-workshop-20261129]
+    paths:
+      - '.github/workflows/jefferson-wells-reference.yml'
+      - 'research/geographic/jefferson-texture-workshop/fetch_wells.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wells:
+    if: github.ref == 'refs/heads/research/jefferson-texture-workshop-20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: research/geographic/jefferson-texture-workshop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install 'Pillow==12.3.0'
+      - run: python fetch_wells.py --self-test
+      - run: python fetch_wells.py --out wells-supplement
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Jefferson-Wells-reference-supplement
+          path: research/geographic/jefferson-texture-workshop/wells-supplement
+          if-no-files-found: warn
+          retention-days: 14
