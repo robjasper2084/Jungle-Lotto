@@ -17,7 +17,7 @@ export function bankGrassGeometry(){
 
 /** Nearby pooled detail fades over the outer third of its viewing range. High
  * rock tiles keep a static instance buffer and can be culled per render camera. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:ShoreInstance[],kind:'rocks'|'plants',name:string,closeGeometry?:T.BufferGeometry){
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,closeGeometry?:T.BufferGeometry){
  const tileHigh=!!closeGeometry;
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
@@ -54,7 +54,8 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    scene.add(tile);tiles.push(tile);
   }
  }
- let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity,selected=new Set<number>();
+ let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity;
+ const selected=new Set<number>(),bufferedSlots:number[]=[];
  const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:Math.max(1,tiles.length)};
  function budget(){const b=SHORE_BUDGETS[quality];stats.limit=quality==='high'&&tileHigh?instances.length:b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
  budget();
@@ -85,10 +86,20 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     candidates.sort((a,b)=>a.score-b.score||a.index-b.index);
     candidates.length=stats.limit;
    }
-   selected=new Set(candidates.map(c=>c.index));mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
-   candidates.forEach(({index},slot)=>place(mesh,instances[index],slot));
-   mesh.instanceMatrix.needsUpdate=true;
-   if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
+   selected.clear();mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
+   let buffersChanged=false;
+   candidates.forEach(({index},slot)=>{
+    selected.add(index);
+    // Unchanged static placements keep their existing transform and tint.
+    if(bufferedSlots[slot]===index)return;
+    bufferedSlots[slot]=index;
+    buffersChanged=true;
+    place(mesh,instances[index],slot);
+   });
+   if(buffersChanged){
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
+   }
   }
  };
 }
