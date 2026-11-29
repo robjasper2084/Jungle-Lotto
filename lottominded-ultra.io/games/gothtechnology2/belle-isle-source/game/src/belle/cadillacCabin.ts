@@ -146,14 +146,14 @@ export class CadillacCabin{
  private readonly parentRotation=quaternion();
  private readonly deltaRotation=quaternion();
 
- constructor(model:T.Object3D,hero:T.Object3D,dogAsset:GLTF,heroClips:T.AnimationClip[]=[]){
+ constructor(model:T.Object3D,hero:T.Object3D,dogAsset:GLTF,heroClips:T.AnimationClip[]=[],mascot=false){
   const body=required(model,'SprungBody');this.wheel=required(model,'SteeringWheel');
   const clip=dogAsset.animations.find(animation=>animation.name==='Dog_Sit');
   if(!clip)throw new Error('Cadillac rear passenger requires the authored Dog_Sit clip');
   this.restoreSteeringFit=fitSteeringColumn(model,this.wheel);
   this.root.name='Cadillac_Cabin_Occupants';body.add(this.root);
-  this.driver=independentRig(hero);this.driver.name='Cadillac_Main_Hero';
-  this.driverAsset=hero.getObjectByName('DS_Man_01_Dressed_Surface')?'DS_Man_01':hero.getObjectByName('Armored_Rider_Surface')?'DS_Armored_Rider_01':hero.name||'custom';
+  this.driver=independentRig(hero);this.driver.name=mascot?'Cadillac_Pinstripe_Driver':'Cadillac_Main_Hero';
+  this.driverAsset=mascot?'DS_Mascot_Suit_01':hero.getObjectByName('DS_Man_01_Dressed_Surface')?'DS_Man_01':hero.getObjectByName('Armored_Rider_Surface')?'DS_Armored_Rider_01':hero.name||'custom';
   this.driver.userData.sourceAsset=this.driverAsset;
   if(this.driverAsset==='DS_Man_01')this.driver.userData.characterLabel='Main Hero · long hair, black suit';
   this.dog=independentRig(dogAsset.scene);this.dog.name='Cadillac_Boerboel';
@@ -184,7 +184,11 @@ export class CadillacCabin{
    rotation:required(this.driver,side+'Foot').getWorldQuaternion(quaternion()).premultiply(this.frameQuaternion),
    target:side==='Left'?this.anchors.leftFoot:this.anchors.rightFoot,
   }));
-  this.driver.scale.setScalar(CADILLAC_CABIN_FIT.driverScale);this.driver.rotation.x=CADILLAC_CABIN_FIT.driverRecline;
+  this.driver.scale.setScalar(mascot?1.10:CADILLAC_CABIN_FIT.driverScale);
+  // Fit the mascot's oversized cap inside the original metal roof while
+  // retaining the torso and arm lengths needed to reach the wheel.
+  if(mascot)this.driverHead.scale.multiplyScalar(.48);
+  this.driver.rotation.x=CADILLAC_CABIN_FIT.driverRecline;
   this.root.updateWorldMatrix(true,true);
   this.anchors.driverSeat.getWorldPosition(this.point);this.hips.parent!.worldToLocal(this.point);this.hips.position.copy(this.point);
   this.root.updateWorldMatrix(true,true);
@@ -249,7 +253,7 @@ export class CadillacCabin{
    this.gripFrame.getWorldQuaternion(this.frameQuaternion);
    this.rotation.copy(this.frameQuaternion).multiply(arm.rotation);
    arm.target.getWorldPosition(this.point);
-   this.axis.copy(arm.palm).multiplyScalar(CADILLAC_CABIN_FIT.driverScale).applyQuaternion(this.rotation);
+   this.axis.copy(arm.palm).multiplyScalar(this.driver.scale.x).applyQuaternion(this.rotation);
    this.point.sub(this.axis);
    this.pole.set(arm.sign,-.45,-.25).transformDirection(this.root.matrixWorld);
    solveLimb(arm,this.point,this.pole,this.rotation,.98);
@@ -290,7 +294,7 @@ export class CadillacCabin{
   return{
    parent:this.root.parent?.name??null,driverAsset:this.driverAsset,driverState:'Driving_Idle',driverAnimation:'procedural seated IK',
    dogState:this.dogState,dogSourceClip:'Dog_Sit',seatBinding:'measured runtime anchors',
-   driverScale:CADILLAC_CABIN_FIT.driverScale,dogScale:CADILLAC_CABIN_FIT.dogScale,
+   driverScale:this.driver.scale.x,dogScale:CADILLAC_CABIN_FIT.dogScale,
    steeringWheelLift:CADILLAC_CABIN_FIT.steeringWheelLift,
    driverSeat:this.anchors.driverSeat.position.toArray(),rearSeat:this.anchors.rearSeat.position.toArray(),
    driverHead:this.anchors.driverHead.position.toArray(),dogHead:this.anchors.dogHead.position.toArray(),
