@@ -21,7 +21,7 @@ export function seedReferencePreferences(storage:Pick<Storage,'getItem'|'setItem
   'belle-isle-sky-v1':JSON.stringify({hour:16.45,cycle:false,dayMinutes:60,clouds:'scattered'}),
   'belle-presentation-v1':JSON.stringify({preset:'cinematic',compact:true})
  };
- if(preview){defaults['belle-graphics-v1']=JSON.stringify({quality:'high',cap:60});defaults['belle-flight-mode']='drone';}
+ if(preview){defaults['belle-graphics-v1']=JSON.stringify({quality:'high',cap:60});}
  for(const [key,value]of Object.entries(defaults))if(preview||storage.getItem(key)===null)storage.setItem(key,value);
 }
 export function prepareReferencePreferences(){
