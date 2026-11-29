@@ -38,7 +38,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
- const multisampledFarLeaves:ReferenceLeafDisplay[]=[];
+ const multisampledLeaves:ReferenceLeafDisplay[]=[];
  if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
@@ -94,11 +94,12 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
    if(REFERENCE_STYLE&&part==='leaves'){
-    const multisampledFar=compactMultisampledLeaves&&low&&!singleSample;
-    if(singleSample||multisampledFar)applyLeafOutline(season.material,multisampledFar);
-    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampledFar,low?smoothIndices.get(entry.id):undefined);
+    const multisampled=compactMultisampledLeaves&&!singleSample;
+    if(singleSample||multisampled)applyLeafOutline(season.material,multisampled);
+    // Nearby leaves keep the authored geometry whenever the wind shader moves them.
+    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampled,low?smoothIndices.get(entry.id):undefined);
     leafDisplays.push(display);
-    if(multisampledFar)multisampledFarLeaves.push(display);
+    if(multisampled)multisampledLeaves.push(display);
    }
    (low?far:meshes).push(mesh);
   }
@@ -168,9 +169,9 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   if(singleSample){
    const renderer=args[0],useCards=!renderer.xr.isPresenting&&!(renderer.getRenderTarget()?.samples);
    for(const display of leafDisplays)display.setSingleSample(useCards);
-  }else if(multisampledFarLeaves.length){
+  }else if(multisampledLeaves.length){
    const renderer=args[0],useCards=!renderer.xr.isPresenting&&!renderer.getRenderTarget();
-   for(const display of multisampledFarLeaves)display.setSingleSample(useCards);
+   for(const display of multisampledLeaves)display.setSingleSample(useCards);
   }
   const selectionStart=renderProbe?.active?renderProbe.now():0;
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
