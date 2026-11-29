@@ -163,7 +163,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
       const weights=far.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;
       const canopy=far.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;
       sources.forEach((p,i)=>{
-       far.setMatrixAt(i,matrix(p,false,!!far.userData.seasonalLeaf));
+       if(far.userData.seasonalLeaf)far.setMatrixAt(i,matrix(p,false,true));else far.setMatrixAt(i,matrix(p));
        far.setColorAt(i,plantTint(p));
        weights.setX(i,selection.weights[i]);
        canopy?.setX(i,growth(p).density);
