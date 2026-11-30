@@ -4,6 +4,7 @@ import type {TerrainSampler} from './terrain.ts';
 import {createGroundSample} from './terrain.ts';
 import {solveLimb,calibrateLimb,solveAnatomicalLimb,type AnatomicalLimb,type LimbChain} from './limbIK.ts';
 import {recoveryHand,recoveryFoot,recoveryWheel} from './kimodoRecovery.ts';
+import {WorldVertexProbe} from './worldVertexProbe.ts';
 
 type Probe={mesh:Mesh;indices:number[]};
 type SupportedLimb=LimbChain&{rotation:Quaternion};
@@ -19,6 +20,8 @@ export function settledContactMargin(p:RidePose,scale:number){
  * a global correction after floor-targeted IK otherwise lifts every hand/boot. */
 export class FallenSupport {
  private body:Probe[]=[];
+ private vertexProbes=new Map<Mesh,WorldVertexProbe>();
+ private point=new Vector3();
  private limbs=new Map<Object3D,Probe[]>();
  private shins=new Map<Object3D,Probe[]>();
  private palms=new Map<Object3D,Quaternion>();
@@ -37,6 +40,7 @@ export class FallenSupport {
    return skin.skeleton.bones[joint];
   };
   for(const {mesh,indices} of probes){
+   this.vertexProbes.set(mesh,new WorldVertexProbe(mesh));
    const body=indices.filter(i=>/^(Hips|Spine\d*|Chest|[Nn]eck|Head)$/.test(classify(mesh,i)?.name??''));
    if(body.length)this.body.push({mesh,indices:body});
   }
@@ -98,10 +102,11 @@ export class FallenSupport {
   }
  }
  private lift(probes:Probe[],floor:number,terrain:TerrainSampler|undefined,margin:number){
-  const p=new Vector3();let lift=-Infinity;
+  const p=this.point;let lift=-Infinity;
   for(const {mesh,indices} of probes){
-   if((mesh as SkinnedMesh).isSkinnedMesh)(mesh as SkinnedMesh).skeleton.update();
-   for(const i of indices){mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld);
+   const vertexProbe=this.vertexProbes.get(mesh)!;
+   vertexProbe.begin();
+   for(const i of indices){vertexProbe.read(i,p);
     let height=floor;
     if(terrain){const x=Math.round(p.x/.35)*.35,z=Math.round(p.z/.35)*.35,key=x+','+z;
      let ground=this.groundCache.get(key);if(!ground){ground=terrain.sampleGround(x,z,createGroundSample(),floor);this.groundCache.set(key,ground);}

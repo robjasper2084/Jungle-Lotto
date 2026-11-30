@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {createGroundSample} from '@digital-static/ridecore';
+import {createGroundSample,WorldVertexProbe} from '@digital-static/ridecore';
 import type {TerrainSampler} from '@digital-static/ridecore';
 
 // Keep extremal skin vertices for every dominant joint, including the hair and coat.
@@ -7,8 +7,9 @@ import type {TerrainSampler} from '@digital-static/ridecore';
 const directions:T.Vector3[]=[];
 for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)if(x||y||z)directions.push(new T.Vector3(x,y,z).normalize());
 export class CrashContact {
-  readonly probes:{mesh:T.Mesh;indices:number[]}[]=[];
+  readonly probes:{mesh:T.Mesh;indices:number[];vertexProbe:WorldVertexProbe}[]=[];
   private point=new T.Vector3();
+  private groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
   constructor(root:T.Object3D){
     root.traverse(object=>{
       const mesh=object as T.Mesh;if(!mesh.isMesh||mesh.userData.presentationOnly)return;
@@ -23,19 +24,20 @@ export class CrashContact {
         this.point.fromBufferAttribute(position,i);
         directions.forEach((d,k)=>{const score=this.point.dot(d);if(score>group!.scores[k]){group!.scores[k]=score;group!.indices[k]=i;}});
       }
-      this.probes.push({mesh,indices:[...new Set([...groups.values()].flatMap(g=>g.indices))]});
+      this.probes.push({mesh,indices:[...new Set([...groups.values()].flatMap(g=>g.indices))],vertexProbe:new WorldVertexProbe(mesh)});
     });
   }
   settle(root:T.Object3D,floor:number,terrain?:TerrainSampler,margin=.025,contact=0){
     // SkinnedMesh refreshes its attached bind inverse in updateMatrixWorld.
     // updateWorldMatrix alone leaves probes in the previous root transform.
     root.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
-    const groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
+    const groundCache=this.groundCache;
+    groundCache.clear();
     let lift=-Infinity;
-    for(const {mesh,indices} of this.probes){
-      if((mesh as T.SkinnedMesh).isSkinnedMesh)(mesh as T.SkinnedMesh).skeleton.update();
+    for(const {indices,vertexProbe} of this.probes){
+      vertexProbe.begin();
       for(const index of indices){
-        mesh.getVertexPosition(index,this.point).applyMatrix4(mesh.matrixWorld);
+        vertexProbe.read(index,this.point);
         let height=floor;
         if(terrain){
           const x=Math.round(this.point.x/.35)*.35,z=Math.round(this.point.z/.35)*.35,key=x+','+z;

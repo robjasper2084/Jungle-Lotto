@@ -16,3 +16,4 @@ export {RideFeedback,pedalContact} from './rideFeedback.ts';
 export {SpatialUpdateGate} from './spatialUpdateGate.ts';
 export {PointLightBudget} from './pointLightBudget.ts';
 export {visibleSceneryMatrices} from './visibleMatrices.ts';
+export {WorldVertexProbe} from './worldVertexProbe.ts';

@@ -51,11 +51,15 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
  const tile=tiles[0],geo=tile.geometry,range=geo.drawRange.count;
  const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000);
- const view=(distance:number)=>{
+ const view=(distance:number,offsetX=0)=>{
   camera.position.copy(tile.boundingSphere!.center);camera.position.z+=distance;
+  camera.position.x+=offsetX;
   camera.updateMatrixWorld();tile.onBeforeRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  };
  view(80);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(630,540);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(630);assert.deepEqual(geo.drawRange,{start:range,count:6});
+ tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(1600);assert.deepEqual(geo.drawRange,{start:range,count:6});
  tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  assert.deepEqual(geo.drawRange,{start:0,count:range});assert.equal(range,45);

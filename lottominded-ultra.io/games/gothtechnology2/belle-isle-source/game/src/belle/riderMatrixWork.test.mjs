@@ -6,6 +6,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {WorldVertexProbe} from '../../runtime/ride-core/src/worldVertexProbe.ts';
 
 const game=fileURLToPath(new URL('../../',import.meta.url));
 // Keep the previous eager propagation as an independent behavior oracle. The
@@ -51,6 +52,31 @@ function browserFixture(){
  return{step(){now+=1000/60;},reduced(value){reduced=value;},restore(){for(const [k,d]of globals)if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];if(clock)Object.defineProperty(performance,'now',clock);else delete performance.now;T.TextureLoader.prototype.loadAsync=load;}};
 }
 function actor(api){const view=new api.ThreeRiderView(rider,wheel,terrain,{...api.HUMAN_PROFILE,id:'DS_Armored_Rider_01'});const scene=new T.Scene();scene.add(view.root);return view;}
+
+test('world vertex probes preserve exact shipped rider samples after the pose moves',()=>{
+ const browser=browserFixture();
+ let view;
+ try{
+  view=actor(current);
+  const probes=[];
+  view.rider.traverse(mesh=>{if(mesh.isSkinnedMesh)probes.push({mesh,probe:new WorldVertexProbe(mesh)});});
+  assert(probes.length>0);
+  for(const [label,pose] of cases().filter((_,i)=>i%17===0)){
+   browser.step();
+   view.apply({...pose});
+   view.root.parent.updateMatrixWorld(true);
+   const expected=new T.Vector3(),actual=new T.Vector3();
+   for(const {mesh,probe} of probes){
+    probe.begin();
+    const vertices=mesh.geometry.attributes.position.count;
+    for(let i=0;i<vertices;i+=Math.max(1,Math.floor(vertices/64))){
+     mesh.getVertexPosition(i,expected).applyMatrix4(mesh.matrixWorld);
+     assert.deepEqual(probe.read(i,actual).toArray(),expected.toArray(),label+' '+mesh.name+' vertex '+i);
+    }
+   }
+  }
+ }finally{view?.dispose();browser.restore();}
+});
 function pose(overrides={}){return{...current.createPose(),x:464.05,y:4.225,z:880.67,headingY:.6,...overrides};}
 function cases(){
  const rows=[['idle',pose()]];
