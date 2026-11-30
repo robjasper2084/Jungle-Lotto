@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import type {ParkMap} from './terrain.ts';
-import {addWaterfrontSkyline} from './waterfrontSkyline.ts';
+import {addWaterfrontSkyline,excludeWaterfrontSkylineSites,waterfrontSkylineSiteReceipts} from './waterfrontSkyline.ts';
 
 test('the Windsor backdrop leaves the conservatory and aquarium footprints open',()=>{
  const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
@@ -27,4 +27,19 @@ test('the Windsor backdrop leaves the conservatory and aquarium footprints open'
   ray.set(center,down);hit=ray.intersectObject(root).length>0;if(hit)break;
  }
  assert(hit,'the south bank still has visible roofs');
+});
+
+test('staging and rollback keep the two production footprints clear',()=>{
+ const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+ const ids=['107310050','107227742'];
+ const root=addWaterfrontSkyline(new T.Scene(),map.landmarks);
+ const read=()=>waterfrontSkylineSiteReceipts(root,ids)!;
+ const before=read();
+ assert(before.every(site=>site.known&&site.attached&&site.vertices===0&&site.exclusionOwned===false));
+ assert.equal(waterfrontSkylineSiteReceipts(root,['unknown'])![0].known,false);
+ const handle=excludeWaterfrontSkylineSites(root,ids);
+ assert(handle.intact());
+ assert(read().every(site=>site.known&&site.attached&&site.vertices===0&&site.exclusionOwned===true));
+ handle.rollback();
+ assert.deepEqual(read(),before);
 });
