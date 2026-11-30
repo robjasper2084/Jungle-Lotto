@@ -27,6 +27,7 @@ export class FallenSupport {
  private handle:Vector3;
  private groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
  private contactVertices=new ContactVertices();
+ private point=new Vector3();
  constructor(probes:Probe[],rig:Rig){
   const bendNormal=new Vector3(1,0,0).applyQuaternion(rig.root.getWorldQuaternion(new Quaternion()));
   for(const l of rig.legs)this.legAnatomy.set(l.upper,calibrateLimb(l,bendNormal));
@@ -100,7 +101,7 @@ export class FallenSupport {
   }
  }
  private lift(probes:Probe[],floor:number,terrain:TerrainSampler|undefined,margin:number){
-  const p=new Vector3();let lift=-Infinity;
+  const p=this.point;let lift=-Infinity;
   for(const {mesh,indices} of probes){
    this.contactVertices.setMesh(mesh);
    for(const i of indices){this.contactVertices.point(i,p);
