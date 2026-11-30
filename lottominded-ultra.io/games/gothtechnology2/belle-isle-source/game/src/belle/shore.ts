@@ -1,18 +1,26 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,ParkTerrain,type Point} from './terrain.ts';
+import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
+import {pierDeck} from './waterfrontPlan.ts';
+import {yachtDeck} from './yachtClub.ts';
 import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
-import {shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
+import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
+import interiorHabitat from './interiorHabitat.json' with {type:'json'};
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
-import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial} from './shoreStone.ts';
+import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
 
-/** Sparse, reproducible bank patches keep beaches, paths and bridge openings clear. */
+/** Bank dressing follows the mapped slope and leaves beaches and bridge openings clear. */
 export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
  const walls:{x:number;z:number;length:number;heading:number}[]=[],stones:ShoreInstance[]=[],plants:ShoreInstance[]=[],driftwood:ShoreInstance[]=[];
  const occupied=roadIndex(data.roads),beaches=data.areas.filter(a=>a.kind==='beach'),woods=data.areas.filter(a=>a.kind==='wood'||a.kind==='forest'),tint=new T.Color();
  const sandy=(x:number,z:number)=>beaches.some(a=>inside(x,z,a.points)||a.points.slice(1).some((p,i)=>segment(x,z,a.points[i],p).d<9));
  let seed=174;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};
+ let armorSeed=93617;
+ const armorRandom=()=>{armorSeed=(Math.imul(armorSeed,1664525)+1013904223)>>>0;return armorSeed/4294967296;};
+ const clearForStone=(x:number,z:number,r:number)=>!sandy(x,z)&&!terrain.bridge(x,z).active&&
+  !occupied(x,z,'',r+.35)&&!terrain.obstructed(x,z,r)&&!clubQuay(x,z,r)&&!clubPierDeck(x,z,r)&&!pierDeck(x,z,r)&&!yachtDeck(x,z,r);
  const banks=[{points:data.shoreline,land:data.mainland,frames:null},...[data.island,...(data.outerIslets??[]).map(i=>i.points)].map(land=>{
   const frames=riverBankFrames(land);
   return {points:frames.length?[...frames.map(frame=>frame.point),frames[0].point]:[],land,frames};
@@ -40,11 +48,37 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
     const normalX=from&&to?T.MathUtils.lerp(from.normal[0],to.normal[0],rockT):nx*outward;
     const normalZ=from&&to?T.MathUtils.lerp(from.normal[1],to.normal[1],rockT):nz*outward;
     const rx=T.MathUtils.lerp(a[0],b[0],rockT)+normalX*offset,rz=T.MathUtils.lerp(a[1],b[1],rockT)+normalZ*offset;
-    if(sandy(rx,rz)||terrain.bridge(rx,rz).active||occupied(rx,rz,'',size*.7+.35)||terrain.obstructed(rx,rz,size*.5))continue;
+    if(!clearForStone(rx,rz,size*1.48))continue;
     const sy=size*(.58+random()*.58);
     const y=(closed?riverBankHeight(offset,T.MathUtils.lerp(topA,topB,rockT)):-.22)-sy*.14;
     const [h,s,l]=stoneHSL(stoneCharacter(random(),y<.65),random());
     stones.push({x:rx,z:rz,y,yaw:random()*Math.PI*2,sx:size*(.98+random()*.50),sy,sz:size*(.74+random()*.45),color:tint.setHSL(h,s,l).getHex()});
+   }
+   if(from&&to&&zone!=='swim-beach'&&zone!=='formal-edge'){
+    // Larger interlocking blocks brace the slope. Smaller pieces fill its crest,
+    // with a second line of darker, partly submerged stones below the blocks.
+    const patch=shorePatch(x,z);
+    const exposure=nearBridge?1.30:wooded?Math.max(0,patch-.35):.96+patch*.32;
+    const spacing=[1.10,.94,.66,.72];
+    for(let band=0;band<spacing.length;band++){
+     const density=length/n*exposure/spacing[band];
+     const pieces=Math.floor(density+armorRandom());
+     for(let k=0;k<pieces;k++){
+      const along=(j+(k+.12+.76*armorRandom())/pieces)/n;
+      const lipX=T.MathUtils.lerp(a[0],b[0],along),lipZ=T.MathUtils.lerp(a[1],b[1],along);
+      const drift=.35*Math.sin(lipX*.27+lipZ*.11)+.23*Math.cos(lipZ*.35-lipX*.19);
+      const offset=drift+(band===0?.60+.95*armorRandom():band===1?2.03+1.11*armorRandom():band===2?-.18+.98*armorRandom():3.13+1.04*armorRandom());
+      const rx=lipX+T.MathUtils.lerp(from.normal[0],to.normal[0],along)*offset;
+      const rz=lipZ+T.MathUtils.lerp(from.normal[1],to.normal[1],along)*offset;
+      const radius=band===0?.79+.62*armorRandom():band===1?.51+.46*armorRandom():.22+.32*armorRandom();
+      if(!clearForStone(rx,rz,radius*1.51))continue;
+      const sy=radius*(.63+.41*armorRandom());
+      const y=riverBankHeight(offset,T.MathUtils.lerp(topA,topB,along))-.08*sy;
+      const [h,s,l]=stoneHSL(stoneCharacter(armorRandom(),y<.65),armorRandom());
+      stones.push({x:rx,y,z:rz,yaw:Math.atan2(-tz,tx)+(armorRandom()-.5)*Math.PI,
+       sx:radius*(1.08+.43*armorRandom()),sy,sz:radius*(.72+.30*armorRandom()),color:tint.setHSL(h,s,l).getHex()});
+     }
+    }
    }
    if(closed&&style.driftwoodChance>0&&random()<style.driftwoodChance){
     const along=(random()-.5)*3.5,inland=1.2+random()*2.4;
@@ -69,7 +103,7 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
 }
 
 /** Shoreline surfaces share the controller's mapped bank and ramp heights. */
-export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,grass:T.Material,concrete:T.Material,canalStones:readonly ShoreInstance[]=[]){
+export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,grass:T.Material,concrete:T.Material,skins:ShoreRockSkins,canalStones:readonly ShoreInstance[]=[]){
  const bridge=data.bridge,ux=(bridge.b[0]-bridge.a[0])/bridge.length,uz=(bridge.b[1]-bridge.a[1])/bridge.length;
  const world=(s:number,w:number)=>[bridge.a[0]+ux*s+uz*w,bridge.a[1]+uz*s-ux*w] as Point;
  for(const [start,end]of[[-180,0],[bridge.length,bridge.length+110]]){
@@ -91,15 +125,23 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  for(const stone of canalStones){
   if(!terrain.bridge(stone.x,stone.z).active&&!occupied(stone.x,stone.z,'',stone.sx))plan.stones.push(stone);
  }
+ const fieldstones=interiorHabitat.stones.map(([x,z,radius,yaw])=>{
+  const y=terrain.height(x,z),sy=radius*.77;
+  return {x,z,y:y+sy*.13,yaw,sx:radius*1.22,sy,sz:radius*.91,color:new T.Color().setHSL(.095,.09,.26+.09*Math.sin(yaw)).getHex()};
+ });
+ terrain.registerBoulders(fieldstones.filter(s=>s.sx>.55).map(s=>({x:s.x,z:s.z,bottom:s.y-s.sy*.2,top:s.y+s.sy*.64,radius:s.sx*.82})));
+ plan.stones.push(...fieldstones);
  const stoneGeometry=shoreStoneGeometry();
- const stones=createShoreDetailPool(scene,stoneGeometry,shoreStoneMaterial(),plan.stones,'rocks','Shoreline riprap',shoreStoneBound(stoneGeometry));
+ const stones=createShoreDetailPool(scene,stoneGeometry,shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
+  near:shoreStoneGeometry('near'),distant:shoreStoneGeometry('distant'),viewBound:shoreStoneBound(stoneGeometry)
+ });
  const plants=createShoreDetailPool(scene,bankGrassGeometry(),plantMaterial,plan.plants,'plants','Low riverbank grass');
  const log=new T.CylinderGeometry(.09,.14,1.4,6,1),branch=new T.CylinderGeometry(.035,.065,.55,5,1);
  log.rotateZ(Math.PI/2);branch.rotateZ(-.63);branch.translate(.42,.23,0);
  const wood=mergeGeometries([log,branch])!;log.dispose();branch.dispose();
  const woodMat=new T.MeshStandardMaterial({name:'Aged driftwood on wooded shores',color:0xffffff,roughness:1,flatShading:true});
  const logs=createShoreDetailPool(scene,wood,woodMat,plan.driftwood,'rocks','Natural riverbank driftwood');
- return {animate:foam.animate,rocks:plan.stones.length,plants:plan.plants.length,driftwood:plan.driftwood.length,stats:{rocks:stones.stats,plants:plants.stats,driftwood:logs.stats,maxDraws:3},
+ return {animate:foam.animate,rocks:plan.stones.length,plants:plan.plants.length,driftwood:plan.driftwood.length,stats:{rocks:stones.stats,plants:plants.stats,driftwood:logs.stats,get maxDraws(){return stones.stats.maxDraws+2;}},
   setQuality(quality:string){stones.setQuality(quality);plants.setQuality(quality);logs.setQuality(quality);},
   update(x:number,z:number){stones.update(x,z);plants.update(x,z);logs.update(x,z);}
  };

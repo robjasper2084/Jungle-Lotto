@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {WATERFOWL,waterfowlPose,type WaterfowlRoute} from './waterfowlPlan.ts';
-import canalResidents from './canalWaterfowl.json';
+import {WATERFOWL,NATIVE_DIVING_DUCKS,divingDepth,waterfowlPose,type WaterfowlRoute} from './waterfowlPlan.ts';
+import canalResidents from './canalWaterfowl.json' with {type:'json'};
 import {LAKE_SWANS,avianFlightHeight} from './avianPopulationPlan.ts';
 import {createBirdImpostor} from './birdImpostor.ts';
 
@@ -20,6 +20,18 @@ export function waterfowlGeometry(kind:WaterfowlRoute['plumage']){
   ell(white,[0,1.09,.65],[.105,.105,.15],.2);
   ell(0xe68d46,[0,1.055,.815],[.055,.041,.12],.25);ell(black,[0,1.10,.737],[.067,.06,.05]);
   for(const s of [-1,1])ell(black,[s*.094,1.11,.69],[.013,.015,.016]);
+ }else if(kind==='canvasback'||kind==='redhead'||kind==='bufflehead'){
+  const small=kind==='bufflehead',long=kind==='canvasback';
+  const length=small?.235:long?.36:.31,head=small?0x273e42:long?0x924c32:0x9c512f;
+  ell(small?0xe6e8e0:long?0xe2dfd6:0x9b9e9c,[0,.083,0],[length*.55,length*.43,length]);
+  ell(small?0xe4e6dc:0x222a2b,[0,.12,length*.55],[length*.46,length*.43,length*.41]);
+  for(const side of [-1,1])ell(small?0x242c32:0x737877,[side*length*.30,.17,-length*.15],[length*.24,length*.20,length*.72],-.08);
+  const neckY=small?.24:.30;
+  ell(head,[0,neckY,length*.76],[small?.083:.099,small?.098:.117,long?.145:.107],long?.34:0);
+  if(small)ell(0xf5f1e4,[0,neckY+.035,length*.59],[.085,.070,.067]);
+  ell(long?0x282b2b:small?0x54636a:0x657785,[0,neckY-.031,length*(long?1.25:1.18)],[small?.034:.043,.022,long?.098:.065],long?.20:.11);
+  for(const side of [-1,1])ell(long?0xb44638:small?black:0xd4a949,[side*(small?.077:.089),neckY+.027,length*.88],[.008,.009,.009]);
+  ell(0x272d30,[0,.12,-length*.87],[length*.23,.045,length*.36],-.22);
  }else{
   const drake=kind==='drake',body=drake?0x9a9c8e:0x786a4c;
   ell(body,[0,.10,0],[.18,.17,.32]);ell(drake?0x625241:0x594a34,[0,.17,.17],[.15,.17,.14]);
@@ -33,20 +45,23 @@ export function waterfowlGeometry(kind:WaterfowlRoute['plumage']){
 }
 export function addWaterfowl(scene:T.Scene){
  const group=new T.Group();group.name='Lagoon and canal swans and ducks';scene.add(group);
- const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:0});
+ const material=new T.MeshStandardMaterial({name:'Waterfowl plumage',vertexColors:true,roughness:.72,metalness:0});
  const geometries=new Map<WaterfowlRoute['plumage'],T.BufferGeometry>();
  const wakeMaterial=new T.LineBasicMaterial({color:0xc1d7ce,transparent:true,opacity:.18,depthWrite:false});
- const routes:WaterfowlRoute[]=[...WATERFOWL,...canalResidents as WaterfowlRoute[],...LAKE_SWANS];
+ const routes:WaterfowlRoute[]=[...WATERFOWL,...canalResidents as WaterfowlRoute[],...LAKE_SWANS,...NATIVE_DIVING_DUCKS];
  const birds=routes.map((route,i)=>{
   if(!geometries.has(route.plumage))geometries.set(route.plumage,waterfowlGeometry(route.plumage));
-  const holder=new T.Group(),body=new T.Mesh(geometries.get(route.plumage),material);body.scale.setScalar(route.species==='swan'?.93+(i%4)*.035:.98+(i%3)*.035);holder.add(body);body.receiveShadow=false;body.castShadow=false;body.name=route.species+' '+(i+1);group.add(holder);
+  const holder=new T.Group(),body=new T.Mesh(geometries.get(route.plumage),material);body.scale.setScalar(route.species==='swan'?.93+(i%4)*.035:.98+(i%3)*.035);holder.add(body);body.receiveShadow=false;body.castShadow=false;body.name=(route.surfaceY!==undefined?route.plumage:route.species)+' '+(i+1);holder.visible=false;group.add(holder);
+  // All plumage meshes share the same program layout. Prepare one hidden bird
+  // with the island so the first visible bird does not link during the ride.
+  if(i===0)holder.userData.warmIslandShaders=true;
   const size=route.species==='swan'?1:.5,points:T.Vector3[]=[];
   for(const s of [-1,1])for(let k=0;k<8;k++){const t=k/8,t2=(k+1)/8;points.push(new T.Vector3(s*(.15+t*.6)*size,.015,-(.32+t*1.9)*size),new T.Vector3(s*(.15+t2*.6)*size,.015,-(.32+t2*1.9)*size));}
   const wake=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),wakeMaterial);holder.add(wake);return {holder,body,wake,route,lastTakeoff:-Infinity};
  });
  const farSwans=createBirdImpostor(scene,'swan',16),farDucks=createBirdImpostor(scene,'duck',12);
  let lastUpdate=-Infinity,nearLimit=9,farLimit=12;
- const stats={swans:routes.filter(r=>r.species==='swan').length,lakeSwans:LAKE_SWANS.length,ducks:routes.filter(r=>r.species==='duck').length,maxVisible:nearLimit,visible:0,billboards:0,triangles:birds.reduce((n,b)=>n+b.body.geometry.attributes.position.count/3,0),updateIntervalMs:125};
+ const stats={swans:routes.filter(r=>r.species==='swan').length,lakeSwans:LAKE_SWANS.length,nativeDivingDucks:NATIVE_DIVING_DUCKS.length,ducks:routes.filter(r=>r.species==='duck').length,maxVisible:nearLimit,visible:0,billboards:0,triangles:birds.reduce((n,b)=>n+b.body.geometry.attributes.position.count/3,0),updateIntervalMs:125};
  return{stats,
   setQuality(quality:string){nearLimit=quality==='smooth'?5:quality==='high'?12:9;farLimit=quality==='smooth'?6:quality==='high'?12:10;stats.maxVisible=nearLimit;lastUpdate=-Infinity;},
   update(time:number,x:number,z:number){
@@ -55,12 +70,16 @@ export function addWaterfowl(scene:T.Scene){
    let close=0,farS=0,farD=0;
    for(const {bird,distance} of candidates){
     bird.holder.visible=false;
+    const diving=bird.route.surfaceY!==undefined;
+    const depth=diving?divingDepth(time,bird.route.phase):0;
+    if(depth>.52)continue;
     if(distance<100&&close<nearLimit){
-     if(distance<22&&time-bird.lastTakeoff>19)bird.lastTakeoff=time;
+     if(!diving&&distance<22&&time-bird.lastTakeoff>19)bird.lastTakeoff=time;
      const p=waterfowlPose(bird.route,time);
-     bird.holder.position.set(p.x,p.y+avianFlightHeight(time-bird.lastTakeoff,'swan'),p.z);
+     bird.holder.position.set(p.x,p.y-depth+avianFlightHeight(time-bird.lastTakeoff,'swan'),p.z);
      bird.holder.rotation.y=p.heading;bird.body.rotation.z=p.roll;
-     bird.wake.visible=distance<42&&time-bird.lastTakeoff>4.5;
+     bird.wake.visible=depth<.04&&distance<42&&time-bird.lastTakeoff>4.5;
+     if(!bird.holder.parent)group.add(bird.holder);
      bird.holder.visible=true;close++;
     }else if(distance>=100&&distance<250){
      const far=bird.route.species==='swan'?farSwans:farDucks;
@@ -68,9 +87,15 @@ export function addWaterfowl(scene:T.Scene){
      const max=bird.route.species==='swan'?16:12;
      if(index>=farLimit||index>=max)continue;
      const p=waterfowlPose(bird.route,time),swan=bird.route.species==='swan';
-     far.place(index,p.x,p.y+(swan?.9:.5),p.z,swan?2:1,swan?2:1,x,z);
+     far.place(index,p.x,p.y-depth+(swan?.9:.5),p.z,swan?2:1,swan?2:1,x,z);
      if(swan)farS++;else farD++;
     }
+   }
+   // Three updates world matrices for hidden descendants too. Keep the shared
+   // shader warmup bird attached and reattach the other holders on approach.
+   for(let i=group.children.length-1;i>=0;i--){
+    const holder=group.children[i];
+    if(!holder.visible&&!holder.userData.warmIslandShaders)group.remove(holder);
    }
    farSwans.finish(farS);farDucks.finish(farD);
    stats.visible=close;stats.billboards=farS+farD;

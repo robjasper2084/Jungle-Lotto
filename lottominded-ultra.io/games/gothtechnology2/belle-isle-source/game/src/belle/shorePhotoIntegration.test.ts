@@ -2,19 +2,44 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inside,segment,ParkTerrain,type ParkMap} from './terrain.ts';
+import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
+import {pierDeck} from './waterfrontPlan.ts';
+import {yachtDeck} from './yachtClub.ts';
+import habitat from './interiorHabitat.json' with {type:'json'};
+import {roadIndex} from './streetPlan.ts';
 import {planShoreClutter} from './shore.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
 const beaches=map.areas.filter(a=>a.kind==='beach');
 const protectedBeach=(x:number,z:number)=>beaches.some(a=>inside(x,z,a.points)||a.points.slice(1).some((b,i)=>segment(x,z,a.points[i],b).d<9));
+test('inland habitat covers the length of the island and respects mapped uses',()=>{
+ const terrain=new ParkTerrain(map),road=roadIndex(map.roads);
+ const protectedLand=map.areas.filter(a=>['beach','pitch','track','playground','pedestrian','garden','golf_course','marina'].includes(a.kind));
+ for(const sites of [habitat.birds,habitat.stones]){
+  for(let x=-300;x<4000;x+=550)assert(sites.filter(p=>p[0]>=x&&p[0]<x+550).length>=10,'missing mapped habitat in east-west band '+x);
+  for(const [x,z] of sites){
+   assert(inside(x,z,map.island)&&terrain.land(x,z)&&!road(x,z,'',2));
+   assert(!protectedLand.some(a=>inside(x,z,a.points)&&!a.holes?.some(h=>inside(x,z,h))));
+  }
+  for(const name of ['Sunset Point','Belle Isle Casino','Anna Scripps Whitcomb Conservatory','Nancy Brown Peace Carillon','Belle Isle Nature Center','William Livingstone Memorial Lighthouse']){
+   const l=map.landmarks.find(p=>p.name===name)!;
+   assert(sites.some(([x,z])=>Math.hypot(x-l.x,z-l.z)<150),name+' has nearby habitat');
+  }
+ }
+});
 test('photo-guided riprap retains real beach access and bridge envelopes',()=>{
  const terrain=new ParkTerrain(map),before=JSON.stringify(map);
  const plan=planShoreClutter(map,terrain);
  assert.equal(JSON.stringify(map),before,'shore dressing cannot mutate map geometry');
- assert(plan.stones.length>0,'natural shoreline should retain visible riprap');
+ const approach=plan.stones.filter(s=>Math.hypot(s.x-444,s.z-742)<20);
+ assert(approach.length>=160,'the exposed bridge overlook needs a packed stone bank');
+ for(const [low,high] of [[0,.62],[.62,1.12],[1.12,Infinity]])assert(approach.filter(s=>s.sx>=low&&s.sx<high).length>=15,'mixed stone sizes should fill exposed bank gaps');
+ assert(approach.filter(s=>s.y<.65).length>=15,'partly submerged stones should break up the waterline');
+ assert(approach.filter(s=>s.y>1.65).length>=15,'smaller dry stones should reach the turf');
  assert(plan.walls.length>0,'Detroit seawalls must remain');
  const swatches=new Set(plan.stones.map(s=>s.color));
  assert(swatches.size>10,'avoid one uniform limestone gray');
  for(const stone of plan.stones){
+  assert(![clubQuay,clubPierDeck,pierDeck,yachtDeck].some(deck=>deck(stone.x,stone.z,stone.sx)),'working docks and quay access should be clear');
   assert(!protectedBeach(stone.x,stone.z),'rock should never appear across the swim-beach sand');
   assert(!terrain.bridge(stone.x,stone.z).active,'riprap must leave MacArthur roadway/arch envelope open');
   assert([stone.x,stone.y,stone.z,stone.sx,stone.sy,stone.sz,stone.color].every(Number.isFinite));

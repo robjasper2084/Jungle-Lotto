@@ -1,9 +1,11 @@
+import {kidsRowSolids} from './kidsRowPlan.ts';
 import layouts from './playgrounds.json' with {type:'json'};
 import volumes from './playgroundSolids.json' with {type:'json'};
 export const playgrounds=layouts;
 export const playgroundLandmarks=layouts.map(p=>({id:p.id,name:p.name,x:p.center[0],z:p.center[1],kind:'playground',description:p.description}));
 type Vec={x:number;y:number;z:number};
-const groups=layouts.map(site=>({site,solids:volumes.filter(v=>v.site===site.id)}));
+const allVolumes=[...volumes,...kidsRowSolids()];
+const groups=layouts.map(site=>({site,solids:allVolumes.filter(v=>v.site===site.id)}));
 /** Simple equipment volumes exported by the same Blender authoring script.
  * Paved play areas and access paths remain open; only equipment is solid.
  */
