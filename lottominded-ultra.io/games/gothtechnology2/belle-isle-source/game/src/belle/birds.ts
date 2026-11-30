@@ -1,10 +1,14 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {applyRealisticMaterials} from './realisticMaterials.ts';
 import {segment,type ParkMap,type ParkTerrain,type Point} from './terrain.ts';
 /** CC0 Blender pigeon, mujtaba-io; shared geometry/materials, bounded nearby mixers. */
 export async function addBirds(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
  const source=await new GLTFLoader().loadAsync('./belle/birds/pigeon.glb');
+ // Dress the shared model before cloning. The island warmup sees only one bird,
+ // so every detached flock must retain that bird's prepared material objects.
+ applyRealisticMaterials(source.scene);
  const anchors:Point[]=[];const places=[map.landmarks.find(l=>l.id===map.aquarium?.id),map.landmarks.find(l=>l.id==='368854132'),map.landmarks.find(l=>l.id==='9146545'),map.landmarks.find(l=>l.id==='368859182'),...(map.facilities?.sites.filter(s=>s.kind==='shelter').filter((_,i)=>i%6===0).map(s=>({x:s.center[0],z:s.center[1]}))||[])].filter(Boolean) as {x:number;z:number}[];
  for(const place of places){let p:Point|undefined;for(let radius=11;radius<=35&&!p;radius+=6)for(let a=0;a<12;a++){const q:Point=[place.x+Math.sin(a*Math.PI/6)*radius,place.z+Math.cos(a*Math.PI/6)*radius];if(terrain.land(...q)&&!terrain.obstructed(...q,2)&&!map.roads.some(r=>r.points.slice(1).some((v,i)=>segment(...q,r.points[i],v).d<r.width/2+1.4))){p=q;break;}}if(p)anchors.push(p);}
  const birds:{root:T.Group;mixer:T.AnimationMixer;anchor:Point;flight:boolean;phase:number;height:number}[]=[];
