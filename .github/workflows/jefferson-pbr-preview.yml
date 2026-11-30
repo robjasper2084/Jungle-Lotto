@@ -1,8 +1,8 @@
-name: Jefferson PBR isolated KTX2 and native gallery
+name: Jefferson six-material KTX2 preview and sustained verification
 
 on:
   push:
-    branches: [research/jefferson-pbr-integration-20261129]
+    branches: [research/jefferson-pbr-six-materials-20261129]
     paths:
       - '.github/workflows/jefferson-pbr-preview.yml'
       - 'research/geographic/jefferson-pbr-preview/**'
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/research/jefferson-pbr-integration-20261129'
+    if: github.ref == 'refs/heads/research/jefferson-pbr-six-materials-20261129'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
@@ -38,18 +38,20 @@ jobs:
           npm run check
           npm test
           node --check scripts/jefferson-gallery.mjs
+          node --check scripts/sustained-ride-profile.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Recover and rebuild exactly the previously verified five original materials
+      - name: Recover sealed five-material KTX2 artifact and Wells original
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15330428691/zip" > "$RUNNER_TEMP/reference.zip"
-          echo 'af4e5033f8057d2846608f34cca566b4ae28f6364503d252c6aade45940ebed3  '"$RUNNER_TEMP/reference.zip" | sha256sum -c -
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15336584515/zip" > "$RUNNER_TEMP/prior-ktx2.zip"
+          echo 'c82e916def38ff9e275cbf91e0743fd6928344dbdee5a85e305554a1936e923a  '"$RUNNER_TEMP/prior-ktx2.zip" | sha256sum -c -
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15332003463/zip" > "$RUNNER_TEMP/wells.zip"
+          echo '26421fa2dd1df19d54fd5408c89e432581d14e58e653c191ba6debc0f5659996  '"$RUNNER_TEMP/wells.zip" | sha256sum -c -
           python -m pip install -r research/geographic/jefferson-pbr-preview/requirements.txt
-          python research/geographic/jefferson-pbr-preview/reconstruct.py "$RUNNER_TEMP/reference.zip" "$RUNNER_TEMP/jeff-references" "$RUNNER_TEMP/jeff-masters"
       - name: Obtain exact official KTX-Software 4.4.2 Linux encoder
         run: |
           set -euo pipefail
@@ -61,17 +63,17 @@ jobs:
           test -n "$KTX"
           echo "KTX=$KTX" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$(dirname "$(dirname "$KTX")")/lib" >> "$GITHUB_ENV"
-      - name: Encode, validate, and compare decoded pixels for all 150 mip levels
+      - name: Validate 150 retained mip receipts and encode and compare 30 new Wells mip levels
         run: |
           set -euo pipefail
-          python research/geographic/jefferson-pbr-preview/pack_preview.py "$RUNNER_TEMP/jeff-masters" "$RUNNER_TEMP/jeff-ktx2" --mode ktx2 --ktx "$KTX" --basis "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/node_modules/three/examples/jsm/libs/basis"
+          python research/geographic/jefferson-pbr-preview/prepare_six.py "$RUNNER_TEMP/prior-ktx2.zip" "$RUNNER_TEMP/wells.zip" "$RUNNER_TEMP/jeff-masters" "$RUNNER_TEMP/jeff-ktx2" --mode ktx2 --ktx "$KTX" --basis "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/node_modules/three/examples/jsm/libs/basis"
           test ! -e "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/jefferson-photo-review"
           cp -a "$RUNNER_TEMP/jeff-ktx2" "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/jefferson-photo-review"
       - name: Preserve encoding receipts and artifacts, including failures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jefferson-pbr-ktx2-materials
+          name: jefferson-six-ktx2-materials
           path: |
             ${{ runner.temp }}/jeff-ktx2/
             ${{ runner.temp }}/jeff-masters/
@@ -86,7 +88,7 @@ jobs:
           node scripts/jefferson-gallery.mjs --write-build-receipt
       - uses: actions/upload-artifact@v4
         with:
-          name: jefferson-pbr-ktx2-exact-build
+          name: jefferson-six-ktx2-exact-build
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
           if-no-files-found: error
           retention-days: 14
@@ -120,7 +122,7 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          name: jefferson-pbr-ktx2-exact-build
+          name: jefferson-six-ktx2-exact-build
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
       - name: Install native Chrome browser runtime
         working-directory: lottominded-ultra.io/games/gothtechnology2
@@ -137,7 +139,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jefferson-pbr-wintergarden-${{ matrix.device }}
+          name: jefferson-six-wintergarden-${{ matrix.device }}
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/wintergarden/${{ matrix.device }}/
           if-no-files-found: warn
           retention-days: 14
@@ -155,7 +157,54 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jefferson-pbr-gallery-${{ matrix.device }}
+          name: jefferson-six-gallery-${{ matrix.device }}
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/jefferson-gallery/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  profile:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+        mode: [full, diagnostic]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: jefferson-six-ktx2-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Hold real input and sample 90-second foreground ride
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+          BELLE_PROFILE_MODE: ${{ matrix.mode }}
+          BELLE_PROFILE_SECONDS: '90'
+        run: node scripts/sustained-ride-profile.mjs
+      - name: Archive actual full or diagnostic evidence separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-six-sustained-profile-${{ matrix.mode }}-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}
           if-no-files-found: warn
           retention-days: 14

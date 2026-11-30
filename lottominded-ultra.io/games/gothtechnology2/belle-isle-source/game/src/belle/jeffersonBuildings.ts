@@ -341,7 +341,7 @@ function detailedFacade(parts:Parts,p:JeffersonBuildingPlan,pal:Palette,zones?:W
   wallBand(parts,{...zones.low,edges:p.edges.filter(zones.isLowEdge)},zones.lowHeight+.04,.08,.18,pal.roof,darkRoof);
   // This is an upper exterior wall above the wing roof, not a new ground wall
   // through the retained combined footprint. Its windows face the low wing.
-  parts.plane(x,p.base+(cfg.wallHeight+zones.lowHeight)/2,z,edge.length,cfg.wallHeight-zones.lowHeight,edge.yaw,pal.stone);
+  parts.plane(x,p.base+(cfg.wallHeight+zones.lowHeight)/2,z,edge.length,cfg.wallHeight-zones.lowHeight,edge.yaw,photoWall??pal.stone);
   const bays=Math.max(1,Math.floor(edge.length/3.2));
   for(let bay=0;bay<bays;bay++)windowPane(parts,edge,p.base,(bay+.5)*edge.length/bays,step*1.53,Math.min(1.3,edge.length/bays*.68),step*.59,pal,501+bay);
  }

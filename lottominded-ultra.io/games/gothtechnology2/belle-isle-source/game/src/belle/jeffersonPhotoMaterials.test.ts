@@ -7,7 +7,7 @@ import {addJeffersonBuildings} from './jeffersonBuildings.ts';
 import {PHOTO_WALLS,photoWallMaterial} from './jeffersonPhotoMaterials.ts';
 
 const map=()=>JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
-function collect(root:T.Object3D){
+function collect(root:T.Object3D,photoWall?:T.Material,oldWallName?:string){
  const triangles:string[]=[];
  root.traverse(o=>{
   if(!(o instanceof T.Mesh))return;
@@ -19,7 +19,9 @@ function collect(root:T.Object3D){
     const a=o.geometry.getAttribute(name);
     for(let k=0;k<3;k++)for(let n=0;n<a.itemSize;n++)values.push(a.getComponent(i+k,n));
    }
-   triangles.push(JSON.stringify([o.castShadow,o.receiveShadow,names,values]));
+   assert.ok(o.material instanceof T.Material);
+   const name=o.material===photoWall?oldWallName:o.material.name;
+   triangles.push(JSON.stringify([o.castShadow,o.receiveShadow,name,names,values]));
   }
  });
  return triangles.sort();
@@ -36,7 +38,12 @@ test('photo materials change only near-wall slots: exact triangles, UVs, colors,
  for(let i=0;i<a.children.length;i++){
   const old=a.children[i],next=b.children[i],id=old.userData.jeffersonId;
   assert.equal(next.userData.jeffersonId,id);
-  assert.deepEqual(collect(old.children[0]),collect(next.children[0]));
+  const oldWallNames:Record<string,string>={
+   'detroit-89989':'Jefferson red brick masonry','868842406':'Jefferson red brick masonry',
+   '114282642':'Jefferson red brick masonry','955779335':'Jefferson brown fieldstone',
+   '957898908':'Jefferson buff brick masonry','jefferson-city-8423552-0':'Jefferson carved limestone trim'};
+  assert.ok(walls.has(id),'Expected all six mapped photo walls');
+  assert.deepEqual(collect(old.children[0]),collect(next.children[0],walls.get(id),oldWallNames[id]));
   assert.deepEqual(collect(old.children[1]),collect(next.children[1]));
   const farNames=(o:T.Object3D)=>o.children.map(x=>[(x as T.Mesh).material instanceof T.Material?((x as T.Mesh).material as T.Material).name:'array', (x as T.Mesh).geometry.getAttribute('position').count]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
   assert.deepEqual(farNames(next.children[1]),farNames(old.children[1]));

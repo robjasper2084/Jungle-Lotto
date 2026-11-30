@@ -6,6 +6,7 @@ export const PHOTO_WALLS=[
  ['detroit-89989','stearns-red-brick',2.32,2.28],
  ['868842406','garden-court-dark-brick',2.32,2.28],
  ['114282642','bagley-red-masonry',2.32,2.28],
+ ['955779335','wells-brown-ashlar',2.48,2.04],
  ['957898908','pasadena-buff-brick',2.32,2.28],
  ['jefferson-city-8423552-0','palms-limestone',2.48,2.04],
 ] as const;

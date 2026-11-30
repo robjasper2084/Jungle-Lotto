@@ -10,7 +10,7 @@ const previewAssets=process.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?[...REVIEW_ROC
  const mode=process.env.VITE_JEFFERSON_PHOTO_PREVIEW;
  if(mode==='png'||mode==='ktx2'){
   const root='belle/jefferson-photo-review/';
-  for(const id of ['stearns-red-brick','garden-court-dark-brick','bagley-red-masonry','pasadena-buff-brick','palms-limestone'])
+  for(const id of ['stearns-red-brick','garden-court-dark-brick','bagley-red-masonry','wells-brown-ashlar','pasadena-buff-brick','palms-limestone'])
    for(const role of ['baseColor','normal','orm'])await copyAsset(root+id+'/'+role+'.'+mode);
   for(const file of ['manifest.json','ATTRIBUTION.txt'])await copyAsset(root+file);
   if(mode==='ktx2')for(const file of ['basis_transcoder.js','basis_transcoder.wasm'])await copyAsset(root+'basis/'+file);
