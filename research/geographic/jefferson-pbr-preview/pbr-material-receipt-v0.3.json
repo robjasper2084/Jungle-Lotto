@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "status": "isolated offline material review; binary package delivered in ChatGPT, not committed to repository",
+  "referenceRevision": "79a3b0c9023fac24962048e4495fa50a74fbb84e",
+  "sourcePanelReceipt": "photo-panel-receipt.json",
+  "sourceArchiveArtifact": 15330428691,
+  "creator": "Andrew Jameson",
+  "captureYear": 2008,
+  "license": "CC-BY-SA-3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "changes": "Wall-only crops, local log-space illumination suppression, estimated exposure, procedural periodic masonry from photo-derived color and microtexture; authored mortar, normal and ORM values. Not measured physical materials.",
+  "package": {
+    "name": "Jefferson_Photo_PBR_Materials_v0.3.zip",
+    "sha256": "6fef4e126702e94f657cf1a1abbbadb12f310a4a95172adf5f9c9a7449aa640a",
+    "bytes": 16663809,
+    "fileCount": 196
+  },
+  "sourceCodeHashes": {
+    "build_materials_py": "11420b910da4a55263c3bcd78198ba97aad71e531da426362bf5861dffcc5ff2",
+    "mip_encode_py": "eb3a2c3237cc25deb98382022a22686b997d3f4b86f62832291f21f08210f609"
+  },
+  "manifestSha256": "0776d8968e3761f5da0c2a935663ec3f92c8b4c0d0e58519c92956c80c6fe61b",
+  "mipReceiptSha256": "0fd561f05ff70ae19aa710045e19785f44a338dab6cdf99870a413d7a14cadab",
+  "validation": {
+    "mapCount": 15,
+    "size": 512,
+    "basePngBytes": 3116645,
+    "maxSeamRatio": 0.825,
+    "exactRepeatFiles": 17,
+    "mipLevels": 150,
+    "originalMipPixelsPreserved": true,
+    "initialMipFailure": "Level-zero quantized normal normalization changed pixels; repaired by preserving exact source pixels, normalizing reduced levels.",
+    "gpuCompressionVerified": false,
+    "nativePerformanceVerified": false
+  },
+  "materials": [
+    {
+      "id": "stearns-red-brick",
+      "buildingId": "detroit-89989",
+      "tileMeters": [
+        2.32,
+        2.28
+      ],
+      "cropPixels": [
+        [
+          52,
+          27,
+          110,
+          90
+        ],
+        [
+          51,
+          174,
+          108,
+          248
+        ]
+      ],
+      "estimatedExposureEV": -0.55,
+      "sha256": {
+        "baseColor": "aaf7453b4a9c2484b073e3bd2e70945d6f3e67aa35e4a8d5111d08c11aaa6a75",
+        "normal": "d5055400908be922fdbd171b5aaa3f0b7c878f5557733e9b05e59807ccc72818",
+        "orm": "7595c90be322684b40f9733554eba667290b8089fb1a78d646cc4f59c290bed3"
+      },
+      "runtimeApproved": false
+    },
+    {
+      "id": "garden-court-dark-brick",
+      "buildingId": "868842406",
+      "tileMeters": [
+        2.32,
+        2.28
+      ],
+      "cropPixels": [
+        [
+          158,
+          36,
+          202,
+          112
+        ],
+        [
+          158,
+          188,
+          202,
+          252
+        ]
+      ],
+      "estimatedExposureEV": 1.85,
+      "sha256": {
+        "baseColor": "0728cc3de0f4a8ca9d910360c9fb2816b1bd280fb389ad1c0e228bcd6f5b7a73",
+        "normal": "a98f56459b2475838b311fde4fa131aacf6f01db91ff5d76816d0449d1f0011d",
+        "orm": "e115ca80e5f18b5cc322611a6f5b57c5837a666d987bd97a4a8fe7bbdbb07cfb"
+      },
+      "runtimeApproved": false
+    },
+    {
+      "id": "bagley-red-masonry",
+      "buildingId": "114282642",
+      "tileMeters": [
+        2.32,
+        2.28
+      ],
+      "cropPixels": [
+        [
+          85,
+          86,
+          124,
+          147
+        ],
+        [
+          214,
+          90,
+          245,
+          146
+        ]
+      ],
+      "estimatedExposureEV": 0.18,
+      "sha256": {
+        "baseColor": "445a7cbfc537799ac9d6bb8fb79651e0e667511fcbfe4b3ef4950f06d18b96aa",
+        "normal": "f2ce11200d7c5c5215c87550ddb92a414df5c015c2ef10745568357b26ebaded",
+        "orm": "24352f4455177b517a68f099274ee778aed98643b93bd61aa471e283f502159f"
+      },
+      "runtimeApproved": false
+    },
+    {
+      "id": "pasadena-buff-brick",
+      "buildingId": "957898908",
+      "tileMeters": [
+        2.32,
+        2.28
+      ],
+      "cropPixels": [
+        [
+          145,
+          40,
+          190,
+          120
+        ],
+        [
+          12,
+          174,
+          60,
+          234
+        ]
+      ],
+      "estimatedExposureEV": 0.35,
+      "sha256": {
+        "baseColor": "ed73b56f48479f877b5d87c03a74fe1e63d5ea188bb356aae766f99839d16c20",
+        "normal": "a621e322b976481ecf62e20762f8f8c0b9fd0ca00fc4417b931bbf82d55261ee",
+        "orm": "f3bc245734c7b3f9e39f2f6604bf2f603a3dd4ce794a8ba19ae581b959ce9f7b"
+      },
+      "runtimeApproved": false
+    },
+    {
+      "id": "palms-limestone",
+      "buildingId": "jefferson-city-8423552-0",
+      "tileMeters": [
+        2.48,
+        2.04
+      ],
+      "cropPixels": [
+        [
+          150,
+          28,
+          215,
+          125
+        ],
+        [
+          150,
+          202,
+          215,
+          300
+        ]
+      ],
+      "estimatedExposureEV": 0.25,
+      "sha256": {
+        "baseColor": "e9c26b7476672eee9771b01e5c0e8e7474840e41fc32c1345f6ad1b691a270c9",
+        "normal": "b97340559a600c0f5e382b1bd13120b4dff06184464e2cbeb2019be3457e8daf",
+        "orm": "87872b3bd770dc11ee6bddd564684cb00f65aa1c79b5979d6068650b47fcc147"
+      },
+      "runtimeApproved": false
+    }
+  ],
+  "integration": "Future opt-in near-wall-only material slots; existing planar wall UVs are in metres; shared masonry and limestone materials also serve other geometry and distant meshes, so do not globally replace them. Preserve windows, entrances, roofs, trim, glazing, collision, all mesh geometry, far massing and all quality modes; use physical repeat and validate texture orientation, vertex-color and shader interactions. No additional geometry or coplanar overlay. Existing native 90-second gates and matched visual checks unchanged.",
+  "wells": "Original identity recovery queued; existing Wells materials unchanged",
+  "runtimeApproved": false
+}

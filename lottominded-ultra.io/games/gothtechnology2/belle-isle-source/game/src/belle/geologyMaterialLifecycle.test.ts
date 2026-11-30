@@ -112,6 +112,27 @@ test('detached imported rocks receive the existing atmosphere hook before a late
  review.forEach(({material},i)=>{assert.equal(material.onBeforeCompile,f.restore![i].compile);assert.equal(material.customProgramCacheKey,f.restore![i].key);});
 });
 
+test('stable rock selections reuse uploaded instances and artwork changes refresh their colors and bounds',async t=>{
+ const f=await fixture(t,prototypes()),rock=f.geology.boulders[0];
+ const pool=f.pools[rock.shape*2];
+ f.geology.setQuality('high');f.geology.update(rock.x,rock.z);
+ assert(pool.visible&&pool.count>0);
+ const originalMatrix=pool.instanceMatrix.version,originalColor=pool.instanceColor!.version;
+ const originalBounds=pool.boundingSphere!.clone();
+ f.geology.setQuality('high');f.geology.update(rock.x,rock.z);
+ assert.equal(pool.instanceMatrix.version,originalMatrix);
+ assert.equal(pool.instanceColor!.version,originalColor);
+ f.geology.update(rock.x,rock.z,false);
+ assert(pool.instanceColor!.version>originalColor);
+ const tint=new T.Color();pool.getColorAt(0,tint);assert.notEqual(tint.getHex(),0xffffff);
+ f.geology.update(rock.x,rock.z,true);pool.getColorAt(0,tint);
+ assert.equal(tint.getHex(),0xffffff);assert.deepEqual(pool.boundingSphere,originalBounds);
+ f.geology.update(1e6,1e6);assert.equal(pool.count,0);
+ const hiddenVersion=pool.instanceMatrix.version;
+ f.geology.update(rock.x,rock.z);assert(pool.visible&&pool.instanceMatrix.version>hiddenVersion);
+ assert.deepEqual(pool.boundingSphere,originalBounds);
+});
+
 test('High far pools and every Smooth or Automatic pool retain the actual prepared fallback material',async t=>{
  const review=prototypes(),f=await fixture(t,review);
  assert(f.dressed.every((material,i)=>material!==f.originalMaterials[i]&&material.userData.realisticSurface),'The normal world dresser must actually replace the original material');

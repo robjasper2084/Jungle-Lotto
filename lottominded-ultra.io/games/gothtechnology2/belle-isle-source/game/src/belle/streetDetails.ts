@@ -84,17 +84,36 @@ export function addStreetDetails(scene:T.Scene,plan:StreetPlan){
  }
  // One text atlas for every sign, with actual readable text, solid rear panels,
  // bolted posts and no separate textures per destination.
- const columns=4,cellW=256,cellH=80,rows=Math.ceil(Math.max(1,plan.signs.length)/columns),canvas=document.createElement('canvas');canvas.width=columns*cellW;canvas.height=T.MathUtils.ceilPowerOfTwo(rows*cellH);
+ const boards=plan.signs.filter(s=>s.kind!=='stop').length;
+ const cells=boards+Number(boards<plan.signs.length);
+ const columns=4,cellW=256,cellH=80,rows=Math.ceil(Math.max(1,cells)/columns);
+ const canvas=document.createElement('canvas');canvas.width=columns*cellW;canvas.height=T.MathUtils.ceilPowerOfTwo(rows*cellH);
  const ctx=canvas.getContext('2d')!;ctx.fillStyle='#405249';ctx.fillRect(0,0,canvas.width,canvas.height);
+ const corners=Array.from({length:8},(_,j)=>{
+  const angle=(j+.5)*Math.PI/4,r=.5/Math.cos(Math.PI/8);
+  return [r*Math.cos(angle),r*Math.sin(angle)];
+ });
+ const octagon=corners.flatMap((corner,j)=>[[0,0],corner,corners[(j+1)%8]]);
+ const rectangle=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,-.5],[.5,.5],[-.5,.5]];
+ if(cells>boards){
+  ctx.save();ctx.translate(boards%columns*cellW,Math.floor(boards/columns)*cellH);ctx.scale(cellW,cellH);
+  ctx.fillStyle='#b72224';ctx.fillRect(0,0,1,1);
+  ctx.beginPath();corners.forEach(([x,y],j)=>j?ctx.lineTo(.5+x*.92,.5-y*.92):ctx.moveTo(.5+x*.92,.5-y*.92));ctx.closePath();
+  ctx.strokeStyle='white';ctx.lineWidth=.028;ctx.stroke();ctx.scale(.01,.01);
+  ctx.font='bold 29px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='white';ctx.fillText('STOP',50,51,78);ctx.restore();
+ }
  const frontP:number[]=[],frontUV:number[]=[],frontN:number[]=[],backP:number[]=[],backN:number[]=[],poleMatrices:T.Matrix4[]=[];
  const matrix=new T.Matrix4(),rotation=new T.Quaternion(),v=new T.Vector3();
- plan.signs.forEach((s,i)=>{
-  const ox=i%columns*cellW,oy=Math.floor(i/columns)*cellH;
-  ctx.fillStyle=s.kind==='speed'?'#e6e4d9':s.kind==='stop'?'#992b26':'#1f3c32';ctx.fillRect(ox+3,oy+3,cellW-6,cellH-6);ctx.strokeStyle='#d6ddcb';ctx.lineWidth=2;ctx.strokeRect(ox+6,oy+6,cellW-12,cellH-12);
-  ctx.textAlign='center';ctx.fillStyle=s.kind==='speed'?'#18251e':'#edf0e4';ctx.font='bold 18px Arial';
-  const maxW=cellW-24;let size=18;while(ctx.measureText(s.title).width>maxW&&size>10){size--;ctx.font=`bold ${size}px Arial`;}
-  ctx.fillText(s.title,ox+cellW/2,oy+38,maxW);ctx.font='11px Arial';ctx.fillText(s.subtitle,ox+cellW/2,oy+59,maxW);
-  const co=Math.cos(s.yaw),si=Math.sin(s.yaw),verts=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,-.5],[.5,.5],[-.5,.5]];
+ let boardIndex=0;
+ plan.signs.forEach(s=>{
+  const stop=s.kind==='stop',i=stop?boards:boardIndex++,ox=i%columns*cellW,oy=Math.floor(i/columns)*cellH;
+  if(!stop){
+   ctx.fillStyle=s.kind==='speed'?'#e6e4d9':'#1f3c32';ctx.fillRect(ox+3,oy+3,cellW-6,cellH-6);ctx.strokeStyle='#d6ddcb';ctx.lineWidth=2;ctx.strokeRect(ox+6,oy+6,cellW-12,cellH-12);
+   ctx.textAlign='center';ctx.fillStyle=s.kind==='speed'?'#18251e':'#edf0e4';ctx.font='bold 18px Arial';
+   const maxW=cellW-24;let size=18;while(ctx.measureText(s.title).width>maxW&&size>10){size--;ctx.font=`bold ${size}px Arial`;}
+   ctx.fillText(s.title,ox+cellW/2,oy+38,maxW);ctx.font='11px Arial';ctx.fillText(s.subtitle,ox+cellW/2,oy+59,maxW);
+  }
+  const co=Math.cos(s.yaw),si=Math.sin(s.yaw),verts=stop?octagon:rectangle;
   for(const [x,y]of verts){frontP.push(s.x+co*x*s.w,s.y+y*s.h,s.z-si*x*s.w);frontN.push(si,0,co);frontUV.push((ox+(x+.5)*cellW)/canvas.width,1-(oy+( .5-y)*cellH)/canvas.height);}
   for(const [x,y]of verts.slice().reverse()){backP.push(s.x+co*x*s.w-si*.045,s.y+y*s.h,s.z-si*x*s.w-co*.045);backN.push(-si,0,-co);}
   const postXs=s.w>2?[-s.w*.33,s.w*.33]:[0];for(const x of postXs){v.set(s.x+co*x-si*.08,s.y-1.25,s.z-si*x-co*.08);rotation.setFromAxisAngle(new T.Vector3(0,1,0),s.yaw);poleMatrices.push(matrix.compose(v,rotation,new T.Vector3(.07,2.5,.07)).clone());}

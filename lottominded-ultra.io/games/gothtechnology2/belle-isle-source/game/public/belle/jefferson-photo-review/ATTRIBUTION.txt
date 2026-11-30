@@ -1,0 +1,11 @@
+Andrew Jameson, 2008 photographs, CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Adaptations: perspective correction, wall sampling, estimated light compensation and periodic authored masonry/normal/ORM; KTX2 option adds vertical row reversal and lossy UASTC encoding. Derived textures CC BY-SA 3.0. Not current condition or calibrated material scans.
+https://commons.wikimedia.org/wiki/File:Frederick_Stearns_Building_Detroit_MI.jpg
+https://commons.wikimedia.org/wiki/File:Garden_Court_Apartments_Detroit_MI.jpg
+https://commons.wikimedia.org/wiki/File:Bagley_House_Detroit_MI.jpg
+https://commons.wikimedia.org/wiki/File:Pasadena_Apartments_Detroit_MI.jpg
+https://commons.wikimedia.org/wiki/File:The_Palms_Apartments_Detroit_MI.jpg
+
+Wells House, Andrew Jameson, 2008-09-27: https://commons.wikimedia.org/wiki/File:Wells_House_Detroit_MI.jpg
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Wells adaptation: rectification, estimated lighting removal, authored irregular brown ashlar with photo-derived color and microtexture, normal and ORM maps. KTX2 option adds vertical row reversal and lossy UASTC. Not calibrated scans.

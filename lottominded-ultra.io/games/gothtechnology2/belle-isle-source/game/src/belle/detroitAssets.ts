@@ -4,6 +4,8 @@ import {districts} from './detroitGround.ts';
 import {planDetroitProps} from './detroitProps.ts';
 import {warmLandmarkPrograms} from './landmarkPrograms.ts';
 import {warmObjectTextures} from './startupWork.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
+import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import {prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
 import {JEFFERSON_BUILDING_PLACEMENTS,JEFFERSON_PROP_PLACEMENTS} from './jeffersonPlacements.ts';
 import models from './districtModelUrls.ts';
@@ -31,24 +33,53 @@ export function fitStreetBuilding(b:Building):Fit|undefined {
 function matrix(x:number,y:number,z:number,yaw:number,w:number,h:number,d:number){
  const m=new T.Matrix4().makeRotationY(yaw);m.scale(new T.Vector3(w,h,d));m.setPosition(x,y,z);return m;
 }
-function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:string,maxDistance:number,street=false){
+function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:string,maxDistance:number,streetCells?:Map<string,T.Group>){
  const cells=new Map<string,T.Matrix4[]>();
  for(const m of locations){const key=Math.floor(m.elements[12]/240)+','+Math.floor(m.elements[14]/240);
   const group=cells.get(key)??[];group.push(m);cells.set(key,group);}
- const tiles:{mesh:T.InstancedMesh;cx:number;cz:number;range:number}[]=[];
+ const tiles:{mesh:T.Object3D;cx:number;cz:number;range:number}[]=[];
  object.updateMatrixWorld(true);
  object.traverse(o=>{if(!(o instanceof T.Mesh))return;
   for(const [key,transforms] of cells){
    const batch=new T.InstancedMesh(o.geometry,o.material,transforms.length),combined=new T.Matrix4();
    transforms.forEach((m,i)=>batch.setMatrixAt(i,combined.multiplyMatrices(m,o.matrixWorld)));
-   batch.computeBoundingSphere();batch.name=name;batch.receiveShadow=true;stage.add(batch);
-   const bs=batch.boundingSphere!,cell=key.split(',').map(Number);tiles.push({mesh:batch,cx:street?(cell[0]+.5)*240:bs.center.x,cz:street?(cell[1]+.5)*240:bs.center.z,range:street?maxDistance:maxDistance+bs.radius});
+   batch.computeBoundingSphere();batch.name=name;batch.receiveShadow=true;cacheStaticLocalTransform(batch);
+   if(streetCells){
+    // Every material of every facade in this cell has the same visibility.
+    // Keep them together so the renderer can skip the entire block at once.
+    let cell=streetCells.get(key);
+    if(!cell){
+     const [ix,iz]=key.split(',').map(Number);
+     cell=cacheStaticLocalTransform(new T.Group());cell.name='Detroit street block '+key;
+     streetCells.set(key,cell);stage.add(cell);tiles.push({mesh:cell,cx:(ix+.5)*240,cz:(iz+.5)*240,range:maxDistance});
+    }
+    cell.add(batch);
+   }else{
+    stage.add(batch);
+    const bs=batch.boundingSphere!;tiles.push({mesh:batch,cx:bs.center.x,cz:bs.center.z,range:maxDistance+bs.radius});
+   }
   }
  });
  return tiles;
 }
-export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],fallback:T.Group,architecturalProxies:Map<string,T.Mesh>){
- const tiles:ReturnType<typeof instances>=[];
+/** District meshes have fixed placements. All tiles keep their original distance
+ * test. A completely out-of-range pack can leave the scene until one tile
+ * reenters, avoiding traversal of hundreds of hidden meshes each frame. */
+export function updateDistrictPack(scene:T.Scene,stage:T.Group,tiles:ReturnType<typeof instances>,x:number,z:number){
+ let visible=false;
+ for(const tile of tiles){
+  tile.mesh.visible=Math.hypot(x-tile.cx,z-tile.cz)<tile.range;
+  if(tile.mesh.visible)visible=true;
+ }
+ if(visible&&!stage.parent)scene.add(stage);
+ else if(!visible&&stage.parent===scene)stage.removeFromParent();
+}
+
+export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
+ return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
+}
+export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],fallback:T.Group,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
+ const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  const jeffersonEnabled=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_ASSET_SKINS!=='0';
  const state={enabled:jeffersonEnabled,buildings:jeffersonEnabled?'waiting':'disabled',props:jeffersonEnabled?'waiting':'disabled',errors:[] as string[]};
  const jeffersonTiles:ReturnType<typeof instances>=[],propTiles:{object:T.Object3D;x:number;z:number}[]=[];
@@ -67,13 +98,13 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  // active lights. Only register its tiles after upload and program reflection.
  type PublishPack=(()=>void)&{abort?:()=>void};
  type PreparePack=(pack:T.Group,stage:T.Group,camera:T.Camera)=>PublishPack|Promise<PublishPack>;
- function load(url:string,camera:T.Camera,prepare:PreparePack){
+ function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group){
   if(started.has(url)||performance.now()<(retry.get(url)??0))return;
   retry.delete(url);
   started.add(url);
   void loader.loadAsync(url).then(({scene:pack})=>{
    const task=preparation.then(async()=>{
-    const stage=new T.Group();
+    const stage=new Stage();
     const publish=await prepare(pack,stage,camera);
     try {
      await warmObjectTextures(renderer,stage);
@@ -103,12 +134,14 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   try{selection=await prepareJeffersonBuildingSkins(fits,loader,{enabled:jeffersonEnabled,assignments:JEFFERSON_BUILDING_PLACEMENTS,footprints:districts.buildings});}
   catch(error){problem('buildings',error);console.warn('Jefferson skin pack unavailable; keeping original street art',error);}
   try{
+   const cells=new Map<string,T.Group>();
+   const styledIds=new Set([...excluded,...(selection?.byBuildingId.keys()??[])]);
    for(let i=0;i<4;i++){
     const prototype=pack.getObjectByName('SunsetBlock'+(i+1));if(!prototype)throw Error('Missing Sunset block');
     // Keep the original index-to-variant mapping when removing selected IDs.
-    const group=fits.filter((fit,n)=>n%4===i&&!selection?.byBuildingId.has(fit.id))
+    const group=streetVariantFits(fits,i,styledIds)
      .map(p=>matrix(p.x,terrain.height(p.x,p.z)-.05,p.z,p.yaw,p.w,p.h,p.d));
-    batches.push(...instances(stage,prototype,group,'Street at Sunset · city blocks',405,true));
+    batches.push(...instances(stage,prototype,group,'Street at Sunset · city blocks',405,cells));
    }
    if(selection){
     for(const prototype of new Set(selection.byBuildingId.values())){
@@ -118,14 +151,14 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
       // Assigned geometry is anchored to the unchanged mapped collider base.
       return matrix(p.x,terrain.height(...original.points[0]),p.z,p.yaw+(assignment.yawOffset??0),p.w,p.h,p.d);
      });
-     const added=instances(stage,prototype,group,'Jefferson · '+prototype.name,405,true);
+     const added=instances(stage,prototype,group,'Jefferson · '+prototype.name,405,cells);
      batches.push(...added);selectedBatches.push(...added);
     }
    }
   }catch(error){selection?.dispose();jeffersonTiles.length=0;throw error;}
   // The existing load() transaction warms every source first. Original map
   // proxies are hidden only when this combined original/new stage publishes.
-  const publish:PublishPack=()=>{tiles.push(...batches);jeffersonTiles.push(...selectedBatches);streetsReady=true;if(selection)state.buildings='published';};
+  const publish:PublishPack=()=>{packs.push({stage,tiles:batches});jeffersonTiles.push(...selectedBatches);streetsReady=true;if(selection)state.buildings='published';};
   publish.abort=()=>{selection?.dispose();jeffersonTiles.length=0;if(jeffersonEnabled)state.buildings='fallback';};
   return publish;
  }
@@ -143,7 +176,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
    warmPrograms:(group,view,world)=>warmLandmarkPrograms(renderer,group,view,world)});
   }catch(error){problem('props',error);console.warn('Jefferson street details unavailable; keeping original scenery',error);}
   const publish:PublishPack=()=>{
-   tiles.push(...batches);
+   packs.push({stage,tiles:batches});
    if(streetKit){streetKit.publish();state.props='published';for(const object of streetKit.group.children)propTiles.push({object,x:object.position.x,z:object.position.z});}
   };
   publish.abort=()=>{streetKit?.dispose();if(jeffersonEnabled)state.props='fallback';};
@@ -153,8 +186,8 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   if(Math.hypot(x-lastX,z-lastZ)<16&&Math.min(...retry.values())>performance.now())return;
   lastX=x;lastZ=z;
   // Begin on the bridge between the island landing and the mainland.
-  if(x<520)load(models['street-at-sunset'],camera,prepareStreets);
-  load(models['detroit-scenery'],camera,prepareProps);
+  if(x<520)load(models['street-at-sunset'],camera,prepareStreets,FixedSceneryGroup);
+  load(models['detroit-scenery'],camera,prepareProps,FixedSceneryGroup);
   for(const p of districts.models)if(Math.hypot(p.point[0]-x,p.point[1]-z)<(p.asset==='elmwood-chapel'?270:350)){
    load(models[p.asset],camera,(object,stage)=>{
     object.position.set(p.point[0],terrain.height(...p.point),p.point[1]);
@@ -169,7 +202,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
   if(streetsReady)for(const proxy of fallback.children){const [cx,cz]=proxy.userData.tile as Point;proxy.visible=Math.hypot(x-cx,z-cz)>=405;}
-  for(const t of tiles)t.mesh.visible=Math.hypot(x-t.cx,z-t.cz)<t.range;
+  for(const {stage,tiles} of packs)updateDistrictPack(scene,stage,tiles,x,z);
   for(const p of propTiles)p.object.visible=Math.hypot(x-p.x,z-p.z)<140;
  };
 }

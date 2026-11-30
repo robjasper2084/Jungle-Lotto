@@ -61,7 +61,12 @@ export class Photography {
   // These world getters refresh the hand's ancestors; unrelated bones and
   // meshes do not need another full traversal just to place the carried camera.
   if(this.carried.visible){const hand=hero.getObjectByName('RightHand')??hero.getObjectByName('Hand_R');if(hand){this.carried.position.copy(hand.getWorldPosition(new T.Vector3()));this.carried.quaternion.copy(hero.getWorldQuaternion(new T.Quaternion()));this.carried.position.y-=.08;}else this.carried.visible=false;}
-  if(!this.active)return;
+  if(!this.active){
+   // The overlay's skinned arms have no pose or matrix work during ordinary riding.
+   if(this.rig.parent===this.scene)this.rig.removeFromParent();
+   return;
+  }
+  if(!this.rig.parent)this.scene.add(this.rig);
   if(hero.uuid!==this.actorId)this.prepareArms(hero);
   const frame=this.capture.frame();camera.fov=lensFov(this.mm,this.capture.zoom,this.canvas.height,this.capture.finder?frame.h:this.canvas.height);camera.updateProjectionMatrix();
   this.rig.position.copy(camera.position);this.rig.quaternion.copy(camera.quaternion);const compact=Math.min(1,Math.max(.6,camera.aspect/.9));this.rig.scale.set(compact,compact,1);if(compact<1)this.rig.position.add(new T.Vector3(-.07,0,0).applyQuaternion(camera.quaternion));this.overlay.position.copy(camera.position);this.overlay.quaternion.copy(camera.quaternion);this.overlay.aspect=camera.aspect;this.overlay.updateProjectionMatrix();
