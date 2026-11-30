@@ -1,0 +1,72 @@
+{
+  "id": "wells-brown-ashlar",
+  "buildingId": "955779335",
+  "sourceRun": 46313849941,
+  "sourceArtifact": 15332003463,
+  "sourceArchiveSha256": "26421fa2dd1df19d54fd5408c89e432581d14e58e653c191ba6debc0f5659996",
+  "sourceSha256": "88d38568fed2a8828b74094c2a3c07a29ddb652512f326967fb9cbcd94d97ea7",
+  "source": "https://commons.wikimedia.org/wiki/File:Wells_House_Detroit_MI.jpg",
+  "creator": "Andrew Jameson",
+  "captureDate": "2008-09-27",
+  "license": "CC-BY-SA-3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "panelSha256": "fd8607fe0da2e8a97921f7f657929d237dff39093d0185bbd898070fd99464c0",
+  "quad": [
+    625,
+    520,
+    778,
+    530,
+    780,
+    1102,
+    626,
+    1102
+  ],
+  "panelSize": [
+    154,
+    580
+  ],
+  "cropPixels": [
+    [
+      10,
+      20,
+      137,
+      170
+    ],
+    [
+      10,
+      270,
+      137,
+      440
+    ]
+  ],
+  "tileMeters": [
+    2.48,
+    2.04
+  ],
+  "size": 512,
+  "maps": {
+    "baseColor": "93d610590d7dbaa344e2f5e04c98adbc91cd5f8a178e465a0af9c5ea4fc332a9",
+    "normal": "c3a43f7dd2ab363080b1ec58e6ad0add05c19896831242d6b4471a2e7bbd40c9",
+    "orm": "45ee6c67cf11892858613ced567d1e4f0b16d6f20fa1b2f06b80013165d3e3fc"
+  },
+  "localReproduction": {
+    "command": "python wells_material.py Jefferson_Wells_Reference.zip output-new",
+    "dependencies": "numpy==2.3.5 Pillow==12.3.0 scipy==1.17.0",
+    "sourceBlob": "615e8e667fecaadc706be0e1d7c8e4b74d98636a",
+    "sourceMatchesTestedLocal": true,
+    "twoBuildsIdentical": true,
+    "maxSeamRatio": 0.815,
+    "normalVectorCheck": true,
+    "dielectricORM": true,
+    "outputManifestSha256": "344ad3a65105d723fd28a3870f1ae98dd809eab1f26f177066373892230bf26a"
+  },
+  "package": {
+    "name": "Jefferson_Wells_Photo_Material_Supplement.zip",
+    "sha256": "54bee316b3c6883ee106d9bdce0d513511b332cedd946d2f5d46ca37a868999a",
+    "bytes": 2501462
+  },
+  "limitations": "Photo-derived color and fine texture, estimated exposure, authored irregular stone courses and relief; not calibrated or surveyed. Separate offline supplement; not in active five-material compression run.",
+  "runtimeApproved": false,
+  "gpuCompressionVerified": false,
+  "nativePerformanceVerified": false
+}
