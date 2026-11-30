@@ -15,7 +15,7 @@ try {
  await page.addInitScript(()=>{
   localStorage.setItem('belle-graphics-v1',JSON.stringify({quality:'high',cap:60,antiAliasing:'automatic'}));
   let renderer,frame=0,start=0,now=0,position,active=false,seq=0,poll=0,queryCount=0,dropped=0,disjoint=0,peak=0;
-  let timer;const pending=[],frames=[],groups=new Map(),long=[],sampledFrames=new Set();
+  let timer;const pending=[],frames=[],groups=new Map(),long=[],sampledFrames=new Set(),uploads=[],framesOverBudget=[];
   function group(key){if(!groups.has(key))groups.set(key,{key,draws:0,cpuMs:0,gpuCount:0,gpuMs:0,maxGpu:0});return groups.get(key);}
   function tick(t){
    if(active){
@@ -38,9 +38,39 @@ try {
   window.__THREE_DEVTOOLS__.addEventListener('observe',e=>{
    const r=e.detail;if(!r.renderBufferDirect||r.domElement?.id!=='game')return;
    renderer=r;const gl=r.getContext();timer=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+   let drawName='',renderDepth=0;
+   for(const fn of ['bufferData','bufferSubData']){
+    const upload=gl[fn];
+    gl[fn]=function(target,offset,data){
+     if(!active||!renderDepth)return upload.apply(this,arguments);
+     const start=performance.now();
+     try{return upload.apply(this,arguments);}
+     finally{
+      const source=fn==='bufferData'?offset:data,bytes=typeof source==='number'?source:source?.byteLength??0;
+      const ms=performance.now()-start;
+      if(uploads.length<6000&&(ms>=2||fn==='bufferData'))uploads.push({frame,x:position?.[0],z:position?.[2],object:drawName,fn,target,bytes,ms});
+     }
+    };
+   }
+   const render=r.render;
+   r.render=function(scene){
+    if(!active||renderDepth)return render.apply(this,arguments);
+    const start=performance.now();renderDepth++;
+    try{return render.apply(this,arguments);}
+    finally{
+     renderDepth--;const ms=performance.now()-start;
+     if(ms>=35&&framesOverBudget.length<1000)framesOverBudget.push({frame,x:position?.[0],z:position?.[2],ms,scene:scene?.name,target:!!r.getRenderTarget()});
+    }
+   };
    const original=r.renderBufferDirect;
    r.renderBufferDirect=function(cam,scene,geo,mat,obj,groupIndex){
-    if(!active||frame%4!==0)return original.apply(this,arguments);
+    if(!active)return original.apply(this,arguments);
+    const previous=drawName;drawName=obj.name||obj.parent?.name||obj.type;
+    if(frame%4!==0){
+     const entered=performance.now();
+     try{return original.apply(this,arguments);}
+     finally{const cost=performance.now()-entered;if(cost>=24&&long.length<2000)long.push({key:'unsampled|'+(scene?'color':'depth')+'|'+(mat.name||mat.type)+'|'+drawName,frame,x:position?.[0],z:position?.[2],cost});drawName=previous;}
+    }
     const x=position?.[0]??0,segment=x<45?'approach':x<390?'span':x<455?'landing':x<525?'clock':x<595?'shelter':'newsboy';
     const key=segment+'|'+(scene?'color':'depth')+'|'+(mat.name||mat.type)+'|'+(obj.name||obj.parent?.name||obj.type);
     const info=group(key);info.draws++;seq++;
@@ -52,13 +82,13 @@ try {
     try{return original.apply(this,arguments);}
     finally{const cost=performance.now()-start;info.cpuMs+=cost;
      if(q){gl.endQuery(timer.TIME_ELAPSED_EXT);pending.push({q,key});peak=Math.max(peak,pending.length);}
-     if(cost>=8&&long.length<2000)long.push({key,frame,x,z:position?.[2],cost});
+     if(cost>=8&&long.length<2000)long.push({key,frame,x,z:position?.[2],cost});drawName=previous;
     }
    };
   });
   window.bridgeTrace={start(){start=performance.now();now=0;active=true;},stop(){
    active=false;const gl=document.querySelector('#game').getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
-   return {renderer:gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),contextLost:gl.isContextLost(),timerSupported:!!timer,queryCount,poll,disjoint,dropped,peak,sampledFrames:sampledFrames.size,duration:performance.now()-start,frames,groups:[...groups.values()],long};}};
+   return {renderer:gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),contextLost:gl.isContextLost(),timerSupported:!!timer,queryCount,poll,disjoint,dropped,peak,sampledFrames:sampledFrames.size,duration:performance.now()-start,frames,groups:[...groups.values()],long,uploads,framesOverBudget};}};
  });
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const url=(process.env.BRIDGE_URL||'http://127.0.0.1:'+server.address().port+'/')+'?profile=1&gds-capture=1&locationPerf=1';
@@ -75,7 +105,7 @@ try {
  const heartbeat=setInterval(()=>page.keyboard.down('w').catch(()=>{}),1000);
  try{await page.waitForTimeout(90000);}
  finally{clearInterval(heartbeat);await page.keyboard.up('w');}
- const data=await page.evaluate(()=>window.bridgeTrace.stop());data.errors=errors;data.runtime='1c3fa9d97188f3efdbc0e1b0ec9051a7b54474fc';data.acceptance=false;
+ const data=await page.evaluate(()=>window.bridgeTrace.stop());data.errors=errors;data.runtime='e97b1ab3b76cc10717cbedb2137c2894fff029d5';data.acceptance=false;
  const {profile}=await cdp.send('Profiler.stop');await writeFile(resolve(out,'cpu.cpuprofile'),JSON.stringify(profile));
  await writeFile(resolve(out,'trace.json'),JSON.stringify(data));
  console.log(JSON.stringify({renderer:data.renderer,queries:data.poll,timerSupported:data.timerSupported,frames:data.frames.length,long:data.long.length,errors}));
