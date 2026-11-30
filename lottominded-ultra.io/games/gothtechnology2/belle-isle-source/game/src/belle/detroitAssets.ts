@@ -57,11 +57,24 @@ function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:st
  });
  return tiles;
 }
+/** District meshes have fixed placements. All tiles keep their original distance
+ * test. A completely out-of-range pack can leave the scene until one tile
+ * reenters, avoiding traversal of hundreds of hidden meshes each frame. */
+export function updateDistrictPack(scene:T.Scene,stage:T.Group,tiles:ReturnType<typeof instances>,x:number,z:number){
+ let visible=false;
+ for(const tile of tiles){
+  tile.mesh.visible=Math.hypot(x-tile.cx,z-tile.cz)<tile.range;
+  if(tile.mesh.visible)visible=true;
+ }
+ if(visible&&!stage.parent)scene.add(stage);
+ else if(!visible&&stage.parent===scene)stage.removeFromParent();
+}
+
 export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
  return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
 }
 export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],fallback:T.Group,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
- const tiles:ReturnType<typeof instances>=[];
+ const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  const started=new Set<string>(),retry=new Map<string,number>();
  let preparation=Promise.resolve();
  let lastX=Infinity,lastZ=Infinity,streetsReady=false;
@@ -100,7 +113,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
    const group=streetVariantFits(fits,i,excluded).map(p=>matrix(p.x,terrain.height(p.x,p.z)-.05,p.z,p.yaw,p.w,p.h,p.d));
    batches.push(...instances(stage,prototype,group,'Street at Sunset · city blocks',405,cells));
   }
-  return ()=>{tiles.push(...batches);streetsReady=true;};
+  return ()=>{packs.push({stage,tiles:batches});streetsReady=true;};
  }
  function prepareProps(pack:T.Group,stage:T.Group){
   const batches:ReturnType<typeof instances>=[];
@@ -109,7 +122,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
    const proto=pack.getObjectByName(name+'__LOD0');if(!proto)throw Error('Missing scenery '+name);
    batches.push(...instances(stage,proto,positions,name,name==='CityFacade'?650:140));
   }
-  return ()=>{tiles.push(...batches);};
+  return ()=>{packs.push({stage,tiles:batches});};
  }
  return (x:number,z:number,camera:T.Camera)=>{
   if(Math.hypot(x-lastX,z-lastZ)<16&&Math.min(...retry.values())>performance.now())return;
@@ -131,6 +144,6 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
   if(streetsReady)for(const proxy of fallback.children){const [cx,cz]=proxy.userData.tile as Point;proxy.visible=Math.hypot(x-cx,z-cz)>=405;}
-  for(const t of tiles)t.mesh.visible=Math.hypot(x-t.cx,z-t.cz)<t.range;
+  for(const {stage,tiles} of packs)updateDistrictPack(scene,stage,tiles,x,z);
  };
 }

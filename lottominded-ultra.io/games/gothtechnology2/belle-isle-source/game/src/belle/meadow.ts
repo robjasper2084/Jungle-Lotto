@@ -1,5 +1,6 @@
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
+import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {loadStartupBytes} from './startupAssets.ts';
 import {meadowBudget,meadowRandom,type MeadowCell,type MeadowPlan} from './meadowPlan.ts';
 
@@ -20,7 +21,10 @@ function seedMeadowCell([cx,cz,ground,zone]:MeadowCell,size:number,dummy:T.Objec
   color.setHSL(.20+meadowRandom(cx,cz,i*5+4)*.035,.18+patch*.13,.61+heightSeed*.22).toArray(colors,i*3);
   points[i*2]=px;points[i*2+1]=pz;
  }
- return {count,points,matrices,colors,windPhases};
+ // Two extra metres cover every curved blade tip, wind and rider displacement.
+ const half=size*.5+2;
+ const box=new T.Box3(new T.Vector3(cx*size-half,ground-1,cz*size-half),new T.Vector3(cx*size+half,ground+1,cz*size+half));
+ return {count,points,matrices,colors,windPhases,box};
 }
 
 function uploadMeadowRange(attribute:T.InstancedBufferAttribute,first:number,end:number){
@@ -70,7 +74,7 @@ export async function addMeadow(scene:T.Scene){
  // shader, even when its entire cell is behind the camera. Three can cull a
  // tile separately for each camera, including reflections and split views.
  const cellsPerTile=2,maxPerCell=124;
- type Tile={mesh:T.InstancedMesh;windPhase:T.InstancedBufferAttribute;seeds:Float64Array;firstDirty:number;endDirty:number};
+ type Tile={mesh:T.InstancedMesh;rows:InstanceRow[];windPhase:T.InstancedBufferAttribute;seeds:Float64Array;firstDirty:number;endDirty:number};
  const tiles:Tile[]=[],free:Tile[]=[],tileForCell=new Map<number,Tile>();
  let seeded=new Map<MeadowCell,ReturnType<typeof seedMeadowCell>>();
  const clipBounds=new T.Sphere(),pixels=new T.Vector2();
@@ -99,11 +103,11 @@ export async function addMeadow(scene:T.Scene){
    if(error*projected<near-error)display.setDrawRange(indices.length,distantIndices.length);
   };
   mesh.onAfterRender=()=>display.setDrawRange(0,indices.length);
-  const tile={mesh,windPhase,seeds:new Float64Array(mesh.instanceMatrix.count),firstDirty:Infinity,endDirty:0};
+  const rows:InstanceRow[]=[];trimOffscreenInstanceRows(mesh,rows);
+  const tile={mesh,rows,windPhase,seeds:new Float64Array(mesh.instanceMatrix.count),firstDirty:Infinity,endDirty:0};
   tiles.push(tile);scene.add(mesh);return tile;
  }
  free.push(allocateTile()); // Include this material and its instance colours in initial shader preparation.
- const cellMin=new T.Vector3(),cellMax=new T.Vector3();
  const dummy=new T.Object3D(),color=new T.Color();let quality:keyof typeof meadowBudget='automatic',lastX=Infinity,lastZ=Infinity;
  let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;const motion=document.getElementById('motion') as HTMLInputElement|null;motion?.addEventListener('change',()=>reduced=motion.checked);
  const stats={cells:plan.cells.length,tufts:0,trianglesPerTuft:56};
@@ -121,20 +125,17 @@ export async function addMeadow(scene:T.Scene){
   const nearby=[];for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){const cell=cells.get((ix+dx)*65536+iz+dz);if(cell&&Math.hypot(cell[0]*plan.cellSize-x,cell[1]*plan.cellSize-z)<budget.radius+plan.cellSize)nearby.push(cell);}
   nearby.sort((a,b)=>(a[0]*plan.cellSize-x)**2+(a[1]*plan.cellSize-z)**2-((b[0]*plan.cellSize-x)**2+(b[1]*plan.cellSize-z)**2));
   const nextSeeded=new Map<MeadowCell,ReturnType<typeof seedMeadowCell>>();
-  for(const tile of tiles){tile.mesh.count=0;tile.mesh.boundingBox!.makeEmpty();tile.firstDirty=Infinity;tile.endDirty=0;}
+  for(const tile of tiles){tile.mesh.count=0;tile.mesh.boundingBox!.makeEmpty();tile.rows.length=0;tile.firstDirty=Infinity;tile.endDirty=0;}
   let count=0,edge=budget.radius;for(const cell of nearby){
    if(count>=budget.tufts){edge=Math.min(budget.radius,Math.hypot(cell[0]*plan.cellSize-x,cell[1]*plan.cellSize-z)-plan.cellSize*.75);break;}
-   const [cx,cz,ground]=cell,source=seeded.get(cell)??seedMeadowCell(cell,plan.cellSize,dummy,color);
+   const [cx,cz]=cell,source=seeded.get(cell)??seedMeadowCell(cell,plan.cellSize,dummy,color);
    nextSeeded.set(cell,source);
    const key=Math.floor(cx/cellsPerTile)*65536+Math.floor(cz/cellsPerTile);
    let tile=tileForCell.get(key);
    if(!tile){tile=free.pop()??allocateTile();tileForCell.set(key,tile);}
    const mesh=tile.mesh,seedBase=(cx*65536+cz)*128+1;
-   // Two metres beyond each seed cell covers the tuft radius, 1.3x
-   // instance scale, curved tips, wind and maximum rider displacement.
-   const half=plan.cellSize*.5+2;
-   mesh.boundingBox!.expandByPoint(cellMin.set(cx*plan.cellSize-half,ground-1,cz*plan.cellSize-half));
-   mesh.boundingBox!.expandByPoint(cellMax.set(cx*plan.cellSize+half,ground+1,cz*plan.cellSize+half));
+   mesh.boundingBox!.union(source.box);
+   const firstInCell=mesh.count;
    const radius=plan.cellSize*.5;
    const allInside=Math.hypot(Math.abs(cx*plan.cellSize-x)+radius,Math.abs(cz*plan.cellSize-z)+radius)<=budget.radius;
    for(let i=0;i<source.count&&count<budget.tufts;i++){
@@ -148,6 +149,7 @@ export async function addMeadow(scene:T.Scene){
     }
     count++;
    }
+   if(mesh.count>firstInCell)tile.rows.push({box:source.box,end:mesh.count});
   }
   range.value=Math.max(12,edge);stats.tufts=count;
   seeded=nextSeeded;

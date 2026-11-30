@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {uploadChangedPlacements} from './instanceUpload.ts';
 import {SHORE_BUDGETS,visibleWithHysteresis} from './environmentDetail.ts';
 import {createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial} from './shoreStone.ts';
@@ -55,6 +56,17 @@ test('high shore tiles retain placements while switching detail at the rock boun
  pool.update(1,1);
  assert.equal(scene.children[1],root);
  assert.deepEqual(root.children[0].children,split);
+});
+test('deferred placement uploads keep disjoint changes until the next native draw',()=>{
+ const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),50);
+ mesh.setColorAt(0,new T.Color());
+ for(const [first,end] of [[9,12],[2,4],[19,20],[6,6]])uploadChangedPlacements(mesh,first,end);
+ for(const attribute of [mesh.instanceMatrix,mesh.instanceColor!]){
+  assert.deepEqual(attribute.updateRanges,[{start:2*attribute.itemSize,count:18*attribute.itemSize}]);
+  assert.equal(attribute.version,3);attribute.clearUpdateRanges();
+ }
+ uploadChangedPlacements(mesh,15,16);
+ assert.deepEqual(mesh.instanceMatrix.updateRanges,[{start:240,count:16}]);
 });
 test('shore buffers upload when the camera brings different placements into range',()=>{
  const scene=new T.Scene(),instances=[0,26,500].map((x,i)=>({x,y:2,z:0,yaw:0,sx:1,sy:1,sz:1,color:i?0x335522:0x667744}));
