@@ -39,3 +39,40 @@ test('manual matrices are retained and an explicit local update still propagates
  original.updateMatrixWorld(true);cached.updateMatrixWorld(true);
  assert.deepEqual(cached.matrixWorld.elements,original.matrixWorld.elements);
 });
+
+test('a fixed scene root skips unchanged scenery matrices and still updates moving descendants',()=>{
+ const scenes=[new T.Scene(),cacheStaticLocalTransform(new T.Scene())];
+ const scenery=scenes.map(scene=>{
+  const object=new T.Group();
+  object.position.set(14,.25,-9);
+  object.rotation.y=.8;
+  scene.add(cacheStaticLocalTransform(object));
+  return object;
+ });
+ const actors=scenery.map(group=>{
+  const actor=new T.Object3D();
+  group.add(actor);
+  return actor;
+ });
+ scenes.forEach(scene=>scene.updateMatrixWorld());
+ assert.deepEqual(scenery[1].matrixWorld.elements,scenery[0].matrixWorld.elements);
+ const multiplyCalls=[0,0];
+ scenery.forEach((object,index)=>{
+  const matrix=object.matrixWorld,multiply=matrix.multiplyMatrices;
+  matrix.multiplyMatrices=function(left,right){
+   multiplyCalls[index]++;
+   return multiply.call(this,left,right);
+  };
+ });
+ for(let frame=0;frame<6;frame++){
+  actors.forEach(actor=>{actor.position.z=frame*3;actor.rotation.x=frame*.17;});
+  scenes.forEach(scene=>scene.updateMatrixWorld());
+  assert.deepEqual(scenery[1].matrixWorld.elements,scenery[0].matrixWorld.elements);
+  assert.deepEqual(actors[1].matrixWorld.elements,actors[0].matrixWorld.elements);
+ }
+ assert.deepEqual(multiplyCalls,[6,0]);
+ scenery.forEach(object=>{object.position.x=23;object.updateMatrix();});
+ scenes.forEach(scene=>scene.updateMatrixWorld());
+ assert.deepEqual(scenery[1].matrixWorld.elements,scenery[0].matrixWorld.elements);
+ assert.deepEqual(actors[1].matrixWorld.elements,actors[0].matrixWorld.elements);
+});
