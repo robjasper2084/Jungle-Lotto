@@ -145,7 +145,8 @@ export function assertContact({before,after,trace,id,axis}){
   assert.equal(visual.height,height);assert.equal(visual.radius,probe.radius);assert.equal(visual.maxDistance,probe.maxDistance);
   const origin=[after.actor.x,after.actor.y+height,after.actor.z],direction=[Math.sin(after.actor.headingY),0,Math.cos(after.actor.headingY)];
   assert(visual.origin?.length===3&&visual.origin.every((v,j)=>v===origin[j]),'Visible sweep moved the actual actor origin');
-  assert(visual.direction?.length===3&&visual.direction.every((v,j)=>v===direction[j]),'Visible sweep changed the actual heading');
+  // Chromium and Node can round sin and cos slightly differently for the same heading.
+  assert(visual.direction?.length===3&&visual.direction.every((v,j)=>Number.isFinite(v)&&Math.abs(v-direction[j])<=8*Number.EPSILON),'Visible sweep changed the actual heading');
   assert.deepEqual(visual.unsupportedMeshes,[],'Visible triangle coverage contains unsupported geometry');
   assert(Number.isSafeInteger(visual.checkedTriangles)&&visual.checkedTriangles>=0);
   if(visual.hit){

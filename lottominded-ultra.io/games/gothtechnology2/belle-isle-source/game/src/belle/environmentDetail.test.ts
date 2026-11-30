@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {SHORE_BUDGETS,visibleWithHysteresis} from './environmentDetail.ts';
 import {createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
+import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial} from './shoreStone.ts';
 
 test('landmark visibility stays stable inside a culling dead band',()=>{
  let visible=true;
@@ -78,4 +79,52 @@ test('shore buffers upload when the camera brings different placements into rang
  assert.equal(mesh.count,1);
  assert.equal(mesh.instanceMatrix.version,matrixVersion+1);
  assert.equal(mesh.instanceColor!.version,colorVersion+1);
+});
+
+test('riprap keeps shader-deformed stones within bounds and culls each camera independently',()=>{
+ const geometry=shoreStoneGeometry(),bound=shoreStoneBound(geometry),positions=geometry.getAttribute('position');
+ for(let i=0;i<positions.count;i++){
+  const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+  for(const fade of [0,.5,1])for(const lean of [-.24,.24])for(const rise of [.8,1.2]){
+   assert(Math.hypot(fade*x+lean*y,fade*y*rise,fade*z)<=bound.radius+1e-8);
+  }
+ }
+ const skin=new T.Texture(),scene=new T.Scene(),material=shoreStoneMaterial({dry:skin,wet:skin,scree:skin});
+ const stones=[-20,20].map((z,i)=>({x:0,y:0,z,yaw:0,sx:1,sy:1,sz:1,color:i?0xff0000:0x00ff00}));
+ const pool=createShoreDetailPool(scene,geometry,material,stones,'rocks','test riprap',bound);
+ pool.update(0,0);
+ const mesh=scene.children[0] as T.InstancedMesh,camera=new T.PerspectiveCamera(60,1,.1,200);
+ const matrix=new T.Matrix4(),color=new T.Color();
+ for(const z of [-20,20,-20]){
+  camera.lookAt(0,0,z);camera.updateMatrixWorld(true);
+  scene.onBeforeRender({} as T.WebGLRenderer,scene,camera,geometry,material,null!);
+  assert.equal(mesh.count,1);mesh.getMatrixAt(0,matrix);mesh.getColorAt(0,color);
+  assert.equal(matrix.elements[14],z);assert.equal(color.getHex(),z<0?0x00ff00:0xff0000);
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,0,-Math.sign(z)));
+  assert(ray.intersectObject(mesh).some(h=>h.instanceId===(z<0?1:0)));
+ }
+ assert.equal(pool.stats.visible,2);
+});
+test('High shoreline tiles keep camera-visible colors and preserve picking for the original instance IDs',()=>{
+ const geometry=shoreStoneGeometry(),near=shoreStoneGeometry('near'),distant=shoreStoneGeometry('distant');
+ const viewBound=shoreStoneBound(geometry).union(shoreStoneBound(near)).union(shoreStoneBound(distant));
+ const skin=new T.Texture(),scene=new T.Scene(),material=shoreStoneMaterial({dry:skin,wet:skin,scree:skin});
+ const stones=[20,30].map((z,i)=>({x:40,y:0,z,yaw:0,sx:1,sy:1,sz:1,color:i?0xff0000:0x00ff00}));
+ const pool=createShoreDetailPool(scene,geometry,material,stones,'rocks','High riprap fixture',{near,distant,viewBound});
+ pool.setQuality('high');pool.update(40,25);scene.updateMatrixWorld(true);
+ const mesh=scene.getObjectByName('High riprap fixture High') as T.InstancedMesh;
+ assert(mesh);assert.equal(mesh.geometry,near);
+ const camera=new T.PerspectiveCamera(60,1,.1,200),matrix=new T.Matrix4(),color=new T.Color();
+ camera.position.set(40,0,25);
+ const renderer={} as T.WebGLRenderer;
+ for(const z of [20,30,20]){
+  camera.lookAt(40,0,z);camera.updateMatrixWorld(true);
+  scene.onBeforeRender(renderer,scene,camera,geometry,material,null!);
+  assert.equal(mesh.count,1);mesh.getMatrixAt(0,matrix);mesh.getColorAt(0,color);
+  assert.equal(matrix.elements[14],z);assert.equal(color.getHex(),z===20?0x00ff00:0xff0000);
+  const ray=new T.Raycaster(camera.position,new T.Vector3(0,0,z===20?1:-1));
+  assert(ray.intersectObject(mesh).some(h=>h.instanceId===(z===20?1:0)));
+ }
+ assert.equal(pool.stats.visible,2);
+ pool.setQuality('smooth');pool.update(40,25);assert.equal(scene.getObjectByName(mesh.name),undefined);
 });
