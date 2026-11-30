@@ -1,3 +1,4 @@
+import {macArthurLampReflection} from './bridgeReflections.ts';
 import {maskDistrictGround} from './detroitWaterMask.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {skyRadiance} from './volumetricSky.ts';
@@ -18,6 +19,10 @@ type Vehicle={x:number;y:number;z:number;speed:number;rpm:number}|null;
 /** Geographic water surfaces with a bounded near-field mesh and vehicle displacement. */
 export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,terrain:ParkTerrain,polygon:(p:Point[],y:number,holes?:Point[][])=>T.BufferGeometry){
  const fountainNight={value:0},fountain=scottLayout(map),fountainLighting=createFountainLighting();const reflectionTint={value:new T.Color(1,1,1)},skyLight={value:1};
+ const bridge=map.bridge,bridgeLength=bridge?.length??0;
+ const bridgeAxis={value:new T.Vector4()};
+ if(bridgeLength>0)bridgeAxis.value.set(bridge.a[0],bridge.a[1],
+  (bridge.b[0]-bridge.a[0])/bridgeLength,(bridge.b[1]-bridge.a[1])/bridgeLength);
  const riverSunDirection={value:new T.Vector3(0,1,0)},riverSunGlint={value:0};
  const time={value:0},centre={value:new T.Vector2()},vehicle={value:new T.Vector4(0,0,0,0)},ripples={value:Array.from({length:12},()=>new T.Vector4(0,0,-100,0))};const shipWake={value:Array.from({length:4},()=>new T.Vector4())},shipShape={value:Array.from({length:4},()=>new T.Vector4())};let active:Vehicle=null,lastRipple=0,cursor=0;
  const activeRipples={value:false};
@@ -103,6 +108,11 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  ${riverPhotoGlintGLSL(REFERENCE_STYLE)}
 
 `);
+   if(kind!=='lagoon'&&bridgeLength>0){
+    Object.assign(shader.uniforms,{bridgeAxis,bridgeLength:{value:bridgeLength}});
+    shader.fragmentShader='uniform vec4 bridgeAxis;uniform float bridgeLength;\n'+shader.fragmentShader.replace(
+     '#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+macArthurLampReflection);
+   }
    if(kind==='lagoon')shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
  // Reflected lamps lie on the sight line to virtual light sources beneath the water plane.
  vec3 lightReflection=vec3(0.);float localPool=1.-smoothstep(115.,150.,length(riverWorld.xz-fountainCentre));
@@ -117,7 +127,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  }
  totalEmissiveRadiance+=lightReflection*fountainNight*localPool;
  `);
-  };m.customProgramCacheKey=()=>kind==='lagoon'?'lagoon-reactive-water-multiscale-ring-v11':'river-reactive-water-multiscale-ring-v13';return m;
+  };m.customProgramCacheKey=()=>kind==='lagoon'?'lagoon-reactive-water-multiscale-ring-v11':bridgeLength>0?'river-reactive-water-multiscale-ring-v14-bridge':'river-reactive-water-multiscale-ring-v13';return m;
  }
  const ring=riverFarRing(),farGeometry=new T.BufferGeometry();farGeometry.setAttribute('position',new T.Float32BufferAttribute(ring.positions,3));farGeometry.setAttribute('uv',new T.Float32BufferAttribute(ring.uv,2));farGeometry.setIndex(ring.indices);farGeometry.computeVertexNormals();
  // Smooth mode keeps the same visible river geometry without GPU-heavy

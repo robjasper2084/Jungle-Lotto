@@ -40,10 +40,16 @@ export function addFountainFlow(scene:T.Scene,map:ParkMap,architecture:T.Object3
  vec2 q=basinP.xz-scottCentre;float r=length(q),a=atan(q.x,q.y);float nearScott=1.-smoothstep(75.,100.,r);
  float caustic=pow(.5+.5*sin(basinP.x*3.+sin(basinP.z*2.3+flowTime*.8)+flowTime),8.)*pow(.5+.5*cos(basinP.z*2.7-flowTime*.7),2.)*(1.-smoothstep(.15,.65,length(fwidth(basinP.xz))));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.35,.49,.35),nearScott*(1.-flowNight)*.6);
+ if(basinP.y>3.4&&r<13.){
+  float wetRim=.5+.5*sin(r*11.-flowTime*1.9+.8*sin(a*9.));
+  diffuseColor.rgb=mix(vec3(.031,.084,.077),vec3(.089,.168,.146),wetRim*.48+caustic*.35);
+ }
  totalEmissiveRadiance+=vec3(.16,.22,.13)*caustic*(1.-flowNight)*nearScott;
  vec3 c=mix(fountainPrimary,fountainSecondary,.5+.5*sin(a*2.+.9));
  float poolLight=.045+.30*pow(.5+.5*cos(a*8.+sin(r*2.-flowTime)*.15),18.)*exp(-abs(r-14.)*.12);
  if(r>20.)poolLight=.12+.13*pow(.5+.5*sin(r*.85+sin(basinP.x*6.+flowTime)*.15),12.);
+ float streak=.5+.5*cos(a*8.+.16*sin(basinP.z*4.+flowTime));
+ poolLight+=.40*pow(streak,10.)*exp(-abs(r-7.)*.24);
  totalEmissiveRadiance+=c*poolLight*flowNight*nearScott;
  `);};basin.customProgramCacheKey=()=>'fountain-basin-caustic-uplight-cycle-v4';scott.water.material=basin;
 

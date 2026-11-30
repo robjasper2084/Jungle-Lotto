@@ -1,9 +1,13 @@
 import * as T from 'three';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
+import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
-import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 
 export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
+type RockTile={mesh:T.InstancedMesh;bounds:T.Box2};
+const rockTileSize=110;
+const rockDetailTileSize=rockTileSize/3;
 
 /** Shared low-poly blades: opaque geometry, with neither alpha cards nor wind. */
 export function bankGrassGeometry(){
@@ -15,9 +19,10 @@ export function bankGrassGeometry(){
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();return geometry;
 }
 
-/** One bounded instanced draw per detail kind. Geometry settles into the bank
- * over the outer third of the range, before it leaves the selection pool. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string){
+/** Nearby pooled detail fades over the outer third of its viewing range. High
+ * rock tiles keep a static instance buffer and can be culled per render camera. */
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,tileDetail?:{near:T.BufferGeometry;distant:T.BufferGeometry}){
+ const tileHigh=!!tileDetail;
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
   oldCompile(shader,renderer);shader.uniforms.shoreViewer=viewer;shader.uniforms.shoreRange=range;
@@ -29,38 +34,117 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    #endif
   `);
  };material.customProgramCacheKey=()=>oldKey+'-shore-distance-settle-v1';
- const capacity=SHORE_BUDGETS.high[kind],mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
+ const spatial=new NatureSpatialIndex(instances);
+ const capacity=Math.min(instances.length,(tileHigh?SHORE_BUDGETS.automatic:SHORE_BUDGETS.high)[kind]),mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
  if(instances.length)prepareColoredDetailPool(mesh);
- const locations=new NatureSpatialIndex(instances);
  mesh.name=name;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=kind==='rocks';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
+ function place(target:T.InstancedMesh,item:ShoreInstance,slot:number){
+  dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(tileHigh?.25*Math.sin(item.x*.78+item.z):0,item.yaw,tileHigh?.31*Math.sin(item.z*.83-item.x):0,'YXZ');dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
+  target.setMatrixAt(slot,dummy.matrix);target.setColorAt(slot,tint.setHex(item.color));
+ }
+ const tiles:{whole:RockTile;parts:RockTile[];detailRoot?:T.Group}[]=[];
+ const tileRoot=new T.Group();
+ function cells(items:readonly ShoreInstance[],size:number){
+  const result=new Map<string,ShoreInstance[]>();
+  for(const item of items){
+   const key=Math.floor(item.x/size)+','+Math.floor(item.z/size);
+   const cell=result.get(key);
+   if(cell)cell.push(item);else result.set(key,[item]);
+  }
+  return result.values();
+ }
+ function createTile(cell:ShoreInstance[]):RockTile{
+   const tile=new T.InstancedMesh(geometry,material,cell.length);
+   tile.name=name+' High';tile.visible=false;tile.receiveShadow=true;
+   const bounds=new T.Box2();
+   cell.forEach((item,i)=>{
+    place(tile,item,i);
+    const reach=Math.max(item.sx,item.sy,item.sz)*2;
+    bounds.min.set(Math.min(bounds.min.x,item.x-reach),Math.min(bounds.min.y,item.z-reach));
+    bounds.max.set(Math.max(bounds.max.x,item.x+reach),Math.max(bounds.max.y,item.z+reach));
+   });
+   tile.computeBoundingSphere();
+   tile.boundingSphere!.radius+=2; // retain the shader-deformed outer faces
+   return {mesh:cacheStaticLocalTransform(tile),bounds};
+ }
+ function prepareTiles(){
+  for(const cell of cells(instances,rockTileSize)){
+   const detailCells=[...cells(cell,rockDetailTileSize)];
+   const parts=detailCells.length>1?detailCells.map(createTile):[];
+   const detailRoot=parts.length?cacheStaticLocalTransform(new T.Group()):undefined;
+   if(detailRoot)for(const part of parts)detailRoot.add(part.mesh);
+   const whole=createTile(cell);
+   tileRoot.add(whole.mesh);
+   tiles.push({whole,parts,detailRoot});
+  }
+ }
  let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity;
  const selected=new Set<number>(),bufferedSlots:number[]=[];
  const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:1};
- function budget(){const b=SHORE_BUDGETS[quality];stats.limit=b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
+ const nearest=({bounds:{min,max}}:RockTile,x:number,z:number)=>
+  Math.hypot(Math.max(min.x-x,0,x-max.x),Math.max(min.y-z,0,z-max.y));
+ function budget(){const b=SHORE_BUDGETS[quality];stats.limit=quality==='high'&&tileHigh?instances.length:b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
  budget();
  return {stats,
-  setQuality(value:string){quality=environmentQuality(value);budget();lastX=Infinity;},
+  setQuality(value:string){
+   quality=environmentQuality(value);budget();lastX=Infinity;
+   if(tileHigh&&quality==='high'){
+    if(!tiles.length)prepareTiles();
+    if(!tileRoot.parent)scene.add(tileRoot);
+    stats.maxDraws=Math.max(1,tiles.reduce((count,{parts})=>count+Math.max(1,parts.length),0));
+   }else{
+    tileRoot.removeFromParent();
+    stats.maxDraws=1;
+   }
+  },
   update(x:number,z:number){
    viewer.value.set(x,z);
    if(Math.hypot(x-lastX,z-lastZ)<8)return;
    lastX=x;lastZ=z;
+   if(tileDetail&&quality==='high'){
+    mesh.visible=false;stats.visible=0;
+    for(const {whole,parts,detailRoot} of tiles){
+     const distance=nearest(whole,x,z);
+     // Keep one draw for a distant tile. Split nearby tiles so a small part
+     // of a thin bank cannot promote its whole 110 m span to the 320-face mesh.
+     // Each threshold has room for eight metres of travel before the next update.
+     const detailed=distance<64&&!!detailRoot;
+     whole.mesh.visible=!detailed&&distance<stats.range+8;
+     if(whole.mesh.visible){
+      if(!whole.mesh.parent)tileRoot.add(whole.mesh);
+      whole.mesh.geometry=distance<64?tileDetail.near:distance>=220?tileDetail.distant:geometry;
+      stats.visible+=whole.mesh.count;
+     }else if(whole.mesh.parent)whole.mesh.removeFromParent();
+     if(!detailRoot)continue;
+     if(!detailed){detailRoot.removeFromParent();continue;}
+     if(!detailRoot.parent)tileRoot.add(detailRoot);
+     for(const part of parts){
+      part.mesh.visible=true;
+      part.mesh.geometry=nearest(part,x,z)<64?tileDetail.near:geometry;
+      stats.visible+=part.mesh.count;
+     }
+    }
+    return;
+   }
    // Keep a fully faded guard band, plus a small preference for existing
    // selections, so crossing a pool boundary does not flicker nearby details.
    const candidates:{index:number;score:number}[]=[];
-   locations.visitWithin(x,z,stats.range+20,(index,distanceSq)=>{
-    candidates.push({index,score:Math.sqrt(distanceSq)-(selected.has(index)?12:0)});
+   spatial.visitWithin(x,z,stats.range+20,(index,d)=>{
+    candidates.push({index,score:Math.sqrt(d)-(selected.has(index)?12:0)});
    });
-   candidates.sort((a,b)=>a.score-b.score||a.index-b.index);candidates.length=Math.min(candidates.length,stats.limit);
+   if(candidates.length>stats.limit){
+    candidates.sort((a,b)=>a.score-b.score||a.index-b.index);
+    candidates.length=stats.limit;
+   }
    selected.clear();mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
    let buffersChanged=false;
    candidates.forEach(({index},slot)=>{
     selected.add(index);
-    // The source placements are static, so a reused slot still holds the same transform and tint.
+    // Unchanged static placements keep their existing transform and tint.
     if(bufferedSlots[slot]===index)return;
     bufferedSlots[slot]=index;
     buffersChanged=true;
-    const item=instances[index];dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(0,item.yaw,0);dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
-    mesh.setMatrixAt(slot,dummy.matrix);mesh.setColorAt(slot,tint.setHex(item.color));
+    place(mesh,instances[index],slot);
    });
    if(buffersChanged){
     mesh.instanceMatrix.needsUpdate=true;
