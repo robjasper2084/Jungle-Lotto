@@ -18,7 +18,10 @@ def levels(a,role):
   if v.shape[0]==1:break
   k=v.shape[0]//2;v=v.reshape(k,2,k,2,3).mean(axis=(1,3))
 def command(argv):
- result=subprocess.run(argv,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ result=subprocess.run(argv,check=False,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ print('KTX command:',argv,flush=True)
+ if result.stdout:print(result.stdout,flush=True)
+ if result.returncode:raise subprocess.CalledProcessError(result.returncode,argv,output=result.stdout)
  return result.stdout
 def quality(original,decoded,role):
  a=original.astype(float);b=decoded.astype(float)
@@ -45,10 +48,12 @@ def encode_map(exe,p,role,d,log_dir):
    q=np.ascontiguousarray(q[::-1]);originals.append(q);f=tmp/f'{i:02d}.png';Image.fromarray(q,'RGB').save(f);pngs.append(str(f))
   assert len(pngs)==10 and np.array_equal(originals[0][::-1],a)
   tf='srgb' if role=='baseColor' else 'linear';fmt='R8G8B8_SRGB' if role=='baseColor' else 'R8G8B8_UNORM'
-  args=[exe,'create','--format',fmt,'--assign-tf',tf,'--levels','10','--encode','uastc','--uastc-quality','3','--zstd','18',*pngs,str(target)]
+  args=[exe,'create','--format',fmt,'--assign-tf',tf,'--assign-primaries','bt709' if role=='baseColor' else 'none','--levels','10','--encode','uastc','--uastc-quality','3','--zstd','18',*pngs,str(target)]
   log=command(args);log+=command([exe,'validate','--gltf-basisu',str(target)])
   head=target.read_bytes()[:80];assert head[:12]==b'\xabKTX 20\xbb\r\n\x1a\n'
-  fields=struct.unpack_from('<9I',head,12);assert fields[2:4]==(512,512) and fields[7]==10
+  fields=struct.unpack_from('<13I2Q',head,12);assert fields[2:4]==(512,512) and fields[7]==10
+  dfd=target.read_bytes()[fields[9]:fields[9]+fields[10]]
+  assert len(dfd)>=16 and dfd[12]==166 and dfd[13]==(1 if role=='baseColor' else 0) and dfd[14]==(2 if role=='baseColor' else 1), 'Incorrect UASTC color model, primaries or transfer function'
   reports=[]
   for i,q in enumerate(originals):
    f=tmp/f'decoded{i}.png';log+=command([exe,'extract','--transcode','rgba8','--level',str(i),str(target),str(f)])
