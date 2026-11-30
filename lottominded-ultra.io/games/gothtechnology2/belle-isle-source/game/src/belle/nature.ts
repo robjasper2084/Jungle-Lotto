@@ -3,7 +3,7 @@ import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
-import {NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
+import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
@@ -24,7 +24,7 @@ import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
 type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
-export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false){
+export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false,compactMultisampledLeaves=false){
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
  const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
  const manifest:Manifest=await json('manifest.json'),plan:NaturePlan=await json('placements.json');if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
@@ -38,7 +38,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
- const multisampledFarLeaves:ReferenceLeafDisplay[]=[];
+ const multisampledLeaves:ReferenceLeafDisplay[]=[];
  if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
@@ -94,11 +94,12 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
    if(REFERENCE_STYLE&&part==='leaves'){
-    const multisampledFar=low&&!singleSample;
-    if(singleSample||multisampledFar)applyLeafOutline(season.material,multisampledFar);
-    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampledFar,low?smoothIndices.get(entry.id):undefined);
+    const multisampled=!singleSample&&(low||compactMultisampledLeaves);
+    if(singleSample||multisampled)applyLeafOutline(season.material,multisampled);
+    // Nearby leaves keep the authored geometry whenever the wind shader moves them.
+    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampled,low?smoothIndices.get(entry.id):undefined);
     leafDisplays.push(display);
-    if(multisampledFar)multisampledFarLeaves.push(display);
+    if(multisampled)multisampledLeaves.push(display);
    }
    (low?far:meshes).push(mesh);
   }
@@ -133,7 +134,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   // Offline summer impostors retain the full canopy silhouette in smaller panes.
   // Other seasons keep the seasonal geometry so bare branches are not replaced by leaves.
   const cardsActive=!diagnostic&&splitDetail&&month.value>=6&&month.value<=9;
-  if(Math.hypot(x-lastX,z-lastZ)<6&&lastSplit===cardsActive)return;
+  if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES&&lastSplit===cardsActive)return;
   if(renderProbe?.active)renderProbe.refresh();
   lastSplit=cardsActive;
   lastX=x;lastZ=z;const budget=diagnostic?{...natureBudget.smooth,trees:PERF_PROBE_REDUCTIONS.nearTrees,treeRadius:PERF_PROBE_REDUCTIONS.treeRadius,ground:PERF_PROBE_REDUCTIONS.ground,groundRadius:PERF_PROBE_REDUCTIONS.groundRadius}:natureBudget[quality];
@@ -201,8 +202,9 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   if(singleSample){
    const useCards=!xr&&!target?.samples;
    for(const display of leafDisplays)display.setSingleSample(useCards);
+  }else{
+   for(const display of multisampledLeaves)display.setSingleSample(!xr&&!target);
   }
-  for(const display of multisampledFarLeaves)display.setSingleSample(!xr&&!target);
   const selectionStart=renderProbe?.active?renderProbe.now():0;
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}

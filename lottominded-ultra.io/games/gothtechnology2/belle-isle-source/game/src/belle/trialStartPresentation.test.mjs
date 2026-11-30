@@ -90,7 +90,7 @@ test('integration freezes no clocks or physics and keeps input locked only durin
  assert.doesNotMatch(helper,/\.finish\(|setAnimationLoop|Date\.now\s*=|performance\.now\s*=|dispatchEvent|localStorage|setPixelRatio|toDataURL/);
 });
 
-import {NatureViewSelection} from './natureViewSelection.ts';
+import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection} from './natureViewSelection.ts';
 test('nature detail primes normally then follows each real view without player/view double rebuilds',()=>{
  const calls=[],view=new NatureViewSelection((x,z)=>calls.push([x,z]));
  view.prepare(10,20);view.render(200,150);view.prepare(10,20);view.render(-200,30);view.prepare(10,20);
@@ -105,7 +105,8 @@ test('camera-based nature selection preserves original pools, near-count caps an
  const s=await readFile(new URL('./nature.ts',import.meta.url),'utf8');
  assert.match(s,/args\[2\]\.getWorldPosition\(eye\);view\.render\(eye\.x,eye\.z\)/);
  assert.match(s,/before\.apply\(scene,args\)/);assert.match(s,/view\.prepare\(x,z\)/);
- assert.match(s,/Math\.hypot\(x-lastX,z-lastZ\)<6/);
+ assert.equal(NATURE_VIEW_REFRESH_METRES,6);
+ assert.match(s,/Math\.hypot\(x-lastX,z-lastZ\)<NATURE_VIEW_REFRESH_METRES/);
  assert.match(s,/slice\(0,budget\.trees\)/);assert.match(s,/slice\(0,budget\.ground\)/);
  assert.match(s,/treeBlend\(Math\.sqrt\(d\(p\)\),cutoff\)/);
 });
