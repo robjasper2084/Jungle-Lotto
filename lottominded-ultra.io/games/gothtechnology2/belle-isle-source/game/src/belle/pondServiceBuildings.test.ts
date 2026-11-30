@@ -16,12 +16,23 @@ test('facility multi-draw preserves the 520 metre boundary, tile bounds, and sha
  const box=new T.Box3();
  for(const [i,mesh] of before.children.entries()){
   const g=(mesh as T.Mesh).geometry;g.computeBoundingBox();
+  const expected=new T.BoxGeometry(4,1.3,.34).translate(22+580*i,2.65,20);
+  assert.deepEqual(g.index!.array,expected.index!.array);
+  for(const name of ['position','normal','uv'])assert.deepEqual(g.getAttribute(name).array,expected.getAttribute(name).array);
+  assert.equal(g.getAttribute('position').count,24);
+  expected.dispose();
   const bounds=batch.getBoundingBoxAt(batch.getGeometryIdAt(i),box);
   assert(bounds&&bounds.equals(g.boundingBox!));
  }
  for(const x of [48,567.999,568,624,1144,48]){
   joined.update(x,48);original.update(x,48);
   assert.deepEqual(before.children.map(o=>o.visible),[batch.getVisibleAt(0),batch.getVisibleAt(1)]);
+  assert.equal(batch.visible,before.children.some(o=>o.visible));
+  const expected=new T.Sphere();
+  for(const mesh of before.children as T.Mesh[])if(mesh.visible){
+   mesh.geometry.computeBoundingSphere();expected.union(mesh.geometry.boundingSphere!);
+  }
+  assert(batch.boundingSphere?.equals(expected));
  }
  batch.dispose();
 });

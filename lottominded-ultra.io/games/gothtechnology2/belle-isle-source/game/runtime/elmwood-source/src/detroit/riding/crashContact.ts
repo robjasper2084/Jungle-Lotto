@@ -1,14 +1,16 @@
 import * as T from 'three';
-import {createGroundSample,WorldVertexProbe} from '@digital-static/ridecore';
+import {createGroundSample} from '@digital-static/ridecore';
 import type {TerrainSampler} from '@digital-static/ridecore';
+import {ContactVertices} from '../../../../ride-core/src/contactVertices.ts';
 
 // Keep extremal skin vertices for every dominant joint, including the hair and coat.
 // This follows the actual deformed silhouette without scanning the full LOD0 each frame.
 const directions:T.Vector3[]=[];
 for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)if(x||y||z)directions.push(new T.Vector3(x,y,z).normalize());
 export class CrashContact {
-  readonly probes:{mesh:T.Mesh;indices:number[];vertexProbe:WorldVertexProbe}[]=[];
+  readonly probes:{mesh:T.Mesh;indices:number[]}[]=[];
   private point=new T.Vector3();
+  private contactVertices=new ContactVertices();
   private groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
   constructor(root:T.Object3D){
     root.traverse(object=>{
@@ -24,7 +26,7 @@ export class CrashContact {
         this.point.fromBufferAttribute(position,i);
         directions.forEach((d,k)=>{const score=this.point.dot(d);if(score>group!.scores[k]){group!.scores[k]=score;group!.indices[k]=i;}});
       }
-      this.probes.push({mesh,indices:[...new Set([...groups.values()].flatMap(g=>g.indices))],vertexProbe:new WorldVertexProbe(mesh)});
+      this.probes.push({mesh,indices:[...new Set([...groups.values()].flatMap(g=>g.indices))]});
     });
   }
   settle(root:T.Object3D,floor:number,terrain?:TerrainSampler,margin=.025,contact=0){
@@ -34,10 +36,10 @@ export class CrashContact {
     const groundCache=this.groundCache;
     groundCache.clear();
     let lift=-Infinity;
-    for(const {indices,vertexProbe} of this.probes){
-      vertexProbe.begin();
+    for(const {mesh,indices} of this.probes){
+      this.contactVertices.setMesh(mesh);
       for(const index of indices){
-        vertexProbe.read(index,this.point);
+        this.contactVertices.point(index,this.point);
         let height=floor;
         if(terrain){
           const x=Math.round(this.point.x/.35)*.35,z=Math.round(this.point.z/.35)*.35,key=x+','+z;

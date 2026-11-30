@@ -2,9 +2,9 @@ import {Box3,MathUtils,Matrix4,Object3D,Quaternion,SkinnedMesh,Vector3,type Mesh
 import type {RidePose} from './controller.ts';
 import type {TerrainSampler} from './terrain.ts';
 import {createGroundSample} from './terrain.ts';
+import {ContactVertices} from './contactVertices.ts';
 import {solveLimb,calibrateLimb,solveAnatomicalLimb,type AnatomicalLimb,type LimbChain} from './limbIK.ts';
 import {recoveryHand,recoveryFoot,recoveryWheel} from './kimodoRecovery.ts';
-import {WorldVertexProbe} from './worldVertexProbe.ts';
 
 type Probe={mesh:Mesh;indices:number[]};
 type SupportedLimb=LimbChain&{rotation:Quaternion};
@@ -20,14 +20,14 @@ export function settledContactMargin(p:RidePose,scale:number){
  * a global correction after floor-targeted IK otherwise lifts every hand/boot. */
 export class FallenSupport {
  private body:Probe[]=[];
- private vertexProbes=new Map<Mesh,WorldVertexProbe>();
- private point=new Vector3();
  private limbs=new Map<Object3D,Probe[]>();
  private shins=new Map<Object3D,Probe[]>();
  private palms=new Map<Object3D,Quaternion>();
  private legAnatomy=new Map<Object3D,AnatomicalLimb>();
  private handle:Vector3;
  private groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
+ private contactVertices=new ContactVertices();
+ private point=new Vector3();
  constructor(probes:Probe[],rig:Rig){
   const bendNormal=new Vector3(1,0,0).applyQuaternion(rig.root.getWorldQuaternion(new Quaternion()));
   for(const l of rig.legs)this.legAnatomy.set(l.upper,calibrateLimb(l,bendNormal));
@@ -40,7 +40,6 @@ export class FallenSupport {
    return skin.skeleton.bones[joint];
   };
   for(const {mesh,indices} of probes){
-   this.vertexProbes.set(mesh,new WorldVertexProbe(mesh));
    const body=indices.filter(i=>/^(Hips|Spine\d*|Chest|[Nn]eck|Head)$/.test(classify(mesh,i)?.name??''));
    if(body.length)this.body.push({mesh,indices:body});
   }
@@ -104,9 +103,8 @@ export class FallenSupport {
  private lift(probes:Probe[],floor:number,terrain:TerrainSampler|undefined,margin:number){
   const p=this.point;let lift=-Infinity;
   for(const {mesh,indices} of probes){
-   const vertexProbe=this.vertexProbes.get(mesh)!;
-   vertexProbe.begin();
-   for(const i of indices){vertexProbe.read(i,p);
+   this.contactVertices.setMesh(mesh);
+   for(const i of indices){this.contactVertices.point(i,p);
     let height=floor;
     if(terrain){const x=Math.round(p.x/.35)*.35,z=Math.round(p.z/.35)*.35,key=x+','+z;
      let ground=this.groundCache.get(key);if(!ground){ground=terrain.sampleGround(x,z,createGroundSample(),floor);this.groundCache.set(key,ground);}

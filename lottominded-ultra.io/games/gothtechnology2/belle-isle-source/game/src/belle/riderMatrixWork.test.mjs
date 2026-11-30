@@ -6,7 +6,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {WorldVertexProbe} from '../../runtime/ride-core/src/worldVertexProbe.ts';
+import {ContactVertices} from '../../runtime/ride-core/src/contactVertices.ts';
 
 const game=fileURLToPath(new URL('../../',import.meta.url));
 // Keep the previous eager propagation as an independent behavior oracle. The
@@ -53,25 +53,26 @@ function browserFixture(){
 }
 function actor(api){const view=new api.ThreeRiderView(rider,wheel,terrain,{...api.HUMAN_PROFILE,id:'DS_Armored_Rider_01'});const scene=new T.Scene();scene.add(view.root);return view;}
 
-test('world vertex probes preserve exact shipped rider samples after the pose moves',()=>{
+test('contact vertex probes preserve exact shipped rider samples after the pose moves',()=>{
  const browser=browserFixture();
  let view;
  try{
   view=actor(current);
-  const probes=[];
-  view.rider.traverse(mesh=>{if(mesh.isSkinnedMesh)probes.push({mesh,probe:new WorldVertexProbe(mesh)});});
-  assert(probes.length>0);
+  const meshes=[];
+  view.rider.traverse(mesh=>{if(mesh.isSkinnedMesh)meshes.push(mesh);});
+  assert(meshes.length>0);
+  const probe=new ContactVertices();
+  const expected=new T.Vector3(),actual=new T.Vector3();
   for(const [label,pose] of cases().filter((_,i)=>i%17===0)){
    browser.step();
    view.apply({...pose});
    view.root.parent.updateMatrixWorld(true);
-   const expected=new T.Vector3(),actual=new T.Vector3();
-   for(const {mesh,probe} of probes){
-    probe.begin();
+   for(const mesh of meshes){
+    probe.setMesh(mesh);
     const vertices=mesh.geometry.attributes.position.count;
     for(let i=0;i<vertices;i+=Math.max(1,Math.floor(vertices/64))){
      mesh.getVertexPosition(i,expected).applyMatrix4(mesh.matrixWorld);
-     assert.deepEqual(probe.read(i,actual).toArray(),expected.toArray(),label+' '+mesh.name+' vertex '+i);
+     assert.deepEqual(probe.point(i,actual).toArray(),expected.toArray(),label+' '+mesh.name+' vertex '+i);
     }
    }
   }

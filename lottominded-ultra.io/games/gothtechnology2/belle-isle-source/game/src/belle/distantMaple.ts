@@ -28,16 +28,18 @@ export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof ma
   const p=camera.projectionMatrix.elements;
   bounds.copy(mesh.boundingSphere).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
   const near=-bounds.center.z-bounds.radius;
-  const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;
   // The 3D outline error is below 15 cm before instance scaling. The largest
-  // leaf in this grove is 2.2×. Bound perspective displacement in pixels.
+  // leaf in this grove is 2.2×. Bound the error on each pixel axis, including
+  // displacement along the view ray. Retain the full mesh above half a pixel.
   const error=.15*2.2*mesh.matrixWorld.getMaxScaleOnAxis();
   if(near<=error)return;
   // A grove near the center of the camera has less perspective distortion
   // than one at a viewport edge. Bound it with its own camera-space sphere.
   const slopeX=Math.min((1+Math.abs(p[8]))/Math.abs(p[0]),(Math.abs(bounds.center.x)+bounds.radius)/near);
   const slopeY=Math.min((1+Math.abs(p[9]))/Math.abs(p[5]),(Math.abs(bounds.center.y)+bounds.radius)/near);
-  if(error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)
+  const projectionBound=Math.max(Math.abs(p[0])*pixels.x*Math.hypot(1,slopeX),
+   Math.abs(p[5])*pixels.y*Math.hypot(1,slopeY))*.5;
+  if(error*projectionBound<(near-error)*.5)
    detail.geometry.setDrawRange(detail.originalCount,6);
  };
  // The range only changes during a colour draw. Shadows, reflection targets,
