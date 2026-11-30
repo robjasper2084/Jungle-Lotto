@@ -1,7 +1,7 @@
 {
   "historicCommit": "06678d6a2b667d755748acbd3c810db2cb4b5a94",
   "productionParent": "0bed77bcb95c797560ac7a8507a41dcbe2b03300",
-  "integrationCommit": "c3d4acce57fa8d37d2439623efbf9f0f782d2e2f",
+  "integrationBaseCommit": "c3d4acce57fa8d37d2439623efbf9f0f782d2e2f",
   "historicalReplayInputs": {
     "public/belle/map.json": "e5c741279fe981b928c9fd4d58a72d72ae7cb017",
     "public/belle/nature/manifest.json": "3bcbc0e6f3eafe0ac7ed61527cb0f72fd1718d10",
@@ -246,40 +246,70 @@
     },
     "src/belle/sunsetGarden.ts": {
       "historicBlob": "eaa002a29622236cb392c7fdeb2878615edd15d8",
-      "integratedBlob": "25ac554577c6588f7f9c1efd9b577b664ed684e8",
+      "integratedBlob": "02b7a54cfd1f5d6514a737c96725c98fb40e0b4a",
       "edits": [
         {
-          "offset": 10044,
+          "offset": 3447,
+          "length": 87,
+          "historicText": ""
+        },
+        {
+          "offset": 3617,
+          "length": 380,
+          "historicText": " const tileSizes=new Map<string,number>(),tiles=new Map<string,T.InstancedMesh>();\n for(const site of sites){const key=tileKey(site);tileSizes.set(key,(tileSizes.get(key)??0)+perTree);}\n const canopyDetail=tileSizes.size?mapleDetail(leafGeo):null;\n"
+        },
+        {
+          "offset": 4123,
+          "length": 138,
+          "historicText": " const crownTiles=new Map<string,T.InstancedMesh>();\n for(const [key,size] of tileSizes){\n"
+        },
+        {
+          "offset": 4481,
+          "length": 233,
+          "historicText": "  tiles.set(key,batch);leaves.add(batch);\n  const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size/perTree*10);\n"
+        },
+        {
+          "offset": 4997,
+          "length": 84,
+          "historicText": "  const key=tileKey(p),leafBatch=tiles.get(key)!,crown=crownTiles.get(key)!;\n"
+        },
+        {
+          "offset": 6517,
+          "length": 70,
+          "historicText": " for(const batch of tiles.values())batch.computeBoundingSphere();\n"
+        },
+        {
+          "offset": 10433,
           "length": 122,
           "historicText": ""
         },
         {
-          "offset": 10758,
+          "offset": 11147,
           "length": 409,
           "historicText": ""
         },
         {
-          "offset": 11964,
+          "offset": 12353,
           "length": 93,
           "historicText": ""
         },
         {
-          "offset": 12132,
+          "offset": 12521,
           "length": 87,
           "historicText": "  root.add(blooms,stems);flowerTiles.push({bounds,blooms});\n"
         },
         {
-          "offset": 12222,
+          "offset": 12611,
           "length": 36,
           "historicText": ""
         },
         {
-          "offset": 13867,
+          "offset": 14256,
           "length": 140,
           "historicText": ""
         },
         {
-          "offset": 14214,
+          "offset": 14603,
           "length": 345,
           "historicText": ""
         }

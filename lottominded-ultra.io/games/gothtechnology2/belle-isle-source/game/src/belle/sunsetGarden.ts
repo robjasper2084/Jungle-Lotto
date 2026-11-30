@@ -31,26 +31,34 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  // Each tile has its own conservative instance bounds. Colour and shadow
  // cameras can then reject whole groves without uploading or drawing them.
  const perTree=2400,leaves=new T.Group();leaves.name='Reference full autumn maple canopies';root.add(leaves);
+ const leafTileKey=(p:{x:number;z:number})=>Math.floor(p.x/32)+','+Math.floor(p.z/32);
  const tileKey=(p:{x:number;z:number})=>Math.floor(p.x/64)+','+Math.floor(p.z/64);
- const tileSizes=new Map<string,number>(),tiles=new Map<string,T.InstancedMesh>();
- for(const site of sites){const key=tileKey(site);tileSizes.set(key,(tileSizes.get(key)??0)+perTree);}
- const canopyDetail=tileSizes.size?mapleDetail(leafGeo):null;
+ const leafTileSizes=new Map<string,number>(),crownTileSizes=new Map<string,number>();
+ for(const site of sites){
+  const leafKey=leafTileKey(site),crownKey=tileKey(site);
+  leafTileSizes.set(leafKey,(leafTileSizes.get(leafKey)??0)+perTree);
+  crownTileSizes.set(crownKey,(crownTileSizes.get(crownKey)??0)+10);
+ }
+ const canopyDetail=leafTileSizes.size?mapleDetail(leafGeo):null;
  const crownGeometry=new T.IcosahedronGeometry(1,2);
  const crownMaterial=standard('Reference shaded inner canopy',0xffffff);
- const crownTiles=new Map<string,T.InstancedMesh>();
- for(const [key,size] of tileSizes){
+ const leafTiles=new Map<string,T.InstancedMesh>(),crownTiles=new Map<string,T.InstancedMesh>();
+ for(const [key,size] of leafTileSizes){
   const batch=new T.InstancedMesh(canopyDetail!.geometry,leafMat,size);
   useDistantMaple(batch,canopyDetail!);
   batch.name='Sunset Point maple leaves '+key;batch.castShadow=true;batch.receiveShadow=true;batch.count=0;
-  tiles.set(key,batch);leaves.add(batch);
-  const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size/perTree*10);
+  leafTiles.set(key,batch);leaves.add(batch);
+ }
+ // Keep the inexpensive inner crowns in their original, larger batches.
+ for(const [key,size] of crownTileSizes){
+  const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size);
   crown.castShadow=true;crown.receiveShadow=true;crown.count=0;
   crownTiles.set(key,crown);root.add(crown);
  }
  const tones=[0xeaae25,0x76933b,0xc28019,0x9f9b2f,0xf1b730,0x658441];let leafCount=0;
  for(const [index,p] of sites.entries()){
   if(index%4===0)await yieldStartupTask();
-  const key=tileKey(p),leafBatch=tiles.get(key)!,crown=crownTiles.get(key)!;
+  const leafBatch=leafTiles.get(leafTileKey(p))!,crown=crownTiles.get(tileKey(p))!;
   const y=terrain.height(p.x,p.z),base=new T.Vector3(p.x,y,p.z),tip=base.clone().add(new T.Vector3((rand()-.5)*.8,p.h*.85,(rand()-.5)*.8));rod(base,tip,.32,.10);
   terrain.flightSolids.add({x:p.x,z:p.z,bottom:y,top:y+p.h,radius:.35,kind:'tree'});
   const lobes:T.Vector3[]=[];
@@ -63,7 +71,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
    color.setHex(tones[(index+Math.floor(rand()*2.3))%tones.length]).multiplyScalar(.82+rand()*.33);leafBatch.setColorAt(leafBatch.count++,color);leafCount++;
   }
  }
- for(const batch of tiles.values())batch.computeBoundingSphere();
+ for(const batch of leafTiles.values())batch.computeBoundingSphere();
  for(const crown of crownTiles.values())crown.computeBoundingSphere();
  // Natural rock revetment follows the actual island perimeter.
  const rockTiles=new Map<string,{matrix:T.Matrix4;lightness:number}[]>();
