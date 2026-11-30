@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {uploadChangedPlacements} from './instanceUpload.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,type ParkTerrain} from './terrain.ts';
@@ -90,16 +91,20 @@ export function addLivingCanals(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
  const diagnostic=localPerformanceProbe();
  let quality:keyof typeof CANAL_DETAIL_LIMITS='automatic',lastX=Infinity,lastZ=Infinity;
  const stats={reeds:plan.reeds.length,branches:plan.branches.length,redBridgeAnchors:plan.redBridgeAnchors,visibleReeds:0,visibleBranches:0,maxDraws:2};
- function fill(mesh:T.InstancedMesh,sites:CanalPiece[],limit:number,range:number,x:number,z:number){
+ const reedSlots:CanalPiece[]=[],branchSlots:CanalPiece[]=[];
+ function fill(mesh:T.InstancedMesh,sites:CanalPiece[],slots:CanalPiece[],limit:number,range:number,x:number,z:number){
   const range2=range*range;
   const selected=sites.filter(p=>(p.x-x)**2+(p.z-z)**2<range2)
    .sort((a,b)=>(a.x-x)**2+(a.z-z)**2-(b.x-x)**2-(b.z-z)**2).slice(0,limit);
   mesh.count=selected.length;mesh.visible=selected.length>0;
+  let firstChanged=selected.length,endChanged=0;
   selected.forEach((p,i)=>{
+   if(slots[i]===p)return;
+   slots[i]=p;firstChanged=Math.min(firstChanged,i);endChanged=i+1;
    dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);
    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,tint.setHex(p.color));
   });
-  if(selected.length){mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
+  uploadChangedPlacements(mesh,firstChanged,endChanged);
   return selected.length;
  }
  return {stats,setQuality(v:string){quality=v==='smooth'||v==='high'?v:'automatic';lastX=Infinity;},
@@ -108,8 +113,8 @@ export function addLivingCanals(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
    if(Math.hypot(x-lastX,z-lastZ)<7)return;
    lastX=x;lastZ=z;
    const b=diagnostic?{...CANAL_DETAIL_LIMITS.smooth,reeds:PERF_PROBE_REDUCTIONS.reeds,branches:PERF_PROBE_REDUCTIONS.branches}:CANAL_DETAIL_LIMITS[quality];
-   stats.visibleReeds=fill(reeds,plan.reeds,b.reeds,b.range,x,z);
-   stats.visibleBranches=fill(branches,plan.branches,b.branches,b.range,x,z);
+   stats.visibleReeds=fill(reeds,plan.reeds,reedSlots,b.reeds,b.range,x,z);
+   stats.visibleBranches=fill(branches,plan.branches,branchSlots,b.branches,b.range,x,z);
   }
  };
 }

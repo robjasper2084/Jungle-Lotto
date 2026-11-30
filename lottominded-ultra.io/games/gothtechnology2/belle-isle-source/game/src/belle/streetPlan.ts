@@ -1,4 +1,5 @@
 import {ParkTerrain,segment,inside,type ParkMap,type Point} from './terrain.ts';
+import {placeStopSigns} from './stopSigns.ts';
 import {greenhouseLocal} from './conservatory.ts';
 import {mappedCrossings,type MappedCrossing} from './mappedCrossings.ts';
 type Road=ParkMap['roads'][number];
@@ -65,7 +66,7 @@ export function createStreetPlan(data:ParkMap):StreetPlan{
  const curbClear=(x:number,z:number)=>landClear(x,z)&&!plazas.some(a=>inside(x,z,a.points)&&!(a.holes||[]).some(h=>inside(x,z,h)));
  const namedSigns=new Set<string>();
  function sign(x:number,z:number,yaw:number,title:string,subtitle:string,kind:StreetSign['kind'],w=2.6,h=.8){
-  if(!landClear(x,z)||occupied(x,z,'',.9)||usedSigns.some(p=>Math.hypot(x-p[0],z-p[1])<12))return false;
+  if(!landClear(x,z)||occupied(x,z,'',.9)||usedSigns.some(p=>Math.hypot(x-p[0],z-p[1])<(kind==='stop'?3:12)))return false;
   signs.push({x,y:terrain.height(x,z)+2.4,z,yaw,title,subtitle,kind,w,h});usedSigns.push([x,z]);return true;
  }
  for(const r of roads){
@@ -169,5 +170,6 @@ export function createStreetPlan(data:ParkMap):StreetPlan{
  // A welcome sign on the shoulder of the mainland approach.
  const b=data.bridge,dx=(b.b[0]-b.a[0])/b.length,dz=(b.b[1]-b.a[1])/b.length;
  if(!data.entranceSign)sign(b.a[0]-dx*120+dz*12,b.a[1]-dz*120-dx*12,Math.atan2(-dx,-dz),'BELLE ISLE','DETROIT RIVER · PARK ENTRANCE','park',3.8,1.35);
+ placeStopSigns(data,(x,z,yaw)=>sign(x,z,yaw,'STOP','','stop',.83,.83));
  return {boxes,signs,crossings,stats:{boxes:boxes.length,signs:signs.length,crossings:crossings.length,roads:roads.length},notes:['Generated from mapped corridors; curb extents and sign positions are a reconstruction, not a survey.','Central Avenue direction arrows omitted pending confirmation of the 2026 segment boundaries.','Marked crossings follow mapped OSM nodes and connected crossing-footway intersections; no unmarked crossing is painted. Small bridge markings are preserved.']};
 }
