@@ -21,10 +21,10 @@ try {
    if(active){
     frame++;position=window.__gdsCamera?.()?.position;
     frames.push([frame,position?.[0],position?.[2],now?t-now:null]);now=t;seq=0;
-    if(timer&&pending.length&&frame%32===0){
+    if(timer&&pending.length){
      const gl=renderer.getContext();
      if(gl.getParameter(timer.GPU_DISJOINT_EXT)){disjoint++;for(const item of pending)gl.deleteQuery(item.q);pending.length=0;}
-     else {let n=0;while(n++<80&&pending.length&&gl.getQueryParameter(pending[0].q,gl.QUERY_RESULT_AVAILABLE)){
+     else {let n=0;while(n++<96&&pending.length&&gl.getQueryParameter(pending[0].q,gl.QUERY_RESULT_AVAILABLE)){
       const item=pending.shift(),ms=gl.getQueryParameter(item.q,gl.QUERY_RESULT)/1e6;
       if(Number.isFinite(ms)){const g=group(item.key);g.gpuMs+=ms;g.gpuCount++;g.maxGpu=Math.max(g.maxGpu,ms);}
       gl.deleteQuery(item.q);poll++;
@@ -41,10 +41,10 @@ try {
    const original=r.renderBufferDirect;
    r.renderBufferDirect=function(cam,scene,geo,mat,obj,groupIndex){
     if(!active||frame%4!==0)return original.apply(this,arguments);
-    const x=position?.[0]??0,segment=x<45?'approach':x<360?'span':x<525?'landing':'shelter';
+    const x=position?.[0]??0,segment=x<45?'approach':x<390?'span':x<455?'landing':x<525?'clock':x<595?'shelter':'newsboy';
     const key=segment+'|'+(scene?'color':'depth')+'|'+(mat.name||mat.type)+'|'+(obj.name||obj.parent?.name||obj.type);
     const info=group(key);info.draws++;seq++;
-    const sample=timer&&frame%8===0&&seq%13===(Math.floor(frame/8)*5)%13;
+    const sample=timer&&frame%12===0&&seq%19===(Math.floor(frame/12)*7)%19;
     let q;
     if(sample&&pending.length<2048){q=gl.createQuery();if(q){gl.beginQuery(timer.TIME_ELAPSED_EXT,q);queryCount++;sampledFrames.add(frame);}}
     else if(sample)dropped++;
@@ -61,17 +61,21 @@ try {
    return {renderer:gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER),contextLost:gl.isContextLost(),timerSupported:!!timer,queryCount,poll,disjoint,dropped,peak,sampledFrames:sampledFrames.size,duration:performance.now()-start,frames,groups:[...groups.values()],long};}};
  });
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- const url=(process.env.BRIDGE_URL||'http://127.0.0.1:'+server.address().port+'/')+'?profile=1&gds-capture=1';
+ const url=(process.env.BRIDGE_URL||'http://127.0.0.1:'+server.address().port+'/')+'?profile=1&gds-capture=1&locationPerf=1';
  await page.goto(url,{waitUntil:'domcontentloaded'});await page.locator('#welcome[data-state="ready"]').waitFor();
  await page.locator('.cinema-ride-picker > summary').click();await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();
  await page.getByRole('button',{name:'Use this ride',exact:true}).click();await page.locator('#start').click();
- await page.waitForFunction(()=>!document.body.classList.contains('at-start'));await page.locator('#game').focus();
+ await page.waitForFunction(()=>!document.body.classList.contains('at-start'));
+ await page.locator('#location-perf > summary').click();
+ if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();
+ await page.locator('#settings-open').click();await page.locator('#ride-profile summary').click();
+ await page.getByRole('button',{name:'Start 10-minute capture'}).click();await page.locator('[data-close="settings"]').click();await page.locator('#game').focus();
  const cdp=await page.context().newCDPSession(page);await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:2000});await cdp.send('Profiler.start');
  await page.evaluate(()=>window.bridgeTrace.start());await page.keyboard.down('w');
  const heartbeat=setInterval(()=>page.keyboard.down('w').catch(()=>{}),1000);
- try{await page.waitForFunction(()=>window.__gdsCamera().position[0]>575,null,{polling:400,timeout:180000});}
+ try{await page.waitForTimeout(90000);}
  finally{clearInterval(heartbeat);await page.keyboard.up('w');}
- const data=await page.evaluate(()=>window.bridgeTrace.stop());data.errors=errors;data.runtime='c02a61e7f3656b885755d668a03791c16a59c63c';data.acceptance=false;
+ const data=await page.evaluate(()=>window.bridgeTrace.stop());data.errors=errors;data.runtime='1c3fa9d97188f3efdbc0e1b0ec9051a7b54474fc';data.acceptance=false;
  const {profile}=await cdp.send('Profiler.stop');await writeFile(resolve(out,'cpu.cpuprofile'),JSON.stringify(profile));
  await writeFile(resolve(out,'trace.json'),JSON.stringify(data));
  console.log(JSON.stringify({renderer:data.renderer,queries:data.poll,timerSupported:data.timerSupported,frames:data.frames.length,long:data.long.length,errors}));
