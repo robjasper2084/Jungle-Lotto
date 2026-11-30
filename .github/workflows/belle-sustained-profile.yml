@@ -1,83 +1,63 @@
-name: Belle Isle sustained riding profile
-
+name: Belle Isle exact-candidate Mac desktop ride
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/belle-sustained-profile.yml'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: belle-sustained-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  profile:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      CANDIDATE_SHA: 'c642f3459b435e8a40a62c3fed8367a49f11919d'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Check test and build exact candidate
+      - name: Confirm source and build the default game
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           npm ci
           npm run check
           npm test
           node --check scripts/sustained-ride-profile.mjs
           npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sustained-profile-game
-          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
-          if-no-files-found: error
-          retention-days: 1
-  profile:
-    needs: build
-    runs-on: macos-15
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [desktop, phone]
-        mode: [full, diagnostic]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /lottominded-ultra.io/games/gothtechnology2/package*.json
-            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          name: sustained-profile-game
-          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
       - name: Install Chrome browser runtime
         working-directory: lottominded-ultra.io/games/gothtechnology2
         run: |
           npm ci
           npx playwright install chrome
-      - name: Hold real input and sample 90-second foreground ride
-        timeout-minutes: 28
+      - name: Hold real input and sample the full 90-second ride
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
-          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
-          BELLE_PROFILE_MODE: ${{ matrix.mode }}
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
           BELLE_PROFILE_SECONDS: '90'
-        run: node scripts/sustained-ride-profile.mjs
-      - name: Archive actual full or diagnostic evidence separately
+        run: |
+          checked_sha="$(git rev-parse HEAD)"
+          test "$checked_sha" = "$CANDIDATE_SHA"
+          GITHUB_SHA="$checked_sha" node scripts/sustained-ride-profile.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('output/sustained-profile/full/desktop/report.json'));
+          assert.equal(report.sourceHead, process.env.CANDIDATE_SHA);
+          assert.equal(report.requestedSeconds, 90);
+          assert(report.passed && report.profile.activeSeconds >= 89);
+          assert(report.profile.metrics.frameMs.p95 < 50);
+          assert.equal(report.profile.over250ms, 0);
+          NODE
+      - name: Archive the candidate ride evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: belle-sustained-profile-${{ matrix.mode }}-${{ matrix.device }}
-          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}
+          name: belle-sustained-profile-full-desktop
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop
           if-no-files-found: warn
           retention-days: 14
