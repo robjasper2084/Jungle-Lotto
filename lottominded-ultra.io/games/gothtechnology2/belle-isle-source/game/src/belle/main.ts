@@ -1,3 +1,4 @@
+import {stagePictureBalustrade} from './macArthurPictureBalustrade.ts';
 import {cinematicRider,glowVehicle} from './referenceActors.ts';
 import {Golf} from './golf.ts';
 import {RealLocationPanel} from './realLocationPanel.ts';
@@ -245,15 +246,37 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal?'browser':'fence'});
  actualMsaa=!!renderer.getContext().getContextAttributes()?.antialias;syncAaStatus();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const core=new RideCore(terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const loader=new GLTFLoader();const renderProbe=createNatureRenderProbe(location.search);const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);el('profile').dataset.jeffersonBuildings=String(world.stats.jefferson.buildings.buildings);el('profile').dataset.jeffersonPhotoFacades=String(world.stats.jefferson.buildings.photoFacades);el('profile').dataset.jeffersonSignalIntersections=String(world.stats.jefferson.signals.renderedIntersections);el('profile').dataset.jeffersonSidewalkSurfaces=String(world.stats.jefferson.sidewalks.surfaces);el('profile').dataset.jeffersonSidewalkRamps=String(world.stats.jefferson.sidewalks.ramps);el('profile').dataset.jeffersonSidewalkTriangles=String(world.stats.jefferson.sidewalks.topTriangles);el('profile').dataset.macarthurRailMeshes=String(world.stats.bridgeRailFinish.meshes);el('profile').dataset.macarthurRailMaterials=String(world.stats.bridgeRailFinish.newMaterials);world.sky.preview(!SUNSET_REFERENCE);const refreshSkySettings=connectSkySettings(world.sky);
+ // Apply the optional visual style after the original world has finished construction.
+ let bridgePictureStudy:ReturnType<typeof stagePictureBalustrade>|undefined;
+ function setPictureBridgeEnabled(enabled:boolean){
+  if(enabled===Boolean(bridgePictureStudy))return enabled;
+  if(enabled){
+   const study=stagePictureBalustrade(scene,data.bridge,scene);
+   bridgePictureStudy=study;return true;
+  }
+  bridgePictureStudy?.rollback();bridgePictureStudy=undefined;return false;
+ }
+ let savedStoneBridge=false;
+ try{savedStoneBridge=localStorage.getItem('belle-cinematic-stone-bridge-v1')==='true';}catch{/* Storage may be disabled. */}
+ const previewStoneBridge=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_BRIDGE_BALUSTRADE_PREVIEW==='1';
+ if(previewStoneBridge||savedStoneBridge)setPictureBridgeEnabled(true);
+ if(new URLSearchParams(location.search).has('gds-capture'))
+  Object.defineProperty(window,'__bridgePictureStatus',{value:()=>({
+   active:!!bridgePictureStudy,legacyVisible:bridgePictureStudy?.legacy.visible??true,
+   legacyMarkedReplaced:bridgePictureStudy?.legacy.userData.staticSprayReplaced===true,
+   newVisible:!!bridgePictureStudy?.group.visible&&bridgePictureStudy.group.parent===scene,
+   instancedMeshes:bridgePictureStudy?.meshes??0,stonePanels:bridgePictureStudy?.panels??0,
+   collisionChanged:false,asBuiltVerified:false
+  }),configurable:false});
  const bridgeStyleToggle=el<HTMLInputElement>('bridge-stone-style');
- bridgeStyleToggle.checked=world.pictureBridgeEnabled;
+ bridgeStyleToggle.checked=!!bridgePictureStudy;
  bridgeStyleToggle.onchange=()=>{
   try{
-   const enabled=world.setPictureBridgeEnabled(bridgeStyleToggle.checked);
+   const enabled=setPictureBridgeEnabled(bridgeStyleToggle.checked);
    bridgeStyleToggle.checked=enabled;
    try{localStorage.setItem('belle-cinematic-stone-bridge-v1',String(enabled));}catch{/* Session works without persistence. */}
   }catch(error){
-   bridgeStyleToggle.checked=world.pictureBridgeEnabled;
+   bridgeStyleToggle.checked=!!bridgePictureStudy;
    console.warn('Cinematic stone bridge could not be applied; existing railings retained',error);
   }
  };
