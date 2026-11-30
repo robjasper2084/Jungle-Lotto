@@ -50,7 +50,7 @@ export class OnlineRiders{
      ride.model.visible=true;
      Object.assign(ride.sim.pose,{x:p.x,y:p.y,z:p.z,heading:p.headingY,speed:p.speed,pitch:p.groundPitch,roll:p.groundRoll,steering:sample.cadillac?.steering??0});
      ride.sim.gear=sample.cadillac?.gear??'D';ride.sim.braking=sample.brake??false;
-     ride.present(Math.min(.1,(now-r.last)/1000),0,false);
+     ride.present(Math.min(.1,(now-r.last)/1000),0,false,undefined,0,sample.cadillac?.suspension);
      if(sample.cadillac?.panels)ride.presentNetworkPanels(sample.cadillac.panels);
     }
     r.last=now;continue;
@@ -67,6 +67,6 @@ export class OnlineRiders{
    }
    if(distance>140&&now-r.last<100)continue;r.last=now;r.view.apply(p);if(sample.mode==='slide'&&sample.seat>0)applySlideSeat(r.view,p.headingY,sample.seat);
   }
-  if(now-this.lastDiagnostics>250){this.lastDiagnostics=now;const profile=document.getElementById('profile');if(profile)profile.dataset.onlineModels=JSON.stringify([...this.riders].map(([id,r])=>({id,choice:r.model?.choice??(r.cadillac?{vehicle:r.cadillac.ride.variant}:undefined),visible:(r.cadillac?.ride.model??r.model?.root)?.visible??false,position:(r.cadillac?.ride.model??r.model?.root)?.position.toArray(),instance:(r.cadillac?.ride.model??r.model?.root)?.uuid,corleoAction:r.model?.root.userData.corleoAction,corleoTime:r.model?.root.userData.corleoTime,corleoPhase:r.model?.root.userData.corleoPhase})));}
+  if(now-this.lastDiagnostics>250){this.lastDiagnostics=now;const profile=document.getElementById('profile');if(profile)profile.dataset.onlineModels=JSON.stringify([...this.riders].map(([id,r])=>({id,suspensionHeight:r.cadillac?.ride.suspensionHeight,choice:r.model?.choice??(r.cadillac?{vehicle:r.cadillac.ride.variant}:undefined),visible:(r.cadillac?.ride.model??r.model?.root)?.visible??false,position:(r.cadillac?.ride.model??r.model?.root)?.position.toArray(),instance:(r.cadillac?.ride.model??r.model?.root)?.uuid,corleoAction:r.model?.root.userData.corleoAction,corleoTime:r.model?.root.userData.corleoTime,corleoPhase:r.model?.root.userData.corleoPhase})));}
  }
 }

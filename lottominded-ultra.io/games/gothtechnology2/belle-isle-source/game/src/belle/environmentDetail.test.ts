@@ -19,12 +19,28 @@ test('shore pools keep a fixed draw/instance budget and stop drawing far from th
  for(const quality of ['smooth','automatic','high'] as const){pool.setQuality(quality);pool.update(0,0);assert.equal(mesh.count,SHORE_BUDGETS[quality].rocks);assert.equal(scene.children.length,1);assert(mesh.visible);}
  pool.update(10000,10000);assert.equal(mesh.count,0);assert.equal(mesh.visible,false);
 });
-test('stationary and small camera moves do not reupload shore instance transforms',()=>{
- const scene=new T.Scene(),pool=createShoreDetailPool(scene,new T.PlaneGeometry(),new T.MeshStandardMaterial(),[{x:0,y:2,z:0,yaw:0,sx:1,sy:1,sz:1,color:0x667744}],'plants','test grass');
- const mesh=scene.children[0] as T.InstancedMesh;pool.update(0,0);const version=mesh.instanceMatrix.version;
+test('shore buffers upload only when the camera selects different placements or slot order',()=>{
+ const scene=new T.Scene(),instances=[0,26].map((x,i)=>({x,y:2,z:0,yaw:0,sx:1,sy:1,sz:1,color:i?0x335522:0x667744}));
+ const pool=createShoreDetailPool(scene,new T.PlaneGeometry(),new T.MeshStandardMaterial(),instances,'plants','test grass');
+ const mesh=scene.children[0] as T.InstancedMesh;pool.update(0,0);
+ const matrixVersion=mesh.instanceMatrix.version,colorVersion=mesh.instanceColor!.version;
  for(let x=0;x<8;x+=.25)pool.update(x,0);
- assert.equal(mesh.instanceMatrix.version,version);
- pool.update(8,0);assert(mesh.instanceMatrix.version>version);
+ pool.update(8,0);
+ assert.equal(mesh.instanceMatrix.version,matrixVersion);
+ assert.equal(mesh.instanceColor!.version,colorVersion);
+ pool.update(24,0);
+ assert.equal(mesh.instanceMatrix.version,matrixVersion+1);
+ assert.equal(mesh.instanceColor!.version,colorVersion+1);
+ const matrix=new T.Matrix4(),color=new T.Color();
+ mesh.getMatrixAt(0,matrix);mesh.getColorAt(0,color);
+ assert.equal(matrix.elements[12],26);
+ assert.equal(color.getHex(),instances[1].color);
+ pool.update(10000,10000);
+ assert.equal(mesh.count,0);
+ pool.update(24,0);
+ assert.equal(mesh.count,2);
+ assert.equal(mesh.instanceMatrix.version,matrixVersion+1);
+ assert.equal(mesh.instanceColor!.version,colorVersion+1);
 });
 
 test('riprap keeps shader-deformed stones within bounds and culls each camera independently',()=>{

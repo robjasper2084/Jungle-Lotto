@@ -19,6 +19,8 @@ test('lagoon sediment stays visual-only and within the existing geometry budget'
  assert(result.colors.every(x=>x>=0&&x<=1&&Number.isFinite(x)));
  assert(result.indices.every(i=>i>=0&&i<result.positions.length/3));
  assert(result.stones.length>100);
+ assert(result.sedges.length>100);
+ assert(result.sedges.every(({y,sy})=>y>.85&&y<1.36&&y+sy*.65>1.05),'wetland blades grow through the waterline from the submerged bank');
  assert(result.stones.every(({x,y,z,sx})=>Number.isFinite(x+z)&&y>1.05&&y<2.1&&sx<.6));
  let start=0;
  for(const [end,x,y,z,hx,hy,hz] of result.ranges){

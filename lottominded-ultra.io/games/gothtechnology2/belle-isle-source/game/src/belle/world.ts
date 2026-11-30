@@ -133,7 +133,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  jeffersonSidewalks.addToScene(scene);terrain.registerPedestrianSupport(jeffersonSidewalks);
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
  const shoreStrata=addShoreStrata(scene,data),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
- const waterBanks=addWaterBanks(scene,data,terrain);addWoodlandFloor(scene,data);await yieldStartupTask();
+ const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data);await yieldStartupTask();
  const water=createWater(scene,renderer,data,terrain,poly);const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
  const gravel=mat(0x8d846c),wood=mat(0x81745b),pavers=pathMat.clone();
  gravel.name='Park gravel';wood.name='Timber boardwalk';pavers.name='Concrete pavers';

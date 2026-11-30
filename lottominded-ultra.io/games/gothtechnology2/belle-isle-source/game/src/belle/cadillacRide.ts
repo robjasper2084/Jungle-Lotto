@@ -4,7 +4,7 @@ import {CarController,type CarInput} from './carController.ts';
 import {CadillacCabin} from './cadillacCabin.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
-import {CadillacHydraulics} from './cadillacHydraulics.ts';
+import {CadillacHydraulics,type HydraulicPose} from './cadillacHydraulics.ts';
 import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
 import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
@@ -45,6 +45,7 @@ export class CadillacRide {
   readonly cabin?:CadillacCabin;
   readonly access?:CadillacAccess;
   readonly hydraulics?:CadillacHydraulics;
+  private suspensionPose?:HydraulicPose;
   readonly trunk?:CadillacTrunk;
   readonly trunkSpeakerAnchor?:T.Object3D;
   private inspectTrunk=false;
@@ -107,6 +108,7 @@ export class CadillacRide {
     this.sim.engine=true;this.sim.selectGear('D');this.riding=this.model.visible=true;
     this.doorAngle=0;this.doorOpen=this.exiting=this.inspectTrunk=false;this.pitch=this.heave=this.travel=this.lastSpeed=0;
     this.access?.reset();this.trunk?.setOpen(0);this.hydraulics?.reset();
+    this.suspensionPose=undefined;
     this.cabin?.reset();
     this.update(0,{gas:0,brake:0,steer:0,handbrake:false},0,false);
   }
@@ -130,8 +132,9 @@ export class CadillacRide {
   accessSnapshot(){return this.access?.snapshot();}
   get networkState(){
     const access=this.access?.snapshot();
-    return {steering:this.sim.pose.steering,gear:this.sim.gear,...(access?{panels:[access.trunk.progress,access.rearLeft.progress,access.rearRight.progress] as const}:{})};
+    return {steering:this.sim.pose.steering,gear:this.sim.gear,...(access?{panels:[access.trunk.progress,access.rearLeft.progress,access.rearRight.progress] as const}:{}),...(this.suspensionPose?{suspension:this.suspensionPose}:{})};
   }
+  get suspensionHeight(){return this.suspensionPose?.heave;}
   presentNetworkPanels(progress:readonly [number,number,number]){
     this.access?.present(progress);this.trunk?.setOpen(progress[0]);
   }
@@ -152,7 +155,7 @@ export class CadillacRide {
     this.present(dt,night,reduced,keys,hydraulicDirection);
   }
   /** Display local, split-screen, or received car state without advancing physics. */
-  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0){
+  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0,receivedSuspension?:HydraulicPose){
     const smooth=1-Math.exp(-dt*8);
     this.doorAngle=T.MathUtils.lerp(this.doorAngle,Number(this.doorOpen),reduced?1:smooth);
     if(Math.abs(this.doorAngle-Number(this.doorOpen))<.0001)this.doorAngle=Number(this.doorOpen);
@@ -166,7 +169,15 @@ export class CadillacRide {
     this.pitch=T.MathUtils.lerp(this.pitch,reduced?0:acceleration*.004,smooth);
     const sine=Math.sin(p.heading),cosine=Math.cos(p.heading);
     const curvature=Math.tan(p.steering)/wheelbase;
-    const suspension=this.hydraulics?.update(dt,keys,hydraulicDirection);
+    if(this.hydraulics){
+      if(receivedSuspension)this.suspensionPose=receivedSuspension;
+      else{
+        const axles=this.hydraulics.update(dt,keys,hydraulicDirection);
+        const {heave,pitch,roll}=this.hydraulics;
+        this.suspensionPose={...axles,heave,pitch,roll};
+      }
+    }
+    const suspension=this.suspensionPose;
     const wheelRadius=this.hydraulics ? .365164 : radius;
     let mean=0;
     for(const {hub,spin,front} of this.hubs){
@@ -182,8 +193,8 @@ export class CadillacRide {
       spin.rotation.x=(spin.rotation.x+distance/wheelRadius)%(Math.PI*2);
     }
     this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
-    this.body.position.y=this.heave+(this.hydraulics?.heave??0);
-    this.body.rotation.set(p.pitch-this.pitch+(this.hydraulics?.pitch??0),0,p.roll+(this.hydraulics?.roll??0));
+    this.body.position.y=this.heave+(suspension?.heave??0);
+    this.body.rotation.set(p.pitch-this.pitch+(suspension?.pitch??0),0,p.roll+(suspension?.roll??0));
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);

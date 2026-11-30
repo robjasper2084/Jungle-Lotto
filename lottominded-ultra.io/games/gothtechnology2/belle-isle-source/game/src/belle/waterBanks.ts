@@ -4,10 +4,10 @@ import {roadIndex} from './streetPlan.ts';
 import {finishBank} from './surfaceFinish.ts';
 import {canalRetainingEdge} from './shoreStrata.ts';
 import {riverBankFrames} from './riverBank.ts';
-import {bankGrassGeometry,createShoreDetailPool} from './shoreDetail.ts';
+import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 
 /** Keep the built pond edges and the established dry-bank sedge clusters. */
-export function addWaterBanks(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
+export function addWaterBanks(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,wetlandSedges:ShoreInstance[]){
  const retaining:number[]=[],reeds:{x:number;z:number;h:number;angle:number}[]=[];
  const occupied=roadIndex(map.roads),formalEdge=canalRetainingEdge(map);
  let seed=592;const rand=()=>{seed=Math.imul(seed,1664525)+1013904223|0;return(seed>>>0)/4294967296;};
@@ -51,6 +51,6 @@ export function addWaterBanks(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
  }
  const tint=new T.Color(),instances=reeds.map(r=>({x:r.x,y:terrain.height(r.x,r.z)+.012,z:r.z,yaw:r.angle,sx:1,sy:r.h,sz:1,color:tint.setHSL(.18+rand()*.035,.25,.23+rand()*.1).getHex()}));
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:1,side:T.DoubleSide});material.name='Bank sedge grass';
- const sedges=createShoreDetailPool(scene,bankGrassGeometry(),material,instances,'plants','Irregular waterside sedge clusters');
- return {bankVertices:retaining.length/3,reeds:reeds.length,stats:sedges.stats,setQuality:sedges.setQuality,update:sedges.update};
+ const sedges=createShoreDetailPool(scene,bankGrassGeometry(),material,instances.concat(wetlandSedges),'plants','Irregular waterside sedge clusters');
+ return {bankVertices:retaining.length/3,reeds:reeds.length+wetlandSedges.length,stats:sedges.stats,setQuality:sedges.setQuality,update:sedges.update};
 }
