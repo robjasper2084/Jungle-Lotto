@@ -20,18 +20,18 @@ test('derived beach geometry stays in the bounded legacy placement envelope',()=
  }
 });
 
-test('shoreline pool uploads every visible matrix and color across quality and distance changes',()=>{
+test('shoreline pool keeps visible placements across quality and distance changes',()=>{
  const scene=new T.Scene(),base=new T.BufferGeometry(),high=new T.BufferGeometry();
  const placements=[0,205,320].map((x,i)=>({x,y:1+i,z:0,yaw:i*.25,sx:1,sy:.8,sz:.9,color:[0x147735,0x432011,0x99aa28][i]}));
  const pool=createShoreDetailPool(scene,base,new T.MeshStandardMaterial(),placements,'plants','backshore',{high});
  const mesh=scene.children[0] as T.InstancedMesh;
  const matrix=mesh.instanceMatrix,color=mesh.instanceColor!;
- function expectVisible(indices:number[]){
+ function expectVisible(indices:number[],uploads=true){
   assert.equal(pool.stats.visible,indices.length);
   assert.equal(mesh.count,indices.length);
   assert.equal(mesh.visible,true);
-  assert.deepEqual(matrix.updateRanges,[{start:0,count:indices.length*matrix.itemSize}]);
-  assert.deepEqual(color.updateRanges,[{start:0,count:indices.length*color.itemSize}]);
+  assert.deepEqual(matrix.updateRanges,uploads?[{start:0,count:indices.length*matrix.itemSize}]:[]);
+  assert.deepEqual(color.updateRanges,uploads?[{start:0,count:indices.length*color.itemSize}]:[]);
   const transform=new T.Object3D(),matrices:number[]=[],colors:number[]=[];
   for(const i of indices){
    const p=placements[i];
@@ -42,10 +42,12 @@ test('shoreline pool uploads every visible matrix and color across quality and d
   assert.deepEqual(color.array.subarray(0,colors.length),new Float32Array(colors));
  }
  pool.setQuality('high');pool.update(0,0);assert.equal(mesh.geometry,high);expectVisible([0,1]);
- pool.setQuality('smooth');pool.update(0,0);assert.equal(mesh.geometry,base);expectVisible([0]);
+ matrix.clearUpdateRanges();color.clearUpdateRanges();
  const matrixVersion=matrix.version,colorVersion=color.version;
+ pool.setQuality('smooth');pool.update(0,0);assert.equal(mesh.geometry,base);expectVisible([0],false);
+ assert.equal(matrix.version,matrixVersion);assert.equal(color.version,colorVersion);
  pool.update(2000,0);assert.equal(mesh.visible,false);assert.equal(mesh.count,0);assert.equal(pool.stats.visible,0);
  assert.equal(matrix.version,matrixVersion);assert.equal(color.version,colorVersion);
- assert.deepEqual(matrix.updateRanges,[{start:0,count:16}]);assert.deepEqual(color.updateRanges,[{start:0,count:3}]);
+ assert.deepEqual(matrix.updateRanges,[]);assert.deepEqual(color.updateRanges,[]);
  pool.setQuality('high');pool.update(218,0);expectVisible([1,2,0]);
 });

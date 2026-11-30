@@ -8,6 +8,27 @@ export const CONSERVATORY_SEATS = [
 ] as const;
 export const CONSERVATORY_POTS = CONSERVATORY_SEATS.flatMap(s => [-1, 1].map(side => ({u: side * 1.48, v: s.v, radius: .34})));
 
+
+// Center of the mapped circular terrace at the end of Conservatory path 107230555.
+export const CONSERVATORY_GAZEBO = {u:-18.86,v:-45.64,roofRadius:2.52,eave:2.74,ridge:3.94,base:2.08} as const;
+export const CONSERVATORY_GAZEBO_POSTS = Array.from({length:8},(_,i)=>{
+  const angle=-Math.PI/2-Math.PI/8+i*Math.PI/4;
+  return [Math.cos(angle)*2.04,Math.sin(angle)*2.04] as const;
+});
+
+export function conservatoryGazeboBlocked(u:number,v:number,margin:number,y?:number) {
+  const site=CONSERVATORY_GAZEBO,x=u-site.u,z=site.v-v,r=Math.hypot(x,z);
+  if(r>site.roofRadius+margin)return false;
+  const relY=(y??(site.base+.75))-site.base;
+  if(relY>site.ridge+margin||relY<-.16-margin)return false;
+  if(relY>=site.eave-margin){
+    const roofHeight=site.ridge-(site.ridge-site.eave)*r/site.roofRadius;
+    return relY<=roofHeight+margin;
+  }
+  return CONSERVATORY_GAZEBO_POSTS.some(([px,pz],i)=>
+    Math.hypot(x-px,z-pz)<=.13+margin||
+    (i!==0&&relY<=1.06+margin&&distance(x,z,CONSERVATORY_GAZEBO_POSTS[i],CONSERVATORY_GAZEBO_POSTS[(i+1)%8])<.065+margin));
+}
 export function conservatoryFurnitureBlocked(u: number, v: number, margin: number) {
   return CONSERVATORY_SEATS.some(s => Math.abs(u-s.u) < s.width/2+margin && Math.abs(v-s.v) < s.depth/2+margin)
     || CONSERVATORY_POTS.some(p => Math.hypot(u-p.u, v-p.v) < p.radius+margin);
@@ -20,7 +41,7 @@ function inside(x: number, y: number, ring: number[][]) {
   }
   return hit;
 }
-function distance(x:number,y:number,a:number[],b:number[]){
+function distance(x:number,y:number,a:readonly number[],b:readonly number[]){
   const dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy;
   const t=d?Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/d)):0;
   return Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t);
