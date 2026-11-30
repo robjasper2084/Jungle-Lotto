@@ -111,9 +111,10 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
      const detailed=distance<64&&!!detailRoot;
      whole.mesh.visible=!detailed&&distance<stats.range+8;
      if(whole.mesh.visible){
+      if(!whole.mesh.parent)tileRoot.add(whole.mesh);
       whole.mesh.geometry=distance<64?tileDetail.near:distance>=220?tileDetail.distant:geometry;
       stats.visible+=whole.mesh.count;
-     }
+     }else if(whole.mesh.parent)whole.mesh.removeFromParent();
      if(!detailRoot)continue;
      if(!detailed){detailRoot.removeFromParent();continue;}
      if(!detailRoot.parent)tileRoot.add(detailRoot);
