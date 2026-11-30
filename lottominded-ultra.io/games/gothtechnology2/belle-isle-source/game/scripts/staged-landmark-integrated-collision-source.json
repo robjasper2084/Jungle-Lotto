@@ -6,7 +6,7 @@
     "public/belle/map.json": "e5c741279fe981b928c9fd4d58a72d72ae7cb017",
     "public/belle/nature/manifest.json": "3bcbc0e6f3eafe0ac7ed61527cb0f72fd1718d10",
     "public/belle/nature/placements.json": "bb3185d428998b28a678bf9b2c3e113f0c77668b",
-    "scripts/staged-landmark-original-solids.test-support.mjs": "da7b0b836f845c347290d5086427f1ac077f53c1",
+    "scripts/staged-landmark-terrain.test-support.mjs": "da7b0b836f845c347290d5086427f1ac077f53c1",
     "src/belle/activitiesLayout.json": "d96932ac15c59d1ea698cadafc8b75bd39db4668",
     "src/belle/activitiesPlan.ts": "bb6e9b13e41a8b95a8e59a724a395f73ff007ff1",
     "src/belle/aquarium.ts": "bf0a11d5ef23d963c03055cde6683c6ba97db5d8",

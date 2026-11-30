@@ -6,8 +6,8 @@ import {createHash} from 'node:crypto';
 import {createExteriorPlanner,prepareExteriorLegs,checkExteriorProspectivePath,partiallyCoalesceExteriorPath} from './staged-landmark-exterior-proof.mjs';
 import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
 import {createExteriorViewScorer} from './staged-landmark-exterior-view-advice.mjs';
-import {historicalExteriorTerrain} from './staged-landmark-historical-terrain.test-support.mjs';
 import {originalExteriorTerrain} from './staged-landmark-original-solids.test-support.mjs';
+import {originalExteriorTerrain as buildExteriorTerrain} from './staged-landmark-terrain.test-support.mjs';
 import {createCornerSafeExteriorPlanner as createIntegratedExteriorPlanner} from './staged-landmark-exterior-view-planner.mjs';
 import {checkExteriorProspectivePath as checkIntegratedProspectivePath} from './staged-landmark-exterior-stop-checks.mjs';
 import {readStagedRouteGround,readStagedRouteSweeps} from '../src/belle/stagedLandmarkGroundFit.ts';
@@ -31,7 +31,7 @@ test('integrated Conservatory routes clear current collisions within the origina
  for (const landmark of [...activityLandmarks(), ...playgroundLandmarks]) {
   if (!map.landmarks.some(existing => existing.id === landmark.id)) map.landmarks.push(landmark);
  }
- const {terrain} = await originalExteriorTerrain(map);
+ const {terrain} = await buildExteriorTerrain(map);
  const queries = {
   queryGround: points => readStagedRouteGround(terrain, points),
   querySweeps: segments => readStagedRouteSweeps(terrain, segments),
@@ -88,7 +88,7 @@ test('exact native266 desktop Conservatory failure is retained while the corner-
  alignScottMap(map);prepareCoastGuardMap(map);
  for(const p of activityLandmarks())if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
  for(const p of playgroundLandmarks)if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
- const {terrain,solids,boulderCount}=await historicalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
+ const {terrain,solids,boulderCount}=await originalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
  const queries={queryGround:points=>readStagedRouteGround(terrain,points),querySweeps:segments=>readStagedRouteSweeps(terrain,segments)};
  const options={bounds:retained.bounds,camera:retained.camera,layout:'desktop',...queries,queryViewBounds:()=>retained.viewObstructions};
  const baselineReceipt={},baseline=await createExteriorPlanner({...options,receipt:baselineReceipt});
@@ -146,7 +146,7 @@ test('the exact PR285 phone rear failure survives as a negative control and orig
  alignScottMap(map);prepareCoastGuardMap(map);
  for(const p of activityLandmarks())if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
  for(const p of playgroundLandmarks)if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
- const {terrain,solids,boulderCount}=await historicalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
+ const {terrain,solids,boulderCount}=await originalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
  const queries={queryGround:points=>readStagedRouteGround(terrain,points),querySweeps:segments=>readStagedRouteSweeps(terrain,segments)};
  const options={bounds:retained.bounds,camera:retained.camera,layout:'phone',...queries,queryViewBounds:()=>retained.viewObstructions};
  const normalized=value=>JSON.parse(JSON.stringify(value));

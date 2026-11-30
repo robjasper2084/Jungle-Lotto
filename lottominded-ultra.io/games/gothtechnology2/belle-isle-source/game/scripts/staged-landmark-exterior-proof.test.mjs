@@ -192,8 +192,8 @@ test('a consumer movement failure stops the generator before any replacement or 
 });
 
 test('full original scenery reproduces every native c746 phone and desktop rejected stopping hit',async()=>{
- const {historicalExteriorTerrain}=await import('./staged-landmark-historical-terrain.test-support.mjs');
- const {terrain:loaded,solids,boulderCount}=await historicalExteriorTerrain(map);
+ const {originalExteriorTerrain}=await import('./staged-landmark-original-solids.test-support.mjs');
+ const {terrain:loaded,solids,boulderCount}=await originalExteriorTerrain(map);
  assert.equal(solids.length,6043);assert.equal(boulderCount,90);
  const fixture=JSON.parse(await readFile(new URL('./fixtures/staged-exterior-native-c746-sweeps.json',import.meta.url),'utf8'));
  assert.equal(fixture.cases.length,2);
@@ -213,8 +213,8 @@ test('the retained native250 phone failure keeps its unsafe connector rejected a
  assert.equal(retained.source,'7b69bf2b48d6177f5eb346021793ba79922be79e');
  assert.equal(retained.plannerBlob,'43f39c112df68f5ca5c3fc2231bd550470fa8d86');
  assert.equal(retained.artifact.id,15168627388);assert.equal(retained.plans.length,3);assert.equal(retained.nativeSweeps.length,9);
- const {historicalExteriorTerrain}=await import('./staged-landmark-historical-terrain.test-support.mjs');
- const {terrain:loaded,solids,boulderCount}=await historicalExteriorTerrain(map);
+ const {originalExteriorTerrain}=await import('./staged-landmark-original-solids.test-support.mjs');
+ const {terrain:loaded,solids,boulderCount}=await originalExteriorTerrain(map);
  assert.equal(solids.length,6043);assert.equal(boulderCount,90);
  const queries={queryGround:points=>readStagedRouteGround(loaded,points),querySweeps:segments=>readStagedRouteSweeps(loaded,segments)};
  for(const sweep of retained.nativeSweeps){

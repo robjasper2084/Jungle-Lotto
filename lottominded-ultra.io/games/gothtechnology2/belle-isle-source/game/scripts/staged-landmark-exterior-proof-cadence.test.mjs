@@ -7,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 import {RideCore} from '../runtime/ride-core/src/ridecore.ts';
-import {historicalExteriorTerrain} from './staged-landmark-historical-terrain.test-support.mjs';
+import {originalExteriorTerrain} from './staged-landmark-original-solids.test-support.mjs';
 import {readStagedRouteSweeps} from '../src/belle/stagedLandmarkGroundFit.ts';
 
 const source=await readFile(new URL('./staged-landmark-walk-proof.mjs',import.meta.url),'utf8');
@@ -62,7 +62,7 @@ test('nonadvancing frames keep numeric polling while original timeout failures a
 
 const map=JSON.parse(await readFile(new URL('../public/belle/map.json',import.meta.url),'utf8'));
 let originalPromise;
-const original=()=>originalPromise??=historicalExteriorTerrain(map);
+const original=()=>originalPromise??=originalExteriorTerrain(map);
 
 test('retained native reversal fixture reconstructs both complete original body and stopping sweeps exactly',async()=>{
  assert.equal(hash(fixtureBytes),'f2809fb43a7671fb1c029efb2373aeee0ce813acac707b2c82eb2ecc1455d6b6');

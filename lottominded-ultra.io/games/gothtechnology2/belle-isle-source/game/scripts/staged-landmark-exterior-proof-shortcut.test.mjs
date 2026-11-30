@@ -120,9 +120,9 @@ test('original preparation and native predicates remain byte-identical after pro
 test('the exact prototype keeps retained native geometry and quantifies only ideal-stop route benefit',async t=>{
  const retained=JSON.parse(await readFile(new URL('./staged-landmark-exterior-proof-shortcut-fixture.json',import.meta.url),'utf8'));
  assert.equal(retained.source,'c271634dd06ae76b1188fd1e9e9c32d19ba3b1fb');assert.equal(retained.reportSha256,'d4981b6b4a14892ad9d2ec649e9c742014bf0ae565beb5d25d66d788987b47e8');
- const {historicalExteriorTerrain}=await import('./staged-landmark-historical-terrain.test-support.mjs');
+ const {originalExteriorTerrain}=await import('./staged-landmark-original-solids.test-support.mjs');
  const map=JSON.parse(await readFile(new URL('../public/belle/map.json',import.meta.url),'utf8'));
- const {terrain,solids,boulderCount}=await historicalExteriorTerrain(map);assert.equal(solids.length,6043);assert.equal(boulderCount,90);
+ const {terrain,solids,boulderCount}=await originalExteriorTerrain(map);assert.equal(solids.length,6043);assert.equal(boulderCount,90);
  const native=retained.nativeLeg;assert.deepEqual(readStagedRouteSweeps(terrain,[{from:native.before.actor,to:native.goal,maxLateral:native.maxLateral,maxForward:.75}])[0],native.sweep);
  for(const row of retained.cases){
   const results=[];
