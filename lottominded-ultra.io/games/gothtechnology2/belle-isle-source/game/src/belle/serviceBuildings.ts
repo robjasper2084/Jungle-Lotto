@@ -7,9 +7,12 @@ import {inside,segment,type ParkMap} from './terrain.ts';
 import {limitGroundDrawRange,type GroundRange} from './groundDrawRange.ts';
 import {JEFFERSON_ARMORY} from './jeffersonArmory.ts';
 
+export const JEFFERSON_ARMORY_FALLBACK_NAME='Jefferson Armory original facades and roofs';
+const armoryPreview=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_JEFFERSON_ARMORY==='1';
+
 /** Secondary buildings retain mapped footprints/heights. Facade treatments are
  * approximate until measured elevation photography is available. */
-export function addServiceBuildings(scene:T.Scene,map:ParkMap,night={value:0},isolatedId?:string){
+export function addServiceBuildings(scene:T.Scene,map:ParkMap,night={value:0},isolatedId=armoryPreview?JEFFERSON_ARMORY.id:undefined){
  addPondServiceBuildings(scene,map);
  const custom=new Set(map.landmarks.map(l=>l.id)),beachIds=new Set(['368854145','927879992','509325790','509325814']);
  const brick=new T.MeshStandardMaterial({color:0xb29e7f,roughness:.94});
@@ -103,7 +106,7 @@ export function addServiceBuildings(scene:T.Scene,map:ParkMap,night={value:0},is
   }
   const shape=new T.Shape(b.points.map(p=>new T.Vector2(p[0],-p[1]))),top=new T.ShapeGeometry(shape);top.rotateX(-Math.PI/2);top.translate(0,2+b.height+.14,0);add(top,roof);
  }
- const fallback=new T.Group();fallback.name=isolatedId?'Jefferson Armory original facades and roofs':'Unused isolated-building fallback';
+ const fallback=new T.Group();fallback.name=isolatedId?JEFFERSON_ARMORY_FALLBACK_NAME:'Unused isolated-building fallback';
  function finish(target:typeof groups,owner:T.Object3D){
   for(const [material,{pieces,ranges}]of target){
    const g=mergeGeometries(pieces)!;pieces.forEach(x=>x.dispose());
