@@ -57,6 +57,17 @@ export function shoreStoneGeometry(detail:'near'|'standard'|'distant'='standard'
  return geometry;
 }
 
+/** Includes the stone shader's lateral lean, vertical rise and distance fade. */
+export function shoreStoneBound(geometry:T.BufferGeometry){
+ const vertices=geometry.getAttribute('position');
+ let radiusSquared=0;
+ for(let i=0;i<vertices.count;i++){
+  const y=Math.abs(vertices.getY(i)),x=Math.abs(vertices.getX(i))+.24*y,z=vertices.getZ(i);
+  radiusSquared=Math.max(radiusSquared,x*x+(1.2*y)**2+z*z);
+ }
+ return new T.Sphere(new T.Vector3(),Math.sqrt(radiusSquared));
+}
+
 export function shoreStoneMaterial(skins:ShoreRockSkins){
  const material=new T.MeshStandardMaterial({name:'Weathered shoreline limestone',roughness:.89});
  material.userData.shoreRockSkins=true;
