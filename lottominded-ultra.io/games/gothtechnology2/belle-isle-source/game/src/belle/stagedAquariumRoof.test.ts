@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {historicalCollisionSource} from './stagedLandmarkCollisionSource.test-support.ts';
 import {originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
 
 const game=new URL('../../',import.meta.url);
@@ -131,7 +132,7 @@ test('other assets and world authority stay exact outside the pinned readiness a
     const raw=await readFile(new URL(file,game));
     // Keep the original collision authority pin alongside the exact loader
     // registration, helper and staged foliage option pins.
-    const authority=file==='src/belle/world.ts'?originalWorldAuthoritySource(raw,await readFile(new URL('src/belle/waterfrontMaterialReadiness.ts',game))):raw;
+    const authority=file==='src/belle/world.ts'?originalWorldAuthoritySource(raw,await readFile(new URL('src/belle/waterfrontMaterialReadiness.ts',game))):historicalCollisionSource(file,raw);
     assert.equal(blob(authority),pin,file+' exact original authority input outside declared changes');
   }
   assert.equal(blob(await readFile(new URL('public/belle/map.json',game))),receipt.collisionInputs.mapBlob);

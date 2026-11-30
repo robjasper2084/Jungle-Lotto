@@ -10,7 +10,7 @@ import * as original from './staged-landmark-exterior-proof.mjs';
 import * as strengthened from './staged-landmark-exterior-stop-checks.mjs';
 import {createCornerSafeExteriorPlanner as originalCornerPlanner} from './staged-landmark-exterior-corner-planner.mjs';
 import {createCornerSafeExteriorPlanner as stopPlanner} from './staged-landmark-exterior-stop-planner.mjs';
-import {originalExteriorTerrain} from './staged-landmark-original-solids.test-support.mjs';
+import {historicalExteriorTerrain} from './staged-landmark-historical-terrain.test-support.mjs';
 import {alignScottMap} from '../src/belle/fountainLayout.ts';
 import {prepareCoastGuardMap} from '../src/belle/coastGuard.ts';
 import {activityLandmarks} from '../src/belle/activitiesPlan.ts';
@@ -30,7 +30,7 @@ function world(){return worldPromise??=(async()=>{
  const map=JSON.parse(await read('../public/belle/map.json'));alignScottMap(map);prepareCoastGuardMap(map);
  for(const p of activityLandmarks())if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
  for(const p of playgroundLandmarks)if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
- const result=await originalExteriorTerrain(map);assert.equal(result.solids.length,6085);assert.equal(result.boulderCount,90);return result;
+ const result=await historicalExteriorTerrain(map);assert.equal(result.solids.length,6085);assert.equal(result.boulderCount,90);return result;
 })();}
 let fixturePromise;
 function fixture(){return fixturePromise??=(async()=>{

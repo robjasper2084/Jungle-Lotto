@@ -8,7 +8,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {searchFewTurnExteriorGrid} from './staged-landmark-exterior-grid-search.mjs';
 import * as checks from './staged-landmark-exterior-stop-checks.mjs';
 import {createExteriorViewScorer} from './staged-landmark-exterior-view-advice.mjs';
-import {originalExteriorTerrain} from './staged-landmark-original-solids.test-support.mjs';
+import {historicalExteriorTerrain} from './staged-landmark-historical-terrain.test-support.mjs';
 import {readStagedRouteGround,readStagedRouteSweeps} from '../src/belle/stagedLandmarkGroundFit.ts';
 import {alignScottMap} from '../src/belle/fountainLayout.ts';
 import {prepareCoastGuardMap} from '../src/belle/coastGuard.ts';
@@ -100,7 +100,7 @@ const fixture=()=>loaded??=(async()=>{
 const terrain=()=>world??=(async()=>{
  const map=JSON.parse(await read('../public/belle/map.json'));alignScottMap(map);prepareCoastGuardMap(map);
  for(const p of [...activityLandmarks(),...playgroundLandmarks])if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
- const result=await originalExteriorTerrain(map);assert.equal(result.solids.length,6085);assert.equal(result.boulderCount,90);return result.terrain;
+ const result=await historicalExteriorTerrain(map);assert.equal(result.solids.length,6085);assert.equal(result.boulderCount,90);return result.terrain;
 })();
 
 test('C3 native geometry reconstruction exactly reproduces all 256 retained pre-W raw sweeps',async()=>{

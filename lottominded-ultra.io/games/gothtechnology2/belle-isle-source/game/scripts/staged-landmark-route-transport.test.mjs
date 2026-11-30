@@ -10,7 +10,7 @@ import {alignScottMap} from '../src/belle/fountainLayout.ts';
 import {prepareCoastGuardMap} from '../src/belle/coastGuard.ts';
 import {activityLandmarks} from '../src/belle/activitiesPlan.ts';
 import {playgroundLandmarks} from '../src/belle/playgrounds.ts';
-import {originalExteriorTerrain} from './staged-landmark-original-solids.test-support.mjs';
+import {historicalExteriorTerrain} from './staged-landmark-historical-terrain.test-support.mjs';
 import {prepareExteriorLegs} from './staged-landmark-exterior-stop-checks.mjs';
 import {readEncodedStagedRoute,decodeStagedRoute,readStagedRoute} from './staged-landmark-route-transport.mjs';
 
@@ -34,7 +34,7 @@ function source(){return sourcePromise??=(async()=>{
  const compressed=await readFile(new URL('./fixtures/staged-landmark-route-transport-c4.json.gz',import.meta.url));assert.equal(hash(compressed),'887aa0422ac718e753e571ab5e98ea465c1217ca0c2f76b7ca722f3d8c0f6d76');
  const fixture=JSON.parse(gunzipSync(compressed));assert.equal(fixture.source,'f2bbbe6945b0a3cdb8f6d68d7cf490cc1bc45576');assert.equal(fixture.sourceTree,'a5cfdf89e7f061b18b7f457f61f58e3896e9f81b');assert.equal(fixture.originalReportSha256,'0ec62f7b69cc50b82b4ca1cfd0ca3b47bb6f7410ead4b0668b856f14dc9c1c4a');assert.equal(fixture.originalPassed,false);
  const map=JSON.parse(await read('../public/belle/map.json'));alignScottMap(map);prepareCoastGuardMap(map);for(const point of[...activityLandmarks(),...playgroundLandmarks])if(!map.landmarks.some(landmark=>landmark.id===point.id))map.landmarks.push(point);
- const world=await originalExteriorTerrain(map);assert.equal(world.solids.length,6085);assert.equal(world.boulderCount,90);
+ const world=await historicalExteriorTerrain(map);assert.equal(world.solids.length,6085);assert.equal(world.boulderCount,90);
  const producers={routeGround:values=>readStagedRouteGround(world.terrain,values),routeSweeps:values=>readStagedRouteSweeps(world.terrain,values)},workloads=[];
  const segments=fixture.preW.sweeps.map(row=>({from:row.from,to:row.to,maxLateral:row.maxLateral,maxForward:row.maxForward})),native=producers.routeSweeps(segments);assert.deepEqual(plain(native),fixture.preW.sweeps,'Current original sampler changed retained native body/stop receipts');
  workloads.push({name:'native-pre-W-body-and-both-stopping-lanes',method:'routeSweeps',values:segments,expected:native});

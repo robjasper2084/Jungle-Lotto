@@ -6,7 +6,10 @@ import {createHash} from 'node:crypto';
 import {createExteriorPlanner,prepareExteriorLegs,checkExteriorProspectivePath,partiallyCoalesceExteriorPath} from './staged-landmark-exterior-proof.mjs';
 import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
 import {createExteriorViewScorer} from './staged-landmark-exterior-view-advice.mjs';
+import {historicalExteriorTerrain} from './staged-landmark-historical-terrain.test-support.mjs';
 import {originalExteriorTerrain} from './staged-landmark-original-solids.test-support.mjs';
+import {createCornerSafeExteriorPlanner as createIntegratedExteriorPlanner} from './staged-landmark-exterior-view-planner.mjs';
+import {checkExteriorProspectivePath as checkIntegratedProspectivePath} from './staged-landmark-exterior-stop-checks.mjs';
 import {readStagedRouteGround,readStagedRouteSweeps} from '../src/belle/stagedLandmarkGroundFit.ts';
 import {alignScottMap} from '../src/belle/fountainLayout.ts';
 import {prepareCoastGuardMap} from '../src/belle/coastGuard.ts';
@@ -20,6 +23,42 @@ const cornerFallback=`    if(conservativeCorners&&attempt<63){
     }
 `;
 const cornerState='  let conservativeCorners=true;\n';
+
+test('integrated Conservatory routes clear current collisions within the original search and stopping limits', async () => {
+ const map = JSON.parse(await readFile(new URL('../public/belle/map.json', import.meta.url), 'utf8'));
+ alignScottMap(map);
+ prepareCoastGuardMap(map);
+ for (const landmark of [...activityLandmarks(), ...playgroundLandmarks]) {
+  if (!map.landmarks.some(existing => existing.id === landmark.id)) map.landmarks.push(landmark);
+ }
+ const {terrain} = await originalExteriorTerrain(map);
+ const queries = {
+  queryGround: points => readStagedRouteGround(terrain, points),
+  querySweeps: segments => readStagedRouteSweeps(terrain, segments),
+ };
+ const cases = [
+  {layout:'desktop', fixture:'corner', sha:'e07e3b2db047db2daf6ee03e921ab9c3d2c81245b5836de3a84129fb52a2c595'},
+  {layout:'phone', fixture:'phone', sha:'4d306087d59dceff3337d70a958c9aac5626d017bc766ed3d2696b93e0382779'},
+ ];
+ // Reuse the retained starts and observed view bounds with the current terrain.
+ for (const {layout, fixture, sha} of cases) {
+  const compressed = await readFile(new URL('./staged-landmark-exterior-'+fixture+'-native-fixture.json.gz', import.meta.url));
+  assert.equal(createHash('sha256').update(compressed).digest('hex'), sha);
+  const retained = JSON.parse(gunzipSync(compressed));
+  const {from, bearing} = layout === 'desktop' ? retained.plan : retained.plans[2];
+  const receipt = {};
+  const planner = await createIntegratedExteriorPlanner({
+   bounds: retained.bounds, camera: retained.camera, layout, ...queries,
+   queryViewBounds: () => retained.viewObstructions, receipt,
+  });
+  const route = await planner.route(from, bearing, retained.oppositeBearing);
+  const verified = await checkIntegratedProspectivePath(from, route.waypoints, queries);
+  assert.equal(receipt.maximumSearchAttempts, 64);
+  assert(receipt.plans[0].attempts.length <= 64, layout+' search budget');
+  assert(verified.clear && verified.checkedLegs > 0, layout+' complete prospective path');
+  assert.equal(route.prospective.maxForward, .75);
+ }
+});
 
 test('the new constructor differs from the frozen original only by its explicit corner hint and budgeted fallback',async()=>{
  const original=await readFile(new URL('./staged-landmark-exterior-proof.mjs',import.meta.url),'utf8'),candidate=await readFile(new URL('./staged-landmark-exterior-corner-planner.mjs',import.meta.url),'utf8');
@@ -49,7 +88,7 @@ test('exact native266 desktop Conservatory failure is retained while the corner-
  alignScottMap(map);prepareCoastGuardMap(map);
  for(const p of activityLandmarks())if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
  for(const p of playgroundLandmarks)if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
- const {terrain,solids,boulderCount}=await originalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
+ const {terrain,solids,boulderCount}=await historicalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
  const queries={queryGround:points=>readStagedRouteGround(terrain,points),querySweeps:segments=>readStagedRouteSweeps(terrain,segments)};
  const options={bounds:retained.bounds,camera:retained.camera,layout:'desktop',...queries,queryViewBounds:()=>retained.viewObstructions};
  const baselineReceipt={},baseline=await createExteriorPlanner({...options,receipt:baselineReceipt});
@@ -107,7 +146,7 @@ test('the exact PR285 phone rear failure survives as a negative control and orig
  alignScottMap(map);prepareCoastGuardMap(map);
  for(const p of activityLandmarks())if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
  for(const p of playgroundLandmarks)if(!map.landmarks.some(l=>l.id===p.id))map.landmarks.push(p);
- const {terrain,solids,boulderCount}=await originalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
+ const {terrain,solids,boulderCount}=await historicalExteriorTerrain(map);assert.equal(solids.length,6085);assert.equal(boulderCount,90);
  const queries={queryGround:points=>readStagedRouteGround(terrain,points),querySweeps:segments=>readStagedRouteSweeps(terrain,segments)};
  const options={bounds:retained.bounds,camera:retained.camera,layout:'phone',...queries,queryViewBounds:()=>retained.viewObstructions};
  const normalized=value=>JSON.parse(JSON.stringify(value));
