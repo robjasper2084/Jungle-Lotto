@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {ParkTerrain,segment,type ParkMap} from './terrain.ts';
 import {addSunsetGarden} from './sunsetGarden.ts';
+import {mapleDetail,mapleOutline,mapleOutlineError,useDistantMaple} from './distantMaple.ts';
 import {referenceSpawn,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
 import type {Solid} from './flightCollision.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
@@ -40,4 +41,59 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
  garden.root.traverse(o=>{if(o instanceof T.Mesh){const p=o.geometry.getAttribute('position');for(let i=0;i<p.count;i++)assert(Number.isFinite(p.getX(i))&&Number.isFinite(p.getY(i))&&Number.isFinite(p.getZ(i)));}});
  garden.setQuality('smooth');assert.equal(garden.root.getObjectByName('Reference full autumn maple canopies')!.visible,false);garden.setQuality('high');assert.equal(garden.root.getObjectByName('Reference full autumn maple canopies')!.visible,true);
  garden.update(3000,3000);assert.equal(garden.root.visible,false);garden.update(0,1450);assert.equal(garden.root.visible,true);
+});
+
+function makeMapleDetail(){
+ const shape=new T.Shape(mapleOutline.map(([x,y])=>new T.Vector2(x,y)));
+ return mapleDetail(new T.ShapeGeometry(shape).rotateX(-Math.PI/2));
+}
+
+test('flower beds preserve one stem and five petals per plant and select detail independently',async()=>{
+ const scene=new T.Scene(),terrain=new ParkTerrain(map);
+ const {root,stats,update}=await addSunsetGarden(scene,map,terrain);
+ const flowers=root.children.filter((o):o is T.InstancedMesh=>o instanceof T.InstancedMesh&&
+  (o.material as T.Material).name==='Reference late-summer flower heads');
+ const stems=root.children.filter((o):o is T.InstancedMesh=>o instanceof T.InstancedMesh&&
+  (o.material as T.Material).name==='Reference flower stems');
+ assert.equal(flowers.reduce((n,mesh)=>n+mesh.count,0),stats.flowers*5);
+ assert.equal(stems.reduce((n,mesh)=>n+mesh.count,0),stats.flowers);
+ const matrix=new T.Matrix4();stems[0].getMatrixAt(0,matrix);
+ const [x,,z]=new T.Vector3().setFromMatrixPosition(matrix).toArray();
+ const full=flowers[0].geometry;
+ update(x,z);assert.equal(flowers[0].geometry,full);
+ assert(flowers.some(mesh=>mesh.geometry!==full));
+ for(const mesh of flowers)assert(mesh.frustumCulled&&mesh.boundingSphere&&mesh.boundingSphere.radius<100);
+});
+
+test('the folded maple outline stays within its world-space display error bound',()=>{
+ const {geometry,originalCount}=makeMapleDetail(),positions=geometry.getAttribute('position'),index=geometry.getIndex()!;
+ const corner=(i:number)=>new T.Vector3().fromBufferAttribute(positions,index.getX(originalCount+i));
+ const diamond=[corner(0),corner(2),corner(1),corner(4),corner(0)];
+ for(let side=0;side<4;side++){
+  const edge=new T.Line3(diamond[side],diamond[side+1]);
+  let before=0;
+  for(let i=0;i<=4;i++){
+   const [x,y]=mapleOutline[4*side+i],point=new T.Vector3(x,Math.abs(x)*.13,-y);
+   const t=i===0?0:i===4?1:edge.closestPointToPointParameter(point,true);
+   // Monotone paired endpoints cover both entire edges by interpolation.
+   assert(t>=before);before=t;
+   assert(edge.at(t,new T.Vector3()).distanceTo(point)<mapleOutlineError);
+  }
+ }
+ // The two endpoints of the short bottom edge both map to the stem.
+ assert(Math.hypot(.04,.04*.13)<mapleOutlineError);
+});
+
+test('the same maple uses the half-pixel criterion at the center and edge of the view',()=>{
+ const d=makeMapleDetail(),mesh=new T.InstancedMesh(d.geometry,new T.MeshStandardMaterial(),1);
+ const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
+ const camera=new T.PerspectiveCamera(60,1440/900,.1,8000),scene=new T.Scene();
+ useDistantMaple(mesh,d);
+ for(const [x,z,count] of [[0,-500,6],[450,-500,d.originalCount],[0,-100,d.originalCount]]){
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(x,0,z),5);
+  mesh.onBeforeRender(renderer,scene,camera,d.geometry,mesh.material as T.Material,null!);
+  assert.equal(d.geometry.drawRange.count,count);
+  mesh.onAfterRender(renderer,scene,camera,d.geometry,mesh.material as T.Material,null!);
+  assert.deepEqual(d.geometry.drawRange,{start:0,count:d.originalCount});
+ }
 });

@@ -1,6 +1,9 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
+export const mapleOutline=[[-.04,-.28],[-.09,-.12],[-.29,-.18],[-.20,-.015],[-.37,.08],[-.19,.12],[-.22,.31],[-.08,.23],[0,.43],[.09,.23],[.24,.31],[.19,.12],[.37,.08],[.20,-.015],[.29,-.18],[.09,-.12],[.04,-.28]] as const;
+export const mapleOutlineError=.124;
+
 // A folded four-corner leaf with the same projected area and height centroid as
 // the authored maple. Its two triangular faces preserve the central crease.
 export function mapleDetail(original:T.BufferGeometry){
@@ -28,11 +31,15 @@ export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof ma
   const p=camera.projectionMatrix.elements;
   bounds.copy(mesh.boundingSphere).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
   const near=-bounds.center.z-bounds.radius;
-  const slopeX=(1+Math.abs(p[8]))/Math.abs(p[0]),slopeY=(1+Math.abs(p[9]))/Math.abs(p[5]);
+  if(near<=0)return;
+  // Bound the perspective derivative over this tile. An on-axis grove need
+  // not pay the displacement bound for a leaf in a corner of the viewport.
+  const slopeX=Math.min((1+Math.abs(p[8]))/Math.abs(p[0]),(Math.abs(bounds.center.x)+bounds.radius)/near);
+  const slopeY=Math.min((1+Math.abs(p[9]))/Math.abs(p[5]),(Math.abs(bounds.center.y)+bounds.radius)/near);
   const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;
-  // The 3D outline error is below 15 cm before instance scaling. The largest
-  // leaf in this grove is 2.2×. Bound perspective displacement in pixels.
-  const error=.15*2.2*mesh.matrixWorld.getMaxScaleOnAxis();
+  // Each authored outline edge maps linearly onto the folded diamond. The
+  // greatest paired endpoint displacement is 0.12292 m before instance scale.
+  const error=mapleOutlineError*2.2*mesh.matrixWorld.getMaxScaleOnAxis();
   if(near>error && error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)
    detail.geometry.setDrawRange(detail.originalCount,6);
  };
