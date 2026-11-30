@@ -2,6 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {prepareArmoredSkin} from './armoredSkinning.ts';
+import {ContactVertices} from '../../runtime/ride-core/src/contactVertices.ts';
+
+test('crash probes retain exact native world positions as the posed bones and morph weight change',()=>{
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute([1,0,0,0,1,0,0,0,1],3));
+ geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute([0,1,0,0,1,0,0,0,0,1,0,0],4));
+ geometry.setAttribute('skinWeight',new T.Float32BufferAttribute([.625,.375,0,0,1,0,0,0,.25,.75,0,0],4));
+ geometry.morphTargetsRelative=true;
+ geometry.morphAttributes.position=[new T.Float32BufferAttribute([.2,0,0,0,.2,0,0,0,.2],3)];
+ const root=new T.Group(),mesh=new T.SkinnedMesh(geometry),hip=new T.Bone(),leg=new T.Bone();
+ root.add(mesh);mesh.add(hip);hip.add(leg);leg.position.y=-.6;root.updateMatrixWorld(true);
+ mesh.bind(new T.Skeleton([hip,leg]));
+ const probes=new ContactVertices(),expected=new T.Vector3(),actual=new T.Vector3();
+ for(const frame of [0,1,2,3]){
+  root.position.set(610+frame,8,1080-frame);
+  hip.rotation.y=frame*.21;leg.rotation.x=-frame*.4;mesh.morphTargetInfluences![0]=frame*.18;
+  root.updateMatrixWorld(true);probes.setMesh(mesh);
+  for(const index of [0,1,2,0]){
+   mesh.getVertexPosition(index,expected).applyMatrix4(mesh.matrixWorld);
+   assert.deepEqual(probes.point(index,actual).toArray(),expected.toArray());
+  }
+ }
+});
 
 test('armored color and directional shadows read the same weighted pose and preserve material ownership',()=>{
  const scene=new T.Group(),armor=new T.Group();armor.name='Armored_Rider_Surface';scene.add(armor);

@@ -277,6 +277,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // Submit them while the selector covers the screen, then restore spawn.
     const approachX=x+12*Math.sin(core.current.headingY),approachZ=z+12*Math.cos(core.current.headingY);
     await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
+    // The distant casino garden first enters view midway across the bridge.
+    // Prepare its geometry on Smooth as well as High before the ride starts.
+    const {a,b}=data.bridge;
+    const midX=(a[0]+b[0])*.5,midZ=(a[1]+b[1])*.5;
+    await prepareView(midX,terrain.height(midX,midZ),midZ,Math.atan2(b[0]-a[0],b[1]-a[1]),true);
    }
    const {y,headingY}=core.current;
    await prepareView(x,y,z,headingY,primeGameplay||warmApproach);
