@@ -29,7 +29,8 @@ test('high shore tiles retain placements while switching detail at the rock boun
  const tile=root.children[0] as T.InstancedMesh;
  const transforms=Array.from(tile.instanceMatrix.array);
  pool.update(1,1);
- const split=root.children[1].children as T.InstancedMesh[];
+ assert.equal(tile.parent,null);
+ const split=root.children[0].children as T.InstancedMesh[];
  assert.deepEqual(split.map(part=>part.geometry),[near,standard]);
  assert.equal(tile.visible,false);
  assert.deepEqual(split.flatMap(part=>Array.from(part.instanceMatrix.array)),transforms);
@@ -42,6 +43,8 @@ test('high shore tiles retain placements while switching detail at the rock boun
   assert.equal(tile.count,instances.length);
   assert.deepEqual(Array.from(tile.instanceMatrix.array),transforms);
  }
+ pool.update(5000,5000);
+ assert.equal(root.children.length,0);
  pool.setQuality('smooth');
  pool.update(1,1);
  assert.equal(root.parent,null);
@@ -50,7 +53,7 @@ test('high shore tiles retain placements while switching detail at the rock boun
  pool.setQuality('high');
  pool.update(1,1);
  assert.equal(scene.children[1],root);
- assert.deepEqual(root.children[1].children,split);
+ assert.deepEqual(root.children[0].children,split);
 });
 test('shore buffers upload when the camera brings different placements into range',()=>{
  const scene=new T.Scene(),instances=[0,26,500].map((x,i)=>({x,y:2,z:0,yaw:0,sx:1,sy:1,sz:1,color:i?0x335522:0x667744}));

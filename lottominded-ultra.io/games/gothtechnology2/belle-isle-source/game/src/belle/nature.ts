@@ -1,4 +1,3 @@
-import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {addSurveyVegetation,keepOriginalTree} from './surveyVegetation.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
@@ -39,7 +38,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
- const multisampledLeaves:ReferenceLeafDisplay[]=[];
+ const multisampledFarLeaves:ReferenceLeafDisplay[]=[];
  if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
@@ -62,7 +61,6 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    if(m.map)m.map.anisotropy=4;
   }
   const mesh=new T.InstancedMesh(geometry,source.material,count);mesh.name=name;mesh.count=0;
-  if(!Array.isArray(source.material)&&!source.material.transparent&&source.material.depthWrite)mesh.renderOrder=islandRenderOrder.solidScenery;
   mesh.castShadow=shadow;mesh.userData.seasonalLeaf=/leaves/.test(name);mesh.receiveShadow=true;mesh.frustumCulled=false;
   // Allocate the color attribute before shader warmup, including initially empty pools.
   mesh.setColorAt(0,new T.Color(0xffffff));
@@ -96,10 +94,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
    if(REFERENCE_STYLE&&part==='leaves'){
-    applyLeafOutline(season.material,!singleSample);
-    const display=new ReferenceLeafDisplay(mesh,true,low?smoothIndices.get(entry.id):undefined);
+    const multisampledFar=low&&!singleSample;
+    if(singleSample||multisampledFar)applyLeafOutline(season.material,multisampledFar);
+    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampledFar,low?smoothIndices.get(entry.id):undefined);
     leafDisplays.push(display);
-    if(!singleSample)multisampledLeaves.push(display);
+    if(multisampledFar)multisampledFarLeaves.push(display);
    }
    (low?far:meshes).push(mesh);
   }
@@ -203,7 +202,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    const useCards=!xr&&!target?.samples;
    for(const display of leafDisplays)display.setSingleSample(useCards);
   }
-  for(const display of multisampledLeaves)display.setSingleSample(!xr&&!target);
+  for(const display of multisampledFarLeaves)display.setSingleSample(!xr&&!target);
   const selectionStart=renderProbe?.active?renderProbe.now():0;
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}

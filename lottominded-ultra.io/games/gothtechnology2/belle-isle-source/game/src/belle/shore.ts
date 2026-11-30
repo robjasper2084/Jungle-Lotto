@@ -4,6 +4,7 @@ import {inside,segment,type ParkMap,ParkTerrain,type Point} from './terrain.ts';
 import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {pierDeck} from './waterfrontPlan.ts';
 import {yachtDeck} from './yachtClub.ts';
+import {limitGroundDrawRange,type GroundRange} from './groundDrawRange.ts';
 import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
@@ -119,7 +120,24 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  const plan=planShoreClutter(data,terrain),walls=plan.walls.map(w=>{
   const geometry=new T.BoxGeometry(.48,2.2,w.length);geometry.rotateY(w.heading);geometry.translate(w.x,.9,w.z);return geometry;
  });
- if(walls.length){const g=mergeGeometries(walls)!;walls.forEach(g=>g.dispose());const m=new T.Mesh(g,concrete);m.name='Mapped Detroit seawall';m.receiveShadow=true;scene.add(m);}
+ if(walls.length){
+  // Segments already follow the river in order. Keep the one draw and its
+  // original indices; skip runs beyond the camera at either end of the wall.
+  const ranges:GroundRange[]=[],bounds=new T.Box3();
+  let end=0;
+  for(let i=0;i<walls.length;i++){
+   const part=walls[i];part.computeBoundingBox();bounds.union(part.boundingBox!);
+   end+=part.index!.count;
+   if((i+1)%32===0||i===walls.length-1){
+    const {min,max}=bounds;ranges.push([end,min.x,min.y,min.z,max.x,max.y,max.z]);bounds.makeEmpty();
+   }
+  }
+  const geometry=mergeGeometries(walls)!;
+  for(const part of walls)part.dispose();
+  const wall=new T.Mesh(geometry,concrete);
+  wall.name='Mapped Detroit seawall';wall.receiveShadow=true;
+  limitGroundDrawRange(wall,ranges);scene.add(wall);
+ }
  const plantMaterial=new T.MeshStandardMaterial({color:0xffffff,roughness:1,side:T.DoubleSide});plantMaterial.name='Shore bank grass';
  const occupied=roadIndex(data.roads);
  for(const stone of canalStones){

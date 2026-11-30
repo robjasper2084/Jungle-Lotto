@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {WATERFOWL,NATIVE_DIVING_DUCKS,divingDepth,waterfowlPose,type WaterfowlRoute} from './waterfowlPlan.ts';
-import canalResidents from './canalWaterfowl.json';
+import canalResidents from './canalWaterfowl.json' with {type:'json'};
 import {LAKE_SWANS,avianFlightHeight} from './avianPopulationPlan.ts';
 import {createBirdImpostor} from './birdImpostor.ts';
 
@@ -79,6 +79,7 @@ export function addWaterfowl(scene:T.Scene){
      bird.holder.position.set(p.x,p.y-depth+avianFlightHeight(time-bird.lastTakeoff,'swan'),p.z);
      bird.holder.rotation.y=p.heading;bird.body.rotation.z=p.roll;
      bird.wake.visible=depth<.04&&distance<42&&time-bird.lastTakeoff>4.5;
+     if(!bird.holder.parent)group.add(bird.holder);
      bird.holder.visible=true;close++;
     }else if(distance>=100&&distance<250){
      const far=bird.route.species==='swan'?farSwans:farDucks;
@@ -89,6 +90,12 @@ export function addWaterfowl(scene:T.Scene){
      far.place(index,p.x,p.y-depth+(swan?.9:.5),p.z,swan?2:1,swan?2:1,x,z);
      if(swan)farS++;else farD++;
     }
+   }
+   // Three updates world matrices for hidden descendants too. Keep the shared
+   // shader warmup bird attached and reattach the other holders on approach.
+   for(let i=group.children.length-1;i>=0;i--){
+    const holder=group.children[i];
+    if(!holder.visible&&!holder.userData.warmIslandShaders)group.remove(holder);
    }
    farSwans.finish(farS);farDucks.finish(farD);
    stats.visible=close;stats.billboards=farS+farD;

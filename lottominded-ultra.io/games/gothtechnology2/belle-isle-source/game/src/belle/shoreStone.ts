@@ -91,34 +91,23 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
     #else
      vec3 skinNormal=face/max(length(face),1.e-9);
     #endif
-    vec3 weights=skinNormal*skinNormal;
-    weights*=weights;
+    vec3 weights=pow(abs(skinNormal),vec3(4.));
     weights/=max(dot(weights,vec3(1.)),1.e-6);
     vec3 point=rockWorld*.85;
     vec3 dry=shoreSkin(dryShoreSkin,point,weights);
+    vec3 damp=shoreSkin(wetShoreSkin,point*1.14+vec3(.37,.19,.63),weights);
     float grain=dot(dry,vec3(.2126,.7152,.0722));
     float wet=1.-smoothstep(.11,.84,rockWorld.y+(grain-.35)*.24);
-    vec3 wetPoint=point*1.14+vec3(.37,.19,.63);
-    // Derivatives must be evaluated across the whole pixel quad even when
-    // only the submerged part of a face needs the second triplanar material.
-    vec3 dx=dFdx(wetPoint),dy=dFdy(wetPoint);
-    vec3 pigment=dry;
-    if(wet>0.){
-     vec3 damp=textureGrad(wetShoreSkin,wetPoint.zy,dx.zy,dy.zy).rgb*weights.x
-              +textureGrad(wetShoreSkin,wetPoint.xz,dx.xz,dy.xz).rgb*weights.y
-              +textureGrad(wetShoreSkin,wetPoint.xy,dx.xy,dy.xy).rgb*weights.z;
-     pigment=mix(dry,damp,wet);
-    }
     float contact=mix(.81,1.,smoothstep(-.66,.20,rockFaceHeight));
-    diffuseColor.rgb=pigment*(.64+.84*diffuseColor.rgb)*contact;
+    diffuseColor.rgb=mix(dry,damp,wet)*(.64+.84*diffuseColor.rgb)*contact;
     roughnessFactor=mix(.86,.49,wet);
-    float mineralHeight=dot(pigment,vec3(.2126,.7152,.0722))*.012;
+    float mineralHeight=dot(mix(dry,damp,wet),vec3(.2126,.7152,.0722))*.012;
    `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
     vec3 tx=cross(sy,normal),ty=cross(normal,sx);
     float det=dot(sx,tx);
     if(abs(det)>1.e-9)normal=normalize(abs(det)*normal-sign(det)*(dFdx(mineralHeight)*tx+dFdy(mineralHeight)*ty));
    `);
- };material.customProgramCacheKey=()=> 'higgsfield-shore-limestone-v3';
+ };material.customProgramCacheKey=()=> 'higgsfield-shore-limestone-v2';
  return material;
 }
