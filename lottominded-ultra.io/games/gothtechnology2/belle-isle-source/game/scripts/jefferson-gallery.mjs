@@ -343,6 +343,7 @@ try{
    entry.observedSkyHour=Number(await page.locator('#sky-hour').inputValue({timeout:remaining()}));
    assert(Math.abs(entry.observedSkyHour-Number(hour))<.051,'Captured sky differs from requested hour');
    assert.equal(Number(entry.profileData.jeffersonBuildings),6,'Real game did not report all six Jefferson replicas');
+   assert.equal(Number(entry.profileData.jeffersonPhotoFacades),6,'Expected all six photographic wall materials on the actual game meshes');
    assert.equal(Number(entry.profileData.jeffersonSignalIntersections),13,'Real game did not report all thirteen Jefferson signal intersections');
    entry.passed=true;entry.status='captured';
   }catch(error){
@@ -387,6 +388,7 @@ try{
    entry.observedSkyHour=Number(await page.locator('#sky-hour').inputValue({timeout:remaining()}));
    assert(Math.abs(entry.observedSkyHour-12)<.051,'Sidewalk capture sky differs from requested hour');
    assert.equal(Number(entry.profileData.jeffersonBuildings),6,'Real game did not report all six Jefferson replicas');
+   assert.equal(Number(entry.profileData.jeffersonPhotoFacades),6,'Expected all six photographic wall materials on the actual game meshes');
    assert.equal(Number(entry.profileData.jeffersonSignalIntersections),13,'Real game did not report all thirteen Jefferson signal intersections');
    entry.sidewalkGeometry={surfaces:Number(entry.profileData.jeffersonSidewalkSurfaces),ramps:Number(entry.profileData.jeffersonSidewalkRamps),triangles:Number(entry.profileData.jeffersonSidewalkTriangles)};
    for(const [kind,count]of Object.entries(entry.sidewalkGeometry))assert(Number.isInteger(count)&&count>0,'Real game did not report positive Jefferson sidewalk '+kind);
