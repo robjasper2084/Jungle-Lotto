@@ -32,10 +32,10 @@ const [car,hero,dog,wheel,armored]=await Promise.all([
  asset('exports/glb/DS_Boerboel_01/DS_Boerboel_Elmwood.glb'),
  asset('exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb'),asset('exports/rigged-heroes/DS_Armored_Rider_01.glb'),
 ]);
-function fixture(source=hero.scene,transformed=false,clips=hero.animations){
+function fixture(source=hero.scene,transformed=false,clips=hero.animations,mascot=false){
  const model=car.scene.clone(true);
  if(transformed){model.position.set(184,4.2,-210);model.rotation.set(.08,1.9,-.06,'YXZ');}
- const cabin=new CadillacCabin(model,source,dog,clips);
+ const cabin=new CadillacCabin(model,source,dog,clips,mascot);
  return{model,cabin};
 }
 function near(actual,expected,label,epsilon=1e-6){
@@ -67,6 +67,20 @@ function assertContacts(cabin){
   assert(palm.distanceTo(grip.getWorldPosition(new T.Vector3()))<.003,side+' palm stays on steering rim');
  }
 }
+
+test('pinstripe mascot clears the roof and keeps both palms on the shared wheel',async()=>{
+ const mascot=await asset('exports/rigged-heroes/DS_Mascot_Suit_01.glb',path.resolve(game,'../../swoop-source/public'));
+ const {cabin,model}=fixture(mascot.scene,false,mascot.animations,true);
+ const wheel=model.getObjectByName('SteeringWheel'),axis=new T.Vector3(0,.42,-.91).normalize();
+ try{
+  assert.equal(cabin.diagnostics().driverAsset,'DS_Mascot_Suit_01');
+  for(const steering of [0,-.43,.43]){
+   wheel.quaternion.setFromAxisAngle(axis,steering*5.5);cabin.update(.016,steering);
+   assertContacts(cabin);
+   assert(skinBounds(cabin.driver,cabin.root).max.y<1.395,'cap stays below the headliner including steering motion');
+  }
+ }finally{cabin.dispose();}
+});
 
 test('cabin uses the actual long-haired suited hero and dog, with independent mutable skeletons',()=>{
  const source=clone(hero.scene);source.position.set(3,.2,-4);source.rotation.set(.2,.8,-.4);source.scale.setScalar(1.2);

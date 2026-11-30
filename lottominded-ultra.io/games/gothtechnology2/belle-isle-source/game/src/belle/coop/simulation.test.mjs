@@ -6,6 +6,37 @@ const ground=()=>({sampleGround(x,z,out){Object.assign(out,{height:2,surface:'pa
 const manifest=(a={},b={})=>{const p=defaultPair();return[assignPlayer(0,{...p[0],vehicleId:'euc',...a}),assignPlayer(1,{...p[1],riderId:'DS_Hoodie_Woman_01',vehicleId:'euc',...b})];};
 const sim=(a={},b={})=>new PairSimulation(ground(),manifest(a,b),{x:10,y:2,z:10,heading:0});
 
+test('both Cadillac variants can drive independently, park, and remount',()=>{
+ const s=sim({vehicleId:'cadillac'},{vehicleId:'hydraulic-cadillac'});
+ assert(s.cars.every(Boolean));
+ const before=s.cars.map(car=>({...car.pose}));
+ for(let i=0;i<240;i++)s.advance(1/120,[command({throttle:1,steer:-.1}),command()]);
+ assert(Math.hypot(s.cars[0].pose.x-before[0].x,s.cars[0].pose.z-before[0].z)>1);
+ assert.equal(s.cars[1].pose.x,before[1].x);
+ assert.equal(s.cars[1].pose.z,before[1].z);
+ for(let i=0;i<160;i++)s.advance(1/120,[command({brake:true}),command({throttle:1})]);
+ assert(Math.hypot(s.cars[1].pose.x-before[1].x,s.cars[1].pose.z-before[1].z)>1);
+ s.advance(1/60,[command({interact:true}),command()]);
+ assert.deepEqual(s.mounted,[false,true]);
+ assert.equal(s.cars[0].gear,'P');
+ const parked={...s.cars[0].pose};
+ s.advance(1/60,[command({interact:true}),command()]);
+ assert.deepEqual(s.mounted,[true,true]);
+ assert.equal(s.cars[0].gear,'D');
+ assert.equal(s.cars[0].pose.x,parked.x);
+ assert.equal(s.cars[0].pose.z,parked.z);
+});
+
+test('a Cadillac crew can start when the current location has no safe land',()=>{
+ const terrain=ground();
+ terrain.map.spawn={x:10,z:10,heading:0};
+ terrain.land=x=>x<60;
+ const pair=new PairSimulation(terrain,manifest({vehicleId:'cadillac'},{vehicleId:'hydraulic-cadillac'}),{x:200,y:2,z:10,heading:0});
+ assert(pair.initial.every(p=>terrain.land(p.x,p.z)&&p.x<30));
+ assert(Math.hypot(pair.initial[0].x-pair.initial[1].x,pair.initial[0].z-pair.initial[1].z)>pair.radius(0)+pair.radius(1));
+ for(let i=0;i<2;i++)assert(pair.cars[i].valid(pair.initial[i].x,pair.initial[i].z,pair.initial[i].heading));
+});
+
 test('both CORLEO seats steer toward their own left and right keyboard inputs',()=>{
  for(const seat of [0,1])for(const right of [false,true]){
   const s=sim({vehicleId:'corleo'},{vehicleId:'corleo:maverick'}),input=new CoopInput(seat?'arrows':'wasd');

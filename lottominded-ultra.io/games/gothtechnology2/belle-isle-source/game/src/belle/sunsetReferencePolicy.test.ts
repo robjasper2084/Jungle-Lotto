@@ -9,5 +9,5 @@ test('approved graphics ship without enabling review cameras or overwriting play
  assert.equal(values.get('belle-isle-sky-v1'),'saved-sky');assert.equal(values.get('belle-graphics-v1'),'saved-quality');assert.equal(values.get('belle-flight-mode'),'saved-mode');
  assert.equal(values.get('belle-sky-renderer'),'layered');assert.equal(values.get('belle-season-month'),'10');
  values.clear();seedReferencePreferences(storage);assert.equal(JSON.parse(values.get('belle-isle-sky-v1')!).hour,16.45);assert.equal(values.has('belle-graphics-v1'),false);
- seedReferencePreferences(storage,true);assert.equal(values.get('belle-flight-mode'),'drone');
+ seedReferencePreferences(storage,true);assert.equal(values.has('belle-flight-mode'),false);
 });

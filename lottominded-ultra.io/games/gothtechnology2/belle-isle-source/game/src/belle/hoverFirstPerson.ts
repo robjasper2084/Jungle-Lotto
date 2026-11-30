@@ -6,7 +6,9 @@ export class HoverFirstPerson {
  readonly root=new T.Group();
  private limbs:{hand:T.Group;sleeve:T.Mesh;elbow:T.Mesh;side:number}[]=[];
  private hands:T.Group[]=[];private throttle?:T.Group;private twist=0;
- constructor(private bike:T.Object3D){
+ private readonly bike:T.Object3D;
+ constructor(bike:T.Object3D){
+  this.bike=bike;
   this.root.name='Fitted first-person sleeves';bike.add(this.root);
   const cloth=new T.MeshStandardMaterial({name:'FPV woven black jacket',color:0x16191d,roughness:.96});
   const skin=new T.MeshStandardMaterial({name:'FPV natural brown skin',color:0x83553f,roughness:.73});

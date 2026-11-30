@@ -369,22 +369,20 @@ async function runCase(configuration) {
       async release() { if (!activeHolds.has(input)) return; if (configuration.mobile) await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); else await page.keyboard.up(key); activeHolds.delete(input); }};
     return input;
   };
-  const startHeld = async (vehicle, direction = 'forward') => {
-    const input = await prepareHeld(vehicle, direction), traceStart = await page.evaluate(() => window.__polishInput.length);
-    await input.press(); return {...input, traceStart};
-  };
-  const startRiderControls = async () => {
-    const forward = await prepareHeld('hoverbike'), turn = await target('#hover-hud [data-hold="ArrowRight"]'), ascend = await target('#hover-hud [data-hold="KeyE"]');
-    const input = {description: configuration.mobile ? 'Trusted simultaneous forward joystick, turn-right and ascend touch holds; native Enter on Pause freezes the capture' : 'Trusted held W, ArrowRight and E; native Pause click freezes the capture',
+  const startRiderControls = async (lift = true) => {
+    const forward = await prepareHeld('hoverbike'), turn = await target('#hover-hud [data-hold="ArrowRight"]');
+    const ascend = lift ? await target('#hover-hud [data-hold="KeyE"]') : null;
+    const keys = ['w', 'ArrowRight', ...(lift ? ['e'] : [])];
+    const input = {description: configuration.mobile ? 'Trusted forward joystick and turn-right holds' + (lift ? ' with ascend' : '') : 'Trusted held ' + keys.join(', '),
       async press() {
         activeHolds.add(input);
-        if (configuration.mobile) await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{...forward.point, id: 1}, {...turn, id: 3}, {...ascend, id: 4}]});
-        else await Promise.all([page.keyboard.down('w'), page.keyboard.down('ArrowRight'), page.keyboard.down('e')]);
+        if (configuration.mobile) await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{...forward.point, id: 1}, {...turn, id: 3}, ...(ascend ? [{...ascend, id: 4}] : [])]});
+        else await Promise.all(keys.map(key => page.keyboard.down(key)));
       },
       async release() {
         if (!activeHolds.has(input)) return;
         if (configuration.mobile) await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-        else await Promise.all([page.keyboard.up('w'), page.keyboard.up('ArrowRight'), page.keyboard.up('e')]);
+        else await Promise.all(keys.map(key => page.keyboard.up(key)));
         activeHolds.delete(input);
       }};
     const traceStart = await page.evaluate(() => window.__polishInput.length);
@@ -582,25 +580,25 @@ async function runCase(configuration) {
         await capture('shoreline-sunset-point'); await resize(configuration.physicsViewport);
       }
 
-      log(configuration.name + ': real Sunset Halo strafe until off-course cue');
-      await openBoard(); await armRiderTrace('Existing Sky strafe and early pace-guide observations'); await begin('sky-sunset-v1', 'hoverbike');
+      log(configuration.name + ': real Sunset Halo turn until off-course cue');
+      await openBoard(); await armRiderTrace('Sky turn and early pace-guide observations'); await begin('sky-sunset-v1', 'hoverbike');
       await expect(page.locator('#trial-hud')).toHaveAttribute('data-status', 'running');
-      await expect(page.locator('#hover-flight-mode')).toHaveValue('drone');
+      await expect(page.locator('#hover-flight-mode')).toHaveCount(0);
       await expect(page.locator('#hover-hud')).toHaveAttribute('data-rider-rig', 'anchored');
       await expect(page.locator('#hover-hud')).toHaveAttribute('data-rider-motion', 'reactive');
       const riderBaseline = validateRider(await readRider(), 'Sky start', 'reactive');
-      entry.metrics.riderMotion = {scope: 'Read-only applied-pose HUD observations from actual native input. Source tests independently verify shipped skin/IK geometry.', strafe: null, preferences: {}};
-      held = await startHeld('hoverbike', 'right');
+      entry.metrics.riderMotion = {scope: 'Read-only applied-pose HUD observations from actual native input. Source tests independently verify shipped skin/IK geometry.', turn: null, preferences: {}};
+      held = await startRiderControls(false);
       try {
         const began = Date.now();
         await expect.poll(async () => {
           const state = await readTrial(); assert.equal(state.status, 'running', 'Deviation must not invalidate the trial');
           return state.offCourse;
         }, {timeout: limits.offCourseMilliseconds, intervals: [500, 1000, 1500]}).toBe('true');
-        entry.metrics.offCourse = {milliseconds: Date.now() - began, input: configuration.mobile ? 'Trusted rightward joystick hold' : 'Held D', state: await readTrial()};
+        entry.metrics.offCourse = {milliseconds: Date.now() - began, input: configuration.mobile ? 'Trusted forward joystick and turn-right holds' : 'Held W and Right Arrow', state: await readTrial()};
         const riderTrace = await takeRiderTrace();
-        entry.metrics.riderMotion.strafe = await summarizeRider(riderTrace, riderBaseline, held, 'Native Sky strafe', [configuration.mobile ? 'hover-move-zone' : 'KeyD']);
-        assert.ok(entry.metrics.riderMotion.strafe.axes.lean.maximumChange >= .02, 'Native strafe produced a measured torso reaction during the hold');
+        entry.metrics.riderMotion.turn = await summarizeRider(riderTrace, riderBaseline, held, 'Native Sky turn', [configuration.mobile ? 'hover-move-zone' : 'KeyW', 'ArrowRight']);
+        assert.ok(entry.metrics.riderMotion.turn.axes.lean.maximumChange >= .02, 'Native turn produced a measured torso reaction during the hold');
         const firstRunning = riderTrace.samples.find(sample => sample?.course === 'sky-sunset-v1' && sample.status === 'running' && !sample.hidden);
         const visiblePace = riderTrace.samples.find(sample => sample?.course === 'sky-sunset-v1' && sample.status === 'running' && sample.ghosts?.some(ghost => ghost.kind === 'pace'));
         entry.metrics.ghosts = {scope: 'Actual visible ghost-view snapshots read from HUD data; no state or replay is seeded.',
