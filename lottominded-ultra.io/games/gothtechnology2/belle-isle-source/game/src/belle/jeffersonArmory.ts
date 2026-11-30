@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import type {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {batchRigidChildren} from './coop/batchRigid.ts';
 
 export const JEFFERSON_ARMORY=Object.freeze({
  id:'59264442',
@@ -42,6 +43,9 @@ export async function prepareJeffersonArmoryStudy(loader:GLTFLoader, stage:T.Gro
    const materials=Array.isArray(object.material)?object.material:[object.material];
    object.castShadow=!materials.some(m=>m.transparent||m.opacity<1||/glazing|glass/i.test(m.name));
   });
+  batchRigidChildren(root!,undefined,mesh=>mesh.geometry.groups.length>1||
+   (mesh.material as T.Material).opacity<1||
+   mesh.scale.x*mesh.scale.y*mesh.scale.z<=0);
   lod.addLevel(root!,JEFFERSON_ARMORY.levelsM[index],0.12);
  }
  lod.autoUpdate=true;stage.add(lod);

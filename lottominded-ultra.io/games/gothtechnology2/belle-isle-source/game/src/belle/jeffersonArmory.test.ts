@@ -4,7 +4,37 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {JEFFERSON_ARMORY,prepareJeffersonArmoryStudy} from './jeffersonArmory.ts';
+import {addServiceBuildings} from './serviceBuildings.ts';
+import type {ParkMap} from './terrain.ts';
 const path=new URL('../../public/belle/jefferson-armory/Naval_Armory_Jefferson_All_LODs.glb',import.meta.url);
+test('the public Armory renders stacked windows within the original roof height without the study',async()=>{
+ const source=JSON.parse(await readFile(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+ const building=source.buildings.find(b=>b.id===JEFFERSON_ARMORY.id);
+ assert(building);
+ const map={...source,buildings:[building],landmarks:[],facilities:undefined};
+ const ceiling=2+building.height;
+ const snapshot=JSON.stringify(building);
+ const publicScene=new T.Scene();
+ const studyScene=new T.Scene();
+ const publicFallback=addServiceBuildings(publicScene,map,{value:0});
+ const studyFallback=addServiceBuildings(studyScene,map,{value:0},JEFFERSON_ARMORY.id);
+ assert.equal(publicFallback.parent,null);
+ assert.equal(studyFallback.parent,studyScene);
+ function glassHeight(root:T.Object3D){
+  let highest=-Infinity;
+  root.traverse(object=>{
+   if(!(object instanceof T.Mesh)||!(object.material instanceof T.MeshStandardMaterial)||
+    object.material.color.getHex()!==0x273e42)return;
+   object.geometry.computeBoundingBox();
+   highest=Math.max(highest,object.geometry.boundingBox?.max.y??-Infinity);
+  });
+  return highest;
+ }
+ assert(glassHeight(publicScene)>ceiling-3);
+ assert(glassHeight(publicScene)<ceiling);
+ assert(glassHeight(studyFallback)<ceiling-5);
+ assert.equal(JSON.stringify(building),snapshot);
+});
 test('exact original source model SHA and three LOD roots remain intact',async()=>{
  const data=await readFile(path);
  assert.equal(data.length,2764484);
@@ -28,11 +58,20 @@ test('staged model has three distance LODs and no opaque glass shadow',async()=>
  const originalFetch=globalThis.fetch;const bytes=await readFile(path);
  globalThis.fetch=(async()=>new Response(new Uint8Array(bytes))) as typeof fetch;
  const stage=new T.Group();
+ const stone=new T.MeshStandardMaterial({name:'stone'});
  const fakeLoader={parseAsync:async()=>{
   const scene=new T.Group();
   for(let i=0;i<3;i++){
    const group=new T.Group();group.name='LOD'+i;
-   group.add(new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial({name:i?'stone':'glass',transparent:i===0,opacity:i===0?.5:1})));scene.add(group);
+   const geometry=new T.BoxGeometry();
+   geometry.clearGroups();
+   group.add(new T.Mesh(geometry,i?stone:new T.MeshStandardMaterial({name:'glass',transparent:true,opacity:.5})));
+   if(i===2){
+    const second=new T.Mesh(geometry,stone);
+    second.position.x=3;
+    group.add(second);
+   }
+   scene.add(group);
   }
   return {scene};
  }} as never;
@@ -42,6 +81,13 @@ test('staged model has three distance LODs and no opaque glass shadow',async()=>
   assert.deepEqual(study.lod.levels.map(a=>a.distance),[0,180,480]);
   assert.deepEqual(study.lod.position.toArray(),[347.303359,2,-198.411080]);
   assert.equal((study.lod.levels[0].object.children[0] as T.Mesh).castShadow,false);
-  assert.equal((study.lod.levels[2].object.children[0] as T.Mesh).castShadow,true);
+  const far=study.lod.levels[2].object;
+  assert.equal(far.children.length,1);
+  const batch=far.children[0] as T.Mesh;
+  assert.equal(batch.material,stone);
+  assert.equal(batch.castShadow,true);
+  assert.equal(batch.geometry.getIndex()?.count,72);
+  const bounds=new T.Box3().setFromObject(far);
+  assert(Math.abs(bounds.max.x-bounds.min.x-4)<1e-6);
  }finally{globalThis.fetch=originalFetch;}
 });

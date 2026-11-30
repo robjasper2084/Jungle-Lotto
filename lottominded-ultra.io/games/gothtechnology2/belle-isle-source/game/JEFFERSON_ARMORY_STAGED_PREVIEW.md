@@ -1,6 +1,8 @@
 # Jefferson corridor staging: actual game Armory integration
 
-This is an **opt-in visual-only preview**, dependent on the verified [187-building game-map crosswalk](https://github.com/robjasper2084/Jungle-Lotto/pull/214). It is not a production acceptance or deploy.
+The default build renders a procedural Detroit Naval Armory façade with stacked windows and masonry bands. It uses the footprint and shell height already in the game and shares the existing building materials and meshes.
+
+The separate **opt-in visual-only study** uses the verified [187-building game-map crosswalk](https://github.com/robjasper2084/Jungle-Lotto/pull/214). Its GLB is packaged only for staging.
 
 ## Actual verified disposition
 
@@ -15,11 +17,11 @@ The 75 candidates are **not automatically replaced**. The 112 unresolved are not
 
 ## Test the 3D model in the real game
 
-Branch-only build with `VITE_STAGED_JEFFERSON_ARMORY=1`. Without that flag, the source and site behave as on main. The staged Armory loads only within 750 m. Its exact 2,764,484 original bytes are SHA-256 verified before GLTF parsing, texture upload and shader warmup. The existing Armory facades and roofs are isolated into a separate group in `serviceBuildings.ts`; they stay visible if any download, hash, decode, texture, shader or preparation step fails. Only after successful preparation are they removed from view. Other buildings' original mesh batches are untouched. All existing game collision, bridge, vehicle, UI, GPS, navigability and road geometry remain unchanged.
+Build with `VITE_STAGED_JEFFERSON_ARMORY=1` to compare the study directly with the legacy Armory shell. The staged Armory loads only within 750 m. Its exact 2,764,484 original bytes are SHA-256 verified before GLTF parsing, texture upload and shader warmup. The legacy Armory facades and roofs are isolated into a separate group in `serviceBuildings.ts`. They stay visible if any download, hash, decode, texture, shader or preparation step fails. After preparation succeeds, the study replaces that group. Both the default façade and the study use the same existing game collision.
 
-The model contains local Three.js LOD0/LOD1/LOD2 groups at 0/180/480 m, placed at game (347.303359,2,-198.411080) with no added rotation. The custom authored roof reaches approximately 16.3 m above its ground, compared with the old nominal 11.1 m collider. This **unresolved height difference makes flying collision acceptance mandatory before release**.
+The model contains local Three.js LOD0/LOD1/LOD2 groups at 0/180/480 m, placed at game (347.303359,2,-198.411080) with no added rotation. The renderer combines compatible opaque parts within each level while keeping glass and shadow behavior. The custom authored roof reaches approximately 16.3 m above its ground, compared with the old nominal 11.1 m collider. This **unresolved height difference makes flying collision acceptance mandatory before release**.
 
-## Release blockers
+## Requirements for promoting the study
 
 1. Complete full source tests, TypeScript and lossless asset build.
 2. Real browser matched-angle before/after captures near Jefferson and Baldwin; verify no duplicate facades, no missing roof, correct orientation and fit. Use the user's prior ride video as baseline only.

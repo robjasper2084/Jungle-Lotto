@@ -4,6 +4,7 @@ import {CUSTOM_ARCHITECTURE_IDS} from './referenceSites.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap} from './terrain.ts';
 import {limitGroundDrawRange,type GroundRange} from './groundDrawRange.ts';
+import {JEFFERSON_ARMORY} from './jeffersonArmory.ts';
 
 /** Secondary buildings retain mapped footprints/heights. Facade treatments are
  * approximate until measured elevation photography is available. */
@@ -66,7 +67,10 @@ export function addServiceBuildings(scene:T.Scene,map:ParkMap,night={value:0},is
   for(const [x,z] of b.points)siteBounds.expandByPoint(point.set(x,2,z));
   siteBounds.max.y=Math.max(5.5,2+b.height);siteBounds.expandByScalar(2);
   const approach=b.points.some(p=>Math.hypot(p[0]-map.spawn.x,p[1]-map.spawn.z)<500);
-  const detailed=beachIds.has(b.id)||!!facility||approach,edges=b.points.slice(1).map((q,i)=>{const p=b.points[i],dx=q[0]-p[0],dz=q[1]-p[1],length=Math.hypot(dx,dz),x=(p[0]+q[0])/2,z=(p[1]+q[1])/2;let nx=dz/length,nz=-dx/length;if(inside(x+nx*.1,z+nz*.1,b.points)){nx=-nx;nz=-nz;}return{p,q,x,z,dx,dz,length,nx,nz,yaw:-Math.atan2(dz,dx)};}).filter(e=>e.length>.1);
+  // The public facade uses the existing game shell and material batches.
+  // Staging still compares its study with the original isolated facade.
+  const publicArmory=b.id===JEFFERSON_ARMORY.id&&!isolateCurrent;
+  const detailed=publicArmory||beachIds.has(b.id)||!!facility||approach,edges=b.points.slice(1).map((q,i)=>{const p=b.points[i],dx=q[0]-p[0],dz=q[1]-p[1],length=Math.hypot(dx,dz),x=(p[0]+q[0])/2,z=(p[1]+q[1])/2;let nx=dz/length,nz=-dx/length;if(inside(x+nx*.1,z+nz*.1,b.points)){nx=-nx;nz=-nz;}return{p,q,x,z,dx,dz,length,nx,nz,yaw:-Math.atan2(dz,dx)};}).filter(e=>e.length>.1);
   const entrance=detailed?edges.filter(e=>e.length>5).sort((a,b)=>{const near=(e:typeof a)=>Math.min(...map.roads.filter(r=>r.foot).flatMap(r=>r.points.slice(1).map((p,i)=>segment(e.x,e.z,r.points[i],p).d)));return near(a)-near(b);})[0]:undefined;
   for(const e of edges){
    const g=new T.PlaneGeometry(e.length,b.height),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*e.length,uv.getY(i)*b.height);
@@ -74,14 +78,25 @@ export function addServiceBuildings(scene:T.Scene,map:ParkMap,night={value:0},is
    g.rotateY(Math.atan2(e.nx,e.nz));g.translate(e.x,2+b.height/2,e.z);add(g,b.height>12?tower:brick);
    if(!detailed)continue;
    for(const [y,h,depth]of [[2.18,.36,.16],[2+b.height,.26,.22]])box(e.x+e.nx*.04,y,e.z+e.nz*.04,e.length+.1,h,depth,e.yaw,stone);
+   if(publicArmory){
+    box(e.x+e.nx*.045,2+b.height*.49,e.z+e.nz*.045,e.length+.08,.22,.18,e.yaw,stone);
+   }
    const bays=Math.max(1,Math.floor(e.length/4.3));
    for(let i=0;i<bays;i++){
     const t=(i+.5)/bays,x=e.p[0]+e.dx*t+e.nx*.055,z=e.p[1]+e.dz*t+e.nz*.055;
     const door=e===entrance&&i===Math.floor(bays/2);if(e.length<4)continue;
-    const ww=door?1.65:Math.min(2.4,e.length/bays*.65),hh=door?2.35:1.15,yy=door?3.175:4.15;
+    const ww=door?1.65:Math.min(2.4,e.length/bays*.65);
+    const hh=door?2.35:publicArmory?1.85:1.15;
+    const yy=door?3.175:publicArmory?2+b.height*.29:4.15;
     box(x,yy,z,ww+.16,hh+.16,.09,e.yaw,stone);box(x+e.nx*.07,yy,z+e.nz*.07,ww,hh,.06,e.yaw,approach&&(door||i%3===0)?litGlass:glass);
     box(x+e.nx*.12,yy,z+e.nz*.12,.06,hh,.05,e.yaw,metal);
     if(door)box(x+e.nx*.52,4.55,z+e.nz*.52,ww+.65,.14,1.2,e.yaw,metal);
+    if(publicArmory){
+     const upperY=2+b.height*.70;
+     box(x,upperY,z,ww+.22,2.18,.15,e.yaw,stone);
+     box(x+e.nx*.10,upperY,z+e.nz*.10,ww,1.92,.08,e.yaw,glass);
+     box(x+e.nx*.16,upperY,z+e.nz*.16,.08,1.92,.05,e.yaw,metal);
+    }
    }
   }
   const shape=new T.Shape(b.points.map(p=>new T.Vector2(p[0],-p[1]))),top=new T.ShapeGeometry(shape);top.rotateX(-Math.PI/2);top.translate(0,2+b.height+.14,0);add(top,roof);
