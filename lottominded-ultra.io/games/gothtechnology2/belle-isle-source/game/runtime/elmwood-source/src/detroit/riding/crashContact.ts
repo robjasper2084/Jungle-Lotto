@@ -11,6 +11,7 @@ export class CrashContact {
   readonly probes:{mesh:T.Mesh;indices:number[]}[]=[];
   private point=new T.Vector3();
   private contactVertices=new ContactVertices();
+  private groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
   constructor(root:T.Object3D){
     root.traverse(object=>{
       const mesh=object as T.Mesh;if(!mesh.isMesh||mesh.userData.presentationOnly)return;
@@ -32,7 +33,8 @@ export class CrashContact {
     // SkinnedMesh refreshes its attached bind inverse in updateMatrixWorld.
     // updateWorldMatrix alone leaves probes in the previous root transform.
     root.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
-    const groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
+    const groundCache=this.groundCache;
+    groundCache.clear();
     let lift=-Infinity;
     for(const {mesh,indices} of this.probes){
       this.contactVertices.setMesh(mesh);

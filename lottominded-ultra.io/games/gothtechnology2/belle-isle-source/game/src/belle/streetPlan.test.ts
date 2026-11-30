@@ -33,10 +33,23 @@ test('crossing corridor prevents a curb or sign even beside another road',()=>{
 const data=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const plan=createStreetPlan(data),terrain=new ParkTerrain(data),occupied=roadIndex(data.roads);
 test('real map detail stays finite and signs clear all driving/walking corridors',()=>{
- assert(plan.signs.length>20&&plan.signs.length<80);
+ const boards=plan.signs.filter(s=>s.kind!=='stop');
+ assert(boards.length>20&&boards.length+1<80); // Stops share one atlas cell.
  assert(plan.boxes.length<50000); // Includes previously omitted service-road curbs.
  for(const s of plan.signs){assert(terrain.land(s.x,s.z));assert.equal(occupied(s.x,s.z,'',.85),false,s.title);}
  for(const b of plan.boxes)assert([b.x,b.y,b.z,b.w,b.h,b.l,b.yaw].every(Number.isFinite));
+});
+test('STOP panels face incoming traffic on mapped controls and island T junctions',()=>{
+ const stops=plan.signs.filter(s=>s.kind==='stop'),island=stops.filter(s=>inside(s.x,s.z,data.island));
+ assert(island.length>=20);
+ assert(stops.every(s=>s.title==='STOP'&&s.w===s.h));
+ for(const n of data.traffic!.filter(t=>t.kind==='stop')){
+  const road=data.roads.find(r=>!r.foot&&r.points.some(p=>p[0]===n.p[0]&&p[1]===n.p[1]))!;
+  const i=road.points.findIndex(p=>p[0]===n.p[0]&&p[1]===n.p[1]);
+  const upstream=road.points[n.direction==='backward'?i+1:i-1];
+  assert(stops.some(s=>Math.hypot(s.x-n.p[0],s.z-n.p[1])<19&&
+   Math.sin(s.yaw)*(upstream[0]-n.p[0])+Math.cos(s.yaw)*(upstream[1]-n.p[1])>0),n.id);
+ }
 });
 test('curbs preserve openings through the complete road/path network',()=>{
  for(const b of plan.boxes.filter(b=>b.road&&b.material==='curb')){

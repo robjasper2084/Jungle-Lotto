@@ -17,6 +17,7 @@ import {SceneWarmup} from './sceneWarmup.ts';
 import {ScenePreparationOwnership} from './scenePreparationOwnership.ts';
 import {prepareRideAssets} from './rideAssetPreparation.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {RideRadio} from './rideRadio.ts';
@@ -329,6 +330,9 @@ hydraulicCabinInput=new HydraulicCabinInput(canvas,{
  request:(pose,event)=>requestHydraulicAction({kind:'pose',pose},event),
 });
 
+ // The island scene stays at the world origin. Leave children on Three's normal
+ // update path so animated riders and moving scenery keep their own transforms.
+ cacheStaticLocalTransform(scene);
 let wintergarden:ReturnType<typeof createWintergarden>|undefined;
 let lastInteriorFrame=0;
 if(new URLSearchParams(location.search).has('gds-capture')){
@@ -384,28 +388,20 @@ installShadowMatrixCache(renderer);
     await warmRideShadows(renderer,scene,rider,x,z,view);
    };
    const warmApproach=warmCrossing&&nativeAppleMetalRenderer(gpuName);
-   const warmBridge=warmApproach&&graphics.value==='high';
-   if(warmBridge){
+   if(warmApproach){
     const {a,b}=data.bridge;
     const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
-    const bridgeX=a[0]+dx*.8,bridgeZ=a[1]+dz*.8;
-    await prepareView(bridgeX,terrain.height(bridgeX,bridgeZ),bridgeZ,heading,true);
-    // Beyond the island-end span the Floral Clock Hill approach selects
-    // a different set of land, foliage and depth draws than the bridge.
-    const landingOffset=55/Math.hypot(dx,dz);
-    const landingX=b[0]+dx*landingOffset,landingZ=b[1]+dz*landingOffset;
-    await prepareView(landingX,terrain.height(landingX,landingZ),landingZ,heading,true);
-   }
-   if(warmApproach){
+    // The middle spans bring the shoreline and street buffers into view before
+    // the island landing. Render those actual pools while the selector is open.
+    const stations=graphics.value==='high'?[.34,.46,.5,.8,1+55/Math.hypot(dx,dz)]:[.34,.46,.5];
+    for(const fraction of stations){
+     const stationX=a[0]+dx*fraction,stationZ=a[1]+dz*fraction;
+     await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true);
+    }
     // The first moving tree selection adds the nearby birch trunk and crown.
     // Submit them while the selector covers the screen, then restore spawn.
     const approachX=x+12*Math.sin(core.current.headingY),approachZ=z+12*Math.cos(core.current.headingY);
     await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
-    // The distant casino garden first enters view midway across the bridge.
-    // Prepare its geometry on Smooth as well as High before the ride starts.
-    const {a,b}=data.bridge;
-    const midX=(a[0]+b[0])*.5,midZ=(a[1]+b[1])*.5;
-    await prepareView(midX,terrain.height(midX,midZ),midZ,Math.atan2(b[0]-a[0],b[1]-a[1]),true);
    }
    const {y,headingY}=core.current;
    await prepareView(x,y,z,headingY,primeGameplay||warmApproach);
