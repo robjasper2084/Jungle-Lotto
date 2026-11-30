@@ -27,6 +27,8 @@
  #sunset-preview{top:65px;flex-direction:column;gap:3px;width:calc(100vw - 30px);box-sizing:border-box;padding:5px 7px}
  #sunset-preview>div{display:flex;align-items:center;gap:12px}#sunset-preview select{width:190px;min-height:44px;font-size:12px}#sunset-preview nav{gap:5px}#sunset-preview button{padding:7px 10px}
  #reference-hud{right:12px;top:86px;width:132px;gap:6px}#reference-hud .reference-map-frame{width:132px;height:132px}.reference-speed{font-size:27px}.reference-readout{padding:7px}.reference-place{font-size:10px}.reference-objective{font-size:9px}
+ #reference-hud .reference-map-frame{margin-bottom:44px}
+ #reference-hud :is(.map-zoom-in,.map-zoom-out){bottom:-44px}
  body.sunset-local-preview #reference-hud{top:180px}
 }
 /* The top row belongs to the fixed-stick menu. Keep navigation on the right

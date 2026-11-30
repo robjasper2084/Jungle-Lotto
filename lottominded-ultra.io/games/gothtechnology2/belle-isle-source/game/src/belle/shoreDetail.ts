@@ -5,6 +5,9 @@ import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
 
 export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
+type RockTile={mesh:T.InstancedMesh;bounds:T.Box2};
+const rockTileSize=110;
+const rockDetailTileSize=rockTileSize/3;
 
 /** Shared low-poly blades: opaque geometry, with neither alpha cards nor wind. */
 export function bankGrassGeometry(){
@@ -18,8 +21,8 @@ export function bankGrassGeometry(){
 
 /** Nearby pooled detail fades over the outer third of its viewing range. High
  * rock tiles keep a static instance buffer and can be culled per render camera. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,closeGeometry?:T.BufferGeometry){
- const tileHigh=!!closeGeometry;
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,tileDetail?:{near:T.BufferGeometry;distant:T.BufferGeometry}){
+ const tileHigh=!!tileDetail;
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
   oldCompile(shader,renderer);shader.uniforms.shoreViewer=viewer;shader.uniforms.shoreRange=range;
@@ -39,41 +42,86 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
   dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(tileHigh?.25*Math.sin(item.x*.78+item.z):0,item.yaw,tileHigh?.31*Math.sin(item.z*.83-item.x):0,'YXZ');dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
   target.setMatrixAt(slot,dummy.matrix);target.setColorAt(slot,tint.setHex(item.color));
  }
- const tiles:T.InstancedMesh[]=[];
- if(tileHigh){
-  const cells=new Map<string,ShoreInstance[]>();
-  for(const item of instances){
-   const key=Math.floor(item.x/110)+','+Math.floor(item.z/110);
-   const cell=cells.get(key);
-   if(cell)cell.push(item);else cells.set(key,[item]);
+ const tiles:{whole:RockTile;parts:RockTile[];detailRoot?:T.Group}[]=[];
+ const tileRoot=new T.Group();
+ function cells(items:readonly ShoreInstance[],size:number){
+  const result=new Map<string,ShoreInstance[]>();
+  for(const item of items){
+   const key=Math.floor(item.x/size)+','+Math.floor(item.z/size);
+   const cell=result.get(key);
+   if(cell)cell.push(item);else result.set(key,[item]);
   }
-  for(const cell of cells.values()){
+  return result.values();
+ }
+ function createTile(cell:ShoreInstance[]):RockTile{
    const tile=new T.InstancedMesh(geometry,material,cell.length);
    tile.name=name+' High';tile.visible=false;tile.receiveShadow=true;
-   cell.forEach((item,i)=>place(tile,item,i));tile.computeBoundingSphere();
+   const bounds=new T.Box2();
+   cell.forEach((item,i)=>{
+    place(tile,item,i);
+    const reach=Math.max(item.sx,item.sy,item.sz)*2;
+    bounds.min.set(Math.min(bounds.min.x,item.x-reach),Math.min(bounds.min.y,item.z-reach));
+    bounds.max.set(Math.max(bounds.max.x,item.x+reach),Math.max(bounds.max.y,item.z+reach));
+   });
+   tile.computeBoundingSphere();
    tile.boundingSphere!.radius+=2; // retain the shader-deformed outer faces
-   scene.add(cacheStaticLocalTransform(tile));tiles.push(tile);
+   return {mesh:cacheStaticLocalTransform(tile),bounds};
+ }
+ function prepareTiles(){
+  for(const cell of cells(instances,rockTileSize)){
+   const detailCells=[...cells(cell,rockDetailTileSize)];
+   const parts=detailCells.length>1?detailCells.map(createTile):[];
+   const detailRoot=parts.length?cacheStaticLocalTransform(new T.Group()):undefined;
+   if(detailRoot)for(const part of parts)detailRoot.add(part.mesh);
+   const whole=createTile(cell);
+   tileRoot.add(whole.mesh);
+   tiles.push({whole,parts,detailRoot});
   }
  }
  let quality:EnvironmentQuality='automatic',lastX=Infinity,lastZ=Infinity;
  const selected=new Set<number>(),bufferedSlots:number[]=[];
- const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:Math.max(1,tiles.length)};
+ const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:1};
+ const nearest=({bounds:{min,max}}:RockTile,x:number,z:number)=>
+  Math.hypot(Math.max(min.x-x,0,x-max.x),Math.max(min.y-z,0,z-max.y));
  function budget(){const b=SHORE_BUDGETS[quality];stats.limit=quality==='high'&&tileHigh?instances.length:b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
  budget();
  return {stats,
-  setQuality(value:string){quality=environmentQuality(value);budget();lastX=Infinity;if(quality!=='high')for(const tile of tiles)tile.visible=false;},
+  setQuality(value:string){
+   quality=environmentQuality(value);budget();lastX=Infinity;
+   if(tileHigh&&quality==='high'){
+    if(!tiles.length)prepareTiles();
+    if(!tileRoot.parent)scene.add(tileRoot);
+    stats.maxDraws=Math.max(1,tiles.reduce((count,{parts})=>count+Math.max(1,parts.length),0));
+   }else{
+    tileRoot.removeFromParent();
+    stats.maxDraws=1;
+   }
+  },
   update(x:number,z:number){
    viewer.value.set(x,z);
    if(Math.hypot(x-lastX,z-lastZ)<8)return;
    lastX=x;lastZ=z;
-   if(tileHigh&&quality==='high'){
+   if(tileDetail&&quality==='high'){
     mesh.visible=false;stats.visible=0;
-    for(const tile of tiles){
-     const {center,radius}=tile.boundingSphere!;
-     const distance=Math.hypot(x-center.x,z-center.z);
-     tile.visible=distance<stats.range+radius+8;
-     if(tile.visible)tile.geometry=closeGeometry&&distance<radius+56?closeGeometry:geometry;
-     if(tile.visible)stats.visible+=tile.count;
+    for(const {whole,parts,detailRoot} of tiles){
+     const distance=nearest(whole,x,z);
+     // Keep one draw for a distant tile. Split nearby tiles so a small part
+     // of a thin bank cannot promote its whole 110 m span to the 320-face mesh.
+     // Each threshold has room for eight metres of travel before the next update.
+     const detailed=distance<64&&!!detailRoot;
+     whole.mesh.visible=!detailed&&distance<stats.range+8;
+     if(whole.mesh.visible){
+      whole.mesh.geometry=distance<64?tileDetail.near:distance>=220?tileDetail.distant:geometry;
+      stats.visible+=whole.mesh.count;
+     }
+     if(!detailRoot)continue;
+     if(!detailed){detailRoot.removeFromParent();continue;}
+     if(!detailRoot.parent)tileRoot.add(detailRoot);
+     for(const part of parts){
+      part.mesh.visible=true;
+      part.mesh.geometry=nearest(part,x,z)<64?tileDetail.near:geometry;
+      stats.visible+=part.mesh.count;
+     }
     }
     return;
    }

@@ -21,10 +21,10 @@ export async function loadShoreRockSkins(renderer:T.WebGLRenderer):Promise<Shore
  }catch(error){textures.forEach(t=>t.dispose());throw error;}
 }
 
-/** Broad fractured faces and rounded edges at the same triangle count as
- * the original riprap. The weighted normals keep the larger breaks legible. */
-export function shoreStoneGeometry(close=false){
- const source=new T.IcosahedronGeometry(1,close?3:1);
+/** Broad fractured faces and weighted normals keep the larger breaks legible. */
+export function shoreStoneGeometry(detail:'near'|'standard'|'distant'='standard'){
+ const close=detail==='near';
+ const source=new T.IcosahedronGeometry(1,close?3:detail==='distant'?0:1);
  source.deleteAttribute('normal');source.deleteAttribute('uv');
  const joined=mergeVertices(source);source.dispose();
  const position=joined.getAttribute('position');
