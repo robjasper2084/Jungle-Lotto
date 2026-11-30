@@ -266,7 +266,7 @@ export class CadillacRide {
     const steps=Math.max(1,Math.ceil(Math.max(...CADILLAC_CORNERS.map(corner=>Math.abs(targets[corner]-current[corner])))/.025));
     const recovering=this.drivingHydraulics&&CADILLAC_CORNERS.some(corner=>current[corner]<0);
     const startingAtFactory=!!this.hydraulics&&CADILLAC_CORNERS.every(corner=>current[corner]===0);
-    const restoringFactory=(startingAtFactory||recovering)&&CADILLAC_CORNERS.every(corner=>targets[corner]===0);
+    const restoringFactory=!!this.hydraulics&&CADILLAC_CORNERS.every(corner=>targets[corner]===0);
     const recovery=restoringFactory?'factory-height':startingAtFactory||recovering?'starting-overlap':undefined;
     if(!this.pathClear(this.suspension.previewPath(targets,steps),undefined,false,recovery))return this.result(false,this.clearanceMessage('Not enough clearance. Move away from the obstacle or choose a higher, more level stance.'));
     const previous=this.suspension.targets,changed=CADILLAC_CORNERS.some(corner=>targets[corner]!==previous[corner])||immediate&&!this.suspension.settled;

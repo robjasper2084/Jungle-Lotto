@@ -432,7 +432,7 @@ test('the landed idle cooldown expires on fresh eligible time in both ride and S
  }
 });
 
-test('a stock hydraulic Cadillac can lift clear of an existing road-contact overlap',async()=>{
+test('a stock hydraulic Cadillac can lift and return to its actual road-contact fit',async()=>{
  const model=(await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'))).scene;
  fitCadillacWireWheels(model);
  const wheel=model.getObjectByName('Wheel_FL')!;
@@ -447,6 +447,12 @@ test('a stock hydraulic Cadillac can lift clear of an existing road-contact over
   assert.equal(ride.setSuspensionCorner('RR',.01).accepted,false,'the final pose must clear the affected front tire');
   assert.equal(ride.diagnostics().fenderClearanceFailure?.corner,'FL');
   assert.equal(ride.setSuspensionStance('raised').accepted,true);
+  assert.deepEqual(Object.values(ride.suspension.current),[.14,.14,.14,.14]);
+  assert.equal(ride.setSuspensionStance('low').accepted,true);
+  assert.deepEqual(Object.values(ride.suspension.current),[0,0,0,0]);
+  assert.equal(ride.setSuspensionStance('raised',false).accepted,true);
+  assert.equal(ride.suspension.settled,false);
+  for(let frame=0;frame<24;frame++)ride.updateHydraulicPreview(.05,false);
   assert.deepEqual(Object.values(ride.suspension.current),[.14,.14,.14,.14]);
  }finally{ride.dispose();}
 });
