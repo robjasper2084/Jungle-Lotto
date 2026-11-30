@@ -29,11 +29,13 @@ export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof ma
   bounds.copy(mesh.boundingSphere).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
   const near=-bounds.center.z-bounds.radius;
   const slopeX=(1+Math.abs(p[8]))/Math.abs(p[0]),slopeY=(1+Math.abs(p[9]))/Math.abs(p[5]);
-  const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;
   // The 3D outline error is below 15 cm before instance scaling. The largest
-  // leaf in this grove is 2.2×. Bound perspective displacement in pixels.
+  // leaf in this grove is 2.2×. Bound the error on each pixel axis, including
+  // displacement along the view ray. Retain the full mesh above one pixel.
   const error=.15*2.2*mesh.matrixWorld.getMaxScaleOnAxis();
-  if(near>error && error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)
+  const projectionBound=Math.max(Math.abs(p[0])*pixels.x*Math.hypot(1,slopeX),
+   Math.abs(p[5])*pixels.y*Math.hypot(1,slopeY))*.5;
+  if(near>error && error*projectionBound<near-error)
    detail.geometry.setDrawRange(detail.originalCount,6);
  };
  // The range only changes during a colour draw. Shadows, reflection targets,

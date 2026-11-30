@@ -70,7 +70,7 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
  // Detached GLTF materials cannot be discovered by the scene's child-added
  // observer when a later quality change assigns them to an existing pool.
  for(const {material}of review??[])prepareMaterial?.(material,{compile:material.onBeforeCompile,key:material.customProgramCacheKey});
- const boulders=planBoulders(map,terrain),pools:{shape:number;detail:'near'|'far';mesh:T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>;fallbackGeometry:T.BufferGeometry;fallbackMaterial:T.MeshStandardMaterial;reviewActive:boolean}[]=[];
+ const boulders=planBoulders(map,terrain),pools:{shape:number;detail:'near'|'far';mesh:T.InstancedMesh<T.BufferGeometry,T.MeshStandardMaterial>;fallbackGeometry:T.BufferGeometry;fallbackMaterial:T.MeshStandardMaterial;reviewActive:boolean;instances?:Boulder[]}[]=[];
  const dummy=new T.Object3D(),color=new T.Color();
  let triangles=0;
  for(let shape=0;shape<3;shape++){
@@ -104,6 +104,7 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
   pool.mesh.material=imported?.material??pool.fallbackMaterial;
   pool.mesh.castShadow=!!imported;
   pool.reviewActive=!!imported;
+  pool.instances=undefined;
  }
  let quality:GeologyTier='automatic',lastX=Infinity,lastZ=Infinity,lastAllowReview=true;
  const stats={boulders:boulders.length,drawCalls:pools.length,activeDrawCalls:0,visibleNear:0,visibleFar:0,triangles,colliders:boulders.length,reviewActiveNear:0,reviewActiveTriangles:0};
@@ -121,6 +122,11 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
    mesh.count=rocks.length;mesh.visible=mesh.count>0;
    if(mesh.visible)stats.activeDrawCalls++;
    if(imported){stats.reviewActiveNear+=mesh.count;stats.reviewActiveTriangles+=mesh.count*(imported.geometry.index?.count??imported.geometry.getAttribute('position').count)/3;}
+   // Positions, sizes and tints come from the fixed placement plan. Keep the
+   // uploaded prefix and its bounds while the order and artwork both match.
+   const previous=pool.instances;
+   if(previous&&previous.length===rocks.length&&rocks.every((rock,index)=>rock===previous[index]))continue;
+   pool.instances=rocks;
    rocks.forEach((b,i)=>{
     dummy.position.set(b.x,b.y+b.height*.32,b.z);dummy.rotation.set(0,b.yaw,0);
     dummy.scale.set(b.radius,b.height,b.radius);dummy.updateMatrix();

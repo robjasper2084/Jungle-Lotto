@@ -69,9 +69,11 @@ export function createWintergarden(skins:string,onExit:()=>void){
   else if(byKiosk())kioskButton.focus();
   else exitButton.focus();
  }
+ const syncExteriorHud=()=>document.body.classList.toggle('wintergarden-active',dialog.open);
+ dialog.addEventListener('close',syncExteriorHud);
  function leave(){
   if(!dialog.open)return;
-  dialog.close();
+  dialog.close();syncExteriorHud();
   clear();onExit();
  }
  function faceRiver(){
@@ -177,7 +179,7 @@ export function createWintergarden(skins:string,onExit:()=>void){
   pos={x:ENTRY.x,z:ENTRY.z};yaw=ENTRY.yaw;pitch=.06;
   level=0;cabinLevel=0;liftY=0;targetLevel=0;liftMoving=false;
   directory.hidden=true;clear();refresh();
-  dialog.showModal();exitButton.focus({preventScroll:true});
+  dialog.showModal();syncExteriorHud();exitButton.focus({preventScroll:true});
  }
  function frame(renderer:WebGLRenderer,dt:number,night:number,reduced:boolean){
   let arrived=false;
