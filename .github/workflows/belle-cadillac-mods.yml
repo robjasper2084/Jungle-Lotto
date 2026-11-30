@@ -54,14 +54,19 @@ jobs:
           retention-days: 1
 
   controls:
+    name: controls (${{ matrix.case.layout }}, ${{ matrix.ride }}, ${{ matrix.case.suite }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        layout: [desktop, small-phone, compact]
         ride: [cadillac, hydraulic-cadillac]
+        case:
+          - {layout: desktop, suite: editor}
+          - {layout: desktop, suite: hydraulic}
+          - {layout: small-phone, suite: full}
+          - {layout: compact, suite: full}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,14 +92,15 @@ jobs:
         timeout-minutes: 34
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
-          BELLE_CADILLAC_MODS_CASE: ${{ matrix.layout }}
+          BELLE_CADILLAC_MODS_CASE: ${{ matrix.case.layout }}
+          BELLE_CADILLAC_MODS_SUITE: ${{ matrix.case.suite }}
           BELLE_CADILLAC_MODS_RIDE: ${{ matrix.ride }}
         run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node scripts/cadillac-mods-browser-smoke.mjs
       - name: Preserve exact-head reports and screenshots, including failures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: belle-cadillac-mods-${{ matrix.ride }}-${{ matrix.layout }}-${{ env.CADILLAC_MODS_SOURCE_SHA }}
-          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/cadillac-mods/${{ matrix.ride }}-${{ matrix.layout }}
+          name: belle-cadillac-mods-${{ matrix.ride }}-${{ matrix.case.layout }}-${{ matrix.case.suite }}-${{ env.CADILLAC_MODS_SOURCE_SHA }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/cadillac-mods/${{ matrix.ride }}-${{ matrix.case.layout }}-${{ matrix.case.suite }}
           if-no-files-found: warn
           retention-days: 14

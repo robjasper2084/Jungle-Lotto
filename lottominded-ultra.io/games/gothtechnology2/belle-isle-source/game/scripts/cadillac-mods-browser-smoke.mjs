@@ -16,9 +16,12 @@ import {captureCadillacViewportPng} from './cadillac-cdp-viewport-png.mjs';
 const game=resolve(import.meta.dirname,'..'),dist=resolve(game,'dist');
 const layouts={desktop:{width:1280,height:800},'small-phone':{width:320,height:568},compact:{width:390,height:340}};
 const layout=process.env.BELLE_CADILLAC_MODS_CASE||'desktop',variant=process.env.BELLE_CADILLAC_MODS_RIDE||'hydraulic-cadillac';
+const suite=process.env.BELLE_CADILLAC_MODS_SUITE||'full';
 assert(Object.hasOwn(layouts,layout),'Unknown layout');
 assert(['cadillac','hydraulic-cadillac'].includes(variant),'Unknown Cadillac variant');
-const mobile=layout!=='desktop',viewport=layouts[layout],caseName=variant+'-'+layout;
+assert(['full','editor','hydraulic'].includes(suite),'Unknown Cadillac controls suite');
+assert(layout==='desktop'||suite==='full','Phone and compact controls run the full suite');
+const mobile=layout!=='desktop',viewport=layouts[layout],caseName=variant+'-'+layout+'-'+suite;
 const out=resolve(game,'output/cadillac-mods',caseName);
 const require=createRequire(resolve(game,'../../package.json'));
 const {chromium,expect:baseExpect}=require('@playwright/test'),expect=baseExpect.configure({timeout:90000});
@@ -26,7 +29,7 @@ const checkout=execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'
 const source=process.env.CADILLAC_MODS_SOURCE_SHA||checkout;
 assert.match(source,/^[0-9a-f]{40}$/);assert.equal(checkout,source,'Checkout must be the exact requested head');
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-const report={version:2,case:caseName,source,checkout,run:process.env.GITHUB_RUN_ID??null,viewport,mobile,
+const report={version:2,case:caseName,suite,source,checkout,run:process.env.GITHUB_RUN_ID??null,viewport,mobile,
  passed:false,phase:'setup',startedAt:new Date().toISOString(),checks:{},snapshots:[],captures:[],errors:[],failedRequests:[],startupWarnings:[],
  harness:{pointerActivations:0,diagnosticKeyboardActivations:0,explicitScrolls:0,alreadyVisibleScrolls:0,cooldownReports:0,cooldownReadinessPolls:0,snapshotTimings:[],commandClicks:[]},
  limitations:'Actual built full island on Chrome SwiftShader. Functional/layout screenshots and native input only; not physical-device, hardware FPS, sustained-performance, or completed human visual acceptance. Short Ride profile reports below are paused UI state snapshots, not performance samples. Existing release gates are unchanged.'};
@@ -637,12 +640,25 @@ async function run(){
  // does not change any full-quality or sustained-performance acceptance suite.
  await selectWithKeyboard('#quality','smooth');await selectWithKeyboard('#fps','30');
  if(mobile){if(!await page.locator('#touch').isChecked())await tap(page.locator('#touch').locator('..'));await selectWithKeyboard('#joystick-mode','fixed');}
- await verifyEditorTargets();await editorCapture('modifications-menu','#cadillac-mod-rim');
+ if(suite!=='hydraulic'){
+  await verifyEditorTargets();
+  await editorCapture('modifications-menu','#cadillac-mod-rim');
+ }
  const baseline=await snapshot('initial-stock');assert(baseline.suspension.readyForDrive);assert.equal(baseline.wheels.sourceRestored,true);
- // Retain the initial complete mouse/touch menu roundtrip before keyboard
- // navigation avoids repeating the same desktop stability-frame waits.
- await closeSettings(tap);await frames(2);await capture('original-car');
- await wheelChecks();await silverPanels(true);await heightChecks();await silverPanels(false);await hopChecks();await hydraulicModeChecks();await driveAfterLevel();
+ if(suite!=='hydraulic'){
+  // Retain the original complete mouse/touch menu roundtrip and editor evidence.
+  await closeSettings(tap);await frames(2);await capture('original-car');
+  await wheelChecks();await silverPanels(true);await heightChecks();await silverPanels(false);await hopChecks();
+ }else{
+  // Recreate the settled, level 14 cm stance left by the final editor hop
+  // through the same native Raise command before entering Hydraulic Mode.
+  phase('prepare-hydraulic-desktop');
+  await commandTap(modButton('Raise'));
+  const raised=await snapshot('hydraulic-desktop-starting-stance');
+  assert(raised.suspension.settled&&raised.suspension.readyForDrive);
+  for(const height of Object.values(raised.suspension.current))assert.equal(height,.14);
+ }
+ if(suite!=='editor'){await hydraulicModeChecks();await driveAfterLevel();}
  const nativeEvidence=await page.evaluate(()=>window.__cadillacModsEvidence);caseLifecycle.publish(()=>{report.nativeEvidence=nativeEvidence;});
  assert(report.nativeEvidence.input.length>0);assert(report.nativeEvidence.input.every(event=>event.trusted),'All observed input must originate in native browser input');
  if(mobile)assert(report.nativeEvidence.input.some(event=>event.type==='pointerdown'&&event.pointerType==='touch'),'Phone driving/navigation requires real touch receipt');
