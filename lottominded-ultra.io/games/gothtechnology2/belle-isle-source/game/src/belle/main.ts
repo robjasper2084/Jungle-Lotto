@@ -253,11 +253,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
-     world.update(clock,x,z,view,false,false);
+     // Select nearby imported geometry for the actual playable view before
+     // its first draw. Keeping running false leaves background scenery jobs idle.
+     world.update(clock,x,z,view,false,primeGameplay);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view);
    };
-   const warmBridge=warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName);
+   const warmBridge=warmCrossing&&graphics.value==='high'&&!softwareStartup;
    if(warmBridge){
     const {a,b}=data.bridge;
     const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
