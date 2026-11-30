@@ -5,6 +5,7 @@ import {planDetroitProps} from './detroitProps.ts';
 import {warmLandmarkPrograms} from './landmarkPrograms.ts';
 import {warmObjectTextures} from './startupWork.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
+import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import models from './districtModelUrls.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
 
@@ -67,13 +68,13 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  // Keep the map proxies visible until an entire pack is prepared against the
  // active lights. Only register its tiles after upload and program reflection.
  type PreparePack=(pack:T.Group,stage:T.Group)=>()=>void;
- function load(url:string,camera:T.Camera,prepare:PreparePack){
+ function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group){
   if(started.has(url)||performance.now()<(retry.get(url)??0))return;
   retry.delete(url);
   started.add(url);
   void loader.loadAsync(url).then(({scene:pack})=>{
    const task=preparation.then(async()=>{
-    const stage=new T.Group();
+    const stage=new Stage();
     const publish=prepare(pack,stage);
     await warmObjectTextures(renderer,stage);
     await warmLandmarkPrograms(renderer,stage,camera,scene);
@@ -114,8 +115,8 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   if(Math.hypot(x-lastX,z-lastZ)<16&&Math.min(...retry.values())>performance.now())return;
   lastX=x;lastZ=z;
   // Begin on the bridge between the island landing and the mainland.
-  if(x<520)load(models['street-at-sunset'],camera,prepareStreets);
-  load(models['detroit-scenery'],camera,prepareProps);
+  if(x<520)load(models['street-at-sunset'],camera,prepareStreets,FixedSceneryGroup);
+  load(models['detroit-scenery'],camera,prepareProps,FixedSceneryGroup);
   for(const p of districts.models)if(Math.hypot(p.point[0]-x,p.point[1]-z)<(p.asset==='elmwood-chapel'?270:350)){
    load(models[p.asset],camera,(object,stage)=>{
     object.position.set(p.point[0],terrain.height(...p.point),p.point[1]);

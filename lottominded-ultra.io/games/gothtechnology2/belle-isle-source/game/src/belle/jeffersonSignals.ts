@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {districts} from './detroitGround.ts';
 import {JEFFERSON_SIGNAL_BASE_RADIUS,JEFFERSON_SIGNAL_INVENTORY,JEFFERSON_SIGNAL_RETRIEVED,JEFFERSON_SIGNAL_SOURCE,jeffersonSignalPhase,planJeffersonSignals,type SignalAspect,type SignalPoint,type SignalRoad} from './jeffersonSignalPlan.ts';
@@ -26,7 +27,7 @@ export function createJeffersonSignals(scene:T.Scene,terrain:ParkTerrain,options
  const lensMaterial=new T.MeshBasicMaterial({name:'Jefferson signal lens colors',color:0xffffff,toneMapped:false});
  const materials=[metal,black,yellow,lensMaterial];
  const circle=new T.CircleGeometry(.147,16);
- const root=new T.Group();root.name='Jefferson mapped traffic signals';root.matrixAutoUpdate=false;
+ const root=new FixedSceneryGroup();root.name='Jefferson mapped traffic signals';root.matrixAutoUpdate=false;
  root.userData={source:JEFFERSON_SIGNAL_SOURCE,retrieved:JEFFERSON_SIGNAL_RETRIEVED,intersectionPositions:'city GIS',hardware:'reference-informed original approximation',timing:'88-second game simulation',collision:'visual props; existing collision map unchanged',photoReferences:JEFFERSON_SIGNAL_PHOTO_REFERENCES};
  const geometries:T.BufferGeometry[]=[circle];
  const states:{group:T.Group;lenses:T.InstancedMesh;axes:('jefferson'|'cross')[];x:number;z:number;offset:number;phase:number}[]=[];

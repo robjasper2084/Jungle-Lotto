@@ -67,6 +67,42 @@ function downwardHit(meshes:T.Mesh[],point:Point,top:number,bottom:number){
  return ray.intersectObjects(meshes,false)[0];
 }
 
+test('Jefferson fixed scenery skips repeated descendant transforms and follows parent changes',()=>{
+ const game=new T.Scene(),district=new T.Group(),rider=new T.Object3D();
+ game.add(district,rider);
+ const buildings=addJeffersonBuildings(district,new ParkTerrain(map,true));
+ const meshes:T.Mesh[]=[];
+ district.traverse(object=>{if(object instanceof T.Mesh)meshes.push(object);});
+ const visits={count:0};
+ for(const mesh of meshes){
+  const original=mesh.updateMatrixWorld.bind(mesh);
+  mesh.updateMatrixWorld=force=>{visits.count++;original(force);};
+ }
+ district.position.x=20;game.updateMatrixWorld(true);
+ const initialVisits=visits.count;
+ assert.equal(initialVisits,meshes.length);
+ const before=meshes.map(mesh=>mesh.matrixWorld.clone());
+ const site=buildings.plans[0];
+ for(const x of [site.center[0],site.center[0]+900]){
+  buildings.update(x,site.center[1]);rider.position.x=x;game.updateMatrixWorld();
+  assert.equal(rider.matrixWorld.elements[12],x);
+ }
+ assert.equal(visits.count,initialVisits);
+ const relocated=new T.Group();game.add(relocated);relocated.position.set(33,4,-27);
+ relocated.rotation.y=.41;relocated.scale.set(2,.75,1.25);relocated.add(district);game.updateMatrixWorld();
+ assert.equal(visits.count,2*initialVisits);
+ for(const [index,mesh] of meshes.entries()){
+  assert.deepEqual(mesh.matrixWorld.elements,relocated.matrixWorld.clone().multiply(before[index]).elements);
+ }
+ // An explicit world query between renders can populate descendants at a
+ // temporary pose. Returning to the previous pose must refresh them again.
+ relocated.position.x+=7;district.updateWorldMatrix(true,true,true);relocated.position.x-=7;
+ game.updateMatrixWorld();
+ for(const [index,mesh] of meshes.entries())assert.deepEqual(mesh.matrixWorld.elements,relocated.matrixWorld.clone().multiply(before[index]).elements);
+ const extra=new T.Object3D();extra.position.set(2,3,4);district.children[0].add(extra);game.updateMatrixWorld();
+ assert.deepEqual(extra.matrixWorld.elements,district.matrixWorld.clone().multiply(extra.matrix).elements);
+});
+
 test('all accepted Jefferson sites build real finite geometry with distinct facade materials',()=>{
  const expectedMasonry:Record<string,RegExp>={
   'detroit-89989':/red brick/,'868842406':/red brick/,'114282642':/red brick/,

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,type ParkTerrain,type Point,type Landmark} from './terrain.ts';
 import {districts} from './detroitGround.ts';
@@ -443,7 +444,7 @@ export function addJeffersonBuildings(scene:T.Object3D,terrain:ParkTerrain,photo
  const plans=planJeffersonBuildings(terrain.map,(x,z)=>terrain.height(x,z)),pal=makePalette(),sites:{near:T.Group;far:T.Group;center:Point;range:number}[]=[];
  const stats={buildings:plans.length,photoFacades:0,triangles:0,meshes:0,distantTriangles:0,distantMeshes:0,additionalCollisionEnvelopes:registerJeffersonBuildingSolids(terrain,plans),heights:'Palms: documented overall height; other heights: photo/story model estimates',sourceIds:plans.map(p=>p.profile.id)};
  for(const p of plans){
-  const root=new T.Group();root.name='Jefferson replica · '+p.profile.name;root.userData.jeffersonId=p.profile.id;root.userData.reference=p.profile.reference;
+  const root=new FixedSceneryGroup();root.name='Jefferson replica · '+p.profile.name;root.userData.jeffersonId=p.profile.id;root.userData.reference=p.profile.reference;
   const near=new T.Group(),far=new T.Group();near.name=p.profile.name+' · facade detail';far.name=p.profile.name+' · distant massing';near.userData.warmIslandShaders=true;far.userData.warmIslandShaders=true;root.add(near,far);
   const zones=wellsHeightZones(p),parts=new Parts(p.source,pal),photoWall=photoWalls?.get(p.profile.id);detailedFacade(parts,p,pal,zones,photoWall);
   if(zones)parts.setFootprint(zones.main.source);
