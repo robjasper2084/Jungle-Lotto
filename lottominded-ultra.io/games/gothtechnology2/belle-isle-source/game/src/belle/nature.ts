@@ -3,7 +3,7 @@ import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
-import {NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
+import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
@@ -132,7 +132,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   // Offline summer impostors retain the full canopy silhouette in smaller panes.
   // Other seasons keep the seasonal geometry so bare branches are not replaced by leaves.
   const cardsActive=!diagnostic&&splitDetail&&month.value>=6&&month.value<=9;
-  if(Math.hypot(x-lastX,z-lastZ)<6&&lastSplit===cardsActive)return;
+  if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES&&lastSplit===cardsActive)return;
   if(renderProbe?.active)renderProbe.refresh();
   lastSplit=cardsActive;
   lastX=x;lastZ=z;const budget=diagnostic?{...natureBudget.smooth,trees:PERF_PROBE_REDUCTIONS.nearTrees,treeRadius:PERF_PROBE_REDUCTIONS.treeRadius,ground:PERF_PROBE_REDUCTIONS.ground,groundRadius:PERF_PROBE_REDUCTIONS.groundRadius}:natureBudget[quality];

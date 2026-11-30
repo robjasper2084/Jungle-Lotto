@@ -14,8 +14,8 @@ import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
+import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
-import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {RideRadio} from './rideRadio.ts';
@@ -30,6 +30,8 @@ import {FrameBudget,sceneFrameCap} from './frameBudget.ts';
 import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {installGpuFramePacing,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
+import {installShadowMatrixCache} from './shadowMatrixCache.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
 import {installSharedGeometryBuffers} from './sharedGeometryBuffers.ts';
 import {readAntiAliasingMode,enableHardwareAntialiasing} from './antiAliasingPolicy.ts';
@@ -233,16 +235,20 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const gameGl=renderer.getContext(),gpuDebug=gameGl.getExtension('WEBGL_debug_renderer_info');
  const gpuName=String(gameGl.getParameter(gpuDebug?.UNMASKED_RENDERER_WEBGL??gameGl.RENDERER));
  const softwareStartup=softwareWebGLRenderer(gpuName);
+ const stagedArchitecture=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
+ const appleMetal=nativeAppleMetalRenderer(gpuName);
+ const desktopMetal=appleMetal&&!aaDevice.coarsePointer;
+ if(desktopMetal||(stagedArchitecture&&appleMetal))installShadowMatrixCache(renderer);
  startup.setSoftwarePreview(softwareStartup);
  // Native Apple Metal canvases use the browser's pacing with the same context-loss
  // and loop-lifecycle guard. Other existing gated backends retain their fence policy.
- if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:nativeAppleMetalRenderer(gpuName)?'browser':'fence'});
+ if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal?'browser':'fence'});
  actualMsaa=!!renderer.getContext().getContextAttributes()?.antialias;syncAaStatus();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const core=new RideCore(terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const loader=new GLTFLoader();const renderProbe=createNatureRenderProbe(location.search);const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);el('profile').dataset.jeffersonBuildings=String(world.stats.jefferson.buildings.buildings);el('profile').dataset.jeffersonPhotoFacades=String(world.stats.jefferson.buildings.photoFacades);el('profile').dataset.jeffersonSignalIntersections=String(world.stats.jefferson.signals.renderedIntersections);el('profile').dataset.jeffersonSidewalkSurfaces=String(world.stats.jefferson.sidewalks.surfaces);el('profile').dataset.jeffersonSidewalkRamps=String(world.stats.jefferson.sidewalks.ramps);el('profile').dataset.jeffersonSidewalkTriangles=String(world.stats.jefferson.sidewalks.topTriangles);el('profile').dataset.macarthurRailMeshes=String(world.stats.bridgeRailFinish.meshes);el('profile').dataset.macarthurRailMaterials=String(world.stats.bridgeRailFinish.newMaterials);world.sky.preview(!SUNSET_REFERENCE);const refreshSkySettings=connectSkySettings(world.sky);const sunsetPreview=SUNSET_REFERENCE?createSunsetPreview(camera,()=>hover,()=>active&&!trials?.active&&!race?.active&&!coop?.active&&!photo?.active,()=>{clear();cameraYaw=0;cameraPitch=.1;snap=true;},data.spawn,data):undefined;
  const frameBudget=new FrameBudget();graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,warmCrossing=false,primeGameplay=false){
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
   try{
@@ -263,7 +269,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     }
     await warmRideShadows(renderer,scene,rider,x,z,view);
    };
-   const warmApproach=warmCrossing&&nativeAppleMetalRenderer(gpuName);
+   const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
     const {a,b}=data.bridge;
     const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
@@ -280,6 +286,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
    }
    const {y,headingY}=core.current;
+   if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
+    // A species can first enter the near draw pool on the first view refresh.
+    // Cross that refresh under the welcome screen, then restore the launch view.
+    const distance=NATURE_VIEW_REFRESH_METRES+1;
+    const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
+    await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
+   }
    await prepareView(x,y,z,headingY,primeGameplay||warmApproach);
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
@@ -641,7 +654,7 @@ if(!armoryQa&&lm.id.startsWith('jefferson-')){const view=selectJeffersonTravelVi
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput});geometryBuffers.prepare();
- status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,true);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice=startup.choice;natureAudio.unlock();clear();startup.preparing();try{
+ status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice=startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   status('Preparing handheld camera shaders');
   await photo?.prepareCarriedCamera(renderer,camera);
   if(isCadillacVariant(choice.vehicle)){
@@ -664,8 +677,8 @@ if(!armoryQa&&lm.id.startsWith('jefferson-')){const view=selectJeffersonTravelVi
   world.sky.preview(false);
   try{
    hero.apply(roadContactPresentation(pose,terrain.roadContact));
-   world.contactVehicle({x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:'onewheel'});
-   await prepareRideShadows(hero.root,pose.x,pose.z,false,true);
+   world.contactVehicle(pose.footBlend<.5?{x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:'onewheel'}:null);
+   await prepareRideShadows(hero.root,pose.x,pose.z,{primeGameplay:true});
   }catch(error){
    world.contactVehicle(null);
    world.sky.preview(!SUNSET_REFERENCE);
@@ -766,7 +779,7 @@ if(!armoryQa&&lm.id.startsWith('jefferson-')){const view=selectJeffersonTravelVi
     }
     if(cadillac.riding){const p=cadillac.sim.pose;pose={...pose,x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,groundPitch:p.pitch,groundRoll:p.roll};}
   }
-  sunsetPreview?.sync();hover?.update(dt,!blocked()&&!photo?.active&&!sunsetPreview?.showcase,clock);boat?.update(dt,!blocked()&&!photo?.active,clock,reduced);world.boatWake(boat?.wake??null);world.waterVehicle(hover?.riding?hover.sim.pose:null);if(hover?.riding){const hp=hover.sim.pose;pose={...pose,x:hp.x,y:hp.y,z:hp.z,headingY:hp.heading,speed:hp.speed,groundPitch:hp.pitch,groundRoll:hp.roll};}if(boat?.riding){const bp=boat.sim.pose;pose={...pose,x:bp.x,y:bp.y,z:bp.z,headingY:bp.heading,speed:bp.speed};}const slidePose=slide?.update(dt,!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding);if(slidePose)pose=slidePose;if(slide?.active){hop=recover=mount=false;}const manualPose=pose;const trialPose:TrialPose={x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:hover?.riding?'hoverbike':'onewheel',onFoot:!hover?.riding&&pose.footBlend>.05,pitch:hover?.riding?hover.sim.pose.pitch:pose.wheelPitch,roll:hover?.riding?hover.sim.pose.roll:pose.groundRoll*.25-pose.rollAngle};trials?.update(elapsed,trialPose,now);const simEnd=performance.now();
+  sunsetPreview?.sync();hover?.update(dt,!blocked()&&!photo?.active&&!sunsetPreview?.showcase,clock);boat?.update(dt,!blocked()&&!photo?.active,clock,reduced);world.boatWake(boat?.wake??null);world.waterVehicle(hover?.riding?hover.sim.pose:null);if(hover?.riding){const hp=hover.sim.pose;pose={...pose,x:hp.x,y:hp.y,z:hp.z,headingY:hp.heading,speed:hp.speed,groundPitch:hp.pitch,groundRoll:hp.roll};}if(boat?.riding){const bp=boat.sim.pose;pose={...pose,x:bp.x,y:bp.y,z:bp.z,headingY:bp.heading,speed:bp.speed};}const slidePose=slide?.update(dt,!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding);if(slidePose)pose=slidePose;if(slide?.active){hop=recover=mount=false;}const manualPose=pose;world.observeStagedActor?.(manualPose,first);const trialPose:TrialPose={x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:hover?.riding?'hoverbike':'onewheel',onFoot:!hover?.riding&&pose.footBlend>.05,pitch:hover?.riding?hover.sim.pose.pitch:pose.wheelPitch,roll:hover?.riding?hover.sim.pose.roll:pose.groundRoll*.25-pose.rollAngle};trials?.update(elapsed,trialPose,now);const simEnd=performance.now();
   // GPS affects only the local on-foot display. Simulated vehicle state,
   // online messages, progress and located diagnostics keep the manual pose.
   if(locationPoint){
