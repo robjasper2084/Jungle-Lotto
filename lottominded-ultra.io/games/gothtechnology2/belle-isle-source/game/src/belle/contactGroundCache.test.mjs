@@ -219,7 +219,7 @@ test('native skinning and custom methods stay live across contact vertex reads',
  }finally{a?.dispose();b?.dispose();browser.restore();}
 });
 function pointProbe(points){const mesh=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(points.flat(),3)));mesh.name='numeric-grid';mesh.getVertexPosition=function(index,target){return target.set(...points[index]);};return{mesh,indices:points.map((_,i)=>i)};}
-function bareSupport(api){const value=Object.create(api.FallenSupport.prototype);value.groundCache=new Map();value.contactVertices=new api.ContactVertices();return value;}
+function bareSupport(api){const value=Object.create(api.FallenSupport.prototype);value.groundCache=new Map();value.contactVertices=new api.ContactVertices();value.point=new T.Vector3();return value;}
 test('numeric cell keys preserve signed zero, nonfinite coordinates, repeated cells and reentrant clearing',()=>{
  const points=[[0,0,0],[-0,.1,-0],[.12,.2,.11],[-.12,.3,-.11],[.35,.4,-.35],[.35,.5,-.35],[1e25,.6,1e-25],[1e25,.7,1e-25],[NaN,.8,NaN],[NaN,.9,NaN],[Infinity,1,-Infinity],[Infinity,1.1,-Infinity]],a=bareSupport(previous),b=bareSupport(current),left=[],right=[];
  const run=(support,queries)=>record(()=>support.lift([pointProbe(points)],2,loggedTerrain(queries),.025));
