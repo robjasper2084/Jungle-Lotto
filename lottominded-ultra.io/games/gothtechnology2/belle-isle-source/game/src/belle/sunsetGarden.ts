@@ -34,8 +34,14 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  // cameras can then reject whole groves without uploading or drawing them.
  const perTree=2400,leaves=new T.Group();leaves.name='Reference full autumn maple canopies';root.add(leaves);
  const tileKey=(p:{x:number;z:number})=>Math.floor(p.x/64)+','+Math.floor(p.z/64);
+ const canopyTileKey=(p:{x:number;z:number})=>Math.floor(p.x/32)+','+Math.floor(p.z/32);
  const tileSizes=new Map<string,number>(),tiles=new Map<string,T.InstancedMesh>();
- for(const site of sites){const key=tileKey(site);tileSizes.set(key,(tileSizes.get(key)??0)+perTree);}
+ const crownSizes=new Map<string,number>();
+ for(const site of sites){
+  const key=canopyTileKey(site),crownKey=tileKey(site);
+  tileSizes.set(key,(tileSizes.get(key)??0)+perTree);
+  crownSizes.set(crownKey,(crownSizes.get(crownKey)??0)+10);
+ }
  const canopyDetail=tileSizes.size?mapleDetail(leafGeo):null;
  const crownGeometry=new T.IcosahedronGeometry(1,2);
  const crownMaterial=standard('Reference shaded inner canopy',0xffffff);
@@ -45,14 +51,17 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   useDistantMaple(batch,canopyDetail!);
   batch.name='Sunset Point maple leaves '+key;batch.castShadow=true;batch.receiveShadow=true;batch.count=0;
   tiles.set(key,batch);leaves.add(batch);
-  const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size/perTree*10);
+ }
+ // The low-poly inner crowns can retain their larger batches.
+ for(const [key,size] of crownSizes){
+  const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size);
   crown.castShadow=true;crown.receiveShadow=true;crown.count=0;
   crownTiles.set(key,crown);root.add(crown);
  }
  const tones=[0xeaae25,0x76933b,0xc28019,0x9f9b2f,0xf1b730,0x658441];let leafCount=0;
  for(const [index,p] of sites.entries()){
   if(index%4===0)await yieldStartupTask();
-  const key=tileKey(p),leafBatch=tiles.get(key)!,crown=crownTiles.get(key)!;
+  const leafBatch=tiles.get(canopyTileKey(p))!,crown=crownTiles.get(tileKey(p))!;
   const y=terrain.height(p.x,p.z),base=new T.Vector3(p.x,y,p.z),tip=base.clone().add(new T.Vector3((rand()-.5)*.8,p.h*.85,(rand()-.5)*.8));rod(base,tip,.32,.10);
   terrain.flightSolids.add({x:p.x,z:p.z,bottom:y,top:y+p.h,radius:.35,kind:'tree'});
   const lobes:T.Vector3[]=[];
