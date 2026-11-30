@@ -262,9 +262,17 @@ export async function run(){
    if(rule.type==='world-target'){
     const dx=row.actor.x-rule.x,dz=row.actor.z-rule.z,progress=dx*rule.dx+dz*rule.dz;
     if(Math.abs(dx*rule.dz-dz*rule.dx)>rule.maxLateral)throw Error('Native exterior walk departed its observed route corridor');
+    const existing=e.exteriorReleases[phase];
+    if(existing?.error)throw Error(existing.error);
+    if(existing)return existing.released;
     // Leave room for the actual walking motor's .08 s velocity decay.
     // The settled actor still has to reach the original arrival tolerance.
-    return progress+Math.max(0,row.actor.speed)*.06>=rule.length-.1;
+    if(progress+Math.max(0,row.actor.speed)*.06<rule.length-.1)return false;
+    const release=e.exteriorReleases[phase]={requestedAt:performance.now(),released:false,error:null};
+    // Ask the test driver to release its native key at the observed frame.
+    // Playwright still owns the actual keyboard event and its acknowledgment.
+    void window.__releaseStagedWalkKey(phase).then(()=>{release.released=true;},error=>{release.error=String(error);});
+    return false;
    }
    if(rule.type==='turn'){
     const progress=Math.atan2(Math.sin(row.actor.headingY-rule.start),Math.cos(row.actor.headingY-rule.start))*rule.sign;
@@ -290,7 +298,7 @@ export async function run(){
    throw Error('Unknown motion rule');
   },{rule,phase:report.phase},{polling:rule.type==='world-target'?'raf':100,timeout:Math.min(timeout,CASE_MS-(Date.now()-started))});
   try{
-   if(rule.type==='world-target'){await keyUp('w');return;}
+   if(rule.type==='world-target')return;
    return await handle.jsonValue();
   }finally{await handle.dispose();}
  }
@@ -396,7 +404,7 @@ export async function run(){
   browser=await chromium.launch({channel:'chrome',headless:false,args});
   report.browser=browser.version();context=await browser.newContext({viewport,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
   await context.addInitScript(scope=>{
-   const held=new Set(),e=window.__stagedWalkNativeEvidence={phase:'boot',events:[],traces:{},overflow:false,focusLossDuringInput:[],held:[]};
+   const held=new Set(),e=window.__stagedWalkNativeEvidence={phase:'boot',events:[],traces:{},exteriorReleases:{},overflow:false,focusLossDuringInput:[],held:[]};
    for(const type of ['click','keydown','keyup','pointerdown','pointerup',...(scope==='exterior'?['pointermove']:[])])document.addEventListener(type,event=>{
     if(type==='keydown')held.add(event.code);if(type==='keyup')held.delete(event.code);e.held=[...held];
     const element=event.target,button=element?.closest?.('button');
@@ -409,6 +417,10 @@ export async function run(){
    addEventListener('blur',()=>lost('window blur'));document.addEventListener('visibilitychange',()=>{if(document.hidden)lost('document hidden');});
   },scope);
   page=await context.newPage();page.setDefaultTimeout(90_000);client=await context.newCDPSession(page);
+  if(scope==='exterior')await page.exposeBinding('__releaseStagedWalkKey',async(_,phase)=>{
+   assert.equal(phase,report.phase,'Stale native exterior release');
+   await keyUp('w');
+  });
   page.on('pageerror',error=>report.errors.push(String(error)));
   page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
   page.on('response',response=>{if(response.status()>=400)report.errors.push('HTTP '+response.status()+' '+response.url());});
