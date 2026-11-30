@@ -454,6 +454,15 @@ test('a stock hydraulic Cadillac can lift and return to its actual road-contact 
   assert.equal(ride.suspension.settled,false);
   for(let frame=0;frame<24;frame++)ride.updateHydraulicPreview(.05,false);
   assert.deepEqual(Object.values(ride.suspension.current),[.14,.14,.14,.14]);
+  assert.equal(ride.setSuspensionStance('low').accepted,true);
+  assert.equal(ride.setHydraulicPose('front-up').accepted,true);
+  ride.updateHydraulicPreview(.02,false);
+  const displayed={...ride.suspension.current};
+  assert(displayed.FL>0&&displayed.FL<.02);
+  assert.equal(ride.setHydraulicPose('back-up').accepted,true);
+  assert.deepEqual(ride.suspension.current,displayed,'retargeting begins from the displayed pose');
+  for(let frame=0;frame<30;frame++)ride.updateHydraulicPreview(.05,false);
+  assert.deepEqual(ride.suspension.current,HYDRAULIC_SMART_POSES['back-up']);
  }finally{ride.dispose();}
 });
 
