@@ -1,6 +1,9 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
+export const mapleOutline=[[-.04,-.28],[-.09,-.12],[-.29,-.18],[-.20,-.015],[-.37,.08],[-.19,.12],[-.22,.31],[-.08,.23],[0,.43],[.09,.23],[.24,.31],[.19,.12],[.37,.08],[.20,-.015],[.29,-.18],[.09,-.12],[.04,-.28]] as const;
+export const mapleOutlineError=.124;
+
 // A folded four-corner leaf with the same projected area and height centroid as
 // the authored maple. Its two triangular faces preserve the central crease.
 export function mapleDetail(original:T.BufferGeometry){
