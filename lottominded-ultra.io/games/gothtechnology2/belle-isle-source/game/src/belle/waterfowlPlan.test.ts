@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WATERFOWL,canalWaterfowl,waterfowlPose} from './waterfowlPlan.ts';
+import {WATERFOWL,NATIVE_DIVING_DUCKS,canalWaterfowl,waterfowlPose} from './waterfowlPlan.ts';
+import {addWaterfowl} from './waterfowl.ts';
+import {Scene} from 'three';
 import {inside,segment,type ParkMap} from './terrain.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
 test('lagoon has exactly four swans and two distinct ducks',()=>{assert.equal(WATERFOWL.length,6);assert.equal(WATERFOWL.filter(b=>b.species==='swan').length,4);assert.deepEqual(WATERFOWL.filter(b=>b.species==='duck').map(b=>b.plumage),['drake','hen']);});
@@ -27,4 +29,26 @@ test('each main canal has swans and ducks whose complete routes avoid land cross
   }
  }
  assert.ok(residents.length<=24);
+});
+test('a diving flock leaves the scene and returns with its original meshes and shared shader warmup',t=>{
+ const documentBefore=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const paint=new Proxy({},{get:()=>()=>{}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>paint})}});
+ t.after(()=>{if(documentBefore)Object.defineProperty(globalThis,'document',documentBefore);else Reflect.deleteProperty(globalThis,'document');});
+ const scene=new Scene(),flock=addWaterfowl(scene);
+ const group=scene.getObjectByName('Lagoon and canal swans and ducks')!;
+ const warm=group.children.find(bird=>bird.userData.warmIslandShaders)!;
+ const route=NATIVE_DIVING_DUCKS[0];
+ flock.update(0,route.x,route.z);
+ const diving=group.children.find(bird=>bird.visible&&bird.children[0].name.startsWith('canvasback'))!;
+ assert(diving);
+ const mesh=diving.children[0];
+ flock.update(1,10000,10000);
+ assert.equal(group.children.length,1);
+ assert.equal(group.children[0],warm);
+ assert.equal(diving.parent,null);
+ flock.update(30,route.x,route.z);
+ assert.equal(diving.parent,group);
+ assert.equal(diving.children[0],mesh);
+ assert.equal(group.children.filter(bird=>bird.visible).length,flock.stats.visible);
 });
