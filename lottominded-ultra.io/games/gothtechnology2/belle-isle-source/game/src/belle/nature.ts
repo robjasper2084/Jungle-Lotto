@@ -38,7 +38,6 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
- const multisampledFarLeaves:ReferenceLeafDisplay[]=[];
  if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
@@ -94,11 +93,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
    if(REFERENCE_STYLE&&part==='leaves'){
-    const multisampledFar=low&&!singleSample;
-    if(singleSample||multisampledFar)applyLeafOutline(season.material,multisampledFar);
-    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampledFar,low?smoothIndices.get(entry.id):undefined);
+    // Rigid near leaves can use the same alpha-to-coverage outline as far
+    // foliage. WorldAtmosphere selects the original mesh whenever wind bends it.
+    applyLeafOutline(season.material,!singleSample);
+    const display=new ReferenceLeafDisplay(mesh,true,low?smoothIndices.get(entry.id):undefined);
     leafDisplays.push(display);
-    if(multisampledFar)multisampledFarLeaves.push(display);
    }
    (low?far:meshes).push(mesh);
   }
@@ -198,11 +197,8 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const shadowVisibility=new TreeShadowVisibility();
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
-  if(singleSample){
-   const useCards=!xr&&!target?.samples;
-   for(const display of leafDisplays)display.setSingleSample(useCards);
-  }
-  for(const display of multisampledFarLeaves)display.setSingleSample(!xr&&!target);
+  const useCards=!xr&&(singleSample?!target?.samples:!target);
+  for(const display of leafDisplays)display.setSingleSample(useCards);
   const selectionStart=renderProbe?.active?renderProbe.now():0;
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}

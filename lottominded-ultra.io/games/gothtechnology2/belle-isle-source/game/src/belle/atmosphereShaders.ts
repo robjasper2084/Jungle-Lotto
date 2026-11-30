@@ -103,5 +103,8 @@ export function windVertex(vertex:string,crown=false){
  if(!vertex.includes('#include <begin_vertex>'))return vertex;
  const vertexWind=crown?WIND_VERTEX.replace('bellePin=1.0-clamp','bellePin=clamp'):WIND_VERTEX;
  const normalWind=crown?WIND_NORMAL.replace('belleNM=1.0-clamp','belleNM=clamp').replace('-2.0*belleNM*belleND*sin','2.0*belleNM*belleND*sin').replace('-2.0*belleNM*belleND*cos','2.0*belleNM*belleND*cos'):WIND_NORMAL;
- return WIND_HEADER+vertex.replace('#include <begin_vertex>','#include <begin_vertex>\n'+vertexWind).replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+normalWind);
+ // A stationary crown retains the native position and unit normal. Skip
+ // the four trigonometric evaluations in both its color and shadow draws.
+ const whenMoving=(code:string)=>'\nif (belleWindAmount != 0.0) {\n'+code+'\n}\n';
+ return WIND_HEADER+vertex.replace('#include <begin_vertex>','#include <begin_vertex>'+whenMoving(vertexWind)).replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>'+whenMoving(normalWind)+'else { objectNormal = normalize(objectNormal); }\n');
 }
