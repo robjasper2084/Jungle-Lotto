@@ -30,8 +30,6 @@ test('shoreline pool keeps visible placements across quality and distance change
   assert.equal(pool.stats.visible,indices.length);
   assert.equal(mesh.count,indices.length);
   assert.equal(mesh.visible,true);
-  assert.deepEqual(matrix.updateRanges,[]);
-  assert.deepEqual(color.updateRanges,[]);
   const transform=new T.Object3D(),matrices:number[]=[],colors:number[]=[];
   for(const i of indices){
    const p=placements[i];
@@ -42,6 +40,7 @@ test('shoreline pool keeps visible placements across quality and distance change
   assert.deepEqual(color.array.subarray(0,colors.length),new Float32Array(colors));
  }
  pool.setQuality('high');pool.update(0,0);assert.equal(mesh.geometry,high);expectVisible([0,1]);
+ for(const attribute of [matrix,color])assert.deepEqual(attribute.updateRanges,[{start:0,count:2*attribute.itemSize}]);
  matrix.clearUpdateRanges();color.clearUpdateRanges();
  const matrixVersion=matrix.version,colorVersion=color.version;
  pool.setQuality('smooth');pool.update(0,0);assert.equal(mesh.geometry,base);expectVisible([0]);
@@ -51,6 +50,7 @@ test('shoreline pool keeps visible placements across quality and distance change
  assert.deepEqual(matrix.updateRanges,[]);assert.deepEqual(color.updateRanges,[]);
  // Below the pool limit, all three placements fit without distance sorting.
  pool.setQuality('high');pool.update(218,0);expectVisible([0,1,2]);
+ for(const attribute of [matrix,color])assert.deepEqual(attribute.updateRanges,[{start:2*attribute.itemSize,count:attribute.itemSize}]);
  assert.equal(matrix.version,matrixVersion+1);
  assert.equal(color.version,colorVersion+1);
 });
