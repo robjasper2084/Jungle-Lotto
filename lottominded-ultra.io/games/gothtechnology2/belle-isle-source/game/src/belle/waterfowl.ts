@@ -45,13 +45,16 @@ export function waterfowlGeometry(kind:WaterfowlRoute['plumage']){
 }
 export function addWaterfowl(scene:T.Scene){
  const group=new T.Group();group.name='Lagoon and canal swans and ducks';scene.add(group);
- const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:0});
+ const material=new T.MeshStandardMaterial({name:'Waterfowl plumage',vertexColors:true,roughness:.72,metalness:0});
  const geometries=new Map<WaterfowlRoute['plumage'],T.BufferGeometry>();
  const wakeMaterial=new T.LineBasicMaterial({color:0xc1d7ce,transparent:true,opacity:.18,depthWrite:false});
  const routes:WaterfowlRoute[]=[...WATERFOWL,...canalResidents as WaterfowlRoute[],...LAKE_SWANS,...NATIVE_DIVING_DUCKS];
  const birds=routes.map((route,i)=>{
   if(!geometries.has(route.plumage))geometries.set(route.plumage,waterfowlGeometry(route.plumage));
   const holder=new T.Group(),body=new T.Mesh(geometries.get(route.plumage),material);body.scale.setScalar(route.species==='swan'?.93+(i%4)*.035:.98+(i%3)*.035);holder.add(body);body.receiveShadow=false;body.castShadow=false;body.name=(route.surfaceY!==undefined?route.plumage:route.species)+' '+(i+1);holder.visible=false;group.add(holder);
+  // All plumage meshes share the same program layout. Prepare one hidden bird
+  // with the island so the first visible bird does not link during the ride.
+  if(i===0)holder.userData.warmIslandShaders=true;
   const size=route.species==='swan'?1:.5,points:T.Vector3[]=[];
   for(const s of [-1,1])for(let k=0;k<8;k++){const t=k/8,t2=(k+1)/8;points.push(new T.Vector3(s*(.15+t*.6)*size,.015,-(.32+t*1.9)*size),new T.Vector3(s*(.15+t2*.6)*size,.015,-(.32+t2*1.9)*size));}
   const wake=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),wakeMaterial);holder.add(wake);return {holder,body,wake,route,lastTakeoff:-Infinity};
