@@ -26,11 +26,9 @@ export function initiallyCollapsedMap(saved:string|null,touch:boolean,width:numb
  return Number.isFinite(width)&&(width<=600||(touch&&width<=900));
 }
 
-export function hoverHelpText(touch:boolean,drone:boolean):string {
+export function hoverHelpText(touch:boolean):string {
  if(touch)return 'Left thumb: move · Right side: look · UP / DOWN: height';
- return drone
-  ?'W / S forward / back · A / D strafe · ← / → turn · E / Q height · release to hold · drag to look'
-  :'W / S speed · A / D steer · E / Q height · Space brake · Shift boost · drag to look';
+ return 'W / S speed · A / D steer · E / Q height · Space brake · X lock speed · − / = adjust · Shift boost · drag to look';
 }
 
 export interface ShrubVariation { x:number;z:number;scaleX:number;scaleY:number;scaleZ:number;yaw:number;hue:number;saturation:number;lightness:number }

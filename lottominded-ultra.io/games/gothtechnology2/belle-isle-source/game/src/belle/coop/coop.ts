@@ -17,6 +17,8 @@ export const VEHICLES = [
   { id: 'jetson:maverick', label: 'Jetson ONE · Maverick', adapter: 'HoverController', profile: null },
   { id: 'corleo', label: 'CORLEO robot horse · Professional', adapter: 'CorleoController', profile: null },
   { id: 'corleo:maverick', label: 'CORLEO robot horse · Maverick', adapter: 'CorleoController', profile: null },
+  { id: 'cadillac', label: 'Silver Cadillac', adapter: 'CarController', profile: null },
+  { id: 'hydraulic-cadillac', label: 'Hydraulic Cadillac', adapter: 'CarController', profile: null },
   { id: 'euc', label: 'Classic electric unicycle', adapter: 'RideCore', profile: null },
   { id: 'euc:city', label: 'City 16', adapter: 'RideCore', profile: 'city' },
   { id: 'euc:tour', label: 'Touring 18', adapter: 'RideCore', profile: 'tour' },
@@ -45,7 +47,7 @@ export function defaultPair(): Pair { return [defaultSelection(0),defaultSelecti
 export type PlayerManifest = Readonly<{
   version: 1; seat: Seat; entityId: string; riderId: RiderId; vehicleId: VehicleId; binding: Binding;
   rider: Readonly<{ sourcePath: string; blob: string }>;
-  controller: 'RideCore' | 'HoverController' | 'CorleoController'; physicsProfile: string | null;
+  controller: 'RideCore' | 'HoverController' | 'CorleoController' | 'CarController'; physicsProfile: string | null;
   profileSource: string; revision: string; requiresRigValidation: true;
 }>;
 /** IDs, not arbitrary URLs, cross the lobby/transport boundary. Never share a skeleton instance. */
@@ -157,7 +159,7 @@ export class CoopInput {
 export type Spawn = {x:number;y:number;z:number;heading:number};
 export type Ground = (x:number,z:number)=>{height:number;land:boolean;blocked:boolean};
 /** Bounded footprint probes. Throws rather than spawning over water or in a wall. */
-export function findPairSpawns(anchor: Spawn, ground: Ground, radii: readonly number[] = [.75,.75]): Spawn[] {
+export function findPairSpawns(anchor: Spawn, ground: Ground, radii: readonly number[] = [.75,.75],fits:(spawn:Spawn,seat:number)=>boolean=()=>true): Spawn[] {
   if (![anchor.x,anchor.y,anchor.z,anchor.heading].every(Number.isFinite) || (radii.length<1||radii.length>4) || radii.some(r=>!Number.isFinite(r)||r<=0||r>5)) throw new Error('Invalid spawn request.');
   const found: Spawn[]=[];
   for (let seat=0;seat<radii.length;seat++) {
@@ -169,7 +171,8 @@ export function findPairSpawns(anchor: Spawn, ground: Ground, radii: readonly nu
       const center=ground(x,z); if(!center.land||center.blocked||!Number.isFinite(center.height))continue;
       let safe=true;
       for(let i=0;i<8;i++){const a=i*Math.PI/4,p=ground(x+Math.sin(a)*radius,z+Math.cos(a)*radius);if(!p.land||p.blocked||!Number.isFinite(p.height)||Math.abs(p.height-center.height)>.45){safe=false;break;}}
-      if(safe)picked={x,y:center.height,z,heading:anchor.heading};
+      const candidate={x,y:center.height,z,heading:anchor.heading};
+      if(safe&&fits(candidate,seat))picked=candidate;
     }
     if(!picked)throw new Error(`No safe non-overlapping spawn for Player ${seat+1}.`);
     found.push(picked);

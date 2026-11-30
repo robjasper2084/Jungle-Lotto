@@ -15,7 +15,8 @@ const MAX_REACH=1.8,FLICK_SECONDS=.30;
  * switches stay below both eye lines and are within arm's reach of the driver. */
 export const CADILLAC_HYDRAULIC_SWITCH_FIT={
  cadillac:{floorY:.374,position:[0,.840,.17] as const},
- 'hydraulic-cadillac':{floorY:.395,position:[0,.840,.17] as const},
+ // Keep the pedestal aligned with the fitted cabin's 15 mm rise and 252 mm setback.
+ 'hydraulic-cadillac':{floorY:.395,position:[0,.855,-.082] as const},
 } as const;
 type Switch={pose:HydraulicSmartPose;root:T.Group;lever:T.Group;indicator:T.MeshStandardMaterial;tip:T.Object3D;rest:number;age:number};
 function visible(object:T.Object3D){

@@ -8,8 +8,8 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 const game=fileURLToPath(new URL('../../',import.meta.url)),outfile=path.join(game,'.test/cadillac-hydraulic-switches.mjs');
-await build({absWorkingDir:game,stdin:{contents:`export {CadillacHydraulicSwitches,CADILLAC_HYDRAULIC_SWITCH_FIT} from './src/belle/cadillacHydraulicSwitches.ts';export {CadillacRide} from './src/belle/cadillacRide.ts';export {fitCadillacWireWheels} from './src/belle/cadillacWireWheels.ts';export {HYDRAULIC_SMART_POSES} from './src/belle/hydraulicController.ts';export {consumeAnimatedShadowUpdate} from './runtime/ride-core/src/shadowBudget.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],logLevel:'error'});
-const {CadillacHydraulicSwitches,CadillacRide,fitCadillacWireWheels,HYDRAULIC_SMART_POSES,consumeAnimatedShadowUpdate}=await import(pathToFileURL(outfile).href);
+await build({absWorkingDir:game,stdin:{contents:`export {CadillacHydraulicSwitches,CADILLAC_HYDRAULIC_SWITCH_FIT} from './src/belle/cadillacHydraulicSwitches.ts';export {CadillacRide} from './src/belle/cadillacRide.ts';export {fitCadillacWireWheels} from './src/belle/cadillacWireWheels.ts';export {fitHydraulicCadillacCabin} from './src/belle/hydraulicCadillacCabin.ts';export {HYDRAULIC_SMART_POSES} from './src/belle/hydraulicController.ts';export {consumeAnimatedShadowUpdate} from './runtime/ride-core/src/shadowBudget.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],logLevel:'error'});
+const {CadillacHydraulicSwitches,CadillacRide,fitCadillacWireWheels,fitHydraulicCadillacCabin,HYDRAULIC_SMART_POSES,consumeAnimatedShadowUpdate}=await import(pathToFileURL(outfile).href);
 // Actual shipped hierarchy, source meshes, skeletons and clips. Remove only
 // image references for Node; retain material visibility and sidedness.
 async function asset(file){
@@ -20,19 +20,21 @@ async function asset(file){
  output.write('glTF');output.writeUInt32LE(2,4);output.writeUInt32LE(output.length,8);output.writeUInt32LE(padded.length,12);output.writeUInt32LE(0x4e4f534a,16);padded.copy(output,20);binary.copy(output,20+padded.length);
  return new GLTFLoader().parseAsync(output.buffer.slice(output.byteOffset,output.byteOffset+output.byteLength),'');
 }
-const [silver,hydraulic,hero,dog,hoodie]=await Promise.all([
+const [silver,hydraulic,hero,dog,mascot]=await Promise.all([
  asset(path.join(game,'public/belle/vehicles/silver-cadillac.glb')),
  asset(path.join(game,'public/belle/vehicles/hydraulics-cadillac.glb')),
  asset(path.resolve(game,'../../swoop-source/public/exports/rigged-heroes/DS_Man_01.glb')),
  asset(path.join(game,'public/exports/glb/DS_Boerboel_01/DS_Boerboel_Elmwood.glb')),
- asset(path.resolve(game,'../../swoop-source/public/exports/rigged-heroes/DS_Hoodie_Woman_01.glb')),
+ asset(path.resolve(game,'../../swoop-source/public/exports/rigged-heroes/DS_Mascot_Suit_01.glb')),
 ]);
 fitCadillacWireWheels(hydraulic.scene);
+fitHydraulicCadillacCabin(hydraulic.scene,silver.scene);
 const allowed={riding:true,parked:true,hydraulicMode:true,inside:true,blocked:false};
 const terrain={map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,land:()=>true,obstructed:()=>false,bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null};
 function fixture(variant='cadillac'){
  const model=(variant==='cadillac'?silver:hydraulic).scene.clone(true),scene=new T.Scene();scene.add(model);
- const ride=new CadillacRide(model,terrain,variant==='cadillac'?{hero:hero.scene,dog,heroClips:hero.animations}:undefined,variant,variant==='hydraulic-cadillac'?hoodie:undefined);ride.start();
+ const driver=variant==='cadillac'?hero:mascot;
+ const ride=new CadillacRide(model,terrain,{hero:driver.scene,dog,heroClips:driver.animations},variant);ride.start();
  const body=model.getObjectByName(variant==='cadillac'?'SprungBody':'ChassisGeometry'),bank=ride.hydraulicSwitches;
  const camera=new T.PerspectiveCamera(60,1440/900,.04,2000);ride.camera(camera,true,0,.1,1/60,true);camera.updateMatrixWorld(true);
  return{ride,model,body,bank,camera,scene};

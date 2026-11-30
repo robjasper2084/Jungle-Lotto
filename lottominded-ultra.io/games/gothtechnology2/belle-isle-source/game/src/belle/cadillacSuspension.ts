@@ -22,6 +22,7 @@ export const CADILLAC_SUSPENSION_LIMITS={
   actuatorMetresPerSecond:.35,hopSeconds:.9,hopCooldownSeconds:.45,
   hopWheelLift:.12,hopExtension:.08,maxTiltRadians:Math.PI/10,maxFrameSeconds:.12,
 } as const;
+export const CADILLAC_DRIVING_SUSPENSION={min:-.11,max:.14} as const;
 export const SILVER_CADILLAC_SUSPENSION_ANCHORS:CadillacSuspensionAnchors={
   FL:{x:.824,y:.346,z:1.8585},FR:{x:-.824,y:.346,z:1.8585},
   RL:{x:.824,y:.346,z:-1.3545},RR:{x:-.824,y:.346,z:-1.3545},
@@ -71,6 +72,7 @@ export class CadillacSuspension {
   }
 
   get targets():Readonly<CadillacCornerHeights>{return copy(this.wanted);}
+  get current():Readonly<CadillacCornerHeights>{return copy(this.travel);}
   get pose():Readonly<CadillacSuspensionPose>{return this.result;}
   get settled(){return this.hopMode===null&&!this.levelAfterHop&&this.movement.settled;}
   get readyForDrive(){return this.settled&&CADILLAC_CORNERS.every(corner=>Math.abs(this.wanted[corner]-this.wanted.FL)<EPS&&this.result.wheelLifts[corner]<EPS);}
@@ -78,12 +80,12 @@ export class CadillacSuspension {
   /** Eligibility changes discard time credit, never the accepted pose or path. */
   clearCatchUp(){this.pendingSeconds=0;}
 
-  private normalized(targets:Partial<CadillacCornerHeights>){
+  private normalized(targets:Partial<CadillacCornerHeights>,min:number=CADILLAC_SUSPENSION_LIMITS.min){
     if(Object.keys(targets).some(key=>!CADILLAC_CORNERS.includes(key as CadillacCorner)))return null;
     const next=copy(this.wanted);
     for(const corner of CADILLAC_CORNERS)if(targets[corner]!==undefined){
       const value=targets[corner]!;if(!Number.isFinite(value))return null;
-      next[corner]=clamp(value,CADILLAC_SUSPENSION_LIMITS.min,CADILLAC_SUSPENSION_LIMITS.max);
+      next[corner]=clamp(value,min,CADILLAC_SUSPENSION_LIMITS.max);
     }
     return next;
   }
@@ -95,6 +97,11 @@ export class CadillacSuspension {
   }
   setTargets(targets:Partial<CadillacCornerHeights>,immediate=false){
     const next=this.normalized(targets);if(!next||this.hopMode!==null)return false;
+    this.commitTargets(next,immediate);return true;
+  }
+  setDrivingTargets(targets:Partial<CadillacCornerHeights>,immediate=false){
+    const next=this.normalized(targets,CADILLAC_DRIVING_SUSPENSION.min);
+    if(!next||this.hopMode!==null)return false;
     this.commitTargets(next,immediate);return true;
   }
   setCorner(corner:CadillacCorner,metres:number,immediate=false){
@@ -136,6 +143,9 @@ export class CadillacSuspension {
   }
   previewPath(targets:Partial<CadillacCornerHeights>,steps=16){
     const next=this.normalized(targets);if(!next)throw new Error('Invalid Cadillac suspension target.');
+    return this.pathTo(next,steps);
+  }
+  private pathTo(next:CadillacCornerHeights,steps:number){
     const count=clamp(Number.isFinite(steps)?Math.floor(steps):16,1,128),path:CadillacSuspensionPose[]=[];
     for(let i=0;i<=count;i++){
       const sample=values();for(const corner of CADILLAC_CORNERS)sample[corner]=this.travel[corner]+(next[corner]-this.travel[corner])*i/count;
@@ -157,7 +167,7 @@ export class CadillacSuspension {
    * panel opening mid-hop must clear both the remaining hop and any queued
    * leveling after landing. Past hop peaks are deliberately excluded. */
   previewPendingMotion(steps=24){
-    if(this.hopMode===null)return this.previewPath(this.wanted,steps);
+    if(this.hopMode===null)return this.pathTo(this.wanted,steps);
     const count=clamp(Number.isFinite(steps)?Math.floor(steps):24,2,128);
     const start=this.hopSeconds/CADILLAC_SUSPENSION_LIMITS.hopSeconds;
     const progress=Array.from({length:count+1},(_,index)=>start+(1-start)*index/count);
@@ -177,6 +187,21 @@ export class CadillacSuspension {
 
   update(seconds:number,reducedMotion=false):CadillacSuspensionPose{return this.updateStep(seconds,reducedMotion,true);}
 
+  advanceDriving(seconds:number,reducedMotion:boolean){
+    const dt=clamp(Number.isFinite(seconds)?seconds:0,0,CADILLAC_SUSPENSION_LIMITS.maxFrameSeconds);
+    if(this.hopMode!==null||reducedMotion)return this.updateStep(dt,reducedMotion,true);
+    this.remainingCooldown=Math.max(0,this.remainingCooldown-dt);
+    if(!dt||this.movement.settled)return this.result;
+    // Driving inputs retarget every frame. Preserve the live linear response
+    // instead of restarting the parked ease from rest at each input sample.
+    const targets=copy(this.wanted),current=copy(this.travel);
+    for(const corner of CADILLAC_CORNERS)current[corner]+=clamp(targets[corner]-current[corner],-dt*.45,dt*.35);
+    this.movement.reset(current);
+    this.movement.setTargets(targets);
+    this.compose();
+    return this.result;
+  }
+
   private remainingMotionSeconds(){
     if(this.hopMode===null)return Math.max(0,this.movement.durationSeconds-this.movement.elapsedSeconds);
     const landing=CADILLAC_SUSPENSION_LIMITS.hopSeconds-this.hopSeconds;
@@ -188,7 +213,7 @@ export class CadillacSuspension {
   /** Recover eligible elapsed time in bounded kinematic steps. A delayed draw
    * must still show the next apex, landing, or lift midpoint before passing it.
    * Only time belonging to the already accepted motion survives that boundary;
-   * its maximum is one hop plus one full-range lift, less than two seconds. */
+   * its maximum is one hop plus one full-range lift. */
   advanceElapsed(seconds:number,reducedMotion=false):CadillacSuspensionPose{
     if(reducedMotion){this.clearCatchUp();return this.updateStep(0,true,true);}
     if(!Number.isFinite(seconds)||seconds<=0)return this.result;
@@ -205,7 +230,7 @@ export class CadillacSuspension {
     let budget=Math.min(this.pendingSeconds,landmark);
     // A full-range lift is the longest segment; this bound is independent of
     // a caller's elapsed time, including an arbitrarily long rendering stall.
-    const maxSteps=Math.ceil(1.5*(CADILLAC_SUSPENSION_LIMITS.max-CADILLAC_SUSPENSION_LIMITS.min)/CADILLAC_SUSPENSION_LIMITS.actuatorMetresPerSecond/limit)+1;
+    const maxSteps=Math.ceil(1.5*(CADILLAC_SUSPENSION_LIMITS.max-CADILLAC_DRIVING_SUSPENSION.min)/CADILLAC_SUSPENSION_LIMITS.actuatorMetresPerSecond/limit)+1;
     for(let steps=0;budget>0&&steps<maxSteps;steps++){
       const step=Math.min(limit,budget);
       this.updateStep(step,false,false);

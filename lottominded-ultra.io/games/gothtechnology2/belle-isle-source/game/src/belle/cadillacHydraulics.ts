@@ -1,8 +1,20 @@
 import * as T from 'three';
-import {CadillacSuspension,CADILLAC_CORNERS,type CadillacSuspensionAnchors} from './cadillacSuspension.ts';
+import {CadillacSuspension,CADILLAC_CORNERS,CADILLAC_DRIVING_SUSPENSION,type CadillacSuspensionAnchors} from './cadillacSuspension.ts';
 
 const corners=CADILLAC_CORNERS;
 export const hydraulicCadillacControls='Page Up / Page Down · raise / lower. Hold U, O, J or L for one corner. Right Shift + Z / X · front / rear hop. Right Shift + Y · cruise stance.';
+export type HydraulicPose={heave:number;pitch:number;roll:number;front:number;rear:number};
+export const hydraulicGroups=[
+ {key:'0',label:'All wheels',short:'All',corners:[0,1,2,3]},
+ {key:'4',label:'Front axle',short:'Front',corners:[0,1]},
+ {key:'6',label:'Rear axle',short:'Rear',corners:[2,3]},
+ {key:'7',label:'Front left',short:'FL',corners:[0]},
+ {key:'9',label:'Front right',short:'FR',corners:[1]},
+ {key:'1',label:'Rear left',short:'RL',corners:[2]},
+ {key:'3',label:'Rear right',short:'RR',corners:[3]},
+] as const;
+export type HydraulicGroup=typeof hydraulicGroups[number]['key'];
+export const hydraulicHoldKeys=['ShiftRight','PageUp','PageDown','Numpad8','Numpad2','KeyU','KeyO','KeyJ','KeyL'];
 
 export class CadillacHydraulics {
   readonly suspension:CadillacSuspension;
@@ -10,6 +22,7 @@ export class CadillacHydraulics {
   private readonly end=new T.Vector3();
   private readonly difference=new T.Vector3();
   private readonly up=new T.Vector3(0,1,0);
+  group:HydraulicGroup='0';
   readonly hubs:{hub:T.Group;spin:T.Object3D;front:boolean}[];
   private readonly cylinders:{chassis:T.Object3D;wheel:T.Object3D;sections:{part:T.Object3D;scale:number;fraction:number}[]}[];
   get heave(){return this.suspension.pose.heave;}
@@ -49,31 +62,44 @@ export class CadillacHydraulics {
     })) as unknown as CadillacSuspensionAnchors);
   }
 
-  reset(){this.suspension.reset();}
+  reset(){
+    this.suspension.reset();this.group='0';
+  }
 
   stance(value:'low'|'cruise'|'raised'){
-    return this.suspension.stance(value);
+    const height=value==='low'?CADILLAC_DRIVING_SUSPENSION.min:value==='raised'?CADILLAC_DRIVING_SUSPENSION.max:0;
+    return this.suspension.setDrivingTargets({FL:height,FR:height,RL:height,RR:height});
   }
 
   hop(front:boolean,speed:number,reducedMotion=false){
-    if(!Number.isFinite(speed)||Math.abs(speed)>=.25)return false;
+    if(!Number.isFinite(speed)||Math.abs(speed)>2)return false;
     return this.suspension.hop(front?'front':'rear',reducedMotion);
   }
 
-  key(code:string,shift:boolean,repeat:boolean,speed:number){
-    if(!shift||!['KeyX','KeyY','KeyZ'].includes(code))return false;
-    if(repeat)return true;
-    if(code==='KeyY'){if(Number.isFinite(speed)&&Math.abs(speed)<.25)this.stance('cruise');}
-    else this.hop(code==='KeyZ',speed);
+  key(code:string,shift:boolean,repeat:boolean,speed:number,reducedMotion=false){
+    const group=hydraulicGroups.find(item=>code==='Numpad'+item.key);
+    const level=code==='Numpad5'||shift&&code==='KeyY';
+    const front=code==='NumpadAdd'||shift&&code==='KeyZ';
+    const rear=code==='NumpadSubtract'||shift&&code==='KeyX';
+    if(!group&&!level&&!front&&!rear)return false;
+    if(!repeat){
+      if(group)this.group=group.key;
+      else if(level)this.stance('cruise');
+      else this.hop(front,speed,reducedMotion);
+    }
     return true;
   }
 
-  /** Keyboard requests are validated by CadillacRide before changing targets.
-   * Retain the old argument shape without an unchecked per-frame mutation. */
-  update(dt:number,_keys:ReadonlySet<string>,reducedMotion=false){
-    const pose=this.suspension.update(dt,reducedMotion),wheels=pose.wheelLifts;
-    return {front:(wheels.FL+wheels.FR)/2,rear:(wheels.RL+wheels.RR)/2,wheelLifts:wheels};
+  get selectedCorners():readonly number[]{
+    return (hydraulicGroups.find(item=>item.key===this.group)??hydraulicGroups[0]).corners;
   }
+
+  get selectedHeight(){
+    const current=this.suspension.current,selected=this.selectedCorners;
+    return selected.reduce((total,index)=>total+current[corners[index]],0)/selected.length;
+  }
+
+  diagnostics(){const current=this.suspension.current;return {group:this.group,travelM:corners.map(corner=>current[corner]),heaveM:this.heave};}
 
   updateCylinders(){
     this.root.updateWorldMatrix(true,true);

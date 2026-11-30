@@ -23,6 +23,7 @@ type Wheel={
   baselines:Map<number,Float64Array>;
 };
 export type CadillacWheelClearanceFailure={corner:typeof corners[number];sample:number;extraPenetration:number};
+export type CadillacFenderRecovery='drive-height'|'factory-height';
 const tolerance=.001;
 const finitePoint=(point:Point|undefined)=>!!point&&Number.isFinite(point.x)&&Number.isFinite(point.y)&&Number.isFinite(point.z);
 
@@ -161,7 +162,7 @@ export class CadillacWheelClearance{
     wheel.baselines.set(angle,baseline);return baseline;
   }
 
-  clearPath(samples:readonly CadillacWheelClearanceSample[]){
+  clearPath(samples:readonly CadillacWheelClearanceSample[],recovery?:CadillacFenderRecovery){
     this.calls++;this.triangleChecks=0;this.reason=null;
     if(!samples.length||samples.length>256)return false;
     for(let sampleIndex=0;sampleIndex<samples.length;sampleIndex++){
@@ -173,7 +174,23 @@ export class CadillacWheelClearance{
         for(let i=0;i<baseline.length;i++){
           this.triangleChecks++;
           const gap=this.gap(wheel.triangles,i*9,sample.bodyMatrix,sample.wheelCenters[wheelIndex],angle,wheel);
-          if(gap<baseline[i]-tolerance){this.reason={corner:corners[wheelIndex],sample:sampleIndex,extraPenetration:baseline[i]-gap};return false;}
+          let limit=baseline[i];
+          if(recovery==='factory-height'){
+            const factory=samples[samples.length-1];
+            // Preserve the stock fit at this actual road pitch and wheel
+            // contact height during the return to factory height.
+            limit=Math.min(limit,this.gap(wheel.triangles,i*9,factory.bodyMatrix,factory.wheelCenters[wheelIndex],factory.steering[wheelIndex],wheel));
+          }
+          if(gap>=limit-tolerance)continue;
+          // During the return from a lowered driving stance a tire may already
+          // overlap the fender. Allow that overlap only along the recovery,
+          // and require full factory clearance at the final pose.
+          if(recovery&&sampleIndex<samples.length-1){
+            const initial=samples[0];
+            const initialGap=sampleIndex===0?gap:this.gap(wheel.triangles,i*9,initial.bodyMatrix,initial.wheelCenters[wheelIndex],initial.steering[wheelIndex],wheel);
+            if(gap>=initialGap-tolerance)continue;
+          }
+          this.reason={corner:corners[wheelIndex],sample:sampleIndex,extraPenetration:limit-gap};return false;
         }
       }
     }

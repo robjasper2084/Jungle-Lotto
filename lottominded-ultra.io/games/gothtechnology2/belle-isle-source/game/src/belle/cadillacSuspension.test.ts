@@ -314,7 +314,7 @@ test('the existing hydraulic rig retains its original hubs, wheel spins and cyli
       near(new T.Vector3(0,1,0).applyQuaternion(part.quaternion).distanceTo(direction),0,'cylinder tracks its physical mounts');
     }
   }
-  rig.reset();rig.update(.1,new Set(['PageUp','KeyU']));assert.deepEqual(rig.suspension.targets,all(0),'keyboard input cannot bypass the guarded ride request path');
-  assert(!rig.hop(true,NaN));assert(!rig.hop(true,.25));assert(rig.hop(true,0));
-  rig.update(.1,new Set(),true);assert.equal(rig.suspension.snapshot().hop,null);
+  rig.reset();assert.deepEqual(rig.suspension.targets,all(0));
+  assert(!rig.hop(true,NaN));assert(!rig.hop(true,2.01));assert(rig.hop(true,0));
+  rig.suspension.update(.1,true);assert.equal(rig.suspension.snapshot().hop,null);
 });

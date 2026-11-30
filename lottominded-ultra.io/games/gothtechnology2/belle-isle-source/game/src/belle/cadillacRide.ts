@@ -4,26 +4,45 @@ import {CarController,type CarInput,type CarCollisionEnvelopeBounds} from './car
 import {CadillacCabin} from './cadillacCabin.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
-import {CadillacHydraulics} from './cadillacHydraulics.ts';
+import {CadillacHydraulics,hydraulicGroups,type HydraulicPose} from './cadillacHydraulics.ts';
 import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
-import {HydraulicCadillacDriver} from './hydraulicCadillacDriver.ts';
 import {invalidateAnimatedShadow} from '../../runtime/ride-core/src/shadowBudget.ts';
-import {CadillacSuspension,CADILLAC_CORNERS,CADILLAC_SUSPENSION_LIMITS,type CadillacCorner,type CadillacCornerHeights,type CadillacHop,type CadillacStance,type CadillacSuspensionPose} from './cadillacSuspension.ts';
+import {CadillacSuspension,CADILLAC_CORNERS,CADILLAC_DRIVING_SUSPENSION,CADILLAC_SUSPENSION_LIMITS,type CadillacCorner,type CadillacCornerHeights,type CadillacHop,type CadillacStance,type CadillacSuspensionPose} from './cadillacSuspension.ts';
 import {CadillacWheels,CADILLAC_WHEEL_FITS,type CadillacWheelSelection} from './cadillacWheels.ts';
 import {CadillacClearance,cadillacPartSweep} from './cadillacClearance.ts';
-import {CadillacWheelClearance,cadillacSuspensionHubXZ} from './cadillacWheelClearance.ts';
+import {CadillacWheelClearance,cadillacSuspensionHubXZ,type CadillacFenderRecovery} from './cadillacWheelClearance.ts';
 import {HYDRAULIC_SMART_POSES,type HydraulicSmartPose} from './hydraulicController.ts';
 import {CadillacHydraulicSwitches} from './cadillacHydraulicSwitches.ts';
+import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 export type CadillacVariant='cadillac'|'hydraulic-cadillac';
 const modelUrls={cadillac:'./belle/vehicles/silver-cadillac.glb','hydraulic-cadillac':'./belle/vehicles/hydraulics-cadillac.glb'};
 const source:Partial<Record<CadillacVariant,Promise<T.Group>>>={};
-export function cadillacModel(variant:CadillacVariant='cadillac'){
-  return source[variant]??=new GLTFLoader().loadAsync(modelUrls[variant]).then(asset=>{
-    if(variant==='hydraulic-cadillac')fitCadillacWireWheels(asset.scene);
+export function cadillacModel(variant:CadillacVariant='cadillac'):Promise<T.Group>{
+  return source[variant]??=Promise.all([
+    new GLTFLoader().loadAsync(modelUrls[variant]),
+    variant==='hydraulic-cadillac'?cadillacModel('cadillac'):undefined,
+  ]).then(([asset,silver])=>{
+    if(silver){
+      fitCadillacWireWheels(asset.scene);
+      fitHydraulicCadillacCabin(asset.scene,silver);
+    }
     return asset.scene;
   }).catch(error=>{delete source[variant];throw error;});
+}
+/** One material set per visible car. Geometry and textures stay shared. */
+export function cloneCadillacModel(source:T.Group){
+  const model=source.clone(true),materials=new Map<T.Material,T.Material>();
+  const materialFor=(original:T.Material)=>{
+    let copy=materials.get(original);
+    if(!copy){copy=original.clone();materials.set(original,copy);}
+    return copy;
+  };
+  model.traverse(object=>{
+    if(object instanceof T.Mesh)object.material=Array.isArray(object.material)?object.material.map(materialFor):materialFor(object.material);
+  });
+  return {model,dispose:()=>{for(const material of materials.values())material.dispose();}};
 }
 const wheelbase=3.213;
 const clamp=T.MathUtils.clamp;
@@ -36,6 +55,7 @@ export class CadillacRide {
   readonly suspension:CadillacSuspension;
   readonly wheels:CadillacWheels;
   readonly hydraulicSwitches:CadillacHydraulicSwitches;
+  private suspensionPose?:HydraulicPose;
   readonly trunk?:CadillacTrunk;
   readonly trunkSpeakerAnchor?:T.Object3D;
   private inspectTrunk=false;
@@ -56,8 +76,8 @@ export class CadillacRide {
   private readonly poseEuler=new T.Euler();
   private automaticLevel=false;
   private levelDenied=false;
+  private parkedSuspension=false;
   private modificationMessage='';
-  private readonly hydraulicDriver?:HydraulicCadillacDriver;
   private readonly door?:T.Object3D;
   private readonly steeringWheel?:T.Object3D;
   private readonly hubs:{hub:T.Object3D;spin:T.Object3D;front:boolean}[];
@@ -78,35 +98,33 @@ export class CadillacRide {
   private hydraulicRevision=0;
   private hydraulicAcceptedAt=0;
   riding=false;
-  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',hoodieDriver?:GLTF,private readonly hydraulicNow:()=>number=()=>performance.now()){
+  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController,private readonly hydraulicNow:()=>number=()=>performance.now()){
     const need=(name:string)=>{const item=model.getObjectByName(name);if(!item)throw Error('Cadillac part missing: '+name);return item;};
     this.body=need(variant==='cadillac'?'SprungBody':'ChassisGeometry');
     model.updateWorldMatrix(true,true);
     this.bodyParentMatrix.copy(model.matrixWorld).invert().multiply(this.body.parent!.matrixWorld);
     this.clearance=new CadillacClearance(this.body);
-    if(variant==='cadillac'){this.door=need('DriverDoor');this.steeringWheel=need('SteeringWheel');this.driverSweep=cadillacPartSweep(this.body,this.door,-1.03);}
+    if(variant==='cadillac'){this.door=need('DriverDoor');this.driverSweep=cadillacPartSweep(this.body,this.door,-1.03);}
     else {
       this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
     }
+    const cabinSource=variant==='cadillac'?model:model.getObjectByName('MatchedCadillacCabin');
+    const cabinBody=cabinSource?.getObjectByName('SprungBody')??this.body;
+    this.steeringWheel=cabinSource?.getObjectByName('SteeringWheel');
     // A passenger-side cabin camera shows the driver's profile and rear passenger.
     // These anchors follow the same suspension transform as the seats and occupants.
     this.interiorEye.name='Cadillac_InteriorCamera';this.interiorEye.position.set(-.61,1.19,.57);
     this.interiorAim.name='Cadillac_InteriorTarget';this.interiorAim.position.set(.10,1.16,-.28);
-    if(variant==='hydraulic-cadillac'){
-      this.interiorEye.position.set(-.64,1.21,.47);
-      this.interiorAim.position.set(.42,1.01,.29);
-    }
-    this.body.add(this.interiorEye,this.interiorAim);
+    cabinBody.add(this.interiorEye,this.interiorAim);
     this.hubs=this.hydraulics?.hubs??['FL','FR','RL','RR'].map(axle=>({hub:need('Hub'+axle),spin:need('Spin'+axle),front:axle.startsWith('F')}));
     this.hubAnchors=this.hubs.map(({hub})=>({x:hub.position.x,y:hub.position.y,z:hub.position.z}));
     this.suspension=this.hydraulics?.suspension??new CadillacSuspension(Object.fromEntries(CADILLAC_CORNERS.map((corner,i)=>[corner,{x:this.hubs[i].hub.position.x,y:this.hubs[i].hub.position.y,z:this.hubs[i].hub.position.z}])) as Record<CadillacCorner,{x:number;y:number;z:number}>);
     this.wheelClearance=new CadillacWheelClearance(model,this.body,this.hubs.map(({hub})=>hub),variant);
     this.wheels=new CadillacWheels(model,variant);
-    if(hoodieDriver&&variant==='hydraulic-cadillac')this.hydraulicDriver=new HydraulicCadillacDriver(this.body,hoodieDriver);
     model.traverse(o=>{if(o instanceof T.Mesh){
       for(const m of ([] as T.Material[]).concat(o.material))if(m instanceof T.MeshStandardMaterial)this.lenses.set(m.name,m);
     }});
-    if(occupants&&variant==='cadillac')this.cabin=new CadillacCabin(model,occupants.hero,occupants.dog,occupants.heroClips);
+    if(occupants&&cabinSource)this.cabin=new CadillacCabin(cabinSource,occupants.hero,occupants.dog,occupants.heroClips,variant==='hydraulic-cadillac');
     // Cabin fitting preserves the source vertex IDs; partition the fitted index
     // buffers afterward so every door variant retains the steering-column fit.
     if(variant==='cadillac'){
@@ -116,7 +134,7 @@ export class CadillacRide {
     // The console is cabin equipment, not authored fender geometry. Attach it
     // after the fixed clearance captures and access-panel partitioning.
     this.hydraulicSwitches=new CadillacHydraulicSwitches(this.body,variant);
-    this.sim=new CarController(terrain,terrain.map.spawn);
+    this.sim=controller??new CarController(terrain,terrain.map.spawn);
     model.visible=false;
   }
   start(){
@@ -132,7 +150,7 @@ export class CadillacRide {
     if(!this.sim.reset(p.x,p.z,p.heading))throw Error('No clear pavement for Cadillac');
     this.sim.engine=true;this.sim.selectGear('D');this.riding=this.model.visible=true;
     this.doorAngle=0;this.doorOpen=this.exiting=this.inspectTrunk=false;this.pitch=this.heave=this.travel=this.lastSpeed=0;
-    this.access?.reset();this.trunk?.setOpen(0);this.suspension.reset();this.hydraulicSwitches.reset();this.automaticLevel=this.levelDenied=false;this.modificationMessage='';
+    this.access?.reset();this.trunk?.setOpen(0);if(this.hydraulics)this.hydraulics.reset();else this.suspension.reset();this.suspensionPose=undefined;this.hydraulicSwitches.reset();this.automaticLevel=this.levelDenied=this.parkedSuspension=false;this.modificationMessage='';
     this.markHydraulicCommand();
     this.cabin?.reset();
     this.update(0,{gas:0,brake:0,steer:0,handbrake:false},0,false);
@@ -140,7 +158,7 @@ export class CadillacRide {
   leave(){
     this.riding=this.model.visible=this.exiting=this.doorOpen=this.inspectTrunk=false;
     this.doorAngle=0;if(this.door)this.door.rotation.y=0;this.access?.reset();this.trunk?.setOpen(0);this.sim.cancelCruise();this.sim.pose.speed=0;
-    this.suspension.reset();this.hydraulicSwitches.reset();this.sim.setCollisionEnvelope();this.automaticLevel=this.levelDenied=false;this.modificationMessage='';
+    this.suspension.reset();this.hydraulicSwitches.reset();this.sim.setCollisionEnvelope();this.automaticLevel=this.levelDenied=this.parkedSuspension=false;this.modificationMessage='';
     this.markHydraulicCommand();
   }
   get hydraulicCommandRevision(){return this.hydraulicRevision;}
@@ -170,12 +188,28 @@ export class CadillacRide {
   toggleTrunk(){return this.toggleAccess('trunk');}
   toggleRearDoor(side:'left'|'right'){return this.toggleAccess(side==='left'?'rearLeft':'rearRight');}
   accessSnapshot(){return this.access?.snapshot();}
+  get networkState(){
+    const access=this.access?.snapshot();
+    const suspension=this.renderedHydraulics();
+    return {steering:this.sim.pose.steering,gear:this.sim.gear,...(access?{panels:[access.trunk.progress,access.rearLeft.progress,access.rearRight.progress] as const}:{}),...(suspension?{suspension}:{})};
+  }
+  get suspensionHeight(){return this.suspensionPose?.heave??this.hydraulics?.heave;}
+  private renderedHydraulics():HydraulicPose|undefined{
+    if(!this.hydraulics)return;
+    if(this.suspensionPose)return this.suspensionPose;
+    const {heave,pitch,roll,wheelLifts}=this.suspension.pose;
+    return {heave,pitch,roll,front:(wheelLifts.FL+wheelLifts.FR)/2,rear:(wheelLifts.RL+wheelLifts.RR)/2};
+  }
+  presentNetworkPanels(progress:readonly [number,number,number]){
+    this.access?.present(progress);this.trunk?.setOpen(progress[0]);
+  }
   setTrunkView(enabled:boolean){
     if(enabled&&(!this.trunk||!this.riding||this.exiting||Math.abs(this.sim.pose.speed)>=.25))return false;
     this.inspectTrunk=enabled;return true;
   }
   get trunkView(){return this.inspectTrunk;}
   get modificationStatus(){return this.modificationMessage;}
+  private get drivingHydraulics(){return !!this.hydraulics&&!this.parkedSuspension;}
   private modificationReady(){
     if(!this.riding||this.exiting)return 'Return to the parked Cadillac to change its setup.';
     if(Math.abs(this.sim.pose.speed)>=.25)return 'Stop the Cadillac before changing its setup.';
@@ -202,7 +236,7 @@ export class CadillacRide {
   private plannedSuspensionPath(){
     return this.suspension.previewPendingMotion(24);
   }
-  private pathClear(poses:readonly CadillacSuspensionPose[],panel?:CadillacPanel,driver=false){
+  private pathClear(poses:readonly CadillacSuspensionPose[],panel?:CadillacPanel,driver=false,recovery?:CadillacFenderRecovery){
     const p=this.sim.pose,sine=Math.sin(p.heading),cosine=Math.cos(p.heading),curvature=Math.tan(p.steering)/wheelbase;
     const samples=poses.map(pose=>{
       const wheelCenters=this.hubAnchors.map((anchor,i)=>{
@@ -215,7 +249,7 @@ export class CadillacRide {
       return{bodyMatrix:this.suspensionMatrix(pose,false),wheelCenters,
         steering:wheelCenters.map((center,i)=>this.hubs[i].front?Math.atan2(wheelbase*curvature,1-center.x*curvature):0)};
     });
-    if(!this.wheelClearance.clearPath(samples))return false;
+    if(!this.wheelClearance.clearPath(samples,recovery))return false;
     return this.clearance.clearPath(poses.map(pose=>this.suspensionMatrix(pose,true)),this.terrain,p.y,this.extraBounds(panel,driver));
   }
   private clearanceMessage(fallback:string){
@@ -230,20 +264,36 @@ export class CadillacRide {
     if(!CADILLAC_CORNERS.every(corner=>Number.isFinite(targets[corner])&&targets[corner]>=CADILLAC_SUSPENSION_LIMITS.min&&targets[corner]<=CADILLAC_SUSPENSION_LIMITS.max))return this.result(false,'Choose a height within the suspension range.');
     const current=this.suspension.snapshot().current;
     const steps=Math.max(1,Math.ceil(Math.max(...CADILLAC_CORNERS.map(corner=>Math.abs(targets[corner]-current[corner])))/.025));
-    if(!this.pathClear(this.suspension.previewPath(targets,steps)))return this.result(false,this.clearanceMessage('Not enough clearance. Move away from the obstacle or choose a higher, more level stance.'));
+    const recovering=this.drivingHydraulics&&CADILLAC_CORNERS.some(corner=>current[corner]<0);
+    const atFactory=CADILLAC_CORNERS.every(corner=>targets[corner]===0&&current[corner]===0);
+    const restoringFactory=!!this.hydraulics&&(atFactory||recovering&&CADILLAC_CORNERS.every(corner=>targets[corner]===0));
+    const recovery=restoringFactory?'factory-height':recovering?'drive-height':undefined;
+    if(!this.pathClear(this.suspension.previewPath(targets,steps),undefined,false,recovery))return this.result(false,this.clearanceMessage('Not enough clearance. Move away from the obstacle or choose a higher, more level stance.'));
     const previous=this.suspension.targets,changed=CADILLAC_CORNERS.some(corner=>targets[corner]!==previous[corner])||immediate&&!this.suspension.settled;
+    this.parkedSuspension=!!this.hydraulics;
     this.parkForAccess();this.suspension.setTargets(targets,immediate);if(changed)this.markHydraulicCommand();this.automaticLevel=this.levelDenied=false;
     this.hydraulicSwitches.syncTargets(this.suspension.targets);
     if(immediate)this.presentSuspension(0);
     return this.result(true,'Suspension updated. Uneven corners level before steering or driving.');
   }
+  private parkedTargets(){
+    const targets={...this.suspension.targets};
+    for(const corner of CADILLAC_CORNERS)targets[corner]=Math.max(CADILLAC_SUSPENSION_LIMITS.min,targets[corner]);
+    return targets;
+  }
+  enterParkedHydraulics(reduced:boolean){
+    const reason=this.modificationReady();if(reason)return this.result(false,reason);
+    if(this.drivingHydraulics)return this.acceptTargets(this.parkedTargets(),reduced);
+    this.parkForAccess();
+    return this.result(true,'Hydraulic Mode ready.');
+  }
   setSuspensionCorner(corner:CadillacCorner,metres:number,immediate=true){
     if(!CADILLAC_CORNERS.includes(corner))return this.result(false,'Choose one of the four wheel corners.');
-    return this.acceptTargets({...this.suspension.targets,[corner]:metres},immediate);
+    return this.acceptTargets({...this.parkedTargets(),[corner]:metres},immediate);
   }
   setSuspensionStance(stance:CadillacStance,immediate=true){
     if(!['low','cruise','raised','level'].includes(stance))return this.result(false,'Choose a suspension preset.');
-    const targets=this.suspension.targets,height=stance==='level'?CADILLAC_CORNERS.reduce((sum,corner)=>sum+targets[corner]/4,0):CADILLAC_SUSPENSION_LIMITS[stance];
+    const targets=this.parkedTargets(),height=stance==='level'?CADILLAC_CORNERS.reduce((sum,corner)=>sum+targets[corner]/4,0):CADILLAC_SUSPENSION_LIMITS[stance];
     return this.acceptTargets({FL:height,FR:height,RL:height,RR:height},immediate);
   }
   setHydraulicPose(pose:HydraulicSmartPose,reducedMotion=false){
@@ -261,11 +311,13 @@ export class CadillacRide {
     const state=this.suspension.snapshot();if(!state.settled||state.cooldown>0)return this.result(false,'Let the suspension settle before the next hop.');
     if(!this.pathClear(this.suspension.previewHop(mode,24)))return this.result(false,this.clearanceMessage('Not enough overhead or panel clearance to hop here.'));
     if(!this.suspension.hop(mode,reduced))return this.result(false,'Let the suspension settle before the next hop.');
+    this.parkedSuspension=!!this.hydraulics;
     this.parkForAccess();this.markHydraulicCommand();this.automaticLevel=this.levelDenied=false;return this.result(true,'Hydraulic hop started. Driving resumes after landing and leveling.');
   }
   settleSuspension(){
     const reason=this.modificationReady();if(reason)return this.result(false,reason);
-    const targets=this.suspension.targets,height=CADILLAC_CORNERS.reduce((sum,corner)=>sum+targets[corner]/4,0);
+    const targets=this.parkedTargets(),height=CADILLAC_CORNERS.reduce((sum,corner)=>sum+targets[corner]/4,0);
+    if(this.drivingHydraulics)return this.acceptTargets({FL:height,FR:height,RL:height,RR:height},false);
     if(!this.pathClear(this.suspension.previewPath({FL:height,FR:height,RL:height,RR:height})))return this.result(false,this.clearanceMessage('There is not enough clearance to level here.'));
     this.commitSuspensionLevel();this.automaticLevel=true;this.levelDenied=false;this.parkForAccess();return this.result(true,'Finishing the current motion, then leveling the Cadillac.');
   }
@@ -275,12 +327,22 @@ export class CadillacRide {
     return this.wheels.apply(selection)?this.result(true,'Wheels and tires updated.'):this.result(false,'Choose a supported wheel and tire option.');
   }
   suspensionKey(code:string,shift:boolean,repeat:boolean,reduced:boolean){
-    if(!shift||!['KeyX','KeyY','KeyZ'].includes(code))return false;
-    if(!repeat){if(code==='KeyY')this.setSuspensionStance('cruise',reduced);else this.hopSuspension(code==='KeyZ'?'front':'rear',reduced);}
+    if(this.drivingHydraulics)return this.hydraulics!.key(code,shift,repeat,this.sim.pose.speed,reduced);
+    const group=this.hydraulics&&hydraulicGroups.find(item=>code==='Numpad'+item.key);
+    const level=shift&&code==='KeyY'||!!this.hydraulics&&code==='Numpad5';
+    const front=shift&&code==='KeyZ'||!!this.hydraulics&&code==='NumpadAdd';
+    const rear=shift&&code==='KeyX'||!!this.hydraulics&&code==='NumpadSubtract';
+    if(!group&&!level&&!front&&!rear)return false;
+    if(!repeat){
+      if(group&&this.hydraulics)this.hydraulics.group=group.key;
+      else if(level)this.setSuspensionStance('cruise',reduced);
+      else this.hopSuspension(front?'front':'rear',reduced);
+    }
     return true;
   }
   requestExit(){
     if(!this.riding||!this.sim.exitPoint())return;
+    if(this.drivingHydraulics){this.exiting=true;this.inspectTrunk=false;this.parkForAccess();return;}
     const needsLevel=!this.suspension.readyForDrive,path=this.plannedSuspensionPath();
     if(needsLevel){const targets=this.suspension.targets,height=CADILLAC_CORNERS.reduce((sum,corner)=>sum+targets[corner]/4,0);path.push(...this.suspension.previewPath({FL:height,FR:height,RL:height,RR:height}));}
     if(!this.pathClear(path,undefined,true)||this.access&&!this.access.closeAll(this.terrain,this.sim.pose.y))return;
@@ -288,7 +350,7 @@ export class CadillacRide {
     if(needsLevel){this.commitSuspensionLevel();this.automaticLevel=true;this.levelDenied=false;}
     this.exiting=this.doorOpen=true;this.inspectTrunk=false;this.parkForAccess();
   }
-  get exitReady(){return this.exiting&&this.suspension.readyForDrive&&(!this.door||this.doorAngle>.96)&&!this.access?.held;}
+  get exitReady(){return this.exiting&&(this.drivingHydraulics||this.suspension.readyForDrive)&&(!this.door||this.doorAngle>.96)&&!this.access?.held;}
   /** A detailed setup dialog pauses driving, while its requested lift previews
    * keep using the same motion controller. Other animation layers stay paused. */
   updateHydraulicPreview(dt:number,reduced:boolean,hydraulicSeconds=dt){
@@ -296,36 +358,56 @@ export class CadillacRide {
     this.suspension.advanceElapsed(hydraulicSeconds,reduced);this.presentSuspension(0,true);
     this.hydraulicSwitches.update(dt,reduced);
   }
-  update(dt:number,input:CarInput,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,controlsHeld=false,hydraulicSeconds=dt){
+  update(dt:number,input:CarInput,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,controlsHeld=false,hydraulicSeconds=dt,hydraulicDirection=0){
     if(!this.riding)return;
     dt=clamp(Number.isFinite(dt)?dt:0,0,.12);
-    const smooth=1-Math.exp(-dt*8);
     // Recover time only for motion accepted before this callback. Held keys
     // and automatic leveling below start a new epoch at their acceptance time.
-    this.suspension.advanceElapsed(hydraulicSeconds,reduced);
-    const liftDirection=Number(keys.has('PageUp'))-Number(keys.has('PageDown'));
-    if(liftDirection&&dt>0&&!this.exiting&&Math.abs(this.sim.pose.speed)<.25&&!this.suspension.snapshot().hop){
+    if(!this.drivingHydraulics)this.suspension.advanceElapsed(hydraulicSeconds,reduced);
+    if(!controlsHeld&&this.parkedSuspension&&this.suspension.readyForDrive)this.parkedSuspension=false;
+    const driving=this.drivingHydraulics;
+    const liftDirection=Number(keys.has('PageUp')||keys.has('Numpad8')||hydraulicDirection>0)-Number(keys.has('PageDown')||keys.has('Numpad2')||hydraulicDirection<0);
+    if(liftDirection&&dt>0&&!this.exiting&&(driving||Math.abs(this.sim.pose.speed)<.25)&&!this.suspension.snapshot().hop){
       const selectors=['KeyU','KeyO','KeyJ','KeyL'],single=selectors.some(key=>keys.has(key)),previous=this.suspension.targets,targets={...previous};
-      CADILLAC_CORNERS.forEach((corner,i)=>{if(!single||keys.has(selectors[i]))targets[corner]=clamp(targets[corner]+liftDirection*dt*.28,CADILLAC_SUSPENSION_LIMITS.min,CADILLAC_SUSPENSION_LIMITS.max);});
-      if(CADILLAC_CORNERS.some(corner=>targets[corner]!==previous[corner]))this.acceptTargets(targets,reduced);
+      const selected=this.hydraulics?.selectedCorners;
+      const {min,max}=driving?CADILLAC_DRIVING_SUSPENSION:CADILLAC_SUSPENSION_LIMITS;
+      CADILLAC_CORNERS.forEach((corner,i)=>{if(single?keys.has(selectors[i]):!selected||selected.includes(i))targets[corner]=clamp(targets[corner]+liftDirection*dt*.28,min,max);});
+      if(CADILLAC_CORNERS.some(corner=>targets[corner]!==previous[corner])){
+        if(driving)this.suspension.setDrivingTargets(targets,reduced);
+        else this.acceptTargets(targets,reduced);
+      }
     }
+    if(driving)this.suspension.advanceDriving(dt,reduced);
     const wantsDrive=!controlsHeld&&(input.gas>.02||input.brake>.02&&!input.handbrake||this.sim.cruise>0);
-    if(wantsDrive&&!this.suspension.readyForDrive&&!this.automaticLevel&&!this.levelDenied){
+    if(!driving&&wantsDrive&&!this.suspension.readyForDrive&&!this.automaticLevel&&!this.levelDenied){
       if(!this.settleSuspension().accepted)this.levelDenied=true;
     }
     if(!wantsDrive)this.levelDenied=false;
     if(this.suspension.readyForDrive)this.automaticLevel=false;
+    const smooth=1-Math.exp(-dt*8);
     this.doorAngle=T.MathUtils.lerp(this.doorAngle,Number(this.doorOpen),reduced?1:smooth);
     if(Math.abs(this.doorAngle-Number(this.doorOpen))<.0001)this.doorAngle=Number(this.doorOpen);
     if(this.door)this.door.rotation.y=-this.doorAngle*1.03||0;
     this.access?.update(dt,reduced);this.trunk?.setOpen(this.access!.trunkProgress);
     // Preserve the intentional open-panel driving feature. Only an unfinished
     // hydraulic motion/asymmetric wheel contact or exit holds the brakes.
-    const suspensionHeld=!this.suspension.readyForDrive,poseHeld=suspensionHeld||controlsHeld,held=this.exiting||poseHeld;
+    const suspensionHeld=!driving&&!this.suspension.readyForDrive,poseHeld=suspensionHeld||controlsHeld,held=this.exiting||poseHeld;
     this.syncCollisionEnvelope();
     // Keep the steering angle used by the accepted fender-clearance sweep.
     // Normal steering resumes as soon as all corners have landed and leveled.
-    const p=this.sim.advance(dt,held?{...input,gas:0,brake:1,handbrake:true,lockSteering:poseHeld,lockAttitude:poseHeld}:input);
+    this.sim.advance(dt,held?{...input,gas:0,brake:1,handbrake:true,lockSteering:poseHeld,lockAttitude:poseHeld}:input);
+    this.presentPose(dt,night,reduced,poseHeld,controlsHeld);
+  }
+  /** Display split-screen or received motion without advancing its controller. */
+  present(dt:number,night:number,reduced:boolean,receivedSuspension?:HydraulicPose){
+    dt=clamp(Number.isFinite(dt)?dt:0,0,.12);
+    this.suspensionPose=receivedSuspension;
+    if(!receivedSuspension&&this.drivingHydraulics)this.suspension.advanceDriving(dt,reduced);
+    else if(!receivedSuspension)this.suspension.advanceElapsed(dt,reduced);
+    this.presentPose(dt,night,reduced);
+  }
+  private presentPose(dt:number,night:number,reduced:boolean,poseHeld=false,controlsHeld=false){
+    const p=this.sim.pose,smooth=1-Math.exp(-dt*8);
     this.model.position.set(p.x,p.y,p.z);this.model.rotation.y=p.heading;
     if(Math.abs(p.speed)>=.25)this.inspectTrunk=false;
     const acceleration=dt?clamp((p.speed-this.lastSpeed)/dt,-10,6):0;
@@ -335,15 +417,17 @@ export class CadillacRide {
     this.hydraulicSwitches.update(dt,reduced);
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);
-    this.hydraulicDriver?.update(p.steering);
-    if(this.hydraulicDriver)invalidateAnimatedShadow(this.model);
     this.travel+=Math.abs(p.speed)*dt;
     this.lenses.get('BrakeLens')?.emissive.setRGB(this.sim.braking?.95:.15,.005,.007);
     this.lenses.get('Headlamp')?.emissive.setRGB(.23+.75*night,.21+.67*night,.15+.51*night);
     this.lenses.get('ReverseLens')?.emissive.setScalar(this.sim.gear==='R'?.9:0);
   }
   private presentSuspension(dt:number,holdGround=false){
-    const p=this.sim.pose,smooth=1-Math.exp(-dt*8),suspension=this.suspension.pose;
+    const p=this.sim.pose,smooth=1-Math.exp(-dt*8),received=this.suspensionPose;
+    const suspension=received?{
+      heave:received.heave,pitch:received.pitch,roll:received.roll,
+      wheelLifts:{FL:received.front,FR:received.front,RL:received.rear,RR:received.rear},
+    }:this.suspension.pose;
     const sine=Math.sin(p.heading),cosine=Math.cos(p.heading);
     const curvature=Math.tan(p.steering)/wheelbase;
     const wheelRadius=this.wheels.radius;
@@ -366,15 +450,15 @@ export class CadillacRide {
     }
     // Clearance was checked against this parked base attitude and road heave.
     // Do not add an unmeasured ground-settling transform during a hop/tilt.
-    if(this.suspension.readyForDrive&&!holdGround)this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
+    if((this.drivingHydraulics||this.suspension.readyForDrive)&&!holdGround)this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
     this.body.position.y=this.heave+suspension.heave;
     this.body.rotation.set(p.pitch-this.pitch+suspension.pitch,0,p.roll+suspension.roll);
     this.hydraulics?.updateCylinders();
     this.hydraulicSwitches.syncTargets(this.suspension.targets);
-    this.syncCollisionEnvelope();
+    this.syncCollisionEnvelope(suspension);
   }
-  private syncCollisionEnvelope(){
-    const matrix=this.suspensionMatrix(this.suspension.pose,false,this.bodyMatrix),bounds=this.clearance.bounds(matrix,this.bodyBounds);
+  private syncCollisionEnvelope(suspension:Readonly<CadillacSuspensionPose>=this.suspension.pose){
+    const matrix=this.suspensionMatrix(suspension,false,this.bodyMatrix),bounds=this.clearance.bounds(matrix,this.bodyBounds);
     const fit=CADILLAC_WHEEL_FITS[this.variant],halfWidth=Math.max(fit.halfWidth,fit.outset),radius=this.wheels.radius;
     for(const {hub}of this.hubs){
       const sine=Math.abs(Math.sin(hub.rotation.y)),cosine=Math.abs(Math.cos(hub.rotation.y));
@@ -411,7 +495,7 @@ export class CadillacRide {
       const elevation=clamp(Math.atan2(this.wanted.y,Math.hypot(this.wanted.x,this.wanted.z))-(pitch-.1),-1.35,1.35);
       this.wanted.set(Math.sin(heading)*Math.cos(elevation),Math.sin(elevation),Math.cos(heading)*Math.cos(elevation));
       this.aim.copy(this.interiorEye.position).add(this.wanted);
-      this.body.localToWorld(this.aim);
+      this.interiorEye.parent!.localToWorld(this.aim);
       camera.position.copy(this.eye);
     }else{
       this.aim.set(p.x,p.y+1.03,p.z);
@@ -432,8 +516,9 @@ export class CadillacRide {
   diagnostics(){return {vehicle:this.variant==='cadillac'?'silver-cadillac':this.variant,gear:this.sim.gear,speedMps:this.sim.pose.speed,distanceM:this.travel,
     steeringRad:this.sim.pose.steering,wheelPhaseRad:this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
     suspensionPitchRad:this.body.rotation.x,suspensionRollRad:this.body.rotation.z,braking:this.sim.braking,collision:this.sim.collided,
-    access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
+    hydraulics:this.hydraulics?.diagnostics(),access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     suspension:this.suspension.snapshot(),hydraulicSwitches:this.hydraulicSwitches.diagnostics(),wheels:this.wheels.diagnostics(),modificationStatus:this.modificationMessage,
+    fenderClearanceFailure:this.wheelClearance.failure,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
-  dispose(){this.leave();this.hydraulicSwitches.dispose();this.wheels.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.hydraulicDriver?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
+  dispose(){this.leave();this.hydraulicSwitches.dispose();this.wheels.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
 }
