@@ -106,7 +106,8 @@ export function installHudCustomization(hooks:{clear:()=>void;canvasLookOnly?:()
   const movement=target.closest('#touch-zone,#hover-move-zone,.coop-touch-stick'),look=target.id==='game'||!!target.closest('.coop-look');
   const canvasLookOnly=target.id==='game'&&s.key.startsWith('solo:')&&!!hooks.canvasLookOnly?.();
   if(!action&&!movement&&!look)return;
-  if(action?.closest('.coop-session-toolbar,.belle-comms'))return;
+  // Navigation owns both contacts during a pinch. Riding buttons still have a single owner.
+  if(action?.closest('.coop-session-toolbar,.belle-comms')||(!editor.isOpen&&action?.matches('#reference-hud .reference-map')))return;
   suppressedClicks.delete(e.pointerId);
   let role:TouchRole=action?'action':movement?'move':'look';
   const blocked=editor.isOpen||!!document.querySelector('dialog[open]');
