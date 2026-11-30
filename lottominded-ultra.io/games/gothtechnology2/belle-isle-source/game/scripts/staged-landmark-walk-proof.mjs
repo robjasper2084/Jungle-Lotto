@@ -235,7 +235,7 @@ export async function run(){
  const snapshot=async()=>{checkBudget();return page.evaluate(()=>window.__stagedLandmarkProof.snapshot());};
  const motion=async()=>{checkBudget();return page.evaluate(()=>window.__stagedLandmarkProof.motion());};
  const keyDown=async key=>{checkBudget();ownedKeys.add(key);await page.keyboard.down(key);};
- const keyUp=async key=>{try{await page.keyboard.up(key);}finally{ownedKeys.delete(key);}};
+ const keyUp=async key=>{if(!ownedKeys.has(key))return;try{await page.keyboard.up(key);}finally{ownedKeys.delete(key);}};
  const press=async key=>{await keyDown(key);await keyUp(key);};
  const releaseOwned=async()=>{const failures=[];for(const key of [...ownedKeys])try{await keyUp(key);}catch(error){failures.push(String(error));}return failures;};
  const focusCanvas=async()=>{checkBudget();await page.locator('#game').click({position:{x:viewport.width*.58,y:viewport.height*.55}});await expect(page.locator('#game')).toBeFocused();};
@@ -262,8 +262,9 @@ export async function run(){
    if(rule.type==='world-target'){
     const dx=row.actor.x-rule.x,dz=row.actor.z-rule.z,progress=dx*rule.dx+dz*rule.dz;
     if(Math.abs(dx*rule.dz-dz*rule.dx)>rule.maxLateral)throw Error('Native exterior walk departed its observed route corridor');
-    if(progress<rule.length-.1)return false;
-    return row;
+    // Leave room for the actual walking motor's .08 s velocity decay.
+    // The settled actor still has to reach the original arrival tolerance.
+    return progress+Math.max(0,row.actor.speed)*.06>=rule.length-.1;
    }
    if(rule.type==='turn'){
     const progress=Math.atan2(Math.sin(row.actor.headingY-rule.start),Math.cos(row.actor.headingY-rule.start))*rule.sign;
@@ -287,8 +288,11 @@ export async function run(){
     return row.frames-first.frames>=7&&tail.every(s=>Math.abs(local(s)[rule.axis]-firstLocal[rule.axis])<.05&&Math.abs(local(s)[tangent]-firstLocal[tangent])<.8)?row:false;
    }
    throw Error('Unknown motion rule');
-  },{rule,phase:report.phase},{polling:100,timeout:Math.min(timeout,CASE_MS-(Date.now()-started))});
-  try{return await handle.jsonValue();}finally{await handle.dispose();}
+  },{rule,phase:report.phase},{polling:rule.type==='world-target'?'raf':100,timeout:Math.min(timeout,CASE_MS-(Date.now()-started))});
+  try{
+   if(rule.type==='world-target'){await keyUp('w');return;}
+   return await handle.jsonValue();
+  }finally{await handle.dispose();}
  }
  const frames=async count=>{const before=await motion();return waitMotion({type:'frames',target:before.frames+count});};
  const trace=async name=>page.evaluate(name=>window.__stagedWalkNativeEvidence.traces[name]||[],name);

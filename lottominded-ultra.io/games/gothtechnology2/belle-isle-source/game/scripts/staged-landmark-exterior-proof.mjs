@@ -231,23 +231,40 @@ function headingAllowance(geometry,settlement){
 export async function turnExteriorHeading({heading,name,receipt,legLength,maxLateral,maxForward,motion,phase,setFirstPerson,focusCanvas,pulse,settleHeading}){
  assert([heading,legLength,maxLateral,maxForward].every(Number.isFinite)&&legLength>.4&&maxLateral>.015&&maxForward>=0,'Invalid native turn geometry');
  const geometry={legLength,maxLateral,maxForward,stationaryReserve:.015};
+ const corridorLimit=Math.atan2(maxLateral-.015,legLength+maxForward);
  Object.assign(receipt,{name,heading,desiredTolerance:.04,tolerance:null,geometry,acceptanceCadence:null,before:await motion(),pulses:[],after:null,complete:false});
- await phase(name+'-tpp');await setFirstPerson(false);await focusCanvas();
- let current=await settleHeading(name+'-initial-settled');
- for(let attempt=0;attempt<18;attempt++){
-  const delta=angle(heading-current.actor.headingY);if(Math.abs(delta)<=headingAllowance(geometry,current.headingSettlement))break;
-  const key=delta>0?'a':'d',milliseconds=Math.min(240,Math.max(8,Math.abs(delta)*1000/2.7*.75));
-  const correction={name:name+'-pulse-'+attempt,key,milliseconds,before:current,after:null};receipt.pulses.push(correction);
-  await phase(correction.name);await pulse(key,milliseconds);
-  current=await settleHeading(correction.name+'-settled');correction.after=current;
-  correction.observedTurnRadians=angle(current.actor.headingY-correction.before.actor.headingY);
-  correction.noObservedHeadingChange=Math.abs(correction.observedTurnRadians)<1e-4;
+ let current;
+ const before=receipt.before.actor;
+ if(before.onFoot&&before.firstPerson&&Math.abs(angle(heading-before.headingY))<=Math.min(.04,corridorLimit)){
+  // Straight legs can keep the walking camera. Check an actual settled
+  // heading in that view before deciding whether a turn is needed.
+  await focusCanvas();
+  const settled=await settleHeading(name+'-already-facing');
+  if(settled.actor.onFoot&&settled.actor.firstPerson&&
+     Math.abs(angle(heading-settled.actor.headingY))<=headingAllowance(geometry,settled.headingSettlement))current=settled;
+ }
+ const needsCameraSwitch=!current;
+ if(needsCameraSwitch){
+  await phase(name+'-tpp');await setFirstPerson(false);await focusCanvas();
+  current=await settleHeading(name+'-initial-settled');
+  for(let attempt=0;attempt<18;attempt++){
+   const delta=angle(heading-current.actor.headingY);if(Math.abs(delta)<=headingAllowance(geometry,current.headingSettlement))break;
+   const key=delta>0?'a':'d',milliseconds=Math.min(240,Math.max(8,Math.abs(delta)*1000/2.7*.75));
+   const correction={name:name+'-pulse-'+attempt,key,milliseconds,before:current,after:null};receipt.pulses.push(correction);
+   await phase(correction.name);await pulse(key,milliseconds);
+   current=await settleHeading(correction.name+'-settled');correction.after=current;
+   correction.observedTurnRadians=angle(current.actor.headingY-correction.before.actor.headingY);
+   correction.noObservedHeadingChange=Math.abs(correction.observedTurnRadians)<1e-4;
+  }
  }
  receipt.acceptanceCadence=current.headingSettlement;receipt.tolerance=headingAllowance(geometry,current.headingSettlement);
  receipt.toleranceDerivation={desiredRadians:.04,originalLimitRadians:.15,turnRateRadiansPerSecond:2.7,originalMainStepLimitSeconds:.05,halfFrameQuantumRadians:Math.min(.05,current.headingSettlement.meanFrameSeconds)*2.7/2,
-  settlingBoundRadians:.002,corridorLimitRadians:Math.atan2(maxLateral-.015,legLength+maxForward)};
+  settlingBoundRadians:.002,corridorLimitRadians:corridorLimit};
  assert(Math.abs(angle(heading-current.actor.headingY))<=receipt.tolerance,'Native exterior pulse turn did not reach its recorded heading');
- await phase(name+'-fpp');await setFirstPerson(true);current=await settleHeading(name+'-final-settled');receipt.after=current;
+ if(needsCameraSwitch){
+  await phase(name+'-fpp');await setFirstPerson(true);current=await settleHeading(name+'-final-settled');
+ }
+ receipt.after=current;
  receipt.finalErrorRadians=Math.abs(angle(heading-current.actor.headingY));receipt.cadenceAllowanceUsed=receipt.finalErrorRadians>.04;
  assert(current.actor.onFoot&&current.actor.firstPerson,'Exterior turning changed out of the real walking camera');
  assert(Math.abs(angle(heading-current.actor.headingY))<=receipt.tolerance,'The actual heading changed after the native camera toggle');
