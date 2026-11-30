@@ -16,7 +16,7 @@ export function shoreStyle(x:number,z:number,zone:ShoreZone):ShoreStyle{
  const patch=shorePatch(x,z);
  if(zone==='bridge-approach')return{zone,rockChance:.92,minStones:3,maxStones:6,minRadius:.36,maxRadius:1.04,driftwoodChance:.02};
  if(zone==='wooded-bank')return{zone,rockChance:.28+patch*.37,minStones:1,maxStones:3,minRadius:.26,maxRadius:.76,driftwoodChance:.12};
- return{zone,rockChance:.49+patch*.42,minStones:2,maxStones:6,minRadius:.34,maxRadius:1.12,driftwoodChance:.055};
+ return{zone,rockChance:.64+patch*.31,minStones:3,maxStones:8,minRadius:.29,maxRadius:1.18,driftwoodChance:.055};
 }
 export type StoneCharacter='light-limestone'|'mottled-gray'|'river-worn-dark';
 export function stoneCharacter(seed:number,wet:boolean):StoneCharacter{
@@ -26,7 +26,7 @@ export function stoneCharacter(seed:number,wet:boolean):StoneCharacter{
 }
 export function stoneHSL(character:StoneCharacter,jitter:number):[number,number,number]{
  const a=clamp(jitter);
- if(character==='light-limestone')return [.105,.045+.028*a,.53+.20*a];
- if(character==='mottled-gray')return [.095,.025+.028*a,.43+.16*a];
- return [.105,.055+.022*a,.29+.16*a];
+ if(character==='light-limestone')return [.100,.080+.050*a,.31+.15*a];
+ if(character==='mottled-gray')return [.095,.055+.038*a,.20+.15*a];
+ return [.115,.056+.070*a,.10+.12*a];
 }

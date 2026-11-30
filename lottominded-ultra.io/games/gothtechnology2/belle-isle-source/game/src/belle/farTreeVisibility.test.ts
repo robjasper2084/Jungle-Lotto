@@ -5,6 +5,7 @@ import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
 import {FarTreeVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {readFileSync} from 'node:fs';
+import {reuseNatureInstanceSelection} from './natureViewSelection.ts';
 
 function view(x=0,y=4,z=0,targetZ=-100){
  const camera=new T.PerspectiveCamera(60,1.5,.1,1000);
@@ -35,6 +36,17 @@ function fill(meshes:T.InstancedMesh[],matrices:T.Matrix4[],season=0){
  }
 }
 const translation=(x:number,z:number)=>new T.Matrix4().makeTranslation(x,0,z);
+
+test('stable distant sources retain their selection until placement order or GPU fade changes',()=>{
+ const a={x:0},b={x:10},weight=(source:typeof a)=>source===a?1:.75;
+ const first=reuseNatureInstanceSelection(undefined,[a,b],weight);
+ assert.equal(reuseNatureInstanceSelection(first,[a,b],p=>weight(p)+Number.EPSILON),first);
+ assert.notEqual(reuseNatureInstanceSelection(first,[b,a],weight),first);
+ assert.notEqual(reuseNatureInstanceSelection(first,[a,{...b}],weight),first);
+ const changed=reuseNatureInstanceSelection(first,[a,b],p=>p===a?1:.5);
+ assert.notEqual(changed,first);
+ assert.deepEqual(Array.from(changed.weights),[1,.5]);
+});
 
 test('near trees keep every shadow caster and pickable instance when the beauty pass is compacted',()=>{
  const {meshes}=pair(3);
@@ -172,6 +184,10 @@ test('first GPU upload followed by an all-visible source rewrite uploads the com
  const {meshes,visibility}=pair(2,[new T.BoxGeometry(.1,.1,.1)]),mesh=meshes[0];
  fill(meshes,[translation(0,-5),translation(0,5)]);visibility.capture();visibility.render(view(0,0));gpu.update(mesh.instanceMatrix,gl.ARRAY_BUFFER);
  assert.deepEqual(mesh.instanceMatrix.updateRanges,[{start:0,count:32}],'a count-only shrink retains the pending capture range');
+ const version=mesh.instanceMatrix.version;
+ fill(meshes,[]);visibility.capture();assert.equal(visibility.render(view(0,0)),0);
+ assert.equal(mesh.instanceMatrix.version,version,'an empty pool must not trigger a full buffer upload');
+ assert.deepEqual(mesh.instanceMatrix.updateRanges,[{start:0,count:32}],'an empty capture preserves a pending prefix');
  fill(meshes,[translation(0,-7),translation(0,-10)]);visibility.capture();assert.equal(visibility.render(view(0,0)),2);gpu.update(mesh.instanceMatrix,gl.ARRAY_BUFFER);
  const data=(gpu.get(mesh.instanceMatrix)!.buffer as unknown as Buffer).data;
  assert.equal(data[14],-7);assert.equal(data[30],-10,'the newly visible tail was uploaded, not left behind the camera');

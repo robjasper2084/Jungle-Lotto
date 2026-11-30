@@ -22,7 +22,9 @@ export class CarController {
   collided=false;
   private reverseHold=0;
   private autoReverse=false;
-  constructor(readonly terrain:CarGround,spawn:{x:number;z:number;heading:number}) {
+  readonly terrain:CarGround;
+  constructor(terrain:CarGround,spawn:{x:number;z:number;heading:number}) {
+    this.terrain=terrain;
     this.pose={...spawn,y:terrain.height(spawn.x,spawn.z),speed:0,steering:0,pitch:0,roll:0,distance:0};
   }
   /** A grid over the entire body catches corners, small obstacles, and shore edges. */
@@ -79,10 +81,12 @@ export class CarController {
     if(this.cruise&&this.engine&&this.gear==='D')gas=Math.max(gas,clamp((this.cruise-p.speed)*.8+.07,0,1));
     if(this.gear==='P')brake=1;
     this.braking=brake>.02||input.handbrake||this.gear==='P';
-    const steeringLimit=.52/(1+Math.abs(p.speed)*.035);
-    p.steering=approach(p.steering,-clamp(input.steer,-1,1)*steeringLimit,dt*1.5);
+    const steeringInput=clamp(input.steer,-1,1);
+    const steeringLimit=.43/(1+Math.abs(p.speed)*.085);
+    const steeringTarget=-steeringInput*(.65+.35*steeringInput*steeringInput)*steeringLimit;
+    p.steering=approach(p.steering,steeringTarget,dt*(steeringInput?.88:1.20));
     const sign=this.gear==='R'?-1:1,top=sign<0?CAR.reverseSpeed:CAR.topSpeed;
-    let next=p.speed+sign*gas*3.9*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
+    let next=p.speed+sign*gas*(.72+.28*gas)*3.15*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
     const resistance=.16+Math.abs(p.speed)*.025+p.speed*p.speed*.0014;
     next=approach(next,0,(resistance+brake*8.5+(input.handbrake?13:0))*dt);
     next=clamp(next,-CAR.reverseSpeed,CAR.topSpeed);

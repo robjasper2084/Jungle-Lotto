@@ -1,0 +1,64 @@
+#cadillac-hydraulic-panel,#cadillac-touch-drive{position:fixed;z-index:7}
+#cadillac-hydraulic-panel{
+ z-index:25;right:max(16px,env(safe-area-inset-right));bottom:calc(var(--action-size,52px)*var(--control-scale,1)*2 + 38px);
+ width:min(300px,calc(100vw - 32px));max-height:calc(100dvh - 154px);
+ overflow:auto;box-sizing:border-box;padding:12px;
+ color:#f4f6f2;background:#0a1c1ef2;border:1px solid #638681;border-radius:10px;
+ box-shadow:0 8px 28px #03101166;
+}
+#cadillac-hydraulic-panel .cadillac-hydraulic-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cadillac-hydraulic-panel h2{font-size:14px;margin:0}
+#cadillac-hydraulic-panel p{font-size:11px;line-height:1.4;margin:8px 0 0;color:#c8dad6}
+#cadillac-hydraulic-panel output{display:block;font-size:11px;color:#ffe0a2}
+#cadillac-hydraulic-status:not(:empty){margin-top:8px}
+#cadillac-hydraulic-height{font-variant-numeric:tabular-nums}
+#cadillac-hydraulic-targets,#cadillac-hydraulic-panel .cadillac-suspension-actions{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px;
+}
+#cadillac-hydraulic-panel .cadillac-suspension-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+#cadillac-hydraulic-panel button,#cadillac-touch-drive button{
+ min-height:44px;padding:3px 5px;border:1px solid #638681;border-radius:6px;
+ background:#162f31;color:#f1faf7;touch-action:none;user-select:none;font-size:11px;
+}
+#cadillac-hydraulic-panel :is(button:hover,button[aria-pressed=true],button.is-held),
+#cadillac-touch-drive button.is-held{background:#317971;border-color:#b9efe0;color:white}
+#cadillac-touch-drive{inset:auto 0 max(28px,env(safe-area-inset-bottom));pointer-events:none;display:none}
+#cadillac-touch-drive :is(button,#cadillac-touch-wheel){pointer-events:auto;touch-action:none}
+body.touch-controls.cadillac-alternate-steering #touch-zone{display:none}
+body.touch-controls #cadillac-touch-drive:not([hidden]){display:block}
+#cadillac-touch-arrows,#cadillac-touch-wheel{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:4px}
+#cadillac-touch-arrows button,#cadillac-touch-pedals button{min-width:55px;min-height:49px;margin-right:4px}
+#cadillac-touch-arrows button{font-size:20px}
+#cadillac-touch-wheel{
+ width:88px;height:88px;border:6px solid #a4c6bdd9;border-radius:50%;
+ background:#09272dd4;display:grid;place-items:center;box-sizing:border-box;
+ transform:rotate(var(--cadillac-wheel-angle,0deg));
+}
+#cadillac-touch-wheel span{width:70%;height:6px;background:#a4c6bd;border-radius:3px}
+#cadillac-touch-wheel[hidden],#cadillac-hydraulic-panel[hidden]{display:none}
+#cadillac-touch-wheel:focus-visible,#cadillac-hydraulic-panel button:focus-visible,#cadillac-touch-drive button:focus-visible{outline:2px solid #ffe0a2;outline-offset:3px}
+#cadillac-touch-pedals{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:calc(var(--action-size,52px)*var(--control-scale,1)*2 + 13px)}
+body.touch-controls #cadillac-hydraulic-panel{bottom:calc(var(--action-size,52px)*var(--control-scale,1)*2 + 30px)}
+body.touch-controls.cadillac-alternate-steering #cadillac-hydraulic-panel{bottom:calc(var(--action-size,52px)*var(--control-scale,1)*2 + 87px);max-height:calc(100dvh - 250px)}
+body.touch-controls #cadillac-hydraulic-panel .cadillac-keypad-help{display:none}
+/* Keep the compact multiplayer badge beside the speed HUD while the keypad guide is visible. */
+body:not(.touch-controls):has(#cadillac-hydraulic-panel:not([hidden])) .belle-comms.rideComms:not(.commsLobby):not([open]){
+ left:max(calc(var(--hud-edge,18px) + 92px),calc(env(safe-area-inset-left) + 92px))!important;
+ right:auto!important;
+ bottom:max(96px,env(safe-area-inset-bottom))!important;
+}
+@media(max-height:540px){
+ body.touch-controls #cadillac-hydraulic-panel,
+ body.touch-controls.cadillac-alternate-steering #cadillac-hydraulic-panel{
+  right:auto;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:min(320px,48vw);max-height:calc(100dvh - 70px);
+ }
+}
+@media (max-height:540px) and (min-width:700px){
+ body.touch-controls #cadillac-hydraulic-panel,
+ body.touch-controls.cadillac-alternate-steering #cadillac-hydraulic-panel{
+  top:max(12px,env(safe-area-inset-top));bottom:auto;left:56%;width:min(410px,55vw);
+ }
+ #cadillac-hydraulic-targets{grid-template-columns:repeat(7,minmax(0,1fr))}
+ #cadillac-hydraulic-panel .cadillac-suspension-actions{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
