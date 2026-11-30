@@ -1,0 +1,22 @@
+{
+  "provider": "Higgsfield",
+  "model": "gpt_image_2_6",
+  "purpose": "Generated rock albedo for Belle Isle Explorer",
+  "textures": [
+    {
+      "file": "limestone.webp",
+      "job": "0693546a-5c65-45e7-b807-8a669231a129",
+      "treatment": "Dry buff limestone"
+    },
+    {
+      "file": "waterline.webp",
+      "job": "5265fb59-51b2-4618-bb04-b82852b6cf36",
+      "treatment": "Weathered waterline dolomitic limestone"
+    },
+    {
+      "file": "scree.webp",
+      "job": "1561bbfd-66b3-4caf-8c48-5d85fcb7319c",
+      "treatment": "Interlocked limestone and gravel bed"
+    }
+  ]
+}

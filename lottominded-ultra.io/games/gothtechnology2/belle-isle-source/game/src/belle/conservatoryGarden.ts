@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkMap} from './terrain.ts';
-import {CONSERVATORY_GAZEBO,CONSERVATORY_GAZEBO_POSTS,CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
+import {CONSERVATORY_SIGN,CONSERVATORY_GAZEBO,CONSERVATORY_GAZEBO_POSTS,CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
 
 type V=[number,number,number];
 type Bed={u:number;v:number;rx:number;ry:number};
@@ -51,9 +51,15 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
         return p;
       }));
     }
+    const emit=(p:V,side:number)=>{
+      foliage.push(...p);colors.push(c.r*(side?.91:1),c.g*(side?.94:1),c.b*(side?.9:1));
+    };
     for(let i=0;i<6;i++)for(let side=0;side<2;side++){
-      for(const p of [rows[i][side],rows[i+1][side],rows[i+1][side+1],rows[i][side],rows[i+1][side+1],rows[i][side+1]]){
-        foliage.push(...p);colors.push(c.r*(side?.91:1),c.g*(side?.94:1),c.b*(side?.9:1));
+      const near=rows[i],far=rows[i+1];
+      emit(near[side],side);emit(far[side],side);emit(far[side+1],side);
+      // The blade starts at one point, so the second triangle at its base has zero area.
+      if(i>0){
+        emit(near[side],side);emit(far[side+1],side);emit(near[side+1],side);
       }
     }
   }
@@ -88,7 +94,29 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
     }
   }
   for(const b of cfg.beds){
-    if(b.type==='cactus')continue;
+    if(b.type==='cactus'){
+      // The tall column cacti already occupy the center. Place prickly pears,
+      // blue agaves and fractured tufa just inside the raised bed lip.
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6+.12,u=b.u+Math.cos(a)*b.rx*.73,v=b.v+Math.sin(a)*b.ry*.75;
+        rock([u,.54,-v],[.18,.13,.20],[0x987c66,0x857868,0xb29a79][i%3]);
+        if(i%3===0){
+          for(let leaf=0;leaf<10;leaf++){
+            const angle=leaf*2.399,reach=leaf<5?.31:.18,height=leaf<5?.21:.40;
+            blade([u,.57,-v],[u+Math.cos(angle)*reach,.57+height,-v+Math.sin(angle)*reach],.062,leaf%2?0x79968b:0x587c73,.043,b);
+          }
+        }else if(i%3===1){
+          for(let pad=0;pad<3;pad++){
+            const oval=new T.SphereGeometry(1,9,6);
+            oval.scale(.13+(pad===0?.04:0),.23,.055);
+            oval.rotateZ(pad===0?0:pad===1?.54:-.48);
+            shape(oval,[u+(pad===0?0:pad===1?-.12:.12),pad===0?.75:1.02,-v],[1,1,1],pad===1?0x688365:0x789077,'leaf',a);
+          }
+          shape(new T.IcosahedronGeometry(1,0),[u+.13,1.24,-v],[.046,.061,.047],0xa34146,'leaf');
+        }
+      }
+      continue;
+    }
     const count=b.type==='fern'?15:10;
     for(let j=0;j<count;j++){
       const a=j*2.399,r=.18+rnd()*.56,u=b.u+Math.cos(a)*b.rx*r,v=b.v+Math.sin(a)*b.ry*r;
@@ -144,6 +172,22 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
     shape(new T.CylinderGeometry(.31,.31,.02,16),[p.u,.43,-p.v],[1,1,1],0x3b3524,'bark');
     broad(p.u,p.v,.44,.48,.80);
   }
+  // Suspended shade panels in the fernery. The central aisle still has
+  // more than four metres of headroom. The blue woven hem follows the sag.
+  for(const side of [-1,1]){
+    const cloth=new T.PlaneGeometry(1,1,10,8),verts=cloth.attributes.position;
+    for(let i=0;i<verts.count;i++){
+      const u=verts.getX(i)+.5,v=verts.getY(i)+.5;
+      const x=side*(.25+3.5*u),z=-31.1-3.4*v;
+      const sag=Math.sin(u*Math.PI)*(.42+.13*Math.sin(v*Math.PI));
+      verts.setXYZ(i,x,4.83+u*.61-sag+.07*Math.cos(v*Math.PI*6)*Math.sin(u*Math.PI),z);
+    }
+    cloth.computeVertexNormals();
+    const flat=cloth.toNonIndexed();cloth.dispose();colored(flat,0xf1ebdb,'leaf');
+    const panel=groups.leaf[groups.leaf.length-1];
+    const tint=panel.attributes.color,points=panel.attributes.position,hem=new T.Color(0x365d86);
+    for(let i=0;i<points.count;i++)if(Math.abs(points.getX(i))<.62)tint.setXYZ(i,hem.r,hem.g,hem.b);
+  }
   const pond=conservatoryPondPlan(map);
   for(const p of pond.banks){
     if(p.fern)fern(p.u,p.v,.35,p.radius);
@@ -157,6 +201,37 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
       blade([p.u+Math.cos(a)*.08,-.98,-p.v+Math.sin(a)*.08],[p.u+Math.cos(a)*r,-.98+h,-p.v+Math.sin(a)*r],.018,[0x829642,0xa1a853,0x597a36][j%3],.10);
     }
   }
+  // Paired clipped hedges and drifts of tulips flank the fountain approach.
+  // Their full widths fit between the existing axial lawn and paved walks.
+  for(const side of [-1,1]){
+    const hedge=new T.BoxGeometry(32,.68,.78,18,1,1),pos=hedge.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      pos.setXYZ(i,x,y+(y>0?.035*Math.cos(x*.91):0),z*(y>0?.82:1));
+    }
+    hedge.computeVertexNormals();shape(hedge,[-66,.30,-side*14],[1,1,1],0x526b32,'leaf');
+    for(let i=0;i<23;i++){
+      const u=-52-i*1.22+.31*Math.sin(i*2.1),v=side*(14.75+.27*Math.cos(i*1.86));
+      const h=.28+.11*rnd(),tilt=(rnd()-.5)*.2;
+      shape(new T.CylinderGeometry(.012,.016,h,4,1,true),[u,h*.5-.04,-v],[1,1,1],0x51703a,'leaf');
+      const bulb=new T.LatheGeometry([new T.Vector2(.012,0),new T.Vector2(.09,.085),new T.Vector2(.084,.155)],10);
+      const petals=bulb.attributes.position;
+      for(let k=0;k<petals.count;k++)if(petals.getY(k)>.14){
+        const angle=Math.atan2(petals.getZ(k),petals.getX(k));
+        petals.setY(k,.154+.038*Math.cos(angle*5));
+      }
+      bulb.rotateZ(tilt);bulb.computeVertexNormals();
+      shape(bulb,[u,h-.045,-v],[1,1,1],[0xaf3945,0xe98a98,0xe0dacc,0xaf3945][i%4],'leaf',i*2.4);
+      const lean=i%2?1:-1;
+      blade([u,.01,-v],[u+.14*lean,h*.82,-v+.12],.041,0x638064,.08);
+    }
+  }
+  const sign=CONSERVATORY_SIGN;
+  for(const side of [-1,1]){
+    shape(new T.BoxGeometry(.14,1.56,.14),[sign.u,.70,-sign.v+side*1.15],[1,1,1],0x303833,'iron');
+    shape(new T.ConeGeometry(.115,.15,4),[sign.u,1.55,-sign.v+side*1.15],[1,1,1],0x353c37,'iron',Math.PI/4);
+  }
+  shape(new T.BoxGeometry(.11,.90,2.18),[sign.u,1.05,-sign.v],[1,1,1],0xe3dfca,'stone');
   // The open facet leads directly onto the approach path on the north side.
   const gazebo=CONSERVATORY_GAZEBO;
   const timberBox=(x:number,y:number,z:number,w:number,h:number,d:number,color:number,yaw=0,betweenRails=false)=>{

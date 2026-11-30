@@ -1,5 +1,6 @@
 import {inside,segment,type ParkMap} from './terrain.ts';
-export type WaterfowlRoute={species:'swan'|'duck';x:number;z:number;rx:number;rz:number;period:number;phase:number;plumage:'white'|'drake'|'hen';angle?:number;habitat?:string};
+export type DivingDuck='canvasback'|'redhead'|'bufflehead';
+export type WaterfowlRoute={species:'swan'|'duck';x:number;z:number;rx:number;rz:number;period:number;phase:number;plumage:'white'|'drake'|'hen'|DivingDuck;angle?:number;habitat?:string;surfaceY?:number};
 /** Six individual residents, close enough to see from the east lagoon footpath. */
 export const WATERFOWL:readonly WaterfowlRoute[]=[
  {species:'swan',plumage:'white',x:3936,z:-186,rx:3.2,rz:2.3,period:68,phase:0},
@@ -9,10 +10,30 @@ export const WATERFOWL:readonly WaterfowlRoute[]=[
  {species:'duck',plumage:'drake',x:3940,z:-194,rx:2.2,rz:1.7,period:49,phase:.8},
  {species:'duck',plumage:'hen',x:3933,z:-200,rx:2.4,rz:1.8,period:54,phase:3.5},
 ];
+// Flocks use open water off the shore or inside a lake. The Detroit River
+// water level is a metre below the inland lake surfaces.
+const divingFlocks:readonly [DivingDuck,string,number,number,number,number][]=[
+ ['canvasback','MacArthur Bridge riverbank',435,721,.05,7],
+ ['redhead','Sunset Point',-194,1556,.05,6],
+ ['bufflehead','Blue Heron Lagoon',3624,146,1.05,5],
+ ['canvasback','Detroit River north shore',2537,-311,.05,8],
+ ['redhead','Detroit River south shore',1501,1371,.05,7],
+ ['bufflehead','Lake Tacoma',957,1401,1.05,5],
+];
+export const NATIVE_DIVING_DUCKS:WaterfowlRoute[]=divingFlocks.flatMap(([plumage,habitat,x,z,surfaceY,count],g)=>
+ Array.from({length:count},(_,i)=>({
+  species:'duck' as const,plumage,habitat,surfaceY,x:x+(i-(count-1)/2)*2.6,z:z+Math.sin(i*2.3)*3.2,
+  rx:1.6+i%3*.4,rz:1.1+i%2*.4,angle:g*.7,period:41+i*3,phase:i*1.79+g*.63
+ })));
+/** Separate foraging dives leave gaps in a raft and bring each bird back to its swimming route. */
+export function divingDepth(time:number,phase:number){
+ const duration=23+phase%7,cycle=((time+phase*5)%duration+duration)%duration;
+ return cycle<4.8?.98*Math.sin(Math.PI*cycle/4.8)**2:0;
+}
 export function waterfowlPose(route:WaterfowlRoute,time:number){
  const t=(Number.isFinite(time)?time:0)*Math.PI*2/route.period+route.phase;
  const c=Math.cos(route.angle||0),s=Math.sin(route.angle||0),a=Math.cos(t)*route.rx,b=Math.sin(t)*route.rz,dx=-Math.sin(t)*route.rx,dz=Math.cos(t)*route.rz;
- return {x:route.x+a*c-b*s,z:route.z+a*s+b*c,y:1.05+Math.sin(t*3+route.phase)*.012,heading:Math.atan2(dx*c-dz*s,dx*s+dz*c),roll:Math.sin(t*4)*.012};
+ return {x:route.x+a*c-b*s,z:route.z+a*s+b*c,y:(route.surfaceY??1.05)+Math.sin(t*3+route.phase)*.012,heading:Math.atan2(dx*c-dz*s,dx*s+dz*c),roll:Math.sin(t*4)*.012};
 }
 
 /** Small resident groups follow long, clear sections of the mapped canals. */
