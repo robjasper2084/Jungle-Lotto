@@ -239,7 +239,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
-   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay)=>{
+   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -253,7 +253,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
    };
    const warmBridge=warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName);
    if(warmBridge){
@@ -268,7 +268,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(landingX,terrain.height(landingX,landingZ),landingZ,heading,true);
    }
    const {y,headingY}=core.current;
-   await prepareView(x,y,z,headingY,primeGameplay||warmBridge);
+   await prepareView(x,y,z,headingY,primeGameplay||warmBridge,
+    primeGameplay&&nativeAppleMetalRenderer(gpuName));
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
