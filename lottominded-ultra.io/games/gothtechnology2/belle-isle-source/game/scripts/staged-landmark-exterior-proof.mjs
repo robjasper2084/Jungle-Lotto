@@ -1,8 +1,14 @@
+import {readStagedRoute} from './staged-landmark-route-transport.mjs';
 /** Additional complete-exterior evidence. Plans use read-only original terrain;
  * all actual travel and camera aiming use the public Guide and native input. */
 import assert from 'node:assert/strict';
-import {readStagedRoute} from './staged-landmark-route-transport.mjs';
+import {createExteriorViewScorer,scoreExteriorViewpoint} from './staged-landmark-exterior-view-advice.mjs';
+import {selectExteriorTurn} from './staged-landmark-aligned-turn.mjs';
+import {createCornerSafeExteriorPlanner} from './staged-landmark-exterior-corner-planner.mjs';
+import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-view-planner.mjs';
+import {createExteriorStopSweeps,assertExteriorStopPlanning,exteriorLegProposals as stopSafeExteriorLegProposals} from './staged-landmark-exterior-stop-checks.mjs';
 
+const originalExteriorTurn=turnExteriorHeading;
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const edgeKey=(a,b)=>a<b?a+':'+b:b+':'+a;
@@ -81,6 +87,35 @@ export async function partiallyCoalesceExteriorPath(start,waypoints,queries){
  return{clear:true,waypoints:selected,accepted,rejected,checkedLegs,end:current};
 }
 
+const exteriorShortcutLimits=Object.freeze({maximumAttempts:32,maximumLegChecks:128,maximumLookaheadWaypoints:16,maximumDistance:48});
+export const createExteriorShortcutBudget=()=>({...exteriorShortcutLimits,attempts:0,checkedLegs:0,trials:[]});
+
+/** Optional forward jumps retain the original route and total movement allowance.
+ * Every proposed direct path uses the complete unchanged executor preparation.
+ * Reserve its entire conservative 2.5m-chunk cost before starting: exhausting
+ * this additional read-only work budget can never approve an unchecked suffix.
+ * Rejected shortcuts leave the original waypoint available; query errors abort.
+ * The caller shares one budget across every actual-start replan for this view. */
+export async function prepareExteriorShortcut(from,waypoints,first,queries,budget){
+ const limits=exteriorShortcutLimits;
+ for(let span=Math.min(limits.maximumLookaheadWaypoints,waypoints.length-1-first);span>=1;span=Math.floor(span/2)){
+  if(budget.attempts>=limits.maximumAttempts)return first;
+  const target=first+span,length=distance(from,waypoints[target]),maximumLegs=Math.ceil(length/2.5);
+  if(length<=.4||length>limits.maximumDistance||budget.checkedLegs+maximumLegs>limits.maximumLegChecks)continue;
+  const trial={from:{...from},firstGridIndex:first,lastGridIndex:target,to:waypoints[target],maximumLegs,clear:null,checkedLegs:0};
+  budget.attempts++;budget.trials.push(trial);
+  try{
+   await queries.beforeShortcutAttempt?.(trial);
+   const checked=await checkExteriorProspectivePath(from,[waypoints[target]],queries);
+   assert(checked.checkedLegs<=maximumLegs,'Shortcut exceeded its conservative complete-path work reservation');
+   budget.checkedLegs+=checked.checkedLegs;Object.assign(trial,checked);
+   if(checked.clear)return target;
+  }catch(error){trial.error=String(error);throw error;}
+ }
+ return first;
+}
+
+
 /** Only yields independently clear proposals. Four actual-start replans are
  * shared across route replacements. A consumer failure closes this iterator,
  * so a real turn or post-keydown failure cannot initiate another plan. */
@@ -88,13 +123,22 @@ export async function* exteriorLegProposals({route,label,motion,phase,queryGroun
  const originalWaypointCount=route.originalWaypointCount??route.waypoints.length;
  assert(Number.isSafeInteger(originalWaypointCount)&&originalWaypointCount>0&&originalWaypointCount<=route.waypoints.length,'Invalid original waypoint allowance');
  Object.assign(receipt,{label,originalWaypointCount,maximumLegs:originalWaypointCount*80,maximumReplans:4,offeredLegs:0,replans:[],rejected:[]});
+ const shortcutBudget=receipt.shortcutPlanning={...createExteriorShortcutBudget(),enabled:route.layout==='phone'};
  let active=route,generation=0;
  for(;;){
   let replaced=false;
-  waypoints:for(const [index,waypoint]of active.waypoints.entries())for(let segment=0;segment<80;segment++){
+  waypoints:for(let index=0;index<active.waypoints.length;index++){
+   let waypoint=active.waypoints[index];
+   for(let segment=0;segment<80;segment++){
    const current=(await motion()).actor;if(distance(current,waypoint)<=.4)break;
+   const routeLabel=generation?label+'-replan-'+generation:label;
+   if(shortcutBudget.enabled&&segment===0){
+    index=await prepareExteriorShortcut(current,active.waypoints,index,{queryGround,querySweeps,
+     beforeShortcutAttempt:trial=>phase(routeLabel+'-shortcut-'+trial.firstGridIndex+'-'+trial.lastGridIndex)},shortcutBudget);
+    waypoint=active.waypoints[index];
+   }
    assert(receipt.offeredLegs<receipt.maximumLegs,'Native exterior route exceeded its original total leg allowance');
-   const routeLabel=generation?label+'-replan-'+generation:label,name=routeLabel+'-walk-'+index+'-'+segment;
+   const name=routeLabel+'-walk-'+index+'-'+segment;
    await phase(name+'-prospective');
    const [proposal]=await prepareExteriorLegs([{from:current,to:waypoint}],{queryGround,querySweeps});
    if(!proposal.clear){
@@ -109,14 +153,16 @@ export async function* exteriorLegProposals({route,label,motion,phase,queryGroun
    }
    receipt.offeredLegs++;yield{...proposal,name};
    if(segment===79)throw Error('Native exterior waypoint exceeded its bounded leg count');
+   }
   }
   if(!replaced)return;
  }
 }
 
 /** Neighbour grid plus independent half-metre and native body-sweep checks. A blocked
- * connector/edge fails or is replanned; it never teleports or relaxes terrain. */
-export async function createExteriorPlanner({bounds,camera,layout,queryGround,querySweeps,receipt={}}){
+ * connector/edge fails or is replanned; it never teleports or relaxes terrain.
+ * Nearby connector alternatives share the original 64 edge-search attempts. */
+export async function createExteriorPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds,receipt={}}){
  const center={x:bounds.center[0],z:bounds.center[2]},radius=Math.hypot(...bounds.max.map((n,i)=>n-bounds.min[i]))/2;
  const halfV=camera.fov*Math.PI/360,halfH=Math.atan(Math.tan(halfV)*camera.aspect);
  const viewDistance=radius/Math.sin(Math.min(halfV,halfH))*1.22,range=viewDistance+60,spacing=2,width=Math.ceil(range*2/spacing)+1;
@@ -128,26 +174,35 @@ export async function createExteriorPlanner({bounds,camera,layout,queryGround,qu
  Object.assign(receipt,{layout,viewDistance,spacing,maximumSearchAttempts:64,plans:[],rejectedSweeps,rejectedProspectivePaths});
  const ground=await query(points);
  async function sweeps(segments){const rows=[];for(let i=0;i<segments.length;i+=2000)rows.push(...await querySweeps(segments.slice(i,i+2000)));assert.equal(rows.length,segments.length,'Incomplete original body-sweep receipt');return rows;}
- async function route(start,bearing){
-  const planReceipt={from:{...start},bearing,status:'planning',connectors:[],attempts:[],selected:null,error:null};receipt.plans.push(planReceipt);
+ async function route(start,bearing,oppositeBearing=null){
+  const planReceipt={from:{...start},bearing,status:'planning',connectors:[],connectorChanges:[],attempts:[],selected:null,error:null};receipt.plans.push(planReceipt);
   try{
   const starts=points.map((p,i)=>({i,d:distance(start,p)})).filter(v=>ground[v.i].walkable&&v.d<=12).sort((a,b)=>a.d-b.d);
-  let first=-1;
-  for(const candidate of starts){
+  let nextStart=0,lastDisconnection;
+  async function nextConnector(){
+  for(;nextStart<starts.length;){
+   const candidate=starts[nextStart++];
    const connectorGround=await query(linePoints(start,points[candidate.i]));
    const connector={from:start,to:points[candidate.i],groundClear:connectorGround.every(p=>p.walkable),failedGround:connectorGround.filter(p=>!p.walkable),originalSweep:null,prospective:null};planReceipt.connectors.push(connector);
    if(!connector.groundClear)continue;
    if(candidate.d>=1e-6){connector.originalSweep=(await sweeps([{from:start,to:points[candidate.i],maxLateral:.41}]))[0];if(!connector.originalSweep.clear)continue;}
    const checked=await checkExteriorProspectivePath(start,[points[candidate.i]],{queryGround:query,querySweeps:sweeps});
    connector.prospective=checked;
-   if(checked.clear){first=candidate.i;break;}
+   if(checked.clear)return candidate.i;
    rejectedProspectivePaths.push({kind:'connector',from:start,waypoints:[points[candidate.i]],...checked});
   }
+  return -1;
+  }
+  let first=await nextConnector();
   assert(first>=0,'The actual actor has no walkable original-terrain connector');
+  const observation=queryViewBounds?await queryViewBounds():null;
+  if(queryViewBounds)assert(observation,'Missing actual loaded view bounds');
+  const scoreView=observation?createExteriorViewScorer(observation):null;
   const candidates=points.flatMap((p,i)=>{
    const d=distance(p,center),delta=Math.abs(angle(Math.atan2(p.x-center.x,p.z-center.z)-bearing));
-   return ground[i].walkable&&d>=viewDistance&&d<=viewDistance+48&&delta<=Math.PI/9?[{i,score:d-viewDistance+delta*viewDistance}]:[];
-  }).sort((a,b)=>a.score-b.score);
+   const opposite=oppositeBearing===null||Math.abs(angle(Math.atan2(p.x-center.x,p.z-center.z)-oppositeBearing))>=Math.PI*.8+Math.atan2(.4,viewDistance);
+   return ground[i].walkable&&d>=viewDistance&&d<=viewDistance+48&&delta<=Math.PI/9&&opposite?[{i,score:d-viewDistance+delta*viewDistance,view:scoreView?scoreView([p.x,ground[i].height+1.55,p.z]):null}]:[];
+  }).sort((a,b)=>(a.view?.blockedSamples??0)-(b.view?.blockedSamples??0)||a.score-b.score);
   assert(candidates.length,'No dry exterior viewpoint exists in the required direction');
   for(let attempt=0;attempt<64;attempt++){
    const pathReceipt={attempt,connectedCells:0,waypoints:[],failedGround:[],failedSweeps:[],failedProspective:[],coalesced:null,uncoalesced:null};planReceipt.attempts.push(pathReceipt);
@@ -161,7 +216,19 @@ export async function createExteriorPlanner({bounds,camera,layout,queryGround,qu
     }
    }
    pathReceipt.connectedCells=queue.length;
-   const goal=candidates.find(c=>parent[c.i]>=0);assert(goal,`No connected original-terrain route reaches the required exterior direction (${queue.length} connected cells, ${candidates.length} candidate cells, ${blocked.size} rejected edges)`);
+   const goal=candidates.find(c=>parent[c.i]>=0);
+   if(!goal){
+    const reason=`No connected original-terrain route reaches the required exterior direction (${queue.length} connected cells, ${candidates.length} candidate cells, ${blocked.size} rejected edges)`;
+    pathReceipt.disconnected=reason;lastDisconnection=reason;
+    // Retain the first successful plan unchanged. Only a disconnected search
+    // component permits another nearby connector, in the same original order.
+    // Its ground, body and complete stopping corridor are checked independently;
+    // blocked edges and the single 64-attempt allowance are never reset.
+    if(attempt===63)break;
+    const next=await nextConnector();assert(next>=0,reason);
+    planReceipt.connectorChanges.push({afterAttempt:attempt,from:points[first],to:points[next],reason});
+    first=next;continue;
+   }
    const indices=[goal.i];while(indices.at(-1)!==first)indices.push(parent[indices.at(-1)]);indices.reverse();
    pathReceipt.waypoints=indices.map(i=>points[i]);
    const samples=[],owners=[];
@@ -201,10 +268,11 @@ export async function createExteriorPlanner({bounds,camera,layout,queryGround,qu
    }
    planReceipt.status='passed';planReceipt.selected={waypoints:selected,coalesced,checkedLegs:prospective.checkedLegs};
    return{bearing,viewDistance,spacing,layout,waypoints:selected,originalWaypointCount:waypoints.length,endpoint:selected.at(-1),checkedEdges,halfMetreSamples:checked.length,rejectedSweeps,rejectedProspectivePaths:rejectedProspectivePaths.slice(),
+    viewAdvice:goal.view?{selected:goal.view,oppositeBearing,candidateCount:candidates.length,loadedBoxCount:observation.boxes.length,selectedLevels:observation.selectedLevels}:null,
     prospective:{clear:true,checkedLegs:prospective.checkedLegs,coalesced,maxForward:.75},
     source:'Read-only original terrain land/obstruction and loaded native body-sweep queries; independently recorded actual native walking'};
   }
-  throw Error('Exterior route could not pass all original-terrain edge checks');
+  throw Error('Exterior route could not pass all original-terrain edge checks (64-attempt shared connector/edge search budget exhausted)',lastDisconnection?{cause:Error(lastDisconnection)}:undefined);
   }catch(error){planReceipt.status='failed';planReceipt.error=String(error);throw error;}
  }
  return{route,query,viewDistance,center,receipt};
@@ -329,12 +397,16 @@ export function assertExteriorEvidence(report){
 }
 
 export async function runExteriorProof({page,report,phase,motion,snapshot,guideAction,dismount,focusCanvas,keyDown,keyUp,waitMotion,settle,frames,capture,trace}){
+ const turnExteriorHeading=selectExteriorTurn(report.layout,originalExteriorTurn,headingAllowance);
+ const createExteriorPlanner=createStopSafeExteriorPlanner;
+ const exteriorLegProposals=stopSafeExteriorLegProposals;
  report.exteriorViews=[];report.exteriorLegs=[];report.exteriorTurns=[];report.exteriorPlans=[];
  report.exteriorProspectiveRoutes=[];report.exteriorPlanning=[];
  report.manualVisualReviewRequired=true;report.appearanceAccepted=null;report.occlusionAccepted=null;report.collisionAccepted=null;
  report.groundFit=await page.evaluate(()=>window.__stagedLandmarkProof.groundFit());assert(report.groundFit.structuralReceiptPassed,'Actual original terrain and loaded walking surfaces disagree');
  const queryGround=points=>readStagedRoute(page,'routeGround',points);
  const querySweeps=segments=>readStagedRoute(page,'routeSweeps',segments);
+ const originalExteriorSweeps=querySweeps;
  const exterior=id=>page.evaluate(id=>window.__stagedLandmarkProof.exterior(id),id);
  async function setFirstPerson(wanted){
   if((await motion()).actor.firstPerson!==wanted){await focusCanvas();await pulse('v',0);await frames(3);}
@@ -356,6 +428,7 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
  }
  const pulse=async(key,milliseconds)=>{await keyDown(key);try{await new Promise(resolve=>setTimeout(resolve,milliseconds));}finally{await keyUp(key);}};
  async function walkRoute(route,label,replan){
+  const querySweeps=createExteriorStopSweeps(originalExteriorSweeps);
   const prospectiveReceipt={};report.exteriorProspectiveRoutes.push(prospectiveReceipt);
   for await(const {name,from:current,length,goal,ground,maxLateral}of exteriorLegProposals({route,label,motion,phase,queryGround,querySweeps,replan,receipt:prospectiveReceipt})){
    assert(ground.every(p=>p.walkable),'Observed actor route approaches an original obstruction');
@@ -368,6 +441,7 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
    sweep=(await querySweeps([{from:before.actor,to:goal,maxLateral,maxForward:.75}]))[0];
    leg={name,before,after:null,goal,ground,maxLateral,sweep,trace:[],coastTrace:[]};report.exteriorLegs.push(leg);
    assert(sweep.clear,'The actual exterior leg or stopping corridor intersects an original native body obstacle');
+   assertExteriorStopPlanning(leg);
    }catch(error){
     prospectiveReceipt.rejected.push({name,stage:turn.complete?'post-turn':'turn',nativeWIssued:false,turnIndex:report.exteriorTurns.length-1,turn,before:before??null,goal,ground,maxLateral,sweep:sweep??null,error:String(error)});throw error;
    }
@@ -385,13 +459,26 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
  }
  async function aim(id,name){
   await phase(name+'-aim');
+  let initiallyAlignedYaw=null;
   for(let attempt=0;attempt<24;attempt++){
    const read=await exterior(id),center=read.bounds.center,camera=read.camera;
    const yaw=Math.atan2(camera.direction[0],camera.direction[2]),desiredYaw=Math.atan2(center[0]-camera.position[0],center[2]-camera.position[2]);
    const pitch=Math.atan2(-camera.direction[1],Math.hypot(camera.direction[0],camera.direction[2]));
    const desiredPitch=Math.atan2(camera.position[1]-center[1],Math.hypot(center[0]-camera.position[0],center[2]-camera.position[2]));
-   const yawDelta=angle(desiredYaw-yaw),pitchDelta=desiredPitch-pitch;
-   if(Math.abs(yawDelta)<.012&&Math.abs(pitchDelta)<.012){assert(read.completeBoundsInFrame,'Aimed camera still crops the actual full-model bounds');return read;}
+   let yawDelta=angle(desiredYaw-yaw);
+   const pitchDelta=desiredPitch-pitch;
+   if(initiallyAlignedYaw!==null){
+    assert(Math.abs(angle(yaw-initiallyAlignedYaw))>=.012,'The native aiming drag did not move the camera');
+    initiallyAlignedYaw=null;
+   }
+   if(Math.abs(yawDelta)<.012&&Math.abs(pitchDelta)<.012){
+    assert(read.completeBoundsInFrame,'Aimed camera still crops the actual full-model bounds');
+    if(attempt>0)return read;
+    // An already-aligned pose still needs real drag evidence. Nudge off target
+    // and let the original loop aim back before capturing.
+    initiallyAlignedYaw=yaw;
+    yawDelta=.045;
+   }
    // Normal look sensitivity in the untouched fresh context. Read the actual
    // camera after every trusted canvas drag, so ignored input fails the bound.
    const {width,height}=report.viewport,x=width*.5,y=height*.48,clamp=(v,m)=>Math.max(-m,Math.min(m,v));
@@ -405,16 +492,21 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
   await guideAction(id,action);await dismount();
   const current=await snapshot(),site=current.sites.find(s=>s.id===id),initial=await exterior(id);assert(initial.ready);
   const plannerReceipt={id,label};report.exteriorPlanning.push(plannerReceipt);
-  const planner=await createExteriorPlanner({bounds:initial.bounds,camera:initial.camera,layout:report.layout,queryGround,querySweeps,receipt:plannerReceipt});
+  const queryViewBounds=()=>page.evaluate(id=>window.__stagedLandmarkProof.viewObstructions(id),id);
+  const planner=await createExteriorPlanner({bounds:initial.bounds,camera:initial.camera,layout:report.layout,queryGround,querySweeps,queryViewBounds,receipt:plannerReceipt});
   // Diagonal front/side and opposite rear/side directions expose all four
   // exterior orientations while preserving real surrounding scenery.
   const front=id==='107227742'?Math.atan2(Math.sin(site.layout.yaw),Math.cos(site.layout.yaw)):Math.atan2(-Math.cos(site.layout.yaw),Math.sin(site.layout.yaw));
+  let oppositeBearing=null;
   for(const [suffix,bearing]of[['front-side',front+Math.PI/4],['rear-side',front+Math.PI*1.25]]){
    const name=label+'-complete-'+suffix;await phase(name+'-plan');
-   const route=await planner.route((await motion()).actor,bearing);report.exteriorPlans.push({name,id,route});await walkRoute(route,name,start=>planner.route(start,bearing));
+   const route=await planner.route((await motion()).actor,bearing,oppositeBearing);report.exteriorPlans.push({name,id,route});await walkRoute(route,name,start=>planner.route(start,bearing,oppositeBearing));
    const before=await aim(id,name);await capture(name,id,{near:false});const after=await exterior(id);
    assert(after.completeBoundsInFrame,'The real capture camera cropped the model');
-   report.exteriorViews.push({id,name,bearing:Math.atan2(after.camera.position[0]-after.bounds.center[0],after.camera.position[2]-after.bounds.center[2]),route,before,after});
+   const actualBounds=await queryViewBounds();assert(actualBounds,'Missing loaded-view observation after actual capture');
+   const actualViewAdvice=scoreExteriorViewpoint(actualBounds,after.camera.position);
+   oppositeBearing=Math.atan2(after.camera.position[0]-after.bounds.center[0],after.camera.position[2]-after.bounds.center[2]);
+   report.exteriorViews.push({id,name,bearing:oppositeBearing,route,before,after,actualViewAdvice});
   }
  }
  report.exteriorReview='Four native full-model-bounds PNGs: opposite front/side and rear/side views of both buildings. Framing and original terrain receipts are automated; architectural appearance, surrounding-scene occlusion and remaining fit acceptance require independent review of these actual PNGs. No surveyed measurements or complete collider parity are claimed.';

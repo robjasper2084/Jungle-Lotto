@@ -22,13 +22,16 @@ function rememberGeometry(geometry:T.BufferGeometry){
 }
 /** Persistent mapped south-bank silhouettes, batched by facade material.
  * Kept in every quality tier; only subpixel window detail fades. */
-export function addWaterfrontSkyline(scene:T.Scene,islandLandmarks:readonly {id:string}[]){
+export function addWaterfrontSkyline(scene:T.Scene,islandLandmarks:readonly {id:string}[]=[]){
  const modeled=new Set(islandLandmarks.map(landmark=>landmark.id));
- const root=new T.Group();root.name='Windsor waterfront · mapped skyline';
+ const root=new T.Group();root.name='Windsor waterfront Â· mapped skyline';
  const batches:SkylineBatch[]=[];
  for(const kind of ['stone','glass']){
   const geometry:T.BufferGeometry[]=[],ranges:SiteRange[]=[];let start=0;
-  for(const b of plan.buildings.filter(b=>b.material===kind&&!modeled.has(b.id))){
+  for(const b of plan.buildings.filter(b=>b.material===kind)){
+   // A mapped landmark already owns this footprint in the production scene.
+   // Its known empty range lets staging verify and roll back the same ownership.
+   if(modeled.has(b.id)){ranges.push({id:b.id,start,count:0});continue;}
    const shape=new T.Shape(b.points.map(([x,z])=>new T.Vector2(x,-z)));
    const g=new T.ExtrudeGeometry(shape,{depth:b.height-b.base,bevelEnabled:false,steps:1});g.rotateX(-Math.PI/2);g.translate(0,2+b.base,0);const part=g.index?g.toNonIndexed():g;if(part!==g)g.dispose();geometry.push(part);
    const count=part.getAttribute('position').count;ranges.push({id:b.id,start,count});start+=count;

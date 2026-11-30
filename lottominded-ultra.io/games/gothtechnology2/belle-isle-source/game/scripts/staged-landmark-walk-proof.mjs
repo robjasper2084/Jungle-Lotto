@@ -9,6 +9,7 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {runExteriorProof,assertExteriorEvidence} from './staged-landmark-exterior-proof.mjs';
+import {readBrowserContactSnapshot,readContactIdentityBinding,assertBrowserContact} from './staged-landmark-walk-contact-identity.mjs';
 
 const AQUARIUM='107227742',CONSERVATORY='107310050';
 const STAGED_FLAG='VITE_STAGED_BELLE_ARCHITECTURE=1';
@@ -29,6 +30,9 @@ export function readEntrancePulse(events,{name,key}){
 /** Keep the original four corrections and 0.15-radian acceptance. A finite
  * native key pulse ends before observing the result, so observation latency
  * cannot keep steering through the target while a heading poll is pending. */
+const nominalEntranceTurnRate=2.7/1000;
+const entrancePulseRate=(rate,index)=>index===3?Math.max(nominalEntranceTurnRate/2,rate):rate;
+
 export async function turnEntranceHeading({heading,name,receipt,motion,phase,setFirstPerson,focusCanvas,pulse,settleHeading}){
  assert(Number.isFinite(heading),'Missing finite entrance heading');
  Object.assign(receipt,{name,heading,tolerance:.15,maximumCorrections:4,before:await motion(),pulses:[],after:null,complete:false});
@@ -38,8 +42,10 @@ export async function turnEntranceHeading({heading,name,receipt,motion,phase,set
  for(let attempt=0;attempt<4;attempt++){
   assert(current.actor?.onFoot&&!current.actor.firstPerson&&Number.isFinite(current.actor.headingY),'Native entrance turn left third-person walking');
   const delta=angle(heading-current.actor.headingY);if(Math.abs(delta)<=.15)break;
-  const key=delta>0?'a':'d',milliseconds=Math.min(900,Math.max(8,Math.abs(delta)/radiansPerRequestedMs*.75));
-  const correction={name:name+'-pulse-'+attempt,key,milliseconds,radiansPerRequestedMs,before:current,after:null};receipt.pulses.push(correction);
+  // An unusually slow third pulse cannot trigger a long final correction.
+  const rate=entrancePulseRate(radiansPerRequestedMs,attempt);
+  const key=delta>0?'a':'d',milliseconds=Math.min(900,Math.max(8,Math.abs(delta)/rate*.75));
+  const correction={name:name+'-pulse-'+attempt,key,milliseconds,radiansPerRequestedMs:rate,before:current,after:null};receipt.pulses.push(correction);
   await phase(correction.name);correction.native=await pulse(key,milliseconds,correction.name);
   current=await settleHeading(correction.name+'-settled');correction.after=current;
   correction.observedTurnRadians=angle(current.actor.headingY-correction.before.actor.headingY);
@@ -68,11 +74,12 @@ export function assertEntranceTurns(report){
   assert(turn.finalErrorRadians===Math.abs(angle(turn.heading-turn.after.actor.headingY))&&turn.finalErrorRadians<=.15,'Missing actual accepted entrance heading');
   assert(distance(turn.before.actor,turn.after.actor)<.015&&turn.pulses.length<=4,'Entrance turn changed position or its correction limit');
   let radiansPerRequestedMs=2.7/1000;
-  for(const correction of turn.pulses){
+  for(const [index,correction] of turn.pulses.entries()){
    assert(correction.after&&correction.milliseconds>=8&&correction.milliseconds<=900&&['a','d'].includes(correction.key),'Missing bounded native entrance pulse');
    const delta=angle(turn.heading-correction.before.actor.headingY);
-   assert.equal(correction.key,delta>0?'a':'d');assert.equal(correction.radiansPerRequestedMs,radiansPerRequestedMs);
-   assert.equal(correction.milliseconds,Math.min(900,Math.max(8,Math.abs(delta)/radiansPerRequestedMs*.75)));
+   const rate=entrancePulseRate(radiansPerRequestedMs,index);
+   assert.equal(correction.key,delta>0?'a':'d');assert.equal(correction.radiansPerRequestedMs,rate);
+   assert.equal(correction.milliseconds,Math.min(900,Math.max(8,Math.abs(delta)/rate*.75)));
    assert.equal(correction.observedTurnRadians,angle(correction.after.actor.headingY-correction.before.actor.headingY));
    assert(correction.before.actor.onFoot&&correction.after.actor.onFoot&&!correction.before.actor.firstPerson&&!correction.after.actor.firstPerson&&distance(correction.before.actor,correction.after.actor)<.015,'A pulse changed the stationary third-person actor');
    assert.deepEqual(correction.native,readEntrancePulse(report.nativeEvidence.events,correction),'Native entrance pulse timing does not match its actual events');
@@ -211,6 +218,7 @@ export async function run(){
  const checkout=execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'}).trim();
  const source=process.env.STAGED_LANDMARK_SOURCE_SHA||checkout;
  assert.match(source,/^[0-9a-f]{40}$/);assert.equal(checkout,source,'Checkout must match the requested candidate head');
+ const contactIdentityBinding=scope==='entrances'?readContactIdentityBinding(game,source):null;
  const viewport=layout==='phone'?{width:390,height:844}:{width:1280,height:800},started=Date.now();
  const requireMetal=process.env.ENV_GALLERY_REQUIRE_METAL==='1';
  const requestedRenderer=process.env.STAGED_LANDMARK_RENDERER||(requireMetal?'metal':'software');
@@ -219,6 +227,7 @@ export async function run(){
  if(requestedRenderer==='metal')assert.equal(process.platform,'darwin','The strict Metal proof requires macOS');
  const report={version:1,passed:false,source,checkout,run:process.env.GITHUB_RUN_ID||null,startedAt:new Date(started).toISOString(),
   phase:'setup',scope,layout,viewport,deviceScaleFactor:1,requestedRenderer,stagedFlag:STAGED_FLAG,caseBudgetMs:CASE_MS,snapshots:[],captures:[],passages:[],contacts:[],entranceTurns:[],errors:[],failedRequests:[],
+  contactIdentity:contactIdentityBinding?{...contactIdentityBinding,browserCallbackSource:readBrowserContactSnapshot.toString()}:null,
   limitations:'Actual staged full island, original terrain/colliders, normal default graphics, reduced motion, trusted native browser controls and genuine compositor PNGs. Functional evidence on the recorded renderer; not hardware FPS, physical-device certification, full collision parity or human visual approval.'};
  await mkdir(out,{recursive:true});
  const require=createRequire(resolve(game,'../../package.json'));
@@ -234,6 +243,7 @@ export async function run(){
   if(page)await page.evaluate(value=>{window.__stagedWalkNativeEvidence.phase=value;},name);
  };
  const snapshot=async()=>{checkBudget();return page.evaluate(()=>window.__stagedLandmarkProof.snapshot());};
+ const contactSnapshot=async()=>{checkBudget();return page.evaluate(readBrowserContactSnapshot,contactIdentityBinding);};
  const motion=async()=>{checkBudget();return page.evaluate(()=>window.__stagedLandmarkProof.motion());};
  const keyDown=async key=>{checkBudget();ownedKeys.add(key);await page.keyboard.down(key);};
  const keyUp=async key=>{if(!ownedKeys.has(key))return;try{await page.keyboard.up(key);}finally{ownedKeys.delete(key);}};
@@ -350,13 +360,13 @@ export async function run(){
   await turnTo(Math.atan2(dx,dz),name+'-turn');await phase(name);await focusCanvas();
   const before=await snapshot(),axis=du?'u':'v';await keyDown('w');
   let after,contactFailure;
-  try{await waitMotion({type:'contact',id,axis,x:before.actor.x,z:before.actor.z},300_000);after=await snapshot();}
+  try{await waitMotion({type:'contact',id,axis,x:before.actor.x,z:before.actor.z},300_000);after=await contactSnapshot();}
   catch(error){contactFailure=error;}
   finally{await keyUp('w');}
   after??=await snapshot();const trajectory=await trace(name);
   try{
    if(contactFailure)throw contactFailure;
-   const result=assertContact({before,after,trace:trajectory,id,axis});
+   const result=assertBrowserContact({before,after,trace:trajectory,id,axis},contactIdentityBinding);
    report.contacts.push({name,passed:true,...result});
   }catch(error){
    // Keep the failure and its real pose/query evidence, then collect the other
