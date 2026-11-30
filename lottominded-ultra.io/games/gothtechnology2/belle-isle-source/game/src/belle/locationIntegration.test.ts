@@ -6,7 +6,7 @@ import ts from 'typescript';
 import * as T from 'three';
 import {LocationPresentation} from './locationPresentation.ts';
 import {roadContactPresentation} from './roadContactPresentation.ts';
-import {FrameCadence,sceneFrameCap} from './frameBudget.ts';
+import {sceneFrameCap} from './frameBudget.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {RideProfileStats} from './rideProfileStats.ts';
 import {createPose,type RidePose} from '../../runtime/ride-core/src/controller.ts';
@@ -50,7 +50,7 @@ function frameClockFixture(){
  const context={locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},renderer:{},lastInteriorFrame:0,
   active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
-  resetFrameClock:false,previous:100,frameCadence:new FrameCadence(),lastMeasurementEligible:true,
+  resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
   graphics:{value:'high'},frameBudget:undefined,online:undefined,reduced:true};

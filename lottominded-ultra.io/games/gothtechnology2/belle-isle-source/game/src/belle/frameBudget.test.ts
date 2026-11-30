@@ -1,27 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {FrameBudget,FrameCadence,sceneFrameCap} from './frameBudget.ts';
-test('frame cadence absorbs normal callback jitter and preserves the selected cap',()=>{
- const cadence=new FrameCadence();
- for(let i=0;i<360;i++){
-  const now=i*1000/60+(i%2?1.4:0);
-  assert.equal(cadence.due(now,60),true);
-  assert.equal(cadence.due(now,60),false);
- }
- for(const cap of [5,10,30,60]){
-  const paced=new FrameCadence();
-  let frames=0;
-  for(let i=0;i<144*10;i++)if(paced.due(i*1000/144,cap))frames++;
-  assert.ok(Math.abs(frames-cap*10)<=1,`cap ${cap} delivered ${frames} frames in ten seconds`);
- }
-});
-test('a long pause resets the schedule and new caps take effect immediately',()=>{
- const cadence=new FrameCadence();
- assert.equal(cadence.due(0,60),true);
- assert.equal(cadence.due(700,60),true);
- assert.equal(cadence.due(706,60),false);
- assert.equal(cadence.due(707,5),true);
- assert.equal(cadence.due(750,5),false);
- assert.equal(cadence.due(751,60),true);
-});
+import {test} from 'node:test';import assert from 'node:assert/strict';import {FrameBudget,sceneFrameCap} from './frameBudget.ts';
 test('menus and unfocused previews reduce rendering without capping active riding',()=>{assert.equal(sceneFrameCap(60,true,false,true),60);assert.equal(sceneFrameCap(60,true,true,true),10);assert.equal(sceneFrameCap(60,true,false,false),5);assert.equal(sceneFrameCap(60,false,false,true),30);});
 test('automatic scaling reacts to sustained slow frames and recovers gradually',()=>{const b=new FrameBudget();for(let i=0;i<400;i++)b.sample(1/25,60,true);assert(b.scale<1&&b.scale>=.65);const low=b.scale;for(let i=0;i<400;i++)b.sample(1/60,60,true);assert.equal(b.scale,low);for(let i=0;i<3000;i++)b.sample(1/60,60,true);assert(b.scale>low&&b.scale<=1);});
 test('a brief load hitch and menus do not degrade automatic resolution',()=>{const b=new FrameBudget();for(let i=0;i<600;i++)b.sample(1/60,60,true);b.sample(.2,60,true);for(let i=0;i<600;i++)b.sample(.1,60,false);assert.equal(b.scale,1);b.reset();assert.equal(b.scale,1);});

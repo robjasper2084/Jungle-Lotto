@@ -30,28 +30,4 @@ export class FrameBudget {
   return old!==this.scale;
  }
 }
-/** Keep the frame cap on its cadence when browser callbacks land a little early
- * or late. Only this scheduling clock is corrected. Movement and profiling
- * always use the actual elapsed time between rendered frames. */
-export class FrameCadence {
- private anchor=-Infinity;
- private cap=0;
-
- due(now:number,cap:number){
-  const interval=1000/cap;
-  const earlyTolerance=Math.min(1.8,interval*.12);
-  const elapsed=now-this.anchor;
-  if(this.cap!==cap||elapsed < -earlyTolerance||elapsed>=interval*2){
-   this.cap=cap;
-   this.anchor=now;
-   return true;
-  }
-  if(elapsed<interval-earlyTolerance)return false;
-  // Keep at most a quarter interval of lateness. A delayed callback cannot
-  // trigger a burst of catch-up frames on a high-refresh display.
-  this.anchor=Math.max(this.anchor+interval,now-interval*.25);
-  return true;
- }
-}
-
 export function sceneFrameCap(cap:number,active:boolean,overlay:boolean,focused:boolean){return !focused?5:overlay?10:active?cap:30;}
