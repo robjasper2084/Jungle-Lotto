@@ -78,7 +78,8 @@ import {tuneConservatoryMaterial} from './conservatoryVisuals.ts';
 import {addOudolfDetails} from './oudolfScene.ts';
 import {addDetroitDistricts} from './detroitScene.ts';
 import {addPavement} from './pavement.ts';
-import {finishAsphalt,finishBank} from './surfaceFinish.ts';
+import {finishAsphalt} from './surfaceFinish.ts';
+import {buildRiverBank,riverBankMaterial} from './riverBank.ts';
 import {pathWeatherFragment,type PathSurface} from './pathWeather.ts';
 import {addEntrance} from './entrance.ts';
 import {addWaterBanks} from './waterBanks.ts';
@@ -122,8 +123,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   scene.add(mesh);groundPatches.push(mesh);return mesh;
  }
  const dryLand:Point[][][]=await fetch('./belle/beach-land.json').then(r=>r.json());for(const p of dryLand)add(poly(p[0],2,p.slice(1)),grass);const beachStats=await addBeach(scene,data,terrain);
- const bankPositions:number[]=[],bankIndices:number[]=[],sandyBankIndices:number[]=[];for(const shore of [data.island,...(data.outerIslets||[]).map(i=>i.points)]){const base=bankPositions.length/3;const outline=shore.slice(0,-1);let signed=0;outline.forEach((p,i)=>{const q=outline[(i+1)%outline.length];signed+=p[0]*q[1]-q[0]*p[1];});outline.forEach((p,i)=>{const prev=outline[(i+outline.length-1)%outline.length],next=outline[(i+1)%outline.length],dx=next[0]-prev[0],dz=next[1]-prev[1],len=Math.hypot(dx,dz)||1,side=Math.sign(signed);bankPositions.push(p[0],terrain.height(p[0],p[1]),p[1],p[0]+dz/len*4*side,-.1,p[1]-dx/len*4*side);const a=base+i*2,b=base+((i+1)%outline.length)*2;const q=outline[(i+1)%outline.length],mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2,sandy=terrain.beaches.some(beach=>beach.waterside.some(e=>segment(mx,mz,e.a,e.b).d<.2));(sandy?sandyBankIndices:bankIndices).push(a,b,a+1,b,b+1,a+1);});}const bankGeometry=new T.BufferGeometry();bankGeometry.setAttribute('position',new T.Float32BufferAttribute(bankPositions,3));bankGeometry.setIndex([...bankIndices,...sandyBankIndices]);bankGeometry.addGroup(0,bankIndices.length,0);bankGeometry.addGroup(bankIndices.length,sandyBankIndices.length,1);bankGeometry.computeVertexNormals();const bankMaterial=mat(0xffffff);bankMaterial.side=T.DoubleSide;const bankUV:number[]=[];for(let i=0;i<bankPositions.length;i+=3)bankUV.push(bankPositions[i]/3,bankPositions[i+2]/3);bankGeometry.setAttribute('uv',new T.Float32BufferAttribute(bankUV,2));bankMaterial.name='Park grass bank';finishBank(bankMaterial,0,2);add(bankGeometry,[bankMaterial,beachStats.material]);const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement);const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete),shoreStrata=addShoreStrata(scene,data,terrain);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
- const waterBanks=addWaterBanks(scene,data,terrain,grass);addWoodlandFloor(scene,data);await yieldStartupTask();
+ add(buildRiverBank(data,terrain),[riverBankMaterial(),beachStats.material]);
+ const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement);const shoreStrata=addShoreStrata(scene,data),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
+ const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data);await yieldStartupTask();
  const water=createWater(scene,renderer,data,terrain,poly);const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
  const gravel=mat(0x8d846c),wood=mat(0x81745b),pavers=pathMat.clone();
  gravel.name='Park gravel';wood.name='Timber boardwalk';pavers.name='Concrete pavers';

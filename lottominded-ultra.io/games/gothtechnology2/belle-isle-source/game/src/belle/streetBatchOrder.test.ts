@@ -120,6 +120,10 @@ test('full shipped street plan keeps every vertex, normal, material, bound and n
    assert.deepEqual(batch.getMatrixAt(i,new T.Matrix4()).elements,source.matrixWorld.elements);
    const id=batch.getGeometryIdAt(i),range=batch.getGeometryRangeAt(id)!;
    assert.equal(range.vertexCount,source.geometry.attributes.position.count);
+   const sourceIndex=source.geometry.index!,batchIndex=batch.geometry.index!;
+   assert.equal(range.indexCount,sourceIndex.count);
+   for(let j=0;j<sourceIndex.count;j++)
+    assert.equal(batchIndex.getX(range.indexStart+j)-range.vertexStart,sourceIndex.getX(j),'Every copied triangle index must be identical');
    for(const key of ['position','normal']){
     const a=source.geometry.getAttribute(key),b=batch.geometry.getAttribute(key);
     const bytesA=new Uint8Array(a.array.buffer,a.array.byteOffset,a.array.byteLength);
@@ -145,14 +149,14 @@ test('full shipped street plan keeps every vertex, normal, material, bound and n
     const native=batch as NativeBatch,ids=native._indirectTexture.image.data as Uint32Array;
     for(let i=0;i<native._multiDrawCount;i++)actual.push(group[ids[i]]);
     if(native._multiDrawCount)batchedDraws++;
-    assert.equal([...native._multiDrawCounts.slice(0,native._multiDrawCount)].reduce((a,b)=>a+b,0),actual.reduce((n,s)=>n+s.geometry.attributes.position.count,0));
+    assert.equal([...native._multiDrawCounts.slice(0,native._multiDrawCount)].reduce((a,b)=>a+b,0),actual.reduce((n,s)=>n+s.geometry.index!.count,0));
    }
    // Groups with only one eligible source stay on their original native path.
    actual.push(...group.filter(s=>s.visible&&frustum.intersectsObject(s)));
    batchedDraws+=group.filter(s=>s.visible&&frustum.intersectsObject(s)).length;
    assert.deepEqual(actual.map(s=>s.id),expected.map(s=>s.id),'Native projected-depth/ID order and frustum membership');
    assert.equal(batch.castShadow,false);nativeDraws+=expected.length;
-   triangles+=expected.reduce((n,s)=>n+s.geometry.attributes.position.count/3,0);
+   triangles+=expected.reduce((n,s)=>n+s.geometry.index!.count/3,0);
   }
   palette.endView();for(const s of sources)assert.equal(s.visible,shown.get(s));
   receipts.push({x,z,shadow,nativeDraws,batchedDraws,triangles});
