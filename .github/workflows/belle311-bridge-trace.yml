@@ -1,0 +1,53 @@
+name: Investigate Belle Isle bridge render cost
+on:
+  push:
+    branches: [diagnostics/belle311-bridge-metal]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace:
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46438359809
+          name: sustained-profile-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install native Chrome
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Profile the original High build on the bridge
+        run: |
+          set -eu
+          node --input-type=module -e "import {createCoopStaticServer} from './scripts/coop-static-server.mjs';createCoopStaticServer('dist').listen(8802,'127.0.0.1')" &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          node scripts/bridge-resource-trace.cjs http://127.0.0.1:8802/ bridge-frames.json
+          node scripts/bridge-gpu-timing.cjs http://127.0.0.1:8802/ bridge
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bridge-cost-diagnostic
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/bridge-frames.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/bridge-renderer.cpuprofile
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/bridge-gpu-timer.json
+          retention-days: 3
