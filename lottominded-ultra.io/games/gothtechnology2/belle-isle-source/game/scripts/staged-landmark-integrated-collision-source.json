@@ -1,6 +1,6 @@
 {
   "historicCommit": "06678d6a2b667d755748acbd3c810db2cb4b5a94",
-  "productionParent": "00aa076d12b257b92e32f1549b3c06c0ebde1d21",
+  "productionParent": "5cead6a5d2f9303857b9c2a38c25d933a752a4ae",
   "integrationBaseCommit": "c3d4acce57fa8d37d2439623efbf9f0f782d2e2f",
   "historicalReplayInputs": {
     "public/belle/map.json": "e5c741279fe981b928c9fd4d58a72d72ae7cb017",
@@ -149,6 +149,22 @@
         }
       ]
     },
+    "src/belle/distantMaple.ts": {
+      "historicBlob": "3645d7fb9b2c66cbdb833d6c8fb0a5ceff222626",
+      "integratedBlob": "ce5b7ab929d856657449600522d6a1bf91a0a874",
+      "edits": [
+        {
+          "offset": 1945,
+          "length": 474,
+          "historicText": "  if(near<=0)return;\n  // Bound the perspective derivative over this tile. An on-axis grove need\n  // not pay the displacement bound for a leaf in a corner of the viewport.\n"
+        },
+        {
+          "offset": 2633,
+          "length": 176,
+          "historicText": "  const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;\n  // Each authored outline edge maps linearly onto the folded diamond. The\n  // greatest paired endpoint displacement is 0.12292 m before instance scale.\n  const error=mapleOutlineError*2.2*mesh.matrixWorld.getMaxScaleOnAxis();\n  if(near>error && error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)\n"
+        }
+      ]
+    },
     "src/belle/geology.ts": {
       "historicBlob": "b9a9f71c5c39afd492d4d62863f29ac74e54b2a8",
       "integratedBlob": "132aea2f4fd09b5a0be4a1a6fa15e35e13482edd",
@@ -269,53 +285,84 @@
         }
       ]
     },
-    "src/belle/sunsetGarden.ts": {
-      "historicBlob": "eaa002a29622236cb392c7fdeb2878615edd15d8",
-      "integratedBlob": "ded1133bd25ec63c995c09e58e5f13f4b90b3425",
+    "src/belle/streetPlan.ts": {
+      "historicBlob": "173e1b72fd3538d35597763a040601024f4ff39c",
+      "integratedBlob": "1ef80be1f405c43942317dd93237f6434155de98",
       "edits": [
         {
-          "offset": 3447,
+          "offset": 81,
+          "length": 47,
+          "historicText": ""
+        },
+        {
+          "offset": 4930,
+          "length": 123,
+          "historicText": "  if(!landClear(x,z)||occupied(x,z,'',.9)||usedSigns.some(p=>Math.hypot(x-p[0],z-p[1])<12))return false;\n"
+        },
+        {
+          "offset": 11203,
+          "length": 73,
+          "historicText": ""
+        }
+      ]
+    },
+    "src/belle/sunsetGarden.ts": {
+      "historicBlob": "eaa002a29622236cb392c7fdeb2878615edd15d8",
+      "integratedBlob": "5ef5fd6ce68bd721abb81a81eecfb15f4755819b",
+      "edits": [
+        {
+          "offset": 328,
+          "length": 136,
+          "historicText": ""
+        },
+        {
+          "offset": 3583,
           "length": 87,
           "historicText": ""
         },
         {
-          "offset": 3617,
+          "offset": 3753,
           "length": 380,
           "historicText": " const tileSizes=new Map<string,number>(),tiles=new Map<string,T.InstancedMesh>();\n for(const site of sites){const key=tileKey(site);tileSizes.set(key,(tileSizes.get(key)??0)+perTree);}\n const canopyDetail=tileSizes.size?mapleDetail(leafGeo):null;\n"
         },
         {
-          "offset": 4123,
+          "offset": 4259,
           "length": 138,
           "historicText": " const crownTiles=new Map<string,T.InstancedMesh>();\n for(const [key,size] of tileSizes){\n"
         },
         {
-          "offset": 4481,
+          "offset": 4617,
           "length": 233,
           "historicText": "  tiles.set(key,batch);leaves.add(batch);\n  const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size/perTree*10);\n"
         },
         {
-          "offset": 4997,
+          "offset": 5133,
           "length": 84,
           "historicText": "  const key=tileKey(p),leafBatch=tiles.get(key)!,crown=crownTiles.get(key)!;\n"
         },
         {
-          "offset": 6517,
+          "offset": 6653,
           "length": 70,
           "historicText": " for(const batch of tiles.values())batch.computeBoundingSphere();\n"
         },
         {
-          "offset": 10346,
-          "length": 908,
+          "offset": 10482,
+          "length": 1007,
           "historicText": " const flowerGeo=new T.SphereGeometry(1,7,4),distantPetal=new T.SphereGeometry(1,4,2);\n const stemGeo=new T.CylinderGeometry(.009,.015,1,4);\n const flowerMat=standard('Reference late-summer flower heads',0xffcf54),stemMat=standard('Reference flower stems',0x58662e);\n const beds=new Map<string,number[]>(),flowerTiles:{bounds:T.Box2;blooms:T.InstancedMesh}[]=[];\n const flowerPosition=new T.Vector2();\n // Sample in planting order so spatial batching preserves every height and tint.\n const heights=flowers.map((p,i)=>{\n  const key=Math.floor(p.x/128)+','+Math.floor(p.z/128);\n  const bed=beds.get(key);\n  if(bed)bed.push(i);else beds.set(key,[i]);\n  return .25+rand()*.25;\n });\n for(const indices of beds.values()){\n  const blooms=new T.InstancedMesh(flowerGeo,flowerMat,indices.length*5);\n  const stems=new T.InstancedMesh(stemGeo,stemMat,indices.length);\n  const bounds=new T.Box2();\n  indices.forEach((i,slot)=>{\n   const p=flowers[i],h=heights[i];\n   bounds.expandByPoint(flowerPosition.set(p.x,p.z));\n   dummy.position.set(p.x,p.y+h*.5,p.z);dummy.rotation.set(0,0,0);dummy.scale.set(1,h,1);\n   dummy.updateMatrix();stems.setMatrixAt(slot,dummy.matrix);\n   for(let k=0;k<5;k++){\n    const a=k/5*Math.PI*2;\n    dummy.position.set(p.x+Math.cos(a)*.065,p.y+h,p.z+Math.sin(a)*.065);\n    dummy.scale.set(.065,.025,.055);dummy.rotation.y=a;dummy.updateMatrix();\n    blooms.setMatrixAt(slot*5+k,dummy.matrix);blooms.setColorAt(slot*5+k,color.setHex(i%4===0?0xffe5b5:0xffbf28));\n   }\n  });\n  blooms.computeBoundingSphere();stems.computeBoundingSphere();\n  root.add(blooms,stems);flowerTiles.push({bounds,blooms});\n }\n"
         },
         {
-          "offset": 12809,
-          "length": 1681,
+          "offset": 12594,
+          "length": 189,
+          "historicText": ""
+        },
+        {
+          "offset": 13233,
+          "length": 2567,
           "historicText": "  if(root.visible){\n   flowerPosition.set(eyeX,eyeZ);\n   for(const {bounds,blooms} of flowerTiles){\n    const distance=bounds.distanceToPoint(flowerPosition);\n    if(distance>200)blooms.geometry=distantPetal;\n    else if(distance<170)blooms.geometry=flowerGeo;\n"
         },
         {
-          "offset": 14499,
-          "length": 787,
+          "offset": 15809,
+          "length": 897,
           "historicText": " },root};\n"
         }
       ]

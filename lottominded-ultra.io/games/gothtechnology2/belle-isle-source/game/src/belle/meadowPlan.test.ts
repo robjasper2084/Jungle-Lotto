@@ -1,12 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as T from 'three';
+import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {ParkTerrain,inside,segment,type ParkMap} from './terrain.ts';
 import {MEADOW_CELL,meadowBudget,meadowRandom,type MeadowPlan} from './meadowPlan.ts';
 import type {NaturePlan} from './naturePlan.ts';
 const map:ParkMap=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
 const plan:MeadowPlan=JSON.parse(fs.readFileSync(new URL('../../public/belle/nature/meadow.json',import.meta.url),'utf8'));
 const terrain=new ParkTerrain(map);
+test('streamed cell rows follow each camera and restore the current population after relocation',()=>{
+ const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),300);
+ const rows:InstanceRow[]=[];
+ trimOffscreenInstanceRows(mesh,rows);
+ const scene=new T.Scene(),renderer={xr:{isPresenting:false}} as T.WebGLRenderer;
+ const camera=new T.OrthographicCamera(-5,5,5,-5,.1,80);
+ const cell=(x:number,end:number)=>({box:new T.Box3(new T.Vector3(x-2,0,-15),new T.Vector3(x+2,1,-10)),end});
+ const draw=(x:number,expected:number)=>{
+  camera.position.x=x;camera.updateMatrixWorld();
+  const total=mesh.count;mesh.onBeforeRender(renderer,scene,camera,mesh.geometry,mesh.material,null!);
+  assert.equal(mesh.count,expected);mesh.onAfterRender(renderer,scene,camera,mesh.geometry,mesh.material,null!);
+  assert.equal(mesh.count,total);
+ };
+ rows.push(cell(0,70),cell(20,194));mesh.count=194;draw(0,70);draw(20,194);draw(80,0);
+ rows.splice(0,2,cell(80,96),cell(50,103));mesh.count=103;
+ draw(50,103);draw(80,96);draw(0,0);renderer.xr.isPresenting=true;draw(0,103);
+});
 test('streamed grass has bounded geometry budgets and deterministic placement',()=>{
  assert(plan.cells.length>20000);assert.equal(plan.cellSize,MEADOW_CELL);
  assert(meadowBudget.smooth.tufts*56<=80000);assert(meadowBudget.automatic.tufts*56<=260000);assert(meadowBudget.high.tufts*56<=460000);

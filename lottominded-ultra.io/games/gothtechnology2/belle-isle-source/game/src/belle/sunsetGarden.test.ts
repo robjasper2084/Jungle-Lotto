@@ -3,11 +3,39 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {ParkTerrain,segment,type ParkMap} from './terrain.ts';
-import {addSunsetGarden} from './sunsetGarden.ts';
+import {addSunsetGarden,trimOffscreenFlowerRows} from './sunsetGarden.ts';
 import {mapleDetail,mapleOutline,mapleOutlineError,useDistantMaple} from './distantMaple.ts';
 import {referenceSpawn,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
 import type {Solid} from './flightCollision.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+test('flower draws skip only complete offscreen rows and restore every instance between cameras',()=>{
+ const scene=new T.Scene(),geometry=new T.SphereGeometry(1,7,4),material=new T.MeshStandardMaterial();
+ const flowers=new T.InstancedMesh(geometry,material,301),matrix=new T.Matrix4();
+ for(let i=0;i<flowers.count;i++){
+  const x=i<128?0:i<256?25:120;
+  flowers.setMatrixAt(i,matrix.makeTranslation(x,0,-15));
+ }
+ flowers.position.set(6,0,-2);scene.add(flowers);scene.updateMatrixWorld(true);
+ trimOffscreenFlowerRows(flowers,new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1)));
+ const renderer={xr:{isPresenting:false}} as T.WebGLRenderer;
+ const camera=new T.OrthographicCamera(-5,5,5,-5,.1,40);
+ function draw(x:number,expected:number){
+  camera.position.x=x;camera.updateMatrixWorld(true);
+  flowers.onBeforeRender(renderer,scene,camera,geometry,material,null!);
+  assert.equal(flowers.count,expected);
+  const frustum=new T.Frustum().setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+  for(let i=flowers.count;i<301;i++){
+   flowers.getMatrixAt(i,matrix);
+   const sphere=new T.Sphere(new T.Vector3(),1).applyMatrix4(matrix).applyMatrix4(flowers.matrixWorld);
+   assert.equal(frustum.intersectsSphere(sphere),false);
+  }
+  flowers.onAfterRender(renderer,scene,camera,geometry,material,null!);assert.equal(flowers.count,301);
+ }
+ draw(6,128);draw(31,256);draw(126,301);draw(-20,0);
+ renderer.xr.isPresenting=true;
+ flowers.onBeforeRender(renderer,scene,camera,geometry,material,null!);
+ assert.equal(flowers.count,301);
+});
 test('Fountain garden keeps every petal but only uses close detail around the camera',async()=>{
  const garden=await addSunsetGarden(new T.Scene(),map,new ParkTerrain(map),{
   name:'Fountain & Casino',x:440,z:1300,radius:250,trees:0,seed:209585,shore:true
@@ -52,11 +80,15 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
  const tile=tiles[0],geo=tile.geometry,range=geo.drawRange.count;
  const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000);
- const view=(distance:number)=>{
+ const view=(distance:number,offsetX=0)=>{
   camera.position.copy(tile.boundingSphere!.center);camera.position.z+=distance;
+  camera.position.x+=offsetX;
   camera.updateMatrixWorld();tile.onBeforeRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  };
  view(80);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(630,540);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(630);assert.deepEqual(geo.drawRange,{start:range,count:6});
+ tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(600);assert.deepEqual(geo.drawRange,{start:range,count:6});
  tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(1600);assert.deepEqual(geo.drawRange,{start:range,count:6});
@@ -151,7 +183,7 @@ test('the same maple uses the half-pixel criterion at the center and edge of the
  const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000),scene=new T.Scene();
  useDistantMaple(mesh,d);
- for(const [x,z,count] of [[0,-500,6],[450,-500,d.originalCount],[0,-100,d.originalCount]]){
+ for(const [x,z,count] of [[0,-600,6],[450,-600,d.originalCount],[0,-100,d.originalCount]]){
   mesh.boundingSphere=new T.Sphere(new T.Vector3(x,0,z),5);
   mesh.onBeforeRender(renderer,scene,camera,d.geometry,mesh.material as T.Material,null!);
   assert.equal(d.geometry.drawRange.count,count);

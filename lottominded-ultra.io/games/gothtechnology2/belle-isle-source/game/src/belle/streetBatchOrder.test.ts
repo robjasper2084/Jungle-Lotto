@@ -15,7 +15,8 @@ import {dressSunsetGround} from './sunsetGround.ts';
 
 function canvasFixture(run:()=>void){
  const old=Object.getOwnPropertyDescriptor(globalThis,'document');
- const ctx={fillRect(){},strokeRect(){},fillText(){},measureText(text:string){return {width:text.length*8};}};
+ const ctx={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){},
+  fillRect(){},strokeRect(){},fillText(){},measureText(text:string){return {width:text.length*8};}};
  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({width:0,height:0,getContext:()=>ctx})}});
  try{run();}finally{if(old)Object.defineProperty(globalThis,'document',old);else Reflect.deleteProperty(globalThis,'document');}
 }
@@ -97,6 +98,16 @@ test('identity street shader rejects nonidentity or color/alpha variants before 
  }
 });
 
+test('all stop signs share one octagonal face and atlas cell',()=>canvasFixture(()=>{
+ const sign={kind:'stop' as const,x:1,y:2.4,z:0,w:.83,h:.83,yaw:0,title:'STOP',subtitle:''};
+ const plan:StreetPlan={signs:[sign,{...sign,x:4}],boxes:[],stats:{},notes:[]};
+ const scene=new T.Scene(),result=addStreetDetails(scene,plan);
+ const mesh=scene.getObjectByName('Belle Isle wayfinding · shared text atlas') as T.Mesh;
+ const faces=mesh.geometry.getAttribute('position'),uv=mesh.geometry.getAttribute('uv');
+ assert.equal(faces.count,2*8*3);
+ for(let i=0;i<24;i++){assert.equal(uv.getX(i),uv.getX(i+24));assert.equal(uv.getY(i),uv.getY(i+24));}
+ assert.deepEqual(result.atlas,[1024,128]);assert.equal(result.batches,3);
+}));
 test('full shipped street plan keeps every vertex, normal, material, bound and native source draw order',()=>canvasFixture(()=>{
  const scene=new T.Scene(),street=addStreetDetails(scene,fullPlan());
  // World surface preparation can replace a factory material with a decorated
