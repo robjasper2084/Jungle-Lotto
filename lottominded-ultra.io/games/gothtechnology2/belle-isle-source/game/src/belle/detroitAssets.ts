@@ -4,6 +4,7 @@ import {districts} from './detroitGround.ts';
 import {planDetroitProps} from './detroitProps.ts';
 import {warmLandmarkPrograms} from './landmarkPrograms.ts';
 import {warmObjectTextures} from './startupWork.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import models from './districtModelUrls.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
 
@@ -26,18 +27,31 @@ export function fitStreetBuilding(b:Building):Fit|undefined {
 function matrix(x:number,y:number,z:number,yaw:number,w:number,h:number,d:number){
  const m=new T.Matrix4().makeRotationY(yaw);m.scale(new T.Vector3(w,h,d));m.setPosition(x,y,z);return m;
 }
-function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:string,maxDistance:number,street=false){
+function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:string,maxDistance:number,streetCells?:Map<string,T.Group>){
  const cells=new Map<string,T.Matrix4[]>();
  for(const m of locations){const key=Math.floor(m.elements[12]/240)+','+Math.floor(m.elements[14]/240);
   const group=cells.get(key)??[];group.push(m);cells.set(key,group);}
- const tiles:{mesh:T.InstancedMesh;cx:number;cz:number;range:number}[]=[];
+ const tiles:{mesh:T.Object3D;cx:number;cz:number;range:number}[]=[];
  object.updateMatrixWorld(true);
  object.traverse(o=>{if(!(o instanceof T.Mesh))return;
   for(const [key,transforms] of cells){
    const batch=new T.InstancedMesh(o.geometry,o.material,transforms.length),combined=new T.Matrix4();
    transforms.forEach((m,i)=>batch.setMatrixAt(i,combined.multiplyMatrices(m,o.matrixWorld)));
-   batch.computeBoundingSphere();batch.name=name;batch.receiveShadow=true;stage.add(batch);
-   const bs=batch.boundingSphere!,cell=key.split(',').map(Number);tiles.push({mesh:batch,cx:street?(cell[0]+.5)*240:bs.center.x,cz:street?(cell[1]+.5)*240:bs.center.z,range:street?maxDistance:maxDistance+bs.radius});
+   batch.computeBoundingSphere();batch.name=name;batch.receiveShadow=true;cacheStaticLocalTransform(batch);
+   if(streetCells){
+    // Every material of every facade in this cell has the same visibility.
+    // Keep them together so the renderer can skip the entire block at once.
+    let cell=streetCells.get(key);
+    if(!cell){
+     const [ix,iz]=key.split(',').map(Number);
+     cell=cacheStaticLocalTransform(new T.Group());cell.name='Detroit street block '+key;
+     streetCells.set(key,cell);stage.add(cell);tiles.push({mesh:cell,cx:(ix+.5)*240,cz:(iz+.5)*240,range:maxDistance});
+    }
+    cell.add(batch);
+   }else{
+    stage.add(batch);
+    const bs=batch.boundingSphere!;tiles.push({mesh:batch,cx:bs.center.x,cz:bs.center.z,range:maxDistance+bs.radius});
+   }
   }
  });
  return tiles;
@@ -79,10 +93,11 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  const ready=new Map<T.Group,()=>void>();
  function prepareStreets(pack:T.Group,stage:T.Group){
   const batches:ReturnType<typeof instances>=[];
+  const cells=new Map<string,T.Group>();
   for(let i=0;i<4;i++){
    const prototype=pack.getObjectByName('SunsetBlock'+(i+1));if(!prototype)throw Error('Missing Sunset block');
    const group=streetVariantFits(fits,i,excluded).map(p=>matrix(p.x,terrain.height(p.x,p.z)-.05,p.z,p.yaw,p.w,p.h,p.d));
-   batches.push(...instances(stage,prototype,group,'Street at Sunset · city blocks',405,true));
+   batches.push(...instances(stage,prototype,group,'Street at Sunset · city blocks',405,cells));
   }
   return ()=>{tiles.push(...batches);streetsReady=true;};
  }

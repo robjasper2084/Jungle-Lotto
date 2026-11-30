@@ -257,7 +257,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     }
     await warmRideShadows(renderer,scene,rider,x,z,view);
    };
-   const warmBridge=warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName);
+   const warmApproach=warmCrossing&&nativeAppleMetalRenderer(gpuName);
+   const warmBridge=warmApproach&&graphics.value==='high';
    if(warmBridge){
     const {a,b}=data.bridge;
     const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
@@ -269,8 +270,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const landingX=b[0]+dx*landingOffset,landingZ=b[1]+dz*landingOffset;
     await prepareView(landingX,terrain.height(landingX,landingZ),landingZ,heading,true);
    }
+   if(warmApproach){
+    // The first moving tree selection adds the nearby birch trunk and crown.
+    // Submit them while the selector covers the screen, then restore spawn.
+    const approachX=x+12*Math.sin(core.current.headingY),approachZ=z+12*Math.cos(core.current.headingY);
+    await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
+   }
    const {y,headingY}=core.current;
-   await prepareView(x,y,z,headingY,primeGameplay||warmBridge);
+   await prepareView(x,y,z,headingY,primeGameplay||warmApproach);
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }

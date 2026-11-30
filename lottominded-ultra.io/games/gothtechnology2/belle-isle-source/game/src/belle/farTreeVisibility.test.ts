@@ -92,6 +92,10 @@ test('near tree shadow updates keep both view-visible trees and offscreen caster
  const ray=new T.Raycaster(new T.Vector3(0,3,0),new T.Vector3(0,0,1));
  mesh.onBeforeRender(...args);assert.deepEqual(ids(mesh),[1]);
  mesh.onAfterRender(...args);assert.deepEqual(ids(mesh),[1,0]);
+ const uploaded=mesh.instanceMatrix.version;
+ near.render(viewCamera,false);assert.deepEqual(ids(mesh),[1]);
+ near.render(viewCamera,shadowView);assert.deepEqual(ids(mesh),[1,0]);
+ assert.equal(mesh.instanceMatrix.version,uploaded,'the previous shadow suffix is still resident');
  // All sources are retained, but reordered. Picking still reports the
  // author's instance ID on either side of the camera.
  fill(meshes,[translation(0,40),translation(0,-40)]);

@@ -345,7 +345,9 @@ export class TreeInstanceVisibility {
   this.reordered=shadowCount>0&&kept>0&&this.shadowOnly[0]<this.indices[kept-1];
   for(let slot=0;slot<shadowCount;slot++){
    const i=this.shadowOnly[slot];
-   if(kept>=this.shown||this.indices[kept]!==i){
+   // Color-only frames reduce the count but leave these shadow slots intact.
+   // Capture resets every slot ID when the source transforms are rewritten.
+   if(this.indices[kept]!==i){
     dirtyStart=Math.min(dirtyStart,kept);dirtyEnd=kept+1;
    }
    this.indices[kept++]=i;
