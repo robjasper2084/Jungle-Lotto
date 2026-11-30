@@ -54,6 +54,11 @@ function budget(label) { if (Date.now() >= deadline) throw Error('Eight-minute g
 // At the existing 3s / 5.4m/s feedback interval this is <.405m lateral drift;
 // waypoint, final camera, pairing, frame/GPU and deadline checks stay unchanged.
 const routeHeadingTolerance = 2.7 / 60 / 2 + .0025;
+const runSpeed = 5.4;
+// Releasing movement in msjLocomotion decays input over 40 ms and velocity
+// over 80 ms. Start braking before the waypoint so neither layout has to
+// turn around repeatedly after sprinting through it.
+const runBrakingSeconds = .04 + .08;
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const finitePoint = (point, length) => Array.isArray(point) && point.length === length && point.every(Number.isFinite);
@@ -215,13 +220,17 @@ async function walkTo(point, routeEntry, tolerance = .7) {
   const initial = await observe();
   let best = distance([initial.pose.x, initial.pose.z], point), progressedAt = Date.now();
   const began = elapsed();
+  let walking = false;
   for (let n = 0; n < 240; n++) {
     budget('native walking');
     let pose = (await observe()).pose;
     let d = distance([pose.x, pose.z], point);
     const bearing = Math.atan2(point[0] - pose.x, point[1] - pose.z);
-    if (d <= tolerance || Math.abs(wrap(bearing - pose.headingY)) > routeHeadingTolerance) {
+    let brakingDistance = walking ? Math.abs(pose.speed) * runBrakingSeconds : 0;
+    if (d <= tolerance + brakingDistance || Math.abs(wrap(bearing - pose.headingY)) > routeHeadingTolerance) {
       await settle();
+      walking = false;
+      brakingDistance = 0;
       // Braking changes both the distance and the bearing on a short approach.
       pose = (await observe()).pose;
       d = distance([pose.x, pose.z], point);
@@ -233,8 +242,12 @@ async function walkTo(point, routeEntry, tolerance = .7) {
     }
     if (d < best - .35) { best = d; progressedAt = Date.now(); }
     if (Date.now() - progressedAt > 16000) throw Error('Native route made no useful progress for 16 seconds near ' + JSON.stringify({point, actual: pose, distanceM: d}));
-    await axes(0, 1, true);
-    await page.waitForTimeout(Math.min(3000, Math.max(55, (d - tolerance * .6) / 5.4 * 1000)));
+    if (!walking) {
+      await axes(0, 1, true);
+      walking = true;
+    }
+    const runMs = (d - brakingDistance - tolerance * .6) / runSpeed * 1000;
+    await page.waitForTimeout(Math.min(3000, Math.max(55, runMs)));
   }
   throw Error('Native route exceeded its bounded feedback steps at ' + JSON.stringify(point));
 }
