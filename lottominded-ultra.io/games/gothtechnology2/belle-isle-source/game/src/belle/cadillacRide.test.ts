@@ -8,7 +8,8 @@ import {HYDRAULIC_SMART_POSES} from './hydraulicController.ts';
 import {HydraulicFrameClock} from './hydraulicFrameClock.ts';
 import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import type {ParkTerrain} from './terrain.ts';
+import {createPavementGeometry,type PavementPart} from './pavement.ts';
+import {ParkTerrain,type ParkMap} from './terrain.ts';
 
 const glb=readFileSync('public/belle/vehicles/silver-cadillac.glb');
 const asset=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
@@ -463,6 +464,29 @@ test('a stock hydraulic Cadillac can lift and return to its actual road-contact 
   assert.deepEqual(ride.suspension.current,displayed,'retargeting begins from the displayed pose');
   for(let frame=0;frame<30;frame++)ride.updateHydraulicPreview(.05,false);
   assert.deepEqual(ride.suspension.current,HYDRAULIC_SMART_POSES['back-up']);
+ }finally{ride.dispose();}
+});
+
+test('the stock silver Cadillac can raise and return at the actual starting road contact',()=>{
+ const map=JSON.parse(readFileSync('public/belle/map.json','utf8')) as ParkMap;
+ const pavement=JSON.parse(readFileSync('public/belle/pavement.json','utf8')) as {groups:PavementPart[];stride:number};
+ const data=Uint8Array.from(readFileSync('public/belle/pavement.bin')).buffer;
+ const terrain=new ParkTerrain(map,true);
+ for(const part of pavement.groups){
+  if(!part.vertices)continue;
+  const surface=createPavementGeometry(data,part,pavement.stride);
+  terrain.roadContact.add(surface);
+  surface.dispose();
+ }
+ const ride=new CadillacRide(car(),terrain);
+ try{
+  ride.start();
+  assert.equal(ride.setSuspensionCorner('RR',.01).accepted,false,'a stance that leaves the front tire in contact must be rejected');
+  assert.equal(ride.diagnostics().fenderClearanceFailure?.corner,'FL');
+  assert.equal(ride.setSuspensionStance('raised').accepted,true);
+  assert.deepEqual(Object.values(ride.suspension.current),[.14,.14,.14,.14]);
+  assert.equal(ride.setSuspensionStance('low').accepted,true);
+  assert.deepEqual(Object.values(ride.suspension.current),[0,0,0,0]);
  }finally{ride.dispose();}
 });
 

@@ -264,12 +264,9 @@ export class CadillacRide {
     if(!CADILLAC_CORNERS.every(corner=>Number.isFinite(targets[corner])&&targets[corner]>=CADILLAC_SUSPENSION_LIMITS.min&&targets[corner]<=CADILLAC_SUSPENSION_LIMITS.max))return this.result(false,'Choose a height within the suspension range.');
     const current=this.suspension.snapshot().current;
     const steps=Math.max(1,Math.ceil(Math.max(...CADILLAC_CORNERS.map(corner=>Math.abs(targets[corner]-current[corner])))/.025));
-    // The hydraulic car can start a lift, or retarget one already underway,
-    // while road contact still holds a tire above its authored rest position.
-    let recovery:CadillacFenderRecovery|undefined;
-    if(this.hydraulics){
-      recovery=CADILLAC_CORNERS.every(corner=>targets[corner]===0)?'factory-height':'starting-overlap';
-    }
+    // Either car can start a lift, or retarget one already underway, while
+    // road contact holds a tire above its authored rest position.
+    const recovery=CADILLAC_CORNERS.every(corner=>targets[corner]===0)?'factory-height':'starting-overlap';
     if(!this.pathClear(this.suspension.previewPath(targets,steps),undefined,false,recovery))return this.result(false,this.clearanceMessage('Not enough clearance. Move away from the obstacle or choose a higher, more level stance.'));
     const previous=this.suspension.targets,changed=CADILLAC_CORNERS.some(corner=>targets[corner]!==previous[corner])||immediate&&!this.suspension.settled;
     this.parkedSuspension=!!this.hydraulics;
