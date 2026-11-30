@@ -4,6 +4,8 @@ type Pose={x:number;z:number;headingY:number;speed:number};
 type MapLocation=Readonly<{x:number;z:number;accuracy:number}>;
 export type ReferenceMapOverlay={
  position:()=>MapLocation|null|undefined;
+ /** A provider may opt in when draw produces no pixels without a location. */
+ emptyWithoutPosition?:boolean;
  draw:(ctx:CanvasRenderingContext2D,px:(x:number)=>number,pz:(z:number)=>number)=>void;
 };
 /** Additive connected-city geometry; the original island map stays unchanged. */
@@ -80,13 +82,10 @@ export function createReferenceHud(map:ParkMap,overlay?:ReferenceMapOverlay,cont
  ].filter(p=>p.rings[0]?.length).map(p=>({fill:p.fill,...mappedPath(p.rings,true)}));
  const roads=[...map.roads,...(context?.roads??[])].map(road=>({road,...mappedPath([road.points],false)}));
  const buildings=map.buildings.map(b=>mappedPath([b.points],true));
- let lastRange=0;
- return{update(p:Pose,visible:boolean,destination:{x:number;z:number;name:string}|undefined,location:string,competition:boolean){
-  panel.hidden=!visible;panel.classList.toggle('reference-competition',competition);if(!visible)return;
-  const range=referenceLocationRange(ranges[index],p,overlay?.position()),scale=160/range,px=(x:number)=>160+(x-p.x)*scale,pz=(z:number)=>160+(z-p.z)*scale;
-  const rangeText=range+' m'+(range>ranges[index]?' · GPS':'');
-  if(rangeLabel.textContent!==rangeText)rangeLabel.textContent=rangeText;
-  if(range!==lastRange){lastRange=range;button.setAttribute('aria-label',`Local map range ${range} metres. Click to change range.`);}
+ const labelWidths=new Map<string,number>();
+ type Destination={x:number;z:number;name:string};
+ function drawMap(p:Pose,destination:Destination|undefined,range:number){
+  const scale=160/range,px=(x:number)=>160+(x-p.x)*scale,pz=(z:number)=>160+(z-p.z)*scale;
   ctx.clearRect(0,0,320,320);ctx.fillStyle='#254a59';ctx.fillRect(0,0,320,320);
   const intersects=(b:ReturnType<typeof mapBounds>,radius:number)=>
    b.minX<=p.x+radius && b.maxX>=p.x-radius && b.minZ<=p.z+radius && b.maxZ>=p.z-radius;
@@ -113,7 +112,8 @@ export function createReferenceHud(map:ParkMap,overlay?:ReferenceMapOverlay,cont
   const label=(name:string,x:number,y:number)=>{
    if(labels.length>=4||x<8||x>305||y<42||y>260)return;
    ctx.font='600 19px system-ui';
-   const width=ctx.measureText(name).width;
+   let width=labelWidths.get(name);
+   if(width===undefined){width=ctx.measureText(name).width;labelWidths.set(name,width);}
    const left=x+width+8<315?x+6:x-width-6,top=y-20;
    if(left<4||labels.some(b=>left<b.right+5&&left+width>b.left-5&&top<b.bottom+3&&y>b.top-3))return;
    if(left<176&&left+width>144&&top<179&&y>140)return;
@@ -127,6 +127,24 @@ export function createReferenceHud(map:ParkMap,overlay?:ReferenceMapOverlay,cont
   // GPS is local presentation only; draw after the game rider so a matching
   // position stays visible. The overlay owns validity and clears itself on Stop.
   overlay?.draw(ctx,px,pz);
+ }
+ let lastRange=0;
+ let lastPaint:{x:number;z:number;heading:number;range:number;targetX?:number;targetZ?:number}|undefined;
+ canvas.addEventListener('contextrestored',()=>{lastPaint=undefined;labelWidths.clear();});
+ return{update(p:Pose,visible:boolean,destination:Destination|undefined,location:string,competition:boolean){
+  panel.hidden=!visible;panel.classList.toggle('reference-competition',competition);if(!visible){lastPaint=undefined;return;}
+  const fix=overlay?.position(),range=referenceLocationRange(ranges[index],p,fix);
+  const rangeText=range+' m'+(range>ranges[index]?' · GPS':'');
+  if(rangeLabel.textContent!==rangeText)rangeLabel.textContent=rangeText;
+  if(range!==lastRange){lastRange=range;button.setAttribute('aria-label',`Local map range ${range} metres. Click to change range.`);}
+  // Tracking overlays can change while the rider is still. The empty map can
+  // retain its canvas pixels until a draw input changes.
+  const cacheable=!overlay||(overlay.emptyWithoutPosition&&!fix);
+  if(!cacheable||!lastPaint||lastPaint.x!==p.x||lastPaint.z!==p.z||lastPaint.heading!==p.headingY||
+     lastPaint.range!==range||lastPaint.targetX!==destination?.x||lastPaint.targetZ!==destination?.z){
+   drawMap(p,destination,range);
+   lastPaint=cacheable?{x:p.x,z:p.z,heading:p.headingY,range,targetX:destination?.x,targetZ:destination?.z}:undefined;
+  }
   const mph=Math.round(Math.abs(p.speed)*2.23694)+' ';
   if(speedText.nodeValue!==mph)speedText.nodeValue=mph;
   if(place.textContent!==location)place.textContent=location;

@@ -554,6 +554,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const filterGuide=()=>{const query=el<HTMLInputElement>('guide-search').value.trim().toLowerCase(),kind=el<HTMLSelectElement>('guide-category').value;let shown=0;document.querySelectorAll<HTMLElement>('#landmarks .landmark').forEach(c=>{c.hidden=!(c.dataset.search!.includes(query)&&(kind==='all'||c.dataset.kind===kind));if(!c.hidden)shown++;});el('guide-count').textContent=shown+' places';};el('guide-search').oninput=filterGuide;el('guide-category').onchange=filterGuide;filterGuide();
  const firstRide=createFirstRideObjective(destinations,data.spawn,target=>{if(destination===target)destination=undefined;});
  const referenceHud=REFERENCE_STYLE?createReferenceHud(data,{
+  emptyWithoutPosition:true,
   position:()=>{const state=realLocation?.snapshot;return state?.status==='tracking'?state.fix:undefined;},
   draw:(mapContext,mapX,mapZ)=>realLocation?.drawMap(mapContext,mapX,mapZ),
  },{land:districts.land,roads:districts.roads}):undefined;
