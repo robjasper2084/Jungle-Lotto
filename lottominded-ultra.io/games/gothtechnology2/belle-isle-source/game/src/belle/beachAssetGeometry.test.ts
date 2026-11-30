@@ -49,5 +49,6 @@ test('shoreline pool keeps visible placements across quality and distance change
  pool.update(2000,0);assert.equal(mesh.visible,false);assert.equal(mesh.count,0);assert.equal(pool.stats.visible,0);
  assert.equal(matrix.version,matrixVersion);assert.equal(color.version,colorVersion);
  assert.deepEqual(matrix.updateRanges,[]);assert.deepEqual(color.updateRanges,[]);
- pool.setQuality('high');pool.update(218,0);expectVisible([1,2,0]);
+ // Below the pool limit, all three placements fit without distance sorting.
+ pool.setQuality('high');pool.update(218,0);expectVisible([0,1,2]);
 });
