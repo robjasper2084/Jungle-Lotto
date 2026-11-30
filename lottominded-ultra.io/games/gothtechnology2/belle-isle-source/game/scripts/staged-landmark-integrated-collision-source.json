@@ -1,6 +1,6 @@
 {
   "historicCommit": "06678d6a2b667d755748acbd3c810db2cb4b5a94",
-  "productionParent": "0bed77bcb95c797560ac7a8507a41dcbe2b03300",
+  "productionParent": "00aa076d12b257b92e32f1549b3c06c0ebde1d21",
   "integrationBaseCommit": "c3d4acce57fa8d37d2439623efbf9f0f782d2e2f",
   "historicalReplayInputs": {
     "public/belle/map.json": "e5c741279fe981b928c9fd4d58a72d72ae7cb017",
@@ -110,7 +110,7 @@
     },
     "src/belle/detroitGround.ts": {
       "historicBlob": "7c3358342e49fd84a4716e282f23926c3daa209e",
-      "integratedBlob": "8c6971a936e6f16ed0dca34e4cc2df91aeb469a1",
+      "integratedBlob": "7e873b2a9e87b989765b493c33f337576658d04f",
       "edits": [
         {
           "offset": 62,
@@ -118,15 +118,40 @@
           "historicText": ""
         },
         {
-          "offset": 736,
-          "length": 342,
+          "offset": 186,
+          "length": 233,
+          "historicText": "export type Street={id:string;name:string;width:number;points:Point[]};\n"
+        },
+        {
+          "offset": 670,
+          "length": 49,
+          "historicText": "  buildings:{id:string;height:number;points:Point[]}[]; water:Point[][];\n"
+        },
+        {
+          "offset": 873,
+          "length": 1382,
           "historicText": "export const districts=raw as unknown as DistrictData;\n"
+        },
+        {
+          "offset": 4692,
+          "length": 163,
+          "historicText": ""
+        },
+        {
+          "offset": 4858,
+          "length": 273,
+          "historicText": ""
+        },
+        {
+          "offset": 5334,
+          "length": 337,
+          "historicText": ""
         }
       ]
     },
     "src/belle/geology.ts": {
       "historicBlob": "b9a9f71c5c39afd492d4d62863f29ac74e54b2a8",
-      "integratedBlob": "f0a6e6095373c939269ff82cdec87d1dca600444",
+      "integratedBlob": "132aea2f4fd09b5a0be4a1a6fa15e35e13482edd",
       "edits": [
         {
           "offset": 272,
@@ -135,56 +160,56 @@
         },
         {
           "offset": 4059,
-          "length": 790,
+          "length": 811,
           "historicText": "export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){\n const boulders=planBoulders(map,terrain),pools:{shape:number;detail:'near'|'far';mesh:T.InstancedMesh}[]=[];\n"
         },
         {
-          "offset": 6155,
+          "offset": 6176,
           "length": 82,
           "historicText": "   mesh.castShadow=false;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.count=0;mesh.visible=false;\n"
         },
         {
-          "offset": 6290,
+          "offset": 6311,
           "length": 116,
           "historicText": "   scene.add(mesh);pools.push({shape,detail,mesh});\n"
         },
         {
-          "offset": 6703,
-          "length": 916,
+          "offset": 6724,
+          "length": 944,
           "historicText": " let quality:GeologyTier='automatic',lastX=Infinity,lastZ=Infinity;\n const stats={boulders:boulders.length,drawCalls:pools.length,activeDrawCalls:0,visibleNear:0,visibleFar:0,triangles,colliders:boulders.length};\n function update(x:number,z:number){\n  if(Math.hypot(x-lastX,z-lastZ)<6)return;\n  lastX=x;lastZ=z;\n"
         },
         {
-          "offset": 7673,
+          "offset": 7722,
           "length": 221,
           "historicText": "  stats.visibleNear=selected.near.length;stats.visibleFar=selected.far.length;stats.activeDrawCalls=0;\n  for(const {shape,detail,mesh}of pools){\n"
         },
         {
-          "offset": 7982,
+          "offset": 8031,
           "length": 215,
           "historicText": ""
         },
         {
-          "offset": 8295,
-          "length": 178,
+          "offset": 8344,
+          "length": 500,
           "historicText": ""
         },
         {
-          "offset": 8687,
+          "offset": 9058,
           "length": 111,
           "historicText": "    mesh.setColorAt(i,color.setHSL(.09+b.hue*.045,.065+b.hue*.05,.70+b.hue*.12));\n"
         },
         {
-          "offset": 8805,
+          "offset": 9176,
           "length": 173,
           "historicText": "   if(mesh.count){mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}\n"
         },
         {
-          "offset": 8982,
+          "offset": 9353,
           "length": 129,
           "historicText": ""
         },
         {
-          "offset": 9248,
+          "offset": 9619,
           "length": 167,
           "historicText": ""
         }
@@ -224,11 +249,11 @@
     },
     "src/belle/realisticMaterials.ts": {
       "historicBlob": "27afa040de6e57073f3ffe396fb9bfb02e49b42d",
-      "integratedBlob": "f32e42ac49dc9c4f8a8bf45c142052ecc9322a04",
+      "integratedBlob": "b41a3d70a2c0d2523f8306820e608b78052b864a",
       "edits": [
         {
           "offset": 4048,
-          "length": 123,
+          "length": 168,
           "historicText": "   if(!(material instanceof T.MeshStandardMaterial)||done.has(material))return material;\n"
         }
       ]
@@ -246,7 +271,7 @@
     },
     "src/belle/sunsetGarden.ts": {
       "historicBlob": "eaa002a29622236cb392c7fdeb2878615edd15d8",
-      "integratedBlob": "02b7a54cfd1f5d6514a737c96725c98fb40e0b4a",
+      "integratedBlob": "ded1133bd25ec63c995c09e58e5f13f4b90b3425",
       "edits": [
         {
           "offset": 3447,
@@ -279,39 +304,19 @@
           "historicText": " for(const batch of tiles.values())batch.computeBoundingSphere();\n"
         },
         {
-          "offset": 10433,
-          "length": 122,
-          "historicText": ""
+          "offset": 10346,
+          "length": 908,
+          "historicText": " const flowerGeo=new T.SphereGeometry(1,7,4),distantPetal=new T.SphereGeometry(1,4,2);\n const stemGeo=new T.CylinderGeometry(.009,.015,1,4);\n const flowerMat=standard('Reference late-summer flower heads',0xffcf54),stemMat=standard('Reference flower stems',0x58662e);\n const beds=new Map<string,number[]>(),flowerTiles:{bounds:T.Box2;blooms:T.InstancedMesh}[]=[];\n const flowerPosition=new T.Vector2();\n // Sample in planting order so spatial batching preserves every height and tint.\n const heights=flowers.map((p,i)=>{\n  const key=Math.floor(p.x/128)+','+Math.floor(p.z/128);\n  const bed=beds.get(key);\n  if(bed)bed.push(i);else beds.set(key,[i]);\n  return .25+rand()*.25;\n });\n for(const indices of beds.values()){\n  const blooms=new T.InstancedMesh(flowerGeo,flowerMat,indices.length*5);\n  const stems=new T.InstancedMesh(stemGeo,stemMat,indices.length);\n  const bounds=new T.Box2();\n  indices.forEach((i,slot)=>{\n   const p=flowers[i],h=heights[i];\n   bounds.expandByPoint(flowerPosition.set(p.x,p.z));\n   dummy.position.set(p.x,p.y+h*.5,p.z);dummy.rotation.set(0,0,0);dummy.scale.set(1,h,1);\n   dummy.updateMatrix();stems.setMatrixAt(slot,dummy.matrix);\n   for(let k=0;k<5;k++){\n    const a=k/5*Math.PI*2;\n    dummy.position.set(p.x+Math.cos(a)*.065,p.y+h,p.z+Math.sin(a)*.065);\n    dummy.scale.set(.065,.025,.055);dummy.rotation.y=a;dummy.updateMatrix();\n    blooms.setMatrixAt(slot*5+k,dummy.matrix);blooms.setColorAt(slot*5+k,color.setHex(i%4===0?0xffe5b5:0xffbf28));\n   }\n  });\n  blooms.computeBoundingSphere();stems.computeBoundingSphere();\n  root.add(blooms,stems);flowerTiles.push({bounds,blooms});\n }\n"
         },
         {
-          "offset": 11147,
-          "length": 409,
-          "historicText": ""
+          "offset": 12809,
+          "length": 1681,
+          "historicText": "  if(root.visible){\n   flowerPosition.set(eyeX,eyeZ);\n   for(const {bounds,blooms} of flowerTiles){\n    const distance=bounds.distanceToPoint(flowerPosition);\n    if(distance>200)blooms.geometry=distantPetal;\n    else if(distance<170)blooms.geometry=flowerGeo;\n"
         },
         {
-          "offset": 12353,
-          "length": 93,
-          "historicText": ""
-        },
-        {
-          "offset": 12521,
-          "length": 87,
-          "historicText": "  root.add(blooms,stems);flowerTiles.push({bounds,blooms});\n"
-        },
-        {
-          "offset": 12611,
-          "length": 36,
-          "historicText": ""
-        },
-        {
-          "offset": 14256,
-          "length": 140,
-          "historicText": ""
-        },
-        {
-          "offset": 14603,
-          "length": 345,
-          "historicText": ""
+          "offset": 14499,
+          "length": 787,
+          "historicText": " },root};\n"
         }
       ]
     },
@@ -328,7 +333,7 @@
     },
     "src/belle/terrain.ts": {
       "historicBlob": "41726e77171ac9e866510b169927e935d6dfefaf",
-      "integratedBlob": "e31de63b9461ea4cb48c958c774be95a1b6cad4c",
+      "integratedBlob": "14a8e6eaf52c6076d18cf48ef4883850232c45d1",
       "edits": [
         {
           "offset": 194,
@@ -336,14 +341,29 @@
           "historicText": ""
         },
         {
-          "offset": 2205,
+          "offset": 1313,
+          "length": 103,
+          "historicText": "import {districts,districtHeight,greenwayHeight} from './detroitGround.ts';\n"
+        },
+        {
+          "offset": 2232,
           "length": 1450,
           "historicText": "export type ParkMap={lagoonHabitat?:{id:string;view:Point;look:Point;description:string};lakeHabitat?:{id:string;view:Point;look:Point;reference:string;description:string};historicHouses?:{id:string;name:string;center:Point;angle:number;view:Point;look:Point;description:string}[];facilities?:ParkFacilities;outerIslets?:{id:string;name:string;points:Point[]}[];entranceSign?:{id:string;point:Point;direction:number;source:string};landPolygons?:Point[][][];waterwayRoutes?:{id:string;name:string;points:Point[];width:number;widthEvidence:string}[];waterSources?:{id:string;name:string;points:Point[];holes:Point[][]}[];conservatory?:ConservatoryLayout;aquarium?:AquariumLayout;dossin?:DossinLayout;monuments?:Monument[];origin:Point;traffic?:{id:string;p:Point;kind:string;markings:string;direction:string}[];island:Point[];mainland:Point[];shoreline:Point[];bridge:{a:Point;b:Point;length:number;width:number};spawn:{x:number;z:number;heading:number};roads:{id:string;name:string;points:Point[];width:number;foot:boolean;bridge:boolean;surface:string;surfaceEvidence?:string;sidewalk?:boolean;highway?:string;oneway?:number;lanes?:number;maxspeed?:string;cycleTrack?:boolean;cycleSide?:string}[];buildings:{id:string;name:string;points:Point[];height:number}[];water:{id:string;name:string;points:Point[];holes:Point[][]}[];areas:{id:string;name:string;kind:string;points:Point[];holes?:Point[][]}[];landmarks:Landmark[];pois:any[]};\n"
         },
         {
-          "offset": 8764,
-          "length": 1564,
+          "offset": 6023,
+          "length": 376,
+          "historicText": ""
+        },
+        {
+          "offset": 9167,
+          "length": 1571,
           "historicText": " constructor(map:ParkMap,connectedMainland=false){this.map=map;this.connectedMainland=connectedMainland;this.activityCollision=new FacilityCollision({...map,facilities:activityFacilities()});this.lagoonRails=[...lagoonBridges(map),...waterfrontRails];this.facilities=new FacilityCollision(map);this.beaches=makeBeachProfiles(map);this.monuments=monumentSolids(map.monuments||[]);this.smallBridges=new SmallBridgeCollision(makeSmallBridgePlan(map,(x,z)=>this.height(x,z)));this.decks=map.roads.filter(r=>r.bridge||r.points.some(p=>map.water.some(w=>inside(p[0],p[1],w.points)&&!w.holes.some(h=>inside(p[0],p[1],h))))); for(const r of this.decks)for(let i=1;i<r.points.length;i++)this.deckSegments.push({a:r.points[i-1],b:r.points[i],radius:r.width*.5,bounds:bounds([r.points[i-1],r.points[i]],r.width*.5)}); const districtBuildings=new Set(connectedMainland?districts.buildings:[]);for(const b of [...map.buildings,...districtBuildings]){if(map.facilities?.sites.some(s=>s.id===b.id&&s.kind==='shelter')&&!ENCLOSED_SHELTERS.has(b.id))continue;if(b.id===YACHT.id||map.dossin?.ids.includes(b.id)||b.id===map.conservatory?.id||b.id===map.aquarium?.id)continue;const xs=b.points.map(p=>p[0]),zs=b.points.map(p=>p[1]);this.boxes.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),height:REFERENCE_HEIGHTS[b.id]??b.height,base:districtBuildings.has(b)?this.height(...b.points[0]):2,points:b.points});}}\n"
+        },
+        {
+          "offset": 12920,
+          "length": 529,
+          "historicText": " sampleGround(x:number,z:number,out:GroundSample,referenceY?:number){out.height=this.height(x,z,referenceY);const step=.3,dx=(this.height(x+step,z,referenceY)-this.height(x-step,z,referenceY))/(step*2),dz=(this.height(x,z+step,referenceY)-this.height(x,z-step,referenceY))/(step*2),n=Math.hypot(dx,1,dz);out.normal.x=-dx/n;out.normal.y=1/n;out.normal.z=-dz/n;out.surface='pavement';out.offCourse=!this.land(x,z,referenceY);return out;}\n"
         }
       ]
     },
@@ -370,7 +390,7 @@
     },
     "src/belle/world.ts": {
       "historicBlob": "d5c61693b4c4cd4be9e7d580f2942b5a958338f1",
-      "integratedBlob": "618825211cd46f68495fddeeb6f9a81fc1d437d3",
+      "integratedBlob": "621bfb442a95be3eb679dbbd6e52f42df0f13978",
       "edits": [
         {
           "offset": 3881,
@@ -393,48 +413,58 @@
           "historicText": "import {tuneConservatoryMaterial} from './conservatoryVisuals.ts';\n"
         },
         {
-          "offset": 5106,
+          "offset": 5063,
+          "length": 422,
+          "historicText": ""
+        },
+        {
+          "offset": 5528,
           "length": 115,
           "historicText": "import {finishAsphalt,finishBank} from './surfaceFinish.ts';\n"
         },
         {
-          "offset": 7768,
+          "offset": 7540,
+          "length": 163,
+          "historicText": "export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:ParkMap,terrain:ParkTerrain,status:(s:string)=>void,renderProbe?:NatureRenderProbe,compactMultisampledLeaves=false){\n"
+        },
+        {
+          "offset": 8158,
           "length": 205,
           "historicText": " const [islandSky]=await Promise.all([createIslandSky(scene,renderer,status),loadRealisticMaterials(renderer)]);if(REFERENCE_STYLE)renderer.toneMappingExposure=1.02;\n"
         },
         {
-          "offset": 10485,
-          "length": 559,
+          "offset": 10875,
+          "length": 1484,
           "historicText": " const bankPositions:number[]=[],bankIndices:number[]=[],sandyBankIndices:number[]=[];for(const shore of [data.island,...(data.outerIslets||[]).map(i=>i.points)]){const base=bankPositions.length/3;const outline=shore.slice(0,-1);let signed=0;outline.forEach((p,i)=>{const q=outline[(i+1)%outline.length];signed+=p[0]*q[1]-q[0]*p[1];});outline.forEach((p,i)=>{const prev=outline[(i+outline.length-1)%outline.length],next=outline[(i+1)%outline.length],dx=next[0]-prev[0],dz=next[1]-prev[1],len=Math.hypot(dx,dz)||1,side=Math.sign(signed);bankPositions.push(p[0],terrain.height(p[0],p[1]),p[1],p[0]+dz/len*4*side,-.1,p[1]-dx/len*4*side);const a=base+i*2,b=base+((i+1)%outline.length)*2;const q=outline[(i+1)%outline.length],mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2,sandy=terrain.beaches.some(beach=>beach.waterside.some(e=>segment(mx,mz,e.a,e.b).d<.2));(sandy?sandyBankIndices:bankIndices).push(a,b,a+1,b,b+1,a+1);});}const bankGeometry=new T.BufferGeometry();bankGeometry.setAttribute('position',new T.Float32BufferAttribute(bankPositions,3));bankGeometry.setIndex([...bankIndices,...sandyBankIndices]);bankGeometry.addGroup(0,bankIndices.length,0);bankGeometry.addGroup(bankIndices.length,sandyBankIndices.length,1);bankGeometry.computeVertexNormals();const bankMaterial=mat(0xffffff);bankMaterial.side=T.DoubleSide;const bankUV:number[]=[];for(let i=0;i<bankPositions.length;i+=3)bankUV.push(bankPositions[i]/3,bankPositions[i+2]/3);bankGeometry.setAttribute('uv',new T.Float32BufferAttribute(bankUV,2));bankMaterial.name='Park grass bank';finishBank(bankMaterial,0,2);add(bankGeometry,[bankMaterial,beachStats.material]);const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement);const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete),shoreStrata=addShoreStrata(scene,data,terrain);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);\n const waterBanks=addWaterBanks(scene,data,terrain,grass);addWoodlandFloor(scene,data);await yieldStartupTask();\n"
         },
         {
-          "offset": 15302,
+          "offset": 16617,
           "length": 465,
           "historicText": " status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene);islandSky.dressSkyline(windsor);\n"
         },
         {
-          "offset": 24524,
-          "length": 867,
+          "offset": 25839,
+          "length": 841,
           "historicText": " status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false,compactMultisampledLeaves);const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const geology=addGeology(scene,data,terrain);status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene);const oudolf=addOudolfDetails(scene,data,grass);const lakeHabitat=await addLakeHabitat(scene);let lastX=Infinity,lastZ=Infinity;\n"
         },
         {
-          "offset": 25392,
+          "offset": 26681,
           "length": 239,
           "historicText": ""
         },
         {
-          "offset": 25692,
+          "offset": 26981,
           "length": 71,
           "historicText": ""
         },
         {
-          "offset": 27517,
+          "offset": 28806,
           "length": 368,
           "historicText": " landmarks.scene.traverse(o=>{if(!(o instanceof T.Mesh))return;const sphere=o.geometry.boundingSphere!;\n  landmarkDraws.push({mesh:o,center:sphere.center.clone().applyMatrix4(o.matrixWorld),radius:sphere.radius*Math.max(...o.scale.toArray()),range:landmarkDisplayRange(o.name),shadow:o.castShadow});\n"
         },
         {
-          "offset": 30014,
-          "length": 4625,
+          "offset": 31303,
+          "length": 4803,
           "historicText": " return {observeStagedActor:stagedProof?.observeActor,prepareYachtClub,prepareCadillacLandmarks,boatWake:(wake:typeof playerWake)=>{playerWake=wake;},prepareSplitDetail:()=>landmarkDetail.prepare(),splitBatchRoot:()=>landmarkDetail.batchRoot,beginSplitView:(camera:T.Camera)=>landmarkDetail.beginView(camera),endSplitView:()=>landmarkDetail.endView(),splitDetail:(enabled:boolean)=>{landmarkDetail.setActive(enabled);nature.setSplitDetail(enabled);},sky:islandSky,trafficRay:traffic.raycast,waterVehicle:water.setVehicle,contactVehicle(pose:ContactShadowPose|null){contactShadow.update(pose);},quality,setBudget(scale:number){quality.setBudget(scale);},setQuality(q:string){quality.setQuality(q);},update(time:number,x:number,z:number,camera:T.Camera,running=true,allowDeferred=true){stagedStudies?.maintainOwnership();stagedProof?.observeView(time,x,z,camera);const firstWorldView=sharedFrameWork.begin(time);if(renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective)&&shadowCadence.shouldRefresh(time,x,z))renderer.shadowMap.needsUpdate=true;referenceGarden?.update(x,z,camera);localLights.beginFrame(x,z);conservatoryGarden.update(x,z);updateYachtClub(x,z,camera,running&&allowDeferred);golfCenterDetail.update(x,z,camera,running&&allowDeferred);referenceArchitectureDetail.update(x,z,camera,running&&allowDeferred);playgroundDetail.update(x,z,camera,running&&allowDeferred);const skyLight=islandSky.update(camera,x,z);if(REFERENCE_STYLE&&islandSky.artStyle==='authentic'&&scene.fog instanceof T.FogExp2)scene.fog.density=.00012;const lampNight=1-smooth(-.12,.08,sunDirection(islandSky.renderHour)[1]);if(firstWorldView){coastGuard.update(time,lampNight);bridgeLights.setMood(islandSky.artStyle);streetLights.setMood(islandSky.artStyle);bridgeLights.setNight(lampNight);streetLights.setNight(lampNight);water.setLighting(skyLight.reflection,skyLight.light,skyLight.sun,skyLight.glint);water.setFountainNight(lampNight);}bridgeLights.update(time,x,z);water.setShipWakes([...(playerWake?[playerWake]:[]),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));water.update(time,camera);waterfront.update(x,z,lampNight);koi.update(time,x,z);waterfowl.update(time,x,z);shoreBirds.update(time,x,z);fountainFlow.update(time,x,z,lampNight);birds.update(time,x,z);gulls.update(time,x,z);activities.update(islandSky.hour,x,z);nature.update(x,z,skyLight.night,skyLight.golden);shoreDetails.update(x,z);beachStats.update(x,z);if(firstWorldView){shoreDetails.animate(time,skyLight.light);gardens.animate(time);}waterBanks.update(x,z);geology.update(x,z);canalRoots.update(x,z);livingCanals.update(x,z,time);if(firstWorldView)canalReflections.update(time);meadow.update(time,x,z,camera.position.y-1.5);updateDetroitArt(x,z,camera);aquariumLife?.update(time,x,z);dossinLighting?.update(x,z);localLights.update();if(Math.hypot(x-lastX,z-lastZ)>30){lastX=x;lastZ=z;historic.scene.visible=visibleWithHysteresis(Math.hypot(x-1428,z-1000),900,historic.scene.visible,50);lakeHabitat.update(x,z);lagoonBridge.visible=visibleWithHysteresis(Math.hypot(x-3950,z+200),600,lagoonBridge.visible,40);facilities.update(x,z);streetStats.update(x,z);gardens.update(x,z);oudolf.update(x,z);for(const item of landmarkDraws){const distance=Math.hypot(item.center.x-x,item.center.z-z);item.mesh.visible=!item.mesh.userData.staticSprayReplaced&&(/MacArthur/.test(item.mesh.name)||visibleWithHysteresis(distance,item.range+item.radius,item.mesh.visible,item.range<200?14:45));item.mesh.castShadow=directionalCasterEligible(quality.effective,Math.max(0,distance-(item.mesh.castShadow?12:0)),item.radius,item.shadow);}}},stats:{performanceDiagnostic:localPerformanceProbe(),bridgePhotoFinish,bridgeRailFinish,water:{shallow:water.shallowStats},groundBatch,conservatoryGarden:conservatoryGarden.stats,splitLandmarks:landmarkDetail.stats,smallBridges:smallBridges.stats,traffic:traffic.stats,waterfowl:waterfowl.stats,gulls:gulls.stats,shoreBirds:shoreBirds.stats,activities:activities.stats,meadow:meadow.stats,playgrounds:playgroundStats,golfCenter:golfStats,yachtClub:yachtStats,koi:koi.stats,fountains:fountainFlow.stats,lakeHabitat:lakeHabitat.stats,birds:birds.stats,facilities:facilities.stats,beaches:{triangles:beachStats.triangles,detail:beachStats.stats},shore:{...shoreDetails.stats,lagoonSedges:waterBanks.stats,strata:shoreStrata.stats},geology:geology.stats,canalRoots:canalRoots.stats,livingCanals:livingCanals.stats,canalReflections:canalReflections.stats,gardens:gardens.stats,street:streetStats,nature:nature.stats,trees:nature.stats.trees,landmarks:data.landmarks.length,roads:data.roads.length}};\n"
         }
       ]

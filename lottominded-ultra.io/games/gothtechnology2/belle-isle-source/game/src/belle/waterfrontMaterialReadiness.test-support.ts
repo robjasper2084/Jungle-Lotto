@@ -10,7 +10,10 @@ const blob=(bytes:Buffer)=>createHash('sha1').update(Buffer.from('blob '+bytes.l
 const sha=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex');
 
 export function originalWorldAuthoritySource(integratedWorld:Buffer,readinessBytes:Buffer){
- const worldBytes=historicalCollisionSource('src/belle/world.ts',integratedWorld);
+ return historicalWorldAuthoritySource(historicalCollisionSource('src/belle/world.ts',integratedWorld),readinessBytes);
+}
+
+export function historicalWorldAuthoritySource(worldBytes:Buffer,readinessBytes:Buffer){
  assert.equal(blob(worldBytes),'d5c61693b4c4cd4be9e7d580f2942b5a958338f1','Exact reviewed world with staged foliage option and readiness registration');
  assert.equal(sha(readinessBytes),'622d2d5ed3529ac5715382a23991f0b5608c1411ebfd8c4e959d123406d3d879','Exact reviewed readiness helper');
  let source=worldBytes.toString('utf8');

@@ -1,0 +1,1 @@
+Request one isolated KTX2 build and native gallery for the photo material candidate. Parent runtime and all release branches remain protected. No merge, deployment or acceptance authorization. The runtime tree is unchanged from 43780179ca33abe14db504b4db5f9605a0294ae4.

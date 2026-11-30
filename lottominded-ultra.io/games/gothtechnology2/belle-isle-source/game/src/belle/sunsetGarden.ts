@@ -111,46 +111,9 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
    }
   }
  }
- const flowerGeo=new T.SphereGeometry(1,7,4),distantPetal=new T.SphereGeometry(1,4,2);
- flowerGeo.boundingSphere=new T.Sphere(new T.Vector3(),1);
- distantPetal.boundingSphere=flowerGeo.boundingSphere.clone();
- const stemGeo=new T.CylinderGeometry(.009,.015,1,4);
- const flowerMat=standard('Reference late-summer flower heads',0xffcf54),stemMat=standard('Reference flower stems',0x58662e);
- const beds=new Map<string,number[]>(),flowerTiles:{bounds:T.Box2;blooms:T.InstancedMesh}[]=[];
- const flowerPosition=new T.Vector2();
- // Sample in planting order so spatial batching preserves every height and tint.
- const heights=flowers.map((p,i)=>{
-  const key=Math.floor(p.x/128)+','+Math.floor(p.z/128);
-  const bed=beds.get(key);
-  if(bed)bed.push(i);else beds.set(key,[i]);
-  return .25+rand()*.25;
- });
- // Keep a single flower draw when the entire garden uses the same detail.
- // The mixed view uses independently culled tiles, including separate stem bounds.
- const combined=beds.size>1?new T.InstancedMesh(flowerGeo,flowerMat,flowers.length*5):null;
- const combinedGroup=new T.Group(),gardenBounds=new T.Box2();
- if(combined){combinedGroup.visible=false;combinedGroup.add(combined);root.add(combinedGroup);}
- for(const indices of beds.values()){
-  const blooms=new T.InstancedMesh(flowerGeo,flowerMat,indices.length*5);
-  const stems=new T.InstancedMesh(stemGeo,stemMat,indices.length);
-  const bounds=new T.Box2();
-  indices.forEach((i,slot)=>{
-   const p=flowers[i],h=heights[i];
-   bounds.expandByPoint(flowerPosition.set(p.x,p.z));
-   dummy.position.set(p.x,p.y+h*.5,p.z);dummy.rotation.set(0,0,0);dummy.scale.set(1,h,1);
-   dummy.updateMatrix();stems.setMatrixAt(slot,dummy.matrix);
-   for(let k=0;k<5;k++){
-    const a=k/5*Math.PI*2;
-    dummy.position.set(p.x+Math.cos(a)*.065,p.y+h,p.z+Math.sin(a)*.065);
-    dummy.scale.set(.065,.025,.055);dummy.rotation.y=a;dummy.updateMatrix();
-    blooms.setMatrixAt(slot*5+k,dummy.matrix);blooms.setColorAt(slot*5+k,color.setHex(i%4===0?0xffe5b5:0xffbf28));
-    if(combined){combined.setMatrixAt(i*5+k,dummy.matrix);combined.setColorAt(i*5+k,color);}
-   }
-  });
-  blooms.computeBoundingSphere();stems.computeBoundingSphere();
-  root.add(blooms,stems);flowerTiles.push({bounds,blooms});gardenBounds.union(bounds);
- }
- combined?.computeBoundingSphere();
+ const flowerGeo=new T.SphereGeometry(1,7,4),flowerMat=standard('Reference late-summer flower heads',0xffcf54);const blooms=new T.InstancedMesh(flowerGeo,flowerMat,flowers.length*5);const stemMat=standard('Reference flower stems',0x58662e);const stems=new T.InstancedMesh(new T.CylinderGeometry(.009,.015,1,4),stemMat,flowers.length);
+ flowers.forEach((p,i)=>{const h=.25+rand()*.25;dummy.position.set(p.x,p.y+h*.5,p.z);dummy.rotation.set(0,0,0);dummy.scale.set(1,h,1);dummy.updateMatrix();stems.setMatrixAt(i,dummy.matrix);for(let k=0;k<5;k++){const a=k/5*Math.PI*2;dummy.position.set(p.x+Math.cos(a)*.065,p.y+h,p.z+Math.sin(a)*.065);dummy.scale.set(.065,.025,.055);dummy.rotation.y=a;dummy.updateMatrix();blooms.setMatrixAt(i*5+k,dummy.matrix);blooms.setColorAt(i*5+k,color.setHex(i%4===0?0xffe5b5:0xffbf28));}});root.add(blooms,stems);
+ const updateFlowers=prepareFlowerDetail(root,blooms,stems,flowers);
  // Small fallen leaves create a readable path edge without expensive particles.
  const litter=new T.InstancedMesh(leafGeo,new T.MeshStandardMaterial({color:0xffb54a,roughness:1,side:T.DoubleSide}),sites.length*12);
  let count=0;sites.forEach(p=>{for(let i=0;i<12;i++){const x=p.x+(rand()-.5)*p.r*2,z=p.z+(rand()-.5)*p.r*2;if(!terrain.land(x,z))continue;dummy.position.set(x,terrain.height(x,z)+.045,z);dummy.rotation.set(0,rand()*6,0);dummy.scale.setScalar(.32+rand()*.22);dummy.updateMatrix();litter.setMatrixAt(count++,dummy.matrix);}});litter.count=count;root.add(litter);
@@ -161,24 +124,58 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  scene.add(root);
  return{setQuality(q:string){leaves.visible=q!=='smooth';},stats:{trees:sites.length,leaves:leafCount,rocks:rocks.length,lamps:decor.length,flowers:flowers.length},update(x:number,z:number,eyeX=x,eyeZ=z){
   root.visible=Math.hypot(x-center.x,z-center.z)<center.radius+610;
-  if(root.visible){
-   flowerPosition.set(eyeX,eyeZ);
-   if(combinedGroup.visible&&combined?.geometry===distantPetal&&gardenBounds.distanceToPoint(flowerPosition)>200)return;
-   let nearBeds=0;
-   for(const {bounds,blooms} of flowerTiles){
-    const distance=bounds.distanceToPoint(flowerPosition);
-    if(distance>200)blooms.geometry=distantPetal;
-    else if(distance<170)blooms.geometry=flowerGeo;
-    if(blooms.geometry===flowerGeo)nearBeds++;
-   }
-   if(combined){
-    const uniform=nearBeds===0||nearBeds===flowerTiles.length;
-    if(uniform)combined.geometry=nearBeds?flowerGeo:distantPetal;
-    if(combinedGroup.visible!==uniform){
-     combinedGroup.visible=uniform;
-     for(const {blooms} of flowerTiles)blooms.visible=!uniform;
-    }
+  if(root.visible)updateFlowers(eyeX,eyeZ);
+ },root};
+}
+
+/** Keep a single draw for a uniformly near or distant garden. On its approach,
+ * the nearest flower bed only selects the detailed petals in its own area. */
+function prepareFlowerDetail(root:T.Group,whole:T.InstancedMesh<T.SphereGeometry,T.MeshStandardMaterial>,wholeStems:T.InstancedMesh,flowers:readonly {x:number;z:number}[]){
+ const near=whole.geometry,far=new T.SphereGeometry(1,4,2);
+ // Both unit spheres fit the same bound, including their different equator vertices.
+ near.boundingSphere=new T.Sphere(new T.Vector3(),1);
+ far.boundingSphere=near.boundingSphere.clone();
+ whole.computeBoundingSphere();wholeStems.computeBoundingSphere();
+ const beds=new Map<string,number[]>();
+ flowers.forEach(({x,z},i)=>{
+  const key=Math.floor(x/128)+','+Math.floor(z/128);
+  const bed=beds.get(key);
+  if(bed)bed.push(i);else beds.set(key,[i]);
+ });
+ const detail=new T.Group(),matrix=new T.Matrix4(),tint=new T.Color(),eye=new T.Vector2(),gardenBounds=new T.Box2();
+ detail.visible=false;root.add(detail);
+ const tiles=Array.from(beds.values(),indices=>{
+  const mesh=new T.InstancedMesh(near,whole.material,indices.length*5),bounds=new T.Box2();
+  const stems=new T.InstancedMesh(wholeStems.geometry,wholeStems.material,indices.length);
+  for(const [slot,index] of indices.entries()){
+   const p=flowers[index];
+   bounds.expandByPoint(eye.set(p.x,p.z));
+   wholeStems.getMatrixAt(index,matrix);stems.setMatrixAt(slot,matrix);
+   for(let petal=0;petal<5;petal++){
+    whole.getMatrixAt(index*5+petal,matrix);mesh.setMatrixAt(slot*5+petal,matrix);
+    whole.getColorAt(index*5+petal,tint);mesh.setColorAt(slot*5+petal,tint);
    }
   }
- },root};
+  mesh.computeBoundingSphere();stems.computeBoundingSphere();
+  detail.add(mesh,stems);
+  gardenBounds.union(bounds);
+  return {mesh,bounds};
+ });
+ return (x:number,z:number)=>{
+  eye.set(x,z);
+  if(whole.visible&&whole.geometry===far&&gardenBounds.distanceToPoint(eye)>200)return;
+  let nearBeds=0;
+  for(const {mesh,bounds} of tiles){
+   const distance=bounds.distanceToPoint(eye);
+   if(distance>200)mesh.geometry=far;
+   else if(distance<170)mesh.geometry=near;
+   if(mesh.geometry===near)nearBeds++;
+  }
+  detail.visible=nearBeds>0&&nearBeds<tiles.length;
+  if(detail.visible&&!detail.parent)root.add(detail);
+  if(!detail.visible&&detail.parent)detail.removeFromParent();
+  whole.visible=!detail.visible;
+  wholeStems.visible=whole.visible;
+  whole.geometry=nearBeds?near:far;
+ };
 }

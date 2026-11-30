@@ -7,7 +7,8 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {WebGLRenderList} from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import {waterfrontMaterialReadiness} from './waterfrontMaterialReadiness.ts';
-import {originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
+import {historicalWorldAuthoritySource,originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
+import {historicalCollisionSource} from './stagedLandmarkCollisionSource.test-support.ts';
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -165,10 +166,18 @@ test('source conservation rejects changes to the world, staged foliage option, r
  for(const changed of [text.replace('roughness=.8','roughness=.7'),text.replace(addition,''),text.replace(addition,addition+addition),
   text.replace("from './waterfrontMaterialReadiness.ts'","from './unreviewed-readiness.ts'"),
   text.replace('.register(waterfrontMaterialReadiness)','.register(otherReadiness)'),text.replace('.register(waterfrontMaterialReadiness)',''),
-  text.replace('compactMultisampledLeaves=false','compactMultisampledLeaves=true'),
-  text.replace('antialias===false,compactMultisampledLeaves);','antialias===false,!compactMultisampledLeaves);')]){
+  text.replace('antialias===false);','antialias===true);')]){
   assert.notEqual(changed,text,'Negative control must actually mutate source');
   assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world/);
+ }
+ const historical=historicalCollisionSource('src/belle/world.ts',world).toString();
+ for(const [from,to] of [
+  ['compactMultisampledLeaves=false','compactMultisampledLeaves=true'],
+  ['antialias===false,compactMultisampledLeaves);','antialias===false,!compactMultisampledLeaves);'],
+ ]){
+  const changed=historical.replace(from,to);
+  assert.notEqual(changed,historical,'Historical negative control must actually mutate source');
+  assert.throws(()=>historicalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world/);
  }
  assert.throws(()=>originalWorldAuthoritySource(world,Buffer.concat([helper,Buffer.from('\n')])),/Exact reviewed readiness helper/);
 });

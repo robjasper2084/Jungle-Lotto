@@ -24,7 +24,7 @@ import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
 type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
-export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false,compactMultisampledLeaves=false){
+export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false){
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
  const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
  const manifest:Manifest=await json('manifest.json'),plan:NaturePlan=await json('placements.json');if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
@@ -38,7 +38,6 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
- const multisampledLeaves:ReferenceLeafDisplay[]=[];
  if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
@@ -94,12 +93,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
    if(REFERENCE_STYLE&&part==='leaves'){
-    const multisampled=!singleSample&&(low||compactMultisampledLeaves);
-    if(singleSample||multisampled)applyLeafOutline(season.material,multisampled);
-    // Nearby leaves keep the authored geometry whenever the wind shader moves them.
-    const display=new ReferenceLeafDisplay(mesh,singleSample||multisampled,low?smoothIndices.get(entry.id):undefined);
+    // Rigid near leaves can use the same alpha-to-coverage outline as far
+    // foliage. WorldAtmosphere selects the original mesh whenever wind bends it.
+    applyLeafOutline(season.material,!singleSample);
+    const display=new ReferenceLeafDisplay(mesh,true,low?smoothIndices.get(entry.id):undefined);
     leafDisplays.push(display);
-    if(multisampled)multisampledLeaves.push(display);
    }
    (low?far:meshes).push(mesh);
   }
@@ -199,19 +197,17 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const shadowVisibility=new TreeShadowVisibility();
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
-  if(singleSample){
-   const useCards=!xr&&!target?.samples;
-   for(const display of leafDisplays)display.setSingleSample(useCards);
-  }else{
-   for(const display of multisampledLeaves)display.setSingleSample(!xr&&!target);
-  }
+  const useCards=!xr&&(singleSample?!target?.samples:!target);
+  for(const display of leafDisplays)display.setSingleSample(useCards);
   const selectionStart=renderProbe?.active?renderProbe.now():0;
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}
   const cullStart=renderProbe?.active?renderProbe.now():0;
   const shadowView=shadowVisibility.forRender(scene,args[0],args[2]);
   for(const pool of pools){
-   pool.nearVisibility?.render(args[2],shadowView);
+   // The ground-cover pools only receive shadows. Their instance list belongs
+   // to the color camera even while the directional light is updating.
+   pool.nearVisibility?.render(args[2],pool.far?shadowView:false);
    pool.farVisibility?.render(args[2]);
   }
   if(renderProbe?.active)renderProbe.elapsed('cullCpuMs',cullStart);

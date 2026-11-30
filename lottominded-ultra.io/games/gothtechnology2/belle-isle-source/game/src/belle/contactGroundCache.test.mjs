@@ -13,7 +13,7 @@ const work=path.join(game,'.test');
 // unchanged in both bundles. Trace only records the completed vertex reads.
 async function implementation(stringKeys,trace=false){
  const outfile=path.join(work,`contact-ground-${stringKeys?'strings':'numbers'}${trace?'-trace':''}.mjs`);
- await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE,MASCOT_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {FallenSupport} from './runtime/ride-core/src/fallenSupport.ts';export {CrashContact} from './runtime/elmwood-source/src/detroit/riding/crashContact.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'contact-parity',setup(b){
+ await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE,MASCOT_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {FallenSupport} from './runtime/ride-core/src/fallenSupport.ts';export {ContactVertices} from './runtime/ride-core/src/contactVertices.ts';export {CrashContact} from './runtime/elmwood-source/src/detroit/riding/crashContact.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'contact-parity',setup(b){
   b.onResolve({filter:/\.(?:css|webp)(?:\?.*)?$/},args=>({path:args.path,namespace:'test-browser-assets'}));
   b.onLoad({filter:/.*/,namespace:'test-browser-assets'},()=>({contents:'export default "";',loader:'js'}));
   b.onLoad({filter:/(?:fallenSupport|crashContact)\.ts$/},async args=>{
@@ -43,7 +43,7 @@ async function implementation(stringKeys,trace=false){
     }
    }
    if(trace){
-    const needle=fallen?'mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld);':'mesh.getVertexPosition(index,this.point).applyMatrix4(mesh.matrixWorld);';
+    const needle=fallen?'this.contactVertices.point(i,p);':'this.contactVertices.point(index,this.point);';
     const record=fallen?'globalThis.__contactGroundTrace?.(mesh,i,p);':'globalThis.__contactGroundTrace?.(mesh,index,this.point);';
     assert(source.includes(needle));source=source.replace(needle,needle+record);
    }
@@ -219,7 +219,7 @@ test('native skinning and custom methods stay live across contact vertex reads',
  }finally{a?.dispose();b?.dispose();browser.restore();}
 });
 function pointProbe(points){const mesh=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(points.flat(),3)));mesh.name='numeric-grid';mesh.getVertexPosition=function(index,target){return target.set(...points[index]);};return{mesh,indices:points.map((_,i)=>i)};}
-function bareSupport(api){const value=Object.create(api.FallenSupport.prototype);value.groundCache=new Map();return value;}
+function bareSupport(api){const value=Object.create(api.FallenSupport.prototype);value.groundCache=new Map();value.contactVertices=new api.ContactVertices();return value;}
 test('numeric cell keys preserve signed zero, nonfinite coordinates, repeated cells and reentrant clearing',()=>{
  const points=[[0,0,0],[-0,.1,-0],[.12,.2,.11],[-.12,.3,-.11],[.35,.4,-.35],[.35,.5,-.35],[1e25,.6,1e-25],[1e25,.7,1e-25],[NaN,.8,NaN],[NaN,.9,NaN],[Infinity,1,-Infinity],[Infinity,1.1,-Infinity]],a=bareSupport(previous),b=bareSupport(current),left=[],right=[];
  const run=(support,queries)=>record(()=>support.lift([pointProbe(points)],2,loggedTerrain(queries),.025));

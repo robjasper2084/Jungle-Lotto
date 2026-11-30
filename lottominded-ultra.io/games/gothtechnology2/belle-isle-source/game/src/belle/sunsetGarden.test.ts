@@ -57,6 +57,8 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
   camera.updateMatrixWorld();tile.onBeforeRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  };
  view(80);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(600);assert.deepEqual(geo.drawRange,{start:range,count:6});
+ tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(1600);assert.deepEqual(geo.drawRange,{start:range,count:6});
  tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  assert.deepEqual(geo.drawRange,{start:0,count:range});assert.equal(range,45);
@@ -68,6 +70,24 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
   return total;
  };
  assert(Math.abs(flatArea(0,range)-flatArea(range,range+6))<1e-6);
+ function visibleBeds(name:string){
+  const result:T.InstancedMesh[]=[];
+  garden.root.traverseVisible(o=>{if(o instanceof T.InstancedMesh&&o.material.name===name)result.push(o);});
+  return result;
+ }
+ const bloomsName='Reference late-summer flower heads',stemsName='Reference flower stems';
+ const firstFlower=new T.Vector3().fromArray(visibleBeds(bloomsName)[0].instanceMatrix.array,12);
+ garden.update(SUNSET_GARDEN.x,SUNSET_GARDEN.z,firstFlower.x,firstFlower.z);
+ const flowers=visibleBeds(bloomsName),stems=visibleBeds(stemsName);
+ assert(flowers.length>1&&flowers.length===stems.length);
+ assert.equal(flowers.reduce((count,bed)=>count+bed.count,0),garden.stats.flowers*5);
+ assert.equal(stems.reduce((count,bed)=>count+bed.count,0),garden.stats.flowers);
+ assert(flowers.some(bed=>bed.geometry.index!.count/3===42));
+ garden.update(SUNSET_GARDEN.x,SUNSET_GARDEN.z,3000,3000);
+ const distant=visibleBeds(bloomsName);
+ assert.equal(distant.length,1);assert.equal(distant[0].count,garden.stats.flowers*5);
+ assert(distant[0].geometry.index!.count/3===8&&distant[0].boundingSphere);
+ assert.equal(visibleBeds(stemsName).length,1);assert.equal(visibleBeds(stemsName)[0].count,garden.stats.flowers);
  const routes=map.roads.flatMap(r=>r.points.slice(1).map((b,i)=>({a:r.points[i],b,w:r.width})));
  for(const s of solids){assert(terrain.land(s.x,s.z));assert(Math.hypot(s.x-SUNSET_GARDEN.x,s.z-SUNSET_GARDEN.z)<345);const clearance=Math.min(...routes.map(r=>segment(s.x,s.z,r.a,r.b).d-r.w*.5));assert(clearance>s.radius+.15,`${s.kind} overlaps route at ${s.x},${s.z}`);}
  garden.root.traverse(o=>{if(o instanceof T.Mesh){const p=o.geometry.getAttribute('position');for(let i=0;i<p.count;i++)assert(Number.isFinite(p.getX(i))&&Number.isFinite(p.getY(i))&&Number.isFinite(p.getZ(i)));}});
@@ -92,9 +112,19 @@ test('flower beds preserve one stem and five petals per plant and select detail 
  const matrix=new T.Matrix4();stems[0].getMatrixAt(0,matrix);
  const [x,,z]=new T.Vector3().setFromMatrixPosition(matrix).toArray();
  const full=flowers[0].geometry;
- update(x,z);assert.equal(flowers[0].geometry,full);
- assert(flowers.some(mesh=>mesh.geometry!==full));
- for(const mesh of flowers)assert(mesh.frustumCulled&&mesh.boundingSphere&&mesh.boundingSphere.radius<100);
+ update(x,z);
+ const visibleFlowers:T.InstancedMesh[]=[],visibleStems:T.InstancedMesh[]=[];
+ root.traverseVisible(object=>{
+  if(!(object instanceof T.InstancedMesh))return;
+  const name=(object.material as T.Material).name;
+  if(name==='Reference late-summer flower heads')visibleFlowers.push(object);
+  if(name==='Reference flower stems')visibleStems.push(object);
+ });
+ assert.equal(visibleFlowers.reduce((n,mesh)=>n+mesh.count,0),stats.flowers*5);
+ assert.equal(visibleStems.reduce((n,mesh)=>n+mesh.count,0),stats.flowers);
+ assert.equal(visibleFlowers[0].geometry,full);
+ assert(visibleFlowers.some(mesh=>mesh.geometry!==full));
+ for(const mesh of visibleFlowers)assert(mesh.frustumCulled&&mesh.boundingSphere&&mesh.boundingSphere.radius<100);
 });
 
 test('the folded maple outline stays within its world-space display error bound',()=>{
