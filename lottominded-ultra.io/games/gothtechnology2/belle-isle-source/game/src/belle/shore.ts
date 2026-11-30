@@ -10,7 +10,7 @@ import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shor
 import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
 import interiorHabitat from './interiorHabitat.json' with {type:'json'};
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
-import {shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
+import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
 
 /** Bank dressing follows the mapped slope and leaves beaches and bridge openings clear. */
 export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
@@ -149,8 +149,10 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  });
  terrain.registerBoulders(fieldstones.filter(s=>s.sx>.55).map(s=>({x:s.x,z:s.z,bottom:s.y-s.sy*.2,top:s.y+s.sy*.64,radius:s.sx*.82})));
  plan.stones.push(...fieldstones);
- const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
-  near:shoreStoneGeometry('near'),distant:shoreStoneGeometry('distant')
+ const stoneGeometry=shoreStoneGeometry(),nearStone=shoreStoneGeometry('near'),distantStone=shoreStoneGeometry('distant');
+ const stoneBounds=shoreStoneBound(stoneGeometry).union(shoreStoneBound(nearStone)).union(shoreStoneBound(distantStone));
+ const stones=createShoreDetailPool(scene,stoneGeometry,shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
+  near:nearStone,distant:distantStone,viewBound:stoneBounds
  });
  const plants=createShoreDetailPool(scene,bankGrassGeometry(),plantMaterial,plan.plants,'plants','Low riverbank grass');
  const log=new T.CylinderGeometry(.09,.14,1.4,6,1),branch=new T.CylinderGeometry(.035,.065,.55,5,1);
