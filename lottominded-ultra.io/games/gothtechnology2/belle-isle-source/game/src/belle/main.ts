@@ -36,7 +36,6 @@ import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
 import {installSharedGeometryBuffers} from './sharedGeometryBuffers.ts';
-import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {readAntiAliasingMode,enableHardwareAntialiasing} from './antiAliasingPolicy.ts';
 import {prepareWaterfrontMap} from './waterfrontPlan.ts';
 import {southDeck,southPier} from './southPier.ts';
@@ -349,7 +348,6 @@ if(new URLSearchParams(location.search).has('gds-capture')){
 }
 const rendererOutput={type:T.UnsignedByteType,nodes:false} as const;
 const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreference:'high-performance',outputBufferType:rendererOutput.type});
-installShadowMatrixCache(renderer);
  // The renderer's ACTUAL WebGL backend, not a user-agent/viewport guess,
  // governs whether decorative preview canvases should consume a second GPU.
  const gameGl=renderer.getContext(),gpuDebug=gameGl.getExtension('WEBGL_debug_renderer_info');
