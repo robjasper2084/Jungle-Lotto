@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "status": "reference-only",
+  "sourceRun": 46310923005,
+  "sourceArtifact": 15330428691,
+  "sourceArchiveSha256": "af4e5033f8057d2846608f34cca566b4ae28f6364503d252c6aade45940ebed3",
+  "license": "CC-BY-SA-3.0",
+  "creator": "Andrew Jameson",
+  "captureYear": 2008,
+  "panels": [
+    {
+      "key": "bagley",
+      "buildingId": "114282642",
+      "quad": [
+        [
+          654.86,
+          645.055
+        ],
+        [
+          1027.7,
+          673.724
+        ],
+        [
+          1026.107,
+          871.222
+        ],
+        [
+          654.86,
+          861.665
+        ]
+      ],
+      "outputSize": [
+        375,
+        210
+      ],
+      "sourceSha256": "b8edd502b1bd83d9bb6a49a35d3454acfa3bbc23a4de16127a0ab7b48ec8cf53",
+      "sha256": "2459ab99f60e4fac2ccd4aa5bec6e8c934f7132bc173e92c2c352691fce6a620",
+      "runtimeApproved": false
+    },
+    {
+      "key": "garden-court",
+      "buildingId": "868842406",
+      "quad": [
+        [
+          856.863,
+          448.84
+        ],
+        [
+          1068.627,
+          403.76
+        ],
+        [
+          1076.471,
+          842.8
+        ],
+        [
+          854.902,
+          856.52
+        ]
+      ],
+      "outputSize": [
+        214,
+        442
+      ],
+      "sourceSha256": "460546de50da61d70b17c783c45b6d12b5efd97ac33a228b8ea5369b5e9805b3",
+      "sha256": "ee72a3e0f00a1e2e41dd9a7fe992f912b3f3b833e707ac343f94595f33ed4439",
+      "runtimeApproved": false
+    },
+    {
+      "key": "palms",
+      "buildingId": "jefferson-city-8423552-0",
+      "quad": [
+        [
+          395.023,
+          486.498
+        ],
+        [
+          751.357,
+          504.818
+        ],
+        [
+          749.321,
+          1217.262
+        ],
+        [
+          390.95,
+          1209.12
+        ]
+      ],
+      "outputSize": [
+        350,
+        710
+      ],
+      "sourceSha256": "125be8d02ec41538ff215ef5a3bbd65040a8073d5367c20425cefb6fe5612b40",
+      "sha256": "c2aac7f8987bb2b8bd6311d50aa818e5d6a3491b3c7f5975abc98e2045e3a878",
+      "runtimeApproved": false
+    },
+    {
+      "key": "pasadena",
+      "buildingId": "957898908",
+      "quad": [
+        [
+          769.086,
+          665.04
+        ],
+        [
+          971.134,
+          606.36
+        ],
+        [
+          973.307,
+          1447.44
+        ],
+        [
+          769.086,
+          1475.693
+        ]
+      ],
+      "outputSize": [
+        205,
+        820
+      ],
+      "sourceSha256": "77449c6f4c4a4a8ba3904c9c973688cb8f0404d9031d3db66530e33a4c564d65",
+      "sha256": "f70836f649fae6b09c8ada4baade3fbc8304ca6ba2decf9020ada304511a51ad",
+      "runtimeApproved": false
+    },
+    {
+      "key": "stearns",
+      "buildingId": "detroit-89989",
+      "quad": [
+        [
+          1128.4,
+          522.6
+        ],
+        [
+          1432.6,
+          603.2
+        ],
+        [
+          1432.6,
+          886.6
+        ],
+        [
+          1128.4,
+          845
+        ]
+      ],
+      "outputSize": [
+        300,
+        306
+      ],
+      "sourceSha256": "268f669c178922fd8561326b9bb7acbdb31a2c9910d70fc51b9fe7a565726172",
+      "sha256": "a1d21b59c716ab64d1398382b4ae64646d8988614d8182e4a5bbaaf8c7104c24",
+      "runtimeApproved": false
+    }
+  ],
+  "rebuild": "Two offline builds produced identical panel files; use workshop.py rectify with original rights receipt, recorded quad and output size.",
+  "limitations": "Estimated aspect ratios, historic photos, residual perspective, baked illumination, not final PBR or measured material; no game integration.",
+  "wellsRun": 46313849941,
+  "runtimeApproved": false,
+  "nativePerformanceVerified": false
+}

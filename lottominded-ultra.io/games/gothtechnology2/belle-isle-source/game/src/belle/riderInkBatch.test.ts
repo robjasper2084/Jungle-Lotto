@@ -2,7 +2,41 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {animeRider} from './referenceActors.ts';
-import {batchArmoredInk} from './riderInkBatch.ts';
+import {batchArmoredInk,shareRiderPalettes} from './riderInkBatch.ts';
+
+test('live rider uploads current poses to independent textures and releases each once',()=>{
+ const bone=new T.Bone(),control=new T.Skeleton([bone]);
+ const pieces=[new T.SkinnedMesh(),new T.SkinnedMesh()];
+ for(const mesh of pieces)mesh.bind(control.clone(),new T.Matrix4());
+ const uploaded:T.Texture[]=[];
+ const renderer={initTexture:(texture:T.Texture)=>{uploaded.push(texture);}};
+ shareRiderPalettes(pieces,renderer);
+ const skin=pieces[0].skeleton;
+ assert.equal(pieces[1].skeleton,skin);
+ assert.equal(skin.bones[0],bone);
+ assert.equal(skin.boneInverses,control.boneInverses);
+ assert.equal(uploaded.length,3);assert.equal(new Set(uploaded.map(t=>t.source)).size,3);
+ shareRiderPalettes(pieces,renderer);
+ assert.equal(uploaded.length,3);
+ for(let frame=0;frame<8;frame++){
+  bone.position.set(frame,frame*.25,-frame);bone.rotation.y=frame*.1;bone.updateMatrixWorld();
+  control.update();skin.update();
+  const texture=skin.boneTexture!;
+  assert.equal(texture,uploaded[frame%3]);
+  assert.equal(texture.image.data,skin.boneMatrices);
+  assert.deepEqual(skin.boneMatrices!.subarray(0,16),control.boneMatrices);
+ }
+ const releases=uploaded.map(()=>0);
+ uploaded.forEach((texture,i)=>texture.addEventListener('dispose',()=>{releases[i]++;}));
+ skin.computeBoneTexture();
+ assert.deepEqual(releases,[1,1,1]);assert(!uploaded.includes(skin.boneTexture!));
+ const rebuilt=new Set<T.Texture>();
+ for(let i=0;i<3;i++){skin.update();rebuilt.add(skin.boneTexture!);}
+ assert.equal(rebuilt.size,3);
+ let count=0;for(const t of rebuilt)t.addEventListener('dispose',()=>{count++;});
+ skin.dispose();skin.dispose();
+ assert.equal(count,3);assert.equal(skin.boneTexture,null);
+});
 
 test('armored ink keeps source layers, picking meshes and unshared bone poses',()=>{
  const scene=new T.Scene(),root=new T.Group(),armor=new T.Group(),bone=new T.Bone();

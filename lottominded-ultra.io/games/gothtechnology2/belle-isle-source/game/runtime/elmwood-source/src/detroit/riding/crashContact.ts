@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {createGroundSample} from '@digital-static/ridecore';
 import type {TerrainSampler} from '@digital-static/ridecore';
+import {ContactVertices} from '../../../../ride-core/src/contactVertices.ts';
 
 // Keep extremal skin vertices for every dominant joint, including the hair and coat.
 // This follows the actual deformed silhouette without scanning the full LOD0 each frame.
@@ -9,6 +10,7 @@ for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)if(x||y||z)dir
 export class CrashContact {
   readonly probes:{mesh:T.Mesh;indices:number[]}[]=[];
   private point=new T.Vector3();
+  private contactVertices=new ContactVertices();
   constructor(root:T.Object3D){
     root.traverse(object=>{
       const mesh=object as T.Mesh;if(!mesh.isMesh||mesh.userData.presentationOnly)return;
@@ -33,9 +35,9 @@ export class CrashContact {
     const groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
     let lift=-Infinity;
     for(const {mesh,indices} of this.probes){
-      if((mesh as T.SkinnedMesh).isSkinnedMesh)(mesh as T.SkinnedMesh).skeleton.update();
+      this.contactVertices.setMesh(mesh);
       for(const index of indices){
-        mesh.getVertexPosition(index,this.point).applyMatrix4(mesh.matrixWorld);
+        this.contactVertices.point(index,this.point);
         let height=floor;
         if(terrain){
           const x=Math.round(this.point.x/.35)*.35,z=Math.round(this.point.z/.35)*.35,key=x+','+z;
