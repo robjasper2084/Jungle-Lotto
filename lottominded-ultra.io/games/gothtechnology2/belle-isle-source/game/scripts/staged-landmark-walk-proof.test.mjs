@@ -51,6 +51,11 @@ test('moving on a board cannot establish an on-foot entrance passage',()=>{
 test('a moving approach followed by a real-frame plateau and nearby visual/collider pair passes',()=>{
  const result=assertContact(contact());assert.equal(result.plateauFrames,7);assert.equal(result.movedMetres,3);
 });
+test('trigonometric rounding across runtimes preserves the same observed sweep heading',()=>{
+ const value=contact();
+ for(const sweep of value.after.actor.visibleForwardSweeps)sweep.direction[2]=1-Number.EPSILON;
+ assert.equal(assertContact(value).plateauFrames,7);
+});
 test('a render stall cannot masquerade as physical collision',()=>{
  const value=contact();for(const s of value.trace.slice(-8))s.frames=4;assert.throws(()=>assertContact(value),/real frames at contact/);
 });
