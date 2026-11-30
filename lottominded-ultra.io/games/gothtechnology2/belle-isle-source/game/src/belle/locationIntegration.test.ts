@@ -163,7 +163,7 @@ test('GPS follow excludes located render probes and breaks diagnostic associatio
  assert.match(transition,/submissionProbe\?\.cancelFrame\(\)/);
 });
 
-test('the default circular HUD receives only the active local fix and the real GPS drawing callback',()=>{
+test('the default local map HUD receives only the active local fix and the real GPS drawing callback',()=>{
  const overlay=call('createReferenceHud').arguments[1];
  const fixture:{realLocation:any}={realLocation:{snapshot:{status:'tracking',fix:{x:900,z:600,accuracy:5}},drawMap:(...args:unknown[])=>args}};
  const position=vm.runInNewContext('('+property(overlay,'position')+')',fixture);
@@ -247,7 +247,7 @@ test('road presentation preserves GPS walking height while aligning only the par
 test('GPS extent changes invalidate the existing minimap cache while ordinary jitter reuses it',()=>{
  let backgroundRenders=0;
  const ctx=Object.fromEntries(['clearRect','drawImage','save','translate','rotate','beginPath','moveTo','lineTo','fill','restore','fillText'].map(name=>[name,()=>{}]));
- const context:Record<string,any>={navigation:{hidden:false},minimap:{hidden:false},opacity:{value:'.8'},cityMap:false,
+ const context:Record<string,any>={nativeZoom:0,navigation:{hidden:false},minimap:{hidden:false},opacity:{value:'.8'},cityMap:false,
   mapFrame:{minX:-600,maxX:4100,minZ:-700,maxZ:2000},mapLayerOpacity:-1,mapLayer:{},ctx,data:{landmarks:[]},districtDestinations:[],destination:undefined,
   online:undefined,race:undefined,activities:undefined,realLocation:{snapshot:{status:'off'},drawMap:()=>{}}};
  context.px=(x:number)=>(x-context.mapFrame.minX)/(context.mapFrame.maxX-context.mapFrame.minX)*420;

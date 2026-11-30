@@ -1,0 +1,37 @@
+{
+  "provider": "Higgsfield",
+  "model": "gpt_image_2_6",
+  "textures": [
+    {
+      "file": "pier-deck.webp",
+      "job": "73ef22f4-0788-4534-b671-b8e7b8287413",
+      "subject": "Weathered boardwalk timber"
+    },
+    {
+      "file": "georgia-marble.webp",
+      "job": "2cac71ae-9b28-436b-82fb-2eae6927019a",
+      "subject": "Lightly veined Georgia marble"
+    },
+    {
+      "file": "nature-cladding.webp",
+      "job": "c4cc3570-0e42-4e23-a42a-c9cdf3c48cd4",
+      "subject": "Brown vertical exterior siding"
+    },
+    {
+      "file": "play-surface.webp",
+      "job": "11a10d97-4638-4249-8e74-e3484c32e63c",
+      "subject": "Blue-tinted speckled rubber surfacing"
+    },
+    {
+      "file": "molded.webp",
+      "job": "e095c202-287b-4c4a-bc8c-370430d73bb9",
+      "subject": "Tintable molded play equipment finish"
+    }
+  ],
+  "references": {
+    "pier": "https://www.michigan.gov/egle/-/media/Project/Websites/egle/Documents/Programs/WRD/AOC/detroit-fishing-pier.pdf",
+    "lighthouse": "https://www.michigan.gov/-/media/Project/Websites/dnr/Documents/PRD/MgtPlans/BIP_GMP.pdf",
+    "nature": "https://belleislenaturecenter.detroitzoo.org/wp-content/uploads/sites/4/2024/04/2024-BINC-Social-Story-FINAL.pdf",
+    "playscape": "https://metrodetroitmommy.com/kids-row-playground-belle-isle/"
+  }
+}

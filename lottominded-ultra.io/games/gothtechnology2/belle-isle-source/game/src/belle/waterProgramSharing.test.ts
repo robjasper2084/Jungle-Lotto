@@ -10,9 +10,9 @@ import type {ParkMap,ParkTerrain} from './terrain.ts';
 
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
 type WaterMesh=T.Mesh<T.BufferGeometry,T.MeshPhysicalMaterial>;
-function setup(){
+function setup(bridge?:ParkMap['bridge']){
  const scene=new T.Scene();
- const map={island:[],mainland:[],waterSources:[],water:[{
+ const map={bridge,island:[],mainland:[],waterSources:[],water:[{
   name:'program fixture',points:[[20,20],[30,20],[30,30],[20,30],[20,20]],holes:[],
  }]} as unknown as ParkMap;
  const water=createWater(scene,{} as T.WebGLRenderer,map,{land:()=>false} as unknown as ParkTerrain,
@@ -64,6 +64,18 @@ test('actual connected river materials share the byte-identical original near sh
  assert.doesNotMatch(lagoon.vertexShader,/riverDisplacement|transformed\.y\+=/);
  assert.notEqual(lagoon.fragmentShader,near.fragmentShader);assert(f.lagoon.material.clearcoat>0);
  assert.equal(f.compile(f.near).vertexShader,near.vertexShader);assert.equal(f.compile(f.far).vertexShader,far.vertexShader);
+});
+
+test('a mapped bridge shares one night-reflection shader across the river and leaves lagoon lighting independent',t=>{
+ const f=setup({a:[10,12],b:[10,82],length:70,width:26});t.after(f.dispose);
+ const near=f.compile(f.near),far=f.compile(f.far),lagoon=f.compile(f.lagoon);
+ assert.equal(near.fragmentShader,far.fragmentShader);
+ assert.equal(f.near.material.customProgramCacheKey(),f.far.material.customProgramCacheKey());
+ assert.deepEqual(near.uniforms.bridgeAxis.value.toArray(),[10,12,0,1]);
+ assert.equal(near.uniforms.bridgeAxis,far.uniforms.bridgeAxis);
+ assert.equal(near.uniforms.bridgeLength.value,70);
+ assert.match(near.fragmentShader,/float acrossLamp=/);
+ assert.equal(lagoon.uniforms.bridgeAxis,undefined);assert.doesNotMatch(lagoon.fragmentShader,/acrossLamp/);
 });
 
 test('every actual far-ring vertex retains exactly zero wave displacement through camera translations',t=>{
