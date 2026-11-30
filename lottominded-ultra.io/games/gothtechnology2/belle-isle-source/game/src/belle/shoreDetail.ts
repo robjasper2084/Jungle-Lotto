@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
@@ -37,6 +38,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  const spatial=new NatureSpatialIndex(instances);
  const capacity=Math.min(instances.length,(tileHigh?SHORE_BUDGETS.automatic:SHORE_BUDGETS.high)[kind]),mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
  if(instances.length)prepareColoredDetailPool(mesh);
+ mesh.renderOrder=islandRenderOrder.solidScenery;
  mesh.name=name;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=kind==='rocks';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
  function place(target:T.InstancedMesh,item:ShoreInstance,slot:number){
   dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(tileHigh?.25*Math.sin(item.x*.78+item.z):0,item.yaw,tileHigh?.31*Math.sin(item.z*.83-item.x):0,'YXZ');dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
@@ -55,6 +57,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  }
  function createTile(cell:ShoreInstance[]):RockTile{
    const tile=new T.InstancedMesh(geometry,material,cell.length);
+   tile.renderOrder=islandRenderOrder.solidScenery;
    tile.name=name+' High';tile.visible=false;tile.receiveShadow=true;
    const bounds=new T.Box2();
    cell.forEach((item,i)=>{

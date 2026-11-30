@@ -1,3 +1,4 @@
+import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
 import {uploadInstancePrefix} from './instanceUpload.ts';
@@ -46,6 +47,7 @@ export async function addMeadow(scene:T.Scene){
  const cellsPerTile=3,maxPerCell=124,tiles:T.InstancedMesh[]=[];
  function allocateTile(){
   const mesh=new T.InstancedMesh(geometry,material,cellsPerTile*cellsPerTile*maxPerCell);
+  mesh.renderOrder=islandRenderOrder.solidScenery;
   mesh.name='Living meadow grass';mesh.count=0;mesh.receiveShadow=true;
   mesh.setColorAt(0,new T.Color(0xffffff));mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.instanceColor!.setUsage(T.DynamicDrawUsage);mesh.boundingBox=new T.Box3();mesh.boundingSphere=new T.Sphere();

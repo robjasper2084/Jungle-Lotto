@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {roadIndex} from './streetPlan.ts';
+import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {mapleDetail,useDistantMaple} from './distantMaple.ts';
 import {inSunsetGarden,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
 /** Original bounded scenery, kept clear of mapped roads, paths and buildings. */
@@ -32,7 +33,10 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  // Each tile has its own conservative instance bounds. Colour and shadow
  // cameras can then reject whole groves without uploading or drawing them.
  const perTree=2400,leaves=new T.Group();leaves.name='Reference full autumn maple canopies';root.add(leaves);
- const tileKey=(p:{x:number;z:number})=>Math.floor(p.x/64)+','+Math.floor(p.z/64);
+ // Keep adjacent crowns close enough that one visible tree cannot submit a
+ // whole 64 m grove from outside the camera or the directional shadow map.
+ const canopyTileSize=32;
+ const tileKey=(p:{x:number;z:number})=>Math.floor(p.x/canopyTileSize)+','+Math.floor(p.z/canopyTileSize);
  const tileSizes=new Map<string,number>(),tiles=new Map<string,T.InstancedMesh>();
  for(const site of sites){const key=tileKey(site);tileSizes.set(key,(tileSizes.get(key)??0)+perTree);}
  const canopyDetail=tileSizes.size?mapleDetail(leafGeo):null;
@@ -42,9 +46,11 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  for(const [key,size] of tileSizes){
   const batch=new T.InstancedMesh(canopyDetail!.geometry,leafMat,size);
   useDistantMaple(batch,canopyDetail!);
+  batch.renderOrder=islandRenderOrder.solidScenery;
   batch.name='Sunset Point maple leaves '+key;batch.castShadow=true;batch.receiveShadow=true;batch.count=0;
   tiles.set(key,batch);leaves.add(batch);
   const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size/perTree*10);
+  crown.renderOrder=islandRenderOrder.solidScenery;
   crown.castShadow=true;crown.receiveShadow=true;crown.count=0;
   crownTiles.set(key,crown);root.add(crown);
  }
@@ -64,7 +70,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
    color.setHex(tones[(index+Math.floor(rand()*2.3))%tones.length]).multiplyScalar(.82+rand()*.33);leafBatch.setColorAt(leafBatch.count++,color);leafCount++;
   }
  }
- for(const batch of tiles.values())batch.computeBoundingSphere();
+ for(const batch of tiles.values()){batch.computeBoundingBox();batch.computeBoundingSphere();}
  for(const crown of crownTiles.values())crown.computeBoundingSphere();
  // Natural rock revetment follows the actual island perimeter.
  const rockTiles=new Map<string,{matrix:T.Matrix4;lightness:number}[]>();
@@ -86,6 +92,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  const shoreGeometry=new T.IcosahedronGeometry(1,1);
  for(const tile of rockTiles.values()){
   const shore=new T.InstancedMesh(shoreGeometry,stone,tile.length);
+  shore.renderOrder=islandRenderOrder.solidScenery;
   tile.forEach(({matrix,lightness},i)=>{shore.setMatrixAt(i,matrix);shore.setColorAt(i,color.setHSL(.075,.13,lightness));});
   shore.receiveShadow=true;shore.computeBoundingSphere();root.add(shore);
  }
@@ -119,6 +126,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  for(const bed of beds.values()){
   const blooms=new T.InstancedMesh(flowerGeo,flowerMat,bed.length*5);
   const stems=new T.InstancedMesh(stemGeo,stemMat,bed.length);
+  blooms.renderOrder=stems.renderOrder=islandRenderOrder.solidScenery;
   bed.forEach(({i,h},slot)=>{
    const p=flowers[i];dummy.position.set(p.x,p.y+h*.5,p.z);dummy.rotation.set(0,0,0);
    dummy.scale.set(1,h,1);dummy.updateMatrix();stems.setMatrixAt(slot,dummy.matrix);

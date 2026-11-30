@@ -1,3 +1,4 @@
+import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {addSurveyVegetation,keepOriginalTree} from './surveyVegetation.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
@@ -61,6 +62,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    if(m.map)m.map.anisotropy=4;
   }
   const mesh=new T.InstancedMesh(geometry,source.material,count);mesh.name=name;mesh.count=0;
+  if(!Array.isArray(source.material)&&!source.material.transparent&&source.material.depthWrite)mesh.renderOrder=islandRenderOrder.solidScenery;
   mesh.castShadow=shadow;mesh.userData.seasonalLeaf=/leaves/.test(name);mesh.receiveShadow=true;mesh.frustumCulled=false;
   // Allocate the color attribute before shader warmup, including initially empty pools.
   mesh.setColorAt(0,new T.Color(0xffffff));

@@ -1,5 +1,6 @@
 /** Render-only budgets: no collision, gameplay, or route rules change. */
-export const islandRenderOrder={ground:-102,river:-101,sky:-100} as const;
+// Opaque island detail fills depth before the expensive river and sky shaders.
+export const islandRenderOrder={ground:-103,solidScenery:-102,river:-101,sky:-100} as const;
 /** Limit redundant directional shadow-map submissions while retaining full
  * map resolution, every caster, and the original world geometry.
  * Clock values are simulation seconds; resets cover a sky/quality transition. */
