@@ -47,6 +47,14 @@ body:not(.touch-controls):has(#cadillac-hydraulic-panel:not([hidden])) .belle-co
  right:auto!important;
  bottom:max(96px,env(safe-area-inset-bottom))!important;
 }
+/* Keep chat clear of the touch pedals and hydraulics. */
+body.touch-controls:is(.cadillac-alternate-steering,:has(#cadillac-hydraulic-panel:not([hidden]))) .belle-comms.rideComms:not(.commsLobby):not([open]){
+ top:max(12px,env(safe-area-inset-top))!important;
+ right:max(var(--hud-edge,12px),env(safe-area-inset-right))!important;
+ bottom:auto!important;
+ left:auto!important;
+ width:max-content;
+}
 @media(max-height:540px){
  body.touch-controls #cadillac-hydraulic-panel,
  body.touch-controls.cadillac-alternate-steering #cadillac-hydraulic-panel{
@@ -61,4 +69,11 @@ body:not(.touch-controls):has(#cadillac-hydraulic-panel:not([hidden])) .belle-co
  }
  #cadillac-hydraulic-targets{grid-template-columns:repeat(7,minmax(0,1fr))}
  #cadillac-hydraulic-panel .cadillac-suspension-actions{grid-template-columns:repeat(5,minmax(0,1fr))}
+ body.touch-controls:is(.cadillac-alternate-steering,:has(#cadillac-hydraulic-panel:not([hidden]))) .belle-comms.rideComms:not(.commsLobby):not([open]){
+  top:auto!important;
+  right:auto!important;
+  bottom:max(48px,calc(env(safe-area-inset-bottom) + 24px))!important;
+  left:50%!important;
+  transform:translateX(-50%);
+ }
 }
