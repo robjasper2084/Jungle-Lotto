@@ -23,7 +23,7 @@ type Wheel={
   baselines:Map<number,Float64Array>;
 };
 export type CadillacWheelClearanceFailure={corner:typeof corners[number];sample:number;extraPenetration:number};
-export type CadillacFenderRecovery='drive-height'|'factory-height';
+export type CadillacFenderRecovery='starting-overlap'|'factory-height';
 const tolerance=.001;
 const finitePoint=(point:Point|undefined)=>!!point&&Number.isFinite(point.x)&&Number.isFinite(point.y)&&Number.isFinite(point.z);
 
@@ -182,9 +182,10 @@ export class CadillacWheelClearance{
             limit=Math.min(limit,this.gap(wheel.triangles,i*9,factory.bodyMatrix,factory.wheelCenters[wheelIndex],factory.steering[wheelIndex],wheel));
           }
           if(gap>=limit-tolerance)continue;
-          // During the return from a lowered driving stance a tire may already
-          // overlap the fender. Allow that overlap only along the recovery,
-          // and require full factory clearance at the final pose.
+          // Road contact at stock height or a lowered driving stance can
+          // already press a tire into its fender. Recovery may carry that
+          // existing overlap until the endpoint, while every sample still
+          // has to stay within the initial allowance.
           if(recovery&&sampleIndex<samples.length-1){
             const initial=samples[0];
             const initialGap=sampleIndex===0?gap:this.gap(wheel.triangles,i*9,initial.bodyMatrix,initial.wheelCenters[wheelIndex],initial.steering[wheelIndex],wheel);

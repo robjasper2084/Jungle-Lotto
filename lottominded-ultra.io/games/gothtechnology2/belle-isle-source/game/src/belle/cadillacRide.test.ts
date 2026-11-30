@@ -432,6 +432,25 @@ test('the landed idle cooldown expires on fresh eligible time in both ride and S
  }
 });
 
+test('a stock hydraulic Cadillac can lift clear of an existing road-contact overlap',async()=>{
+ const model=(await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'))).scene;
+ fitCadillacWireWheels(model);
+ const wheel=model.getObjectByName('Wheel_FL')!;
+ const {x,z}=wheel.position;
+ const terrain={
+  ...flatTerrain(),
+  roadContact:{height:(px:number,pz:number,ground:number)=>Math.hypot(px-x,pz-z)<.2?ground+.02:ground},
+ } as unknown as ParkTerrain;
+ const ride=new CadillacRide(model,terrain,undefined,'hydraulic-cadillac');
+ try{
+  ride.start();
+  assert.equal(ride.setSuspensionCorner('RR',.01).accepted,false,'the final pose must clear the affected front tire');
+  assert.equal(ride.diagnostics().fenderClearanceFailure?.corner,'FL');
+  assert.equal(ride.setSuspensionStance('raised').accepted,true);
+  assert.deepEqual(Object.values(ride.suspension.current),[.14,.14,.14,.14]);
+ }finally{ride.dispose();}
+});
+
 test('both shipped Cadillac models present safe hop and leveling landmarks under severe rendering stalls',async()=>{
  for(const variant of ['cadillac','hydraulic-cadillac'] as const){
   const model=variant==='cadillac'?car():(await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'))).scene;
