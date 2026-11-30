@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
+import {uploadChangedPlacements} from './instanceUpload.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
@@ -137,19 +138,16 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     candidates.length=stats.limit;
    }
    selected.clear();mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
-   let buffersChanged=false;
+   let firstChanged=candidates.length,endChanged=0;
    candidates.forEach(({index},slot)=>{
     selected.add(index);
     // Unchanged static placements keep their existing transform and tint.
     if(bufferedSlots[slot]===index)return;
     bufferedSlots[slot]=index;
-    buffersChanged=true;
+    firstChanged=Math.min(firstChanged,slot);endChanged=slot+1;
     place(mesh,instances[index],slot);
    });
-   if(buffersChanged){
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
-   }
+   uploadChangedPlacements(mesh,firstChanged,endChanged);
   }
  };
 }

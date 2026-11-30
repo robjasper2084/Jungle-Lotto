@@ -15,6 +15,7 @@ import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {RideRadio} from './rideRadio.ts';
@@ -208,6 +209,9 @@ import {createWintergardenExterior} from './wintergardenExterior.ts';
 import type {createWintergarden} from './wintergarden.ts';
 import './wintergarden.css';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
+ // The island scene stays at the world origin. Leave children on Three's normal
+ // update path so animated riders and moving scenery keep their own transforms.
+ cacheStaticLocalTransform(scene);
 let wintergarden:ReturnType<typeof createWintergarden>|undefined;
 let lastInteriorFrame=0;
 if(new URLSearchParams(location.search).has('gds-capture')){
@@ -257,17 +261,17 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     }
     await warmRideShadows(renderer,scene,rider,x,z,view);
    };
-   const warmBridge=warmCrossing&&graphics.value==='high'&&nativeAppleMetalRenderer(gpuName);
+   const warmBridge=warmCrossing&&nativeAppleMetalRenderer(gpuName);
    if(warmBridge){
     const {a,b}=data.bridge;
     const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
-    const bridgeX=a[0]+dx*.8,bridgeZ=a[1]+dz*.8;
-    await prepareView(bridgeX,terrain.height(bridgeX,bridgeZ),bridgeZ,heading,true);
-    // Beyond the island-end span the Floral Clock Hill approach selects
-    // a different set of land, foliage and depth draws than the bridge.
-    const landingOffset=55/Math.hypot(dx,dz);
-    const landingX=b[0]+dx*landingOffset,landingZ=b[1]+dz*landingOffset;
-    await prepareView(landingX,terrain.height(landingX,landingZ),landingZ,heading,true);
+    // The middle spans bring the shoreline and street buffers into view before
+    // the island landing. Render those actual pools while the selector is open.
+    const stations=graphics.value==='high'?[.34,.46,.8,1+55/Math.hypot(dx,dz)]:[.34,.46];
+    for(const fraction of stations){
+     const stationX=a[0]+dx*fraction,stationZ=a[1]+dz*fraction;
+     await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true);
+    }
    }
    const {y,headingY}=core.current;
    await prepareView(x,y,z,headingY,primeGameplay||warmBridge);
