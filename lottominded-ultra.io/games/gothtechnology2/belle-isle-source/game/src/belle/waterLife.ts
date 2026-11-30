@@ -32,6 +32,16 @@ export function addKoi(scene:T.Scene){
  },stats:{fish:KOI_COUNT,draws:2}};
 }
 
+/** Transparent sorting uses the native sphere centre from the first rendered
+ * pose. Expand only its radius to include the rest of the animation. */
+function boundFountainAnimation(owner:{boundingSphere:T.Sphere|null;computeBoundingSphere():void},box:T.Box3){
+ const envelope=box.getBoundingSphere(new T.Sphere()),compute=owner.computeBoundingSphere;
+ owner.computeBoundingSphere=function(){
+  compute.call(this);
+  const sphere=this.boundingSphere;
+  if(sphere)sphere.radius=Math.max(sphere.radius,sphere.center.distanceTo(envelope.center)+envelope.radius);
+ };
+}
 export function addFountainFlow(scene:T.Scene,map:ParkMap,architecture:T.Object3D){
  const time={value:0},night={value:0},lighting=createFountainLighting();const scott=addScottDetails(scene,map,architecture,night,time,lighting);const stream=new T.MeshStandardMaterial({color:0xbedde0,roughness:.16,metalness:.12,transparent:true,opacity:.65,depthWrite:false});
  stream.onBeforeCompile=shader=>{Object.assign(shader.uniforms,lighting.uniforms);shader.uniforms.flowTime=time;shader.uniforms.flowNight=night;shader.vertexShader='varying vec2 flowUV;varying vec3 flowWorld;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nflowUV=uv;').replace('#include <begin_vertex>','#include <begin_vertex>\nflowWorld=(modelMatrix*vec4(transformed,1.)).xyz;');shader.fragmentShader=FOUNTAIN_COLOR_UNIFORMS+'uniform float flowTime;uniform float flowNight;varying vec2 flowUV;varying vec3 flowWorld;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat fleck=.5+.5*sin(flowUV.x*110.-flowTime*19.);diffuseColor.rgb*=.75+fleck*.4;diffuseColor.a*=.5+fleck*.5;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat closeScott=1.-smoothstep(75.,100.,length(flowWorld.xz-vec2('+scott.layout.x+','+scott.layout.z+')));vec3 lit=mix(fountainPrimary,fountainSecondary,.5+.5*sin(flowWorld.y*.8));totalEmissiveRadiance+=lit*flowNight*closeScott*.65;');};stream.customProgramCacheKey=()=>'fountain-running-stream-cycle-v2';
@@ -63,14 +73,32 @@ export function addFountainFlow(scene:T.Scene,map:ParkMap,architecture:T.Object3
   if(f.id==='6179290151'){const pool=new T.Mesh(new T.CircleGeometry(.20,32).rotateX(-Math.PI/2),basin);pool.position.y=1.081;group.add(pool);const nozzle=new T.Mesh(new T.CylinderGeometry(.024,.024,.08,10),new T.MeshStandardMaterial({color:0xb7c2bf,metalness:.75,roughness:.22}));nozzle.position.set(0,1.14,.37);group.add(nozzle);}
   const gs=f.flows.map(flow=>{const points=Array.from({length:25},(_,i)=>new T.Vector3(...flowPoint(flow,i/24)));return new T.TubeGeometry(new T.CatmullRomCurve3(points),24,flow.radius,5,false);});
   const geometry=mergeGeometries(gs)!;gs.forEach(g=>g.dispose());group.add(new T.Mesh(geometry,stream));
-  const positions=new Float32Array(f.flows.length*10*3),drops=new T.BufferGeometry();drops.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));const droplets=f.id==='6179290151'||f.id==='9146545'?sprayMaterial.clone():sprayMaterial;if(droplets!==sprayMaterial){if(f.id==='6179290151')droplets.size=.022;droplets.onBeforeCompile=sprayMaterial.onBeforeCompile;droplets.customProgramCacheKey=sprayMaterial.customProgramCacheKey;}const points=new T.Points(drops,droplets);points.frustumCulled=false;group.add(points);
+  const positions=new Float32Array(f.flows.length*10*3),drops=new T.BufferGeometry();drops.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));const droplets=f.id==='6179290151'||f.id==='9146545'?sprayMaterial.clone():sprayMaterial;if(droplets!==sprayMaterial){if(f.id==='6179290151')droplets.size=.022;droplets.onBeforeCompile=sprayMaterial.onBeforeCompile;droplets.customProgramCacheKey=sprayMaterial.customProgramCacheKey;}const points=new T.Points(drops,droplets);group.add(points);
   // Receiving bowls show small, expanding rings rather than splashes in mid-air.
-  const rippleMaterial=new T.MeshBasicMaterial({color:0xaecfca,transparent:true,opacity:.27,depthWrite:false,side:T.DoubleSide});const ripples=new T.InstancedMesh(new T.RingGeometry(.86,1,24).rotateX(-Math.PI/2),rippleMaterial,f.flows.length);ripples.frustumCulled=false;group.add(ripples);
-  return {f,group,drops,positions,ripples,droplets,rippleMaterial};
+  const rippleMaterial=new T.MeshBasicMaterial({color:0xaecfca,transparent:true,opacity:.27,depthWrite:false,side:T.DoubleSide});const ripples=new T.InstancedMesh(new T.RingGeometry(.86,1,24).rotateX(-Math.PI/2),rippleMaterial,f.flows.length);group.add(ripples);
+  // The horizontal centre follows the nozzle-to-bowl segment. The vertical
+  // parabola adds between zero and the flow's rise, for every droplet phase.
+  const sprayBox=new T.Box3(),rippleBox=new T.Box3(),corner=new T.Vector3();
+  const spreadX=new Float64Array(positions.length/3),spreadZ=new Float64Array(spreadX.length);
+  f.flows.forEach((flow,i)=>{
+   for(const end of [flow.from,flow.to]){
+    corner.fromArray(end);corner.y+=Math.min(0,flow.rise);sprayBox.expandByPoint(corner);
+    corner.y=end[1]+Math.max(0,flow.rise);sprayBox.expandByPoint(corner);
+   }
+   corner.fromArray(flow.to);corner.y+=.012;rippleBox.expandByPoint(corner);
+   for(let j=0;j<10;j++){
+    spreadX[i*10+j]=Math.sin(j*16+i);
+    spreadZ[i*10+j]=Math.cos(j*13+i);
+   }
+  });
+  // Include spray scatter, point size and the largest animated ring radius.
+  boundFountainAnimation(drops,sprayBox.expandByScalar(.2));
+  boundFountainAnimation(ripples,rippleBox.expandByScalar(.45));
+  return {f,group,drops,positions,ripples,droplets,rippleMaterial,spreadX,spreadZ};
  });const object=new T.Object3D();let last=-Infinity;
  return {sources:effects.map(e=>e.f),update(t:number,x:number,z:number,nightAmount=0){time.value=t;night.value=nightAmount;lighting.update(t);scott.update();if(t-last<1/30)return;last=t;
   for(const e of effects){if(e.f.id==='9146545'){e.droplets.color.set(0xd8eeeb).lerp(lighting.primary.value,nightAmount*.8);e.rippleMaterial.color.set(0xaecfca).lerp(lighting.secondary.value,nightAmount*.8);}e.group.visible=Math.hypot(x-e.f.x,z-e.f.z)<(e.f.id==='9146545'?550:150);if(!e.group.visible)continue;
-   e.f.flows.forEach((f,i)=>{for(let j=0;j<10;j++){const u=(t/f.seconds+j/10+i*.131)%1,p=flowPoint(f,u),k=(i*10+j)*3;const spread=.015+.045*u;e.positions[k]=p[0]+Math.sin(j*16+i)*spread;e.positions[k+1]=p[1];e.positions[k+2]=p[2]+Math.cos(j*13+i)*spread;}
+   e.f.flows.forEach((f,i)=>{for(let j=0;j<10;j++){const u=(t/f.seconds+j/10+i*.131)%1,p=flowPoint(f,u),k=(i*10+j)*3;const spread=.015+.045*u;e.positions[k]=p[0]+e.spreadX[i*10+j]*spread;e.positions[k+1]=p[1];e.positions[k+2]=p[2]+e.spreadZ[i*10+j]*spread;}
     const phase=(t*.85+i*.17)%1;object.position.set(f.to[0],f.to[1]+.012,f.to[2]);object.scale.setScalar(.08+phase*(e.f.id==='6179290151'?.10:.35));object.updateMatrix();e.ripples.setMatrixAt(i,object.matrix);
    });e.drops.attributes.position.needsUpdate=true;e.ripples.instanceMatrix.needsUpdate=true;
   }

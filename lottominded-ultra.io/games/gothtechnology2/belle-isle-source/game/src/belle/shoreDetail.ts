@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
+import {uploadChangedPlacements} from './instanceUpload.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
@@ -174,19 +175,16 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    // source selection is identical. Rebuild from all source slots on change.
    if(visibility&&mesh.visible&&stats.visible===candidates.length&&candidates.every(({index},slot)=>index===bufferedSlots[slot]))return;
    selected.clear();mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
-   let buffersChanged=false;
+   let firstChanged=candidates.length,endChanged=0;
    candidates.forEach(({index},slot)=>{
     selected.add(index);
     // The source placements are static, so a reused slot still holds the same transform and tint.
     if(!visibility&&bufferedSlots[slot]===index)return;
     bufferedSlots[slot]=index;
-    buffersChanged=true;
+    firstChanged=Math.min(firstChanged,slot);endChanged=slot+1;
     place(mesh,instances[index],slot);
    });
-   if(buffersChanged){
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
-   }
+   uploadChangedPlacements(mesh,firstChanged,endChanged);
    visibility?.capture(bufferedSlots);
   }
  };
