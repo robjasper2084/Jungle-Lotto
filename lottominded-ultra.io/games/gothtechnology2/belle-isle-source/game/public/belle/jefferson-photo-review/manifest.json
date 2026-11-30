@@ -1,0 +1,1597 @@
+{
+  "files": 18,
+  "license": "CC-BY-SA-3.0",
+  "materials": [
+    {
+      "buildingId": "detroit-89989",
+      "id": "stearns-red-brick",
+      "maps": {
+        "baseColor": {
+          "bytes": 258054,
+          "file": "stearns-red-brick/baseColor.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.46988550821940106,
+              "max": 9.0,
+              "p95": 2.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.7808837890625,
+              "max": 8.0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 1.1017049153645833,
+              "max": 8.0,
+              "p95": 3.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 1.002685546875,
+              "max": 6.0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.6897786458333334,
+              "max": 5.0,
+              "p95": 2.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.4049479166666667,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.3072916666666667,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.16666666666666666,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.16666666666666666,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "878b96626a1bd65a9e4fa65dd216fb4b753d5adb3b8987d94790af4d6e905d60",
+          "verticalRowsReversed": true
+        },
+        "normal": {
+          "bytes": 206180,
+          "file": "stearns-red-brick/normal.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.4560953776041667,
+              "max": 13.0,
+              "normalP95Degrees": 1.033561300198659,
+              "p95": 2.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.58203125,
+              "max": 8.0,
+              "normalP95Degrees": 1.6355456705634062,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.6402384440104166,
+              "max": 6.0,
+              "normalP95Degrees": 1.4136583250249541,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.5546061197916666,
+              "max": 4.0,
+              "normalP95Degrees": 1.2709631341508754,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.328125,
+              "max": 2.0,
+              "normalP95Degrees": 0.635403407268444,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 1.2074182697257333e-06,
+              "p95": 0.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "b1a48031929b0cb5fb3a74f4e651769c7a2d2fe76a33ab1c942e6d86b0101256",
+          "verticalRowsReversed": true
+        },
+        "orm": {
+          "bytes": 214036,
+          "file": "stearns-red-brick/orm.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.2847557067871094,
+              "max": 6.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.4536692301432292,
+              "max": 8.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.5939127604166666,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.5482584635416666,
+              "max": 4.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.3307291666666667,
+              "max": 2.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.11848958333333333,
+              "max": 1.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "6baad4d9c88caa6641d6ad54a6f4b014b96768e36b036bf9d8faca6d9b8d6066",
+          "verticalRowsReversed": true
+        }
+      },
+      "tileMeters": [
+        2.32,
+        2.28
+      ]
+    },
+    {
+      "buildingId": "868842406",
+      "id": "garden-court-dark-brick",
+      "maps": {
+        "baseColor": {
+          "bytes": 277873,
+          "file": "garden-court-dark-brick/baseColor.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.39814122517903644,
+              "max": 4.0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.6328531901041666,
+              "max": 7.0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.8414510091145834,
+              "max": 7.0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.9999186197916666,
+              "max": 6.0,
+              "p95": 3.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.9241536458333334,
+              "max": 6.0,
+              "p95": 2.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.7057291666666666,
+              "max": 4.0,
+              "p95": 2.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.4479166666666667,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.25,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.16666666666666666,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "9f1d9ad169bdc970e3fad2304bfdb6cc1e9bcd153be0a20ca1ec3a2c385eb537",
+          "verticalRowsReversed": true
+        },
+        "normal": {
+          "bytes": 205592,
+          "file": "garden-court-dark-brick/normal.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.4567311604817708,
+              "max": 13.0,
+              "normalP95Degrees": 1.035327491492314,
+              "p95": 2.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.5763804117838541,
+              "max": 10.0,
+              "normalP95Degrees": 1.652400329572273,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.6308390299479166,
+              "max": 5.0,
+              "normalP95Degrees": 1.3820850165924092,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.5581868489583334,
+              "max": 4.0,
+              "normalP95Degrees": 1.2709435952509645,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.3343098958333333,
+              "max": 2.0,
+              "normalP95Degrees": 0.635403407268444,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 1.2074182697257333e-06,
+              "p95": 0.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "fd6a9a78cd78d4cadef1a587eb9f3757ad57c32b8940af162916d96337a37c82",
+          "verticalRowsReversed": true
+        },
+        "orm": {
+          "bytes": 214062,
+          "file": "garden-court-dark-brick/orm.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.2856127421061198,
+              "max": 6.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.4523874918619792,
+              "max": 8.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.5982666015625,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.5545247395833334,
+              "max": 4.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.3600260416666667,
+              "max": 3.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.17317708333333334,
+              "max": 2.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.07291666666666667,
+              "max": 1.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "709f186d7358bdadb74f8e44e32cc66be90a02b1f993df55cffa200f141bbbdf",
+          "verticalRowsReversed": true
+        }
+      },
+      "tileMeters": [
+        2.32,
+        2.28
+      ]
+    },
+    {
+      "buildingId": "114282642",
+      "id": "bagley-red-masonry",
+      "maps": {
+        "baseColor": {
+          "bytes": 246827,
+          "file": "bagley-red-masonry/baseColor.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.418212890625,
+              "max": 7.0,
+              "p95": 2.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.6979929606119791,
+              "max": 7.0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.98834228515625,
+              "max": 8.0,
+              "p95": 3.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.9752604166666666,
+              "max": 5.0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.7867838541666666,
+              "max": 4.0,
+              "p95": 2.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.3971354166666667,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.3541666666666667,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.25,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.16666666666666666,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "bc87ddc8a8ad99c7b0eb8086ab1d683fdf0db2ebb6067c1dc2f1dc1680c588cf",
+          "verticalRowsReversed": true
+        },
+        "normal": {
+          "bytes": 203031,
+          "file": "bagley-red-masonry/normal.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.49688720703125,
+              "max": 15.0,
+              "normalP95Degrees": 1.1531564981388165,
+              "p95": 2.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.6608174641927084,
+              "max": 9.0,
+              "normalP95Degrees": 1.8640331489934197,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.7305704752604166,
+              "max": 6.0,
+              "normalP95Degrees": 1.4209391985630928,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.622802734375,
+              "max": 5.0,
+              "normalP95Degrees": 1.4209042508846244,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.4993489583333333,
+              "max": 2.0,
+              "normalP95Degrees": 0.8980553315257545,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 1.2074182697257333e-06,
+              "p95": 0.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "d0cc8d0867180552395b4116baf6955d5cdfb536b29535b023815836a34a7341",
+          "verticalRowsReversed": true
+        },
+        "orm": {
+          "bytes": 213351,
+          "file": "bagley-red-masonry/orm.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.2857195536295573,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.4459737141927083,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.59033203125,
+              "max": 8.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.5428059895833334,
+              "max": 4.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.3492838541666667,
+              "max": 3.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.1328125,
+              "max": 2.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "81d1acd88ca5fa438693357963108f5fe3d17415bbca5675b23dcb0a22b18df7",
+          "verticalRowsReversed": true
+        }
+      },
+      "tileMeters": [
+        2.32,
+        2.28
+      ]
+    },
+    {
+      "buildingId": "957898908",
+      "id": "pasadena-buff-brick",
+      "maps": {
+        "baseColor": {
+          "bytes": 281269,
+          "file": "pasadena-buff-brick/baseColor.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.3565864562988281,
+              "max": 6.0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.5285237630208334,
+              "max": 6.0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.65948486328125,
+              "max": 5.0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.6809895833333334,
+              "max": 4.0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.5423177083333334,
+              "max": 4.0,
+              "p95": 2.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.41015625,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.3072916666666667,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.20833333333333334,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "498031c17cea8923253869e613e392677c2fbd121c89356ebd43fc806c51d60d",
+          "verticalRowsReversed": true
+        },
+        "normal": {
+          "bytes": 210909,
+          "file": "pasadena-buff-brick/normal.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.4350077311197917,
+              "max": 12.0,
+              "normalP95Degrees": 1.0047521392214174,
+              "p95": 2.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.542633056640625,
+              "max": 8.0,
+              "normalP95Degrees": 1.4331575780382264,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.58575439453125,
+              "max": 5.0,
+              "normalP95Degrees": 1.348063431233585,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.523681640625,
+              "max": 4.0,
+              "normalP95Degrees": 1.0048015780948798,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.345703125,
+              "max": 1.0,
+              "normalP95Degrees": 0.6354327111113597,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.06770833333333333,
+              "max": 1.0,
+              "normalP95Degrees": 0.44926236330461544,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "d9b06c4617d501e5e69ab5fbbc026d2a1ffe784d3a0cbee4dc541a3d74f7f776",
+          "verticalRowsReversed": true
+        },
+        "orm": {
+          "bytes": 213527,
+          "file": "pasadena-buff-brick/orm.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.28663889567057294,
+              "max": 9.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.4482421875,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.5943806966145834,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.5497233072916666,
+              "max": 4.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.3499348958333333,
+              "max": 3.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.11067708333333333,
+              "max": 1.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "0ed041dbb6ccf90830a53c798df4678f62005539a4ddfa8788bf5a384504b228",
+          "verticalRowsReversed": true
+        }
+      },
+      "tileMeters": [
+        2.32,
+        2.28
+      ]
+    },
+    {
+      "buildingId": "jefferson-city-8423552-0",
+      "id": "palms-limestone",
+      "maps": {
+        "baseColor": {
+          "bytes": 273130,
+          "file": "palms-limestone/baseColor.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.198028564453125,
+              "max": 4.0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.2515106201171875,
+              "max": 3.0,
+              "p95": 1.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.3184000651041667,
+              "max": 5.0,
+              "p95": 1.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.372314453125,
+              "max": 3.0,
+              "p95": 1.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.46484375,
+              "max": 3.0,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.4921875,
+              "max": 3.0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.4947916666666667,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.4375,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "bc089e8bea5a2b956e88cdd351c52f43916cfc369d4c3a9c6d3b04ece61d885a",
+          "verticalRowsReversed": true
+        },
+        "normal": {
+          "bytes": 227881,
+          "file": "palms-limestone/normal.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.26859792073567706,
+              "max": 7.0,
+              "normalP95Degrees": 0.6405094886701888,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.2809956868489583,
+              "max": 9.0,
+              "normalP95Degrees": 0.8986628930198177,
+              "p95": 1.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.26812744140625,
+              "max": 4.0,
+              "normalP95Degrees": 0.8987181675727884,
+              "p95": 1.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.18986002604166666,
+              "max": 3.0,
+              "normalP95Degrees": 0.6354327111113597,
+              "p95": 1.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.19173177083333334,
+              "max": 2.0,
+              "normalP95Degrees": 0.6349348806566057,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.078125,
+              "max": 1.0,
+              "normalP95Degrees": 0.4493452636604512,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 8.537736462515939e-07,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "4cb328727f68fa3af79cf4d00149584343d8a6dc02eb28f48011314288cd72fb",
+          "verticalRowsReversed": true
+        },
+        "orm": {
+          "bytes": 220316,
+          "file": "palms-limestone/orm.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.2093175252278646,
+              "max": 6.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.284027099609375,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.3763631184895833,
+              "max": 6.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.4147135416666667,
+              "max": 5.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.35546875,
+              "max": 3.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.22135416666666666,
+              "max": 2.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.078125,
+              "max": 1.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "45246cd2e57ff99d1d6de2c6aadd2ac334291e1b36a34094b1d9a7c0b94653f2",
+          "verticalRowsReversed": true
+        }
+      },
+      "tileMeters": [
+        2.48,
+        2.04
+      ]
+    },
+    {
+      "buildingId": "955779335",
+      "id": "wells-brown-ashlar",
+      "maps": {
+        "baseColor": {
+          "bytes": 299997,
+          "file": "wells-brown-ashlar/baseColor.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.3892974853515625,
+              "max": 7.0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.5789337158203125,
+              "max": 10.0,
+              "p95": 2.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.7708333333333334,
+              "max": 8.0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.88134765625,
+              "max": 6.0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.8020833333333334,
+              "max": 5.0,
+              "p95": 2.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.6796875,
+              "max": 4.0,
+              "p95": 2.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.59375,
+              "max": 3.0,
+              "p95": 2.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.4791666666666667,
+              "max": 2.0,
+              "p95": 1.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.16666666666666666,
+              "max": 1.0,
+              "p95": 1.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "5f6272da883dc47c1a5b0bf4d34ded20b23d426e005accf85ea366dbd5249037",
+          "verticalRowsReversed": true
+        },
+        "normal": {
+          "bytes": 269535,
+          "file": "wells-brown-ashlar/normal.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.8127034505208334,
+              "max": 32.0,
+              "normalP95Degrees": 2.480680782711152,
+              "p95": 3.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.9359842936197916,
+              "max": 29.0,
+              "normalP95Degrees": 3.0160123391226845,
+              "p95": 4.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.7884318033854166,
+              "max": 17.0,
+              "normalP95Degrees": 2.3953657416945466,
+              "p95": 3.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.4857584635416667,
+              "max": 7.0,
+              "normalP95Degrees": 1.3500429071962594,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.19889322916666666,
+              "max": 4.0,
+              "normalP95Degrees": 0.6354801012972103,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.04296875,
+              "max": 2.0,
+              "normalP95Degrees": 0.4493452636604512,
+              "p95": 0.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 8.537736462515939e-07,
+              "p95": 0.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "normalP95Degrees": 0.0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "ba4adbd8b881d6bedf39b2fd11f64c60de2f546b526d8f55663b51f68a160a95",
+          "verticalRowsReversed": true
+        },
+        "orm": {
+          "bytes": 228242,
+          "file": "wells-brown-ashlar/orm.ktx2",
+          "levels": [
+            {
+              "level": 0,
+              "mae": 0.22807820638020834,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 512
+            },
+            {
+              "level": 1,
+              "mae": 0.3265228271484375,
+              "max": 11.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 256
+            },
+            {
+              "level": 2,
+              "mae": 0.4229736328125,
+              "max": 7.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 128
+            },
+            {
+              "level": 3,
+              "mae": 0.452392578125,
+              "max": 5.0,
+              "metallicMax": 0,
+              "p95": 2.0,
+              "size": 64
+            },
+            {
+              "level": 4,
+              "mae": 0.4163411458333333,
+              "max": 3.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 32
+            },
+            {
+              "level": 5,
+              "mae": 0.28125,
+              "max": 2.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 16
+            },
+            {
+              "level": 6,
+              "mae": 0.171875,
+              "max": 1.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 8
+            },
+            {
+              "level": 7,
+              "mae": 0.08333333333333333,
+              "max": 1.0,
+              "metallicMax": 0,
+              "p95": 1.0,
+              "size": 4
+            },
+            {
+              "level": 8,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 2
+            },
+            {
+              "level": 9,
+              "mae": 0.0,
+              "max": 0.0,
+              "metallicMax": 0,
+              "p95": 0.0,
+              "size": 1
+            }
+          ],
+          "sha256": "d5a35baaac1817e168195083d9ade3a7a0d21cbcad88587a00b8bbf6a66bf644",
+          "verticalRowsReversed": true
+        }
+      },
+      "tileMeters": [
+        2.48,
+        2.04
+      ]
+    }
+  ],
+  "mode": "ktx2",
+  "preservedPriorKtx2Maps": 15,
+  "priorArtifact": 15336584515,
+  "priorArtifactSha256": "c82e916def38ff9e275cbf91e0743fd6928344dbdee5a85e305554a1936e923a",
+  "sourceMaterialPackSha256": "6fef4e126702e94f657cf1a1abbbadb12f310a4a95172adf5f9c9a7449aa640a",
+  "wellsMaterialPackSha256": "54bee316b3c6883ee106d9bdce0d513511b332cedd946d2f5d46ca37a868999a",
+  "wellsSourceArchiveSha256": "26421fa2dd1df19d54fd5408c89e432581d14e58e653c191ba6debc0f5659996"
+}
