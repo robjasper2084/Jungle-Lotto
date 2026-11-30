@@ -293,8 +293,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
     await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
    }
-   await prepareView(x,y,z,headingY,primeGameplay||warmApproach,
-    primeGameplay&&nativeAppleMetalRenderer(gpuName));
+   await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
