@@ -4,6 +4,7 @@ import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {roadIndex} from './streetPlan.ts';
 import {mapleDetail,useDistantMaple} from './distantMaple.ts';
+import {trimOffscreenInstanceRows} from './instanceRowCulling.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {inSunsetGarden,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
 /** Original bounded scenery, kept clear of mapped roads, paths and buildings. */
@@ -146,17 +147,7 @@ export function trimOffscreenFlowerRows(mesh:T.InstancedMesh,instanceBox:T.Box3)
  }
  // Allow for float32 evaluation of the static instance positions on the GPU.
  for(const row of rows)row.expandByScalar(.02);
- const projection=new T.Matrix4(),frustum=new T.Frustum();
- mesh.onBeforeRender=(renderer,_scene,camera)=>{
-  if(renderer.xr.isPresenting||(camera as T.ArrayCamera).isArrayCamera)return;
-  projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-  frustum.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
-  let end=rows.length;
-  while(end>0&&!frustum.intersectsBox(rows[end-1]))end--;
-  mesh.count=Math.min(total,end*rowSize);
- };
- // Picking, shadow views and the next camera all start with the complete garden.
- mesh.onAfterRender=()=>{mesh.count=total;};
+ trimOffscreenInstanceRows(mesh,rows.map((box,i)=>({box,end:Math.min(total,(i+1)*rowSize)})));
 }
 
 /** Keep a single draw for a uniformly near or distant garden. On its approach,
