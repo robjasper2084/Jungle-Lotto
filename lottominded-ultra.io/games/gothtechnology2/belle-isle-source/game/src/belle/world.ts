@@ -50,7 +50,7 @@ import {prepareDossinMaterials,addDossinLighting} from './dossinScene.ts';
 import {prepareAquariumMaterials,addAquariumLife} from './aquariumScene.ts';
 import {addBeach} from './beach.ts';
 import {addServiceBuildings} from './serviceBuildings.ts';
-import {installStagedLandmarkStudies,STUDY_SITES} from './stagedLandmarkStudies.ts';
+import {installStagedLandmarkStudies} from './stagedLandmarkStudies.ts';
 import {createStagedLandmarkProof} from './stagedLandmarkProof.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -176,15 +176,11 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  addServiceBuildings(scene,data,islandSky.nightAmount);const facilities=addParkFacilities(scene,data,renderer.extensions.has('WEBGL_multi_draw'));addWoodsideBank(scene,data);
  status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);streetPlan.boxes.length=0;await yieldStartupTask();
  addEntrance(scene,data,terrain);await yieldStartupTask();
- const STAGED_BELLE_ARCHITECTURE=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
- // The staging transaction needs the source geometry for its ownership and rollback checks.
- const skylineLandmarks=STAGED_BELLE_ARCHITECTURE
-  ? data.landmarks.filter(landmark=>!STUDY_SITES.some(site=>site.id===landmark.id))
-  : data.landmarks;
- status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,skylineLandmarks);islandSky.dressSkyline(windsor);
+ status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
  status('Loading landmark architecture');const landmarks=await loadStartupModel(loader,'./belle/landmarks.glb?v=walkthrough-20261103');scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}};}});
  
  // Staged architecture preview is never enabled in an ordinary production build.
+ const STAGED_BELLE_ARCHITECTURE=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
  let stagedProof:ReturnType<typeof createStagedLandmarkProof>|undefined;
  let stagedStudies:Awaited<ReturnType<typeof installStagedLandmarkStudies>>|undefined;
  if(STAGED_BELLE_ARCHITECTURE){

@@ -46,7 +46,7 @@ test('explicit identifier classifier protects interiors and leaves Scott and roa
 });
 
 const siteIds=STUDY_SITES.map(s=>s.id);
-function skylineFixture(){const world=new T.Scene(),landmarks=scene();world.add(landmarks);const skyline=addWaterfrontSkyline(world,[]);return{world,landmarks,skyline};}
+function skylineFixture(){const world=new T.Scene(),landmarks=scene();world.add(landmarks);const skyline=addWaterfrontSkyline(world);return{world,landmarks,skyline};}
 function allMeshes(root:T.Object3D){const meshes:T.Mesh[]=[];root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o);});return meshes;}
 function portalRay(root:T.Object3D,site:'aquarium'|'conservatory'){
  const c=site==='aquarium'?{position:[1348.7537841068875,5.1,1120.9909914392567],direction:[.2902483645901151,-.33384714224459117,.896828842348351]}:

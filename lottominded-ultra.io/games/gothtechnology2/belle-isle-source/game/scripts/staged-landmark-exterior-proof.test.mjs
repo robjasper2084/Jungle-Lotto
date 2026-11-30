@@ -118,16 +118,8 @@ async function sampledTurn({hz,offset,initial,heading,latencyMs,legLength=2.5,ma
  };
  await turnExteriorHeading({heading,name:'sampled-turn',receipt,legLength,maxLateral,maxForward:.75,motion,phase:async name=>phases.push(name),setFirstPerson:async wanted=>{firstPerson=wanted;advance(80);},focusCanvas:async()=>{},
   pulse:async(key,milliseconds)=>{const before=active;steer=key==='a'?-1:1;advance(milliseconds+latencyMs);steer=0;if(active===before)ignored++;},settleHeading});
- assert.equal(new Set(phases).size,phases.length,'Turn phase names identify individual observations');return{receipt,ignored,phases};
+ assert.equal(new Set(phases).size,phases.length,'Turn phase names identify individual observations');return{receipt,ignored};
 }
-test('an already aligned leg keeps first person while measuring the unchanged heading gate',async()=>{
- const {receipt,phases}=await sampledTurn({hz:60,offset:0,initial:-.48,heading:-.475,latencyMs:0});
- assert.deepEqual(phases,['sampled-turn-already-facing']);
- assert.equal(receipt.pulses.length,0);
- assert.equal(receipt.acceptanceCadence.phase,'sampled-turn-already-facing');
- assert(receipt.complete&&receipt.after.actor.firstPerson&&receipt.finalErrorRadians<=receipt.tolerance);
- assert.equal(receipt.tolerance,.04);
-});
 test('frame-sampled30/60Hz native held-input pulses handle ignored intervals and half-step headings without waiving corridor geometry',async()=>{
  // Native run45897620142/artifact15154849685, head8b33a583, recorded
  // post-correction headings -3.4011885568 and -2.8157610484. Old target

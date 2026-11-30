@@ -152,8 +152,7 @@ export function assertContact({before,after,trace,id,axis}){
   assert.equal(visual.height,height);assert.equal(visual.radius,probe.radius);assert.equal(visual.maxDistance,probe.maxDistance);
   const origin=[after.actor.x,after.actor.y+height,after.actor.z],direction=[Math.sin(after.actor.headingY),0,Math.cos(after.actor.headingY)];
   assert(visual.origin?.length===3&&visual.origin.every((v,j)=>v===origin[j]),'Visible sweep moved the actual actor origin');
-  // Chromium and Node can round sin and cos slightly differently for the same heading.
-  assert(visual.direction?.length===3&&visual.direction.every((v,j)=>Number.isFinite(v)&&Math.abs(v-direction[j])<=8*Number.EPSILON),'Visible sweep changed the actual heading');
+  assert(visual.direction?.length===3&&visual.direction.every((v,j)=>v===direction[j]),'Visible sweep changed the actual heading');
   assert.deepEqual(visual.unsupportedMeshes,[],'Visible triangle coverage contains unsupported geometry');
   assert(Number.isSafeInteger(visual.checkedTriangles)&&visual.checkedTriangles>=0);
   if(visual.hit){
@@ -246,7 +245,7 @@ export async function run(){
  const contactSnapshot=async()=>{checkBudget();return page.evaluate(readBrowserContactSnapshot,contactIdentityBinding);};
  const motion=async()=>{checkBudget();return page.evaluate(()=>window.__stagedLandmarkProof.motion());};
  const keyDown=async key=>{checkBudget();ownedKeys.add(key);await page.keyboard.down(key);};
- const keyUp=async key=>{if(!ownedKeys.has(key))return;try{await page.keyboard.up(key);}finally{ownedKeys.delete(key);}};
+ const keyUp=async key=>{try{await page.keyboard.up(key);}finally{ownedKeys.delete(key);}};
  const press=async key=>{await keyDown(key);await keyUp(key);};
  const releaseOwned=async()=>{const failures=[];for(const key of [...ownedKeys])try{await keyUp(key);}catch(error){failures.push(String(error));}return failures;};
  const focusCanvas=async()=>{checkBudget();await page.locator('#game').click({position:{x:viewport.width*.58,y:viewport.height*.55}});await expect(page.locator('#game')).toBeFocused();};
@@ -273,17 +272,8 @@ export async function run(){
    if(rule.type==='world-target'){
     const dx=row.actor.x-rule.x,dz=row.actor.z-rule.z,progress=dx*rule.dx+dz*rule.dz;
     if(Math.abs(dx*rule.dz-dz*rule.dx)>rule.maxLateral)throw Error('Native exterior walk departed its observed route corridor');
-    const existing=e.exteriorReleases[phase];
-    if(existing?.error)throw Error(existing.error);
-    if(existing)return existing.released;
-    // Leave room for the actual walking motor's .08 s velocity decay.
-    // The settled actor still has to reach the original arrival tolerance.
-    if(progress+Math.max(0,row.actor.speed)*.06<rule.length-.1)return false;
-    const release=e.exteriorReleases[phase]={requestedAt:performance.now(),released:false,error:null};
-    // Ask the test driver to release its native key at the observed frame.
-    // Playwright still owns the actual keyboard event and its acknowledgment.
-    void window.__releaseStagedWalkKey(phase).then(()=>{release.released=true;},error=>{release.error=String(error);});
-    return false;
+    if(progress<rule.length-.1)return false;
+    return row;
    }
    if(rule.type==='turn'){
     const progress=Math.atan2(Math.sin(row.actor.headingY-rule.start),Math.cos(row.actor.headingY-rule.start))*rule.sign;
@@ -307,11 +297,8 @@ export async function run(){
     return row.frames-first.frames>=7&&tail.every(s=>Math.abs(local(s)[rule.axis]-firstLocal[rule.axis])<.05&&Math.abs(local(s)[tangent]-firstLocal[tangent])<.8)?row:false;
    }
    throw Error('Unknown motion rule');
-  },{rule,phase:report.phase},{polling:rule.type==='world-target'?'raf':100,timeout:Math.min(timeout,CASE_MS-(Date.now()-started))});
-  try{
-   if(rule.type==='world-target')return;
-   return await handle.jsonValue();
-  }finally{await handle.dispose();}
+  },{rule,phase:report.phase},{polling:rule.type==='world-target'?16:100,timeout:Math.min(timeout,CASE_MS-(Date.now()-started))});
+  try{return await handle.jsonValue();}finally{await handle.dispose();}
  }
  const frames=async count=>{const before=await motion();return waitMotion({type:'frames',target:before.frames+count});};
  const trace=async name=>page.evaluate(name=>window.__stagedWalkNativeEvidence.traces[name]||[],name);
@@ -415,7 +402,7 @@ export async function run(){
   browser=await chromium.launch({channel:'chrome',headless:false,args});
   report.browser=browser.version();context=await browser.newContext({viewport,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
   await context.addInitScript(scope=>{
-   const held=new Set(),e=window.__stagedWalkNativeEvidence={phase:'boot',events:[],traces:{},exteriorReleases:{},overflow:false,focusLossDuringInput:[],held:[]};
+   const held=new Set(),e=window.__stagedWalkNativeEvidence={phase:'boot',events:[],traces:{},overflow:false,focusLossDuringInput:[],held:[]};
    for(const type of ['click','keydown','keyup','pointerdown','pointerup',...(scope==='exterior'?['pointermove']:[])])document.addEventListener(type,event=>{
     if(type==='keydown')held.add(event.code);if(type==='keyup')held.delete(event.code);e.held=[...held];
     const element=event.target,button=element?.closest?.('button');
@@ -428,10 +415,6 @@ export async function run(){
    addEventListener('blur',()=>lost('window blur'));document.addEventListener('visibilitychange',()=>{if(document.hidden)lost('document hidden');});
   },scope);
   page=await context.newPage();page.setDefaultTimeout(90_000);client=await context.newCDPSession(page);
-  if(scope==='exterior')await page.exposeBinding('__releaseStagedWalkKey',async(_,phase)=>{
-   assert.equal(phase,report.phase,'Stale native exterior release');
-   await keyUp('w');
-  });
   page.on('pageerror',error=>report.errors.push(String(error)));
   page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
   page.on('response',response=>{if(response.status()>=400)report.errors.push('HTTP '+response.status()+' '+response.url());});
