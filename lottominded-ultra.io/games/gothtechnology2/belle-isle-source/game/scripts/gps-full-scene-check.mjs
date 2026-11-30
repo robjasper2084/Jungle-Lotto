@@ -220,7 +220,7 @@ async function checkGpsContractScene({page,expect,game,output,device,renderBacke
   await expect(mapCanvas).toBeVisible();
   const uncovered=await mapCanvas.evaluate(canvas=>{
    const box=canvas.getBoundingClientRect(),surface=canvas.closest('.reference-map')||canvas;
-   // The center and four interior quadrants lie inside the circular map.
+   // The center and four interior quadrants lie inside the local map.
    // Read hit targets only; never mutate styles or dismiss an obstruction.
    return [[.5,.5],[.25,.25],[.75,.25],[.25,.75],[.75,.75]].every(([x,y])=>{
     const target=document.elementFromPoint(box.left+box.width*x,box.top+box.height*y);
@@ -349,12 +349,12 @@ async function checkGpsContractScene({page,expect,game,output,device,renderBacke
   await openSettings();await page.locator('#restart').click();await expect(page.locator('#settings')).not.toBeVisible();
   if((await page.locator('#ride-mode').innerText()).trim()!=='ON FOOT')await page.locator('#mount').click();
   await expect(page.locator('#ride-mode')).toHaveText('ON FOOT');
-  // The default cinematic preset shows the circular navigation canvas and
+  // The default cinematic preset shows the local navigation canvas and
   // hides legacy #navigation. Check the map players actually see, preserving
   // their HUD preset instead of exposing a hidden legacy canvas for the test.
   const referenceMap=page.locator('#reference-hud .reference-map canvas');
   if(await referenceMap.isVisible()){
-   mapCanvas=referenceMap;result.map={kind:'circular',selector:'#reference-hud .reference-map canvas'};
+   mapCanvas=referenceMap;result.map={kind:'square',selector:'#reference-hud .reference-map canvas'};
   }else{
    mapCanvas=page.locator('#minimap');result.map={kind:'legacy',selector:'#minimap'};
    if(!await mapCanvas.isVisible()){

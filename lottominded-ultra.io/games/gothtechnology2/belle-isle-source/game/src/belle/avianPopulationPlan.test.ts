@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inside,segment,type ParkMap} from './terrain.ts';
 import {LAKE_SWANS,SHORE_BIRDS,AVIAN_FLIGHT_SECONDS,avianFlightHeight,shoreBirdWander} from './avianPopulationPlan.ts';
-import {waterfowlPose} from './waterfowlPlan.ts';
+import {NATIVE_DIVING_DUCKS,divingDepth,waterfowlPose} from './waterfowlPlan.ts';
 const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const waterAt=(x:number,z:number)=>map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)));
 const roadClear=(x:number,z:number,margin:number)=>map.roads.every(r=>r.points.slice(1).every((v,i)=>segment(x,z,r.points[i],v).d>r.width/2+margin));
@@ -21,6 +21,22 @@ test('twenty individual swan routes across five lakes stay in mapped water and a
    assert(waterAt(p.x,p.z),name+' connected water');
    assert(roadClear(p.x,p.z,1.5),name+' road clearance');
   }
+ }
+});
+test('native diving flocks swim on the mapped river and lake surfaces and return after foraging',()=>{
+ assert.deepEqual(new Set(NATIVE_DIVING_DUCKS.map(r=>r.plumage)),new Set(['canvasback','redhead','bufflehead']));
+ assert.equal(NATIVE_DIVING_DUCKS.length,38);
+ for(const route of NATIVE_DIVING_DUCKS){
+  const isLake=route.surfaceY===1.05;
+  for(let i=0;i<24;i++){
+   const p=waterfowlPose(route,i*route.period/24);
+   if(isLake)assert(waterAt(p.x,p.z),route.habitat);
+   else assert(!inside(p.x,p.z,map.island)&&!inside(p.x,p.z,map.mainland),route.habitat);
+   assert(Math.abs(p.y-route.surfaceY!)<.02);
+   assert(roadClear(p.x,p.z,1));
+  }
+  const depths=Array.from({length:70},(_,i)=>divingDepth(i*.5,route.phase));
+  assert(Math.max(...depths)>.9&&Math.min(...depths)===0);
  }
 });
 test('northern and southern geese occupy safe coast, not the road or race lanes',()=>{

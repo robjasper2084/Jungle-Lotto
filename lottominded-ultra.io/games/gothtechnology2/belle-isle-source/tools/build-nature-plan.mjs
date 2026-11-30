@@ -1,5 +1,6 @@
 import fs from'node:fs/promises';import path from'node:path';
 import{makeNaturePlan}from'../game/src/belle/naturePlan.ts';
+import{planIslandHabitat}from'../game/src/belle/interiorHabitatPlan.ts';
 import{makeGardenPlan}from'../game/src/belle/gardenPlan.ts';
 import{makeLakeHabitat}from'../game/src/belle/lakeHabitatPlan.ts';
 const root=path.resolve(import.meta.dirname,'..');
@@ -7,6 +8,9 @@ const map=JSON.parse(await fs.readFile(root+'/game/public/belle/map.json','utf8'
 const plan=makeNaturePlan(map);
 await fs.writeFile(root+'/game/public/belle/nature/placements.json',JSON.stringify(plan));
 console.log('Nature plan:',plan.trees.length,'trees,',plan.ground.length,'ground plants/rocks');
+const interior=planIslandHabitat(map,plan.trees,plan.ground);
+await fs.writeFile(root+'/game/src/belle/interiorHabitat.json',JSON.stringify(interior)+'\n');
+console.log('Island interior:',interior.birds.length,'songbirds,',interior.stones.length,'stones');
 const gardens=makeGardenPlan(map);
 await fs.writeFile(root+'/game/public/belle/nature/gardens.json',JSON.stringify(gardens));
 console.log('Garden plan:',gardens.plants.length,'flowering clumps in mapped beds');

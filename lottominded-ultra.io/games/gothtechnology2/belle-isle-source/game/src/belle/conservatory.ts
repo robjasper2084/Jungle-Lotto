@@ -2,9 +2,10 @@ export type ConservatoryLayout={id:string;center:number[];yaw:number;outline:num
 export function greenhouseWorld(c:ConservatoryLayout,u:number,v:number){return{x:c.center[0]+Math.cos(c.yaw)*u-Math.sin(c.yaw)*v,z:c.center[1]-Math.sin(c.yaw)*u-Math.cos(c.yaw)*v};}
 export function greenhouseLocal(c:ConservatoryLayout,x:number,z:number){const dx=x-c.center[0],dz=z-c.center[1];return{u:dx*Math.cos(c.yaw)-dz*Math.sin(c.yaw),v:-dx*Math.sin(c.yaw)-dz*Math.cos(c.yaw)};}
 function distance(u:number,v:number,a:number[],b:number[]){const x=b[0]-a[0],y=b[1]-a[1],l=x*x+y*y,t=l?Math.max(0,Math.min(1,((u-a[0])*x+(v-a[1])*y)/l)):0;return Math.hypot(u-a[0]-x*t,v-a[1]-y*t);}
-import {conservatoryFurnitureBlocked,conservatoryGazeboBlocked} from './conservatoryGardenPlan.ts';
+import {CONSERVATORY_SIGN,conservatoryFurnitureBlocked,conservatoryGazeboBlocked} from './conservatoryGardenPlan.ts';
 export function greenhouseBlocked(c:ConservatoryLayout,x:number,z:number,margin=.4,y?:number){
  const {u,v}=greenhouseLocal(c,x,z);if(conservatoryGazeboBlocked(u,v,margin,y))return true;
+ if(Math.abs(u-CONSERVATORY_SIGN.u)<.09+margin&&Math.abs(v-CONSERVATORY_SIGN.v)<CONSERVATORY_SIGN.halfWidth+margin&&(y===undefined||y<3.68+margin))return true;
  if(Math.abs(u)>26+margin||Math.abs(v)>45+margin)return false;
  if(c.walls.some(w=>distance(u,v,w.a,w.b)<.14+margin)||(c.gardenWalls||[]).some(w=>distance(u,v,w.a,w.b)<.06+margin))return true;
  return conservatoryFurnitureBlocked(u,v,margin)||c.beds.some(b=>((u-b.u)/(b.rx+.16+margin))**2+((v-b.v)/(b.ry+.16+margin))**2<1);

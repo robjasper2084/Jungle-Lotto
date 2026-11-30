@@ -9,6 +9,9 @@ export const CONSERVATORY_SEATS = [
 export const CONSERVATORY_POTS = CONSERVATORY_SEATS.flatMap(s => [-1, 1].map(side => ({u: side * 1.48, v: s.v, radius: .34})));
 
 
+// On the turf beside the formal garden approach, facing arriving visitors.
+export const CONSERVATORY_SIGN={u:-32.8,v:7.7,halfWidth:1.23};
+
 // Center of the mapped circular terrace at the end of Conservatory path 107230555.
 export const CONSERVATORY_GAZEBO = {u:-18.86,v:-45.64,roofRadius:2.52,eave:2.74,ridge:3.94,base:2.08} as const;
 export const CONSERVATORY_GAZEBO_POSTS = Array.from({length:8},(_,i)=>{
