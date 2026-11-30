@@ -14,6 +14,8 @@ test('crash probes retain exact native world positions as the posed bones and mo
  const root=new T.Group(),mesh=new T.SkinnedMesh(geometry),hip=new T.Bone(),leg=new T.Bone();
  root.add(mesh);mesh.add(hip);hip.add(leg);leg.position.y=-.6;root.updateMatrixWorld(true);
  mesh.bind(new T.Skeleton([hip,leg]));
+ mesh.skeleton.computeBoneTexture();
+ const texture=mesh.skeleton.boneTexture!,initialVersion=texture.version;
  const probes=new ContactVertices(),expected=new T.Vector3(),actual=new T.Vector3();
  for(const frame of [0,1,2,3]){
   root.position.set(610+frame,8,1080-frame);
@@ -24,6 +26,12 @@ test('crash probes retain exact native world positions as the posed bones and mo
    assert.deepEqual(probes.point(index,actual).toArray(),expected.toArray());
   }
  }
+ assert.equal(texture.version,initialVersion);
+ const native=mesh.getVertexPosition;
+ mesh.getVertexPosition=function(...args){return native.apply(this,args);};
+ probes.setMesh(mesh);
+ assert.equal(texture.version,initialVersion+1);
+ mesh.skeleton.dispose();
 });
 
 test('armored color and directional shadows read the same weighted pose and preserve material ownership',()=>{

@@ -105,3 +105,26 @@ test('riprap keeps shader-deformed stones within bounds and culls each camera in
  }
  assert.equal(pool.stats.visible,2);
 });
+test('High shoreline tiles keep camera-visible colors and preserve picking for the original instance IDs',()=>{
+ const geometry=shoreStoneGeometry(),near=shoreStoneGeometry('near'),distant=shoreStoneGeometry('distant');
+ const viewBound=shoreStoneBound(geometry).union(shoreStoneBound(near)).union(shoreStoneBound(distant));
+ const skin=new T.Texture(),scene=new T.Scene(),material=shoreStoneMaterial({dry:skin,wet:skin,scree:skin});
+ const stones=[20,30].map((z,i)=>({x:40,y:0,z,yaw:0,sx:1,sy:1,sz:1,color:i?0xff0000:0x00ff00}));
+ const pool=createShoreDetailPool(scene,geometry,material,stones,'rocks','High riprap fixture',{near,distant,viewBound});
+ pool.setQuality('high');pool.update(40,25);scene.updateMatrixWorld(true);
+ const mesh=scene.getObjectByName('High riprap fixture High') as T.InstancedMesh;
+ assert(mesh);assert.equal(mesh.geometry,near);
+ const camera=new T.PerspectiveCamera(60,1,.1,200),matrix=new T.Matrix4(),color=new T.Color();
+ camera.position.set(40,0,25);
+ const renderer={} as T.WebGLRenderer;
+ for(const z of [20,30,20]){
+  camera.lookAt(40,0,z);camera.updateMatrixWorld(true);
+  scene.onBeforeRender(renderer,scene,camera,geometry,material,null!);
+  assert.equal(mesh.count,1);mesh.getMatrixAt(0,matrix);mesh.getColorAt(0,color);
+  assert.equal(matrix.elements[14],z);assert.equal(color.getHex(),z===20?0x00ff00:0xff0000);
+  const ray=new T.Raycaster(camera.position,new T.Vector3(0,0,z===20?1:-1));
+  assert(ray.intersectObject(mesh).some(h=>h.instanceId===(z===20?1:0)));
+ }
+ assert.equal(pool.stats.visible,2);
+ pool.setQuality('smooth');pool.update(40,25);assert.equal(scene.getObjectByName(mesh.name),undefined);
+});

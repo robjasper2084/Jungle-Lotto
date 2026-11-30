@@ -16,12 +16,13 @@ export class ContactVertices {
   this.mesh=mesh;
   this.skin=undefined;
   if(!(mesh instanceof SkinnedMesh))return;
-  mesh.skeleton.update();
   if(mesh.getVertexPosition===SkinnedMesh.prototype.getVertexPosition&&
      mesh.applyBoneTransform===SkinnedMesh.prototype.applyBoneTransform){
+   // Native probes read world matrices. Leave the rotating GPU palette for
+   // the renderer so a contact pass can't recycle a texture still being read.
    this.skin=mesh;
    this.pose++;
-  }
+  }else mesh.skeleton.update();
  }
 
  point(index:number,out:Vector3){
