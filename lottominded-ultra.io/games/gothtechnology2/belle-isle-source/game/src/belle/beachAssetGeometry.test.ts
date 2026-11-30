@@ -26,12 +26,12 @@ test('shoreline pool keeps visible placements across quality and distance change
  const pool=createShoreDetailPool(scene,base,new T.MeshStandardMaterial(),placements,'plants','backshore',{high});
  const mesh=scene.children[0] as T.InstancedMesh;
  const matrix=mesh.instanceMatrix,color=mesh.instanceColor!;
- function expectVisible(indices:number[],uploads=true){
+ function expectVisible(indices:number[]){
   assert.equal(pool.stats.visible,indices.length);
   assert.equal(mesh.count,indices.length);
   assert.equal(mesh.visible,true);
-  assert.deepEqual(matrix.updateRanges,uploads?[{start:0,count:indices.length*matrix.itemSize}]:[]);
-  assert.deepEqual(color.updateRanges,uploads?[{start:0,count:indices.length*color.itemSize}]:[]);
+  assert.deepEqual(matrix.updateRanges,[]);
+  assert.deepEqual(color.updateRanges,[]);
   const transform=new T.Object3D(),matrices:number[]=[],colors:number[]=[];
   for(const i of indices){
    const p=placements[i];
@@ -44,11 +44,13 @@ test('shoreline pool keeps visible placements across quality and distance change
  pool.setQuality('high');pool.update(0,0);assert.equal(mesh.geometry,high);expectVisible([0,1]);
  matrix.clearUpdateRanges();color.clearUpdateRanges();
  const matrixVersion=matrix.version,colorVersion=color.version;
- pool.setQuality('smooth');pool.update(0,0);assert.equal(mesh.geometry,base);expectVisible([0],false);
+ pool.setQuality('smooth');pool.update(0,0);assert.equal(mesh.geometry,base);expectVisible([0]);
  assert.equal(matrix.version,matrixVersion);assert.equal(color.version,colorVersion);
  pool.update(2000,0);assert.equal(mesh.visible,false);assert.equal(mesh.count,0);assert.equal(pool.stats.visible,0);
  assert.equal(matrix.version,matrixVersion);assert.equal(color.version,colorVersion);
  assert.deepEqual(matrix.updateRanges,[]);assert.deepEqual(color.updateRanges,[]);
  // Below the pool limit, all three placements fit without distance sorting.
  pool.setQuality('high');pool.update(218,0);expectVisible([0,1,2]);
+ assert.equal(matrix.version,matrixVersion+1);
+ assert.equal(color.version,colorVersion+1);
 });
