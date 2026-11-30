@@ -70,10 +70,16 @@ const segments = referenceLeafEdges.slice(1).map(([y,width],i)=>{
   return `if (y <= ${glFloat(y)}) return mix(${glFloat(previousWidth)}, ${glFloat(width)}, (y - ${glFloat(previousY)}) / ${glFloat(y-previousY)});`;
 }).join('\n');
 
-/** Single-sample lit and shadow passes use the same analytical silhouette.
- * Original smooth leaves and crown cores bypass the mask. */
-export function applyLeafOutline(material: T.Material) {
+/** Keep the authored outline. Multisampled color uses the existing
+ * alpha-to-coverage to smooth the edges of that outline. */
+export function applyLeafOutline(material: T.Material, multisampledColor=false) {
   const previous = material.onBeforeCompile, key = material.customProgramCacheKey();
+  const outline = multisampledColor ? `
+        float leafEdge = referenceLeafWidth(referenceLeafUV.y) - abs(referenceLeafUV.x - 4.0);
+        float leafPixel = max(fwidth(leafEdge), 0.00001);
+        diffuseColor.a *= clamp(0.5 + leafEdge / leafPixel, 0.0, 1.0);
+        if (diffuseColor.a == 0.0) discard;` : `
+        if (abs(referenceLeafUV.x - 4.0) > referenceLeafWidth(referenceLeafUV.y)) discard;`;
   material.onBeforeCompile = function(shader,renderer) {
     previous.call(this,shader,renderer);
     shader.vertexShader = 'varying vec2 referenceLeafUV;\n' + shader.vertexShader.replace(
@@ -82,10 +88,10 @@ export function applyLeafOutline(material: T.Material) {
       float referenceLeafWidth(float y) { ${segments} return 0.0; }
       ` + shader.fragmentShader.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
       if (referenceLeafUV.x > 2.0) {
-        if (abs(referenceLeafUV.x - 4.0) > referenceLeafWidth(referenceLeafUV.y)) discard;
+        ${outline}
       }`);
   };
-  material.customProgramCacheKey = () => key+'|reference-leaf-outline-v1';
+  material.customProgramCacheKey = () => key+(multisampledColor?'|reference-leaf-outline-msaa-v1':'|reference-leaf-outline-v1');
 }
 
 const displays = new WeakMap<T.Mesh,ReferenceLeafDisplay>();

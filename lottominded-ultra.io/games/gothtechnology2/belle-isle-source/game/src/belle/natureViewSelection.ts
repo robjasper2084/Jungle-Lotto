@@ -1,3 +1,5 @@
+export const NATURE_VIEW_REFRESH_METRES=6;
+
 /** Detail belongs to the view being rendered, not a different rider/ground
  * anchor. Retain the original near-count/radius/hysteresis in the selector.
  * Before the first camera is known, normal world preparation still primes the

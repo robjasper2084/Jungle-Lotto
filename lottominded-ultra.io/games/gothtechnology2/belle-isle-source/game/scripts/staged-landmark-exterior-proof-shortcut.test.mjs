@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {FlightSolids} from '../src/belle/flightCollision.ts';
@@ -103,7 +104,7 @@ test('a consumer or native-input failure closes the iterator without another sho
 });
 
 test('original preparation and native predicates remain byte-identical after projecting the two explicit stop-evidence additions',async()=>{
- const source=await readFile(new URL('./staged-landmark-exterior-proof.mjs',import.meta.url),'utf8');
+ const source=projectExteriorAimSource(await readFile(new URL('./staged-landmark-exterior-proof.mjs',import.meta.url),'utf8'));
  const additions=['  const querySweeps=createExteriorStopSweeps(originalExteriorSweeps);\n','   assertExteriorStopPlanning(leg);\n'];
  for(const addition of additions)assert.equal(source.split(addition).length,2,'Missing or repeated explicit stop-evidence addition');
  for(const [start,end,expected] of[

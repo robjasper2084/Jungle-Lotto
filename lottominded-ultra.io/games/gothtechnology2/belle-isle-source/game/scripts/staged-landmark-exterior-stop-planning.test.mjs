@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {projectStopIterator,projectExteriorAimSource} from './staged-landmark-recovery-projection.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
@@ -41,7 +42,11 @@ function fixture(){return fixturePromise??=(async()=>{
 })();}
 
 test('the selected planner preserves the complete C2 constructor and only adds explicit preparation and pre-W evidence',async()=>{
- const source=await read('./staged-landmark-exterior-proof.mjs');let projected=source;
+ const source=await read('./staged-landmark-exterior-proof.mjs');let projected=projectExteriorAimSource(source);
+ const transportChanges=[["import {readStagedRoute} from './staged-landmark-route-transport.mjs';\n",""],[" const queryGround=points=>readStagedRoute(page,'routeGround',points);\n"," const queryGround=points=>page.evaluate(points=>window.__stagedLandmarkProof.routeGround(points),points);\n"],[" const querySweeps=segments=>readStagedRoute(page,'routeSweeps',segments);\n"," const querySweeps=segments=>page.evaluate(segments=>window.__stagedLandmarkProof.routeSweeps(segments),segments);\n"]];
+ for(const [from,to]of transportChanges){assert.equal(projected.split(from).length,2);projected=projected.replace(from,to);}
+ const viewPlannerImport="import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-view-planner.mjs';\n";assert.equal(projected.split(viewPlannerImport).length,2);
+ projected=projected.replace(viewPlannerImport,"import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-few-turn-planner.mjs';\n");
  const fewTurnImport="import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-few-turn-planner.mjs';\n";assert.equal(projected.split(fewTurnImport).length,2);
  projected=projected.replace(fewTurnImport,"import {createCornerSafeExteriorPlanner as createStopSafeExteriorPlanner} from './staged-landmark-exterior-stop-planner.mjs';\n");
  const remove=[
@@ -65,7 +70,7 @@ test('the selected planner preserves the complete C2 constructor and only adds e
  assert.equal(selected.replace('/** Supplemental stop-planning variant; constructor text remains exact C2. */\n','').replace("from './staged-landmark-exterior-stop-checks.mjs'","from './staged-landmark-exterior-proof.mjs'"),corner);
  assert.equal(stopPlanner.toString(),originalCornerPlanner.toString());
  for(const name of ['checkExteriorProspectivePath','partiallyCoalesceExteriorPath','prepareExteriorShortcut','createExteriorShortcutBudget'])assert.equal(strengthened[name].toString(),original[name].toString(),name);
- const iterator=strengthened.exteriorLegProposals.toString().replace(' receipt.stoppingPlanning=[];\n','').replace('   if(proposal.stoppingPlanning)receipt.stoppingPlanning.push({name,generation,...proposal.stoppingPlanning});\n','');
+ const iterator=projectStopIterator(strengthened.exteriorLegProposals.toString()).replace(' receipt.stoppingPlanning=[];\n','').replace('   if(proposal.stoppingPlanning)receipt.stoppingPlanning.push({name,generation,...proposal.stoppingPlanning});\n','');
  assert.equal(iterator,original.exteriorLegProposals.toString());
 });
 
@@ -199,3 +204,9 @@ test('safe original routes remain selectable within 64 attempts, and original te
 
 // Register the additive phone-search contracts in the unchanged CI runner.
 await import('./staged-landmark-exterior-few-turn-planner.test.mjs');
+
+// Register the separate reviewed-view contracts in the unchanged CI runner.
+await import('./staged-landmark-exterior-view-preference.test.mjs');
+
+// Register the independently lossless original-producer transport contracts.
+await import('./staged-landmark-route-transport.test.mjs');

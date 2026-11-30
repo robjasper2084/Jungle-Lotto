@@ -122,17 +122,17 @@ test('both endpoint polygons cover each of the 24 roof segments at low, middle a
   }
 });
 
-test('all other assets, collision inputs, placement, LOD and shadow code stay exact outside the pinned readiness registration',async()=>{
+test('other assets and world authority stay exact outside the pinned readiness and foliage changes',async()=>{
   assert.equal(Object.keys(receipt.unchangedAssets).length,9);
   for(const [file,pin] of Object.entries(receipt.unchangedAssets) as [string,any][]){
     const raw=await readFile(new URL('public/belle/staged-architecture/'+file,game));assert.equal(raw.length,pin.bytes);assert.equal(sha(raw),pin.sha256,file);
   }
   for(const [file,pin] of Object.entries(receipt.collisionInputs.files) as [string,string][]){
     const raw=await readFile(new URL(file,game));
-    // Retain the original authority pin. The two explicit loader additions and
-    // new helper are separately pinned; no runtime/evidence bytes are rewritten.
+    // Keep the original collision authority pin alongside the exact loader
+    // registration, helper and staged foliage option pins.
     const authority=file==='src/belle/world.ts'?originalWorldAuthoritySource(raw,await readFile(new URL('src/belle/waterfrontMaterialReadiness.ts',game))):raw;
-    assert.equal(blob(authority),pin,file+' exact original authority input outside declared readiness registration');
+    assert.equal(blob(authority),pin,file+' exact original authority input outside declared changes');
   }
   assert.equal(blob(await readFile(new URL('public/belle/map.json',game))),receipt.collisionInputs.mapBlob);
   let loader=await readFile(new URL('src/belle/stagedLandmarkStudies.ts',game),'utf8');
