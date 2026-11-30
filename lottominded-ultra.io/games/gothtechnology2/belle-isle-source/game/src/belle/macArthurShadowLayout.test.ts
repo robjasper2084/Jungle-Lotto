@@ -55,14 +55,15 @@ test('the actual four MacArthur display inputs survive real queued construction 
  const scene=new T.Scene(),owner=new WorldAtmosphere(scene,new T.Texture());t.after(()=>owner.dispose());
  const world=readFileSync(new URL('./world.ts',import.meta.url),'utf8');
  const decoration=span(world,'scene.add(landmarks.scene);const bridgePhotoFinish=','\n // Remove only the old solid Yacht Club shell');
- // This exact world slice now includes an opt-in asynchronous staging block.
- // Bind the real module metadata instead of evaluating import.meta in a
- // dynamically constructed function, and await the actual decoration.
- assert.equal(decoration.split('import.meta').length,2,'Expected one staging metadata reference in the original world slice');
+ // The skyline and landmark staging share this flag. Read its declaration
+ // separately and evaluate it with the real module metadata.
+ const stagingFlag=span(world,'const STAGED_BELLE_ARCHITECTURE=',';\n');
+ assert.equal(stagingFlag.split('import.meta').length,2,'Expected one module metadata reference in the staging flag');
+ const setup=stagingFlag.replace('import.meta','moduleMeta')+';\n'+decoration;
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor as FunctionConstructor;
  const stages:string[]=[];
  await AsyncFunction('scene','landmarks','T','finishMacArthurConcrete','finishMacArthurRailings','tuneConservatoryMaterial','moduleMeta','loader','status','installStagedLandmarkStudies',
-  transpile(decoration.replace('import.meta','moduleMeta')))(scene,asset,T,finishMacArthurConcrete,finishMacArthurRailings,tuneConservatoryMaterial,import.meta,new GLTFLoader(),(stage:string)=>stages.push(stage),installStagedLandmarkStudies);
+  transpile(setup))(scene,asset,T,finishMacArthurConcrete,finishMacArthurRailings,tuneConservatoryMaterial,import.meta,new GLTFLoader(),(stage:string)=>stages.push(stage),installStagedLandmarkStudies);
  assert.deepEqual(stages,[],'The ordinary Node module path must not enable the opt-in staging build.');
  // The original landmarks were registered before the later whole-scene dress.
  await Promise.resolve();applyRealisticMaterials(scene);applyPhotoReferenceSurfaces(scene);dressSunsetGround(scene);
