@@ -19,7 +19,8 @@ function fullStreetPlan():StreetPlan{
 }
 async function fixtures(run:()=>void|Promise<void>){
  const oldDocument=Object.getOwnPropertyDescriptor(globalThis,'document'),oldFetch=globalThis.fetch;
- const context={fillRect(){},strokeRect(){},fillText(){},measureText(text:string){return{width:text.length*8};}};
+ const context={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){},
+  fillRect(){},strokeRect(){},fillText(){},measureText(text:string){return{width:text.length*8};}};
  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:(name:string)=>{assert.equal(name,'canvas');return{width:0,height:0,getContext:()=>context};}}});
  globalThis.fetch=async input=>{
   const path=typeof input==='string'?input:input instanceof URL?input.href:input.url;

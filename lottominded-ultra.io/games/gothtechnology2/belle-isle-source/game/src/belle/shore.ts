@@ -4,12 +4,13 @@ import {inside,segment,type ParkMap,ParkTerrain,type Point} from './terrain.ts';
 import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {pierDeck} from './waterfrontPlan.ts';
 import {yachtDeck} from './yachtClub.ts';
+import {limitGroundDrawRange,type GroundRange} from './groundDrawRange.ts';
 import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
 import interiorHabitat from './interiorHabitat.json' with {type:'json'};
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
-import {shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
+import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
 
 /** Bank dressing follows the mapped slope and leaves beaches and bridge openings clear. */
 export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
@@ -119,7 +120,24 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  const plan=planShoreClutter(data,terrain),walls=plan.walls.map(w=>{
   const geometry=new T.BoxGeometry(.48,2.2,w.length);geometry.rotateY(w.heading);geometry.translate(w.x,.9,w.z);return geometry;
  });
- if(walls.length){const g=mergeGeometries(walls)!;walls.forEach(g=>g.dispose());const m=new T.Mesh(g,concrete);m.name='Mapped Detroit seawall';m.receiveShadow=true;scene.add(m);}
+ if(walls.length){
+  // Segments already follow the river in order. Keep the one draw and its
+  // original indices; skip runs beyond the camera at either end of the wall.
+  const ranges:GroundRange[]=[],bounds=new T.Box3();
+  let end=0;
+  for(let i=0;i<walls.length;i++){
+   const part=walls[i];part.computeBoundingBox();bounds.union(part.boundingBox!);
+   end+=part.index!.count;
+   if((i+1)%32===0||i===walls.length-1){
+    const {min,max}=bounds;ranges.push([end,min.x,min.y,min.z,max.x,max.y,max.z]);bounds.makeEmpty();
+   }
+  }
+  const geometry=mergeGeometries(walls)!;
+  for(const part of walls)part.dispose();
+  const wall=new T.Mesh(geometry,concrete);
+  wall.name='Mapped Detroit seawall';wall.receiveShadow=true;
+  limitGroundDrawRange(wall,ranges);scene.add(wall);
+ }
  const plantMaterial=new T.MeshStandardMaterial({color:0xffffff,roughness:1,side:T.DoubleSide});plantMaterial.name='Shore bank grass';
  const occupied=roadIndex(data.roads);
  for(const stone of canalStones){
@@ -131,8 +149,10 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  });
  terrain.registerBoulders(fieldstones.filter(s=>s.sx>.55).map(s=>({x:s.x,z:s.z,bottom:s.y-s.sy*.2,top:s.y+s.sy*.64,radius:s.sx*.82})));
  plan.stones.push(...fieldstones);
- const stones=createShoreDetailPool(scene,shoreStoneGeometry(),shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
-  near:shoreStoneGeometry('near'),distant:shoreStoneGeometry('distant')
+ const stoneGeometry=shoreStoneGeometry(),nearStone=shoreStoneGeometry('near'),distantStone=shoreStoneGeometry('distant');
+ const stoneBounds=shoreStoneBound(stoneGeometry).union(shoreStoneBound(nearStone)).union(shoreStoneBound(distantStone));
+ const stones=createShoreDetailPool(scene,stoneGeometry,shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
+  near:nearStone,distant:distantStone,viewBound:stoneBounds
  });
  const plants=createShoreDetailPool(scene,bankGrassGeometry(),plantMaterial,plan.plants,'plants','Low riverbank grass');
  const log=new T.CylinderGeometry(.09,.14,1.4,6,1),branch=new T.CylinderGeometry(.035,.065,.55,5,1);

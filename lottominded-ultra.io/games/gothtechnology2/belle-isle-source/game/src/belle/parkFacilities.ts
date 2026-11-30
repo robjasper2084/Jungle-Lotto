@@ -8,9 +8,18 @@ import {facilityPlan,type FacilitySite} from './facilityPlan.ts';
 import {segment,type Point,type ParkMap} from './terrain.ts';
 export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
  const plan=facilityPlan(map),wood=new T.MeshStandardMaterial({color:0x6c5b40,roughness:.88}),stone=new T.MeshStandardMaterial({color:0xa3a297,roughness:.92}),roof=new T.MeshStandardMaterial({color:0x425047,roughness:.84,side:T.DoubleSide}),iron=new T.MeshStandardMaterial({color:0x303b39,metalness:.55,roughness:.52}),galvanized=new T.MeshStandardMaterial({color:0x929c98,metalness:.65,roughness:.48});
- const tiles=new Map<string,{x:number;z:number;groups:Map<T.Material,T.BufferGeometry[]>;lines:number[]}>(),batches:{object:T.Object3D;x:number;z:number;instance?:number}[]=[];let triangles=0;
+ const tiles=new Map<string,{x:number;z:number;groups:Map<T.Material,T.BufferGeometry[]>;lines:number[]}>(),batches:{object:T.Object3D;x:number;z:number}[]=[];let triangles=0;
+ type FacilityTile={x:number;z:number;instance:number;bounds:T.Sphere;visible?:boolean};
+ const tileGroups:{mesh:T.BatchedMesh;tiles:FacilityTile[]}[]=[];
  const tile=(x:number,z:number)=>{const key=Math.floor(x/96)+','+Math.floor(z/96);if(!tiles.has(key))tiles.set(key,{x:Math.floor(x/96)*96+48,z:Math.floor(z/96)*96+48,groups:new Map(),lines:[]});return tiles.get(key)!;};
- const add=(g:T.BufferGeometry,m:T.Material,x:number,z:number)=>{const t=tile(x,z);if(!t.groups.has(m))t.groups.set(m,[]);if(g.index){const n=g.toNonIndexed();g.dispose();g=n;}t.groups.get(m)!.push(g);};
+ const add=(g:T.BufferGeometry,m:T.Material,x:number,z:number)=>{
+  const groups=tile(x,z).groups;
+  if(!groups.has(m))groups.set(m,[]);
+  // Keep authored vertex reuse. Generated triangle lists use an identity index
+  // so they can join the same material batch without expanding the other parts.
+  if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));
+  groups.get(m)!.push(g);
+ };
  const box=(p:Point,y:number,w:number,h:number,d:number,yaw:number,m:T.Material)=>{const g=new T.BoxGeometry(w,h,d).rotateY(-yaw).translate(p[0],y,p[1]);add(g,m,...p);};
  const bar=(a:Point,b:Point,y:number,h:number,d:number,m:T.Material)=>{const p:Point=[(a[0]+b[0])/2,(a[1]+b[1])/2];box(p,y,Math.hypot(b[0]-a[0],b[1]-a[1]),h,d,Math.atan2(b[1]-a[1],b[0]-a[0]),m);};
  const palette=new Map<number,T.MeshStandardMaterial>();const colored=(color:number)=>{if(!palette.has(color))palette.set(color,new T.MeshStandardMaterial({color,roughness:.9,side:T.DoubleSide}));return palette.get(color)!;};
@@ -57,7 +66,7 @@ export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
  const materials=new Map<string,{material:T.Material;parts:{g:T.BufferGeometry;x:number;z:number}[]}>();
  for(const t of tiles.values()){
   for(const [material,gs]of t.groups){
-   const g=mergeGeometries(gs)!;gs.forEach(v=>v.dispose());triangles+=g.attributes.position.count/3;
+   const g=mergeGeometries(gs)!;gs.forEach(v=>v.dispose());triangles+=g.index!.count/3;
    if(!multiDraw){
     const mesh=new T.Mesh(g,material);mesh.name='Mapped park facilities';mesh.castShadow=true;mesh.receiveShadow=true;
     scene.add(mesh);batches.push({object:mesh,x:t.x,z:t.z});continue;
@@ -78,13 +87,19 @@ export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
  for(const {material,parts} of materials.values()){
   if(parts.length>1){
    const vertices=parts.reduce((n,p)=>n+p.g.getAttribute('position').count,0);
-   const batch=new T.BatchedMesh(parts.length,vertices,0,material);
+   const indices=parts.reduce((n,p)=>n+p.g.index!.count,0);
+   const batch=new T.BatchedMesh(parts.length,vertices,indices,material);
    installBatchedIndirectUpdates(batch);
    batch.name='Mapped park facilities';batch.castShadow=true;batch.receiveShadow=true;batch.sortObjects=false;
+   batch.userData.warmIslandShaders=true;
+   const tiles:FacilityTile[]=[];
    for(const {g,x,z} of parts){
     g.computeBoundingBox();g.computeBoundingSphere();
-    const instance=batch.addInstance(batch.addGeometry(g));batches.push({object:batch,x,z,instance});g.dispose();
+    const instance=batch.addInstance(batch.addGeometry(g));tiles.push({x,z,instance,bounds:g.boundingSphere!});g.dispose();
    }
+   batch.boundingSphere=new T.Sphere();
+   for(const tile of tiles)batch.boundingSphere.union(tile.bounds);
+   tileGroups.push({mesh:batch,tiles});
    scene.add(batch);
   }else for(const {g,x,z} of parts){
    const mesh=new T.Mesh(g,material);mesh.name='Mapped park facilities';mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);batches.push({object:mesh,x,z});
@@ -92,8 +107,21 @@ export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
  }
  freezeStaticWorldTransforms(batches.map(batch=>batch.object));
  return{stats:{sites:map.facilities?.sites.length||0,shelters:plan.shelters.length,gates:map.facilities?.gates.length||0,fences:map.facilities?.fences.length||0,triangles},update(x:number,z:number){
-  for(const b of batches){const visible=Math.hypot(x-b.x,z-b.z)<520;
-   if(b.instance===undefined)b.object.visible=visible;else (b.object as T.BatchedMesh).setVisibleAt(b.instance,visible);
+  for(const b of batches)b.object.visible=Math.hypot(x-b.x,z-b.z)<520;
+  for(const {mesh,tiles} of tileGroups){
+   let changed=false;
+   for(const tile of tiles){
+    const visible=Math.hypot(x-tile.x,z-tile.z)<520;
+    if(visible===tile.visible)continue;
+    tile.visible=visible;mesh.setVisibleAt(tile.instance,visible);changed=true;
+   }
+   if(changed){
+    // All facility positions and instance transforms are fixed. Bound only
+    // the selected tiles, so empty batches never enter color or shadow draws.
+    const bounds=mesh.boundingSphere!;bounds.makeEmpty();
+    for(const tile of tiles)if(tile.visible)bounds.union(tile.bounds);
+    mesh.visible=!bounds.isEmpty();
+   }
   }
  }};
 }

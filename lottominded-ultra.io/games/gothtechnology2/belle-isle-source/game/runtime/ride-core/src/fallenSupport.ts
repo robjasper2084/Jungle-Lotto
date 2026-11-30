@@ -2,6 +2,7 @@ import {Box3,MathUtils,Matrix4,Object3D,Quaternion,SkinnedMesh,Vector3,type Mesh
 import type {RidePose} from './controller.ts';
 import type {TerrainSampler} from './terrain.ts';
 import {createGroundSample} from './terrain.ts';
+import {ContactVertices} from './contactVertices.ts';
 import {solveLimb,calibrateLimb,solveAnatomicalLimb,type AnatomicalLimb,type LimbChain} from './limbIK.ts';
 import {recoveryHand,recoveryFoot,recoveryWheel} from './kimodoRecovery.ts';
 
@@ -25,6 +26,8 @@ export class FallenSupport {
  private legAnatomy=new Map<Object3D,AnatomicalLimb>();
  private handle:Vector3;
  private groundCache=new Map<string,ReturnType<typeof createGroundSample>>();
+ private contactVertices=new ContactVertices();
+ private point=new Vector3();
  constructor(probes:Probe[],rig:Rig){
   const bendNormal=new Vector3(1,0,0).applyQuaternion(rig.root.getWorldQuaternion(new Quaternion()));
   for(const l of rig.legs)this.legAnatomy.set(l.upper,calibrateLimb(l,bendNormal));
@@ -98,10 +101,10 @@ export class FallenSupport {
   }
  }
  private lift(probes:Probe[],floor:number,terrain:TerrainSampler|undefined,margin:number){
-  const p=new Vector3();let lift=-Infinity;
+  const p=this.point;let lift=-Infinity;
   for(const {mesh,indices} of probes){
-   if((mesh as SkinnedMesh).isSkinnedMesh)(mesh as SkinnedMesh).skeleton.update();
-   for(const i of indices){mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld);
+   this.contactVertices.setMesh(mesh);
+   for(const i of indices){this.contactVertices.point(i,p);
     let height=floor;
     if(terrain){const x=Math.round(p.x/.35)*.35,z=Math.round(p.z/.35)*.35,key=x+','+z;
      let ground=this.groundCache.get(key);if(!ground){ground=terrain.sampleGround(x,z,createGroundSample(),floor);this.groundCache.set(key,ground);}

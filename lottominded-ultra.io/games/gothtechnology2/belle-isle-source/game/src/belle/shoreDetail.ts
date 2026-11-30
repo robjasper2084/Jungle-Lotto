@@ -1,11 +1,13 @@
 import * as T from 'three';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
+import {uploadChangedPlacements} from './instanceUpload.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
+import {TreeInstanceVisibility} from './farTreeVisibility.ts';
 
 export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
-type RockTile={mesh:T.InstancedMesh;bounds:T.Box2};
+type RockTile={mesh:T.InstancedMesh;bounds:T.Box2;visibility?:TreeInstanceVisibility};
 const rockTileSize=110;
 const rockDetailTileSize=rockTileSize/3;
 
@@ -21,7 +23,9 @@ export function bankGrassGeometry(){
 
 /** Nearby pooled detail fades over the outer third of its viewing range. High
  * rock tiles keep a static instance buffer and can be culled per render camera. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,tileDetail?:{near:T.BufferGeometry;distant:T.BufferGeometry}){
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,detail?:T.Sphere|{near:T.BufferGeometry;distant:T.BufferGeometry;viewBound?:T.Sphere}){
+ const tileDetail=detail instanceof T.Sphere?undefined:detail;
+ const viewBound=detail instanceof T.Sphere?detail:tileDetail?.viewBound;
  const tileHigh=!!tileDetail;
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
@@ -38,12 +42,38 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  const capacity=Math.min(instances.length,(tileHigh?SHORE_BUDGETS.automatic:SHORE_BUDGETS.high)[kind]),mesh=new T.InstancedMesh(geometry,material,capacity),dummy=new T.Object3D(),tint=new T.Color();
  if(instances.length)prepareColoredDetailPool(mesh);
  mesh.name=name;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=kind==='rocks';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
+ const visibility=viewBound?new TreeInstanceVisibility([mesh],undefined,'near',undefined,false,viewBound):undefined;
+ if(visibility){
+  const before=scene.onBeforeRender;
+  scene.onBeforeRender=function(...args){
+   before.apply(this,args);
+   if(mesh.visible)visibility.render(args[2]);
+  };
+ }
  function place(target:T.InstancedMesh,item:ShoreInstance,slot:number){
   dummy.position.set(item.x,item.y,item.z);dummy.rotation.set(tileHigh?.25*Math.sin(item.x*.78+item.z):0,item.yaw,tileHigh?.31*Math.sin(item.z*.83-item.x):0,'YXZ');dummy.scale.set(item.sx,item.sy,item.sz);dummy.updateMatrix();
   target.setMatrixAt(slot,dummy.matrix);target.setColorAt(slot,tint.setHex(item.color));
  }
  const tiles:{whole:RockTile;parts:RockTile[];detailRoot?:T.Group}[]=[];
  const tileRoot=new T.Group();
+ const visibleTiles=new Set<RockTile>(),tileProjection=new T.Matrix4(),tileFrustum=new T.Frustum(),tileWorldBound=new T.Sphere();
+ if(tileDetail&&viewBound){
+  const before=scene.onBeforeRender;
+  scene.onBeforeRender=function(...args){
+   before.apply(this,args);
+   const [renderer,,camera]=args;
+   const multipleViews=!!renderer.xr?.isPresenting||!!(camera as T.ArrayCamera).isArrayCamera;
+   if(!multipleViews)tileFrustum.setFromProjectionMatrix(
+    tileProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),T.WebGLCoordinateSystem,camera.reversedDepth,
+   );
+   // Three already rejects whole tiles. Compact only the tiles crossing the
+   // camera frustum, using the shader-expanded bounds of each source stone.
+   for(const tile of visibleTiles){
+    tileWorldBound.copy(tile.mesh.boundingSphere!).applyMatrix4(tile.mesh.matrixWorld);
+    if(multipleViews||tileFrustum.intersectsSphere(tileWorldBound))tile.visibility?.render(camera,multipleViews);
+   }
+  };
+ }
  function cells(items:readonly ShoreInstance[],size:number){
   const result=new Map<string,ShoreInstance[]>();
   for(const item of items){
@@ -65,7 +95,9 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    });
    tile.computeBoundingSphere();
    tile.boundingSphere!.radius+=2; // retain the shader-deformed outer faces
-   return {mesh:cacheStaticLocalTransform(tile),bounds};
+   const visibility=viewBound?new TreeInstanceVisibility([tile],undefined,'near',undefined,false,viewBound):undefined;
+   visibility?.capture();
+   return {mesh:cacheStaticLocalTransform(tile),bounds,visibility};
  }
  function prepareTiles(){
   for(const cell of cells(instances,rockTileSize)){
@@ -94,6 +126,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     stats.maxDraws=Math.max(1,tiles.reduce((count,{parts})=>count+Math.max(1,parts.length),0));
    }else{
     tileRoot.removeFromParent();
+    visibleTiles.clear();
     stats.maxDraws=1;
    }
   },
@@ -102,7 +135,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    if(Math.hypot(x-lastX,z-lastZ)<8)return;
    lastX=x;lastZ=z;
    if(tileDetail&&quality==='high'){
-    mesh.visible=false;stats.visible=0;
+    mesh.visible=false;stats.visible=0;visibleTiles.clear();
     for(const {whole,parts,detailRoot} of tiles){
      const distance=nearest(whole,x,z);
      // Keep one draw for a distant tile. Split nearby tiles so a small part
@@ -113,7 +146,8 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
      if(whole.mesh.visible){
       if(!whole.mesh.parent)tileRoot.add(whole.mesh);
       whole.mesh.geometry=distance<64?tileDetail.near:distance>=220?tileDetail.distant:geometry;
-      stats.visible+=whole.mesh.count;
+      if(whole.visibility)visibleTiles.add(whole);
+      stats.visible+=whole.mesh.instanceMatrix.count;
      }else if(whole.mesh.parent)whole.mesh.removeFromParent();
      if(!detailRoot)continue;
      if(!detailed){detailRoot.removeFromParent();continue;}
@@ -121,7 +155,8 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
      for(const part of parts){
       part.mesh.visible=true;
       part.mesh.geometry=nearest(part,x,z)<64?tileDetail.near:geometry;
-      stats.visible+=part.mesh.count;
+      if(part.visibility)visibleTiles.add(part);
+      stats.visible+=part.mesh.instanceMatrix.count;
      }
     }
     return;
@@ -136,20 +171,21 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     candidates.sort((a,b)=>a.score-b.score||a.index-b.index);
     candidates.length=stats.limit;
    }
+   // A camera-compacted mesh can keep its current GPU buffers while the
+   // source selection is identical. Rebuild from all source slots on change.
+   if(visibility&&mesh.visible&&stats.visible===candidates.length&&candidates.every(({index},slot)=>index===bufferedSlots[slot]))return;
    selected.clear();mesh.count=candidates.length;mesh.visible=mesh.count>0;stats.visible=mesh.count;
-   let buffersChanged=false;
+   let firstChanged=candidates.length,endChanged=0;
    candidates.forEach(({index},slot)=>{
     selected.add(index);
-    // Unchanged static placements keep their existing transform and tint.
-    if(bufferedSlots[slot]===index)return;
+    // The source placements are static, so a reused slot still holds the same transform and tint.
+    if(!visibility&&bufferedSlots[slot]===index)return;
     bufferedSlots[slot]=index;
-    buffersChanged=true;
+    firstChanged=Math.min(firstChanged,slot);endChanged=slot+1;
     place(mesh,instances[index],slot);
    });
-   if(buffersChanged){
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
-   }
+   uploadChangedPlacements(mesh,firstChanged,endChanged);
+   visibility?.capture(bufferedSlots);
   }
  };
 }
