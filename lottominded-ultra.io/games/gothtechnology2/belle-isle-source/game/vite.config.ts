@@ -26,4 +26,21 @@ const previewAssets=process.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?[...REVIEW_ROC
   }
   for(const file of ['manifest.json','ATTRIBUTION.txt'])await copyAsset(root+file);
   if(mode==='ktx2')for(const file of ['basis_transcoder.js','basis_transcoder.wasm','LICENSE.txt'])await copyAsset(root+'basis/'+file);
- }await fs.writeFile(path.resolve('dist/asset-manifest.json'),JSON.stringify([...seen].sort(),null,2));}}],resolve:{alias:{'@digital-static/ridecore':path.resolve('runtime/ride-core/src/index.ts')}},build:{outDir:'dist',target:'es2022',cssCodeSplit:false},server:{host:'127.0.0.1',port:8301,strictPort:true,fs:{strict:true,allow:[searchForWorkspaceRoot(process.cwd()),path.resolve('../../swoop-source/public/exports/rigged-heroes/DS_Man_01.glb'),path.resolve('../../swoop-source/public/exports/rigged-heroes/DS_Hoodie_Woman_01.glb')]}}}));
+ }
+if(process.env.VITE_STAGED_BELLE_ARCHITECTURE==='1'){
+  const manifestPath='belle/staged-architecture/manifest.json';
+  const staged=JSON.parse(await fs.readFile(path.resolve('public',manifestPath),'utf8'));
+  if(staged.productionReady!==false||!Array.isArray(staged.models)||staged.models.length!==4)throw Error('Staged architecture manifest contract changed');
+  const names=[];
+  for(const model of staged.models){
+    if(!Array.isArray(model.lods)||model.lods.length!==3)throw Error('Expected three staged architecture LODs per model');
+    for(const lod of model.lods){
+      if(typeof lod.file!=='string'||!/^[a-zA-Z0-9_.-]+\.glb$/.test(lod.file))throw Error('Invalid staged architecture filename');
+      names.push(lod.file);
+      await copyAsset('belle/staged-architecture/'+lod.file);
+    }
+  }
+  if(names.length!==12||new Set(names).size!==12)throw Error('Expected twelve distinct staged architecture GLBs');
+  await copyAsset(manifestPath);
+}
+await fs.writeFile(path.resolve('dist/asset-manifest.json'),JSON.stringify([...seen].sort(),null,2));}}],resolve:{alias:{'@digital-static/ridecore':path.resolve('runtime/ride-core/src/index.ts')}},build:{outDir:'dist',target:'es2022',cssCodeSplit:false},server:{host:'127.0.0.1',port:8301,strictPort:true,fs:{strict:true,allow:[searchForWorkspaceRoot(process.cwd()),path.resolve('../../swoop-source/public/exports/rigged-heroes/DS_Man_01.glb'),path.resolve('../../swoop-source/public/exports/rigged-heroes/DS_Hoodie_Woman_01.glb')]}}}));

@@ -1,0 +1,28 @@
+ async function walkRoute(route,label,replan){
+  const prospectiveReceipt={};report.exteriorProspectiveRoutes.push(prospectiveReceipt);
+  for await(const {name,from:current,length,goal,ground,maxLateral}of exteriorLegProposals({route,label,motion,phase,queryGround,querySweeps,replan,receipt:prospectiveReceipt})){
+   assert(ground.every(p=>p.walkable),'Observed actor route approaches an original obstruction');
+   const turn={};report.exteriorTurns.push(turn);let before,dx,dz,actualLength,sweep,leg;
+   try{
+   await turnExteriorHeading({heading:Math.atan2(goal.x-current.x,goal.z-current.z),name:name+'-turn',receipt:turn,legLength:length,maxLateral,maxForward:.75,motion,phase,setFirstPerson,focusCanvas,pulse,settleHeading});
+   await phase(name);await focusCanvas();before=await motion();
+   dx=goal.x-before.actor.x;dz=goal.z-before.actor.z;actualLength=Math.hypot(dx,dz);
+   assert(Math.abs(angle(Math.atan2(dx,dz)-before.actor.headingY))<=Math.min(.15,Math.atan2(maxLateral-.015,actualLength+.75)),'Native exterior heading exceeds the actual swept corridor');
+   sweep=(await querySweeps([{from:before.actor,to:goal,maxLateral,maxForward:.75}]))[0];
+   leg={name,before,after:null,goal,ground,maxLateral,sweep,trace:[],coastTrace:[]};report.exteriorLegs.push(leg);
+   assert(sweep.clear,'The actual exterior leg or stopping corridor intersects an original native body obstacle');
+   }catch(error){
+    prospectiveReceipt.rejected.push({name,stage:turn.complete?'post-turn':'turn',nativeWIssued:false,turnIndex:report.exteriorTurns.length-1,turn,before:before??null,goal,ground,maxLateral,sweep:sweep??null,error:String(error)});throw error;
+   }
+   let movementFailure;
+   await keyDown('w');try{await waitMotion({type:'world-target',x:before.actor.x,z:before.actor.z,dx:dx/actualLength,dz:dz/actualLength,length:actualLength,maxLateral},90_000);}catch(error){movementFailure=error;leg.movementError=String(error);}finally{await keyUp('w');}
+   try{await settle(name);}catch(error){leg.settleError=String(error);throw error;}const after=await motion();Object.assign(leg,{after,trace:await trace(name),coastTrace:await trace('settle-'+name)});
+   if(movementFailure)throw movementFailure;
+   for(const row of[...leg.trace,...leg.coastTrace,after]){
+    const x=row.actor.x-before.actor.x,z=row.actor.z-before.actor.z;
+    assert(Math.abs(x*dz-z*dx)/actualLength<=maxLateral,'Native exterior coast left its measured route corridor');
+    assert((x*dx+z*dz)/actualLength<=actualLength+sweep.maxForward,'Native exterior coast passed its swept stopping envelope');
+   }
+   assert(after.frames>before.frames+3&&distance(before.actor,after.actor)>.15,'Native exterior walk did not advance');
+  }
+ }
