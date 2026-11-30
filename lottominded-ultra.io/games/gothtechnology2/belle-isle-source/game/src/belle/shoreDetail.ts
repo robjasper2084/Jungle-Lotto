@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {uploadInstancePrefix} from './instanceUpload.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
@@ -37,6 +38,13 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  const selected=new Set<number>(),bufferedSlots:number[]=[];
  const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:1};
  function budget(){const b=SHORE_BUDGETS[quality];stats.limit=b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
+ function markVisibleSlotsDirty(attribute:T.InstancedBufferAttribute){
+  // A second update may shrink the pool before Three uploads the first one.
+  // Keep those pending slots valid because they can be reused on re-entry.
+  let count=mesh.count;
+  for(const range of attribute.updateRanges)count=Math.max(count,(range.start+range.count)/attribute.itemSize);
+  uploadInstancePrefix(attribute,count);
+ }
  budget();
  return {stats,
   setQuality(value:string){quality=environmentQuality(value);budget();lastX=Infinity;},
@@ -63,8 +71,8 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     mesh.setMatrixAt(slot,dummy.matrix);mesh.setColorAt(slot,tint.setHex(item.color));
    });
    if(buffersChanged){
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.instanceColor.needsUpdate=true;}
+    markVisibleSlotsDirty(mesh.instanceMatrix);
+    if(mesh.instanceColor){mesh.instanceColor.setUsage(T.DynamicDrawUsage);markVisibleSlotsDirty(mesh.instanceColor);}
    }
   }
  };

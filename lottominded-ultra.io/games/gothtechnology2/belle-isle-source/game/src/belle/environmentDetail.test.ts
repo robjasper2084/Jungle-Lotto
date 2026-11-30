@@ -41,3 +41,18 @@ test('shore buffers upload only when the camera selects different placements or 
  assert.equal(mesh.instanceMatrix.version,matrixVersion+1);
  assert.equal(mesh.instanceColor!.version,colorVersion+1);
 });
+test('shore uploads retain pending slots when the next view shrinks the pool',()=>{
+ const scene=new T.Scene(),instances=[0,10,20,260].map(x=>({x,y:2,z:0,yaw:0,sx:1,sy:1,sz:1,color:0x667744}));
+ const pool=createShoreDetailPool(scene,new T.PlaneGeometry(),new T.MeshStandardMaterial(),instances,'plants','test grass');
+ const mesh=scene.children[0] as T.InstancedMesh;
+ pool.update(0,0);
+ assert.equal(mesh.count,3);
+ pool.update(260,0);
+ assert.equal(mesh.count,1);
+ const attributes=[mesh.instanceMatrix,mesh.instanceColor!];
+ for(const attribute of attributes)assert.deepEqual(attribute.updateRanges,[{start:0,count:3*attribute.itemSize}]);
+ pool.update(0,0);
+ for(const attribute of attributes)attribute.clearUpdateRanges();
+ pool.update(260,0);
+ for(const attribute of attributes)assert.deepEqual(attribute.updateRanges,[{start:0,count:attribute.itemSize}]);
+});
