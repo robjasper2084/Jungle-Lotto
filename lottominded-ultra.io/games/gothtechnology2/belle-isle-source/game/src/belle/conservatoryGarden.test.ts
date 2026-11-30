@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {ParkTerrain,inside,segment,type ParkMap} from './terrain.ts';
 import {greenhouseWorld} from './conservatory.ts';
-import {CONSERVATORY_GAZEBO,CONSERVATORY_GAZEBO_POSTS,CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
+import {CONSERVATORY_GAZEBO,CONSERVATORY_GAZEBO_POSTS,CONSERVATORY_SEATS,CONSERVATORY_POTS,CONSERVATORY_SIGN,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
 import {addConservatoryGarden} from './conservatoryGarden.ts';
 
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
@@ -60,4 +60,13 @@ test('gazebo is centered on the mapped terrace with a clear entrance from its co
  assert(terrain.raycastFlight({...center,y:above},{x:0,y:-1,z:0},3,.2)!>0);
  const gazebo=addConservatoryGarden(new T.Scene(),map).root.getObjectByName('Conservatory garden gazebo') as T.Mesh;
  assert(gazebo.castShadow&&gazebo.geometry.attributes.position.count/3<1250);
+});
+
+test('the garden sign blocks at walking height and leaves the adjacent approach clear',()=>{
+ const sign = greenhouseWorld(cfg, CONSERVATORY_SIGN.u, CONSERVATORY_SIGN.v);
+ const start = greenhouseWorld(cfg, CONSERVATORY_SIGN.u-2, CONSERVATORY_SIGN.v);
+ const direction = {x:(sign.x-start.x)/2,y:0,z:(sign.z-start.z)/2};
+ const adjacent = greenhouseWorld(cfg, CONSERVATORY_SIGN.u-2, CONSERVATORY_SIGN.v+CONSERVATORY_SIGN.halfWidth+.75);
+ assert(terrain.raycastObstacle({...start,y:3.1},direction,2,.27) !== null);
+ assert.equal(terrain.raycastObstacle({...adjacent,y:3.1},direction,2,.27),null);
 });
