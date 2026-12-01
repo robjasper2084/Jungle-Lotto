@@ -98,7 +98,7 @@ test('trace collection preserves failed ride metrics and never qualifies release
  assert.equal(diagnosticVerdict({...f,summary:null}).collectionComplete,false);
 });
 
-test('both 90-second active frame time and native input bounds remain independently required',()=>{
+test('trusted 90-second input and sub-millisecond frame accumulation precision are independently required',()=>{
  const f=fixture(),summary=traceSummary(f.trace,f.cpu,f.page),verdict=diagnosticVerdict({...f,summary});
  assert.equal(verdict.collectionComplete,true);assert.equal(verdict.originalActiveSeconds,90.1);assert.equal(verdict.originalExcludedSeconds,.3163);
  assert.equal(verdict.nativeCapture.durationMs,90008);assert.equal(verdict.originalHarnessPassed,false);
@@ -108,6 +108,10 @@ test('both 90-second active frame time and native input bounds remain independen
  assert.equal(incomplete.originalHarnessPassed,true);assert.equal(incomplete.originalActiveSeconds,89.699);
  assert.equal(incomplete.originalExcludedSeconds,.3163);assert.equal(incomplete.releaseAcceptance,false);
  assert.ok(incomplete.errors.includes('Original trusted 90-second capture incomplete'));
+ f.report.profile.activeSeconds=89.9999;const quantized=diagnosticVerdict({...f,summary});
+ assert.equal(quantized.collectionComplete,true,'0.1ms of frame-interval precision cannot overturn a verified 90.008-second input');
+ assert.equal(quantized.originalActiveSeconds,89.9999,'Retain the original reported value without rounding it');
+ f.report.profile.activeSeconds=89.9994;assert.equal(diagnosticVerdict({...f,summary}).collectionComplete,false,'A larger shortfall is not hidden');
  f.report.profile.activeSeconds=90;assert.equal(diagnosticVerdict({...f,summary}).collectionComplete,true);
  f.report.profile.activeSeconds=NaN;assert.equal(diagnosticVerdict({...f,summary}).collectionComplete,false);
  // A long active total must never substitute for a short trusted input window.
