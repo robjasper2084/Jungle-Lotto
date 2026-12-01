@@ -13,6 +13,8 @@ import {BOAT_PROFILES,type BoatKind} from './boatProfiles.ts';
 import {speedMph} from './speedUnits.ts';
 import type {ParkTerrain} from './terrain.ts';
 import type {FlightObstacle} from './hoverController.ts';
+import {MaritimeHullAppearance} from './maritimeAppearance.ts';
+import {parseSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
 type Hooks={allowed:()=>boolean;enter:()=>void;exit:()=>void;night:()=>number;prepareMaterial?:Parameters<typeof applyRealisticMaterials>[2]};
 function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<typeof applyRealisticMaterials>[2]){
  const required=(name:string)=>{const node=group.getObjectByName(name);if(!node)throw Error('Boat asset is missing '+name);return node;};
@@ -36,13 +38,14 @@ function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<ty
   const upper=rider.getObjectByName(side+'Arm'),knee=rider.getObjectByName(side+'ForeArm'),foot=rider.getObjectByName(side+'Hand');
   return upper&&knee&&foot?[{upper,knee,foot,sign:index===0?1:-1,upperRest:upper.quaternion.clone(),kneeRest:knee.quaternion.clone()}]:[];
  });
- const lamps=['Nav_Port','Nav_Starboard'].map(required),cockpit=new BoatCockpit(panel);applyRealisticMaterials(group,'boat',prepareBase);const jets=new BoatJets(group);return{group,rider,wheel,eye,lamps,cockpit,arms,jets};
+ const lamps=['Nav_Port','Nav_Starboard'].map(required),cockpit=new BoatCockpit(panel);applyRealisticMaterials(group,'boat',prepareBase);const jets=new BoatJets(group),appearance=new MaritimeHullAppearance(group);return{group,rider,wheel,eye,lamps,cockpit,arms,jets,appearance};
 }
 export class BoatRide{
  riding=false;private kind:BoatKind='hydroplane';private sims:Record<BoatKind,BoatController>;private boats:Record<BoatKind,ReturnType<typeof prepareBoat>>;
  private mooringLines=new Map<BoatKind,T.LineSegments>();
  private keys=new Set<string>();private hud=document.createElement('section');private info=document.createElement('output');private telemetry=document.createElement('div');private nextHud=0;private reduced=false;private spray:BoatSpray;private trail:BoatWake;
  get sim(){return this.sims[this.kind];}private get vessel(){return this.boats[this.kind];}
+ setSharedEnvironment(environment:SkyEnvironment|null){const shared=parseSkyEnvironment(environment);for(const kind of ['hydroplane','offshore'] as const)this.boats[kind].appearance.set(shared?.hulls[kind]??null);}
  constructor(scene:T.Scene,terrain:ParkTerrain,hero:T.Object3D,private hooks:Hooks,assets:Record<BoatKind,T.Object3D>,traffic?:FlightObstacle){
   this.sims={offshore:new BoatController(terrain,traffic,'offshore'),hydroplane:new BoatController(terrain,traffic,'hydroplane')};this.boats={offshore:prepareBoat(assets.offshore,hero,hooks.prepareMaterial),hydroplane:prepareBoat(assets.hydroplane,hero,hooks.prepareMaterial)};
   for(const kind of ['offshore','hydroplane'] as const){const value=this.boats[kind];scene.add(value.group);const berth=CLUB_BERTHS[kind],u=kind==='offshore'?-17.5:17,pierU=kind==='offshore'?-22.2:22.2,points:T.Vector3[]=[];for(const v of [20,28]){const b=clubWorld(u,v),p=clubWorld(pierU,v);points.push(new T.Vector3(b.x,.95,b.z),new T.Vector3(p.x,1,p.z));}const rope=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color:0xc3b18a}));rope.name='Boat Club '+kind+' mooring ropes';this.mooringLines.set(kind,rope);scene.add(rope);value.group.userData.berth=berth;}

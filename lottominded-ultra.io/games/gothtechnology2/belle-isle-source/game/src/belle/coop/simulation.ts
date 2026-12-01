@@ -1,5 +1,6 @@
 import {DRIVE_GEARS} from '../hoverTransmission.ts';
-import {HoverController} from '../hoverController.ts';
+import {HoverController,type FlightObstacle} from '../hoverController.ts';
+import {WingmanLink,type WingmanRider} from '../wingman.ts';
 import {CorleoController} from '../vehicles/corleoController.ts';
 import {CORLEO_RADIUS} from '../vehicles/corleoFit.ts';
 import {CAR,CarController,type CarGround,type CarPose} from '../carController.ts';
@@ -11,7 +12,7 @@ import type {TerrainSampler,Vec3,ObstacleHit,NavigationObstacle} from '../../../
 import {eucProfile,eucHandling} from '../../../../../swoop-source/src/detroit/electricVehicles.ts';
 import {findPairSpawns,type PlayerManifest,type InputFrame,type Spawn,type Ground,type Seat} from './coop.ts';
 
-export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;bridge?:CarGround['bridge'];map?:{spawn?:Omit<Spawn,'y'>}};
+export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;raycastFlight?:FlightObstacle;bridge?:CarGround['bridge'];map?:{spawn?:Omit<Spawn,'y'>}};
 export const COOP_RADIUS=.66;
 const STEP=1/120;
 const neutral=():InputFrame=>({throttle:0,steer:0,brake:false,hop:false,recover:false,interact:false});
@@ -56,6 +57,7 @@ export class PairSimulation{
  readonly hovers:(HoverController|undefined)[];
  readonly cars:(CarController|undefined)[];
  readonly mounted:boolean[];
+ readonly wingman=new WingmanLink();
  braking(seat:number){return !!this.pending[seat]?.brake;}
  radius(seat:number){
   switch(this.manifests[seat].controller){
@@ -161,8 +163,9 @@ export class PairSimulation{
   if(d>range||Math.abs(p.y-b.y)>1)return false;
   return d<.05||this.terrain.raycastObstacle({x:p.x,y:p.y+1,z:p.z},{x:dx/d,y:0,z:dz/d},d,.22)===null;
  }
- clear(){this.accumulator=0;this.pending=this.actors.map(()=>neutral());for(const hover of this.hovers)hover?.stop();for(const car of this.cars)if(car){car.cancelCruise();car.pose.speed=0;}for(const core of this.actors)core.clearPendingActions();}
+ clear(){this.accumulator=0;this.wingman.suspend();this.pending=this.actors.map(()=>neutral());for(const hover of this.hovers)hover?.stop();for(const car of this.cars)if(car){car.cancelCruise();car.pose.speed=0;}for(const core of this.actors)core.clearPendingActions();}
  recover(seat:Seat,near?:Spawn){
+  this.wingman.reset();
   const core=this.actors[seat],own=core.current;
   const anchor=near??{x:own.x,y:own.y,z:own.z,heading:own.headingY};
   const ground:Ground=(x,z)=>({height:this.terrain.height(x,z),land:this.terrain.land(x,z),blocked:this.spawnBlocked(x,z,this.radius(seat),this.manifests[seat].controller==='HoverController')||this.actors.some((a,i)=>i!==seat&&Math.hypot(x-a.current.x,z-a.current.z)<this.radius(seat)+this.radius(i)+.8)});
@@ -175,18 +178,34 @@ export class PairSimulation{
   this.hovers[seat]?.reset(safe.x,safe.z,safe.heading);this.mounted[seat]=true;
   this.snapshots[seat]={x:safe.x,y:safe.y,z:safe.z};this.pending[seat]=neutral();return safe;
  }
+ private sharedBoost(){
+  // Wingman is a deliberate two-flight-vehicle mode, never a force tether or an
+  // implicit pairing of a larger crew. All geometry comes from real controllers.
+  if(this.actors.length!==2||this.manifests.some(m=>m.controller!=='HoverController')){this.wingman.reset();return 0;}
+  const riders=this.hovers.map((h,seat):WingmanRider=>{
+   const hover=h!,p=hover.pose,input=this.pending[seat];
+   return {id:this.manifests[seat].entityId,x:p.x,y:p.y,z:p.z,heading:p.heading,speed:p.speed,airborne:hover.flying&&!hover.landed&&hover.clearance>.3,active:this.mounted[seat]&&!input.hop&&!input.interact&&!input.recover&&hover.drive.gear!==0&&(input.clutch??0)<=.05,connected:true,requestBoost:input.wingman===true,brake:input.brake,throttle:input.throttle,collision:hover.collision};
+  });
+  return this.wingman.advance(STEP,riders,false,(follower,leader)=>{
+   const dx=leader.x-follower.x,dy=leader.y-follower.y,dz=leader.z-follower.z,d=Math.hypot(dx,dy,dz);
+   if(d<.001)return false;const origin={x:follower.x,y:follower.y+1,z:follower.z},direction={x:dx/d,y:dy/d,z:dz/d};
+   const hit=this.terrain.raycastFlight?this.terrain.raycastFlight(origin,direction,d,.35):this.terrain.raycastObstacle(origin,direction,d,.35);
+   return hit===null;
+  }).boost;
+ }
  /** One fixed schedule updates both actors from the same previous-tick contact data. */
  advance(seconds:number,inputs:readonly InputFrame[],paused=false){
   if(!Number.isFinite(seconds)||seconds<0)throw new Error('Invalid co-op frame time.');
   if(inputs.length!==this.actors.length)throw new Error('Each player requires an independent input frame.');
   if(paused){this.clear();return this.actors.map(a=>a.renderPose);}
   for(let seat=0;seat<this.actors.length;seat++){
-   const next=inputs[seat];this.pending[seat]={...next,throttle:clamp(next.throttle),steer:clamp(next.steer),hop:!!next.hop||this.pending[seat].hop,recover:!!next.recover||this.pending[seat].recover,interact:!!next.interact||this.pending[seat].interact,brake:!!next.brake,shift:next.shift||this.pending[seat].shift};
+   const next=inputs[seat];this.pending[seat]={...next,throttle:clamp(next.throttle),steer:clamp(next.steer),hop:!!next.hop||this.pending[seat].hop,recover:!!next.recover||this.pending[seat].recover,interact:!!next.interact||this.pending[seat].interact,brake:!!next.brake,wingman:next.wingman===true,shift:next.shift||this.pending[seat].shift};
   }
   this.accumulator+=Math.min(seconds,.25);
   let steps=0;
   while(this.accumulator+1e-10>=STEP&&steps++<30){
    this.snapshots=this.actors.map(c=>({x:c.current.x,y:c.current.y,z:c.current.z}));
+   const wingmanBoost=this.sharedBoost();
    for(let seat=0;seat<this.actors.length;seat++){
     const input=this.pending[seat],core=this.actors[seat];
     if(input.recover){this.recover(seat as Seat);continue;}
@@ -211,7 +230,7 @@ export class PairSimulation{
      if(input.shift){const i=DRIVE_GEARS.indexOf(hover.drive.gear);hover.drive.select(DRIVE_GEARS[Math.max(0,Math.min(DRIVE_GEARS.length-1,i+Math.sign(input.shift)))],hover.landed);input.shift=0;}
      if(input.hop){if(hover.flying)hover.land();else hover.launch();}
      if(input.interact){if(hover instanceof CorleoController)hover.beginDismount();else{const exit=hover.exitPoint();if(exit){core.reset({position:{x:exit.x,y:exit.y,z:exit.z},headingY:exit.heading});core.advance(STEP,{dismount:true});this.mounted[seat]=false;}}}
-     if(this.mounted[seat]){hover.advance(STEP,{throttle:input.throttle,steer:input.steer,lift:clamp(input.lift??0),brake:input.brake,clutch:input.clutch,boost:hover instanceof CorleoController&&(input.lift??0)>0,crawl:(input.lift??0)<0||(input.clutch??0)>.5});const p=hover.pose;for(const pose of [core.current,core.previous,core.renderPose])Object.assign(pose,{x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,footBlend:0,footMode:0,crashBlend:0});
+     if(this.mounted[seat]){hover.advance(STEP,{throttle:input.throttle,steer:input.steer,lift:clamp(input.lift??0),brake:input.brake,clutch:input.clutch,boost:hover instanceof CorleoController&&(input.lift??0)>0,wingmanBoost,crawl:(input.lift??0)<0||(input.clutch??0)>.5});const p=hover.pose;for(const pose of [core.current,core.previous,core.renderPose])Object.assign(pose,{x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,footBlend:0,footMode:0,crashBlend:0});
       if(hover instanceof CorleoController&&hover.dismountReady){const exit=hover.exitPoint();if(exit){core.reset({position:{x:exit.x,y:exit.y,z:exit.z},headingY:exit.heading});core.advance(STEP,{dismount:true});this.mounted[seat]=false;}}
      }
      input.hop=input.recover=input.interact=false;continue;

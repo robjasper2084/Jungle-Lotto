@@ -8,7 +8,7 @@ import type {HydraulicPose} from './cadillacHydraulics.ts';
 export const BELLE_PROTOCOL='belle-isle-explore-v2';
 export const MAX_EXPLORERS=4;
 export const PLAYER_COLORS=['#62e0d1','#ffc66d','#adabff','#fb91ab'] as const;
-export type Explorer={id:string;name:string;joined:number;protocol:typeof BELLE_PROTOCOL;voice:false|'all'|'squad-a'|'squad-b'};
+export type Explorer={id:string;name:string;joined:number;protocol:typeof BELLE_PROTOCOL;voice:false|'all'|'squad-a'|'squad-b';circuit?:1};
 type CadillacFrame={steering:number;gear:CarGear;panels?:readonly [number,number,number];suspension?:HydraulicPose};
 function hydraulicPose(value:unknown):HydraulicPose|undefined{
  if(!value||typeof value!=='object')return;
@@ -21,7 +21,7 @@ function hydraulicPose(value:unknown):HydraulicPose|undefined{
 export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo'|CadillacVariant;pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue';lights?:boolean;brake?:boolean;energy?:number;cadillac?:CadillacFrame};
 const poseKeys=Object.keys(createPose()) as (keyof RidePose)[];
 export function cleanName(v:unknown){return typeof v==='string'?v.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>]/g,'').trim().slice(0,24):'';}
-export function explorer(v:any):Explorer|undefined{if(!v||v.protocol!==BELLE_PROTOCOL||typeof v.id!=='string'||!/^[-a-f0-9]{36}$/.test(v.id)||!cleanName(v.name)||!Number.isSafeInteger(v.joined)||v.joined<0||v.joined>Date.now()+60000||![false,'all','squad-a','squad-b'].includes(v.voice))return;return{id:v.id,name:cleanName(v.name),joined:v.joined,protocol:BELLE_PROTOCOL,voice:v.voice};}
+export function explorer(v:any):Explorer|undefined{if(!v||v.protocol!==BELLE_PROTOCOL||typeof v.id!=='string'||!/^[-a-f0-9]{36}$/.test(v.id)||!cleanName(v.name)||!Number.isSafeInteger(v.joined)||v.joined<0||v.joined>Date.now()+60000||![false,'all','squad-a','squad-b'].includes(v.voice))return;return{id:v.id,name:cleanName(v.name),joined:v.joined,protocol:BELLE_PROTOCOL,voice:v.voice,...(v.circuit===1?{circuit:1 as const}:{})};}
 export function explorerRoster(values:unknown[]){const seen=new Set<string>();return values.map(explorer).filter((m):m is Explorer=>!!m&&!seen.has(m.id)&&!!seen.add(m.id)).sort((a,b)=>a.joined-b.joined||a.id.localeCompare(b.id)).slice(0,MAX_EXPLORERS);}
 export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  if(!v||!Number.isSafeInteger(v.seq)||v.seq<=last||!v.pose||!['ride','hover','slide'].includes(v.mode)||typeof v.active!=='boolean'||!Number.isFinite(v.seat)||v.seat<0||v.seat>1)return;

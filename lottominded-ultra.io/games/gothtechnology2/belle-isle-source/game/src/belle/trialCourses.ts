@@ -1,6 +1,6 @@
 import {scottLayout} from './fountainLayout.ts';
 import type {ParkMap,ParkTerrain,Point} from './terrain.ts';
-import type {TrialCourse,TrialGate,TrialPoint} from './trialRules.ts';
+import {TrialRun,type TrialCourse,type TrialGate,type TrialPoint} from './trialRules.ts';
 
 const TAU=Math.PI*2;
 const distance=(a:TrialPoint,b:TrialPoint)=>Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
@@ -207,7 +207,37 @@ function islandSky(map:ParkMap,wide:boolean):TrialCourse{
  };
 }
 
+/** Canonicalize floating-point arc endpoints onto the one shared finish plane. */
+function closeSkyCircuit(course:TrialCourse):TrialCourse{
+ const gates=course.gates.map(g=>({...g})),path=course.path.map(p=>({...p}));
+ gates[gates.length-1]={...gates.at(-1)!,...course.start};
+ const {x,y,z}=course.start;path[path.length-1]={x,y,z};
+ return{...course,finishAtStart:true,laps:1,gatesPerLap:gates.length,gates,path};
+}
+
+/** Build a Sky endurance variant from its catalog's single-lap course.
+ * The logical gates/path repeat; the existing renderer draws one physical lap.
+ * Single-lap IDs remain unchanged so personal bests are never overwritten by
+ * a differently sized race. No source course or saved record is mutated.
+ */
+export function withTrialLaps(course:TrialCourse,laps:1|2|3):TrialCourse{
+ if(![1,2,3].includes(laps)||course.vehicle!=='hoverbike'||!course.finishAtStart||(course.laps??1)!==1
+   ||!Number.isFinite(course.distance)||course.distance<=0
+   ||course.targetSeconds!==undefined&&(!Number.isFinite(course.targetSeconds)||course.targetSeconds<=0)){
+  throw new RangeError('Choose one, two or three laps from a single-lap Sky circuit');
+ }
+ new TrialRun(course); // Validate the complete base, including its return gate.
+ if(laps===1)return course;
+ const gates=Array.from({length:laps},()=>course.gates.map(g=>({...g}))).flat();
+ const path=[{...course.path[0]},...Array.from({length:laps},()=>course.path.slice(1).map(p=>({...p}))).flat()];
+ return{
+  ...course,id:`${course.id}-laps-${laps}`,name:`${course.name} · ${laps} Laps`,laps,gatesPerLap:course.gates.length,
+  description:`${laps} complete laps. ${course.description}`,distance:course.distance*laps,
+  targetSeconds:course.targetSeconds===undefined?undefined:course.targetSeconds*laps,gates,path,
+ };
+}
+
 export function trialCourses(map:ParkMap,terrain:ParkTerrain):TrialCourse[]{
  const practice=[wheelCup(map,terrain),bridgeSkyline(map),sunsetHalo(map)].map(course=>({...course,category:'practice' as const,description:`Practice sprint. ${course.description}`,targetSeconds:Math.ceil(course.distance/(course.vehicle==='onewheel'?5.5:12)/5)*5}));
- return [islandWheel(map,terrain,false),islandWheel(map,terrain,true),islandSky(map,false),islandSky(map,true),heritageGrandPrix(map,terrain,1),heritageGrandPrix(map,terrain,3),...practice];
+ return [islandWheel(map,terrain,false),islandWheel(map,terrain,true),islandSky(map,false),islandSky(map,true),heritageGrandPrix(map,terrain,1),heritageGrandPrix(map,terrain,3),...practice].map(course=>course.vehicle==='hoverbike'?closeSkyCircuit(course):course);
 }
