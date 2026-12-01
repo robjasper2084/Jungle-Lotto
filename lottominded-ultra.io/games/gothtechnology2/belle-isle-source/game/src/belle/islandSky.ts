@@ -10,7 +10,8 @@ import {directionalShadowResolution,islandRenderOrder,softwareWebGLRenderer,type
 import {yieldStartupTask} from './startupWork.ts';
 import {BroaderPresentation} from './broaderPresentation.ts';
 import {defaultTracedSky,tracedSkyEnabled} from './presentationPolicy.ts';
-import {sunsetPhotoGrade,photoShadowExtent} from './photoReferenceGrade.ts';
+import {sunsetPhotoGrade} from './photoReferenceGrade.ts';
+import {DirectionalShadowPlacement} from './directionalShadowPlacement.ts';
 import {livingSkyFragment,cloudLightFactor} from './skyAtmosphere.ts';
 import {SkyLife} from './skyLife.ts';
 import {skyFillIntensity} from './visualPolishPolicy.ts';
@@ -160,6 +161,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const lighting={reflection:new T.Color(),light:1,night:0,sun:new T.Vector3(),glint:0,golden:0};
  const daylightAmbient=new T.Color('#d8e8f5');
  const eye=new T.Vector3(),lightDirection=new T.Vector3(),tempColor=new T.Color(),fogColor=new T.Color(),reflectionTint=new T.Color();
+ const shadowPlacement=new DirectionalShadowPlacement();
  const referenceHorizon=new T.Color('#dcded7'),referenceZenith=new T.Color('#8daec2'),referenceFog=new T.Color('#d8d4c5');
  // Natural atmospheric colors; the anime materials elsewhere keep their own finish.
  const referenceColors={zenith:new T.Color('#397fb5'),horizon:new T.Color('#9dbdd1'),warm:new T.Color('#eed3ae'),cloudColor:new T.Color('#e5edf3'),sunColor:new T.Color('#fff1dc')};
@@ -191,9 +193,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   key.color.copy(uniforms.sunColor.value);key.intensity=.10+2.3*day*dim*smooth(-.01,.20,uniforms.sunDirection.value.y);lightDirection.copy(uniforms.sunDirection.value);if(lightDirection.y<0){lightDirection.fromArray(lunar);key.color.set('#c9dcf3');key.intensity=.72*night*(1-shape.overcast*.45);}
   key.intensity*=cloudLightFactor(cloudClock,shape.coverage,shape.overcast,day,reduceMotion)*(1+photoLook.warmth*.48);
   key.intensity*=chosenLook.sunScale;
-  const extent=photoShadowExtent(eye.y),lightDistance=180+(extent-55)*1.5;
-  if(key.shadow.camera.right!==extent){Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,far:450+(extent-55)*3});key.shadow.camera.updateProjectionMatrix();}
-  key.position.set(x+lightDirection.x*lightDistance,lightDirection.y*lightDistance,z+lightDirection.z*lightDistance);key.target.position.set(x,0,z);
+  shadowPlacement.update(key,lightDirection,x,z,eye.y);
   // Keep the directional shader layout stable through dawn and dusk. A zero
   // shadow intensity preserves the unshadowed light without rendering a map.
   const shadowActive=shadowQuality&&key.intensity>.12;

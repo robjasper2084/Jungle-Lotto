@@ -325,6 +325,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
    }
    const {y,headingY}=core.current;
+   if(primeGameplay&&aaDevice.coarsePointer&&!softwareStartup&&graphics.value==='smooth'){
+    // The meadow reuses its tiles as the rider moves, but their first draw
+    // allocates GPU buffers. Submit those roadside pools under the ride selector.
+    const {a}=data.bridge;
+    const approachX=a[0]-x,approachZ=a[1]-z;
+    for(const fraction of [.12,.24,.40,.57,.75,.93]){
+     const stationX=x+approachX*fraction,stationZ=z+approachZ*fraction;
+     await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
+    }
+   }
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
     // A species can first enter the near draw pool on the first view refresh.
     // Cross that refresh under the welcome screen, then restore the launch view.
