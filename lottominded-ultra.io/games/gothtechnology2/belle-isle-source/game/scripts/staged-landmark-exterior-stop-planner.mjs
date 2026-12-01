@@ -5,7 +5,7 @@
  * disconnected search can restore original adjacency on the next attempt. */
 import assert from 'node:assert/strict';
 import {prepareExteriorLegs,checkExteriorProspectivePath,partiallyCoalesceExteriorPath} from './staged-landmark-exterior-stop-checks.mjs';
-import {createExteriorViewScorer} from './staged-landmark-exterior-view-advice.mjs';
+import {createExteriorViewScorer,fitsCompleteExteriorBounds} from './staged-landmark-exterior-view-advice.mjs';
 
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -52,7 +52,8 @@ export async function createCornerSafeExteriorPlanner({bounds,camera,layout,quer
   const candidates=points.flatMap((p,i)=>{
    const d=distance(p,center),delta=Math.abs(angle(Math.atan2(p.x-center.x,p.z-center.z)-bearing));
    const opposite=oppositeBearing===null||Math.abs(angle(Math.atan2(p.x-center.x,p.z-center.z)-oppositeBearing))>=Math.PI*.8+Math.atan2(.4,viewDistance);
-   return ground[i].walkable&&d>=viewDistance&&d<=viewDistance+48&&delta<=Math.PI/9&&opposite?[{i,score:d-viewDistance+delta*viewDistance,view:scoreView?scoreView([p.x,ground[i].height+1.55,p.z]):null}]:[];
+   const origin=[p.x,ground[i].height+1.55,p.z];
+   return ground[i].walkable&&d>=viewDistance*.65&&d<=viewDistance+48&&delta<=Math.PI/9&&opposite&&fitsCompleteExteriorBounds(bounds,camera,origin)?[{i,score:d-viewDistance+delta*viewDistance,view:scoreView?scoreView(origin):null}]:[];
   }).sort((a,b)=>(a.view?.blockedSamples??0)-(b.view?.blockedSamples??0)||a.score-b.score);
   assert(candidates.length,'No dry exterior viewpoint exists in the required direction');
   for(let attempt=0;attempt<64;attempt++){
