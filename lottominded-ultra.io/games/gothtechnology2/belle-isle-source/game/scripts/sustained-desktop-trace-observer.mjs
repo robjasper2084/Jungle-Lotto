@@ -2,13 +2,16 @@
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile,open} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {MARKER_PREFIX,isGameUrl,sha256,ORIGINAL_HARNESS_BLOB} from './sustained-trace-contract.mjs';
-import {summarizeTraceFile} from './sustained-trace-stream.mjs';
+import {MARKER_PREFIX,isGameUrl,sha256,ORIGINAL_HARNESS_BLOB} from './sustained-desktop-trace-contract.mjs';
+import {summarizeTraceFile} from './sustained-desktop-trace-stream.mjs';
 
 const save=(file,value)=>writeFile(file,JSON.stringify(value,null,2)+'\n');
 const errorText=error=>error?.stack||String(error);
-const categories=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
- 'v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
+const categories=['devtools.timeline','blink.user_timing','renderer.scheduler','viz','disabled-by-default-gpu.service'];
+// Prior native trace captured 1.24 GB: 549 MB of per-command gpu events, 170 MB toplevel,
+// and 255+ MB compositor/disabled timeline events, with buffer dataLossOccurred=true.
+// Retain GPU service, frame scheduler and compositor summaries while profiling JS
+// with the independent CPU sampler; no gameplay renderer or native frame gate changes.
 
 /** Observer exceptions are recorded; the exact native receiver, arguments,
  * result and exception are retained. Used only by this diagnostic preload. */

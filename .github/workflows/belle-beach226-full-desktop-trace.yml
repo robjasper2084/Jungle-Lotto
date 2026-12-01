@@ -29,7 +29,7 @@ jobs:
           npm ci
           node --check scripts/sustained-desktop-trace-observer.mjs
           node --check scripts/sustained-desktop-trace-preload.mjs
-          node --test scripts/sustained-trace.test.mjs
+          node --test scripts/sustained-trace.test.mjs scripts/sustained-desktop-trace.test.mjs
           node scripts/sustained-desktop-trace-preload.mjs --write-build-inputs
           npm run check
           npm test
