@@ -62,7 +62,8 @@ test('ground takeoff keeps yaw responsive but settles into full authority after 
   assert(earlyTurn<normalTurn*.55,`${mode}: a held turn must not snap to full yaw on takeoff`);
   run(takingOff,.75,idle,120);
   assert(Math.abs(turn(takingOff)-normalTurn)<1e-9,`${mode}: full low-speed steering returns after one second`);
-  const heading=takingOff.pose.heading;run(takingOff,.5,idle,120);assert.equal(takingOff.pose.heading,heading,'release must not leave a yaw tail');
+  const heading=takingOff.pose.heading;run(takingOff,.5,idle,120);assert(Math.abs(takingOff.pose.heading-heading)<.045,'release settles within 2.6 degrees');
+  const settledHeading=takingOff.pose.heading;run(takingOff,.5,idle,120);assert.equal(takingOff.pose.heading,settledHeading,'neutral must settle completely without accumulating a yaw tail');
  }
 });
 
@@ -130,4 +131,73 @@ test('takeoff easing and speed sensitivity stay stable across simulation frame r
 
 test('new rides default to classic momentum and retain coast on throttle release',()=>{
  const c=new HoverController(terrain,{x:0,z:1000,heading:0});assert.equal(c.mode,'classic');c.launch();run(c,3,{...idle,throttle:1});const before=c.pose.speed;run(c,.25);assert(c.pose.speed>before-1&&c.pose.speed>0);run(c,3,{...idle,brake:true});assert.equal(c.pose.speed,0);
+});
+
+test('steering eases into full authority and reverses without a yaw-rate step',()=>{
+ for(const mode of ['classic','drone'] as const){
+  const c=flight(mode),dt=1/120;
+  c.advance(dt,{...idle,steer:1});const firstRate=-c.pose.heading/dt;
+  assert(firstRate>0&&firstRate<.05,`${mode}: a key press starts gently`);
+  run(c,1,{...idle,steer:1},120);let heading=c.pose.heading;
+  c.advance(dt,{...idle,steer:1});let rate=(heading-c.pose.heading)/dt;
+  assert(Math.abs(rate-1.05)<1e-8,`${mode}: sustained input retains full turn authority`);
+  const fullRate=rate;
+  for(let i=0;i<24;i++){
+   heading=c.pose.heading;c.advance(dt,{...idle,steer:-1});const next=(heading-c.pose.heading)/dt;
+   assert(Math.abs(next-rate)<.24,`${mode}: reversal is continuous`);
+   assert(next<=rate+1e-9,`${mode}: reversal cannot oscillate`);
+   if(i===0)assert(next>fullRate*.9,`${mode}: reversal cannot snap across zero`);
+   rate=next;
+  }
+  assert(rate<-.95,`${mode}: a deliberate opposite turn responds within 200 ms`);
+ }
+});
+
+test('classic thrust eases at launch while deliberate airbraking remains immediate',()=>{
+ const c=flight('classic'),dt=1/120;let previousSpeed=0,previousAcceleration=0;
+ for(let i=0;i<12;i++){
+  c.advance(dt,{...idle,throttle:1});const acceleration=(c.pose.speed-previousSpeed)/dt;
+  assert(acceleration>=previousAcceleration,'launch acceleration builds gradually');
+  if(i===0)assert(acceleration>0&&acceleration<.2,'first physics tick cannot apply full thrust');
+  previousSpeed=c.pose.speed;previousAcceleration=acceleration;
+ }
+ run(c,.9,{...idle,throttle:1},120);assert(c.pose.speed>7,'easing retains useful one-second acceleration');
+ const before=c.pose.speed;c.advance(.1,{...idle,throttle:1,brake:true});assert(c.pose.speed<=before-1.79);
+ run(c,1,{...idle,brake:true});assert.equal(c.pose.speed,0);run(c,1);assert.equal(c.pose.speed,0,'braking clears stored thrust');
+});
+
+test('stop, mode change, landing, reset and course restart discard filtered controls',()=>{
+ for(const mode of ['classic','drone'] as const)for(const action of ['stop','mode','land','reset','course'] as const){
+  const c=flight(mode);run(c,.3,{...idle,throttle:1,strafe:1,steer:1});
+  if(action==='stop')c.stop();
+  else if(action==='mode')c.setMode(mode);
+  else if(action==='land'){c.land();run(c,3);c.launch();}
+  else if(action==='reset'){c.reset();c.launch();}
+  else assert(c.startFlight(airborneStart));
+  const before={...c.pose};run(c,1);
+  assert.equal(c.pose.heading,before.heading,`${mode}/${action}: no remembered steering`);
+  assert.equal(c.pose.x,before.x,`${mode}/${action}: no remembered lateral input`);
+  assert.equal(c.pose.z,before.z,`${mode}/${action}: no remembered thrust`);
+  assert.equal(c.pose.speed,0);
+ }
+});
+
+test('neutral stick noise, malformed lift and zero elapsed time cannot move the craft',()=>{
+ for(const mode of ['classic','drone'] as const){
+  const c=flight(mode),before={...c.pose},clearance=c.clearance;
+  for(const lift of [NaN,Infinity,-Infinity])run(c,.2,{...idle,throttle:.05,strafe:-.05,steer:.05,lift});
+  assert.equal(c.pose.x,before.x);assert.equal(c.pose.z,before.z);assert.equal(c.pose.heading,before.heading);assert.equal(c.clearance,clearance);
+  const stable={...c.pose};for(const dt of [0,-1,NaN,Infinity])c.advance(dt,{...idle,throttle:1,strafe:1,steer:1,lift:1});
+  assert.deepEqual(c.pose,stable);assert.equal(c.clearance,clearance);
+ }
+});
+
+test('collision clears accumulated thrust without changing the obstacle stopping envelope',()=>{
+ for(const mode of ['classic','drone'] as const){
+  let blocked=false;
+  const c=new HoverController(clearTerrain,{x:0,z:0,heading:0},()=>blocked?0:null);c.setMode(mode);c.startFlight(airborneStart);
+  run(c,1,{...idle,throttle:1,strafe:1});blocked=true;c.advance(1/60,{...idle,throttle:1,strafe:1});
+  assert(c.collision);assert.equal(c.pose.speed,0);const stopped={...c.pose};blocked=false;run(c,1);
+  assert.equal(c.pose.x,stopped.x);assert.equal(c.pose.z,stopped.z);assert.equal(c.pose.speed,0,'contact cannot leave an acceleration tail');
+ }
 });

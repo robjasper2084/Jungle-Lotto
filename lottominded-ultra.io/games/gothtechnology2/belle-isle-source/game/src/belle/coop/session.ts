@@ -1,4 +1,5 @@
 import {gearLabel} from '../hoverTransmission.ts';
+import {stickAxes} from '../mobileInput.ts';
 import {sampleDrawGroups} from './renderProfile.ts';
 import {placeCoopCamera} from './cameraRig.ts';
 import {coopMappedShadows} from '../worldPerformancePolicy.ts';
@@ -176,7 +177,7 @@ export class CoopSession{
     info.append(controls);
    }
    stick.onpointerdown=e=>{if(!canInput()||e.button!==0||p.pointer!==null)return;e.preventDefault();document.getElementById('game')?.focus();p.pointer=e.pointerId;p.origin=[e.clientX,e.clientY];stick.setPointerCapture(e.pointerId);};
-   stick.onpointermove=e=>{if(p.pointer!==e.pointerId||!canInput())return;e.preventDefault();const x=(e.clientX-p.origin[0])/32,y=(p.origin[1]-e.clientY)/32,len=Math.max(1,Math.hypot(x,y));p.input.steer=x/len;p.input.throttle=y/len;p.thumb.style.transform=`translate(${x/len*23}px,${-y/len*23}px)`;};
+   stick.onpointermove=e=>{if(p.pointer!==e.pointerId||!canInput())return;e.preventDefault();const x=(e.clientX-p.origin[0])/32,y=(p.origin[1]-e.clientY)/32,len=Math.max(1,Math.hypot(x,y));const axes=actor.cadillac||actor.manifest.controller==='CorleoController'?{steer:x/len,throttle:y/len}:stickAxes(x,-y,1,actor.manifest.controller==='HoverController'?'linear':'progressive');p.input.steer=axes.steer;p.input.throttle=axes.throttle;p.thumb.style.transform=`translate(${axes.steer*23}px,${-axes.throttle*23}px)`;};
    const release=(e:PointerEvent)=>{if(p.pointer!==e.pointerId)return;p.pointer=null;p.input.throttle=p.input.steer=0;p.thumb.style.transform='';};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=release;
    look.onpointerdown=e=>{if(!canInput()||e.button!==0||p.lookPointer!==null)return;document.getElementById('game')?.focus();p.lookPointer=e.pointerId;p.last=[e.clientX,e.clientY];look.setPointerCapture(e.pointerId);};
    look.onpointermove=e=>{if(p.lookPointer!==e.pointerId||!canInput())return;actor.yaw-=(e.clientX-p.last[0])*.004;actor.pitch=T.MathUtils.clamp(actor.pitch+(e.clientY-p.last[1])*.003,-.4,.85);p.last=[e.clientX,e.clientY];};

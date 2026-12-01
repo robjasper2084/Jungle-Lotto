@@ -1,4 +1,5 @@
 import {HoverIdleMotion,idleHoverInputActive} from './hoverIdleMotion.ts';
+import {stickAxes} from './mobileInput.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {animeRider,glowVehicle} from './referenceActors.ts';
 import type {CockpitRadio} from './cockpitRadio.ts';
@@ -18,7 +19,7 @@ import {HoverControls} from './hoverControls.ts';
 import {DRIVE_GEARS,gearLabel,type DriveGear} from './hoverTransmission.ts';
 import {CockpitLcd} from './cockpitLcd.ts';
 import {HoverAudio} from './hoverAudio.ts';
-import {HoverController,type FlightObstacle} from './hoverController.ts';
+import {HoverController,flightAxis,type FlightObstacle} from './hoverController.ts';
 import {JarvsAvionics} from './jarvsAvionics.ts';
 import {segment,type ParkTerrain} from './terrain.ts';
 import './hover.css';
@@ -147,7 +148,7 @@ installHoverPresentation(this.hud);
  private bindFlightStick(){
   const pad=this.hud.querySelector<HTMLElement>('#hover-flight-stick')!,knob=pad.querySelector<HTMLElement>('i')!,holder=document.createElement('div'),zone=document.createElement('div');holder.className='hover-stick-holder';zone.id='hover-move-zone';pad.replaceWith(holder);holder.append(zone);zone.append(pad);
   zone.onpointerdown=e=>{if(e.button!==0||this.hooks.blocked()||this.stick.id!==-1)return;e.preventDefault();const floating=document.body.dataset.joystickMode!=='fixed',r=pad.getBoundingClientRect(),z=zone.getBoundingClientRect();this.stick={x:0,y:0,id:e.pointerId,cx:floating?e.clientX:r.left+r.width/2,cy:floating?e.clientY:r.top+r.height/2};if(floating){pad.style.position='absolute';pad.style.left=(e.clientX-z.left-r.width/2)+'px';pad.style.top=(e.clientY-z.top-r.height/2)+'px';}pad.classList.add('is-active');zone.setPointerCapture(e.pointerId);move(e);};
-  const move=(e:PointerEvent)=>{if(e.pointerId!==this.stick.id)return;if(this.hooks.blocked()){this.releaseStick();return;}e.preventDefault();const radius=pad.getBoundingClientRect().width*.37;let x=(e.clientX-this.stick.cx)/radius,y=(this.stick.cy-e.clientY)/radius;const n=Math.max(1,Math.hypot(x,y));x/=n;y/=n;this.stick.x=Math.abs(x)<.08?0:x;this.stick.y=Math.abs(y)<.08?0:y;knob.style.transform='translate(calc(-50% + '+x*radius+'px),calc(-50% - '+y*radius+'px))';};
+  const move=(e:PointerEvent)=>{if(e.pointerId!==this.stick.id)return;if(this.hooks.blocked()){this.releaseStick();return;}e.preventDefault();const radius=pad.getBoundingClientRect().width*.37,axes=stickAxes(e.clientX-this.stick.cx,e.clientY-this.stick.cy,radius,'linear');this.stick.x=axes.steer;this.stick.y=axes.throttle;knob.style.transform='translate(calc(-50% + '+axes.steer*radius+'px),calc(-50% - '+axes.throttle*radius+'px))';};
   zone.onpointermove=move;const end=(e:PointerEvent)=>{if(e.pointerId!==this.stick.id)return;this.releaseStick();if(zone.hasPointerCapture(e.pointerId))zone.releasePointerCapture(e.pointerId);};zone.onpointerup=end;zone.onpointercancel=end;zone.onlostpointercapture=end;
  }
  get riderObject(){return this.authored?.rider??this.hero;}
@@ -324,9 +325,9 @@ installHoverPresentation(this.hud);
   this.authored?.update(p,dt,running,this.sim.throttleDemand,this.sim.boostEnergy,this.lightOn,has('Space'));
   if(this.authored)this.authoredHeadlamp.update(this.authored.root,this.vehicle==='corleo',this.lightOn,this.highBeam,this.hooks.nightAmount?.()??1);
   if(running&&!this.authored){
-   this.steerBlend=T.MathUtils.damp(this.steerBlend,steer,7,dt);
+   this.steerBlend=T.MathUtils.damp(this.steerBlend,flightAxis(steer),7,dt);
    this.rotors.forEach((r,i)=>r.rotateY(dt*p.rpm*(i%2?-1:1)*32));
-   this.pods.forEach(({o,q},i)=>o.quaternion.copy(q).multiply(this.localRotation.setFromEuler(this.localEuler.set(p.pitch*.4,0,steer*.08*(i%2?-1:1)))));
+   this.pods.forEach(({o,q},i)=>o.quaternion.copy(q).multiply(this.localRotation.setFromEuler(this.localEuler.set(p.pitch*.4,0,this.steerBlend*.08*(i%2?-1:1)))));
    this.gearBlend=T.MathUtils.damp(this.gearBlend,this.sim.flying&&this.sim.clearance>.4?1:0,3,dt);
    this.gear.forEach(({o,q},i)=>o.quaternion.copy(q).multiply(this.localRotation.setFromAxisAngle(this.zAxis,this.gearBlend*(i?-.65:.65))));
    if(this.bars)this.bars.quaternion.copy(this.barsRest).multiply(this.localRotation.setFromAxisAngle(this.yAxis,-this.steerBlend*.18));
