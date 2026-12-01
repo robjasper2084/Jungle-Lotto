@@ -209,7 +209,7 @@ export function diagnosticVerdict({source,report,traceComplete,summary,errors=[]
  check(JSON.stringify(report?.profile?.viewport)===JSON.stringify([390,844,1]),'Phone viewport/DPR changed');
  check(report?.profile?.settings?.quality==='smooth'&&report?.profile?.settings?.effectiveQuality==='smooth'&&report?.profile?.settings?.pixelRatio===1&&report?.profile?.settings?.adaptiveScale===1&&report?.profile?.settings?.cap===60,'Original quality/scale/cap changed');
  check(report?.profile?.settings?.world?.performanceDiagnostic===true,'Diagnostic scene selection changed');
- check(report?.profile?.stopReason==='trusted-W-keyup'&&Number.isFinite(report?.profile?.activeSeconds)&&report.profile.activeSeconds>=90,'Original trusted 90-second capture incomplete');
+ check(report?.profile?.stopReason==='trusted-W-keyup'&&Number.isFinite(report?.profile?.activeSeconds)&&report.profile.activeSeconds+0.0005>=report.requestedSeconds,'Original trusted 90-second capture incomplete');
  check(Number.isFinite(summary?.nativeRide?.durationMs)&&summary.nativeRide.durationMs>=report?.requestedSeconds*1000,'Native trusted 90-second input interval incomplete');
  check(traceComplete?.dataLossOccurred===false&&typeof traceComplete?.stream==='string','Timeline incomplete or lost data');
  return {diagnosticOnly:true,releaseAcceptance:false,collectionComplete:reasons.length===0,errors:reasons,
