@@ -349,9 +349,11 @@ function validateAssets(state, currentBuildingId) {
     assert.ok(fitted, 'Missing fitted building telemetry: ' + id);
     // Far proxies remain valid LODs. Only the nearby photographed target must
     // surrender its original proxy to the detailed replacement.
-    if (id === currentBuildingId) assert.equal(fitted.proxyVisible, false, 'Current target original building proxy is still visible: ' + id);
+    if (id === currentBuildingId) {
+      assert.equal(fitted.proxyVisible, false, 'Current target original building proxy is still visible: ' + id);
+      assert.ok(fitted.visibleBatches > 0, 'Current target has no visible building batches: ' + id);
+    }
   }
-  if (currentBuildingId) assert.ok(stats.visibleBuildingBatches > 0, 'Current target reports no building draw batches');
 }
 
 async function waitForAssets() {

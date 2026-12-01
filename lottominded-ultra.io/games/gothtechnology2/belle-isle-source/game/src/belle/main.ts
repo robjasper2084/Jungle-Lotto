@@ -262,7 +262,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
-   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay)=>{
+   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -276,18 +276,21 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
     const {a,b}=data.bridge;
     const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
-    // The middle spans bring the shoreline and street buffers into view before
-    // the island landing. Render those actual pools while the selector is open.
-    const stations=graphics.value==='high'?[.34,.46,.5,.8,1+55/Math.hypot(dx,dz)]:[.34,.46,.5];
-    for(const fraction of stations){
+    // Warm the color programs from the middle spans, then submit the full
+    // screen at the late crossing and landing where the scenery changes.
+    const stations=[
+     {fraction:.34,fullScreen:false},{fraction:.46,fullScreen:false},{fraction:.5,fullScreen:false},
+     {fraction:.8,fullScreen:true},{fraction:1+55/Math.hypot(dx,dz),fullScreen:true},
+    ];
+    for(const {fraction,fullScreen} of stations){
      const stationX=a[0]+dx*fraction,stationZ=a[1]+dz*fraction;
-     await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true);
+     await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true,fullScreen);
     }
     // The first moving tree selection adds the nearby birch trunk and crown.
     // Submit them while the selector covers the screen, then restore spawn.
@@ -302,7 +305,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
     await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
    }
-   await prepareView(x,y,z,headingY,primeGameplay||warmApproach);
+   await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
   }
   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }

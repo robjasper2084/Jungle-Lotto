@@ -33,7 +33,8 @@ export function fitStreetBuilding(b:Building):Fit|undefined {
 function matrix(x:number,y:number,z:number,yaw:number,w:number,h:number,d:number){
  const m=new T.Matrix4().makeRotationY(yaw);m.scale(new T.Vector3(w,h,d));m.setPosition(x,y,z);return m;
 }
-function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:string,maxDistance:number,streetCells?:Map<string,T.Group>){
+type DistrictBatchObserver=(batch:T.InstancedMesh,placements:readonly T.Matrix4[])=>void;
+function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:string,maxDistance:number,streetCells?:Map<string,T.Group>,observeBatch?:DistrictBatchObserver){
  const cells=new Map<string,T.Matrix4[]>();
  for(const m of locations){const key=Math.floor(m.elements[12]/240)+','+Math.floor(m.elements[14]/240);
   const group=cells.get(key)??[];group.push(m);cells.set(key,group);}
@@ -58,6 +59,7 @@ function instances(stage:T.Group,object:T.Object3D,locations:T.Matrix4[],name:st
     stage.add(batch);
     const bs=batch.boundingSphere!;tiles.push({mesh:batch,cx:bs.center.x,cz:bs.center.z,range:maxDistance+bs.radius});
    }
+    observeBatch?.(batch,transforms);
   }
  });
  return tiles;
@@ -75,6 +77,16 @@ export function updateDistrictPack(scene:T.Scene,stage:T.Group,tiles:ReturnType<
  else if(!visible&&stage.parent===scene)stage.removeFromParent();
 }
 
+/** An assigned batch can reuse a shared cell or live inside a detached pack. */
+export function districtBatchVisible(scene:T.Scene,batch:T.InstancedMesh):boolean{
+ if(batch.count===0)return false;
+ for(let object:T.Object3D|null=batch;object;object=object.parent){
+  if(!object.visible)return false;
+  if(object===scene)return true;
+ }
+ return false;
+}
+
 export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
  return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
 }
@@ -82,15 +94,20 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  const jeffersonEnabled=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_ASSET_SKINS!=='0';
  const state={enabled:jeffersonEnabled,buildings:jeffersonEnabled?'waiting':'disabled',props:jeffersonEnabled?'waiting':'disabled',errors:[] as string[]};
- const jeffersonTiles:ReturnType<typeof instances>=[],propTiles:{object:T.Object3D;x:number;z:number}[]=[];
+ type JeffersonBatch={mesh:T.InstancedMesh;buildingIds:readonly string[]};
+ const jeffersonBatches:JeffersonBatch[]=[],propTiles:{object:T.Object3D;x:number;z:number}[]=[];
  const problem=(part:'buildings'|'props',error:unknown)=>{state[part]='fallback';state.errors.push(part+': '+String(error));if(state.errors.length>8)state.errors.shift();};
- jeffersonSnapshots.set(scene,()=>({...state,errors:[...state.errors],assignmentIds:JEFFERSON_BUILDING_PLACEMENTS.map(p=>p.buildingId),
-  visibleBuildingBatches:jeffersonTiles.filter(t=>t.mesh.visible).length,
+ jeffersonSnapshots.set(scene,()=>{
+  const visible=jeffersonBatches.filter(({mesh})=>districtBatchVisible(scene,mesh));
+  return {...state,errors:[...state.errors],assignmentIds:JEFFERSON_BUILDING_PLACEMENTS.map(p=>p.buildingId),
+   visibleBuildingBatches:visible.length,
   fittedBuildings:JEFFERSON_BUILDING_PLACEMENTS.map(p=>{
    const fit=fits.find(f=>f.id===p.buildingId),building=districts.buildings.find(b=>b.id===p.buildingId);
    const proxy=fit?fallback.children.find(o=>{const c=o.userData.tile as Point;return c?.[0]===(Math.floor(fit.x/240)+.5)*240&&c?.[1]===(Math.floor(fit.z/240)+.5)*240;}):undefined;
-   return {id:p.buildingId,prototype:p.prototype,fit:fit?{...fit}:undefined,baseY:building?terrain.height(...building.points[0]):null,proxyVisible:proxy?.visible??null};
-  }),propsVisible:propTiles.filter(p=>p.object.visible).map(p=>p.object.name)}));
+    return {id:p.buildingId,prototype:p.prototype,fit:fit?{...fit}:undefined,baseY:building?terrain.height(...building.points[0]):null,
+     proxyVisible:proxy?.visible??null,visibleBatches:visible.filter(batch=>batch.buildingIds.includes(p.buildingId)).length};
+   }),propsVisible:propTiles.filter(p=>p.object.visible).map(p=>p.object.name)};
+ });
  const started=new Set<string>(),retry=new Map<string,number>();
  let preparation=Promise.resolve();
  let lastX=Infinity,lastZ=Infinity,streetsReady=false;
@@ -126,7 +143,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  const ready=new Map<T.Group,()=>void>();
  async function prepareStreets(pack:T.Group,stage:T.Group):Promise<PublishPack>{
   const batches:ReturnType<typeof instances>=[];
-  const selectedBatches:ReturnType<typeof instances>=[];
+  const selectedBatches:JeffersonBatch[]=[];
   if(jeffersonEnabled)state.buildings='preparing';
   let selection:JeffersonBuildingSelection|undefined;
   // Empty/disabled allowlists make no request. A failed skin pack leaves the
@@ -145,21 +162,25 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
    }
    if(selection){
     for(const prototype of new Set(selection.byBuildingId.values())){
+     const buildingByPlacement=new Map<T.Matrix4,string>();
      const group=fits.filter(fit=>selection!.byBuildingId.get(fit.id)===prototype).map(p=>{
       const assignment=JEFFERSON_BUILDING_PLACEMENTS.find(a=>a.buildingId===p.id)!;
       const original=districts.buildings.find(b=>b.id===p.id)!;
       // Assigned geometry is anchored to the unchanged mapped collider base.
-      return matrix(p.x,terrain.height(...original.points[0]),p.z,p.yaw+(assignment.yawOffset??0),p.w,p.h,p.d);
+      const placement=matrix(p.x,terrain.height(...original.points[0]),p.z,p.yaw+(assignment.yawOffset??0),p.w,p.h,p.d);
+      buildingByPlacement.set(placement,p.id);
+      return placement;
      });
-     const added=instances(stage,prototype,group,'Jefferson · '+prototype.name,405,cells);
-     batches.push(...added);selectedBatches.push(...added);
+     batches.push(...instances(stage,prototype,group,'Jefferson · '+prototype.name,405,cells,(mesh,placements)=>{
+      selectedBatches.push({mesh,buildingIds:placements.map(placement=>buildingByPlacement.get(placement)!)});
+     }));
     }
    }
-  }catch(error){selection?.dispose();jeffersonTiles.length=0;throw error;}
+   }catch(error){selection?.dispose();jeffersonBatches.length=0;throw error;}
   // The existing load() transaction warms every source first. Original map
   // proxies are hidden only when this combined original/new stage publishes.
-  const publish:PublishPack=()=>{packs.push({stage,tiles:batches});jeffersonTiles.push(...selectedBatches);streetsReady=true;if(selection)state.buildings='published';};
-  publish.abort=()=>{selection?.dispose();jeffersonTiles.length=0;if(jeffersonEnabled)state.buildings='fallback';};
+   const publish:PublishPack=()=>{packs.push({stage,tiles:batches});jeffersonBatches.push(...selectedBatches);streetsReady=true;if(selection)state.buildings='published';};
+   publish.abort=()=>{selection?.dispose();jeffersonBatches.length=0;if(jeffersonEnabled)state.buildings='fallback';};
   return publish;
  }
  async function prepareProps(pack:T.Group,stage:T.Group,camera:T.Camera):Promise<PublishPack>{
