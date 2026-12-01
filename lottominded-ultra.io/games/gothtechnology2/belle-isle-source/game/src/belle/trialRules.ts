@@ -14,6 +14,8 @@ export type TrialCourse = {
   /** Logical lap count versus the one physical set of track gates. */
   laps?: number;
   gatesPerLap?: number;
+  /** Each ordered lap closes through the directed gate at start, not its last sector. */
+  finishAtStart?: boolean;
   /** Authored guide pace, never a player record or claimed leaderboard time. */
   targetSeconds?: number;
   start: TrialPoint & {heading: number};
@@ -51,6 +53,31 @@ export function trialGateCrossing(from: TrialPoint, to: TrialPoint, gate: TrialG
   return (lateral / (gate.radius + padding)) ** 2 + (y / (gate.halfHeight + padding)) ** 2 <= 1 + 1e-9 ? fraction : null;
 }
 
+/** Fail closed if an authored circuit accidentally ends at a sector marker. */
+function circuitFinish(course: TrialCourse): TrialGate | null {
+  if (!course.finishAtStart) return null;
+  const laps = course.laps ?? 1, perLap = course.gatesPerLap ?? course.gates.length;
+  const segments = (course.path.length - 1) / laps;
+  const atStart = (p: TrialPoint) => Math.hypot(p.x - course.start.x, p.y - course.start.y, p.z - course.start.z) <= 1e-6;
+  const facingStart = (heading: number) => Math.abs(Math.atan2(Math.sin(heading - course.start.heading), Math.cos(heading - course.start.heading))) <= 1e-7;
+  if (perLap < 2 || perLap * laps !== course.gates.length || !Number.isInteger(segments) || segments < 3
+    || course.path.some(p => !pointIsFinite(p)) || !atStart(course.path[0])) {
+    throw new RangeError('A circuit needs complete ordered laps and a closed path at start/finish');
+  }
+  const finish = course.gates[perLap - 1], nx = Math.sin(course.start.heading), nz = Math.cos(course.start.heading);
+  for (let lap = 0; lap < laps; lap++) {
+    const gate = course.gates[(lap + 1) * perLap - 1], end = (lap + 1) * segments;
+    const approach = course.path[end - 1], departure = course.path[lap * segments + 1];
+    if (!atStart(gate) || !facingStart(gate.heading) || gate.radius !== finish.radius || gate.halfHeight !== finish.halfHeight
+      || !atStart(course.path[end]) || atStart(course.gates[lap * perLap])
+      || (course.start.x - approach.x) * nx + (course.start.z - approach.z) * nz <= 0
+      || (departure.x - course.start.x) * nx + (departure.z - course.start.z) * nz <= 0) {
+      throw new RangeError('Every circuit lap must return through the same forward start/finish gate');
+    }
+  }
+  return {...finish, ...course.start};
+}
+
 export class TrialRun {
   readonly course: TrialCourse;
   status: TrialStatus = 'countdown';
@@ -61,6 +88,8 @@ export class TrialRun {
   finish: number | null = null;
   reason = '';
   private previous: TrialPoint | null = null;
+  private readonly finishGate: TrialGate | null;
+  private readonly gatesPerLap: number;
 
   constructor(course: TrialCourse) {
     if (!course.gates.length || !pointIsFinite(course.start) || !Number.isFinite(course.start.heading)
@@ -68,12 +97,15 @@ export class TrialRun {
       || !['hoverbike', 'onewheel'].includes(course.vehicle)
       || (course.laps !== undefined && (!Number.isInteger(course.laps) || course.laps < 1 || course.laps > 8))
       || (course.gatesPerLap !== undefined && (!Number.isInteger(course.gatesPerLap) || course.gatesPerLap < 1 || course.gatesPerLap * (course.laps ?? 1) !== course.gates.length))
+      || (course.finishAtStart !== undefined && typeof course.finishAtStart !== 'boolean')
       || course.gates.some(gate => !pointIsFinite(gate)
         || ![gate.heading, gate.radius, gate.halfHeight].every(Number.isFinite)
         || gate.radius <= 0 || gate.halfHeight <= 0)) {
       throw new RangeError('A trial needs a valid start, forward gates and a positive speed limit');
     }
     this.course = course;
+    this.finishGate = circuitFinish(course);
+    this.gatesPerLap = course.gatesPerLap ?? course.gates.length;
     this.restart();
   }
 
@@ -138,7 +170,9 @@ export class TrialRun {
     if (!from) return;
     let lastFraction = -1;
     while (this.next < this.course.gates.length) {
-      const fraction = trialGateCrossing(from, pose, this.course.gates[this.next], this.course.vehicle === 'hoverbike' ? SKY_GATE_PADDING : 0);
+      const closingLap = this.finishGate && (this.next + 1) % this.gatesPerLap === 0;
+      const gate = closingLap ? this.finishGate! : this.course.gates[this.next];
+      const fraction = trialGateCrossing(from, pose, gate, this.course.vehicle === 'hoverbike' ? SKY_GATE_PADDING : 0);
       // A later gate crossed earlier on the segment cannot be awarded out of order.
       if (fraction === null || fraction + 1e-9 < lastFraction) break;
       lastFraction = fraction;

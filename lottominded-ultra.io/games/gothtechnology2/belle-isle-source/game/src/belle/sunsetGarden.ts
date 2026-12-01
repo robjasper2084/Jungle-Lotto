@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {roadIndex} from './streetPlan.ts';
-import {mapleDetail,mapleOutline,useDistantMaple} from './distantMaple.ts';
+import {mapleDetail,mapleOutline,prepareMapleSilhouette,useDistantMaple} from './distantMaple.ts';
 import {trimOffscreenInstanceRows} from './instanceRowCulling.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {inSunsetGarden,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
@@ -42,6 +42,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   crownTileSizes.set(crownKey,(crownTileSizes.get(crownKey)??0)+10);
  }
  const canopyDetail=leafTileSizes.size?mapleDetail(leafGeo):null;
+ if(canopyDetail)prepareMapleSilhouette(leafMat);
  const crownGeometry=new T.IcosahedronGeometry(1,2);
  const crownMaterial=standard('Reference shaded inner canopy',0xffffff);
  const leafTiles=new Map<string,T.InstancedMesh>(),crownTiles=new Map<string,T.InstancedMesh>();

@@ -78,6 +78,53 @@ body.coop-playing > header,body.coop-playing #navigation,body.coop-playing #refe
 #coop-overlay .coop-player-pane[data-top-row=true] .coop-player-info:has(.coop-drive[open]){
  --coop-drive-top:min(max(108px,calc(var(--island-safe-top,env(safe-area-inset-top,0px)) + 96px)),max(8px,calc(100% - var(--coop-drive-bottom) - 64px)));
 }
+
+/* Wingman remains a momentary, player-owned control. The shared meter does not
+ * change physics and team framing stays an explicit toolbar preference. */
+.coop-touch-wingman{box-sizing:border-box;min-width:44px;min-height:44px;padding:8px;border:1px solid #a3d7bf;border-radius:7px;background:#174a40ed;color:#eff8ef;font:600 12px/1.25 system-ui;pointer-events:auto;touch-action:none;user-select:none}
+.coop-touch-wingman[aria-pressed=true],#coop-team-camera[aria-pressed=true]{background:#296f57;border-color:#d5f6da;color:#fff}
+#coop-team-camera:disabled{opacity:.6;cursor:not-allowed}
+.coop-wingman{display:grid;gap:3px;margin-top:4px;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.coop-wingman meter{width:100%;height:8px;accent-color:#99e6b8}
+#coop-overlay[data-wingman=true] .coop-session-toolbar{flex-wrap:wrap}
+#coop-overlay[data-wingman=true] #coop-announcement{top:var(--coop-toolbar-bottom,76px)}
+#coop-overlay[data-wingman=true] .coop-player-pane[data-top-row=true]{--coop-info-top:calc(var(--coop-toolbar-bottom,76px) + 30px)}
+#coop-overlay[data-wingman=true][data-paused=true] #coop-announcement{top:45%}
+#coop-overlay[data-wingman=true] .coop-player-pane{container-type:size;--coop-info-top:8px}
+#coop-overlay[data-wingman=true] .coop-player-info{box-sizing:border-box;top:var(--coop-info-top);max-height:max(62px,calc(100% - var(--coop-info-top) - 154px));overflow:auto;overscroll-behavior:contain;pointer-events:auto}
+#coop-overlay[data-wingman=true] .coop-player-pane[data-top-row=true] .coop-player-info{top:var(--coop-info-top)}
+#coop-overlay[data-wingman=true] .coop-player-actions{width:max-content}
+#coop-overlay[data-wingman=true] .coop-touch-stick{bottom:60px}
+.coop-flight-pad{position:absolute;right:18px;bottom:60px;display:grid;grid-template-columns:repeat(2,minmax(44px,1fr));gap:4px;width:156px;pointer-events:none}
+#coop-overlay[data-wingman=true] .coop-flight-pad .coop-lift{display:contents}
+#coop-overlay[data-wingman=true] .coop-flight-pad button{position:static;display:block;box-sizing:border-box;width:auto;min-width:44px;min-height:44px;max-width:none;padding:6px;pointer-events:auto}
+#coop-overlay[data-wingman=true] .coop-flight-pad .coop-touch-wingman{grid-column:1/-1}
+@container (min-width:300px){
+ #coop-overlay[data-wingman=true] .coop-player-info{max-width:min(260px,calc(100% - 190px))}
+}
+@container (max-width:299px){
+ #coop-overlay[data-wingman=true] .coop-touch-stick{width:66px;height:66px;left:12px;bottom:264px}
+ #coop-overlay[data-wingman=true] .coop-touch-stick i{left:17px;top:17px}
+ #coop-overlay[data-wingman=true] .coop-flight-pad{right:12px;bottom:108px;width:calc(100% - 24px)}
+}
+@container (max-height:360px) and (min-width:300px){
+ #coop-overlay[data-wingman=true] .coop-player-info{max-width:calc(100% - 16px);max-height:62px;padding:4px;top:var(--coop-info-top)}
+ #coop-overlay[data-wingman=true] .coop-player-pane[data-top-row=true] .coop-player-info{top:var(--coop-toolbar-bottom,76px)}
+ #coop-overlay[data-wingman=true] .coop-flight-pad{right:8px;bottom:56px;width:clamp(236px,45cqw,388px);grid-template-columns:repeat(5,minmax(44px,1fr))}
+ #coop-overlay[data-wingman=true] .coop-flight-pad button{height:44px;padding:4px 2px;font-size:10px;line-height:1.1}
+ #coop-overlay[data-wingman=true] .coop-flight-pad .coop-touch-wingman{grid-column:auto}
+ #coop-overlay[data-wingman=true] .coop-touch-stick{left:8px;bottom:48px;width:56px;height:56px}
+ #coop-overlay[data-wingman=true] .coop-touch-stick i{left:16px;top:16px;width:24px;height:24px}
+ #coop-overlay[data-wingman=true] .coop-player-actions{bottom:2px;left:auto;right:8px;transform:none}
+ #coop-overlay[data-wingman=true] .coop-player-pane[data-top-row=false] .coop-player-info{max-height:126px}
+}
+@container (max-height:360px) and (min-width:500px){
+ #coop-overlay[data-wingman=true] .coop-player-info{left:86px;max-width:min(300px,calc(100% - clamp(236px,45cqw,388px) - 106px))}
+}
+@media(max-height:720px){
+ #coop-overlay[data-wingman=true]:not([data-paused=true]) #coop-announcement{width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+}
+#coop-overlay[data-wingman=true] .coop-player-info:has(.coop-drive[open]){top:var(--coop-drive-top);left:8px;max-width:none;max-height:calc(100% - var(--coop-drive-top) - var(--coop-drive-bottom))}
 @media(max-width:700px){
  #coop-overlay .coop-player-pane[data-top-row=true] .coop-player-info:has(.coop-drive[open]){
   --coop-drive-top:min(max(96px,calc(var(--island-safe-top,env(safe-area-inset-top,0px)) + 84px)),max(8px,calc(100% - var(--coop-drive-bottom) - 64px)));

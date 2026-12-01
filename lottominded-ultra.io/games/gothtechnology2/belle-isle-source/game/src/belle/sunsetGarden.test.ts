@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {ParkTerrain,segment,type ParkMap} from './terrain.ts';
 import {addSunsetGarden,trimOffscreenFlowerRows} from './sunsetGarden.ts';
-import {mapleDetail,mapleOutline,mapleOutlineError,useDistantMaple} from './distantMaple.ts';
+import {mapleDetail,mapleOutline,mapleOutlineError,prepareMapleSilhouette,useDistantMaple} from './distantMaple.ts';
 import {referenceSpawn,SUNSET_GARDEN} from './sunsetReferencePolicy.ts';
 import type {Solid} from './flightCollision.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
@@ -86,7 +86,8 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
   camera.updateMatrixWorld();tile.onBeforeRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  };
  view(80);assert.deepEqual(geo.drawRange,{start:0,count:range});
- view(630,540);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(630,540);assert.deepEqual(geo.drawRange,{start:range+6,count:12});
+ tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(630);assert.deepEqual(geo.drawRange,{start:range,count:6});
  tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(600);assert.deepEqual(geo.drawRange,{start:range,count:6});
@@ -190,4 +191,38 @@ test('the same maple uses the half-pixel criterion at the center and edge of the
   mesh.onAfterRender(renderer,scene,camera,d.geometry,mesh.material as T.Material,null!);
   assert.deepEqual(d.geometry.drawRange,{start:0,count:d.originalCount});
  }
+});
+
+test('the masked maple folds retain the authored leaf at close range and in render targets',()=>{
+ const detail=makeMapleDetail(),material=new T.MeshStandardMaterial();
+ prepareMapleSilhouette(material);
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader} as Parameters<T.Material['onBeforeCompile']>[0];
+ const renderer={xr:{isPresenting:false},getRenderTarget:()=>offscreen,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
+ material.onBeforeCompile(shader,renderer);
+ assert.match(shader.vertexShader,/vMapleMasked=mapleMasked; vMapleUV=uv/);
+ assert.match(shader.fragmentShader,/vMapleMasked>\.5&&texture2D\(mapleSilhouette,vMapleUV\)\.r<\.45/);
+ const mask=shader.uniforms.mapleSilhouette.value as T.DataTexture;
+ const samples=mask.image.data as Uint8Array,width=mask.image.width,height=mask.image.height;
+ assert.equal(samples[0],0,'the padded corner stays clear');
+ assert.equal(samples[Math.floor(height/2)*width+Math.floor(width/2)],255,'the leaf centre stays opaque');
+ assert(samples.some(value=>value>0&&value<255),'rasterized leaf edges retain fractional coverage');
+
+ const camera=new T.PerspectiveCamera(60,1440/900,.1,8000),scene=new T.Scene();
+ const mesh=new T.InstancedMesh(detail.geometry,material,1);
+ useDistantMaple(mesh,detail);
+ let offscreen:T.WebGLRenderTarget|null=null;
+ const expectRange=(depth:number,start:number,count:number)=>{
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,0,-depth),5);
+  mesh.onBeforeRender(renderer,scene,camera,detail.geometry,material,null!);
+  assert.deepEqual(detail.geometry.drawRange,{start,count});
+  mesh.onAfterRender(renderer,scene,camera,detail.geometry,material,null!);
+  assert.deepEqual(detail.geometry.drawRange,{start:0,count:detail.originalCount});
+ };
+ assert.equal(detail.middleCount,12);
+ expectRange(100,0,detail.originalCount);
+ expectRange(300,detail.originalCount+detail.farCount,detail.middleCount);
+ expectRange(600,detail.originalCount,detail.farCount);
+ offscreen=new T.WebGLRenderTarget(32,32);
+ expectRange(300,0,detail.originalCount);
+ offscreen.dispose();
 });

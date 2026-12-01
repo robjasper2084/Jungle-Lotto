@@ -11,6 +11,73 @@ const course = (overrides: Partial<TrialCourse> = {}): TrialCourse => ({
 });
 const close = (actual: number | null, expected: number) => assert.ok(actual !== null && Math.abs(actual - expected) < 1e-9, `${actual} should equal ${expected}`);
 
+function closedSky(laps=1):TrialCourse {
+  const path=[pose(0),pose(10),pose(10,{x:10}),pose(-10,{x:10}),pose(-10),pose(0)];
+  const gates=[gate(10),gate(10,{x:10,heading:Math.PI/2}),gate(-10,{x:10,heading:Math.PI}),gate(-10,{heading:-Math.PI/2}),gate(0)];
+  return course({id:'sky-closed-test-v1',finishAtStart:true,laps,gatesPerLap:gates.length,distance:60*laps,
+    gates:Array.from({length:laps},()=>gates.map(g=>({...g}))).flat(),
+    path:[path[0],...Array.from({length:laps},()=>path.slice(1).map(p=>({...p}))).flat()]});
+}
+function clearSkySectors(run:TrialRun) {
+  for(const p of [pose(10),pose(10,{x:10}),pose(-10,{x:10}),pose(-10)])run.step(1,p);
+}
+
+test('a Sky circuit stays running after its last sector until a forward start/finish crossing',()=>{
+  const run=new TrialRun(closedSky());run.step(3,pose(0));
+  clearSkySectors(run);assert.equal(run.next,4);assert.equal(run.status,'running');assert.equal(run.finish,null);
+  run.step(1,pose(-.01));assert.equal(run.next,4,'approaching the start line is not a finish');
+  run.step(.1,pose(-.01));assert.equal(run.status,'running','proximity cannot award the return gate');
+  const elapsed=run.elapsed;run.step(.1,pose(.01));
+  assert.equal(run.status,'finished');assert.equal(run.next,5);assert.equal(run.splits.length,5);close(run.finish,elapsed+.05);
+});
+
+test('Sky finish retains ordered sectors, forward direction, height and lateral opening checks',()=>{
+  const early=new TrialRun(closedSky());early.step(3,pose(0));
+  early.step(1,pose(-1));early.step(1,pose(1));assert.equal(early.next,0,'start-line shortcuts cannot replace the first sector');
+  early.step(1,pose(10));early.step(1,pose(-10));early.step(1,pose(1));
+  assert.equal(early.next,1);assert.equal(early.status,'running','returning without every ordered sector is incomplete');
+  for(const offset of [{x:2.7},{y:7.7}]){
+    const run=new TrialRun(closedSky());run.step(3,pose(0));clearSkySectors(run);
+    run.step(1,pose(-1,offset));run.step(.1,pose(1,offset));assert.equal(run.next,4,'a finish outside the ring does not count');
+    run.step(1,pose(1));run.step(.1,pose(-1));assert.equal(run.next,4,'backwards finish crossing does not count');
+    run.step(.1,pose(1));assert.equal(run.status,'finished');
+  }
+});
+
+test('each Sky lap needs all sectors and its own return crossing; restart clears all lap credit',()=>{
+  const run=new TrialRun(closedSky(3));run.step(3,pose(0));
+  for(let lap=0;lap<3;lap++){
+    clearSkySectors(run);assert.equal(run.next,lap*5+4);assert.equal(run.status,'running');assert.equal(run.finish,null);
+    run.step(1,pose(0));assert.equal(run.next,(lap+1)*5);
+    assert.equal(run.status,lap===2?'finished':'running');
+  }
+  assert.equal(run.splits.length,15);assert(run.splits.every((s,i)=>i===0||s>run.splits[i-1]));
+  run.restart();assert.equal(run.next,0);assert.equal(run.finish,null);assert.deepEqual(run.splits,[]);
+  run.step(3,pose(0));clearSkySectors(run);run.step(1,pose(0));assert.equal(run.status,'running','restart requires all three laps again');
+});
+
+test('pausing across the Sky finish cannot sweep or award a completed lap',()=>{
+  const run=new TrialRun(closedSky());run.step(3,pose(0));clearSkySectors(run);run.step(1,pose(-1));
+  run.step(20,pose(1),false);run.step(.1,pose(2));assert.equal(run.next,4);assert.equal(run.finish,null);
+  run.step(.2,pose(-1));assert.equal(run.status,'running');run.step(.1,pose(1));assert.equal(run.status,'finished');
+});
+
+test('malformed Sky closure definitions fail instead of treating the last sector as a finish',()=>{
+  const base=closedSky();
+  const malformed=[
+    {...base,gates:base.gates.slice(0,-1),gatesPerLap:4},
+    {...base,gates:base.gates.map((g,i)=>i===4?{...g,x:1}:g)},
+    {...base,gates:base.gates.map((g,i)=>i===4?{...g,heading:Math.PI}:g)},
+    {...base,path:base.path.slice(0,-1)},
+    {...base,path:base.path.map((p,i)=>i===5?{...p,z:1}:p)},
+    {...base,laps:2},
+    {...closedSky(2),path:closedSky(2).path.map((p,i)=>i===5?{...p,z:1}:p)},
+    {...closedSky(2),gates:closedSky(2).gates.map((g,i)=>i===9?{...g,radius:3}:g)},
+  ];
+  for(const c of malformed)assert.throws(()=>new TrialRun(c),RangeError);
+  assert.doesNotThrow(()=>new TrialRun(course()),'ordinary non-circuit practice fixtures retain their existing finish semantics');
+});
+
 test('GO starts at a frame boundary; wall time counts fully and pauses re-anchor without crossings', () => {
   const run = new TrialRun(course());
   run.step(1, pose(0));
