@@ -7,13 +7,14 @@
     "dev": "vite --host 127.0.0.1 --port 8301",
     "build": "node ../tools/build-landmark-detail.mjs && node --experimental-strip-types ../tools/build-waterfowl.mjs && node --experimental-strip-types ../tools/build-beach.mjs && node --experimental-strip-types ../tools/build-nature-plan.mjs && node --experimental-strip-types ../tools/build-street-detail.mjs && node --experimental-strip-types ../tools/build-pavement.mjs && vite build && node ../tools/pack-landmarks.mjs && node ../tools/pack-startup-assets.mjs",
     "check": "tsc --noEmit",
-    "test": "node run-tests.mjs && node --test src/belle/waterfrontSkyline.test.ts src/belle/polyhavenRockReview.test.ts src/belle/geologyMaterialLifecycle.test.ts src/belle/wintergardenLayout.test.ts src/belle/jeffersonExtension.test.ts src/belle/jeffersonBuildings.test.ts src/belle/jeffersonPhotoMaterials.test.ts src/belle/jeffersonSidewalks.test.ts src/belle/jeffersonPedestrianClearance.test.ts src/belle/jeffersonSidewalkIntegration.test.ts src/belle/jeffersonSignalPlan.test.ts src/belle/jeffersonSignals.test.ts src/belle/jeffersonTravel.test.ts && node --test ../tools/validate-belle-asset-pack.test.mjs && npm run test:ecology",
+    "test": "node run-tests.mjs && node --test src/belle/waterfrontSkyline.test.ts src/belle/polyhavenRockReview.test.ts src/belle/geologyMaterialLifecycle.test.ts src/belle/wintergardenLayout.test.ts src/belle/jeffersonExtension.test.ts src/belle/jeffersonBuildings.test.ts src/belle/jeffersonPhotoMaterials.test.ts src/belle/jeffersonSidewalks.test.ts src/belle/jeffersonPedestrianClearance.test.ts src/belle/jeffersonSidewalkIntegration.test.ts src/belle/jeffersonSignalPlan.test.ts src/belle/jeffersonSignals.test.ts src/belle/jeffersonTravel.test.ts && node --test ../tools/validate-belle-asset-pack.test.mjs && npm run test:ecology && npm run test:maritime-weather",
     "preview": "vite preview --host 127.0.0.1 --port 8301 --strictPort",
     "validate:blender-assets": "node ../tools/validate-belle-asset-pack.mjs",
     "audit:environment-zones": "node ../tools/audit-island-zone-assets.mjs",
     "check:ecology": "node scripts/build-jefferson-ecology.mjs --check",
     "check:canal-ecology": "node scripts/build-canal-ecology.mjs --check",
-    "test:ecology": "node --test src/belle/jeffersonFloraModels.test.ts src/belle/jeffersonFlora.test.ts src/belle/jeffersonEcologyPlan.test.ts src/belle/jeffersonFauna.test.ts src/belle/jeffersonShallows.test.ts src/belle/canalFloraModels.test.ts src/belle/canalEcologyPlan.test.ts src/belle/canalEcology.test.ts"
+    "test:ecology": "node --test src/belle/jeffersonFloraModels.test.ts src/belle/jeffersonFlora.test.ts src/belle/jeffersonEcologyPlan.test.ts src/belle/jeffersonFauna.test.ts src/belle/jeffersonShallows.test.ts src/belle/canalFloraModels.test.ts src/belle/canalEcologyPlan.test.ts src/belle/canalEcology.test.ts",
+    "test:maritime-weather": "node --test src/belle/weatherState.test.ts src/belle/worldWeather.test.ts src/belle/weatherAudio.test.ts src/belle/displayedWater.test.ts src/belle/maritimeWaterContact.test.ts src/belle/maritimePresentation.test.ts src/belle/marinaPresentation.test.ts"
   },
   "dependencies": {
     "@supabase/realtime-js": "^2.117.2",

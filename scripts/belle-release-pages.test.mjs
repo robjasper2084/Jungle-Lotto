@@ -17,7 +17,23 @@ const ECOLOGY_IMPLEMENTATION=[
  '}',
 ].join('\n');
 const ECOLOGY_CALL='const ecology={addJeffersonEcology};ecology.addJeffersonEcology();';
-async function fixture(t){const site=await mkdtemp(resolve(tmpdir(),'belle-release-'));t.after(()=>rm(site,{recursive:true,force:true}));await mkdir(resolve(site,GAME_PATH,'assets'),{recursive:true});await writeFile(resolve(site,'pages-artifact-manifest.json'),JSON.stringify({commit:SHA}));await writeFile(resolve(site,GAME_PATH,'index.html'),'<title>Belle Isle</title><script type="module" src="./assets/main-abc.js"></script>');await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY_IMPLEMENTATION+ECOLOGY_CALL);await writeFile(resolve(site,GAME_PATH,'assets/main.css'),'body{margin:0}');return site;}
+const WEATHER_IMPLEMENTATION=[
+ 'export function installWorldWeather(){',
+ ' const settings={thunder:false};const shader="vec2 weatherWindAtHeight(float height){return vec2(height);}float belleLowMist=0.;wave+=belleRainRipple(riverWorld.xz,length(cameraPosition-riverWorld));weatherWaterOptical=max(fogDensity,belleWeatherFog);combinedRoadWetness=max(clamp(belleArtRoadWetness,0.,1.),0.);";',
+ ' return {settings,shader,names:["Localized weather rain","Windborne leaf particles","Distant weather lightning"]};',
+ '}',
+ 'class WeatherAudioFixture{lastEvent=0;observe(frame){if(frame.lightningEventId>this.lastEvent)this.lastEvent=frame.lightningEventId;}}',
+].join('\n');
+const WEATHER_CALL='const weatherModule={installWorldWeather};const weather=weatherModule.installWorldWeather();const nature={setWeather(value){return value;}};nature.setWeather(weather);Object.defineProperty(window,"__belleWeather",{value:()=>weather,writable:false,configurable:true});';
+const MARITIME_IMPLEMENTATION=[
+ 'export function getMaritimeDiagnostics(){',
+ ' const shader="roughnessFactor=clamp(mix(roughnessFactor,marineWetRough,marineWet),0.,1.);transformed.z+=flex;transformed.y+=sin(maritimeTime);float fore=dot(sight,maritimeForward),port=dot(sight,maritimePort);uniform vec4 marinaRotations[32];uniform float marinaHeaves[32];transformed.y+=marinaHeaves[int(marinaOwner+.5)];uniform vec4 maritimeVariants[32];if(marineRole<.5&&maritimeVariant.w>.5){diffuseColor.rgb*=marineTint;}";',
+ ' return {shader,keys:["belle-maritime-navigation-v1","belle-maritime-surface-v2"]};',
+ '}',
+].join('\n');
+const MARITIME_CALL='const maritime={getMaritimeDiagnostics};const observeMaritime=maritime.getMaritimeDiagnostics;Object.defineProperty(window,"__belleMaritime",{value:()=>observeMaritime(),writable:false,configurable:true});const water={forView(){return{normalX:0};}};const contact={};contact.normalX=water.forView().normalX;';
+const WEATHER=WEATHER_IMPLEMENTATION+WEATHER_CALL,MARITIME=MARITIME_IMPLEMENTATION+MARITIME_CALL,ECOLOGY=ECOLOGY_IMPLEMENTATION+ECOLOGY_CALL;
+async function fixture(t){const site=await mkdtemp(resolve(tmpdir(),'belle-release-'));t.after(()=>rm(site,{recursive:true,force:true}));await mkdir(resolve(site,GAME_PATH,'assets'),{recursive:true});await writeFile(resolve(site,'pages-artifact-manifest.json'),JSON.stringify({commit:SHA}));await writeFile(resolve(site,GAME_PATH,'index.html'),'<title>Belle Isle</title><script type="module" src="./assets/main-abc.js"></script>');await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY+WEATHER+MARITIME);await writeFile(resolve(site,GAME_PATH,'assets/main.css'),'body{margin:0}');return site;}
 function network(site,alter=()=>{}){return async(url)=>{const path=decodeURIComponent(new URL(url).pathname.slice('/Jungle-Lotto/'.length));let bytes=await readFile(resolve(site,path));bytes=alter(path,bytes)??bytes;return new Response(bytes,{status:200});};}
 test('stamps actual HTML and bundle bytes without changing their contents',async t=>{const site=await fixture(t),before=await readFile(resolve(site,GAME_PATH,'assets/main-abc.js'));const m=await stampBelleRelease(site);assert.equal(m.files.length,3);assert.equal(m.commit,SHA);assert.deepEqual(await readFile(resolve(site,GAME_PATH,'assets/main-abc.js')),before);assert(m.files.every(f=>f.sha256.length===64));});
 test('verifies public manifest, HTML and every emitted JS/CSS hash',async t=>{const site=await fixture(t);await stampBelleRelease(site);const r=await verifyBelleRelease(BASE,SHA,{fetcher:network(site)});assert.equal(r.passed,true);assert.equal(r.verifiedFiles.length,3);});
@@ -44,7 +60,7 @@ test('a complete but unreferenced ecology chunk cannot certify the flag-off entr
 
 test('reachable static and dynamic ESM imports bind the actual ecology implementation',async t=>{
  const site=await fixture(t),folder=resolve(site,GAME_PATH,'assets');
- await writeFile(resolve(folder,'main-abc.js'),BASE_FEATURES+'import{launch}from"./bridge.mjs";launch();');
+ await writeFile(resolve(folder,'main-abc.js'),BASE_FEATURES+WEATHER+MARITIME+'import{launch}from"./bridge.mjs";launch();');
  await writeFile(resolve(folder,'bridge.mjs'),'export async function launch(){const ecology=await import("./ecology.js");return ecology.addJeffersonEcology();}');
  await writeFile(resolve(folder,'ecology.js'),ECOLOGY_IMPLEMENTATION);
  const release=await stampBelleRelease(site);assert.equal(release.signatures.nativeEcology,true);
@@ -72,6 +88,88 @@ test('a claimed ecology signature cannot hide self-consistent ecology-off public
  const entry=manifest.belleGame.files.find(f=>f.path===path);entry.bytes=bytes.length;entry.sha256=createHash('sha256').update(bytes).digest('hex');
  assert.equal(manifest.belleGame.signatures.nativeEcology,true);await writeFile(file,JSON.stringify(manifest));
  await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site)}),/Native ecology implementation absent from verified public game modules/);
+});
+
+test('weather-off game with complete ecology and weather labels cannot be stamped',async t=>{
+ const site=await fixture(t);await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY+MARITIME+'console.log("installWorldWeather","__belleWeather","Localized weather rain");');
+ await assert.rejects(stampBelleRelease(site),/weather implementation absent/i);
+});
+
+test('maritime labels cannot certify absent vessel rendering and displayed-water contact',async t=>{
+ const site=await fixture(t);await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY+WEATHER+'console.log("getMaritimeDiagnostics","__belleMaritime","belle-maritime-navigation-v1");');
+ await assert.rejects(stampBelleRelease(site),/maritime implementation absent/i);
+});
+
+for(const [name,reference]of[
+ ['unreferenced',''],
+ ['commented import','/* import("./stale-weather.js"); */'],
+ ['string import','const inactive="import(\\\"./stale-weather.js\\\")";'],
+ ['regular-expression import','const inactive=/import(".\\/stale-weather.js")/;'],
+])test('a '+name+' weather chunk cannot certify the flag-off entry',async t=>{
+ const site=await fixture(t),folder=resolve(site,GAME_PATH,'assets');
+ await writeFile(resolve(folder,'main-abc.js'),BASE_FEATURES+ECOLOGY+MARITIME+reference);
+ await writeFile(resolve(folder,'stale-weather.js'),WEATHER);
+ await assert.rejects(stampBelleRelease(site),/weather implementation absent/i);
+});
+
+test('reachable weather and maritime modules require their actual callers and observers',async t=>{
+ const site=await fixture(t),folder=resolve(site,GAME_PATH,'assets');
+ await writeFile(resolve(folder,'main-abc.js'),BASE_FEATURES+ECOLOGY+'import{getMaritimeDiagnostics}from"./maritime.mjs";const weatherModule=await import("./weather.js");'+WEATHER_CALL.replace('const weatherModule={installWorldWeather};','')+MARITIME_CALL);
+ await writeFile(resolve(folder,'weather.js'),WEATHER_IMPLEMENTATION);await writeFile(resolve(folder,'maritime.mjs'),MARITIME_IMPLEMENTATION);
+ const release=await stampBelleRelease(site);assert.equal(release.signatures.weather,true);assert.equal(release.signatures.maritime,true);
+ assert.equal((await verifyBelleRelease(BASE,SHA,{fetcher:network(site)})).passed,true);
+});
+
+test('Rollup folded module namespace binds its real maritime function and caller',async t=>{
+ const site=await fixture(t),implementation=MARITIME_IMPLEMENTATION.replace('export function getMaritimeDiagnostics','function internalMaritime');
+ const namespace='const maritime=Object.freeze(Object.defineProperty({__proto__:null,getMaritimeDiagnostics:internalMaritime},Symbol.toStringTag,{value:"Module"}));';
+ await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY+WEATHER+implementation+namespace+MARITIME_CALL.replace('const maritime={getMaritimeDiagnostics};',''));
+ assert.equal((await stampBelleRelease(site)).signatures.maritime,true);
+ assert.equal((await verifyBelleRelease(BASE,SHA,{fetcher:network(site)})).passed,true);
+});
+
+for(const [name,tag,binding]of[['unbound function','Module','missingFunction'],['ordinary frozen object','Object','internalMaritime']])test('a folded namespace with '+name+' cannot certify maritime implementation',async t=>{
+ const site=await fixture(t),implementation=MARITIME_IMPLEMENTATION.replace('export function getMaritimeDiagnostics','function internalMaritime');
+ const namespace='const maritime=Object.freeze(Object.defineProperty({__proto__:null,getMaritimeDiagnostics:'+binding+'},Symbol.toStringTag,{value:'+JSON.stringify(tag)+'}));';
+ await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY+WEATHER+implementation+namespace+MARITIME_CALL.replace('const maritime={getMaritimeDiagnostics};',''));
+ await assert.rejects(stampBelleRelease(site),/maritime implementation absent/i);
+});
+
+for(const [name,oldText,newText,kind]of[
+ ['weather water ripple','wave+=belleRainRipple','wave+=removedRainRipple','weather'],
+ ['weather low mist','float belleLowMist=','float removedMist=','weather'],
+ ['altitude wind field','vec2 weatherWindAtHeight(float height)','vec2 removedWind(float height)','weather'],
+ ['weather owner call','weatherModule.installWorldWeather()','weatherModule.other()','weather'],
+ ['weather observer','"__belleWeather"','"__removedWeather"','weather'],
+ ['default silent thunder','thunder:false','thunder:true','weather'],
+ ['vessel wet material','roughnessFactor=clamp(mix(roughnessFactor,marineWetRough,marineWet)','roughnessFactor=removedWetness(','maritime'],
+ ['navigation sector calculation','float fore=dot(sight,maritimeForward),port=dot(sight,maritimePort);','float fore=1.,port=1.;','maritime'],
+ ['marina displayed-water pose','transformed.y+=marinaHeaves[int(marinaOwner+.5)];','transformed.y+=0.;','maritime'],
+ ['fleet-only hull tint','if(marineRole<.5&&maritimeVariant.w>.5)','if(false)','maritime'],
+ ['distinct marina hull variants','uniform vec4 maritimeVariants[32];','uniform vec4 maritimeVariant;','maritime'],
+ ['displayed-water sampler call','water.forView()','water.other()','maritime'],
+ ['maritime observer','"__belleMaritime"','"__removedMaritime"','maritime'],
+])test('missing '+name+' rejects an incomplete release',async t=>{
+ const site=await fixture(t),file=resolve(site,GAME_PATH,'assets/main-abc.js'),source=await readFile(file,'utf8');assert(source.includes(oldText));
+ await writeFile(file,source.replace(oldText,newText));await assert.rejects(stampBelleRelease(site),new RegExp(kind+' implementation absent','i'));
+});
+
+test('weather implementation quoted as inert text cannot satisfy executable export and caller proof',async t=>{
+ const site=await fixture(t);await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY+MARITIME+'const documentation='+JSON.stringify(WEATHER)+';');
+ await assert.rejects(stampBelleRelease(site),/weather implementation absent/i);
+});
+
+for(const kind of ['weather','maritime'])test('public verification requires the '+kind+' signature in the release manifest',async t=>{
+ const site=await fixture(t);await stampBelleRelease(site);const file=resolve(site,'pages-artifact-manifest.json'),manifest=JSON.parse(await readFile(file,'utf8'));delete manifest.belleGame.signatures[kind];await writeFile(file,JSON.stringify(manifest));
+ await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site)}),/weather\/maritime signatures absent/i);
+});
+
+for(const kind of ['weather','maritime'])test('claimed '+kind+' proof cannot hide self-consistent incomplete public bytes',async t=>{
+ const site=await fixture(t);await stampBelleRelease(site);
+ const file=resolve(site,'pages-artifact-manifest.json'),manifest=JSON.parse(await readFile(file,'utf8')),path=GAME_PATH+'assets/main-abc.js',bytes=Buffer.from(BASE_FEATURES+ECOLOGY+(kind==='weather'?MARITIME:WEATHER));
+ await writeFile(resolve(site,path),bytes);const entry=manifest.belleGame.files.find(f=>f.path===path);entry.bytes=bytes.length;entry.sha256=createHash('sha256').update(bytes).digest('hex');
+ assert.equal(manifest.belleGame.signatures[kind],true);await writeFile(file,JSON.stringify(manifest));
+ await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site)}),/Weather\/maritime implementation absent from verified public game modules/);
 });
 
 test('CORLEO UI cannot ship without its ten models, whose public bytes are verified',async t=>{

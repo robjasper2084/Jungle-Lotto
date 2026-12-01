@@ -44,6 +44,33 @@ function assertEcologySnapshot(value,expected){
  assert(Number.isFinite(value.animation?.time),'Missing live fauna animation clock');
  return value;
 }
+function assertWeatherSnapshot(value){
+ assert(value?.settings&&value?.state&&value?.render&&value?.audio,'Missing actual weather controller, rendering or audio observation');
+ const {settings,state,render,audio}=value;
+ assert(['clear','rain','storm','fog'].includes(settings.mode));assert.equal(state.mode,settings.mode);assert.equal(typeof settings.thunder,'boolean');
+ for(const field of ['sequence','simulationTime','visualTime','rain','wetness','fogDensity','lightning','windX','windZ'])assert(Number.isFinite(state[field]),'Invalid live weather '+field);
+ assert(Number.isInteger(state.sequence)&&state.sequence>0,'Weather has not received an actual world update');
+ assert.equal(render.prepared,true,'Weather programs did not finish preparation');assert.equal(render.disposed,false);assert.equal(render.reflectionTargets,0);
+ for(const kind of ['rain','air','lightning']){
+  const pool=render[kind];assert(pool&&Number.isInteger(pool.active)&&pool.active>=0&&pool.active<=pool.capacity,'Invalid live '+kind+' pool');
+  assert(Number.isInteger(pool.draws)&&pool.draws>=0&&pool.draws<=pool.maxDraws,'Invalid live '+kind+' draw observation');
+ }
+ assert.equal(render.maxDraws,3);assert(render.draws>=0&&render.draws<=render.maxDraws);
+ assert.equal(audio.contextOwned,false,'Weather must share the existing Nature audio context');assert.equal(audio.thunderOptIn,settings.thunder);assert.equal(audio.maxVoices,2);
+ assert(Number.isInteger(audio.voices)&&audio.voices>=0&&audio.voices<=audio.maxVoices);
+ if(!settings.thunder)assert.equal(audio.voices,0,'Thunder voice scheduled without an explicit opt-in');
+ return value;
+}
+function assertMaritimeSnapshot(value){
+ assert(value?.vessels&&value?.water&&value?.boat,'Missing actual vessel, displayed-water or player-boat observation');
+ const {models,counts}=value.vessels;assert(Array.isArray(models)&&models.length>0,'No maritime models registered in the live scene');
+ for(const key of ['river','player','response','marina'])assert(Number.isInteger(counts[key])&&counts[key]>=0,'Invalid live maritime count: '+key);
+ assert(counts.river>0&&counts.player>0,'Ambient and drivable maritime implementations must both be present');
+ for(const model of models.filter(model=>model.kind.startsWith('river-'))){assert.equal(model.weatherEnabled,true);assert(model.surface&&Number.isFinite(model.surface.wetness),'Missing installed river-vessel finish');}
+ for(const field of ['sequence','time','centreX','centreZ'])assert(Number.isFinite(value.water[field]),'Invalid displayed-water '+field);
+ assert(Number.isInteger(value.water.sequence)&&value.water.sequence>0,'Displayed water has not received an actual world update');
+ return value;
+}
 // Guide travel dismounts the hoverbike, so use a separate visible-scene fence.
 // The original, stricter cinematic flight-frame check remains unchanged above.
 function waitForEcologyFrame(canvas){
@@ -118,6 +145,13 @@ try{
    assert(evidence.frameAudit.submissions>postMount+2&&gpu.gpuCompletedAt>=gpu.gpuSubmittedAt&&gpu.paintOpportunities===2,'Fresh GPU-completed cinematic frame evidence required');
    evidence.rendering=await page.evaluate(()=>{const c=document.querySelector('#game'),gl=c.getContext('webgl2');return{live:!!gl&&!gl.isContextLost(),width:c.width,height:c.height,profile:window.__belleStartupProfile?.()};});
    assert(evidence.rendering.live&&evidence.rendering.width>0&&evidence.rendering.height>0);await auditLayout('exploration');await shot('exploration');
+   const observeWeather=async()=>assertWeatherSnapshot(await page.evaluate(()=>window.__belleWeather?.()??null));
+   const observeMaritime=async()=>assertMaritimeSnapshot(await page.evaluate(()=>window.__belleMaritime?.()??null));
+   evidence.weather={passed:false,initial:await observeWeather(),modes:[],reducedMotion:{passed:false},scope:'Ordinary public controls and live rendered state. Native animated windows separately verify weather, water contact and sustained performance.'};
+   assert.equal(evidence.weather.initial.settings.mode,'clear','A fresh game must start with clear weather');assert.equal(evidence.weather.initial.settings.thunder,false,'Thunder must default off');
+   evidence.maritime={passed:false,initial:await observeMaritime(),scope:'Actual installed scene models and displayed-water observer; this smoke does not certify hull contact or native performance.'};
+   const readOnlyObservers=await page.evaluate(()=>['__belleWeather','__belleMaritime'].map(name=>{const descriptor=Object.getOwnPropertyDescriptor(window,name);return{name,present:typeof descriptor?.value==='function',writable:descriptor?.writable};}));
+   assert(readOnlyObservers.every(observer=>observer.present&&observer.writable===false),'Weather and maritime capture observers must be read-only');evidence.weather.observers=readOnlyObservers;
    await tap(page.locator('#tools-toggle'));await tap(page.locator('#settings-open'));
    await expect(page.locator('#cinematic-settings')).toBeVisible();await expect(page.locator('#compact-cockpit')).toBeChecked();
    await page.locator('#compact-cockpit').uncheck();await expect(page.locator('body')).toHaveAttribute('data-cockpit-density','full');
@@ -190,6 +224,25 @@ try{
     await shot(view.id);visit.passed=true;
    }
    assert(evidence.ecology.visits.every(visit=>visit.passed)&&evidence.ecology.reducedMotion.passed,'Incomplete live ecology proof');evidence.ecology.passed=true;
+   // Keep the existing real-frame and GPU-fence requirements. Mode selection is
+   // ordinary player input; observation never advances a weather clock or
+   // replaces a renderer counter. Animated timing remains in the native suite.
+   for(const mode of ['rain','fog','storm','clear']){
+    phase='weather:'+mode;const visit={mode,passed:false};evidence.weather.modes.push(visit);
+    await settings();await expect(page.locator('#weather-thunder')).not.toBeChecked();await page.locator('#motion').check();await page.locator('#weather-mode').selectOption(mode);await expect(page.locator('#weather-mode')).toHaveValue(mode);await closeSettings();
+    visit.frame=await ecologyFrame();visit.snapshot=await observeWeather();assert.equal(visit.snapshot.settings.mode,mode);assert.equal(visit.snapshot.state.mode,mode);assert.equal(visit.snapshot.settings.thunder,false);
+    if(mode==='rain'||mode==='storm')assert(visit.snapshot.state.rain>0,'Selected rain did not reach the real weather state');
+    else assert.equal(visit.snapshot.state.rain,0);
+    if(mode==='fog')assert(visit.snapshot.state.fogDensity>0,'Selected fog did not reach the real weather state');
+    if(mode==='clear')assert.equal(visit.snapshot.state.fogDensity,0);
+    if(mode==='storm'){
+     const motion=evidence.weather.reducedMotion;motion.before=visit.snapshot;assert.equal(motion.before.state.reducedMotion,true);assert.equal(motion.before.state.lightning,0);assert.equal(motion.before.render.lightning.active,0);
+     motion.frame=await ecologyFrame();motion.after=await observeWeather();assert.equal(motion.after.state.reducedMotion,true);assert.equal(motion.after.state.visualTime,motion.before.state.visualTime,'Weather visual clock advanced under reduced motion');assert.equal(motion.after.state.lightning,0,'Reduced motion allowed a lightning flash');assert.equal(motion.after.render.lightning.active,0,'Reduced motion submitted lightning geometry');motion.passed=true;
+    }
+    visit.passed=true;
+   }
+   assert(evidence.weather.modes.every(visit=>visit.passed)&&evidence.weather.reducedMotion.passed,'Incomplete live weather-control proof');evidence.weather.passed=true;
+   evidence.maritime.final=await observeMaritime();evidence.maritime.passed=true;
    assert.deepEqual(evidence.errors,[],'No unexpected console, asset or context errors');assert.deepEqual(evidence.failedRequests,[],'No aborted or failed requests');evidence.functionalPassed=true;
   }catch(error){evidence.failure=error.stack||String(error);phase='failure-capture';try{await shot('failure');}catch(captureError){recordEvidenceError(evidence,'failure-screenshot',captureError);}throw error;}
   finally{phase='cleanup';await cleanupCinematicCase(evidence,()=>context.tracing.stop({path:resolve(output,entry.name+'-trace.zip')}),()=>context.close());}

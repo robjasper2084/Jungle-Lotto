@@ -2,6 +2,8 @@
 
 This feature is enabled with `VITE_JEFFERSON_ECOLOGY_PREVIEW=1`. Its source starts from main commit `cf47a5e04e8951dcab4fd6d33de8517922234bb2`. The authorized release candidate enables it in the Pages build together with the existing district-asset and Poly Haven rock flags. Local builds without the ecology flag retain the original scene. The isolated native verification and PR release-evidence builds use the same three flags as production; performance and visual acceptance require the exact candidate's retained evidence before its main merge.
 
+The same candidate now includes the [maritime and weather integration](maritime-weather.md), with ordinary weather controls, deterministic vessel wear, shared water contact and additional native performance windows. Its merge remains held while the expanded candidate is verified.
+
 ## What is being represented
 
 The native planting uses original authored, species-informed geometry. These are game assets, not photogrammetric scans, a purchased asset pack, a contemporary plant census, or a restoration prescription. The source map establishes roads, water polygons, and structures; the chosen plants, sizes, ages, colonies, animals, and shallow sediment depths are an artistic reconstruction. No photographs or published illustrations were copied into these geometry models.

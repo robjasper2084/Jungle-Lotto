@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {atmosphereShader,windVertex} from './atmosphereShaders.ts';
+import {atmosphereShader,windVertex,weatherAtmosphereShader} from './atmosphereShaders.ts';
+import {getWorldWeather} from './weatherRegistry.ts';
 import {physicalLighting} from './physicalLighting.ts';
 import {presentationBudget} from './presentationPolicy.ts';
 import {applyLeafOutline,referenceLeafDisplay,type ReferenceLeafDisplay} from './referenceLeafDisplay.ts';
@@ -80,17 +81,19 @@ export class WorldAtmosphere {
     const result=atmosphereShader(shader.vertexShader,shader.fragmentShader,T.ShaderChunk.lights_fragment_begin,shader.numPointLightShadows===0&&shader.numPointLights>1);
     shader.vertexShader=result.vertex;shader.fragmentShader=result.fragment;
    }
+   const weather=getWorldWeather(this.scene);if(weather){Object.assign(shader.uniforms,weather.uniforms);shader.fragmentShader=weatherAtmosphereShader(shader.fragmentShader);}
   };
   registerSharedGeometryShader(material,compile);
   registerAtmosphereProgram(material,this,!!wind,compile);
-  material.customProgramCacheKey=()=>inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?'|wind':'');material.needsUpdate=true;
+  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?'|wind':'');return getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;};material.needsUpdate=true;
  }
  update(time:number,direction:T.Vector3,coverage:number,day:number,overcast:number,quality:string,reduced:boolean,xr:boolean){
   this.flush();const budget=presentationBudget(quality,xr);
   this.uniforms.belleSunDirection.value.copy(direction);this.uniforms.belleCloudTime.value=time;
   this.uniforms.belleCloudCoverage.value=coverage;this.uniforms.belleCloudStrength.value=budget.cloudStrength*day*(1-overcast*.8);
   this.uniforms.belleAirStrength.value=reduced||xr||quality==='smooth'?0:Math.min(.22,Math.max(0,day))*(1-overcast*.7);
-  for(const w of this.winds){w.time.value=time;w.amount.value=reduced||(w.crown&&(xr||quality==='smooth'))?0:w.amplitude*budget.wind;w.leaves?.setWind(w.amount.value!==0);}
+  const weather=getWorldWeather(this.scene)?.getSnapshot(),windScale=weather?Math.min(1,Math.hypot(weather.windX,weather.windZ)/3):1;
+  for(const w of this.winds){w.time.value=weather?.visualTime??time;w.amount.value=reduced||(w.crown&&(xr||quality==='smooth'))?0:w.amplitude*budget.wind*windScale;w.leaves?.setWind(w.amount.value!==0);}
  }
  get stats(){return{materials:this.originals.size,windMeshes:this.winds.length};}
  dispose(){
