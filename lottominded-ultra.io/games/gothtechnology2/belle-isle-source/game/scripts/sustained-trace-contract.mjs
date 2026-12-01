@@ -85,8 +85,8 @@ export async function writeBuildReceipt(game){
  await writeFile(resolve(game,'dist',RECEIPT),JSON.stringify(receipt,null,2)+'\n');return receipt;
 }
 
-export function isGameUrl(value){
- try{const u=new URL(value);return u.protocol==='http:'&&u.hostname==='127.0.0.1'&&u.pathname==='/'&&u.searchParams.get('profile')==='1'&&u.searchParams.get('perfProbe')==='1';}catch{return false;}
+export function isGameUrl(value,traceCase='phone-diagnostic'){
+ try{const u=new URL(value);return u.protocol==='http:'&&u.hostname==='127.0.0.1'&&u.pathname==='/'&&u.searchParams.get('profile')==='1'&&u.searchParams.get(traceCase==='desktop-full'?'locationPerf':'perfProbe')==='1';}catch{return false;}
 }
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const categories=event=>typeof event.cat==='string'?event.cat.split(',').map(value=>value.trim()):[];
@@ -94,7 +94,7 @@ const categories=event=>typeof event.cat==='string'?event.cat.split(',').map(val
 /** Both array fixtures and bounded file passes use these same checks. Every raw
  * event is retained; only the pre-existing top-100 long-event summary is bounded.
  * CPU timestamps always use the original signed deltas, without interpolation. */
-export function createTraceSummaryAccumulator(cpu,pageEvidence){
+export function createTraceSummaryAccumulator(cpu,pageEvidence,traceCase='phone-diagnostic'){
  const processes=[],threads=[],markerEvents=[],longEvents=[],observedCategories=Object.create(null);
  let count=0,summary,start,down,end;
  const index=event=>{
@@ -127,7 +127,7 @@ export function createTraceSummaryAccumulator(cpu,pageEvidence){
   const rendererPid=mapped[0]?.pid,rendererTid=mapped[0]?.tid;
   if(!processes.some(p=>p.pid===rendererPid&&/renderer/i.test(p.name||'')))errors.push('Actual game renderer process absent from trace metadata');
   if(!start||!end||!finite(cpu?.startTime)||!finite(cpu?.endTime)||!(cpu.startTime<=start.traceUs&&cpu.endTime>=end.traceUs))errors.push('CPU profile does not cover mapped ride boundaries');
-  if(!isGameUrl(pageEvidence?.url)||pageEvidence?.droppedMarkers||pageEvidence?.errors?.length)errors.push('Invalid game target or page observer evidence');
+  if(!isGameUrl(pageEvidence?.url,traceCase)||pageEvidence?.droppedMarkers||pageEvidence?.errors?.length)errors.push('Invalid game target or page observer evidence');
   const browserProcesses=processes.filter(p=>/browser/i.test(p.name||'')),gpuProcesses=processes.filter(p=>/gpu/i.test(p.name||''));
   const activity=rows=>({pids:rows.map(p=>p.pid),events:0,durationEvents:0,firstEventUs:null,lastEventUs:null,maximumDurationUs:0});
   summary={errors,events:count,processes,threads,gameRendererPid:rendererPid??null,gameRendererTid:rendererTid??null,
@@ -193,22 +193,24 @@ export function createTraceSummaryAccumulator(cpu,pageEvidence){
  return {index,beginCoverage,observe,finish};
 }
 
-export function traceSummary(trace,cpu,pageEvidence){
- const events=Array.isArray(trace)?trace:Array.isArray(trace?.traceEvents)?trace.traceEvents:[],accumulator=createTraceSummaryAccumulator(cpu,pageEvidence);
+export function traceSummary(trace,cpu,pageEvidence,traceCase='phone-diagnostic'){
+ const events=Array.isArray(trace)?trace:Array.isArray(trace?.traceEvents)?trace.traceEvents:[],accumulator=createTraceSummaryAccumulator(cpu,pageEvidence,traceCase);
  for(const event of events)accumulator.index(event);accumulator.beginCoverage();
  for(const event of events)accumulator.observe(event);return accumulator.finish();
 }
 
-export function diagnosticVerdict({source,report,traceComplete,summary,errors=[]}){
+export function diagnosticVerdict({source,report,traceComplete,summary,errors=[],traceCase='phone-diagnostic'}){
+ const desktopFull=traceCase==='desktop-full';
  const reasons=[...errors,...(summary?.errors||[])],check=(ok,why)=>{if(!ok)reasons.push(why);};
+ check(traceCase==='phone-diagnostic'||desktopFull,'Unknown source-qualified trace case');
  check(summary&&Number.isFinite(summary.gameRendererPid),'Real game renderer/timestamp summary missing');
  check(source?.harness?.gitBlob===ORIGINAL_HARNESS_BLOB,'Original harness identity mismatch');
  check(report?.sourceHead===source?.head,'Original report source mismatch');
- check(report?.mode==='diagnostic'&&report?.device==='phone'&&report?.requestedSeconds===90,'Original lane changed');
+ check(report?.mode===(desktopFull?'full':'diagnostic')&&report?.device===(desktopFull?'desktop':'phone')&&report?.requestedSeconds===90,'Original lane changed');
  check(report?.renderBackend==='angle-metal'&&/Metal/.test(report?.actualGpu?.renderer||'')&&!/SwiftShader|llvmpipe/i.test(report?.actualGpu?.renderer||''),'Native Metal evidence missing');
- check(JSON.stringify(report?.profile?.viewport)===JSON.stringify([390,844,1]),'Phone viewport/DPR changed');
- check(report?.profile?.settings?.quality==='smooth'&&report?.profile?.settings?.effectiveQuality==='smooth'&&report?.profile?.settings?.pixelRatio===1&&report?.profile?.settings?.adaptiveScale===1&&report?.profile?.settings?.cap===60,'Original quality/scale/cap changed');
- check(report?.profile?.settings?.world?.performanceDiagnostic===true,'Diagnostic scene selection changed');
+ check(JSON.stringify(report?.profile?.viewport)===JSON.stringify(desktopFull?[1440,900,1]:[390,844,1]),'Native viewport/DPR changed');
+ check(report?.profile?.settings?.quality===(desktopFull?'high':'smooth')&&report?.profile?.settings?.effectiveQuality===(desktopFull?'high':'smooth')&&report?.profile?.settings?.pixelRatio===1&&report?.profile?.settings?.adaptiveScale===1&&report?.profile?.settings?.cap===60,'Original quality/scale/cap changed');
+ check(report?.profile?.settings?.world?.performanceDiagnostic===!desktopFull,'Original scene coverage changed');
  check(report?.profile?.stopReason==='trusted-W-keyup'&&Number.isFinite(report?.profile?.activeSeconds)&&report.profile.activeSeconds>=90,'Original trusted 90-second capture incomplete');
  check(Number.isFinite(summary?.nativeRide?.durationMs)&&summary.nativeRide.durationMs>=report?.requestedSeconds*1000,'Native trusted 90-second input interval incomplete');
  check(traceComplete?.dataLossOccurred===false&&typeof traceComplete?.stream==='string','Timeline incomplete or lost data');
