@@ -73,20 +73,20 @@
     },
     "src/belle/conservatory.ts": {
       "historicBlob": "4248bea127d6ef895f2c4b92c7720ec4f2aa9182",
-      "integratedBlob": "26e6daa8171a3054e3e8c8774d03111e8eef7b04",
+      "integratedBlob": "53ae65b524885e030fab6ae9ab3c989d7ddd638c",
       "edits": [
         {
           "offset": 876,
-          "length": 528,
-          "historicText": "import {conservatoryFurnitureBlocked} from './conservatoryGardenPlan.ts';\nexport function greenhouseBlocked(c:ConservatoryLayout,x:number,z:number,margin=.4){\n const {u,v}=greenhouseLocal(c,x,z);if(Math.abs(u)>26+margin||Math.abs(v)>45+margin)return false;\n"
+          "length": 792,
+          "historicText": "import {conservatoryFurnitureBlocked} from './conservatoryGardenPlan.ts';\nexport function greenhouseBlocked(c:ConservatoryLayout,x:number,z:number,margin=.4){\n const {u,v}=greenhouseLocal(c,x,z);if(Math.abs(u)>26+margin||Math.abs(v)>45+margin)return false;\n if(c.walls.some(w=>distance(u,v,w.a,w.b)<.14+margin)||(c.gardenWalls||[]).some(w=>distance(u,v,w.a,w.b)<.06+margin))return true;\n"
         },
         {
-          "offset": 2261,
+          "offset": 2395,
           "length": 134,
           "historicText": "export function greenhouseRay(c:ConservatoryLayout,o:{x:number;y:number;z:number},d:{x:number;z:number},max:number,half=.4){\n"
         },
         {
-          "offset": 2691,
+          "offset": 2825,
           "length": 91,
           "historicText": "  const t=max*i/count;if(greenhouseBlocked(c,o.x+d.x*t,o.z+d.z*t,half))return t;\n"
         }
