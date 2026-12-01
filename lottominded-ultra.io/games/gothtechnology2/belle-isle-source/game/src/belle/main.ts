@@ -237,14 +237,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const softwareStartup=softwareWebGLRenderer(gpuName);
  const stagedArchitecture=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
  const appleMetal=nativeAppleMetalRenderer(gpuName);
- const desktopMetal=appleMetal&&!aaDevice.coarsePointer;
- if(desktopMetal||(stagedArchitecture&&appleMetal))installShadowMatrixCache(renderer);
+ if(stagedArchitecture&&appleMetal)installShadowMatrixCache(renderer);
  startup.setSoftwarePreview(softwareStartup);
- // Limit queued desktop Metal work to two complete scene renders so a heavy
- // crossing frame cannot build a long GPU queue. Poll without blocking; the
- // animation and ride profile continue to use the real render timestamps.
- if(desktopMetal)installGpuFramePacing(renderer,{capacity:2});
- else if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal?'browser':'fence'});
+ // Native Apple Metal canvases use the browser's pacing with the same context-loss
+ // and loop-lifecycle guard. Other existing gated backends retain their fence policy.
+ if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal?'browser':'fence'});
  actualMsaa=!!renderer.getContext().getContextAttributes()?.antialias;syncAaStatus();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  const core=new RideCore(terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const loader=new GLTFLoader();const renderProbe=createNatureRenderProbe(location.search);const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);el('profile').dataset.jeffersonBuildings=String(world.stats.jefferson.buildings.buildings);el('profile').dataset.jeffersonPhotoFacades=String(world.stats.jefferson.buildings.photoFacades);el('profile').dataset.jeffersonSignalIntersections=String(world.stats.jefferson.signals.renderedIntersections);el('profile').dataset.jeffersonSidewalkSurfaces=String(world.stats.jefferson.sidewalks.surfaces);el('profile').dataset.jeffersonSidewalkRamps=String(world.stats.jefferson.sidewalks.ramps);el('profile').dataset.jeffersonSidewalkTriangles=String(world.stats.jefferson.sidewalks.topTriangles);el('profile').dataset.macarthurRailMeshes=String(world.stats.bridgeRailFinish.meshes);el('profile').dataset.macarthurRailMaterials=String(world.stats.bridgeRailFinish.newMaterials);world.sky.preview(!SUNSET_REFERENCE);const refreshSkySettings=connectSkySettings(world.sky);const sunsetPreview=SUNSET_REFERENCE?createSunsetPreview(camera,()=>hover,()=>active&&!trials?.active&&!race?.active&&!coop?.active&&!photo?.active,()=>{clear();cameraYaw=0;cameraPitch=.1;snap=true;},data.spawn,data):undefined;
  const frameBudget=new FrameBudget();graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
