@@ -1,0 +1,234 @@
+{
+  "baseline": {
+    "hoverFirstFrameAcceleration": 9.999999999999998,
+    "hoverFirstFrameYaw": -1.05,
+    "hoverYaw100ms": -1.0493919149237152,
+    "hoverSpeed100ms": 0.99764205555128,
+    "hoverYawPeakStep": 1.05,
+    "hoverYawReleaseRadians": 0,
+    "hoverYawAtRelease250ms": 0,
+    "hoverReverseFirstFrameYaw": 1.0500000000000043,
+    "hoverReversalCrossingSeconds": 0.008333333333333333,
+    "droneReleaseStartSpeed": 21,
+    "droneReleaseFirstFrameDeceleration": 2520,
+    "droneSettleBelowPointOneSeconds": 0.008333333333333333,
+    "classicBrakeLoss100ms": 1.799999999999983,
+    "droneBrakeSpeed": 0,
+    "droneBrakeDistance": 0,
+    "droneCruiseBeforeCancel": 38.89247033364971,
+    "droneCruiseAfterCancel": 20.883333333333333,
+    "droneCruiseFirstFrameSpeedDrop": 18.00913700031638,
+    "wheelFirstFrameAcceleration": 0.18333333333333332,
+    "wheelAcceleration100ms": 2.194401864580681,
+    "wheelSpeed100ms": 0.11896519923343235,
+    "wheelSpeed1s": 6.114009069580862,
+    "wheelPeakLaunchJerk": 22,
+    "wheelReleaseMotorFirstFrame": 7.333333333333333,
+    "wheelMotorReleaseTime": 0.24166666666666667,
+    "wheelReleaseMotorImpulse": 0.8711111111111111,
+    "wheelReleasePeakSpeedGain": 0.731538832621121,
+    "wheelBrakeLoss100ms": -0.07640099612933682,
+    "heldReverseSpeed": 0,
+    "reverseAfterRearm": -3.055627969353741,
+    "wheelSteeringAtPoint2": 0.08012900927700872,
+    "wheelSteeringAtPoint5": 0.28492878240713704,
+    "wheelSteeringAtFull": 1,
+    "touchAtPoint2": 0.14314071736947656,
+    "touchAtPoint5": 0.4802231224591625
+  },
+  "candidate": {
+    "hoverFirstFrameAcceleration": 0.08136905084659585,
+    "hoverFirstFrameYaw": -0.018399251121743,
+    "hoverYaw100ms": -0.7261197731310257,
+    "hoverSpeed100ms": 0.2241092763225321,
+    "hoverYawPeakStep": 0.07678804847728715,
+    "hoverYawReleaseRadians": 0.03590779868282579,
+    "hoverYawAtRelease250ms": -0.00005033456984548934,
+    "hoverReverseFirstFrameYaw": -0.987369380049965,
+    "hoverReversalCrossingSeconds": 0.058333333333333334,
+    "droneReleaseStartSpeed": 20.97484640350971,
+    "droneReleaseFirstFrameDeceleration": 51.137298816337164,
+    "droneSettleBelowPointOneSeconds": 0.2916666666666667,
+    "classicBrakeLoss100ms": 1.799999999999983,
+    "droneBrakeSpeed": 0,
+    "droneBrakeDistance": 0,
+    "droneCruiseBeforeCancel": 38.892470262965624,
+    "droneCruiseAfterCancel": 38.87826504449981,
+    "droneCruiseFirstFrameSpeedDrop": 0.014205218465811242,
+    "wheelFirstFrameAcceleration": 0.02259555899728838,
+    "wheelAcceleration100ms": 1.7251736822600205,
+    "wheelSpeed100ms": 0.07748443029821626,
+    "wheelSpeed1s": 5.735621028630363,
+    "wheelPeakLaunchJerk": 21.96536366426397,
+    "wheelReleaseMotorFirstFrame": 7.325667604587186,
+    "wheelMotorReleaseTime": 0.4,
+    "wheelReleaseMotorImpulse": 0.8857597719413666,
+    "wheelReleasePeakSpeedGain": 0.7416655677467956,
+    "wheelBrakeLoss100ms": -0.08006215314642873,
+    "heldReverseSpeed": 0,
+    "reverseAfterRearm": -2.628260973735145,
+    "wheelSteeringAtPoint2": 0.061165627205210904,
+    "wheelSteeringAtPoint5": 0.24073393436818796,
+    "wheelSteeringAtFull": 1,
+    "touchAtPoint2": 0.09135802469135802,
+    "touchAtPoint5": 0.3950617283950617
+  },
+  "matchedInitialWheel": {
+    "baseline": {
+      "release": {
+        "initialSpeed": 6.114009069580862,
+        "positiveMotorImpulse": 0.8711111111111111,
+        "firstFrameMotor": 7.333333333333333,
+        "speedChange100ms": 0.5271043181416113,
+        "speedChange1s": 0.2464417881287604,
+        "peakSpeedGain": 0.731538832621121,
+        "motorAt100ms": 4.4,
+        "motorAt250ms": 0,
+        "motorAt350ms": 0,
+        "motorBelowPointOneSeconds": 0.24166666666666667
+      },
+      "brake": {
+        "initialSpeed": 6.114009069580862,
+        "positiveMotorImpulse": 0.35375,
+        "firstFrameMotor": 6.975,
+        "speedChange100ms": 0.29512744456007667,
+        "speedChange1s": -6.114009069580862,
+        "peakSpeedGain": 0.2992900602810513,
+        "motorAt100ms": 0.09999999999999964,
+        "motorAt250ms": -9.2,
+        "motorAt350ms": -9.2,
+        "motorBelowPointOneSeconds": 0.1
+      }
+    },
+    "candidate": {
+      "release": {
+        "initialSpeed": 6.114009069580862,
+        "positiveMotorImpulse": 0.8875455467284405,
+        "firstFrameMotor": 7.333333333333333,
+        "speedChange100ms": 0.5271043181416113,
+        "speedChange1s": 0.26130734407057066,
+        "peakSpeedGain": 0.7326065880363313,
+        "motorAt100ms": 4.4,
+        "motorAt250ms": 0.25835935471679494,
+        "motorAt350ms": 0.006239176751292377,
+        "motorBelowPointOneSeconds": 0.2833333333333333
+      },
+      "brake": {
+        "initialSpeed": 6.114009069580862,
+        "positiveMotorImpulse": 0.35375,
+        "firstFrameMotor": 6.975,
+        "speedChange100ms": 0.29512744456007667,
+        "speedChange1s": -6.114009069580862,
+        "peakSpeedGain": 0.2992900602810513,
+        "motorAt100ms": 0.09999999999999964,
+        "motorAt250ms": -9.2,
+        "motorAt350ms": -9.2,
+        "motorBelowPointOneSeconds": 0.1
+      }
+    }
+  },
+  "checks": {
+    "baseline": [
+      {
+        "name": "classic 30/60/120 Hz trajectory agreement",
+        "pass": true
+      },
+      {
+        "name": "classic stop/reset clears all delayed movement",
+        "pass": true
+      },
+      {
+        "name": "classic zero dt does not move",
+        "pass": true
+      },
+      {
+        "name": "drone 30/60/120 Hz trajectory agreement",
+        "pass": true
+      },
+      {
+        "name": "drone stop/reset clears all delayed movement",
+        "pass": true
+      },
+      {
+        "name": "drone zero dt does not move",
+        "pass": true
+      },
+      {
+        "name": "drone cruise cancellation eases from current momentum",
+        "pass": false,
+        "error": "The expression evaluated to a falsy value:\n\n  assert(Math.abs(speed-c.pose.speed)<=14*dt+1e-8)\n"
+      },
+      {
+        "name": "wheel 30/60/120 Hz trajectory agreement",
+        "pass": true
+      },
+      {
+        "name": "wheel reset clears delayed movement",
+        "pass": true
+      },
+      {
+        "name": "wheel snapshot replay deterministic",
+        "pass": true
+      },
+      {
+        "name": "wheel old snapshot restores finite response",
+        "pass": true
+      },
+      {
+        "name": "wheel paused command cannot relaunch",
+        "pass": false,
+        "error": "Expected values to be strictly equal:\n+ actual - expected\n\n+ 2.1999999999999997\n- 0\n"
+      }
+    ],
+    "candidate": [
+      {
+        "name": "classic 30/60/120 Hz trajectory agreement",
+        "pass": true
+      },
+      {
+        "name": "classic stop/reset clears all delayed movement",
+        "pass": true
+      },
+      {
+        "name": "classic zero dt does not move",
+        "pass": true
+      },
+      {
+        "name": "drone 30/60/120 Hz trajectory agreement",
+        "pass": true
+      },
+      {
+        "name": "drone stop/reset clears all delayed movement",
+        "pass": true
+      },
+      {
+        "name": "drone zero dt does not move",
+        "pass": true
+      },
+      {
+        "name": "drone cruise cancellation eases from current momentum",
+        "pass": true
+      },
+      {
+        "name": "wheel 30/60/120 Hz trajectory agreement",
+        "pass": true
+      },
+      {
+        "name": "wheel reset clears delayed movement",
+        "pass": true
+      },
+      {
+        "name": "wheel snapshot replay deterministic",
+        "pass": true
+      },
+      {
+        "name": "wheel old snapshot restores finite response",
+        "pass": true
+      },
+      {
+        "name": "wheel paused command cannot relaunch",
+        "pass": true
+      }
+    ]
+  }
+}

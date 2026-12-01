@@ -14,6 +14,9 @@ export class BalanceEngine {
   private yaw=0;
   private load=0;
 
+  /** Drop held steering on focus loss without teleporting the bank or yaw. */
+  clearInput(){this.input.value=this.input.velocity=0;}
+
   step(dt:number,a:BalanceInput){
     const tune=this.tuning;
     const speed=Math.abs(a.speed),direction=a.speed<-.05?-1:1;

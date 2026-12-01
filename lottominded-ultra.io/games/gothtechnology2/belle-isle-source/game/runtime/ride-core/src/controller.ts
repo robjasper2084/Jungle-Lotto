@@ -46,7 +46,7 @@ export class RideController {
   private pose=createPose();private ground=createGroundSample();private ahead=createGroundSample();
   private spawn:Spawn={position:{x:0,y:0,z:0},headingY:Math.PI};private safe:Spawn=this.spawn;
   private velocityY=0;private vx=0;private vz=0;private acceleration=0;
-  private motor=0;private charge=0;private brakeLatch=false;private reverseReady=false;
+  private motor=0;private driveResponse=spring();private charge=0;private brakeLatch=false;private reverseReady=false;
   private balance=new BalanceEngine();private pitch=spring();private suspension=spring();private hip=spring();private arms=spring();
   private naturalMotion=new NaturalMotionEngine();
   private feedback=new RideFeedback();
@@ -60,6 +60,9 @@ export class RideController {
   lastLandingImpact=0;lastLandingQuality='clean';lastHopCharge=0;
   constructor(terrain:TerrainSampler,options?:{spawn?:Spawn;tuning?:Partial<RideTuning>}){this.terrain=terrain;this.tuning={...tune,...options?.tuning};this.reset(options?.spawn);}
   setHandling(profile:Partial<RideTuning>){Object.assign(this.tuning,profile);}
+  private clearDrive(){this.motor=0;this.driveResponse.value=this.driveResponse.velocity=0;}
+  /** Forget held commands on pause/focus loss; physical momentum settles normally. */
+  clearControlResponse(){this.clearDrive();this.balance.clearInput();}
   /** Full deterministic state, including nested spring, motor, fall and trick state.
    * Transport this only from an authority; it is never accepted as player input. */
   captureState(){
@@ -73,6 +76,8 @@ export class RideController {
     const decode=(v:any):any=>v&&typeof v==='object'?v.__undefined===true?undefined:v.__map?new Map(v.__map.map(([k,x]:[string,unknown])=>[k,decode(x)])):Array.isArray(v)?v.map(decode):Object.fromEntries(Object.entries(v).map(([k,x])=>[k,decode(x)])):v;
     const restore=(target:any,source:any)=>{for(const [k,v] of Object.entries(source)){const current=target[k];if(v&&typeof v==='object'&&!(v as any).__undefined&&!(v as any).__map&&current&&typeof current==='object'&&Object.getPrototypeOf(current)!==Object.prototype){restore(current,v);}else target[k]=decode(v);}};
     restore(this,fields);
+    // Older authoritative snapshots have motor acceleration but no response spring.
+    if(!fields.driveResponse)this.driveResponse={value:this.motor,velocity:0};
     // Keep prediction compatible with a still-running pre-MSJ authority. This
     // is derived only from trusted snapshots, never from player commands.
     if(fields.walking)this.walking.legacyLocomotion=fields.walking.legacyLocomotion??!Object.hasOwn(fields.walking,'msjVelocityX');
@@ -83,6 +88,7 @@ export class RideController {
     this.pose=createPose();Object.assign(this.pose,this.spawn.position,{headingY:spawn.headingY});
     this.pose.y=this.terrain.sampleGround(this.pose.x,this.pose.z,this.ground,this.pose.y).height;
     this.velocityY=this.vx=this.vz=this.acceleration=this.charge=this.motor=this.crashAge=this.distance=this.idlePhase=0;
+    this.driveResponse=spring();
     this.balance=new BalanceEngine(this.tuning);this.pitch=spring();this.suspension=spring();this.hip=spring();this.arms=spring();
     this.naturalMotion=new NaturalMotionEngine();this.feedback=new RideFeedback();this.tricks.reset();
     this.stoppedFor=0;
@@ -91,7 +97,7 @@ export class RideController {
     this.groundClearance=0;this.touchedDown=false;this.groundAge=0;this.hopQueue=0;this.hopDown=false;
     this.brakeLatch=false;this.reverseReady=false;this.lastLandingImpact=0;this.lastHopCharge=0;this.lastLandingQuality='clean';
   }
-  private fall(reason:string,impact?:{speed:number;vx:number;vz:number}){if(this.crashed||this.combatFallAge>=0)return;if(this.combatOnFoot){this.fallMotion=new FallMotion(this.pose,reason,.255,impact);this.combatFallAge=0;knockOffOnFoot(this.walking,this.pose);this.walking.carryX=this.walking.carryZ=0;this.crashCause=reason;this.counts.crashes++;this.charge=this.hopQueue=0;return;}this.crashed=true;this.crashCause=reason;this.counts.crashes++;this.crashAge=0;this.fallMotion=new FallMotion(this.pose,reason,.255,impact);this.charge=this.hopQueue=0;}
+  private fall(reason:string,impact?:{speed:number;vx:number;vz:number}){if(this.crashed||this.combatFallAge>=0)return;this.clearControlResponse();if(this.combatOnFoot){this.fallMotion=new FallMotion(this.pose,reason,.255,impact);this.combatFallAge=0;knockOffOnFoot(this.walking,this.pose);this.walking.carryX=this.walking.carryZ=0;this.crashCause=reason;this.counts.crashes++;this.charge=this.hopQueue=0;return;}this.crashed=true;this.crashCause=reason;this.counts.crashes++;this.crashAge=0;this.fallMotion=new FallMotion(this.pose,reason,.255,impact);this.charge=this.hopQueue=0;}
   /** Host-selected contact; clients never submit a victim, pose or knock-off. */
   knockOff(reason='dog power-up',impact?:{speed:number;vx:number;vz:number}){if(this.combatFallAge>=0)return false;if(this.combatOnFoot&&this.pose.footMode){knockOffOnFoot(this.walking,this.pose);return true;}if(!this.pose.footMode&&!this.crashed){this.fall(reason,impact);return true;}return false;}
   /** Combat knock-offs share the full fall, then recover beside the parked wheel.
@@ -112,7 +118,7 @@ export class RideController {
     p.headingY=i.headingY;p.parkX=i.x;p.parkY=i.y-i.airHeight;p.parkZ=i.z;p.parkHeading=i.headingY;
     const dx=p.parkX-p.x,dz=p.parkZ-p.z;p.wheelCrashLateral=dx*Math.cos(p.headingY)-dz*Math.sin(p.headingY);p.wheelCrashForward=dx*Math.sin(p.headingY)+dz*Math.cos(p.headingY);
     if(input.recover)this.walking.recoverFor=2;
-    this.vx=this.vz=this.velocityY=this.motor=this.acceleration=0;this.grounded=true;this.tricks.cancel();
+    this.vx=this.vz=this.velocityY=this.acceleration=0;this.clearControlResponse();this.grounded=true;this.tricks.cancel();
     if(age>=down+.9){for(const key of Object.keys(p) as (keyof RidePose)[])if(key.startsWith('crash')||key.startsWith('wheelCrash'))p[key]=0;this.walking.stagger=p.footStagger=0;this.combatFallAge=-1;this.fallMotion=undefined;this.recoveryRest=undefined;}
   }
   /** Host-validated clear ground for the next recovery; ordinary reset keeps its original spawn. */
@@ -125,7 +131,7 @@ export class RideController {
     if(this.combatFallAge>=0){this.stepCombatFall(dt,input);return;}
     if(input.reset&&!(this.combatOnFoot&&this.pose.footMode)){this.walking=footState();this.pose.footMode=this.pose.footBlend=0;this.recover();return;}const p=this.pose;
     if(stepOnFoot(this.walking,p,this.terrain,dt,{...input,movingDismount:this.combatOnFoot},this.crashed)){
-      this.vx=this.vz=this.velocityY=this.motor=this.acceleration=0;this.tricks.cancel();this.grounded=p.airHeight<.01;return;
+      this.vx=this.vz=this.velocityY=this.acceleration=0;this.clearControlResponse();this.tricks.cancel();this.grounded=p.airHeight<.01;return;
     }
     if(this.recoveryAge>=0){this.recoveryAge+=dt;getUpPose(this.recoveryRest!,this.recoveryAge/1.8,p,true);p.speed=0;if(this.recoveryAge>=1.8)this.finishRecovery();return;}
     const special=this.tricks.beginStep(input.trick||0,this.grounded,this.crashed,p.speed,p.rollAngle,input.steer,dt);
@@ -138,6 +144,7 @@ export class RideController {
       input={...input,throttle:clamp((target-p.speed)*1.8,-.5,.5),steer:0};
     }
     if(this.crashed){
+      this.clearControlResponse();
       p.stopFoot=p.scrape=p.beepPulse=p.warningLevel=0;
       this.crashAge+=dt;this.fallMotion!.sample(this.crashAge,p);p.speed=damp(p.speed,0,5,dt);
       const floor=this.terrain.sampleGround(p.x,p.z,this.ground,p.y).height;
@@ -169,9 +176,9 @@ export class RideController {
       else if(this.reverseReady&&!this.brakeLatch)requested=throttle*3.4;
     }else if(throttle>.05){requested=throttle*(p.speed<0?tune.brakeAcceleration:tune.driveAcceleration);this.brakeLatch=false;}
     const braking=(requested*p.speed<-.02)||this.brakeLatch;
-    this.motor=advanceDrive(this.motor,requested,braking,dt,tune);p.brakeAmount=damp(p.brakeAmount,braking?Math.abs(throttle):0,12,dt);
+    this.motor=advanceDrive(this.driveResponse,requested,braking,dt,tune);p.brakeAmount=damp(p.brakeAmount,braking?Math.abs(throttle):0,12,dt);
     // Hold a stationary wheel against the hill while both boots stay on the pedals.
-    if(resting)this.motor=0;
+    if(resting)this.clearDrive();
     p.tiltback=damp(p.tiltback,clamp((absSpeed-18.5)/3,0,1),4,dt);
     const powerTaper=clamp((tune.maxSpeed-absSpeed)/6.5,0,1),force=this.motor*(braking||p.speed<0?1:powerTaper);
     const drag=p.speed*(rough?.5:.055)+p.speed*absSpeed*(input.crouch?.004:.006);
@@ -181,8 +188,8 @@ export class RideController {
     const hill=tune.gravity*(this.ground.normal.x*Math.sin(p.headingY)+this.ground.normal.z*Math.cos(p.headingY));
     if(this.grounded){
       let speed=p.speed+(force+regulation-drag+hill)*dt;
-      if(this.brakeLatch&&speed<.04){speed=0;this.motor=0;}
-      if(!throttle&&Math.abs(speed)<.025){speed=0;this.motor=0;}
+      if(this.brakeLatch&&speed<.04){speed=0;this.clearDrive();}
+      if(!throttle&&Math.abs(speed)<.025){speed=0;this.clearDrive();}
       if(resting)speed=0;
       p.speed=clamp(speed,-tune.reverseSpeed,tune.maxSpeed);
     }
@@ -242,12 +249,12 @@ export class RideController {
         // AI stops/slides at scenery. Only host-confirmed combat or player
         // contact knocks it off; the player's normal crash rules are unchanged.
         if(!input.stableAI&&normalSpeed>4.2)this.fall('collision');
-        else if(slideX||slideZ){if(slideX){p.x+=ox*.75;this.vx*=.75;this.vz=0;}else{p.z+=oz*.75;this.vz*=.75;this.vx=0;}p.speed=this.vx*Math.sin(p.headingY)+this.vz*Math.cos(p.headingY);this.motor=0;}
+        else if(slideX||slideZ){if(slideX){p.x+=ox*.75;this.vx*=.75;this.vz=0;}else{p.z+=oz*.75;this.vz*=.75;this.vx=0;}p.speed=this.vx*Math.sin(p.headingY)+this.vz*Math.cos(p.headingY);this.clearDrive();}
         else{
           // A downhill creep into a wall can be smaller than one motor-ramp
           // step. Keep opposing torque so reverse can overcome that grade;
           // force into the wall still stops, and contact never moves the body.
-          if(this.motor*p.speed>=0)this.motor=0;
+          if(this.motor*p.speed>=0)this.clearDrive();
           p.speed=this.vx=this.vz=0;
         }}
       else{p.x+=dx;p.z+=dz;}
@@ -319,7 +326,7 @@ export class RideController {
     if(this.ground.offCourse){
       if(input.stableAI){
         // Keep navigation errors inside the arena without inventing a knock-off.
-        p.x=oldX;p.y=oldY;p.z=oldZ;p.speed=p.velocityX=p.velocityZ=0;this.vx=this.vz=this.motor=0;
+        p.x=oldX;p.y=oldY;p.z=oldZ;p.speed=p.velocityX=p.velocityZ=0;this.vx=this.vz=0;this.clearDrive();
         this.terrain.sampleGround(p.x,p.z,this.ground,p.y);
       }else this.fall('trail boundary');
     }

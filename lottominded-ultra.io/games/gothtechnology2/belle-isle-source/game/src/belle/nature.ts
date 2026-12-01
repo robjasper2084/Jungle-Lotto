@@ -10,8 +10,9 @@ import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
 import type {NatureRenderProbe} from './renderDiagnostics.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {seasonalMaterial} from './seasonalMaterial.ts';
+import {prepareCanopyCoverage} from './canopyCoverage.ts';
 import {treeBlend,seasonLook} from './seasonModel.ts';
-import {REFERENCE_STYLE,inSunsetGarden} from './sunsetReferencePolicy.ts';
+import {REFERENCE_STYLE,SUNSET_REFERENCE,inSunsetGarden} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
 import {uploadInstancePrefix} from './instanceUpload.ts';
 import {trunkRootHeight,replacedByCherry,cherryTreeSite} from './treeGrounding.ts';
@@ -35,10 +36,13 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const treeIndex=new NatureSpatialIndex(plan.trees.filter(p=>!replacedByCherry(p)));
  const groundIndex=new NatureSpatialIndex(plan.ground);
  status('Loading varied trees');
- const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
+ // Photo-textured trees are used on normal rides. The illustrated trees
+ // belong to the opt-in sunset comparison.
+ const referenceTrees=SUNSET_REFERENCE;
+ const treeSource=referenceTrees?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
- if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
+ if(referenceTrees)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
   if(tree.smoothLeafIndex)smoothIndices.set(entry.id,tree.smoothLeafIndex);
@@ -88,11 +92,12 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    const source=treeSource.getObjectByName(entry.id+'__'+part+(low?'__lod':'')) as T.Mesh;
    if(!source)throw Error('Missing seasonal tree '+entry.id+part);
    const mesh=instance(source,low?plants.length:natureBudget.high.trees,(low?'Distant ':'Nearby ')+entry.id+' '+part,!low,rootOffset);
-   const season=seasonalMaterial(Array.isArray(source.material)?source.material[0]:source.material,part==='leaves',low,entry.id==='pine',month,REFERENCE_STYLE);
+   const season=seasonalMaterial(Array.isArray(source.material)?source.material[0]:source.material,part==='leaves',low,entry.id==='pine',month,referenceTrees);
    seasons.push(season);mesh.material=season.material;
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
-   if(REFERENCE_STYLE&&part==='leaves'){
+   if(!referenceTrees&&part==='leaves')prepareCanopyCoverage(season.material,low);
+   if(referenceTrees&&part==='leaves'){
     // Rigid near leaves can use the same alpha-to-coverage outline as far
     // foliage. WorldAtmosphere selects the original mesh whenever wind bends it.
     applyLeafOutline(season.material,!singleSample);
@@ -108,7 +113,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
   plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(card);
-  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,REFERENCE_STYLE),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,REFERENCE_STYLE),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
+  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,referenceTrees),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,referenceTrees),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
  }
  // Ground cover is a separate, smaller stage. Source LOD2 models and shared
  // texture atlases avoid the provider's multi-million-polygon scatter setup.
