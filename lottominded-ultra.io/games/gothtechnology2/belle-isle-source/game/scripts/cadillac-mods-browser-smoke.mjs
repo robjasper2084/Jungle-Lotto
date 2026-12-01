@@ -12,6 +12,7 @@ import {clickCadillacCommand} from './cadillac-native-command-click.mjs';
 import {createCadillacCaseLifecycle,createCadillacCaseInput} from './cadillac-case-lifecycle.mjs';
 import {createCadillacOperationTiming} from './cadillac-operation-timing.mjs';
 import {captureCadillacViewportPng} from './cadillac-cdp-viewport-png.mjs';
+import {galleryNeedsMetal,galleryRenderer,launchGalleryBrowser} from './gallery-renderer.mjs';
 
 const game=resolve(import.meta.dirname,'..'),dist=resolve(game,'dist');
 const layouts={desktop:{width:1280,height:800},'small-phone':{width:320,height:568},compact:{width:390,height:340}};
@@ -32,7 +33,8 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const report={version:2,case:caseName,suite,source,checkout,run:process.env.GITHUB_RUN_ID??null,viewport,mobile,
  passed:false,phase:'setup',startedAt:new Date().toISOString(),checks:{},snapshots:[],captures:[],errors:[],failedRequests:[],startupWarnings:[],
  harness:{pointerActivations:0,diagnosticKeyboardActivations:0,explicitScrolls:0,alreadyVisibleScrolls:0,cooldownReports:0,cooldownReadinessPolls:0,snapshotTimings:[],commandClicks:[]},
- limitations:'Actual built full island on Chrome SwiftShader. Functional/layout screenshots and native input only; not physical-device, hardware FPS, sustained-performance, or completed human visual acceptance. Short Ride profile reports below are paused UI state snapshots, not performance samples. Existing release gates are unchanged.'};
+ requestedRenderer:galleryNeedsMetal?'angle-metal':'swiftshader',
+ limitations:'Native Chrome input and screenshots from the built full island. These checks cover control behavior and layout. Short Ride profile reports are paused UI state snapshots. Separate workflows cover sustained performance and device acceptance.'};
 const operationTiming=createCadillacOperationTiming();
 await mkdir(out,{recursive:true});
 const server=createCoopStaticServer(dist);let browser,page,context,client,touchSequence,caseLifecycle,nativeInput,inputCleanup;
@@ -219,7 +221,7 @@ async function painted(){
    const completedAt=performance.now();frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>finish(null,{renderer,submittedAt,completedAt,paintOpportunities:2,width:canvas.width,height:canvas.height}));});
   }frame=requestAnimationFrame(poll);
  }));
- assert.match(proof.renderer,/SwiftShader/i,'This workflow records software WebGL honestly');return proof;
+ assert.equal(proof.renderer,report.renderer,'The captured frame must use the verified test renderer');return proof;
 }
 async function capture(name){
  caseLifecycle.check();const gpu=await operationTiming.observe('capture '+name+' fence and paints',()=>painted()),file=name+'.png';caseLifecycle.check();
@@ -582,7 +584,8 @@ async function run(){
  const marker=JSON.parse(await readFile(resolve(dist,'cadillac-mods-build.json'),'utf8'));assert.equal(marker.sourceSha,source);
  assert.equal(marker.indexSha256,hash(await readFile(resolve(dist,'index.html'))));caseLifecycle.publish(()=>{report.build=marker;});
  await new Promise((yes,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',yes);});
- browser=await chromium.launch({channel:'chrome',headless:false,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--gpu-watchdog-timeout-seconds=60']});
+ browser=galleryNeedsMetal?await launchGalleryBrowser(chromium,'chrome')
+  :await chromium.launch({channel:'chrome',headless:false,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--gpu-watchdog-timeout-seconds=60']});
  caseLifecycle.publish(()=>{report.browser=browser.version();});
  context=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
  await context.addInitScript(()=>{
@@ -633,11 +636,14 @@ async function run(){
  page.on('requestfailed',request=>report.failedRequests.push({phase:report.phase,url:request.url(),type:request.resourceType(),error:request.failure()?.errorText}));
  phase('boot');await page.goto('http://127.0.0.1:'+server.address().port+'/?ride='+variant+'&profile=1',{waitUntil:'domcontentloaded',timeout:30000});
  await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),null,{timeout:180000});
- await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');await tapStart(page.locator('#start'));
+ await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
+ const renderer=await galleryRenderer(page);
+ if(!galleryNeedsMetal)assert.match(renderer,/SwiftShader/i,'This lane requires software WebGL');
+ caseLifecycle.publish(()=>{report.renderer=renderer;});
+ await tapStart(page.locator('#start'));
  await expect(page.locator('body')).not.toHaveClass(/at-start/);await expect(page.locator('#ride-mode')).toContainText('CADILLAC');
  await openMods(tap);await setReduced(true);
- // Functional software-renderer fixture uses the ordinary Smooth setting. This
- // does not change any full-quality or sustained-performance acceptance suite.
+ // Every control case uses the ordinary Smooth setting and the same frame cap.
  await selectWithKeyboard('#quality','smooth');await selectWithKeyboard('#fps','30');
  if(mobile){if(!await page.locator('#touch').isChecked())await tap(page.locator('#touch').locator('..'));await selectWithKeyboard('#joystick-mode','fixed');}
  if(suite!=='hydraulic'){

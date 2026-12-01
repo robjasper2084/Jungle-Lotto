@@ -56,7 +56,7 @@ jobs:
   controls:
     name: controls (${{ matrix.case.layout }}, ${{ matrix.ride }}, ${{ matrix.case.suite }})
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.case.layout == 'desktop' && matrix.case.suite == 'hydraulic' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -87,7 +87,11 @@ jobs:
         working-directory: lottominded-ultra.io/games/gothtechnology2
         run: |
           npm ci
-          npx playwright install --with-deps chrome
+          if [ "$RUNNER_OS" = macOS ]; then
+            npx playwright install chrome
+          else
+            npx playwright install --with-deps chrome
+          fi
       - name: Exercise actual Cadillac controls and capture all layouts
         timeout-minutes: 34
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
@@ -95,7 +99,13 @@ jobs:
           BELLE_CADILLAC_MODS_CASE: ${{ matrix.case.layout }}
           BELLE_CADILLAC_MODS_SUITE: ${{ matrix.case.suite }}
           BELLE_CADILLAC_MODS_RIDE: ${{ matrix.ride }}
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node scripts/cadillac-mods-browser-smoke.mjs
+          ENV_GALLERY_REQUIRE_METAL: ${{ matrix.case.layout == 'desktop' && matrix.case.suite == 'hydraulic' && '1' || '0' }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            node scripts/cadillac-mods-browser-smoke.mjs
+          else
+            xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node scripts/cadillac-mods-browser-smoke.mjs
+          fi
       - name: Preserve exact-head reports and screenshots, including failures
         if: always()
         uses: actions/upload-artifact@v4
