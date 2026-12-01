@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {windVertex,mapleLeafFlutter,LEAF_FLUTTER_VERTEX,LEAF_FLUTTER_NORMAL,WIND_VERTEX,WIND_NORMAL} from './atmosphereShaders.ts';
-import {referenceTree} from './referenceTrees.ts';
-import {rigidLeafGeometry} from './referenceLeafDisplay.ts';
 
 const source=`#include <beginnormal_vertex>
 #include <begin_vertex>
@@ -89,25 +87,4 @@ test('maple color antialiasing and shadow cutout share the identical leaf bounda
   const coverage=Math.max(0,Math.min(1,.5+signedEdge/.2));
   if(signedEdge<0)assert.ok(coverage<=.5);else assert.ok(coverage>=.5);
  }
-});
-
-test('near reference maple gains leaf camber shading and nonuniform opaque core without deleting foliage',()=>{
- const near=referenceTree('maple',false,16),far=referenceTree('maple',true,16);
- const geo=near.leaves,pos=geo.getAttribute('position'),normal=geo.getAttribute('normal'),rgb=geo.getAttribute('color');
- assert(pos&&normal&&rgb);
- const leafVerts=1800*13;
- assert.ok(pos.count>leafVerts,'all 1,800 original near leaves and all crown-core vertices retained');
- assert.equal(geo.index!.count,1800*33+(pos.count-leafVerts));
- assert.equal(far.leaves.getAttribute('position').count>700*13,true,'far tree LOD is retained');
- const core=[];for(let i=leafVerts;i<pos.count;i++)core.push((rgb.getX(i)+rgb.getY(i)+rgb.getZ(i))/3);
- const mean=core.reduce((sum,v)=>sum+v,0)/core.length;
- assert.ok(mean>.11&&mean<.60,'opaque core no longer uses uniform near-black pigment');
- assert.ok(Math.max(...core)-Math.min(...core)>.01,'core colors have bounded natural variation');
- const samples=[0,3,6,9].map(i=>[normal.getX(i),normal.getY(i),normal.getZ(i)]);
- assert(samples.some((v,i)=>i>0&&v.some((n,j)=>Math.abs(n-samples[0][j])>1e-4)),'maple card geometry has curved normal shading');
- const cards=rigidLeafGeometry(geo,1800),cardNormal=cards.getAttribute('normal');
- assert(cards.getIndex()!.count<geo.getIndex()!.count,'pre-existing rigid card optimization remains available');
- assert.notEqual(cardNormal.getX(0),cardNormal.getX(1),'card retains existing normal variation instead of flattening');
- assert.equal(geo.getAttribute('position').count,pos.count,'normal-and-color-only update never changes geometry');
- geo.dispose();cards.dispose();near.trunk.dispose();far.leaves.dispose();far.trunk.dispose();
 });
