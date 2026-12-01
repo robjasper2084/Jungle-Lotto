@@ -126,13 +126,35 @@ float belleLeafPhase=position.x*3.7+position.z*4.9+position.y*1.3+belleWindTime*
 transformed.x+=sin(belleLeafPhase)*belleWindAmount*.18*bellePin*bellePin;
 transformed.z+=cos(belleLeafPhase*1.13)*belleWindAmount*.12*bellePin*bellePin;
 `;
+/** Correct the moving maple's normals with the flutter displacement Jacobian.
+ * The existing primary wind correction runs first; this inverse-transpose
+ * accounts for the secondary x/z displacement and its height taper.
+ * Only the maple color pass needs normals; shadow depth/distance ignore them. */
+export const LEAF_FLUTTER_NORMAL=`
+float belleLFPhase=position.x*3.7+position.z*4.9+position.y*1.3+belleWindTime*5.1;
+float belleLFSin=sin(belleLFPhase),belleLFCos=cos(belleLFPhase);
+float belleLFSinZ=sin(belleLFPhase*1.13),belleLFCosZ=cos(belleLFPhase*1.13);
+float belleLFAmp=belleWindAmount*belleNM*belleNM;
+float belleLFAmpY=2.0*belleWindAmount*belleNM*belleND/belleNS;
+float belleLFxx=1.0+0.18*3.7*belleLFCos*belleLFAmp;
+float belleLFxz=0.18*4.9*belleLFCos*belleLFAmp;
+float belleLFzx=-0.12*1.13*3.7*belleLFSinZ*belleLFAmp;
+float belleLFzz=1.0-0.12*1.13*4.9*belleLFSinZ*belleLFAmp;
+float belleLFxy=0.18*(1.3*belleLFCos*belleLFAmp+belleLFSin*belleLFAmpY);
+float belleLFzy=0.12*(-1.13*1.3*belleLFSinZ*belleLFAmp+belleLFCosZ*belleLFAmpY);
+float belleLFdet=belleLFxx*belleLFzz-belleLFxz*belleLFzx;
+vec3 belleLFbefore=objectNormal;
+float belleLFafterX=(belleLFzz*belleLFbefore.x-belleLFzx*belleLFbefore.z)/belleLFdet;
+float belleLFafterZ=(belleLFxx*belleLFbefore.z-belleLFxz*belleLFbefore.x)/belleLFdet;
+objectNormal=normalize(vec3(belleLFafterX,belleLFbefore.y-belleLFxy*belleLFafterX-belleLFzy*belleLFafterZ,belleLFafterZ));
+`;
 /** Only the normal High-detail maple crown receives the new secondary flutter. */
 export function mapleLeafFlutter(name:string,crown:boolean){return crown&&name==='Nearby maple leaves';}
 /** Crown mode anchors foliage at its trunk rather than moving its lower leaves. */
 export function windVertex(vertex:string,crown=false,flutter=false){
  if(!vertex.includes('#include <begin_vertex>'))return vertex;
  const vertexWind=crown?WIND_VERTEX.replace('bellePin=1.0-clamp','bellePin=clamp')+(flutter?LEAF_FLUTTER_VERTEX:''):WIND_VERTEX;
- const normalWind=crown?WIND_NORMAL.replace('belleNM=1.0-clamp','belleNM=clamp').replace('-2.0*belleNM*belleND*sin','2.0*belleNM*belleND*sin').replace('-2.0*belleNM*belleND*cos','2.0*belleNM*belleND*cos'):WIND_NORMAL;
+ const normalWind=crown?WIND_NORMAL.replace('belleNM=1.0-clamp','belleNM=clamp').replace('-2.0*belleNM*belleND*sin','2.0*belleNM*belleND*sin').replace('-2.0*belleNM*belleND*cos','2.0*belleNM*belleND*cos')+(flutter?LEAF_FLUTTER_NORMAL:''):WIND_NORMAL;
  // A stationary crown retains the native position and unit normal. Skip
  // the four trigonometric evaluations in both its color and shadow draws.
  const whenMoving=(code:string)=>'\nif (belleWindAmount != 0.0) {\n'+code+'\n}\n';
