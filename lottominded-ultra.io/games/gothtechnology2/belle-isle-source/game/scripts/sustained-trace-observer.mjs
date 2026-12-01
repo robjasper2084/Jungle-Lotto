@@ -57,9 +57,10 @@ export async function installSustainedTrace(chromium,{game,output,source,traceCa
  const responseTasks=new Set(),scriptReceipts=[],scriptErrors=[];
  await save(resolve(output,'trace-evidence.json'),{...evidence,status:'starting'});
 
- async function finish(){
-  if(finishing)return finishing;
-  finishing=(async()=>{
+ let nativeCapture;
+ async function captureNativeBeforeRelease(){
+  if(nativeCapture)return nativeCapture;
+  nativeCapture=(async()=>{
    try{
     if(gamePage&&!gamePage.isClosed()){
      evidence.pageEvidence=await gamePage.evaluate(()=>window.__belleNativeTraceEvidence?.()||null);
@@ -89,6 +90,13 @@ export async function installSustainedTrace(chromium,{game,output,source,traceCa
      }catch(error){fail(error);}
     }
    }
+  })();return nativeCapture;
+ }
+
+ async function finish(){
+  if(finishing)return finishing;
+  finishing=(async()=>{
+   await captureNativeBeforeRelease();
    await Promise.allSettled([...responseTasks]);
    evidence.scriptReceipts=scriptReceipts;evidence.errors.push(...scriptErrors);
    let report=null;
@@ -133,6 +141,13 @@ export async function installSustainedTrace(chromium,{game,output,source,traceCa
    assert.deepEqual(args,[gamePageOptions],'Original source-qualified viewport options changed');
    assert.ok(!gamePage,'Multiple game pages');gamePage=page;entry.observedGame=true;
    await page.addInitScript(installPageMarkers,{prefix:MARKER_PREFIX});
+   // Capture source-qualified game timeline immediately after the original,
+   // trusted W keyup. Full GPS regression later closes this page's context.
+   // This diagnostic hook never changes the original keyboard receiver,
+   // event arguments, return value or physical release time.
+   if(desktopFull)observeMethod(page.keyboard,'up',{onError:fail,after:async(_result,args)=>{
+    if(args[0]==='w')await captureNativeBeforeRelease();
+   }});
    page.on('response',response=>{
     const url=new URL(response.url());if(url.hostname!=='127.0.0.1'||!url.pathname.endsWith('.js'))return;
     const task=(async()=>{
