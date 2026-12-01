@@ -1,0 +1,112 @@
+name: Belle Isle desktop render submission attribution (diagnostic only)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-desktop-render-attribution.yml'
+
+permissions:
+  contents: read
+
+# This job does not clear, replace, or relax any original release acceptance.
+# It observes the exact #213 game source with the existing manual-only probe.
+jobs:
+  native-manual-render-attribution:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Checkout the immutable failing source (not the diagnostic PR merge)
+        uses: actions/checkout@v4
+        with:
+          ref: 874dbff6245d3abc78e68e342fe6a63ea8c51845
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify source and original native driver; build identical staged assets
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+        run: |
+          test "$(git rev-parse HEAD)" = "874dbff6245d3abc78e68e342fe6a63ea8c51845"
+          npm ci
+          node --input-type=module <<'NODE'
+          import {readFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const b=await readFile('scripts/sustained-ride-profile.mjs');
+          const sha=createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+          if(sha!=='c722b5810a7693e5ece72ed00b4401e7cde7267a')throw Error('The original 90-second driver changed: '+sha);
+          console.log('Exact original driver verified: '+sha);
+          NODE
+          npm run build
+      - name: Install the original Chrome/Playwright runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Generate separate manual-only diagnostic driver, leaving original untouched
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile,mkdir} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const original=await readFile('scripts/sustained-ride-profile.mjs','utf8');
+          const marker='/?profile=1';
+          if(original.split(marker).length!==2)throw Error('Expected exactly one native profile URL');
+          const observed=original.replace(marker,'/?profile=manual');
+          if(observed.replace('/?profile=manual',marker)!==original)throw Error('Diagnostic driver changed anything else');
+          await mkdir('output/manual-render-attribution',{recursive:true});
+          await writeFile('scripts/sustained-ride-manual-observed.mjs',observed);
+          await writeFile('output/manual-render-attribution/driver-modification.json',JSON.stringify({
+            source:'874dbff6245d3abc78e68e342fe6a63ea8c51845',
+            originalHarnessGitBlob:'c722b5810a7693e5ece72ed00b4401e7cde7267a',
+            diagnosticOnly:true,releaseAcceptance:false,onlyChange:'?profile=1 becomes ?profile=manual',
+            originalHarnessStillUntouched:true,
+            generatedDriverSha256:createHash('sha256').update(observed).digest('hex')
+          },null,2)+'\n');
+          NODE
+          node --check scripts/sustained-ride-manual-observed.mjs
+      - name: Observe real 90-second desktop High ride with existing GL probe
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          mkdir -p output/manual-render-attribution
+          set +e
+          node scripts/sustained-ride-manual-observed.mjs
+          result=$?
+          set -e
+          printf '{"originalDiagnosticDriverExit":%s,"diagnosticOnly":true,"releaseAcceptance":false}\n' "$result" > output/manual-render-attribution/driver-exit.json
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile} from 'node:fs/promises';
+          const file='output/sustained-profile/full/desktop/report.json';
+          const r=JSON.parse(await readFile(file,'utf8'));
+          const p=r.profile??{};
+          const evidence={
+            diagnosticOnly:true,releaseAcceptance:false,
+            originalSource:'874dbff6245d3abc78e68e342fe6a63ea8c51845',
+            input:r.input,renderBackend:r.renderBackend,actualGpu:r.actualGpu,
+            frameMetrics:p.metrics?.frameMs,renderSubmitCpu:p.metrics?.renderSubmitCpuMs,
+            drawCalls:p.metrics?.drawCalls,triangles:p.metrics?.triangles,
+            slowFrames:p.slowFrames,submissionInstrumentation:p.submissionInstrumentation,
+            renderWork:p.renderWork,renderDiagnostics:p.renderDiagnostics,
+            originalUnmodifiedGatePassed:null,
+            warning:'Manual CPU hooks add timing overhead; this diagnostic is NOT a release pass or GPU-execution measurement.'
+          };
+          await writeFile('output/manual-render-attribution/summary.json',JSON.stringify(evidence,null,2)+'\n');
+          if(!p.submissionInstrumentation?.atFinish?.installed)throw Error('Existing manual operation probe did not attach; summary retained');
+          console.log('Manual renderer probe attached: '+p.submissionInstrumentation.atFinish.status);
+          console.log('Manual diagnostic p95: '+p.metrics?.frameMs?.p95+' ms; not release acceptance');
+          NODE
+      - name: Retain raw complete diagnostic and failed measurements without filtering
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-desktop-render-attribution-874dbff6-NOT-RELEASE
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/manual-render-attribution/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop/
+          if-no-files-found: warn
+          retention-days: 14
