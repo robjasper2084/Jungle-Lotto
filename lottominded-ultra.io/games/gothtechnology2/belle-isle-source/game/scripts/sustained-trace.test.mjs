@@ -299,3 +299,35 @@ test('partial or unsupported enumeration never filters required requested catego
 test('empty enumeration never excuses missing actual renderer timeline events',async()=>{
  await observerFixture({missingTimeline:true});
 });
+
+test('desktop-full trace validates unchanged High, resolution and trusted input while keeping release blocked',()=>{
+ const f=fixture();
+ f.page.url='http://127.0.0.1:1234/?profile=1&locationPerf=1';
+ f.report.mode='full';f.report.device='desktop';
+ f.report.profile.viewport=[1440,900,1];
+ f.report.profile.settings.quality='high';f.report.profile.settings.effectiveQuality='high';
+ f.report.profile.settings.world.performanceDiagnostic=false;
+ assert.equal(isGameUrl(f.page.url),false);
+ assert.equal(isGameUrl(f.page.url,'desktop-full'),true);
+ const summary=traceSummary(f.trace,f.cpu,f.page,'desktop-full');
+ assert.deepEqual(summary.errors,[]);
+ const verdict=diagnosticVerdict({...f,summary,traceCase:'desktop-full'});
+ assert.equal(verdict.collectionComplete,true);
+ assert.equal(verdict.releaseAcceptance,false);
+ assert.equal(verdict.originalHarnessPassed,false);
+ for(const change of [
+  a=>a.report.mode='diagnostic',
+  a=>a.report.profile.viewport=[390,844,1],
+  a=>a.report.profile.settings.quality='smooth',
+  a=>a.report.profile.settings.world.performanceDiagnostic=true,
+  a=>a.report.profile.settings.pixelRatio=.5,
+  a=>a.report.profile.activeSeconds=89,
+  a=>a.report.profile.stopReason='timeout',
+  a=>a.report.requestedSeconds=40,
+ ]){
+  const invalid=structuredClone(f);change(invalid);
+  const rejected=diagnosticVerdict({...invalid,summary,traceCase:'desktop-full'});
+  assert.equal(rejected.collectionComplete,false);
+  assert.equal(rejected.releaseAcceptance,false);
+ }
+});
