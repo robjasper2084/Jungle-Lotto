@@ -11,7 +11,7 @@ const categories=['toplevel','devtools.timeline','disabled-by-default-devtools.t
  'v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
 // Flush happens after the ride and CPU sampling have stopped. Give Chrome
 // time to finish exporting the full trace while keeping a bounded deadline.
-const timelineFlushTimeoutMs=180_000;
+const timelineFlushTimeoutMs=60_000;
 
 /** Observer exceptions are recorded; the exact native receiver, arguments,
  * result and exception are retained. Used only by this diagnostic preload. */
@@ -90,7 +90,7 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
    await Promise.allSettled([...responseTasks]);
    evidence.scriptReceipts=scriptReceipts;evidence.errors.push(...scriptErrors);
    let report=null;
-   try{const bytes=await readFile(resolve(game,'output/sustained-profile/diagnostic/phone/report.json'));
+   try{const bytes=await readFile(resolve(game,'output/sustained-profile/full/desktop/report.json'));
     report=JSON.parse(bytes);evidence.originalReportSha256=sha256(bytes);await writeFile(resolve(output,'original-report.json'),bytes);
    }catch(error){fail(error);}
    try{
@@ -127,9 +127,10 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
   recording=true;
   observeMethod(browser,'newPage',{onError:fail,after:async(page,args)=>{
    const entry={options:args[0]??null,observedGame:false};evidence.pages.push(entry);
-   if(args[0]?.viewport?.width!==390||args[0]?.viewport?.height!==844)return;
-   assert.deepEqual(args,[{viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'}],'Original phone options changed');
+   if(args[0]?.viewport?.width!==1440||args[0]?.viewport?.height!==900)return;
+   assert.deepEqual(args,[{viewport:{width:1440,height:900},deviceScaleFactor:1,isMobile:false,hasTouch:false,reducedMotion:'reduce'}],'Original desktop options changed');
    assert.ok(!gamePage,'Multiple game pages');gamePage=page;entry.observedGame=true;
+   await page.addInitScript(()=>{Object.defineProperty(window,'__belleTraceFrameIds',{value:true,configurable:false});});
    await page.addInitScript(installPageMarkers,{prefix:MARKER_PREFIX});
    page.on('response',response=>{
     const url=new URL(response.url());if(url.hostname!=='127.0.0.1'||!url.pathname.endsWith('.js'))return;

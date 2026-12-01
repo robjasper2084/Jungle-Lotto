@@ -204,11 +204,11 @@ export function diagnosticVerdict({source,report,traceComplete,summary,errors=[]
  check(summary&&Number.isFinite(summary.gameRendererPid),'Real game renderer/timestamp summary missing');
  check(source?.harness?.gitBlob===ORIGINAL_HARNESS_BLOB,'Original harness identity mismatch');
  check(report?.sourceHead===source?.head,'Original report source mismatch');
- check(report?.mode==='diagnostic'&&report?.device==='phone'&&report?.requestedSeconds===90,'Original lane changed');
+ check(report?.mode==='full'&&report?.device==='desktop'&&report?.requestedSeconds===90,'Original lane changed');
  check(report?.renderBackend==='angle-metal'&&/Metal/.test(report?.actualGpu?.renderer||'')&&!/SwiftShader|llvmpipe/i.test(report?.actualGpu?.renderer||''),'Native Metal evidence missing');
- check(JSON.stringify(report?.profile?.viewport)===JSON.stringify([390,844,1]),'Phone viewport/DPR changed');
- check(report?.profile?.settings?.quality==='smooth'&&report?.profile?.settings?.effectiveQuality==='smooth'&&report?.profile?.settings?.pixelRatio===1&&report?.profile?.settings?.adaptiveScale===1&&report?.profile?.settings?.cap===60,'Original quality/scale/cap changed');
- check(report?.profile?.settings?.world?.performanceDiagnostic===true,'Diagnostic scene selection changed');
+ check(JSON.stringify(report?.profile?.viewport)===JSON.stringify([1440,900,1]),'Desktop viewport/DPR changed');
+ check(report?.profile?.settings?.quality==='high'&&report?.profile?.settings?.effectiveQuality==='high'&&report?.profile?.settings?.pixelRatio===1&&report?.profile?.settings?.adaptiveScale===1&&report?.profile?.settings?.cap===60,'Original quality/scale/cap changed');
+ check(report?.profile?.settings?.world?.performanceDiagnostic===false,'Full scene selection changed');
  check(report?.profile?.stopReason==='trusted-W-keyup'&&Number.isFinite(report?.profile?.activeSeconds)&&report.profile.activeSeconds>=90,'Original trusted 90-second capture incomplete');
  check(Number.isFinite(summary?.nativeRide?.durationMs)&&summary.nativeRide.durationMs>=report?.requestedSeconds*1000,'Native trusted 90-second input interval incomplete');
  check(traceComplete?.dataLossOccurred===false&&typeof traceComplete?.stream==='string','Timeline incomplete or lost data');

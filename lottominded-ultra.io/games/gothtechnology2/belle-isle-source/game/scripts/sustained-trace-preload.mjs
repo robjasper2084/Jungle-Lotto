@@ -13,14 +13,14 @@ if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)&&['--write-buil
  const receipt=await (process.argv[2]==='--write-build-inputs'?writeBuildInputs:writeBuildReceipt)(game);
  console.log(JSON.stringify({head:receipt.head,tree:receipt.tree,files:receipt.files?.length??null,diagnosticOnly:true}));
 }else{
- const output=resolve(game,'output/sustained-trace/diagnostic/phone');await mkdir(output,{recursive:true});
+ const output=resolve(game,'output/sustained-trace/full/desktop');await mkdir(output,{recursive:true});
  let observer;
  process.on('exit',code=>{writeFileSync(resolve(output,'process-exit.json'),JSON.stringify({code,diagnosticOnly:true,releaseAcceptance:false,
   collectionComplete:observer?.evidence.verdict?.collectionComplete??false,originalHarnessPassed:observer?.evidence.verdict?.originalHarnessPassed??null},null,2)+'\n');});
  try{
   assert.equal(process.platform,'darwin','This diagnostic requires native macOS Metal');
   assert.equal(resolve(process.argv[1]||''),resolve(game,'scripts/sustained-ride-profile.mjs'),'Run the original harness entry point');
-  assert.equal(process.env.BELLE_PROFILE_DEVICE,'phone');assert.equal(process.env.BELLE_PROFILE_MODE,'diagnostic');assert.equal(process.env.BELLE_PROFILE_SECONDS,'90');
+  assert.equal(process.env.BELLE_PROFILE_DEVICE,'desktop');assert.equal(process.env.BELLE_PROFILE_MODE,'full');assert.equal(process.env.BELLE_PROFILE_SECONDS,'90');
   const receipt=JSON.parse(await readFile(resolve(game,'dist',RECEIPT),'utf8'));
   const source=await verifyBuildReceipt(game,receipt);
   const require=createRequire(resolve(game,'../../package.json')),{chromium}=require('@playwright/test');
