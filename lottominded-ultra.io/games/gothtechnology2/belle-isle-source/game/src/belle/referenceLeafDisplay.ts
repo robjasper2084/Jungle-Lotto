@@ -46,10 +46,7 @@ export function rigidLeafGeometry(source: T.BufferGeometry, leaves: number) {
       const [x,y] = corners[j];
       vertex.copy(center).addScaledVector(across,x).addScaledVector(along,y-.10);
       position.setXYZ(out+j,vertex.x,vertex.y,vertex.z);
-      // Match the four card corners to existing leaf-normal samples instead of
-      // flattening a curved leaf back to a single normal in still air.
-      const sample=base+[0,9,6,3][j];
-      normal.setXYZ(out+j,oldNormal.getX(sample),oldNormal.getY(sample),oldNormal.getZ(sample));
+      normal.setXYZ(out+j,oldNormal.getX(base),oldNormal.getY(base),oldNormal.getZ(base));
       color.setXYZ(out+j,oldColor.getX(base),oldColor.getY(base),oldColor.getZ(base));
       uv.setXY(out+j,x+outlineOffset,y);
     }
