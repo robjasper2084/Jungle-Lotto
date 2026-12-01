@@ -8,6 +8,7 @@ import {TreeInstanceVisibility} from './farTreeVisibility.ts';
 
 export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
 type RockTile={mesh:T.InstancedMesh;bounds:T.Box2;visibility?:TreeInstanceVisibility};
+type ShoreDetailGeometry=T.Sphere|{near:T.BufferGeometry;distant:T.BufferGeometry;viewBound?:T.Sphere}|Partial<Record<EnvironmentQuality,T.BufferGeometry>>;
 const rockTileSize=110;
 const rockDetailTileSize=rockTileSize/3;
 
@@ -23,8 +24,9 @@ export function bankGrassGeometry(){
 
 /** Nearby pooled detail fades over the outer third of its viewing range. High
  * rock tiles keep a static instance buffer and can be culled per render camera. */
-export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,detail?:T.Sphere|{near:T.BufferGeometry;distant:T.BufferGeometry;viewBound?:T.Sphere}){
- const tileDetail=detail instanceof T.Sphere?undefined:detail;
+export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,instances:readonly ShoreInstance[],kind:'rocks'|'plants',name:string,detail?:ShoreDetailGeometry){
+ const tileDetail=detail&&'near' in detail?detail:undefined;
+ const geometryByQuality=detail&&!(detail instanceof T.Sphere)&&!('near' in detail)?detail:undefined;
  const viewBound=detail instanceof T.Sphere?detail:tileDetail?.viewBound;
  const tileHigh=!!tileDetail;
  const viewer={value:new T.Vector2()},range={value:1},oldCompile=material.onBeforeCompile,oldKey=material.customProgramCacheKey();
@@ -115,7 +117,13 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  const stats={total:instances.length,visible:0,limit:0,range:0,maxDraws:1};
  const nearest=({bounds:{min,max}}:RockTile,x:number,z:number)=>
   Math.hypot(Math.max(min.x-x,0,x-max.x),Math.max(min.y-z,0,z-max.y));
- function budget(){const b=SHORE_BUDGETS[quality];stats.limit=quality==='high'&&tileHigh?instances.length:b[kind];stats.range=kind==='rocks'?b.rockRange:b.plantRange;range.value=stats.range;}
+ function budget(){
+  mesh.geometry=geometryByQuality?.[quality]??geometry;
+  const b=SHORE_BUDGETS[quality];
+  stats.limit=quality==='high'&&tileHigh?instances.length:b[kind];
+  stats.range=kind==='rocks'?b.rockRange:b.plantRange;
+  range.value=stats.range;
+ }
  budget();
  return {stats,
   setQuality(value:string){
