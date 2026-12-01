@@ -1,0 +1,246 @@
+name: Jefferson native ecology isolated verification
+
+on:
+  push:
+    branches: [upgrade-redesign-jefferson-ecology-20261130]
+    paths:
+      - '.github/workflows/belle-jefferson-ecology.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/scripts/jefferson-ecology-review.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/jefferson*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/native*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/canal*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/build-*-ecology.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/run-tests.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/nature.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep failures from each revision available; no automatic rerun or deployment.
+jobs:
+  build:
+    if: github.ref == 'refs/heads/upgrade-redesign-jefferson-ecology-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Record exact isolated candidate
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check, test, build and seal the ecology candidate
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+        run: |
+          npm ci
+          npm run check:ecology
+          npm run check:canal-ecology
+          npm run check
+          npm test
+          node --check ../../scripts/jefferson-ecology-review.mjs
+          node --check scripts/jefferson-gallery.mjs
+          node --check scripts/sustained-ride-profile.mjs
+          npm run build
+          node scripts/jefferson-gallery.mjs --write-build-receipt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-ecology-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  gallery:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/scripts/jefferson-ecology-review.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/tsconfig.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: jefferson-ecology-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+      - name: Install native Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Retain the original day, night and sidewalk gallery
+        timeout-minutes: 10
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          ENV_GALLERY_DEVICE: ${{ matrix.device }}
+          ENV_GALLERY_REQUIRE_METAL: '1'
+          ENV_GALLERY_NIGHT: '1'
+          ENV_GALLERY_SIDEWALKS: '1'
+        run: node scripts/jefferson-gallery.mjs
+      - name: Preserve original gallery including partial captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-ecology-gallery-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/jefferson-gallery/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Inspect ecology views, actual sweep workload and reduced motion
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        env:
+          ENV_GALLERY_DEVICE: ${{ matrix.device }}
+          ENV_GALLERY_REQUIRE_METAL: '1'
+        run: node scripts/jefferson-ecology-review.mjs
+      - name: Preserve ecology evidence including failed or incomplete visits
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-ecology-review-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/jefferson-ecology/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  profile:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+        mode: [full, diagnostic]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/scripts/jefferson-ecology-review.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/tsconfig.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: jefferson-ecology-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+      - name: Verify the sealed artifact before the original workload
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          mkdir -p belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}
+          node scripts/jefferson-ecology-review.mjs --verify-build > belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}/sealed-build-identity.json
+      - name: Install Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Hold real input and sample the original 90-second foreground ride
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+          BELLE_PROFILE_MODE: ${{ matrix.mode }}
+          BELLE_PROFILE_SECONDS: '90'
+        run: node scripts/sustained-ride-profile.mjs
+      - name: Archive original full and diagnostic results independently
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-ecology-sustained-profile-${{ matrix.mode }}-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  canal_profile:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/scripts/jefferson-ecology-review.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/tsconfig.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: jefferson-ecology-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+      - name: Install native Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Sweep each canal through at least 90 eligible full-scene seconds
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        env:
+          ENV_GALLERY_DEVICE: ${{ matrix.device }}
+          ENV_GALLERY_REQUIRE_METAL: '1'
+        # Normal Guide bank arrivals and trusted look input only. Every canal
+        # retains the 50 ms p95 / zero >250 ms gate, with a 120 s wall deadline.
+        # Phone is a native Metal browser with an emulated phone viewport.
+        run: node scripts/jefferson-ecology-review.mjs --canal-profile
+      - name: Preserve every canal window, seasonal capture and failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jefferson-ecology-canal-profile-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/jefferson-canal-profile/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14
