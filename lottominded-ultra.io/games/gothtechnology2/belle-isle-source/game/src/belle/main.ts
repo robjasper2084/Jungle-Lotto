@@ -286,7 +286,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // screen at the late crossing and landing where the scenery changes.
     const stations=[
      {fraction:.34,fullScreen:false},{fraction:.46,fullScreen:false},{fraction:.5,fullScreen:false},
-     {fraction:.8,fullScreen:true},{fraction:1+55/Math.hypot(dx,dz),fullScreen:true},
+     {fraction:.8,fullScreen:true},{fraction:.94,fullScreen:true},{fraction:1+55/Math.hypot(dx,dz),fullScreen:true},
     ];
     for(const {fraction,fullScreen} of stations){
      const stationX=a[0]+dx*fraction,stationZ=a[1]+dz*fraction;
@@ -298,6 +298,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
    }
    const {y,headingY}=core.current;
+   if(primeGameplay&&aaDevice.coarsePointer&&!softwareStartup&&graphics.value==='smooth'){
+    // The meadow reuses its tiles as the rider moves, but their first draw
+    // allocates GPU buffers. Submit those roadside pools under the ride selector.
+    const {a}=data.bridge;
+    const approachX=a[0]-x,approachZ=a[1]-z;
+    for(const fraction of [.12,.24,.40,.57,.75,.93]){
+     const stationX=x+approachX*fraction,stationZ=z+approachZ*fraction;
+     await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
+    }
+   }
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
     // A species can first enter the near draw pool on the first view refresh.
     // Cross that refresh under the welcome screen, then restore the launch view.

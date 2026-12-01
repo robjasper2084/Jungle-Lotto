@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import plan from './windsorSkyline.json' with {type:'json'};
+import coastGuard from './coastGuardLayout.json' with {type:'json'};
 type SiteRange={id:string;start:number;count:number};
 type SkylineBatch={mesh:T.Mesh;geometry:T.BufferGeometry;ranges:SiteRange[]};
 const owners=new WeakMap<T.Group,SkylineBatch[]>();
@@ -24,6 +25,8 @@ function rememberGeometry(geometry:T.BufferGeometry){
  * Kept in every quality tier; only subpixel window detail fades. */
 export function addWaterfrontSkyline(scene:T.Scene,islandLandmarks:readonly {id:string}[]=[]){
  const modeled=new Set(islandLandmarks.map(landmark=>landmark.id));
+ // The guide marker names the station grounds. The authored walls own the building footprint.
+ modeled.add(coastGuard.buildingId);
  const root=new T.Group();root.name='Windsor waterfront Â· mapped skyline';
  const batches:SkylineBatch[]=[];
  for(const kind of ['stone','glass']){
