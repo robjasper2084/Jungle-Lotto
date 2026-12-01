@@ -54,7 +54,9 @@ test('canopy selection preserves wind, native multisampling, Smooth distant leav
   const shader={vertexShader:template.vertexShader,fragmentShader:template.fragmentShader} as Parameters<T.Material['onBeforeCompile']>[0];
   material.onBeforeCompile(shader,{} as T.WebGLRenderer);
   assert(shader.vertexShader.includes('referenceLeafUV = uv;'));
-  assert(shader.fragmentShader.includes('> referenceLeafWidth(referenceLeafUV.y)) discard;'));
+  assert(shader.fragmentShader.includes('float referenceLeafEdgeField(vec2 uv) { return referenceLeafWidth(uv.y) - abs(uv.x - 4.0); }'));
+  assert(shader.fragmentShader.includes('if (referenceLeafEdgeField(referenceLeafUV) < 0.0) discard;'));
+  assert.equal((shader.fragmentShader.match(/float referenceLeafEdgeField\(/g)??[]).length,1);
  }
 });
 
@@ -69,7 +71,8 @@ test('distant multisampled leaves use the authored outline with alpha-to-coverag
  const template=T.ShaderLib.standard;
  const shader={uniforms:{},vertexShader:template.vertexShader,fragmentShader:template.fragmentShader} as Parameters<T.Material['onBeforeCompile']>[0];
  material.onBeforeCompile(shader,{} as T.WebGLRenderer);
- assert.match(shader.fragmentShader,/referenceLeafWidth\(referenceLeafUV\.y\) - abs\(referenceLeafUV\.x - 4\.0\)/);
+ assert.match(shader.fragmentShader,/float referenceLeafEdgeField\(vec2 uv\) \{ return referenceLeafWidth\(uv\.y\) - abs\(uv\.x - 4\.0\); \}/);
+ assert.match(shader.fragmentShader,/float leafEdge = referenceLeafEdgeField\(referenceLeafUV\);/);
  assert.match(shader.fragmentShader,/fwidth\(leafEdge\)/);
  assert.match(shader.fragmentShader,/diffuseColor\.a \*= clamp/);
  assert.match(shader.fragmentShader,/treeCanopyDensity/);
