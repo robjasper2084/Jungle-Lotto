@@ -118,10 +118,19 @@ float belleDZ=belleWindAmount*.55*(-2.0*belleNM*belleND*cos(belleNP*.79)-3.95*be
 objectNormal.y-=belleDX*objectNormal.x+belleDZ*objectNormal.z;
 objectNormal=normalize(objectNormal);
 `;
+/** Subtle secondary leaf flutter; the same vertex source runs in color and
+ * in the custom depth/distance shadow materials, so silhouettes stay aligned.
+ * No new draw pass, texture read, CPU upload or independent animation clock. */
+export const LEAF_FLUTTER_VERTEX=`
+float belleLeafTip=clamp((position.y-belleWindRange.x)/max(.0001,belleWindRange.y-belleWindRange.x),0.0,1.0);
+float belleLeafPhase=position.x*3.7+position.z*4.9+position.y*1.3+belleWindTime*5.1;
+transformed.x+=sin(belleLeafPhase)*belleWindAmount*.18*belleLeafTip*belleLeafTip;
+transformed.z+=cos(belleLeafPhase*1.13)*belleWindAmount*.12*belleLeafTip*belleLeafTip;
+`;
 /** Crown mode anchors foliage at its trunk rather than moving its lower leaves. */
 export function windVertex(vertex:string,crown=false){
  if(!vertex.includes('#include <begin_vertex>'))return vertex;
- const vertexWind=crown?WIND_VERTEX.replace('bellePin=1.0-clamp','bellePin=clamp'):WIND_VERTEX;
+ const vertexWind=crown?WIND_VERTEX.replace('bellePin=1.0-clamp','bellePin=clamp')+LEAF_FLUTTER_VERTEX:WIND_VERTEX;
  const normalWind=crown?WIND_NORMAL.replace('belleNM=1.0-clamp','belleNM=clamp').replace('-2.0*belleNM*belleND*sin','2.0*belleNM*belleND*sin').replace('-2.0*belleNM*belleND*cos','2.0*belleNM*belleND*cos'):WIND_NORMAL;
  // A stationary crown retains the native position and unit normal. Skip
  // the four trigonometric evaluations in both its color and shadow draws.
