@@ -6,13 +6,14 @@ export class PointerTrack {
  end(id:number){if(this.id!==id)return false;this.id=null;return true;}
  clear(){this.id=null;}
 }
-export function stickAxes(x:number,y:number,radius=45){
- if(!Number.isFinite(x)||!Number.isFinite(y))return {steer:0,throttle:0};
- const d=Math.hypot(x,y),dead=radius*.09;
+export function stickAxes(x:number,y:number,radius=45,response:'progressive'|'linear'='progressive'){
+ if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(radius)||radius<=0)return {steer:0,throttle:0};
+ const d=Math.hypot(x,y),dead=radius*.10;
  if(d<=dead)return {steer:0,throttle:0};
- // Gentle curve increases initial thumb response while keeping full stick
- // at exactly 1 and retaining the existing deadzone and radial clamp.
- const strength=Math.pow(Math.min(1,(d-dead)/(radius-dead)),.92);
+ // Remap continuously from the deadzone; small movements must not be amplified.
+ // Hover applies its own cubic response in physics, so it uses the linear option.
+ const amount=Math.min(1,(d-dead)/(radius-dead));
+ const strength=response==='linear'?amount:amount*(.8+.2*amount);
  return {steer:x/d*strength,throttle:-y/d*strength};
 }
 export function brakeThrottle(speed:number){return Math.abs(speed)<.12?0:-Math.sign(speed);}
