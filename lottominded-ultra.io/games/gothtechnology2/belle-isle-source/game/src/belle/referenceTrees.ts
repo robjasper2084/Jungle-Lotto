@@ -40,7 +40,12 @@ export function referenceTree(id:string,low:boolean,height:number){
   for(let j=0;j<stride;j++){
    vertex.fromBufferAttribute(vertices,j).applyMatrix4(matrix);
    positions.setXYZ(base+j,vertex.x,vertex.y,vertex.z);
-   vertex.fromBufferAttribute(normals,j).applyNormalMatrix(normalMatrix);
+   vertex.fromBufferAttribute(normals,j);
+   // Authored shape is a flat card. Lift only near-maple normals into a
+   // gentle camber: diffuse leaf shading changes, but positions, silhouettes,
+   // instance matrices, alpha coverage and actual shadow casts do not.
+   if(id==='maple'&&!low){vertex.x+=uv.getX(j)*.24;vertex.z+=(uv.getY(j)-.08)*.18;vertex.normalize();}
+   vertex.applyNormalMatrix(normalMatrix);
    directions.setXYZ(base+j,vertex.x,vertex.y,vertex.z);
    coords.setXY(base+j,uv.getX(j),uv.getY(j));
    colors.setXYZ(base+j,color.r,color.g,color.b);
@@ -53,7 +58,16 @@ export function referenceTree(id:string,low:boolean,height:number){
  batch.setAttribute('position',positions);batch.setAttribute('normal',directions);
  batch.setAttribute('uv',coords);batch.setAttribute('color',colors);
  batch.setIndex(new T.BufferAttribute(indices,1));leaves.push(batch);
- for(const c of centers){const g=new T.IcosahedronGeometry(1,0),positions=g.getAttribute('position');for(let i=0;i<positions.count;i++){const v=new T.Vector3().fromBufferAttribute(positions,i);v.multiplyScalar(.80+random()*.3);positions.setXYZ(i,v.x,v.y,v.z);}g.computeVertexNormals();g.setIndex(Array.from({length:positions.count},(_,i)=>i));matrix.compose(c,q.setFromEuler(new T.Euler(random(),random()*6,random())),new T.Vector3(radius*.35,radius*.38,radius*.35));g.applyMatrix4(matrix);const colors=new Float32Array(positions.count*3);color.setRGB(.055,.085,.025);for(let i=0;i<positions.count;i++){colors[i*3]=color.r;colors[i*3+1]=color.g;colors[i*3+2]=color.b;}g.setAttribute('color',new T.BufferAttribute(colors,3));leaves.push(g);}
+ for(const c of centers){const g=new T.IcosahedronGeometry(1,0),positions=g.getAttribute('position');for(let i=0;i<positions.count;i++){const v=new T.Vector3().fromBufferAttribute(positions,i);v.multiplyScalar(.80+random()*.3);positions.setXYZ(i,v.x,v.y,v.z);}g.computeVertexNormals();g.setIndex(Array.from({length:positions.count},(_,i)=>i));matrix.compose(c,q.setFromEuler(new T.Euler(random(),random()*6,random())),new T.Vector3(radius*.35,radius*.38,radius*.35));g.applyMatrix4(matrix);const colors=new Float32Array(positions.count*3);
+  for(let i=0;i<positions.count;i++){
+   if(id==='maple'&&!low){
+    // Retain every opaque crown-core polygon; its formerly uniform near-black
+    // vertex pigment becomes a bounded, softly varied shade of leaf green.
+    const variation=.5+.5*Math.sin(i*2.17+c.x*.47+c.z*.31);
+    color.setHSL(.222+variation*.015,.32+variation*.06,.245+variation*.075);
+   }else color.setRGB(.055,.085,.025);
+   colors[i*3]=color.r;colors[i*3+1]=color.g;colors[i*3+2]=color.b;
+  }g.setAttribute('color',new T.BufferAttribute(colors,3));leaves.push(g);}
  leaf.dispose();const trunk=mergeGeometries(trunks)!,canopy=mergeGeometries(leaves)!;trunks.forEach(g=>g.dispose());leaves.forEach(g=>g.dispose());
  if(smoothIndex)smoothIndex.set(canopy.getIndex()!.array.subarray(indices.length),count*6);
  canopy.userData.referenceLeafCount=count;
