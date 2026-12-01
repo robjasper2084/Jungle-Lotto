@@ -274,6 +274,7 @@ jobs:
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/runtime/ride-core/src/
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
       - uses: actions/setup-node@v4
         with:
