@@ -10,7 +10,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     env:
-      CANDIDATE_SHA: '3b727d5ffa4eb9266bd7c79227be251709cda46c'
+      CANDIDATE_SHA: 'fd8e059fb4eb146815d128e5ee5b9d7a91716b65'
     steps:
       - uses: actions/checkout@v4
         with:
