@@ -9,6 +9,7 @@ type StreetSlot={index:number;level:number};
 /** Four permanent lights serve both the nearby road and enterable interiors.
  * Visibility never changes their shader count; static lamp pools stay intact. */
 export class LocalLightPool {
+ readonly scene:T.Scene;
  readonly lights:T.PointLight[];
  private roadColor=new T.Color(0xffe0a7);
  private posts:readonly Lamp[]=[];
@@ -18,6 +19,7 @@ export class LocalLightPool {
  private nearestInterior=Infinity;
  private x=0;private z=0;
  constructor(scene:T.Scene){
+  this.scene=scene;
   this.lights=Array.from({length:4},(_,i)=>{
    const light=new T.PointLight(0xffe0a7,0,42,2);light.name='Nearby local light '+(i+1);scene.add(light);return light;
   });

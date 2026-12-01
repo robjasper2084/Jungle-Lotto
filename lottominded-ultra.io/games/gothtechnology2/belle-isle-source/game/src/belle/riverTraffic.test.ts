@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {makeRiverTraffic,riverClear,vesselPose,vesselRay,type VesselPose} from './riverTrafficPlan.ts';
 import {createRiverTraffic} from './riverTraffic.ts';
+import {getDisplayedWater} from './displayedWater.ts';
 import type {ParkMap} from './terrain.ts';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const fleet=makeRiverTraffic(map),blank=():VesselPose=>({x:0,z:0,heading:0,speed:0,visible:false,fade:0});
@@ -34,4 +35,25 @@ test('fleet geometry is finite, bounded and reused during updates; pause freezes
  const scene=new T.Scene(),traffic=createRiverTraffic(scene,map);let vertices=0,meshes=0;scene.traverse(o=>{if(o instanceof T.Mesh){meshes++;vertices+=o.geometry.attributes.position.count;for(const n of o.geometry.attributes.position.array)assert(Number.isFinite(n));}});
  assert(meshes<=90);assert(vertices<180000);const root=scene.children[0],count=root.children.length;
  traffic.update(0,1000,1800,0,1);traffic.update(1,1000,1800,0,1);const at=root.children[0].position.clone();traffic.update(5,1000,1800,0,1,false);assert(root.children[0].position.equals(at));for(let i=0;i<1000;i++)assert(traffic.update(5+i/60,1000,1800,1,.2).length<=4);assert.equal(root.children.length,count);
+});
+test('wake quality uniform stays GLSL-safe and follows the actual displayed water mode',()=>{
+ const scene=new T.Scene(),traffic=createRiverTraffic(scene,map),surface=getDisplayedWater(scene)!;
+ const materials:T.ShaderMaterial[]=[];
+ scene.traverse(object=>{if(object instanceof T.Mesh&&object.name.endsWith(' ripple wake'))materials.push(object.material as T.ShaderMaterial);});
+ assert.equal(materials.length,fleet.length);
+ for(const material of materials){
+  // These are interpolation/storage qualifiers, never application identifiers.
+  for(const match of (material.vertexShader+'\n'+material.fragmentShader).matchAll(/\buniform\s+\w+\s+([^;]+);/g))for(const declaration of match[1].split(',')){
+   const name=declaration.trim().split(/[\s\[]/)[0];
+   assert(!['flat','smooth','centroid','in','out','uniform','varying','attribute'].includes(name),'GLSL-reserved wake uniform '+name);
+   assert(name in material.uniforms,'Unbound wake uniform '+name);
+  }
+  assert(material.uniforms.riverFlat);assert(!material.uniforms.flat);
+  assert.match(material.vertexShader,/1\.-riverFlat/);
+ }
+ surface.setQuality('high');traffic.update(1,1000,1800,0,1);
+ for(const material of materials)assert.equal(material.uniforms.riverFlat.value,0);
+ surface.setQuality('smooth');traffic.update(2,1000,1800,0,1);
+ for(const material of materials)assert.equal(material.uniforms.riverFlat.value,1);
+ traffic.dispose();
 });
