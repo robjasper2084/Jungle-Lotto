@@ -1,4 +1,7 @@
 import {HoverIdleMotion,idleHoverInputActive} from './hoverIdleMotion.ts';
+import {circuitCameraOffset} from './skyCircuitMotion.ts';
+import type {CircuitFlight} from './skyCircuitNetwork.ts';
+import type {TrialPose} from './trialRules.ts';
 import {stickAxes} from './mobileInput.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {animeRider,glowVehicle} from './referenceActors.ts';
@@ -63,6 +66,8 @@ export class HoverRide {
  private mountGeneration=0;private mountAbort:AbortController|undefined;private savedDriveGear?:DriveGear;
  private pressed=new Set<string>();
  private stick={x:0,y:0,id:-1,cx:0,cy:0};
+ private circuitBoost=0;private circuitWind={x:0,z:0};private circuitTeammate:TrialPose|null=null;
+ private readonly teamCameraOffset=new T.Vector3();private teamCameraBack=0;
  private rider:HoverRiderRig|undefined;
  private motionPreference=window.matchMedia('(prefers-reduced-motion: reduce)');
  private motionCheckbox=document.querySelector<HTMLInputElement>('#motion');
@@ -153,6 +158,12 @@ installHoverPresentation(this.hud);
  }
  get riderObject(){return this.authored?.rider??this.hero;}
  get vehicleTelemetry(){return {lights:this.lightOn,brake:this.pressed.has('Space'),energy:this.sim.boostEnergy,...(this.sim instanceof CorleoController?{corleoAction:this.sim.pose.corleoAction,corleoTime:this.sim.pose.corleoTime,corleoPhase:this.sim.pose.corleoPhase}:{})};}
+ get circuitFlight():CircuitFlight{return{speed:this.sim.pose.speed,airborne:this.riding&&this.sim.flying&&!this.sim.landed,requestBoost:false,brake:this.pressed.has('Space'),throttle:T.MathUtils.clamp(Number(this.pressed.has('KeyW')||this.pressed.has('ArrowUp'))-Number(this.pressed.has('KeyS')||this.pressed.has('ArrowDown'))+this.stick.y,-1,1),collision:this.sim.collision};}
+ setCircuitAssistance(boost:number,wind:{x:number;z:number},teammate:TrialPose|null){
+  this.circuitBoost=Number.isFinite(boost)?T.MathUtils.clamp(boost,0,1):0;
+  this.circuitWind.x=Number.isFinite(wind.x)?wind.x:0;this.circuitWind.z=Number.isFinite(wind.z)?wind.z:0;
+  this.circuitTeammate=teammate;
+ }
  get previewVehicle(){return this.model?.getObjectByName('HoverBikeRoot');}
  async preparePreview(scene:T.Scene){await waitForRideModel(this.load(scene),20000);return this.previewVehicle;}
  captureAudio(){return this.sound.capture();}
@@ -224,9 +235,10 @@ installHoverPresentation(this.hud);
   return true;
  }
  endTrial(){if(this.savedDriveGear!==undefined){this.sim.drive.gear=this.savedDriveGear;this.driveSelect.value=String(this.savedDriveGear);this.savedDriveGear=undefined;}this.refresh();}
- clear(){this.releaseStick();this.pressed.clear();this.sim.stop();this.rider?.suspend();this.idleHover.suspend();this.hud.querySelectorAll('[data-held]').forEach(b=>b.removeAttribute('data-held'));this.sound.silence();}
+ clear(){this.releaseStick();this.pressed.clear();this.setCircuitAssistance(0,{x:0,z:0},null);this.sim.stop();this.rider?.suspend();this.idleHover.suspend();this.hud.querySelectorAll('[data-held]').forEach(b=>b.removeAttribute('data-held'));this.sound.silence();}
  private resetRider(){
   this.idleHover.reset();
+  this.teamCameraOffset.set(0,0,0);this.teamCameraBack=0;
   this.steerBlend=0;if(this.bars)this.bars.quaternion.copy(this.barsRest);
   const p=this.sim.pose;if(this.visualModel){this.visualModel.position.set(p.x,p.y,p.z);this.visualModel.rotation.set(p.pitch,p.heading,p.roll,'YXZ');}this.authored?.update(p,0,false,0,1);
   this.rider?.reset(p,this.sim.landed);
@@ -303,7 +315,7 @@ installHoverPresentation(this.hud);
   const horizontal=Number(has('KeyD'))-Number(has('KeyA'))+this.stick.x;
   const steer=T.MathUtils.clamp(Number(has('ArrowRight'))-Number(has('ArrowLeft'))+horizontal,-1,1);
   const lift=Number(has('KeyE'))-Number(has('KeyQ'));
-  if(running)this.sim.advance(dt,{throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight')});
+  if(running)this.sim.advance(dt,{throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight'),wingmanBoost:this.circuitBoost,wind:this.circuitWind});
   if(this.sim instanceof CorleoController&&this.sim.dismountReady){const point=this.sim.exitPoint();if(point){this.leaveForTravel();this.hooks.exited(point);return;}}
   const p=this.sim.pose;
   const avionics=this.jarvs.update({now:performance.now(),x:p.x,y:p.y,z:p.z,heading:p.heading,speed:p.speed,
@@ -349,8 +361,10 @@ installHoverPresentation(this.hud);
   this.authored?.firstPerson(first&&!photo);
   const angle=p.heading+yaw,forward=new T.Vector3(Math.sin(angle),0,Math.cos(angle));
   const look=new T.Vector3(p.x,p.y+1.15,p.z),desired=new T.Vector3();
+  const team=circuitCameraOffset(p,!first&&!photo&&!reduced?this.circuitTeammate:null),blend=1-Math.exp(-Math.max(0,Math.min(.1,dt))*3.5);
+  this.teamCameraOffset.lerp(new T.Vector3(team.x,team.y,team.z),blend);this.teamCameraBack=T.MathUtils.lerp(this.teamCameraBack,team.back,blend);
   if(first){desired.set(p.x-Math.sin(p.heading)*.40,p.y+1.58,p.z-Math.cos(p.heading)*.40);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:.12)))*12;}
-  else{desired.copy(look).addScaledVector(forward,-5.4);desired.y+=2.2+pitch*3;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
+  else{look.add(this.teamCameraOffset);desired.copy(look).addScaledVector(forward,-5.4-this.teamCameraBack);desired.y+=2.2+pitch*3+this.teamCameraBack*.22;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
    const dir=desired.clone().sub(look),length=dir.length();dir.normalize();const hit=this.terrain.raycastFlight(look,dir,length,.2);if(hit!==null)desired.copy(look).addScaledVector(dir,Math.max(.5,hit-.3));
   }
   if(this.authored){if(first){this.authored.eye(desired);desired.addScaledVector(new T.Vector3(Math.sin(p.heading),0,Math.cos(p.heading)),.1);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:this.vehicle==='corleo'?.35:.12)))*12;}else if(this.vehicle==='corleo'){look.y+=.15;desired.y+=.15;}}
