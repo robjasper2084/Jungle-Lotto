@@ -65,10 +65,13 @@ try{
  await page.locator('#start').click();
  await page.locator('#tools-toggle').click();
  await page.locator('#map-open').click();
- await page.locator('#guide-search').fill('Sunset Point');
- const card=page.locator('#landmarks .landmark').filter({has:page.getByRole('heading',{name:'Sunset Point',exact:true})});
- await card.getByRole('button',{name:'Travel to path',exact:true}).click();
- await page.waitForFunction(()=>!document.querySelector('#guide')?.open,{timeout:60000});
+ // Same real guided visit across all styles, near the iPad's MacArthur landing photos.
+ await page.locator('#guide-search').fill('MacArthur Bridge overlook');
+ const card=page.locator('#landmarks .landmark').filter({has:page.locator('h3').filter({hasText:/MacArthur Bridge overlook/i})}).first();
+ await card.waitFor({state:'visible',timeout:30000});
+ report.guideDestination=await card.locator('h3').innerText();
+ await card.getByRole('button',{name:/Travel/}).click();
+ await page.locator('#guide').waitFor({state:'hidden',timeout:60000});
  if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();
  await page.locator('#settings-open').click();
  await page.locator('#quality').selectOption('high');
@@ -91,7 +94,7 @@ try{
    }
    return best;
  });
- assert(tree,'A real nearby maple instance must be available');
+ assert(tree,'A real near maple must be visible from the MacArthur Bridge overlook; do not substitute a different view');
  report.tree=tree;
  const x=tree.x,y=tree.y,z=tree.z,h=tree.height;
  const poses=[
@@ -114,6 +117,7 @@ try{
    report.frames.push({name:pose.name,file:pose.name+'.png',pose,bytes:data.length,...shot.last});
  }
  assert(report.frames.every(f=>f.prepared>0&&f.shadowMap&&f.activeMaples>0),'Native lighting camera/shadow pipeline must be active');
+ assert.equal(report.guideDestination.toLowerCase().includes('macarthur bridge'),true,'Wrong geographic guide destination');
  assert.deepEqual(report.errors,[]);
  report.passed=true;
 }catch(e){report.errors.push(String(e?.stack||e));process.exitCode=1;}
