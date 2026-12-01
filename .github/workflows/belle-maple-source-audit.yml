@@ -8,6 +8,7 @@ on:
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/mapleCanopy*.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/referenceTrees.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/referenceLeafDisplay.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/referenceMapleLighting.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/atmosphereShaders.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/maple-canopy-review.mjs'
   workflow_dispatch:
@@ -68,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        style: [normal, reference]
+        style: [normal, reference, reference-original]
     steps:
       - uses: actions/checkout@v4
         with:

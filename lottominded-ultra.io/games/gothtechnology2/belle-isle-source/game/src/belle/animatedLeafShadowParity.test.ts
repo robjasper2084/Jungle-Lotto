@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {applyReferenceMapleLighting} from './referenceMapleLighting.ts';
 import {windVertex,mapleLeafFlutter,LEAF_FLUTTER_VERTEX,LEAF_FLUTTER_NORMAL,WIND_VERTEX,WIND_NORMAL} from './atmosphereShaders.ts';
 
 const source=`#include <beginnormal_vertex>
@@ -87,4 +89,25 @@ test('maple color antialiasing and shadow cutout share the identical leaf bounda
   const coverage=Math.max(0,Math.min(1,.5+signedEdge/.2));
   if(signedEdge<0)assert.ok(coverage<=.5);else assert.ok(coverage>=.5);
  }
+});
+
+test('opt-in maple relief changes color and shading only, preserving leaf geometry and shadows',()=>{
+ const material=new T.MeshStandardMaterial({vertexColors:true,alphaTest:.36,alphaToCoverage:true,side:T.DoubleSide});
+ const key=material.customProgramCacheKey(),alpha=material.alphaTest,coverage=material.alphaToCoverage;
+ applyReferenceMapleLighting(material);
+ assert.notEqual(material.customProgramCacheKey(),key);
+ assert.equal(material.alphaTest,alpha);
+ assert.equal(material.alphaToCoverage,coverage);
+ const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0];
+ material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+ assert.match(shader.vertexShader,/float belleMapleLeaf=/);
+ assert.match(shader.vertexShader,/objectNormal=normalize\(objectNormal\+belleMapleLeaf/);
+ assert.match(shader.fragmentShader,/float belleMapleCore=/);
+ assert.match(shader.fragmentShader,/diffuseColor.rgb\*=mix\(1.0,belleMapleRelief,belleMapleCore\);/);
+ const lighting=shader.vertexShader.split('// Normal-only camber')[1].split('#endif')[0];
+ assert.ok(!/transformed|gl_Position|modelMatrix|instanceMatrix/.test(lighting));
+ const core=shader.fragmentShader.split('// Keep every opaque')[1].split('#endif')[0];
+ assert.ok(!/discard|alphaTest|diffuseColor.a|gl_FragDepth/.test(core));
+ const source=readFileSync(new URL('./nature.ts',import.meta.url),'utf8');
+ assert.ok(source.includes("entry.id==='maple'&&part==='leaves'&&!low&&new URLSearchParams(location.search).has('maple-crown-review')"));
 });

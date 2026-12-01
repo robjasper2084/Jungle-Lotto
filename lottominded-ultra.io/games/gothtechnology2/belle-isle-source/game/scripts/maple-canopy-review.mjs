@@ -9,7 +9,7 @@ import {createCoopStaticServer} from './coop-static-server.mjs';
 const game=resolve(import.meta.dirname,'..');
 const require=createRequire(resolve(game,'../../package.json'));
 const {chromium}=require('@playwright/test');
-const style=process.env.MAPLE_REVIEW_STYLE==='reference'?'reference':'normal';
+const style=['normal','reference','reference-original'].includes(process.env.MAPLE_REVIEW_STYLE)?process.env.MAPLE_REVIEW_STYLE:'normal';
 const out=resolve(game,'output/maple-daylight',style);
 await mkdir(out,{recursive:true});
 const report={source:process.env.MAPLE_REVIEW_SOURCE_SHA||process.env.GITHUB_SHA||null,style,passed:false,hardwareCertified:false,limitations:['Native-browser software graphics, not iPad GPU timing','Camera is an estimated same-composition view, not a pixel-registered match to owner screenshots','Two wind-on frames and matching program paths do not prove pixel-perfect temporal shadow alignment'],frames:[],errors:[],settings:{quality:'high',hour:12.5,clouds:'clear',cap:30}};
@@ -54,7 +54,8 @@ try{
  page.on('response',r=>{if(r.status()>=400)report.errors.push('HTTP '+r.status()+' '+r.url());});
  const url=new URL('http://127.0.0.1:'+server.address().port+'/');
  url.searchParams.set('profile','1');
- if(style==='reference')url.searchParams.set('sunset','reference');
+ if(style.startsWith('reference'))url.searchParams.set('sunset','reference');
+ if(style==='reference')url.searchParams.set('maple-crown-review','1');
  await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:30000});
  await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),null,{timeout:180000});
  assert.equal(await page.locator('#welcome').getAttribute('data-state'),'ready','Game boot must complete');
