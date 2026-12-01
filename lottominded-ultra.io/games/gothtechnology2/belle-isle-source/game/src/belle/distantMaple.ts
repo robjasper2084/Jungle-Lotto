@@ -98,6 +98,7 @@ function supportsMapleMask(renderer:T.WebGLRenderer){
 }
 
 export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof mapleDetail>){
+ if(mesh.material instanceof T.MeshStandardMaterial)prepareMapleSilhouette(mesh.material);
  const pixels=new T.Vector2(),bounds=new T.Sphere();
  mesh.onBeforeRender=(renderer,_scene,camera)=>{
   const perspective=camera as T.PerspectiveCamera;

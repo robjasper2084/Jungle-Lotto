@@ -151,17 +151,47 @@
     },
     "src/belle/distantMaple.ts": {
       "historicBlob": "3645d7fb9b2c66cbdb833d6c8fb0a5ceff222626",
-      "integratedBlob": "ce5b7ab929d856657449600522d6a1bf91a0a874",
+      "integratedBlob": "bcf7920ed6548f68f5c6e04f144586a9557aaebf",
       "edits": [
         {
-          "offset": 1945,
-          "length": 474,
+          "offset": 366,
+          "length": 2769,
+          "historicText": "// A folded four-corner leaf with the same projected area and height centroid as\n// the authored maple. Its two triangular faces preserve the central crease.\n"
+        },
+        {
+          "offset": 3191,
+          "length": 144,
+          "historicText": ""
+        },
+        {
+          "offset": 3391,
+          "length": 815,
+          "historicText": " const corners=[[0,-.28],[-halfWidth,waist],[0,.43],[halfWidth,waist]];\n const far=new T.BufferGeometry();\n far.setAttribute('position',new T.Float32BufferAttribute(corners.flatMap(([x,y])=>[x,Math.abs(x)*.13,-y]),3));\n far.setAttribute('uv',new T.Float32BufferAttribute(corners.flat(),2));\n far.setIndex([0,2,1,0,3,2]);far.computeVertexNormals();\n const geometry=mergeGeometries([original,far])!;\n const originalCount=original.index!.count;\n"
+        },
+        {
+          "offset": 4247,
+          "length": 590,
+          "historicText": " // Raycasts and Three's initial frustum test use the full authored bounds.\n original.computeBoundingSphere();geometry.boundingSphere=original.boundingSphere!.clone();\n far.dispose();\n return {geometry,originalCount};\n"
+        },
+        {
+          "offset": 4933,
+          "length": 91,
+          "historicText": ""
+        },
+        {
+          "offset": 5536,
+          "length": 85,
           "historicText": "  if(near<=0)return;\n  // Bound the perspective derivative over this tile. An on-axis grove need\n  // not pay the displacement bound for a leaf in a corner of the viewport.\n"
         },
         {
-          "offset": 2633,
-          "length": 176,
-          "historicText": "  const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;\n  // Each authored outline edge maps linearly onto the folded diamond. The\n  // greatest paired endpoint displacement is 0.12292 m before instance scale.\n  const error=mapleOutlineError*2.2*mesh.matrixWorld.getMaxScaleOnAxis();\n  if(near>error && error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)\n"
+          "offset": 5835,
+          "length": 776,
+          "historicText": "  const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;\n  // Each authored outline edge maps linearly onto the folded diamond. The\n  // greatest paired endpoint displacement is 0.12292 m before instance scale.\n  const error=mapleOutlineError*2.2*mesh.matrixWorld.getMaxScaleOnAxis();\n  if(near>error && error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)\n   detail.geometry.setDrawRange(detail.originalCount,6);\n"
+        },
+        {
+          "offset": 6615,
+          "length": 129,
+          "historicText": " // The range only changes during a colour draw. Shadows, reflection targets,\n // picking and subsequent cameras see the complete source geometry.\n"
         }
       ]
     },

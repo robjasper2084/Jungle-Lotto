@@ -181,7 +181,7 @@ test('the folded maple outline stays within its world-space display error bound'
 
 test('the same maple uses the half-pixel criterion at the center and edge of the view',()=>{
  const d=makeMapleDetail(),mesh=new T.InstancedMesh(d.geometry,new T.MeshStandardMaterial(),1);
- const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getContext:()=>({getContextAttributes:()=>({antialias:true})}),getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
+ const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getContext:()=>({getContextAttributes:()=>({antialias:false})}),getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000),scene=new T.Scene();
  useDistantMaple(mesh,d);
  for(const [x,z,count] of [[0,-600,6],[450,-600,d.originalCount],[0,-100,d.originalCount]]){
