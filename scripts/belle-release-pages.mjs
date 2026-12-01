@@ -14,6 +14,40 @@ const rockPaths=new Set([...REVIEW_ROCK_FILES,'PROVENANCE.json'].map(name=>rockR
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const shaPattern=/^[0-9a-f]{40}$/;
 function safePath(value){return typeof value==='string'&&value.startsWith(GAME_PATH)&&!value.includes('..')&&!value.includes('\\')&&!/[?#%\x00-\x20]/.test(value);}
+/** Follow the literal ESM imports emitted by Vite, starting at the actual HTML.
+ * A stale, unreferenced ecology chunk cannot certify an ecology-off entry.
+ * This is a build-content check, not an assertion that a browser ran the code. */
+export function emittedEcologyPresent(html,entry,sources,base='https://build.invalid/'){
+ const origin=new URL(base),pending=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map(m=>new URL(m[1],new URL(entry,origin))),visited=new Set(),modules=[];
+ while(pending.length){
+  const url=pending.pop();
+  if(url.origin!==origin.origin||!url.pathname.startsWith(origin.pathname))continue;
+  const path=url.pathname.slice(origin.pathname.length);
+  if(!safePath(path)||visited.has(path))continue;
+  visited.add(path);
+  const source=sources.get(path);if(typeof source!=='string')continue;modules.push(source);
+  // Vite emits literal dynamic imports and static import/export-from clauses.
+  for(const pattern of [/\bimport\s*(?:\(\s*)?(["'])([^"'\r\n]+)\1/g,/\bfrom\s*(["'])([^"'\r\n]+)\1/g]){
+   for(const match of source.matchAll(pattern)){
+    const dependency=new URL(match[2],url);
+    if(/\.(?:m?js)$/.test(dependency.pathname))pending.push(dependency);
+   }
+  }
+ }
+ const js=modules.join('\n');
+ // Require the exported implementation, its caller and observer registration,
+ // plus actual flora, fauna, canal and shoal shader operations. Guide labels or
+ // a stand-alone feature-name string do not meet this signature.
+ const exported=modules.some(source=>/\bexport\s*\{[^}]*\bas\s+addJeffersonEcology\b[^}]*\}/.test(source)||/\bexport\s+(?:async\s+)?function\s+addJeffersonEcology\s*\(/.test(source));
+ return exported&&/\.\s*addJeffersonEcology\s*\(/.test(js)&&/Object\.defineProperty\s*\(\s*window\s*,\s*["']__jeffersonEcology["']\s*,/.test(js)&&[
+  'ecologyPartV=ecologyPart;ecologyWeightV=ecologyWeight;',
+  'if(ecologyPartV>1.5&&ecologyBloom<.5)discard;',
+  'transformed.x+=faunaFlex.z*sin(faunaT*5.2+position.z*12.+faunaP)*.032;',
+  'canalPartV=ecologyPart;canalWeightV=ecologyWeight;',
+  'canalTransmittance=exp(',
+  'uniform vec4 jeffersonShoalDisks[3];uniform int jeffersonShoalCount;',
+ ].every(operation=>js.includes(operation));
+}
 export async function stampBelleRelease(site){
  const root=resolve(site),manifestPath=resolve(root,'pages-artifact-manifest.json');
  const manifest=JSON.parse(await readFile(manifestPath,'utf8'));if(!shaPattern.test(manifest.commit))throw Error('Pages commit is missing or invalid');
@@ -35,9 +69,11 @@ export async function stampBelleRelease(site){
  for(const src of moduleURLs){const url=new URL(src,'https://build.invalid/'+entry);if(url.origin!=='https://build.invalid'||!files.some(f=>'/'+f.path===url.pathname))throw Error('Game entry references an unbound bundle '+src);}
  // The content signatures establish that the source-level features reached the
  // emitted application; they are not a substitute for real browser gameplay.
- let js='';for(const f of files.filter(f=>f.path.endsWith('.js')))js+=await readFile(resolve(root,f.path),'utf8');
+ const sources=new Map();let js='';for(const f of files.filter(f=>/\.(?:m?js)$/.test(f.path))){const source=await readFile(resolve(root,f.path),'utf8');sources.set(f.path,source);if(f.path.endsWith('.js'))js+=source;}
  const signatures={localCoop:js.includes('coop-open')&&js.includes('coop-overlay'),startupProfile:js.includes('__belleStartupProfile')};
  if(Object.values(signatures).some(v=>!v))throw Error('Required co-op/startup code absent from actual emitted bundles');
+ signatures.nativeEcology=emittedEcologyPresent(html,entry,sources);
+ if(!signatures.nativeEcology)throw Error('Required native ecology implementation absent from reachable emitted game modules');
  if(js.includes('Startup asset unavailable: ')){
   for(const path of packedStartupPaths)if(!files.some(file=>file.path===path))throw Error('Packed startup asset missing: '+path);
  }
@@ -80,12 +116,14 @@ export async function verifyBelleRelease(base,expected,{fetcher=fetch}={}){
  const release=manifest.belleGame;
  if(release?.version!==1||release.commit!==expected||release.entry!==GAME_PATH+'index.html'||!Array.isArray(release.files)||release.files.length<2||release.files.length>300)throw Error('Missing or invalid emitted-game provenance');
  if(!release.signatures?.localCoop||!release.signatures?.startupProfile)throw Error('Expected game features absent from build evidence');
- const seen=new Set(),verified=[];let indexText='';
+ if(release.signatures?.nativeEcology!==true)throw Error('Required native ecology signature absent from build evidence');
+ const seen=new Set(),verified=[],sources=new Map();let indexText='';
  for(const file of release.files){
   if(!safePath(file.path)||seen.has(file.path)||!/^([0-9a-f]{64})$/.test(file.sha256)||!Number.isSafeInteger(file.bytes)||file.bytes<1||file.bytes>32*1024*1024)throw Error('Invalid bundle hash entry');seen.add(file.path);
   const result=await get(file.path);
   if(result.body.length!==file.bytes||hash(result.body)!==file.sha256)throw Error('Public bundle differs from deployed build: '+file.path);
   if(file.path===release.entry)indexText=result.body.toString('utf8');
+  if(/\.(?:m?js)$/.test(file.path))sources.set(file.path,result.body.toString('utf8'));
   verified.push({path:file.path,sha256:file.sha256,bytes:result.body.length,status:result.status});
  }
  if(!indexText||!verified.some(f=>f.path.endsWith('.js')))throw Error('Public HTML or game JavaScript was not verified');
@@ -93,6 +131,7 @@ export async function verifyBelleRelease(base,expected,{fetcher=fetch}={}){
   const url=new URL(match[1],new URL(release.entry,origin));const prefix=origin.pathname;
   if(url.origin!==origin.origin||!url.pathname.startsWith(prefix)||!seen.has(url.pathname.slice(prefix.length)))throw Error('Public HTML script points outside verified release');
  }
+ if(!emittedEcologyPresent(indexText,release.entry,sources,origin))throw Error('Native ecology implementation absent from verified public game modules');
  return {passed:true,commit:expected,manifest:manifestResponse.url,game:new URL(release.entry,origin).href,verifiedAt:new Date().toISOString(),verifiedFiles:verified,scope:'Fetched public Pages manifest AND every stamped game HTML/JS/CSS file; SHA-256 and byte lengths match the production build. Not an interactive browser playtest.'};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

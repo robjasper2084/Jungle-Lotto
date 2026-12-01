@@ -6,7 +6,18 @@ import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import rockPins from '../lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/polyhavenRockPins.json' with {type:'json'};
 const SHA='a'.repeat(40),BASE='https://example.test/Jungle-Lotto/';
-async function fixture(t){const site=await mkdtemp(resolve(tmpdir(),'belle-release-'));t.after(()=>rm(site,{recursive:true,force:true}));await mkdir(resolve(site,GAME_PATH,'assets'),{recursive:true});await writeFile(resolve(site,'pages-artifact-manifest.json'),JSON.stringify({commit:SHA}));await writeFile(resolve(site,GAME_PATH,'index.html'),'<title>Belle Isle</title><script type="module" src="./assets/main-abc.js"></script>');await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),'console.log("coop-open","coop-overlay","__belleStartupProfile");');await writeFile(resolve(site,GAME_PATH,'assets/main.css'),'body{margin:0}');return site;}
+const BASE_FEATURES='console.log("coop-open","coop-overlay","__belleStartupProfile");';
+// A small executable module fixture with the actual shipped shader operations;
+// plain UI labels and feature-name strings are tested separately below.
+const ECOLOGY_IMPLEMENTATION=[
+ 'export async function addJeffersonEcology(){',
+ ' const material={vertexShader:"ecologyPartV=ecologyPart;ecologyWeightV=ecologyWeight;transformed.x+=faunaFlex.z*sin(faunaT*5.2+position.z*12.+faunaP)*.032;canalPartV=ecologyPart;canalWeightV=ecologyWeight;",',
+ ' fragmentShader:"if(ecologyPartV>1.5&&ecologyBloom<.5)discard;float canalTransmittance=exp(-1.);uniform vec4 jeffersonShoalDisks[3];uniform int jeffersonShoalCount;"};',
+ ' Object.defineProperty(window,"__jeffersonEcology",{value:()=>({enabled:true}),writable:false,configurable:true});return material;',
+ '}',
+].join('\n');
+const ECOLOGY_CALL='const ecology={addJeffersonEcology};ecology.addJeffersonEcology();';
+async function fixture(t){const site=await mkdtemp(resolve(tmpdir(),'belle-release-'));t.after(()=>rm(site,{recursive:true,force:true}));await mkdir(resolve(site,GAME_PATH,'assets'),{recursive:true});await writeFile(resolve(site,'pages-artifact-manifest.json'),JSON.stringify({commit:SHA}));await writeFile(resolve(site,GAME_PATH,'index.html'),'<title>Belle Isle</title><script type="module" src="./assets/main-abc.js"></script>');await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY_IMPLEMENTATION+ECOLOGY_CALL);await writeFile(resolve(site,GAME_PATH,'assets/main.css'),'body{margin:0}');return site;}
 function network(site,alter=()=>{}){return async(url)=>{const path=decodeURIComponent(new URL(url).pathname.slice('/Jungle-Lotto/'.length));let bytes=await readFile(resolve(site,path));bytes=alter(path,bytes)??bytes;return new Response(bytes,{status:200});};}
 test('stamps actual HTML and bundle bytes without changing their contents',async t=>{const site=await fixture(t),before=await readFile(resolve(site,GAME_PATH,'assets/main-abc.js'));const m=await stampBelleRelease(site);assert.equal(m.files.length,3);assert.equal(m.commit,SHA);assert.deepEqual(await readFile(resolve(site,GAME_PATH,'assets/main-abc.js')),before);assert(m.files.every(f=>f.sha256.length===64));});
 test('verifies public manifest, HTML and every emitted JS/CSS hash',async t=>{const site=await fixture(t);await stampBelleRelease(site);const r=await verifyBelleRelease(BASE,SHA,{fetcher:network(site)});assert.equal(r.passed,true);assert.equal(r.verifiedFiles.length,3);});
@@ -17,6 +28,51 @@ test('unbound external script cannot become an approved production bundle',async
 test('manifest traversal and duplicate entries are rejected',async t=>{const site=await fixture(t);await stampBelleRelease(site);const file=resolve(site,'pages-artifact-manifest.json'),m=JSON.parse(await readFile(file));m.belleGame.files[0].path=GAME_PATH+'../secrets.js';await writeFile(file,JSON.stringify(m));await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site)}),/Invalid bundle/);});
 test('HTTP failure is not mistaken for a valid game response',async()=>{await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:async()=>new Response('not found',{status:404})}),/HTTP 404/);});
 test('verification requires full expected commit and HTTPS',async()=>{await assert.rejects(verifyBelleRelease(BASE,'abc'),/exact production/);await assert.rejects(verifyBelleRelease('http://example.test/',SHA),/HTTPS/);});
+
+test('ecology-off game with intact co-op/startup and ecology labels cannot be stamped',async t=>{
+ const site=await fixture(t),file=resolve(site,GAME_PATH,'assets/main-abc.js');
+ await writeFile(file,BASE_FEATURES+'console.log("__jeffersonEcology","addJeffersonEcology","Native canal ","fragrant-water-lily","Jefferson underwater pigment");');
+ await assert.rejects(stampBelleRelease(site),/native ecology implementation absent/i);
+});
+
+test('a complete but unreferenced ecology chunk cannot certify the flag-off entry',async t=>{
+ const site=await fixture(t),folder=resolve(site,GAME_PATH,'assets');
+ await writeFile(resolve(folder,'main-abc.js'),BASE_FEATURES);
+ await writeFile(resolve(folder,'stale-ecology.js'),ECOLOGY_IMPLEMENTATION+ECOLOGY_CALL);
+ await assert.rejects(stampBelleRelease(site),/native ecology implementation absent/i);
+});
+
+test('reachable static and dynamic ESM imports bind the actual ecology implementation',async t=>{
+ const site=await fixture(t),folder=resolve(site,GAME_PATH,'assets');
+ await writeFile(resolve(folder,'main-abc.js'),BASE_FEATURES+'import{launch}from"./bridge.mjs";launch();');
+ await writeFile(resolve(folder,'bridge.mjs'),'export async function launch(){const ecology=await import("./ecology.js");return ecology.addJeffersonEcology();}');
+ await writeFile(resolve(folder,'ecology.js'),ECOLOGY_IMPLEMENTATION);
+ const release=await stampBelleRelease(site);assert.equal(release.signatures.nativeEcology,true);
+ const publicResult=await verifyBelleRelease(BASE,SHA,{fetcher:network(site)});assert(publicResult.passed);
+ assert(publicResult.verifiedFiles.some(f=>f.path.endsWith('/bridge.mjs')));
+});
+
+test('an ecology module with its canal rendering operation removed is not a complete release',async t=>{
+ const site=await fixture(t);
+ await writeFile(resolve(site,GAME_PATH,'assets/main-abc.js'),BASE_FEATURES+ECOLOGY_IMPLEMENTATION.replace('canalTransmittance=exp(','removedCanalOptics(')+ECOLOGY_CALL);
+ await assert.rejects(stampBelleRelease(site),/native ecology implementation absent/i);
+});
+
+test('public verification requires the ecology signature in the release manifest',async t=>{
+ const site=await fixture(t);await stampBelleRelease(site);
+ const file=resolve(site,'pages-artifact-manifest.json'),manifest=JSON.parse(await readFile(file,'utf8'));delete manifest.belleGame.signatures.nativeEcology;
+ await writeFile(file,JSON.stringify(manifest));
+ await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site)}),/native ecology signature absent/i);
+});
+
+test('a claimed ecology signature cannot hide self-consistent ecology-off public bytes',async t=>{
+ const site=await fixture(t);await stampBelleRelease(site);
+ const file=resolve(site,'pages-artifact-manifest.json'),manifest=JSON.parse(await readFile(file,'utf8')),path=GAME_PATH+'assets/main-abc.js',bytes=Buffer.from(BASE_FEATURES);
+ await writeFile(resolve(site,path),bytes);
+ const entry=manifest.belleGame.files.find(f=>f.path===path);entry.bytes=bytes.length;entry.sha256=createHash('sha256').update(bytes).digest('hex');
+ assert.equal(manifest.belleGame.signatures.nativeEcology,true);await writeFile(file,JSON.stringify(manifest));
+ await assert.rejects(verifyBelleRelease(BASE,SHA,{fetcher:network(site)}),/Native ecology implementation absent from verified public game modules/);
+});
 
 test('CORLEO UI cannot ship without its ten models, whose public bytes are verified',async t=>{
  const site=await fixture(t),js=resolve(site,GAME_PATH,'assets/main-abc.js');

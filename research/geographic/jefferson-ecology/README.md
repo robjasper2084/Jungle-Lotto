@@ -1,6 +1,6 @@
 # Jefferson Avenue and Belle Isle native ecology preview
 
-This isolated development feature is enabled only with `VITE_JEFFERSON_ECOLOGY_PREVIEW=1`. Its source starts from main commit `cf47a5e04e8951dcab4fd6d33de8517922234bb2`. It does not merge, deploy, or change the default production scene. Performance and visual acceptance require the exact new candidate's retained evidence.
+This feature is enabled with `VITE_JEFFERSON_ECOLOGY_PREVIEW=1`. Its source starts from main commit `cf47a5e04e8951dcab4fd6d33de8517922234bb2`. The authorized release candidate enables it in the Pages build together with the existing district-asset and Poly Haven rock flags. Local builds without the ecology flag retain the original scene. The isolated native verification and PR release-evidence builds use the same three flags as production; performance and visual acceptance require the exact candidate's retained evidence before its main merge.
 
 ## What is being represented
 
@@ -74,11 +74,13 @@ npm run check:ecology
 npm run check:canal-ecology
 npm run check
 npm test
-VITE_JEFFERSON_ECOLOGY_PREVIEW=1 npm run build
+BELLE_PAGES_DISTRICT_ASSETS=1 VITE_POLYHAVEN_ROCK_PREVIEW=1 VITE_JEFFERSON_ECOLOGY_PREVIEW=1 npm run build
 node scripts/jefferson-gallery.mjs --write-build-receipt
 ```
 
 The new ecology workflow seals source and built-asset hashes for an exact isolated revision. It retains the original desktop/phone gallery and full/diagnostic ride lanes. The supplemental ecology reviewer reaches locations with ordinary Guide buttons, looks around using trusted pointer input, and uses the existing RideProfile UI. Its read-only ecology observer is available only with `?gds-capture`; it does not inject actor positions or camera state.
+
+The Pages release manifest requires the emitted ecology implementation as well as the established startup and co-op signatures. After the main-push deployment, public verification compares the served bundle hashes with that manifest and the browser smoke visits the native ecology destinations through the Guide. A source merge, successful build, or available feature flag alone does not establish that the ecology is live.
 
 The canal camera-sweep mode observes at least 90 active seconds at each designated canal bank arrival, with a fixed 120-second wall deadline per window. It retains all recorded intervals, fails incomplete/error windows, and enforces p95 <= 50 ms and zero eligible intervals > 250 ms. January and July visual checks run outside the timed windows. Ordinary supplemental still/sweep pictures and six-/twelve-second workload observations do not replace these sustained tests.
 

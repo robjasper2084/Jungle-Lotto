@@ -25,9 +25,49 @@ const selected=process.env.BELLE_CINEMATIC_CASE||'all';
 const cases=[{name:'desktop',width:1440,height:960},{name:'compact-landscape',width:390,height:340},{name:'small-phone',width:320,height:568}].filter(c=>selected==='all'||c.name===selected);
 assert(cases.length>0,'Unknown browser case');
 const report={commit:sha,checkout,runId:process.env.GITHUB_RUN_ID??null,runAttempt:process.env.GITHUB_RUN_ATTEMPT??null,errors:[],game:target.href,startedAt:new Date().toISOString(),passed:false,liveVerified:false,scope:local?'Candidate build, not production publication':'Actual public build and browser',hardwarePerformanceCertified:false,manualScreenshotReviewRequired:true,cases:[]};
+const speciesCounts=plants=>plants.reduce((counts,plant)=>(counts[plant.species]=(counts[plant.species]||0)+1,counts),{});
+function assertEcologySnapshot(value,expected){
+ assert.equal(value?.enabled,true,'Native ecology is absent from the actual game');
+ for(const kind of ['flora','fauna','canal']){
+  const stats=value[kind];assert(stats,'Missing live ecology layer: '+kind);
+  assert.equal(stats.total,expected[kind].total,'Live placement count differs from the checked-out plan: '+kind);
+  assert.deepEqual(stats.species,expected[kind].species,'Live species counts differ from the checked-out plan: '+kind);
+  assert(Number.isInteger(stats.draws)&&stats.draws>=0&&Number.isInteger(stats.maxDraws)&&stats.draws<=stats.maxDraws,'Invalid ecology pool observation: '+kind);
+ }
+ assert.equal(value.flora.replacements,expected.replacements,'Original-tree replacement identities differ');
+ assert.deepEqual(value.islandGroves,expected.islandGroves,'Island-wide native grove plan differs');
+ assert.deepEqual(value.fauna.rejected,[],'A planned fauna anchor was rejected');
+ assert.deepEqual(value.canal.rejected,[],'A planned canal plant was rejected');
+ assert.deepEqual(value.shallows?.rejected,[],'A planned fish-viewing shoal was rejected');
+ assert.deepEqual(value.shallows?.sites,expected.shallows,'River shoal locations differ from the plan');
+ assert.equal(value.shallows?.windows,expected.shallows.length,'River shoal surfaces are missing');
+ assert(Number.isFinite(value.animation?.time),'Missing live fauna animation clock');
+ return value;
+}
+// Guide travel dismounts the hoverbike, so use a separate visible-scene fence.
+// The original, stricter cinematic flight-frame check remains unchanged above.
+function waitForEcologyFrame(canvas){
+ return new Promise((done,fail)=>{
+  const gl=canvas.getContext('webgl2');let sync,frame,timer,settled=false;
+  const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);cancelAnimationFrame(frame);try{if(sync)gl.deleteSync(sync);}catch(cleanupError){error??=cleanupError;}error?fail(error):done(value);};
+  const valid=()=>{if(!gl||gl.isContextLost()||!canvas.width||!canvas.height||document.visibilityState!=='visible'||document.body.classList.contains('at-start')||document.querySelector('dialog[open]'))throw Error('Ecology frame requires the visible, unobstructed live game.');};
+  const submittedAt=performance.now();let completedAt,paints=0;
+  const paint=()=>{try{valid();if(++paints===2)finish(null,{gpuSubmittedAt:submittedAt,gpuCompletedAt:completedAt,paintOpportunities:paints});else frame=requestAnimationFrame(paint);}catch(error){finish(error);}};
+  const poll=()=>{try{valid();const state=gl.clientWaitSync(sync,0,0);if(state===gl.WAIT_FAILED)throw Error('Ecology GPU fence failed.');if(state===gl.CONDITION_SATISFIED||state===gl.ALREADY_SIGNALED){completedAt=performance.now();frame=requestAnimationFrame(paint);}else frame=requestAnimationFrame(poll);}catch(error){finish(error);}};
+  timer=setTimeout(()=>finish(Error('Ecology GPU frame evidence exceeded 45 seconds.')),45000);
+  try{valid();sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(!sync)throw Error('Ecology GPU fence unavailable.');gl.flush();poll();}catch(error){finish(error);}
+ });
+}
 let browser;
 try{
  if(!local){report.deployment=JSON.parse(await readFile('belle-production-jobs.json','utf8'));assert.equal(report.deployment.passed,true);assert.equal(report.deployment.commit,sha);report.publicBytes=await verifyBelleRelease(base,sha);}
+ const sourceRoot=resolve(repository,'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle');
+ const [floraBytes,canalBytes]=await Promise.all(['jeffersonEcologyPlacements.json','canalEcologyPlacements.json'].map(name=>readFile(resolve(sourceRoot,name))));
+ const floraPlan=JSON.parse(floraBytes),canalPlan=JSON.parse(canalBytes);
+ const ecologyExpected={flora:{total:floraPlan.plants.length,species:speciesCounts(floraPlan.plants)},fauna:{total:floraPlan.fauna.length,species:speciesCounts(floraPlan.fauna)},canal:{total:canalPlan.plants.length,species:speciesCounts(canalPlan.plants)},replacements:floraPlan.replacedTrees.length,islandGroves:floraPlan.islandGroves,shallows:floraPlan.shallows};
+ assert.equal(Object.keys(ecologyExpected.flora.species).length,6);assert.equal(Object.keys(ecologyExpected.fauna.species).length,4);assert.equal(Object.keys(ecologyExpected.canal.species).length,4);
+ const ecologyViews=[['ecology-jefferson-grove','flora'],['ecology-island-flatwoods','flora'],['ecology-jefferson-riverbank-1','fauna'],['ecology-loop-canal','canal']].map(([id,layer])=>{const view=[...floraPlan.views,...canalPlan.views].find(view=>view.id===id);assert(view,'Missing committed ecology Guide view: '+id);return{...view,layer};});
+ report.ecologyExpected={...ecologyExpected,sourcePlanHashes:{flora:createHash('sha256').update(floraBytes).digest('hex'),canal:createHash('sha256').update(canalBytes).digest('hex')},scope:'Exact authored placement counts and active render-pool presence; screenshots require visual review. This smoke does not establish native performance.'};
  browser=await chromium.launch({channel:'chrome',headless:process.env.BELLE_BROWSER_HEADED!=='1',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--gpu-watchdog-timeout-seconds=60']});
  report.browserVersion=browser.version();
  for(const entry of cases){
@@ -58,7 +98,7 @@ try{
   page.on('response',response=>observeEvidence(evidence,phase,()=>{if(response.status()>=400)evidence.errors.push('HTTP '+response.status()+' '+response.url());}));
   page.on('requestfailed',request=>observeEvidence(evidence,phase,()=>recordRequestFailure(evidence,request,phase)));
   try{
-   await page.goto(target.href+'?profile=1&verify='+sha,{waitUntil:'domcontentloaded',timeout:45000});
+   await page.goto(target.href+'?profile=1&gds-capture=1&verify='+sha,{waitUntil:'domcontentloaded',timeout:45000});
    await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),null,{timeout:180000});
    await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');assert.match(await page.title(),/Belle Isle/i);
    if(await page.locator('#startup-motion').getAttribute('aria-pressed')!=='true')await tap(page.locator('#startup-motion'));
@@ -110,6 +150,46 @@ try{
    }
    // Pause and resume through real UI; no timeline or input-state substitution.
    await tap(page.locator('#pause'));await expect(page.locator('#pause')).toHaveText('Resume');await tap(page.locator('#pause'));await expect(page.locator('#pause')).toHaveText('Pause');
+   // Exercise the published ecology through the same Guide and settings as a
+   // player. Read-only snapshots observe real pools; they never place a camera,
+   // seed animation state, replace a counter or stand in for the native gates.
+   evidence.ecology={passed:false,visits:[],reducedMotion:{passed:false}};
+   const observeEcology=async()=>assertEcologySnapshot(await page.evaluate(()=>window.__jeffersonEcology?.()??null),ecologyExpected);
+   const ecologyFrame=async()=>{const before=await submissions();await expect.poll(submissions,{timeout:90000}).toBeGreaterThan(before+2);const gpu=await page.locator('#game').evaluate(waitForEcologyFrame);return{before,after:await submissions(),gpu};};
+   const openMenu=async()=>{if(!await page.locator('#ride-menu').isVisible())await tap(page.locator('#tools-toggle'));};
+   const settings=async()=>{await openMenu();await tap(page.locator('#settings-open'));await expect(page.locator('#settings')).toBeVisible();};
+   const closeSettings=async()=>{await tap(page.locator('#settings [data-close="settings"]'));await page.bringToFront();await page.locator('#game').focus();};
+   phase='ecology:setup';evidence.ecology.initial=await observeEcology();
+   await settings();await page.locator('#season-month').selectOption('7');await page.locator('#sky-preset').selectOption('12');await page.locator('#sky-cycle').uncheck();await closeSettings();
+   for(const view of ecologyViews){
+    phase='ecology:'+view.id;const visit={id:view.id,name:view.name,layer:view.layer,passed:false};evidence.ecology.visits.push(visit);
+    await openMenu();await tap(page.locator('#map-open'));
+    const card=page.locator('#landmarks .landmark').filter({has:page.getByRole('heading',{name:view.name,exact:true})});
+    await expect(card).toHaveCount(1);await tap(card.getByRole('button',{name:'Travel to path',exact:true}));await expect(page.locator('#guide')).not.toBeVisible();
+    await page.bringToFront();await page.locator('#game').focus();visit.frame=await ecologyFrame();
+    visit.camera=await page.evaluate(()=>window.__gdsCamera?.()??null);
+    assert(visit.camera?.position?.every(Number.isFinite),'Missing read-only camera observation at '+view.id);
+    visit.arrivalDistanceM=Math.hypot(visit.camera.position[0]-view.x,visit.camera.position[2]-view.z);assert(visit.arrivalDistanceM<5,'Normal Guide travel missed its committed habitat view: '+view.id);
+    visit.snapshot=await observeEcology();const stats=visit.snapshot[view.layer];
+    assert(stats.draws>0&&(view.layer==='fauna'?stats.active:stats.visibleInstances)>0,'No active ecology render pool at '+view.id);
+    assert.equal(visit.snapshot.flora.month,7);assert.equal(visit.snapshot.canal.month,7);
+    if(view.layer==='canal'){assert(visit.snapshot.canal.water.activeSegments>0,'The local canal water layer is inactive');assert(Object.values(visit.snapshot.canal.visible).some(count=>count>0),'No aquatic flora instance reached the camera frustum');}
+    if(view.layer==='fauna'){
+     for(const species of Object.keys(ecologyExpected.fauna.species))assert(visit.snapshot.fauna.visible[species]>0,'No active '+species+' pool at the sheltered shoal');
+     assert(visit.snapshot.shallows.activeWindows>0,'The fish viewing surface is inactive');
+     const motion=evidence.ecology.reducedMotion;motion.site=view.id;
+     await settings();await page.locator('#motion').check();await closeSettings();await ecologyFrame();motion.frozenBefore=await observeEcology();
+     assert.equal(motion.frozenBefore.animation.reducedMotion,true);const before=await submissions();await page.waitForTimeout(2000);await ecologyFrame();motion.frozenAfter=await observeEcology();motion.renderedFrames=(await submissions())-before;
+     assert(motion.renderedFrames>2,'Reduced-motion proof requires continuing rendered frames');assert.equal(motion.frozenAfter.animation.time,motion.frozenBefore.animation.time,'Fauna clock advanced under reduced motion');assert.equal(motion.frozenAfter.animation.poseHash,motion.frozenBefore.animation.poseHash,'Fauna poses changed under reduced motion');
+     // Software frames can exceed the fauna clock's 0.5 s eligible interval.
+     // Require the real control and rendering to resume, retaining any actual
+     // clock advancement as an observation, not a hardware-speed requirement.
+     await settings();await page.locator('#motion').uncheck();await closeSettings();await expect.poll(async()=>(await observeEcology()).animation.reducedMotion,{timeout:45000}).toBe(false);motion.resumeFrame=await ecologyFrame();motion.resumed=await observeEcology();assert.equal(motion.resumed.animation.reducedMotion,false);motion.animationTimeAdvanced=motion.resumed.animation.time>motion.frozenAfter.animation.time;motion.scope='Reduced-motion freeze and native control resume with rendered frames; eligible-cadence animation resume is checked separately on native hardware.';
+     await settings();await page.locator('#motion').check();await closeSettings();await ecologyFrame();assert.equal((await observeEcology()).animation.reducedMotion,true);motion.passed=true;
+    }
+    await shot(view.id);visit.passed=true;
+   }
+   assert(evidence.ecology.visits.every(visit=>visit.passed)&&evidence.ecology.reducedMotion.passed,'Incomplete live ecology proof');evidence.ecology.passed=true;
    assert.deepEqual(evidence.errors,[],'No unexpected console, asset or context errors');assert.deepEqual(evidence.failedRequests,[],'No aborted or failed requests');evidence.functionalPassed=true;
   }catch(error){evidence.failure=error.stack||String(error);phase='failure-capture';try{await shot('failure');}catch(captureError){recordEvidenceError(evidence,'failure-screenshot',captureError);}throw error;}
   finally{phase='cleanup';await cleanupCinematicCase(evidence,()=>context.tracing.stop({path:resolve(output,entry.name+'-trace.zip')}),()=>context.close());}
