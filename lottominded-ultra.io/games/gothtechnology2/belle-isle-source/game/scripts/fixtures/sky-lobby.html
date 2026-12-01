@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sky Circuit lobby component verification</title><style>*{box-sizing:border-box}[hidden]{display:none!important}:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#111e2b;color:#eef9ff}body{margin:0}button,input,summary{min-height:44px}button{font:inherit;padding:8px;background:#19373b;color:#fff;border:1px solid #9abfb9}</style></head><body><canvas id="game" tabindex="0"></canvas><button id="friends-open">Friends</button><button id="welcome-friends">Join friends</button><script type="module">
+import {BelleOnlineRooms} from '../../src/belle/onlineRooms.ts';
+new BelleOnlineRooms({clear(){},ride(){},sky:()=>({hour:16.7,cycle:true,dayMinutes:20,clouds:'changing'}),syncSky(){},localSky(){},skyHost(){},follow(){}});
+document.body.dataset.componentReady='true';
+</script></body></html>

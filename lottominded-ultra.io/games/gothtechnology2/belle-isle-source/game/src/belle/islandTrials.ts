@@ -2,7 +2,12 @@ import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {referenceGate,referenceRoute} from './referenceRace.ts';
 import {TrialStartPresentation} from './trialStartPresentation.ts';
 import * as T from 'three';
-import {trialCourses} from './trialCourses.ts';
+import {trialCourses, withTrialLaps} from './trialCourses.ts';
+import {SkyCircuitRace, circuitPlan, createCircuitPlan, SKY_CIRCUIT_PROTOCOL, type CircuitPlan, type CircuitFlight} from './skyCircuitNetwork.ts';
+import {SkyCircuitAtmosphere} from './skyCircuitAtmosphere.ts';
+import {circuitPeerObstacle} from './skyCircuitMotion.ts';
+import {createSkyEnvironment, skyCircuitHazard, type SkyEnvironment} from './skyEnvironment.ts';
+import type {BelleOnlineRooms} from './onlineRooms.ts';
 import {TrialRun, formatTrialTime, formatTrialSplit, type TrialCourse, type TrialPose, type TrialVehicle} from './trialRules.ts';
 import {TrialRecords} from './trialRecords.ts';
 import {TrialAudio} from './trialAudio.ts';
@@ -18,8 +23,12 @@ type Hooks = {
   running(): boolean;
   reducedMotion(): boolean;
   clear(): void;
-  prepare(course: TrialCourse, signal: AbortSignal): Promise<boolean>;
+  prepare(course: TrialCourse, signal: AbortSignal, room?: {spawn: TrialPose}): Promise<boolean>;
   leave(): void;
+  online?(): BelleOnlineRooms | undefined;
+  flight?(): CircuitFlight;
+  environment?(): SkyEnvironment | null;
+  assistance?(boost: number, wind: {x: number; z: number}, teammate: TrialPose | null, cloudDensity?: number): void;
 };
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
@@ -54,6 +63,22 @@ export class IslandTrials {
   private ghostsEnabled = initialGhostVisibility();
   private readonly mapGhostPose = createTrialGhostPose();
   private current?: TrialCourse;
+  private circuit?: SkyCircuitRace;
+  private invitation?: {plan: CircuitPlan; course: TrialCourse; received: number};
+  private atmosphere?: SkyCircuitAtmosphere;
+  private raceEnvironment?: SkyEnvironment;
+  private selectedLaps: 1 | 2 | 3 = 1;
+  private lastOffer = -Infinity;
+  private readonly lapSelect = node('select');
+  private readonly partnerSelect = node('select');
+  private readonly invitationPanel = node('section', 'trial-invitation');
+  private readonly teamPanel = node('details', 'trial-team-panel');
+  private readonly teamSummary = node('summary', '', 'WINGMAN · 0%');
+  private readonly teamStatus = node('output', 'trial-team-status');
+  private readonly hazardStatus = node('p', 'trial-hazard');
+  private readonly wingmanHeld = new Set<string>();
+  private teamCamera = false;
+  private readonly teamView = button('Team camera: off', () => { this.teamCamera = !this.teamCamera; this.teamView.textContent = 'Team camera: ' + (this.teamCamera ? 'on' : 'off'); this.teamView.setAttribute('aria-pressed', String(this.teamCamera)); });
   private run?: TrialRun;
   private actor?: TrialPose;
   private preparing = false;
@@ -132,11 +157,15 @@ export class IslandTrials {
   }
 
   get active() { return !!this.current && (this.preparing || !!this.run); }
-  get inputLocked() { return this.active && (this.preparing || this.skipNext || !this.lastRunning || this.run?.status !== 'running'); }
+  get inputLocked() { return this.active && (this.preparing || this.skipNext || !this.lastRunning || this.run?.status !== 'running' || !!this.circuit && this.circuit.phase !== 'racing'); }
   // A fresh held control may be captured during countdown, but cannot move the vehicle yet.
   get inputCaptureLocked() { return this.active && (this.preparing || !this.run || this.run.status === 'finished' || this.run.status === 'invalid'); }
   get vehicle() { return this.current?.vehicle; }
   captureAudio() { return this.audio.capture(); }
+  get roomRace() { return !!this.circuit; }
+  peerObstacle(origin:{x:number;y:number;z:number},direction:{x:number;y:number;z:number},distance:number,radius:number){
+    return circuitPeerObstacle(origin,direction,distance,radius,this.circuit?.phase==='racing'?this.circuit.peerPose(performance.now()):null);
+  }
 
   private refreshSound() {
     this.soundToggle.textContent = `Gate sounds: ${this.audio.enabled ? 'on' : 'off'}`;
@@ -190,8 +219,16 @@ export class IslandTrials {
     this.ghostToggle.id = 'trial-ghost-toggle'; this.ghostToggle.setAttribute('aria-describedby', 'trial-ghost-status');
     this.ghostStatus.id = 'trial-ghost-status'; this.ghostStatus.setAttribute('role', 'status');
     ghosts.append(this.ghostToggle, this.ghostStatus); this.refreshGhostSettings();
+    const raceOptions = node('div', 'trial-race-options');
+    const laps = node('label', '', 'Sky Circuit laps'); this.lapSelect.setAttribute('aria-label', 'Sky Circuit laps');
+    for (const count of [1, 2, 3]) this.lapSelect.add(new Option(count + (count === 1 ? ' lap' : ' laps · endurance'), String(count)));
+    this.lapSelect.onchange = () => { this.selectedLaps = Number(this.lapSelect.value) as 1 | 2 | 3; this.renderBoard(); }; laps.append(this.lapSelect);
+    const partner = node('label', '', 'Online wingman'); this.partnerSelect.setAttribute('aria-label', 'Online wingman'); partner.append(this.partnerSelect);
+    raceOptions.append(laps, partner, button('Find a room', () => { this.dismissBoard(); this.hooks.online?.()?.openPublicBrowser(); }));
+    this.invitationPanel.hidden = true; this.invitationPanel.setAttribute('aria-label', 'Sky Circuit invitation');
     this.board.append(this.boardClose, node('span', 'trial-eyebrow', 'DIGITAL STATIC / BELLE ISLE'), this.boardTitle, this.boardIntro, this.boardFeedback, this.boardCurrent, tabs, ghosts, this.boardContent,
-      sound, node('p', 'trial-note', 'Pass each numbered gate in order. The clock starts after the countdown. Menus and background tabs pause the run. R or Restart returns you to the start. Personal bests stay in this browser.'));
+      sound, node('p', 'trial-note', 'Pass every gate in order and return through START / FINISH to complete each lap. Online Wingman races share energy and pause for either rider; solo records stay separate.'));
+    this.board.insertBefore(raceOptions, ghosts); this.board.insertBefore(this.invitationPanel, raceOptions);
     this.board.addEventListener('cancel', event => { event.preventDefault(); this.dismissBoard(); });
     this.board.addEventListener('keydown', event => event.stopPropagation());
     document.body.append(this.board);
@@ -212,7 +249,8 @@ export class IslandTrials {
     this.hudGhosts.append(this.hudPaceGhost, this.hudRecordedGhost, this.hudGhostNotice);
     this.hudGhosts.style.setProperty('--trial-pace-color', TRIAL_GHOST_COLORS.pace);
     this.hudGhosts.style.setProperty('--trial-recorded-color', TRIAL_GHOST_COLORS.recorded);
-    summary.append(this.hudSeries, this.hudTitle, timing, this.hudProgress, this.hudDirection, this.hudAltitude, this.hudBest, this.hudGhosts);
+    this.hazardStatus.setAttribute('role', 'status'); this.hazardStatus.hidden = true;
+    summary.append(this.hudSeries, this.hudTitle, timing, this.hudProgress, this.hudDirection, this.hudAltitude, this.hazardStatus, this.hudBest, this.hudGhosts);
     const map = node('figure', 'trial-map-wrap');
     this.hudMap.width = 360; this.hudMap.height = 200;
     this.hudMap.setAttribute('role', 'img'); this.hudMap.setAttribute('aria-label', 'Route map. The bright gate is next; the white arrow is your rider.');
@@ -221,8 +259,17 @@ export class IslandTrials {
     const restart = button('Restart · R', () => this.restart(), 'trial-primary'); restart.id = 'trial-restart';
     const exit = button('Leave race', () => this.interrupt()); exit.id = 'trial-exit';
     actions.append(restart, exit);
+    const sharedBoost = button('Hold Wingman · T', () => {}); sharedBoost.id = 'trial-wingman-boost'; sharedBoost.setAttribute('aria-label', 'Hold shared Wingman boost (T)');
+    let pointer: number | null = null;
+    sharedBoost.onpointerdown = event => { if (event.button !== 0 || pointer !== null || this.circuit?.phase !== 'racing' || !this.hooks.running()) return; event.preventDefault(); pointer = event.pointerId; this.wingmanHeld.add('pointer'); sharedBoost.setPointerCapture(event.pointerId); };
+    const release = (event: PointerEvent) => { if (pointer !== event.pointerId) return; pointer = null; this.wingmanHeld.delete('pointer'); };
+    sharedBoost.onpointerup = sharedBoost.onpointercancel = sharedBoost.onlostpointercapture = release;
+    sharedBoost.onkeydown = event => { if (['Enter', 'Space'].includes(event.code)) { event.preventDefault(); event.stopPropagation(); if (this.circuit?.phase === 'racing' && this.hooks.running()) this.wingmanHeld.add('button'); } };
+    sharedBoost.onkeyup = event => { if (['Enter', 'Space'].includes(event.code)) { event.preventDefault(); event.stopPropagation(); this.wingmanHeld.delete('button'); } };
+    sharedBoost.onblur = () => { this.wingmanHeld.delete('button'); this.wingmanHeld.delete('pointer'); pointer = null; };
+    this.teamPanel.append(this.teamSummary, this.teamStatus, node('p', '', 'Draft 5–28 m behind your partner. Both hold Wingman together to use the shared reserve.'), sharedBoost, this.teamView); this.teamPanel.hidden = true;
     this.live.setAttribute('role', 'status'); this.live.setAttribute('aria-live', 'polite'); this.live.setAttribute('aria-atomic', 'true');
-    this.hud.append(summary, map, actions, this.live); document.body.append(this.hud);
+    this.hud.append(summary, map, this.teamPanel, actions, this.live); document.body.append(this.hud);
   }
 
   open(vehicle?: TrialVehicle) {
@@ -246,20 +293,28 @@ export class IslandTrials {
     }
     this.boardContent.setAttribute('aria-labelledby', `trial-tab-${this.selected}`);
     this.boardCurrent.hidden = !this.active;
+    this.lapSelect.disabled = this.selected !== 'hoverbike';
+    const online = this.hooks.online?.(), selectedPartner = this.partnerSelect.value;
+    this.partnerSelect.replaceChildren();
+    for (const player of online?.members ?? []) if (player.id !== online?.self && player.circuit === 1) this.partnerSelect.add(new Option(player.name, player.id));
+    if ([...this.partnerSelect.options].some(option => option.value === selectedPartner)) this.partnerSelect.value = selectedPartner;
+    this.partnerSelect.disabled = !online?.isHost || this.partnerSelect.options.length === 0;
+    this.renderInvitation();
     if (this.current) this.boardCurrent.replaceChildren(node('span', '', `Current course: ${this.current.name}`), button('Leave race', () => { this.interrupt(); this.open(this.selected); }));
     this.boardContent.replaceChildren();
     const courses = this.courses.filter(course => course.vehicle === this.selected);
     const featured = courses.filter(course => course.category === 'island');
     const historic = courses.filter(course => course.category === 'grandprix');
     const practice = courses.filter(course => course.category === 'practice');
-    const cardFor = (course: TrialCourse) => {
+    const cardFor = (base: TrialCourse) => {
+      const course = base.vehicle === 'hoverbike' ? withTrialLaps(base, this.selectedLaps) : base;
       const card = node('article', 'trial-course'); card.style.setProperty('--trial-course-color', course.color);
       card.dataset.category = course.category ?? 'island';
       const preview = node('canvas', 'trial-course-map'); preview.width = 640; preview.height = 240;
       preview.setAttribute('role', 'img'); preview.setAttribute('aria-label', `${course.name}: ${distanceLabel(course.distance)}, ${course.gates.length} ordered checkpoints.`);
       this.drawCourseMap(preview, course);
       const content = node('div', 'trial-course-content');
-      const metrics = node('p', 'trial-course-meta', `${course.category === 'practice' ? 'PRACTICE SPRINT' : course.category === 'grandprix' ? (course.laps === 3 ? 'GRAND PRIX · 3 LAPS' : 'GRAND PRIX · QUALIFYING') : 'FULL ISLAND · ONE LAP'} / ${distanceLabel(course.distance)} / ${course.gates.length} GATES`);
+      const metrics = node('p', 'trial-course-meta', `${course.vehicle === 'hoverbike' && (course.laps ?? 1) > 1 ? 'ENDURANCE · ' + course.laps + ' LAPS' : course.category === 'practice' ? 'PRACTICE CIRCUIT' : course.category === 'grandprix' ? (course.laps === 3 ? 'GRAND PRIX · 3 LAPS' : 'GRAND PRIX · QUALIFYING') : 'FULL ISLAND · ONE LAP'} / ${distanceLabel(course.distance)} / ${course.gates.length} GATES`);
       const best = this.records.best(course);
       const record = node('p', 'trial-course-record'); record.append(node('span', '', 'PERSONAL BEST'), node('strong', '', best === null ? 'Set the first time' : formatTrialTime(best)));
       const controls = course.vehicle === 'hoverbike'
@@ -270,6 +325,7 @@ export class IslandTrials {
       content.append(metrics, node('h3', '', course.name), node('p', 'trial-course-description', course.description));
       if (Number.isFinite(course.targetSeconds) && course.targetSeconds! > 0) content.append(node('p', 'trial-course-pace', `Pace guide · ${formatTrialTime(course.targetSeconds!)}`));
       content.append(record, node('p', 'trial-course-controls', controls), start);
+      if (course.vehicle === 'hoverbike') content.append(button('Wingman race · online', () => this.inviteWingman(base, course), 'trial-online-start'));
       card.append(preview, content); return card;
     };
     for (const course of featured) this.boardContent.append(cardFor(course));
@@ -291,8 +347,56 @@ export class IslandTrials {
     if (!this.records.available) this.boardContent.append(node('p', 'trial-note', 'Browser storage is unavailable. Your best times will last for this visit.'));
   }
 
-  private async begin(course: TrialCourse) {
+  private networkRace(plan: CircuitPlan, course: TrialCourse) {
+    const online = this.hooks.online?.(); if (!online?.online) return;
+    return new SkyCircuitRace(plan, course, online.self, message => online.sendCircuit(message), (a, b) => {
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, distance = Math.hypot(dx, dy, dz);
+      return distance > 0 && this.terrain.raycastFlight({x: a.x, y: a.y + .7, z: a.z}, {x: dx / distance, y: dy / distance, z: dz / distance}, distance, .5) === null;
+    });
+  }
+
+  private inviteWingman(base: TrialCourse, course: TrialCourse) {
+    const online = this.hooks.online?.();
+    if (!online?.online) { this.dismissBoard(); online?.open(); return; }
+    if (!online.isHost) { this.toast('The room host chooses the course. Ask them to invite you as wingman.'); return; }
+    const partner = online.members.find(p => p.id === this.partnerSelect.value && p.id !== online.self && p.circuit === 1), host = online.members.find(p => p.id === online.self);
+    if (!partner || !host) { this.toast('Join a room with a second rider using this game version, then choose a wingman.'); return; }
+    const plan = createCircuitPlan(crypto.randomUUID(), online.self, base.id, course, [{id: host.id, name: host.name}, {id: partner.id, name: partner.name}]);
+    const race = this.networkRace(plan, course); if (!race) return;
+    online.sendCircuit(plan); this.lastOffer = performance.now(); void this.begin(course, race);
+  }
+
+  receiveCircuit(sender: string, message: unknown) {
+    const online = this.hooks.online?.(); if (!online?.online) return;
+    const m = message as Partial<CircuitPlan> | null;
+    if (m?.kind === 'offer') {
+      if (this.circuit || this.active || sender !== online.hostId || ![1, 2, 3].includes(m.laps ?? 0)) return;
+      const base = this.courses.find(c => c.id === m.baseCourse && c.vehicle === 'hoverbike'); if (!base) return;
+      const course = withTrialLaps(base, m.laps!), plan = circuitPlan(message, online.hostId, online.members.map(p => p.id), course);
+      if (!plan || !plan.players.some(p => p.id === online.self)) return;
+      if (this.invitation?.plan.id === plan.id) { this.invitation.received = performance.now(); return; }
+      this.invitation = {plan, course, received: performance.now()}; this.renderInvitation();
+      this.toast(plan.players[0].name + ' invited you to ' + course.name + '. Open Sky Circuit to join.');
+      return;
+    }
+    this.circuit?.receive(sender, message, performance.now());
+  }
+
+  private renderInvitation() {
+    const invite = this.invitation, online = this.hooks.online?.();
+    if (!invite || !online?.online || invite.plan.host !== online.hostId || performance.now() - invite.received > 90000) { this.invitation = undefined; this.invitationPanel.hidden = true; return; }
+    this.invitationPanel.hidden = false;
+    this.invitationPanel.replaceChildren(node('p', '', invite.plan.players[0].name + ' invites you to ' + invite.course.name + '.'),
+      button('Join Wingman race', () => { const race = this.networkRace(invite.plan, invite.course); if (!race) return; this.invitation = undefined; this.invitationPanel.hidden = true; void this.begin(invite.course, race); }, 'trial-primary'),
+      button('Decline', () => { online.sendCircuit({kind: 'leave', protocol: SKY_CIRCUIT_PROTOCOL, id: invite.plan.id, seq: 0}); this.invitation = undefined; this.invitationPanel.hidden = true; }));
+  }
+
+  private async begin(course: TrialCourse, circuit?: SkyCircuitRace) {
     if (!this.hooks.ready() || (!this.active && !this.hooks.available())) { this.toast('Return to exploration before starting a course.'); return; }
+    if (this.circuit && this.circuit !== circuit) this.circuit.cancel();
+    this.hooks.online?.()?.stopCircuitPeers(); this.circuit = circuit;
+    this.wingmanHeld.clear(); this.teamCamera = false; this.teamView.textContent = 'Team camera: off'; this.teamView.setAttribute('aria-pressed', 'false');
+    this.hooks.assistance?.(0, {x: 0, z: 0}, null);
     this.audio.silence();
     if (course.vehicle === 'hoverbike') void this.audio.unlock();
     this.preparation?.abort(); this.startPresentation.release();
@@ -300,6 +404,9 @@ export class IslandTrials {
     this.boardFeedback.hidden = true;
     const generation = ++this.generation, preparation = new AbortController(); this.preparation = preparation;
     this.current = course; this.run = undefined; this.preparing = true; this.completed = false; this.skipNext = true; this.lastRunning = false;
+    const sourceEnvironment = this.hooks.environment?.();
+    let seed = 2166136261; for (const character of course.id) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
+    this.raceEnvironment = sourceEnvironment ?? createSkyEnvironment(seed >>> 0, {hour: 16.7, cycle: true, dayMinutes: 20, clouds: 'changing'});
     this.ghostRecorder = undefined; this.recordedGhost = this.paceGhost = null; this.ghostView.clear();
     this.previousNext = -1; this.previousStatus = ''; this.bestBefore = this.records.best(course);
     this.lastUi = -Infinity; this.hud.dataset.offCourse = 'false';
@@ -311,12 +418,14 @@ export class IslandTrials {
     this.hooks.clear(); this.buildRoute(course); this.world.visible = false;
     this.refreshHud();
     try {
-      const ready = await this.hooks.prepare(course, preparation.signal);
+      const roomSpawn = spawnPose(course);
+      if (circuit) { const side = circuit.plan.players.findIndex(p => p.id === circuit.self) === 0 ? -3 : 3; roomSpawn.x += Math.cos(course.start.heading) * side; roomSpawn.z -= Math.sin(course.start.heading) * side; }
+      const ready = await this.hooks.prepare(course, preparation.signal, circuit ? {spawn: roomSpawn} : undefined);
       if (preparation.signal.aborted || generation !== this.generation) return;
       if (!ready) { this.failedStart(course.vehicle); return; }
-      this.run = new TrialRun(course); this.run.restart(spawnPose(course));
-      this.recordedGhost = this.ghostStore.best(course); this.paceGhost = createTrialPaceGhost(course);
-      this.ghostRecorder = new TrialGhostRecorder(course); this.ghostView.setCourse(course); this.updateGhosts();
+      this.run = circuit?.localRun ?? new TrialRun(course); this.run.restart(circuit ? roomSpawn : spawnPose(course));
+      if (!circuit) { this.recordedGhost = this.ghostStore.best(course); this.paceGhost = createTrialPaceGhost(course); this.ghostRecorder = new TrialGhostRecorder(course); }
+      this.ghostView.setCourse(course); this.updateGhosts();
       this.world.visible = true; this.syncGates(); this.refreshHud();
       // Course/vehicle/gates must have a completed real frame before countdown.
       // Retain that starting-line view during countdown so native controls and
@@ -324,6 +433,7 @@ export class IslandTrials {
       await this.startPresentation.prepare(preparation.signal);
       if (preparation.signal.aborted || generation !== this.generation) return;
       this.preparing = false; this.skipNext = true; this.lastRunning = false;
+      if (circuit) { this.hooks.online?.()?.startCircuitPeers(circuit.plan.id, circuit.plan.players.map(p => p.id)); circuit.markReady(roomSpawn, performance.now()); }
       this.refreshHud(); this.canvas.focus();
       this.live.textContent = `${course.name}. Starting-line view held during countdown. Get ready. Pass all ${course.gates.length} gates in order.`;
     } catch (error) {
@@ -340,10 +450,14 @@ export class IslandTrials {
     else this.toast(message);
   }
 
-  restart() { if (this.current) void this.begin(this.current); }
+  restart() {
+    if (this.circuit) { this.interrupt(); this.open('hoverbike'); this.toast('Choose a course and invite your wingman for a fresh shared start.'); }
+    else if (this.current) void this.begin(this.current);
+  }
 
   key(event: KeyboardEvent) {
     if (!this.active || event.ctrlKey || event.altKey || event.metaKey) return false;
+    if (event.code === 'KeyT' && this.circuit) { event.preventDefault(); if (this.circuit.phase === 'racing' && this.hooks.running()) this.wingmanHeld.add('key'); return true; }
     if (event.code === 'KeyR') { event.preventDefault(); if (!event.repeat) this.restart(); return true; }
     const locked = ['KeyF', 'KeyB', 'KeyG', 'KeyP', 'KeyJ'].includes(event.code) || (event.code === 'KeyE' && this.vehicle === 'onewheel');
     if (!locked) return false;
@@ -351,14 +465,24 @@ export class IslandTrials {
     if (!event.repeat) this.toast('Stay on your race vehicle. Use Restart for a fresh run or Leave race to explore.');
     return true;
   }
+  keyUp(code: string) { if (code === 'KeyT') this.wingmanHeld.delete('key'); }
 
   /** Focus and menu changes discard one interval while movement is held. Never calls clear(). */
   suspend(actor?: TrialPose) {
     this.audio.silence();
+    this.wingmanHeld.clear(); this.hooks.assistance?.(0, {x: 0, z: 0}, null);
     if (!this.active) return;
     if (actor) this.actor = {...actor};
     this.skipNext = true; this.lastRunning = false;
-    if (this.run && this.actor) this.run.suspend(this.actor);
+    if (this.run && this.actor) {
+      if (this.circuit) {
+        // The room coordinator owns the queued scoring anchors. Notify pause
+        // immediately: a hidden page can stop receiving animation frames.
+        const now=performance.now(),flight=this.hooks.flight?.();
+        if(flight)this.circuit.submit(this.actor,{...flight,requestBoost:false},true,now);
+        if(this.circuit.isHost)this.circuit.advance(0,now,this.hooks.online?.()?.members.map(p=>p.id)??[]);
+      } else this.run.suspend(this.actor);
+    }
   }
 
   update(seconds: number, actor: TrialPose, now: number) {
@@ -369,17 +493,37 @@ export class IslandTrials {
       const allowed = this.hooks.running();
       const previousGate = this.run.next;
       if (!allowed && this.lastRunning && this.run.status !== 'finished') this.audio.silence();
-      if (this.skipNext || !allowed || !this.lastRunning) { this.run.suspend(actor); this.skipNext = false; }
+      if (this.circuit) {
+        const online = this.hooks.online?.();
+        if (!online?.online || online.hostId !== this.circuit.plan.host) this.circuit.cancel('The room connection changed. Choose a new shared race.', false);
+        const flight = this.hooks.flight?.() ?? {speed: 0, airborne: true, requestBoost: false, brake: false, throttle: 0, collision: false};
+        this.circuit.submit(actor, {...flight, requestBoost: this.wingmanHeld.size > 0}, !allowed, now);
+        this.circuit.advance(seconds, now, online?.members.map(p => p.id) ?? []);
+        if (this.circuit.isHost && this.circuit.phase === 'waiting' && now - this.lastOffer > 1000) { this.lastOffer = now; online?.sendCircuit(this.circuit.plan); }
+        if (this.circuit.phase === 'cancelled') { this.run.status = 'invalid'; this.run.reason = this.circuit.reason; }
+        this.skipNext = false;
+      } else if (this.skipNext || !allowed || !this.lastRunning) { this.run.suspend(actor); this.skipNext = false; }
       else this.run.step(seconds, actor, true);
       this.lastRunning = allowed;
-      if (allowed && this.run.status === 'running') this.ghostRecorder?.record(this.run.elapsed, actor);
+      if (!this.circuit && allowed && this.run.status === 'running') this.ghostRecorder?.record(this.run.elapsed, actor);
       if (this.run.next !== this.previousNext || this.run.status !== this.previousStatus) {
         this.syncGates(); this.previousNext = this.run.next; this.previousStatus = this.run.status;
         if (this.run.status === 'running') this.live.textContent = this.run.next === 0 ? 'Go! Ride through gate 1.' : `Checkpoint ${this.run.next} cleared. ${this.current!.gates.length - this.run.next} to go.`;
       }
-      if (!this.completed && (this.run.status === 'finished' || this.run.status === 'invalid')) { this.completed = true; this.showResults(); }
+      const ended = this.circuit ? this.circuit.phase === 'finished' || this.circuit.phase === 'cancelled' : this.run.status === 'finished' || this.run.status === 'invalid';
+      if (!this.completed && ended) { this.completed = true; this.showResults(); }
       // Results clear input before the final chime. Opening the results must not cut it off.
       if (allowed && this.current?.vehicle === 'hoverbike' && this.run.next > previousGate) this.audio.checkpoint(this.run.status === 'finished');
+      const playing = allowed && this.run.status === 'running' && (!this.circuit || this.circuit.phase === 'racing');
+      const environment = this.circuit ? this.hooks.environment?.() ?? this.raceEnvironment : this.raceEnvironment;
+      const hazard = skyCircuitHazard(playing && (this.circuit || (this.current!.laps ?? 1) > 1) ? this.current! : null, this.circuit?.elapsed ?? this.run.elapsed, actor, environment ?? null);
+      this.hazardStatus.hidden = !hazard.warning; this.hazardStatus.textContent = hazard.warning;
+      this.hud.dataset.hazard = JSON.stringify({phase: hazard.phase, strength: hazard.strength, wind: hazard.wind});
+      this.hooks.assistance?.(playing ? this.circuit?.energy.boost ?? 0 : 0, playing ? hazard.wind : {x: 0, z: 0}, playing && this.teamCamera ? this.circuit?.peerPose(now) ?? null : null, playing ? hazard.cloudDensity : 0);
+      const networkRacers = this.circuit?.racers(now).sort((a, b) => b.next - a.next || (a.finish ?? Infinity) - (b.finish ?? Infinity));
+      const racers = networkRacers?.map((p, place) => ({...p, place: place + 1})) ?? [{id: 'local', ...actor, speed: this.hooks.flight?.().speed ?? 0, place: 1}];
+      this.atmosphere?.update({clock: this.circuit?.elapsed ?? this.run.elapsed, active: playing, paused: !playing, reducedMotion: this.hooks.reducedMotion(), camera: actor, racers,
+        audio: {enabled: this.audio.enabled, unlocked: this.audio.unlocked, volume: .7}});
     }
     this.updateGhosts();
     if (now - this.lastUi >= 80 || this.preparing) { this.lastUi = now; this.refreshHud(); }
@@ -388,6 +532,8 @@ export class IslandTrials {
   interrupt(message = '') {
     const wasActive = this.active, hadDialog = this.board.open || this.results.open;
     this.audio.silence();
+    this.circuit?.cancel(); this.circuit = undefined; this.hooks.online?.()?.stopCircuitPeers();
+    this.wingmanHeld.clear(); this.hooks.assistance?.(0, {x: 0, z: 0}, null, 0); this.raceEnvironment = undefined;
     this.preparation?.abort(); this.startPresentation.release(); this.preparation = undefined; this.generation++;
     this.current = undefined; this.run = undefined; this.preparing = false; this.skipNext = false; this.lastRunning = false; this.completed = false;
     this.ghostRecorder = undefined; this.recordedGhost = this.paceGhost = null; this.ghostView.clear();
@@ -404,14 +550,27 @@ export class IslandTrials {
   private refreshHud() {
     const course = this.current; this.hud.hidden = !this.active;
     if (!course) return;
+    const reduced=this.hooks.reducedMotion();
+    this.teamView.disabled=reduced;this.teamView.title=reduced?'Team camera is available when reduced motion is off.':'';
+    if(reduced&&this.teamCamera){this.teamCamera=false;this.teamView.textContent='Team camera: off';this.teamView.setAttribute('aria-pressed','false');}
     const run = this.run, paused = !this.preparing && !this.hooks.running();
     this.hud.dataset.status = this.preparing ? 'preparing' : run?.status ?? 'idle';
     this.hud.dataset.reducedMotion = String(this.hooks.reducedMotion());
     this.hud.dataset.startPresentation = JSON.stringify(this.startPresentation.snapshot);
-    this.hud.dataset.next = String(run?.next ?? 0); this.hud.dataset.elapsed = String(run?.finish ?? run?.elapsed ?? 0); this.hud.dataset.course = course.id;
+    this.hud.dataset.atmosphere = JSON.stringify(this.atmosphere?.snapshot ?? null);
+    this.teamPanel.hidden = !this.circuit;
+    if (this.circuit) {
+      const energy = this.circuit.energy;
+      this.teamSummary.textContent = 'WINGMAN · ' + Math.round(energy.energy * 100) + '%';
+      this.teamStatus.textContent = this.circuit.phase === 'waiting' ? 'Waiting for both riders to be ready' : this.circuit.phase === 'paused' ? 'Both riders paused · return to the game to resume' : energy.engaged ? 'Shared boost active' : energy.waitingForPartner ? 'Waiting for your partner’s boost' : energy.drafting ? 'Drafting · reserve charging' : 'Stay close and line up behind your partner';
+      this.hud.dataset.wingman = JSON.stringify(energy); this.hud.dataset.connection = this.hooks.online?.()?.circuitConnection ?? 'relay';
+      this.hud.querySelector('#trial-wingman-boost')?.setAttribute('aria-pressed', String(this.wingmanHeld.size > 0));
+    } else { delete this.hud.dataset.wingman; delete this.hud.dataset.connection; }
+    const displayedElapsed=run?.finish??this.circuit?.elapsed??run?.elapsed??0;
+    this.hud.dataset.next = String(run?.next ?? 0); this.hud.dataset.elapsed = String(displayedElapsed); this.hud.dataset.course = course.id;
     this.hudSeries.textContent = seriesName(course.vehicle).toUpperCase(); this.hudTitle.textContent = course.name;
-    this.hudTimer.textContent = formatTrialTime(run?.finish ?? run?.elapsed ?? 0);
-    this.hudStatus.textContent = this.preparing ? 'GETTING READY' : paused && run?.status !== 'finished' && run?.status !== 'invalid' ? 'PAUSED' : run?.status === 'countdown' ? `${Math.max(1, Math.ceil(run.countdown))} · GET READY` : run?.status === 'finished' ? 'FINISHED' : run?.status === 'invalid' ? 'RUN ENDED' : 'RACING';
+    this.hudTimer.textContent = formatTrialTime(displayedElapsed);
+    this.hudStatus.textContent = this.preparing ? 'GETTING READY' : this.circuit?.phase === 'waiting' ? 'WAITING FOR WINGMAN' : this.circuit?.phase === 'paused' || paused && run?.status !== 'finished' && run?.status !== 'invalid' ? 'PAUSED' : run?.status === 'countdown' ? `${Math.max(1, Math.ceil(run.countdown))} · GET READY` : run?.status === 'finished' ? this.circuit?.active ? 'FINISHED · WINGMAN RACING' : 'FINISHED' : run?.status === 'invalid' ? 'RUN ENDED' : 'RACING';
     const next = run?.next ?? 0;
     this.hudProgress.textContent = course.laps && course.laps > 1 && course.gatesPerLap
       ? `Lap ${Math.min(course.laps, Math.floor(next / course.gatesPerLap) + 1)} / ${course.laps} · Gate ${run?.status === 'finished' ? course.gatesPerLap : next % course.gatesPerLap + 1} / ${course.gatesPerLap}`
@@ -439,7 +598,7 @@ export class IslandTrials {
       ? `Off course. Follow the route map and direction to gate ${next + 1}.`
       : `Back on course. Continue to gate ${next + 1}.`;
     if (run?.status === 'invalid') this.hudDirection.textContent = run.reason || 'Restart to begin a fresh timed run.';
-    const best = this.records.best(course); this.hudBest.textContent = best === null ? 'PERSONAL BEST —' : `PERSONAL BEST ${formatTrialTime(best)}`;
+    const best = this.records.best(course); this.hudBest.textContent = this.circuit ? 'ROOM RACE · SEPARATE FROM SOLO RECORDS' : best === null ? 'PERSONAL BEST —' : `PERSONAL BEST ${formatTrialTime(best)}`;
     const ghostTime = run?.elapsed ?? 0;
     const ghostRaceActive = run?.status === 'running' || run?.status === 'countdown';
     this.hudPaceGhost.hidden = !this.ghostsEnabled || !ghostRaceActive || !this.paceGhost || ghostTime > this.paceGhost.seconds;
@@ -461,6 +620,7 @@ export class IslandTrials {
 
   private showResults() {
     const course = this.current, run = this.run; if (!course || !run) return;
+    if (this.circuit) { this.showRoomResults(); return; }
     const replayTrack = run.status === 'finished' && this.actor ? this.ghostRecorder?.finish(run, this.actor) : null;
     const ghostSaved = replayTrack ? this.ghostStore.save(replayTrack) : null;
     this.ghostRecorder = undefined;
@@ -495,12 +655,26 @@ export class IslandTrials {
     this.updateGhosts(); this.refreshHud();
   }
 
+  private showRoomResults() {
+    const circuit = this.circuit; if (!circuit) return;
+    this.hooks.clear(); this.hooks.assistance?.(0, {x: 0, z: 0}, null, 0);
+    const title = node('h2', '', circuit.phase === 'finished' ? 'Wingman circuit complete.' : 'Room race ended.'); title.id = 'trial-results-title';
+    const table = node('ol', 'trial-room-results');
+    const order = [...circuit.plan.players].sort((a, b) => (circuit.runs.get(a.id)!.finish ?? Infinity) - (circuit.runs.get(b.id)!.finish ?? Infinity));
+    for (const player of order) table.append(node('li', '', player.name + ' · ' + formatTrialTime(circuit.runs.get(player.id)!.finish)));
+    this.results.replaceChildren(node('span', 'trial-eyebrow', 'SKY CIRCUIT · WINGMAN'), title, table,
+      node('p', 'trial-note', circuit.reason || 'Both riders returned through the final start/finish line. Shared-boost results are kept separate from solo personal bests.'),
+      button('Choose next course', () => { this.interrupt(); this.open('hoverbike'); }, 'trial-primary'), button('Return to exploring', () => this.interrupt()));
+    if (!this.results.open) this.results.showModal(); this.refreshHud();
+  }
+
   private toast(text: string) {
     clearTimeout(this.noticeTimer); this.notice.textContent = text; this.notice.hidden = false;
     this.noticeTimer = window.setTimeout(() => { this.notice.hidden = true; }, 4500);
   }
 
   private clearRoute() {
+    this.atmosphere?.dispose(); this.atmosphere = undefined;
     const geometries = new Set<T.BufferGeometry>(), materials = new Set<T.Material>(), textures = new Set<T.Texture>();
     this.world.traverse(object => {
       if ('geometry' in object && object.geometry instanceof T.BufferGeometry) geometries.add(object.geometry);
@@ -514,6 +688,7 @@ export class IslandTrials {
 
   private buildRoute(course: TrialCourse) {
     this.clearRoute();
+    if (course.vehicle === 'hoverbike') this.atmosphere = new SkyCircuitAtmosphere(this.scene, course.start, {route: course.gates.slice(0, course.gatesPerLap ?? course.gates.length), onCheer: gain => this.audio.cheer(gain), measureUpdates: true});
     const oneLapCount = course.laps && course.laps > 1 ? Math.floor((course.path.length - 1) / course.laps) + 1 : course.path.length;
     const path = course.path.slice(0,oneLapCount).map(point => new T.Vector3(point.x, point.y + (course.vehicle === 'onewheel' ? .12 : 0), point.z));
     if (path.length > 1) {
@@ -532,7 +707,7 @@ export class IslandTrials {
       if (ctx) {
         ctx.fillStyle = REFERENCE_STYLE?'#161e2bf5':'#092329e6'; ctx.fillRect(0, 0, 256, 120); ctx.strokeStyle = index === (course.gatesPerLap??course.gates.length) - 1 ? '#f5d38d' : course.color; ctx.lineWidth = 5; ctx.strokeRect(3, 3, 250, 114);
         ctx.fillStyle = '#f5eddb'; ctx.textAlign = 'center'; ctx.font = 'bold 58px system-ui'; ctx.fillText(String(index + 1).padStart(2, '0'), 128, 65);
-        ctx.font = '17px system-ui'; ctx.fillText(index === (course.gatesPerLap??course.gates.length) - 1 ? (course.laps && course.laps>1?'LAP / FINISH':'FINISH') : 'CHECKPOINT', 128, 100);
+        ctx.font = '17px system-ui'; ctx.fillText(index === (course.gatesPerLap??course.gates.length) - 1 ? (course.finishAtStart ? 'START / FINISH' : course.laps && course.laps>1?'LAP / FINISH':'FINISH') : 'CHECKPOINT', 128, 100);
         const texture = new T.CanvasTexture(label); texture.colorSpace = T.SRGBColorSpace;
         const sprite = new T.Sprite(new T.SpriteMaterial({map: texture, transparent: true, depthWrite: false}));
         const width = REFERENCE_STYLE?(ground?3.8:7):(ground?2.6:5); sprite.scale.set(width, width * 120 / 256, 1); sprite.position.y = height + (ground ? .85 : 1.5); group.add(sprite);
