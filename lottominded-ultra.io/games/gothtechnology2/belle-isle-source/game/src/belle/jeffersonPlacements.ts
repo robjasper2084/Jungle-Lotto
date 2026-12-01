@@ -71,8 +71,8 @@ const MARKET_APPROACH = [
 
 /**
  * Route planning data for native input only. Do not assign player or camera
- * state from these coordinates. The Dequindre anchor is reached through the
- * existing visible Guide action, then the listed route is walked normally.
+ * state from these coordinates. Each route joins at an existing visible
+ * Guide arrival and the remaining waypoints are walked normally.
  * Source point sampling is not a substitute for a native route recording.
  */
 export const JEFFERSON_CAMERA_TARGETS = [
@@ -88,7 +88,7 @@ export const JEFFERSON_CAMERA_TARGETS = [
     buildingYaw: -2.6173879483236124,
     yaw: 1.6487865338952563,
     viewHeading: 1.6487865338952563,
-    routeAnchor: 'spawn',
+    routeAnchor: 'stearns-guide',
     route: WORKSHOP_ROUTE,
     purpose: 'Workshop front and corner, roofline and DIGITAL STATIC sign; wide portrait framing candidate',
   },

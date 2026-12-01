@@ -275,14 +275,21 @@ async function desktopRouteControls(enabled) {
   (report.controlChanges ||= []).push({touchControlsEnabled: enabled, joystickMode: await page.locator('#joystick-mode').inputValue(), atMs: elapsed()});
 }
 
-async function guideToDequindre() {
+const guideStops = new Map([
+  ['stearns-guide', {label: 'Frederick Stearns Building · East Jefferson', action: 'Travel to street view'}],
+  ['dequindre-guide', {label: 'Swoop Detroit · Dequindre Cut at East Jefferson', action: 'Travel to path'}],
+]);
+
+async function guideTo(anchor) {
+  const stop = guideStops.get(anchor);
+  assert.ok(stop, 'Unknown visible-UI route anchor: ' + anchor);
   await settle(); await openMenu(); await page.locator('#map-open').click();
-  const card = page.locator('#landmarks .landmark').filter({has: page.locator('h3').filter({hasText: /^Swoop Detroit · Dequindre Cut at East Jefferson$/})});
+  const card = page.locator('#landmarks .landmark').filter({has: page.getByRole('heading', {name: stop.label, exact: true})});
   await expect(card).toHaveCount(1);
-  await card.getByRole('button', {name: 'Travel to path', exact: true}).click();
+  await card.getByRole('button', {name: stop.action, exact: true}).click();
   await expect(page.locator('#guide')).not.toBeVisible();
   await onFoot();
-  report.guideTravel = {label: 'Swoop Detroit · Dequindre Cut at East Jefferson', action: 'Travel to path', actual: (await observe()).pose};
+  (report.guideTravel ||= []).push({anchor, ...stop, actual: (await observe()).pose});
 }
 
 function remainingRoute(route, pose) {
@@ -450,7 +457,7 @@ async function run() {
   for (const target of JEFFERSON_CAMERA_TARGETS) {
     assert.ok(target.id && requiredBuildings.includes(target.buildingId), 'Unexpected camera target assignment');
     assert.ok(finitePoint(target.view, 2) && finitePoint(target.lookAt, 3) && finitePoint(target.center, 2) && Number.isFinite(target.height) && Number.isFinite(target.yaw) && Array.isArray(target.route) && target.route.length > 1 && target.route.every(p => finitePoint(p, 2)), 'Incomplete authored view/route: ' + target.id);
-    assert.ok(['spawn', 'dequindre-guide'].includes(target.routeAnchor), 'Unknown visible-UI route anchor');
+    assert.ok(guideStops.has(target.routeAnchor), 'Unknown visible-UI route anchor');
   }
   report.targets = JEFFERSON_CAMERA_TARGETS;
   server = createCoopStaticServer(buildDirectory);
@@ -501,12 +508,11 @@ async function run() {
   await page.locator('[data-close="settings"]').click();
   await onFoot();
   report.initialState = await waitForAssets(); validateAssets(report.initialState);
-  let anchor = 'spawn';
+  let anchor;
   for (const target of JEFFERSON_CAMERA_TARGETS) {
     budget('camera target ' + target.id);
     if (target.routeAnchor !== anchor) {
-      assert.equal(target.routeAnchor, 'dequindre-guide', 'Route order would require an unrequested spawn reset');
-      await guideToDequindre(); anchor = target.routeAnchor;
+      await guideTo(target.routeAnchor); anchor = target.routeAnchor;
     }
     // Menus and the photography UI intentionally clear held/sprint controls.
     await onFoot();
