@@ -7,6 +7,7 @@ export const mapleOutlineError=.124;
 const maskWidth=.76,maskHeight=.73,maskBottom=-.29;
 const maskSize=64;
 const maskedMaterials=new WeakSet<T.Material>();
+const multisampledRenderers=new WeakMap<T.WebGLRenderer,boolean>();
 let mapleMask:T.DataTexture|undefined;
 
 function insideMaple(x:number,y:number){
@@ -40,6 +41,7 @@ export function prepareMapleSilhouette(material:T.MeshStandardMaterial){
  if(maskedMaterials.has(material))return;
  const previousCompile=material.onBeforeCompile,previousKey=material.customProgramCacheKey();
  const mask={value:mapleSilhouette()};
+ material.alphaToCoverage=true;
  material.onBeforeCompile=(shader,renderer)=>{
   previousCompile.call(material,shader,renderer);
   shader.uniforms.mapleSilhouette=mask;
@@ -47,9 +49,10 @@ export function prepareMapleSilhouette(material:T.MeshStandardMaterial){
    shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMapleMasked=mapleMasked; vMapleUV=uv;');
   shader.fragmentShader='uniform sampler2D mapleSilhouette; varying float vMapleMasked; varying vec2 vMapleUV;\n'+
    shader.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
-   if(vMapleMasked>.5&&texture2D(mapleSilhouette,vMapleUV).r<.45)discard;`);
+   if(vMapleMasked>.5)diffuseColor.a*=texture2D(mapleSilhouette,vMapleUV).r;`);
  };
- material.customProgramCacheKey=()=>previousKey+'-maple-silhouette-v1';
+ material.customProgramCacheKey=()=>previousKey+'-maple-silhouette-v3';
+ material.needsUpdate=true;
  maskedMaterials.add(material);
 }
 
@@ -85,6 +88,15 @@ export function mapleDetail(original:T.BufferGeometry){
  return {geometry,originalCount,farCount,middleCount};
 }
 
+function supportsMapleMask(renderer:T.WebGLRenderer){
+ let supported=multisampledRenderers.get(renderer);
+ if(supported===undefined){
+  supported=renderer.getContext().getContextAttributes()?.antialias===true;
+  multisampledRenderers.set(renderer,supported);
+ }
+ return supported;
+}
+
 export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof mapleDetail>){
  const pixels=new T.Vector2(),bounds=new T.Sphere();
  mesh.onBeforeRender=(renderer,_scene,camera)=>{
@@ -106,7 +118,7 @@ export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof ma
   const farError=.15*scale,middleError=.065*scale;
   if(farError*projectionBound<(near-farError)*.5)
    detail.geometry.setDrawRange(detail.originalCount,detail.farCount);
-  else if(!Array.isArray(mesh.material)&&maskedMaterials.has(mesh.material)&&middleError*projectionBound<(near-middleError)*.5)
+  else if(!Array.isArray(mesh.material)&&maskedMaterials.has(mesh.material)&&middleError*projectionBound<(near-middleError)*.5&&supportsMapleMask(renderer))
    detail.geometry.setDrawRange(detail.originalCount+detail.farCount,detail.middleCount);
  };
  // Only the colour draw changes detail. Picking, shadow maps and later views

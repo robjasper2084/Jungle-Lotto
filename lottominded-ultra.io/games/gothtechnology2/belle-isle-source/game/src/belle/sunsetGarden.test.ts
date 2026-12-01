@@ -78,7 +78,7 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
  assert.equal(tiles.reduce((total,tile)=>total+tile.count,0),garden.stats.leaves);
  for(const tile of tiles){assert(tile.frustumCulled&&tile.castShadow&&tile.receiveShadow);assert(tile.boundingSphere!.radius<65);}
  const tile=tiles[0],geo=tile.geometry,range=geo.drawRange.count;
- const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
+ const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getContext:()=>({getContextAttributes:()=>({antialias:true})}),getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000);
  const view=(distance:number,offsetX=0)=>{
   camera.position.copy(tile.boundingSphere!.center);camera.position.z+=distance;
@@ -181,7 +181,7 @@ test('the folded maple outline stays within its world-space display error bound'
 
 test('the same maple uses the half-pixel criterion at the center and edge of the view',()=>{
  const d=makeMapleDetail(),mesh=new T.InstancedMesh(d.geometry,new T.MeshStandardMaterial(),1);
- const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
+ const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getContext:()=>({getContextAttributes:()=>({antialias:true})}),getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000),scene=new T.Scene();
  useDistantMaple(mesh,d);
  for(const [x,z,count] of [[0,-600,6],[450,-600,d.originalCount],[0,-100,d.originalCount]]){
@@ -197,10 +197,10 @@ test('the masked maple folds retain the authored leaf at close range and in rend
  const detail=makeMapleDetail(),material=new T.MeshStandardMaterial();
  prepareMapleSilhouette(material);
  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader} as Parameters<T.Material['onBeforeCompile']>[0];
- const renderer={xr:{isPresenting:false},getRenderTarget:()=>offscreen,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
+ const renderer={xr:{isPresenting:false},getRenderTarget:()=>offscreen,getContext:()=>({getContextAttributes:()=>({antialias:true})}),getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  material.onBeforeCompile(shader,renderer);
  assert.match(shader.vertexShader,/vMapleMasked=mapleMasked; vMapleUV=uv/);
- assert.match(shader.fragmentShader,/vMapleMasked>\.5&&texture2D\(mapleSilhouette,vMapleUV\)\.r<\.45/);
+ assert.match(shader.fragmentShader,/if\(vMapleMasked>\.5\)diffuseColor\.a\*=texture2D/);
  const mask=shader.uniforms.mapleSilhouette.value as T.DataTexture;
  const samples=mask.image.data as Uint8Array,width=mask.image.width,height=mask.image.height;
  assert.equal(samples[0],0,'the padded corner stays clear');
