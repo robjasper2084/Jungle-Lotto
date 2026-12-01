@@ -12,7 +12,7 @@ const {chromium}=require('@playwright/test');
 const style=['normal','reference','reference-original'].includes(process.env.MAPLE_REVIEW_STYLE)?process.env.MAPLE_REVIEW_STYLE:'normal';
 const out=resolve(game,'output/maple-daylight',style);
 await mkdir(out,{recursive:true});
-const report={source:process.env.MAPLE_REVIEW_SOURCE_SHA||process.env.GITHUB_SHA||null,style,passed:false,hardwareCertified:false,limitations:['Native-browser software graphics, not iPad GPU timing','Camera is an estimated same-composition view, not a pixel-registered match to owner screenshots','Two wind-on frames and matching program paths do not prove pixel-perfect temporal shadow alignment'],frames:[],errors:[],settings:{quality:'high',hour:12.5,clouds:'clear',cap:30}};
+const report={source:process.env.MAPLE_REVIEW_SOURCE_SHA||process.env.GITHUB_SHA||null,style,passed:false,hardwareCertified:false,limitations:['Native-browser software graphics, not iPad GPU timing','Camera is an estimated same-composition view, not a pixel-registered match to owner screenshots','Consecutive renderer frames show flicker candidates but do not by themselves certify color/shadow temporal parity'],frames:[],temporal:[],errors:[],settings:{quality:'high',hour:12.5,clouds:'clear',cap:30},visualFlickerCertified:false,physicalIpadFpsCertified:false};
 const server=createCoopStaticServer(resolve(game,'dist'));
 await new Promise((yes,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',yes);});
 let browser,page;
@@ -21,7 +21,7 @@ try{
  const context=await browser.newContext({viewport:{width:1466,height:850},deviceScaleFactor:1,reducedMotion:'no-preference'});
  await context.addInitScript(()=>{
    const hub=new EventTarget();window.__THREE_DEVTOOLS__=hub;
-   const state=window.__mapleWitness={frames:0,prepared:0,capture:false,frame:null,scene:null,renderer:null,pose:null,last:null};
+   const state=window.__mapleWitness={frames:0,prepared:0,capture:false,frame:null,scene:null,renderer:null,pose:null,last:null,burst:null};
    const observed=new WeakSet();
    hub.addEventListener('observe',e=>{
      const renderer=e.detail;if(!renderer?.isWebGLRenderer||renderer.domElement?.id!=='game')return;
@@ -40,10 +40,48 @@ try{
          };
        }
        const result=original.call(this,scene,camera);state.frames++;
-       if(state.capture){
+       if(state.capture||state.burst?.frames.length<state.burst?.limit){
          const mesh=scene.getObjectByName('Nearby maple leaves');
-         state.last={at:performance.now(),prepared:state.prepared,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,activeMaples:mesh?.count||0,quality:document.querySelector('#quality')?.value,shadowMap:renderer.shadowMap.enabled};
-         state.frame=renderer.domElement.toDataURL('image/png');state.capture=false;
+         let shadowLight=null;
+         scene.traverse(o=>{if(!shadowLight&&o.isDirectionalLight&&o.castShadow&&o.shadow?.map)shadowLight=o;});
+         const metadata={at:performance.now(),gameFrame:state.frames,prepared:state.prepared,
+           drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
+           activeMaples:mesh?.count||0,quality:document.querySelector('#quality')?.value,
+           shadowMap:renderer.shadowMap.enabled,shadowLightReady:!!shadowLight,
+           shadowMapSize:shadowLight?.shadow.map?{width:shadowLight.shadow.map.width,height:shadowLight.shadow.map.height}:null};
+         if(state.capture){
+           state.last=metadata;
+           state.frame=renderer.domElement.toDataURL('image/png');state.capture=false;
+         }
+         if(state.burst?.frames.length<state.burst?.limit){
+           const burst=state.burst;
+           try{
+             const canvas=renderer.domElement,gl=renderer.getContext();
+             const w=Math.min(256,Math.floor(canvas.width*.25));
+             const h=Math.min(160,Math.floor(canvas.height*.20));
+             const x=Math.floor((canvas.width-w)/2);
+             // Default WebGL pixel origin is bottom left; this is a consistent
+             // central receiver-region sample, not a claim of tracked leaf pixels.
+             const y=burst.mode==='ground-shadow'?Math.floor(canvas.height*.08):Math.floor(canvas.height*.28);
+             const pixels=new Uint8Array(w*h*4);
+             gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+             let diff=null;
+             if(burst.previous){
+               let sum=0,changed=0,veryChanged=0;
+               const n=w*h;
+               for(let i=0;i<pixels.length;i+=4){
+                 const d=(Math.abs(pixels[i]-burst.previous[i])+Math.abs(pixels[i+1]-burst.previous[i+1])+Math.abs(pixels[i+2]-burst.previous[i+2]))/3;
+                 sum+=d;
+                 if(d>=8)changed++;
+                 if(d>=32)veryChanged++;
+               }
+               diff={meanAbsRGB:sum/n,changedFraction:changed/n,largeChangeFraction:veryChanged/n};
+             }
+             burst.previous=pixels;
+             burst.frames.push({...metadata,roi:{x,y,width:w,height:h},
+               adjacent:diff,picture:canvas.toDataURL('image/png')});
+           }catch(error){burst.error=String(error);}
+         }
        }
        return result;
      };
@@ -63,7 +101,7 @@ try{
  await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();
  await page.getByRole('button',{name:'Use this ride',exact:true}).click();
  await page.locator('#start').click();
- await page.locator('#tools-toggle').click();
+ if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();
  await page.locator('#map-open').click();
  // Same real guided visit across all styles, near the iPad's MacArthur landing photos.
  await page.locator('#guide-search').fill('MacArthur Bridge overlook');
@@ -115,6 +153,46 @@ try{
    assert(data.length>16000,'Screenshot empty');
    await writeFile(resolve(out,pose.name+'.png'),data);
    report.frames.push({name:pose.name,file:pose.name+'.png',pose,bytes:data.length,...shot.last});
+ }
+ // Two independent sequences of actual consecutive renderer frames: one
+ // showing the crown with its ground receiver, one framed on the ground.
+ // The toDataURL/readPixels observers add timing overhead: never use the
+ // intervals measured here as a physical iPad FPS result.
+ for(const mode of ['full-and-shadow','ground-shadow']){
+   const pose=mode==='ground-shadow'?poses[2]:poses[0];
+   await page.evaluate(value=>{
+     const s=window.__mapleWitness;s.pose=value.pose;s.capture=false;s.frame=null;
+     s.burst={mode:value.mode,limit:8,frames:[],previous:null,error:null};
+   },{pose,mode});
+   const starting=await page.evaluate(()=>window.__mapleWitness.prepared);
+   await page.waitForFunction(before=>window.__mapleWitness.prepared>=before+8||!!window.__mapleWitness.burst?.error,
+     starting,{timeout:90000});
+   await page.waitForFunction(()=>window.__mapleWitness.burst?.frames.length===8||!!window.__mapleWitness.burst?.error,
+     null,{timeout:90000});
+   const payload=await page.evaluate(()=>{
+     const {mode,frames,error}=window.__mapleWitness.burst;
+     window.__mapleWitness.burst=null;
+     return{mode,frames,error};
+   });
+   assert.equal(payload.error,null,'Consecutive-frame capture error');
+   assert.equal(payload.frames.length,8,'Eight real consecutive rendered frames required');
+   const series=[];
+   for(const [index,frame] of payload.frames.entries()){
+     const data=Buffer.from(frame.picture.replace(/^data:image\/png;base64,/,''),'base64');
+     assert(data.length>16000,'Empty consecutive-frame screenshot');
+     const file='temporal-'+mode+'-'+String(index).padStart(2,'0')+'.png';
+     await writeFile(resolve(out,file),data);
+     const {picture,...rest}=frame;
+     series.push({...rest,file,bytes:data.length});
+   }
+   for(let i=1;i<series.length;i++){
+     assert.equal(series[i].gameFrame,series[i-1].gameFrame+1,'Frames must be truly consecutive, never sampled or selectively dropped');
+     assert(series[i].at>series[i-1].at,'Frame times must increase');
+   }
+   assert(series.every(row=>row.shadowMap&&row.shadowLightReady&&row.activeMaples>0&&row.quality==='high'),
+     'Temporal recording requires real High maple shadows on every sample');
+   report.temporal.push({mode,frames:series,limitations:['Readback causes overhead: not an FPS benchmark',
+     'ROI pixel change is a diagnostic only; actual no-flicker and position parity require reviewing the recorded images']});
  }
  assert(report.frames.every(f=>f.prepared>0&&f.shadowMap&&f.activeMaples>0),'Native lighting camera/shadow pipeline must be active');
  assert.equal(report.guideDestination.toLowerCase().includes('macarthur bridge'),true,'Wrong geographic guide destination');
