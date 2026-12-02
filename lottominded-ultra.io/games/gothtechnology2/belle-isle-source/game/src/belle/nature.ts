@@ -92,6 +92,22 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const placementMatrices=new NaturePlacementMatrices(plan,trees,canopyCache,canalCrowns,dummy.matrix,composePlacementMatrix);
  function composePlacementMatrix(p:Plant,hidden=false,crown=false){dummy.position.set(p.x,p.y,p.z);const leaning=p.id==='willow'||p.id==='birch';const tilt=leaning?.035*Math.sin(p.x*.017+p.z*.013):0;dummy.rotation.set(tilt,p.yaw,tilt*.63);const g=crown&&trees.has(p.id)?growth(p):null;const spread=crown?(leaning?1.06:1)*1.09:1;const canalCrown=crown?crownOverlap(p):1;dummy.scale.set(hidden?0:p.scale*(g?.width??1)*spread*canalCrown,hidden?0:p.scale*(p.heightScale??1)*(g?.height??1),hidden?0:p.scale*(g?.width??1)*spread*canalCrown);placementMatrices.composition();dummy.updateMatrix();return dummy.matrix;}
  function matrix(p:Plant,hidden=false,crown=false){return placementMatrices.get(p,hidden,crown);}
+ // Far transforms, color and canopy density depend only on the parsed placement
+ // and the fixed canal plan. The current view still computes its own LOD weights.
+ const farPlacement=new WeakMap<Plant,{trunk:Float32Array;crown:Float32Array;color:Float32Array;density:number}>();
+ function farPlacementFor(p:Plant){
+  let placement=farPlacement.get(p);
+  if(!placement){
+   placement={
+    trunk:Float32Array.from(matrix(p).elements),
+    crown:Float32Array.from(matrix(p,false,true).elements),
+    color:Float32Array.from(plantTint(p).toArray()),
+    density:growth(p).density,
+   };
+   farPlacement.set(p,placement);
+  }
+  return placement;
+ }
  for(const entry of manifest.trees){
   const originalPlants=plan.trees.filter(p=>p.id===entry.id&&!replacedByCherry(p));
   const plants=originalPlants.filter(p=>!replacedInPreview(p));
@@ -182,10 +198,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
       const weights=far.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;
       const canopy=far.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;
       sources.forEach((p,i)=>{
-       if(far.userData.seasonalLeaf)far.setMatrixAt(i,matrix(p,false,true));else far.setMatrixAt(i,matrix(p));
-       far.setColorAt(i,plantTint(p));
+       const placement=farPlacementFor(p);
+       far.instanceMatrix.array.set(canopy?placement.crown:placement.trunk,i*16);
+       far.instanceColor!.array.set(placement.color,i*3);
        weights.setX(i,selection.weights[i]);
-       canopy?.setX(i,growth(p).density);
+       canopy?.setX(i,placement.density);
       });
       uploadInstancePrefix(weights,far.count);
       uploadInstancePrefix(canopy,far.count);
