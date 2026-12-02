@@ -99,7 +99,7 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
   camera.updateMatrixWorld();tile.onBeforeRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  };
  view(80);assert.deepEqual(geo.drawRange,{start:0,count:range});
- view(630,540);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(300,240);assert.deepEqual(geo.drawRange,{start:0,count:range});
  view(630);assert.deepEqual(geo.drawRange,{start:range,count:6});
  tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(600);assert.deepEqual(geo.drawRange,{start:range,count:6});
@@ -191,12 +191,15 @@ test('the folded maple outline stays within its world-space display error bound'
  assert(Math.hypot(.04,.04*.13)<mapleOutlineError);
 });
 
-test('the same maple uses the half-pixel criterion at the center and edge of the view',()=>{
+test('maple outline detail accounts for projection and stays stable near the transition',()=>{
  const d=makeMapleDetail(),mesh=new T.InstancedMesh(d.geometry,new T.MeshStandardMaterial(),1);
  const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000),scene=new T.Scene();
  useDistantMaple(mesh,d);
- for(const [x,z,count] of [[0,-600,6],[450,-600,d.originalCount],[0,-100,d.originalCount]]){
+ for(const [x,z,count] of [
+  [0,-100,d.originalCount],[0,-280,d.originalCount],[0,-330,6],
+  [0,-280,6],[0,-245,d.originalCount],[250,-330,d.originalCount],[0,-330,6],
+ ]){
   mesh.boundingSphere=new T.Sphere(new T.Vector3(x,0,z),5);
   mesh.onBeforeRender(renderer,scene,camera,d.geometry,mesh.material as T.Material,null!);
   assert.equal(d.geometry.drawRange.count,count);

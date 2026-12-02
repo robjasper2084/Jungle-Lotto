@@ -24,6 +24,7 @@ export function mapleDetail(original:T.BufferGeometry){
 
 export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof mapleDetail>){
  const pixels=new T.Vector2(),bounds=new T.Sphere();
+ let simplified=false;
  mesh.onBeforeRender=(renderer,_scene,camera)=>{
   const perspective=camera as T.PerspectiveCamera;
   if(!perspective.isPerspectiveCamera||renderer.xr.isPresenting||renderer.getRenderTarget()||!mesh.boundingSphere)return;
@@ -31,19 +32,22 @@ export function useDistantMaple(mesh:T.InstancedMesh,detail:ReturnType<typeof ma
   const p=camera.projectionMatrix.elements;
   bounds.copy(mesh.boundingSphere).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
   const near=-bounds.center.z-bounds.radius;
-  // The 3D outline error is below 15 cm before instance scaling. The largest
-  // leaf in this grove is 2.2×. Bound the error on each pixel axis, including
-  // displacement along the view ray. Retain the full mesh above half a pixel.
-  const error=.15*2.2*mesh.matrixWorld.getMaxScaleOnAxis();
-  if(near<=error)return;
+  // mapleOutlineError bounds every edge of the folded leaf in 3D. The
+  // largest authored instance is 2.2×, including its central crease.
+  const error=mapleOutlineError*2.2*mesh.matrixWorld.getMaxScaleOnAxis();
+  if(near<=error){simplified=false;return;}
   // A grove near the center of the camera has less perspective distortion
   // than one at a viewport edge. Bound it with its own camera-space sphere.
   const slopeX=Math.min((1+Math.abs(p[8]))/Math.abs(p[0]),(Math.abs(bounds.center.x)+bounds.radius)/near);
   const slopeY=Math.min((1+Math.abs(p[9]))/Math.abs(p[5]),(Math.abs(bounds.center.y)+bounds.radius)/near);
   const projectionBound=Math.max(Math.abs(p[0])*pixels.x*Math.hypot(1,slopeX),
    Math.abs(p[5])*pixels.y*Math.hypot(1,slopeY))*.5;
-  if(error*projectionBound<(near-error)*.5)
-   detail.geometry.setDrawRange(detail.originalCount,6);
+  // Keep every blade and its projected area. Only its serrations simplify,
+  // with separate thresholds so a moving camera cannot toggle a grove on
+  // consecutive frames at the same subpixel boundary.
+  const pixelError=error*projectionBound/(near-error);
+  simplified=pixelError<(simplified?.85:.70);
+  if(simplified)detail.geometry.setDrawRange(detail.originalCount,6);
  };
  // The range only changes during a colour draw. Shadows, reflection targets,
  // picking and subsequent cameras see the complete source geometry.
