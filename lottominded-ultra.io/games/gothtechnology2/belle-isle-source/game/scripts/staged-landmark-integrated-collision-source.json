@@ -233,17 +233,17 @@
     },
     "src/belle/lagoonBridge.ts": {
       "historicBlob": "8282f7fcafaafeb1d979181319735a7f953a69b7",
-      "integratedBlob": "479308c84d8d35b7b10f24be384009248b1b4d6b",
+      "integratedBlob": "18cf4b16b723ad93d4b14819b102937ed62d6d17",
       "edits": [
         {
           "offset": 49,
-          "length": 125,
-          "historicText": "export type LagoonBridge={id:string;a:Point;b:Point;width:number;floor:number;railHeight:number};\n"
+          "length": 1260,
+          "historicText": "export type LagoonBridge={id:string;a:Point;b:Point;width:number;floor:number;railHeight:number};\nexport function lagoonBridges(map:ParkMap):LagoonBridge[]{return map.roads.filter(r=>r.id==='515099309').map(r=>({id:r.id,a:r.points[0],b:r.points.at(-1)!,width:r.width,floor:2.04,railHeight:1.05}));}\nexport function bridgeRailSegments(bridge:LagoonBridge){const dx=bridge.b[0]-bridge.a[0],dz=bridge.b[1]-bridge.a[1],len=Math.hypot(dx,dz),nx=dz/len,nz=-dx/len;return[-1,1].map(side=>{const offset=side*(bridge.width/2-.04);return{a:[bridge.a[0]+nx*offset,bridge.a[1]+nz*offset] as Point,b:[bridge.b[0]+nx*offset,bridge.b[1]+nz*offset] as Point};});}\n"
         },
         {
-          "offset": 375,
-          "length": 385,
-          "historicText": "export function bridgeRailSegments(bridge:LagoonBridge){const dx=bridge.b[0]-bridge.a[0],dz=bridge.b[1]-bridge.a[1],len=Math.hypot(dx,dz),nx=dz/len,nz=-dx/len;return[-1,1].map(side=>{const offset=side*(bridge.width/2-.04);return{a:[bridge.a[0]+nx*offset,bridge.a[1]+nz*offset] as Point,b:[bridge.b[0]+nx*offset,bridge.b[1]+nz*offset] as Point};});}\n"
+          "offset": 1506,
+          "length": 1500,
+          "historicText": "export function lagoonBridgeBlocked(bridges:LagoonBridge[],x:number,z:number,margin=0){return bridges.some(b=>bridgeRailSegments(b).some(r=>distance(x,z,r.a,r.b)<.045+margin));}\nexport function lagoonBridgeRay(bridges:LagoonBridge[],o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){let hit=max+1;for(const bridge of bridges)for(const rail of bridgeRailSegments(bridge)){const dx=rail.b[0]-rail.a[0],dz=rail.b[1]-rail.a[1],len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len,px=o.x-(rail.a[0]+rail.b[0])/2,pz=o.z-(rail.a[1]+rail.b[1])/2;let lo=0,hi=max;for(const [p,v,a,b]of [[px*ux+pz*uz,d.x*ux+d.z*uz,-len/2-half,len/2+half],[-px*uz+pz*ux,-d.x*uz+d.z*ux,-.045-half,.045+half],[o.y,d.y,bridge.floor,bridge.floor+bridge.railHeight]]){if(Math.abs(v)<1e-8){if(p<a||p>b){lo=max+1;break;}}else{const q=(a-p)/v,t=(b-p)/v;lo=Math.max(lo,Math.min(q,t));hi=Math.min(hi,Math.max(q,t));}}if(lo<=hi&&lo<hit)hit=lo;}return hit<=max?hit:null;}\n"
         }
       ]
     },
@@ -380,7 +380,7 @@
     },
     "src/belle/terrain.ts": {
       "historicBlob": "41726e77171ac9e866510b169927e935d6dfefaf",
-      "integratedBlob": "da3a5712ee6f640fc05035321bbd1f4d24c2a9eb",
+      "integratedBlob": "65bce7d22073cae0f50b70d0738d353e53e63ee7",
       "edits": [
         {
           "offset": 194,
@@ -403,40 +403,35 @@
           "historicText": ""
         },
         {
-          "offset": 7534,
-          "length": 0,
-          "historicText": "private "
+          "offset": 7533,
+          "length": 40,
+          "historicText": " private contains(x:number,z:number,p:Point[]){\n"
         },
         {
-          "offset": 9159,
+          "offset": 8341,
+          "length": 1294,
+          "historicText": " obstructed(x:number,z:number,margin=0){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||this.boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin); }\n"
+        },
+        {
+          "offset": 9680,
           "length": 1571,
           "historicText": " constructor(map:ParkMap,connectedMainland=false){this.map=map;this.connectedMainland=connectedMainland;this.activityCollision=new FacilityCollision({...map,facilities:activityFacilities()});this.lagoonRails=[...lagoonBridges(map),...waterfrontRails];this.facilities=new FacilityCollision(map);this.beaches=makeBeachProfiles(map);this.monuments=monumentSolids(map.monuments||[]);this.smallBridges=new SmallBridgeCollision(makeSmallBridgePlan(map,(x,z)=>this.height(x,z)));this.decks=map.roads.filter(r=>r.bridge||r.points.some(p=>map.water.some(w=>inside(p[0],p[1],w.points)&&!w.holes.some(h=>inside(p[0],p[1],h))))); for(const r of this.decks)for(let i=1;i<r.points.length;i++)this.deckSegments.push({a:r.points[i-1],b:r.points[i],radius:r.width*.5,bounds:bounds([r.points[i-1],r.points[i]],r.width*.5)}); const districtBuildings=new Set(connectedMainland?districts.buildings:[]);for(const b of [...map.buildings,...districtBuildings]){if(map.facilities?.sites.some(s=>s.id===b.id&&s.kind==='shelter')&&!ENCLOSED_SHELTERS.has(b.id))continue;if(b.id===YACHT.id||map.dossin?.ids.includes(b.id)||b.id===map.conservatory?.id||b.id===map.aquarium?.id)continue;const xs=b.points.map(p=>p[0]),zs=b.points.map(p=>p[1]);this.boxes.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),height:REFERENCE_HEIGHTS[b.id]??b.height,base:districtBuildings.has(b)?this.height(...b.points[0]):2,points:b.points});}}\n"
         },
         {
-          "offset": 12912,
-          "length": 529,
-          "historicText": " sampleGround(x:number,z:number,out:GroundSample,referenceY?:number){out.height=this.height(x,z,referenceY);const step=.3,dx=(this.height(x+step,z,referenceY)-this.height(x-step,z,referenceY))/(step*2),dz=(this.height(x,z+step,referenceY)-this.height(x,z-step,referenceY))/(step*2),n=Math.hypot(dx,1,dz);out.normal.x=-dx/n;out.normal.y=1/n;out.normal.z=-dz/n;out.surface='pavement';out.offCourse=!this.land(x,z,referenceY);return out;}\n"
+          "offset": 12570,
+          "length": 1404,
+          "historicText": " land(x:number,z:number,referenceY?:number){if(this.connectedMainland&&x<0&&districts.water.some(r=>this.contains(x,z,r)))return false;if(clubPierDeck(x,z)||clubQuay(x,z))return true;if(pierDeck(x,z))return true;if(yachtDeck(x,z))return true;const under=this.bridge(x,z).active&&referenceY!==undefined&&referenceY<4;if((this.bridge(x,z).active&&!under)||this.contains(x,z,this.map.mainland))return true;if(this.connectedMainland&&x<0&&districts.land.some(([outer,...holes])=>this.contains(x,z,outer)&&!holes.some(h=>this.contains(x,z,h))))return true;if(!under&&this.deckSegments.some(s=>inBounds(s.bounds,x,z)&&segment(x,z,s.a,s.b).d<=s.radius))return true;return (this.contains(x,z,this.map.island)||(this.map.outerIslets||[]).some(i=>this.contains(x,z,i.points)))&&!this.map.water.some(w=>this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)));}\n sampleGround(x:number,z:number,out:GroundSample,referenceY?:number){out.height=this.height(x,z,referenceY);const step=.3,dx=(this.height(x+step,z,referenceY)-this.height(x-step,z,referenceY))/(step*2),dz=(this.height(x,z+step,referenceY)-this.height(x,z-step,referenceY))/(step*2),n=Math.hypot(dx,1,dz);out.normal.x=-dx/n;out.normal.y=1/n;out.normal.z=-dz/n;out.surface='pavement';out.offCourse=!this.land(x,z,referenceY);return out;}\n"
         }
       ]
     },
     "src/belle/waterfrontPlan.ts": {
       "historicBlob": "40713cd76cac9363668c487149968962c4f00fc9",
-      "integratedBlob": "ed46f8235d6f25bd00d3c8d3890ded8d95f7ea23",
+      "integratedBlob": "cb494836c448eaa4939fcbf7065d07b311ca1ffe",
       "edits": [
         {
           "offset": 114,
-          "length": 73,
-          "historicText": ""
-        },
-        {
-          "offset": 240,
-          "length": 571,
-          "historicText": "export const waterfrontRails:LagoonBridge[]=[...layout.piers,...layout.bridges].flatMap(s=>s.points.slice(1).map((p,i)=>({id:s.id,a:s.points[i] as Point,b:p as Point,width:s.width+.16,floor:2.04,railHeight:s.style==='covered'?2.4:1.12})));\n"
-        },
-        {
-          "offset": 1103,
-          "length": 394,
-          "historicText": "export function pierDeck(x:number,z:number){return layout.piers.some(s=>s.points.slice(1).some((p,i)=>{const a=s.points[i],dx=p[0]-a[0],dz=p[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<=s.width/2;}));}\n"
+          "length": 1485,
+          "historicText": "import type {LagoonBridge} from './lagoonBridge.ts';\nexport const waterfrontRails:LagoonBridge[]=[...layout.piers,...layout.bridges].flatMap(s=>s.points.slice(1).map((p,i)=>({id:s.id,a:s.points[i] as Point,b:p as Point,width:s.width+.16,floor:2.04,railHeight:s.style==='covered'?2.4:1.12})));\nfor(const pier of layout.piers){const b=pier.points.at(-1)!,a=pier.points.at(-2)!,dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),nx=dz/l*pier.width/2,nz=-dx/l*pier.width/2;waterfrontRails.push({id:pier.id+'_end',a:[b[0]+nx,b[1]+nz],b:[b[0]-nx,b[1]-nz],width:.08,floor:2.04,railHeight:1.12});}\nexport function pierDeck(x:number,z:number){return layout.piers.some(s=>s.points.slice(1).some((p,i)=>{const a=s.points[i],dx=p[0]-a[0],dz=p[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<=s.width/2;}));}\n"
         }
       ]
     },

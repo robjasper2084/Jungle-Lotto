@@ -1,6 +1,9 @@
 /** Original arcade cruiser physics. Metres, seconds and radians; forward is local +Z. */
 export type CarGear = 'P' | 'R' | 'N' | 'D';
+const footprintMargin=.23;
+type FootprintClearance=(x:number,z:number,referenceY:number,margin:number)=>boolean;
 export interface CarGround {
+  footprintClearance?(x:number,z:number,radius:number):FootprintClearance;
   height(x:number,z:number,referenceY?:number):number;
   land(x:number,z:number,referenceY?:number):boolean;
   obstructed(x:number,z:number,margin?:number):unknown;
@@ -28,11 +31,13 @@ export class CarController {
     this.pose={...spawn,y:terrain.height(spawn.x,spawn.z),speed:0,steering:0,pitch:0,roll:0,distance:0};
   }
   /** A grid over the entire body catches corners, small obstacles, and shore edges. */
-  valid(x:number,z:number,heading:number,referenceY=this.pose.y):boolean {
+  valid(x:number,z:number,heading:number,referenceY=this.pose.y,clearance?:FootprintClearance):boolean {
     const s=Math.sin(heading),c=Math.cos(heading);
     for(const localZ of [-2.95,-1.5,0,1.5,2.95])for(const localX of [-1.05,0,1.05]){
       const px=x+c*localX+s*localZ,pz=z-s*localX+c*localZ;
-      if(!this.terrain.land(px,pz,referenceY)||this.terrain.obstructed(px,pz,.23))return false;
+      const clear=clearance?clearance(px,pz,referenceY,footprintMargin):
+        this.terrain.land(px,pz,referenceY)&&!this.terrain.obstructed(px,pz,footprintMargin);
+      if(!clear)return false;
       const b=this.terrain.bridge(px,pz);
       if(b.active&&referenceY>=4&&Math.abs(b.side)>11.4)return false;
       if(Math.abs(this.terrain.height(px,pz,referenceY)-referenceY)>1.3)return false;
@@ -59,13 +64,20 @@ export class CarController {
   /** Fixed-size substeps prevent tunnelling and make braking independent of display FPS. */
   advance(seconds:number,input:CarInput) {
     const elapsed=clamp(Number.isFinite(seconds)?seconds:0,0,.12);
-    const steps=Math.max(1,Math.ceil(elapsed/(1/120))),dt=elapsed/steps;
+    // Idle substeps sample the same footprint. Steering and slope settling
+    // still advance through the full elapsed time.
+    const stationary=this.pose.speed===0&&input.gas===0&&input.brake===0&&this.cruise===0;
+    const steps=stationary?1:Math.max(1,Math.ceil(elapsed/(1/120))),dt=elapsed/steps;
     this.collided=false;
     if(input.brake>.02||input.handbrake||Math.abs(input.steer)>.8)this.cruise=0;
-    for(let i=0;i<steps;i++)this.step(dt,input);
+    // Include every corner even at full speed and steering lock. The query
+    // lasts only for this synchronous advance so new obstacles take effect immediately.
+    const reach=CAR.topSpeed*elapsed+Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin+1e-8;
+    const clearance=this.terrain.footprintClearance?.(this.pose.x,this.pose.z,reach);
+    for(let i=0;i<steps;i++)this.step(dt,input,clearance);
     return this.pose;
   }
-  private step(dt:number,input:CarInput) {
+  private step(dt:number,input:CarInput,clearance?:FootprintClearance) {
     const p=this.pose;
     let gas=clamp(input.gas,0,1),brake=clamp(input.brake,0,1);
     if(this.autoReverse){
@@ -95,7 +107,7 @@ export class CarController {
     const heading=p.heading+yawRate*dt;
     const mid=p.heading+yawRate*dt*.5;
     const nx=p.x+Math.sin(mid)*next*dt,nz=p.z+Math.cos(mid)*next*dt;
-    if(!this.valid(nx,nz,heading,p.y)){
+    if(!this.valid(nx,nz,heading,p.y,clearance)){
       p.speed=0;this.cruise=0;this.collided=true;return;
     }
     if(Math.abs(next)>.01){
