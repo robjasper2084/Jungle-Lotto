@@ -1,5 +1,5 @@
 import {HoverTransmission} from './hoverTransmission.ts';
-import {THRUST_PROFILES,thrustBank,thrustAcceleration,thrustSideAcceleration,groundWindScale,levelToward,type HoverThrustMode} from './hoverThrustProfile.ts';
+import {THRUST_PROFILES,thrustBank,thrustAcceleration,thrustSideAcceleration,groundWindScale,levelToward,thrustCameraVibration,type HoverThrustMode} from './hoverThrustProfile.ts';
 import {inside} from './terrain.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {HOVER_TOP_SPEED,mphToMps,speedMph} from './speedUnits.ts';
@@ -40,6 +40,11 @@ export class HoverController {
  boostEnergy=1;boostActive=false;wingmanBoost=0;private boostLocked=false;private rechargeDelay=0;
  cruiseSpeed:number|null=null;
  throttleDemand=0;
+ private raceThrustLocked=false;private thrustClock=0;
+ get activeThrustProfile():HoverThrustMode{return this.raceThrustLocked||this.mode!=='classic'?'legacy':this.thrustProfile;}
+ /** Race rules retain legacy trajectories, irrespective of free-flight preview. */
+ setRaceThrustLock(locked:boolean){if(this.raceThrustLocked!==locked){this.raceThrustLocked=locked;this.thrustClock=0;}}
+ get engineVibration(){return !this.flying||this.landed||this.clearance<=.3||this.collision||this.hazard||this.drive.brake>0||this.drive.gear===0?0:thrustCameraVibration(this.activeThrustProfile,Math.min(this.drive.throttle,this.throttleDemand),this.thrustClock);}
  toggleCruise(){
   if(this.cruiseSpeed!==null){this.cancelCruise();return false;}
   const along=this.vx*Math.sin(this.pose.heading)+this.vz*Math.cos(this.pose.heading);
@@ -68,7 +73,7 @@ export class HoverController {
  private clearMotionInput(){this.clearDriveInput();clearSpring(this.steeringInput);this.yawRate=0;}
  private clearWind(){if(this.windX!==0||this.windZ!==0){this.vx-=this.windX;this.vz-=this.windZ;this.windX=this.windZ=0;}}
  land(){this.cancelCruise();this.clearMotionInput();this.clearWind();this.clearance=.18;this.boostActive=false;this.wingmanBoost=0;}
- stop(){this.drive.clear();this.cancelCruise();this.clearMotionInput();this.throttleDemand=0;this.pose.speed=0;this.vx=this.vz=this.windX=this.windZ=0;this.verticalSpeed=0;this.boostActive=false;this.wingmanBoost=0;}
+ stop(){this.thrustClock=0;this.drive.clear();this.cancelCruise();this.clearMotionInput();this.throttleDemand=0;this.pose.speed=0;this.vx=this.vz=this.windX=this.windZ=0;this.verticalSpeed=0;this.boostActive=false;this.wingmanBoost=0;}
   reset(x=this.lastSafe.x,z=this.lastSafe.z,heading=this.lastSafe.heading){
     this.pose={x,z,heading,y:this.floor(x,z)+.18,speed:0,pitch:0,roll:0,lift:0,rpm:0};
   this.clearance=.18;this.takeoffAge=0;this.flying=false;this.landed=true;this.stop();
@@ -90,6 +95,7 @@ export class HoverController {
     this.collision=false;this.impactSpeed=0;this.hazardClock-=dt;
     const throttle=this.drive.sample(input.throttle,input.clutch,input.brake);if(this.drive.gear===0||this.drive.clutch>.05)this.cancelCruise();input={...input,throttle,lift:Number.isFinite(input.lift)?clamp(input.lift,-1,1):0,strafe:(input.strafe??0)*(this.drive.gear===0?0:1-this.drive.clutch)};
     for(let i=0;i<steps;i++)this.step(dt/steps,input);
+    if(this.activeThrustProfile!=='legacy'&&this.flying&&!this.landed)this.thrustClock+=dt;
     return this.pose;
   }
   /** Four skid contacts keep the chassis clear without inheriting flight banking. */
@@ -102,7 +108,7 @@ export class HoverController {
   private step(dt:number,input:HoverInput){
     const p=this.pose;
     // Explicit candidate only. Legacy and drone control paths remain unchanged.
-    const profile=this.mode==='classic'&&this.thrustProfile!=='legacy'?THRUST_PROFILES[this.thrustProfile]:undefined;
+    const selectedProfile=this.activeThrustProfile,profile=selectedProfile==='legacy'?undefined:THRUST_PROFILES[selectedProfile];
     // Detach the previous bounded drift before normal thrust. Drone input must
     // not overwrite a gust or absorb it into its persistent velocity springs.
     const previousWindX=this.windX,previousWindZ=this.windZ;this.clearWind();

@@ -134,3 +134,17 @@ test('four players can fly and ride simultaneously without moving idle partners'
 test('recover resets only that hoverbike, clears its queued takeoff and respects all peers',()=>{const s=mixed();s.advance(.02,[command({hop:true}),command(),command(),command()]);const peers=s.actors.slice(1).map(a=>({...a.current}));s.advance(.02,[command({recover:true,hop:true,throttle:1}),command(),command(),command()]);assert.equal(s.hovers[0].flying,false);assert.equal(s.hovers[0].pose.speed,0);for(let i=1;i<4;i++){assert.equal(s.actors[i].current.x,peers[i-1].x);assert(Math.hypot(s.actors[0].current.x-s.actors[i].current.x,s.actors[0].current.z-s.actors[i].current.z)>2);}});
 test('landed hover dismount and remount preserve partner vehicles',()=>{const s=mixed();s.advance(.02,[command({interact:true}),command(),command(),command()]);assert.equal(s.mounted[0],false);for(let i=0;i<60;i++)s.advance(1/120,[command(),command(),command(),command()]);s.advance(.02,[command({interact:true}),command(),command(),command()]);assert.equal(s.mounted[0],true);assert.equal(s.hovers[2].landed,true);assert.equal(s.actors[1].current.footBlend,0);});
 test('bad input counts fail before any player simulation advances',()=>{const s=mixed();assert.throws(()=>s.advance(.1,[command(),command()]));});
+
+test('V3 preview selects independent local co-op profiles without changing default manifests',()=>{
+ const players=manifest({vehicleId:'hoverbike'},{vehicleId:'jetson:maverick'});
+ const base=new PairSimulation(ground(),players,{x:10,y:2,z:10,heading:0});
+ const preview=new PairSimulation(ground(),players,{x:10,y:2,z:10,heading:0},true);
+ assert.deepEqual(base.hovers.map(h=>h.activeThrustProfile),['legacy','legacy']);
+ assert.deepEqual(preview.hovers.map(h=>h.activeThrustProfile),['hoverbike','jetson']);
+ assert.notEqual(preview.hovers[0],preview.hovers[1]);
+ const mixed=new PairSimulation(ground(),manifest({vehicleId:'corleo'},{vehicleId:'jetson'}),{x:10,y:2,z:10,heading:0},true);
+ assert.deepEqual(mixed.hovers.map(h=>h.activeThrustProfile),['legacy','jetson']);
+ preview.advance(1/120,[command({hop:true}),command({hop:true})]);
+ const before=preview.hovers.map(h=>({...h.pose}));preview.advance(.25,[command(),command()],true);
+ assert.deepEqual(preview.hovers.map(h=>h.pose),before);
+});

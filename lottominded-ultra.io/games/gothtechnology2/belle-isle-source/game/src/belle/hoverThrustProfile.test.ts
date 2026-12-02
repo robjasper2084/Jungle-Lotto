@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {HoverController,type HoverInput} from './hoverController.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {HOVER_TOP_SPEED} from './speedUnits.ts';
-import {THRUST_PROFILES,CANDIDATE_BANK_LIMIT,thrustBank,thrustAcceleration,groundWindScale} from './hoverThrustProfile.ts';
+import {THRUST_PROFILES,CANDIDATE_BANK_LIMIT,thrustBank,thrustAcceleration,groundWindScale,hoverV3Preview,hoverProfileForVehicle,previewWeatherWind,thrustCameraVibration} from './hoverThrustProfile.ts';
+import {WeatherState} from './weatherState.ts';
 const flat={land:()=>true,height:()=>2,raycastFlight:()=>null,obstructed:()=>false} as unknown as ParkTerrain;
 const idle:HoverInput={throttle:0,steer:0,lift:0,brake:false,boost:false};
 const start={x:0,y:12,z:0,heading:0};
@@ -52,4 +53,41 @@ test('candidate mixed flight has matching 30/120 Hz paths',()=>{
   assert(Math.hypot(a.pose.x-b.pose.x,a.pose.y-b.pose.y,a.pose.z-b.pose.z)<.02);
   assert(Math.abs(a.pose.roll)<=CANDIDATE_BANK_LIMIT+1e-9);
  }
+});
+
+test('preview query and profile selection fail closed; CORLEO is never selected',()=>{
+ assert(!hoverV3Preview(''));assert(!hoverV3Preview('?hoverPhysics=legacy'));assert(!hoverV3Preview('?hoverPhysics=v3&hoverPhysics=legacy'));
+ assert(hoverV3Preview('?hoverPhysics=v3'));assert.equal(hoverProfileForVehicle('hoverbike',true),'hoverbike');assert.equal(hoverProfileForVehicle('jetson:maverick',true),'jetson');
+ assert.equal(hoverProfileForVehicle('jetson',false),'legacy');assert.equal(hoverProfileForVehicle('corleo',true),'legacy');
+});
+test('Sky Circuit lock and drone mode preserve legacy trajectories in a preview vehicle',()=>{
+ for(const mode of ['classic','drone'] as const){
+  const a=flight('hoverbike'),b=flight('legacy');a.setMode(mode);b.setMode(mode);
+  a.setRaceThrustLock(true);assert(a.startFlight(start));assert(b.startFlight(start));
+  assert.equal(a.activeThrustProfile,'legacy');
+  for(const input of [{...idle,throttle:1},{...idle,steer:.35,lift:.3,wind:{x:.3,z:.2}},{...idle,boost:true,throttle:.8},idle]){
+   for(let i=0;i<120;i++){a.advance(1/120,input);b.advance(1/120,input);assert.deepEqual(a.pose,b.pose);assert.equal(a.engineVibration,0);}
+  }
+  a.setRaceThrustLock(false);assert.equal(a.activeThrustProfile,mode==='classic'?'hoverbike':'legacy');
+ }
+});
+test('camera-only vibration is bounded, gated by actual throttle and reset on stop',()=>{
+ for(const mode of ['hoverbike','jetson'] as const){
+  assert.equal(thrustCameraVibration(mode,.7,.31),0);
+  assert.equal(thrustCameraVibration(mode,NaN,.31),0);
+  for(let i=0;i<1000;i++)assert(Math.abs(thrustCameraVibration(mode,1,i/120))<=.0025);
+  const c=flight(mode);run(c,1,{...idle,throttle:1});let seen=false;
+  for(let i=0;i<120;i++){c.advance(1/120,{...idle,throttle:1});seen ||= c.engineVibration!==0;}
+  assert(seen);c.stop();assert.equal(c.engineVibration,0);
+  c.setRaceThrustLock(true);assert.equal(c.engineVibration,0);
+ }
+});
+test('shared weather wind is bounded, altitude-aware and weaker for Jetson',()=>{
+ const state=new WeatherState({windSpeed:20,windDirection:1.2,mode:'storm'});
+ const frame=state.update(1/30,{running:true,reducedMotion:false,quality:'high'});
+ const a=previewWeatherWind('hoverbike',frame,0,0,0)!,b=previewWeatherWind('jetson',frame,0,0,0)!;
+ assert(Math.hypot(a.x,a.z)<=.8+1e-10);assert(Math.hypot(b.x,b.z)<Math.hypot(a.x,a.z));
+ assert.equal(previewWeatherWind('legacy',frame,0,0,0),undefined);
+ assert.equal(previewWeatherWind('hoverbike',{...frame,windX:NaN},0,0,0),undefined);
+ const high=previewWeatherWind('jetson',frame,0,100,0)!;assert(Math.hypot(high.x,high.z)>Math.hypot(b.x,b.z));
 });

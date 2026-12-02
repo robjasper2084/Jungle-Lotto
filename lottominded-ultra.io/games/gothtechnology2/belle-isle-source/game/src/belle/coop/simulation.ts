@@ -1,5 +1,7 @@
 import {DRIVE_GEARS} from '../hoverTransmission.ts';
 import {HoverController,type FlightObstacle} from '../hoverController.ts';
+import {hoverProfileForVehicle,previewWeatherWind} from '../hoverThrustProfile.ts';
+import type {WeatherSnapshot} from '../weatherState.ts';
 import {WingmanLink,type WingmanRider} from '../wingman.ts';
 import {CorleoController} from '../vehicles/corleoController.ts';
 import {CORLEO_RADIUS} from '../vehicles/corleoFit.ts';
@@ -72,7 +74,7 @@ export class PairSimulation{
   // Reserve rider height plus the normal takeoff rise for flying vehicles.
   return this.terrain.obstructed(x,z,radius)||this.terrain.raycastObstacle({x,y:this.terrain.height(x,z)+.25,z},{x:0,y:1,z:0},airborne?3.4:2.1,radius)!==null;
  }
- constructor(terrain:CoopTerrainSource,manifests:readonly PlayerManifest[],anchor:Spawn){
+ constructor(terrain:CoopTerrainSource,manifests:readonly PlayerManifest[],anchor:Spawn,thrustPreview=false){
   if(manifests.length<2||manifests.length>4||manifests.some((m,i)=>m.seat!==i))throw new Error('Use two to four ordered player manifests.');
   this.terrain=terrain;this.manifests=manifests;
   this.cars=manifests.map((m,i)=>m.controller==='CarController'?new CarController(this.carGround(i),anchor):undefined);
@@ -91,7 +93,11 @@ export class PairSimulation{
   this.snapshots=this.initial.map(p=>({x:p.x,y:p.y,z:p.z}));
   this.grounds=manifests.map((_,i)=>this.playerTerrain(i));
   this.pending=manifests.map(()=>neutral());this.mounted=manifests.map(()=>true);
-  this.hovers=manifests.map((m,i)=>m.controller==='HoverController'||m.controller==='CorleoController'?new (m.controller==='CorleoController'?CorleoController:HoverController)(terrain as ParkTerrain,this.initial[i],(o,d,max,half)=>this.peerHit(i,o,d,max,half)):undefined);
+  this.hovers=manifests.map((m,i)=>{
+   if(m.controller!=='HoverController'&&m.controller!=='CorleoController')return undefined;
+   const obstacle:FlightObstacle=(o,d,max,half)=>this.peerHit(i,o,d,max,half);
+   return m.controller==='CorleoController'?new CorleoController(terrain as ParkTerrain,this.initial[i],obstacle):new HoverController(terrain as ParkTerrain,this.initial[i],obstacle,hoverProfileForVehicle(m.vehicleId,thrustPreview));
+  });
   for(const hover of this.hovers){hover?.setMode('classic');if(hover instanceof CorleoController)hover.beginMount();}
   this.actors=manifests.map((m,i)=>{
    const s=this.initial[i],core=new RideCore(this.grounds[i],{profile:riderProfile(m.riderId),spawn:{position:{x:s.x,y:s.y,z:s.z},headingY:s.heading}});
@@ -194,7 +200,7 @@ export class PairSimulation{
   }).boost;
  }
  /** One fixed schedule updates both actors from the same previous-tick contact data. */
- advance(seconds:number,inputs:readonly InputFrame[],paused=false){
+ advance(seconds:number,inputs:readonly InputFrame[],paused=false,weather?:WeatherSnapshot){
   if(!Number.isFinite(seconds)||seconds<0)throw new Error('Invalid co-op frame time.');
   if(inputs.length!==this.actors.length)throw new Error('Each player requires an independent input frame.');
   if(paused){this.clear();return this.actors.map(a=>a.renderPose);}
@@ -230,7 +236,7 @@ export class PairSimulation{
      if(input.shift){const i=DRIVE_GEARS.indexOf(hover.drive.gear);hover.drive.select(DRIVE_GEARS[Math.max(0,Math.min(DRIVE_GEARS.length-1,i+Math.sign(input.shift)))],hover.landed);input.shift=0;}
      if(input.hop){if(hover.flying)hover.land();else hover.launch();}
      if(input.interact){if(hover instanceof CorleoController)hover.beginDismount();else{const exit=hover.exitPoint();if(exit){core.reset({position:{x:exit.x,y:exit.y,z:exit.z},headingY:exit.heading});core.advance(STEP,{dismount:true});this.mounted[seat]=false;}}}
-     if(this.mounted[seat]){hover.advance(STEP,{throttle:input.throttle,steer:input.steer,lift:clamp(input.lift??0),brake:input.brake,clutch:input.clutch,boost:hover instanceof CorleoController&&(input.lift??0)>0,wingmanBoost,crawl:(input.lift??0)<0||(input.clutch??0)>.5});const p=hover.pose;for(const pose of [core.current,core.previous,core.renderPose])Object.assign(pose,{x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,footBlend:0,footMode:0,crashBlend:0});
+     if(this.mounted[seat]){hover.advance(STEP,{throttle:input.throttle,steer:input.steer,lift:clamp(input.lift??0),brake:input.brake,clutch:input.clutch,boost:hover instanceof CorleoController&&(input.lift??0)>0,wingmanBoost,crawl:(input.lift??0)<0||(input.clutch??0)>.5,wind:weather?previewWeatherWind(hover.activeThrustProfile,weather,hover.pose.x,hover.pose.y,hover.pose.z):undefined});const p=hover.pose;for(const pose of [core.current,core.previous,core.renderPose])Object.assign(pose,{x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,footBlend:0,footMode:0,crashBlend:0});
       if(hover instanceof CorleoController&&hover.dismountReady){const exit=hover.exitPoint();if(exit){core.reset({position:{x:exit.x,y:exit.y,z:exit.z},headingY:exit.heading});core.advance(STEP,{dismount:true});this.mounted[seat]=false;}}
      }
      input.hop=input.recover=input.interact=false;continue;

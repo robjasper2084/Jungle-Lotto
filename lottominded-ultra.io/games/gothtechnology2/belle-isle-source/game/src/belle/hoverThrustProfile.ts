@@ -1,3 +1,4 @@
+import {sampleWeather,type WeatherSnapshot} from './weatherState.ts';
 /** Experimental port of V3 thrust tuning into the existing fixed-step hover integrator.
  * The authored collision envelope, 36 m clearance command and gear speed cap
  * remain authoritative. This module is not a replacement physics loop. */
@@ -36,4 +37,30 @@ export function thrustSideAcceleration(p:HoverThrustProfile,sideSpeed:number,for
 export function groundWindScale(p:HoverThrustProfile,agl:number){
  const t=clamp((agl-.15)/5,0,1);
  return 1-p.groundDamping*(1-t*t*(3-2*t));
+}
+
+/** Explicit candidate URL; unknown and conflicting values remain legacy. */
+export function hoverV3Preview(search:string):boolean{
+ const values=new URLSearchParams(search).getAll('hoverPhysics');
+ return values.length===1&&values[0]==='v3';
+}
+export function hoverProfileForVehicle(vehicle:string,enabled:boolean):HoverThrustMode{
+ if(!enabled)return 'legacy';
+ return vehicle==='hoverbike'?'hoverbike':vehicle==='jetson'||vehicle==='jetson:maverick'?'jetson':'legacy';
+}
+/** Convert existing world weather velocity (m/s) to bounded acceleration (m/s²).
+ * The authoritative controller still clamps and sweeps all displacement. */
+export function previewWeatherWind(mode:HoverThrustMode,frame:WeatherSnapshot|undefined,x:number,y:number,z:number){
+ if(mode==='legacy'||!frame||![x,y,z,frame.windX,frame.windZ].every(Number.isFinite))return undefined;
+ const wind=sampleWeather(frame,x,y,z),factor=mode==='jetson'?.025:.045;
+ const ax=wind.windX*factor,az=wind.windZ*factor,magnitude=Math.hypot(ax,az);
+ if(!Number.isFinite(magnitude))return undefined;
+ const scale=magnitude>.8?.8/magnitude:1;
+ return{x:ax*scale,z:az*scale};
+}
+/** Bounded, non-translating camera effect. Pilot demand must exceed 70%. */
+export function thrustCameraVibration(mode:HoverThrustMode,demand:number,seconds:number){
+ if(mode==='legacy'||!Number.isFinite(demand)||!Number.isFinite(seconds)||demand<=.7)return 0;
+ const t=clamp((demand-.7)/.3,0,1),amount=t*t*(3-2*t);
+ return amount*(mode==='hoverbike'?.0025:.0015)*(.65*Math.sin(seconds*2*Math.PI*7)+.35*Math.sin(seconds*2*Math.PI*11))||0;
 }
