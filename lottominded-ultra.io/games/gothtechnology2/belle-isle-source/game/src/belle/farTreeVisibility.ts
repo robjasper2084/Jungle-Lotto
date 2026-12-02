@@ -120,8 +120,14 @@ export class TreeCameraVisibility {
  camera?:T.Camera;
  canCull=false;
  margin=0;
+ private readonly world=new T.Matrix4();
+ private readonly inverse=new T.Matrix4();
+ private readonly lens=new T.Matrix4();
+ private reversed?:boolean;
  read(camera:T.Camera){
-  this.camera=camera;
+  if(this.camera===camera&&this.reversed===camera.reversedDepth&&this.world.equals(camera.matrixWorld)&&this.inverse.equals(camera.matrixWorldInverse)&&this.lens.equals(camera.projectionMatrix))return this;
+  this.camera=camera;this.reversed=camera.reversedDepth;
+  this.world.copy(camera.matrixWorld);this.inverse.copy(camera.matrixWorldInverse);this.lens.copy(camera.projectionMatrix);
   let cull=!(camera as T.ArrayCamera).isArrayCamera&&cameraAffine(camera.matrixWorld)&&cameraAffine(camera.matrixWorldInverse)&&finiteMatrix(camera.projectionMatrix);
   if(cull){
    const worldDet=camera.matrixWorld.determinant(),projectionDet=camera.projectionMatrix.determinant();
@@ -139,6 +145,8 @@ export class TreeCameraVisibility {
  }
 }
 
+const cameraViews=new WeakMap<T.Camera,TreeCameraVisibility>();
+
 export class TreeInstanceVisibility {
  private readonly boundsCounts?:TreeBoundsCounts;
  private readonly parts:Part[];
@@ -151,7 +159,6 @@ export class TreeInstanceVisibility {
  private reordered=false;
  private indices=new Uint32Array(0);private bounds=new Float64Array(0);
  private readonly matrix=new T.Matrix4();private readonly combined=new T.Matrix4();
- private readonly cameraView=new TreeCameraVisibility();
  private readonly sphere=new T.Sphere();private readonly union=new T.Sphere();
  private readonly paired=new T.Sphere();
  private readonly box=new T.Box3();
@@ -382,7 +389,9 @@ export class TreeInstanceVisibility {
   if(this.parts.some(part=>part.world.some((value,i)=>value!==part.mesh.matrixWorld.elements[i]))){this.updateBounds();this.rebuildFarCells();}
   // XR supplies ArrayCamera here. Keep the original source set for both eyes;
   // a single-eye or inferred combined frustum could drop visible geometry.
-  const view=prepared?.camera===camera?prepared:this.cameraView.read(camera);
+  let view=prepared?.camera===camera?prepared:cameraViews.get(camera);
+  if(!view){view=new TreeCameraVisibility();cameraViews.set(camera,view);}
+  view.read(camera);
   const cull=shadow!==true&&view.canCull,cameraMargin=view.margin;
   const shadowView=typeof shadow==='object'?shadow:undefined;
   if(cull&&shadowView&&this.pool==='near'&&this.shadowOnly.length>=this.count)this.colorCamera=camera;

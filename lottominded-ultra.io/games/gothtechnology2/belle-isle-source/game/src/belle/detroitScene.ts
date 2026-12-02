@@ -3,6 +3,8 @@ import {districtTileDraw} from './districtTileDraw.ts';
 import {JEFFERSON_BUILDING_IDS} from './jeffersonBuildings.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {fitStreetBuilding,streamDetroitArt} from './detroitAssets.ts';
+import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {districts,districtHeight} from './detroitGround.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
 
@@ -30,7 +32,7 @@ export function districtTileBatch(scene:T.Object3D,mat:T.Material,name:string,mu
       if(!multiDraw){
         const meshes=tiles.map(({g,cx,cz})=>{
           const mesh=new T.Mesh(g,mat);
-          mesh.name=name;mesh.receiveShadow=true;scene.add(mesh);
+          mesh.name=name;mesh.receiveShadow=true;scene.add(cacheStaticLocalTransform(mesh));
           return {mesh,cx,cz};
         });
         return (x:number,z:number)=>{
@@ -103,7 +105,7 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.17,.185),pane);
       }else{diffuseColor.rgb*=.64;}`);
   };
-  const fallback=new T.Group();scene.add(fallback);
+  const fallback=new FixedSceneryGroup();scene.add(cacheStaticLocalTransform(fallback));
   const fits:NonNullable<ReturnType<typeof fitStreetBuilding>>[]=[];
   const proxies=new Map<string,T.Mesh>();
   const blocks=batches(scene,facade,'Detroit mapped buildings');

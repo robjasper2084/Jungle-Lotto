@@ -269,9 +269,13 @@ export class IslandActivities {
     this.clearMarkers();
     if (message) this.toast(message);
   }
+  refreshAvailability() {
+    const ready = this.hooks.ready();
+    this.launchers.forEach(launch => { launch.disabled = !ready; });
+  }
   update(deltaSeconds: number, actor: Actor, now: number) {
     this.actor = {...actor};
-    const ready = this.hooks.ready(); this.launchers.forEach(launch => { launch.disabled = !ready; });
+    this.refreshAvailability();
     if (this.dispatch) {
       this.dispatch = advanceDispatchTime(this.dispatch, deltaSeconds, !this.hooks.running());
       if (actor.ride === 'hoverbike') this.dispatchRide = 'hoverbike';
