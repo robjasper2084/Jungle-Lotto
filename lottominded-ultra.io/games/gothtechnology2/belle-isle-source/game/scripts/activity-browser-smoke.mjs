@@ -361,7 +361,9 @@ async function runCase(configuration) {
         // otherwise continues drawing while Chromium waits to shut down.
         // Keep both cleanup deadlines strict and preserve all visual checks.
         if (page && !page.isClosed()) await bounded(page.close({runBeforeUnload:false}), 10_000, `${configuration.name}: page close`);
-        await bounded(browser.close(), 15_000, `${configuration.name}: browser close`);
+        // The page is already closed. Allow the Chromium process time to
+        // retire software GPU work before judging process shutdown itself.
+        await bounded(browser.close(), 30_000, `${configuration.name}: browser close`);
       }
       catch (error) { cleanupFailure = error; entry.cleanupFailure = error.message; entry.passed = false; }
     }

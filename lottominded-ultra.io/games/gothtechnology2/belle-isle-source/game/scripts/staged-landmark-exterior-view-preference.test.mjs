@@ -94,9 +94,11 @@ import {fitsCompleteExteriorBounds} from './staged-landmark-exterior-view-advice
 import {readStagedRouteGround,readStagedRouteSweeps} from '../src/belle/stagedLandmarkGroundFit.ts';
 const framingAquarium={"min":[1345.4098449882,2,1127.7273441438022],"max":[1382.1501550118,11.822516441345215,1205.8886281462787],"center":[1363.78,6.911258220672607,1166.8079861450406]};
 const framingConservatory={"min":[1309.7413963424447,2,1134.1169007121584],"max":[1355.2156806327953,27.875,1215.9966598702301],"center":[1332.47853848762,14.9375,1175.0567802911942]};
+const framingRestoredConservatory={min:[1309.7413963424447,2,1133.611130351419],max:[1356.4806396512674,27.899999618530273,1215.1227850131181],center:[1333.111017996856,14.949999809265137,1174.3669576822685]};
 const framingSites=[
  ['107227742',framingAquarium,-2.828592653589793+Math.PI/4],
- ['107310050',framingConservatory,Math.atan2(-Math.cos(.313),Math.sin(.313))+Math.PI/4]
+ ['107310050',framingConservatory,frontBearing],
+ ['107310050',framingRestoredConservatory,frontBearing,' restored curved model'],
 ];
 test('original desktop Aquarium BFS body and every parent/discovery result remain exact',async()=>{
  const original=await read('./staged-landmark-exterior-stop-planner.mjs');
@@ -113,8 +115,8 @@ test('original desktop Aquarium BFS body and every parent/discovery result remai
   assert.deepEqual(a.parent,b.parent);assert.deepEqual(a.queue,b.queue);
  }
 });
-for(const [id,bounds,front] of framingSites)for(const [layout,aspect] of [['desktop',1.6],['phone',390/844]])for(const [side,bearing] of [['front',front],['rear',front+Math.PI]]){
- test('selected '+id+' '+layout+' '+side+' chooses closer framed viewpoint without changing native planning safeguards',async()=>{
+for(const [id,bounds,front,variant=''] of framingSites)for(const [layout,aspect] of [['desktop',1.6],['phone',390/844]])for(const [side,bearing] of [['front',front],['rear',front+Math.PI]]){
+ test('selected '+id+variant+' '+layout+' '+side+' chooses closer framed viewpoint without changing native planning safeguards',async()=>{
   const camera={fov:60,aspect},observation={id,target:bounds,boxes:[],unsupported:[],selectedLevels:[],scope:'synthetic flat-terrain planner test, not native evidence'};
   const radius=Math.hypot(...bounds.max.map((n,i)=>n-bounds.min[i]))/2,viewDistance=radius/Math.sin(Math.min(Math.PI/6,Math.atan(Math.tan(Math.PI/6)*aspect)))*1.22;
   const center={x:bounds.center[0],z:bounds.center[2]},dx=Math.sin(bearing),dz=Math.cos(bearing);
