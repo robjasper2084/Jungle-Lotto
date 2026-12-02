@@ -72,6 +72,19 @@ test('reference spawn stays on a clear motor road facing the point',()=>{const p
 test('scenery geometry and collision remain bounded and keep route shoulders clear',async()=>{
  const scene=new T.Scene(),terrain=new ParkTerrain(map),solids:Solid[]=[];const add=terrain.flightSolids.add.bind(terrain.flightSolids);terrain.flightSolids.add=s=>{solids.push(s);add(s);};const garden=await addSunsetGarden(scene,map,terrain);
  assert(garden.stats.trees>30&&garden.stats.trees<=95);assert(garden.stats.leaves<=95*2400);
+ for(const materialName of ['Reference shaded inner canopy','Reference shoreline limestone']){
+  const piece=garden.root.children.find(o=>o instanceof T.InstancedMesh&&o.material.name===materialName) as T.InstancedMesh;
+  assert(piece);
+  const bound=piece.boundingSphere!,x=bound.center.x,z=bound.center.z;
+  const view=(fromTile:number)=>garden.update(x,z,x+bound.radius+fromTile,z);
+  view(0);const original=piece.geometry;
+  view(200);const distant=piece.geometry;
+  assert(distant.getAttribute('position').count<original.getAttribute('position').count);
+  view(175);assert.equal(piece.geometry,distant);
+  view(150);assert.equal(piece.geometry,original);
+  view(175);assert.equal(piece.geometry,original);
+  assert.equal(piece.boundingSphere,bound);
+ }
  const canopy= garden.root.getObjectByName('Reference full autumn maple canopies')!;
  const tiles=canopy.children as T.InstancedMesh[];
  assert(tiles.length>1);
