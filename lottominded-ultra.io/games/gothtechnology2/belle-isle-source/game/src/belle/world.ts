@@ -199,6 +199,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // at a time. The Covered Bridge lies inside the Yacht Club, golf and
  // playground prefetch radii; simultaneous warmups starved SwiftShader frames.
  const sceneryPreparation=new ScenePreparationQueue();
+ const gl=renderer.getContext(),gpuInfo=gl.getExtension('WEBGL_debug_renderer_info');
+ const softwareScenery=softwareWebGLRenderer(String(gl.getParameter(gpuInfo?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||''));
+ const yachtPrefetch=deferredSceneryRadius(1000,1550,softwareScenery,20);
  const yachtStats={boats:YACHT.boats.length,piers:YACHT.piers.length,triangles:0,meshes:0};
  let yachtClub:Awaited<ReturnType<typeof addYachtClub>>|undefined;
  let yachtTask:Promise<void>|undefined,attemptedYachtApproach=false;
@@ -222,7 +225,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  function updateYachtClub(x:number,z:number,camera:T.Camera,running:boolean){
   if(yachtClub){yachtClub.update(x,z);return;}
   // Start outside the club's 1 km display range so ordinary rides can keep moving.
-  if(Math.hypot(x-YACHT.center[0],z-YACHT.center[1])>=1550){attemptedYachtApproach=false;return;}
+  if(Math.hypot(x-YACHT.center[0],z-YACHT.center[1])>=yachtPrefetch){attemptedYachtApproach=false;return;}
   if(running&&!document.hidden&&!attemptedYachtApproach){
    attemptedYachtApproach=true;
    void prepareYachtClub(camera).catch(error=>console.warn('Yacht Club unavailable; choose it in the guide to retry.',error));
@@ -250,8 +253,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // Software WebGL stalls when offscreen golf and playground GLBs compile beside
  // the Covered Bridge. Defer only those optional details until they approach
  // their actual visibility range; hardware GPU prefetch distances stay intact.
- const gl=renderer.getContext(),gpuInfo=gl.getExtension('WEBGL_debug_renderer_info');
- const softwareScenery=softwareWebGLRenderer(String(gl.getParameter(gpuInfo?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||''));
  const golfCenterDetail=createApproachDetail(scene,[GOLF_CENTER_POSITION],deferredSceneryRadius(700,1000,softwareScenery,20),
   (stage,camera)=>prepareApproach(stage,camera,()=>addGolfCenter(stage,loader)),
   model=>Object.assign(golfStats,model.stats,{loaded:true}));
