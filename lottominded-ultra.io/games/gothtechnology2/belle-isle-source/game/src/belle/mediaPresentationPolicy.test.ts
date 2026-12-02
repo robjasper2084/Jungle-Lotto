@@ -26,3 +26,30 @@ test('scenic tracking requires a mapped site and low speed; no repeated trigger 
  for(let i=0;i<100;i++)c.sample(f);assert.ok(c.sample(f).yaw<.001);
  c.reset();assert.equal(c.sample({...f,speed:8}).yaw,0);assert.equal(c.sample({...f,site:'unreviewed'}).yaw,0);
 });
+
+test('scenic trigger uses separate entry and re-arm radii',()=>{
+ const c=new CameraMotion(),f={...frame,mode:'follow' as const};assert.equal(c.sample(f).shot,'scenic');
+ for(let i=0;i<100;i++)c.sample(f);
+ for(let i=0;i<30;i++){
+  assert.equal(c.sample({...f,distance:23}).shot,'');assert.equal(c.sample({...f,distance:21}).shot,'');
+ }
+ c.sample({...f,distance:36});assert.equal(c.sample({...f,distance:21}).shot,'scenic');
+});
+test('landing shots require actual airborne sequence and compression at slow speed',()=>{
+ const c=new CameraMotion(),f={...frame,mode:'follow' as const,site:'',distance:Infinity,auto:false,terrainShots:true,speed:2,dt:.05};
+ const at=(x:number,airHeight:number,compression=0,discontinuity=false)=>c.sample({...f,landing:{x,z:0,airHeight,compression,discontinuity}});
+ assert.equal(at(0,0,.9).shot,'');assert.equal(at(.1,.25).shot,'');assert.equal(at(.2,.30).shot,'');
+ assert.equal(at(.3,0,.45).shot,'landing');assert.ok(at(.4,0,.4).pitch!<0);
+ for(let i=0;i<100;i++)at(.5+i*.05,0,.2);
+ assert.equal(at(6,0,.8).shot,'');
+ c.reset();at(0,.3);at(.1,.3);assert.equal(at(200,0,.6).shot,'');
+ c.reset();at(0,0);at(.1,.3);at(.2,.4);assert.equal(at(.3,0,.8,true).shot,'');
+ c.reset();at(0,0);at(.1,.3);at(.2,.4);assert.equal(c.sample({...f,running:false,landing:{x:.3,z:0,airHeight:0,compression:.9,discontinuity:false}}).shot,'');
+ c.reset();at(0,0);at(.1,.3);at(.2,.4);assert.equal(c.sample({...f,speed:8,landing:{x:.3,z:0,airHeight:0,compression:.9,discontinuity:false}}).shot,'');
+});
+test('camera offsets return continuously toward zero after a shot',()=>{
+ const c=new CameraMotion(),f={...frame,mode:'follow' as const};let p=c.sample(f).pitch??0;
+ assert.ok(p<0);
+ for(let i=0;i<100;i++){const next=c.sample({...f,auto:false}).pitch??0;assert.ok(next>=p-1e-12);p=next;}
+ assert.equal(p,0);
+});
