@@ -1,3 +1,4 @@
+import {districtTileDraw} from './districtTileDraw.ts';
 import * as T from 'three';
 
 type Point=readonly [number,number];
@@ -247,6 +248,7 @@ export function createJeffersonSidewalkSurface(data:JeffersonSidewalkData,baseHe
  }
  stats.supportTriangles=triangles.length;stats.batches=meshes.length;stats.tiles=new Set([...batches.values()].map(b=>b.tileX+','+b.tileZ)).size;batches.clear();
  const supportRise=data.topOffsetM+MAX_FIT_ERROR_M*2+.001;
+ const displayBatches:T.BatchedMesh[]=[];
  let added=false,disposed=false;
  return {
   stats,
@@ -267,7 +269,19 @@ export function createJeffersonSidewalkSurface(data:JeffersonSidewalkData,baseHe
    if(best<0)return false;
    const triangle=triangles[best];out.height=bestY;out.normal.x=triangle.nx;out.normal.y=triangle.ny;out.normal.z=triangle.nz;return true;
   },
-  addToScene(scene:T.Scene){if(disposed||added)return;for(const mesh of meshes)scene.add(mesh);added=true;},
-  dispose(){if(disposed)return;disposed=true;for(const mesh of meshes){mesh.removeFromParent();mesh.geometry.dispose();}meshes.length=0;for(const material of Object.values(materials))material.dispose();cells.clear();triangles.length=0;}
+  addToScene(scene:T.Scene,multiDraw=false){
+   if(disposed||added)return;
+   if(multiDraw){
+    for(const [kind,material] of Object.entries(materials)){
+     const tiles=meshes.filter(m=>m.material===material);
+     if(!tiles.length)continue;
+     const {mesh}=districtTileDraw('Jefferson sidewalks · '+kind,material,tiles);
+     mesh.userData.jeffersonSidewalk=true;mesh.userData.surfaceKind=kind;
+     displayBatches.push(mesh);scene.add(mesh);
+    }
+   }else for(const mesh of meshes)scene.add(mesh);
+   added=true;
+  },
+  dispose(){if(disposed)return;disposed=true;for(const batch of displayBatches){batch.removeFromParent();batch.dispose();}displayBatches.length=0;for(const mesh of meshes){mesh.removeFromParent();mesh.geometry.dispose();}meshes.length=0;for(const material of Object.values(materials))material.dispose();cells.clear();triangles.length=0;}
  };
 }

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {installBatchedIndirectUpdates} from './batchedIndirectUpdates.ts';
+import {districtTileDraw} from './districtTileDraw.ts';
 import {JEFFERSON_BUILDING_IDS} from './jeffersonBuildings.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {fitStreetBuilding,streamDetroitArt} from './detroitAssets.ts';
@@ -37,19 +37,11 @@ export function districtTileBatch(scene:T.Object3D,mat:T.Material,name:string,mu
           for(const {mesh,cx,cz} of meshes)mesh.visible=Math.hypot(x-cx,z-cz)>=405;
         };
       }
-      const vertices=tiles.reduce((n,t)=>n+t.g.attributes.position.count,0);
-      const indices=tiles.reduce((n,t)=>n+(t.g.index?.count??0),0);
-      const batch=new T.BatchedMesh(tiles.length,vertices,indices,mat);
-      batch.name=name;batch.sortObjects=false;batch.receiveShadow=true;
-      installBatchedIndirectUpdates(batch);
-      const instances=tiles.map(({g,cx,cz})=>{
-        const id=batch.addInstance(batch.addGeometry(g));
-        g.dispose();
-        return {id,cx,cz};
-      });
-      batch.computeBoundingSphere();scene.add(batch);
+      const {mesh,ids}=districtTileDraw(name,mat,tiles.map(t=>({geometry:t.g})));
+      scene.add(mesh);
+      for(const tile of tiles)tile.g.dispose();
       return (x:number,z:number)=>{
-        for(const {id,cx,cz} of instances)batch.setVisibleAt(id,Math.hypot(x-cx,z-cz)>=405);
+        tiles.forEach(({cx,cz},i)=>mesh.setVisibleAt(ids[i],Math.hypot(x-cx,z-cz)>=405));
       };
     }
   };

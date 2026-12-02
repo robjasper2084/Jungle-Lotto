@@ -142,7 +142,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   .catch((error:unknown)=>{console.warn('Using the original Jefferson masonry.',error);return undefined;});
  const jeffersonBuildings=addJeffersonBuildings(scene,terrain,photoWalls);
  const jeffersonSidewalks=createJeffersonSidewalkSurface(jeffersonSidewalkData as unknown as JeffersonSidewalkData,(x,z)=>terrain.height(x,z));
- jeffersonSidewalks.addToScene(scene);terrain.registerPedestrianSupport(jeffersonSidewalks);
+ jeffersonSidewalks.addToScene(scene,renderer.extensions.has('WEBGL_multi_draw'));terrain.registerPedestrianSupport(jeffersonSidewalks);
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
  const shoreStrata=addShoreStrata(scene,data,rockSkins.scree),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
  const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data);await yieldStartupTask();
