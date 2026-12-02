@@ -55,13 +55,19 @@ try {
   url.searchParams.set('verify', revision);
   await page.goto(url.href);
   await expect(page.locator('#welcome')).toHaveAttribute('data-state', 'ready');
-  report.renderer = await page.locator('#game').evaluate(canvas => {
+  const graphics = await page.locator('#game').evaluate(canvas => {
     const gl = canvas.getContext('webgl2');
     const info = gl?.getExtension('WEBGL_debug_renderer_info');
-    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+    return {
+      renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '',
+      drawingBuffer: gl ? [gl.drawingBufferWidth, gl.drawingBufferHeight] : [],
+    };
   });
+  report.renderer = graphics.renderer;
+  report.drawingBuffer = graphics.drawingBuffer;
   assert.match(report.renderer, /Metal/i);
   assert.doesNotMatch(report.renderer, /SwiftShader|llvmpipe|software rasterizer/i);
+  assert.deepEqual(report.drawingBuffer, [1440, 900]);
   await page.locator('.cinema-ride-picker > summary').click();
   await page.locator('.ride-options label').filter({hasText: 'One wheel'}).click();
   await page.getByRole('button', {name: 'Use this ride', exact: true}).click();
@@ -111,7 +117,7 @@ try {
   }
   assert.ok(report.input.downs > 0 && report.input.ups > 0, 'Trusted W input was not detected');
   assert.ok(stats.activeSeconds >= 88, 'The requested foreground ride did not run for 90 seconds');
-  assert.ok(Object.keys(stats.places).some(place => /MacArthur Bridge island landing/i.test(place)), 'The rider did not reach the island landing');
+  assert.ok(stats.places.some(place => /MacArthur Bridge island landing/i.test(place)), 'The rider did not reach the island landing');
   assert.deepEqual(report.errors, []);
   assert.ok(stats.metrics.frameMs.p95 <= 50 && stats.over250ms === 0, 'The ride missed the 50 ms p95 or zero-stall limit');
   report.passed = true;
