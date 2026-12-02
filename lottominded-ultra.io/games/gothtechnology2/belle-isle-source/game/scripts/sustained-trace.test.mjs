@@ -237,8 +237,17 @@ test('clean input pin survives generated timing noise and rejects changed source
  }
 });
 
-async function observerFixture({listedCategories=[],listingError=false,missingTimeline=false}={}){
- const f=fixture(),root=await mkdtemp(resolve(tmpdir(),'belle-trace-observer-')),output=resolve(root,'trace'),js=Buffer.from('function nativeWork() {}');
+async function observerFixture({listedCategories=[],listingError=false,missingTimeline=false,desktopFull=false}={}){
+ const f=fixture();
+ if(desktopFull){
+  f.page.url='http://127.0.0.1:1234/?profile=1&locationPerf=1';
+  f.trace.traceEvents=f.trace.traceEvents.filter(event=>event.name!==MARKER_PREFIX+'profile-start-click');
+  f.report.mode='full';f.report.device='desktop';
+  f.report.profile.viewport=[1440,900,1];
+  f.report.profile.settings.quality='high';f.report.profile.settings.effectiveQuality='high';
+  f.report.profile.settings.world.performanceDiagnostic=false;
+ }
+ const root=await mkdtemp(resolve(tmpdir(),'belle-trace-observer-')),output=resolve(root,'trace'),js=Buffer.from('function nativeWork() {}');
  if(missingTimeline)f.trace.traceEvents=f.trace.traceEvents.filter(event=>event.ph!=='X');
  f.source.files=[{file:'assets/game.js',bytes:js.length,sha256:sha256(js)}];
  let closed=0,failures=0;const calls=[];
@@ -257,6 +266,10 @@ async function observerFixture({listedCategories=[],listingError=false,missingTi
   return {};
  }};
  class Page extends EventEmitter{
+  keyboard={
+   down:async key=>{calls.push({method:'keyboard.down',key});},
+   up:async key=>{calls.push({method:'keyboard.up',key});}
+  };
   isClosed(){return false;} async addInitScript(){} context(){return {newCDPSession:async()=>pageSession};}
   async evaluate(){return f.page;}
   async goto(){this.emit('response',{url:()=> 'http://127.0.0.1:1234/assets/game.js',status:()=>200,body:async()=>js});return null;}
@@ -264,21 +277,35 @@ async function observerFixture({listedCategories=[],listingError=false,missingTi
  const browser={newBrowserCDPSession:async()=>browserSession,newPage:async()=>new Page(),close:async()=>{closed++;}};
  const chromium={launch:async()=>browser};
  try{
-  await mkdir(resolve(root,'output/sustained-profile/diagnostic/phone'),{recursive:true});
-  const originalBytes=Buffer.from(JSON.stringify(f.report));await writeFile(resolve(root,'output/sustained-profile/diagnostic/phone/report.json'),originalBytes);
-  await installSustainedTrace(chromium,{game:root,output,source:f.source,onFailure:()=>failures++});
+  await mkdir(resolve(root,'output/sustained-profile',desktopFull?'full/desktop':'diagnostic/phone'),{recursive:true});
+  const originalBytes=Buffer.from(JSON.stringify(f.report));await writeFile(resolve(root,'output/sustained-profile',desktopFull?'full/desktop':'diagnostic/phone','report.json'),originalBytes);
+  await installSustainedTrace(chromium,{game:root,output,source:f.source,
+   traceCase:desktopFull?'desktop-full':'phone-diagnostic',onFailure:()=>failures++});
   const launched=await chromium.launch({channel:'chrome',headless:false,args:['--enable-gpu','--use-gl=angle','--use-angle=metal']});
   await launched.newPage();
-  const page=await launched.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
-  await page.goto(f.page.url,{waitUntil:'domcontentloaded'});await launched.close();
+  const page=await launched.newPage(desktopFull
+   ?{viewport:{width:1440,height:900},deviceScaleFactor:1,isMobile:false,hasTouch:false,reducedMotion:'reduce'}
+   :{viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  await page.goto(f.page.url,{waitUntil:'domcontentloaded'});
+  if(desktopFull){
+   assert.equal(calls.some(call=>call.method==='Tracing.start'),false,'Do not trace the startup prelude');
+   await page.keyboard.down('w');await page.keyboard.up('w');
+   const at=method=>calls.findIndex(call=>call.method===method);
+   assert.ok(at('Tracing.start')<at('keyboard.down'),'Trace begins before real W-down');
+   assert.ok(at('keyboard.up')<at('Tracing.end'),'Trace ends after real W-up');
+  }
+  await launched.close();
   const evidence=JSON.parse(await readFile(resolve(output,'trace-evidence.json'),'utf8'));
   assert.equal(closed,1);assert.equal(evidence.verdict.originalHarnessPassed,false);assert.equal(evidence.verdict.releaseAcceptance,false);
   assert.deepEqual(await readFile(resolve(output,'original-report.json')),originalBytes);
   assert.deepEqual(await readFile(resolve(output,evidence.scriptReceipts[0].file)),js);
   assert.deepEqual(JSON.parse(await readFile(resolve(output,'renderer.cpuprofile'),'utf8')),f.cpu);
   assert.deepEqual(JSON.parse(await readFile(resolve(output,'browser-trace.json'),'utf8')),f.trace);
-  const requested=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
-   'v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
+  const requested=desktopFull
+   ?['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
+     'renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service']
+   :['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
+     'v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
   const start=calls.find(call=>call.method==='Tracing.start');assert.ok(start,'always request native tracing despite enumeration');
   assert.deepEqual(start.params,{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'none',
    traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:262144,includedCategories:requested}});
@@ -303,6 +330,7 @@ test('empty enumeration never excuses missing actual renderer timeline events',a
 test('desktop-full trace validates unchanged High, resolution and trusted input while keeping release blocked',()=>{
  const f=fixture();
  f.page.url='http://127.0.0.1:1234/?profile=1&locationPerf=1';
+ f.trace.traceEvents=f.trace.traceEvents.filter(event=>event.name!==MARKER_PREFIX+'profile-start-click');
  f.report.mode='full';f.report.device='desktop';
  f.report.profile.viewport=[1440,900,1];
  f.report.profile.settings.quality='high';f.report.profile.settings.effectiveQuality='high';
@@ -317,6 +345,7 @@ test('desktop-full trace validates unchanged High, resolution and trusted input 
  assert.equal(verdict.originalHarnessPassed,false);
  for(const change of [
   a=>a.report.mode='diagnostic',
+  a=>a.page.markers.shift(),
   a=>a.report.profile.viewport=[390,844,1],
   a=>a.report.profile.settings.quality='smooth',
   a=>a.report.profile.settings.world.performanceDiagnostic=true,
@@ -330,4 +359,14 @@ test('desktop-full trace validates unchanged High, resolution and trusted input 
   assert.equal(rejected.collectionComplete,false);
   assert.equal(rejected.releaseAcceptance,false);
  }
+});
+
+test('desktop-full observer excludes the long startup prelude while keeping exact trusted W marks and original failure',async()=>{
+ const evidence=await observerFixture({desktopFull:true});
+ assert.equal(evidence.categories.captureWindow,'trusted-W-input-only');
+ assert.equal(evidence.verdict.originalHarnessPassed,false);
+ assert.equal(evidence.verdict.releaseAcceptance,false);
+ assert.equal(evidence.verdict.collectionComplete,true);
+ assert.equal(evidence.summary.categoryEvidence.userTimingMarkers,2);
+ assert.equal(evidence.summary.nativeRide.durationMs,90008);
 });
