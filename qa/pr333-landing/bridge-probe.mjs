@@ -45,6 +45,7 @@ try {
    const render=r.render;
    r.render=function(scene,cam){
     if(scene.isScene&&scene.fog&&!r.getRenderTarget()){
+     d.view={scene,cam,renderer:r};
      d.size=[gl.drawingBufferWidth,gl.drawingBufferHeight];
      if(d.times)d.times.push(performance.now());
     }
@@ -60,18 +61,27 @@ try {
  await page.locator('#start').click();
  await page.waitForFunction(()=>!document.body.classList.contains('at-start'));await page.waitForTimeout(3500);
  await page.locator('#game').focus();await page.keyboard.down('w');
- try {await page.waitForFunction(()=>window.__gdsCamera?.()?.position?.[0]>245);} finally {await page.keyboard.up('w');}
- // The OneWheel coasts after keyup. Wait for a stable camera before comparing draws.
- await page.waitForFunction(()=>{
-  const p=window.__gdsCamera().position,previous=window.bridgeRest;
-  if(!previous||Math.hypot(...p.map((v,i)=>v-previous.p[i]))>.01){
-   window.bridgeRest={p,at:performance.now()};return false;
-  }
-  return performance.now()-previous.at>4000;
- },null,{polling:300,timeout:220000});
+ try {
+  await page.waitForFunction(()=>window.__gdsCamera?.()?.position?.[0]>=380);
+  // Replay the scene left by a genuine ride at the recorded bridge stall.
+  // Simulation and HUD work stay outside this rendering-only comparison.
+  await page.evaluate(()=>{
+   const {renderer,scene,cam}=window.landingProbe.view;
+   renderer.setAnimationLoop(null);
+   let previousShadow=-Infinity,frames=0;
+   function replay(now){
+    frames++;
+    if(frames>=2&&now-previousShadow>=100){
+     renderer.shadowMap.needsUpdate=true;frames=0;previousShadow=now;
+    }
+    renderer.render(scene,cam);requestAnimationFrame(replay);
+   }
+   requestAnimationFrame(replay);
+  });
+ } finally {await page.keyboard.up('w');}
  const state=await page.evaluate(()=>({gpu:window.landingProbe.gpu,size:window.landingProbe.size,position:window.__gdsCamera().position}));
  if((mac&&!/Apple.*Metal|Metal.*Apple/i.test(state.gpu))||state.size.join('x')!=='1440x900')throw Error(JSON.stringify(state));
- const report={diagnostic:true,state,errors,rows:[]};
+ const report={diagnostic:true,scope:'Fixed-scene render replay including High shadow refreshes. Gameplay simulation is stopped.',state,errors,rows:[]};
  const exclusions=['plants-and-stones','water-and-sky','bridge-and-buildings','rider','shadows','no-submissions'];
  const modes=['baseline',...exclusions,'baseline',...exclusions.reverse(),'baseline'];
  for(const mode of modes){
