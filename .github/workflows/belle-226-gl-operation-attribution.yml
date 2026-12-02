@@ -1,0 +1,139 @@
+name: PR 226 native GL operation attribution (diagnostic only)
+on:
+  pull_request:
+    branches: [upgrade-redesign-belle-beach-assets-20261125]
+    paths: ['.github/workflows/belle-226-gl-operation-attribution.yml']
+permissions:
+  contents: read
+
+# This add-on uses the real PR #226 game tree. Its manual timing hooks make the
+# results observational only. It cannot pass or replace any release gate.
+jobs:
+  build:
+    if: github.event.pull_request.number == 329
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify original harness and build the unchanged full game
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run check
+          node --test scripts/sustained-trace.test.mjs
+          node scripts/sustained-trace-preload.mjs --write-build-inputs
+          npm run build
+          node scripts/sustained-trace-preload.mjs --write-build-receipt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beach226-gl-observer-unchanged-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  native_operations:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: beach226-gl-observer-unchanged-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+      - name: Verify source receipt and derive separately instrumented diagnostic driver
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          set -euo pipefail
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {verifyBuildReceipt,RECEIPT} from "./scripts/sustained-trace-contract.mjs"; const receipt=JSON.parse(readFileSync("dist/"+RECEIPT)); await verifyBuildReceipt(process.cwd(),receipt); console.log(JSON.stringify({source:receipt.head,tree:receipt.tree,verifiedFiles:receipt.files.length}));'
+          mkdir -p output/pr226-gl-operations
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,subprocess
+          original=Path('scripts/sustained-ride-profile.mjs')
+          before=original.read_text()
+          assert subprocess.check_output(['git','hash-object',str(original)],text=True).strip()=='c722b5810a7693e5ece72ed00b4401e7cde7267a'
+          s=before
+          def replace(old,new):
+              global s
+              assert s.count(old)==1,(old,s.count(old))
+              s=s.replace(old,new)
+          replace("resolve(game,'output/sustained-profile',mode,device)","resolve(game,'output/pr226-gl-operations')")
+          replace("sourceHead:process.env.GITHUB_SHA||null","sourceHead:process.env.GITHUB_SHA||null,diagnosticOnly:true,originalHarnessBlob:'c722b5810a7693e5ece72ed00b4401e7cde7267a'")
+          replace("acceptanceScope:mode==='diagnostic'?'REDUCED SCENE DIAGNOSTIC ONLY; not release quality':'FULL CURRENT GAME; still not device certification'","acceptanceScope:'FULL ORIGINAL SCENE, MANUAL GL OBSERVER OVERHEAD: NOT RELEASE ACCEPTANCE'")
+          replace("'/?profile=1'","'/?profile=manual'")
+          replace("await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();","await panel.getByRole('button',{name:'Stop and show report',exact:true}).click();\n  await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();")
+          replace("if(report.profile.stopReason!=='trusted-W-keyup')throw Error('Capture did not end on real trusted keyboard release');","if(report.profile.stopReason!=='manual')throw Error('Missing manual observation termination after genuine W-keyup');")
+          assert original.read_text()==before
+          derived=Path('scripts/pr226-gl-operation-diagnostic.mjs')
+          derived.write_text(s)
+          receipt=Path('output/pr226-gl-operations/derived-driver-receipt.json')
+          import json
+          receipt.write_text(json.dumps({'diagnosticOnly':True,'originalHarnessGitBlob':'c722b5810a7693e5ece72ed00b4401e7cde7267a','derivedSHA256':hashlib.sha256(derived.read_bytes()).hexdigest()},indent=2)+'\n')
+          PY
+          node --check scripts/pr226-gl-operation-diagnostic.mjs
+          cp scripts/pr226-gl-operation-diagnostic.mjs output/pr226-gl-operations/
+          git diff --exit-code
+      - name: Install the original native Apple/Metal Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Capture 90 seconds of manual source-labeled GL draws (NOT acceptance)
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          set -euo pipefail
+          status=0
+          node scripts/pr226-gl-operation-diagnostic.mjs > output/pr226-gl-operations/native.log 2>&1 || status=$?
+          echo "$status" > output/pr226-gl-operations/original-derived-exit-code.txt
+          tail -30 output/pr226-gl-operations/native.log
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {verifyBuildReceipt,RECEIPT} from './scripts/sustained-trace-contract.mjs';
+          const receipt=JSON.parse(readFileSync('dist/'+RECEIPT));await verifyBuildReceipt(process.cwd(),receipt);
+          const r=JSON.parse(readFileSync('output/pr226-gl-operations/report.json'));
+          assert.equal(r.diagnosticOnly,true);assert.equal(r.originalHarnessBlob,'c722b5810a7693e5ece72ed00b4401e7cde7267a');
+          assert.equal(r.sourceHead,receipt.head);assert.equal(r.mode,'full');assert.equal(r.device,'desktop');
+          assert.equal(r.renderBackend,'angle-metal');assert.match(r.actualGpu.renderer,/Metal/);
+          assert.equal(r.requestedSeconds,90);assert.equal(r.profile.stopReason,'manual');
+          assert.deepEqual(r.profile.viewport,[1440,900,1]);
+          assert.equal(r.profile.settings.quality,'high');assert.equal(r.profile.settings.effectiveQuality,'high');
+          assert.equal(r.profile.settings.pixelRatio,1);assert.equal(r.profile.settings.adaptiveScale,1);
+          assert.equal(r.profile.settings.world.performanceDiagnostic,false);
+          assert.equal(r.profile.submissionInstrumentation.atStart?.status,'complete');
+          assert.equal(r.profile.submissionInstrumentation.atFinish?.status,'complete');
+          assert(r.profile.submissionDiagnostics?.profiledCallbacks>0);
+          assert.equal(r.profile.submissionDiagnostics?.invalidDiagnosticSamples,0);
+          assert(r.profile.activeSeconds>=90);assert(r.input.keydowns>=1&&r.input.keyups>=1&&!r.input.heartbeatError);
+          assert.deepEqual(r.errors,[]);assert.deepEqual(r.failedRequests,[]);
+          console.log(JSON.stringify({diagnosticOnly:true,releaseAcceptance:false,strictIndependentResultsStillBinding:true,
+            source:r.sourceHead,originalVerdict:r.passed,originalP95:r.profile.metrics.frameMs.p95,
+            originalOver250:r.profile.over250ms,capturedFrames:r.profile.submissionDiagnostics.profiledCallbacks,
+            operations:r.profile.submissionDiagnostics.operations},null,2));
+          JS
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beach226-source-labeled-GL-operation-evidence-NOT-acceptance
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/pr226-gl-operations/
+          if-no-files-found: warn
+          retention-days: 14
