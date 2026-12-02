@@ -4,7 +4,7 @@ import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
 import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
-import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
+import {TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {installMapleShadowReuse} from './mapleShadowReuse.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
@@ -231,7 +231,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   view.prepare(x,z);
  }
  const view=new NatureViewSelection(select),eye=new T.Vector3(),before=scene.onBeforeRender;
- const shadowVisibility=new TreeShadowVisibility();
+ const shadowVisibility=new TreeShadowVisibility(),cameraVisibility=new TreeCameraVisibility();
  const mapleCasters=pools.find(pool=>pool.id==='maple')?.meshes;
  let mapleReuseInstalled=false;
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
@@ -247,11 +247,12 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}
   const cullStart=renderProbe?.active?renderProbe.now():0;
   const shadowView=shadowVisibility.forRender(scene,args[0],args[2]);
+  const cameraView=cameraVisibility.read(args[2]);
   for(const pool of pools){
    // The ground-cover pools only receive shadows. Their instance list belongs
    // to the color camera even while the directional light is updating.
-   pool.nearVisibility?.render(args[2],pool.far?shadowView:false);
-   pool.farVisibility?.render(args[2]);
+   pool.nearVisibility?.render(args[2],pool.far?shadowView:false,cameraView);
+   pool.farVisibility?.render(args[2],false,cameraView);
   }
   if(renderProbe?.active)renderProbe.elapsed('cullCpuMs',cullStart);
  };

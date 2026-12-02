@@ -4,7 +4,7 @@ import {uploadChangedPlacements,uploadInstancePrefix} from './instanceUpload.ts'
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
-import {TreeInstanceVisibility} from './farTreeVisibility.ts';
+import {TreeCameraVisibility,TreeInstanceVisibility} from './farTreeVisibility.ts';
 
 export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
 type RockTile={mesh:T.InstancedMesh;bounds:T.Box2;visibility?:TreeInstanceVisibility};
@@ -96,6 +96,7 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  const tiles:{whole:RockTile;parts:RockTile[];detailRoot?:T.Group}[]=[];
  const tileRoot=new T.Group();
  const visibleTiles=new Set<RockTile>(),tileProjection=new T.Matrix4(),tileFrustum=new T.Frustum(),tileWorldBound=new T.Sphere();
+ const rockCameraVisibility=new TreeCameraVisibility();
  const rockDraws=new Map<T.BufferGeometry,RockDraw>(),identity=new T.Matrix4(),hiddenTiles:T.InstancedMesh[]=[];
  function restoreRockTiles(){
   for(const tile of hiddenTiles)tile.visible=true;
@@ -121,11 +122,12 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
     renderer.shadowMap.type===T.PCFShadowMap&&(camera as T.PerspectiveCamera).isPerspectiveCamera&&camera.layers.mask===1&&
     material.depthTest&&material.depthWrite&&!material.transparent&&tileRoot.matrixWorld.equals(identity);
    if(combine)for(const group of rockDraws.values())group.sources.length=0;
+   const cameraView=rockCameraVisibility.read(camera);
    for(const tile of visibleTiles){
     const source=tile.mesh;
     tileWorldBound.copy(source.boundingSphere!).applyMatrix4(source.matrixWorld);
     if(!multipleViews&&!tileFrustum.intersectsSphere(tileWorldBound))continue;
-    tile.visibility?.render(camera,multipleViews);
+    tile.visibility?.render(camera,multipleViews,cameraView);
     if(!combine||!source.count||!source.visible||source.material!==material||source.layers.mask!==1||
        source.castShadow||!source.matrixWorld.equals(identity)||!source.instanceColor)continue;
     let group=rockDraws.get(source.geometry);

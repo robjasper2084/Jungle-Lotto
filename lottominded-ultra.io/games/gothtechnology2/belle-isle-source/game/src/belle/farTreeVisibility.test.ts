@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
-import {FarTreeVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
+import {FarTreeVisibility,TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {readFileSync} from 'node:fs';
 import {reuseNatureInstanceSelection} from './natureViewSelection.ts';
@@ -41,6 +41,7 @@ test('distant tree cell rejection preserves every individual result after moving
  const matrices=Array.from({length:480},(_,i)=>translation((i*73%1001)-500,(i*41%947)-500));
  const a=pair(matrices.length),b=pair(matrices.length);
  const cells=new TreeInstanceVisibility(a.meshes,undefined,'far',undefined,true);
+ const preparedView=new TreeCameraVisibility();
  const individual=new TreeInstanceVisibility(b.meshes,undefined,'near',undefined,true);
  const ids=(m:T.InstancedMesh)=>Array.from(m.geometry.getAttribute('sourceId').array.slice(0,m.count));
  for(let pass=0;pass<2;pass++){
@@ -50,7 +51,7 @@ test('distant tree cell rejection preserves every individual result after moving
   for(const offset of [0,175,-80]){
    for(const mesh of [...a.meshes,...b.meshes]){mesh.position.x=offset;mesh.updateMatrixWorld(true);}
    for(const camera of [view(),view(30,7,-90,200),view(-300,15,60,-270)]){
-    assert.equal(cells.render(camera),individual.render(camera));
+    assert.equal(cells.render(camera,false,preparedView.read(camera)),individual.render(camera));
     assert.deepEqual(ids(a.meshes[0]),ids(b.meshes[0]));
     assert.equal(cells.render(camera),individual.render(camera),'stationary camera reuses the same selection');
     cells.render(camera,true);
