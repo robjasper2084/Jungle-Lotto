@@ -68,6 +68,16 @@ test('the installed study levels retain original finishes and match the walking 
   const exteriorSteps=fit.stairs.samples.filter(sample=>sample.part==='outside-step');
   assert.equal(exteriorSteps.length,48);
   assert(exteriorSteps.every(sample=>sample.surface?.mesh==='EntranceOutsideSteps__live_limestone'));
+  const camera=new T.PerspectiveCamera();
+  for(const spec of STUDY_SITES){
+   const lod=landmarks.getObjectByName(spec.id+'_STAGED_LODS') as T.LOD;
+   for(const [distance,level] of [[30,0],[220,1],[600,2],[20,0]]){
+    camera.position.copy(lod.position).add(new T.Vector3(0,0,distance));
+    camera.updateMatrixWorld(true);
+    lod.update(camera);
+    assert.deepEqual(lod.levels.flatMap((candidate,index)=>candidate.object.visible?[index]:[]),[level]);
+   }
+  }
   for(let level=0;level<3;level++){
    const aquarium=landmarks.getObjectByName('107227742_STAGED_LOD'+level)!;
    const part=(name:string)=>aquarium.getObjectByName('North entrance · '+name) as T.Mesh;
