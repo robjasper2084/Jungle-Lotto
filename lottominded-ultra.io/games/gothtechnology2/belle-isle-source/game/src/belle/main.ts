@@ -241,7 +241,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const stagedArchitecture=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
  const appleMetal=nativeAppleMetalRenderer(gpuName);
  const desktopMetal=appleMetal&&!aaDevice.coarsePointer;
- if(desktopMetal||(stagedArchitecture&&appleMetal))installShadowMatrixCache(renderer);
+ const appleTouchGpu=aaDevice.coarsePointer&&gpuName==='Apple GPU';
+ if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu)installShadowMatrixCache(renderer);
  startup.setSoftwarePreview(softwareStartup);
  // Native Apple Metal canvases use the browser's pacing with the same context-loss
  // and loop-lifecycle guard. Other existing gated backends retain their fence policy.
