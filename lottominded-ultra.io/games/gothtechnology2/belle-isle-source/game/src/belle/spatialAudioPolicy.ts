@@ -41,7 +41,8 @@ type ContactFrame={x:number;z:number;speed:number;time:number;grounded:boolean};
 /** One pulse on a new grounded wheel crossing; rejects teleports, pauses and repeated overlap. */
 export class UtilityContactTracker{
  private previous?:ContactFrame;private occupied=new Set<number>();
- constructor(private readonly sites:readonly UtilityContactSite[]){}
+ private readonly sites:readonly UtilityContactSite[];
+ constructor(sites:readonly UtilityContactSite[]){this.sites=sites;}
  reset(){this.previous=undefined;this.occupied.clear();}
  update(f:ContactFrame){
   if(!f.grounded||![f.x,f.z,f.speed,f.time].every(Number.isFinite)||Math.abs(f.speed)<.7){this.reset();return 0;}

@@ -79,10 +79,10 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
  });
  const stats={total:sites.length,visible:0,draws:0,bySpecies:Object.fromEntries(LIVING_SPECIES.map(k=>[k,sites.filter(s=>s.species===k).length])),maxDraws:4,intervalMs:125};
  const audioBirds:BiomeEmitter[]=[];
- let last=-Infinity,lastX=Infinity,lastZ=Infinity,limit=6,range=110;
+ let last=-Infinity,lastX=Infinity,lastZ=Infinity,limit=6,range=110,disposed=false;
  return {stats,audioBirds:()=>audioBirds as readonly BiomeEmitter[],setQuality(q:string){limit=q==='smooth'?3:q==='high'?8:6;range=q==='smooth'?75:q==='high'?135:110;last=-Infinity;},
   update(time:number,x:number,z:number){
-   if(![time,x,z].every(Number.isFinite))return;
+   if(disposed||![time,x,z].every(Number.isFinite))return;
    if(time>=last&&time-last<.125&&Math.hypot(x-lastX,z-lastZ)<1)return;
    last=time;lastX=x;lastZ=z;
    audioBirds.length=0;for(const p of pools)p.mesh.count=0;
@@ -100,7 +100,7 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
    }
    stats.visible=stats.draws=0;
    for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.flap.needsUpdate=true;stats.visible+=p.mesh.count;stats.draws++;}}
-  }};
+  },dispose(){if(disposed)return;disposed=true;audioBirds.length=0;for(const p of pools){p.mesh.removeFromParent();p.mesh.geometry.dispose();}material.dispose();stats.visible=stats.draws=0;}};
 }
 
 /** Cosmetic access plates fitted to sampled pavement, not raised collision solids. */
@@ -119,7 +119,7 @@ export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTer
   }
   return true;
  };
- const sites=planUtilityAccess(map.roads,clear),groups=new Map<string,T.BufferGeometry[]>();
+ const sites=planUtilityAccess(map.roads,clear),groups=new Map<string,T.BufferGeometry[]>(),meshes:T.Mesh[]=[];let disposed=false;
  const mat=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.78,metalness:.42,name:'Utility access cover marking'});
  function add(s:UtilitySite,g:T.BufferGeometry,c:number){
   g.rotateX(-Math.PI/2);g.translate(s.x,0,s.z);
@@ -139,8 +139,8 @@ export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTer
  }
  for(const list of groups.values()){
   const geometry=mergeGeometries(list)!;list.forEach(g=>g.dispose());geometry.computeBoundingSphere();
-  const mesh=new T.Mesh(geometry,mat);mesh.name='Preview pavement utility access';mesh.receiveShadow=true;scene.add(mesh);
+  const mesh=new T.Mesh(geometry,mat);mesh.name='Preview pavement utility access';mesh.receiveShadow=true;scene.add(mesh);meshes.push(mesh);
  }
  return {sites:sites as readonly UtilitySite[],roadCovers:sites.filter(s=>s.kind==='road-cover').length,walkAccess:sites.filter(s=>s.kind==='walk-access').length,tiles:groups.size,
-  provenance:'Art-directed map-constrained preview; not surveyed access-point locations.'};
+  provenance:'Art-directed map-constrained preview; not surveyed access-point locations.',dispose(){if(disposed)return;disposed=true;for(const mesh of meshes){mesh.removeFromParent();mesh.geometry.dispose();}mat.dispose();}};
 }

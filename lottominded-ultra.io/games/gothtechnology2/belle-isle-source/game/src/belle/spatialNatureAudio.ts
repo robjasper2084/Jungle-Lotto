@@ -20,15 +20,22 @@ function ambienceBuffer(c:AudioContext,kind:BiomeKind){
  }
  return buffer;
 }
-function setPoint(target:AudioListener|PannerNode,p:SoundPoint,t:number){
- if(target.positionX){target.positionX.setTargetAtTime(p.x,t,.045);target.positionY.setTargetAtTime(p.y,t,.045);target.positionZ.setTargetAtTime(p.z,t,.045);}
- else target.setPosition(p.x,p.y,p.z);
+function setPoint(target:AudioListener|PannerNode,p:SoundPoint,t:number,immediate=false){
+ if(target.positionX){
+  if(immediate){for(const [param,value] of [[target.positionX,p.x],[target.positionY,p.y],[target.positionZ,p.z]] as const){param.cancelScheduledValues(t);param.setValueAtTime(value,t);}}
+  else {target.positionX.setTargetAtTime(p.x,t,.045);target.positionY.setTargetAtTime(p.y,t,.045);target.positionZ.setTargetAtTime(p.z,t,.045);}
+ }else target.setPosition(p.x,p.y,p.z);
+}
+function validListener(listener:SpatialListener|undefined):listener is SpatialListener{
+ return !!listener&&[listener.x,listener.y,listener.z,listener.forward.x,listener.forward.y,listener.forward.z,listener.up.x,listener.up.y,listener.up.z].every(Number.isFinite);
 }
 /** Shares NatureAudio's context, gesture, focus, mute and capture lifecycle. */
 export class SpatialNatureAudio{
- readonly output:GainNode;private voices:Voice[]=[];private last=-Infinity;private disposed=false;private silent=true;
- readonly diagnostics={active:0,maxVoices:4,maxRaysPerUpdate:4,intervalMs:250,mode:'HRTF stereo preview',outputChannels:2,deviceMaxChannels:0};
- constructor(private readonly c:AudioContext,private readonly field:SpatialField){
+ readonly output:GainNode;private voices:Voice[]=[];private last=-Infinity;private lastListener=-Infinity;private disposed=false;private silent=true;
+ private readonly c:AudioContext;private readonly field:SpatialField;
+ readonly diagnostics={active:0,maxVoices:4,maxRaysPerUpdate:4,intervalMs:250,listenerHz:30,mode:'HRTF stereo preview',outputChannels:2,deviceMaxChannels:0};
+ constructor(c:AudioContext,field:SpatialField){
+  this.c=c;this.field=field;
   this.output=c.createGain();this.output.gain.value=1;this.output.connect(c.destination);
   this.diagnostics.deviceMaxChannels=c.destination.maxChannelCount;
   try{
@@ -42,28 +49,36 @@ export class SpatialNatureAudio{
    }
   }catch(error){this.dispose();throw error;}
  }
- update(listener:SpatialListener|undefined,hour:number,month:number,volume:number,birds:number,active:boolean,indoors:boolean){
-  if(this.disposed)return;
-  if(!listener||![listener.x,listener.y,listener.z,listener.forward.x,listener.forward.y,listener.forward.z,listener.up.x,listener.up.y,listener.up.z,volume].every(Number.isFinite)||!active||indoors||volume<=0||this.c.state!=='running'){this.silence();return;}
-  const t=this.c.currentTime;
-  if(t-this.last<.25)return;this.last=t;this.silent=false;
+ /** Head turns update independently of the slower four-ray habitat search. */
+ setListener(listener:SpatialListener){
+  if(this.disposed||this.c.state!=='running'||!validListener(listener))return;
+  const t=this.c.currentTime;if(t>=this.lastListener&&t-this.lastListener<1/30)return;this.lastListener=t;
   const l=this.c.listener;setPoint(l,listener,t);
   const f=listener.forward,u=listener.up;
-  if(l.forwardX){l.forwardX.setTargetAtTime(f.x,t,.045);l.forwardY.setTargetAtTime(f.y,t,.045);l.forwardZ.setTargetAtTime(f.z,t,.045);l.upX.setTargetAtTime(u.x,t,.045);l.upY.setTargetAtTime(u.y,t,.045);l.upZ.setTargetAtTime(u.z,t,.045);}
+  if(l.forwardX){l.forwardX.setTargetAtTime(f.x,t,.025);l.forwardY.setTargetAtTime(f.y,t,.025);l.forwardZ.setTargetAtTime(f.z,t,.025);l.upX.setTargetAtTime(u.x,t,.025);l.upY.setTargetAtTime(u.y,t,.025);l.upZ.setTargetAtTime(u.z,t,.025);}
   else l.setOrientation(f.x,f.y,f.z,u.x,u.y,u.z);
+ }
+ update(listener:SpatialListener|undefined,hour:number,month:number,volume:number,birds:number,active:boolean,indoors:boolean){
+  if(this.disposed)return;
+  if(!validListener(listener)||!Number.isFinite(volume)||!active||indoors||volume<=0||this.c.state!=='running'){this.silence();return;}
+  this.setListener(listener);
+  const t=this.c.currentTime;
+  if(t>=this.last&&t-this.last<.25)return;this.last=t;this.silent=false;
   const emitters=this.field.emitters(listener),activity=seasonalBiomeMix(hour,month);this.diagnostics.active=0;
   for(const v of this.voices){
    const e=emitters.find(s=>s.kind===v.kind);
    if(!e){v.gain.gain.setTargetAtTime(0,t,.08);v.id='';continue;}
-   if(v.id!==e.id){v.gain.gain.cancelScheduledValues(t);v.gain.gain.setValueAtTime(0,t);v.id=e.id;}
+   const switched=v.id!==e.id;
+   if(switched){v.gain.gain.cancelScheduledValues(t);v.gain.gain.setValueAtTime(0,t);v.id=e.id;}
    const d=Math.hypot(e.x-listener.x,e.y-listener.y,e.z-listener.z);
    const target=spatialVoiceTargets(v.kind,d,this.field.occlusion(listener,e),activity[v.kind],volume,birds);
-   setPoint(v.panner,e,t);v.filter.frequency.setTargetAtTime(target.cutoff,t,.1);v.gain.gain.setTargetAtTime(target.gain,t,.12);
+   // A recycled voice must not audibly fly from its old emitter to its new one.
+   setPoint(v.panner,e,t,switched);v.filter.frequency.setTargetAtTime(target.cutoff,t,.1);v.gain.gain.setTargetAtTime(target.gain,t,.12);
    if(target.gain>.001)this.diagnostics.active++;
   }
  }
  silence(){
-  if(this.disposed||this.silent)return;this.silent=true;const t=this.c.currentTime;this.last=-Infinity;this.diagnostics.active=0;
+  if(this.disposed||this.silent)return;this.silent=true;const t=this.c.currentTime;this.last=this.lastListener=-Infinity;this.diagnostics.active=0;
   for(const v of this.voices){v.gain.gain.cancelScheduledValues(t);v.gain.gain.setValueAtTime(0,t);v.id='';}
  }
  dispose(){

@@ -26,6 +26,9 @@ type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];car
 type Manifest={trees:Entry[];ground:Entry[]};
 type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
 const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
+const livingIslandTreesByScene=new WeakMap<T.Scene,readonly Plant[]>();
+/** Preview consumers receive the actual filtered plan already loaded by addNature. */
+export function takeLivingIslandTreeSites(scene:T.Scene){const trees=livingIslandTreesByScene.get(scene);livingIslandTreesByScene.delete(scene);return trees;}
 /** An optional preview registers its visual replacements before world startup.
  * Capture the identities per scene; the original source/collision plan remains. */
 export function setNaturePreviewReplacements(scene:T.Scene,sites?:ReadonlySet<string>){
@@ -227,6 +230,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   }
   if(renderProbe?.active)renderProbe.elapsed('cullCpuMs',cullStart);
  };
+ if(import.meta.env?.VITE_BELLE_LIVING_ISLAND_PREVIEW==='1'||import.meta.env?.VITE_BELLE_SPATIAL_AUDIO_PREVIEW==='1')livingIslandTreesByScene.set(scene,plan.trees);
  return{stats,treeSites:plan.trees as readonly Plant[],update,setSplitDetail(value:boolean){splitDetail=value;},setQuality(value:string){quality=value in natureBudget?value as keyof typeof natureBudget:'automatic';
   for(const display of leafDisplays)display.setSmooth(quality==='smooth');
   lastX=Infinity;}};

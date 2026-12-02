@@ -1,9 +1,8 @@
 import * as T from 'three';
 import type {ParkMap} from './terrain.ts';
-import {dressOrganicSoil} from './organicSoil.ts';
 
 /** Leaf litter sits below path paving; mapped water holes remain completely open. */
-export function addWoodlandFloor(scene:T.Scene,map:ParkMap,organicPreview=false){
+export function addWoodlandFloor(scene:T.Scene,map:ParkMap){
  const material=new T.MeshStandardMaterial({color:0x69694a,roughness:1});material.name='Flatwoods forest floor';
  material.onBeforeCompile=shader=>{
   shader.vertexShader='varying vec2 forestXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nforestXZ=position.xz;');
@@ -18,7 +17,6 @@ export function addWoodlandFloor(scene:T.Scene,map:ParkMap,organicPreview=false)
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.15,.085)*(.75+seed*.5),leaf*detail*.48);
   `);
  };material.customProgramCacheKey=()=>'flatwoods-leaf-litter-v1';
- if(organicPreview)dressOrganicSoil(material,true);
  for(const a of map.areas.filter(a=>a.kind==='wood'||a.kind==='forest')){
   const shape=new T.Shape(a.points.map(p=>new T.Vector2(p[0],-p[1])));
   for(const hole of a.holes||[])shape.holes.push(new T.Path(hole.map(p=>new T.Vector2(p[0],-p[1]))));

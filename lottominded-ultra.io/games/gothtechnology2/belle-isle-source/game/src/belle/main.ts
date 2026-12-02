@@ -262,17 +262,24 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   window.addEventListener('pagehide',event=>{if(event.persisted)return;weatherControls?.dispose();weather.dispose();Reflect.deleteProperty(window,'__belleWeather');Reflect.deleteProperty(window,'__belleMaritime');});
  }
  if(ecologyModule)setNaturePreviewReplacements(scene,ecologyModule.jeffersonEcologyReplacements);
- const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);
+ // Living Island is a separate opt-in scene layer; createWorld remains the reviewed source.
+ const livingIslandEnabled=import.meta.env.VITE_BELLE_LIVING_ISLAND_PREVIEW==='1';
  const spatialAudioEnabled=import.meta.env.VITE_BELLE_SPATIAL_AUDIO_PREVIEW==='1';
- if(spatialAudioEnabled&&world.spatialSoundField){natureAudio.setSpatialField(world.spatialSoundField);belleAudio.setUtilitySites(world.utilityAudioSites??[]);
+ const livingModule=livingIslandEnabled||spatialAudioEnabled?await import('./livingIslandIntegration.ts'):undefined;
+ const soilPreview=livingIslandEnabled?livingModule?.installLivingSoilPreview(scene):undefined;
+ const world=await createWorld(scene,renderer,data,terrain,status,renderProbe).finally(()=>soilPreview?.release());
+ world.update=withDisplayedWaterView(scene,world,()=>!!coop?.active||!!race?.active).update;
+ const livingPreview=livingModule?.attachLivingIsland(scene,data,terrain,world,{visual:livingIslandEnabled,spatial:spatialAudioEnabled,soil:soilPreview?.stats});
+ if(spatialAudioEnabled&&livingPreview?.soundField){natureAudio.setSpatialField(livingPreview.soundField);belleAudio.setUtilitySites(livingPreview.utilitySites);
   if(new URLSearchParams(location.search).has('gds-capture'))Object.defineProperty(window,'__belleSpatialAudio',{value:()=>natureAudio.getSpatialDiagnostics(),configurable:true});}
+ if(livingPreview)window.addEventListener('pagehide',event=>{if(event.persisted)return;natureAudio.setSpatialListener(undefined);livingPreview.dispose();Reflect.deleteProperty(window,'__belleSpatialAudio');});
  const audioForward=new T.Vector3(),audioUp=new T.Vector3(),audioRotation=new T.Quaternion();
+ const audioSeason=spatialAudioEnabled?document.getElementById('season-month') as HTMLSelectElement|null:null;
  const updateSpatialListener=(enabled:boolean)=>{if(!spatialAudioEnabled)return;if(!enabled){natureAudio.setSpatialListener(undefined);return;}
   camera.getWorldDirection(audioForward);camera.getWorldQuaternion(audioRotation);audioUp.set(0,1,0).applyQuaternion(audioRotation);
-  const month=Number((document.getElementById('season-month') as HTMLSelectElement|null)?.value||7);
+  const month=Number(audioSeason?.value||7);
   natureAudio.setSpatialListener({x:camera.position.x,y:camera.position.y,z:camera.position.z,forward:audioForward,up:audioUp},month);
  };
- world.update=withDisplayedWaterView(scene,world,()=>!!coop?.active||!!race?.active).update;
  const jeffersonEcology=ecologyModule?await ecologyModule.addJeffersonEcology(scene,terrain):undefined;
  const jeffersonEcologyViews=Object.freeze(jeffersonEcology?.views??[]);
  if(jeffersonEcology){
