@@ -46,6 +46,64 @@ test('explicit identifier classifier protects interiors and leaves Scott and roa
 });
 
 const siteIds=STUDY_SITES.map(s=>s.id);
+test('all shipped study levels use the original masonry maps and glazed west facade',async()=>{
+ const source=new GLTFLoader();
+ source.register(()=>({name:'skip-image-decode',loadTexture:()=>Promise.resolve(new T.Texture())}));
+ const bytes=await readFile(new URL('../../public/belle/landmarks.glb',import.meta.url));
+ const {scene:landmarks}=await source.parseAsync(Uint8Array.from(bytes).buffer,'');
+ const material=(name:string)=>(landmarks.getObjectByName(name) as T.Mesh).material;
+ const brick=material('107227742_Weathered_red_brick');
+ const limestone=material('107227742_Aquarium_aged_limestone');
+ const inscription=material('107227742_Aquarium_inscription_limestone');
+ const glazing=material('107310050_Conservatory_clear_panes');
+ globalThis.fetch=modelFetch as typeof fetch;
+ try{
+  const installed=await installStagedLandmarkStudies(new GLTFLoader(),landmarks);
+  for(let level=0;level<3;level++){
+   const aquarium=landmarks.getObjectByName('107227742_STAGED_LOD'+level)!;
+   const letters=aquarium.getObjectByName('Aquarium entrance inscription');
+   const joints=aquarium.getObjectByName('Aquarium radial stone joints');
+   if(level===0){
+    assert.ok(letters instanceof T.Mesh && joints instanceof T.Mesh);
+    const box=(mesh:T.Mesh)=>{mesh.geometry.computeBoundingBox();return mesh.geometry.boundingBox as T.Box3;};
+    const plaque=aquarium.getObjectByName('PortalEngravedSignStone__limestone') as T.Mesh;
+    const panel=box(plaque),text=box(letters);
+    assert.ok(text.min.x>panel.min.x && text.max.x<panel.max.x && text.min.y>panel.min.y && text.max.y<panel.max.y);
+    assert.ok(text.min.z>panel.max.z && text.min.z-panel.max.z<.01);
+    const pediment=aquarium.getObjectByName('Aquarium carved entrance pediment');
+    assert.ok(pediment instanceof T.Mesh);
+    const relief=box(pediment);
+    assert.ok(Math.abs(relief.min.y-panel.max.y)<.001 && relief.max.y>panel.max.y+2);
+    assert.ok(relief.min.x < -2.9 && relief.max.x > 2.9);
+    assert.equal(pediment.material,limestone);
+    assert.equal(aquarium.getObjectByName('PortalAbstractNeptuneCartoucheUnverified__limestone'),undefined);
+    assert.equal(letters.material,inscription);
+    assert.equal(joints.geometry.attributes.position.count,21*6);
+   }else{
+    assert.equal(letters,undefined);
+    assert.equal(joints,undefined);
+   }
+   for(const [name,expected] of [['FacadeRearWall__brick',brick],['PortalStoneVoussoirs__limestone',limestone],['EntranceOutsideSteps__marble',limestone]] as const){
+    const mesh=aquarium.getObjectByName(name) as T.Mesh;
+    assert.equal(mesh.material,expected);
+    assert.equal(mesh.geometry.getAttribute('normal').count,mesh.geometry.getAttribute('position').count);
+    const uv=mesh.geometry.getAttribute('uv');
+    assert.equal(uv.count,mesh.geometry.getAttribute('position').count);
+    assert.ok(uv.array.every(Number.isFinite));
+    assert.ok(new Set(uv.array).size>2);
+   }
+   const house=landmarks.getObjectByName('107310050_STAGED_LOD'+level)!;
+   for(const name of ['VestibuleWestFacadePiers__steel','VestibuleDoorHeader__steel']){
+    const panel=house.getObjectByName(name) as T.Mesh;
+    assert.equal(panel.material,glazing);
+    assert.equal(panel.castShadow,false);
+   }
+   assert.equal(house.getObjectByName('VestibuleGlassSideLights__glass'),undefined);
+  }
+  installed.rollback();
+  assert.equal(material('107227742_Weathered_red_brick'),brick);
+ }finally{globalThis.fetch=originalFetch;}
+});
 function skylineFixture(){const world=new T.Scene(),landmarks=scene();world.add(landmarks);const skyline=addWaterfrontSkyline(world);return{world,landmarks,skyline};}
 function allMeshes(root:T.Object3D){const meshes:T.Mesh[]=[];root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o);});return meshes;}
 function portalRay(root:T.Object3D,site:'aquarium'|'conservatory'){
