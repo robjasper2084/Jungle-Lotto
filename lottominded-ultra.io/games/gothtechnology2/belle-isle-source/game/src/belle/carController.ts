@@ -1,14 +1,15 @@
 /** Original arcade cruiser physics. Metres, seconds and radians; forward is local +Z. */
 export type CarGear = 'P' | 'R' | 'N' | 'D';
 const footprintMargin=.23;
-type FootprintClearance=(x:number,z:number,referenceY:number,margin:number)=>boolean;
+type CarObstacleRay=(origin:{x:number;y:number;z:number},direction:{x:number;y:number;z:number},max:number,half?:number)=>number|null;
+type FootprintClearance=((x:number,z:number,referenceY:number,margin:number)=>boolean)&{raycast?:CarObstacleRay};
 export interface CarGround {
   footprintClearance?(x:number,z:number,radius:number):FootprintClearance;
   height(x:number,z:number,referenceY?:number):number;
   land(x:number,z:number,referenceY?:number):boolean;
   obstructed(x:number,z:number,margin?:number):unknown;
   bridge(x:number,z:number):{active:boolean;t:number;side:number};
-  raycastObstacle(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half?:number):number|null;
+  raycastObstacle:CarObstacleRay;
 }
 export interface CarInput {gas:number;brake:number;steer:number;handbrake:boolean}
 export interface CarPose {x:number;y:number;z:number;heading:number;speed:number;steering:number;pitch:number;roll:number;distance:number}
@@ -72,7 +73,8 @@ export class CarController {
     if(input.brake>.02||input.handbrake||Math.abs(input.steer)>.8)this.cruise=0;
     // Include every corner even at full speed and steering lock. The query
     // lasts only for this synchronous advance so new obstacles take effect immediately.
-    const reach=CAR.topSpeed*elapsed+Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin+1e-8;
+    const width=Math.max(Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin,CAR.halfLength+CAR.halfWidth+.15);
+    const reach=CAR.topSpeed*elapsed+width+1e-8;
     const clearance=this.terrain.footprintClearance?.(this.pose.x,this.pose.z,reach);
     for(let i=0;i<steps;i++)this.step(dt,input,clearance);
     return this.pose;
@@ -112,7 +114,8 @@ export class CarController {
     }
     if(Math.abs(next)>.01){
       const dir={x:Math.sin(mid)*Math.sign(next),y:0,z:Math.cos(mid)*Math.sign(next)};
-      const hit=this.terrain.raycastObstacle({x:p.x,y:p.y+.65,z:p.z},dir,CAR.halfLength+Math.abs(next*dt)+.15,CAR.halfWidth);
+      const origin={x:p.x,y:p.y+.65,z:p.z},length=CAR.halfLength+Math.abs(next*dt)+.15;
+      const hit=clearance?.raycast?clearance.raycast(origin,dir,length,CAR.halfWidth):this.terrain.raycastObstacle(origin,dir,length,CAR.halfWidth);
       if(hit!==null&&hit<=CAR.halfLength+Math.abs(next*dt)+.08){p.speed=0;this.cruise=0;this.collided=true;return;}
     }
     p.x=nx;p.z=nz;p.heading=heading;p.speed=next;p.distance+=Math.abs(next*dt);
