@@ -54,7 +54,16 @@ test('coverage shading adds no texture samples or lighting passes',()=>{
  assert.equal((s.fragmentShader.match(/texture2D\(/g)||[]).length,before);
  assert(!s.fragmentShader.includes('sampler2D belle'));
 });
-test('full 3D seasonal instances retain authored scale through complementary LOD coverage',()=>{const s=read('nature.ts');assert(s.includes('far.setMatrixAt(i,matrix(p))'));assert(s.includes('mesh.setMatrixAt(i,matrix(p))'));assert(s.includes('1-treeBlend(distance,cutoff)'));assert(s.includes('slice(0,budget.trees)')&&s.includes('slice(0,budget.ground)'));assert(!s.includes('matrix(p,blend)'));});
+test('full 3D seasonal instances retain authored scale through complementary LOD coverage',()=>{
+ const source=read('nature.ts');
+ assert.match(source,/trunk:Float32Array\.from\(matrix\(p\)\.elements\)/);
+ assert.match(source,/far\.instanceMatrix\.array\.set\(canopy\?placement\.crown:placement\.trunk,i\*16\)/);
+ assert.match(source,/mesh\.setMatrixAt\(i,matrix\(p\)\)/);
+ assert.match(source,/1-treeBlend\(distance,cutoff\)/);
+ assert.match(source,/slice\(0,budget\.trees\)/);
+ assert.match(source,/slice\(0,budget\.ground\)/);
+ assert.doesNotMatch(source,/matrix\(p,blend\)/);
+});
 test('broad river waves retain resolvable slopes but vanish before subpixel aliasing',()=>{
  assert.equal(riverBandVisibility(0),1);assert(riverBandVisibility(.5)>.9);
  assert(riverBandVisibility(2)>.35);assert(riverBandVisibility(6)<.0002);

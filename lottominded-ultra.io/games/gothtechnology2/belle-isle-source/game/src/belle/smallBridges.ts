@@ -64,7 +64,20 @@ export class SmallBridgeCollision{
  readonly plan:SmallBridgePlan;private grid=new Map<string,BridgePart[]>();private readonly cell=32;
  constructor(plan:SmallBridgePlan){this.plan=plan;for(const p of plan.parts){const pad=p.width/2+.1;for(let x=Math.floor((Math.min(p.a[0],p.b[0])-pad)/32);x<=Math.floor((Math.max(p.a[0],p.b[0])+pad)/32);x++)for(let z=Math.floor((Math.min(p.a[1],p.b[1])-pad)/32);z<=Math.floor((Math.max(p.a[1],p.b[1])+pad)/32);z++){const key=x+','+z;if(!this.grid.has(key))this.grid.set(key,[]);this.grid.get(key)!.push(p);}}}
  private nearby(x:number,z:number,x2:number,z2:number,pad:number){const cells=(Math.ceil((Math.abs(x2-x)+pad*2)/this.cell)+2)*(Math.ceil((Math.abs(z2-z)+pad*2)/this.cell)+2);if(cells>4096)return new Set(this.plan.parts);const found=new Set<BridgePart>();for(let gx=Math.floor((Math.min(x,x2)-pad)/this.cell);gx<=Math.floor((Math.max(x,x2)+pad)/this.cell);gx++)for(let gz=Math.floor((Math.min(z,z2)-pad)/this.cell);gz<=Math.floor((Math.max(z,z2)+pad)/this.cell);gz++)for(const p of this.grid.get(gx+','+gz)??[])found.add(p);return found;}
- blocked(x:number,z:number,margin=0){if(![x,z,margin].every(Number.isFinite)||margin<0)return false;for(const p of this.nearby(x,z,x,z,Math.max(0,margin)))if(p.kind==='rail'&&distance(x,z,p.a,p.b)<p.width/2+margin)return true;return false;}
+ blocked(x:number,z:number,margin=0){
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(margin)||margin<0)return false;
+  const cells=Math.ceil(margin*2/this.cell)+2;
+  if(cells*cells>4096)return this.plan.parts.some(part=>part.kind==='rail'&&distance(x,z,part.a,part.b)<part.width/2+margin);
+  const lastColumn=Math.floor((x+margin)/this.cell),lastRow=Math.floor((z+margin)/this.cell);
+  for(let col=Math.floor((x-margin)/this.cell);col<=lastColumn;col++){
+   for(let row=Math.floor((z-margin)/this.cell);row<=lastRow;row++){
+    const parts=this.grid.get(col+','+row);
+    if(!parts)continue;
+    for(const part of parts)if(part.kind==='rail'&&distance(x,z,part.a,part.b)<part.width/2+margin)return true;
+   }
+  }
+  return false;
+ }
  ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4){
   if(![o.x,o.y,o.z,d.x,d.y,d.z,max,half].every(Number.isFinite)||max<0||half<0)return null;
   let hit=max+1;for(const p of this.nearby(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)){const t=hitBox(p,o,d,max,half);if(t!==null&&t<hit)hit=t;}return hit<=max?hit:null;

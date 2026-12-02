@@ -13,6 +13,19 @@ function rayHeight(scene:T.Scene,x:number,z:number){
  return ray.intersectObjects(scene.children,true)[0];
 }
 
+test('multi-draw sidewalk tiles keep native ray hits on both sides of tile boundaries',()=>{
+ const input=data([{id:'crossing-tiles',kind:'sidewalk',outer:rectangle(312,-7,330,7),holes:[rectangle(317,-2,322,2)]}]);
+ const native=createJeffersonSidewalkSurface(input,()=>2),batched=createJeffersonSidewalkSurface(input,()=>2);
+ const a=new T.Scene(),b=new T.Scene();
+ native.addToScene(a);batched.addToScene(b,true);
+ for(const [x,z]of [[315,0],[318,0],[319,4],[321,4],[325,0],[331,0]]){
+  const first=rayHeight(a,x,z),second=rayHeight(b,x,z);
+  assert.equal(!!first,!!second);
+  if(first&&second)near(first.point.y,second.point.y,'same rendered surface height');
+ }
+ native.dispose();batched.dispose();assert.equal(b.children.length,0);
+});
+
 test('sidewalk support follows the rendered polygon and preserves holes, gaps and source data',()=>{
  const input=data([{id:'source-polygon',sourceIds:[24],kind:'sidewalk',outer:rectangle(-20,-10,20,10),holes:[rectangle(-3,-2,3,2)]},{id:'separate-polygon',kind:'sidewalk',outer:rectangle(24,-10,28,10)}]);
  const before=JSON.stringify(input),surface=createJeffersonSidewalkSurface(input,()=>2),scene=new T.Scene();surface.addToScene(scene);

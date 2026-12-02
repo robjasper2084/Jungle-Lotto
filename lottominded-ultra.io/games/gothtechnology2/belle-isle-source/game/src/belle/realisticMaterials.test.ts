@@ -93,7 +93,7 @@ test('canopy coverage preserves atlases and composes the original material hook 
   assert.equal((shader.fragmentShader.match(/float belleAutumn=/g)||[]).length,1);
   assert(shader.fragmentShader.includes('#include <alphatest_fragment>'));
   assert.equal((shader.fragmentShader.match(/texture2D/g)||[]).length,(lib.fragmentShader.match(/texture2D/g)||[]).length);
-  assert.equal(material.customProgramCacheKey(),'original-atlas|belle-canopy-coverage-v2');
+  assert.equal(material.customProgramCacheKey(),'original-atlas|belle-canopy-coverage-v3');
   material.dispose();map.dispose();
  }
 });

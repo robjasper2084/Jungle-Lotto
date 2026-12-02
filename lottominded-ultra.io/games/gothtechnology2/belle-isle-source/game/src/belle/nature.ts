@@ -4,7 +4,8 @@ import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
 import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
-import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
+import {TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
+import {installMapleShadowReuse} from './mapleShadowReuse.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
@@ -92,6 +93,22 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const placementMatrices=new NaturePlacementMatrices(plan,trees,canopyCache,canalCrowns,dummy.matrix,composePlacementMatrix);
  function composePlacementMatrix(p:Plant,hidden=false,crown=false){dummy.position.set(p.x,p.y,p.z);const leaning=p.id==='willow'||p.id==='birch';const tilt=leaning?.035*Math.sin(p.x*.017+p.z*.013):0;dummy.rotation.set(tilt,p.yaw,tilt*.63);const g=crown&&trees.has(p.id)?growth(p):null;const spread=crown?(leaning?1.06:1)*1.09:1;const canalCrown=crown?crownOverlap(p):1;dummy.scale.set(hidden?0:p.scale*(g?.width??1)*spread*canalCrown,hidden?0:p.scale*(p.heightScale??1)*(g?.height??1),hidden?0:p.scale*(g?.width??1)*spread*canalCrown);placementMatrices.composition();dummy.updateMatrix();return dummy.matrix;}
  function matrix(p:Plant,hidden=false,crown=false){return placementMatrices.get(p,hidden,crown);}
+ // Far transforms, color and canopy density depend only on the parsed placement
+ // and the fixed canal plan. The current view still computes its own LOD weights.
+ const farPlacement=new WeakMap<Plant,{trunk:Float32Array;crown:Float32Array;color:Float32Array;density:number}>();
+ function farPlacementFor(p:Plant){
+  let placement=farPlacement.get(p);
+  if(!placement){
+   placement={
+    trunk:Float32Array.from(matrix(p).elements),
+    crown:Float32Array.from(matrix(p,false,true).elements),
+    color:Float32Array.from(plantTint(p).toArray()),
+    density:growth(p).density,
+   };
+   farPlacement.set(p,placement);
+  }
+  return placement;
+ }
  for(const entry of manifest.trees){
   const originalPlants=plan.trees.filter(p=>p.id===entry.id&&!replacedByCherry(p));
   const plants=originalPlants.filter(p=>!replacedInPreview(p));
@@ -124,7 +141,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
   plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(cacheStaticLocalTransform(card));
-  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,referenceTrees),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,referenceTrees),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
+  // Both tree sets have fixed authored bounds. The near crown box includes
+  // the full wind displacement for both the camera and the directional light.
+  const nearVisibility=new TreeInstanceVisibility(meshes,undefined,'near',undefined,true);
+  const farVisibility=new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,true);
+  pools.push({id:entry.id,meshes,nearVisibility,far,farVisibility,sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
  }
  // Ground cover is a separate, smaller stage. Source LOD2 models and shared
  // texture atlases avoid the provider's multi-million-polygon scatter setup.
@@ -178,10 +199,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
       const weights=far.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;
       const canopy=far.geometry.getAttribute('canopyDensity') as T.InstancedBufferAttribute|undefined;
       sources.forEach((p,i)=>{
-       if(far.userData.seasonalLeaf)far.setMatrixAt(i,matrix(p,false,true));else far.setMatrixAt(i,matrix(p));
-       far.setColorAt(i,plantTint(p));
+       const placement=farPlacementFor(p);
+       far.instanceMatrix.array.set(canopy?placement.crown:placement.trunk,i*16);
+       far.instanceColor!.array.set(placement.color,i*3);
        weights.setX(i,selection.weights[i]);
-       canopy?.setX(i,growth(p).density);
+       canopy?.setX(i,placement.density);
       });
       uploadInstancePrefix(weights,far.count);
       uploadInstancePrefix(canopy,far.count);
@@ -210,9 +232,15 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   view.prepare(x,z);
  }
  const view=new NatureViewSelection(select),eye=new T.Vector3(),before=scene.onBeforeRender;
- const shadowVisibility=new TreeShadowVisibility();
+ const shadowVisibility=new TreeShadowVisibility(),cameraVisibility=new TreeCameraVisibility();
+ const mapleCasters=pools.find(pool=>pool.id==='maple')?.meshes;
+ let mapleReuseInstalled=false;
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
+  if(!mapleReuseInstalled&&mapleCasters?.length){
+   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high');
+   mapleReuseInstalled=true;
+  }
   const useCards=!xr&&(singleSample?!target?.samples:!target);
   for(const display of leafDisplays)display.setSingleSample(useCards);
   const selectionStart=renderProbe?.active?renderProbe.now():0;
@@ -220,11 +248,12 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}
   const cullStart=renderProbe?.active?renderProbe.now():0;
   const shadowView=shadowVisibility.forRender(scene,args[0],args[2]);
+  const cameraView=cameraVisibility.read(args[2]);
   for(const pool of pools){
    // The ground-cover pools only receive shadows. Their instance list belongs
    // to the color camera even while the directional light is updating.
-   pool.nearVisibility?.render(args[2],pool.far?shadowView:false);
-   pool.farVisibility?.render(args[2]);
+   pool.nearVisibility?.render(args[2],pool.far?shadowView:false,cameraView);
+   pool.farVisibility?.render(args[2],false,cameraView);
   }
   if(renderProbe?.active)renderProbe.elapsed('cullCpuMs',cullStart);
  };
