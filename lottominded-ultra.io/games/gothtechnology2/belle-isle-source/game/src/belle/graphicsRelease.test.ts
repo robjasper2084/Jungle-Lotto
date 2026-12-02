@@ -4,9 +4,35 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {prepareVegetationLod,vegetationScale} from './vegetationLod.ts';
 import {prepareCanopyCoverage} from './canopyCoverage.ts';
+import {treeCardRange,treeCardWeight} from './treeCardRange.ts';
+import {seasonalMaterial} from './seasonalMaterial.ts';
 import {riverBandVisibility,RIVER_BROAD_NORMALS} from './riverSurfaceDetail.ts';
 const shader=(basic=false)=>({vertexShader:T.ShaderLib[basic?'basic':'standard'].vertexShader,fragmentShader:T.ShaderLib[basic?'basic':'standard'].fragmentShader,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0]);
-const read=(name:string)=>readFileSync(new URL('./'+name,import.meta.url),'utf8');
+const read=(name:string)=>readFileSync(new URL('./'+name,import.meta.url),'utf8').replaceAll('\r\n','\n');
+test('riding uses distant crown portraits beyond the High detail radius only in leafy months',()=>{
+ const range=treeCardRange(7,false,false,false)!;
+ assert(range.start>140);
+ assert.equal(treeCardWeight(140,range,1300),0);
+ assert.equal(treeCardWeight((range.start+range.end)/2,range,1300),.5);
+ assert.equal(treeCardWeight(1299,range,1300),1);
+ assert.equal(treeCardWeight(1300,range,1300),0);
+ assert.equal(treeCardRange(10,false,false,false),range);
+ for(const month of [1,4,5,11,12])assert.equal(treeCardRange(month,false,false,false),null);
+ assert.equal(treeCardRange(7,false,true,false),null);
+ assert.equal(treeCardRange(7,false,false,true),null);
+ assert.deepEqual(treeCardRange(7,true,false,false),{start:95,end:145});
+ assert.equal(treeCardRange(10,true,false,false),null);
+});
+test('crown portraits share seasonal uniforms and clip hidden instances before rasterization',()=>{
+ for(const pine of [false,true]){
+  const portrait=seasonalMaterial(new T.MeshBasicMaterial(),false,true,pine,{value:10},false,true);
+  portrait.update();
+  const s=shader(true);portrait.material.onBeforeCompile(s,{} as T.WebGLRenderer);
+  assert.equal(s.uniforms.autumn.value>0,!pine);
+  assert(s.fragmentShader.includes('greenery*autumn'));
+  assert(s.vertexShader.includes('if(lodWeight<=0.0)gl_Position='));
+ }
+});
 test('intermediate tree coverage retains full authored silhouette rather than two shrinking trees',()=>{
  for(const v of [.0001,.1,.25,.5,.75,.99,1])assert.equal(vegetationScale(v),1);
  for(const v of [0,-1,NaN,Infinity,-Infinity])assert.equal(vegetationScale(v),0);
