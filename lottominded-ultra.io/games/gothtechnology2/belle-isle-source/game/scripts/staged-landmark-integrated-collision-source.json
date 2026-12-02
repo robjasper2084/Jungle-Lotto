@@ -165,6 +165,17 @@
         }
       ]
     },
+    "src/belle/facilityPlan.ts": {
+      "historicBlob": "666448aa80b3f67c4f217b404be815b2e02cf7d7",
+      "integratedBlob": "4db3f2e071c7034723f4ee576b61abcaac7eedad",
+      "edits": [
+        {
+          "offset": 4370,
+          "length": 382,
+          "historicText": "for(const s of this.query(x,z,x,z,margin))if(distance([x,z],s.a,s.b)<s.radius+margin)return true;return false;"
+        }
+      ]
+    },
     "src/belle/geology.ts": {
       "historicBlob": "b9a9f71c5c39afd492d4d62863f29ac74e54b2a8",
       "integratedBlob": "132aea2f4fd09b5a0be4a1a6fa15e35e13482edd",
@@ -282,6 +293,17 @@
           "offset": 194,
           "length": 106,
           "historicText": "export const REFERENCE_HEIGHTS:Record<string,number>={'107202856':16,'368854142':12.5};\n"
+        }
+      ]
+    },
+    "src/belle/smallBridges.ts": {
+      "historicBlob": "e345ad551c4475e0b2f2fe6500ae490e7d53d2de",
+      "integratedBlob": "82e117da474c9098543099ca54c3279d50a58a27",
+      "edits": [
+        {
+          "offset": 6425,
+          "length": 710,
+          "historicText": "if(![x,z,margin].every(Number.isFinite)||margin<0)return false;for(const p of this.nearby(x,z,x,z,Math.max(0,margin)))if(p.kind==='rail'&&distance(x,z,p.a,p.b)<p.width/2+margin)return true;return false;"
         }
       ]
     },
@@ -426,11 +448,11 @@
     },
     "src/belle/waterfrontPlan.ts": {
       "historicBlob": "40713cd76cac9363668c487149968962c4f00fc9",
-      "integratedBlob": "cb494836c448eaa4939fcbf7065d07b311ca1ffe",
+      "integratedBlob": "3bc9c72b1c7e3d99fefbba7b4cfa66cd3380aac2",
       "edits": [
         {
           "offset": 114,
-          "length": 1485,
+          "length": 2218,
           "historicText": "import type {LagoonBridge} from './lagoonBridge.ts';\nexport const waterfrontRails:LagoonBridge[]=[...layout.piers,...layout.bridges].flatMap(s=>s.points.slice(1).map((p,i)=>({id:s.id,a:s.points[i] as Point,b:p as Point,width:s.width+.16,floor:2.04,railHeight:s.style==='covered'?2.4:1.12})));\nfor(const pier of layout.piers){const b=pier.points.at(-1)!,a=pier.points.at(-2)!,dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),nx=dz/l*pier.width/2,nz=-dx/l*pier.width/2;waterfrontRails.push({id:pier.id+'_end',a:[b[0]+nx,b[1]+nz],b:[b[0]-nx,b[1]-nz],width:.08,floor:2.04,railHeight:1.12});}\nexport function pierDeck(x:number,z:number){return layout.piers.some(s=>s.points.slice(1).some((p,i)=>{const a=s.points[i],dx=p[0]-a[0],dz=p[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<=s.width/2;}));}\n"
         }
       ]
