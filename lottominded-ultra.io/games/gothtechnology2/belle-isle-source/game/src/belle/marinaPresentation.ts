@@ -2,7 +2,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {YACHT,yachtWorld} from './yachtClub.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
-import {getDisplayedWater,newWaterPose,sampleWaterPose} from './displayedWater.ts';
+import {getDisplayedWater,newWaterPose,fixedWaterPose,type DisplayedWaterSurface} from './displayedWater.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import {DRY_MARITIME_FRAME,installMaritimeMaterial,maritimeConditions,maritimeFlagGeometry,maritimeIdentityVariant,maritimeSurface,observeMaritime} from './maritimePresentation.ts';
@@ -69,12 +69,20 @@ export function installMarinaPresentation(root:T.Object3D){
   mesh.geometry.computeBoundingBox();mesh.geometry.boundingBox!.expandByScalar(3);mesh.geometry.computeBoundingSphere();mesh.geometry.boundingSphere!.radius+=3;
  }
  const pose=newWaterPose(),rotation=new T.Quaternion(),headingRotation=new T.Quaternion(),axis=new T.Vector3(0,1,0);let sequence=-1,visualTime=0,wetness=0,submissions=0,lastSubmittedFrame=-1;
+ let sampledSurface:DisplayedWaterSurface|undefined;
+ let hulls:ReturnType<typeof fixedWaterPose>[]=[];
  const previousAfter=meshes.map(mesh=>mesh.onAfterRender);meshes.forEach(mesh=>{const old=mesh.onAfterRender;mesh.onAfterRender=function(...args){old.apply(this,args);submissions++;lastSubmittedFrame=args[0].info.render.frame;};});
  const unobserve=observeMaritime(root,'marina',()=>({boats:MARINA_BOATS.length,batches:meshes.length,ownedVertices:Array.from(counts),variations:MARINA_VARIANTS.map(v=>({...v})),riggingFlags:10,riggingMaxDisplacement:.11,visualTime,wetness,deck:deck.value,heaves:Array.from(heaves),rotations:rotations.map(q=>q.toArray()),submissions,lastSubmittedFrame,surfaces:bindings.map(b=>b.snapshot)}));
  return {stats:{boats:MARINA_BOATS.length,batches:meshes.length,riggingFlags:10,ownedVertices:Array.from(counts),extraShadowLights:0},update(){
   const scene=attachedScene(root);if(!scene)return;const weather=getWorldWeather(scene),surface=getDisplayedWater(scene),frame=weather?.getSnapshot()??DRY_MARITIME_FRAME,current=surface?.snapshot().sequence??frame.visualTime;
   const local=weather?.sample(YACHT.center[0],0,YACHT.center[1]),conditions=maritimeConditions(frame,local,{moored:true});deck.value=conditions.deck;wetness=conditions.wetness;visualTime=frame.visualTime;for(const binding of bindings)binding.update(frame,local,{moored:true});
-  if(!surface||sequence===current)return;sequence=current;
-  for(const boat of MARINA_BOATS){sampleWaterPose(surface,boat.x,boat.z,boat.heading,boat.length,boat.width,pose);heaves[boat.index]=pose.height;rotation.setFromEuler(new T.Euler(pose.pitch,boat.heading,pose.roll,'YXZ'));headingRotation.setFromAxisAngle(axis,-boat.heading);rotation.multiply(headingRotation);rotations[boat.index].set(rotation.x,rotation.y,rotation.z,rotation.w);}
+  if(!surface)return;
+  if(surface!==sampledSurface){
+   sampledSurface=surface;sequence=-1;
+   hulls=MARINA_BOATS.map(boat=>fixedWaterPose(surface,boat.x,boat.z,boat.heading,boat.length,boat.width));
+  }
+  if(sequence===current)return;sequence=current;
+  const waterFrame=surface.snapshot();
+  for(const boat of MARINA_BOATS){hulls[boat.index](waterFrame,pose);heaves[boat.index]=pose.height;rotation.setFromEuler(new T.Euler(pose.pitch,boat.heading,pose.roll,'YXZ'));headingRotation.setFromAxisAngle(axis,-boat.heading);rotation.multiply(headingRotation);rotations[boat.index].set(rotation.x,rotation.y,rotation.z,rotation.w);}
  },dispose(){unobserve();bindings.forEach(b=>b.dispose());hooks.forEach(({material,compile,key})=>{material.onBeforeCompile=compile;material.customProgramCacheKey=key;material.dispose();});original.forEach(({mesh,geometry,material},i)=>{mesh.geometry.dispose();mesh.geometry=geometry;mesh.material=material;mesh.onAfterRender=previousAfter[i];});}};
 }

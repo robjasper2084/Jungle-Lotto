@@ -124,7 +124,11 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
   plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(card);
-  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,referenceTrees),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,referenceTrees),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
+  // Both tree sets have fixed authored bounds. The near crown box includes
+  // the full wind displacement for both the camera and the directional light.
+  const nearVisibility=new TreeInstanceVisibility(meshes,undefined,'near',undefined,true);
+  const farVisibility=new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,true);
+  pools.push({id:entry.id,meshes,nearVisibility,far,farVisibility,sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
  }
  // Ground cover is a separate, smaller stage. Source LOD2 models and shared
  // texture atlases avoid the provider's multi-million-polygon scatter setup.

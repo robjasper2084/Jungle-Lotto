@@ -267,8 +267,8 @@ const farTreeFixtures=[
  {name:'original seasonal GLB',geometry:originalFarTreeGeometry},
 ];
 for(const fixture of farTreeFixtures)test(fixture.name+' vertices visible after float32 transforms survive culling under camera and parent changes',()=>{
- const {meshes,visibility:original}=pair(6,fixture.geometry());
- const visibility=fixture.name==='reference tree'?new TreeInstanceVisibility(meshes,undefined,'far',undefined,true):original;
+ const {meshes}=pair(6,fixture.geometry());
+ const visibility=new TreeInstanceVisibility(meshes,undefined,'far',undefined,true);
  const matrices=Array.from({length:6},(_,i)=>new T.Matrix4().compose(new T.Vector3((i%3-1)*27,0,i<3?-45:35),new T.Quaternion().setFromEuler(new T.Euler(.03,i*.47,.02)),new T.Vector3(.8+i*.09,1.2+i*.04,1.1)));
  fill(meshes,matrices);const scene=new T.Scene();meshes.forEach(mesh=>scene.add(mesh));scene.updateMatrixWorld(true);visibility.capture();
  const point=new T.Vector4(),instancePoint=new T.Vector4(),clip=new T.Vector4();

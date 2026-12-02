@@ -77,7 +77,7 @@ export class ParkTerrain implements TerrainSampler{
  }
  private polygonBounds=new WeakMap<Point[],PolygonQuery>();
  private deckSegments:{a:Point;b:Point;radius:number;bounds:Bounds}[]=[];
- private contains(x:number,z:number,p:Point[]){
+ contains(x:number,z:number,p:Point[]){
   let query=this.polygonBounds.get(p);if(!query||query.length!==p.length){query=polygonQuery(p);this.polygonBounds.set(p,query);}
   if(!inBounds(query,x,z))return false;
   const edges=query.bands?.[Math.floor(z/POLYGON_BAND_METRES)-query.firstBand];if(!edges)return inside(x,z,p);
