@@ -1,6 +1,6 @@
 import {wheelAudioTargets,boatAudioTargets,type BoatAudioPose,type AudioPreferences,type WheelAudioPose} from './belleAudioPolicy.ts';
 /** Original Swoop synthesis: sine motor, 1560 Hz warning, filtered metal scrape.
- * Resource count is constant during riding; no effects are allocated per frame. */
+ * Resource count is bounded; preview contact allocates one short-lived voice only on a verified crossing. */
 export class BelleWheelAudio {
  private context?:AudioContext;private master?:GainNode;
  private motor?:OscillatorNode;private motorGain?:GainNode;
@@ -8,6 +8,7 @@ export class BelleWheelAudio {
  private beep?:GainNode;private scrape?:GainNode;private scrapeFilter?:BiquadFilterNode;private brake?:GainNode;
  private sources:(OscillatorNode|AudioBufferSourceNode)[]=[];
  private disposed=false;private ready=false;
+ private contactBuffer?:AudioBuffer;private contactVoice?:{source:AudioBufferSourceNode;filter:BiquadFilterNode;gain:GainNode};
  private readonly create:()=>AudioContext|undefined;
  constructor(create:()=>AudioContext|undefined=()=>{
   const scope=globalThis as typeof globalThis & {webkitAudioContext?:typeof AudioContext};
@@ -52,7 +53,19 @@ export class BelleWheelAudio {
   this.scrape!.gain.setTargetAtTime(v.scrapeGain,t,.012);this.scrapeFilter!.frequency.setTargetAtTime(v.scrapeHz,t,.025);
   this.brake!.gain.setTargetAtTime(v.brakeGain,t,.012);
  }
- silence(){
+ /** Short synthesized metallic thrum from a measured cover crossing, not an HDR field recording. */
+ playUtilityContact(level:number){
+  const c=this.context;if(!c||!this.ready||this.disposed||c.state!=='running'||!Number.isFinite(level)||level<=0||this.contactVoice)return;
+  try{
+   if(!this.contactBuffer){const b=c.createBuffer(1,Math.ceil(c.sampleRate*.19),c.sampleRate),a=b.getChannelData(0);let seed=371;
+    for(let i=0;i<a.length;i++){const t=i/c.sampleRate;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const n=seed/2147483648-1;const envelope=Math.exp(-t*28)*Math.min(1,t/.003);a[i]=(Math.sin(t*2*Math.PI*115)*.48+Math.sin(t*2*Math.PI*780)*.18+n*.12)*envelope;}
+    this.contactBuffer=b;}
+   const source=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain();source.buffer=this.contactBuffer;filter.type='lowpass';filter.frequency.value=1800;gain.gain.value=Math.min(1,level)*.12;
+   const voice={source,filter,gain};this.contactVoice=voice;source.connect(filter).connect(gain).connect(this.master!);source.onended=()=>{if(this.contactVoice===voice)this.releaseContact(false);};source.start();
+  }catch{this.releaseContact(true);}
+ }
+ private releaseContact(stop:boolean){const v=this.contactVoice;if(!v)return;this.contactVoice=undefined;v.source.onended=null;if(stop)try{v.source.stop();}catch{}v.source.disconnect();v.filter.disconnect();v.gain.disconnect();}
+ silence(){this.releaseContact(true);
   if(!this.context||!this.master)return;
   const t=this.context.currentTime;this.master.gain.cancelScheduledValues(t);this.master.gain.setValueAtTime(0,t);
  }

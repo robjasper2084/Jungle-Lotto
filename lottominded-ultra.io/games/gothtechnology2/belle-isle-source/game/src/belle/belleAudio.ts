@@ -3,13 +3,14 @@ import {BelleMusicPlayer} from './belleMusicPlayer.ts';
 import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
 import {CadillacHorn,TrunkMediaOutput,playAcceptedTrunkHorn,type TrunkSpeakerFrame} from './cadillacAudio.ts';
+import {UtilityContactTracker,type UtilityContactSite} from './spatialAudioPolicy.ts';
 import './belleAudio.css';
 
 export function createBelleAudio(){
  const storage=()=>{try{return localStorage;}catch{return null;}};
  let raw:unknown;try{raw=JSON.parse(storage()?.getItem(AUDIO_KEY)??'null');}catch{raw=null;}
  let prefs=audioPreferences(raw,BELLE_MUSIC.map(t=>t.id));
- const effects=new BelleWheelAudio();let disposed=false,unlocked=false,lastSample=-Infinity;
+ const effects=new BelleWheelAudio();let utility:UtilityContactTracker|undefined;let disposed=false,unlocked=false,lastSample=-Infinity;
  const panel=document.createElement('fieldset');panel.className='belle-audio';panel.id='belle-audio';
  panel.innerHTML=`<legend>Swoop Detroit audio</legend>
  <p>Music starts automatically at 34% when you begin riding. Your saved volume and mute choices take priority. Vehicle effects and warning beeps remain optional.</p>
@@ -25,7 +26,7 @@ export function createBelleAudio(){
  <p>Checkpoint and finish chimes keep their existing separate Gate sounds setting. Hoverbike engine and nature sound controls are unchanged.</p>
  <p id="belle-audio-status" role="status" aria-live="polite">Press Start to ride with music. Use Music or Mute to turn it off.</p>`;
  const host=document.getElementById('settings');
- if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose},_now?:number){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
+ if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;contact?:{x:number;z:number}},_now?:number){},setUtilitySites(_sites:readonly UtilityContactSite[]){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
  host.append(panel);
  const get=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
  const status=get('belle-audio-status'),track=get<HTMLSelectElement>('belle-track');
@@ -55,22 +56,27 @@ export function createBelleAudio(){
  get('belle-music-retry').addEventListener('click',event=>{if(event.isTrusted)unlock();});
  get('belle-audio-mute').addEventListener('click',()=>{prefs={...prefs,music:false,effects:false,warnings:false};synchronize();effects.silence();horn.silence();save();status.textContent='Music, vehicle effects and warning beeps muted.';});
  const gesture=(event:Event)=>{if(event.isTrusted&&!(event instanceof KeyboardEvent&&event.repeat))unlock();};
- const suspend=()=>{music.setActive(false);effects.silence();horn.setActive(false);horn.silence();lastSample=-Infinity;};
+ const suspend=()=>{utility?.reset();music.setActive(false);effects.silence();horn.setActive(false);horn.silence();lastSample=-Infinity;};
  const visibility=()=>{if(document.hidden)suspend();};
  // No polling timer and no second animation loop. Audio follows the actual game frame.
  document.addEventListener('click',gesture,{capture:true});document.addEventListener('keydown',gesture,{capture:true});
  window.addEventListener('blur',suspend);window.addEventListener('pagehide',suspend);document.addEventListener('visibilitychange',visibility);
  synchronize();
  return {
-  update(pose:WheelAudioPose,state:{active:boolean;wheel:boolean;boat?:BoatAudioPose},now=performance.now()){
+  update(pose:WheelAudioPose,state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;contact?:{x:number;z:number}},now=performance.now()){
    if(disposed)return;
    const active=state.active&&unlocked&&!document.hidden&&document.hasFocus();
    horn.setActive(active&&!!trunkFrame);
    music.setActive(active);
-   if(!active){effects.silence();return;}
+   if(!active){utility?.reset();effects.silence();return;}
+   if(utility&&state.contact&&state.wheel&&!state.boat&&prefs.effects&&prefs.effectsVolume>0){
+    const contact=utility.update({...state.contact,time:now,speed:pose.speed,grounded:pose.airHeight<.03&&(pose.footBlend??pose.footMode??0)<.05&&pose.crashBlend<.05});
+    if(contact>0)effects.playUtilityContact(contact*prefs.effectsVolume);
+   }else utility?.reset();
    if(now-lastSample<1000/30)return;lastSample=now;
    effects.update(pose,state.wheel,prefs,state.boat);
   },
+  setUtilitySites(sites:readonly UtilityContactSite[]){utility=sites.length?new UtilityContactTracker(sites):undefined;},
   setTrunkSpeaker(frame:TrunkSpeakerFrame|null){trunkFrame=frame;soundtrack.setFrame(frame);if(!frame)horn.setActive(false);},
   trunkOpened(gesture:Event&{repeat?:boolean}){return playAcceptedTrunkHorn(horn,gesture,{trunkPresent:!!trunkFrame,unlocked,visible:!document.hidden,focused:document.hasFocus(),dialogOpen:!!document.querySelector('dialog[open]'),enabled:prefs.effects,volume:prefs.effectsVolume});},
   setVehicleEffects(enabled:boolean,gesture:Event){

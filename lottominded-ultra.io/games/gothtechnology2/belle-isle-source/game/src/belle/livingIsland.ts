@@ -6,6 +6,7 @@ import {mappedCrossings} from './mappedCrossings.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {LIVING_SPECIES,planLivingFauna,livingPose,planUtilityAccess,type LivingSpecies,type UtilitySite} from './livingIslandPlan.ts';
 import habitat from './interiorHabitat.json' with {type:'json'};
+import type {BiomeEmitter} from './spatialAudioPolicy.ts';
 
 function colored(g:T.BufferGeometry,color:number,wing=0){
  const mesh=g.index?g.toNonIndexed():g;if(mesh!==g)g.dispose();
@@ -77,13 +78,14 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return {kind,mesh,flap};
  });
  const stats={total:sites.length,visible:0,draws:0,bySpecies:Object.fromEntries(LIVING_SPECIES.map(k=>[k,sites.filter(s=>s.species===k).length])),maxDraws:4,intervalMs:125};
+ const audioBirds:BiomeEmitter[]=[];
  let last=-Infinity,lastX=Infinity,lastZ=Infinity,limit=6,range=110;
- return {stats,setQuality(q:string){limit=q==='smooth'?3:q==='high'?8:6;range=q==='smooth'?75:q==='high'?135:110;last=-Infinity;},
+ return {stats,audioBirds:()=>audioBirds as readonly BiomeEmitter[],setQuality(q:string){limit=q==='smooth'?3:q==='high'?8:6;range=q==='smooth'?75:q==='high'?135:110;last=-Infinity;},
   update(time:number,x:number,z:number){
    if(![time,x,z].every(Number.isFinite))return;
    if(time>=last&&time-last<.125&&Math.hypot(x-lastX,z-lastZ)<1)return;
    last=time;lastX=x;lastZ=z;
-   for(const p of pools)p.mesh.count=0;
+   audioBirds.length=0;for(const p of pools)p.mesh.count=0;
    const nearby=index.within(x,z,range).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
    for(const site of nearby){
     const p=pools[LIVING_SPECIES.indexOf(site.species)];if(p.mesh.count>=limit)continue;
@@ -94,6 +96,7 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
     dummy.position.set(pose.x,y+pose.up+.005,pose.z);dummy.rotation.set(0,pose.yaw,pose.flight*.12);
     dummy.scale.setScalar(site.species==='chickadee'?.78:1);dummy.updateMatrix();
     p.flap.setX(p.mesh.count,pose.flap);p.mesh.setMatrixAt(p.mesh.count++,dummy.matrix);
+    if(site.species==='cardinal'||site.species==='chickadee')audioBirds.push({id:site.species+':'+site.x+':'+site.z,kind:'birds',x:pose.x,y:y+pose.up+.18,z:pose.z});
    }
    stats.visible=stats.draws=0;
    for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.flap.needsUpdate=true;stats.visible+=p.mesh.count;stats.draws++;}}
@@ -138,6 +141,6 @@ export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTer
   const geometry=mergeGeometries(list)!;list.forEach(g=>g.dispose());geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,mat);mesh.name='Preview pavement utility access';mesh.receiveShadow=true;scene.add(mesh);
  }
- return {roadCovers:sites.filter(s=>s.kind==='road-cover').length,walkAccess:sites.filter(s=>s.kind==='walk-access').length,tiles:groups.size,
+ return {sites:sites as readonly UtilitySite[],roadCovers:sites.filter(s=>s.kind==='road-cover').length,walkAccess:sites.filter(s=>s.kind==='walk-access').length,tiles:groups.size,
   provenance:'Art-directed map-constrained preview; not surveyed access-point locations.'};
 }

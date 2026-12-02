@@ -1,0 +1,13 @@
+# Spatial audio preview — December 2
+
+Independent child candidate of PR #334 at e018a86. Enable locally with both VITE_BELLE_LIVING_ISLAND_PREVIEW=1 and VITE_BELLE_SPATIAL_AUDIO_PREVIEW=1. No default production audio, graphics, map, collision or physical hump changes. Existing permissions, pause, focus, capture, music, weather and volume settings remain.
+
+Supplemental 4 fixed mono procedural loop sources through low-pass, HRTF PannerNode (stereo; equalpower fallback) and gain reuse NatureAudio context. Emitter positions use actual visible supplemental bird poses, planned woodland trees and sampled water edges. Seasonal intensity follows existing season selector; hour follows island clock. At most one nearest emitter per category, four terrain rays per 250ms update, approximate canopy attenuation, no per-frame audio graph construction. Single-camera audio only; split/co-op and VR remain original sound bed. No discrete 7.1 or physical perching validation is claimed. Procedural bird calls, tapping, foliage, water and insect loops are temporary audition material, not authentic high-resolution species recordings. Existing recorded bird bed retained.
+
+Grounded single-player wheel utility-cover crossings consume exact accepted preview road-cover positions. Swept segments reject teleport/pause/repeated overlap and pedestrian plates. One bounded short synthesized contact voice per crossing, governed by existing vehicle-effects settings. No Cadillac suspension, AI pass-by or speed-hump contact sounds yet, because their measured pose/contact adapters and actual physics are still outstanding. No HDR sample or multichannel certification claimed.
+
+Required: exact-source strict TypeScript/build, registered tests, native enabled/disabled browser audio listening and lifecycle tests (Chrome desktop and iPad), actual emitter counts, occlusion and localization checks, acoustic level measurements across music/vehicle/nature/weather, and unchanged native 90s performance, collision and visual gates. Original #334 remains unchanged while its CI runs. Do not deploy.
+
+## Focused local checks
+
+Four Node 22.16.0 tests passed, with strict standalone TypeScript check of spatialAudioPolicy.ts. Local Git blob identities: policy `46420a77674116cef6a77bda1177fbf3ea03e102`, test `b7ffc0dd278e776798d2ab66e81d41d12e5af2a0`; these match the candidate tree. Synthetic fixtures only; no real playback, browser lifecycle, complete build, hardware or integration acceptance claimed. The gain caps are provisional, not a measured global loudness mix. True 7.1 needs explicit eight-channel output mapping, device capability and channel identification tests, with stereo fallback. Keep the audio candidate separate until the parent preview's running workflows finish.

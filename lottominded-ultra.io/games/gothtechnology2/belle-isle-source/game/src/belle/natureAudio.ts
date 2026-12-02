@@ -1,6 +1,9 @@
 import {natureMix,waterLevel,type Fountain} from './waterFeatures.ts';
 import {birdActivity,natureShouldPlay,shoreSoundLevel} from './natureSoundscape.ts';
 import type {Point} from './terrain.ts';
+import {SpatialNatureAudio} from './spatialNatureAudio.ts';
+import type {SpatialField} from './islandSoundField.ts';
+import type {SpatialListener} from './spatialAudioPolicy.ts';
 import type {WeatherAudio,WeatherAudioSource,WeatherListener} from './weatherAudio.ts';
 /** Locally hosted CC0 birdsong plus generated breeze/water. No microphone. */
 export class NatureAudio{
@@ -10,6 +13,7 @@ export class NatureAudio{
  private indoors=false;private waterNear=0;private shoreNear=0;private nextBird=0;private lastMix=0;private hour=12;
  private lastShore=-Infinity;private previewUntil=0;private disposed=false;private recordingReady=false;private loading?:Promise<void>;private loadAbort=new AbortController();
  private loops:AudioBufferSourceNode[]=[];private lastStatus='';
+ private spatial?:SpatialNatureAudio;private spatialField?:SpatialField;private spatialListener?:SpatialListener;private spatialMonth=7;
  private weather?:WeatherAudio;private weatherSource?:WeatherAudioSource;private weatherNoise?:AudioBuffer;private listener:WeatherListener={x:0,y:2,z:0,forwardX:0,forwardZ:-1};
  private visibility=()=>{if(document.hidden||!document.hasFocus())this.previewUntil=0;this.sync();};
  private pagehide=()=>{this.playing=false;this.previewUntil=0;this.sync();};
@@ -24,7 +28,7 @@ export class NatureAudio{
   const noise=c.createBuffer(2,c.sampleRate*4,c.sampleRate);for(let ch=0;ch<2;ch++){const p=noise.getChannelData(ch);let low=0;for(let i=0;i<p.length;i++){low=(low+(Math.random()*2-1)*.025)/1.025;p[i]=low*3.8;}}
   const wind=c.createBufferSource();wind.buffer=noise;wind.loop=true;const filter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.value=900;wind.connect(filter).connect(this.wind);wind.start();this.loops.push(wind);
   const water=c.createBufferSource();water.buffer=noise;water.loop=true;water.playbackRate.value=1.71;const splash=c.createBiquadFilter();splash.type='bandpass';splash.frequency.value=1450;splash.Q.value=.35;water.connect(splash).connect(this.water);water.start(0,.73);this.loops.push(water);
-  this.weatherNoise=noise;this.weather=this.weatherSource?.createAudio?.(c,noise);
+  this.weatherNoise=noise;this.weather=this.weatherSource?.createAudio?.(c,noise);this.prepareSpatial();
   this.timer=setInterval(()=>this.ambience(),250);c.onstatechange=()=>this.report();
  }
  private loadBirdsong(){
@@ -37,6 +41,9 @@ export class NatureAudio{
  }
  /** Resume synchronously from a user gesture so iPad browsers can unlock audio. */
  unlock(){if(!this.enabled||this.disposed){this.report();return;}try{this.build();void this.context?.resume().then(()=>{this.sync();this.loadBirdsong();}).catch(()=>this.status('Tap Preview nature sounds to enable audio'));}catch{this.status('Nature audio unavailable');}}
+ private prepareSpatial(){if(!this.spatial&&this.context&&this.spatialField)try{this.spatial=new SpatialNatureAudio(this.context,this.spatialField);}catch{this.spatial=undefined;}}
+ setSpatialField(field:SpatialField){if(this.disposed)return;this.spatialField=field;this.prepareSpatial();}
+ setSpatialListener(listener:SpatialListener|undefined,month=7){const lost=!!this.spatialListener&&!listener;this.spatialListener=listener;this.spatialMonth=month;if(lost)this.spatial?.silence();}
  setWeather(source:WeatherAudioSource|undefined){if(this.disposed)return;this.weatherSource=source;if(!source){this.weather?.dispose();this.weather=undefined;}else if(!this.weather&&this.context&&this.weatherNoise)this.weather=source.createAudio?.(this.context,this.weatherNoise);}
  configure(enabled:boolean,volume:number,birds=this.birdVolume){this.enabled=enabled;this.volume=Number.isFinite(volume)?Math.max(0,Math.min(1,volume)):0;this.birdVolume=Number.isFinite(birds)?Math.max(0,Math.min(1,birds)):0;if(!enabled)this.previewUntil=0;try{localStorage.setItem('belle-nature-enabled',String(enabled));localStorage.setItem('belle-nature-volume',String(this.volume));localStorage.setItem('belle-bird-volume',String(this.birdVolume));}catch{}if(enabled)this.unlock();this.sync();this.mix();}
  /** Hear the mix while Settings otherwise pauses the game. */
@@ -52,12 +59,14 @@ export class NatureAudio{
   const weather=this.weatherSource?.sample(this.listener.x,this.listener.y,this.listener.z),gust=weather?Math.min(1.5,Math.hypot(weather.windX,weather.windZ)/3):.8+.2*Math.sin(c.currentTime*.31),birds=this.previewUntil>performance.now()?1:birdActivity(this.hour);
   for(const[g,v]of [[this.wind,m.wind*gust],[this.water,m.water*(.85+.15*Math.sin(c.currentTime*.7))],[this.birds,m.birds*this.birdVolume*birds]] as [GainNode,number][])g.gain.setTargetAtTime(v,c.currentTime,.35);
   this.weather?.update(this.weatherSource,this.listener,this.enabled&&this.desired&&!document.hidden&&document.hasFocus(),this.volume,this.indoors);
+  this.spatial?.update(this.spatialListener,this.hour,this.spatialMonth,this.volume,this.birdVolume,this.desired&&!document.hidden&&document.hasFocus(),this.indoors);
  }
+ getSpatialDiagnostics(){return this.spatial?.diagnostics??{active:0,maxVoices:0,mode:'disabled or locked'};}
  getWeatherDiagnostics(){return{contextState:this.context?.state??'locked',natureEnabled:this.enabled,natureVolume:this.volume,thunderOptIn:this.weatherSource?.getSettings().thunder??false,...(this.weather?.diagnostics??{voices:0,maxVoices:2,contextOwned:false})};}
  private ambience(){const c=this.context;if(this.previewUntil&&performance.now()>=this.previewUntil){this.previewUntil=0;this.sync();}if(!c||!this.desired||c.state!=='running')return;this.mix();if(this.recordingReady||c.currentTime<this.nextBird||this.indoors||birdActivity(this.hour)<.1)return;this.nextBird=c.currentTime+3+Math.random()*5;const base=1700+Math.random()*1800,pan=c.createStereoPanner();pan.pan.value=Math.random()*1.6-.8;pan.connect(this.birds!);
   const calls=2+Math.floor(Math.random()*3);for(let i=0;i<calls;i++){const start=c.currentTime+i*.17,osc=c.createOscillator(),gain=c.createGain();osc.type='sine';osc.frequency.setValueAtTime(base,start);osc.frequency.exponentialRampToValueAtTime(base*(1.4+Math.random()*.25),start+.04);osc.frequency.exponentialRampToValueAtTime(base*.78,start+.13);gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(.065,start+.015);gain.gain.exponentialRampToValueAtTime(.0001,start+.14);osc.connect(gain).connect(pan);osc.start(start);osc.stop(start+.16);osc.onended=()=>{osc.disconnect();gain.disconnect();if(i===calls-1)pan.disconnect();};}
  }
  private report(){const text=!this.enabled||this.volume===0?'Nature sounds muted':!this.context?'Nature sounds start with your ride':!this.desired?'Nature sounds paused with the game':this.context.state==='running'?(this.previewUntil>performance.now()?'Previewing birds, breeze and water · 8 seconds':this.recordingReady?'Nature sounds playing · recorded birdsong, breeze and nearby water':'Nature sounds playing · breeze, water and bird calls'):'Tap Preview nature sounds to enable audio';if(text!==this.lastStatus){this.lastStatus=text;this.status(text);}}
- capture(){const c=this.context;if(!c)return;const output=c.createMediaStreamDestination();const gains=[this.wind,this.water,this.birds,this.weather?.output].filter((g):g is GainNode=>!!g);for(const g of gains)g.connect(output);return{stream:output.stream,release:()=>{for(const g of gains){try{g.disconnect(output);}catch{/* Output may have been disposed during page exit. */}}output.stream.getTracks().forEach(t=>t.stop());}};}
- dispose(){if(this.disposed)return;this.disposed=true;this.weather?.dispose();this.loadAbort.abort();if(this.timer)clearInterval(this.timer);document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('blur',this.visibility);window.removeEventListener('focus',this.visibility);window.removeEventListener('pagehide',this.pagehide);for(const source of this.loops){source.stop();source.disconnect();}void this.context?.close();}
+ capture(){const c=this.context;if(!c)return;const output=c.createMediaStreamDestination();const gains=[this.wind,this.water,this.birds,this.weather?.output,this.spatial?.output].filter((g):g is GainNode=>!!g);for(const g of gains)g.connect(output);return{stream:output.stream,release:()=>{for(const g of gains){try{g.disconnect(output);}catch{/* Output may have been disposed during page exit. */}}output.stream.getTracks().forEach(t=>t.stop());}};}
+ dispose(){if(this.disposed)return;this.disposed=true;this.spatial?.dispose();this.weather?.dispose();this.loadAbort.abort();if(this.timer)clearInterval(this.timer);document.removeEventListener('visibilitychange',this.visibility);window.removeEventListener('blur',this.visibility);window.removeEventListener('focus',this.visibility);window.removeEventListener('pagehide',this.pagehide);for(const source of this.loops){source.stop();source.disconnect();}void this.context?.close();}
 }
