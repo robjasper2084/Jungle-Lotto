@@ -30,8 +30,8 @@ export class RideCore {
     this.controller.reset(spawn);this.accumulator=0;this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.down={hop:false,reset:false,trick:0,dismount:false,recover:false};
     this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);
   }
-  /** Input focus/session loss must not replay a queued edge on the next tick. */
-  clearPendingActions(){this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.down={hop:false,reset:false,trick:0,dismount:false,recover:false};}
+  /** Input focus/session loss must not replay a queued edge or stored drive command. */
+  clearPendingActions(){this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.down={hop:false,reset:false,trick:0,dismount:false,recover:false};this.controller.clearControlResponse();}
   /** Seconds since last frame; call with held inputs. Edge actions survive sub-step frames. */
   advance(seconds:number,input:Partial<RideActions>={}){
     if(!Number.isFinite(seconds)||seconds<0)throw new RangeError('Frame time must be finite and non-negative');

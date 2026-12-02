@@ -1,0 +1,9 @@
+.weather-settings{min-width:0;max-width:100%}
+.weather-settings>label{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.weather-settings>label>span{display:flex;justify-content:space-between;gap:.6rem}
+.weather-settings output{font-variant-numeric:tabular-nums;white-space:nowrap}
+.weather-settings select,.weather-settings input[type=range]{box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:44px}
+.weather-settings>.weather-check{flex-direction:row;align-items:center;min-height:44px;gap:.65rem}
+.weather-settings>.weather-check input{flex:0 0 auto;width:20px;height:20px;margin:0}
+.weather-settings p{line-height:1.45;overflow-wrap:anywhere}
+.weather-settings #weather-summary{margin-bottom:0}

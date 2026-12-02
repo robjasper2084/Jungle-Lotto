@@ -40,6 +40,26 @@ test('low-range touch response is progressive without boosting maximum speed',()
  const low=stickAxes(0,-12,45).throttle;
  const mid=stickAxes(0,-23,45).throttle;
  assert(low>0&&mid>low&&mid<1);
- assert(mid>(23-45*.09)/(45-45*.09),'gentle response boosts precision near neutral');
+ assert(mid<(23-45*.10)/(45-45*.10),'small thumb inputs receive less gain than a linear stick');
  assert.equal(stickAxes(0,-45,45).throttle,1);
+});
+
+test('touch deadzone is continuous, symmetric and keeps deliberate fine movement',()=>{
+ for(const response of ['progressive','linear'] as const){
+  assert.deepEqual(stickAxes(4.5,0,45,response),{steer:0,throttle:0});
+  const edge=stickAxes(4.5001,0,45,response).steer;
+  assert(edge>0&&edge<.00001,'no step when leaving the deadzone');
+  let previous=0;
+  for(let x=5;x<=45;x++){
+   const positive=stickAxes(x,0,45,response).steer;
+   assert(positive>previous&&positive<=1);
+   assert.equal(stickAxes(-x,0,45,response).steer,-positive);
+   previous=positive;
+  }
+  assert.equal(previous,1);
+ }
+});
+
+test('a collapsed or malformed touch area cannot produce motion',()=>{
+ for(const radius of [0,-1,NaN,Infinity])assert.deepEqual(stickAxes(8,-8,radius),{steer:0,throttle:0});
 });

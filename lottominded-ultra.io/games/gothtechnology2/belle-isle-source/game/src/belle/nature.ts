@@ -10,8 +10,9 @@ import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
 import type {NatureRenderProbe} from './renderDiagnostics.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {seasonalMaterial} from './seasonalMaterial.ts';
+import {prepareCanopyCoverage} from './canopyCoverage.ts';
 import {treeBlend,seasonLook} from './seasonModel.ts';
-import {REFERENCE_STYLE,inSunsetGarden} from './sunsetReferencePolicy.ts';
+import {REFERENCE_STYLE,SUNSET_REFERENCE,inSunsetGarden} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
 import {uploadInstancePrefix} from './instanceUpload.ts';
 import {trunkRootHeight,replacedByCherry,cherryTreeSite} from './treeGrounding.ts';
@@ -24,7 +25,14 @@ import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
 type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
+const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
+/** An optional preview registers its visual replacements before world startup.
+ * Capture the identities per scene; the original source/collision plan remains. */
+export function setNaturePreviewReplacements(scene:T.Scene,sites?:ReadonlySet<string>){
+ if(sites?.size)previewReplacementsByScene.set(scene,new Set(sites));else previewReplacementsByScene.delete(scene);
+}
 export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:ParkTerrain,renderProbe?:NatureRenderProbe,singleSample=false){
+ const previewReplacementSites=previewReplacementsByScene.get(scene);previewReplacementsByScene.delete(scene);
  const base='./belle/nature/',loader=new GLTFLoader(),textures=new T.TextureLoader();
  const json=async(name:string)=>{const r=await fetch(base+name);if(!r.ok)throw Error('Nature asset '+name+': '+r.status);return r.json();};
  const manifest:Manifest=await json('manifest.json'),plan:NaturePlan=await json('placements.json');if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
@@ -32,13 +40,17 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  plan.trees=plan.trees.filter(keepOriginalTree);
  if(terrain)await addSurveyVegetation(scene,terrain);
  const boundsCounts=new URLSearchParams(location.search).has('profile')?{requests:0,transforms:0}:undefined;
- const treeIndex=new NatureSpatialIndex(plan.trees.filter(p=>!replacedByCherry(p)));
+ const replacedInPreview=(p:Plant)=>previewReplacementSites?.has(p.x.toFixed(3)+','+p.z.toFixed(3))===true;
+ const treeIndex=new NatureSpatialIndex(plan.trees.filter(p=>!replacedByCherry(p)&&!replacedInPreview(p)));
  const groundIndex=new NatureSpatialIndex(plan.ground);
  status('Loading varied trees');
- const treeSource=REFERENCE_STYLE?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
+ // Photo-textured trees are used on normal rides. The illustrated trees
+ // belong to the opt-in sunset comparison.
+ const referenceTrees=SUNSET_REFERENCE;
+ const treeSource=referenceTrees?new T.Group():(await loadStartupModel(loader,base+'seasonal-trees.glb')).scene;
  const smoothIndices=new Map<string,T.BufferAttribute>();
  const leafDisplays:ReferenceLeafDisplay[]=[];
- if(REFERENCE_STYLE)for(const entry of manifest.trees)for(const low of [false,true]){
+ if(referenceTrees)for(const entry of manifest.trees)for(const low of [false,true]){
   await yieldStartupTask();
   const tree=referenceTree(entry.id,low,(entry.cardCenter?.[1]??8)*2);
   if(tree.smoothLeafIndex)smoothIndices.set(entry.id,tree.smoothLeafIndex);
@@ -80,7 +92,8 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  function composePlacementMatrix(p:Plant,hidden=false,crown=false){dummy.position.set(p.x,p.y,p.z);const leaning=p.id==='willow'||p.id==='birch';const tilt=leaning?.035*Math.sin(p.x*.017+p.z*.013):0;dummy.rotation.set(tilt,p.yaw,tilt*.63);const g=crown&&trees.has(p.id)?growth(p):null;const spread=crown?(leaning?1.06:1)*1.09:1;const canalCrown=crown?crownOverlap(p):1;dummy.scale.set(hidden?0:p.scale*(g?.width??1)*spread*canalCrown,hidden?0:p.scale*(p.heightScale??1)*(g?.height??1),hidden?0:p.scale*(g?.width??1)*spread*canalCrown);placementMatrices.composition();dummy.updateMatrix();return dummy.matrix;}
  function matrix(p:Plant,hidden=false,crown=false){return placementMatrices.get(p,hidden,crown);}
  for(const entry of manifest.trees){
-  const plants=plan.trees.filter(p=>p.id===entry.id&&!replacedByCherry(p));
+  const originalPlants=plan.trees.filter(p=>p.id===entry.id&&!replacedByCherry(p));
+  const plants=originalPlants.filter(p=>!replacedInPreview(p));
   const trunk=treeSource.getObjectByName(entry.id+'__trunk') as T.Mesh;
   const rootOffset=trunk?trunkRootHeight(trunk.geometry.attributes.position.array,trunk.matrixWorld.elements[13]):0;
   const meshes:T.InstancedMesh[]=[],far:T.InstancedMesh[]=[];
@@ -88,11 +101,12 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    const source=treeSource.getObjectByName(entry.id+'__'+part+(low?'__lod':'')) as T.Mesh;
    if(!source)throw Error('Missing seasonal tree '+entry.id+part);
    const mesh=instance(source,low?plants.length:natureBudget.high.trees,(low?'Distant ':'Nearby ')+entry.id+' '+part,!low,rootOffset);
-   const season=seasonalMaterial(Array.isArray(source.material)?source.material[0]:source.material,part==='leaves',low,entry.id==='pine',month,REFERENCE_STYLE);
+   const season=seasonalMaterial(Array.isArray(source.material)?source.material[0]:source.material,part==='leaves',low,entry.id==='pine',month,referenceTrees);
    seasons.push(season);mesh.material=season.material;
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
-   if(REFERENCE_STYLE&&part==='leaves'){
+   if(!referenceTrees&&part==='leaves')prepareCanopyCoverage(season.material,low);
+   if(referenceTrees&&part==='leaves'){
     // Rigid near leaves can use the same alpha-to-coverage outline as far
     // foliage. WorldAtmosphere selects the original mesh whenever wind bends it.
     applyLeafOutline(season.material,!singleSample);
@@ -101,14 +115,15 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    }
    (low?far:meshes).push(mesh);
   }
-  for(const p of plants)terrain?.flightSolids.add({x:p.x,z:p.z,bottom:p.y,top:p.y+Math.max(4,(entry.cardCenter?.[1]??8)*1.3*p.scale),radius:.28*p.scale,kind:'tree'});
+  // Visual preview replacement retains every original tree collision record.
+  for(const p of originalPlants)terrain?.flightSolids.add({x:p.x,z:p.z,bottom:p.y,top:p.y+Math.max(4,(entry.cardCenter?.[1]??8)*1.3*p.scale),radius:.28*p.scale,kind:'tree'});
   const size=entry.cardSize!,center=entry.cardCenter!,a=new T.PlaneGeometry(size,size),b=a.clone().rotateY(Math.PI/2),cards=mergeGeometries([a,b])!;a.dispose();b.dispose();cards.translate(center[0],center[1],center[2]);
   const image=await textures.loadAsync(base+entry.card);image.colorSpace=T.SRGBColorSpace;
   const cardSeason=seasonalMaterial(new T.MeshBasicMaterial({map:image,alphaTest:.35,side:T.DoubleSide,toneMapped:true}),false,true,entry.id==='pine',month);cardSeason.material.alphaTest=.35;seasons.push(cardSeason);
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
   plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(card);
-  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,REFERENCE_STYLE),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,REFERENCE_STYLE),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
+  pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,referenceTrees),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,referenceTrees),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
  }
  // Ground cover is a separate, smaller stage. Source LOD2 models and shared
  // texture atlases avoid the provider's multi-million-polygon scatter setup.

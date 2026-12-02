@@ -1,13 +1,15 @@
 import {gearLabel} from '../hoverTransmission.ts';
+import {stickAxes} from '../mobileInput.ts';
 import {sampleDrawGroups} from './renderProfile.ts';
 import {placeCoopCamera} from './cameraRig.ts';
+import {WINGMAN} from '../wingman.ts';
 import {coopMappedShadows} from '../worldPerformancePolicy.ts';
 import {cockpitPresentationState} from '../vehicles/cockpitPresentation.ts';
 import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import type {RidePose} from '../../../runtime/ride-core/src/controller.ts';
 import {mountCoopLobby} from './lobby.ts';
-import {CoopInput,coopViewports,glViewport,preparePair,loadLayout,LAYOUT_KEY,type SplitLayout,RIDERS,VEHICLES,type InputFrame,type Pad,type PlayerManifest,type Spawn,type Seat} from './coop.ts';
+import {CoopInput,CoopHoldControl,CoopTeamCamera,coopWingmanSupported,coopTeamCameraDistance,coopViewports,glViewport,preparePair,loadLayout,LAYOUT_KEY,type SplitLayout,RIDERS,VEHICLES,type InputFrame,type Pad,type PlayerManifest,type Spawn,type Seat} from './coop.ts';
 import {CoopAssets,createRenderActor,type RenderActor} from './actors.ts';
 import {PairSimulation,coopFrameSeconds,type CoopTerrainSource} from './simulation.ts';
 import {createVehicleModel} from '../vehicles/models.ts';
@@ -20,8 +22,8 @@ import './session.css';
 type Hooks={available:()=>boolean;anchor:()=>Spawn;activate:()=>Promise<void>|void;leave:()=>void;blocked:()=>boolean;prepare?:(root:T.Object3D,signal:AbortSignal)=>Promise<void>};
 type World={beginSplitView?:(camera:T.Camera)=>void;endSplitView?:()=>void;splitDetail?:(enabled:boolean)=>void;update:(time:number,x:number,z:number,camera:T.Camera,running?:boolean)=>void};
 type Touch={clutch:number;shift:number;lift:number;throttle:number;steer:number;hop:boolean;recover:boolean;interact:boolean;brake:boolean};
-type Pane={root:HTMLElement;status:HTMLElement;stick:HTMLElement;thumb:HTMLElement;look:HTMLElement;input:Touch;pointer:number|null;lookPointer:number|null;origin:[number,number];last:[number,number]};
-const MOVE_KEYS=new Set(['KeyW','KeyS','KeyA','KeyD','Space','KeyR','KeyF','ShiftLeft','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','ShiftRight','KeyE','KeyQ','PageUp','PageDown','KeyC','KeyO','BracketLeft','BracketRight','Digit9','Digit0']);
+type Pane={root:HTMLElement;status:HTMLElement;stick:HTMLElement;thumb:HTMLElement;look:HTMLElement;input:Touch;pointer:number|null;lookPointer:number|null;origin:[number,number];last:[number,number];wingmanHold:CoopHoldControl;wingmanButton?:HTMLButtonElement;wingmanStatus?:HTMLElement;wingmanMeter?:HTMLMeterElement};
+const MOVE_KEYS=new Set(['KeyW','KeyS','KeyA','KeyD','Space','KeyR','KeyF','ShiftLeft','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','ShiftRight','KeyE','KeyQ','PageUp','PageDown','KeyC','KeyO','BracketLeft','BracketRight','Digit9','Digit0','KeyT','Numpad0']);
 const ZERO=():Touch=>({clutch:0,shift:0,lift:0,throttle:0,steer:0,hop:false,recover:false,interact:false,brake:false});
 const button=(label:string,run:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{run();if(!document.querySelector('dialog[open]'))document.getElementById('game')?.focus();};return b;};
 const pads=()=>Array.from(navigator.getGamepads?.()??[]) as (Pad|null)[];
@@ -39,6 +41,10 @@ export class CoopSession{
  private overlay=document.createElement('section');
  private alert=document.createElement('output');
  private pauseButton:HTMLButtonElement;
+ private teamCameraButton:HTMLButtonElement;
+ private teamCameraEnabled=false;
+ private teamCamera=new CoopTeamCamera();
+ private wasSuspended=false;
  private openButton:HTMLButtonElement;
  private welcomeButton:HTMLButtonElement;
  private keys=new Set<string>();
@@ -69,8 +75,9 @@ export class CoopSession{
   const nav=document.createElement('nav');nav.className='coop-session-toolbar';nav.setAttribute('aria-label','Co-op session controls');
   const label=document.createElement('span');label.textContent='EXPLORE TOGETHER';label.className='coop-session-title';
   this.pauseButton=button('Pause all',()=>this.setPaused(!this.paused));this.pauseButton.id='coop-pause';
+  this.teamCameraButton=button('Team camera',()=>this.setTeamCamera(!this.teamCameraEnabled));this.teamCameraButton.id='coop-team-camera';this.teamCameraButton.hidden=true;this.teamCameraButton.setAttribute('aria-pressed','false');this.teamCameraButton.title='Frame both flight partners together while they are within 60 metres.';
   const layout=document.createElement('select');layout.setAttribute('aria-label','Co-op view layout');layout.add(new Option('Horizontal','horizontal'));layout.add(new Option('Side by side','vertical'));layout.value=this.layoutChoice;layout.onchange=()=>{this.layoutChoice=layout.value as SplitLayout;try{store()?.setItem(LAYOUT_KEY,this.layoutChoice);}catch{}this.width=0;this.layout();};
-  nav.append(label,layout,this.pauseButton,button('Change riders',()=>this.open()),button('Return to solo',()=>this.stop()));
+  nav.append(label,layout,this.pauseButton,this.teamCameraButton,button('Change riders',()=>this.open()),button('Return to solo',()=>this.stop()));
   this.alert.id='coop-announcement';this.alert.setAttribute('role','status');this.alert.setAttribute('aria-live','polite');
   this.overlay.append(nav,this.alert);document.body.append(this.dialog,this.overlay);
   window.addEventListener('keydown',this.keyDown,true);window.addEventListener('keyup',this.keyUp,true);
@@ -90,16 +97,24 @@ export class CoopSession{
   if(!MOVE_KEYS.has(event.code))return;
   event.preventDefault();event.stopImmediatePropagation();if(!this.paused&&(!event.repeat||this.keys.has(event.code))){this.keys.add(event.code);if(!event.repeat)for(const reader of this.readers??[])reader.keyDown(event.code);}
  };
- private keyUp=(event:KeyboardEvent)=>{if(!this.active)return;this.keys.delete(event.code);if(MOVE_KEYS.has(event.code)){event.preventDefault();event.stopImmediatePropagation();}};
+ private keyUp=(event:KeyboardEvent)=>{if(!this.active)return;this.keys.delete(event.code);if((event.target as HTMLElement)?.closest('.coop-touch-wingman'))return;if(MOVE_KEYS.has(event.code)){event.preventDefault();event.stopImmediatePropagation();}};
  private blur=()=>{if(this.active)this.setPaused(true,'Paused because the game lost focus. Release controls before resuming.');};
  private visibility=()=>{if(document.hidden)this.blur();};
- private padLost=()=>{if(this.active)this.setPaused(true,'Controller connection changed. Reconnect the assigned controller, then resume.');};
+ private padLost=()=>{if(this.active){this.simulation?.wingman.reset();this.setPaused(true,'Controller connection changed. Reconnect the assigned controller, then resume.');}};
  private setPaused(value:boolean,message?:string){
   this.paused=value;this.pauseButton.textContent=value?'Resume all':'Pause all';this.overlay.dataset.paused=String(value);this.clear();
   this.alert.textContent=message??(value?'All players paused.':'Explore independently. C / comma switches each camera.');
   if(!value)document.getElementById('game')?.focus();
  }
- clear(){this.keys.clear();for(const r of this.readers??[])r.reset();this.simulation?.clear();for(const p of this.panes){p.input=ZERO();p.pointer=p.lookPointer=null;p.thumb.style.transform='';}this.lastNow=0;}
+ clear(){
+  this.keys.clear();for(const r of this.readers??[])r.reset();this.simulation?.clear();
+  for(const p of this.panes){
+   p.input=ZERO();p.pointer=p.lookPointer=null;p.thumb.style.transform='';
+   const pointer=p.wingmanHold.pointerId;p.wingmanHold.reset();p.wingmanButton?.setAttribute('aria-pressed','false');
+   if(pointer!==null&&p.wingmanButton?.hasPointerCapture(pointer))p.wingmanButton.releasePointerCapture(pointer);
+  }
+  this.lastNow=0;
+ }
  open(){
   if(this.disposed||this.preparing||!this.hooks.available())return;
   if(this.active)this.setPaused(true);
@@ -135,8 +150,8 @@ export class CoopSession{
    this.releaseActors();this.assets=assets;this.simulation=simulation;this.actors=actors;
    this.readers=manifests.map(m=>new CoopInput(m.binding));this.layoutChoice=loadLayout(store());this.overlay.querySelector<HTMLSelectElement>('select')!.value=this.layoutChoice;this.draws=manifests.map(()=>0);
    for(const actor of actors)this.scene.add(actor.root);staging.removeFromParent();staging=undefined;
-   this.active=true;this.paused=false;this.frames=[];this.updateCount=0;this.width=0;this.lastNow=0;this.makePanes();
-   document.body.classList.add('coop-playing');this.overlay.hidden=false;this.overlay.dataset.state='playing';this.overlay.dataset.paused='false';
+   this.active=true;this.paused=false;this.teamCameraEnabled=false;this.teamCameraButton.setAttribute('aria-pressed','false');this.wasSuspended=false;this.frames=[];this.updateCount=0;this.width=0;this.lastNow=0;this.makePanes();
+   document.body.classList.add('coop-playing');this.overlay.hidden=false;this.overlay.dataset.state='playing';this.overlay.dataset.paused='false';this.width=0;this.layout();
    this.pauseButton.textContent='Pause all';this.alert.textContent='All riders ready. Explore the island at your own pace.';
    this.dialog.close();this.clear();document.getElementById('game')?.focus();
   }catch(error){staging?.removeFromParent();if(this.assets===assets){this.active=false;this.releaseActors();this.overlay.hidden=true;document.body.classList.remove('coop-playing');this.hooks.leave();}else{for(const actor of actors)actor.dispose();assets.dispose();}throw error;
@@ -144,6 +159,7 @@ export class CoopSession{
  }
  private makePanes(){
   for(const p of this.panes)p.root.remove();this.panes=[];
+  const supportsWingman=coopWingmanSupported(this.actors.map(a=>a.manifest));this.overlay.dataset.wingman=String(supportsWingman);this.teamCameraButton.hidden=!supportsWingman;
   for(const seat of this.actors.map((_,i)=>i as Seat)){
    const actor=this.actors[seat],root=document.createElement('section');root.className='coop-player-pane';root.dataset.seat=String(seat);root.setAttribute('aria-label','Player '+(seat+1)+' view');
    const info=document.createElement('div');info.className='coop-player-info';const title=document.createElement('strong');title.textContent='P'+(seat+1)+' · '+RIDERS.find(r=>r.id===actor.manifest.riderId)!.label;
@@ -156,8 +172,22 @@ export class CoopSession{
    const mount=button(actor.cadillac?'Enter / exit car':'Ride / walk',()=>{if(!this.paused)p.input.interact=true;});mount.setAttribute('aria-label','Player '+(seat+1)+(actor.cadillac?' enter or exit car':' ride or walk'));
    actions.append(camera,recover,together,mount);
    const stick=document.createElement('div');stick.className='coop-touch-stick';stick.setAttribute('role','group');stick.setAttribute('aria-label','Player '+(seat+1)+' movement joystick');const thumb=document.createElement('i');stick.append(thumb);
-   const p:Pane={root,status,stick,thumb,look,input:ZERO(),pointer:null,lookPointer:null,origin:[0,0],last:[0,0]};
-   const canInput=()=>this.active&&!this.paused&&!this.dialog.open&&!this.hooks.blocked();
+   const p:Pane={root,status,stick,thumb,look,input:ZERO(),pointer:null,lookPointer:null,origin:[0,0],last:[0,0],wingmanHold:new CoopHoldControl()};
+   const canInput=()=>this.active&&!this.paused&&!this.wasSuspended&&!this.dialog.open&&!this.hooks.blocked();
+   if(supportsWingman){
+    const panel=document.createElement('div');panel.className='coop-wingman';panel.setAttribute('aria-label','Shared Wingman energy');
+    const meter=document.createElement('meter');meter.min=0;meter.max=1;meter.low=WINGMAN.minimumCharge;meter.high=.75;meter.optimum=1;meter.value=0;meter.setAttribute('aria-label','Shared Wingman energy');
+    const output=document.createElement('span');output.setAttribute('aria-live','off');output.textContent='Wingman 0% · Take off';panel.append(output,meter);info.insertBefore(panel,status);p.wingmanStatus=output;p.wingmanMeter=meter;
+    const hold=button('Wingman',()=>{});hold.className='coop-touch-wingman';hold.setAttribute('aria-label','Player '+(seat+1)+' hold Wingman boost');hold.setAttribute('aria-pressed','false');hold.title='Draft to charge shared energy, then both pilots hold Wingman together. '+(actor.manifest.binding==='wasd'?'Keyboard: T.':actor.manifest.binding==='arrows'?'Keyboard: Numpad 0.':actor.manifest.binding.startsWith('pad:')?'Controller: right trigger.':'');
+    const showHeld=()=>hold.setAttribute('aria-pressed',String(p.wingmanHold.held));
+    hold.onclick=e=>e.preventDefault();
+    hold.onpointerdown=e=>{if(!canInput()||e.button!==0||p.wingmanHold.held)return;e.preventDefault();document.getElementById('game')?.focus();if(!p.wingmanHold.pressPointer(e.pointerId,e.button))return;hold.setPointerCapture(e.pointerId);showHeld();};
+    const releaseHold=(e:PointerEvent)=>{if(!p.wingmanHold.releasePointer(e.pointerId))return;showHeld();if(hold.hasPointerCapture(e.pointerId))hold.releasePointerCapture(e.pointerId);};
+    hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=releaseHold;
+    hold.onkeydown=e=>{if(!['Space','Enter'].includes(e.code))return;e.preventDefault();e.stopImmediatePropagation();if(canInput())p.wingmanHold.pressKey(e.code,e.repeat);showHeld();};
+    hold.onkeyup=e=>{if(!['Space','Enter'].includes(e.code))return;e.preventDefault();e.stopImmediatePropagation();p.wingmanHold.releaseKey(e.code);showHeld();};
+    hold.onblur=()=>{p.wingmanHold.reset();showHeld();};p.wingmanButton=hold;root.append(hold);
+   }
    const hydraulics=actor.cadillac?.ride.hydraulics;
    if(hydraulics){
     const controls=document.createElement('details');controls.className='coop-drive';
@@ -176,7 +206,7 @@ export class CoopSession{
     info.append(controls);
    }
    stick.onpointerdown=e=>{if(!canInput()||e.button!==0||p.pointer!==null)return;e.preventDefault();document.getElementById('game')?.focus();p.pointer=e.pointerId;p.origin=[e.clientX,e.clientY];stick.setPointerCapture(e.pointerId);};
-   stick.onpointermove=e=>{if(p.pointer!==e.pointerId||!canInput())return;e.preventDefault();const x=(e.clientX-p.origin[0])/32,y=(p.origin[1]-e.clientY)/32,len=Math.max(1,Math.hypot(x,y));p.input.steer=x/len;p.input.throttle=y/len;p.thumb.style.transform=`translate(${x/len*23}px,${-y/len*23}px)`;};
+   stick.onpointermove=e=>{if(p.pointer!==e.pointerId||!canInput())return;e.preventDefault();const x=(e.clientX-p.origin[0])/32,y=(p.origin[1]-e.clientY)/32,len=Math.max(1,Math.hypot(x,y));const axes=actor.cadillac||actor.manifest.controller==='CorleoController'?{steer:x/len,throttle:y/len}:stickAxes(x,-y,1,actor.manifest.controller==='HoverController'?'linear':'progressive');p.input.steer=axes.steer;p.input.throttle=axes.throttle;p.thumb.style.transform=`translate(${axes.steer*23}px,${-axes.throttle*23}px)`;};
    const release=(e:PointerEvent)=>{if(p.pointer!==e.pointerId)return;p.pointer=null;p.input.throttle=p.input.steer=0;p.thumb.style.transform='';};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=release;
    look.onpointerdown=e=>{if(!canInput()||e.button!==0||p.lookPointer!==null)return;document.getElementById('game')?.focus();p.lookPointer=e.pointerId;p.last=[e.clientX,e.clientY];look.setPointerCapture(e.pointerId);};
    look.onpointermove=e=>{if(p.lookPointer!==e.pointerId||!canInput())return;actor.yaw-=(e.clientX-p.last[0])*.004;actor.pitch=T.MathUtils.clamp(actor.pitch+(e.clientY-p.last[1])*.003,-.4,.85);p.last=[e.clientX,e.clientY];};
@@ -192,7 +222,9 @@ export class CoopSession{
     drive.append(summary,clutch);for(const [label,direction] of [['Gear −',-1],['Gear +',1]] as const){const b=button(label,()=>{if(canInput())p.input.shift=direction;});b.setAttribute('aria-label','Player '+(seat+1)+' '+label);drive.append(b);}info.append(drive);
    }
    root.dataset.touch=String(actor.manifest.binding.startsWith('touch:'));
-   root.append(look,info,actions,stick,hop,brake,lift);this.overlay.append(root);this.panes.push(p);
+   root.append(look,info,actions,stick,hop,brake,lift);
+   if(p.wingmanButton){const flightPad=document.createElement('div');flightPad.className='coop-flight-pad';flightPad.setAttribute('role','group');flightPad.setAttribute('aria-label','Player '+(seat+1)+' flight and Wingman controls');flightPad.append(lift,hop,brake,p.wingmanButton);root.append(flightPad);}
+   this.overlay.append(root);this.panes.push(p);
   }
   this.layout();
  }
@@ -201,12 +233,20 @@ export class CoopSession{
   const rects=coopViewports(innerWidth,innerHeight,this.actors.length,this.layoutChoice);
   for(const seat of this.actors.map((_,i)=>i as Seat)){const r=rects[seat],p=this.panes[seat];p.root.dataset.topRow=String(r.y===0);p.root.style.left=r.x+'px';p.root.style.top=r.y+'px';p.root.style.width=r.width+'px';p.root.style.height=r.height+'px';this.actors[seat].camera.aspect=r.width/r.height;this.actors[seat].camera.updateProjectionMatrix();this.actors[seat].snap=true;}
   this.overlay.dataset.orientation=innerWidth>=innerHeight?'landscape':'portrait';this.overlay.dataset.layout=this.layoutChoice;this.overlay.dataset.players=String(this.actors.length);
+  const toolbar=this.overlay.querySelector<HTMLElement>('.coop-session-toolbar');if(toolbar)this.overlay.style.setProperty('--coop-toolbar-bottom',Math.ceil(toolbar.getBoundingClientRect().bottom+8)+'px');
  }
- private cameraView(seat:Seat){if(this.paused||!this.actors[seat])return;const actor=this.actors[seat];actor.firstPerson=!actor.firstPerson;actor.yaw=0;actor.pitch=.12;actor.snap=true;}
+ private setTeamCamera(value:boolean){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector<HTMLInputElement>('#motion')?.checked;
+  if(value&&(this.paused||reduced||!coopWingmanSupported(this.actors.map(a=>a.manifest))))return;
+  this.teamCameraEnabled=value;this.teamCameraButton.setAttribute('aria-pressed',String(value));this.overlay.dataset.teamCamera=String(value);
+  if(value)for(const actor of this.actors){actor.firstPerson=false;actor.snap=false;}
+  this.alert.textContent=value?'Team camera on. Both views follow the midpoint while partners stay within 60 m.':'Independent cameras restored.';
+ }
+ private cameraView(seat:Seat){if(this.paused||!this.actors[seat])return;if(this.teamCameraEnabled)this.setTeamCamera(false);const actor=this.actors[seat];actor.firstPerson=!actor.firstPerson;actor.yaw=0;actor.pitch=.12;actor.snap=true;}
  private joinPartner(seat:Seat){
   if(!this.simulation||this.paused||performance.now()<this.cooldown[seat])return;
   const target=this.simulation.actors[(seat+1)%this.actors.length].current;
-  try{this.simulation.recover(seat,{x:target.x,y:target.y,z:target.z,heading:target.headingY});this.actors[seat].snap=true;this.readers?.[seat].reset();this.panes[seat].input=ZERO();this.cooldown[seat]=performance.now()+2000;this.alert.textContent='Player '+(seat+1)+' moved to clear ground near their partner.';}
+  try{this.simulation.recover(seat,{x:target.x,y:target.y,z:target.z,heading:target.headingY});this.teamCamera.reset();this.actors[seat].snap=true;this.readers?.[seat].reset();this.panes[seat].input=ZERO();this.panes[seat].wingmanHold.reset();this.cooldown[seat]=performance.now()+2000;this.alert.textContent='Player '+(seat+1)+' moved to clear ground near their partner.';}
   catch{this.alert.textContent='There is no safe open ground near your partner. Move to a wider path and try again.';}
  }
  update(seconds:number,now:number,externalPause=false):RidePose{
@@ -214,31 +254,43 @@ export class CoopSession{
   const gamepads=pads();
   for(const actor of this.actors)if(actor.manifest.binding.startsWith('pad:')){
    const pad=gamepads.find(p=>p?.index===Number(actor.manifest.binding.slice(4)));
-   if(!pad?.connected||pad.mapping!=='standard'){if(!this.paused)this.setPaused(true,'Player '+(actor.manifest.seat+1)+' controller disconnected. Reconnect it to resume.');}
+   if(!pad?.connected||pad.mapping!=='standard'){this.simulation.wingman.reset();if(!this.paused)this.setPaused(true,'Player '+(actor.manifest.seat+1)+' controller disconnected. Reconnect it to resume.');}
   }
   const suspended=this.paused||externalPause||this.dialog.open||this.hooks.blocked();
+  if(suspended&&!this.wasSuspended)this.clear();this.wasSuspended=suspended;
   const inputs=this.readers.map((reader,i)=>{
    const raw=reader.read(this.keys,gamepads,suspended),touch=this.panes[i].input;
    if(suspended){this.panes[i].input=ZERO();return ZERO();}
-   const out={clutch:Math.max(raw.clutch??0,touch.clutch),shift:raw.shift||touch.shift,lift:T.MathUtils.clamp((raw.lift??0)+touch.lift,-1,1),throttle:T.MathUtils.clamp(raw.throttle+touch.throttle,-1,1),steer:T.MathUtils.clamp(raw.steer+touch.steer,-1,1),hop:raw.hop||touch.hop,recover:raw.recover||touch.recover,interact:raw.interact||touch.interact,brake:raw.brake||touch.brake};
+   const out={clutch:Math.max(raw.clutch??0,touch.clutch),shift:raw.shift||touch.shift,lift:T.MathUtils.clamp((raw.lift??0)+touch.lift,-1,1),throttle:T.MathUtils.clamp(raw.throttle+touch.throttle,-1,1),steer:T.MathUtils.clamp(raw.steer+touch.steer,-1,1),hop:raw.hop||touch.hop,recover:raw.recover||touch.recover,interact:raw.interact||touch.interact,brake:raw.brake||touch.brake,wingman:raw.wingman===true||this.panes[i].wingmanHold.held};
+   this.panes[i].wingmanButton?.setAttribute('aria-pressed',String(out.wingman));
    touch.hop=touch.recover=touch.interact=false;touch.shift=0;return out;
   }) as InputFrame[];
   for(let i=0;i<this.panes.length;i++){const flight=this.simulation.hovers[i],summary=this.panes[i].root.querySelector('.coop-drive summary');if(flight&&summary)summary.textContent='Gear '+gearLabel(flight.drive.gear)+(flight.drive.clutch>.8?' · CLUTCH':'');}
   const poses=this.simulation.advance(coopFrameSeconds(seconds,now,this.lastNow,suspended),inputs,suspended);this.overlay.dataset.simulationFrames=String(++this.updateCount);
   this.layout();this.collectDiagnostics=now-this.lastDiagnostics>=250;if(this.collectDiagnostics)this.lastDiagnostics=now;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector<HTMLInputElement>('#motion')?.checked;
+  this.teamCameraButton.disabled=!!reduced;this.teamCameraButton.title=reduced?'Team camera is disabled while reduced motion is on.':'Frame both flight partners together while they are within 60 metres.';
+  if(reduced&&this.teamCameraEnabled)this.setTeamCamera(false);
+  const team=this.teamCamera.advance(suspended?0:seconds,this.teamCameraEnabled&&this.simulation.mounted.every(Boolean)&&this.actors.every(a=>!a.firstPerson),poses,!!reduced);
+  if(this.collectDiagnostics)this.updateWingman(inputs,suspended);
   for(const seat of this.actors.map((_,i)=>i as Seat)){
    const actor=this.actors[seat],p=poses[seat],peer=poses[(seat+1)%poses.length];actor.apply(suspended?0:seconds);
-   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector<HTMLInputElement>('#motion')?.checked;
    const car=this.simulation.mounted[seat]?actor.cadillac?.ride:undefined;
    if(car)car.camera(actor.camera,actor.firstPerson,actor.yaw,actor.pitch,seconds,actor.snap||!!reduced);
    else{
-   const yaw=p.headingY+actor.yaw,eyeHeight=p.footBlend>.5?1.55:1.7;
+   let yaw=p.headingY+actor.yaw;const eyeHeight=p.footBlend>.5?1.55:1.7;
    this.cameraTarget.set(p.x,p.y+(actor.firstPerson?eyeHeight:1.3),p.z);
    if(actor.firstPerson){const mountedModel=this.simulation.mounted[seat]?actor.vehicleModel:undefined;if(mountedModel)mountedModel.eye(this.cameraTarget);this.cameraEye.copy(this.cameraTarget);const cockpitPitch=mountedModel?(mountedModel.choice.vehicle==='corleo'?.35:.12):0;this.cameraTarget.add(new T.Vector3(Math.sin(yaw)*15,-Math.tan(Math.min(1.25,actor.pitch+cockpitPitch))*15,Math.cos(yaw)*15));}
    else{
-    this.cameraEye.copy(this.cameraTarget).add(new T.Vector3(-Math.sin(yaw)*4.5,1.5+actor.pitch*2,-Math.cos(yaw)*4.5));
+    let distance=4.5,height=1.5+actor.pitch*2;
+    if(team.blend>0&&team.offsets[seat]){
+     const offset=team.offsets[seat];this.cameraTarget.x+=offset.x*team.blend;this.cameraTarget.y+=offset.y*team.blend;this.cameraTarget.z+=offset.z*team.blend;
+     yaw+=Math.atan2(Math.sin(team.heading-yaw),Math.cos(team.heading-yaw))*team.blend;
+     distance+=(coopTeamCameraDistance(team.distance,actor.camera.aspect)-distance)*team.blend;height+=team.distance*.18*team.blend;
+    }
+    this.cameraEye.copy(this.cameraTarget).add(new T.Vector3(-Math.sin(yaw)*distance,height,-Math.cos(yaw)*distance));
     this.cameraEye.y=Math.max(this.cameraEye.y,this.terrain.height(this.cameraEye.x,this.cameraEye.z,p.y)+.6);
-    const delta=this.cameraEye.clone().sub(this.cameraTarget),distance=delta.length();delta.normalize();const hit=this.terrain.raycastObstacle(this.cameraTarget,delta,distance,.18);
+    const delta=this.cameraEye.clone().sub(this.cameraTarget),rayDistance=delta.length();delta.normalize();const hit=this.terrain.raycastObstacle(this.cameraTarget,delta,rayDistance,.18);
     if(hit!==null)this.cameraEye.copy(this.cameraTarget).addScaledVector(delta,Math.max(.2,hit-.2));
    }
    placeCoopCamera(actor.camera,this.cameraEye,this.cameraTarget,seconds,actor.firstPerson,actor.snap,!!reduced,Boolean(this.simulation.mounted[seat]&&actor.vehicleModel));
@@ -248,11 +300,36 @@ export class CoopSession{
    if(actor.cadillac?.ride.hydraulics)pane.root.dataset.suspensionHeight=String(actor.cadillac.ride.hydraulics.heave);
    pane.root.dataset.x=p.x.toFixed(3);pane.root.dataset.y=p.y.toFixed(3);pane.root.dataset.z=p.z.toFixed(3);pane.root.dataset.heading=String(p.headingY);pane.root.dataset.speed=p.speed.toFixed(3);pane.root.dataset.footError=actor.footError().toFixed(5);
    pane.root.dataset.corleoAction=this.simulation.hovers[seat]?.pose.corleoAction??'';pane.root.dataset.corleoTime=String(this.simulation.hovers[seat]?.pose.corleoTime??0);
-   pane.root.dataset.camera=actor.firstPerson?'first':'third';pane.root.dataset.crashBlend=String(p.crashBlend);pane.root.dataset.footBlend=String(p.footBlend);if(actor.firstPerson&&actor.vehicleModel)pane.root.dataset.cameraEyeOffset=actor.camera.position.distanceTo(this.cameraEye).toFixed(5);else delete pane.root.dataset.cameraEyeOffset;
+   pane.root.dataset.camera=actor.firstPerson?'first':team.blend>.01?'team':'third';pane.root.dataset.teamCameraBlend=team.blend.toFixed(3);pane.root.dataset.crashBlend=String(p.crashBlend);pane.root.dataset.footBlend=String(p.footBlend);if(actor.firstPerson&&actor.vehicleModel)pane.root.dataset.cameraEyeOffset=actor.camera.position.distanceTo(this.cameraEye).toFixed(5);else delete pane.root.dataset.cameraEyeOffset;
    pane.status.textContent=Math.round(Math.abs(p.speed)*3.6)+' km/h · '+VEHICLES.find(v=>v.id===actor.manifest.vehicleId)!.label+' · Partner '+Math.round(Math.hypot(p.x-peer.x,p.z-peer.z))+' m'+(actor.cadillac?car?' · Gear '+car.sim.gear:' · On foot · Return to car':this.simulation.hovers[seat]?this.simulation.mounted[seat]?(actor.manifest.controller==='CorleoController'?' · Ground ride':this.simulation.hovers[seat]!.landed?' · Landed · Takeoff to ride':' · Flying'):' · On foot · Return to bike':'');}
   }
   if(!suspended&&this.lastNow){this.frames.push(now-this.lastNow);if(this.frames.length>300)this.frames.shift();}this.lastNow=suspended?0:now;
   return poses[0];
+ }
+ private updateWingman(inputs:readonly InputFrame[],suspended:boolean){
+  if(!this.simulation||!coopWingmanSupported(this.actors.map(a=>a.manifest)))return;
+  const sim=this.simulation,state=sim.wingman.snapshot(),flights=sim.hovers,percent=Math.round(state.energy*100);
+  const separation=Math.hypot(flights[0]!.pose.x-flights[1]!.pose.x,flights[0]!.pose.z-flights[1]!.pose.z);
+  let label='Draft behind your partner';
+  if(suspended)label='Paused · release hold';
+  else if(sim.mounted.some(v=>!v))label='Mount both rides';
+  else if(flights.some(h=>!h?.flying||h.landed||h.clearance<=.3))label='Take off';
+  else if(inputs.some(i=>i.brake||i.throttle<0)||flights.some(h=>h?.collision))label='Brakes / obstacle';
+  else if(flights.some(h=>h!.pose.speed<WINGMAN.minimumSpeed))label='Fly above 22 km/h';
+  else if(separation>WINGMAN.maximumLinkDistance)label='Close within 60 m';
+  else if(state.engaged)label='Boost active';
+  else if(state.cooldown>0)label='Cooling · release hold';
+  else if(state.waitingForPartner)label='Waiting for partner';
+  else if(inputs.every(i=>i.wingman))label='Release, then hold together';
+  else if(state.ready)label='Ready · hold together';
+  else if(state.draftStrength>0)label='Drafting · charging';
+  else if(state.energy>=WINGMAN.minimumCharge&&inputs.some(i=>i.wingman))label='Release, then hold together';
+  for(const [seat,pane] of this.panes.entries()){
+   const binding=this.actors[seat].manifest.binding,hint=binding==='wasd'?'T':binding==='arrows'?'Num 0':binding.startsWith('pad:')?'RT':'hold';
+   if(pane.wingmanStatus)pane.wingmanStatus.textContent='Wingman '+percent+'% · '+label+' · '+hint;
+   if(pane.wingmanMeter){pane.wingmanMeter.value=state.energy;pane.wingmanMeter.setAttribute('aria-valuetext',percent+' percent shared energy. '+label);}
+  }
+  this.overlay.dataset.wingmanEnergy=state.energy.toFixed(4);this.overlay.dataset.wingmanBoost=state.boost.toFixed(4);this.overlay.dataset.wingmanReady=String(state.ready);this.overlay.dataset.wingmanEngaged=String(state.engaged);
  }
  render(renderer:T.WebGLRenderer,world:World,clock:number){
   if(!this.active||!this.simulation)return;
@@ -289,7 +366,7 @@ export class CoopSession{
   if(this.collectDiagnostics){this.overlay.dataset.triangles=String(triangles);this.overlay.dataset.worldMs=worldMs.toFixed(2);this.overlay.dataset.renderMs=renderMs.toFixed(2);this.overlay.dataset.matrixMs=matrixMs.toFixed(2);this.overlay.dataset.shadows=mappedShadows?'mapped':'contact';}
   this.overlay.dataset.drawCalls=String(this.draws.reduce((a,b)=>a+b,0));this.overlay.dataset.renderedViews=String(this.actors.length);
  }
- private releaseActors(){for(const actor of this.actors)actor.dispose();this.actors=[];this.assets?.dispose();this.assets=undefined;this.simulation=undefined;this.readers=undefined;}
+ private releaseActors(){for(const actor of this.actors)actor.dispose();this.actors=[];this.assets?.dispose();this.assets=undefined;this.simulation=undefined;this.readers=undefined;this.teamCameraEnabled=false;this.teamCamera.reset();this.teamCameraButton.setAttribute('aria-pressed','false');this.overlay.dataset.teamCamera='false';}
  stop(){
   this.generation++;this.pendingAbort?.abort(new DOMException('Session ended','AbortError'));
   const hadSession=this.active;this.active=false;this.paused=false;this.clear();this.dialog.close();this.releaseActors();for(const pane of this.panes)pane.root.remove();this.panes=[];

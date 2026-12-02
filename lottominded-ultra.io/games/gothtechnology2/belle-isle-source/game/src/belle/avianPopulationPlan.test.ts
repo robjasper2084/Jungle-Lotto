@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {Group,Scene} from 'three';
+import {BoxGeometry,Group,Mesh,MeshStandardMaterial,Scene,Texture,TextureLoader,type WebGLRenderer} from 'three';
+import {applyRealisticMaterials,loadRealisticMaterials} from './realisticMaterials.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {addBirds} from './birds.ts';
 import {addGulls} from './gulls.ts';
@@ -11,6 +12,10 @@ import {NATIVE_DIVING_DUCKS,divingDepth,waterfowlPose} from './waterfowlPlan.ts'
 const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 test('park pigeons keep their rigs for the next visit and only traverse visible birds and a warmup representative',async t=>{
  const rig=new Group();rig.name='Test pigeon rig';
+ const feathers=new MeshStandardMaterial();feathers.name='Pigeon ash feathers';
+ const body=new Mesh(new BoxGeometry(),feathers);body.name='Test feathers';rig.add(body);
+ t.mock.method(TextureLoader.prototype,'loadAsync',async()=>new Texture());
+ await loadRealisticMaterials({capabilities:{getMaxAnisotropy:()=>1}} as WebGLRenderer);
  t.mock.method(GLTFLoader.prototype,'loadAsync',async()=>({scene:rig,animations:[]}));
  const park={...map,roads:[],buildings:[],facilities:undefined,aquarium:undefined,
   landmarks:map.landmarks.filter(site=>site.id==='368854132')};
@@ -20,10 +25,16 @@ test('park pigeons keep their rigs for the next visit and only traverse visible 
  const warm=scene.children[0],site=park.landmarks[0];
  assert.equal(warm.userData.warmIslandShaders,true);
  assert.deepEqual(scene.children,[warm]);
+ // World dressing sees only the startup representative. A later arrival must
+ // draw the same prepared feather material on both resting and flying rigs.
+ applyRealisticMaterials(scene);
+ const materialOf=(bird:typeof warm)=>(bird.getObjectByName('Test feathers') as Mesh).material as MeshStandardMaterial;
+ const prepared=materialOf(warm);assert.equal(prepared.userData.realisticSurface,'feather');
  flock.update(0,site.x,site.z);
  const resting=scene.children.find(bird=>bird!==warm&&bird.name.includes('resting'))!;
  const flight=scene.children.find(bird=>bird.name.includes('flight'))!,rigAtStart=flight.children[0];
  assert.ok(resting.visible&&flight.visible);
+ assert.equal(materialOf(resting),prepared);assert.equal(materialOf(flight),prepared);
  // First dry anchor is eleven metres north. Only the flying pigeon is in range here.
  flock.update(1,site.x+75,site.z+11);
  assert.equal(resting.parent,null);
@@ -57,6 +68,16 @@ test('gulls switch between their original meshes and distant billboards as the r
  gulls.update(2,199,1310);
  assert.equal(mate.parent,scene);
  assert.equal(gulls.stats.visible,2);
+ // Follow the MacArthur pair through a full lap from the bridge midpoint.
+ for(let sample=0;sample<=140;sample++){
+  gulls.update(3+sample*.5,264,475);
+  const riverGulls=rigs().filter(bird=>bird.visible);
+  assert.equal(riverGulls.length,2);
+  for(const {position:{x,z}} of riverGulls){
+   assert(segment(x,z,map.bridge.a,map.bridge.b).d>map.bridge.width/2+2);
+   assert(!inside(x,z,map.island)&&!inside(x,z,map.mainland));
+  }
+ }
 });
 const waterAt=(x:number,z:number)=>map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)));
 const roadClear=(x:number,z:number,margin:number)=>map.roads.every(r=>r.points.slice(1).every((v,i)=>segment(x,z,r.points[i],v).d>r.width/2+margin));
