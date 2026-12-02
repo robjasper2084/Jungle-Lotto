@@ -223,6 +223,16 @@ export class CoopSession{
    if(hover){
     const drive=document.createElement('details');drive.className='coop-drive';const summary=document.createElement('summary');summary.textContent='Gear AUTO';const clutch=button('Hold clutch',()=>{});clutch.setAttribute('aria-label','Player '+(seat+1)+' clutch');clutch.onpointerdown=e=>{if(!canInput()||e.button!==0)return;e.preventDefault();p.input.clutch=1;clutch.setPointerCapture(e.pointerId);};clutch.onpointerup=clutch.onpointercancel=clutch.onlostpointercapture=()=>p.input.clutch=0;
     drive.append(summary,clutch);for(const [label,direction] of [['Gear −',-1],['Gear +',1]] as const){const b=button(label,()=>{if(canInput())p.input.shift=direction;});b.setAttribute('aria-label','Player '+(seat+1)+' '+label);drive.append(b);}info.append(drive);
+    const jetson=this.simulation?.hovers[seat];
+    if(jetson?.activeThrustProfile==='jetson'){
+     const sport=button('Sport steering',()=>{
+      if(!canInput())return;
+      jetson.jetsonSportSteering=!jetson.jetsonSportSteering;
+      sport.setAttribute('aria-pressed',String(jetson.jetsonSportSteering));
+     });
+     sport.setAttribute('aria-pressed',String(jetson.jetsonSportSteering));
+     drive.append(sport);
+    }
    }
    root.dataset.touch=String(actor.manifest.binding.startsWith('touch:'));
    root.append(look,info,actions,stick,hop,brake,lift);

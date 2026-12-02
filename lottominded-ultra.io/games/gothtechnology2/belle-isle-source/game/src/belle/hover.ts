@@ -75,6 +75,7 @@ export class HoverRide {
  private motionPreference=window.matchMedia('(prefers-reduced-motion: reduce)');
  private motionCheckbox=document.querySelector<HTMLInputElement>('#motion');
  private steerBlend=0;
+ private readonly sportSteering=document.createElement('button');
  private idleHover=new HoverIdleMotion();private idleFirstPerson=true;
  private rotors:T.Object3D[]=[];
  private pods:{o:T.Object3D;q:T.Quaternion}[]=[];
@@ -128,6 +129,14 @@ export class HoverRide {
   this.notice=this.hud.querySelector('#hover-notice')!;this.speed=this.hud.querySelector('#hover-speed')!;this.altitude=this.hud.querySelector('#hover-altitude')!;this.mode=this.hud.querySelector('#hover-mode')!;this.touchPad=this.hud.querySelector('.hover-touch')!;
     this.soundButton();const voiceLabel=document.createElement('label'),voiceToggle=document.createElement('input');voiceLabel.textContent='Spoken hazard warnings';voiceToggle.type='checkbox';voiceToggle.checked=this.sound.voiceEnabled;voiceToggle.onchange=()=>this.sound.setVoice(voiceToggle.checked);voiceLabel.append(voiceToggle);this.hud.querySelector('.hover-lighting>div')!.append(voiceLabel);
 installHoverPresentation(this.hud);
+  this.sportSteering.type='button';
+  this.sportSteering.textContent='Sport steering';
+  this.sportSteering.onclick=()=>{
+   if(this.sim.activeThrustProfile!=='jetson'||this.hooks.blocked())return;
+   this.sim.jetsonSportSteering=!this.sim.jetsonSportSteering;
+   this.refresh();
+  };
+  this.hud.querySelector('.hover-lighting>div')!.prepend(this.sportSteering);
   this.driveSelect=this.hud.querySelector('#hover-drive-gear')!;this.driveSelect.onchange=()=>this.selectGear(this.driveSelect.value==='auto'?'auto':Number(this.driveSelect.value) as DriveGear);
 
   const corleoControls=document.createElement('div');corleoControls.className='corleo-actions';corleoControls.innerHTML='<button type="button" data-hold="ShiftLeft">RUN · Shift</button><button type="button" data-hover="crawl" aria-pressed="false">CRAWL · C</button><button type="button" data-hover="jump">JUMP · J</button>';this.hud.querySelector('.hover-actions')?.append(corleoControls);
@@ -279,6 +288,8 @@ installHoverPresentation(this.hud);
  leaveForTravel(){++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jarvs.reset();this.hud.hidden=true;if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
  private say(message:string){this.notice.textContent=message;this.messageUntil=performance.now()+4500;}
  private refresh(){
+  this.sportSteering.hidden=this.sim.activeThrustProfile!=='jetson';
+  this.sportSteering.setAttribute('aria-pressed',String(this.sim.jetsonSportSteering));
   const p=this.sim.pose,jarvs=this.jarvs.snapshot;
   this.jarvsDisplay.dataset.status=jarvs.status;
   this.jarvsDisplay.dataset.intensity=jarvs.intensity;

@@ -1,4 +1,8 @@
-# Hover-craft V3 integration preview — stage 2
+# Hover-craft V3 flight controls
+
+Ordinary solo and Explore Together rides select the flight profile for the chosen craft. Jetson starts with the original steering response. Select **Sport steering** under **Ride options** for tighter turns, or use the individual player's gear controls in Explore Together. Both settings use the same lift and forward thrust. For comparison, `?hoverPhysics=legacy` selects the original controller.
+
+## Stage 2 preview history
 
 Use the candidate build's ordinary game URL with the explicit query parameter `?hoverPhysics=v3` (append `&hoverPhysics=v3` if the URL already has a query). No production/default activation: omitted, invalid or conflicting settings remain legacy. Solo hoverbike and Jetson, plus local Explore Together sessions, select the appropriate profile through the original HoverController; CORLEO and drone-mode handling remain legacy. Sky Circuit locks the existing controller during trials, including online racing. The preview has read-only data-flight-physics telemetry on existing HUD elements.
 

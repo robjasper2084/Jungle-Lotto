@@ -41,6 +41,7 @@ export class HoverController {
  boostEnergy=1;boostActive=false;wingmanBoost=0;private boostLocked=false;private rechargeDelay=0;
  cruiseSpeed:number|null=null;
  throttleDemand=0;
+ jetsonSportSteering=false;
  private raceThrustLocked=false;private thrustClock=0;
  private motorAcceleration=0;private terrainReference?:number;
  get activeThrustProfile():HoverThrustMode{return this.raceThrustLocked||this.mode!=='classic'?'legacy':this.thrustProfile;}
@@ -181,8 +182,10 @@ export class HoverController {
     if(moving)this.takeoffAge=Math.min(1,this.takeoffAge+dt);
     if(!moving||input.brake&&requestedSteering===0)clearSpring(this.steeringInput);
     const steering=moving?settle(this.steeringInput,requestedSteering,requestedSteering===0?50:this.steeringInput.value*requestedSteering<0?32:24,dt):0;
-    const bank=profile&&moving?thrustBank(profile,p.roll,input.brake?0:steering,.35+.65*smooth(this.takeoffAge),p.speed,dt):undefined;
-    this.yawRate=bank?bank.yaw:steering*1.05*gain;
+    const jetson=selectedProfile==='jetson';
+    const sportSteering=jetson&&this.jetsonSportSteering;
+    const bank=selectedProfile==='hoverbike'&&moving?thrustBank(THRUST_PROFILES.hoverbike,p.roll,input.brake?0:steering,.35+.65*smooth(this.takeoffAge),p.speed,dt):undefined;
+    this.yawRate=bank?bank.yaw:steering*1.05*gain*(sportSteering?1.6:1);
     const heading=p.heading-this.yawRate*dt,sin=Math.sin(heading),cos=Math.cos(heading);
     const oldX=this.vx,oldZ=this.vz,speedAlong=oldX*sin+oldZ*cos,sideAlong=-oldX*cos+oldZ*sin;
     let acceleration=0,sideAcceleration=0;
@@ -199,7 +202,8 @@ export class HoverController {
         const targetAcceleration=thrustAcceleration(profile,demand,speedAlong,HOVER_TOP_SPEED*this.drive.ratio,boostAmount,dt);
         this.motorAcceleration=levelToward(this.motorAcceleration,targetAcceleration,profile.motorRate,dt);
         acceleration=this.motorAcceleration;
-        sideAcceleration=thrustSideAcceleration(profile,sideAlong,speedAlong);
+        if(!jetson)sideAcceleration=thrustSideAcceleration(profile,sideAlong,speedAlong);
+        else if(sportSteering)sideAcceleration*=1+.7*Math.abs(steering);
       }else this.motorAcceleration=0;
       this.vx+=(sin*acceleration-cos*sideAcceleration)*dt;
       this.vz+=(cos*acceleration+sin*sideAcceleration)*dt;
@@ -270,7 +274,8 @@ export class HoverController {
       // Pitch into thrust and ease back through level as the fans arrest a climb.
       const pitchTarget=moving?clamp(acceleration*.011-this.verticalSpeed*.014,-.20,.25):0;
       p.pitch=levelToward(p.pitch,contact.pitch*(1-air)+pitchTarget*air,profile.levelRate,dt);
-      p.roll=bank?contact.roll*(1-air)+bank.bank*air:levelToward(p.roll,contact.roll*(1-air),profile.levelRate,dt);
+      if(jetson)p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*(sportSteering?1.4:.9));
+      else p.roll=bank?contact.roll*(1-air)+bank.bank*air:levelToward(p.roll,contact.roll*(1-air),profile.levelRate,dt);
     }else{
       p.pitch=approach(p.pitch,contact.pitch*(1-air)+flightPitch*air,dt*.7);
       p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*.9);

@@ -37,6 +37,23 @@ test('candidate bike accelerates faster; Jetson coasts longer at matched speed',
  for(const c of [a,b]){c.stop();run(c,40,{...idle,throttle:1});assert(c.pose.speed<=HOVER_TOP_SPEED+1e-8);}
  const a0=a.pose.speed,b0=b.pose.speed;run(a,2);run(b,2);assert(b.pose.speed/b0>a.pose.speed/a0);
 });
+test('Jetson Standard reproduces original steering at matched speed and Sport tightens the turn',()=>{
+ const original=flight('legacy'),standard=flight('jetson'),sport=flight('jetson');
+ sport.jetsonSportSteering=true;
+ for(const c of [original,standard,sport]){
+  c.cruiseSpeed=20;
+  run(c,10,{...idle,reducedMotion:true});
+ }
+ for(let i=0;i<120;i++){
+  for(const c of [original,standard,sport])c.advance(1/120,{...idle,reducedMotion:true,steer:.8});
+  assert.equal(standard.pose.heading,original.pose.heading);
+  assert.equal(standard.pose.roll,original.pose.roll);
+  assert.equal(standard.pose.z,original.pose.z);
+ }
+ assert(Math.abs(sport.pose.heading)>Math.abs(standard.pose.heading)*1.45);
+ assert(Math.abs(sport.pose.x)>Math.abs(standard.pose.x)*1.3);
+ assert.equal(sport.pose.y,standard.pose.y);
+});
 test('free-flight hover has bounded vertical motion that fades near the ground and with reduced motion',()=>{
  const heights:Record<'hoverbike'|'jetson',number>={hoverbike:0,jetson:0};
  for(const profile of ['hoverbike','jetson'] as const){
