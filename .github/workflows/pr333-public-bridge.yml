@@ -9,28 +9,10 @@ permissions:
   contents: read
 
 env:
-  LIVE_REVISION: 66f628a093bc7200179e4f781f161a5052cf0278
+  BRIDGE_RELEASE: 66f628a093bc7200179e4f781f161a5052cf0278
 
 jobs:
-  wait-for-publication:
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    steps:
-      - name: Wait until the production manifest serves the merged revision
-        run: |
-          set -euo pipefail
-          for attempt in {1..90}; do
-            if curl --fail --silent --show-error --max-time 15 \
-                "https://robjasper2084.github.io/Jungle-Lotto/pages-artifact-manifest.json?verify=$LIVE_REVISION" \
-                | jq -e --arg revision "$LIVE_REVISION" '.commit == $revision and .belleGame.commit == $revision' >/dev/null; then
-              exit 0
-            fi
-            sleep 30
-          done
-          echo "Production did not publish the expected revision in the verification window."
-          exit 1
   bridge:
-    needs: wait-for-publication
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -41,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.LIVE_REVISION }}
+          ref: ${{ env.BRIDGE_RELEASE }}
           path: production
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -60,7 +42,21 @@ jobs:
           npm ci
           npx playwright install chrome
       - name: Verify the public release and ride across MacArthur Bridge at full-resolution High
-        run: node test/qa/pr333-landing/public-ride.mjs production "$LIVE_REVISION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest="$(curl --fail --silent --show-error --max-time 30 \
+            "https://robjasper2084.github.io/Jungle-Lotto/pages-artifact-manifest.json?run=$GITHUB_RUN_ID")"
+          revision="$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' <<< "$manifest")"
+          jq -e --arg revision "$revision" '.belleGame.commit == $revision' <<< "$manifest" >/dev/null
+          relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BRIDGE_RELEASE...$revision" --jq .status)"
+          if [[ "$relation" != identical && "$relation" != ahead ]]; then
+            echo "The live game at $revision does not contain PR #333 ($relation)."
+            exit 1
+          fi
+          echo "Testing published game $revision containing PR #333."
+          node test/qa/pr333-landing/public-ride.mjs production "$revision"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
