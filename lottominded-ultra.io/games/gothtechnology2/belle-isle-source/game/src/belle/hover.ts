@@ -320,10 +320,12 @@ installHoverPresentation(this.hud);
   const horizontal=Number(has('KeyD'))-Number(has('KeyA'))+this.stick.x;
   const steer=T.MathUtils.clamp(Number(has('ArrowRight'))-Number(has('ArrowLeft'))+horizontal,-1,1);
   const lift=Number(has('KeyE'))-Number(has('KeyQ'));
+  const reducedMotion=this.motionPreference.matches||this.motionCheckbox?.checked===true;
+  const mode=this.sim.activeThrustProfile;
   if(running){
-   const mode=this.sim.activeThrustProfile,p=this.sim.pose;
+   const p=this.sim.pose;
    const wind=mode==='legacy'||this.hooks.vehicleLocked?.()?this.circuitWind:previewWeatherWind(mode,getWorldWeather(this.scene)?.getSnapshot(),p.x,p.y,p.z);
-   this.sim.advance(dt,{throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight'),wingmanBoost:this.circuitBoost,wind});
+   this.sim.advance(dt,{throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight'),wingmanBoost:this.circuitBoost,wind,reducedMotion});
   }
   if(this.sim instanceof CorleoController&&this.sim.dismountReady){const point=this.sim.exitPoint();if(point){this.leaveForTravel();this.hooks.exited(point);return;}}
   const p=this.sim.pose;
@@ -331,8 +333,8 @@ installHoverPresentation(this.hud);
    clearance:this.sim.clearance,flying:this.sim.flying,landed:this.sim.landed,collision:this.sim.collision,hazard:this.sim.hazard,
    mode:this.sim.mode,blocked:!running||this.hooks.blocked(),racing:!!this.hooks.vehicleLocked?.()});
   if(running&&avionics.announcement)this.sound.announce(avionics.announcement.text,avionics.announcement.priority);
-  const reducedMotion=this.motionPreference.matches||this.motionCheckbox?.checked===true;
-  const idleY=this.idleHover.update(dt,p,{
+  // V3 heave is already reflected in the swept physics pose.
+  const idleY=mode!=='legacy'?this.idleHover.reset():this.idleHover.update(dt,p,{
    flying:this.sim.flying,landed:this.sim.landed,landing:this.sim.clearance<=.3,
    collision:this.sim.collision,hazard:this.sim.hazard,racing:!!this.hooks.vehicleLocked?.(),
    running:running&&!this.hooks.blocked()&&!document.hidden&&document.hasFocus(),reducedMotion,

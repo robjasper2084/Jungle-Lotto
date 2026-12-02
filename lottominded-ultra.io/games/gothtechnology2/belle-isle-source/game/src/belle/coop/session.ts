@@ -270,9 +270,9 @@ export class CoopSession{
   }) as InputFrame[];
   for(let i=0;i<this.panes.length;i++){const flight=this.simulation.hovers[i],summary=this.panes[i].root.querySelector('.coop-drive summary');if(flight&&summary)summary.textContent='Gear '+gearLabel(flight.drive.gear)+(flight.drive.clutch>.8?' · CLUTCH':'');}
   const weather=this.thrustPreview&&!suspended?getWorldWeather(this.scene)?.getSnapshot():undefined;
-  const poses=this.simulation.advance(coopFrameSeconds(seconds,now,this.lastNow,suspended),inputs,suspended,weather);this.overlay.dataset.simulationFrames=String(++this.updateCount);
-  this.layout();this.collectDiagnostics=now-this.lastDiagnostics>=250;if(this.collectDiagnostics)this.lastDiagnostics=now;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector<HTMLInputElement>('#motion')?.checked;
+  const poses=this.simulation.advance(coopFrameSeconds(seconds,now,this.lastNow,suspended),inputs,suspended,weather,!!reduced);this.overlay.dataset.simulationFrames=String(++this.updateCount);
+  this.layout();this.collectDiagnostics=now-this.lastDiagnostics>=250;if(this.collectDiagnostics)this.lastDiagnostics=now;
   this.teamCameraButton.disabled=!!reduced;this.teamCameraButton.title=reduced?'Team camera is disabled while reduced motion is on.':'Frame both flight partners together while they are within 60 metres.';
   if(reduced&&this.teamCameraEnabled)this.setTeamCamera(false);
   const team=this.teamCamera.advance(suspended?0:seconds,this.teamCameraEnabled&&this.simulation.mounted.every(Boolean)&&this.actors.every(a=>!a.firstPerson),poses,!!reduced);

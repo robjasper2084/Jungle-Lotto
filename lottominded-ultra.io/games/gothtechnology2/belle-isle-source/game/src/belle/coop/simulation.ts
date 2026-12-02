@@ -200,7 +200,7 @@ export class PairSimulation{
   }).boost;
  }
  /** One fixed schedule updates both actors from the same previous-tick contact data. */
- advance(seconds:number,inputs:readonly InputFrame[],paused=false,weather?:WeatherSnapshot){
+ advance(seconds:number,inputs:readonly InputFrame[],paused=false,weather?:WeatherSnapshot,reducedMotion=false){
   if(!Number.isFinite(seconds)||seconds<0)throw new Error('Invalid co-op frame time.');
   if(inputs.length!==this.actors.length)throw new Error('Each player requires an independent input frame.');
   if(paused){this.clear();return this.actors.map(a=>a.renderPose);}
@@ -236,7 +236,7 @@ export class PairSimulation{
      if(input.shift){const i=DRIVE_GEARS.indexOf(hover.drive.gear);hover.drive.select(DRIVE_GEARS[Math.max(0,Math.min(DRIVE_GEARS.length-1,i+Math.sign(input.shift)))],hover.landed);input.shift=0;}
      if(input.hop){if(hover.flying)hover.land();else hover.launch();}
      if(input.interact){if(hover instanceof CorleoController)hover.beginDismount();else{const exit=hover.exitPoint();if(exit){core.reset({position:{x:exit.x,y:exit.y,z:exit.z},headingY:exit.heading});core.advance(STEP,{dismount:true});this.mounted[seat]=false;}}}
-     if(this.mounted[seat]){hover.advance(STEP,{throttle:input.throttle,steer:input.steer,lift:clamp(input.lift??0),brake:input.brake,clutch:input.clutch,boost:hover instanceof CorleoController&&(input.lift??0)>0,wingmanBoost,crawl:(input.lift??0)<0||(input.clutch??0)>.5,wind:weather?previewWeatherWind(hover.activeThrustProfile,weather,hover.pose.x,hover.pose.y,hover.pose.z):undefined});const p=hover.pose;for(const pose of [core.current,core.previous,core.renderPose])Object.assign(pose,{x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,footBlend:0,footMode:0,crashBlend:0});
+     if(this.mounted[seat]){hover.advance(STEP,{throttle:input.throttle,steer:input.steer,lift:clamp(input.lift??0),brake:input.brake,clutch:input.clutch,boost:hover instanceof CorleoController&&(input.lift??0)>0,wingmanBoost,crawl:(input.lift??0)<0||(input.clutch??0)>.5,wind:weather?previewWeatherWind(hover.activeThrustProfile,weather,hover.pose.x,hover.pose.y,hover.pose.z):undefined,reducedMotion});const p=hover.pose;for(const pose of [core.current,core.previous,core.renderPose])Object.assign(pose,{x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,footBlend:0,footMode:0,crashBlend:0});
       if(hover instanceof CorleoController&&hover.dismountReady){const exit=hover.exitPoint();if(exit){core.reset({position:{x:exit.x,y:exit.y,z:exit.z},headingY:exit.heading});core.advance(STEP,{dismount:true});this.mounted[seat]=false;}}
      }
      input.hop=input.recover=input.interact=false;continue;

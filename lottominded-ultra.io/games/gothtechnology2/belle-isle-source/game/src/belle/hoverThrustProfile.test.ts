@@ -37,6 +37,53 @@ test('candidate bike accelerates faster; Jetson coasts longer at matched speed',
  for(const c of [a,b]){c.stop();run(c,40,{...idle,throttle:1});assert(c.pose.speed<=HOVER_TOP_SPEED+1e-8);}
  const a0=a.pose.speed,b0=b.pose.speed;run(a,2);run(b,2);assert(b.pose.speed/b0>a.pose.speed/a0);
 });
+test('free-flight hover has bounded vertical motion that fades near the ground and with reduced motion',()=>{
+ const heights:Record<'hoverbike'|'jetson',number>={hoverbike:0,jetson:0};
+ for(const profile of ['hoverbike','jetson'] as const){
+  const high=flight(profile),low=flight(profile),reduced=flight(profile);
+  assert(low.startFlight({...start,y:3.4}));
+  let peak=0,nearGroundPeak=0;
+  for(let i=0;i<1200;i++){
+   high.advance(1/120,idle);low.advance(1/120,idle);
+   reduced.advance(1/120,{...idle,reducedMotion:true});
+   peak=Math.max(peak,Math.abs(high.pose.y-start.y));
+   nearGroundPeak=Math.max(nearGroundPeak,Math.abs(low.pose.y-3.4));
+  }
+  assert(peak>.06&&peak<.25);
+  assert(nearGroundPeak<.04);
+  assert.equal(reduced.pose.y,start.y);
+  heights[profile]=peak;
+  high.land();run(high,5);
+  assert(high.landed);
+ }
+ assert(heights.jetson>heights.hoverbike*1.4);
+});
+test('releasing lift carries upward momentum and then settles at the commanded altitude',()=>{
+ const a=flight('hoverbike'),b=flight('jetson'),quiet={...idle,reducedMotion:true};
+ for(const c of [a,b]){
+  run(c,1,{...quiet,lift:1});
+  const y=c.pose.y;
+  run(c,.25,quiet);
+  assert(c.pose.y>y+.65);
+  run(c,6,quiet);
+  assert(Math.abs(c.pose.y-2-c.clearance)<.001);
+  assert(Math.abs(c.pose.lift)<.001);
+ }
+});
+test('high flight rides over terrain changes with inertia and low flight keeps skid clearance',()=>{
+ let floor=2;
+ const terrain={...flat,height:()=>floor} as unknown as ParkTerrain;
+ const legacy=flight('legacy',terrain),jetson=flight('jetson',terrain),low=flight('hoverbike',terrain);
+ assert(low.startFlight({...start,y:3.4}));
+ const quiet={...idle,reducedMotion:true};
+ for(const c of [legacy,jetson,low])run(c,.1,quiet);
+ floor=3;
+ for(const c of [legacy,jetson,low])run(c,.35,quiet);
+ assert(jetson.pose.y-start.y<(legacy.pose.y-start.y)*.5);
+ assert(low.pose.y>=floor+.15);
+ run(jetson,7,quiet);
+ assert(Math.abs(jetson.pose.y-floor-jetson.clearance)<.001);
+});
 test('candidate profiles use existing swept wall and gear ceiling',()=>{
  for(const profile of ['hoverbike','jetson'] as const){
   const wall={...flat,raycastFlight:(o:{z:number},d:{z:number},max:number)=>d.z>0&&o.z+max>=12?Math.max(0,12-o.z):null} as unknown as ParkTerrain;
@@ -55,8 +102,8 @@ test('candidate mixed flight has matching 30/120 Hz paths',()=>{
  }
 });
 
-test('preview query and profile selection fail closed; CORLEO is never selected',()=>{
- assert(!hoverV3Preview(''));assert(!hoverV3Preview('?hoverPhysics=legacy'));assert(!hoverV3Preview('?hoverPhysics=v3&hoverPhysics=legacy'));
+test('normal rides select vehicle thrust and explicit legacy or ambiguous URLs keep legacy',()=>{
+ assert(hoverV3Preview(''));assert(hoverV3Preview('?profile=1'));assert(!hoverV3Preview('?hoverPhysics=legacy'));assert(!hoverV3Preview('?hoverPhysics=v3&hoverPhysics=legacy'));
  assert(hoverV3Preview('?hoverPhysics=v3'));assert.equal(hoverProfileForVehicle('hoverbike',true),'hoverbike');assert.equal(hoverProfileForVehicle('jetson:maverick',true),'jetson');
  assert.equal(hoverProfileForVehicle('jetson',false),'legacy');assert.equal(hoverProfileForVehicle('corleo',true),'legacy');
 });

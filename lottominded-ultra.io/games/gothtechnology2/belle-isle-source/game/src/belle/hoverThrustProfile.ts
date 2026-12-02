@@ -3,10 +3,25 @@ import {sampleWeather,type WeatherSnapshot} from './weatherState.ts';
  * The authored collision envelope, 36 m clearance command and gear speed cap
  * remain authoritative. This module is not a replacement physics loop. */
 export type HoverThrustMode='legacy'|'hoverbike'|'jetson';
-export type HoverThrustProfile=Readonly<{acceleration:number;response:number;coast:number;turnAcceleration:number;maxYawRate:number;steeringRate:number;levelRate:number;lateralGrip:number;climb:number;descent:number;groundDamping:number}>;
+export type HoverThrustProfile=Readonly<{
+ acceleration:number;response:number;coast:number;motorRate:number;
+ turnAcceleration:number;maxYawRate:number;steeringRate:number;levelRate:number;lateralGrip:number;
+ climb:number;descent:number;groundDamping:number;
+ altitudeRate:number;altitudeDamping:number;terrainFollowRate:number;heaveAmplitude:number;heaveHz:number;
+}>;
 export const THRUST_PROFILES:Readonly<Record<'hoverbike'|'jetson',HoverThrustProfile>>=Object.freeze({
- hoverbike:Object.freeze({acceleration:18,response:5.5,coast:1.15,turnAcceleration:16,maxYawRate:1.05,steeringRate:12,levelRate:13,lateralGrip:2.9,climb:8,descent:7,groundDamping:.85}),
- jetson:Object.freeze({acceleration:12,response:3.4,coast:.52,turnAcceleration:12,maxYawRate:.85,steeringRate:7,levelRate:8,lateralGrip:1.7,climb:6,descent:5,groundDamping:.65})
+ hoverbike:Object.freeze({
+  acceleration:18,response:5.5,coast:.86,motorRate:14,
+  turnAcceleration:16,maxYawRate:1.05,steeringRate:10,levelRate:9,lateralGrip:2.15,
+  climb:8,descent:7,groundDamping:.85,
+  altitudeRate:4.1,altitudeDamping:.94,terrainFollowRate:2.6,heaveAmplitude:.14,heaveHz:.53
+ }),
+ jetson:Object.freeze({
+  acceleration:12,response:3.4,coast:.38,motorRate:9,
+  turnAcceleration:12,maxYawRate:.85,steeringRate:5.6,levelRate:5.2,lateralGrip:1.25,
+  climb:6,descent:5,groundDamping:.65,
+  altitudeRate:3.0,altitudeDamping:.9,terrainFollowRate:1.45,heaveAmplitude:.25,heaveHz:.37
+ })
 });
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 /** Do not expand the old visual bank envelope until real hull and rider fit
@@ -39,10 +54,10 @@ export function groundWindScale(p:HoverThrustProfile,agl:number){
  return 1-p.groundDamping*(1-t*t*(3-2*t));
 }
 
-/** Explicit candidate URL; unknown and conflicting values remain legacy. */
+/** Ordinary rides use vehicle-specific thrust. An explicit legacy URL supports comparison. */
 export function hoverV3Preview(search:string):boolean{
  const values=new URLSearchParams(search).getAll('hoverPhysics');
- return values.length===1&&values[0]==='v3';
+ return values.length===0||(values.length===1&&values[0]==='v3');
 }
 export function hoverProfileForVehicle(vehicle:string,enabled:boolean):HoverThrustMode{
  if(!enabled)return 'legacy';
