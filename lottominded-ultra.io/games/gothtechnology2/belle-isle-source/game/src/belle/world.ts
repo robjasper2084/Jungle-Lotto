@@ -351,9 +351,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const beforeShadows=scene.onBeforeRender;
  scene.onBeforeRender=(...args)=>{
   const actorMoved=consumeAnimatedShadowUpdate(scene);
-  // Moving aircraft keep their mapped shadows on the scheduled world cadence
-  // on iPad, instead of resubmitting the entire shadow scene on every frame.
-  if(actorMoved&&!quality.tabletFlightView&&renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective))renderer.shadowMap.needsUpdate=true;
+  if(actorMoved&&renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective))renderer.shadowMap.needsUpdate=true;
   // Nature's render hook needs the flag before choosing shadow-visible trees.
   beforeShadows.apply(scene,args);
  };
