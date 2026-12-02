@@ -61,39 +61,31 @@ test('all shipped study levels use the original masonry maps and glazed west fac
   const installed=await installStagedLandmarkStudies(new GLTFLoader(),landmarks);
   for(let level=0;level<3;level++){
    const aquarium=landmarks.getObjectByName('107227742_STAGED_LOD'+level)!;
-   const letters=aquarium.getObjectByName('Aquarium entrance inscription');
-   const joints=aquarium.getObjectByName('Aquarium radial stone joints');
-   if(level===0){
-    assert.ok(letters instanceof T.Mesh && joints instanceof T.Mesh);
-    const box=(mesh:T.Mesh)=>{mesh.geometry.computeBoundingBox();return mesh.geometry.boundingBox as T.Box3;};
-    const plaque=aquarium.getObjectByName('PortalEngravedSignStone__limestone') as T.Mesh;
-    const panel=box(plaque),text=box(letters);
-    assert.ok(text.min.x>panel.min.x && text.max.x<panel.max.x && text.min.y>panel.min.y && text.max.y<panel.max.y);
-    const inset=aquarium.getObjectByName('Aquarium recessed inscription panel') as T.Mesh;
-    const insetFront=box(inset).max.z+inset.position.z;
-    assert.ok(insetFront>panel.max.z && text.min.z>insetFront && text.min.z-insetFront<.01);
-    const pediment=aquarium.getObjectByName('Aquarium carved entrance pediment');
-    assert.ok(pediment instanceof T.Mesh);
-    const relief=box(pediment);
-    assert.ok(Math.abs(relief.min.y-panel.max.y)<.001 && relief.max.y>panel.max.y+2);
-    assert.ok(relief.min.x < -2.9 && relief.max.x > 2.9);
-    assert.equal(pediment.material,limestone);
-    assert.equal(aquarium.getObjectByName('PortalAbstractNeptuneCartoucheUnverified__limestone'),undefined);
-    assert.equal(letters.material,inscription);
-    assert.equal(joints.geometry.attributes.position.count,21*6);
-   }else{
-    assert.equal(letters,undefined);
-    assert.equal(joints,undefined);
+   const part=(name:string)=>aquarium.getObjectByName('North entrance · '+name) as T.Mesh;
+   const letters=part('Aquarium inscription limestone'),masonry=part('Aquarium aged limestone');
+   const canopy=part('Aquarium entrance patinated copper');
+   assert.equal(letters.material,inscription);assert.equal(masonry.material,limestone);
+   assert.equal(part('Weathered red brick').material,brick);
+   for(const mesh of [letters,masonry,canopy]){
+    mesh.geometry.computeBoundingBox();
+    assert.ok(mesh.geometry.index!.count>0);
    }
-   for(const [name,expected] of [['FacadeRearWall__brick',brick],['PortalStoneVoussoirs__limestone',limestone],['EntranceOutsideSteps__marble',limestone]] as const){
-    const mesh=aquarium.getObjectByName(name) as T.Mesh;
-    assert.equal(mesh.material,expected);
-    assert.equal(mesh.geometry.getAttribute('normal').count,mesh.geometry.getAttribute('position').count);
-    const uv=mesh.geometry.getAttribute('uv');
-    assert.equal(uv.count,mesh.geometry.getAttribute('position').count);
-    assert.ok(uv.array.every(Number.isFinite));
-    assert.ok(new Set(uv.array).size>2);
+   assert.ok(Math.abs(letters.geometry.boundingBox!.max.y-5.29)<.02);
+   assert.ok(Math.abs(masonry.geometry.boundingBox!.max.y-7.63)<.02);
+   assert.ok(Math.abs(canopy.geometry.boundingBox!.min.y-4.9)<.15);
+   assert.equal(aquarium.getObjectByName('PortalStoneVoussoirs__limestone'),undefined);
+   const roof=aquarium.getObjectByName('RoofPatinatedCopperPanels__copper') as T.Mesh;
+   const rp=roof.geometry.getAttribute('position'),north:number[]=[],rearHeights:number[]=[];
+   for(let i=0;i<rp.count;i++){
+    if(rp.getZ(i)>38)north.push(rp.getY(i));
+    if(rp.getZ(i)<-38)rearHeights.push(rp.getY(i));
    }
+   assert.ok(Math.min(...north)>=4.79 && Math.max(...north)<4.91);
+   assert.ok(Math.max(...north)-Math.min(...north)>.09 && Math.max(...rearHeights)>9.7);
+   const rear=aquarium.getObjectByName('FacadeRearWall__brick') as T.Mesh;
+   assert.equal(rear.material,brick);
+   const uv=rear.geometry.getAttribute('uv');
+   assert.ok(uv.array.every(Number.isFinite)&&new Set(uv.array).size>2);
    const house=landmarks.getObjectByName('107310050_STAGED_LOD'+level)!;
    for(const name of ['VestibuleWestFacadePiers__steel','VestibuleDoorHeader__steel']){
     const panel=house.getObjectByName(name) as T.Mesh;
