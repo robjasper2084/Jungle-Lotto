@@ -1,0 +1,39 @@
+/** Experimental port of V3 thrust tuning into the existing fixed-step hover integrator.
+ * The authored collision envelope, 36 m clearance command and gear speed cap
+ * remain authoritative. This module is not a replacement physics loop. */
+export type HoverThrustMode='legacy'|'hoverbike'|'jetson';
+export type HoverThrustProfile=Readonly<{acceleration:number;response:number;coast:number;turnAcceleration:number;maxYawRate:number;steeringRate:number;levelRate:number;lateralGrip:number;climb:number;descent:number;groundDamping:number}>;
+export const THRUST_PROFILES:Readonly<Record<'hoverbike'|'jetson',HoverThrustProfile>>=Object.freeze({
+ hoverbike:Object.freeze({acceleration:18,response:5.5,coast:1.15,turnAcceleration:16,maxYawRate:1.05,steeringRate:12,levelRate:13,lateralGrip:2.9,climb:8,descent:7,groundDamping:.85}),
+ jetson:Object.freeze({acceleration:12,response:3.4,coast:.52,turnAcceleration:12,maxYawRate:.85,steeringRate:7,levelRate:8,lateralGrip:1.7,climb:6,descent:5,groundDamping:.65})
+});
+const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
+/** Do not expand the old visual bank envelope until real hull and rider fit
+ * at the standalone V3 limits (38/28 degrees) has been accepted. */
+export const CANDIDATE_BANK_LIMIT=.34;
+export function levelToward(current:number,target:number,rate:number,dt:number){
+ return current+(target-current)*(-Math.expm1(-rate*dt));
+}
+/** Operates on the real roll pose, not an independent heading command. */
+export function thrustBank(p:HoverThrustProfile,roll:number,steer:number,takeoff:number,speed:number,dt:number){
+ const target=CANDIDATE_BANK_LIMIT*clamp(steer,-1,1)*clamp(takeoff,0,1);
+ const bank=clamp(levelToward(roll,target,target===0?p.levelRate:p.steeringRate,dt),-CANDIDATE_BANK_LIMIT,CANDIDATE_BANK_LIMIT);
+ const yaw=clamp(p.turnAcceleration*Math.tan(bank)/Math.max(4,Math.abs(speed)),-p.maxYawRate,p.maxYawRate)||0;
+ return {bank,yaw};
+}
+/** The caller provides filtered throttle and only an already authorized boost.
+ * Reverse, neutral coast and the current transmission ceiling are preserved. */
+export function thrustAcceleration(p:HoverThrustProfile,demand:number,speed:number,speedLimit:number,boost:number,dt:number){
+ if(!(dt>0))return 0;
+ const target=clamp(demand,-1,1)*(demand<0?Math.min(7,speedLimit):speedLimit);
+ const response=demand===0?p.coast:p.response;
+ const cap=p.acceleration*(1+.45*clamp(boost,0,1));
+ return clamp((target-speed)*(-Math.expm1(-response*dt))/dt,-cap,cap)||0;
+}
+export function thrustSideAcceleration(p:HoverThrustProfile,sideSpeed:number,forwardSpeed:number){
+ return -sideSpeed*Math.max(.22,p.lateralGrip/(1+Math.abs(forwardSpeed)/18))||0;
+}
+export function groundWindScale(p:HoverThrustProfile,agl:number){
+ const t=clamp((agl-.15)/5,0,1);
+ return 1-p.groundDamping*(1-t*t*(3-2*t));
+}

@@ -1,4 +1,5 @@
 import {HoverTransmission} from './hoverTransmission.ts';
+import {THRUST_PROFILES,thrustBank,thrustAcceleration,thrustSideAcceleration,groundWindScale,levelToward,type HoverThrustMode} from './hoverThrustProfile.ts';
 import {inside} from './terrain.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {HOVER_TOP_SPEED,mphToMps,speedMph} from './speedUnits.ts';
@@ -57,7 +58,7 @@ export class HoverController {
   private verticalSpeed=0;
   private lastSafe:{x:number;z:number;heading:number};
   readonly terrain:ParkTerrain;private obstacle?:FlightObstacle;
-  constructor(terrain:ParkTerrain,spawn:{x:number;z:number;heading:number},obstacle?:FlightObstacle){this.obstacle=obstacle;
+  constructor(terrain:ParkTerrain,spawn:{x:number;z:number;heading:number},obstacle?:FlightObstacle,readonly thrustProfile:HoverThrustMode='legacy'){this.obstacle=obstacle;
     this.terrain=terrain;this.lastSafe={...spawn};
     this.pose={...spawn,y:this.floor(spawn.x,spawn.z)+.18,speed:0,pitch:0,roll:0,lift:0,rpm:0};
   }
@@ -100,13 +101,15 @@ export class HoverController {
   }
   private step(dt:number,input:HoverInput){
     const p=this.pose;
+    // Explicit candidate only. Legacy and drone control paths remain unchanged.
+    const profile=this.mode==='classic'&&this.thrustProfile!=='legacy'?THRUST_PROFILES[this.thrustProfile]:undefined;
     // Detach the previous bounded drift before normal thrust. Drone input must
     // not overwrite a gust or absorb it into its persistent velocity springs.
     const previousWindX=this.windX,previousWindZ=this.windZ;this.clearWind();
     const requestedForward=flightAxis(input.throttle),requestedSide=this.mode==='drone'?flightAxis(input.strafe??0):0,requestedSteering=flightAxis(input.steer);
     let forward=requestedForward,lateral=requestedSide;
     if(input.lift>.01&&!this.flying)this.launch();
-    if(this.flying)this.clearance=clamp(this.clearance+(this.mode==='drone'?flightAxis(input.lift):input.lift)*5*dt,.18,36);
+    if(this.flying)this.clearance=clamp(this.clearance+(this.mode==='drone'?flightAxis(input.lift):input.lift)*(profile?(input.lift>=0?profile.climb:profile.descent):5)*dt,.18,36);
     const support=this.support(),desiredHeight=support.height+this.clearance;
     const terrainRise=this.flying?clamp((this.floor(p.x+this.vx*.08,p.z+this.vz*.08)-this.floor(p.x,p.z))/.08,-12,12):0;
     this.verticalSpeed+=((desiredHeight-p.y)*15-(this.verticalSpeed-terrainRise)*7.8)*dt;
@@ -144,7 +147,8 @@ export class HoverController {
     if(moving)this.takeoffAge=Math.min(1,this.takeoffAge+dt);
     if(!moving||input.brake&&requestedSteering===0)clearSpring(this.steeringInput);
     const steering=moving?settle(this.steeringInput,requestedSteering,requestedSteering===0?50:this.steeringInput.value*requestedSteering<0?32:24,dt):0;
-    this.yawRate=steering*1.05*gain;
+    const bank=profile&&moving?thrustBank(profile,p.roll,input.brake?0:steering,.35+.65*smooth(this.takeoffAge),p.speed,dt):undefined;
+    this.yawRate=bank?bank.yaw:steering*1.05*gain;
     const heading=p.heading-this.yawRate*dt,sin=Math.sin(heading),cos=Math.cos(heading);
     const oldX=this.vx,oldZ=this.vz,speedAlong=oldX*sin+oldZ*cos,sideAlong=-oldX*cos+oldZ*sin;
     let acceleration=0,sideAcceleration=0;
@@ -156,6 +160,10 @@ export class HoverController {
       sideAcceleration=lateral/norm*10-sideAlong*(1.25+.015*Math.abs(sideAlong));
       if(forward===0&&!cruise)acceleration-=speedAlong*.04;
       if(speedAlong<-7)acceleration+=(-7-speedAlong)*3;
+      if(profile&&!cruise&&this.drive.gear!==0&&this.drive.clutch<=.05){
+        acceleration=thrustAcceleration(profile,forward/norm,speedAlong,HOVER_TOP_SPEED*this.drive.ratio,boostAmount,dt);
+        sideAcceleration=thrustSideAcceleration(profile,sideAlong,speedAlong);
+      }
       this.vx+=(sin*acceleration-cos*sideAcceleration)*dt;
       this.vz+=(cos*acceleration+sin*sideAcceleration)*dt;
     }else{
@@ -175,6 +183,7 @@ export class HoverController {
       if(input.wind&&Number.isFinite(input.wind.x)&&Number.isFinite(input.wind.z)){
         ax=input.wind.x;az=input.wind.z;const magnitude=Math.hypot(ax,az);
         if(magnitude>.8){ax*=.8/magnitude;az*=.8/magnitude;}
+        if(profile){const scale=groundWindScale(profile,p.y-support.height);ax*=scale;az*=scale;}
       }
       if(ax!==0||az!==0||previousWindX!==0||previousWindZ!==0){
         const blend=-Math.expm1(-1.4*dt);
@@ -220,8 +229,14 @@ export class HoverController {
     this.landed=this.clearance<.3&&Math.abs(p.y-contact.height-.18)<.12&&Math.abs(this.verticalSpeed)<.25&&Math.abs(p.speed)<.1;
     if(this.landed){this.flying=false;this.vx=this.vz=this.windX=this.windZ=0;this.clearMotionInput();p.speed=this.wingmanBoost=0;this.lastSafe={x:p.x,z:p.z,heading:p.heading};}
     const air=clamp((p.y-contact.height-.22)/.9,0,1),flightPitch=-clamp(acceleration*.018+speedAlong*.003,-.20,.25),flightRoll=this.mode==='drone'?clamp(this.droneSide/400,-.065,.065):clamp(this.yawRate*Math.abs(p.speed)*.014,-.34,.34);
-    p.pitch=approach(p.pitch,contact.pitch*(1-air)+flightPitch*air,dt*.7);
-    p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*.9);
+    if(profile){
+      const pitchTarget=forward===0&&!cruise?0:flightPitch;
+      p.pitch=levelToward(p.pitch,contact.pitch*(1-air)+pitchTarget*air,profile.levelRate,dt);
+      p.roll=bank?contact.roll*(1-air)+bank.bank*air:levelToward(p.roll,contact.roll*(1-air),profile.levelRate,dt);
+    }else{
+      p.pitch=approach(p.pitch,contact.pitch*(1-air)+flightPitch*air,dt*.7);
+      p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*.9);
+    }
     p.rpm=approach(p.rpm,this.flying?1+boostAmount*.5+Math.abs(forward)*.15+Math.min(.12,Math.abs(this.verticalSpeed)*.025):0,dt*(this.flying?1.4:.7));
     p.lift=this.verticalSpeed;
     // Bounded local map; recover to the last safe ground if external state becomes invalid.

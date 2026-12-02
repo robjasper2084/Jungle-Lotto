@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HoverController,type HoverInput} from './hoverController.ts';
+import type {ParkTerrain} from './terrain.ts';
+import {HOVER_TOP_SPEED} from './speedUnits.ts';
+import {THRUST_PROFILES,CANDIDATE_BANK_LIMIT,thrustBank,thrustAcceleration,groundWindScale} from './hoverThrustProfile.ts';
+const flat={land:()=>true,height:()=>2,raycastFlight:()=>null,obstructed:()=>false} as unknown as ParkTerrain;
+const idle:HoverInput={throttle:0,steer:0,lift:0,brake:false,boost:false};
+const start={x:0,y:12,z:0,heading:0};
+function run(c:HoverController,seconds:number,input=idle,hz=120){for(let i=0;i<Math.round(seconds*hz);i++)c.advance(1/hz,input);}
+function flight(profile:'legacy'|'hoverbike'|'jetson',terrain=flat){const c=new HoverController(terrain,start,undefined,profile);assert(c.startFlight(start));return c;}
+test('candidate profile keeps old bank envelope and zero bank produces zero yaw',()=>{
+ for(const p of Object.values(THRUST_PROFILES)){
+  assert.equal(thrustBank(p,0,0,1,25,1/120).yaw,0);
+  let bank=0;
+  for(let i=0;i<240;i++)bank=thrustBank(p,bank,1,1,25,1/120).bank;
+  assert(bank>0&&bank<=CANDIDATE_BANK_LIMIT);
+  assert(thrustBank(p,bank,0,1,25,1/120).yaw>0);
+  assert(groundWindScale(p,.15)<groundWindScale(p,5.15));
+  assert.equal(groundWindScale(p,5.15),1);
+  assert.equal(thrustAcceleration(p,1,100,20,1,0),0);
+ }
+});
+test('default construction remains exactly the explicit legacy profile in both modes',()=>{
+ for(const mode of ['classic','drone'] as const){
+  const a=new HoverController(flat,start),b=flight('legacy');a.setMode(mode);b.setMode(mode);assert(a.startFlight(start));assert(b.startFlight(start));
+  for(const input of [{...idle,throttle:1},{...idle,steer:.5,lift:.2},{...idle,boost:true,throttle:.8,wind:{x:.3,z:.1}},{...idle,brake:true},idle]){
+   for(let i=0;i<120;i++){a.advance(1/120,input);b.advance(1/120,input);assert.deepEqual(a.pose,b.pose);assert.equal(a.boostEnergy,b.boostEnergy);}
+  }
+ }
+});
+test('candidate bike accelerates faster; Jetson coasts longer at matched speed',()=>{
+ const a=flight('hoverbike'),b=flight('jetson');
+ run(a,1,{...idle,throttle:1});run(b,1,{...idle,throttle:1});
+ assert(a.pose.speed>b.pose.speed);
+ for(const c of [a,b]){c.stop();run(c,40,{...idle,throttle:1});assert(c.pose.speed<=HOVER_TOP_SPEED+1e-8);}
+ const a0=a.pose.speed,b0=b.pose.speed;run(a,2);run(b,2);assert(b.pose.speed/b0>a.pose.speed/a0);
+});
+test('candidate profiles use existing swept wall and gear ceiling',()=>{
+ for(const profile of ['hoverbike','jetson'] as const){
+  const wall={...flat,raycastFlight:(o:{z:number},d:{z:number},max:number)=>d.z>0&&o.z+max>=12?Math.max(0,12-o.z):null} as unknown as ParkTerrain;
+  const c=flight(profile,wall);run(c,10,{...idle,throttle:1});
+  assert(c.collision);assert(c.pose.z+1.3<=12.001);assert.equal(c.pose.speed,0);
+  const d=flight(profile);run(d,45,{...idle,throttle:1,boost:true});assert(d.pose.speed<=HOVER_TOP_SPEED+1e-8);
+  run(d,12,{...idle,lift:1});assert(d.clearance<=36);
+ }
+});
+test('candidate mixed flight has matching 30/120 Hz paths',()=>{
+ for(const profile of ['hoverbike','jetson'] as const){
+  const a=flight(profile),b=flight(profile);
+  for(const input of [{...idle,throttle:1},{...idle,throttle:.7,steer:.4,lift:.4},{...idle,steer:-.3},{...idle,brake:true},idle]){run(a,3,input,30);run(b,3,input,120);}
+  assert(Math.hypot(a.pose.x-b.pose.x,a.pose.y-b.pose.y,a.pose.z-b.pose.z)<.02);
+  assert(Math.abs(a.pose.roll)<=CANDIDATE_BANK_LIMIT+1e-9);
+ }
+});
