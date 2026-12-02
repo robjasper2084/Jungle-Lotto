@@ -56,3 +56,25 @@ export function dressStudy(root:T.Object3D,id:SiteId,originals:readonly T.Object
  });
  for(const pane of redundantPanes)pane.removeFromParent();
 }
+
+/** The playable close view uses the authored exterior with its original UVs,
+ * carved inscription, roof silhouette, glass and greenhouse frame spacing. */
+export function referenceExterior(study:T.Object3D,originals:readonly T.Object3D[],site:T.LOD,landmarks:T.Object3D){
+ const exterior=new T.Group();
+ // Keep the measured threshold on the west approach. The Aquarium stairs
+ // use the original limestone outside and the retained mosaic floor inside.
+ const threshold=study.getObjectByName('VestibuleFlushThreshold__sidewalk');
+ if(threshold)exterior.attach(threshold);
+ landmarks.updateWorldMatrix(true,false);
+ site.updateMatrix();
+ const toSite=new T.Matrix4().multiplyMatrices(landmarks.matrixWorld,site.matrix).invert();
+ for(const source of originals){
+  source.updateWorldMatrix(true,false);
+  const copy=source.clone(false);
+  copy.name='Reference_'+source.name;
+  copy.matrix.multiplyMatrices(toSite,source.matrixWorld);
+  copy.matrix.decompose(copy.position,copy.quaternion,copy.scale);
+  exterior.add(copy);
+ }
+ return exterior;
+}

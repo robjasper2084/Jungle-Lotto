@@ -16,7 +16,7 @@ function tiles(kind:'jade'|'black'|'floor'){
 }
 export function prepareAquariumMaterials(root:T.Object3D){
  const maps={jade:tiles('jade'),black:tiles('black'),floor:tiles('floor')};
- root.traverse(o=>{if(!(o instanceof T.Mesh)||!o.name.startsWith('107227742_'))return;
+ root.traverse(o=>{if(!(o instanceof T.Mesh)||!/^(?:Reference_)?107227742_/.test(o.name))return;
   for(const m of(Array.isArray(o.material)?o.material:[o.material]) as T.MeshStandardMaterial[]){
    if(m.name==='Aquarium aged limestone'){m.color.setRGB(.62,.49,.34);m.roughness=.86;}
    if(m.name==='Aquarium aged handrails'){m.color.set(0x978b70);m.metalness=.72;m.roughness=.36;}
