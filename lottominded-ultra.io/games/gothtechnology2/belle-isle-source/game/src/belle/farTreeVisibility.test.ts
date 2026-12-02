@@ -37,6 +37,29 @@ function fill(meshes:T.InstancedMesh[],matrices:T.Matrix4[],season=0){
 }
 const translation=(x:number,z:number)=>new T.Matrix4().makeTranslation(x,0,z);
 
+test('distant tree cell rejection preserves every individual result after moving the camera, parents and sources',()=>{
+ const matrices=Array.from({length:480},(_,i)=>translation((i*73%1001)-500,(i*41%947)-500));
+ const a=pair(matrices.length),b=pair(matrices.length);
+ const cells=new TreeInstanceVisibility(a.meshes,undefined,'far',undefined,true);
+ const individual=new TreeInstanceVisibility(b.meshes,undefined,'near',undefined,true);
+ const ids=(m:T.InstancedMesh)=>Array.from(m.geometry.getAttribute('sourceId').array.slice(0,m.count));
+ for(let pass=0;pass<2;pass++){
+  if(pass)matrices.reverse();
+  fill(a.meshes,matrices);fill(b.meshes,matrices);
+  cells.capture();individual.capture();
+  for(const offset of [0,175,-80]){
+   for(const mesh of [...a.meshes,...b.meshes]){mesh.position.x=offset;mesh.updateMatrixWorld(true);}
+   for(const camera of [view(),view(30,7,-90,200),view(-300,15,60,-270)]){
+    assert.equal(cells.render(camera),individual.render(camera));
+    assert.deepEqual(ids(a.meshes[0]),ids(b.meshes[0]));
+    assert.equal(cells.render(camera),individual.render(camera),'stationary camera reuses the same selection');
+    cells.render(camera,true);
+    assert.equal(cells.render(camera),individual.render(camera),'a shadow fallback invalidates the camera selection');
+   }
+  }
+ }
+});
+
 test('stable distant sources retain their selection until placement order or GPU fade changes',()=>{
  const a={x:0},b={x:10},weight=(source:typeof a)=>source===a?1:.75;
  const first=reuseNatureInstanceSelection(undefined,[a,b],weight);
