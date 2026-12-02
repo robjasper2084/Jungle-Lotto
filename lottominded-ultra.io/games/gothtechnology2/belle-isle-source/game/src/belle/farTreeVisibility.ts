@@ -33,6 +33,42 @@ function finiteFrustum(frustum:T.Frustum){
   Number.isFinite(plane.normal.x)&&Number.isFinite(plane.normal.y)&&Number.isFinite(plane.normal.z)&&plane.normal.lengthSq()>.5);
 }
 
+// Every vegetation pool in a view reads the same camera matrices. Split views,
+// projection changes and camera movement can all occur within one frame.
+class TreeCameraFrustum {
+ private readonly world=new T.Matrix4();
+ private readonly inverse=new T.Matrix4();
+ private readonly projection=new T.Matrix4();
+ private readonly combined=new T.Matrix4();
+ private readonly planes=new T.Frustum();
+ private reversed?:boolean;
+ private valid=false;
+
+ read(camera:T.Camera){
+  if(this.reversed===camera.reversedDepth&&this.world.equals(camera.matrixWorld)&&
+   this.inverse.equals(camera.matrixWorldInverse)&&this.projection.equals(camera.projectionMatrix))
+   return this.valid?this.planes:undefined;
+  this.reversed=camera.reversedDepth;
+  this.world.copy(camera.matrixWorld);this.inverse.copy(camera.matrixWorldInverse);this.projection.copy(camera.projectionMatrix);
+  this.valid=false;
+  if(cameraAffine(this.world)&&cameraAffine(this.inverse)&&finiteMatrix(this.projection)){
+   const worldDet=this.world.determinant(),projectionDet=this.projection.determinant();
+   if(Number.isFinite(worldDet)&&Math.abs(worldDet)>1e-12&&Number.isFinite(projectionDet)&&Math.abs(projectionDet)>1e-12){
+    this.combined.multiplyMatrices(this.projection,this.inverse);
+    this.planes.setFromProjectionMatrix(this.combined,T.WebGLCoordinateSystem,this.reversed);
+    this.valid=finiteFrustum(this.planes);
+   }
+  }
+  return this.valid?this.planes:undefined;
+ }
+}
+const cameraViews=new WeakMap<T.Camera,TreeCameraFrustum>();
+function treeCameraFrustum(camera:T.Camera){
+ let view=cameraViews.get(camera);
+ if(!view){view=new TreeCameraFrustum();cameraViews.set(camera,view);}
+ return view.read(camera);
+}
+
 /** The view and the live directional shadow camera both use the same
  * instance buffers. Retain the union of their conservative bounds. */
 export class TreeShadowVisibility {
@@ -125,7 +161,6 @@ export class TreeInstanceVisibility {
  private reordered=false;
  private indices=new Uint32Array(0);private bounds=new Float64Array(0);
  private readonly matrix=new T.Matrix4();private readonly combined=new T.Matrix4();
- private readonly projection=new T.Matrix4();private readonly frustum=new T.Frustum();
  private readonly sphere=new T.Sphere();private readonly union=new T.Sphere();
  private readonly paired=new T.Sphere();
  private readonly box=new T.Box3();
@@ -329,19 +364,10 @@ export class TreeInstanceVisibility {
   if(this.parts.some(part=>part.world.some((value,i)=>value!==part.mesh.matrixWorld.elements[i])))this.updateBounds();
   // XR supplies ArrayCamera here. Keep the original source set for both eyes;
   // a single-eye or inferred combined frustum could drop visible geometry.
-  let cull=shadow!==true&&!(camera as T.ArrayCamera).isArrayCamera&&cameraAffine(camera.matrixWorld)&&cameraAffine(camera.matrixWorldInverse)&&finiteMatrix(camera.projectionMatrix);
-  if(cull){
-   const worldDet=camera.matrixWorld.determinant(),projectionDet=camera.projectionMatrix.determinant();
-   cull=Number.isFinite(worldDet)&&Math.abs(worldDet)>1e-12&&Number.isFinite(projectionDet)&&Math.abs(projectionDet)>1e-12;
-  }
-  if(cull){
-   this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-   this.frustum.setFromProjectionMatrix(this.projection,T.WebGLCoordinateSystem,camera.reversedDepth);
-   cull=finiteFrustum(this.frustum);
-  }
+  const frustum=shadow!==true&&!(camera as T.ArrayCamera).isArrayCamera?treeCameraFrustum(camera):undefined;
   const e=camera.matrixWorld.elements,cameraMargin=16*FLOAT32_EPSILON*(Math.max(Math.abs(e[12]),Math.abs(e[13]),Math.abs(e[14]))+1);
   const shadowView=typeof shadow==='object'?shadow:undefined;
-  if(cull&&shadowView&&this.pool==='near'&&this.shadowOnly.length>=this.count)this.colorCamera=camera;
+  if(frustum&&shadowView&&this.pool==='near'&&this.shadowOnly.length>=this.count)this.colorCamera=camera;
   this.colorCount=0;
   // Alternate card displays can switch geometry between renders. Their
   // original conservative sphere policy stays in charge until it switches back.
@@ -350,7 +376,7 @@ export class TreeInstanceVisibility {
   for(let i=0;i<this.count;i++){
    const j=i*4,radius=this.bounds[j+3];
    this.sphere.center.set(this.bounds[j],this.bounds[j+1],this.bounds[j+2]);this.sphere.radius=radius+cameraMargin;
-   if(cull&&Number.isFinite(radius)&&!this.intersects(this.frustum,i,cameraMargin,refine)){
+   if(frustum&&Number.isFinite(radius)&&!this.intersects(frustum,i,cameraMargin,refine)){
     this.sphere.radius=radius+(shadowView?.margin??0);
     if(!shadowView||!this.intersects(shadowView.frustum,i,shadowView.margin,refine))continue;
     if(this.colorCamera){this.shadowOnly[shadowCount++]=i;continue;}

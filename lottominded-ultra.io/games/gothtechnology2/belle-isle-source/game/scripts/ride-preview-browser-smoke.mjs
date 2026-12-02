@@ -12,11 +12,12 @@ const require=createRequire(import.meta.url);
 function dependency(name){try{return require(name);}catch(error){if(!process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES)throw error;return createRequire(resolve(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES,'package.json'))(name);}}
 let chromium;try{({chromium}=dependency('playwright'));}catch{({chromium}=dependency('@playwright/test'));}
 const hash=value=>createHash('sha256').update(value).digest('hex');
+const expectedVehicles=['onewheel','hoverbike','jetson','corleo','cadillac','hydraulic-cadillac'];
 const sourceFiles=['src/belle/ridePreview.ts','src/belle/rideSetup.ts','src/belle/rideSetup.css','src/belle/vehicles/models.ts'];
 async function sourceHashes(){return Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,hash(await readFile(resolve(game,file)))])));}
 const baseline=process.env.BELLE_PREVIEW_COMPARE_BASE;
 if(baseline)assert.match(baseline,/^[0-9a-f]{40}$/);
-const baselineSource=baseline?execFileSync('git',['show',baseline+':lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview.ts'],{cwd:game,encoding:'utf8'}).replace(/from '\.\/([^']+)'/g,"from '/src/belle/$1'"):null;
+const baselineSource=baseline?execFileSync('git',['show',baseline+':lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview.ts','--'],{cwd:game,encoding:'utf8'}).replace(/from '\.\/([^']+)'/g,"from '/src/belle/$1'"):null;
 const baselineModule=baselineSource?(await transform(baselineSource,{loader:'ts',format:'esm',target:'es2022'})).code:null;
 await mkdir(out,{recursive:true});
 const report={scope:'Isolated chooser component; real production preview/setup modules, actual GLBs, native input and real SwiftShader WebGL. No full island, gameplay, production deployment or device-speed certification.',checkout:execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'}).trim(),workingTreeSources:await sourceHashes(),baselineFactoryCommit:baseline??null,baselineFactoryHash:baselineSource?hash(baselineSource):null,startedAt:new Date().toISOString(),passed:false,cases:[],errors:[]};
@@ -47,7 +48,7 @@ function componentFence(canvas){
 const modelPath=url=>/\.(?:glb|glb\.gz)(?:\?|$)/.test(url)?new URL(url).pathname:null;
 async function capture(page,record,name){if(record.baseline)await page.waitForFunction(()=>window.__previewEvidence.drawCalls>Math.max(0,...window.__previewEvidence.ready.map(item=>item.drawCalls)));await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const gpu=await page.locator('.ride-preview-canvas').evaluate(componentFence);assert(gpu.completedAt>=gpu.submittedAt&&gpu.paintOpportunities===2);const file=record.name+'-'+name+'.png',bytes=await page.screenshot({path:resolve(out,file)});record.captures.push({file,sha256:hash(bytes),bytes:bytes.length,gpu});return bytes;}
 async function visibleVehicles(page){return page.locator('.ride-preview-slot').evaluateAll(slots=>{const picker=document.querySelector('.cinema-ride-picker').getBoundingClientRect();return slots.flatMap(slot=>{const r=slot.getBoundingClientRect();return Math.min(picker.bottom,innerHeight,r.bottom)>Math.max(picker.top,0,r.top)&&Math.min(picker.right,innerWidth,r.right)>Math.max(picker.left,0,r.left)?[slot.closest('label').querySelector('input').value]:[];});});}
-async function waitReady(page,vehicle){await page.waitForFunction(vehicle=>document.querySelector('input[value="'+vehicle+'"]')?.closest('label')?.classList.contains('preview-ready'),vehicle,{timeout:45000});}
+async function waitReady(page,vehicle,timeout=45000){await page.waitForFunction(vehicle=>document.querySelector('input[value="'+vehicle+'"]')?.closest('label')?.classList.contains('preview-ready'),vehicle,{timeout});}
 async function scrollToRide(page,vehicle){
  for(let attempt=0;attempt<12;attempt++){const bounds=await page.locator('input[value="'+vehicle+'"]').evaluate(input=>{const card=input.closest('label').getBoundingClientRect(),picker=document.querySelector('.cinema-ride-picker').getBoundingClientRect();return{card:{top:card.top,bottom:card.bottom},picker:{left:picker.left,right:picker.right,top:picker.top,bottom:picker.bottom},center:(card.top+card.bottom)/2};});
   if(bounds.center>bounds.picker.top+15&&bounds.center<bounds.picker.bottom-15)return;
@@ -65,13 +66,35 @@ async function runCase(name,viewport,mobile,base=false){
   const initialVisible=await visibleVehicles(page);record.initialVisible=initialVisible;
   assert.deepEqual(initialVisible,['onewheel','hoverbike'],'fixture must initially expose only the first row');
   await waitReady(page,'hoverbike');record.metrics.firstHoverReadyMs=Date.now()-openAt;
-  if(base){await page.waitForFunction(()=>document.querySelectorAll('.ride-options label.preview-ready').length===5,null,{timeout:90000});record.metrics.allPreviewsReadyMs=Date.now()-openAt;}
-  await capture(page,record,'first-open');record.afterFirstOpenRequests=record.requests.map(r=>r.path);
-  if(!base){assert(!record.requests.some(r=>/jetson|corleo|cadillac|pilot-/.test(r.path)),'opening must not request clipped vehicles');}
+  if(base){
+   record.afterFirstOpenRequests=record.requests.map(r=>r.path);
+   const maximumReadinessMs=90000,deadline=openAt+maximumReadinessMs;
+   const timeLeft=()=>Math.max(1,deadline-Date.now());
+   // The current production chooser prepares only visible cards. Expose each
+   // remaining card through the same native scroll used by the candidate case.
+   if(await page.locator('.ride-options label.preview-ready').count()!==expectedVehicles.length){
+    record.baselineScrolls=[];
+    for(const vehicle of expectedVehicles.slice(2)){
+     await scrollToRide(page,vehicle);
+     record.baselineScrolls.push(vehicle);
+     await waitReady(page,vehicle,timeLeft());
+    }
+    const picker=await page.locator('.cinema-ride-picker').boundingBox();
+    assert(picker,'baseline picker must remain visible');
+    await page.mouse.move(picker.x+picker.width/2,picker.y+picker.height/2);
+    await page.mouse.wheel(0,-picker.height*6);
+    await page.waitForFunction(()=>document.querySelector('.cinema-ride-picker')?.scrollTop===0,null,{timeout:timeLeft()});
+   }
+   await page.waitForFunction(vehicles=>vehicles.every(vehicle=>document.querySelector('input[value="'+vehicle+'"]')?.closest('label')?.classList.contains('preview-ready')),expectedVehicles,{timeout:timeLeft()});
+   record.metrics.allPreviewsReadyMs=Date.now()-openAt;
+   assert(record.metrics.allPreviewsReadyMs<=maximumReadinessMs,'all baseline previews must be ready within the original deadline');
+  }
+  await capture(page,record,'first-open');
+  if(!base){record.afterFirstOpenRequests=record.requests.map(r=>r.path);assert(!record.requests.some(r=>/jetson|corleo|cadillac|pilot-/.test(r.path)),'opening must not request clipped vehicles');}
   const choose=async vehicle=>{await scrollToRide(page,vehicle);const label=page.locator('.ride-options label').filter({has:page.locator('input[value="'+vehicle+'"]')});const begin=Date.now();if(mobile)await label.tap();else await label.click();assert.equal(await page.locator('input[value="'+vehicle+'"]').isChecked(),true);await waitReady(page,vehicle);record.metrics[vehicle+'SelectionToPreviewMs']=Date.now()-begin;await capture(page,record,vehicle);};
   await choose('hoverbike');
   if(!base){
-   await choose('jetson');await choose('corleo');await choose('cadillac');
+   await choose('jetson');await choose('corleo');await choose('cadillac');await choose('hydraulic-cadillac');
    assert(!record.requests.some(r=>/CORLEO_.*\.glb(?:\.gz)?$/.test(r.path)),'decorative CORLEO must not request gameplay action packages');
    const before=record.requests.map(r=>r.path);await page.locator('summary').click();assert.equal(await page.locator('details').getAttribute('open'),null);await page.locator('summary').click();await choose('hoverbike');assert.deepEqual(record.requests.map(r=>r.path),before,'reopen must reuse prepared models');
    const beforeIdle=await page.evaluate(()=>window.__previewEvidence.drawCalls),first=await capture(page,record,'reduced-before-idle');await page.waitForTimeout(700);const second=await capture(page,record,'reduced-after-idle'),afterIdle=await page.evaluate(()=>window.__previewEvidence.drawCalls);record.metrics.reducedIdle={beforeDrawCalls:beforeIdle,afterDrawCalls:afterIdle,image:{identical:first.equals(second),sha256Before:hash(first),sha256After:hash(second)}};assert.equal(afterIdle,beforeIdle,'reduced motion must retain the picture without redrawing static models');assert.equal(record.metrics.reducedIdle.image.identical,true,'the displayed preview must persist while idle with preserveDrawingBuffer false');

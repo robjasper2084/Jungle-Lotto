@@ -168,3 +168,17 @@ test('critical fallback stays idempotent at the floor and recovery still takes g
  assert(changes[0].seconds>=12&&changes[0].seconds<14,'fallback clears warmup while retaining the recovery evidence requirement');
  for(let i=1;i<changes.length;i++)assert(changes[i].seconds-changes[i-1].seconds>=12);
 });
+test('software rendering reduces pixel load again only after repeated critical foreground stalls',()=>{
+ const b=new FrameBudget(true);
+ const criticalBurst=()=>{for(let i=0;i<3;i++)b.sample(2,60,true);};
+ criticalBurst();assert.equal(b.scale,.65);
+ b.sample(2,60,true);b.sample(2,60,true);b.sample(2,60,false);
+ assert.equal(b.scale,.65);
+ criticalBurst();assert.equal(b.scale,.47);
+ criticalBurst();assert.equal(b.scale,.35);
+ for(let i=0;i<100;i++)b.sample(.3,60,true);
+ assert.equal(b.scale,.35,'continuing pressure cannot increase resolution');
+ for(let i=0;i<17000;i++)b.sample(1/60,60,true);
+ assert.equal(b.scale,1,'sustained headroom recovers the full framebuffer');
+ b.reset();assert.equal(b.scale,1);
+});

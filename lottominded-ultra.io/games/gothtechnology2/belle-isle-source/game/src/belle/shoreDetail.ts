@@ -2,6 +2,7 @@ import * as T from 'three';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {uploadChangedPlacements} from './instanceUpload.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
+import {uploadInstancePrefix} from './instanceUpload.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
 import {TreeInstanceVisibility} from './farTreeVisibility.ts';
