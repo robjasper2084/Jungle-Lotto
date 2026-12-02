@@ -5,6 +5,7 @@ import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
 import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
+import {installMapleShadowReuse} from './mapleShadowReuse.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
 import type {NatureRenderProbe} from './renderDiagnostics.ts';
@@ -210,8 +211,14 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  }
  const view=new NatureViewSelection(select),eye=new T.Vector3(),before=scene.onBeforeRender;
  const shadowVisibility=new TreeShadowVisibility();
+ const mapleCasters=pools.find(pool=>pool.id==='maple')?.meshes;
+ let mapleReuseInstalled=false;
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
+  if(!mapleReuseInstalled&&mapleCasters?.length){
+   installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high');
+   mapleReuseInstalled=true;
+  }
   const useCards=!xr&&(singleSample?!target?.samples:!target);
   for(const display of leafDisplays)display.setSingleSample(useCards);
   const selectionStart=renderProbe?.active?renderProbe.now():0;

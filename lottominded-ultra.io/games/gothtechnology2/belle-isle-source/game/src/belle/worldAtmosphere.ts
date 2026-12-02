@@ -1,13 +1,14 @@
 import * as T from 'three';
 import {atmosphereShader,windVertex,weatherAtmosphereShader} from './atmosphereShaders.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
+import {mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
 import {physicalLighting} from './physicalLighting.ts';
 import {presentationBudget} from './presentationPolicy.ts';
 import {applyLeafOutline,referenceLeafDisplay,type ReferenceLeafDisplay} from './referenceLeafDisplay.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {hasAtmosphereProgram,registerAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
-type Wind={time:T.IUniform<number>;amount:T.IUniform<number>;range:T.IUniform<T.Vector2>;amplitude:number;crown:boolean;leaves?:ReferenceLeafDisplay};
+type Wind={time:T.IUniform<number>;amount:T.IUniform<number>;range:T.IUniform<T.Vector2>;amplitude:number;crown:boolean;leaves?:ReferenceLeafDisplay;maplePhase?:T.IUniform<T.Vector4>};
 /** Scene-local shader composition; never mutates Three's shared ShaderChunk table. */
 export class WorldAtmosphere {
  private scene:T.Scene;private pending=new Set<T.Object3D>();private queued=false;private disposed=false;
@@ -48,11 +49,12 @@ export class WorldAtmosphere {
     const range=new T.Vector2(box.min.y,box.min.y+(box.max.y-box.min.y)*(crown?1:hair?.84:.28));
     const leaves=referenceLeafDisplay(mesh);
     const wind:Wind={time:{value:0},amount:{value:0},range:{value:range},amplitude,crown,leaves};this.winds.push(wind);
+    if(crown&&mesh.name==='Nearby maple leaves')wind.maplePhase=prepareMapleShadowWind(mesh.geometry,range);
     const materials=original.map(m=>{const c=m.clone();c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey.bind(m);this.patch(c,wind);return c;});
     const first=original[0] as T.MeshStandardMaterial;
     const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:first.map,alphaMap:first.alphaMap,alphaTest:first.alphaTest,side:first.side});
     const distance=new T.MeshDistanceMaterial({map:first.map,alphaMap:first.alphaMap,alphaTest:first.alphaTest,side:first.side});
-    this.patchWind(depth,wind);this.patchWind(distance,wind);
+    this.patchWind(depth,wind,wind.maplePhase);this.patchWind(distance,wind);
     if(leaves){applyLeafOutline(depth);applyLeafOutline(distance);}
     this.owned.push({mesh,original:mesh.material,materials,depth:mesh.customDepthMaterial,distance:mesh.customDistanceMaterial,depthOwned:depth,distanceOwned:distance});
     mesh.material=Array.isArray(mesh.material)?materials:materials[0];mesh.customDepthMaterial=depth;mesh.customDistanceMaterial=distance;
@@ -64,11 +66,18 @@ export class WorldAtmosphere {
   Object.assign(shader.uniforms,{belleWindTime:wind.time,belleWindAmount:wind.amount,belleWindRange:wind.range});
   if(!shader.vertexShader.includes('belleWindRange'))shader.vertexShader=windVertex(shader.vertexShader,wind.crown);
  }
- private patchWind(material:T.Material,wind:Wind){
+ private patchWind(material:T.Material,wind:Wind,maplePhase?:T.IUniform<T.Vector4>){
   const old=material.onBeforeCompile,key=material.customProgramCacheKey();
-  material.onBeforeCompile=(shader,renderer)=>{old.call(material,shader,renderer);this.bindWind(shader,wind);};
+  material.onBeforeCompile=(shader,renderer)=>{
+   old.call(material,shader,renderer);
+   if(maplePhase){
+    shader.uniforms.belleMapleWindPhase=maplePhase;
+    shader.uniforms.belleWindAmount=wind.amount;
+    shader.vertexShader=mapleShadowWindVertex(shader.vertexShader);
+   }else this.bindWind(shader,wind);
+  };
   registerSharedGeometryShader(material,old);
-  material.customProgramCacheKey=()=>key+'|belle-wind-v1';material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+(maplePhase?'|belle-maple-depth-wind-v1':'|belle-wind-v1');material.needsUpdate=true;
  }
  private patch(material:T.Material,wind?:Wind){
   if(this.originals.has(material)||!(material as T.MeshStandardMaterial).isMeshStandardMaterial)return;
@@ -93,7 +102,12 @@ export class WorldAtmosphere {
   this.uniforms.belleCloudCoverage.value=coverage;this.uniforms.belleCloudStrength.value=budget.cloudStrength*day*(1-overcast*.8);
   this.uniforms.belleAirStrength.value=reduced||xr||quality==='smooth'?0:Math.min(.22,Math.max(0,day))*(1-overcast*.7);
   const weather=getWorldWeather(this.scene)?.getSnapshot(),windScale=weather?Math.min(1,Math.hypot(weather.windX,weather.windZ)/3):1;
-  for(const w of this.winds){w.time.value=weather?.visualTime??time;w.amount.value=reduced||(w.crown&&(xr||quality==='smooth'))?0:w.amplitude*budget.wind*windScale;w.leaves?.setWind(w.amount.value!==0);}
+  for(const w of this.winds){
+   w.time.value=weather?.visualTime??time;
+   w.amount.value=reduced||(w.crown&&(xr||quality==='smooth'))?0:w.amplitude*budget.wind*windScale;
+   if(w.maplePhase&&w.amount.value!==0)updateMapleShadowWind(w.maplePhase.value,w.time.value);
+   w.leaves?.setWind(w.amount.value!==0);
+  }
  }
  get stats(){return{materials:this.originals.size,windMeshes:this.winds.length};}
  dispose(){

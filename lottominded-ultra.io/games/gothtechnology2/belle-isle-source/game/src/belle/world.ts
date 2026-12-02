@@ -243,7 +243,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   return sceneryPreparation.run(async()=>{
    const model=await load();applyRealisticMaterials(stage);applyPhotoReferenceSurfaces(stage);
    await warmObjectTextures(renderer,stage);
-   await renderer.compileAsync(stage,camera,scene);
+   await warmLandmarkPrograms(renderer,stage,camera,scene);
    return model;
   });
  }
