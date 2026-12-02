@@ -1,3 +1,4 @@
+import {resolveCameraFov} from './mediaPresentationPolicy.ts';
 import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {CarController,type CarInput} from './carController.ts';
@@ -203,7 +204,7 @@ export class CadillacRide {
     this.lenses.get('Headlamp')?.emissive.setRGB(.23+.75*night,.21+.67*night,.15+.51*night);
     this.lenses.get('ReverseLens')?.emissive.setScalar(this.sim.gear==='R'?.9:0);
   }
-  camera(camera:T.PerspectiveCamera,inside:boolean,yaw:number,pitch:number,dt:number,snap:boolean){
+  camera(camera:T.PerspectiveCamera,inside:boolean,yaw:number,pitch:number,dt:number,snap:boolean,fovOverride?:number){
     const p=this.sim.pose,angle=p.heading+yaw;
     const interior=inside&&!this.inspectTrunk;
     if(this.inspectTrunk){
@@ -237,7 +238,8 @@ export class CadillacRide {
       camera.position.lerp(this.wanted,snap?1:1-Math.exp(-dt*12));
     }
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
-    const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),55,110):54;
+    const originalFov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),55,110):54;
+    const fov=resolveCameraFov(originalFov,fovOverride,interior&&camera.aspect<1);
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.up.copy(T.Object3D.DEFAULT_UP);
     camera.lookAt(this.aim);

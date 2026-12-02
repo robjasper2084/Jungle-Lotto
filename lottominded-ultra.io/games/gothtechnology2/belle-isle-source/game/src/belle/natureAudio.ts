@@ -4,6 +4,8 @@ import type {Point} from './terrain.ts';
 import {SpatialNatureAudio} from './spatialNatureAudio.ts';
 import type {SpatialField} from './islandSoundField.ts';
 import type {SpatialListener} from './spatialAudioPolicy.ts';
+import {lockedOutput,type OutputStatus} from './spatialSpeakerOutput.ts';
+import type {OutputMode} from './mediaPresentationPolicy.ts';
 import type {WeatherAudio,WeatherAudioSource,WeatherListener} from './weatherAudio.ts';
 /** Locally hosted CC0 birdsong plus generated breeze/water. No microphone. */
 export class NatureAudio{
@@ -13,7 +15,7 @@ export class NatureAudio{
  private indoors=false;private waterNear=0;private shoreNear=0;private nextBird=0;private lastMix=0;private hour=12;
  private lastShore=-Infinity;private previewUntil=0;private disposed=false;private recordingReady=false;private loading?:Promise<void>;private loadAbort=new AbortController();
  private loops:AudioBufferSourceNode[]=[];private lastStatus='';
- private spatial?:SpatialNatureAudio;private spatialField?:SpatialField;private spatialListener?:SpatialListener;private spatialMonth=7;
+ private spatial?:SpatialNatureAudio;private spatialField?:SpatialField;private spatialListener?:SpatialListener;private spatialMonth=7;private spatialOutput:OutputMode='stereo';private outputReport?:(s:OutputStatus)=>void;
  private weather?:WeatherAudio;private weatherSource?:WeatherAudioSource;private weatherNoise?:AudioBuffer;private listener:WeatherListener={x:0,y:2,z:0,forwardX:0,forwardZ:-1};
  private visibility=()=>{if(document.hidden||!document.hasFocus())this.previewUntil=0;this.sync();};
  private pagehide=()=>{this.playing=false;this.previewUntil=0;this.sync();};
@@ -41,7 +43,10 @@ export class NatureAudio{
  }
  /** Resume synchronously from a user gesture so iPad browsers can unlock audio. */
  unlock(){if(!this.enabled||this.disposed){this.report();return;}try{this.build();void this.context?.resume().then(()=>{this.sync();this.loadBirdsong();}).catch(()=>this.status('Tap Preview nature sounds to enable audio'));}catch{this.status('Nature audio unavailable');}}
- private prepareSpatial(){if(!this.spatial&&this.context&&this.spatialField)try{this.spatial=new SpatialNatureAudio(this.context,this.spatialField);}catch{this.spatial=undefined;}}
+ private prepareSpatial(){if(!this.spatial&&this.context&&this.spatialField)try{this.spatial=new SpatialNatureAudio(this.context,this.spatialField);if(this.outputReport)this.spatial.configureOutput(this.spatialOutput);this.reportOutput();}catch{this.spatial=undefined;}}
+ configureSpatialOutput(mode:OutputMode,report:(s:OutputStatus)=>void){this.spatialOutput=mode;this.outputReport=report;this.spatial?.configureOutput(mode);this.reportOutput();}
+ refreshSpatialOutput(){this.spatial?.refreshOutput();this.reportOutput();}
+ private reportOutput(){this.outputReport?.(this.spatial?.outputStatus??lockedOutput(this.spatialOutput));}
  setSpatialField(field:SpatialField){if(this.disposed)return;this.spatialField=field;this.prepareSpatial();}
  setSpatialListener(listener:SpatialListener|undefined,month=7){const lost=!!this.spatialListener&&!listener;this.spatialListener=listener;this.spatialMonth=month;if(lost)this.spatial?.silence();else if(listener&&this.desired&&!this.indoors)this.spatial?.setListener(listener);}
  setWeather(source:WeatherAudioSource|undefined){if(this.disposed)return;this.weatherSource=source;if(!source){this.weather?.dispose();this.weather=undefined;}else if(!this.weather&&this.context&&this.weatherNoise)this.weather=source.createAudio?.(this.context,this.weatherNoise);}
@@ -59,7 +64,7 @@ export class NatureAudio{
   const weather=this.weatherSource?.sample(this.listener.x,this.listener.y,this.listener.z),gust=weather?Math.min(1.5,Math.hypot(weather.windX,weather.windZ)/3):.8+.2*Math.sin(c.currentTime*.31),birds=this.previewUntil>performance.now()?1:birdActivity(this.hour);
   for(const[g,v]of [[this.wind,m.wind*gust],[this.water,m.water*(.85+.15*Math.sin(c.currentTime*.7))],[this.birds,m.birds*this.birdVolume*birds]] as [GainNode,number][])g.gain.setTargetAtTime(v,c.currentTime,.35);
   this.weather?.update(this.weatherSource,this.listener,this.enabled&&this.desired&&!document.hidden&&document.hasFocus(),this.volume,this.indoors);
-  this.spatial?.update(this.spatialListener,this.hour,this.spatialMonth,this.volume,this.birdVolume,this.desired&&!document.hidden&&document.hasFocus(),this.indoors);
+  this.spatial?.update(this.spatialListener,this.hour,this.spatialMonth,this.volume,this.birdVolume,this.desired&&!document.hidden&&document.hasFocus(),this.indoors);this.reportOutput();
  }
  getSpatialDiagnostics(){return this.spatial?.diagnostics??{active:0,maxVoices:0,mode:'disabled or locked'};}
  getWeatherDiagnostics(){return{contextState:this.context?.state??'locked',natureEnabled:this.enabled,natureVolume:this.volume,thunderOptIn:this.weatherSource?.getSettings().thunder??false,...(this.weather?.diagnostics??{voices:0,maxVoices:2,contextOwned:false})};}

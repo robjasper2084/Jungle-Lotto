@@ -1,3 +1,4 @@
+import {resolveCameraFov} from './mediaPresentationPolicy.ts';
 import {HoverIdleMotion,idleHoverInputActive} from './hoverIdleMotion.ts';
 import {circuitCameraOffset} from './skyCircuitMotion.ts';
 import type {CircuitFlight} from './skyCircuitNetwork.ts';
@@ -353,7 +354,7 @@ installHoverPresentation(this.hud);
   this.sound.update(p.rpm,p.speed,p.lift,this.sim.flying,this.sim.landed,has('Space'),running&&document.hasFocus());
   if(clock-this.lastUI>.1){this.lastUI=clock;this.refresh();}
  }
- camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false){
+ camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false,fovOverride?:number){
   if(!this.riding)return;
   this.idleFirstPerson=first; // Camera remains anchored to physics; only model heave is attenuated.
   this.cockpit?.setVisible(!photo);this.cockpit?.setInteraction(camera,first&&!photo&&this.riding&&!this.hooks.blocked());
@@ -371,7 +372,7 @@ installHoverPresentation(this.hud);
   // A cockpit camera must move with the vehicle: chase lag moves it metres behind at road speed.
   camera.position.lerp(desired,first||snap?1:1-Math.exp(-dt*9));if(!first)look.y+=Math.max(0,-pitch-.25)*6;camera.lookAt(look);
   if(first&&!photo&&!reduced)camera.rotateZ(-p.roll*.18);
-  const fov=(first?72:63)+(!photo&&!reduced&&this.sim.boostActive?6:0),next=T.MathUtils.damp(camera.fov,fov,4,dt);
+  const fov=resolveCameraFov((first?72:63)+(!photo&&!reduced&&this.sim.boostActive?6:0),fovOverride),next=T.MathUtils.damp(camera.fov,fov,4,dt);
   if(Math.abs(camera.fov-fov)>.01){camera.fov=snap?fov:next;camera.updateProjectionMatrix();}
  }
 }
