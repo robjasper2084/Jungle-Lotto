@@ -6,6 +6,9 @@ on:
 permissions:
   actions: read
   contents: read
+concurrency:
+  group: pr333-mac-bridge-probe
+  cancel-in-progress: true
 jobs:
   measure:
     runs-on: macos-15

@@ -60,8 +60,15 @@ try {
  await page.locator('#start').click();
  await page.waitForFunction(()=>!document.body.classList.contains('at-start'));await page.waitForTimeout(3500);
  await page.locator('#game').focus();await page.keyboard.down('w');
- try {await page.waitForFunction(()=>window.__gdsCamera?.()?.position?.[0]>305);} finally {await page.keyboard.up('w');}
- await page.waitForTimeout(12000);
+ try {await page.waitForFunction(()=>window.__gdsCamera?.()?.position?.[0]>245);} finally {await page.keyboard.up('w');}
+ // The OneWheel coasts after keyup. Wait for a stable camera before comparing draws.
+ await page.waitForFunction(()=>{
+  const p=window.__gdsCamera().position,previous=window.bridgeRest;
+  if(!previous||Math.hypot(...p.map((v,i)=>v-previous.p[i]))>.01){
+   window.bridgeRest={p,at:performance.now()};return false;
+  }
+  return performance.now()-previous.at>4000;
+ },null,{polling:300,timeout:220000});
  const state=await page.evaluate(()=>({gpu:window.landingProbe.gpu,size:window.landingProbe.size,position:window.__gdsCamera().position}));
  if((mac&&!/Apple.*Metal|Metal.*Apple/i.test(state.gpu))||state.size.join('x')!=='1440x900')throw Error(JSON.stringify(state));
  const report={diagnostic:true,state,errors,rows:[]};
@@ -77,6 +84,7 @@ try {
    if(ms.length<5)throw Error('Too few observed frames for '+mode);
    return {mode,p50:ms[Math.floor(ms.length*.5)],p95:ms[Math.floor(ms.length*.95)],mean:ms.reduce((a,b)=>a+b,0)/ms.length,frames:ms.length,omitted:d.omitted,submissions:d.calls,position:window.__gdsCamera().position};
   },mode);
+  if(Math.hypot(...row.position.map((v,i)=>v-state.position[i]))>.05)throw Error('Camera moved during comparison');
   console.log(JSON.stringify(row));report.rows.push(row);
   await writeFile('bridge-probe.json',JSON.stringify(report,null,2));
  }
