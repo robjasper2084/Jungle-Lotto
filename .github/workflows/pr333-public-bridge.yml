@@ -8,12 +8,31 @@ on:
 permissions:
   contents: read
 
+env:
+  LIVE_REVISION: 66f628a093bc7200179e4f781f161a5052cf0278
+
 jobs:
+  wait-for-publication:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Wait until the production manifest serves the merged revision
+        run: |
+          set -euo pipefail
+          for attempt in {1..90}; do
+            if curl --fail --silent --show-error --max-time 15 \
+                "https://robjasper2084.github.io/Jungle-Lotto/pages-artifact-manifest.json?verify=$LIVE_REVISION" \
+                | jq -e --arg revision "$LIVE_REVISION" '.commit == $revision and .belleGame.commit == $revision' >/dev/null; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Production did not publish the expected revision in the verification window."
+          exit 1
   bridge:
+    needs: wait-for-publication
     runs-on: macos-15
     timeout-minutes: 25
-    env:
-      LIVE_REVISION: 66f628a093bc7200179e4f781f161a5052cf0278
     steps:
       - uses: actions/checkout@v4
         with:
