@@ -5,6 +5,7 @@
  * are original game art, not surveyed replicas of the real buildings.
  */
 import * as T from 'three';
+import type {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 export type JeffersonPrototype = 'SunsetBlock1' | 'SunsetBlock2' | 'SunsetBlock3' | 'SunsetBlock4' | 'JEF_detroit_38139' | 'JEF_886253052';
 export type JeffersonFit = Readonly<{id:string;x:number;z:number;yaw:number;w:number;d:number;h:number}>;
@@ -20,6 +21,27 @@ export const JEFFERSON_BUILDING_URL = './belle/jefferson/models/Jefferson_Assign
 export const JEFFERSON_STREET_URL = './belle/jefferson/models/Jefferson_Assigned_Street.glb';
 
 export type JeffersonLoader = {loadAsync(url:string):Promise<{scene:T.Group}>};
+/** Share decoded PNG sources across the two kits before their first GPU upload.
+ * Three keeps separate texture settings and reference-counts the shared GL allocation. */
+export function createJeffersonLoader(loader:Pick<GLTFLoader,'loadAsync'>):JeffersonLoader{
+  const sources=new Map<string,WeakRef<T.Texture['source']>>();
+  return {async loadAsync(url){
+    const result=await loader.loadAsync(url);
+    if(url!==JEFFERSON_BUILDING_URL&&url!==JEFFERSON_STREET_URL)return result;
+    const {json,associations}=result.parser;
+    for(const [texture,reference] of associations){
+      if(!(texture instanceof T.Texture)||reference.textures===undefined||!texture.image)continue;
+      const definition=json.textures?.[reference.textures];
+      const uri=json.images?.[definition?.source]?.uri;
+      if(definition?.extensions||typeof uri!=='string'||!/^\.\.\/textures\/[a-f0-9]{64}\.png$/.test(uri))continue;
+      const existing=sources.get(uri)?.deref();
+      if(existing)texture.source=existing;
+      else sources.set(uri,new WeakRef(texture.source));
+    }
+    return result;
+  }};
+}
+
 export type JeffersonBuildingSelection = {
   /** Original fit IDs, with a prepared normalized prototype for each selected ID. */
   byBuildingId:ReadonlyMap<string,T.Object3D>;

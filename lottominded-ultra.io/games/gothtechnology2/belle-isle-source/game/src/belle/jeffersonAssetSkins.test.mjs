@@ -1,7 +1,9 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {
+  createJeffersonLoader,JEFFERSON_BUILDING_URL,JEFFERSON_STREET_URL,
   prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,
   JEFFERSON_BUILDING_ASSIGNMENTS,JEFFERSON_STREET_PLACEMENTS,
 } from './jeffersonAssetSkins.ts';
@@ -34,6 +36,28 @@ function propOptions(source=propPack()){
     warmTextures:async()=>{},warmPrograms:async()=>{},
   };
 }
+
+test('both shipped Jefferson kits share only matching PNG sources while retaining their own textures',async()=>{
+  const loader=createJeffersonLoader({async loadAsync(url){
+    const bytes=readFileSync(new URL('../../public/'+url,import.meta.url));
+    const json=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+    const associations=new Map(json.textures.map((_,textures)=>[new T.DataTexture(new Uint8Array(4),1,1),{textures}]));
+    return {scene:new T.Group(),parser:{json,associations}};
+  }});
+  const images=({parser})=>new Map([...parser.associations].map(([texture,ref])=>[
+    parser.json.images[parser.json.textures[ref.textures].source].uri,texture
+  ]));
+  const buildings=images(await loader.loadAsync(JEFFERSON_BUILDING_URL));
+  const signs=images(await loader.loadAsync(JEFFERSON_STREET_URL));
+  assert.equal(buildings.size,12);assert.equal(signs.size,3);
+  assert.equal(new Set([...buildings.values()].map(texture=>texture.source)).size,12);
+  for(const [uri,texture] of signs){
+    const building=buildings.get(uri);
+    assert.notEqual(texture,building);assert.equal(texture.source,building.source);
+    texture.offset.x=.5;texture.dispose();
+    assert.equal(building.offset.x,0);assert.equal(building.image.width,1);
+  }
+});
 
 test('disabled and empty configurations preserve the baseline and issue no requests',async()=>{
   assert.deepEqual(JEFFERSON_BUILDING_ASSIGNMENTS,[]);assert.deepEqual(JEFFERSON_STREET_PLACEMENTS,[]);

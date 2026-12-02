@@ -6,7 +6,7 @@ import {warmLandmarkPrograms} from './landmarkPrograms.ts';
 import {warmObjectTextures} from './startupWork.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
-import {prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
+import {createJeffersonLoader,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
 import {JEFFERSON_BUILDING_PLACEMENTS,JEFFERSON_PROP_PLACEMENTS} from './jeffersonPlacements.ts';
 import models from './districtModelUrls.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
@@ -92,6 +92,7 @@ export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:Re
 }
 export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],fallback:T.Group,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
  const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
+ const jeffersonLoader=createJeffersonLoader(loader);
  const jeffersonEnabled=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_ASSET_SKINS!=='0';
  const state={enabled:jeffersonEnabled,buildings:jeffersonEnabled?'waiting':'disabled',props:jeffersonEnabled?'waiting':'disabled',errors:[] as string[]};
  type JeffersonBatch={mesh:T.InstancedMesh;buildingIds:readonly string[]};
@@ -148,7 +149,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   let selection:JeffersonBuildingSelection|undefined;
   // Empty/disabled allowlists make no request. A failed skin pack leaves the
   // entire original street pack available; no partial ID selection is published.
-  try{selection=await prepareJeffersonBuildingSkins(fits,loader,{enabled:jeffersonEnabled,assignments:JEFFERSON_BUILDING_PLACEMENTS,footprints:districts.buildings});}
+  try{selection=await prepareJeffersonBuildingSkins(fits,jeffersonLoader,{enabled:jeffersonEnabled,assignments:JEFFERSON_BUILDING_PLACEMENTS,footprints:districts.buildings});}
   catch(error){problem('buildings',error);console.warn('Jefferson skin pack unavailable; keeping original street art',error);}
   try{
    const cells=new Map<string,T.Group>();
@@ -192,7 +193,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   }
   let streetKit:Awaited<ReturnType<typeof prepareJeffersonStreetKit>>;
   if(jeffersonEnabled)state.props='preparing';
-  try{streetKit=await prepareJeffersonStreetKit({enabled:jeffersonEnabled,placements:JEFFERSON_PROP_PLACEMENTS,loader,scene,camera,ground:terrain,
+  try{streetKit=await prepareJeffersonStreetKit({enabled:jeffersonEnabled,placements:JEFFERSON_PROP_PLACEMENTS,loader:jeffersonLoader,scene,camera,ground:terrain,
    roads:[...terrain.map.roads,...districts.roads],warmTextures:group=>warmObjectTextures(renderer,group),
    warmPrograms:(group,view,world)=>warmLandmarkPrograms(renderer,group,view,world)});
   }catch(error){problem('props',error);console.warn('Jefferson street details unavailable; keeping original scenery',error);}
