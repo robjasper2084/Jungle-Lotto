@@ -66,12 +66,12 @@ export async function warmLandmarkPrograms(renderer:WebGLRenderer,root:Object3D,
  if(!root.parent){const visible=root.visible;root.visible=false;try{scene.add(root);await Promise.resolve();}finally{root.removeFromParent();root.visible=visible;}}
  const gl=renderer.getContext(),parallel=gl.getExtension('KHR_parallel_shader_compile'),trace=landmarkTrace(gl,!!parallel,root);
  const programs=new Set<LandmarkProgram>();
- const owners=trace?new Map<LandmarkProgram,{materialId:number;name:string;type:string;key:string}[]>():undefined;
+ const owners=trace?new Map<LandmarkProgram,{materialId:number|null;materialUuid:string;name:string;type:string;key:string}[]>():undefined;
  const compile=()=>renderer.compile(root,camera,scene);
  const materials=trace?observeSources(gl,()=>trace.measure('renderer.compile',compile),trace.emit):compile();
  for(const material of materials){
   const properties=renderer.properties.get(material) as {programs:Map<string,LandmarkProgram>};
-  for(const [key,program] of properties.programs){programs.add(program);if(owners){const list=owners.get(program)??[];list.push({materialId:material.id,name:material.name,type:material.type,key});owners.set(program,list);}}
+  for(const [key,program] of properties.programs){programs.add(program);if(owners){const list=owners.get(program)??[];list.push({materialId:'id' in material&&typeof material.id==='number'?material.id:null,materialUuid:material.uuid,name:material.name,type:material.type,key});owners.set(program,list);}}
  }
  const indices=trace?new Map(Array.from(programs,(entry,index)=>[entry,index] as const)):undefined;
  if(trace){
