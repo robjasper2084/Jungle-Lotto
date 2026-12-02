@@ -7,6 +7,8 @@ import {replaceableLegacyMesh,STUDY_SITES,installStagedLandmarkStudies} from './
 import {addWaterfrontSkyline,excludeWaterfrontSkylineSites,waterfrontSkylineSiteReceipts} from './waterfrontSkyline.ts';
 import {StaticPaletteBatch} from './staticPaletteBatch.ts';
 import {createStagedLandmarkProof} from './stagedLandmarkProof.ts';
+import {readStagedGroundFit} from './stagedLandmarkGroundFit.ts';
+import {ParkTerrain,type ParkMap} from './terrain.ts';
 import skylinePlan from './windsorSkyline.json' with {type:'json'};
 
 const originalFetch=globalThis.fetch;
@@ -46,6 +48,63 @@ test('explicit identifier classifier protects interiors and leaves Scott and roa
 });
 
 const siteIds=STUDY_SITES.map(s=>s.id);
+test('the playable near level reproduces the authored architecture and distant studies retain masonry and glass',async()=>{
+ const source=new GLTFLoader();
+ source.register(()=>({name:'skip-image-decode',loadTexture:()=>Promise.resolve(new T.Texture())}));
+ const bytes=await readFile(new URL('../../public/belle/landmarks.glb',import.meta.url));
+ const {scene:landmarks}=await source.parseAsync(Uint8Array.from(bytes).buffer,'');
+ const material=(name:string)=>(landmarks.getObjectByName(name) as T.Mesh).material;
+ const brick=material('107227742_Weathered_red_brick');
+ const limestone=material('107227742_Aquarium_aged_limestone');
+ const glazing=material('107310050_Conservatory_clear_panes');
+ landmarks.updateMatrixWorld(true);
+ const originals=STUDY_SITES.flatMap(spec=>allMeshes(landmarks).filter(m=>replaceableLegacyMesh(spec.id,m.name)));
+ globalThis.fetch=modelFetch as typeof fetch;
+ try{
+  const installed=await installStagedLandmarkStudies(new GLTFLoader(),landmarks);
+  landmarks.updateMatrixWorld(true);
+  for(const spec of STUDY_SITES){
+   const lod=landmarks.getObjectByName(spec.id+'_STAGED_LODS') as T.LOD;
+   const near=lod.levels[0].object,sources=originals.filter(m=>m.name.startsWith(spec.id+'_'));
+   assert.deepEqual(allMeshes(near).filter(m=>m.name!=='VestibuleFlushThreshold__sidewalk').map(m=>m.name),sources.map(m=>'Reference_'+m.name));
+   for(const source of sources){
+    const mesh=near.getObjectByName('Reference_'+source.name) as T.Mesh;
+    assert.equal(mesh.geometry,source.geometry);assert.equal(mesh.material,source.material);
+    assert.equal(mesh.castShadow,source.castShadow);assert.equal(mesh.receiveShadow,source.receiveShadow);
+    assert.ok(mesh.matrixWorld.elements.every((x,i)=>Math.abs(x-source.matrixWorld.elements[i])<1e-8));
+   }
+   const camera=new T.PerspectiveCamera();
+   for(const [distance,level] of [[30,0],[200,1],[600,2],[20,0]]){
+    camera.position.copy(lod.position).add(new T.Vector3(0,0,distance));camera.updateMatrixWorld();lod.update(camera);
+    assert.deepEqual(lod.levels.flatMap((l,i)=>l.object.visible?[i]:[]),[level]);
+   }
+  }
+  const map=JSON.parse(await readFile(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+  const fit=readStagedGroundFit(landmarks,new ParkTerrain(map),map);
+  assert.equal(fit.structuralReceiptPassed,true,JSON.stringify(fit.stairs.samples.filter(s=>s.difference===null||Math.abs(s.difference)>fit.epsilon).slice(0,3)));
+  for(let level=1;level<3;level++){
+   const aquarium=landmarks.getObjectByName('107227742_STAGED_LOD'+level)!;
+   for(const [name,expected] of [['FacadeRearWall__brick',brick],['PortalStoneVoussoirs__limestone',limestone],['EntranceOutsideSteps__marble',limestone]] as const){
+    const mesh=aquarium.getObjectByName(name) as T.Mesh;
+    assert.equal(mesh.material,expected);
+    assert.equal(mesh.geometry.getAttribute('normal').count,mesh.geometry.getAttribute('position').count);
+    const uv=mesh.geometry.getAttribute('uv');
+    assert.equal(uv.count,mesh.geometry.getAttribute('position').count);
+    assert.ok(uv.array.every(Number.isFinite));
+    assert.ok(new Set(uv.array).size>2);
+   }
+   const house=landmarks.getObjectByName('107310050_STAGED_LOD'+level)!;
+   for(const name of ['VestibuleWestFacadePiers__steel','VestibuleDoorHeader__steel']){
+    const panel=house.getObjectByName(name) as T.Mesh;
+    assert.equal(panel.material,glazing);
+    assert.equal(panel.castShadow,false);
+   }
+   assert.equal(house.getObjectByName('VestibuleGlassSideLights__glass'),undefined);
+  }
+  installed.rollback();
+  assert.equal(material('107227742_Weathered_red_brick'),brick);
+ }finally{globalThis.fetch=originalFetch;}
+});
 function skylineFixture(){const world=new T.Scene(),landmarks=scene();world.add(landmarks);const skyline=addWaterfrontSkyline(world);return{world,landmarks,skyline};}
 function allMeshes(root:T.Object3D){const meshes:T.Mesh[]=[];root.traverse(o=>{if(o instanceof T.Mesh)meshes.push(o);});return meshes;}
 function portalRay(root:T.Object3D,site:'aquarium'|'conservatory'){
