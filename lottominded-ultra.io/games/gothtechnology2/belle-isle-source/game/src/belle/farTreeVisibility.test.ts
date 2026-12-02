@@ -48,6 +48,27 @@ test('stable distant sources retain their selection until placement order or GPU
  assert.deepEqual(Array.from(changed.weights),[1,.5]);
 });
 
+test('two pools share camera planes and both respond to changes within one frame',t=>{
+ const first=pair(2),second=pair(2),camera=view(0,0);
+ for(const pool of [first,second]){
+  fill(pool.meshes,[translation(0,-30),translation(0,30)]);
+  pool.visibility.capture();
+ }
+ const planes=t.mock.method(T.Frustum.prototype,'setFromProjectionMatrix');
+ function check(expected:number[],builds:number){
+  for(const pool of [first,second]){
+   pool.visibility.render(camera);
+   assert.deepEqual(ids(pool.meshes[0]),expected);
+  }
+  assert.equal(planes.mock.callCount(),builds);
+ }
+ check([0],1);
+ camera.lookAt(0,0,100);camera.updateMatrixWorld(true);check([1],2);
+ camera.far=10;camera.updateProjectionMatrix();check([],3);
+ camera.matrixWorld.elements[15]=0;check([0,1],3);
+ camera.updateMatrixWorld(true);check([],4);
+});
+
 test('near trees keep every shadow caster and pickable instance when the beauty pass is compacted',()=>{
  const {meshes}=pair(3);
  meshes.forEach(mesh=>mesh.castShadow=true);

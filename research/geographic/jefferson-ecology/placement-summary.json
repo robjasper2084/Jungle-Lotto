@@ -1,0 +1,349 @@
+{
+  "schema": 1,
+  "sourceBase": "cf47a5e04e8951dcab4fd6d33de8517922234bb2",
+  "productionAccepted": false,
+  "nativePerformanceAccepted": false,
+  "physicalDeviceMeasured": false,
+  "terrestrial": {
+    "source": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/jeffersonEcologyPlacements.json",
+    "sha256": "3e97f3dbdd303972bebff8cf63a3fc7e519ac10ce4a2a38243765ad45d6a0bc2",
+    "instances": 1830,
+    "species": {
+      "gray-dogwood": 350,
+      "ninebark": 468,
+      "cottonwood": 197,
+      "sycamore": 183,
+      "wild-bergamot": 208,
+      "black-eyed-susan": 424
+    },
+    "treeReplacements": 157,
+    "islandGroves": [
+      {
+        "id": "sunset-riverbank",
+        "name": "Sunset riverbank groves",
+        "sourceIds": [
+          "4894381950",
+          "island-shoreline"
+        ],
+        "trees": 18,
+        "replacements": 5,
+        "additions": 13
+      },
+      {
+        "id": "loop-canal",
+        "name": "Loop Canal bank groves",
+        "sourceIds": [
+          "32613652"
+        ],
+        "trees": 28,
+        "replacements": 9,
+        "additions": 19
+      },
+      {
+        "id": "lake-tacoma",
+        "name": "Lake Tacoma moist-bank groves",
+        "sourceIds": [
+          "420953"
+        ],
+        "trees": 24,
+        "replacements": 14,
+        "additions": 10
+      },
+      {
+        "id": "flatwoods-south",
+        "name": "Belle Isle southern flatwoods",
+        "sourceIds": [
+          "17884436-3",
+          "17884436-4",
+          "17884436-5"
+        ],
+        "trees": 36,
+        "replacements": 21,
+        "additions": 15
+      },
+      {
+        "id": "flatwoods-north",
+        "name": "Belle Isle northern flatwoods",
+        "sourceIds": [
+          "17884436-0",
+          "17884436-2",
+          "17884436-6"
+        ],
+        "trees": 36,
+        "replacements": 21,
+        "additions": 15
+      },
+      {
+        "id": "flatwoods-east",
+        "name": "Belle Isle eastern flatwoods",
+        "sourceIds": [
+          "17884436-1"
+        ],
+        "trees": 34,
+        "replacements": 20,
+        "additions": 14
+      },
+      {
+        "id": "lake-muskoday",
+        "name": "Lake Muskoday wooded fringe",
+        "sourceIds": [
+          "51476983"
+        ],
+        "trees": 20,
+        "replacements": 12,
+        "additions": 8
+      },
+      {
+        "id": "lake-okonoka",
+        "name": "Lake Okonoka shore groves",
+        "sourceIds": [
+          "420959"
+        ],
+        "trees": 30,
+        "replacements": 18,
+        "additions": 12
+      },
+      {
+        "id": "blue-heron",
+        "name": "Blue Heron Lagoon bank groves",
+        "sourceIds": [
+          "32613819"
+        ],
+        "trees": 24,
+        "replacements": 14,
+        "additions": 10
+      }
+    ],
+    "views": [
+      {
+        "id": "ecology-jefferson-riverbank-0",
+        "name": "Jefferson riverbank \u00b7 native habitat",
+        "x": 178.245,
+        "z": 144.579,
+        "kind": "landscape",
+        "heading": 0.6062251806929879,
+        "pitch": 0.37,
+        "description": "Explore native riverbank plants and ambient wildlife. The species and habitat details are an artistic reconstruction within the mapped shoreline."
+      },
+      {
+        "id": "ecology-jefferson-riverbank-1",
+        "name": "Jefferson riverbank \u00b7 sheltered shoal",
+        "x": 308.217,
+        "z": 46.182,
+        "kind": "landscape",
+        "heading": 0.6765201590714047,
+        "pitch": 0.37,
+        "description": "Explore native riverbank plants and ambient wildlife. The species and habitat details are an artistic reconstruction within the mapped shoreline."
+      },
+      {
+        "id": "ecology-jefferson-grove",
+        "name": "Jefferson native grove \u00b7 trees and understory",
+        "kind": "landscape",
+        "x": 182.884,
+        "z": -70.294,
+        "heading": 3.141592653589793,
+        "pitch": -0.12,
+        "description": "View the original native-species tree geometry and retained park vegetation from clear, dry ground. Grove positions are an artistic reconstruction over mapped woodland and shoreline habitats."
+      },
+      {
+        "id": "ecology-island-flatwoods",
+        "name": "Belle Isle flatwoods \u00b7 native canopy",
+        "kind": "landscape",
+        "x": 2862.149,
+        "z": 637.473,
+        "heading": -2.0943828045473736,
+        "pitch": -0.12,
+        "description": "View the original native-species tree geometry and retained park vegetation from clear, dry ground. Grove positions are an artistic reconstruction over mapped woodland and shoreline habitats."
+      },
+      {
+        "id": "ecology-island-tacoma",
+        "name": "Lake Tacoma \u00b7 native tree grove",
+        "kind": "landscape",
+        "x": 1156.677,
+        "z": 1315.574,
+        "heading": 2.6180061758373223,
+        "pitch": -0.12,
+        "description": "View the original native-species tree geometry and retained park vegetation from clear, dry ground. Grove positions are an artistic reconstruction over mapped woodland and shoreline habitats."
+      }
+    ]
+  },
+  "canal": {
+    "source": "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/canalEcologyPlacements.json",
+    "sha256": "c8adf1bb88d056918e6eee0cbee91942d43e56ea2e221130fbf6438bc6b4e934",
+    "instances": 320,
+    "species": {
+      "pickerelweed": 87,
+      "broadleaf-arrowhead": 86,
+      "fragrant-water-lily": 84,
+      "yellow-pond-lily": 63
+    },
+    "zones": [
+      {
+        "id": "ecology-loop-canal",
+        "name": "Loop Canal",
+        "x": 415.104,
+        "z": 967.869,
+        "radius": 76
+      },
+      {
+        "id": "ecology-nashua-canal",
+        "name": "Nashua Canal",
+        "x": 2074.547,
+        "z": 703.255,
+        "radius": 76
+      },
+      {
+        "id": "ecology-sylvan-canal",
+        "name": "Sylvan Canal",
+        "x": 2138.127,
+        "z": 294.223,
+        "radius": 76
+      }
+    ],
+    "views": [
+      {
+        "id": "ecology-loop-canal",
+        "name": "Loop Canal \u00b7 native aquatic plants",
+        "kind": "landscape",
+        "x": 366.499,
+        "z": 952.504,
+        "heading": -1.4817360305964857,
+        "pitch": 0.48,
+        "description": "Native floating leaves and flowering wetland plants arranged along the mapped canal margin. Individual plants and shallow-water appearance are an artistic reconstruction."
+      },
+      {
+        "id": "ecology-nashua-canal",
+        "name": "Nashua Canal \u00b7 native aquatic plants",
+        "kind": "landscape",
+        "x": 2004.118,
+        "z": 718.319,
+        "heading": 2.2336174796923833,
+        "pitch": 0.42,
+        "description": "Native floating leaves and flowering wetland plants arranged along the mapped canal margin. Individual plants and shallow-water appearance are an artistic reconstruction."
+      },
+      {
+        "id": "ecology-sylvan-canal",
+        "name": "Sylvan Canal \u00b7 native aquatic plants",
+        "kind": "landscape",
+        "x": 2174.374,
+        "z": 246.658,
+        "heading": -2.79250401119445,
+        "pitch": 0.42,
+        "description": "Native floating leaves and flowering wetland plants arranged along the mapped canal margin. Individual plants and shallow-water appearance are an artistic reconstruction."
+      }
+    ],
+    "sightTargets": [
+      {
+        "viewId": "ecology-loop-canal",
+        "plantIndex": 92,
+        "species": "fragrant-water-lily",
+        "x": 363.464,
+        "y": 1.11279,
+        "z": 954.714
+      },
+      {
+        "viewId": "ecology-loop-canal",
+        "plantIndex": 102,
+        "species": "yellow-pond-lily",
+        "x": 360.195,
+        "y": 1.22476,
+        "z": 952.223
+      },
+      {
+        "viewId": "ecology-loop-canal",
+        "plantIndex": 103,
+        "species": "pickerelweed",
+        "x": 361.652,
+        "y": 1.89743,
+        "z": 952.975
+      },
+      {
+        "viewId": "ecology-loop-canal",
+        "plantIndex": 91,
+        "species": "broadleaf-arrowhead",
+        "x": 362.285,
+        "y": 1.7742,
+        "z": 953.563
+      },
+      {
+        "viewId": "ecology-nashua-canal",
+        "plantIndex": 293,
+        "species": "fragrant-water-lily",
+        "x": 2009.947,
+        "y": 1.109605,
+        "z": 715.066
+      },
+      {
+        "viewId": "ecology-nashua-canal",
+        "plantIndex": 295,
+        "species": "yellow-pond-lily",
+        "x": 2006.791,
+        "y": 1.21473,
+        "z": 714.731
+      },
+      {
+        "viewId": "ecology-nashua-canal",
+        "plantIndex": 296,
+        "species": "pickerelweed",
+        "x": 2005.066,
+        "y": 1.75218,
+        "z": 715.021
+      },
+      {
+        "viewId": "ecology-nashua-canal",
+        "plantIndex": 232,
+        "species": "broadleaf-arrowhead",
+        "x": 2013.194,
+        "y": 1.7177600000000002,
+        "z": 714.919
+      },
+      {
+        "viewId": "ecology-sylvan-canal",
+        "plantIndex": 319,
+        "species": "fragrant-water-lily",
+        "x": 2172.738,
+        "y": 1.1046,
+        "z": 237.418
+      },
+      {
+        "viewId": "ecology-sylvan-canal",
+        "plantIndex": 317,
+        "species": "yellow-pond-lily",
+        "x": 2170.809,
+        "y": 1.1928,
+        "z": 238.852
+      },
+      {
+        "viewId": "ecology-sylvan-canal",
+        "plantIndex": 313,
+        "species": "pickerelweed",
+        "x": 2168.378,
+        "y": 1.74803,
+        "z": 240.433
+      },
+      {
+        "viewId": "ecology-sylvan-canal",
+        "plantIndex": 314,
+        "species": "broadleaf-arrowhead",
+        "x": 2170.092,
+        "y": 1.6286800000000001,
+        "z": 239.201
+      }
+    ],
+    "zoneInstances": {
+      "ecology-loop-canal": 140,
+      "ecology-nashua-canal": 163,
+      "ecology-sylvan-canal": 17
+    }
+  },
+  "fauna": {
+    "instances": 15,
+    "species": {
+      "bass": 2,
+      "perch": 10,
+      "blackbird": 2,
+      "heron": 1
+    }
+  },
+  "evidence": "Authored native-species planting over the committed Jefferson road, sidewalk, building and mainland shore map, plus distributed Belle Isle woodland and moist-bank groves identified by mapped habitat source IDs and the retained original tree field. Individual species, ages, soil moisture, fish shoals and wildlife counts are artistic habitat hypotheses, not a current botanical census or a bathymetric survey. Source references and original-model provenance are in research/geographic/jefferson-ecology/README.md. Native-species artistic reconstruction limited to Loop, Nashua and Sylvan canal margins. Complete foliage envelopes respect mapped water and the actual above-water bank triangles, islands, paths, bridge spans, markers and navigation corridors. Guide sight lines include the normal photo-camera shoulder offset. Species, low-current habitat and shallow-bed depth are authored hypotheses, not measured botanical or hydrological survey data."
+}

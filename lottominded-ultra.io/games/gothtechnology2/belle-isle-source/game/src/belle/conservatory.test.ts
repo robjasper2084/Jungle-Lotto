@@ -1,7 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {ENCLOSED_SHELTERS} from './referenceSites.ts';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
-import {greenhouseWorld,greenhouseInside,greenhouseRoom} from './conservatory.ts';
+import {greenhouseWorld,greenhouseInside,greenhouseRoom,greenhouseBlocked} from './conservatory.ts';
+import {POND_GATE as gate,POND_GATE_POSTS,POND_GATE_PANELS} from './pondGatePlan.ts';
+import {repairPondGate,legacyPondFenceIndices,LEGACY_POND_IRON,REPAIRED_POND_IRON} from './pondGateVisual.ts';
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap,c=map.conservatory!,terrain=new ParkTerrain(map);
 test('greenhouse main entrance is open in both directions; adjacent glass blocks',()=>{
  for(const [u,v,du,dv,want] of [[-24,0,1,0,false],[-9,0,-1,0,false],[-24,3,1,0,true]] as const){
@@ -31,8 +35,65 @@ test('monuments are uniquely identified and have matching guide entries',()=>{
  const f=map.monuments!.find(m=>m.model==='scott_fountain')!;assert(terrain.obstructed(f.x,f.z));
 });
 
-test('pond-side garden rail blocks but open gate and mapped east path remain passable',()=>{
+test('closed pond-side gate and posts block while the original mapped east through-path remains passable',()=>{
  const rail=greenhouseWorld(c,20.7,24);assert(terrain.obstructed(rail.x,rail.z,.25));
  for(let v=18;v<38;v+=.25){const p=greenhouseWorld(c,23,v);assert(!terrain.obstructed(p.x,p.z,.32),'east pond path at '+v);}
- for(let u=22;u<=24;u+=.25){const p=greenhouseWorld(c,u,34);assert(!terrain.obstructed(p.x,p.z,.32),'open gate at '+u);}
+ for(let u=22;u<=24;u+=.25){const p=greenhouseWorld(c,u,34);assert(!terrain.obstructed(p.x,p.z,.32),'unchanged through-path at '+u);}
+});
+
+test('single closed gate shares the rendered post and leaf envelope, grade and clear path',()=>{
+ const leaves=POND_GATE_PANELS.filter(p=>p.leaf);assert.equal(leaves.length,1);
+ const leaf=leaves[0];assert.equal(leaf.a,gate.hinge+gate.postWidth/2+gate.leafGap);
+ assert.equal(leaf.b,gate.latch-gate.postWidth/2-gate.leafGap);
+ assert.equal(new Set(POND_GATE_POSTS).size,POND_GATE_POSTS.length);
+ for(const v of [...POND_GATE_POSTS,(gate.hinge+gate.latch)/2]){
+  const w=greenhouseWorld(c,gate.u,v);
+  assert.equal(terrain.height(w.x,w.z),gate.base);
+  assert(terrain.land(w.x,w.z));
+  assert(terrain.obstructed(w.x,w.z,.32));
+  assert(greenhouseBlocked(c,w.x,w.z,.1,gate.base+.8));
+  assert(!greenhouseBlocked(c,w.x,w.z,.1,gate.base+gate.postHeight+.5));
+ }
+ const middle=(gate.hinge+gate.latch)/2,start=greenhouseWorld(c,23,middle),end=greenhouseWorld(c,gate.u,middle);
+ const len=Math.hypot(end.x-start.x,end.z-start.z);
+ assert.notEqual(terrain.raycastObstacle({...start,y:gate.base+.85},{x:(end.x-start.x)/len,y:0,z:(end.z-start.z)/len},len,.25),null);
+ const path=map.roads.find(r=>r.id==='762687973')!;
+ for(let i=1;i<path.points.length;i++){
+  const a=path.points[i-1],b=path.points[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(length/.25);
+  for(let j=0;j<=n;j++){
+   const x=a[0]+(b[0]-a[0])*j/n,z=a[1]+(b[1]-a[1])*j/n;
+   // The original building entrance lies at the start of this path;
+   // retain the existing clear east pond route test, not unrelated walls.
+   for(const v of POND_GATE_POSTS){const q=greenhouseWorld(c,gate.u,v);assert(Math.hypot(x-q.x,z-q.z)>path.width/2+gate.capWidth/2);}
+  }
+ }
+});
+
+test('actual shipped black iron batch is repaired once; unrelated geometry and retained source triangles remain intact',async()=>{
+ const bytes=fs.readFileSync(new URL('../../public/belle/landmarks.glb',import.meta.url));
+ const loader=new GLTFLoader();loader.register(()=>({name:'structural-image-skip',loadTexture:()=>Promise.resolve(new T.Texture())}));
+ const {scene}=await loader.parseAsync(Uint8Array.from(bytes).buffer,'');
+ scene.updateMatrixWorld(true);
+ const legacy=scene.getObjectByName(LEGACY_POND_IRON);assert(legacy instanceof T.Mesh);
+ const original=legacy.geometry,index=original.index;assert(index);
+ const before=new Map<T.Mesh,T.BufferGeometry>();scene.traverse(o=>{if(o instanceof T.Mesh&&o!==legacy)before.set(o,o.geometry);});
+ const partition=legacyPondFenceIndices(legacy,c);
+ assert(partition.remove.length>=36);assert.equal(partition.remove.length+partition.keep.length,index.count);
+ const repaired=repairPondGate(scene,c);assert(repaired);
+ assert.equal(repaired.removedTriangles,partition.remove.length/3);
+ assert.equal(repaired.retainedTriangles,partition.keep.length/3);
+ assert.deepEqual(Array.from(legacy.geometry.index!.array),partition.keep);
+ for(const name of Object.keys(original.attributes))assert.deepEqual(legacy.geometry.getAttribute(name).array,original.getAttribute(name).array);
+ assert.equal(legacyPondFenceIndices(legacy,c).remove.length,0);
+ for(const [mesh,geometry] of before)assert.equal(mesh.geometry,geometry);
+ const replacement=repaired.replacement;assert.equal(replacement.material,legacy.material);
+ assert.equal(repairPondGate(scene,c),null);
+ let count=0;scene.traverse(o=>{if(o.name===REPAIRED_POND_IRON)count++;});assert.equal(count,1);
+ const bounds=new T.Box3().setFromObject(replacement);assert(Math.abs(bounds.min.y-(gate.base-.025))<1e-4);
+ assert(Math.abs(bounds.max.y-(gate.base+gate.postHeight))<1e-4);
+ const middle=(gate.hinge+gate.latch)/2,a=greenhouseWorld(c,23,middle),b=greenhouseWorld(c,gate.u,middle);
+ const direction=new T.Vector3(b.x-a.x,0,b.z-a.z).normalize();
+ const ray=new T.Raycaster(new T.Vector3(a.x,gate.base+gate.topRail,a.z),direction,0,4);
+ assert(ray.intersectObject(replacement,false).length>0,'closed gate has a rendered rail on the collision line');
+ console.log('Koi pond gate source receipt',JSON.stringify({removedTriangles:repaired.removedTriangles,retainedTriangles:repaired.retainedTriangles,gateTriangles:replacement.geometry.index!.count/3,closedLeaves:1,bounds:{min:bounds.min.toArray(),max:bounds.max.toArray()}}));
 });

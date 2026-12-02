@@ -81,6 +81,26 @@ export function atmosphereShader(vertex:string,fragment:string,directionalChunk=
   fragment:WORLD_FRAGMENT+fragment.replace('#include <fog_fragment>',HEIGHT_FOG),applied:true};
 }
 export const WIND_HEADER='uniform float belleWindTime,belleWindAmount;uniform vec2 belleWindRange;\n';
+/** Optional local weather composes after the original atmosphere program. */
+export function weatherAtmosphereShader(fragment:string){
+ if(fragment.includes('float belleLowMist='))return fragment;
+ for(const name of ['belleWeatherFog','belleWeatherMist','belleWeatherTime','belleWeatherDetail']){
+  if(!new RegExp('uniform\\s+[^;]*\\b'+name+'\\b[^;]*;').test(fragment))fragment='uniform float '+name+';\n'+fragment;
+ }
+ if(!/uniform\s+[^;]*\bbelleWeatherWind\b[^;]*;/.test(fragment))fragment='uniform vec2 belleWeatherWind;\n'+fragment;
+ if(fragment.includes('uniform float belleArtRoadWetness;')){
+  fragment='uniform float belleRainRoadWetness;\n'+fragment
+   .replace('diffuseColor.rgb*=1.-clamp(belleArtRoadWetness,0.,.55)*.17;','float combinedRoadWetness=max(clamp(belleArtRoadWetness,0.,.55),clamp(belleRainRoadWetness,0.,.9));\n   diffuseColor.rgb*=1.-combinedRoadWetness*.17;')
+   .replace('roughnessFactor=mix(roughnessFactor,.36,clamp(belleArtRoadWetness,0.,.55));','roughnessFactor=mix(roughnessFactor,.36,combinedRoadWetness);');
+ }
+ return fragment.replace('float belleOptical=fogDensity*belleDistance*belleDensity;',`float belleOptical=max(fogDensity,belleWeatherFog)*belleDistance*belleDensity;
+  if(belleWeatherMist>.001){
+   float belleLowMist=(exp(-max(0.,cameraPosition.y-1.2)/2.8)+4.*exp(-max(0.,(cameraPosition.y+belleAtmosphereWorld.y)*.5-1.2)/2.8)+exp(-max(0.,belleAtmosphereWorld.y-1.2)/2.8))/6.;
+   float belleMistPatch=1.;
+   if(belleWeatherDetail>.5)belleMistPatch=.52+.48*texture2D(belleCloudNoise,belleAtmosphereWorld.xz*.007-belleWeatherWind*belleWeatherTime*.0005).r;
+   belleOptical+=belleWeatherMist*.004*belleDistance*belleLowMist*belleMistPatch;
+  }`);
+}
 export const WIND_VERTEX=`
 float belleSpan=max(.0001,belleWindRange.y-belleWindRange.x);
 float bellePin=1.0-clamp((position.y-belleWindRange.x)/belleSpan,0.0,1.0);
