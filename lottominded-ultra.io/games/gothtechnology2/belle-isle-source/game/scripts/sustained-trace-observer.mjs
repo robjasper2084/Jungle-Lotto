@@ -9,6 +9,11 @@ const save=(file,value)=>writeFile(file,JSON.stringify(value,null,2)+'\n');
 const errorText=error=>error?.stack||String(error);
 const categories=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
  'v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
+// Full desktop retains GPU, compositor and renderer evidence but samples V8
+// separately. Reducing redundant V8 timeline streams (and excluding the
+// 77-second startup) is a collection-only change, not a graphics optimization.
+const desktopRideCategories=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline',
+ 'blink.user_timing','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
 
 /** Observer exceptions are recorded; the exact native receiver, arguments,
  * result and exception are retained. Used only by this diagnostic preload. */
@@ -42,7 +47,12 @@ export function installPageMarkers({prefix}){
   viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},markers:markers.map(row=>({...row})),errors:[...errors],droppedMarkers})});
 }
 
-export async function installSustainedTrace(chromium,{game,output,source,onFailure=()=>{}}){
+export async function installSustainedTrace(chromium,{game,output,source,traceCase='phone-diagnostic',onFailure=()=>{}}){
+ assert.ok(traceCase==='phone-diagnostic'||traceCase==='desktop-full','Unsupported trace case');
+ const desktopFull=traceCase==='desktop-full';
+ const gamePageOptions=desktopFull
+  ?{viewport:{width:1440,height:900},deviceScaleFactor:1,isMobile:false,hasTouch:false,reducedMotion:'reduce'}
+  :{viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'};
  await mkdir(output,{recursive:true});
  const evidence={diagnosticOnly:true,releaseAcceptance:false,source,host:{platform:process.platform,arch:process.arch},
   errors:[],unsupported:[],launches:[],pages:[],browser:null,traceComplete:null,pageEvidence:null,cpu:null,summary:null};
@@ -52,9 +62,10 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
  const responseTasks=new Set(),scriptReceipts=[],scriptErrors=[];
  await save(resolve(output,'trace-evidence.json'),{...evidence,status:'starting'});
 
- async function finish(){
-  if(finishing)return finishing;
-  finishing=(async()=>{
+ let nativeCapture;
+ async function captureNativeBeforeRelease(){
+  if(nativeCapture)return nativeCapture;
+  nativeCapture=(async()=>{
    try{
     if(gamePage&&!gamePage.isClosed()){
      evidence.pageEvidence=await gamePage.evaluate(()=>window.__belleNativeTraceEvidence?.()||null);
@@ -84,16 +95,23 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
      }catch(error){fail(error);}
     }
    }
+  })();return nativeCapture;
+ }
+
+ async function finish(){
+  if(finishing)return finishing;
+  finishing=(async()=>{
+   await captureNativeBeforeRelease();
    await Promise.allSettled([...responseTasks]);
    evidence.scriptReceipts=scriptReceipts;evidence.errors.push(...scriptErrors);
    let report=null;
-   try{const bytes=await readFile(resolve(game,'output/sustained-profile/diagnostic/phone/report.json'));
+   try{const bytes=await readFile(resolve(game,'output/sustained-profile',desktopFull?'full/desktop':'diagnostic/phone','report.json'));
     report=JSON.parse(bytes);evidence.originalReportSha256=sha256(bytes);await writeFile(resolve(output,'original-report.json'),bytes);
    }catch(error){fail(error);}
    try{
     const profileBytes=await readFile(resolve(output,'renderer.cpuprofile'));
     evidence.cpuProfileSha256=sha256(profileBytes);
-    const result=await summarizeTraceFile(resolve(output,'browser-trace.json'),JSON.parse(profileBytes),evidence.pageEvidence);
+    const result=await summarizeTraceFile(resolve(output,'browser-trace.json'),JSON.parse(profileBytes),evidence.pageEvidence,traceCase);
     evidence.traceSha256=result.receipt.sha256;evidence.traceValidation=result.receipt;evidence.summary=result.summary;
    }catch(error){
     if(error.traceReceipt){evidence.traceValidation=error.traceReceipt;evidence.traceSha256=error.traceReceipt.sha256;}
@@ -101,7 +119,7 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
    }
    if(evidence.launches.length!==1||evidence.pages.filter(p=>p.observedGame).length!==1)fail(Error('Expected exactly one original Metal launch and one observed game page'));
    if(!scriptReceipts.length)fail(Error('Missing browser-consumed JavaScript receipts'));
-   evidence.verdict=diagnosticVerdict({source,report,traceComplete:evidence.traceComplete,summary:evidence.summary,errors:evidence.errors});
+   evidence.verdict=diagnosticVerdict({source,report,traceComplete:evidence.traceComplete,summary:evidence.summary,errors:evidence.errors,traceCase});
    evidence.status='finished';if(!evidence.verdict.collectionComplete)onFailure(Error('Trace evidence incomplete'));
    await save(resolve(output,'trace-evidence.json'),evidence);
   })();return finishing;
@@ -115,19 +133,39 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
   evidence.browser=await cdp(browserSession,'Browser.getVersion');
   evidence.systemInfo=await optional(browserSession,'SystemInfo.getInfo');
   evidence.processesAtStart=await optional(browserSession,'SystemInfo.getProcessInfo');
-  // Enumeration can be empty/incomplete on native Perfetto-backed Chrome.
-  // Request the unchanged category set; validate emitted events after capture.
+  // The original phone capture still includes startup. Desktop full starts
+  // on the first genuine W-down, immediately before the original keyboard
+  // call, and stops on W-up. This omits only diagnostic prelude events.
   const supported=await optional(browserSession,'Tracing.getCategories');
-  evidence.categories={available:Array.isArray(supported?.categories)?supported.categories:null,requested:categories,selected:[...categories],enumerationAdvisory:true};
-  await cdp(browserSession,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'none',
-   traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:262144,includedCategories:evidence.categories.selected}});
-  recording=true;
+  const selected=desktopFull?desktopRideCategories:categories;
+  evidence.categories={available:Array.isArray(supported?.categories)?supported.categories:null,
+   requested:[...selected],selected:[...selected],enumerationAdvisory:true,
+   captureWindow:desktopFull?'trusted-W-input-only':'original-startup-and-trusted-W'};
+  const beginTimeline=async()=>{
+   if(recording)return;
+   await cdp(browserSession,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'none',
+    traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:262144,includedCategories:evidence.categories.selected}});
+   recording=true;
+  };
+  if(!desktopFull)await beginTimeline();
   observeMethod(browser,'newPage',{onError:fail,after:async(page,args)=>{
    const entry={options:args[0]??null,observedGame:false};evidence.pages.push(entry);
-   if(args[0]?.viewport?.width!==390||args[0]?.viewport?.height!==844)return;
-   assert.deepEqual(args,[{viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:'reduce'}],'Original phone options changed');
+   if(args[0]?.viewport?.width!==gamePageOptions.viewport.width||args[0]?.viewport?.height!==gamePageOptions.viewport.height)return;
+   assert.deepEqual(args,[gamePageOptions],'Original source-qualified viewport options changed');
    assert.ok(!gamePage,'Multiple game pages');gamePage=page;entry.observedGame=true;
    await page.addInitScript(installPageMarkers,{prefix:MARKER_PREFIX});
+   // Keep native keyboard receiver, arguments, result, exception and source
+   // unchanged. The separate browser-owned trace begins before first W-down,
+   // so both trusted event marks are present; closes on original W-up before
+   // the original GPS regression releases the game page context.
+   if(desktopFull){
+    observeMethod(page.keyboard,'down',{onError:fail,before:async(args)=>{
+     if(args[0]==='w'&&!recording)await beginTimeline();
+    }});
+    observeMethod(page.keyboard,'up',{onError:fail,after:async(_result,args)=>{
+     if(args[0]==='w')await captureNativeBeforeRelease();
+    }});
+   }
    page.on('response',response=>{
     const url=new URL(response.url());if(url.hostname!=='127.0.0.1'||!url.pathname.endsWith('.js'))return;
     const task=(async()=>{
@@ -139,10 +177,10 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
     })().catch(error=>scriptErrors.push(errorText(error)));responseTasks.add(task);task.finally(()=>responseTasks.delete(task));
    });
    observeMethod(page,'goto',{onError:fail,after:async(_response,args)=>{
-    assert.ok(isGameUrl(args[0]),'Original game navigation changed');
+    assert.ok(isGameUrl(args[0],traceCase),'Original game navigation changed');
     gameSession=await page.context().newCDPSession(page);
     evidence.targetAtStart=await cdp(gameSession,'Target.getTargetInfo');
-    assert.equal(evidence.targetAtStart.targetInfo.type,'page');assert.ok(isGameUrl(evidence.targetAtStart.targetInfo.url),'Profiler attached to wrong target');
+    assert.equal(evidence.targetAtStart.targetInfo.type,'page');assert.ok(isGameUrl(evidence.targetAtStart.targetInfo.url,traceCase),'Profiler attached to wrong target');
     await cdp(gameSession,'Performance.enable',{timeDomain:'timeTicks'});
     evidence.metricClockStart=await cdp(gameSession,'Performance.getMetrics');
     evidence.pageClockStart=await page.evaluate(()=>({url:location.href,nowMs:performance.now(),timeOriginMs:performance.timeOrigin,wallTimeMs:Date.now()}));

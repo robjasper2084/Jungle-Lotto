@@ -85,8 +85,8 @@ export async function writeBuildReceipt(game){
  await writeFile(resolve(game,'dist',RECEIPT),JSON.stringify(receipt,null,2)+'\n');return receipt;
 }
 
-export function isGameUrl(value){
- try{const u=new URL(value);return u.protocol==='http:'&&u.hostname==='127.0.0.1'&&u.pathname==='/'&&u.searchParams.get('profile')==='1'&&u.searchParams.get('perfProbe')==='1';}catch{return false;}
+export function isGameUrl(value,traceCase='phone-diagnostic'){
+ try{const u=new URL(value);return u.protocol==='http:'&&u.hostname==='127.0.0.1'&&u.pathname==='/'&&u.searchParams.get('profile')==='1'&&u.searchParams.get(traceCase==='desktop-full'?'locationPerf':'perfProbe')==='1';}catch{return false;}
 }
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const categories=event=>typeof event.cat==='string'?event.cat.split(',').map(value=>value.trim()):[];
@@ -94,7 +94,7 @@ const categories=event=>typeof event.cat==='string'?event.cat.split(',').map(val
 /** Both array fixtures and bounded file passes use these same checks. Every raw
  * event is retained; only the pre-existing top-100 long-event summary is bounded.
  * CPU timestamps always use the original signed deltas, without interpolation. */
-export function createTraceSummaryAccumulator(cpu,pageEvidence){
+export function createTraceSummaryAccumulator(cpu,pageEvidence,traceCase='phone-diagnostic'){
  const processes=[],threads=[],markerEvents=[],longEvents=[],observedCategories=Object.create(null);
  let count=0,summary,start,down,end;
  const index=event=>{
@@ -109,25 +109,39 @@ export function createTraceSummaryAccumulator(cpu,pageEvidence){
   }
  };
  const beginCoverage=()=>{
-  const errors=[],mapped=[];
-  for(const label of ['profile-start-click','first-w-keydown','w-keyup']){
-   const markers=(Array.isArray(pageEvidence?.markers)?pageEvidence.markers:[]).filter(row=>row.label===label);
+  const errors=[],mapped=[],desktopFull=traceCase==='desktop-full';
+  // The full-desktop collector starts the GPU timeline immediately before the
+  // original trusted W-down, rather than recording 77 seconds of startup
+  // rendering. Its earlier profile-start-click is preserved as an independent
+  // page-side marker, never invented as a trace event.
+  const pageMarkers=Array.isArray(pageEvidence?.markers)?pageEvidence.markers:[];
+  const launch=pageMarkers.filter(row=>row.label==='profile-start-click');
+  if(desktopFull&&(launch.length!==1||!finite(launch[0].atMs)||launch[0].atMs<0||
+    markerEvents.some(e=>e.name===MARKER_PREFIX+'profile-start-click')))
+   errors.push('Invalid page-only desktop prelude marker');
+  const expected=desktopFull?['first-w-keydown','w-keyup']:['profile-start-click','first-w-keydown','w-keyup'];
+  for(const label of expected){
+   const markers=pageMarkers.filter(row=>row.label===label);
    const matches=markerEvents.filter(e=>e.name===MARKER_PREFIX+label&&categories(e).includes('blink.user_timing')&&finite(e.ts)&&finite(e.pid)&&finite(e.tid));
    const unique=[...new Map(matches.map(e=>[[e.pid,e.tid,e.ts].join(':'),e])).values()];
    if(markers.length!==1||!finite(markers[0].atMs)||markers[0].atMs<0||unique.length!==1){errors.push('Missing or ambiguous clock marker: '+label);continue;}
    mapped.push({label,pageMs:markers[0].atMs,traceUs:unique[0].ts,pid:unique[0].pid,tid:unique[0].tid,offsetUs:unique[0].ts-markers[0].atMs*1000});
   }
   const offsets=mapped.map(x=>x.offsetUs),spreadUs=offsets.length?Math.max(...offsets)-Math.min(...offsets):null;
-  if(mapped.length!==3||new Set(mapped.map(x=>[x.pid,x.tid].join(':'))).size!==1||spreadUs>1000)errors.push('Page/trace timestamp mapping incomplete or inconsistent');
-  start=mapped.find(x=>x.label==='profile-start-click');down=mapped.find(x=>x.label==='first-w-keydown');end=mapped.find(x=>x.label==='w-keyup');
-  if(!start||!down||!end||!(start.pageMs<=down.pageMs&&down.pageMs<end.pageMs&&start.traceUs<=down.traceUs&&down.traceUs<end.traceUs))errors.push('Native ride boundary order is invalid');
+  if(mapped.length!==expected.length||new Set(mapped.map(x=>[x.pid,x.tid].join(':'))).size!==1||spreadUs>1000)
+   errors.push('Page/trace timestamp mapping incomplete or inconsistent');
+  start=desktopFull&&launch.length===1?{label:'profile-start-click',pageMs:launch[0].atMs,traceUs:null}:mapped.find(x=>x.label==='profile-start-click');
+  down=mapped.find(x=>x.label==='first-w-keydown');end=mapped.find(x=>x.label==='w-keyup');
+  if(!start||!down||!end||!(start.pageMs<=down.pageMs&&down.pageMs<end.pageMs&&
+    (desktopFull||start.traceUs<=down.traceUs)&&down.traceUs<end.traceUs))
+   errors.push('Native ride boundary order is invalid');
   const nativeRide=down&&end?{startPageMs:down.pageMs,endPageMs:end.pageMs,durationMs:end.pageMs-down.pageMs,
    startTraceUs:down.traceUs,endTraceUs:end.traceUs,traceDurationMs:(end.traceUs-down.traceUs)/1000,
    basis:'Trusted first W-keydown to W-keyup; eligible active frame time is a separate measurement.'}:null;
   const rendererPid=mapped[0]?.pid,rendererTid=mapped[0]?.tid;
   if(!processes.some(p=>p.pid===rendererPid&&/renderer/i.test(p.name||'')))errors.push('Actual game renderer process absent from trace metadata');
-  if(!start||!end||!finite(cpu?.startTime)||!finite(cpu?.endTime)||!(cpu.startTime<=start.traceUs&&cpu.endTime>=end.traceUs))errors.push('CPU profile does not cover mapped ride boundaries');
-  if(!isGameUrl(pageEvidence?.url)||pageEvidence?.droppedMarkers||pageEvidence?.errors?.length)errors.push('Invalid game target or page observer evidence');
+  if(!down||!end||!finite(cpu?.startTime)||!finite(cpu?.endTime)||!(cpu.startTime<=down.traceUs&&cpu.endTime>=end.traceUs))errors.push('CPU profile does not cover mapped ride boundaries');
+  if(!isGameUrl(pageEvidence?.url,traceCase)||pageEvidence?.droppedMarkers||pageEvidence?.errors?.length)errors.push('Invalid game target or page observer evidence');
   const browserProcesses=processes.filter(p=>/browser/i.test(p.name||'')),gpuProcesses=processes.filter(p=>/gpu/i.test(p.name||''));
   const activity=rows=>({pids:rows.map(p=>p.pid),events:0,durationEvents:0,firstEventUs:null,lastEventUs:null,maximumDurationUs:0});
   summary={errors,events:count,processes,threads,gameRendererPid:rendererPid??null,gameRendererTid:rendererTid??null,
@@ -135,7 +149,7 @@ export function createTraceSummaryAccumulator(cpu,pageEvidence){
    categoryEvidence:{userTimingMarkers:mapped.length,gameRendererTimelineEvents:0},
    browserProcesses,gpuProcesses,nativeActivity:{browser:activity(browserProcesses),gpu:activity(gpuProcesses)},
    clockMapping:{markers:mapped,spreadUs,pageToTraceOffsetUs:offsets.length?offsets.reduce((a,b)=>a+b,0)/offsets.length:null,
-    note:'PerformanceMark startTime is paired with its native trace timestamp. CPU header bounds cover the capture markers; actual samples span the native W interval. Native process tasks remain observations, not GPU-execution certification.'},longEvents};
+    note:(desktopFull?'The earlier profile-start-click is a verified page-only marker; only trusted W boundaries are paired to GPU trace timestamps. ':'')+'CPU header bounds cover paired markers; actual samples span the W interval. Native process tasks are not GPU-execution certification.'},longEvents};
  };
  const observe=event=>{
   assert.ok(summary,'Begin coverage before observing events');
@@ -193,22 +207,24 @@ export function createTraceSummaryAccumulator(cpu,pageEvidence){
  return {index,beginCoverage,observe,finish};
 }
 
-export function traceSummary(trace,cpu,pageEvidence){
- const events=Array.isArray(trace)?trace:Array.isArray(trace?.traceEvents)?trace.traceEvents:[],accumulator=createTraceSummaryAccumulator(cpu,pageEvidence);
+export function traceSummary(trace,cpu,pageEvidence,traceCase='phone-diagnostic'){
+ const events=Array.isArray(trace)?trace:Array.isArray(trace?.traceEvents)?trace.traceEvents:[],accumulator=createTraceSummaryAccumulator(cpu,pageEvidence,traceCase);
  for(const event of events)accumulator.index(event);accumulator.beginCoverage();
  for(const event of events)accumulator.observe(event);return accumulator.finish();
 }
 
-export function diagnosticVerdict({source,report,traceComplete,summary,errors=[]}){
+export function diagnosticVerdict({source,report,traceComplete,summary,errors=[],traceCase='phone-diagnostic'}){
+ const desktopFull=traceCase==='desktop-full';
  const reasons=[...errors,...(summary?.errors||[])],check=(ok,why)=>{if(!ok)reasons.push(why);};
+ check(traceCase==='phone-diagnostic'||desktopFull,'Unknown source-qualified trace case');
  check(summary&&Number.isFinite(summary.gameRendererPid),'Real game renderer/timestamp summary missing');
  check(source?.harness?.gitBlob===ORIGINAL_HARNESS_BLOB,'Original harness identity mismatch');
  check(report?.sourceHead===source?.head,'Original report source mismatch');
- check(report?.mode==='diagnostic'&&report?.device==='phone'&&report?.requestedSeconds===90,'Original lane changed');
+ check(report?.mode===(desktopFull?'full':'diagnostic')&&report?.device===(desktopFull?'desktop':'phone')&&report?.requestedSeconds===90,'Original lane changed');
  check(report?.renderBackend==='angle-metal'&&/Metal/.test(report?.actualGpu?.renderer||'')&&!/SwiftShader|llvmpipe/i.test(report?.actualGpu?.renderer||''),'Native Metal evidence missing');
- check(JSON.stringify(report?.profile?.viewport)===JSON.stringify([390,844,1]),'Phone viewport/DPR changed');
- check(report?.profile?.settings?.quality==='smooth'&&report?.profile?.settings?.effectiveQuality==='smooth'&&report?.profile?.settings?.pixelRatio===1&&report?.profile?.settings?.adaptiveScale===1&&report?.profile?.settings?.cap===60,'Original quality/scale/cap changed');
- check(report?.profile?.settings?.world?.performanceDiagnostic===true,'Diagnostic scene selection changed');
+ check(JSON.stringify(report?.profile?.viewport)===JSON.stringify(desktopFull?[1440,900,1]:[390,844,1]),'Native viewport/DPR changed');
+ check(report?.profile?.settings?.quality===(desktopFull?'high':'smooth')&&report?.profile?.settings?.effectiveQuality===(desktopFull?'high':'smooth')&&report?.profile?.settings?.pixelRatio===1&&report?.profile?.settings?.adaptiveScale===1&&report?.profile?.settings?.cap===60,'Original quality/scale/cap changed');
+ check(report?.profile?.settings?.world?.performanceDiagnostic===!desktopFull,'Original scene coverage changed');
  check(report?.profile?.stopReason==='trusted-W-keyup'&&Number.isFinite(report?.profile?.activeSeconds)&&report.profile.activeSeconds>=90,'Original trusted 90-second capture incomplete');
  check(Number.isFinite(summary?.nativeRide?.durationMs)&&summary.nativeRide.durationMs>=report?.requestedSeconds*1000,'Native trusted 90-second input interval incomplete');
  check(traceComplete?.dataLossOccurred===false&&typeof traceComplete?.stream==='string','Timeline incomplete or lost data');

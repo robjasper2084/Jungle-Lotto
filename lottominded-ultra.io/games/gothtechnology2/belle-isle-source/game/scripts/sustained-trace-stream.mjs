@@ -81,8 +81,8 @@ export async function scanTraceFile(file,onEvent,{highWaterMark=1024*1024,maxRec
  return receipt;
 }
 
-export async function summarizeTraceFile(file,cpu,pageEvidence){
- const accumulator=createTraceSummaryAccumulator(cpu,pageEvidence);
+export async function summarizeTraceFile(file,cpu,pageEvidence,traceCase='phone-diagnostic'){
+ const accumulator=createTraceSummaryAccumulator(cpu,pageEvidence,traceCase);
  const first=await scanTraceFile(file,accumulator.index);
  accumulator.beginCoverage();
  const second=await scanTraceFile(file,accumulator.observe);
