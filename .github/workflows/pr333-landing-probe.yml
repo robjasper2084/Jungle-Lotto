@@ -1,0 +1,58 @@
+name: Measure full-resolution Mac bridge rendering for PR 333
+on:
+  push:
+    branches: [diagnostic-pr333-mac-landing-20261202]
+    paths: ['qa/pr333-landing/**', '.github/workflows/pr333-landing-probe.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  measure:
+    runs-on: macos-15
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: observer
+          sparse-checkout: qa/pr333-landing
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 630ff09018acfa100c92634c1a4811a608b57d79
+          path: candidate
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/scripts/jefferson-ecology-review.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/tsconfig.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46910066258
+          name: jefferson-ecology-exact-build
+          path: candidate/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Check recorded application input and output hashes
+        working-directory: candidate/lottominded-ultra.io/games/gothtechnology2
+        run: |
+          test "$(git rev-parse HEAD)" = "630ff09018acfa100c92634c1a4811a608b57d79"
+          env -u GITHUB_SHA node scripts/jefferson-ecology-review.mjs --verify-build
+          npm ci
+          npx playwright install chrome
+      - name: Compare foreground frame intervals at the same bridge view
+        run: node observer/qa/pr333-landing/bridge-probe.mjs candidate/lottominded-ultra.io/games/gothtechnology2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bridge-333-render-measurements
+          path: bridge-probe.json
+          if-no-files-found: warn
