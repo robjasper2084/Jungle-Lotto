@@ -428,8 +428,13 @@ export async function runExteriorProof({page,report,phase,motion,snapshot,guideA
    }catch(error){
     prospectiveReceipt.rejected.push({name,stage:turn.complete?'post-turn':'turn',nativeWIssued:false,turnIndex:report.exteriorTurns.length-1,turn,before:before??null,goal,ground,maxLateral,sweep:sweep??null,error:String(error)});throw error;
    }
-   let movementFailure;
-   await keyDown('w');try{await waitMotion({type:'world-target',x:before.actor.x,z:before.actor.z,dx:dx/actualLength,dz:dz/actualLength,length:actualLength,maxLateral},90_000);}catch(error){movementFailure=error;leg.movementError=String(error);}finally{await keyUp('w');}
+   let movementFailure,released=false;
+   const releaseWalk=async()=>{await keyUp('w');released=true;};
+   await keyDown('w');
+   try{
+    await waitMotion({type:'world-target',x:before.actor.x,z:before.actor.z,dx:dx/actualLength,dz:dz/actualLength,length:actualLength,maxLateral},90_000,releaseWalk);
+   }catch(error){movementFailure=error;leg.movementError=String(error);}
+   finally{if(!released)await releaseWalk();}
    try{await settle(name);}catch(error){leg.settleError=String(error);throw error;}const after=await motion();Object.assign(leg,{after,trace:await trace(name),coastTrace:await trace('settle-'+name)});
    if(movementFailure)throw movementFailure;
    for(const row of[...leg.trace,...leg.coastTrace,after]){

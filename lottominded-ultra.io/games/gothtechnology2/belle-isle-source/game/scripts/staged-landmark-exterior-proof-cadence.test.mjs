@@ -14,7 +14,10 @@ const source=await readFile(new URL('./staged-landmark-walk-proof.mjs',import.me
 const begin=source.indexOf(' async function waitMotion('),end=source.indexOf('\n const frames=',begin);
 assert(begin>=0&&end>begin,'The actual driver observer must be present');
 const definition=source.slice(begin,end).trim();
-const beforeDefinition=definition.replace("polling:rule.type==='world-target'?16:100",'polling:100');
+const beforeDefinition=definition
+ .replace('timeout=180_000,onReached','timeout=180_000')
+ .replace("polling:rule.type==='world-target'?16:100",'polling:100')
+ .replace(/try\{\s*\/\/ Stop held native[^\n]+\n\s*if\(onReached\)await onReached\(\);\s*return await handle\.jsonValue\(\);\s*\}finally/,'try{return await handle.jsonValue();}finally');
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const fixtureBytes=await readFile(new URL('./staged-landmark-exterior-proof-cadence-fixture.json',import.meta.url));
 const fixture=JSON.parse(fixtureBytes);
@@ -49,6 +52,19 @@ test('actual world-target predicate retains lateral rejection, frame deduplicati
  h.state.row=makeRow(2,.5,.411);assert.throws(()=>h.predicate(),/departed its observed route corridor/);
  h.state.row=makeRow(3,.5,0);h.evidence.traces['observed-native-walk']=Array.from({length:4096},(_,i)=>makeRow(i+4));
  assert.throws(()=>h.predicate(),/Movement trace overflow/);assert.equal(h.evidence.overflow,true);
+});
+
+test('native release runs as soon as the target is observed, before serializing or disposing the receipt',async()=>{
+ const h=observer();
+ let releases=0;
+ await h.wait(worldRule,90_000,async()=>{
+  assert.equal(h.state.jsonReads,0);
+  assert.equal(h.state.disposed,0);
+  releases++;
+ });
+ assert.equal(releases,1);
+ assert.equal(h.state.jsonReads,1);
+ assert.equal(h.state.disposed,1);
 });
 
 test('nonadvancing frames keep numeric polling while original timeout failures and handle cleanup propagate',async()=>{
