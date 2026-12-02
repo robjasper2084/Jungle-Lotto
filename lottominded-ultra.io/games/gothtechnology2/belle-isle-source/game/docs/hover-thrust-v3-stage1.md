@@ -2,7 +2,7 @@
 
 Ordinary solo and Explore Together rides select the flight profile for the chosen craft. The hoverbike uses its original steering and throttle response with free-flight lift. Jetson starts with the original steering response. Select **Sport steering** under **Ride options** for tighter turns, or use the individual player's gear controls in Explore Together. Both Jetson settings use the same lift and forward thrust. For comparison, `?hoverPhysics=legacy` selects the original controller.
 
-On iPad, High flight view keeps High scene detail and uses at most one render pixel per CSS pixel. Directional shadows update on the world shadow cadence. For device FPS measurements, `?profile=manual&renderTrace=0` retains the ride report and build marker while disabling per-draw tracing.
+On iPad, High flight view uses a framebuffer of up to 0.85 render pixels per CSS pixel, a 768-pixel directional shadow map spanning 110 metres, and earlier transitions to the existing distant tree meshes. Ground cover uses a smaller radius while flying. Mapped shadows update on the world shadow cadence. For device FPS measurements, `?profile=manual&renderTrace=0` retains the ride report and build marker while disabling per-draw tracing.
 
 ## Stage 2 preview history
 

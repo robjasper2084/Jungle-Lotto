@@ -41,7 +41,7 @@ test('iPad flight keeps High world detail while bounding the framebuffer',()=>{
  assert.equal(quality.effective,'high');
  quality.setTabletFlightView(false);
  assert.deepEqual(details,['high']);
- assert.deepEqual(pixels,[1.5,1,1.5]);
+ assert.deepEqual(pixels,[1.5,.85,1.5]);
 });
 test('DPR changes update resolution without invalidating a stable detail tier',()=>{
  const f=fixture();f.device(1);f.quality.setQuality('automatic');f.quality.setBudget(.9);

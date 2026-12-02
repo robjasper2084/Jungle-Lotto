@@ -14,7 +14,6 @@ export class WorldQuality {
  effective:EnvironmentQuality='automatic';
  scale=1;
  private tabletFlight=false;
- get tabletFlightView(){return this.tabletFlight;}
  private applied:EnvironmentQuality|undefined;
  private mappedLayout:boolean|undefined;
  private ratio=0;
@@ -44,9 +43,9 @@ export class WorldQuality {
  private apply(){
   const device=this.deviceRatio(),dpr=Number.isFinite(device)&&device>0?device:1;
   // Software WebGL has a smaller internal framebuffer budget; keep all High
-  // scene materials, geometry, and shadows. Use one pixel per CSS pixel on
-  // iPad flight views, where a raised camera exposes much more of the world.
-  const highPixelLimit=this.softwareRasterizer?.7:this.tabletFlight?1:1.5;
+  // scene materials and lighting. Tablet flight views use a bounded
+  // framebuffer because the raised camera exposes much more of the world.
+  const highPixelLimit=this.softwareRasterizer?.7:this.tabletFlight?.85:1.5;
   const ratio=this.requested==='high'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
   if(ratio!==this.ratio){this.ratio=ratio;this.pixels(ratio);}
   // Three includes the shadow layout in every lit material's program key.

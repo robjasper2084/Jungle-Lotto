@@ -201,7 +201,15 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    :cloudLightFactor(visualCloudClock,shape.coverage,shape.overcast,day,reduceMotion);
   key.intensity*=cloudLighting*(1+photoLook.warmth*.48);
   key.intensity*=chosenLook.sunScale;
-  shadowPlacement.update(key,lightDirection,x,z,eye.y);
+  const worldTier=quality as WorldPerformanceTier;
+  const tabletFlight=camera.userData.tabletFlightView===true;
+  const shadowSize=tabletFlight?768:directionalShadowResolution(worldTier,softwareShadow);
+  if(shadowQuality&&key.shadow.mapSize.x!==shadowSize){
+   key.shadow.mapSize.set(shadowSize,shadowSize);
+   key.shadow.map?.setSize(shadowSize,shadowSize);
+   key.shadow.needsUpdate=true;
+  }
+  shadowPlacement.update(key,lightDirection,x,z,eye.y,tabletFlight?55:undefined);
   // Keep the directional shader layout stable through dawn and dusk. A zero
   // shadow intensity preserves the unshadowed light without rendering a map.
   const shadowActive=shadowQuality&&key.intensity>.12;

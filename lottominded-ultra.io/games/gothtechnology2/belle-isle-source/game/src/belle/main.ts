@@ -846,7 +846,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // One weather/water frame is shared by vessel contact and every render view.
  // Apply adaptive quality first so geometry and contact use the same flat/wave mode.
  if(budgetChanged)world.setBudget(frameBudget.scale);
- if(ipad)world.quality.setTabletFlightView(!!hover?.riding&&(hover.vehicle==='jetson'||hover.vehicle==='hoverbike')&&!vr?.active&&!coop?.active);
+ if(ipad){
+  const tabletFlight=!!hover?.riding&&(hover.vehicle==='jetson'||hover.vehicle==='hoverbike')&&!vr?.active&&!coop?.active;
+  world.quality.setTabletFlightView(tabletFlight);
+  camera.userData.tabletFlightView=tabletFlight&&world.quality.effective==='high';
+  if(hover)hover.tabletFlightView=tabletFlight;
+ }
  weather?.update(dt,{running:active&&!paused&&!coop?.paused&&!hasOpenDialog()&&!document.hidden&&renderFocused&&!scenePreparing&&!online?.inputBlocked&&(!vr?.active||!vr.suspended),reducedMotion:reduced,quality:world.quality.effective,xr:renderer.xr.isPresenting,night:world.sky.nightAmount.value});
  if(!coop?.active&&!race?.active)prepareDisplayedWaterFrame(scene,camera,clock);
  coop?.refreshAvailability();
