@@ -4,7 +4,7 @@ import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {skyRadiance} from './volumetricSky.ts';
 import {riverWaveGLSL} from './riverWaves.ts';
 import {RIVER_BROAD_NORMALS,riverPhotoGlintGLSL} from './riverSurfaceDetail.ts';
-import {flatRiverPatchIndex,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
+import {flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
 import type {ShipWake} from './riverTraffic.ts';
 import {scottLayout} from './fountainLayout.ts';
@@ -138,6 +138,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  maskDistrictGround([farShader,nearShader,calmWater]);
  const far:T.Mesh=new T.Mesh(farGeometry,farShader);far.name='Detroit River distant water';scene.add(far);
  const near:T.Mesh=new T.Mesh(new T.PlaneGeometry(RIVER_PATCH_SIZE,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,RIVER_PATCH_SEGMENTS).rotateX(-Math.PI/2),nearShader);near.name='Detroit River rolling waves';near.frustumCulled=false;scene.add(near);
+ trimRiverWaveRows(near);
  const waveIndex=near.geometry.getIndex()!,flatIndex=new T.BufferAttribute(flatRiverPatchIndex(),1);
  // Both river materials are opaque. The deck can reject covered river samples,
  // then the visible river depth can reject covered sky samples.

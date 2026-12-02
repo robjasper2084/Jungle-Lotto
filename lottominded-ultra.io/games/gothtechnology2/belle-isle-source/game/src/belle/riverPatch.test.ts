@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {PlaneGeometry} from 'three';
-import {flatRiverPatchIndex,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
+import {Box3,Frustum,Matrix4,Mesh,MeshBasicMaterial,PerspectiveCamera,PlaneGeometry,Scene,Vector3,type WebGLRenderer} from 'three';
+import {trimRiverWaveRows,flatRiverPatchIndex,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {sunDirection,DEFAULT_SKY} from './skyModel.ts';
 const at=(positions:number[],i:number)=>positions.slice(i*3,i*3+3);
 test('calm water covers the original plane with upward triangles and the entire ring boundary',()=>{
@@ -63,4 +63,29 @@ test('low evening sun faces map west while retaining the day and night arc',()=>
  assert(sunDirection(7)[0]>0);assert(sunDirection(12)[1]>.9);assert(sunDirection(0)[1]<-.9);
  for(let h=0;h<=24;h+=.025){const v=sunDirection(h);assert(v.every(Number.isFinite));assert(Math.abs(Math.hypot(...v)-1)<1e-12);}
  assert.deepEqual(sunDirection(24),sunDirection(0));assert.deepEqual(DEFAULT_SKY,{hour:16.7,cycle:true,dayMinutes:20,clouds:'changing'});
+});
+
+test('river clipping retains every row that can reach a camera across the full wave envelope',()=>{
+ const size=RIVER_PATCH_SIZE,n=RIVER_PATCH_SEGMENTS;
+ const mesh=new Mesh(new PlaneGeometry(size,size,n,n).rotateX(-Math.PI/2),new MeshBasicMaterial());
+ mesh.position.set(370,0,670);mesh.updateMatrixWorld();trimRiverWaveRows(mesh);
+ const scene=new Scene(),camera=new PerspectiveCamera(58,1.6,.1,5000);
+ const renderer={xr:{isPresenting:false},getRenderTarget:()=>null} as unknown as WebGLRenderer;
+ const box=new Box3(),clip=new Matrix4(),frustum=new Frustum();
+ const bounds=(row:number)=>{const z=mesh.position.z-size/2+row*size/n;
+  return box.set(new Vector3(mesh.position.x-size/2,-.2,z),new Vector3(mesh.position.x+size/2,.2,z+size/n));};
+ let trimmed=0;
+ for(const height of [1.6,10,90])for(const pitch of [-.9,0,.8])for(let i=0;i<16;i++){
+  const yaw=i*Math.PI/8;camera.position.set(370,height,670);
+  camera.lookAt(370+Math.sin(yaw),height+pitch,670+Math.cos(yaw));camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  mesh.onBeforeRender(renderer,scene,camera,mesh.geometry,mesh.material,null!);
+  const {start,count}=mesh.geometry.drawRange;if(count<n*n*6)trimmed++;
+  for(let row=0;row<n;row++)if(frustum.intersectsBox(bounds(row))){
+   assert(start<=row*n*6&&start+count>=(row+1)*n*6);
+  }
+  mesh.onAfterRender(renderer,scene,camera,mesh.geometry,mesh.material,null!);
+  assert.deepEqual(mesh.geometry.drawRange,{start:0,count:Infinity});
+ }
+ assert(trimmed>0);mesh.geometry.dispose();mesh.material.dispose();
 });
