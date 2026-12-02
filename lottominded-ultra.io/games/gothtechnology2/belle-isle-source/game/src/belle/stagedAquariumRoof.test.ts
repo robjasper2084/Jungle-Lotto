@@ -140,8 +140,10 @@ test('other assets and world authority stay exact outside the pinned readiness a
   // Replay the roof-only revision after verifying the exact two additions
   // that bind today's visual materials to a successfully verified LOD.
   const verifiedLoad='   const root=await loadVerified(loader,spec.files[i],spec.hashes[i]);\n';
-  const dressedLoad=verifiedLoad+'   dressStudy(root,spec,candidates);\n';
-  const materialImport="import {dressStudy} from './stagedLandmarkMaterials.ts';\n";
+  const dressedLoad="   const study=await loadVerified(loader,spec.files[i],spec.hashes[i]);\n"+
+    "   const root=spec.id==='107310050'&&i===0?conservatoryCloseView(study,candidates,lod,landmarkRoot):study;\n"+
+    "   if(root===study)dressStudy(root,spec,candidates);\n";
+  const materialImport="import {conservatoryCloseView,dressStudy} from './stagedLandmarkMaterials.ts';\n";
   assert.equal(loader.split(dressedLoad).length,2);
   assert.equal(loader.split(materialImport).length,2);
   loader=loader.replace(dressedLoad,verifiedLoad).replace(materialImport,'');

@@ -177,3 +177,22 @@ export function dressStudy(root:T.Object3D,spec:StudyDefinition,originals:readon
  for(const pane of redundantPanes)pane.removeFromParent();
  if(spec.id==='107227742')fitNorthEntrance(root,spec,originals);
 }
+
+/** Seat the original curved frame and glass in the close LOD's coordinate system. */
+export function conservatoryCloseView(study:T.Object3D,originals:readonly T.Object3D[],lod:T.LOD,landmarks:T.Object3D){
+ const exterior=new T.Group();
+ const threshold=study.getObjectByName('VestibuleFlushThreshold__sidewalk');
+ if(threshold)exterior.attach(threshold);
+ landmarks.updateWorldMatrix(true,false);
+ lod.updateMatrix();
+ const toSite=new T.Matrix4().multiplyMatrices(landmarks.matrixWorld,lod.matrix).invert();
+ for(const original of originals){
+  original.updateWorldMatrix(true,false);
+  const part=original.clone(false);
+  part.name='Reference_'+original.name;
+  part.matrix.multiplyMatrices(toSite,original.matrixWorld);
+  part.matrix.decompose(part.position,part.quaternion,part.scale);
+  exterior.add(part);
+ }
+ return exterior;
+}
