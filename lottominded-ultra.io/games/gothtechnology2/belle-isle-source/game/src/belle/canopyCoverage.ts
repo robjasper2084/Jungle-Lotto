@@ -20,11 +20,13 @@ export function prepareCanopyCoverage(material:Material,far=false){
   shader.fragmentShader=shader.fragmentShader.replace(marker,marker+`
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
  float belleAutumn=clamp((vColor.r-vColor.b)*2.2,0.0,1.0);
- float belleLeafLight=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.72,1.04,.38)*belleLeafLight,belleAutumn*.52);
+ if(belleAutumn>0.0){
+  float belleLeafLight=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.72,1.04,.38)*belleLeafLight,belleAutumn*.52);
+ }
 #endif
 `);
  };
- material.customProgramCacheKey=()=>key+'|belle-canopy-coverage-v2';
+ material.customProgramCacheKey=()=>key+'|belle-canopy-coverage-v3';
  material.needsUpdate=true;
 }

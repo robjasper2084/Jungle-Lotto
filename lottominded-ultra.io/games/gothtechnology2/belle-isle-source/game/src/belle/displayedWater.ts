@@ -6,6 +6,7 @@ import {getWorldWeather} from './weatherRegistry.ts';
 
 export const WATER_CELL=RIVER_PATCH_SIZE/RIVER_PATCH_SEGMENTS;
 export const INLAND_WATER_DATUM=1.05;
+type WaterTerrain=Pick<ParkTerrain,'land'>&Partial<Pick<ParkTerrain,'contains'>>;
 export type DisplayedWaterFrame=Readonly<{sequence:number;time:number;centreX:number;centreZ:number;flat:boolean;running:boolean;reducedMotion:boolean}>;
 export type WaterSample={height:number;dx:number;dz:number;normalX:number;normalY:number;normalZ:number;datum:0|1.05;inland:boolean};
 export type WaterPose={height:number;pitch:number;roll:number;datum:0|1.05;bow:number;stern:number;positiveSide:number;negativeSide:number};
@@ -43,9 +44,11 @@ export class DisplayedWaterSurface{
  private regions:{points:ParkMap['water'][number]['points'];holes:ParkMap['water'][number]['holes'];minX:number;maxX:number;minZ:number;maxZ:number}[];
  private frame:DisplayedWaterFrame=Object.freeze({sequence:0,time:0,centreX:0,centreZ:0,flat:false,running:true,reducedMotion:false});
  private preparedKey=NaN;private nextSequence=0;private quality='high';private scratch=newWaterSample();
- readonly map:Pick<ParkMap,'water'|'island'|'mainland'|'outerIslets'>;private terrain?:Pick<ParkTerrain,'land'>;
- constructor(map:Pick<ParkMap,'water'|'island'|'mainland'|'outerIslets'>,terrain?:Pick<ParkTerrain,'land'>){
+ private readonly contains:typeof inside;
+ readonly map:Pick<ParkMap,'water'|'island'|'mainland'|'outerIslets'>;private terrain?:WaterTerrain;
+ constructor(map:Pick<ParkMap,'water'|'island'|'mainland'|'outerIslets'>,terrain?:WaterTerrain){
   this.map=map;this.terrain=terrain;
+  this.contains=terrain?.contains?.bind(terrain)??inside;
   this.regions=(map.water??[]).map(w=>({points:w.points,holes:w.holes??[],minX:Math.min(...w.points.map(p=>p[0])),maxX:Math.max(...w.points.map(p=>p[0])),minZ:Math.min(...w.points.map(p=>p[1])),maxZ:Math.max(...w.points.map(p=>p[1]))}));
  }
  snapshot(){return this.frame;}
@@ -60,7 +63,7 @@ export class DisplayedWaterSurface{
   this.frame=Object.freeze({sequence:++this.nextSequence,time:finite(time),centreX:Math.round(finite(x)/2)*2,centreZ:Math.round(finite(z)/2)*2,flat:this.quality==='smooth',running,reducedMotion});return this.frame;
  }
  datum(x:number,z:number):0|1.05{
-  for(const w of this.regions)if(x>=w.minX&&x<=w.maxX&&z>=w.minZ&&z<=w.maxZ&&inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))return INLAND_WATER_DATUM;
+  for(const w of this.regions)if(x>=w.minX&&x<=w.maxX&&z>=w.minZ&&z<=w.maxZ&&this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)))return INLAND_WATER_DATUM;
   return 0;
  }
  isWater(x:number,z:number){
@@ -83,7 +86,7 @@ export function observeDisplayedWaterView(scene:T.Scene,callback:()=>void){
  let contacts=viewContacts.get(scene);if(!contacts){contacts=new Set();viewContacts.set(scene,contacts);}
  contacts.add(callback);return()=>{contacts!.delete(callback);if(!contacts!.size)viewContacts.delete(scene);};
 }
-export function registerDisplayedWater(scene:T.Scene,map:ParkMap,terrain?:Pick<ParkTerrain,'land'>){
+export function registerDisplayedWater(scene:T.Scene,map:ParkMap,terrain?:WaterTerrain){
  const existing=surfaces.get(scene);if(existing)return existing;
  const surface=new DisplayedWaterSurface(map,terrain);surfaces.set(scene,surface);return surface;
 }
@@ -111,4 +114,23 @@ export function sampleWaterPose(surface:DisplayedWaterSurface,x:number,z:number,
  out.bow=surface.height(x+s*fore,z+c*fore);out.stern=surface.height(x-s*fore,z-c*fore);
  out.positiveSide=surface.height(x+c*side,z-s*side);out.negativeSide=surface.height(x-c*side,z+s*side);
  out.pitch=-Math.atan2(out.bow-out.stern,fore*2)||0;out.roll=Math.atan2(out.positiveSide-out.negativeSide,side*2)||0;return out;
+}
+
+/** The five hull probes of a moored boat stay at the same map coordinates.
+ * Only the river vertices underneath them change with each displayed frame. */
+export function fixedWaterPose(surface:DisplayedWaterSurface,x:number,z:number,heading:number,length:number,beam:number){
+ const s=Math.sin(heading),c=Math.cos(heading),fore=Math.max(.05,length*.4),side=Math.max(.05,beam*.4);
+ const scratch=newWaterSample();
+ function probe(px:number,pz:number){
+  const datum=surface.datum(px,pz);
+  return (frame:DisplayedWaterFrame)=>datum||sampleDisplayedRiver(px,pz,frame,scratch).height;
+ }
+ const datum=surface.datum(x,z),centre=probe(x,z),bow=probe(x+s*fore,z+c*fore),stern=probe(x-s*fore,z-c*fore);
+ const positive=probe(x+c*side,z-s*side),negative=probe(x-c*side,z+s*side);
+ return (frame:DisplayedWaterFrame,out:WaterPose)=>{
+  out.datum=datum;out.height=centre(frame);out.bow=bow(frame);out.stern=stern(frame);
+  out.positiveSide=positive(frame);out.negativeSide=negative(frame);
+  out.pitch=-Math.atan2(out.bow-out.stern,fore*2)||0;out.roll=Math.atan2(out.positiveSide-out.negativeSide,side*2)||0;
+  return out;
+ };
 }

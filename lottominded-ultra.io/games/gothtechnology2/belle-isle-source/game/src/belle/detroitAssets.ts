@@ -73,7 +73,7 @@ export function updateDistrictPack(scene:T.Scene,stage:T.Group,tiles:ReturnType<
 export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
  return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
 }
-export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],fallback:T.Group,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
+export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
  const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  const started=new Set<string>(),retry=new Map<string,number>();
  let preparation=Promise.resolve();
@@ -143,7 +143,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   }
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
-  if(streetsReady)for(const proxy of fallback.children){const [cx,cz]=proxy.userData.tile as Point;proxy.visible=Math.hypot(x-cx,z-cz)>=405;}
+  if(streetsReady)updateStreetProxies(x,z);
   for(const {stage,tiles} of packs)updateDistrictPack(scene,stage,tiles,x,z);
  };
 }
