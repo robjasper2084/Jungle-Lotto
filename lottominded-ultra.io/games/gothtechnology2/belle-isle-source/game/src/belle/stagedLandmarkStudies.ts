@@ -3,6 +3,7 @@
  * Tests and art review must pass before anyone enables this in a live build.
  */
 import * as T from 'three';
+import {dressStudy,referenceExterior} from './stagedLandmarkMaterials.ts';
 import type {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {excludeWaterfrontSkylineSites} from './waterfrontSkyline.ts';
 
@@ -76,8 +77,7 @@ export async function installStagedLandmarkStudies(loader:GLTFLoader, landmarkRo
   const lod=new T.LOD();lod.name=spec.id+'_STAGED_LODS';lod.position.set(spec.center[0],2,spec.center[1]);lod.rotation.y=spec.yaw;
   for(let i=0;i<3;i++){
    const root=await loadVerified(loader,spec.files[i],spec.hashes[i]);
-   root.name=spec.id+'_STAGED_LOD'+i;
-   root.visible=i===0; // LOD.update selects one level before each real render
+   if(i>0)dressStudy(root,spec.id,candidates);
    root.traverse(o=>{if(o instanceof T.Mesh){
     o.geometry.computeBoundingSphere();o.receiveShadow=true;
     const materials=Array.isArray(o.material)?o.material:[o.material];
@@ -85,7 +85,10 @@ export async function installStagedLandmarkStudies(loader:GLTFLoader, landmarkRo
     // the restored Palm House and its accessible entrance look sealed.
     o.castShadow=!materials.some(m=>m.transparent||m.opacity<1);
    }});
-   lod.addLevel(root,[0,180,480][i],.12);
+   const level=i===0?referenceExterior(root,candidates,lod,landmarkRoot):root;
+   level.name=spec.id+'_STAGED_LOD'+i;
+   level.visible=i===0;
+   lod.addLevel(level,[0,180,480][i],.12);
   }
   ready.push({spec,lod,originals:candidates});
  }

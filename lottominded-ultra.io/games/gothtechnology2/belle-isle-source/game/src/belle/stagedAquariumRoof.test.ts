@@ -137,6 +137,16 @@ test('other assets and world authority stay exact outside the pinned readiness a
   }
   assert.equal(blob(await readFile(new URL('public/belle/map.json',game))),receipt.collisionInputs.mapBlob);
   let loader=await readFile(new URL('src/belle/stagedLandmarkStudies.ts',game),'utf8');
+  // Replay the roof-only revision after removing the later visual-level selection.
+  const verifiedLoad='   const root=await loadVerified(loader,spec.files[i],spec.hashes[i]);\n';
+  const dressedLoad=verifiedLoad+'   if(i>0)dressStudy(root,spec.id,candidates);\n';
+  const materialImport="import {dressStudy,referenceExterior} from './stagedLandmarkMaterials.ts';\n";
+  const referenceLevel="   const level=i===0?referenceExterior(root,candidates,lod,landmarkRoot):root;\n   level.name=spec.id+'_STAGED_LOD'+i;\n   level.visible=i===0;\n   lod.addLevel(level,[0,180,480][i],.12);";
+  assert.equal(loader.split(referenceLevel).length,2);
+  loader=loader.replace(referenceLevel,'   lod.addLevel(root,[0,180,480][i],.12);');
+  assert.equal(loader.split(dressedLoad).length,2);
+  assert.equal(loader.split(materialImport).length,2);
+  loader=loader.replace(dressedLoad,verifiedLoad+"   root.name=spec.id+'_STAGED_LOD'+i;\n   root.visible=i===0; // LOD.update selects one level before each real render\n").replace(materialImport,'');
   for(const pin of Object.values(receipt.models) as any[]){assert.equal(loader.split(pin.after.sha256).length,2);loader=loader.replace(pin.after.sha256,pin.before.sha256);}
   assert.equal(blob(Buffer.from(loader)),receipt.originalLoaderBlob,'only the three asset hash pins change in the loader');
   const manifest=JSON.parse(await readFile(new URL('public/belle/staged-architecture/manifest.json',game),'utf8'));

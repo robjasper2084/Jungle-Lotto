@@ -1,4 +1,23 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {FrameBudget,sceneFrameCap} from './frameBudget.ts';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {FrameBudget,sceneFrameCap,rideFrameSlot} from './frameBudget.ts';
+test('a delayed callback does not consume the next display slot',()=>{
+ let slot=0;
+ for(const now of [19,33.4,51,66.7]){
+  const due=rideFrameSlot(now,slot,60);assert.notEqual(due,null);slot=due!;
+ }
+ assert.equal(rideFrameSlot(70,slot,60),null);
+ assert.equal(rideFrameSlot(800,slot,60),800);
+ assert.equal(rideFrameSlot(801,800,60),null);
+});
+test('a fast display still observes the selected 30 and 60 FPS caps',()=>{
+ for(const cap of [30,60]){
+  let slot=0,frames=0;
+  for(let tick=1;tick<=1440;tick++){
+   const due=rideFrameSlot(tick*1000/144,slot,cap);
+   if(due!==null){slot=due;frames++;}
+  }
+  assert.equal(frames,cap*10);
+ }
+});
 test('menus and unfocused previews reduce rendering without capping active riding',()=>{assert.equal(sceneFrameCap(60,true,false,true),60);assert.equal(sceneFrameCap(60,true,true,true),10);assert.equal(sceneFrameCap(60,true,false,false),5);assert.equal(sceneFrameCap(60,false,false,true),30);});
 test('automatic scaling reacts to sustained slow frames and recovers gradually',()=>{const b=new FrameBudget();for(let i=0;i<400;i++)b.sample(1/25,60,true);assert(b.scale<1&&b.scale>=.65);const low=b.scale;for(let i=0;i<400;i++)b.sample(1/60,60,true);assert.equal(b.scale,low);for(let i=0;i<3000;i++)b.sample(1/60,60,true);assert(b.scale>low&&b.scale<=1);});
 test('a brief load hitch and menus do not degrade automatic resolution',()=>{const b=new FrameBudget();for(let i=0;i<600;i++)b.sample(1/60,60,true);b.sample(.2,60,true);for(let i=0;i<600;i++)b.sample(.1,60,false);assert.equal(b.scale,1);b.reset();assert.equal(b.scale,1);});
