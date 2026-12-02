@@ -1,5 +1,5 @@
 import {HoverTransmission} from './hoverTransmission.ts';
-import {THRUST_PROFILES,thrustBank,thrustAcceleration,thrustSideAcceleration,groundWindScale,levelToward,thrustCameraVibration,type HoverThrustMode,type HoverThrustProfile} from './hoverThrustProfile.ts';
+import {THRUST_PROFILES,thrustAcceleration,groundWindScale,levelToward,thrustCameraVibration,type HoverThrustMode,type HoverThrustProfile} from './hoverThrustProfile.ts';
 import {inside} from './terrain.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {HOVER_TOP_SPEED,mphToMps,speedMph} from './speedUnits.ts';
@@ -184,8 +184,7 @@ export class HoverController {
     const steering=moving?settle(this.steeringInput,requestedSteering,requestedSteering===0?50:this.steeringInput.value*requestedSteering<0?32:24,dt):0;
     const jetson=selectedProfile==='jetson';
     const sportSteering=jetson&&this.jetsonSportSteering;
-    const bank=selectedProfile==='hoverbike'&&moving?thrustBank(THRUST_PROFILES.hoverbike,p.roll,input.brake?0:steering,.35+.65*smooth(this.takeoffAge),p.speed,dt):undefined;
-    this.yawRate=bank?bank.yaw:steering*1.05*gain*(sportSteering?1.6:1);
+    this.yawRate=steering*1.05*gain*(sportSteering?1.6:1);
     const heading=p.heading-this.yawRate*dt,sin=Math.sin(heading),cos=Math.cos(heading);
     const oldX=this.vx,oldZ=this.vz,speedAlong=oldX*sin+oldZ*cos,sideAlong=-oldX*cos+oldZ*sin;
     let acceleration=0,sideAcceleration=0;
@@ -197,13 +196,13 @@ export class HoverController {
       sideAcceleration=lateral/norm*10-sideAlong*(1.25+.015*Math.abs(sideAlong));
       if(forward===0&&!cruise)acceleration-=speedAlong*.04;
       if(speedAlong<-7)acceleration+=(-7-speedAlong)*3;
-      if(profile&&!cruise&&this.drive.gear!==0&&this.drive.clutch<=.05){
+      if(jetson&&!cruise&&this.drive.gear!==0&&this.drive.clutch<=.05){
+        const motor=THRUST_PROFILES.jetson;
         const demand=requestedForward===0?0:forward/norm;
-        const targetAcceleration=thrustAcceleration(profile,demand,speedAlong,HOVER_TOP_SPEED*this.drive.ratio,boostAmount,dt);
-        this.motorAcceleration=levelToward(this.motorAcceleration,targetAcceleration,profile.motorRate,dt);
+        const targetAcceleration=thrustAcceleration(motor,demand,speedAlong,HOVER_TOP_SPEED*this.drive.ratio,boostAmount,dt);
+        this.motorAcceleration=levelToward(this.motorAcceleration,targetAcceleration,motor.motorRate,dt);
         acceleration=this.motorAcceleration;
-        if(!jetson)sideAcceleration=thrustSideAcceleration(profile,sideAlong,speedAlong);
-        else if(sportSteering)sideAcceleration*=1+.7*Math.abs(steering);
+        if(sportSteering)sideAcceleration*=1+.7*Math.abs(steering);
       }else this.motorAcceleration=0;
       this.vx+=(sin*acceleration-cos*sideAcceleration)*dt;
       this.vz+=(cos*acceleration+sin*sideAcceleration)*dt;
@@ -270,12 +269,11 @@ export class HoverController {
     this.landed=this.clearance<.3&&Math.abs(p.y-contact.height-.18)<.12&&Math.abs(this.verticalSpeed)<.25&&Math.abs(p.speed)<.1;
     if(this.landed){this.flying=false;this.vx=this.vz=this.windX=this.windZ=0;this.clearMotionInput();p.speed=this.wingmanBoost=0;this.lastSafe={x:p.x,z:p.z,heading:p.heading};}
     const air=clamp((p.y-contact.height-.22)/.9,0,1),flightPitch=-clamp(acceleration*.018+speedAlong*.003,-.20,.25),flightRoll=this.mode==='drone'?clamp(this.droneSide/400,-.065,.065):clamp(this.yawRate*Math.abs(p.speed)*.014,-.34,.34);
-    if(profile){
+    if(jetson){
       // Pitch into thrust and ease back through level as the fans arrest a climb.
       const pitchTarget=moving?clamp(acceleration*.011-this.verticalSpeed*.014,-.20,.25):0;
-      p.pitch=levelToward(p.pitch,contact.pitch*(1-air)+pitchTarget*air,profile.levelRate,dt);
-      if(jetson)p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*(sportSteering?1.4:.9));
-      else p.roll=bank?contact.roll*(1-air)+bank.bank*air:levelToward(p.roll,contact.roll*(1-air),profile.levelRate,dt);
+      p.pitch=levelToward(p.pitch,contact.pitch*(1-air)+pitchTarget*air,THRUST_PROFILES.jetson.levelRate,dt);
+      p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*(sportSteering?1.4:.9));
     }else{
       p.pitch=approach(p.pitch,contact.pitch*(1-air)+flightPitch*air,dt*.7);
       p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*.9);

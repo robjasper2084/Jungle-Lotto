@@ -3,24 +3,19 @@ import assert from 'node:assert/strict';
 import {HoverController,type HoverInput} from './hoverController.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {HOVER_TOP_SPEED} from './speedUnits.ts';
-import {THRUST_PROFILES,CANDIDATE_BANK_LIMIT,thrustBank,thrustAcceleration,groundWindScale,hoverV3Preview,hoverProfileForVehicle,previewWeatherWind,thrustCameraVibration} from './hoverThrustProfile.ts';
+import {THRUST_PROFILES,thrustAcceleration,groundWindScale,hoverV3Preview,hoverProfileForVehicle,previewWeatherWind,thrustCameraVibration} from './hoverThrustProfile.ts';
 import {WeatherState} from './weatherState.ts';
 const flat={land:()=>true,height:()=>2,raycastFlight:()=>null,obstructed:()=>false} as unknown as ParkTerrain;
 const idle:HoverInput={throttle:0,steer:0,lift:0,brake:false,boost:false};
 const start={x:0,y:12,z:0,heading:0};
 function run(c:HoverController,seconds:number,input=idle,hz=120){for(let i=0;i<Math.round(seconds*hz);i++)c.advance(1/hz,input);}
 function flight(profile:'legacy'|'hoverbike'|'jetson',terrain=flat){const c=new HoverController(terrain,start,undefined,profile);assert(c.startFlight(start));return c;}
-test('candidate profile keeps old bank envelope and zero bank produces zero yaw',()=>{
+test('ground proximity dampens wind and zero elapsed time produces no Jetson thrust',()=>{
  for(const p of Object.values(THRUST_PROFILES)){
-  assert.equal(thrustBank(p,0,0,1,25,1/120).yaw,0);
-  let bank=0;
-  for(let i=0;i<240;i++)bank=thrustBank(p,bank,1,1,25,1/120).bank;
-  assert(bank>0&&bank<=CANDIDATE_BANK_LIMIT);
-  assert(thrustBank(p,bank,0,1,25,1/120).yaw>0);
   assert(groundWindScale(p,.15)<groundWindScale(p,5.15));
   assert.equal(groundWindScale(p,5.15),1);
-  assert.equal(thrustAcceleration(p,1,100,20,1,0),0);
  }
+ assert.equal(thrustAcceleration(THRUST_PROFILES.jetson,1,100,20,1,0),0);
 });
 test('default construction remains exactly the explicit legacy profile in both modes',()=>{
  for(const mode of ['classic','drone'] as const){
@@ -30,12 +25,16 @@ test('default construction remains exactly the explicit legacy profile in both m
   }
  }
 });
-test('candidate bike accelerates faster; Jetson coasts longer at matched speed',()=>{
- const a=flight('hoverbike'),b=flight('jetson');
- run(a,1,{...idle,throttle:1});run(b,1,{...idle,throttle:1});
- assert(a.pose.speed>b.pose.speed);
- for(const c of [a,b]){c.stop();run(c,40,{...idle,throttle:1});assert(c.pose.speed<=HOVER_TOP_SPEED+1e-8);}
- const a0=a.pose.speed,b0=b.pose.speed;run(a,2);run(b,2);assert(b.pose.speed/b0>a.pose.speed/a0);
+test('hoverbike matches original steering, throttle and braking while retaining its hover profile',()=>{
+ const original=flight('legacy'),bike=flight('hoverbike');
+ for(const controls of [{throttle:1},{throttle:.7,steer:.65},{},{throttle:1,boost:true},{brake:true},{throttle:-1}]){
+  const input={...idle,...controls};
+  for(let i=0;i<240;i++){
+   original.advance(1/120,input);bike.advance(1/120,input);
+   for(const field of ['x','z','heading','speed','pitch','roll'] as const)assert.equal(bike.pose[field],original.pose[field],field);
+  }
+ }
+ assert.notEqual(bike.pose.y,original.pose.y);
 });
 test('Jetson Standard reproduces original steering at matched speed and Sport tightens the turn',()=>{
  const original=flight('legacy'),standard=flight('jetson'),sport=flight('jetson');
@@ -115,7 +114,7 @@ test('candidate mixed flight has matching 30/120 Hz paths',()=>{
   const a=flight(profile),b=flight(profile);
   for(const input of [{...idle,throttle:1},{...idle,throttle:.7,steer:.4,lift:.4},{...idle,steer:-.3},{...idle,brake:true},idle]){run(a,3,input,30);run(b,3,input,120);}
   assert(Math.hypot(a.pose.x-b.pose.x,a.pose.y-b.pose.y,a.pose.z-b.pose.z)<.02);
-  assert(Math.abs(a.pose.roll)<=CANDIDATE_BANK_LIMIT+1e-9);
+  assert(Math.abs(a.pose.roll)<=.34+1e-9);
  }
 });
 

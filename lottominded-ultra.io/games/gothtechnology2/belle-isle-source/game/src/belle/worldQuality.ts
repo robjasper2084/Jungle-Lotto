@@ -13,6 +13,8 @@ export class WorldQuality {
  requested:EnvironmentQuality='automatic';
  effective:EnvironmentQuality='automatic';
  scale=1;
+ private tabletFlight=false;
+ get tabletFlightView(){return this.tabletFlight;}
  private applied:EnvironmentQuality|undefined;
  private mappedLayout:boolean|undefined;
  private ratio=0;
@@ -26,6 +28,11 @@ export class WorldQuality {
  setQuality(value:string){
   this.requested=environmentQuality(value);this.effective=this.requested;this.scale=1;this.apply();
  }
+ setTabletFlightView(active:boolean){
+  if(this.tabletFlight===active)return;
+  this.tabletFlight=active;
+  this.apply();
+ }
  setBudget(value:number){
   if(this.requested!=='automatic'||!Number.isFinite(value))return;
   this.scale=Math.max(.25,Math.min(1,value));
@@ -37,8 +44,10 @@ export class WorldQuality {
  private apply(){
   const device=this.deviceRatio(),dpr=Number.isFinite(device)&&device>0?device:1;
   // Software WebGL has a smaller internal framebuffer budget; keep all High
-  // scene materials, geometry, and shadows. Native hardware retains full DPR.
-  const ratio=this.requested==='high'?Math.min(dpr,this.softwareRasterizer?.7:1.5):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
+  // scene materials, geometry, and shadows. Use one pixel per CSS pixel on
+  // iPad flight views, where a raised camera exposes much more of the world.
+  const highPixelLimit=this.softwareRasterizer?.7:this.tabletFlight?1:1.5;
+  const ratio=this.requested==='high'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
   if(ratio!==this.ratio){this.ratio=ratio;this.pixels(ratio);}
   // Three includes the shadow layout in every lit material's program key.
   // Automatic can suspend shadow draws without relinking the entire view.
