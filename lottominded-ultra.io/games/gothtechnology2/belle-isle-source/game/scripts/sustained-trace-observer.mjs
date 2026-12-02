@@ -9,6 +9,9 @@ const save=(file,value)=>writeFile(file,JSON.stringify(value,null,2)+'\n');
 const errorText=error=>error?.stack||String(error);
 const categories=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
  'v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
+// Flush happens after the ride and CPU sampling have stopped. Give Chrome
+// time to finish exporting the full trace while keeping a bounded deadline.
+const timelineFlushTimeoutMs=180_000;
 
 /** Observer exceptions are recorded; the exact native receiver, arguments,
  * result and exception are retained. Used only by this diagnostic preload. */
@@ -71,7 +74,7 @@ export async function installSustainedTrace(chromium,{game,output,source,onFailu
     if(recording){
      try{
       let complete,timer;
-      const ended=new Promise((ok,reject)=>{complete=ok;timer=setTimeout(()=>reject(Error('Timeline flush timed out')),60000);});
+      const ended=new Promise((ok,reject)=>{complete=ok;timer=setTimeout(()=>reject(Error('Timeline flush timed out after '+timelineFlushTimeoutMs+' ms')),timelineFlushTimeoutMs);});
       const onComplete=value=>complete(value);browserSession.once('Tracing.tracingComplete',onComplete);
       try{await cdp(browserSession,'Tracing.end');evidence.traceComplete=await ended;}
       finally{clearTimeout(timer);browserSession.off('Tracing.tracingComplete',onComplete);}

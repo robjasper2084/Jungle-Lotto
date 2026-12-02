@@ -55,6 +55,7 @@ jobs:
           BELLE_PAGES_DISTRICT_ASSETS: '1'
           VITE_POLYHAVEN_ROCK_PREVIEW: '1'
           VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
         run: |
           npm ci
           npm run check

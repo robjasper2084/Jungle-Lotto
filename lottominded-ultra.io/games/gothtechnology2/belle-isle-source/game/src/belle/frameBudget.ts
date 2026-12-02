@@ -37,3 +37,13 @@ export class FrameBudget {
  }
 }
 export function sceneFrameCap(cap:number,active:boolean,overlay:boolean,focused:boolean){return !focused?5:overlay?10:active?cap:30;}
+
+/** Return the scheduled slot for this paint. Carry small RAF timing errors
+ * forward so a late callback does not delay the following on-time frame. */
+export function rideFrameSlot(now:number,lastSlot:number,cap:number):number|null{
+ const period=1000/cap;
+ const slots=Math.floor((now-lastSlot+.8)/period);
+ if(slots<1)return null;
+ // After a long gap start a fresh cadence. Never replay missed frames.
+ return slots>2?now:lastSlot+slots*period;
+}

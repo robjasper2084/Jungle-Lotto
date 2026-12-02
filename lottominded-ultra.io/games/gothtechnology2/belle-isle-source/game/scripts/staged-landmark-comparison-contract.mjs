@@ -48,7 +48,15 @@ export function assertObservedCamera(observation){
  const window=observation.captureWindow;
  assert.equal(window?.kind,'one-shot-native-pass-boundary','Missing the one-shot capture boundary');
  assert(Number.isFinite(window.atMs)&&window.atMs>=0&&Number.isSafeInteger(window.afterSequence)&&window.afterSequence>0,'Invalid capture boundary');
- assert(Number.isSafeInteger(window.afterRendererFrame)&&window.afterRendererFrame>=window.afterSequence,'Invalid native frame boundary');
+ assert(Number.isSafeInteger(window.afterRendererFrame)&&window.afterRendererFrame>=0,'Invalid native frame boundary');
+ // Independent startup epochs are not comparable. Bind both counters to the
+ // retained one-shot boundary. Do not accept any unexplained extra, skipped,
+ // reset or incomplete native pass in the capture window.
+ const assertNativeProgress=pass=>{
+  assert(Number.isSafeInteger(pass?.sequence)&&pass.sequence>window.afterSequence,'Invalid post-boundary observer sequence');
+  assert(Number.isSafeInteger(pass.rendererFrameBefore)&&pass.rendererFrameBefore>=0&&Number.isSafeInteger(pass.rendererFrameAfter)&&pass.rendererFrameAfter===pass.rendererFrameBefore+1,'Invalid native per-pass frame progression');
+  assert.equal(pass.rendererFrameAfter-window.afterRendererFrame,pass.sequence-window.afterSequence,'Native frame progression differs from the one-shot boundary');
+ };
  assert(Number.isSafeInteger(window.preparationInvalidPasses)&&window.preparationInvalidPasses>=0,'Missing preserved preparation count');
  assert.equal(observation.captureInvalidPasses,0,'The observer missed or invalidated a capture-window island pass');
  assert.equal(observation.invalidPasses,window.preparationInvalidPasses,'Lifetime invalid passes do not reconcile with the preserved preparation count');
@@ -64,6 +72,7 @@ export function assertObservedCamera(observation){
  assert.equal(observation.inventory?.overflow,false,'The scene inventory is incomplete');
  const row=observation.latest;
  assert(row?.valid&&Number.isSafeInteger(row.sequence)&&row.sequence>0,'The actual onscreen pass is invalid');
+ assertNativeProgress(row);
  assert.deepEqual(row.issues,[],'The actual onscreen pass has incomplete coverage');
  assert(row.colorDirectInvocations>0&&row.colorSubmitted?.calls>0,'No real color submission was observed');
  for(const key of counterKeys){
@@ -96,6 +105,7 @@ export function assertObservedCamera(observation){
  for(const [index,pass] of tail.entries()){
   assert(pass.valid===true&&pass.observationPhase==='capture'&&pass.sequence>window.afterSequence,'A settling pass predates the capture boundary or is invalid');
   assert.equal(pass.sequence,tail[0].sequence+index,'The settling history has a missing pass');
+  assertNativeProgress(pass);
   assert.deepEqual(pass.issues,[]);assert.equal(pass.scene.uuid,row.scene.uuid);assert.equal(pass.camera.uuid,row.camera.uuid);
   for(const [key] of cameraInputs)assert.deepEqual(pass.camera.gpu[key+'Bits'],row.camera.gpu[key+'Bits'],'The camera did not settle for six complete passes');
  }

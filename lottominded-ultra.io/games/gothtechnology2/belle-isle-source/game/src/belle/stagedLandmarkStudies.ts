@@ -3,6 +3,7 @@
  * Tests and art review must pass before anyone enables this in a live build.
  */
 import * as T from 'three';
+import {dressStudy} from './stagedLandmarkMaterials.ts';
 import type {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {excludeWaterfrontSkylineSites} from './waterfrontSkyline.ts';
 
@@ -76,6 +77,7 @@ export async function installStagedLandmarkStudies(loader:GLTFLoader, landmarkRo
   const lod=new T.LOD();lod.name=spec.id+'_STAGED_LODS';lod.position.set(spec.center[0],2,spec.center[1]);lod.rotation.y=spec.yaw;
   for(let i=0;i<3;i++){
    const root=await loadVerified(loader,spec.files[i],spec.hashes[i]);
+   dressStudy(root,spec,candidates);
    root.name=spec.id+'_STAGED_LOD'+i;
    root.visible=i===0; // LOD.update selects one level before each real render
    root.traverse(o=>{if(o instanceof T.Mesh){
