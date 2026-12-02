@@ -151,17 +151,22 @@
     },
     "src/belle/distantMaple.ts": {
       "historicBlob": "3645d7fb9b2c66cbdb833d6c8fb0a5ceff222626",
-      "integratedBlob": "ce5b7ab929d856657449600522d6a1bf91a0a874",
+      "integratedBlob": "268c34fffe6849da4bc66a88eeffbb70beb32bc9",
       "edits": [
         {
-          "offset": 1945,
-          "length": 474,
+          "offset": 1486,
+          "length": 23,
+          "historicText": ""
+        },
+        {
+          "offset": 1968,
+          "length": 412,
           "historicText": "  if(near<=0)return;\n  // Bound the perspective derivative over this tile. An on-axis grove need\n  // not pay the displacement bound for a leaf in a corner of the viewport.\n"
         },
         {
-          "offset": 2633,
-          "length": 176,
-          "historicText": "  const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;\n  // Each authored outline edge maps linearly onto the folded diamond. The\n  // greatest paired endpoint displacement is 0.12292 m before instance scale.\n  const error=mapleOutlineError*2.2*mesh.matrixWorld.getMaxScaleOnAxis();\n  if(near>error && error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)\n"
+          "offset": 2594,
+          "length": 508,
+          "historicText": "  const focal=Math.max(Math.abs(p[0])*pixels.x,Math.abs(p[5])*pixels.y)/2;\n  // Each authored outline edge maps linearly onto the folded diamond. The\n  // greatest paired endpoint displacement is 0.12292 m before instance scale.\n  const error=mapleOutlineError*2.2*mesh.matrixWorld.getMaxScaleOnAxis();\n  if(near>error && error*focal*Math.hypot(1,slopeX,slopeY)<(near-error)*.5)\n   detail.geometry.setDrawRange(detail.originalCount,6);\n"
         }
       ]
     },
