@@ -209,13 +209,19 @@ export class JetsonCockpitController {
     if (!this.THREE.CanvasTexture || !this.THREE.MeshBasicMaterial) {
       throw new Error('Three.js CanvasTexture and MeshBasicMaterial are required for the dashboard.');
     }
-    canvas.width = 1024;
-    canvas.height = 512;
+    const scale = options.compactDisplay ? 0.5 : 1;
+    canvas.width = 1024 * scale;
+    canvas.height = 512 * scale;
+    if (scale !== 1) ctx.scale(scale, scale);
     this.canvas = canvas;
     this.context = ctx;
     this._texture = new this.THREE.CanvasTexture(canvas);
     // glTF UV0 follows the exporter convention; avoid the usual canvas Y flip.
     this._texture.flipY = false;
+    if (options.compactDisplay) {
+      this._texture.generateMipmaps = false;
+      this._texture.minFilter = this.THREE.LinearFilter;
+    }
     if (this.THREE.SRGBColorSpace !== undefined) this._texture.colorSpace = this.THREE.SRGBColorSpace;
     this._displayMaterial = new this.THREE.MeshBasicMaterial({ map: this._texture, toneMapped: false });
     const surface = this._nodes.get('Dash_Dynamic_Surface');

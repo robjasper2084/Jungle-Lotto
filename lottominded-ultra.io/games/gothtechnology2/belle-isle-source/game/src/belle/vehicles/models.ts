@@ -29,7 +29,7 @@ async function asset(file:keyof typeof files){
  })();cache.set(file,task);task.catch(()=>cache.delete(file));}return task;
 }
 export type VehicleModel={root:T.Group;rider:T.Object3D;choice:AuthoredChoice;eye:(out:T.Vector3)=>T.Vector3;firstPerson:(value:boolean)=>void;update:(pose:HoverPose,dt:number,running:boolean,power:number,energy:number,lights?:boolean,brake?:boolean)=>void;dispose:()=>void};
-export type VehicleModelOptions={preview?:boolean;signal?:AbortSignal};
+export type VehicleModelOptions={preview?:boolean;signal?:AbortSignal;compactDashboard?:boolean};
 export async function createVehicleModel(choice:AuthoredChoice,preparation?:AbortSignal|VehicleModelOptions):Promise<VehicleModel>{
  const options:VehicleModelOptions|undefined=preparation&&'aborted' in preparation?{signal:preparation}:preparation;
  const signal=options?.signal;
@@ -49,7 +49,7 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
  try{
   let actions:T.AnimationAction[]=[],corleoActions:ReturnType<typeof createCorleoActions>|undefined,dashboard:ReturnType<typeof corleoDashboard>|undefined,fit:ReturnType<typeof fitCorleoRider>|undefined;
   if(choice.vehicle==='jetson'){
-   cockpit=new JetsonCockpitController(T,model,{PilotID:choice.pilot,LiveryID:choice.livery});
+   cockpit=new JetsonCockpitController(T,model,{PilotID:choice.pilot,LiveryID:choice.livery,compactDisplay:options?.compactDashboard});
    variants=new JetsonVariantSystem(T,model,{PilotID:choice.pilot,LiveryID:choice.livery,cloneSkinned:clone,cockpitController:cockpit,loadPilot:(id:string)=>asset(id==='maverick'?'pilot-maverick.glb':'pilot-professional.glb')});await variants.ready;check();
    model.traverse(o=>{if(o.userData.jetson_pilot_instance)rider=o;});
   }else{

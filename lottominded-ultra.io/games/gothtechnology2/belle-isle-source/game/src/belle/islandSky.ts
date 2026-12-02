@@ -6,7 +6,7 @@ import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 
 import * as T from 'three';
-import {directionalShadowResolution,islandRenderOrder,softwareWebGLRenderer,type WorldPerformanceTier} from './worldPerformancePolicy.ts';
+import {ShadowMapCadence,directionalShadowResolution,islandRenderOrder,softwareWebGLRenderer,type WorldPerformanceTier} from './worldPerformancePolicy.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {BroaderPresentation} from './broaderPresentation.ts';
 import {defaultTracedSky,tracedSkyEnabled} from './presentationPolicy.ts';
@@ -164,6 +164,8 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const daylightAmbient=new T.Color('#d8e8f5');
  const eye=new T.Vector3(),lightDirection=new T.Vector3(),tempColor=new T.Color(),fogColor=new T.Color(),reflectionTint=new T.Color();
  const shadowPlacement=new DirectionalShadowPlacement();
+ const tabletShadowCadence=new ShadowMapCadence(.25);
+ let tabletShadowActive=false;
  const referenceHorizon=new T.Color('#dcded7'),referenceZenith=new T.Color('#8daec2'),referenceFog=new T.Color('#d8d4c5');
  // Natural atmospheric colors; the anime materials elsewhere keep their own finish.
  const referenceColors={zenith:new T.Color('#397fb5'),horizon:new T.Color('#9dbdd1'),warm:new T.Color('#eed3ae'),cloudColor:new T.Color('#e5edf3'),sunColor:new T.Color('#fff1dc')};
@@ -213,8 +215,12 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   // Keep the directional shader layout stable through dawn and dusk. A zero
   // shadow intensity preserves the unshadowed light without rendering a map.
   const shadowActive=shadowQuality&&key.intensity>.12;
-  if(shadowActive&&!key.shadow.autoUpdate)key.shadow.needsUpdate=true;
-  key.shadow.intensity=shadowActive?1:0;key.shadow.autoUpdate=shadowActive;
+ const pacedShadow=tabletFlight&&shadowActive;
+ if(pacedShadow!==tabletShadowActive){tabletShadowActive=pacedShadow;tabletShadowCadence.reset();}
+ if(pacedShadow){
+  if(tabletShadowCadence.shouldRefresh(performance.now()/1000,x,z))key.shadow.needsUpdate=true;
+ }else if(shadowActive&&!key.shadow.autoUpdate)key.shadow.needsUpdate=true;
+ key.shadow.intensity=shadowActive?1:0;key.shadow.autoUpdate=shadowActive&&!tabletFlight;
   scene.environmentIntensity=(.28+day*.31)*dim*(1-photoLook.warmth*.09)*chosenLook.environmentScale;fogColor.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.10*(1-day));(scene.fog as T.FogExp2).color.copy(fogColor).lerp(referenceFog,photoLook.haze*.09).lerp(artColors[artStyle].fog,chosenLook.fogMix);(scene.fog as T.FogExp2).density=islandHazeDensity(shape.overcast,night)*chosenLook.hazeScale+(look?0:sharedEnvironment.circuitCloudDensity*.0006);
   if(weather){
    weather.prepareView(camera,quality);const conditions=weather.getSnapshot(),storm=conditions.rain*(conditions.mode==='storm'?.46:.22);
