@@ -34,17 +34,25 @@ const northFinishes=new Map([
 ]);
 const entrances=new WeakMap<readonly T.Object3D[],T.Group>();
 
-function copyNorthFaces(source:T.Mesh,toSite:T.Matrix4,cut:number){
+function copyNorthFaces(source:T.Mesh,toSite:T.Matrix4,cut:number,stepFaces?:boolean){
  const input=source.geometry,position=input.getAttribute('position'),index=input.index;
  if(!index)return;
  const near=new Uint8Array(position.count),v=new T.Vector3();
- for(let i=0;i<position.count;i++)near[i]=Number(v.fromBufferAttribute(position,i).applyMatrix4(toSite).z>=cut);
+ const steps=stepFaces===undefined?null:new Uint8Array(position.count);
+ for(let i=0;i<position.count;i++){
+  v.fromBufferAttribute(position,i).applyMatrix4(toSite);
+  near[i]=Number(v.z>=cut);
+  // Four authored 0.15 m treads in the same footprint as the terrain stairs.
+  // Separate them from the limestone facade so ground fit reads the drawn treads.
+  if(steps)steps[i]=Number(v.z>=39.5999&&v.z<=41.0401&&Math.abs(v.x)<=2.1001&&v.y>=-.0001&&v.y<=.6001);
+ }
  // Keep whole original facade triangles and their winding; the neighboring
  // walls and detached interior ornaments share the same material batches.
  const selected:number[]=[],vertices:number[]=[],remap=new Map<number,number>();
  for(let i=0;i<index.count;i+=3){
   const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
   if(!near[a]||!near[b]||!near[c])continue;
+  if(steps&&Boolean(steps[a]&&steps[b]&&steps[c])!==stepFaces)continue;
   for(const old of [a,b,c]){
    let next=remap.get(old);
    if(next===undefined){next=vertices.length;vertices.push(old);remap.set(old,next);}
@@ -73,20 +81,30 @@ function fitNorthEntrance(root:T.Object3D,spec:StudyDefinition,originals:readonl
   entrance=new T.Group();
   for(const source of originals){
    if(!(source instanceof T.Mesh)||!(source.material instanceof T.MeshStandardMaterial))continue;
-   const cut=northFinishes.get(source.material.name);
+   const finish=source.material.name,cut=northFinishes.get(finish);
    if(cut===undefined)continue;
    source.updateMatrix();
-   const geometry=copyNorthFaces(source,toSite.clone().multiply(source.matrix),cut);
+   const transform=toSite.clone().multiply(source.matrix),limestone=finish==='Aquarium aged limestone';
+   const geometry=copyNorthFaces(source,transform,cut,limestone?false:undefined);
    if(!geometry)continue;
    const part=new T.Mesh(geometry,source.material);
-   part.name='North entrance · '+source.material.name;
+   part.name='North entrance · '+finish;
    part.userData.aquariumFinish=true;
    entrance.add(part);
+   if(limestone){
+    const treads=copyNorthFaces(source,transform,cut,true);
+    if(treads){
+     const stair=new T.Mesh(treads,source.material);
+     stair.name='EntranceOutsideSteps__live_limestone';
+     stair.userData.aquariumFinish=true;
+     entrance.add(stair);
+    }
+   }
   }
   entrances.set(originals,entrance);
  }
  // Minimal test scenes and an unavailable facade keep the complete staged model.
- if(entrance.children.length!==northFinishes.size)return;
+ if(entrance.children.length!==northFinishes.size+1)return;
  const replace:T.Mesh[]=[];
  root.traverse(object=>{
   if(!(object instanceof T.Mesh))return;

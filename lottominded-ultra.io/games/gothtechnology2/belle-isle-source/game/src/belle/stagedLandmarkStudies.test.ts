@@ -7,6 +7,8 @@ import {replaceableLegacyMesh,STUDY_SITES,installStagedLandmarkStudies} from './
 import {addWaterfrontSkyline,excludeWaterfrontSkylineSites,waterfrontSkylineSiteReceipts} from './waterfrontSkyline.ts';
 import {StaticPaletteBatch} from './staticPaletteBatch.ts';
 import {createStagedLandmarkProof} from './stagedLandmarkProof.ts';
+import {readStagedGroundFit} from './stagedLandmarkGroundFit.ts';
+import {ParkTerrain,type ParkMap} from './terrain.ts';
 import skylinePlan from './windsorSkyline.json' with {type:'json'};
 
 const originalFetch=globalThis.fetch;
@@ -46,7 +48,7 @@ test('explicit identifier classifier protects interiors and leaves Scott and roa
 });
 
 const siteIds=STUDY_SITES.map(s=>s.id);
-test('all shipped study levels use the original masonry maps and glazed west facade',async()=>{
+test('the installed study levels retain original finishes and match the walking surfaces',async()=>{
  const source=new GLTFLoader();
  source.register(()=>({name:'skip-image-decode',loadTexture:()=>Promise.resolve(new T.Texture())}));
  const bytes=await readFile(new URL('../../public/belle/landmarks.glb',import.meta.url));
@@ -59,12 +61,20 @@ test('all shipped study levels use the original masonry maps and glazed west fac
  globalThis.fetch=modelFetch as typeof fetch;
  try{
   const installed=await installStagedLandmarkStudies(new GLTFLoader(),landmarks);
+  const map=JSON.parse(await readFile(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+  landmarks.updateMatrixWorld(true);
+  const fit=readStagedGroundFit(landmarks,new ParkTerrain(map),{aquarium:map.aquarium,conservatory:map.conservatory});
+  assert.equal(fit.structuralReceiptPassed,true);
+  const exteriorSteps=fit.stairs.samples.filter(sample=>sample.part==='outside-step');
+  assert.equal(exteriorSteps.length,48);
+  assert(exteriorSteps.every(sample=>sample.surface?.mesh==='EntranceOutsideSteps__live_limestone'));
   for(let level=0;level<3;level++){
    const aquarium=landmarks.getObjectByName('107227742_STAGED_LOD'+level)!;
    const part=(name:string)=>aquarium.getObjectByName('North entrance · '+name) as T.Mesh;
    const letters=part('Aquarium inscription limestone'),masonry=part('Aquarium aged limestone');
    const canopy=part('Aquarium entrance patinated copper');
    assert.equal(letters.material,inscription);assert.equal(masonry.material,limestone);
+   assert.equal((aquarium.getObjectByName('EntranceOutsideSteps__live_limestone') as T.Mesh).material,limestone);
    assert.equal(part('Weathered red brick').material,brick);
    for(const mesh of [letters,masonry,canopy]){
     mesh.geometry.computeBoundingBox();
