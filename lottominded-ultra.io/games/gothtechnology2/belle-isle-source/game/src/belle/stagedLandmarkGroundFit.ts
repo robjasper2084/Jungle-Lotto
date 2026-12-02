@@ -46,10 +46,7 @@ export function readStagedGroundFit(root:T.Object3D,terrain:GroundTerrain,layout
    ...Array.from({length:s.count-1},(_,i)=>({part:'inside-step',number:i+1,v:s.landingEnd+(i+.5)*s.tread})),
   ];
   for(const [level,entry]of aquariumLod.levels.entries()){
-   const referenceSteps=entry.object.getObjectByName('Reference_107227742_Aquarium_aged_limestone');
-   const floors=referenceSteps instanceof T.Mesh
-    ?[referenceSteps,...meshes(root,m=>m.name==='107227742_Aquarium_mosaic_floor')]
-    :meshes(entry.object,m=>/^Entrance(?:OutsideSteps|InsideSteps|FlatLanding)__/.test(m.name));
+   const floors=meshes(entry.object,m=>/^Entrance(?:OutsideSteps|InsideSteps|FlatLanding)__/.test(m.name));
    for(const u of [-s.width*.36,-s.width*.2,s.width*.2,s.width*.36])for(const station of stations){
     const p=world(aquarium,u,station.v),support=terrain.height(p.x,p.z,2),surface=readGroundSurface(floors,p.x,p.z,support+1);
     stairRows.push({level,u,...station,...p,support,surface,difference:surface?surface.height-support:null});
