@@ -33,42 +33,6 @@ function finiteFrustum(frustum:T.Frustum){
   Number.isFinite(plane.normal.x)&&Number.isFinite(plane.normal.y)&&Number.isFinite(plane.normal.z)&&plane.normal.lengthSq()>.5);
 }
 
-// Every vegetation pool in a view reads the same camera matrices. Split views,
-// projection changes and camera movement can all occur within one frame.
-class TreeCameraFrustum {
- private readonly world=new T.Matrix4();
- private readonly inverse=new T.Matrix4();
- private readonly projection=new T.Matrix4();
- private readonly combined=new T.Matrix4();
- private readonly planes=new T.Frustum();
- private reversed?:boolean;
- private valid=false;
-
- read(camera:T.Camera){
-  if(this.reversed===camera.reversedDepth&&this.world.equals(camera.matrixWorld)&&
-   this.inverse.equals(camera.matrixWorldInverse)&&this.projection.equals(camera.projectionMatrix))
-   return this.valid?this.planes:undefined;
-  this.reversed=camera.reversedDepth;
-  this.world.copy(camera.matrixWorld);this.inverse.copy(camera.matrixWorldInverse);this.projection.copy(camera.projectionMatrix);
-  this.valid=false;
-  if(cameraAffine(this.world)&&cameraAffine(this.inverse)&&finiteMatrix(this.projection)){
-   const worldDet=this.world.determinant(),projectionDet=this.projection.determinant();
-   if(Number.isFinite(worldDet)&&Math.abs(worldDet)>1e-12&&Number.isFinite(projectionDet)&&Math.abs(projectionDet)>1e-12){
-    this.combined.multiplyMatrices(this.projection,this.inverse);
-    this.planes.setFromProjectionMatrix(this.combined,T.WebGLCoordinateSystem,this.reversed);
-    this.valid=finiteFrustum(this.planes);
-   }
-  }
-  return this.valid?this.planes:undefined;
- }
-}
-const cameraViews=new WeakMap<T.Camera,TreeCameraFrustum>();
-function treeCameraFrustum(camera:T.Camera){
- let view=cameraViews.get(camera);
- if(!view){view=new TreeCameraFrustum();cameraViews.set(camera,view);}
- return view.read(camera);
-}
-
 /** The view and the live directional shadow camera both use the same
  * instance buffers. Retain the union of their conservative bounds. */
 export class TreeShadowVisibility {
@@ -149,6 +113,40 @@ function transformMagnitude(source:T.Sphere,instance:T.Matrix4,world:T.Matrix4){
  * unchanged membership; every actual view, including rotation in place, is tested.
  */
 export interface TreeBoundsCounts {requests:number;transforms:number}
+/** The original conservative camera tests are shared by all pools in one synchronous draw. */
+export class TreeCameraVisibility {
+ readonly projection=new T.Matrix4();
+ readonly frustum=new T.Frustum();
+ camera?:T.Camera;
+ canCull=false;
+ margin=0;
+ private readonly world=new T.Matrix4();
+ private readonly inverse=new T.Matrix4();
+ private readonly lens=new T.Matrix4();
+ private reversed?:boolean;
+ read(camera:T.Camera){
+  if(this.camera===camera&&this.reversed===camera.reversedDepth&&this.world.equals(camera.matrixWorld)&&this.inverse.equals(camera.matrixWorldInverse)&&this.lens.equals(camera.projectionMatrix))return this;
+  this.camera=camera;this.reversed=camera.reversedDepth;
+  this.world.copy(camera.matrixWorld);this.inverse.copy(camera.matrixWorldInverse);this.lens.copy(camera.projectionMatrix);
+  let cull=!(camera as T.ArrayCamera).isArrayCamera&&cameraAffine(camera.matrixWorld)&&cameraAffine(camera.matrixWorldInverse)&&finiteMatrix(camera.projectionMatrix);
+  if(cull){
+   const worldDet=camera.matrixWorld.determinant(),projectionDet=camera.projectionMatrix.determinant();
+   cull=Number.isFinite(worldDet)&&Math.abs(worldDet)>1e-12&&Number.isFinite(projectionDet)&&Math.abs(projectionDet)>1e-12;
+  }
+  if(cull){
+   this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+   this.frustum.setFromProjectionMatrix(this.projection,T.WebGLCoordinateSystem,camera.reversedDepth);
+   cull=finiteFrustum(this.frustum);
+  }
+  const e=camera.matrixWorld.elements;
+  this.margin=16*FLOAT32_EPSILON*(Math.max(Math.abs(e[12]),Math.abs(e[13]),Math.abs(e[14]))+1);
+  this.canCull=cull;
+  return this;
+ }
+}
+
+const cameraViews=new WeakMap<T.Camera,TreeCameraVisibility>();
+
 export class TreeInstanceVisibility {
  private readonly boundsCounts?:TreeBoundsCounts;
  private readonly parts:Part[];
@@ -164,6 +162,32 @@ export class TreeInstanceVisibility {
  private readonly sphere=new T.Sphere();private readonly union=new T.Sphere();
  private readonly paired=new T.Sphere();
  private readonly box=new T.Box3();
+ private readonly lastProjection=new T.Matrix4();
+ private lastMargin=NaN;
+ private lastRefined=false;
+ private lastReversed=false;
+ private farCells:{box:T.Box3;outside:boolean}[]=[];
+ private farCellOf:Uint32Array|null=null;
+ private rebuildFarCells(){
+  this.lastMargin=NaN;
+  this.farCellOf=null;
+  this.farCells.length=0;
+  if(this.pool!=='far'||this.count<128)return;
+  const cellOf=new Uint32Array(this.count);
+  const ids=new Map<string,number>();
+  for(let i=0;i<this.count;i++){
+   const offset=i*4,x=this.bounds[offset],y=this.bounds[offset+1],z=this.bounds[offset+2],r=this.bounds[offset+3];
+   if(!Number.isFinite(r)||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))continue;
+   const key=Math.floor(x/128)+','+Math.floor(z/128);
+   let id=ids.get(key);
+   if(id===undefined){id=this.farCells.length+1;ids.set(key,id);this.farCells.push({box:new T.Box3(),outside:false});}
+   cellOf[i]=id;
+   const box=this.farCells[id-1].box;
+   box.min.min(this.box.min.set(x-r,y-r,z-r));
+   box.max.max(this.box.max.set(x+r,y+r,z+r));
+  }
+  this.farCellOf=cellOf;
+ }
  private readonly refineBounds:boolean;
  constructor(meshes:readonly T.InstancedMesh[],renderProbe?:NatureRenderProbe,pool:'far'|'near'='far',boundsCounts?:TreeBoundsCounts,
   refineBounds=false,localBound?:T.Sphere){
@@ -265,9 +289,9 @@ export class TreeInstanceVisibility {
    part.localBounds.prepare(part.base,part.matrix.source);
    this.union.makeEmpty();let valid=true,transforms=0;
    for(let i=0;i<count;i++){
-    this.matrix.fromArray(part.matrix.source,i*16);
     const sourceId=hasSourceIds?sourceIds![i]:undefined;
     if(!part.localBounds.restore(sourceId,i*16,this.sphere)){
+     this.matrix.fromArray(part.matrix.source,i*16);
      if(!transformedSphere(part.base,this.matrix,this.sphere)){valid=false;reuseLocalBounds=false;break;}
      transforms++;part.localBounds.remember(sourceId,i*16,this.sphere);
     }
@@ -297,6 +321,7 @@ export class TreeInstanceVisibility {
   this.ready=true;
   if(reuseLocalBounds){for(const part of this.parts)part.world.set(part.mesh.matrixWorld.elements);}
   else this.updateBounds();
+  this.rebuildFarCells();
  }
 
  private updateBounds(){
@@ -356,27 +381,45 @@ export class TreeInstanceVisibility {
   return false;
  }
 
- render(camera:T.Camera,shadow:TreeShadowView|boolean=false){
+ render(camera:T.Camera,shadow:TreeShadowView|boolean=false,prepared?:TreeCameraVisibility){
   this.colorCamera=undefined;
   // The camera LCD uses a separate layer-only overlay pass. It must not empty
   // the world buffers and force their restoration on every subsequent frame.
   if(!this.ready||!this.parts.some(({mesh})=>mesh.layers.test(camera.layers)))return this.shown;
-  if(this.parts.some(part=>part.world.some((value,i)=>value!==part.mesh.matrixWorld.elements[i])))this.updateBounds();
+  if(this.parts.some(part=>part.world.some((value,i)=>value!==part.mesh.matrixWorld.elements[i]))){this.updateBounds();this.rebuildFarCells();}
   // XR supplies ArrayCamera here. Keep the original source set for both eyes;
   // a single-eye or inferred combined frustum could drop visible geometry.
-  const frustum=shadow!==true&&!(camera as T.ArrayCamera).isArrayCamera?treeCameraFrustum(camera):undefined;
-  const e=camera.matrixWorld.elements,cameraMargin=16*FLOAT32_EPSILON*(Math.max(Math.abs(e[12]),Math.abs(e[13]),Math.abs(e[14]))+1);
+  let view=prepared?.camera===camera?prepared:cameraViews.get(camera);
+  if(!view){view=new TreeCameraVisibility();cameraViews.set(camera,view);}
+  view.read(camera);
+  const cull=shadow!==true&&view.canCull,cameraMargin=view.margin;
   const shadowView=typeof shadow==='object'?shadow:undefined;
-  if(frustum&&shadowView&&this.pool==='near'&&this.shadowOnly.length>=this.count)this.colorCamera=camera;
+  if(cull&&shadowView&&this.pool==='near'&&this.shadowOnly.length>=this.count)this.colorCamera=camera;
   this.colorCount=0;
   // Alternate card displays can switch geometry between renders. Their
   // original conservative sphere policy stays in charge until it switches back.
   const refine=this.refineBounds&&this.parts.every(part=>part.mesh.geometry===part.geometry);
+  // A cell encloses the original paired spheres, including wind and float32 padding.
+  // Only a wholly hidden cell bypasses the ordinary per-tree test. Source order
+  // and all instance streams follow the same compaction path as before.
+  const cells=cull&&!shadow&&this.farCellOf;
+  if(cells){
+   if(this.lastMargin===cameraMargin&&this.lastRefined===refine&&this.lastReversed===camera.reversedDepth&&this.lastProjection.equals(view.projection)){
+    if(this.renderProbe?.active)this.renderProbe.pool(this.count,this.shown);
+    return this.shown;
+   }
+   this.lastProjection.copy(view.projection);this.lastMargin=cameraMargin;
+   this.lastRefined=refine;this.lastReversed=camera.reversedDepth;
+  }else this.lastMargin=NaN;
+  if(cells)for(const cell of this.farCells){
+   cell.outside=!view.frustum.intersectsBox(this.box.copy(cell.box).expandByScalar(cameraMargin+.02));
+  }
   let kept=0,shadowCount=0,dirtyStart=this.count,dirtyEnd=0;
   for(let i=0;i<this.count;i++){
+   if(cells&&cells[i]&&this.farCells[cells[i]-1].outside)continue;
    const j=i*4,radius=this.bounds[j+3];
    this.sphere.center.set(this.bounds[j],this.bounds[j+1],this.bounds[j+2]);this.sphere.radius=radius+cameraMargin;
-   if(frustum&&Number.isFinite(radius)&&!this.intersects(frustum,i,cameraMargin,refine)){
+   if(cull&&Number.isFinite(radius)&&!this.intersects(view.frustum,i,cameraMargin,refine)){
     this.sphere.radius=radius+(shadowView?.margin??0);
     if(!shadowView||!this.intersects(shadowView.frustum,i,shadowView.margin,refine))continue;
     if(this.colorCamera){this.shadowOnly[shadowCount++]=i;continue;}

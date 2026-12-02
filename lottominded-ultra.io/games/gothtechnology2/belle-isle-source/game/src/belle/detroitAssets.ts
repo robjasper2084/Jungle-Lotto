@@ -90,7 +90,7 @@ export function districtBatchVisible(scene:T.Scene,batch:T.InstancedMesh):boolea
 export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
  return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
 }
-export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],fallback:T.Group,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
+export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
  const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  const jeffersonLoader=createJeffersonLoader(loader);
  const jeffersonEnabled=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_ASSET_SKINS!=='0';
@@ -104,9 +104,8 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
    visibleBuildingBatches:visible.length,
   fittedBuildings:JEFFERSON_BUILDING_PLACEMENTS.map(p=>{
    const fit=fits.find(f=>f.id===p.buildingId),building=districts.buildings.find(b=>b.id===p.buildingId);
-   const proxy=fit?fallback.children.find(o=>{const c=o.userData.tile as Point;return c?.[0]===(Math.floor(fit.x/240)+.5)*240&&c?.[1]===(Math.floor(fit.z/240)+.5)*240;}):undefined;
     return {id:p.buildingId,prototype:p.prototype,fit:fit?{...fit}:undefined,baseY:building?terrain.height(...building.points[0]):null,
-     proxyVisible:proxy?.visible??null,visibleBatches:visible.filter(batch=>batch.buildingIds.includes(p.buildingId)).length};
+     proxyVisible:excluded.has(p.buildingId)?false:null,visibleBatches:visible.filter(batch=>batch.buildingIds.includes(p.buildingId)).length};
    }),propsVisible:propTiles.filter(p=>p.object.visible).map(p=>p.object.name)};
  });
  const started=new Set<string>(),retry=new Map<string,number>();
@@ -223,7 +222,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   }
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
-  if(streetsReady)for(const proxy of fallback.children){const [cx,cz]=proxy.userData.tile as Point;proxy.visible=Math.hypot(x-cx,z-cz)>=405;}
+  if(streetsReady)updateStreetProxies(x,z);
   for(const {stage,tiles} of packs)updateDistrictPack(scene,stage,tiles,x,z);
   for(const p of propTiles)p.object.visible=Math.hypot(x-p.x,z-p.z)<140;
  };
