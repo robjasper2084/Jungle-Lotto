@@ -250,7 +250,7 @@ export async function run(){
  const releaseOwned=async()=>{const failures=[];for(const key of [...ownedKeys])try{await keyUp(key);}catch(error){failures.push(String(error));}return failures;};
  const focusCanvas=async()=>{checkBudget();await page.locator('#game').click({position:{x:viewport.width*.58,y:viewport.height*.55}});await expect(page.locator('#game')).toBeFocused();};
 
- async function waitMotion(rule,timeout=180_000,onReached){
+ async function waitMotion(rule,timeout=180_000){
   checkBudget();
   const handle=await page.waitForFunction(({rule,phase})=>{
    const api=window.__stagedLandmarkProof,e=window.__stagedWalkNativeEvidence;
@@ -298,11 +298,7 @@ export async function run(){
    }
    throw Error('Unknown motion rule');
   },{rule,phase:report.phase},{polling:rule.type==='world-target'?16:100,timeout:Math.min(timeout,CASE_MS-(Date.now()-started))});
-  try{
-   // Stop held native input before the extra browser round trips for the receipt.
-   if(onReached)await onReached();
-   return await handle.jsonValue();
-  }finally{await handle.dispose();}
+  try{return await handle.jsonValue();}finally{await handle.dispose();}
  }
  const frames=async count=>{const before=await motion();return waitMotion({type:'frames',target:before.frames+count});};
  const trace=async name=>page.evaluate(name=>window.__stagedWalkNativeEvidence.traces[name]||[],name);
