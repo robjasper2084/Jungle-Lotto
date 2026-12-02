@@ -22,9 +22,8 @@ permissions:
 
 concurrency:
   group: pages-${{ github.ref }}
-  # Let long-running PR validation finish even if another PR build is queued.
-  # Keep newer main/dispatch deployments able to cancel obsolete production runs.
-  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
+  # Finish the active run for this ref. GitHub keeps the latest pending run.
+  cancel-in-progress: false
 
 jobs:
   build:
