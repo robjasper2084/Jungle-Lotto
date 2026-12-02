@@ -137,6 +137,14 @@ test('other assets and world authority stay exact outside the pinned readiness a
   }
   assert.equal(blob(await readFile(new URL('public/belle/map.json',game))),receipt.collisionInputs.mapBlob);
   let loader=await readFile(new URL('src/belle/stagedLandmarkStudies.ts',game),'utf8');
+  // Replay the roof-only revision after verifying the exact two additions
+  // that bind today's visual materials to a successfully verified LOD.
+  const verifiedLoad='   const root=await loadVerified(loader,spec.files[i],spec.hashes[i]);\n';
+  const dressedLoad=verifiedLoad+'   dressStudy(root,spec,i,candidates);\n';
+  const materialImport="import {dressStudy} from './stagedLandmarkMaterials.ts';\n";
+  assert.equal(loader.split(dressedLoad).length,2);
+  assert.equal(loader.split(materialImport).length,2);
+  loader=loader.replace(dressedLoad,verifiedLoad).replace(materialImport,'');
   for(const pin of Object.values(receipt.models) as any[]){assert.equal(loader.split(pin.after.sha256).length,2);loader=loader.replace(pin.after.sha256,pin.before.sha256);}
   assert.equal(blob(Buffer.from(loader)),receipt.originalLoaderBlob,'only the three asset hash pins change in the loader');
   const manifest=JSON.parse(await readFile(new URL('public/belle/staged-architecture/manifest.json',game),'utf8'));

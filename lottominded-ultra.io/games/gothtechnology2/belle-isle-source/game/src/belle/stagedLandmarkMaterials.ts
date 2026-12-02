@@ -79,11 +79,14 @@ function restorePortalDetail(root:T.Object3D,spec:StudyDefinition,originals:read
  const stone=originals.find(object=>object.name==='107227742_Aquarium_aged_limestone');
  if(stone instanceof T.Mesh)fitCarvedPediment(root,stone,worldToSite,plaque);
  const target=plaque.getCenter(new T.Vector3());
- geometry.translate(target.x-center.x,target.y-center.y,plaque.max.z+.005-bounds.min.z);
+ const inset=new T.Mesh(new T.BoxGeometry(4.6,.41,.018),recess.material);
+ inset.name='Aquarium recessed inscription panel';
+ inset.position.set(target.x,target.y,plaque.max.z+.006);
+ root.add(inset);
+ geometry.translate(target.x-center.x,target.y-center.y,plaque.max.z+.020-bounds.min.z);
  const inscription=new T.Mesh(geometry,letters.material);
  inscription.name='Aquarium entrance inscription';
  root.add(inscription);
- sign.material=recess.material;
 
  // The study's 22 touching voussoirs share a flat front face. Pick out their
  // radial joints in the original recessed stone finish at the near level only.
@@ -121,6 +124,7 @@ function dressAquariumFront(root:T.Object3D,materials:Map<string,T.MeshStandardM
   const x=side*4.70;
   for(const dx of [-.575,0,.575])block(frames,x+dx,3.70,38.18,.044,2.35,.08);
   block(frames,x,3.70,38.18,2.30,.052,.08);
+  block(frames,x,.55,38.345,.90,.37,.05);
   block(stone,x,2.48,38.20,2.58,.12,.30);
   for(const y of [.21,.60,.99])block(stone,side*4.77,y,38.20,4.04,.36,.26);
   for(const y of [1.02,1.57,2.12,2.67,3.22])block(stone,side*2.20,y,39.46,.86,.12,.14);
@@ -148,6 +152,14 @@ export function dressStudy(root:T.Object3D,spec:StudyDefinition,level:number,ori
   if(!(object instanceof T.Mesh)||!(object.material instanceof T.MeshStandardMaterial))return;
   const finish=object.material.name;
   if(spec.id==='107227742'){
+   if(finish==='copper'){
+    const copper=materials.get('Aquarium exterior copper roof');
+    if(copper){
+     if(!object.geometry.hasAttribute('normal'))object.geometry.computeVertexNormals();
+     object.material=copper;
+    }
+    return;
+   }
    if(finish==='greenGlass'){
     const glass=materials.get('Aquarium facade dark glass');
     if(glass){object.material=glass;object.userData.aquariumFinish=true;}

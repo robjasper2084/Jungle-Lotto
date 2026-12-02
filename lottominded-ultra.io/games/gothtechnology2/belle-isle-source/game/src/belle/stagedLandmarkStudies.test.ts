@@ -69,7 +69,9 @@ test('all shipped study levels use the original masonry maps and glazed west fac
     const plaque=aquarium.getObjectByName('PortalEngravedSignStone__limestone') as T.Mesh;
     const panel=box(plaque),text=box(letters);
     assert.ok(text.min.x>panel.min.x && text.max.x<panel.max.x && text.min.y>panel.min.y && text.max.y<panel.max.y);
-    assert.ok(text.min.z>panel.max.z && text.min.z-panel.max.z<.01);
+    const inset=aquarium.getObjectByName('Aquarium recessed inscription panel') as T.Mesh;
+    const insetFront=box(inset).max.z+inset.position.z;
+    assert.ok(insetFront>panel.max.z && text.min.z>insetFront && text.min.z-insetFront<.01);
     const pediment=aquarium.getObjectByName('Aquarium carved entrance pediment');
     assert.ok(pediment instanceof T.Mesh);
     const relief=box(pediment);
