@@ -9,6 +9,11 @@ const save=(file,value)=>writeFile(file,JSON.stringify(value,null,2)+'\n');
 const errorText=error=>error?.stack||String(error);
 const categories=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline','blink.user_timing',
  'v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
+// Full desktop retains GPU, compositor and renderer evidence but samples V8
+// separately. Reducing redundant V8 timeline streams (and excluding the
+// 77-second startup) is a collection-only change, not a graphics optimization.
+const desktopRideCategories=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline',
+ 'blink.user_timing','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
 
 /** Observer exceptions are recorded; the exact native receiver, arguments,
  * result and exception are retained. Used only by this diagnostic preload. */
@@ -128,26 +133,39 @@ export async function installSustainedTrace(chromium,{game,output,source,traceCa
   evidence.browser=await cdp(browserSession,'Browser.getVersion');
   evidence.systemInfo=await optional(browserSession,'SystemInfo.getInfo');
   evidence.processesAtStart=await optional(browserSession,'SystemInfo.getProcessInfo');
-  // Enumeration can be empty/incomplete on native Perfetto-backed Chrome.
-  // Request the unchanged category set; validate emitted events after capture.
+  // The original phone capture still includes startup. Desktop full starts
+  // on the first genuine W-down, immediately before the original keyboard
+  // call, and stops on W-up. This omits only diagnostic prelude events.
   const supported=await optional(browserSession,'Tracing.getCategories');
-  evidence.categories={available:Array.isArray(supported?.categories)?supported.categories:null,requested:categories,selected:[...categories],enumerationAdvisory:true};
-  await cdp(browserSession,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'none',
-   traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:262144,includedCategories:evidence.categories.selected}});
-  recording=true;
+  const selected=desktopFull?desktopRideCategories:categories;
+  evidence.categories={available:Array.isArray(supported?.categories)?supported.categories:null,
+   requested:[...selected],selected:[...selected],enumerationAdvisory:true,
+   captureWindow:desktopFull?'trusted-W-input-only':'original-startup-and-trusted-W'};
+  const beginTimeline=async()=>{
+   if(recording)return;
+   await cdp(browserSession,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'none',
+    traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:262144,includedCategories:evidence.categories.selected}});
+   recording=true;
+  };
+  if(!desktopFull)await beginTimeline();
   observeMethod(browser,'newPage',{onError:fail,after:async(page,args)=>{
    const entry={options:args[0]??null,observedGame:false};evidence.pages.push(entry);
    if(args[0]?.viewport?.width!==gamePageOptions.viewport.width||args[0]?.viewport?.height!==gamePageOptions.viewport.height)return;
    assert.deepEqual(args,[gamePageOptions],'Original source-qualified viewport options changed');
    assert.ok(!gamePage,'Multiple game pages');gamePage=page;entry.observedGame=true;
    await page.addInitScript(installPageMarkers,{prefix:MARKER_PREFIX});
-   // Capture source-qualified game timeline immediately after the original,
-   // trusted W keyup. Full GPS regression later closes this page's context.
-   // This diagnostic hook never changes the original keyboard receiver,
-   // event arguments, return value or physical release time.
-   if(desktopFull)observeMethod(page.keyboard,'up',{onError:fail,after:async(_result,args)=>{
-    if(args[0]==='w')await captureNativeBeforeRelease();
-   }});
+   // Keep native keyboard receiver, arguments, result, exception and source
+   // unchanged. The separate browser-owned trace begins before first W-down,
+   // so both trusted event marks are present; closes on original W-up before
+   // the original GPS regression releases the game page context.
+   if(desktopFull){
+    observeMethod(page.keyboard,'down',{onError:fail,before:async(args)=>{
+     if(args[0]==='w'&&!recording)await beginTimeline();
+    }});
+    observeMethod(page.keyboard,'up',{onError:fail,after:async(_result,args)=>{
+     if(args[0]==='w')await captureNativeBeforeRelease();
+    }});
+   }
    page.on('response',response=>{
     const url=new URL(response.url());if(url.hostname!=='127.0.0.1'||!url.pathname.endsWith('.js'))return;
     const task=(async()=>{
