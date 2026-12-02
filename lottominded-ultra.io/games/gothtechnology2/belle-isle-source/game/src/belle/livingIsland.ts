@@ -4,6 +4,11 @@ import {inside,type ParkMap,type ParkTerrain} from './terrain.ts';
 import {roadIndex} from './streetPlan.ts';
 import {mappedCrossings} from './mappedCrossings.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
+import {createIslandSoundField,type SpatialField} from './islandSoundField.ts';
+import type {BiomeEmitter} from './spatialAudioPolicy.ts';
+const livingAudioFields=new WeakMap<T.Scene,()=>SpatialField>();
+/** Lazily reuse this exact fauna instance; do not create another scene or fauna pool. */
+export function getLivingIslandSoundField(scene:T.Scene){return livingAudioFields.get(scene)?.();}
 import {LIVING_SPECIES,planLivingFauna,livingPose,planUtilityAccess,type LivingSpecies,type UtilitySite} from './livingIslandPlan.ts';
 import habitat from './interiorHabitat.json' with {type:'json'};
 
@@ -55,7 +60,7 @@ export function createLivingGeometry(kind:LivingSpecies){
  geometry.computeBoundingSphere();return geometry;
 }
 
-export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,trees:readonly {x:number;z:number}[]){
+export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,trees:readonly {x:number;z:number;y?:number;scale?:number}[]){
  const occupied=roadIndex(map.roads),treeIndex=new NatureSpatialIndex(trees);
  const restricted=map.areas.filter(a=>['beach','pitch','track','pedestrian','playground','golf_course','garden','swimming_pool','marina','fitness_station','outdoor_seating'].includes(a.kind));
  const clear=(x:number,z:number)=>inside(x,z,map.island)&&terrain.land(x,z)&&!terrain.bridge(x,z).active&&
@@ -77,12 +82,15 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return {kind,mesh,flap};
  });
  const stats={total:sites.length,visible:0,draws:0,bySpecies:Object.fromEntries(LIVING_SPECIES.map(k=>[k,sites.filter(s=>s.species===k).length])),maxDraws:4,intervalMs:125};
+ let audioBirds:BiomeEmitter[]|undefined,field:SpatialField|undefined;
+ livingAudioFields.set(scene,()=>{audioBirds??=[];return field??=createIslandSoundField(map,terrain,trees.map(t=>({x:t.x,z:t.z,y:t.y??terrain.height(t.x,t.z),scale:t.scale??1})),()=>audioBirds??[]);});
  let last=-Infinity,lastX=Infinity,lastZ=Infinity,limit=6,range=110;
  return {stats,setQuality(q:string){limit=q==='smooth'?3:q==='high'?8:6;range=q==='smooth'?75:q==='high'?135:110;last=-Infinity;},
   update(time:number,x:number,z:number){
    if(![time,x,z].every(Number.isFinite))return;
    if(time>=last&&time-last<.125&&Math.hypot(x-lastX,z-lastZ)<1)return;
    last=time;lastX=x;lastZ=z;
+   if(audioBirds)audioBirds.length=0;
    for(const p of pools)p.mesh.count=0;
    const nearby=index.within(x,z,range).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
    for(const site of nearby){
@@ -94,6 +102,7 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
     dummy.position.set(pose.x,y+pose.up+.005,pose.z);dummy.rotation.set(0,pose.yaw,pose.flight*.12);
     dummy.scale.setScalar(site.species==='chickadee'?.78:1);dummy.updateMatrix();
     p.flap.setX(p.mesh.count,pose.flap);p.mesh.setMatrixAt(p.mesh.count++,dummy.matrix);
+    if(audioBirds&&(site.species==='cardinal'||site.species==='chickadee'))audioBirds.push({id:site.species+':'+site.x+':'+site.z,kind:'birds',x:pose.x,y:y+pose.up+.18,z:pose.z});
    }
    stats.visible=stats.draws=0;
    for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.flap.needsUpdate=true;stats.visible+=p.mesh.count;stats.draws++;}}
