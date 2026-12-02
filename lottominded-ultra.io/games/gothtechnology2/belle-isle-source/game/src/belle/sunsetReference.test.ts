@@ -71,7 +71,9 @@ test('near and distant canopy share finite bounded tint, while original trees re
  }
  const warm=canopyTint(1,.75);assert(warm[0]>warm[1]&&warm[1]>warm[2]);
  const source=readFileSync(new URL('./nature.ts',import.meta.url),'utf8');
- assert.equal((source.match(/setColorAt\(i,plantTint\(p\)\)/g)||[]).length,3);
+ assert.equal((source.match(/setColorAt\(i,plantTint\(p\)\)/g)||[]).length,2);
+ assert.match(source,/color:Float32Array\.from\(plantTint\(p\)\.toArray\(\)\)/);
+ assert.match(source,/far\.instanceColor!\.array\.set\(placement\.color,i\*3\)/);
 });
 test('aerial shadows widen gradually without increasing texture resolution or affecting ground views',()=>{
  for(const y of [-100,0,2,6,10,NaN,Infinity])assert.equal(photoShadowExtent(y),55);

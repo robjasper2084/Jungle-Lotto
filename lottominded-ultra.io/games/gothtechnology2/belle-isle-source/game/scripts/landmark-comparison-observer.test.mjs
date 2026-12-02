@@ -14,6 +14,7 @@ class CustomEvent extends Event {constructor(type,{detail}){super(type);this.det
 
 function fixture(options={},behavior={}){
  let clock=0,target=null;const trace=[],directResults=[],canvas={id:'game',width:1280,height:800};
+ if(behavior.loopFixture){const events=new EventTarget();canvas.addEventListener=events.addEventListener.bind(events);canvas.dispatchEvent=events.dispatchEvent.bind(events);}
  const scene={...node(1,'Original island','Scene'),isScene:true};
  const aquarium=attach(scene,{...node(2,'107227742_Aquarium illuminated habitat','Mesh'),isMesh:true,
   geometry:{id:50,index:{count:18}},material:{id:51}});
@@ -50,6 +51,8 @@ function fixture(options={},behavior={}){
   if(behavior.leaveTarget)target=otherTarget;
   return behavior.renderReturn;
  }
+ let callback=null;const registrations=[],registrationReturn={native:true};
+ if(behavior.loopFixture){renderer.setAnimationLoop=function(fn,...rest){registrations.push({receiver:this,fn,rest});if(behavior.registrationError)throw behavior.registrationError;callback=fn;return registrationReturn;};renderer.getContext=()=>({isContextLost:()=>!!behavior.contextLost});}
  renderer.render=nativeRender;renderer.renderBufferDirect=nativeDirect;
  const context=vm.createContext({EventTarget,Event,CustomEvent,structuredClone,Float32Array,Uint32Array,
   performance:{now:()=>++clock},document:{getElementById:id=>id==='game'?canvas:null},
@@ -57,7 +60,7 @@ function fixture(options={},behavior={}){
  vm.runInContext('('+installLandmarkComparisonObserver.toString()+')('+JSON.stringify(options)+')',context);
  context.__THREE_DEVTOOLS__?.dispatchEvent?.(new CustomEvent('observe',{detail:renderer}));
  return{context,renderer,scene,inputCamera,shadowCamera,otherCamera,canvas,trace,directResults,geometry,color,group,nativeRender,nativeDirect,aquarium,conservatory,child,
-  api:context.__landmarkComparisonObserver,draw:()=>renderer.render(scene,inputCamera),target:value=>{target=value;},behavior};
+  api:context.__landmarkComparisonObserver,draw:()=>renderer.render(scene,inputCamera),target:value=>{target=value;},behavior,registrations,registrationReturn,tick:(...args)=>callback?.call(renderer,...args)};
 }
 
 test('serializable hook captures submitted matrices after native camera update and conserves multi-draw work',()=>{
@@ -216,4 +219,38 @@ test('arming requires fresh attested hooks and never clears setup errors or boun
  assert.equal(result.firstCaptureInvalidPasses.length,1);assert.equal(result.firstCaptureInvalidPasses[0].sequence,14);
  const missing=fixture({maxInventoryNodes:3});missing.draw();const errors=missing.api.snapshot().errors;
  assert.throws(()=>missing.api.arm(),/current complete/);assert.deepEqual(missing.api.snapshot().errors,errors);
+});
+
+test('diagnostic watchdog preserves actual callback arguments, receiver, return, exception and stop',()=>{
+ const f=fixture({diagnosticWatchdog:true},{loopFixture:true}),token={},failure=new Error('native failure'),calls=[];
+ assert.equal(f.renderer.setAnimationLoop(function(...args){calls.push({receiver:this,args});return token;},'extra'),f.registrationReturn);
+ assert.equal(f.tick(123,token),token);assert.equal(calls[0].receiver,f.renderer);assert.deepEqual(calls[0].args,[123,token]);
+ assert.equal(f.registrations[0].receiver,f.renderer);assert.deepEqual(f.registrations[0].rest,['extra']);
+ f.renderer.setAnimationLoop(()=>{throw failure;});assert.throws(()=>f.tick(124),error=>error===failure);
+ f.renderer.setAnimationLoop(null);assert.equal(f.registrations.at(-1).fn,null);assert.equal(f.tick(125),undefined);
+ const r=f.api.watchdogSnapshot();assert.equal(r.diagnosticOnly,true);assert.equal(r.releaseAcceptance,false);
+ assert.equal(r.loop.starts,2);assert.equal(r.loop.completions,2);assert.equal(r.loop.throws,1);assert.equal(r.loop.active,false);
+ assert.equal(r.loop.registrations,3);assert.equal(f.trace.length,0);
+});
+test('watchdog retains no-draw callbacks, real native advancement, hook replacement and context loss separately',()=>{
+ const f=fixture({diagnosticWatchdog:true},{loopFixture:true});f.draw();f.api.arm();
+ let draw=false;f.renderer.setAnimationLoop(()=>{if(draw)f.draw();});f.tick(1);f.api.watchdogMark();draw=true;f.tick(2);f.api.watchdogMark();
+ f.behavior.contextLost=true;f.canvas.dispatchEvent(new Event('webglcontextlost'));f.api.watchdogMark();
+ f.renderer.setAnimationLoop=()=>{};const r=f.api.watchdogSnapshot();
+ assert.equal(r.loop.starts,2);assert.equal(r.loop.nativeAdvances,1);assert.equal(r.loop.islandAdvances,1);
+ assert.equal(r.contextEvents[0].type,'webglcontextlost');assert.equal(r.samples.at(-1).contextLost,true);assert.equal(r.samples.at(-1).registrationHookCurrent,false);
+ assert.equal(f.api.snapshot().captureInvalidPasses,0);r.loop.starts=99;assert.equal(f.api.watchdogSnapshot().loop.starts,2);
+});
+test('watchdog caps diagnostic records without resetting capture readiness or inventing passes',()=>{
+ const f=fixture({diagnosticWatchdog:true},{loopFixture:true});f.draw();f.api.arm();
+ for(let i=0;i<2050;i++)f.api.watchdogMark();
+ const r=f.api.watchdogSnapshot();assert.equal(r.samples.length,2048);assert.equal(r.sampleOverflow,true);
+ assert.equal(f.api.ready(),false);assert.equal(f.api.frame(),1);assert.equal(r.loop.starts,0);
+ f.draw();assert.equal(f.api.ready(),true);assert.equal(f.api.snapshot().captureInvalidPasses,0);
+});
+test('failed loop registration propagates the original error and cannot claim activation',()=>{
+ const failure=new Error('registration failed'),f=fixture({diagnosticWatchdog:true},{loopFixture:true,registrationError:failure});
+ assert.throws(()=>f.renderer.setAnimationLoop(()=>{}),e=>e===failure);
+ const r=f.api.watchdogSnapshot();assert.equal(r.loop.registrations,1);assert.equal(r.loop.registrationFailures,1);
+ assert.equal(r.loop.active,null);assert.equal(r.loop.generation,0);assert.equal(r.loop.starts,0);
 });

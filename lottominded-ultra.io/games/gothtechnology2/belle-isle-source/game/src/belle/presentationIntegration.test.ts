@@ -89,10 +89,11 @@ test('instanced near foliage sways only in high quality, with matching depth and
  assert.notEqual(mesh.material,material);
  assert(mesh.customDepthMaterial&&mesh.customDistanceMaterial);
  const s=materialShader();(mesh.material as T.Material).onBeforeCompile(s,{} as T.WebGLRenderer);
- assert.match(s.vertexShader,/bellePin=clamp/);
+ assert.match(s.vertexShader,/dot\(belleMapleWindBasis/);
+ assert.match(s.vertexShader,/dot\(belleMapleWindSlope/);
  const depth={vertexShader:T.ShaderLib.depth.vertexShader,fragmentShader:T.ShaderLib.depth.fragmentShader,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0];
  mesh.customDepthMaterial!.onBeforeCompile(depth,{} as T.WebGLRenderer);
- assert.match(depth.vertexShader,/bellePin=clamp/);
+ assert.match(depth.vertexShader,/dot\(belleMapleWindBasis/);
  a.update(2,new T.Vector3(0,.5,1),.6,1,.1,'high',false,false);
  assert(s.uniforms.belleWindAmount.value>0);
  assert(s.uniforms.belleAirStrength.value>0);

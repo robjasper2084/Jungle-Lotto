@@ -21,11 +21,19 @@ export function seasonalMaterial(source:T.Material,leaf:boolean,far:boolean,ever
     if(${far?'lodSeed<1.0-treeWeight':'lodSeed>=treeWeight'})discard;
    }`;
   const seasons=leaf?`
-   float leafSeed=fract(sin(dot(floor(localTreePos*1.8),vec3(12.4,53.7,21.1)))*43758.54);
-   if(leafSeed>clamp(leafDensity*treeCanopyDensity,0.,1.))discard;
-   float luma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(luma*2.0,luma*.85,luma*.16),autumn*${referenceLeaf?'.62':'.92'});
-   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.15,1.15,.72),spring*.4);`:'';
+
+   float coverage=clamp(leafDensity*treeCanopyDensity,0.,1.);
+   if(coverage<1.0){
+    float leafSeed=fract(sin(dot(floor(localTreePos*1.8),vec3(12.4,53.7,21.1)))*43758.54);
+    if(leafSeed>coverage)discard;
+   }
+   if(autumn>0.0){
+    float luma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(luma*2.0,luma*.85,luma*.16),autumn*${referenceLeaf?'.62':'.92'});
+   }
+   if(spring>0.0){
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.15,1.15,.72),spring*.4);
+   }`:'';
   // The portrait contains bark as well as foliage. Apply the authored autumn
   // palette only to leafy pixels. Keep the near and distant species in season.
   const cardColor=card?`
@@ -36,6 +44,6 @@ export function seasonalMaterial(source:T.Material,leaf:boolean,far:boolean,ever
   if(card)s.vertexShader=s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif(lodWeight<=0.0)gl_Position=vec4(2.,2.,2.,1.);');
  };
  // Species vary these uniforms independently while sharing the same GLSL.
- material.customProgramCacheKey=()=>card?'seasonal-crown-portrait':referenceLeaf?'reference-seasonal-stable-'+far:'seasonal-tree-stable-'+leaf+'-'+far;
+ material.customProgramCacheKey=()=>card?'seasonal-crown-portrait':referenceLeaf?'reference-seasonal-v2-'+far:'seasonal-tree-v2-'+leaf+'-'+far;
  return{material,update(){const look=seasonLook(month.value,evergreen);density.value=look.density;autumn.value=look.autumn;spring.value=look.spring;}};
 }

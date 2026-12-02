@@ -8,6 +8,25 @@ const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 export function selectExteriorTurn(layout,originalTurn,headingAllowance){
+ if(layout==='desktop'){
+  return function turnSampledDesktop(options){
+   const {receipt,pulse}=options;
+   return originalTurn({...options,pulse(key,milliseconds){
+    const previous=receipt.pulses.at(-2),correction=receipt.pulses.at(-1);
+    if(previous?.key===key&&previous.noObservedHeadingChange){
+     // A short press can land between two rendered frames. After a missed
+     // pulse, hold the same key for at least the measured mean frame interval.
+     const frameMilliseconds=Math.ceil(correction.before.headingSettlement.meanFrameSeconds*1000);
+     const heldMilliseconds=Math.min(240,Math.max(milliseconds,frameMilliseconds));
+     if(heldMilliseconds>milliseconds){
+      correction.requestedMilliseconds=milliseconds;
+      correction.milliseconds=heldMilliseconds;
+     }
+    }
+    return pulse(key,correction.milliseconds);
+   }});
+  };
+ }
  if(layout!=='phone')return originalTurn;
  return async function turnAlignedPhone(options){
   const {heading,name,receipt,legLength,maxLateral,maxForward,motion,phase,focusCanvas,settleHeading}=options;

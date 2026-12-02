@@ -11,6 +11,7 @@ import {WorldAtmosphere} from './worldAtmosphere.ts';
 import {hasAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import {applyRealisticMaterials,loadRealisticMaterials} from './realisticMaterials.ts';
 import {dressSunsetGround} from './sunsetGround.ts';
+import {dressOrganicSoil} from './organicSoil.ts';
 import {batchStaticGround} from './staticGroundBatch.ts';
 import {StaticPaletteBatch} from './staticPaletteBatch.ts';
 
@@ -40,12 +41,12 @@ const authored=ts.transpileModule(
  span(world,'const mat=','export async function createWorld')+
  span(world,'function poly(','function road(')+
  'function lawn(){'+span(world,'const grass=mat(',';const pavement=mat(')+";grass.name='Park lawn';return grass;}\n"+
- 'function garden(grass){'+span(world,'const pitchSurface=mat(','for(const a of data.areas)')+'return {gardenSoil,gardenLawn};}\n'+
+ 'function garden(grass,livingIslandPreview=false){'+span(world,'const pitchSurface=mat(','for(const a of data.areas)')+'return {gardenSoil,gardenLawn};}\n'+
  'function cut(lawn){'+span(oudolf,'const cutLawn=lawn.clone()','add(aisles,cutLawn')+'return cutLawn;}\n',
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
-const construction=Function('T',authored+';return {lawn,garden,cut,poly};')(T) as {
+const construction=Function('T','dressOrganicSoil',authored+';return {lawn,garden,cut,poly};')(T,dressOrganicSoil) as {
  lawn:()=>T.MeshStandardMaterial;
- garden:(grass:T.MeshStandardMaterial)=>{gardenSoil:T.MeshStandardMaterial;gardenLawn:T.MeshStandardMaterial};
+ garden:(grass:T.MeshStandardMaterial,livingIslandPreview?:boolean)=>{gardenSoil:T.MeshStandardMaterial;gardenLawn:T.MeshStandardMaterial};
  cut:(lawn:T.MeshStandardMaterial)=>T.MeshStandardMaterial;
  poly:(points:[number,number][],height:number)=>T.BufferGeometry;
 };
@@ -98,6 +99,20 @@ function nativeMaterialCache(){
  return {lightState,select:(mesh:SurfaceMesh,scene:T.Scene)=>getProgram(mesh.material,scene,mesh),
   uniforms:(material:T.Material)=>properties.get(material).uniforms};
 }
+
+test('Living Island gives only the enabled garden soil its own shader program',()=>{
+ const grass=construction.lawn();
+ for(const enabled of [false,true]){
+  const {gardenSoil,gardenLawn}=construction.garden(grass,enabled);
+  for(const material of [gardenSoil,gardenLawn]){
+   const organic=enabled && material===gardenSoil;
+   assert.equal(material.customProgramCacheKey()!==grass.customProgramCacheKey(),organic);
+   assert.equal(compile(material).fragmentShader.includes('float lifeSoilNoise'),organic);
+   material.dispose();
+  }
+ }
+ grass.dispose();
+});
 
 async function lawnCase(kind:'original'|'gardenSoil'|'gardenLawn'|'oudolf',rediscover:boolean){
  const scene=new T.Scene(),terrain=new CinematicTerrain(scene),noise=new T.Texture(),atmosphere=new WorldAtmosphere(scene,noise);
