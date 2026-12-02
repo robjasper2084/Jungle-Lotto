@@ -7,6 +7,7 @@ import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelect
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {NaturePlacementMatrices} from './naturePlacementMatrices.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import type {NatureRenderProbe} from './renderDiagnostics.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {seasonalMaterial} from './seasonalMaterial.ts';
@@ -75,7 +76,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   mesh.castShadow=shadow;mesh.userData.seasonalLeaf=/leaves/.test(name);mesh.receiveShadow=true;mesh.frustumCulled=false;
   // Allocate the color attribute before shader warmup, including initially empty pools.
   mesh.setColorAt(0,new T.Color(0xffffff));
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return mesh;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(cacheStaticLocalTransform(mesh));return mesh;
  }
  const riparianFocus=terrain?.map.pois.filter(p=>/^(Sylvan|Nashua|Loop) Canal$/.test(p.name)).map(p=>({x:p.x,z:p.z}))??[];
  const canalCrowns=new WeakMap<Plant,number>();
@@ -122,7 +123,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   const cardSeason=seasonalMaterial(new T.MeshBasicMaterial({map:image,alphaTest:.35,side:T.DoubleSide,toneMapped:true}),false,true,entry.id==='pine',month);cardSeason.material.alphaTest=.35;seasons.push(cardSeason);
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
-  plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(card);
+  plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(cacheStaticLocalTransform(card));
   pools.push({id:entry.id,meshes,nearVisibility:new TreeInstanceVisibility(meshes,undefined,'near',undefined,referenceTrees),far,farVisibility:new TreeInstanceVisibility(far,renderProbe,'far',boundsCounts,referenceTrees),sourceIndices:new Map(plants.map((p,i)=>[p,i])),sourceIds:new Uint32Array(plants.length),card,plants});
  }
  // Ground cover is a separate, smaller stage. Source LOD2 models and shared

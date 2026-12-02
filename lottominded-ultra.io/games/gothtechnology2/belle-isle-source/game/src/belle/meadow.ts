@@ -2,6 +2,7 @@ import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
 import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {loadStartupBytes} from './startupAssets.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {meadowBudget,meadowRandom,type MeadowCell,type MeadowPlan} from './meadowPlan.ts';
 
 function seedMeadowCell([cx,cz,ground,zone]:MeadowCell,size:number,dummy:T.Object3D,color:T.Color){
@@ -105,7 +106,7 @@ export async function addMeadow(scene:T.Scene){
   mesh.onAfterRender=()=>display.setDrawRange(0,indices.length);
   const rows:InstanceRow[]=[];trimOffscreenInstanceRows(mesh,rows);
   const tile={mesh,rows,windPhase,seeds:new Float64Array(mesh.instanceMatrix.count),firstDirty:Infinity,endDirty:0};
-  tiles.push(tile);scene.add(mesh);return tile;
+  tiles.push(tile);scene.add(cacheStaticLocalTransform(mesh));return tile;
  }
  free.push(allocateTile()); // Include this material and its instance colours in initial shader preparation.
  const dummy=new T.Object3D(),color=new T.Color();let quality:keyof typeof meadowBudget='automatic',lastX=Infinity,lastZ=Infinity;

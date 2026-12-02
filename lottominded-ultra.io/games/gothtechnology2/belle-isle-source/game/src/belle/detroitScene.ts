@@ -2,6 +2,8 @@ import * as T from 'three';
 import {JEFFERSON_BUILDING_IDS} from './jeffersonBuildings.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {fitStreetBuilding,streamDetroitArt} from './detroitAssets.ts';
+import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {districts,districtHeight} from './detroitGround.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
 
@@ -20,7 +22,7 @@ function batches(scene:T.Object3D,mat:T.Material,name:string,size=320){
       for(const [key,geometries] of cells){
         const g=mergeGeometries(geometries);
         if(!g)throw Error('Could not batch '+name);
-        const m=new T.Mesh(g,mat);m.name=name;m.userData.tile=key.split(',').map(v=>(Number(v)+.5)*size);m.receiveShadow=true;scene.add(m);
+        const m=new T.Mesh(g,mat);m.name=name;m.userData.tile=key.split(',').map(v=>(Number(v)+.5)*size);m.receiveShadow=true;scene.add(cacheStaticLocalTransform(m));
         onGeometry?.(g);
         for(const part of geometries)part.dispose();
       }
@@ -82,7 +84,7 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.17,.185),pane);
       }else{diffuseColor.rgb*=.64;}`);
   };
-  const fallback=new T.Group();scene.add(fallback);
+  const fallback=new FixedSceneryGroup();scene.add(cacheStaticLocalTransform(fallback));
   const fits:NonNullable<ReturnType<typeof fitStreetBuilding>>[]=[];
   const proxies=new Map<string,T.Mesh>();
   const blocks=batches(scene,facade,'Detroit mapped buildings');
