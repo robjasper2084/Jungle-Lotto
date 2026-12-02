@@ -221,6 +221,7 @@ async function boot(){const response=await fetch('./belle/map.json');if(!respons
  // The island scene stays at the world origin. Leave children on Three's normal
  // update path so animated riders and moving scenery keep their own transforms.
  cacheStaticLocalTransform(scene);
+ scene.userData.compactSkyPanorama=ipad;
 let wintergarden:ReturnType<typeof createWintergarden>|undefined;
 let lastInteriorFrame=0;
 if(new URLSearchParams(location.search).has('gds-capture')){
@@ -735,7 +736,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  status('Warming up island lighting');await sceneWarmup.prepare();
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
- const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput});geometryBuffers.prepare();
+ const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true});geometryBuffers.prepare();
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice=startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   status('Preparing handheld camera shaders');
   await photo?.prepareCarriedCamera(renderer,camera);
@@ -849,7 +850,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(ipad){
   const tabletFlight=!!hover?.riding&&(hover.vehicle==='jetson'||hover.vehicle==='hoverbike')&&!vr?.active&&!coop?.active;
   world.quality.setTabletFlightView(tabletFlight);
-  camera.userData.tabletFlightView=tabletFlight&&world.quality.effective==='high';
+  scene.userData.tabletFlightView=camera.userData.tabletFlightView=tabletFlight&&world.quality.effective==='high';
   if(hover)hover.tabletFlightView=tabletFlight;
  }
  weather?.update(dt,{running:active&&!paused&&!coop?.paused&&!hasOpenDialog()&&!document.hidden&&renderFocused&&!scenePreparing&&!online?.inputBlocked&&(!vr?.active||!vr.suspended),reducedMotion:reduced,quality:world.quality.effective,xr:renderer.xr.isPresenting,night:world.sky.nightAmount.value});

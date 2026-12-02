@@ -144,7 +144,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  }catch(e){console.warn('Sky reflection probe unavailable',e);}
  key.userData.fixedShadowLayout=true;
  const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value);
- const volume=new VolumetricSky(renderer,scene);let tracedSelected=true,softwareShadow=false;
+ const volume=new VolumetricSky(renderer,scene,scene.userData.compactSkyPanorama===true?1024:2048);let tracedSelected=true,softwareShadow=false;
  try{
   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
   const gpu=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||'');
@@ -220,6 +220,9 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  if(pacedShadow){
   if(tabletShadowCadence.shouldRefresh(performance.now()/1000,x,z))key.shadow.needsUpdate=true;
  }else if(shadowActive&&!key.shadow.autoUpdate)key.shadow.needsUpdate=true;
+ // The island's sun owns the mapped shadow pass. Keep the geometry batches
+ // on their color-only path when the tablet is reusing the previous map.
+ if(tabletFlight)renderer.shadowMap.needsUpdate=pacedShadow&&key.shadow.needsUpdate;
  key.shadow.intensity=shadowActive?1:0;key.shadow.autoUpdate=shadowActive&&!tabletFlight;
   scene.environmentIntensity=(.28+day*.31)*dim*(1-photoLook.warmth*.09)*chosenLook.environmentScale;fogColor.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.10*(1-day));(scene.fog as T.FogExp2).color.copy(fogColor).lerp(referenceFog,photoLook.haze*.09).lerp(artColors[artStyle].fog,chosenLook.fogMix);(scene.fog as T.FogExp2).density=islandHazeDensity(shape.overcast,night)*chosenLook.hazeScale+(look?0:sharedEnvironment.circuitCloudDensity*.0006);
   if(weather){

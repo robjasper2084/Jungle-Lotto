@@ -94,6 +94,7 @@ export class HoverRide {
  private gearBlend=0;
  private messageUntil=0;
  private lastUI=0;
+ private lastCockpitRefresh=0;
  private sound=new HoverAudio();
  private readonly jarvs:JarvsAvionics;
  private jarvsDisplay!:HTMLElement;
@@ -288,7 +289,7 @@ installHoverPresentation(this.hud);
  }
  leaveForTravel(){++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jarvs.reset();this.hud.hidden=true;if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
  private say(message:string){this.notice.textContent=message;this.messageUntil=performance.now()+4500;}
- private refresh(){
+ private refresh(refreshCockpit=true){
   this.sportSteering.hidden=this.sim.activeThrustProfile!=='jetson';
   this.sportSteering.setAttribute('aria-pressed',String(this.sim.jetsonSportSteering));
   const p=this.sim.pose,jarvs=this.jarvs.snapshot;
@@ -298,7 +299,7 @@ installHoverPresentation(this.hud);
   this.jarvsDisplay.querySelector('#jarvs-radar')!.textContent=jarvs.radarMeters===null?'RADAR CLEAR':'RADAR '+Math.round(jarvs.radarMeters)+'m';
   this.jarvsDisplay.querySelector('#jarvs-advice')!.textContent=jarvs.advice;
   this.jarvsDisplay.querySelector('#jarvs-context')!.textContent=jarvs.signalLock?'SIGNAL LOCK · '+jarvs.memoryCells+' ROUTE CELLS':'SENSORS STANDBY';
-  this.cockpit?.update({speed:p.speed,height:p.y-this.sim.floor(p.x,p.z),heading:p.heading,landed:this.sim.landed,landing:this.sim.clearance<.3,boost:this.sim.boostActive,collision:this.sim.collision,lights:this.lightOn,cruiseSpeed:this.sim.cruiseSpeed,gear:this.sim.drive.gear,clutch:this.sim.drive.clutch,throttle:this.sim.drive.throttle,brake:this.sim.drive.brake,jarvs:{...jarvs,assistEnabled:this.jarvs.assistEnabled}});
+  if(refreshCockpit)this.cockpit?.update({speed:p.speed,height:p.y-this.sim.floor(p.x,p.z),heading:p.heading,landed:this.sim.landed,landing:this.sim.clearance<.3,boost:this.sim.boostActive,collision:this.sim.collision,lights:this.lightOn,cruiseSpeed:this.sim.cruiseSpeed,gear:this.sim.drive.gear,clutch:this.sim.drive.clutch,throttle:this.sim.drive.throttle,brake:this.sim.drive.brake,jarvs:{...jarvs,assistEnabled:this.jarvs.assistEnabled}});
   this.hud.querySelector<HTMLMeterElement>('#hover-energy')!.value=this.sim.boostEnergy;this.hud.querySelector('#hover-energy-text')!.textContent=Math.round(this.sim.boostEnergy*100)+'%';this.hud.querySelector('#hover-boost')!.setAttribute('aria-pressed',String(this.sim.boostActive));
   this.speed.textContent=String(speedMph(p.speed));
   const locked=this.sim.cruiseSpeed!==null,lockButton=this.hud.querySelector<HTMLButtonElement>('#hover-cruise')!;
@@ -374,7 +375,12 @@ installHoverPresentation(this.hud);
   if(running&&!this.tabletFlightView)invalidateAnimatedShadow(this.visualModel);
   if(running)this.sound.warn(this.sim.impactSpeed,this.sim.hazard);
   this.sound.update(p.rpm,p.speed,p.lift,this.sim.flying,this.sim.landed,has('Space'),running&&document.hasFocus());
-  if(clock-this.lastUI>.1){this.lastUI=clock;this.refresh();}
+  if(clock-this.lastUI>.1){
+   this.lastUI=clock;
+   const refreshCockpit=!this.tabletFlightView||this.idleFirstPerson||clock-this.lastCockpitRefresh>=.2;
+   if(refreshCockpit)this.lastCockpitRefresh=clock;
+   this.refresh(refreshCockpit);
+  }
  }
  camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false){
   if(!this.riding)return;

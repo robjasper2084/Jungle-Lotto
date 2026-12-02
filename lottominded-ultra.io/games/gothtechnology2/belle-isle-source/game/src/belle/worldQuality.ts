@@ -45,7 +45,7 @@ export class WorldQuality {
   // Software WebGL has a smaller internal framebuffer budget; keep all High
   // scene materials and lighting. Tablet flight views use a bounded
   // framebuffer because the raised camera exposes much more of the world.
-  const highPixelLimit=this.softwareRasterizer?.7:this.tabletFlight?.85:1.5;
+  const highPixelLimit=this.softwareRasterizer?.7:this.tabletFlight?.72:1.5;
   const ratio=this.requested==='high'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
   if(ratio!==this.ratio){this.ratio=ratio;this.pixels(ratio);}
   // Three includes the shadow layout in every lit material's program key.
