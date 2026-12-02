@@ -58,6 +58,10 @@ test('the installed study levels retain original finishes and match the walking 
  const limestone=material('107227742_Aquarium_aged_limestone');
  const inscription=material('107227742_Aquarium_inscription_limestone');
  const glazing=material('107310050_Conservatory_clear_panes');
+ const frame=landmarks.getObjectByName('107310050_Conservatory_restored_gray_steel') as T.Mesh;
+ const panes=landmarks.getObjectByName('107310050_Conservatory_clear_panes') as T.Mesh;
+ landmarks.updateMatrixWorld(true);
+ const framePose=frame.matrixWorld.clone(),panePose=panes.matrixWorld.clone();
  globalThis.fetch=modelFetch as typeof fetch;
  try{
   const installed=await installStagedLandmarkStudies(new GLTFLoader(),landmarks);
@@ -107,6 +111,19 @@ test('the installed study levels retain original finishes and match the walking 
    const uv=rear.geometry.getAttribute('uv');
    assert.ok(uv.array.every(Number.isFinite)&&new Set(uv.array).size>2);
    const house=landmarks.getObjectByName('107310050_STAGED_LOD'+level)!;
+   if(level===0){
+    for(const [source,pose] of [[frame,framePose],[panes,panePose]] as const){
+     const close=house.getObjectByName('Reference_'+source.name) as T.Mesh;
+     assert.equal(close.geometry,source.geometry);
+     assert.equal(close.material,source.material);
+     assert.ok(close.matrixWorld.elements.every((v,i)=>Math.abs(v-pose.elements[i])<1e-8));
+    }
+    assert.equal((house.getObjectByName('Reference_'+panes.name) as T.Mesh).castShadow,false);
+    assert.ok(house.getObjectByName('VestibuleFlushThreshold__sidewalk'));
+    assert.equal(house.getObjectByName('VestibuleWestFacadePiers__steel'),undefined);
+    continue;
+   }
+   assert.equal(house.getObjectByName('Reference_'+frame.name),undefined);
    for(const name of ['VestibuleWestFacadePiers__steel','VestibuleDoorHeader__steel']){
     const panel=house.getObjectByName(name) as T.Mesh;
     assert.equal(panel.material,glazing);
