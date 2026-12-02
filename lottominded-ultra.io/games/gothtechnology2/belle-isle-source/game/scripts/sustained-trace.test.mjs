@@ -345,7 +345,6 @@ test('desktop-full trace validates unchanged High, resolution and trusted input 
  assert.equal(verdict.originalHarnessPassed,false);
  for(const change of [
   a=>a.report.mode='diagnostic',
-  a=>a.page.markers.shift(),
   a=>a.report.profile.viewport=[390,844,1],
   a=>a.report.profile.settings.quality='smooth',
   a=>a.report.profile.settings.world.performanceDiagnostic=true,
@@ -359,6 +358,12 @@ test('desktop-full trace validates unchanged High, resolution and trusted input 
   assert.equal(rejected.collectionComplete,false);
   assert.equal(rejected.releaseAcceptance,false);
  }
+ // Recompute the malformed marker input: the prior immutable summary is only
+ // evidence for its own original valid page, not a changed fixture.
+ const broken=structuredClone(f);broken.page.markers.shift();
+ const invalidSummary=traceSummary(broken.trace,broken.cpu,broken.page,'desktop-full');
+ assert.ok(invalidSummary.errors.includes('Invalid page-only desktop prelude marker'));
+ assert.equal(diagnosticVerdict({...broken,summary:invalidSummary,traceCase:'desktop-full'}).collectionComplete,false);
 });
 
 test('desktop-full observer excludes the long startup prelude while keeping exact trusted W marks and original failure',async()=>{
