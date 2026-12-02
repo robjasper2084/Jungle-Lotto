@@ -55,6 +55,7 @@ jobs:
           VITE_POLYHAVEN_ROCK_PREVIEW: '1'
           VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
           VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
           VITE_STAGED_BELLE_ARCHITECTURE: '1'
         run: |
           npm ci
