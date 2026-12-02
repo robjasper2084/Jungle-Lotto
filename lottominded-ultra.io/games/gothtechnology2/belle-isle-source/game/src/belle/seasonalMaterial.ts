@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {seasonLook} from './seasonModel.ts';
-export function seasonalMaterial(source:T.Material,leaf:boolean,far:boolean,evergreen:boolean,month:{value:number},referenceStyle=false){
+export function seasonalMaterial(source:T.Material,leaf:boolean,far:boolean,evergreen:boolean,month:{value:number},referenceStyle=false,portrait=false){
  const material=source.clone() as T.MeshStandardMaterial;material.side=T.DoubleSide;material.transparent=false;material.alphaTest=leaf?(far?.34:.36):0;material.alphaToCoverage=leaf;material.roughness=.88;
  const referenceLeaf=referenceStyle&&leaf;
  const density={value:1},autumn={value:0},spring={value:0};
@@ -10,6 +10,7 @@ export function seasonalMaterial(source:T.Material,leaf:boolean,far:boolean,ever
   const varyings='varying float treeWeight;varying vec3 localTreePos;\n'+canopy;
   s.vertexShader='attribute float lodWeight;\n'+(leaf?'attribute float canopyDensity;\n':'')+varyings+s.vertexShader;
   s.vertexShader=s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntreeWeight=lodWeight;localTreePos=position;'+(leaf?'treeCanopyDensity=canopyDensity;':''));
+  if(portrait)s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nif(lodWeight<=0.0)gl_Position=vec4(2.0,2.0,2.0,1.0);');
   s.fragmentShader=varyings+'uniform float leafDensity,autumn,spring;\n'+s.fragmentShader;
   // Use the unanimated tree coordinates in both LODs so the pattern moves
   // with the tree while the camera pans or the leaves sway.
@@ -36,6 +37,6 @@ export function seasonalMaterial(source:T.Material,leaf:boolean,far:boolean,ever
   s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>'+coverage+seasons);
  };
  // Species vary these uniforms independently while sharing the same GLSL.
- material.customProgramCacheKey=()=>referenceLeaf?'reference-seasonal-v2-'+far:'seasonal-tree-v2-'+leaf+'-'+far;
+ material.customProgramCacheKey=()=>portrait?'seasonal-tree-portrait':referenceLeaf?'reference-seasonal-v2-'+far:'seasonal-tree-v2-'+leaf+'-'+far;
  return{material,update(){const look=seasonLook(month.value,evergreen);density.value=look.density;autumn.value=look.autumn;spring.value=look.spring;}};
 }

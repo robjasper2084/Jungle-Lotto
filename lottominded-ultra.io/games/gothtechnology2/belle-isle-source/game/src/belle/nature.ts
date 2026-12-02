@@ -24,10 +24,13 @@ import {loadStartupModel} from './startupAssets.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {natureBudget,type Plant,type NaturePlan} from './naturePlan.ts';
 import {localPerformanceProbe,PERF_PROBE_REDUCTIONS} from './performanceProbe.ts';
+import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
 type Entry={id:string;meshes?:string[];cardSize?:number;cardCenter?:number[];card?:string;triangles:number};
 type Manifest={trees:Entry[];ground:Entry[]};
 type Pool={id:string;meshes:T.InstancedMesh[];nearVisibility?:TreeInstanceVisibility;far?:T.InstancedMesh[];farVisibility?:TreeInstanceVisibility;farSelection?:NatureInstanceSelection<Plant>;sourceIndices?:ReadonlyMap<Plant,number>;sourceIds?:Uint32Array;card?:T.InstancedMesh;plants:Plant[]};
 const previewReplacementsByScene=new WeakMap<T.Scene,ReadonlySet<string>>();
+const splitPortraitRange={start:95,end:145};
+const softwarePortraitRange={start:165,end:235};
 /** An optional preview registers its visual replacements before world startup.
  * Capture the identities per scene; the original source/collision plan remains. */
 export function setNaturePreviewReplacements(scene:T.Scene,sites?:ReadonlySet<string>){
@@ -137,7 +140,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   for(const p of originalPlants)terrain?.flightSolids.add({x:p.x,z:p.z,bottom:p.y,top:p.y+Math.max(4,(entry.cardCenter?.[1]??8)*1.3*p.scale),radius:.28*p.scale,kind:'tree'});
   const size=entry.cardSize!,center=entry.cardCenter!,a=new T.PlaneGeometry(size,size),b=a.clone().rotateY(Math.PI/2),cards=mergeGeometries([a,b])!;a.dispose();b.dispose();cards.translate(center[0],center[1],center[2]);
   const image=await textures.loadAsync(base+entry.card);image.colorSpace=T.SRGBColorSpace;
-  const cardSeason=seasonalMaterial(new T.MeshBasicMaterial({map:image,alphaTest:.35,side:T.DoubleSide,toneMapped:true}),false,true,entry.id==='pine',month);cardSeason.material.alphaTest=.35;seasons.push(cardSeason);
+  const cardSeason=seasonalMaterial(new T.MeshBasicMaterial({map:image,alphaTest:.35,side:T.DoubleSide,toneMapped:true}),false,true,entry.id==='pine',month,false,true);cardSeason.material.alphaTest=.35;seasons.push(cardSeason);
   const card=new T.InstancedMesh(cards,cardSeason.material,plants.length);card.name='Split distant '+entry.id;card.visible=false;
   cards.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(plants.length),1).setUsage(T.DynamicDrawUsage));
   plants.forEach((p,i)=>{card.setMatrixAt(i,matrix(p,false,true));card.setColorAt(i,plantTint(p));});card.computeBoundingSphere();scene.add(cacheStaticLocalTransform(card));
@@ -162,16 +165,21 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const cherry=await loadStartupModel(loader,base+'cherry.glb?v=blossom-20261110');cherry.scene.name='Peacock Sundial flowering cherry';cherry.scene.position.set(cherryTreeSite.x,cherryTreeSite.y,cherryTreeSite.z);cherry.scene.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;const m=o.material as T.MeshStandardMaterial;if(/blossom|leaf/.test(m.name))m.side=T.DoubleSide;}});scene.add(cherry.scene);
  const calendar=document.createElement('label');calendar.textContent='Island season';const monthSelect=document.createElement('select');monthSelect.id='season-month';monthSelect.setAttribute('aria-label','Island season month');['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>monthSelect.add(new Option(name,String(i+1))));monthSelect.value=String(month.value);calendar.append(monthSelect);document.querySelector('#settings .settings-body')?.append(calendar);if(!calendar.isConnected)document.getElementById('settings')?.append(calendar);monthSelect.onchange=()=>{month.value=Number(monthSelect.value);localStorage.setItem('belle-season-month',String(month.value));lastX=Infinity;};
  const diagnostic=localPerformanceProbe();
- let quality:keyof typeof natureBudget='automatic',lastX=Infinity,lastZ=Infinity,splitDetail=false,lastSplit=false,lastMonth=-1;
+ let quality:keyof typeof natureBudget='automatic',lastX=Infinity,lastZ=Infinity,splitDetail=false,lastMonth=-1;
+ let lastPortraitRange:typeof splitPortraitRange|null=null;
+ let softwareView=false,softwareRenderer=false,classifiedRenderer:T.WebGLRenderer|undefined;
  const stats={boundsCounts,treeVariants:manifest.trees.length,groundVariants:manifest.ground.length,trees:plan.trees.length,ground:plan.ground.length,visibleTrees:0,visibleGround:0,get placementMatrices(){return placementMatrices.diagnostics;}};
  function select(x:number,z:number){
   cherry.scene.visible=Math.hypot(x-cherryTreeSite.x,z-cherryTreeSite.z)<900;
-  // Offline summer impostors retain the full canopy silhouette in smaller panes.
-  // Other seasons keep the seasonal geometry so bare branches are not replaced by leaves.
-  const cardsActive=!diagnostic&&splitDetail&&month.value>=6&&month.value<=9;
-  if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES&&lastSplit===cardsActive)return;
+  // Use the existing summer tree portraits beyond detailed trees on Smooth
+  // software views. The full distant geometry can overwhelm the first frame
+  // after a trip into a dense grove, even when the framebuffer is small.
+  const portraitRange=!diagnostic&&month.value>=6&&month.value<=9
+   ?splitDetail?splitPortraitRange:softwareView&&quality==='smooth'&&!referenceTrees?softwarePortraitRange:null
+   :null;
+  if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES&&lastPortraitRange===portraitRange)return;
   if(renderProbe?.active)renderProbe.refresh();
-  lastSplit=cardsActive;
+  lastPortraitRange=portraitRange;
   lastX=x;lastZ=z;const budget=diagnostic?{...natureBudget.smooth,trees:PERF_PROBE_REDUCTIONS.nearTrees,treeRadius:PERF_PROBE_REDUCTIONS.treeRadius,ground:PERF_PROBE_REDUCTIONS.ground,groundRadius:PERF_PROBE_REDUCTIONS.groundRadius}:natureBudget[quality];
   const d=(p:Plant)=>(p.x-x)**2+(p.z-z)**2;
   const nearTrees=treeIndex.within(x,z,budget.treeRadius).sort((a,b)=>d(a)-d(b)).slice(0,budget.trees);
@@ -183,14 +191,14 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    pool.nearVisibility?.capture();
    // Select once per pool so trunks, crowns and stable source IDs share one list.
    if(pool.far){
-    const radius=diagnostic?PERF_PROBE_REDUCTIONS.farRange:cardsActive?145:quality==='smooth'?850:1300;
+    const radius=diagnostic?PERF_PROBE_REDUCTIONS.farRange:portraitRange?.end??(quality==='smooth'?850:1300);
     const sources=pool.plants.filter(p=>d(p)<radius**2&&(!selected.has(p)||treeBlend(Math.sqrt(d(p)),cutoff)<1));
     const selection=reuseNatureInstanceSelection(pool.farSelection,sources,p=>{
      const isNear=selected.has(p);
-     if(!cardsActive&&!isNear)return 1;
+     if(!portraitRange&&!isNear)return 1;
      const distance=Math.sqrt(d(p));
      const fade=isNear?1-treeBlend(distance,cutoff):1;
-     return fade*(cardsActive?Math.max(0,Math.min(1,(145-distance)/50)):1);
+     return fade*(portraitRange?T.MathUtils.clamp((portraitRange.end-distance)/(portraitRange.end-portraitRange.start),0,1):1);
     });
     if(selection!==pool.farSelection){
      pool.farSelection=selection;
@@ -219,7 +227,19 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
      }else pool.farVisibility?.capture(sourceIds);
     }
    }
-   if(pool.card){pool.card.visible=cardsActive;if(cardsActive){const weights=pool.card.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;pool.plants.forEach((p,i)=>weights.setX(i,Math.max(0,Math.min(1,(Math.sqrt(d(p))-95)/50))));weights.needsUpdate=true;}}
+   if(pool.card){
+    pool.card.visible=!!portraitRange;
+    if(portraitRange){
+     const weights=pool.card.geometry.getAttribute('lodWeight') as T.InstancedBufferAttribute;
+     const horizonSquared=portraitRange===splitPortraitRange?Infinity:850**2;
+     pool.plants.forEach((p,i)=>{
+      const distanceSquared=d(p);
+      const weight=(Math.sqrt(distanceSquared)-portraitRange.start)/(portraitRange.end-portraitRange.start);
+      weights.setX(i,distanceSquared<horizonSquared?T.MathUtils.clamp(weight,0,1):0);
+     });
+     weights.needsUpdate=true;
+    }
+   }
   }
  }
  function update(x:number,z:number,night=0,golden=0){
@@ -237,6 +257,12 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  let mapleReuseInstalled=false;
  scene.onBeforeRender=(...args)=>{before.apply(scene,args);
   const renderer=args[0],target=renderer.getRenderTarget(),xr=renderer.xr.isPresenting;
+  if(classifiedRenderer!==renderer){
+   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
+   softwareRenderer=softwareWebGLRenderer(String(gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||''));
+   classifiedRenderer=renderer;
+  }
+  softwareView=softwareRenderer&&!target&&!xr;
   if(!mapleReuseInstalled&&mapleCasters?.length){
    installMapleShadowReuse(renderer,scene,mapleCasters,()=>quality==='high');
    mapleReuseInstalled=true;
