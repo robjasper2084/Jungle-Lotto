@@ -99,7 +99,9 @@ try{
  report.browserVersion=browser.version();
  for(const entry of cases){
   const mobile=entry.width<600,context=await browser.newContext({viewport:{width:entry.width,height:entry.height},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,serviceWorkers:'block'});
-  const page=await context.newPage();page.setDefaultTimeout(45000);await context.tracing.start({screenshots:true,snapshots:true});
+  // The named screenshots below capture each required view. A continuous
+  // screencast also copies the software-rendered framebuffer between views.
+  const page=await context.newPage();page.setDefaultTimeout(45000);await context.tracing.start({screenshots:false,snapshots:true});
   const evidence={...entry,source:checkout,passed:false,functionalPassed:false,errors:[],failedRequests:[],cleanupFailed:false,screenshots:[],screenshotEvidence:[]};report.cases.push(evidence);
   let phase='gameplay';
   const tap=locator=>mobile?locator.tap():locator.click();
