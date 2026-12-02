@@ -72,6 +72,19 @@ test('reference spawn stays on a clear motor road facing the point',()=>{const p
 test('scenery geometry and collision remain bounded and keep route shoulders clear',async()=>{
  const scene=new T.Scene(),terrain=new ParkTerrain(map),solids:Solid[]=[];const add=terrain.flightSolids.add.bind(terrain.flightSolids);terrain.flightSolids.add=s=>{solids.push(s);add(s);};const garden=await addSunsetGarden(scene,map,terrain);
  assert(garden.stats.trees>30&&garden.stats.trees<=95);assert(garden.stats.leaves<=95*2400);
+ for(const materialName of ['Reference shaded inner canopy','Reference shoreline limestone']){
+  const piece=garden.root.children.find(o=>o instanceof T.InstancedMesh&&o.material.name===materialName) as T.InstancedMesh;
+  assert(piece);
+  const bound=piece.boundingSphere!,x=bound.center.x,z=bound.center.z;
+  const view=(fromTile:number)=>garden.update(x,z,x+bound.radius+fromTile,z);
+  view(0);const original=piece.geometry;
+  view(200);const distant=piece.geometry;
+  assert(distant.getAttribute('position').count<original.getAttribute('position').count);
+  view(175);assert.equal(piece.geometry,distant);
+  view(150);assert.equal(piece.geometry,original);
+  view(175);assert.equal(piece.geometry,original);
+  assert.equal(piece.boundingSphere,bound);
+ }
  const canopy= garden.root.getObjectByName('Reference full autumn maple canopies')!;
  const tiles=canopy.children as T.InstancedMesh[];
  assert(tiles.length>1);
@@ -86,7 +99,7 @@ test('scenery geometry and collision remain bounded and keep route shoulders cle
   camera.updateMatrixWorld();tile.onBeforeRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  };
  view(80);assert.deepEqual(geo.drawRange,{start:0,count:range});
- view(630,540);assert.deepEqual(geo.drawRange,{start:0,count:range});
+ view(300,240);assert.deepEqual(geo.drawRange,{start:0,count:range});
  view(630);assert.deepEqual(geo.drawRange,{start:range,count:6});
  tile.onAfterRender(renderer,scene,camera,geo,tile.material as T.Material,null!);
  view(600);assert.deepEqual(geo.drawRange,{start:range,count:6});
@@ -178,12 +191,15 @@ test('the folded maple outline stays within its world-space display error bound'
  assert(Math.hypot(.04,.04*.13)<mapleOutlineError);
 });
 
-test('the same maple uses the half-pixel criterion at the center and edge of the view',()=>{
+test('maple outline detail accounts for projection and stays stable near the transition',()=>{
  const d=makeMapleDetail(),mesh=new T.InstancedMesh(d.geometry,new T.MeshStandardMaterial(),1);
  const renderer={xr:{isPresenting:false},getRenderTarget:()=>null,getDrawingBufferSize:(v:T.Vector2)=>v.set(1440,900)} as unknown as T.WebGLRenderer;
  const camera=new T.PerspectiveCamera(60,1440/900,.1,8000),scene=new T.Scene();
  useDistantMaple(mesh,d);
- for(const [x,z,count] of [[0,-600,6],[450,-600,d.originalCount],[0,-100,d.originalCount]]){
+ for(const [x,z,count] of [
+  [0,-100,d.originalCount],[0,-280,d.originalCount],[0,-330,6],
+  [0,-280,6],[0,-245,d.originalCount],[250,-330,d.originalCount],[0,-330,6],
+ ]){
   mesh.boundingSphere=new T.Sphere(new T.Vector3(x,0,z),5);
   mesh.onBeforeRender(renderer,scene,camera,d.geometry,mesh.material as T.Material,null!);
   assert.equal(d.geometry.drawRange.count,count);
