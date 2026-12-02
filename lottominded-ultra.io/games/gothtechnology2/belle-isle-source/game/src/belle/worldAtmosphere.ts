@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {atmosphereShader,windVertex,weatherAtmosphereShader} from './atmosphereShaders.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
-import {mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
+import {mapleColorWindVertex,mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
 import {physicalLighting} from './physicalLighting.ts';
 import {presentationBudget} from './presentationPolicy.ts';
 import {applyLeafOutline,referenceLeafDisplay,type ReferenceLeafDisplay} from './referenceLeafDisplay.ts';
@@ -83,7 +83,12 @@ export class WorldAtmosphere {
   if(this.originals.has(material)||!(material as T.MeshStandardMaterial).isMeshStandardMaterial)return;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey,identity=key.call(material),inherited=!wind&&hasAtmosphereProgram(compile,this);this.originals.set(material,{compile,key});
   material.onBeforeCompile=(shader,renderer)=>{
-   compile.call(material,shader,renderer);if(wind)this.bindWind(shader,wind);
+   compile.call(material,shader,renderer);
+   if(wind?.maplePhase){
+    shader.uniforms.belleMapleWindPhase=wind.maplePhase;
+    shader.uniforms.belleWindAmount=wind.amount;
+    shader.vertexShader=mapleColorWindVertex(shader.vertexShader);
+   }else if(wind)this.bindWind(shader,wind);
    Object.assign(shader.uniforms,this.uniforms);
    shader.fragmentShader=physicalLighting(shader.fragmentShader);
    if(!shader.vertexShader.includes('varying vec3 belleAtmosphereWorld;')){
@@ -94,7 +99,7 @@ export class WorldAtmosphere {
   };
   registerSharedGeometryShader(material,compile);
   registerAtmosphereProgram(material,this,!!wind,compile);
-  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?'|wind':'');return getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;};material.needsUpdate=true;
+  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.maplePhase?'|maple-color-wind-v1':wind?'|wind':'');return getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;};material.needsUpdate=true;
  }
  update(time:number,direction:T.Vector3,coverage:number,day:number,overcast:number,quality:string,reduced:boolean,xr:boolean){
   this.flush();const budget=presentationBudget(quality,xr);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {BufferAttribute,BufferGeometry,ShaderLib,Vector2} from 'three';
-import {mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
+import {mapleColorWindVertex,mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
 
 test('maple depth reproduces the authored crown wind across heights, directions and wind strengths', () => {
   const geo=new BufferGeometry(), points=[];
@@ -28,6 +28,28 @@ test('maple depth reproduces the authored crown wind across heights, directions 
       }
     }
   }
+});
+
+test('lit maple normals retain both authored bend slopes at and beyond the pinned crown limits',()=>{
+ const geo=new BufferGeometry(),range=new Vector2(-2,9),coords=[];
+ for(let i=-2;i<20;i++)coords.push(0,i-2,i*.19);
+ const positions=new BufferAttribute(new Float32Array(coords),3);geo.setAttribute('position',positions);
+ const phase=prepareMapleShadowWind(geo,range),slopes=geo.getAttribute('belleMapleWindSlope');
+ for(const time of [0,.42,57,600]){
+  updateMapleShadowWind(phase.value,time);
+  const {x,y,z,w}=phase.value,span=range.y-range.x;
+  for(let i=0;i<positions.count;i++){
+   const py=positions.getY(i),pin=Math.min(1,Math.max(0,(py-range.x)/span)),d=py>=range.x&&py<range.y?1:0;
+   const angle=Math.fround(Math.fround(time)*Math.fround(2.1))+py/span*5+positions.getZ(i)/span*3;
+   const dx=(2*pin*d*Math.sin(angle)+5*pin*pin*Math.cos(angle))/span;
+   const dz=.55*(2*pin*d*Math.cos(angle*.79)-3.95*pin*pin*Math.sin(angle*.79))/span;
+   assert(Math.abs(slopes.getX(i)*x+slopes.getY(i)*y-dx)<1e-6);
+   assert(Math.abs(slopes.getZ(i)*z+slopes.getW(i)*w-dz)<1e-6);
+  }
+ }
+ const shader=mapleColorWindVertex(ShaderLib.standard.vertexShader);
+ assert.match(shader,/objectNormal=normalize\(objectNormal\)/);
+ for(const chunk of ShaderLib.standard.vertexShader.matchAll(/#include <[^>]+>/g))assert(shader.includes(chunk[0]));
 });
 
 test('depth wind uses the original Three depth pipeline and moves only the transformed leaf positions',()=>{
