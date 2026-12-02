@@ -47,3 +47,7 @@ Scenic shots now have distinct 22 m entry and 35 m re-arm radii and additive, co
 
 12/12 focused Node 22.16 strip-only tests passed (eight policy, four routing) including jitter hysteresis, landing sequence negative controls and pitch recovery. Strict standalone TypeScript for the policy/router passed. Exact tested policy blob 3100b9a3a6fee4a589b40535ab2312679e58dcd6 and test blob 7f1d4f8ad0cea63e06627e1f004e2910d1b8822a. Full application and native camera/physical audio acceptance remain outstanding. No original source hashes, thresholds or workflow fixtures changed.
 
+
+## Owner-requested production activation
+
+December 2: The owner explicitly requested merge and live publication of surround sound. Enable the spatial nature Audio Output selector in the existing Pages Belle Isle build, with HRTF stereo as the initial default, discrete 7.1 as an optional preview on supported devices, and persistent stereo fallback. Preserve existing Pages validation/build and publication jobs. No claim of physical 7.1 speaker certification, whole-game surround, or completed native performance acceptance. Hosted tests and physical listening remain pending; the previous notes describing preview-only status are historical.
