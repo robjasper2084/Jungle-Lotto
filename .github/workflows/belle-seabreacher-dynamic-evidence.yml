@@ -7,6 +7,8 @@ on:
       - '.github/workflows/belle-seabreacher-dynamic-evidence.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZObstacleInterval*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/seabreacher-dynamic-survey-evidence.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZFleetInterval*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/seabreacher-fleet-interval-evidence.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,14 +54,24 @@ jobs:
       - name: Install exact game dependencies and preserve existing collision checks
         run: |
           npm ci
-          node --test src/belle/seabreacherZObstacleInterval.test.mjs src/belle/seabreacherZSurveyDepth.test.mjs src/belle/seabreacherZGeography.test.mjs src/belle/seabreacherZGeoPilot.test.mjs src/belle/seabreacherZController.test.mjs src/belle/riverVesselGeometry.test.ts scripts/seabreacher-survey-evidence.test.mjs
+          node --test src/belle/seabreacherZObstacleInterval.test.mjs src/belle/seabreacherZSurveyDepth.test.mjs src/belle/seabreacherZGeography.test.mjs src/belle/seabreacherZGeoPilot.test.mjs src/belle/seabreacherZController.test.mjs src/belle/riverVesselGeometry.test.ts scripts/seabreacher-survey-evidence.test.mjs src/belle/seabreacherZFleetInterval.test.mjs
       - name: Exercise existing fleet model bounds and the actual survey depth adapter
         run: node --experimental-strip-types scripts/seabreacher-dynamic-survey-evidence.mjs
+      - name: Verify continuous actual fleet route intervals and displayed-water bounds
+        run: node --experimental-strip-types scripts/seabreacher-fleet-interval-evidence.mjs
       - name: Retain controlled collision evidence, including failure
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: seabreacher-dynamic-survey-evidence
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/seabreacher-dynamic-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Retain continuous fleet interval evidence, including failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seabreacher-fleet-interval-evidence
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/seabreacher-fleet-interval-evidence/
           if-no-files-found: warn
           retention-days: 14
