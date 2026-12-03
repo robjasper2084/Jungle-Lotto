@@ -1,3 +1,4 @@
+import {SPEED_22,SPEED_22_LABEL} from '../wheelProfile.ts';
 import { RIDERS, VEHICLES, BINDINGS, CoopLobbyState, loadPair, savePair, setupErrors, defaultSelection, loadLayout, LAYOUT_KEY, type PreferenceStore, type Pad, type Seat, type PlayerManifest } from './coop.ts';
 
 export type CoopLobbyOptions = {
@@ -46,7 +47,7 @@ export function mountCoopLobby(host: HTMLElement, options: CoopLobbyOptions) {
     const legend=document.createElement('legend');legend.textContent='Player '+(seat+1);field.append(legend);
     function select(name:string,items:readonly {id:string;label:string}[]){
       const label=document.createElement('label'),el=document.createElement('select');el.id=`coop-p${seat+1}-${name}`;label.htmlFor=el.id;label.textContent=name==='input'?'Controls':name==='vehicle'?'Vehicle & fitted pilot':'On-foot / classic rider';
-      el.setAttribute('aria-label',`Player ${seat+1} ${name}`);for(const item of items)el.add(new Option(item.label,item.id));field.append(label,el);return el;
+      el.setAttribute('aria-label',`Player ${seat+1} ${name}`);for(const item of items)el.add(new Option(item.id===SPEED_22?SPEED_22_LABEL:item.label,item.id));field.append(label,el);return el;
     }
     const rider=select('rider',RIDERS),vehicle=select('vehicle',VEHICLES),input=select('input',BINDINGS.map(id=>({id,label:bindingLabel(id)})));
     const c=model.snapshot().players[seat]??defaultSelection(seat);rider.value=c.riderId;vehicle.value=c.vehicleId;input.value=c.binding;controls.push({rider,vehicle,input});

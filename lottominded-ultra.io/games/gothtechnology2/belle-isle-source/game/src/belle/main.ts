@@ -50,6 +50,7 @@ import {alignScottMap} from './fountainLayout.ts';
 import {prepareIslandRecovery} from './recovery.ts';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
 import {isCadillacVariant} from './rideChoice.ts';
+import {setWheelProfile} from './wheelProfile.ts';
 import {hydraulicHoldKeys} from './cadillacHydraulics.ts';
 import {createCadillacDriveHud} from './cadillacDriveHud.ts';
 import {cadillacOccupants} from './cadillacActors.ts';
@@ -529,13 +530,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    startup.leave(()=>{});active=true;paused=false;el('pause').textContent='Pause';world.sky.preview(false);
    destination=undefined;chooseView(false);cameraYaw=0;cameraPitch=.1;snap=true;
    const grid=room?.spawn??course.start;
+   // Timed courses and their records use the classic wheel for every rider.
+   setWheelProfile(core);
    core.reset({position:{x:grid.x,y:terrain.height(grid.x,grid.z),z:grid.z},headingY:grid.heading});
    el('speed').innerHTML='0 <small>KM/H</small>';hud?.mode(false);
    el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;
    const placed=course.vehicle==='onewheel'||hover!.beginTrial(grid);
    syncTrialControls();canvas.focus();return placed;
   },
-  leave:()=>{clear();hover?.endTrial();syncTrialControls();snap=true;canvas.focus();}
+  leave:()=>{clear();hover?.endTrial();setWheelProfile(core,startup.choice.wheelModel);syncTrialControls();snap=true;canvas.focus();}
  });
  coop=new CoopSession(scene,terrain,wheel,{
   available:()=>!locationFollowing&&!vr?.active&&!scenePreparing&&(active||!start.disabled),
@@ -743,6 +746,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice=startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   status('Preparing handheld camera shaders');
   await photo?.prepareCarriedCamera(renderer,camera);
+  setWheelProfile(core,choice.wheelModel);
   if(isCadillacVariant(choice.vehicle)){
   realLocation?.stopFollow('Avatar follow stopped for the Cadillac.');status('Preparing the Cadillac');
   if(cadillac?.variant!==choice.vehicle){

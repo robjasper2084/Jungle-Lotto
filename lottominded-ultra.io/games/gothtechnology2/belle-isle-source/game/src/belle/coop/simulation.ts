@@ -11,7 +11,7 @@ import {RideCore} from '../../../runtime/ride-core/src/ridecore.ts';
 import type {RidePose} from '../../../runtime/ride-core/src/controller.ts';
 import {HUMAN_PROFILE,MASCOT_PROFILE,type RiderProfile} from '../../../runtime/ride-core/src/profiles.ts';
 import type {TerrainSampler,Vec3,ObstacleHit,NavigationObstacle} from '../../../runtime/ride-core/src/terrain.ts';
-import {eucProfile,eucHandling} from '../../../../../swoop-source/src/detroit/electricVehicles.ts';
+import {setWheelProfile} from '../wheelProfile.ts';
 import {findPairSpawns,type PlayerManifest,type InputFrame,type Spawn,type Ground,type Seat} from './coop.ts';
 
 export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;raycastFlight?:FlightObstacle;bridge?:CarGround['bridge'];map?:{spawn?:Omit<Spawn,'y'>}};
@@ -102,7 +102,7 @@ export class PairSimulation{
   this.actors=manifests.map((m,i)=>{
    const s=this.initial[i],core=new RideCore(this.grounds[i],{profile:riderProfile(m.riderId),spawn:{position:{x:s.x,y:s.y,z:s.z},headingY:s.heading}});
    this.placeCar(i,s);
-   const handling=eucProfile(m.vehicleId);if(handling)core.controller.setHandling(eucHandling(handling));
+   setWheelProfile(core,m.vehicleId);
    // Recreate the balance springs after installing the selected handling coefficients.
    core.reset({position:{x:s.x,y:s.y,z:s.z},headingY:s.heading});return core;
   });
