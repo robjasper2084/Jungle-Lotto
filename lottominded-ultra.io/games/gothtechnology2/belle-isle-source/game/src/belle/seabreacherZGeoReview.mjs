@@ -4,6 +4,7 @@ import * as T from 'three';
 import {validateReviewGrid,createShorelineMask,buildSurveyRiverbed} from './seabreacherZGeography.mjs';
 import {prepareGeographicPilot} from './seabreacherZGeoPilot.mjs';
 import {createSeabreacherZVisual} from './seabreacherZVisual.mjs';
+import {chooseSurveyInspection} from './seabreacherZGeoInspection.mjs';
 const sourceBase='https://data.ngdc.noaa.gov/platforms/ocean/nos/coast/H12001-H14000';
 const expected=['H13618','H13619'];
 const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -46,20 +47,23 @@ function buildSceneGroup(r,mask){
 export function openSeabreacherGeographicReview(hooks){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.08,2200);
  scene.background=new T.Color(0x193e49);scene.add(new T.HemisphereLight(0xcdeaf1,0x546451,2.1));
+ const inspectionFog=new T.FogExp2(0x315e64,.045);
  const sun=new T.DirectionalLight(0xe5f2df,2.1);sun.position.set(300,500,120);scene.add(sun);
  const dialog=document.createElement('dialog');dialog.id='seabreacher-geographic-review';dialog.setAttribute('aria-labelledby','z-geographic-title');
  dialog.style.cssText='position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(760px,calc(100vw - 18px));max-height:55dvh;overflow:auto;background:#09252deb;color:#e2faf4;border:1px solid #508f94;border-radius:12px;padding:12px;font:14px system-ui;box-sizing:border-box;';
- dialog.innerHTML='<strong id="z-geographic-title">DETROIT RIVER · SEABREACHER Z SURVEY REVIEW</strong><p>Load the matched depth-pack.json and report.json from the NOAA import artifact. Files stay in this tab. Historical game data, not real navigation.</p><div style="display:grid;gap:6px"><label>Depth pack <input id="z-geo-pack" type="file" accept=".json,application/json"></label><label>Import receipt <input id="z-geo-receipt" type="file" accept=".json,application/json"></label></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"><button id="z-geo-load">Inspect survey</button><button id="z-geo-exit">Return to Belle Isle</button><button id="z-geo-left">Rotate left</button><button id="z-geo-right">Rotate right</button><button id="z-geo-near">Zoom in</button><button id="z-geo-far">Zoom out</button><button id="z-geo-pilot" disabled>Geographic diving locked</button></div><output id="z-geo-status" role="status">No survey loaded. No geographic navigation authorized.</output><div id="z-geo-controls" hidden><p>W/S throttle · A/D steer · Q/E depth · Emergency recovery</p><button id="z-geo-emergency">Emergency surface</button><button id="z-geo-stop">Return to survey overview</button></div>';
+ dialog.innerHTML='<strong id="z-geographic-title">DETROIT RIVER · SEABREACHER Z SURVEY REVIEW</strong><p>Load the matched depth-pack.json and report.json from the NOAA import artifact. Files stay in this tab. Historical game data, not real navigation.</p><div style="display:grid;gap:6px"><label>Depth pack <input id="z-geo-pack" type="file" accept=".json,application/json"></label><label>Import receipt <input id="z-geo-receipt" type="file" accept=".json,application/json"></label></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"><button id="z-geo-load">Inspect survey</button><button id="z-geo-exit">Return to Belle Isle</button><button id="z-geo-left">Rotate left</button><button id="z-geo-right">Rotate right</button><button id="z-geo-near">Zoom in</button><button id="z-geo-far">Zoom out</button><button id="z-geo-inspection" disabled>Inspect underwater</button><button id="z-geo-pilot" disabled>Geographic diving locked</button></div><output id="z-geo-status" role="status">No survey loaded. No geographic navigation authorized.</output><div id="z-geo-controls" hidden><p>W/S throttle · A/D steer · Q/E depth · Emergency recovery</p><button id="z-geo-emergency">Emergency surface</button><button id="z-geo-stop">Return to survey overview</button></div>';
  for(const b of dialog.querySelectorAll('button')){b.type='button';b.style.cssText='min-width:44px;min-height:44px;padding:6px 10px;background:#19383c;color:#e2faf4;border:1px solid #527980;border-radius:6px;font:inherit';}
- const get=id=>dialog.querySelector('#'+id),status=get('z-geo-status'),load=get('z-geo-load'),pilotButton=get('z-geo-pilot'),controls=get('z-geo-controls');
+ const get=id=>dialog.querySelector('#'+id),status=get('z-geo-status'),load=get('z-geo-load'),pilotButton=get('z-geo-pilot'),controls=get('z-geo-controls'),inspect=get('z-geo-inspection');
  let disposed=false,loading=false,visual=null,river=null,pilot=null,running=false,emergency=false,deadMan=false,angle=.5,distance=750,centerX=0,centerZ=0,nextUI=0;
+ let inspection=null,underwater=false,sequence=0;
+ const captureEvidence=new URLSearchParams(location.search).get('z-geo-evidence')==='1';
  const keys=new Set(),target=new T.Vector3();
  function clearReview(){
-  running=false;emergency=false;deadMan=false;keys.clear();pilot=null;river=null;controls.hidden=true;pilotButton.disabled=true;pilotButton.textContent='Geographic diving locked';
+  running=false;emergency=false;deadMan=false;keys.clear();pilot=null;river=null;inspection=null;underwater=false;inspect.disabled=true;inspect.textContent='Inspect underwater';for(const id of ['covered','excluded','candidates','triangles','inspectionAvailable','reviewView','cameraReceipt','renderSequence','packSha256','mapSha256'])delete dialog.dataset[id];controls.hidden=true;pilotButton.disabled=true;pilotButton.textContent='Geographic diving locked';
   if(visual){visual.dispose();visual=null;}if(group){releaseGroup(group);group=null;}
  }
  let group=null;
- function stopPilot(){running=false;keys.clear();controls.hidden=true;pilotButton.disabled=true;pilotButton.textContent='Reload review to restart pilot';if(visual)visual.root.visible=false;}
+ function stopPilot(){running=false;keys.clear();controls.hidden=true;pilotButton.disabled=true;pilotButton.textContent='Reload review to restart pilot';if(visual)visual.root.visible=false;inspect.disabled=!inspection;}
  function signal(){keys.clear();if(running&&pilot?.controller.snapshot().pose.depth>.05)deadMan=true;}
  function hidden(){if(document.hidden)signal();}
  function down(e){if(!dialog.open||!running||!['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE'].includes(e.code)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();keys.add(e.code);}
@@ -84,13 +88,15 @@ export function openSeabreacherGeographicReview(hooks){
    distance=Math.max(r.grid.cols,r.grid.rows)*r.grid.cellSize*1.05;angle=.5;
    const q=mask.receipt;status.textContent=q.surveyed+' / '+q.total+' surveyed cells · '+q.excluded+' mapped exclusions · '+q.wetCandidates+' shoreline candidates · '+built.triangles+' triangles. '+(pilot?'Reviewed game pilot available.':'Read-only; no approved geographic clearance.');
    dialog.dataset.covered=String(q.surveyed);dialog.dataset.excluded=String(q.excluded);dialog.dataset.candidates=String(q.wetCandidates);dialog.dataset.triangles=String(built.triangles);
+   inspection=chooseSurveyInspection(r.pack,mask);inspect.disabled=!inspection;dialog.dataset.inspectionAvailable=String(!!inspection);dialog.dataset.packSha256=r.identity.packSha256;dialog.dataset.mapSha256=r.identity.mapSha256;
    pilotButton.disabled=!pilot;if(pilot)pilotButton.textContent='Start reviewed geographic pilot';
   }catch(e){clearReview();if(!disposed)status.textContent='Survey rejected: '+String(e?.message??e);}
   finally{loading=false;if(!disposed)load.disabled=false;}
  };
  get('z-geo-exit').onclick=()=>dialog.close();get('z-geo-left').onclick=()=>angle-=.25;get('z-geo-right').onclick=()=>angle+=.25;
  get('z-geo-near').onclick=()=>distance=Math.max(35,distance*.8);get('z-geo-far').onclick=()=>distance=Math.min(1100,distance*1.25);
- pilotButton.onclick=()=>{if(!pilot||running)return;visual=createSeabreacherZVisual();scene.add(visual.root);running=true;controls.hidden=false;pilotButton.disabled=true;nextUI=0;};
+ inspect.onclick=()=>{if(!inspection||running)return;underwater=!underwater;inspect.textContent=underwater?'Survey overview':'Inspect underwater';};
+ pilotButton.onclick=()=>{if(!pilot||running)return;underwater=false;inspect.textContent='Inspect underwater';inspect.disabled=true;visual=createSeabreacherZVisual();scene.add(visual.root);running=true;controls.hidden=false;pilotButton.disabled=true;nextUI=0;};
  get('z-geo-emergency').onclick=()=>{emergency=true;keys.clear();};get('z-geo-stop').onclick=stopPilot;
  const dispose=()=>{if(disposed)return;disposed=true;clearReview();window.removeEventListener('keydown',down,true);window.removeEventListener('keyup',up,true);window.removeEventListener('blur',signal);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',pagehide);if(dialog.open)dialog.close();dialog.remove();scene.clear();hooks.closed();};
  const pagehide=e=>{if(e.persisted)signal();else dispose();};dialog.addEventListener('close',dispose,{once:true});document.body.append(dialog);
@@ -102,8 +108,11 @@ export function openSeabreacherGeographicReview(hooks){
    const s=pilot.controller.advance(dt,{throttle:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),steer:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),dive:Number(keys.has('KeyQ'))-Number(keys.has('KeyE')),emergency,deadMan},pilot.env),p=s.pose;
    visual.apply(s,0);const y=-p.depth;camera.position.set(p.x-Math.sin(p.heading)*6.4,y+2,p.z-Math.cos(p.heading)*6.4);target.set(p.x,y,p.z);nextUI-=dt;
    if(nextUI<=0){nextUI=.12;status.textContent='Reviewed game pilot · depth '+p.depth.toFixed(1)+' m · '+s.mode+(s.emergency?' · '+s.emergency:'');}
-  }else{camera.position.set(centerX+Math.sin(angle)*distance*.65,distance*.8,centerZ+Math.cos(angle)*distance*.65);target.set(centerX,-5,centerZ);}
+  }else if(underwater&&inspection){const p=inspection.position,q=inspection.target;camera.position.set(p.x,p.y,p.z);target.set(q.x,q.y,q.z);}
+  else{camera.position.set(centerX+Math.sin(angle)*distance*.65,distance*.8,centerZ+Math.cos(angle)*distance*.65);target.set(centerX,-5,centerZ);}
+  scene.fog=underwater&&!running?inspectionFog:null;scene.background.set(underwater&&!running?0x315e64:0x193e49);
   camera.lookAt(target);const aspect=renderer.domElement.clientWidth/Math.max(1,renderer.domElement.clientHeight);if(aspect>0&&camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix();}
   renderer.render(scene,camera);
+  if(captureEvidence&&river){dialog.dataset.renderSequence=String(++sequence);dialog.dataset.reviewView=running?'pilot':underwater?'underwater':'overview';dialog.dataset.cameraReceipt=JSON.stringify({position:camera.position.toArray(),target:target.toArray(),inspection:underwater?inspection:null,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});}
  }};
 }
