@@ -92,6 +92,11 @@ test('failed optional preparation leaves the lane available for subsequent scene
 test('software prefetch keeps all visible scenery while avoiding unnecessary Covered Bridge warmups',()=>{
  assert.equal(deferredSceneryRadius(700,1000,false,20),1000,'native GPU preserves golf prefetch');
  assert.equal(deferredSceneryRadius(420,760,false,100),760,'native GPU preserves playground prefetch');
+ // At Flatwoods the marina is still hidden. Its shader warmup competes
+ // with the visible grove on a software renderer.
+ const yacht=deferredSceneryRadius(1000,1550,true,20);
+ assert.ok(yacht>1000&&yacht<Math.hypot(2862.149-2310,637.473+235));
+ assert.equal(deferredSceneryRadius(1000,1550,false,20),1550);
  const golf=deferredSceneryRadius(700,1000,true,20);
  const play=deferredSceneryRadius(420,760,true,100);
  assert.equal(golf,720);

@@ -13,13 +13,13 @@ const ast=ts.createSourceFile(filename,source,ts.ScriptTarget.Latest,true,ts.Scr
 const factory=ast.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='addNature');
 const declaration=name=>factory.body.statements.flatMap(node=>ts.isVariableStatement(node)?[...node.declarationList.declarations]:[]).find(node=>node.name.getText(ast)===name);
 const begin=factory.body.statements.find(node=>ts.isVariableStatement(node)&&node.declarationList.declarations.some(row=>row.name.getText(ast)==='riparianFocus'));
-const end=factory.body.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='matrix');
+const end=factory.body.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='farPlacementFor');
 assert(begin&&end);
 const imports=ast.statements.filter(node=>ts.isImportDeclaration(node)&&['./habitatPolicy.ts','./sunsetCanopy.ts','./naturePlacementMatrices.ts'].includes(node.moduleSpecifier.text)).map(node=>node.getText(ast)).join('\n');
 assert.equal(imports.split('\n').length,3);
 const statsGetter=declaration('stats').initializer.properties.find(node=>node.name?.getText(ast)==='placementMatrices');
 assert(ts.isGetAccessorDeclaration(statsGetter));
-const code=`import * as T from 'three';\n${imports}\nexport function fixture(terrain,plan){\nconst ${declaration('dummy').getText(ast)},${declaration('tint').getText(ast)};\n${source.slice(begin.getStart(ast),end.end)}\nconst stats={${statsGetter.getText(ast)}};\nreturn {T,matrix,composePlacementMatrix,dummy,growth,crownOverlap,canopyCache,canalCrowns,placementMatrices,stats};\n}`;
+const code=`import * as T from 'three';\n${imports}\nexport function fixture(terrain,plan){\nconst ${declaration('dummy').getText(ast)},${declaration('tint').getText(ast)};\n${source.slice(begin.getStart(ast),end.end)}\nconst stats={${statsGetter.getText(ast)}};\nreturn {T,matrix,composePlacementMatrix,dummy,growth,crownOverlap,canopyCache,canalCrowns,placementMatrices,stats,plantTint,farPlacementFor};\n}`;
 const {outputFiles}=await build({stdin:{contents:code,loader:'ts',sourcefile:'nature-placement-functional-fixture.ts',resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',logLevel:'error'});
 const {fixture}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
 const plan=JSON.parse(fs.readFileSync(new URL('../../public/belle/nature/placements.json',import.meta.url),'utf8'));
@@ -40,6 +40,24 @@ function pair(plants=[seed('willow')]){
  const both=fn=>{fn(baseline);fn(candidate);};
  return {baseline,candidate,compare,both};
 }
+
+test('cached far placement preserves the original instance buffers across the island',()=>{
+ const placements=side(plan.trees);
+ const {f,records,sample}=placements;
+ const mesh=new f.T.InstancedMesh(new f.T.BufferGeometry(),new f.T.MeshBasicMaterial(),1);
+ const bytes=array=>Buffer.from(array.buffer,array.byteOffset,array.byteLength).toString('hex');
+ for(const record of records){
+  const b=f.farPlacementFor(record);
+  assert.equal(bytes(b.trunk),sample(record,false,false,false).float32);
+  assert.equal(bytes(b.crown),sample(record,false,true,false).float32);
+  mesh.setColorAt(0,f.plantTint(record));
+  assert.equal(bytes(b.color),bytes(mesh.instanceColor.array));
+  assert.equal(b.density,f.growth(record).density);
+  const before=placements.calls();
+  assert.equal(f.farPlacementFor(record),b);
+  assert.equal(placements.calls(),before);
+ }
+});
 
 test('real placement closure preserves shared matrix identity and protects cached words from caller mutation',()=>{
  const p=pair();p.compare();

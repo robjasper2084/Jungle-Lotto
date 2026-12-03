@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {readStagedViewBounds} from '../src/belle/stagedLandmarkViewBounds.ts';
-import {scoreExteriorViewpoint} from './staged-landmark-exterior-view-advice.mjs';
+import {scoreExteriorViewpoint,fitsCompleteExteriorBounds} from './staged-landmark-exterior-view-advice.mjs';
 import {createExteriorPlanner} from './staged-landmark-exterior-proof.mjs';
 import {readFile} from 'node:fs/promises';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -207,4 +207,25 @@ test('source river and Conservatory garden geometry fit the unchanged bound with
  assert(observed.boxes.some(box=>garden.root.children.some(child=>child.uuid===box.uuid)),'The original nearby garden remains observed');
  assert.deepEqual(Array.from(farGeometry.attributes.position.array),vertices);assert.equal(garden.root.visible,gardenVisibility);assert.equal(farGeometry.boundingBox,null);assert.equal(nearGeometry.boundingBox,null);
  t.diagnostic(JSON.stringify({scope:'Source-generated water and garden at the failed native actor; not whole-world or native acceptance',boxes:observed.boxes.length,verticesRead:observed.verticesRead,refinementVerticesRead:observed.refinementVerticesRead,refinementSteps:observed.refinementSteps,indexBlocksRead:observed.indexBlocksRead,indexBlocksRetained:observed.indexBlocksRetained,clippingPlanesRead:observed.clippingPlanesRead,elapsedMs:performance.now()-now}));
+});
+
+test('all eight actual December 1 native exterior camera poses pass eight-corner projected framing, while closer clear-distance proposals remain fail-closed',()=>{
+ const aquarium={min:[1345.4098449882,2,1127.7273441438022],max:[1382.1501550118,11.822516441345215,1205.8886281462787],center:[1363.78,6.911258220672607,1166.8079861450406]};
+ const conservatory={min:[1309.7413963424447,2,1134.1169007121584],max:[1355.2156806327953,27.875,1215.9966598702301],center:[1332.47853848762,14.9375,1175.0567802911942]};
+ // Exact actor-camera observations, not invented native test runs. Capture framing still requires the real post-turn camera and PNG.
+ const poses=[
+  [aquarium,1.6,[1285.6089189635725,3.55,1092.9595011599156]],
+  [aquarium,1.6,[1465.8467765979788,3.55,1200.976102649762]],
+  [conservatory,1.6,[1312.288944935126,3.55,1338.5538567026597]],
+  [conservatory,1.6,[1349.945949285955,3.55,1038.3273717970349]],
+  [aquarium,.46208530805687204,[1125.88544158605,3.55,1132.8087178676965]],
+  [aquarium,.46208530805687204,[1568.2085429601086,3.55,1268.9409937047108]],
+  [conservatory,.46208530805687204,[1254.4809869209105,3.55,1397.3341119310935]],
+  [conservatory,.46208530805687204,[1364.5557577236004,3.55,916.805208074176]]
+ ];
+ for(const [bounds,aspect,position] of poses)assert(fitsCompleteExteriorBounds(bounds,{fov:60,aspect},position),'A formerly captured valid exterior view must stay in the candidate set');
+ assert(fitsCompleteExteriorBounds(aquarium,{fov:60,aspect:.46208530805687204},[aquarium.center[0]-195,3.55,aquarium.center[2]-20]),'Projection may admit a nearer frame-complete phone vantage');
+ assert(!fitsCompleteExteriorBounds(aquarium,{fov:60,aspect:.46208530805687204},[aquarium.center[0]-130,3.55,aquarium.center[2]-20]),'A too-close phone camera must not crop the architecture');
+ assert(!fitsCompleteExteriorBounds(aquarium,{fov:60,aspect:.46208530805687204},[aquarium.center[0],3.55,aquarium.center[2]]),'Inside-model camera must not qualify');
+ assert(!fitsCompleteExteriorBounds(aquarium,{fov:60,aspect:0},[aquarium.center[0]-195,3.55,aquarium.center[2]]),'Invalid camera geometry must fail closed');
 });

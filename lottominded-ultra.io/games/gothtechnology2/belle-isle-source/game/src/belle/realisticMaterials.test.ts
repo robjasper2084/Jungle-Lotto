@@ -1,6 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {surfaceKind} from './realisticMaterialRules.ts';
+test('exact marina hull/canvas finishes avoid concrete without changing unrelated architecture',()=>{
+ assert.equal(surfaceKind('DYC navy hull','DYC_moored_boats_DYC_navy_hull'),'paint');
+ assert.equal(surfaceKind('DYC marine canvas','DYC_moored_boats_DYC_marine_canvas'),'cloth');
+ assert.equal(surfaceKind('DYC blue grey window glass','DYC marina'),null);
+ assert.equal(surfaceKind('DYC yacht fiberglass','DYC marina'),null);
+ assert.equal(surfaceKind('DYC limestone trim','DYC exterior'),'limestone');
+ assert.equal(surfaceKind('navy hull mural','Concrete wall'),'concrete');
+});
 import * as T from 'three';
 import {prepareCanopyCoverage} from './canopyCoverage.ts';
 import {readFile} from 'node:fs/promises';
@@ -85,7 +93,7 @@ test('canopy coverage preserves atlases and composes the original material hook 
   assert.equal((shader.fragmentShader.match(/float belleAutumn=/g)||[]).length,1);
   assert(shader.fragmentShader.includes('#include <alphatest_fragment>'));
   assert.equal((shader.fragmentShader.match(/texture2D/g)||[]).length,(lib.fragmentShader.match(/texture2D/g)||[]).length);
-  assert.equal(material.customProgramCacheKey(),'original-atlas|belle-canopy-coverage-v2');
+  assert.equal(material.customProgramCacheKey(),'original-atlas|belle-canopy-coverage-v3');
   material.dispose();map.dispose();
  }
 });

@@ -8,7 +8,7 @@ import {GpuFrameGate} from './gpuFramePacing.ts';
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  if(gl.isContextLost())return;
  const light=renderer.shadowMap.enabled
@@ -44,11 +44,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   }
   if(launchView){
    // A render target uses different color output state from the screen.
-   // Exercise the screen shaders and vertex bindings through a tiny scissor.
+   // Scratch views only need to warm shaders and vertex bindings. The actual
+   // launch view can also exercise full-viewport rasterization and resolve.
    renderer.renderBufferDirect=draw;
    renderer.setRenderTarget(null);
-   renderer.setScissor(0,0,1,1);
-   renderer.setScissorTest(true);
+   if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
+   renderer.setScissorTest(!fullLaunchDraw);
    renderer.render(scene,launchView);
   }
  }finally{

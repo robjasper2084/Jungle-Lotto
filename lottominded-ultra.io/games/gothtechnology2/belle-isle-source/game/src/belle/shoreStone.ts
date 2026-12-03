@@ -91,9 +91,10 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
     rockWorld=(modelMatrix*rockPosition).xyz;
    `);
   shader.fragmentShader='varying vec3 rockWorld; varying float rockFaceHeight; uniform sampler2D dryShoreSkin; uniform sampler2D wetShoreSkin;\n'+`
-   vec3 shoreSkin(sampler2D skin,vec3 point,vec3 weights){
-    return texture2D(skin,point.zy).rgb*weights.x+texture2D(skin,point.xz).rgb*weights.y+
-           texture2D(skin,point.xy).rgb*weights.z;
+   vec3 shoreSkin(sampler2D skin,vec3 point,vec3 weights,vec3 dx,vec3 dy){
+    return textureGrad(skin,point.zy,dx.zy,dy.zy).rgb*weights.x+
+           textureGrad(skin,point.xz,dx.xz,dy.xz).rgb*weights.y+
+           textureGrad(skin,point.xy,dx.xy,dy.xy).rgb*weights.z;
    }
   `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
     vec3 face=cross(dFdx(rockWorld),dFdy(rockWorld));
@@ -105,20 +106,31 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
     vec3 weights=pow(abs(skinNormal),vec3(4.));
     weights/=max(dot(weights,vec3(1.)),1.e-6);
     vec3 point=rockWorld*.85;
-    vec3 dry=shoreSkin(dryShoreSkin,point,weights);
-    vec3 damp=shoreSkin(wetShoreSkin,point*1.14+vec3(.37,.19,.63),weights);
-    float grain=dot(dry,vec3(.2126,.7152,.0722));
-    float wet=1.-smoothstep(.11,.84,rockWorld.y+(grain-.35)*.24);
+    // Capture gradients before the waterline branch so both skins retain
+    // their normal mip and anisotropic filtering where neighbouring pixels differ.
+    vec3 dx=dFdx(point),dy=dFdy(point);
+    vec3 skin=vec3(0.);
+    float wet=1.;
+    // Even the brightest limestone grain is fully wet below this height.
+    if(rockWorld.y>.11-(1.-.35)*.24){
+     skin=shoreSkin(dryShoreSkin,point,weights,dx,dy);
+     float grain=dot(skin,vec3(.2126,.7152,.0722));
+     wet=1.-smoothstep(.11,.84,rockWorld.y+(grain-.35)*.24);
+    }
+    if(wet>0.){
+     vec3 damp=shoreSkin(wetShoreSkin,point*1.14+vec3(.37,.19,.63),weights,dx*1.14,dy*1.14);
+     skin=mix(skin,damp,wet);
+    }
     float contact=mix(.81,1.,smoothstep(-.66,.20,rockFaceHeight));
-    diffuseColor.rgb=mix(dry,damp,wet)*(.64+.84*diffuseColor.rgb)*contact;
+    diffuseColor.rgb=skin*(.64+.84*diffuseColor.rgb)*contact;
     roughnessFactor=mix(.86,.49,wet);
-    float mineralHeight=dot(mix(dry,damp,wet),vec3(.2126,.7152,.0722))*.012;
+    float mineralHeight=dot(skin,vec3(.2126,.7152,.0722))*.012;
    `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
     vec3 tx=cross(sy,normal),ty=cross(normal,sx);
     float det=dot(sx,tx);
     if(abs(det)>1.e-9)normal=normalize(abs(det)*normal-sign(det)*(dFdx(mineralHeight)*tx+dFdy(mineralHeight)*ty));
    `);
- };material.customProgramCacheKey=()=> 'higgsfield-shore-limestone-v2';
+ };material.customProgramCacheKey=()=> 'higgsfield-shore-limestone-v3';
  return material;
 }

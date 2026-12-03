@@ -1,0 +1,9 @@
+# Living Island preview — December 2
+
+Enable locally using VITE_BELLE_LIVING_ISLAND_PREVIEW=1. Default/public behavior remains disabled; no production workflow or release thresholds changed.
+
+This independent draft adds procedural cardinal/chickadee/squirrel/cottontail models, bounded deterministic ground and short flight poses, map/terrain/road/vegetation clearance, instanced quality-limited pools, continuous soil pigment for garden and woodland surfaces, and map-constrained flush cosmetic road and footway utility covers. Locations are authored game scenery, not surveyed infrastructure or a population census. These are initial procedural models, not final scanned or photorealistic assets. Existing birds, planting, architecture, pond gate, road paint and vehicle physics are preserved. Original world assets are untouched.
+
+Remaining: real branch perching and natural flock trajectories, wetland/aquatic fauna, richer models/textures, dirt surface inventory and precise artificial-line identification (do not remove real sports, route, crossing or landscape edges), confirmed access-point geometry/placement, and collision-aware speed humps. The existing RoadContactSurface is a presentation adjustment, not driving physics; only a proposed smooth hump profile is included and it is not mounted. Detroit road design guidance informs future selection, not a claim of actual Belle Isle installations.
+
+Validate both flag states, actual map-derived placement counts, all visible surfaces against terrain and obstacles, matched desktop/phone screenshots, no regressions in original routes/controls/collision/architecture, and unchanged full-scene 90-second High/Smooth profiles (p95 <= 50ms, no intervals >250ms). No native or local full build result is claimed. Do not merge or deploy until all original gates pass and visual review is complete. Unrelated owner-held branches remain untouched.

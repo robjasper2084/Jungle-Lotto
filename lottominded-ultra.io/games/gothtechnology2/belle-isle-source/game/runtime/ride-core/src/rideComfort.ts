@@ -3,7 +3,7 @@ export function gentleSteering(value:number,eyeControl=false){
   if(!Number.isFinite(value))return 0;
   const x=Math.min(1,Math.max(0,(Math.abs(value)-.045)/.955));
   // Eye mode responds earlier to a partial stick without increasing full-lock yaw.
-  return Math.sign(value)*(eyeControl?.72*x+.28*x*x*x:.48*x+.52*x*x*x);
+  return Math.sign(value)*(eyeControl?.60*x+.40*x*x*x:.36*x+.64*x*x*x);
 }
 /** A relaxed rider looks ahead, just below the horizon. */
 export const RIDER_EYE_PITCH=-.04;

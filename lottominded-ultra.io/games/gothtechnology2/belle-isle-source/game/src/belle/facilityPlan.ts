@@ -26,7 +26,17 @@ export class FacilityCollision {
  private cells=new Map<string,Set<FacilitySolid>>();readonly solids:FacilitySolid[];
  constructor(map:ParkMap){this.solids=facilityPlan(map).solids;for(const s of this.solids)for(let x=Math.floor((Math.min(s.a[0],s.b[0])-s.radius)/32);x<=Math.floor((Math.max(s.a[0],s.b[0])+s.radius)/32);x++)for(let z=Math.floor((Math.min(s.a[1],s.b[1])-s.radius)/32);z<=Math.floor((Math.max(s.a[1],s.b[1])+s.radius)/32);z++){const k=x+','+z;if(!this.cells.has(k))this.cells.set(k,new Set());this.cells.get(k)!.add(s);}}
  private query(x0:number,z0:number,x1:number,z1:number,r:number){const out=new Set<FacilitySolid>();for(let x=Math.floor((Math.min(x0,x1)-r)/32);x<=Math.floor((Math.max(x0,x1)+r)/32);x++)for(let z=Math.floor((Math.min(z0,z1)-r)/32);z<=Math.floor((Math.max(z0,z1)+r)/32);z++)for(const s of this.cells.get(x+','+z)||[])out.add(s);return out;}
- blocked(x:number,z:number,margin=0){for(const s of this.query(x,z,x,z,margin))if(distance([x,z],s.a,s.b)<s.radius+margin)return true;return false;}
+ blocked(x:number,z:number,margin=0){
+  const point:Point=[x,z];
+  for(let col=Math.floor((x-margin)/32);col<=Math.floor((x+margin)/32);col++){
+   for(let row=Math.floor((z-margin)/32);row<=Math.floor((z+margin)/32);row++){
+    const solids=this.cells.get(col+','+row);
+    if(!solids)continue;
+    for(const solid of solids)if(distance(point,solid.a,solid.b)<solid.radius+margin)return true;
+   }
+  }
+  return false;
+ }
  ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){let hit=max+1;for(const s of this.query(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)){
   const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],len=Math.hypot(dx,dz),c=len?dx/len:1,n=len?dz/len:0,px=o.x-(s.a[0]+s.b[0])/2,pz=o.z-(s.a[1]+s.b[1])/2,r=s.radius+half;let lo=0,hi=max;
   for(const [p,v,a,b]of [[px*c+pz*n,d.x*c+d.z*n,-len/2-r,len/2+r],[-px*n+pz*c,-d.x*n+d.z*c,-r,r],[o.y,d.y,1.9,2+s.height]]){if(Math.abs(v)<1e-8){if(p<a||p>b){lo=max+1;break;}}else{const q=(a-p)/v,t=(b-p)/v;lo=Math.max(lo,Math.min(q,t));hi=Math.min(hi,Math.max(q,t));}}

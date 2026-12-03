@@ -41,3 +41,19 @@ export function createExteriorViewScorer(observation){
 }
 
 export const scoreExteriorViewpoint=(observation,position)=>createExteriorViewScorer(observation)(position);
+
+/** Conservative perspective-frustum candidate proof, never a visibility or collision pass. */
+export function fitsCompleteExteriorBounds(bounds,camera,position,margin=0.90){
+ const finite=n=>typeof n==="number"&&Number.isFinite(n);
+ if(!Array.isArray(position)||position.length!==3||!position.every(finite)||!Array.isArray(bounds?.min)||!Array.isArray(bounds?.max)||bounds.min.length!==3||bounds.max.length!==3||!bounds.min.every(finite)||!bounds.max.every(finite)||!bounds.min.every((n,i)=>n<=bounds.max[i])||!finite(camera?.fov)||camera.fov<=0||camera.fov>=179||!finite(camera?.aspect)||camera.aspect<=0||!finite(margin)||margin<=0||margin>1)return false;
+ const center=Array.isArray(bounds.center)&&bounds.center.length===3&&bounds.center.every(finite)?bounds.center:bounds.min.map((n,i)=>(n+bounds.max[i])/2);
+ const [dx,dy,dz]=center.map((n,i)=>n-position[i]),horizontal=Math.hypot(dx,dz),length=Math.hypot(horizontal,dy);
+ if(horizontal<1e-6||length<1e-6)return false;
+ const forward=[dx/length,dy/length,dz/length],right=[dz/horizontal,0,-dx/horizontal],up=[-dx*dy/(horizontal*length),horizontal/length,-dz*dy/(horizontal*length)];
+ const tanV=Math.tan(camera.fov*Math.PI/360)*margin,tanH=tanV*camera.aspect;
+ for(const x of[bounds.min[0],bounds.max[0]])for(const y of[bounds.min[1],bounds.max[1]])for(const z of[bounds.min[2],bounds.max[2]]){
+   const v=[x-position[0],y-position[1],z-position[2]],depth=v[0]*forward[0]+v[1]*forward[1]+v[2]*forward[2];
+   if(depth<=0||Math.abs(v[0]*right[0]+v[1]*right[1]+v[2]*right[2])>depth*tanH||Math.abs(v[0]*up[0]+v[1]*up[1]+v[2]*up[2])>depth*tanV)return false;
+ }
+ return true;
+}

@@ -2,7 +2,10 @@ import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import * as T from 'three';
 import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {loadStartupBytes} from './startupAssets.ts';
+import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {meadowBudget,meadowRandom,type MeadowCell,type MeadowPlan} from './meadowPlan.ts';
+
+const tabletFlightMeadow={tufts:3400,radius:33};
 
 function seedMeadowCell([cx,cz,ground,zone]:MeadowCell,size:number,dummy:T.Object3D,color:T.Color){
  const count=zone===2?70:zone===0?96:124;
@@ -105,12 +108,13 @@ export async function addMeadow(scene:T.Scene){
   mesh.onAfterRender=()=>display.setDrawRange(0,indices.length);
   const rows:InstanceRow[]=[];trimOffscreenInstanceRows(mesh,rows);
   const tile={mesh,rows,windPhase,seeds:new Float64Array(mesh.instanceMatrix.count),firstDirty:Infinity,endDirty:0};
-  tiles.push(tile);scene.add(mesh);return tile;
+  tiles.push(tile);scene.add(cacheStaticLocalTransform(mesh));return tile;
  }
  free.push(allocateTile()); // Include this material and its instance colours in initial shader preparation.
  const dummy=new T.Object3D(),color=new T.Color();let quality:keyof typeof meadowBudget='automatic',lastX=Infinity,lastZ=Infinity;
  let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;const motion=document.getElementById('motion') as HTMLInputElement|null;motion?.addEventListener('change',()=>reduced=motion.checked);
  const stats={cells:plan.cells.length,tufts:0,trianglesPerTuft:56};
+ let tabletFlightActive=false;
  function update(time:number,x:number,z:number,y=2){
   // The original meadow plan predates the Detroit streets and the cemetery DEM.
   if(x<-450&&z<=1550){
@@ -119,7 +123,10 @@ export async function addMeadow(scene:T.Scene){
   }
   const t=reduced?0:time;
   wind.value.set(Math.cos(t*1.7)*.075,Math.sin(t*1.7)*.075,Math.cos(t*2.8)*.025,Math.sin(t*2.8)*.025);
-  rider.value.set(x,y,z);const budget=meadowBudget[quality];
+  rider.value.set(x,y,z);
+  const tabletFlight=scene.userData.tabletFlightView===true;
+  if(tabletFlight!==tabletFlightActive){tabletFlightActive=tabletFlight;lastX=Infinity;}
+  const budget=tabletFlight?tabletFlightMeadow:meadowBudget[quality];
   if(Math.hypot(x-lastX,z-lastZ)<3)return;lastX=x;lastZ=z;
   const ix=Math.round(x/plan.cellSize),iz=Math.round(z/plan.cellSize),r=Math.ceil(budget.radius/plan.cellSize)+1;
   const nearby=[];for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){const cell=cells.get((ix+dx)*65536+iz+dz);if(cell&&Math.hypot(cell[0]*plan.cellSize-x,cell[1]*plan.cellSize-z)<budget.radius+plan.cellSize)nearby.push(cell);}
