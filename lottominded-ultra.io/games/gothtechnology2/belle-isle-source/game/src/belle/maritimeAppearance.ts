@@ -37,15 +37,25 @@ export class MaritimeHullAppearance{
  constructor(root:T.Object3D){this.root=root;}
  get materialCount(){return this.surfaces.length;}
 
- set(value:MaritimeAppearance|null):void{
+ set(value:MaritimeAppearance|null):void{this.apply(value,false);}
+ /** Local cosmetics only. Shared-room packets keep their existing color math. */
+ setLocal(value:MaritimeAppearance|null):void{this.apply(value,true);}
+ private apply(value:MaritimeAppearance|null,local:boolean):void{
   const appearance=parseMaritimeAppearance(value);
   if(!appearance){this.restore();return;}
-  const signature=JSON.stringify(appearance);if(signature===this.signature)return;
+  const signature=(local?'local:':'shared:')+JSON.stringify(appearance);if(signature===this.signature)return;
   if(!this.bindings.length)this.capture();
   for(const surface of this.surfaces){
    const {original,owned}=surface,grain=.85+.15*maritimeUnit(appearance.seed,surface.grain);
    const wear=appearance.wear*grain,salt=appearance.salt*grain,rgb=tint[appearance.livery];
    owned.color.copy(original.color);
+   // Make local presets visually distinct without recoloring sponsor decals, glass,
+   // cockpit, or authored red accent trim. All existing texture maps stay attached.
+   if(local&&!/accent/i.test(original.name)){
+    const carbon=/carbon|graphite/i.test(original.name);
+    if(appearance.livery==='crimson')owned.color.lerp(new T.Color(carbon?0x18232c:0xb80b1c),carbon?.28:.50);
+    else if(appearance.livery==='charcoal')owned.color.lerp(new T.Color(carbon?0x111a23:0x303b46),carbon?.45:.78);
+   }
    owned.color.r*=rgb[0]*(1-.055*wear);owned.color.g*=rgb[1]*(1-.055*wear);owned.color.b*=rgb[2]*(1-.055*wear);
    // A subtle desaturated deposit retains the authored red/black palette and maps.
    const deposit=salt*.045;
