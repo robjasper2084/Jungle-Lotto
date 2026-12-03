@@ -20,7 +20,7 @@ const ECOLOGY_CALL='const ecology={addJeffersonEcology};ecology.addJeffersonEcol
 const WEATHER_IMPLEMENTATION=[
  'export function installWorldWeather(){',
  ' const settings={thunder:false};const shader="vec2 weatherWindAtHeight(float height){return vec2(height);}float belleLowMist=0.;wave+=belleRainRipple(riverWorld.xz,length(cameraPosition-riverWorld));weatherWaterOptical=max(fogDensity,belleWeatherFog);combinedRoadWetness=max(clamp(belleArtRoadWetness,0.,1.),0.);";',
- ' return {settings,shader,names:["Localized weather rain","Windborne leaf particles","Distant weather lightning"]};',
+ ' return {settings,shader,names:["Localized weather rain","Windborne mist particles","Distant weather lightning"]};',
  '}',
  'class WeatherAudioFixture{lastEvent=0;observe(frame){if(frame.lightningEventId>this.lastEvent)this.lastEvent=frame.lightningEventId;}}',
 ].join('\n');

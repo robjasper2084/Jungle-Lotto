@@ -22,7 +22,7 @@ export function connectWeatherSettings(weather:WeatherControls,onAudioGesture:()
   <label for="weather-intensity"><span>Weather strength <output id="weather-intensity-value" for="weather-intensity">60%</output></span><input id="weather-intensity" type="range" min="0" max="100" step="5" value="60"></label>
   <label for="weather-wind"><span>Wind speed <output id="weather-wind-value" for="weather-wind">2 m/s</output></span><input id="weather-wind" type="range" min="0" max="20" step=".5" value="2"></label>
   <label for="weather-direction">Wind blows toward<select id="weather-direction"><option value="3.141592653589793">North</option><option value="1.5707963267948966">East</option><option value="0">South</option><option value="4.71238898038469">West</option></select></label>
-  <label class="weather-check"><input id="weather-particles" type="checkbox" checked>Airborne leaves and mist particles</label>
+  <label class="weather-check"><input id="weather-particles" type="checkbox" checked>Mist particles</label>
   <label class="weather-check"><input id="weather-thunder" type="checkbox">Thunder sounds</label>
   <p id="weather-audio-note">Thunder uses your Nature sounds setting.</p>
   <p id="weather-motion-note">Reduced motion stops decorative drift and keeps lightning flashes off.</p>
