@@ -75,23 +75,25 @@ const segments = referenceLeafEdges.slice(1).map(([y,width],i)=>{
 export function applyLeafOutline(material: T.Material, multisampledColor=false) {
   const previous = material.onBeforeCompile, key = material.customProgramCacheKey();
   const outline = multisampledColor ? `
-        float leafEdge = referenceLeafWidth(referenceLeafUV.y) - abs(referenceLeafUV.x - 4.0);
+        float leafEdge = referenceLeafEdgeField(referenceLeafUV);
         float leafPixel = max(fwidth(leafEdge), 0.00001);
         diffuseColor.a *= clamp(0.5 + leafEdge / leafPixel, 0.0, 1.0);
         if (diffuseColor.a == 0.0) discard;` : `
-        if (abs(referenceLeafUV.x - 4.0) > referenceLeafWidth(referenceLeafUV.y)) discard;`;
+        if (referenceLeafEdgeField(referenceLeafUV) < 0.0) discard;`;
   material.onBeforeCompile = function(shader,renderer) {
     previous.call(this,shader,renderer);
     shader.vertexShader = 'varying vec2 referenceLeafUV;\n' + shader.vertexShader.replace(
       '#include <uv_vertex>', '#include <uv_vertex>\nreferenceLeafUV = uv;');
     shader.fragmentShader = `varying vec2 referenceLeafUV;
       float referenceLeafWidth(float y) { ${segments} return 0.0; }
+      // Identical zero contour in multisampled color and hard-cut shadow passes.
+      float referenceLeafEdgeField(vec2 uv) { return referenceLeafWidth(uv.y) - abs(uv.x - 4.0); }
       ` + shader.fragmentShader.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
       if (referenceLeafUV.x > 2.0) {
         ${outline}
       }`);
   };
-  material.customProgramCacheKey = () => key+'|reference-leaf-outline-v2-'+multisampledColor;
+  material.customProgramCacheKey = () => key+'|reference-leaf-outline-v3-'+multisampledColor;
 }
 
 const displays = new WeakMap<T.Mesh,ReferenceLeafDisplay>();

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {atmosphereShader,windVertex,weatherAtmosphereShader} from './atmosphereShaders.ts';
+import {atmosphereShader,windVertex,mapleLeafFlutter,weatherAtmosphereShader} from './atmosphereShaders.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {mapleColorWindVertex,mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
 import {physicalLighting} from './physicalLighting.ts';
@@ -8,7 +8,7 @@ import {applyLeafOutline,referenceLeafDisplay,type ReferenceLeafDisplay} from '.
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {hasAtmosphereProgram,registerAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
-type Wind={time:T.IUniform<number>;amount:T.IUniform<number>;range:T.IUniform<T.Vector2>;amplitude:number;crown:boolean;leaves?:ReferenceLeafDisplay;crownPhase?:T.IUniform<T.Vector4>};
+type Wind={time:T.IUniform<number>;amount:T.IUniform<number>;range:T.IUniform<T.Vector2>;amplitude:number;crown:boolean;flutter:boolean;leaves?:ReferenceLeafDisplay;crownPhase?:T.IUniform<T.Vector4>};
 /** Scene-local shader composition; never mutates Three's shared ShaderChunk table. */
 export class WorldAtmosphere {
  private scene:T.Scene;private pending=new Set<T.Object3D>();private queued=false;private disposed=false;
@@ -48,7 +48,7 @@ export class WorldAtmosphere {
     const amplitude=crown?.12:(hair?.010:.007)/Math.max(.001,Math.abs(scale.x),Math.abs(scale.z));
     const range=new T.Vector2(box.min.y,box.min.y+(box.max.y-box.min.y)*(crown?1:hair?.84:.28));
     const leaves=referenceLeafDisplay(mesh);
-    const wind:Wind={time:{value:0},amount:{value:0},range:{value:range},amplitude,crown,leaves};this.winds.push(wind);
+    const wind:Wind={time:{value:0},amount:{value:0},range:{value:range},amplitude,crown,flutter:mapleLeafFlutter(mesh.name,crown),leaves};this.winds.push(wind);
     if(crown)wind.crownPhase=prepareMapleShadowWind(mesh.geometry,range);
     const materials=original.map(m=>{const c=m.clone();c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey.bind(m);this.patch(c,wind);return c;});
     const first=original[0] as T.MeshStandardMaterial;
@@ -64,7 +64,7 @@ export class WorldAtmosphere {
  }
  private bindWind(shader:Shader,wind:Wind){
   Object.assign(shader.uniforms,{belleWindTime:wind.time,belleWindAmount:wind.amount,belleWindRange:wind.range});
-  if(!shader.vertexShader.includes('belleWindRange'))shader.vertexShader=windVertex(shader.vertexShader,wind.crown);
+  if(!shader.vertexShader.includes('belleWindRange'))shader.vertexShader=windVertex(shader.vertexShader,wind.crown,wind.flutter);
  }
  private patchWind(material:T.Material,wind:Wind,crownPhase?:T.IUniform<T.Vector4>){
   const old=material.onBeforeCompile,key=material.customProgramCacheKey();
@@ -73,11 +73,12 @@ export class WorldAtmosphere {
    if(crownPhase){
     shader.uniforms.belleMapleWindPhase=crownPhase;
     shader.uniforms.belleWindAmount=wind.amount;
-    shader.vertexShader=mapleShadowWindVertex(shader.vertexShader);
+    if(wind.flutter){shader.uniforms.belleWindRange=wind.range;shader.uniforms.belleWindTime=wind.time;}
+    shader.vertexShader=mapleShadowWindVertex(shader.vertexShader,wind.flutter);
    }else this.bindWind(shader,wind);
   };
   registerSharedGeometryShader(material,old);
-  material.customProgramCacheKey=()=>key+(crownPhase?'|belle-maple-depth-wind-v1':'|belle-wind-v1');material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+(crownPhase?'|belle-maple-depth-wind-v1':'|belle-wind-v1')+(wind.flutter?'|belle-maple-flutter-v1':'');material.needsUpdate=true;
  }
  private patch(material:T.Material,wind?:Wind){
   if(this.originals.has(material)||!(material as T.MeshStandardMaterial).isMeshStandardMaterial)return;
@@ -87,7 +88,8 @@ export class WorldAtmosphere {
    if(wind?.crownPhase){
     shader.uniforms.belleMapleWindPhase=wind.crownPhase;
     shader.uniforms.belleWindAmount=wind.amount;
-    shader.vertexShader=mapleColorWindVertex(shader.vertexShader);
+    if(wind.flutter){shader.uniforms.belleWindRange=wind.range;shader.uniforms.belleWindTime=wind.time;}
+    shader.vertexShader=mapleColorWindVertex(shader.vertexShader,wind.flutter);
    }else if(wind)this.bindWind(shader,wind);
    Object.assign(shader.uniforms,this.uniforms);
    shader.fragmentShader=physicalLighting(shader.fragmentShader);
@@ -99,7 +101,7 @@ export class WorldAtmosphere {
   };
   registerSharedGeometryShader(material,compile);
   registerAtmosphereProgram(material,this,!!wind,compile);
-  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':'');return getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;};material.needsUpdate=true;
+  material.customProgramCacheKey=()=>{const base=(inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':''))+(wind?.flutter?'|belle-maple-flutter-v1':'');return getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;};material.needsUpdate=true;
  }
  update(time:number,direction:T.Vector3,coverage:number,day:number,overcast:number,quality:string,reduced:boolean,xr:boolean){
   this.flush();const budget=presentationBudget(quality,xr);

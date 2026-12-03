@@ -1,6 +1,7 @@
 import {addSurveyVegetation,keepOriginalTree} from './surveyVegetation.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {ReferenceLeafDisplay,applyLeafOutline} from './referenceLeafDisplay.ts';
+import {applyReferenceMapleLighting} from './referenceMapleLighting.ts';
 import {canopyTint} from './sunsetCanopy.ts';
 import {canopyProfile} from './habitatPolicy.ts';
 import {NATURE_VIEW_REFRESH_METRES,NatureViewSelection,reuseNatureInstanceSelection,type NatureInstanceSelection} from './natureViewSelection.ts';
@@ -122,6 +123,8 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
    const mesh=instance(source,low?plants.length:natureBudget.high.trees,(low?'Distant ':'Nearby ')+entry.id+' '+part,!low,rootOffset);
    const season=seasonalMaterial(Array.isArray(source.material)?source.material[0]:source.material,part==='leaves',low,entry.id==='pine',month,referenceTrees);
    seasons.push(season);mesh.material=season.material;
+   if(referenceTrees&&entry.id==='maple'&&part==='leaves'&&!low&&new URLSearchParams(location.search).has('maple-crown-review'))
+    applyReferenceMapleLighting(season.material);
    mesh.geometry.setAttribute('lodWeight',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees),1));
    if(part==='leaves')mesh.geometry.setAttribute('canopyDensity',new T.InstancedBufferAttribute(new Float32Array(low?plants.length:natureBudget.high.trees).fill(1),1).setUsage(T.DynamicDrawUsage));
    if(!referenceTrees&&part==='leaves')prepareCanopyCoverage(season.material,low);

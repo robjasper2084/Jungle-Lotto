@@ -1,3 +1,4 @@
+import {LEAF_FLUTTER_NORMAL,LEAF_FLUTTER_VERTEX} from './atmosphereShaders.ts';
 import {BufferAttribute, type BufferGeometry, type Vector2, Vector4} from 'three';
 
 // All instances of the crown share these local coordinates. Split the two
@@ -35,20 +36,26 @@ export function updateMapleShadowWind(phase:Vector4, time:number) {
   phase.set(Math.cos(angle), Math.sin(angle), Math.cos(angle*.79), Math.sin(angle*.79));
 }
 
-export function mapleColorWindVertex(vertex:string){
-  return 'attribute vec4 belleMapleWindSlope;\n'+mapleShadowWindVertex(vertex).replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+export function mapleColorWindVertex(vertex:string,flutter=false){
+  return 'attribute vec4 belleMapleWindSlope;\n'+mapleShadowWindVertex(vertex,flutter).replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
     if(belleWindAmount!=0.0){
       vec2 slope=vec2(dot(belleMapleWindSlope.xy,belleMapleWindPhase.xy),dot(belleMapleWindSlope.zw,belleMapleWindPhase.zw));
       objectNormal.y-=belleWindAmount*dot(slope,objectNormal.xz);
+      ${flutter?`float belleNS=max(.0001,belleWindRange.y-belleWindRange.x);
+      float belleNM=clamp((position.y-belleWindRange.x)/belleNS,0.0,1.0);
+      float belleND=step(belleWindRange.x,position.y)*(1.0-step(belleWindRange.y,position.y));
+      ${LEAF_FLUTTER_NORMAL}`:''}
     }
     objectNormal=normalize(objectNormal);`);
 }
 
-export function mapleShadowWindVertex(vertex:string) {
-  return 'attribute vec4 belleMapleWindBasis;\nuniform vec4 belleMapleWindPhase;\nuniform float belleWindAmount;\n' +
+export function mapleShadowWindVertex(vertex:string,flutter=false) {
+  return (flutter?'uniform vec2 belleWindRange;\nuniform float belleWindTime;\n':'')+'attribute vec4 belleMapleWindBasis;\nuniform vec4 belleMapleWindPhase;\nuniform float belleWindAmount;\n' +
     vertex.replace('#include <begin_vertex>', `#include <begin_vertex>
       if (belleWindAmount != 0.0) {
         transformed.xz += belleWindAmount * vec2(dot(belleMapleWindBasis.xy, belleMapleWindPhase.xy),
                                                   dot(belleMapleWindBasis.zw, belleMapleWindPhase.zw));
+        ${flutter?`float bellePin=clamp((position.y-belleWindRange.x)/max(.0001,belleWindRange.y-belleWindRange.x),0.0,1.0);
+        ${LEAF_FLUTTER_VERTEX}`:''}
       }`);
 }

@@ -1,0 +1,107 @@
+name: Belle Isle maple canopy source and visual audit
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-maple-source-audit.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/nature.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/mapleCanopy*.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/referenceTrees.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/referenceLeafDisplay.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/referenceMapleLighting.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/atmosphereShaders.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/maple-canopy-review.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-maple-source-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  glb-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/seasonal-trees.glb
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Extract exact model metadata and preserve the source for visual inspection
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          mkdir -p output/maple-source-audit
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const file='public/belle/nature/seasonal-trees.glb', data=readFileSync(file);
+          if(data.readUInt32LE(0)!==0x46546c67)throw Error('Not a GLB');
+          const jsonSize=data.readUInt32LE(12);
+          if(data.readUInt32LE(16)!==0x4e4f534a)throw Error('Missing GLB JSON chunk');
+          const gltf=JSON.parse(data.subarray(20,20+jsonSize).toString('utf8'));
+          const matching=gltf.nodes.map((node,index)=>({index,name:node.name,mesh:node.mesh})).filter(node=>/maple/i.test(node.name??''));
+          const namedMeshes=(gltf.meshes??[]).map((mesh,index)=>({index,name:mesh.name,primitives:mesh.primitives?.map(p=>({material:p.material,attributes:p.attributes,indices:p.indices}))})).filter(x=>/maple/i.test(x.name??'')||matching.some(n=>n.mesh===x.index));
+          const out={head:process.env.GITHUB_SHA,sha256:createHash('sha256').update(data).digest('hex'),bytes:data.length,matching,namedMeshes,materials:(gltf.materials??[]).map((m,index)=>({index,name:m.name,pbr:m.pbrMetallicRoughness,alphaMode:m.alphaMode,alphaCutoff:m.alphaCutoff,doubleSided:m.doubleSided})),accessors:(gltf.accessors??[]).map((a,index)=>({index,componentType:a.componentType,count:a.count,type:a.type,min:a.min,max:a.max,normalized:a.normalized,bufferView:a.bufferView})),bufferViews:(gltf.bufferViews??[]).map((v,index)=>({index,byteLength:v.byteLength,byteStride:v.byteStride})),nodeCount:gltf.nodes.length,meshCount:gltf.meshes.length};
+          writeFileSync('output/maple-source-audit/report.json',JSON.stringify(out,null,2)+'\n');
+          copyFileSync(file,'output/maple-source-audit/seasonal-trees.glb');
+          console.log(JSON.stringify({sha256:out.sha256,bytes:out.bytes,matching,namedMeshes,models:out.meshCount}));
+          JS
+      - name: Preserve exact candidate model for read-only mesh audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-maple-source-${{ github.event.pull_request.head.sha || github.sha }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/maple-source-audit/
+          if-no-files-found: error
+          retention-days: 7
+
+  native-maple-views:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        style: [normal, reference, reference-original]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build full production game at exact candidate head
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          node --check scripts/maple-canopy-review.mjs
+          npm run check
+          npm run build
+      - name: Install locked browser test runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Capture real High-quality foliage and shadow receivers in daylight
+        timeout-minutes: 30
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          MAPLE_REVIEW_STYLE: ${{ matrix.style }}
+          MAPLE_REVIEW_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node scripts/maple-canopy-review.mjs
+      - name: Save source-aligned real game screenshots and limitations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-maple-daylight-${{ matrix.style }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/maple-daylight/
+          if-no-files-found: warn
+          retention-days: 14
