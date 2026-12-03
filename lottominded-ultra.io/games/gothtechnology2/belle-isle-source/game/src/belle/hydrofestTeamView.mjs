@@ -4,17 +4,17 @@ import {recolorHydroPixels} from './hydrofestTeams.mjs';
 // All generated materials, textures and decals belong to this preview instance.
 // Never mutate GLB source materials or textures shared with the baseline game.
 export function createHydroTeamStyler(){
- const materials=new Set(),textures=new Set(),geometry=new Set(),paintCache=new WeakMap(),mapCache=new WeakMap(),numberCache=new Map();
+ const materials=new Set(),textures=new Set(),geometry=new Set(),paintCache=new WeakMap(),mapCache=new Map(),numberCache=new Map();
  function teamMap(source,team){
   if(team.id==='blue-flame')return source;
-  let variants=mapCache.get(source);if(!variants){variants=new Map();mapCache.set(source,variants);}
-  if(variants.has(team.id))return variants.get(team.id);
+  // Exact review-pack LODs share identical base PNG and sampler data.
+  if(mapCache.has(team.id))return mapCache.get(team.id);
   const image=source.image,w=image.width,h=image.height;if(!w||!h||w>2048||h>2048)throw Error('Unexpected livery map dimensions');
   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,w,h);
   const pixels=ctx.getImageData(0,0,w,h);pixels.data.set(recolorHydroPixels(pixels.data,team.id));ctx.putImageData(pixels,0,0);
   const tex=new T.CanvasTexture(canvas);tex.flipY=source.flipY;tex.colorSpace=source.colorSpace;tex.wrapS=source.wrapS;tex.wrapT=source.wrapT;tex.magFilter=source.magFilter;tex.minFilter=source.minFilter;tex.anisotropy=source.anisotropy;tex.offset.copy(source.offset);tex.repeat.copy(source.repeat);tex.center.copy(source.center);tex.rotation=source.rotation;tex.channel=source.channel;tex.matrixAutoUpdate=source.matrixAutoUpdate;tex.matrix.copy(source.matrix);
-  textures.add(tex);variants.set(team.id,tex);return tex;
+  textures.add(tex);mapCache.set(team.id,tex);return tex;
  }
  function paint(source,team,review){
   if(review?!/^Original blue flame paint/.test(source.name):!/^2084 (crimson marine paint|red accent paint)$/.test(source.name))return source;
