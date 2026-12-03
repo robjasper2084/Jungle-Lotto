@@ -52,8 +52,8 @@ test('Coast Guard basin wall footing covers the actual rendered bank without shi
   assert(isolated.blocked(x,z));assert(!isolated.blocked(x+nx*.6,z+nz*.6,.2));
   assert.equal(isolated.solids[0].radius,.17);assert.equal(isolated.solids[0].height,f.height);assert.equal(isolated.solids[0].bottom,footing.bottom);
   const ray=(y:number)=>isolated.ray({x:x+nx*.6,y,z:z+nz*.6},{x:-nx,y:0,z:-nz},1,0);
-  assert(ray(1.85)!<.6,'foundation must block the ray below the original base');
-  assert.equal(ray(1.79),null);assert(ray(3)!<.6);assert.equal(ray(footing.top+.01),null);
+  const footingHit=ray(1.85);assert(footingHit!==null&&footingHit<.6,'foundation must block the ray below the original base');
+  assert.equal(ray(1.79),null);const wallHit=ray(3);assert(wallHit!==null&&wallHit<.6);assert.equal(ray(footing.top+.01),null);
  }
  assert(lowerBankSamples>0,'regression must exercise the former air gap');
  assert.equal(coastGuardWallFooting({...fences[0],id:'unrelated'}),undefined);
