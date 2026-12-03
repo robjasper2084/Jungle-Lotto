@@ -1,3 +1,4 @@
+import {loadStartupModel} from './startupAssets.ts';
 import {cinematicRider,glowVehicle} from './referenceActors.ts';
 import {Golf} from './golf.ts';
 import {RealLocationPanel} from './realLocationPanel.ts';
@@ -388,7 +389,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  status('Preparing stable sky reflections');await world.sky.prepareReflections(camera,core.current.x,core.current.z);
  status('Preparing your rider');
  const [rider,wheel]=await Promise.all([
-  loader.loadAsync('./exports/rigged-heroes/DS_Armored_Rider_01.glb'),
+  loadStartupModel(loader,'./exports/rigged-heroes/DS_Armored_Rider_01.glb'),
   loader.loadAsync('./exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb'),
   Promise.resolve().then(()=>sceneWarmup.primeIsland())
  ]);
@@ -472,7 +473,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  slide=new GiantSlideRide(core,hero,scene,()=>{realLocation?.stopFollow('Avatar follow stopped for the slide.');clear();release();first=false;cameraYaw=0;cameraPitch=.1;snap=true;canvas.focus();});
  const companion=new ParkCompanion(scene,terrain);let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let boatReturn={x:data.spawn.x,z:data.spawn.z,headingY:data.spawn.heading};
- const boatAssets=await Promise.all([loader.loadAsync('./belle/vehicles/speedboat.glb'),loader.loadAsync('./belle/vehicles/hydroplane.glb')]);
+ const boatAssets=await Promise.all([loadStartupModel(loader,'./belle/vehicles/speedboat.glb'),loadStartupModel(loader,'./belle/vehicles/hydroplane.glb')]);
  boat=new BoatRide(scene,terrain,hero.rider,{prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{offshore:boatAssets[0].scene,hydroplane:boatAssets[1].scene},world.trafficRay);
  const radio=new RideRadio(canvas);hover.setRadio(radio,canvas);
  const trunkSource=new T.Vector3(),trunkListener=new T.Vector3(),trunkForward=new T.Vector3(),trunkUp=new T.Vector3(),trunkRotation=new T.Quaternion();

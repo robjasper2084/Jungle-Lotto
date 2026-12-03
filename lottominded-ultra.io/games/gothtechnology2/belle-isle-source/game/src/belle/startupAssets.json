@@ -7,5 +7,10 @@
   "belle/nature/cherry.glb",
   "belle/nature/meadow.json",
   "belle/pavement.bin",
-  "belle/street-details.bin"
+  "belle/street-details.bin",
+  "exports/rigged-heroes/DS_Armored_Rider_01.glb",
+  "belle/vehicles/speedboat.glb",
+  "belle/vehicles/hydroplane.glb",
+  "belle/vehicles/silver-cadillac.glb",
+  "belle/vehicles/hydraulics-cadillac.glb"
 ]

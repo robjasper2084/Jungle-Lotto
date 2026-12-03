@@ -1,3 +1,4 @@
+import {loadStartupModel} from './startupAssets.ts';
 import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {CarController,type CarInput} from './carController.ts';
@@ -14,7 +15,7 @@ const modelUrls={cadillac:'./belle/vehicles/silver-cadillac.glb','hydraulic-cadi
 const source:Partial<Record<CadillacVariant,Promise<T.Group>>>={};
 export function cadillacModel(variant:CadillacVariant='cadillac'):Promise<T.Group>{
   return source[variant]??=Promise.all([
-    new GLTFLoader().loadAsync(modelUrls[variant]),
+    loadStartupModel(new GLTFLoader(),modelUrls[variant]),
     variant==='hydraulic-cadillac'?cadillacModel('cadillac'):undefined,
   ]).then(([asset,silver])=>{
     if(silver){
