@@ -49,7 +49,7 @@ function insideShore(p,r){
 }
 function validRing(r){return Array.isArray(r)&&r.length>=3&&r.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite));}
 export function auditDetroitCourse(map){
- if(!map||map.axes!==COURSE_AXES||JSON.stringify(map.origin)!==JSON.stringify(COURSE_ORIGIN)||!validRing(map.mainland)||!validRing(map.island)||!Array.isArray(map.outerIslets)||!Array.isArray(map.landPolygons)||!map.bridge||!Number.isFinite(map.bridge.width)||map.bridge.width<=0)throw new Error('Incompatible Detroit source map');
+ if(!map||map.axes!==COURSE_AXES||JSON.stringify(map.origin)!==JSON.stringify(COURSE_ORIGIN)||!validRing(map.mainland)||!validRing(map.island)||!Array.isArray(map.outerIslets)||!Array.isArray(map.landPolygons)||map.landPolygons.length===0||!map.bridge||!Number.isFinite(map.bridge.width)||map.bridge.width<=0)throw new Error('Incompatible Detroit source map');
  const bridge=[map.bridge.a,map.bridge.b];if(!bridge.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))throw new Error('Invalid bridge geometry');
  // Treat outer land boundaries as solid even when they include inland lakes.
  const rings=[map.mainland,map.island,...map.outerIslets.map(i=>i.points),...map.landPolygons.map(p=>p[0])];
