@@ -46,9 +46,10 @@ function frameClockFixture(){
  const visit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='breakMeasurementInterval')boundary=node;ts.forEachChild(node,visit);};
  visit(ast);assert.ok(boundary?.initializer,'Missing actual measurement boundary');
  let wallNow=132,associationsBroken=0;
- const interiorFrames:number[]=[];
+ const interiorFrames:number[]=[],seabreacherFrames:number[]=[];
  const context={locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},renderer:{},lastInteriorFrame:0,
+  seabreacherReview:{active:false,frame(_renderer:unknown,dt:number){seabreacherFrames.push(dt);}},
   active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
@@ -58,7 +59,7 @@ function frameClockFixture(){
  const js=ts.transpileModule(`({boundary:${boundary.initializer.getText(ast)},frame(now:number){${prefix}\nreturn {elapsed,dt,eligibleFrame};}})`,
   {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
- return {context,run,interiorFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
+ return {context,run,interiorFrames,seabreacherFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
 
 test('Wintergarden frames respect focus and the frame cap and suspend the outdoor clock',()=>{
@@ -75,6 +76,26 @@ test('Wintergarden frames respect focus and the frame cap and suspend the outdoo
  f.context.renderFocused=true;f.run.frame(320);
  assert.deepEqual(f.interiorFrames,[.025,.02]);
  f.context.wintergarden.active=false;f.context.resetFrameClock=true;
+ const outside=f.run.frame(355)!;
+ assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
+});
+
+test('Seabreacher review frames respect focus and the frame cap and preserve the outdoor clock',()=>{
+ const f=frameClockFixture();
+ f.context.seabreacherReview.active=true;
+ f.run.frame(125);f.run.frame(130);
+ assert.deepEqual(f.seabreacherFrames,[.025]);
+ assert.equal(f.context.lastRender,125);
+ assert.equal(f.context.clock,0);
+ assert.equal(f.context.lastMeasurementEligible,false);
+ f.context.renderFocused=false;f.run.frame(300);
+ assert.equal(f.context.previous,300);
+ assert.equal(f.seabreacherFrames.length,1);
+ f.context.renderFocused=true;f.run.frame(320);
+ assert.deepEqual(f.seabreacherFrames,[.025,.02]);
+ assert.deepEqual(f.interiorFrames,[]);
+ assert.equal(f.context.clock,0);
+ f.context.seabreacherReview.active=false;f.context.resetFrameClock=true;
  const outside=f.run.frame(355)!;
  assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
 });
