@@ -225,7 +225,30 @@ installHoverPresentation(this.hud);
   const near=choices.find(p=>this.terrain.land(p.x,p.z)&&!this.terrain.obstructed(p.x,p.z,2));
   return near||this.terrain.map.spawn;
  }
+ private comparisonBike?:Promise<void>;
+ private async parkComparisonBike(scene:T.Scene){
+  const source=await this.preparePreview(scene);
+  if(!source)throw Error('Hoverbike comparison model unavailable');
+  const bike=new T.Group(),x=21,z=94,h=-1.12;
+  bike.name='Parked hoverbike';
+  bike.add(source.clone());
+  const floor=(x:number,z:number)=>this.terrain.height(x,z);
+  const base=floor(x,z),bounds=new T.Box3().setFromObject(bike,true);
+  const normal=new T.Vector3(floor(x-.5,z)-floor(x+.5,z),1,floor(x,z-.5)-floor(x,z+.5)).normalize();
+  bike.position.set(x,base-bounds.min.y+.015,z);
+  bike.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal);
+  bike.rotateY(h);
+  scene.add(bike);
+  bounds.setFromObject(bike,true);
+  this.terrain.boxes.push({minX:bounds.min.x,maxX:bounds.max.x,minZ:bounds.min.z,maxZ:bounds.max.z,
+   base:bounds.min.y,height:bounds.max.y-bounds.min.y});
+ }
  async prepare(scene:T.Scene,forRide=false,signal?:AbortSignal){
+  if(forRide&&this.authored?.jetson&&new URLSearchParams(location.search).get('compare')==='hoverbike'){
+   await (this.comparisonBike??=this.parkComparisonBike(scene).catch(error=>{
+    this.comparisonBike=undefined;console.warn('Hoverbike comparison unavailable',error);
+   }));
+  }
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
   if(!this.authored)await waitForRideModel(this.load(scene),20000,signal);
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
