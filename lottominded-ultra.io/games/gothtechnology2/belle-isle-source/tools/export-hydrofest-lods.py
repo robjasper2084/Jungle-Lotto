@@ -10,7 +10,6 @@ import argparse
 import hashlib
 import itertools
 import json
-import math
 from pathlib import Path
 import sys
 
@@ -165,9 +164,7 @@ def remove_lod_objects(tier):
     # Only author-marked meshes may disappear; never infer interior from material names.
     for obj in list(mesh_objects()):
         first = obj.get("hydro_remove_from_lod", 99)
-        if isinstance(first, (int, float)) and tier >= first:
-            if obj.name in ANCHORS and tier == 0:
-                raise RuntimeError("Cannot remove hero anchor.")
+        if isinstance(first, (int, float)) and first in (1, 2) and tier >= first:
             bpy.data.objects.remove(obj, do_unlink=True)
 
 
@@ -245,6 +242,7 @@ def build_collision(points):
         # Ensure outward normals, then verify all source vertices remain contained.
         if bm.calc_volume(signed=True) < 0:
             bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+        bm.normal_update()
         if bm.calc_volume(signed=True) <= 0:
             raise RuntimeError("Degenerate collision volume.")
         if any((p - f.verts[0].co).dot(f.normal) > .008 for f in bm.faces for p in points):
