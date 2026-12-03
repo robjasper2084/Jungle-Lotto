@@ -43,3 +43,16 @@ test('identical room hull configurations produce identical appearance and cleari
  const replacement=new T.MeshStandardMaterial();a.hull.material=replacement;left.set(null);assert.equal(a.hull.material,replacement);
  right.dispose();assert.equal(b.hull.material,b.paint);
 });
+
+test('local finishes visibly differ, do not alter shared-room appearance, and restore original material identity',()=>{
+ const a=vessel(),b=vessel(),owner=new MaritimeHullAppearance(a.root),shared=new MaritimeHullAppearance(b.root);
+ const original=a.paint.color.clone();owner.setLocal(appearance);shared.set(appearance);
+ assert(!a.hull.material.color.equals(b.hull.material.color));
+ assert.equal(a.hull.material.map,a.map);assert.equal(a.sharedDecal.material,a.paint);
+ const owned=a.hull.material;owner.setLocal({...appearance,livery:'charcoal'});
+ assert.equal(a.hull.material,owned);assert(!a.hull.material.color.equals(original));
+ owner.set(appearance);assert(a.hull.material.color.equals(b.hull.material.color));
+ assert.equal(a.hull.material.roughness,b.hull.material.roughness);
+ owner.setLocal(null);assert.equal(a.hull.material,a.paint);assert(a.paint.color.equals(original));
+ shared.dispose();
+});
