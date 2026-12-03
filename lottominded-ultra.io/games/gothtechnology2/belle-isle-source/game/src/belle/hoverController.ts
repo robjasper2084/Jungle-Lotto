@@ -1,11 +1,12 @@
 import {HoverTransmission} from './hoverTransmission.ts';
+import {THRUST_PROFILES,thrustAcceleration,groundWindScale,levelToward,thrustCameraVibration,type HoverThrustMode,type HoverThrustProfile} from './hoverThrustProfile.ts';
 import {inside} from './terrain.ts';
 import type {ParkTerrain} from './terrain.ts';
 import {HOVER_TOP_SPEED,mphToMps,speedMph} from './speedUnits.ts';
 import {WINGMAN} from './wingman.ts';
 import type {CorleoAnimationState} from './vehicles/corleoState.ts';
 import {advanceSpring,spring,type Spring} from '../../runtime/ride-core/src/rideDynamics.ts';
-export interface HoverInput {throttle:number;steer:number;strafe?:number;lift:number;brake:boolean;boost:boolean;clutch?:number;jump?:boolean;crawl?:boolean;/** Authority-derived shared boost, normalized to [0,1]. */wingmanBoost?:number;/** Shared world-space wind acceleration, bounded internally to .8 m/s². */wind?:{x:number;z:number}}
+export interface HoverInput {throttle:number;steer:number;strafe?:number;lift:number;brake:boolean;boost:boolean;clutch?:number;jump?:boolean;crawl?:boolean;reducedMotion?:boolean;/** Authority-derived shared boost, normalized to [0,1]. */wingmanBoost?:number;/** Shared world-space wind acceleration, bounded internally to .8 m/s². */wind?:{x:number;z:number}}
 export type FlightObstacle=(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number)=>number|null;
 export type FlightMode='classic'|'drone';
 /** Neutral dead band and exponential response preserve delicate stick movement. */
@@ -13,6 +14,7 @@ export function flightAxis(value:number){const n=Number.isFinite(value)?Math.max
 export interface HoverPose extends CorleoAnimationState {x:number;y:number;z:number;heading:number;speed:number;pitch:number;roll:number;lift:number;rpm:number}
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const approach=(n:number,target:number,d:number)=>n<target?Math.min(target,n+d):Math.max(target,n-d);
+const smooth=(v:number)=>{const t=clamp(v,0,1);return t*t*(3-2*t);};
 const clearSpring=(s:Spring)=>{s.value=s.velocity=0;};
 /** Exact critical damping, with monotone changes when a moving target reverses. */
 function settle(s:Spring,target:number,frequency:number,dt:number,tolerance=.00001){
@@ -39,6 +41,13 @@ export class HoverController {
  boostEnergy=1;boostActive=false;wingmanBoost=0;private boostLocked=false;private rechargeDelay=0;
  cruiseSpeed:number|null=null;
  throttleDemand=0;
+ jetsonSportSteering=false;
+ private raceThrustLocked=false;private thrustClock=0;
+ private motorAcceleration=0;private terrainReference?:number;
+ get activeThrustProfile():HoverThrustMode{return this.raceThrustLocked||this.mode!=='classic'?'legacy':this.thrustProfile;}
+ /** Race rules retain legacy trajectories, irrespective of free-flight preview. */
+ setRaceThrustLock(locked:boolean){if(this.raceThrustLocked!==locked){this.raceThrustLocked=locked;this.thrustClock=0;this.motorAcceleration=0;this.terrainReference=undefined;}}
+ get engineVibration(){return !this.flying||this.landed||this.clearance<=.3||this.collision||this.hazard||this.drive.brake>0||this.drive.gear===0?0:thrustCameraVibration(this.activeThrustProfile,Math.min(this.drive.throttle,this.throttleDemand),this.thrustClock);}
  toggleCruise(){
   if(this.cruiseSpeed!==null){this.cancelCruise();return false;}
   const along=this.vx*Math.sin(this.pose.heading)+this.vz*Math.cos(this.pose.heading);
@@ -56,18 +65,19 @@ export class HoverController {
   impactSpeed=0;hazard=false;private hazardClock=0;
   private verticalSpeed=0;
   private lastSafe:{x:number;z:number;heading:number};
-  readonly terrain:ParkTerrain;private obstacle?:FlightObstacle;
-  constructor(terrain:ParkTerrain,spawn:{x:number;z:number;heading:number},obstacle?:FlightObstacle){this.obstacle=obstacle;
+  readonly terrain:ParkTerrain;readonly thrustProfile:HoverThrustMode;private obstacle?:FlightObstacle;
+  constructor(terrain:ParkTerrain,spawn:{x:number;z:number;heading:number},obstacle?:FlightObstacle,thrustProfile:HoverThrustMode='legacy'){
+    this.obstacle=obstacle;this.thrustProfile=thrustProfile;
     this.terrain=terrain;this.lastSafe={...spawn};
     this.pose={...spawn,y:this.floor(spawn.x,spawn.z)+.18,speed:0,pitch:0,roll:0,lift:0,rpm:0};
   }
   floor(x:number,z:number){const b=this.terrain.bridge?.(x,z),under=b?.active&&!!this.pose&&this.pose.y<this.terrain.height(x,z)-.5;const reference=under?0:undefined;return this.terrain.land(x,z,reference)?this.terrain.height(x,z,reference):this.terrain.map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))?1.05:0;}
   launch(){if(!this.flying||this.clearance<=.3)this.takeoffAge=0;this.flying=true;this.clearance=Math.max(1.4,this.clearance);this.landed=false;}
- private clearDriveInput(){clearSpring(this.forwardInput);clearSpring(this.sideInput);clearSpring(this.droneForwardMotion);clearSpring(this.droneSideMotion);this.droneForward=this.droneSide=0;}
+ private clearDriveInput(){clearSpring(this.forwardInput);clearSpring(this.sideInput);clearSpring(this.droneForwardMotion);clearSpring(this.droneSideMotion);this.droneForward=this.droneSide=this.motorAcceleration=0;}
  private clearMotionInput(){this.clearDriveInput();clearSpring(this.steeringInput);this.yawRate=0;}
  private clearWind(){if(this.windX!==0||this.windZ!==0){this.vx-=this.windX;this.vz-=this.windZ;this.windX=this.windZ=0;}}
  land(){this.cancelCruise();this.clearMotionInput();this.clearWind();this.clearance=.18;this.boostActive=false;this.wingmanBoost=0;}
- stop(){this.drive.clear();this.cancelCruise();this.clearMotionInput();this.throttleDemand=0;this.pose.speed=0;this.vx=this.vz=this.windX=this.windZ=0;this.verticalSpeed=0;this.boostActive=false;this.wingmanBoost=0;}
+ stop(){this.thrustClock=0;this.terrainReference=undefined;this.drive.clear();this.cancelCruise();this.clearMotionInput();this.throttleDemand=0;this.pose.speed=0;this.vx=this.vz=this.windX=this.windZ=0;this.verticalSpeed=0;this.boostActive=false;this.wingmanBoost=0;}
   reset(x=this.lastSafe.x,z=this.lastSafe.z,heading=this.lastSafe.heading){
     this.pose={x,z,heading,y:this.floor(x,z)+.18,speed:0,pitch:0,roll:0,lift:0,rpm:0};
   this.clearance=.18;this.takeoffAge=0;this.flying=false;this.landed=true;this.stop();
@@ -98,18 +108,47 @@ export class HoverController {
     const fl=sample(-.67,.95),fr=sample(.67,.95),rl=sample(-.67,-.95),rr=sample(.67,-.95);
     return {height:Math.max(this.floor(p.x,p.z),fl,fr,rl,rr),pitch:clamp(-Math.atan2((fl+fr-rl-rr)*.5,1.9),-.12,.12),roll:clamp(Math.atan2((fr+rr-fl-rl)*.5,1.34),-.12,.12)};
   }
+  private liftAcceleration(dt:number,input:HoverInput,supportHeight:number,profile?:HoverThrustProfile){
+    const p=this.pose;
+    const airborne=profile&&this.flying&&this.clearance>.3;
+    const groundFollow=airborne?1-smooth((this.clearance-1.4)/4):1;
+    const terrainRise=this.flying&&groundFollow>0
+      ?clamp((this.floor(p.x+this.vx*.08,p.z+this.vz*.08)-this.floor(p.x,p.z))/.08,-12,12):0;
+    if(!airborne){
+      this.terrainReference=undefined;
+      return (supportHeight+this.clearance-p.y)*15-(this.verticalSpeed-terrainRise)*7.8;
+    }
+
+    // Low flight follows the skids' terrain samples. Higher flight rides through
+    // terrain changes with inertia, while the support floor and ceiling bound the target.
+    this.terrainReference=levelToward(this.terrainReference??supportHeight,supportHeight,profile.terrainFollowRate,dt);
+    const reference=supportHeight+(this.terrainReference-supportHeight)*(1-groundFollow);
+    this.thrustClock+=dt;
+    const heaveGain=!input.reducedMotion&&!input.brake&&!this.collision&&!this.hazard
+      ?(1-groundFollow*.85)*(1-Math.abs(input.lift)*.75):0;
+    const phase=this.thrustClock*2*Math.PI*profile.heaveHz;
+    const heave=profile.heaveAmplitude*heaveGain*(.8*Math.sin(phase)+.2*Math.sin(phase*.57));
+    const height=clamp(reference+this.clearance+heave,supportHeight+.18,supportHeight+36);
+    const stiffness=groundFollow*15+(1-groundFollow)*profile.altitudeRate**2;
+    const damping=groundFollow*7.8+(1-groundFollow)*2*profile.altitudeRate*profile.altitudeDamping;
+    return (height-p.y)*stiffness-(this.verticalSpeed-terrainRise*groundFollow)*damping;
+  }
   private step(dt:number,input:HoverInput){
     const p=this.pose;
+    // Explicit candidate only. Legacy and drone control paths remain unchanged.
+    const selectedProfile=this.activeThrustProfile,profile=selectedProfile==='legacy'?undefined:THRUST_PROFILES[selectedProfile];
     // Detach the previous bounded drift before normal thrust. Drone input must
     // not overwrite a gust or absorb it into its persistent velocity springs.
     const previousWindX=this.windX,previousWindZ=this.windZ;this.clearWind();
     const requestedForward=flightAxis(input.throttle),requestedSide=this.mode==='drone'?flightAxis(input.strafe??0):0,requestedSteering=flightAxis(input.steer);
     let forward=requestedForward,lateral=requestedSide;
     if(input.lift>.01&&!this.flying)this.launch();
-    if(this.flying)this.clearance=clamp(this.clearance+(this.mode==='drone'?flightAxis(input.lift):input.lift)*5*dt,.18,36);
-    const support=this.support(),desiredHeight=support.height+this.clearance;
-    const terrainRise=this.flying?clamp((this.floor(p.x+this.vx*.08,p.z+this.vz*.08)-this.floor(p.x,p.z))/.08,-12,12):0;
-    this.verticalSpeed+=((desiredHeight-p.y)*15-(this.verticalSpeed-terrainRise)*7.8)*dt;
+    if(this.flying)this.clearance=clamp(this.clearance+(this.mode==='drone'?flightAxis(input.lift):input.lift)*(profile?(input.lift>=0?profile.climb:profile.descent):5)*dt,.18,36);
+    const support=this.support();
+    this.verticalSpeed+=this.liftAcceleration(dt,input,support.height,profile)*dt;
+    if(profile&&this.verticalSpeed>0){
+      this.verticalSpeed=Math.min(this.verticalSpeed,Math.max(0,support.height+36-p.y)/dt);
+    }
     const dy=this.verticalSpeed*dt;
     if(dy>0&&this.terrain.raycastFlight({x:p.x,y:p.y+1.95,z:p.z},{x:0,y:1,z:0},dy+.08,.85)!==null){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}
     else if(dy<0){const hit=this.terrain.raycastFlight({x:p.x,y:p.y+.16,z:p.z},{x:0,y:-1,z:0},-dy+.16,.85);if(hit!==null&&hit<-dy+.16){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));p.y+=.16-hit+.02;this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}else p.y=Math.max(support.height+.15,p.y+dy);}else p.y=Math.max(support.height+.15,p.y+dy);
@@ -139,12 +178,13 @@ export class HoverController {
     else if(this.rechargeDelay===0)this.boostEnergy=Math.min(1,this.boostEnergy+dt*.09);
     // Shared and personal boost use the same ceiling; their thrust never stacks.
     const boostAmount=Math.max(this.boostActive?1:0,this.wingmanBoost);
-    const smooth=(v:number)=>{const t=clamp(v,0,1);return t*t*(3-2*t);};
     const gain=(.35+.65*smooth(this.takeoffAge+dt*.5))*(this.mode==='drone'?1-.45*smooth((Math.abs(p.speed)-8)/24):1/(1+Math.pow(Math.abs(p.speed)/38,2)));
     if(moving)this.takeoffAge=Math.min(1,this.takeoffAge+dt);
     if(!moving||input.brake&&requestedSteering===0)clearSpring(this.steeringInput);
     const steering=moving?settle(this.steeringInput,requestedSteering,requestedSteering===0?50:this.steeringInput.value*requestedSteering<0?32:24,dt):0;
-    this.yawRate=steering*1.05*gain;
+    const jetson=selectedProfile==='jetson';
+    const sportSteering=jetson&&this.jetsonSportSteering;
+    this.yawRate=steering*1.05*gain*(sportSteering?1.6:1);
     const heading=p.heading-this.yawRate*dt,sin=Math.sin(heading),cos=Math.cos(heading);
     const oldX=this.vx,oldZ=this.vz,speedAlong=oldX*sin+oldZ*cos,sideAlong=-oldX*cos+oldZ*sin;
     let acceleration=0,sideAcceleration=0;
@@ -156,6 +196,14 @@ export class HoverController {
       sideAcceleration=lateral/norm*10-sideAlong*(1.25+.015*Math.abs(sideAlong));
       if(forward===0&&!cruise)acceleration-=speedAlong*.04;
       if(speedAlong<-7)acceleration+=(-7-speedAlong)*3;
+      if(jetson&&!cruise&&this.drive.gear!==0&&this.drive.clutch<=.05){
+        const motor=THRUST_PROFILES.jetson;
+        const demand=requestedForward===0?0:forward/norm;
+        const targetAcceleration=thrustAcceleration(motor,demand,speedAlong,HOVER_TOP_SPEED*this.drive.ratio,boostAmount,dt);
+        this.motorAcceleration=levelToward(this.motorAcceleration,targetAcceleration,motor.motorRate,dt);
+        acceleration=this.motorAcceleration;
+        if(sportSteering)sideAcceleration*=1+.7*Math.abs(steering);
+      }else this.motorAcceleration=0;
       this.vx+=(sin*acceleration-cos*sideAcceleration)*dt;
       this.vz+=(cos*acceleration+sin*sideAcceleration)*dt;
     }else{
@@ -175,6 +223,7 @@ export class HoverController {
       if(input.wind&&Number.isFinite(input.wind.x)&&Number.isFinite(input.wind.z)){
         ax=input.wind.x;az=input.wind.z;const magnitude=Math.hypot(ax,az);
         if(magnitude>.8){ax*=.8/magnitude;az*=.8/magnitude;}
+        if(profile){const scale=groundWindScale(profile,p.y-support.height);ax*=scale;az*=scale;}
       }
       if(ax!==0||az!==0||previousWindX!==0||previousWindZ!==0){
         const blend=-Math.expm1(-1.4*dt);
@@ -220,8 +269,15 @@ export class HoverController {
     this.landed=this.clearance<.3&&Math.abs(p.y-contact.height-.18)<.12&&Math.abs(this.verticalSpeed)<.25&&Math.abs(p.speed)<.1;
     if(this.landed){this.flying=false;this.vx=this.vz=this.windX=this.windZ=0;this.clearMotionInput();p.speed=this.wingmanBoost=0;this.lastSafe={x:p.x,z:p.z,heading:p.heading};}
     const air=clamp((p.y-contact.height-.22)/.9,0,1),flightPitch=-clamp(acceleration*.018+speedAlong*.003,-.20,.25),flightRoll=this.mode==='drone'?clamp(this.droneSide/400,-.065,.065):clamp(this.yawRate*Math.abs(p.speed)*.014,-.34,.34);
-    p.pitch=approach(p.pitch,contact.pitch*(1-air)+flightPitch*air,dt*.7);
-    p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*.9);
+    if(jetson){
+      // Pitch into thrust and ease back through level as the fans arrest a climb.
+      const pitchTarget=moving?clamp(acceleration*.011-this.verticalSpeed*.014,-.20,.25):0;
+      p.pitch=levelToward(p.pitch,contact.pitch*(1-air)+pitchTarget*air,THRUST_PROFILES.jetson.levelRate,dt);
+      p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*(sportSteering?1.4:.9));
+    }else{
+      p.pitch=approach(p.pitch,contact.pitch*(1-air)+flightPitch*air,dt*.7);
+      p.roll=approach(p.roll,contact.roll*(1-air)+flightRoll*air,dt*.9);
+    }
     p.rpm=approach(p.rpm,this.flying?1+boostAmount*.5+Math.abs(forward)*.15+Math.min(.12,Math.abs(this.verticalSpeed)*.025):0,dt*(this.flying?1.4:.7));
     p.lift=this.verticalSpeed;
     // Bounded local map; recover to the last safe ground if external state becomes invalid.
