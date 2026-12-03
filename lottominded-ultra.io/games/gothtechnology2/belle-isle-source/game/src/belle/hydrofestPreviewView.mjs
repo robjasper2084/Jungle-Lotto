@@ -2,10 +2,12 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {HydrofestPreviewRace} from './hydrofestPreviewRace.mjs';
 import {auditDetroitCourse} from './hydrofestDetroitCourse.mjs';
+import {MAX_REVIEW_ZIP_BYTES,reviewEntryAllowed,validateReviewArchive,selectReviewLod} from './hydrofestReviewPack.mjs';
 const $=id=>document.getElementById(id),colors=[0x67d9ff,0xffa44b,0x9deb83,0xff809c,0xd2a5ff,0xf4da6f],keys=new Set();
 const clip=(n,a,b)=>Math.max(a,Math.min(b,n)),pct=n=>Math.round(n*100)+'%',deg=n=>Math.round(n*180/Math.PI)+'°';
 const time=ms=>{if(ms===null||!Number.isFinite(ms))return '—';const m=Math.max(0,Math.floor(ms));return String(Math.floor(m/60000)).padStart(2,'0')+':'+String(Math.floor(m/1000)%60).padStart(2,'0')+'.'+String(m%1000).padStart(3,'0');};
 const view=$('view'),map=$('map').getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let reviewAssets=null,reviewBusy=false,modelVariants=[],reviewLods=[];
 let race,renderer,scene,camera,asset,detroitMap=null,detroitAudit=null,courseGroup=null,models=[],cameraMode=0,lastFrame=null,lastRaceClock=0,nextHud=0,spray,lastResultKey='';
 const limit=768,positions=new Float32Array(limit*3),velocity=new Float32Array(limit*3),age=new Float32Array(limit),life=new Float32Array(limit),alpha=new Float32Array(limit),carry=new Float32Array(6);
 let sprayHead=0,spraySerial=0;
@@ -74,20 +76,30 @@ function updateHud(s){
  $('message').textContent=session.state==='open'?(s.paused?'Paused — press Start / Resume':p.status==='finished'?'Waiting for the rest of the field':'Clear gates in order. Stay between the buoys.'):'Race session ended.';
  const event=[...s.events].reverse().find(e=>e.id==='player');$('notice').textContent=s.reason||event?.message||'Keep within the marked course.';
  const resultKey=JSON.stringify(s.results);if(resultKey!==lastResultKey){lastResultKey=resultKey;$('results').replaceChildren();for(const r of s.results??[]){const li=document.createElement('li');li.textContent=(r.id==='player'?'You':r.id)+' · '+r.status.toUpperCase()+' · '+time(r.elapsedMs)+' · '+r.points+' pts';$('results').append(li);}}
- $('start').textContent=session.state!=='open'?'Race ended':s.paused?(session.clockMs===0?'Start race':'Resume'):'Pause';$('start').disabled=session.state!=='open';
- for(const id of ['course','laps','field','handling'])$(id).disabled=session.clockMs>0&&session.state==='open';
+ $('start').textContent=session.state!=='open'?'Race ended':s.paused?(session.clockMs===0?'Start race':'Resume'):'Pause';$('start').disabled=reviewBusy||session.state!=='open';
+ $('reset').disabled=reviewBusy;
+ const locked=session.clockMs>0&&session.state==='open';
+ for(const id of ['course','laps','field','handling'])$(id).disabled=reviewBusy||locked;
+ $('review-load').disabled=reviewBusy||locked;
+ $('review-original').disabled=reviewBusy||locked||!reviewAssets;
  drawMap(s);
 }
 function clearInputs(){keys.clear();document.querySelectorAll('[data-held]').forEach(b=>delete b.dataset.held);}
 function reset(){
+ if(reviewBusy)return;
  clearInputs();resetSpray();race=new HydrofestPreviewRace({mode:$('handling').value,laps:Number($('laps').value),opponents:Number($('field').value),courseId:$('course').value,map:detroitMap});
  courseMesh(race.course);
  $('course-label').textContent=race.course.synthetic?'Development preview · synthetic 2.72-mile test oval':'Map-fitted Detroit River · 2.72 mi · provisional buoys / unverified depth';
- for(const model of models)scene.remove(model);models=[];
- for(let i=0;i<race.snapshot().boats.length;i++){const model=asset.clone(true);scene.add(model);models.push(model);}
+ for(const model of models)scene.remove(model);models=[];modelVariants=[];reviewLods=[];
+ for(let i=0;i<race.snapshot().boats.length;i++){
+  const model=new T.Group();
+  const variants=(reviewAssets?(i===0?[reviewAssets[0]]:reviewAssets):[asset]).map(src=>src.clone(true));
+  variants.forEach((child,j)=>{child.visible=j===0;model.add(child);});
+  scene.add(model);models.push(model);modelVariants.push(variants);reviewLods.push(0);
+ }
  lastRaceClock=0;lastFrame=null;nextHud=0;lastResultKey='';updateHud(race.snapshot());
 }
-function toggle(){if(!race||race.snapshot().session.state!=='open')return;clearInputs();lastFrame=null;race.setPaused(!race.paused);updateHud(race.advance(0));}
+function toggle(){if(reviewBusy||!race||race.snapshot().session.state!=='open')return;clearInputs();lastFrame=null;race.setPaused(!race.paused);updateHud(race.advance(0));}
 function changeView(){cameraMode=(cameraMode+1)%3;$('camera').textContent=['Chase view','Driver-eye view','Aerial view'][cameraMode];}
 function draw(s,dt){
  s.boats.forEach((boat,i)=>{const p=boat.pose,model=models[i],status=s.session.boats[i].status;model.visible=!boat.retired&&(i===0||status!=='finished');model.position.set(p.x,p.y+.136,p.z);model.rotation.set(-p.pitch,p.heading,-p.roll,'YXZ');});
@@ -95,11 +107,51 @@ function draw(s,dt){
  if(cameraMode===1&&!s.boats[0].retired){models[0].updateMatrixWorld(true);const eye=models[0].getObjectByName('Driver_Eye');if(eye){eye.getWorldPosition(camera.position);target.set(p.x+dx*40,p.y+1.4+Math.sin(p.pitch)*25,p.z+dz*40);}else camera.position.set(p.x,p.y+1.5,p.z);models[0].visible=false;}
  else if(cameraMode===2){camera.position.set(p.x-dx*80,p.y+115,p.z-dz*80);}
  else{const desired=new T.Vector3(p.x-dx*22,p.y+7,p.z-dz*22);if(!Number.isFinite(camera.position.x)||camera.position.distanceTo(desired)>100)camera.position.copy(desired);else camera.position.lerp(desired,1-Math.exp(-Math.max(dt,.016)*9));}
- camera.lookAt(target);renderer.render(scene,camera);
+ camera.lookAt(target);
+ if(reviewAssets){for(let i=1;i<models.length;i++){if(!models[i].visible)continue;const lod=selectReviewLod(reviewLods[i],camera.position.distanceTo(models[i].position));if(lod!==reviewLods[i]){modelVariants[i][reviewLods[i]].visible=false;modelVariants[i][lod].visible=true;reviewLods[i]=lod;}}}
+ renderer.render(scene,camera);
+}
+function canSwapFleet(){if(!race||reviewBusy)return false;const s=race.snapshot().session;return s.clockMs===0||s.state!=='open';}
+function disposeReviewFleet(fleet){
+ if(!fleet)return;
+ const geometries=new Set(),materials=new Set(),textures=new Set();
+ for(const root of fleet)root.traverse(node=>{if(node.geometry)geometries.add(node.geometry);for(const material of node.material?(Array.isArray(node.material)?node.material:[node.material]):[]){materials.add(material);for(const value of Object.values(material))if(value?.isTexture)textures.add(value);}});
+ for(const geometry of geometries)geometry.dispose();
+ for(const material of materials)material.dispose();
+ for(const texture of textures)texture.dispose();
+}
+async function loadLocalReview(file){
+ if(!file||!canSwapFleet())return;
+ if(file.size<=0||file.size>MAX_REVIEW_ZIP_BYTES){$('review-status').textContent='Review ZIP rejected: expected the supplied pack, under 8 MiB.';return;}
+ reviewBusy=true;clearInputs();race.setPaused(true);$('review-status').textContent='Verifying exact manifest, hashes and GLB budgets…';updateHud(race.snapshot());
+ const loaded=[];const old=reviewAssets;
+ try{
+  const {unzipSync}=await import('fflate');
+  const archive=unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:reviewEntryAllowed});
+  const models=await validateReviewArchive(archive);
+  const loader=new GLTFLoader();
+  for(const tier of ['LOD0','LOD1','LOD2']){const bytes=models[tier];loaded.push((await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'')).scene);}
+  reviewAssets=loaded;reviewBusy=false;reset();disposeReviewFleet(old);
+  $('review-status').textContent='Verified review fleet · player LOD0 · distance-based rival LODs · visual only.';
+ }catch(e){
+  reviewAssets=old;reviewBusy=false;
+  try{reset();}finally{disposeReviewFleet(loaded);}
+  $('review-status').textContent='Review ZIP rejected; previous fleet retained: '+String(e);
+ }finally{
+  reviewBusy=false;$('review-file').value='';updateHud(race.snapshot());
+ }
+}
+function useOriginalFleet(){
+ if(!canSwapFleet()||!reviewAssets)return;
+ const old=reviewAssets;reviewAssets=null;reset();disposeReviewFleet(old);
+ $('review-status').textContent='Existing hydroplane restored · production asset unchanged.';
 }
 function bind(){
  $('start').onclick=toggle;$('reset').onclick=reset;$('camera').onclick=changeView;
- for(const id of ['laps','field','handling'])$(id).onchange=reset;
+ $('review-load').onclick=()=>{if(canSwapFleet())$('review-file').click();};
+ $('review-file').onchange=e=>{const file=e.target.files?.[0];if(file)void loadLocalReview(file);};
+ $('review-original').onclick=useOriginalFleet;
+ for(const id of ['course','laps','field','handling'])$(id).onchange=reset;
  const recognized=['KeyW','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowLeft','ArrowRight','Space','KeyV'];
  addEventListener('keydown',e=>{if(!recognized.includes(e.code)||e.target.closest?.('button,select,input,a'))return;e.preventDefault();if(e.code==='Space'&&!e.repeat)toggle();else if(e.code==='KeyV'&&!e.repeat)changeView();else keys.add(e.code);});
  addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',clearInputs);
