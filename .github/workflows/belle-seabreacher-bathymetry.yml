@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/belle-seabreacher-bathymetry.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/*seabreacher_bathymetry.py'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/*seabreacher_survey_mesh.py'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json'
   workflow_dispatch:
 permissions:
@@ -28,6 +29,8 @@ jobs:
           sparse-checkout: |
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/build_seabreacher_bathymetry.py
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/test_seabreacher_bathymetry.py
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/build_seabreacher_survey_mesh.py
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/test_seabreacher_survey_mesh.py
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
       - uses: actions/setup-python@v5
         with:
@@ -37,7 +40,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$Z_SHA"
           python -m pip install numpy==2.2.6 rasterio==1.4.3 pyproj==3.7.1
           cd "$Z_ROOT/tools"
-          python -m unittest -v test_seabreacher_bathymetry.py
+          python -m unittest -v test_seabreacher_bathymetry.py test_seabreacher_survey_mesh.py
       - name: Download original NOAA historical LWD BAG files outside the repository
         timeout-minutes: 15
         run: |
@@ -53,6 +56,8 @@ jobs:
         run: |
           printf '%s\n' "$Z_SHA" > "$RUNNER_TEMP/z-survey-review/commit.txt"
           python "$Z_ROOT/tools/build_seabreacher_bathymetry.py" --source-dir "$RUNNER_TEMP/z-noaa" --map "$Z_ROOT/game/public/belle/map.json" --out "$RUNNER_TEMP/z-survey-review"
+      - name: Produce coverage map and conservative riverbed review mesh
+        run: python "$Z_ROOT/tools/build_seabreacher_survey_mesh.py" "$RUNNER_TEMP/z-survey-review/depth-pack.json" --out "$RUNNER_TEMP/z-survey-review"
       - name: Retain compact review pack and data receipts only
         if: always()
         uses: actions/upload-artifact@v4
