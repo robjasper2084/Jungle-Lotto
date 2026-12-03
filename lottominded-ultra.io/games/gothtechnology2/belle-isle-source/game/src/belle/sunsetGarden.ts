@@ -43,6 +43,9 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  }
  const canopyDetail=leafTileSizes.size?mapleDetail(leafGeo):null;
  const crownGeometry=new T.IcosahedronGeometry(1,2);
+ const distantCrown=new T.IcosahedronGeometry(1,1);
+ const distantStone=new T.IcosahedronGeometry(1,0);
+ const detailTiles:{mesh:T.InstancedMesh;near:T.BufferGeometry;far:T.BufferGeometry}[]=[];
  const crownMaterial=standard('Reference shaded inner canopy',0xffffff);
  const leafTiles=new Map<string,T.InstancedMesh>(),crownTiles=new Map<string,T.InstancedMesh>();
  for(const [key,size] of leafTileSizes){
@@ -74,7 +77,10 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   }
  }
  for(const batch of leafTiles.values())batch.computeBoundingSphere();
- for(const crown of crownTiles.values())crown.computeBoundingSphere();
+ for(const crown of crownTiles.values()){
+  crown.computeBoundingSphere();
+  detailTiles.push({mesh:crown,near:crownGeometry,far:distantCrown});
+ }
  // Natural rock revetment follows the actual island perimeter.
  const rockTiles=new Map<string,{matrix:T.Matrix4;lightness:number}[]>();
  // Keep generating the same placements and tints in shoreline order. Group
@@ -97,6 +103,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
   const shore=new T.InstancedMesh(shoreGeometry,stone,tile.length);
   tile.forEach(({matrix,lightness},i)=>{shore.setMatrixAt(i,matrix);shore.setColorAt(i,color.setHSL(.075,.13,lightness));});
   shore.receiveShadow=true;shore.computeBoundingSphere();root.add(shore);
+  detailTiles.push({mesh:shore,near:shoreGeometry,far:distantStone});
  }
  // Benches and lamps are offset from route shoulders, never across travel space.
  const decor:{x:number;z:number}[]=[];const flowers:{x:number;y:number;z:number}[]=[];
@@ -131,7 +138,17 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  scene.add(root);
  return{setQuality(q:string){leaves.visible=q!=='smooth';},stats:{trees:sites.length,leaves:leafCount,rocks:rocks.length,lamps:decor.length,flowers:flowers.length},update(x:number,z:number,eyeX=x,eyeZ=z){
   root.visible=Math.hypot(x-center.x,z-center.z)<center.radius+610;
-  if(root.visible)updateFlowers(eyeX,eyeZ);
+  if(root.visible){
+   updateFlowers(eyeX,eyeZ);
+   // Select by the closest possible point in each tile. Keep the original
+   // bounds for both meshes so a distant approximation cannot cull a near one.
+   for(const {mesh,near,far} of detailTiles){
+    const bound=mesh.boundingSphere!;
+    const distance=Math.hypot(eyeX-bound.center.x,eyeZ-bound.center.z)-bound.radius;
+    if(distance>190)mesh.geometry=far;
+    else if(distance<165)mesh.geometry=near;
+   }
+  }
  },root};
 }
 

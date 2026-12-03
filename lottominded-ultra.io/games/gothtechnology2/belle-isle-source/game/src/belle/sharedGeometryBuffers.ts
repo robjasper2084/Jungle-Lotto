@@ -40,6 +40,7 @@ export type SharedGeometryBufferOptions = Readonly<{
   rendererOutput?:Readonly<{type:T.TextureDataType;nodes:boolean}>;
   /** Explicit shader-only provenance for a fixture or another audited caller. */
   approvedMaterialCallbacks?:ReadonlyMap<T.Material, Compile>;
+  preferNativeView?:(camera:T.Camera)=>boolean;
   maxPageVertices?:number;
   maxPageBytes?:number;
   maxTotalBytes?:number;
@@ -390,9 +391,11 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
       !(material as T.MeshDepthMaterial).wireframe;
   }
   const direct=function(this:T.WebGLRenderer,...args:Parameters<T.WebGLRenderer['renderBufferDirect']>) {
-    const scope=scopes.at(-1),[camera,drawScene,geometry,material,object,group]=args;
+    const scope=scopes.at(-1);
+    if(!scope?.eligible)return Reflect.apply(originalDirect,this,args);
+    const [camera,drawScene,geometry,material,object,group]=args;
     const entry=byObject.get(object),shadow=drawScene===null;
-    if(this!==renderer||preparing||directDepth||!scope?.eligible||scopes.length!==1||!preparationReady()||!entry||entry.status!=='ready'||
+    if(this!==renderer||preparing||directDepth||scopes.length!==1||!preparationReady()||!entry||entry.status!=='ready'||
         (drawScene!==scene&&!shadow)||renderer.xr?.isPresenting||scene.overrideMaterial!==null||
         (!shadow&&renderer.getRenderTarget()!==null))return Reflect.apply(originalDirect,this,args);
     // ShadowMap deliberately binds a non-null target before its scene=null
@@ -418,7 +421,7 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
     const scope=scopes.at(-1),camera=args[2];
     if (this===scene && args[0]===renderer && scope?.root===scene && scopes.length===1 && scene.overrideMaterial===null &&
         !(camera as T.ArrayCamera).isArrayCamera && ((camera as T.PerspectiveCamera).isPerspectiveCamera||(camera as T.OrthographicCamera).isOrthographicCamera) &&
-        !renderer.xr?.isPresenting && renderer.getRenderTarget()===null) {
+        !renderer.xr?.isPresenting && renderer.getRenderTarget()===null&&!options.preferNativeView?.(camera)) {
       scope.eligible=preparationReady();
     }
     return result;

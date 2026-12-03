@@ -1,11 +1,15 @@
 /** Original arcade cruiser physics. Metres, seconds and radians; forward is local +Z. */
 export type CarGear = 'P' | 'R' | 'N' | 'D';
+const footprintMargin=.23;
+type CarObstacleRay=(origin:{x:number;y:number;z:number},direction:{x:number;y:number;z:number},max:number,half?:number)=>number|null;
+type FootprintClearance=((x:number,z:number,referenceY:number,margin:number)=>boolean)&{raycast?:CarObstacleRay};
 export interface CarGround {
+  footprintClearance?(x:number,z:number,radius:number):FootprintClearance;
   height(x:number,z:number,referenceY?:number):number;
   land(x:number,z:number,referenceY?:number):boolean;
   obstructed(x:number,z:number,margin?:number):unknown;
   bridge(x:number,z:number):{active:boolean;t:number;side:number};
-  raycastObstacle(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half?:number):number|null;
+  raycastObstacle:CarObstacleRay;
 }
 export interface CarInput {gas:number;brake:number;steer:number;handbrake:boolean;lockSteering?:boolean;lockAttitude?:boolean}
 export interface CarPose {x:number;y:number;z:number;heading:number;speed:number;steering:number;pitch:number;roll:number;distance:number}
@@ -115,11 +119,13 @@ export class CarController {
     footprint.length=pointIndex;cells.length=8+partCount*4;return true;
   }
   /** A bounded grid catches corners, small obstacles, and shore edges. */
-  private validFootprint(x:number,z:number,heading:number,referenceY:number):boolean {
+  private validFootprint(x:number,z:number,heading:number,referenceY:number,clearance?:FootprintClearance):boolean {
     const s=Math.sin(heading),c=Math.cos(heading);
     for(const {x:localX,z:localZ}of this.collisionSamples?.footprint??stockFootprint){
       const px=x+c*localX+s*localZ,pz=z-s*localX+c*localZ;
-      if(!this.terrain.land(px,pz,referenceY)||this.terrain.obstructed(px,pz,.23))return false;
+      const clear=clearance?clearance(px,pz,referenceY,footprintMargin):
+        this.terrain.land(px,pz,referenceY)&&!this.terrain.obstructed(px,pz,footprintMargin);
+      if(!clear)return false;
       const b=this.terrain.bridge(px,pz);
       if(b.active&&referenceY>=4&&Math.abs(b.side)>11.4)return false;
       if(Math.abs(this.terrain.height(px,pz,referenceY)-referenceY)>1.3)return false;
@@ -150,8 +156,8 @@ export class CarController {
     }
     return true;
   }
-  valid(x:number,z:number,heading:number,referenceY=this.pose.y):boolean {
-    return this.validFootprint(x,z,heading,referenceY)&&this.clearEnvelope(x,z,heading,referenceY);
+  valid(x:number,z:number,heading:number,referenceY=this.pose.y,clearance?:FootprintClearance):boolean {
+    return this.validFootprint(x,z,heading,referenceY,clearance)&&this.clearEnvelope(x,z,heading,referenceY);
   }
   reset(x:number,z:number,heading:number) {
     const y=this.terrain.height(x,z);
@@ -173,13 +179,21 @@ export class CarController {
   /** Fixed-size substeps prevent tunnelling and make braking independent of display FPS. */
   advance(seconds:number,input:CarInput) {
     const elapsed=clamp(Number.isFinite(seconds)?seconds:0,0,.12);
-    const steps=Math.max(1,Math.ceil(elapsed/(1/120))),dt=elapsed/steps;
+    // Idle substeps sample the same footprint. Steering and slope settling
+    // still advance through the full elapsed time.
+    const stationary=this.pose.speed===0&&input.gas===0&&input.brake===0&&this.cruise===0;
+    const steps=stationary?1:Math.max(1,Math.ceil(elapsed/(1/120))),dt=elapsed/steps;
     this.collided=false;
     if(input.brake>.02||input.handbrake||Math.abs(input.steer)>.8)this.cruise=0;
-    for(let i=0;i<steps;i++)this.step(dt,input);
+    // Include every corner even at full speed and steering lock. The query
+    // lasts only for this synchronous advance so new obstacles take effect immediately.
+    const width=Math.max(Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin,CAR.halfLength+CAR.halfWidth+.15);
+    const reach=CAR.topSpeed*elapsed+width+1e-8;
+    const clearance=this.terrain.footprintClearance?.(this.pose.x,this.pose.z,reach);
+    for(let i=0;i<steps;i++)this.step(dt,input,clearance);
     return this.pose;
   }
-  private step(dt:number,input:CarInput) {
+  private step(dt:number,input:CarInput,clearance?:FootprintClearance) {
     const p=this.pose;
     let gas=clamp(input.gas,0,1),brake=clamp(input.brake,0,1);
     if(this.autoReverse){
@@ -209,12 +223,13 @@ export class CarController {
     const heading=p.heading+yawRate*dt;
     const mid=p.heading+yawRate*dt*.5;
     const nx=p.x+Math.sin(mid)*next*dt,nz=p.z+Math.cos(mid)*next*dt;
-    if(!this.validFootprint(nx,nz,heading,p.y)||!this.clearEnvelope(nx,nz,heading,p.y,p)){
+    if(!this.validFootprint(nx,nz,heading,p.y,clearance)||!this.clearEnvelope(nx,nz,heading,p.y,p)){
       p.speed=0;this.cruise=0;this.collided=true;return;
     }
     if(Math.abs(next)>.01){
       const dir={x:Math.sin(mid)*Math.sign(next),y:0,z:Math.cos(mid)*Math.sign(next)};
-      const hit=this.terrain.raycastObstacle({x:p.x,y:p.y+.65,z:p.z},dir,CAR.halfLength+Math.abs(next*dt)+.15,CAR.halfWidth);
+      const origin={x:p.x,y:p.y+.65,z:p.z},length=CAR.halfLength+Math.abs(next*dt)+.15;
+      const hit=clearance?.raycast?clearance.raycast(origin,dir,length,CAR.halfWidth):this.terrain.raycastObstacle(origin,dir,length,CAR.halfWidth);
       if(hit!==null&&hit<=CAR.halfLength+Math.abs(next*dt)+.08){p.speed=0;this.cruise=0;this.collided=true;return;}
     }
     p.x=nx;p.z=nz;p.heading=heading;p.speed=next;p.distance+=Math.abs(next*dt);

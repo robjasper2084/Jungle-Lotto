@@ -62,3 +62,23 @@ test('pausing or leaving cancels an awaiting preview without disabling later gat
   audio.checkpoint();
   assert.equal(fake.starts.length, 2, 'the next legitimate gate still has sound');
 });
+
+test('crowd cheers reuse the opt-in context and buffer, bound voices, and silence on pause', async () => {
+  const fake=fakeAudio();let buffers=0,cheers=0,filtersDisconnected=0,sourceStops=0;
+  const parameter=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+  Object.assign(fake.context,{
+    sampleRate:8000,
+    createBuffer:()=>{buffers++;return{getChannelData:()=>new Float32Array(6000)};},
+    createBufferSource:()=>({buffer:null,onended:null,connect(){},disconnect(){},start(){cheers++;},stop(){sourceStops++;}}),
+    createBiquadFilter:()=>({type:'',Q:parameter(),frequency:parameter(),connect(){},disconnect(){filtersDisconnected++;}})
+  });
+  const audio=new TrialAudio({storage:{getItem:()=> 'on',setItem(){}},createContext:fake.factory});
+  audio.cheer(1);assert.equal(fake.created,0);assert.equal(audio.unlocked,false);
+  await audio.unlock();const resumes=fake.resumes;
+  for(let i=0;i<8;i++)audio.cheer(1);
+  assert.equal(cheers,4);assert.equal(buffers,1);assert.equal(fake.resumes,resumes,'cheers never resume audio');
+  audio.silence();assert.equal(filtersDisconnected,4);assert.ok(sourceStops>=4);
+  audio.cheer(.4);assert.equal(cheers,5);assert.equal(buffers,1,'buffer is retained across checkpoint/pause cancellation');
+  await audio.setEnabled(false);audio.cheer(1);assert.equal(cheers,5);
+  assert.equal(fake.created,1);assert.equal(audio.unlocked,false);
+});

@@ -80,13 +80,16 @@ void main(){
 export class VolumetricSky {
  private uniforms={volumeNoise:{value:volumeNoise()},sun:{value:new T.Vector3()},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},sunColor:{value:new T.Color()},coverage:{value:.65},density:{value:1},stretch:{value:1},cloudScale:{value:1},cloudTime:{value:0},night:{value:0}};
  private scene=new T.Scene();private camera=new T.OrthographicCamera();
- private targets=[0,1].map(()=>new T.WebGLRenderTarget(2048,1024,{type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.ClampToEdgeWrapping}));
+ private readonly targets:T.WebGLRenderTarget[];
+ private readonly hemisphereRows:number;
  private frame=0;private row=0;private back=0;private complete=false;private lastSun=new T.Vector3();private lastCoverage=-1;
  private viewport=new T.Vector4();private scissor=new T.Vector4();
  private probeScene=new T.Scene();private probeTarget=new T.WebGLRenderTarget(SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT,{type:T.HalfFloatType,depthBuffer:false});private probeCopy:T.ShaderMaterial;private pmrem:T.PMREMGenerator;private probe?:T.WebGLRenderTarget;private lastProbe=-Infinity;
  enabled=true;
  private renderer:T.WebGLRenderer; private world:T.Scene;
- constructor(renderer:T.WebGLRenderer,world:T.Scene){this.renderer=renderer;this.world=world;
+ constructor(renderer:T.WebGLRenderer,world:T.Scene,width:1024|2048=2048){this.renderer=renderer;this.world=world;
+  this.hemisphereRows=width/4;
+  this.targets=[0,1].map(()=>new T.WebGLRenderTarget(width,width/2,{type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,wrapS:T.RepeatWrapping,wrapT:T.ClampToEdgeWrapping}));
   const material=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:vertex,fragmentShader:fragment,uniforms:this.uniforms,depthTest:false,depthWrite:false});
   this.scene.add(new T.Mesh(new T.PlaneGeometry(2,2),material));
   this.probeCopy=new T.ShaderMaterial({uniforms:{source:{value:null as T.Texture|null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D source;varying vec2 vUv;void main(){vec3 c=texture2D(source,vUv).rgb;if(vUv.y<.49)c*=.18;gl_FragColor=vec4(c,1.);}',depthTest:false,depthWrite:false});
@@ -100,14 +103,15 @@ export class VolumetricSky {
   if(this.row===0){this.uniforms.sun.value.copy(frame.sun);for(const key of ['zenith','horizon','warm','sunColor'] as const)this.uniforms[key].value.copy(frame[key]);for(const key of ['coverage','density','stretch','night'] as const)this.uniforms[key].value=frame[key];this.uniforms.cloudScale.value=frame.scale;this.uniforms.cloudTime.value=frame.time;this.lastSun.copy(frame.sun);this.lastCoverage=frame.coverage;}
   const r=this.renderer,target=r.getRenderTarget(),scissorTest=r.getScissorTest(),auto=r.autoClear,xr=r.xr.enabled;r.getViewport(this.viewport);r.getScissor(this.scissor);r.xr.enabled=false;r.autoClear=false;
   try{
-   r.setRenderTarget(this.targets[this.back]);r.setViewport(0,0,2048,1024);r.setScissorTest(true);
+   const panorama=this.targets[this.back];
+   r.setRenderTarget(panorama);r.setViewport(0,0,panorama.width,panorama.height);r.setScissorTest(true);
    // Pair a clear lower-hemisphere row with a cloud row. Both sample the same
    // frozen sky as before, with one cloud march per column on each update.
-   for(const offset of [0,512]){
-    r.setScissor(0,this.row+offset,2048,1);
+   for(const offset of [0,this.hemisphereRows]){
+    r.setScissor(0,this.row+offset,panorama.width,1);
     r.render(this.scene,this.camera);
    }
-   if(++this.row===512){
+   if(++this.row===this.hemisphereRows){
     this.complete=true;skyRadiance.texture.value=this.targets[this.back].texture;skyRadiance.ready.value=1;this.back=1-this.back;this.row=0;
     // Filter only a small probe, at a bounded cadence; never render the world six times.
     const now=performance.now();if(now-this.lastProbe>5000){this.probeCopy.uniforms.source.value=skyRadiance.texture.value;r.setRenderTarget(this.probeTarget);r.setViewport(0,0,SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT);r.setScissorTest(false);r.render(this.probeScene,this.camera);this.probeTarget.texture.mapping=T.EquirectangularReflectionMapping;this.probe=this.pmrem.fromEquirectangular(this.probeTarget.texture,this.probe);this.world.environment=this.probe.texture;this.lastProbe=now;}

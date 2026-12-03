@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkMap} from './terrain.ts';
+import {repairPondGate} from './pondGateVisual.ts';
 import {CONSERVATORY_SIGN,CONSERVATORY_GAZEBO,CONSERVATORY_GAZEBO_POSTS,CONSERVATORY_SEATS,CONSERVATORY_POTS,conservatoryPondPlan} from './conservatoryGardenPlan.ts';
 
 type V=[number,number,number];
@@ -13,6 +14,8 @@ export function addConservatoryGarden(scene:T.Scene,map:ParkMap){
   const cfg=map.conservatory,root=new T.Group();
   root.name='Conservatory · fernery and pond photo details';root.visible=false;scene.add(root);
   if(!cfg)return{root,stats:{batches:0,triangles:0,fernCrowns:0,bankPlants:0,reedIslands:0},update(_x:number,_z:number){}};
+  // Replace the broken legacy iron before architecture bounds/LOD batching.
+  repairPondGate(scene,cfg);
   root.position.set(cfg.center[0],CONSERVATORY_GAZEBO.base,cfg.center[1]);root.rotation.y=cfg.yaw;
   const groups:Record<Kind,T.BufferGeometry[]>={leaf:[],stone:[],iron:[],pot:[],bark:[],gazebo:[]};
   const foliage:number[]=[],colors:number[]=[];

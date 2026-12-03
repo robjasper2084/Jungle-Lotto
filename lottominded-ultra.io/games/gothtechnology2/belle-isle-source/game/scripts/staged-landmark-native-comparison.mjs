@@ -102,7 +102,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
  const server=createCoopStaticServer(resolve(game,'dist'));
  let browser,context,page,client,stopped=false,timer;
  const check=()=>{if(stopped||Date.now()-started>=MODE_BUDGET)throw Error('Comparison mode exceeded its 32-minute budget');};
- const phase=async value=>{check();report.phase=value;console.log(new Date().toISOString()+' landmark comparison '+mode+' '+value);if(page)await page.evaluate(value=>{window.__landmarkComparisonInputs.phase=value;},value);};
+ const phase=async value=>{check();report.phase=value;console.log(new Date().toISOString()+' landmark comparison '+mode+' '+value);if(page)await page.evaluate(value=>{window.__landmarkComparisonInputs.phase=value;window.__landmarkComparisonObserver?.watchdogMark?.();},value);};
  const snapshot=async()=>{check();return page.evaluate(()=>window.__landmarkComparisonObserver.snapshot());};
  const press=async key=>{check();ownedKeys.add(key);try{await page.keyboard.down(key);}finally{try{await page.keyboard.up(key);}finally{ownedKeys.delete(key);}}};
  const focus=async()=>{check();await page.bringToFront();await page.locator('#game').click({position:{x:viewport.width*.58,y:viewport.height*.55}});await expect(page.locator('#game')).toBeFocused();};
@@ -187,7 +187,7 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
   await new Promise((yes,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',yes);});
   browser=await chromium.launch({channel:'chrome',headless:false,args:['--use-angle=metal']});report.browser=browser.version();
   context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:layout==='phone',hasTouch:layout==='phone',reducedMotion:'reduce',serviceWorkers:'block'});
-  await context.addInitScript(installLandmarkComparisonObserver,{historyLimit:8});
+  await context.addInitScript(installLandmarkComparisonObserver,{historyLimit:8,diagnosticWatchdog:true});
   await context.addInitScript(installNativeEvidence);
   page=await context.newPage();page.setDefaultTimeout(90_000);client=await context.newCDPSession(page);
   page.on('pageerror',error=>report.errors.push(String(error)));
@@ -233,7 +233,10 @@ export async function captureMode({game,mode,layout,sourceSha,sourceTree,assets,
   if(page){
    for(const key of [...ownedKeys])try{await bounded(page.keyboard.up(key),10_000,'Native key release');ownedKeys.delete(key);}catch(error){report.errors.push(String(error));}
    try{report.nativeEvidence=await bounded(page.evaluate(()=>window.__landmarkComparisonInputs),10_000,'Native evidence receipt');}catch(error){report.errors.push(String(error));}
-   try{report.finalObserver=await bounded(page.evaluate(()=>window.__landmarkComparisonObserver?.snapshot()),10_000,'Final renderer receipt');}catch(error){report.errors.push(String(error));}
+   try{
+    const receipt=await bounded(page.evaluate(()=>({finalObserver:window.__landmarkComparisonObserver?.snapshot(),renderWatchdog:window.__landmarkComparisonObserver?.watchdogSnapshot?.()})),10_000,'Final renderer receipt');
+    report.finalObserver=receipt.finalObserver;report.renderWatchdog=receipt.renderWatchdog;
+   }catch(error){report.errors.push(String(error));}
   }
   await bounded(Promise.all(responseReads),10_000,'Response receipts').catch(error=>report.errors.push(String(error)));
   await bounded(browser?.close(),10_000,'Browser cleanup').catch(error=>report.errors.push(String(error)));

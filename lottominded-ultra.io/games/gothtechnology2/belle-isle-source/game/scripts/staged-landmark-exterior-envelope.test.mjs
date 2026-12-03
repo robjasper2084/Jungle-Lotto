@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readStagedRoute} from './staged-landmark-route-transport.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {prepareExteriorLegs,checkExteriorProspectivePath,exteriorLegProposals,createExteriorPlanner} from './staged-landmark-exterior-proof.mjs';
@@ -170,4 +171,29 @@ test('a later settle failure cannot erase the earlier native movement error from
  const movementError=Error('original movement failure'),settleError=Error('original settle failure');
  const result=await executor({movementError,settleError});assert.equal(result.error,settleError);assert.deepEqual(result.inputs,['turn','down:w','up:w']);assert.equal(result.replans,0);
  assert.equal(result.report.exteriorLegs[0].movementError,String(movementError));assert.equal(result.report.exteriorLegs[0].settleError,String(settleError));
+});
+
+test('exterior transport preserves original ground and body rows and calls each sampler once',async t=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'__stagedLandmarkProof');
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'__stagedLandmarkProof',previous);else delete globalThis.__stagedLandmarkProof;});
+ const fixture=fixtures[0],groundInput=fixture.ground.map(({x,z})=>({x,z}));
+ const sweepInput=[{from:fixture.before,to:fixture.goal,maxLateral:fixture.maxLateral,maxForward:.75}];
+ const calls=[];
+ globalThis.__stagedLandmarkProof={
+  routeGround(input){calls.push(['routeGround',input]);return fixture.ground;},
+  routeSweeps(input){calls.push(['routeSweeps',input]);return [fixture.sweep];}
+ };
+ const page={async evaluate(fn,args){const wire=fn(args);assert.equal(typeof wire,'string');return wire;}};
+ assert.deepEqual(await readStagedRoute(page,'routeGround',groundInput),fixture.ground);
+ assert.deepEqual(await readStagedRoute(page,'routeSweeps',sweepInput),[fixture.sweep]);
+ assert.deepEqual(calls,[['routeGround',groundInput],['routeSweeps',sweepInput]]);
+ globalThis.__stagedLandmarkProof.routeGround=()=>[{height:-0,ceiling:Infinity,invalid:NaN,missing:undefined}];
+ assert.deepEqual(await readStagedRoute(page,'routeGround',[]),[{height:-0,ceiling:Infinity,invalid:NaN,missing:undefined}]);
+ const shared={height:3};let attempts=0;
+ globalThis.__stagedLandmarkProof.routeGround=()=>{attempts++;return [shared,shared];};
+ const result=await readStagedRoute({evaluate:(fn,args)=>structuredClone(fn(args))},'routeGround',[]);
+ assert.equal(result[0],result[1]);assert.equal(attempts,1);
+ const error=new RangeError('Original route query limit');
+ globalThis.__stagedLandmarkProof.routeGround=()=>{throw error;};
+ await assert.rejects(readStagedRoute(page,'routeGround',[]),caught=>caught===error);
 });

@@ -26,9 +26,14 @@ export async function addLakeHabitat(scene:T.Scene){
  const bark=new T.MeshStandardMaterial({color:0x655b49,roughness:1}),cut=new T.MeshStandardMaterial({color:0x9b8b65,roughness:1});
  // Reuse one cylinder; branch roots make the fallen timber read as habitat logs.
  const cylinder=new T.CylinderGeometry(1,1,1,7),axis=new T.Vector3(0,1,0),a=new T.Vector3(),b=new T.Vector3();
+ // Both cut ends use the same material and occupy consecutive index ranges.
+ const [sides,top,bottom]=cylinder.groups;
+ cylinder.clearGroups();
+ cylinder.addGroup(sides.start,sides.count,0);
+ cylinder.addGroup(top.start,top.count+bottom.count,1);
  const logBatches=new Map<T.Group,T.Matrix4[]>();
  function logPart(start:T.Vector3,end:T.Vector3,r:number){const center=start.clone().add(end).multiplyScalar(.5),group=getTile(center.x,center.z);if(!logBatches.has(group))logBatches.set(group,[]);dummy.position.copy(center);dummy.quaternion.setFromUnitVectors(axis,end.clone().sub(start).normalize());dummy.scale.set(r,start.distanceTo(end),r);dummy.updateMatrix();logBatches.get(group)!.push(dummy.matrix.clone());}
  for(const log of plan.logs){a.fromArray(log.a);b.fromArray(log.b);logPart(a,b,log.radius);const center=a.clone().lerp(b,.25),dir=b.clone().sub(a).normalize();for(const side of [-1,1])logPart(center,center.clone().add(new T.Vector3(dir.z*side*.55,.3,-dir.x*side*.55)),log.radius*.38);}
- for(const [group,matrices]of logBatches){const mesh=new T.InstancedMesh(cylinder,[bark,cut,cut],matrices.length);matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.name='Fallen basking timber';mesh.computeBoundingSphere();group.add(cacheStaticLocalTransform(mesh));}
+ for(const [group,matrices]of logBatches){const mesh=new T.InstancedMesh(cylinder,[bark,cut],matrices.length);matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.name='Fallen basking timber';mesh.computeBoundingSphere();group.add(cacheStaticLocalTransform(mesh));}
  return{stats:{rocks:plan.rocks.length,reeds:plan.reeds.length,pads:plan.pads.length,logs:plan.logs.length,tiles:tiles.length},update(x:number,z:number){for(const tile of tiles)tile.root.visible=Math.hypot(tile.x-x,tile.z-z)<400;}};
 }

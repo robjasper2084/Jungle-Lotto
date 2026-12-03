@@ -4,22 +4,26 @@ import {readFileSync} from 'node:fs';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {createOpenDialogProbe} from './renderDomQueries.ts';
 
-test('software rendering pauses only after an authentic first frame with an open ride chooser',()=>{
- assert.equal(pauseSoftwareStartupScene(true,true,false,true,false),true);
+test('software rendering rests behind the chooser or a previously painted paused view',()=>{
+ for(const [open,painted] of [[true,false],[false,true],[true,true]] as const)
+  assert.equal(pauseSoftwareStartupScene(true,true,false,open,false,painted),true);
  for(const [software,ready,active,open,vr] of [
   [false,true,false,true,false],
   [true,false,false,true,false],
   [true,true,true,true,false],
   [true,true,false,false,false],
   [true,true,false,true,true],
- ] as const)assert.equal(pauseSoftwareStartupScene(software,ready,active,open,vr),false);
+ ] as const)assert.equal(pauseSoftwareStartupScene(software,ready,active,open,vr,false),false);
+ for(const [software,ready,riding,vr] of [[false,true,false,false],[true,false,false,false],[true,true,true,false],[true,true,false,true]] as const)
+  assert.equal(pauseSoftwareStartupScene(software,ready,riding,false,vr,true),false);
 });
 
 test('the real game still owns initial GPU readiness, hover choice, and resumed frame loop',()=>{
  const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
  const startup=readFileSync(new URL('./startup.ts',import.meta.url),'utf8');
  assert(main.includes("gpuDebug?.UNMASKED_RENDERER_WEBGL??gameGl.RENDERER"));
- assert(main.includes("pauseSoftwareStartupScene(softwareStartup,prepared,active,document.querySelector"));
+ assert(main.includes("pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen"));
+ assert(main.includes("renderedPausedRevision===pausedRevision"));
  assert(main.includes("if(!prepared){prepared=true;startup.ready(destinations.length);"));
  assert(main.includes("renderer.setAnimationLoop(frame)"));
  assert(startup.includes("setSoftwarePreview(value:boolean){softwarePreview=value;refreshPreview();}"));
@@ -28,19 +32,13 @@ test('the real game still owns initial GPU readiness, hover choice, and resumed 
  assert(startup.includes("if(!ready||leaving)return;leaving=true;preview?.dispose();"));
 });
 
-test('the actual frame startup guard never queries the picker on ineligible frames',()=>{
+test('the frame policy reads the cached picker without searching the DOM',()=>{
  const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
- const line=main.split('\n').find(line=>line.includes('if(softwareStartup&&prepared&&!active&&!vr?.active&&pauseSoftwareStartupScene('));
- assert.ok(line);
- const expression=line.trim().slice(3,-2).replace('<HTMLDetailsElement>','');
- const run=Function('softwareStartup','prepared','active','vr','document','pauseSoftwareStartupScene','return '+expression);
- for(let mask=0;mask<32;mask++){
-  const [software,ready,active,open,vrActive]=[0,1,2,3,4].map(bit=>Boolean(mask&(1<<bit)));
-  let reads=0;
-  const document={querySelector(selector:string){assert.equal(selector,'.cinema-ride-picker');reads++;return {open};}};
-  assert.equal(run(software,ready,active,vrActive?{active:true}:undefined,document,pauseSoftwareStartupScene),pauseSoftwareStartupScene(software,ready,active,open,vrActive));
-  assert.equal(reads,Number(software&&ready&&!active&&!vrActive));
- }
+ const startup=readFileSync(new URL('./startup.ts',import.meta.url),'utf8');
+ const line=main.split('\n').find(value=>value.includes('if(softwareStartup&&pauseSoftwareStartupScene('));
+ assert.ok(line?.includes('startup.pickerOpen'));
+ assert.ok(!line?.includes('querySelector'));
+ assert.ok(startup.includes('get pickerOpen(){return picker.open;}'));
 });
 
 test('open-dialog probe reads live presence synchronously, never a cached boolean',()=>{

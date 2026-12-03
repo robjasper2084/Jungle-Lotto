@@ -36,7 +36,10 @@ export class NatureRenderProbe {
  marked(kind:'capture'|'compaction',bytes:number){if(!this.active)return;if(!Number.isSafeInteger(bytes)||bytes<0){this.frame.invalidObservations++;return;}if(kind==='capture'){this.frame.captureAttributeMarks++;this.frame.captureBytesMarked+=bytes;}else{this.frame.compactionAttributeMarks++;this.frame.compactionBytesMarked+=bytes;}}
  finishFrame():NatureRenderFrame|undefined{if(!this.active)return;this.active=false;return {...this.frame};}
 }
-export function createNatureRenderProbe(search:string,clock?:()=>number){return new URLSearchParams(search).get('profile')==='manual'?new NatureRenderProbe(clock):undefined;}
+export function createNatureRenderProbe(search:string,clock?:()=>number){
+ const query=new URLSearchParams(search);
+ return query.get('profile')==='manual'&&query.get('renderTrace')!=='0'?new NatureRenderProbe(clock):undefined;
+}
 
 export interface RenderWorkRow {sample:number;place:string;x:number;z:number;renderMs:number;draws:number;triangles:number;nature:NatureRenderFrame;submission?:RenderSubmissionFrame|null}
 export function copyRenderWorkRow(row:RenderWorkRow):RenderWorkRow{return {...row,nature:{...row.nature},...(row.submission?{submission:copyRenderSubmissionFrame(row.submission)}:{})};}
