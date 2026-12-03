@@ -13,11 +13,11 @@ class SeabreacherZController{
  constructor(x=0,z=0,heading=0){this.reset(x,z,heading);}
  reset(x=0,z=0,heading=0){
   this.pose={x:Number.isFinite(x)?x:0,z:Number.isFinite(z)?z:0,depth:0,heading:wrapAngle(Number.isFinite(heading)?heading:0)};
-  this.speed=0;this.verticalSpeed=0;this.targetDepth=0;this.foreBallast=0;this.aftBallast=0;
+  this.speed=0;this.verticalSpeed=0;this.pitch=0;this.targetDepth=0;this.foreBallast=0;this.aftBallast=0;
   this.battery=1;this.oxygen=1;this.co2=0;this.hullIntegrity=1;this.emergency=null;this.docked=null;
   this.distress=false;this.collision=false;this.depthLimit=0;this.light='off';this.fishDetected=false;this.mode='surface';
  }
- snapshot(){return {pose:{...this.pose},speed:this.speed,verticalSpeed:this.verticalSpeed,targetDepth:this.targetDepth,foreBallast:this.foreBallast,aftBallast:this.aftBallast,battery:this.battery,oxygen:this.oxygen,co2:this.co2,hullIntegrity:this.hullIntegrity,emergency:this.emergency,docked:this.docked,distress:this.distress,collision:this.collision,depthLimit:this.depthLimit,light:this.light,fishDetected:this.fishDetected,mode:this.mode};}
+ snapshot(){return {pose:{...this.pose},speed:this.speed,verticalSpeed:this.verticalSpeed,pitch:this.pitch,targetDepth:this.targetDepth,foreBallast:this.foreBallast,aftBallast:this.aftBallast,battery:this.battery,oxygen:this.oxygen,co2:this.co2,hullIntegrity:this.hullIntegrity,emergency:this.emergency,docked:this.docked,distress:this.distress,collision:this.collision,depthLimit:this.depthLimit,light:this.light,fishDetected:this.fishDetected,mode:this.mode};}
  advance(dt,input={},env){
   const duration=clamp(dt,0,.1);this.collision=false;if(!duration)return this.snapshot();
   const count=Math.ceil(duration*60),step=duration/count;
@@ -58,9 +58,11 @@ class SeabreacherZController{
    const throttle=clamp(input.throttle,-1,1);
    this.speed=approach(this.speed,throttle*CONFIG.maxSpeed,dt*1.5);
    const ballast=clamp(.5+(this.targetDepth-p.depth)*.35,0,1);
-   this.foreBallast=approach(this.foreBallast,ballast,dt*.7);
-   this.aftBallast=approach(this.aftBallast,ballast,dt*.7);
+   const trim=clamp(input.trim,-1,1)*.2;
+   this.foreBallast=approach(this.foreBallast,clamp(ballast+trim,0,1),dt*.7);
+   this.aftBallast=approach(this.aftBallast,clamp(ballast-trim,0,1),dt*.7);
   }
+  this.pitch=approach(this.pitch,(this.aftBallast-this.foreBallast)*.5,dt*.35);
   const wantedV=clamp((this.targetDepth-p.depth)*2,-CONFIG.maxVerticalSpeed,CONFIG.maxVerticalSpeed);
   this.verticalSpeed=approach(this.verticalSpeed,wantedV,dt*2);
   const heading=wrapAngle(p.heading+(this.emergency?0:clamp(input.steer,-1,1)*dt*.65));
