@@ -3,7 +3,13 @@ import {ENCLOSED_SHELTERS} from './referenceSites.ts';
 import type {Point,ParkMap} from './terrain.ts';
 export type FacilitySite={id:string;name:string;kind:'shelter'|'restroom'|'shed';points:Point[];center:Point;roof:string;source:string};
 export type ParkFacilities={version:number;sites:FacilitySite[];gates:{id:string;p:Point;kind:string;yaw:number;width:number;source:string}[];fences:{id:string;a:Point;b:Point;height:number;style:'stone'|'iron'|'wire'}[];notes:string};
-export type FacilitySolid={a:Point;b:Point;radius:number;height:number;kind:string};
+export type FacilitySolid={a:Point;b:Point;radius:number;height:number;kind:string;bottom?:number};
+/** Mapped Coast Guard basin stone wall follows the island waterline. The
+ * visible bank descends below the old fixed Y=2 base across its .34 m width.
+ * Extend only the embedded footing; preserve the original top and XZ span. */
+export function coastGuardWallFooting(fence:ParkFacilities['fences'][number]){
+ return fence.id==='1115181548'&&fence.style==='stone'?{bottom:1.8,top:2+fence.height}:undefined;
+}
 export type ShelterPlan={site:FacilitySite;posts:Point[];tables:{p:Point;yaw:number}[];eave:number};
 const distance=(p:Point,a:Point,b:Point)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dz*t);};
 const within=(p:Point,poly:Point[])=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
@@ -17,7 +23,7 @@ export function facilityPlan(map:ParkMap){
   const tables: ShelterPlan['tables']=[];for(const side of [-1,1]){const p:Point=[site.center[0]-Math.sin(yaw)*2.7*side,site.center[1]+Math.cos(yaw)*2.7*side];if(within(p,site.points)&&ring.every((a,i)=>distance(p,a,ring[(i+1)%ring.length])>1.6))tables.push({p,yaw});}
   const eave=SHELTER_PROFILES[site.id]?.eave??3.1;shelters.push({site,posts,tables,eave});for(const p of posts)solids.push({a:p,b:p,radius:site.id==='107202876'?.35:.17,height:eave,kind:'shelter post'});for(const t of tables)solids.push({a:[t.p[0]-Math.cos(t.yaw)*.9,t.p[1]-Math.sin(t.yaw)*.9],b:[t.p[0]+Math.cos(t.yaw)*.9,t.p[1]+Math.sin(t.yaw)*.9],radius:.7,height:.85,kind:'picnic table'});
  }
- for(const f of map.facilities?.fences||[])solids.push({a:f.a,b:f.b,radius:f.style==='stone'?.17:.055,height:f.height,kind:'fence'});
+ for(const f of map.facilities?.fences||[]){const footing=coastGuardWallFooting(f);solids.push({a:f.a,b:f.b,radius:f.style==='stone'?.17:.055,height:f.height,kind:'fence',...(footing?{bottom:footing.bottom}:{})});}
  for(const g of map.facilities?.gates||[]){const n:Point=[-Math.sin(g.yaw),Math.cos(g.yaw)],d:Point=[Math.cos(g.yaw),Math.sin(g.yaw)];for(const side of [-1,1]){const p:Point=[g.p[0]+n[0]*g.width*.5*side,g.p[1]+n[1]*g.width*.5*side];solids.push({a:p,b:[p[0]+d[0]*2.2,p[1]+d[1]*2.2],radius:.08,height:1.15,kind:'open gate'});}}
  return {shelters,solids};
 }
@@ -39,7 +45,7 @@ export class FacilityCollision {
  }
  ray(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){let hit=max+1;for(const s of this.query(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)){
   const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],len=Math.hypot(dx,dz),c=len?dx/len:1,n=len?dz/len:0,px=o.x-(s.a[0]+s.b[0])/2,pz=o.z-(s.a[1]+s.b[1])/2,r=s.radius+half;let lo=0,hi=max;
-  for(const [p,v,a,b]of [[px*c+pz*n,d.x*c+d.z*n,-len/2-r,len/2+r],[-px*n+pz*c,-d.x*n+d.z*c,-r,r],[o.y,d.y,1.9,2+s.height]]){if(Math.abs(v)<1e-8){if(p<a||p>b){lo=max+1;break;}}else{const q=(a-p)/v,t=(b-p)/v;lo=Math.max(lo,Math.min(q,t));hi=Math.min(hi,Math.max(q,t));}}
+  for(const [p,v,a,b]of [[px*c+pz*n,d.x*c+d.z*n,-len/2-r,len/2+r],[-px*n+pz*c,-d.x*n+d.z*c,-r,r],[o.y,d.y,s.bottom??1.9,2+s.height]]){if(Math.abs(v)<1e-8){if(p<a||p>b){lo=max+1;break;}}else{const q=(a-p)/v,t=(b-p)/v;lo=Math.max(lo,Math.min(q,t));hi=Math.min(hi,Math.max(q,t));}}
   if(lo<=hi&&lo<hit)hit=lo;
  }return hit<=max?hit:null;}
 }
