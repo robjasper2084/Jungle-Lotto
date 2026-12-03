@@ -15,6 +15,8 @@ import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
+import {ScenePreparationOwnership} from './scenePreparationOwnership.ts';
+import {prepareRideAssets} from './rideAssetPreparation.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -50,6 +52,14 @@ import {alignScottMap} from './fountainLayout.ts';
 import {prepareIslandRecovery} from './recovery.ts';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
 import {isCadillacVariant} from './rideChoice.ts';
+import {CADILLAC_SUSPENSION_LIMITS} from './cadillacSuspension.ts';
+import {CadillacModsControls,type CadillacModsAction} from './cadillacModsControls.ts';
+import {HydraulicControls,type HydraulicControlsAction} from './hydraulicControls.ts';
+import {HydraulicCabinInput} from './hydraulicCabinInput.ts';
+import {HydraulicFrameClock,observeHydraulicPreviewBoundary,observeHydraulicInputBoundary} from './hydraulicFrameClock.ts';
+import {CadillacHydraulicAudio} from './cadillacHydraulicAudio.ts';
+import type {HydraulicSmartPose} from './hydraulicController.ts';
+import {readCadillacModsPreferences} from './cadillacModsPreferences.ts';
 import {hydraulicHoldKeys} from './cadillacHydraulics.ts';
 import {createCadillacDriveHud} from './cadillacDriveHud.ts';
 import {cadillacOccupants} from './cadillacActors.ts';
@@ -112,15 +122,16 @@ const canvas=el<HTMLCanvasElement>('game'),start=el<HTMLButtonElement>('start');
 Object.defineProperty(window,'__belleStartupProfile',{value:()=>startupMetrics.snapshot(),configurable:true});
 window.addEventListener('pagehide',()=>startupMetrics.dispose(),{once:true});
 const status=(s:string)=>{startupMetrics.stage(s);startup.status(s);};const belleAudio=createBelleAudio();
+const hydraulicAudio=new CadillacHydraulicAudio();
 let renderFocused=document.hasFocus();window.addEventListener('focus',()=>{renderFocused=true;trials?.suspend();});window.addEventListener('blur',()=>{renderFocused=false;});
 el('profile').hidden=!new URLSearchParams(location.search).has('profile');
 if(localPerformanceProbe()){const diagnostic=document.createElement('div');diagnostic.id='performance-probe-warning';diagnostic.textContent='REDUCED SCENE DIAGNOSTIC — NOT RELEASE QUALITY';diagnostic.style.cssText='position:fixed;z-index:10000;left:8px;bottom:8px;font:700 11px system-ui;padding:8px;background:#1a1614ee;color:#ffce92;border:1px solid #e4b573;pointer-events:none';document.body.append(diagnostic);}
 let scenePreparing=false,resetFrameClock=false;
 let active=false,paused=false,first=startup.choice.camera==='fpp',cap=60,reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;const keys=new Set<string>();let throttle=0,steer=0,hop=false,recover=false,mount=false;let cameraYaw=0,cameraPitch=.1;
-function chooseView(value:boolean){cadillac?.setTrunkView(false);first=value;cameraYaw=0;startup.setCamera(first?'fpp':'tpp');syncViewLabel();}
+function chooseView(value:boolean){hydraulicCabinInput?.cancel();cadillac?.setTrunkView(false);first=value;cameraYaw=0;startup.setCamera(first?'fpp':'tpp');syncViewLabel();hydraulicControls?.refresh(true);}
 function syncViewLabel(){const view=el<HTMLButtonElement>('view');view.textContent=first?'FPP · V':'TPP · V';view.setAttribute('aria-label','Switch to '+(first?'third-person (TPP)':'first-person (FPP)')+' camera (V)');view.setAttribute('aria-pressed',String(first));}syncViewLabel();
 let hud:ReturnType<typeof createMobileHud>|undefined;let clearSimulationInput=()=>{};
-function clear(){coop?.clear();belleAudio.silence();trials?.suspend();race?.clear();fishing?.clear();keys.clear();throttle=steer=0;hop=recover=mount=false;hover?.clear();boat?.clear();hud?.clear();cadillacDriveHud.clear();clearSimulationInput();}
+function clear(){hydraulicCabinInput?.cancel();hydraulicAudio.silence();coop?.clear();belleAudio.silence();trials?.suspend();race?.clear();fishing?.clear();keys.clear();throttle=steer=0;hop=recover=mount=false;hover?.clear();boat?.clear();hud?.clear();cadillacDriveHud.clear();clearSimulationInput();}
 let coop:CoopSession|undefined;
 let online:BelleOnlineRooms|undefined;let race:IslandRace|undefined;let trials:IslandTrials|undefined;
 
@@ -129,16 +140,68 @@ let fishing:Fishing|undefined;
 let photo:Photography|undefined;
 let golf:Golf|undefined;let boat:BoatRide|undefined;let activities:IslandActivities|undefined;
 let cadillac:CadillacRide|undefined;
+const hydraulicFrameClock=new HydraulicFrameClock();
+const resetHydraulicFrameTime=()=>hydraulicFrameClock.reset();
+let hydraulicContextLost=false;
+canvas.addEventListener('webglcontextlost',()=>{hydraulicContextLost=true;suspendHydraulicControls();});
+canvas.addEventListener('webglcontextrestored',()=>{hydraulicContextLost=false;resetHydraulicFrameTime();});
+window.addEventListener('pagehide',resetHydraulicFrameTime);
+let hydraulicMode=false,hydraulicModeRide:CadillacRide|undefined;
+let hydraulicControls:HydraulicControls|undefined,hydraulicCabinInput:HydraulicCabinInput|undefined;
 const cadillacDiagnostic=isCadillacVariant(new URLSearchParams(location.search).get('ride'));
-const cadillacDriveHud=createCadillacDriveHud(() => cadillac,blocked);
+const cadillacDriveHud=createCadillacDriveHud(() => hydraulicMode?undefined:cadillac,blocked,()=>reduced);
 let vr:BelleVR|undefined;let hover:HoverRide|undefined;
 let realLocation:RealLocationPanel|undefined;let locationFollowing=false;
-function baseBlocked(){return locationFollowing||!!golf?.active||!!coop?.active||scenePreparing||!!race?.active||!!fishing?.active||!!vr?.active||!active||paused||!!online?.inputBlocked||hasOpenDialog()||!!trials?.active&&(!renderFocused||document.hidden);}
+function baseBlocked(){return hydraulicContextLost&&!!cadillac?.riding||locationFollowing||!!golf?.active||!!coop?.active||scenePreparing||!!race?.active||!!fishing?.active||!!vr?.active||!active||paused||!!online?.inputBlocked||hasOpenDialog()||!!trials?.active&&(!renderFocused||document.hidden);}
 function blocked(){return baseBlocked()||!!trials?.inputLocked;}
 // Capture fresh held controls during the countdown; only simulation remains locked.
 function inputCaptureBlocked(){return baseBlocked()||!!trials?.inputCaptureLocked;}
 let cadillacTrunkReturnView=false;
 function clearCadillacInput(){keys.clear();throttle=steer=0;hop=recover=mount=false;hud?.clear();cadillacDriveHud.clear();}
+function hydraulicUnavailable(allowSettings=false){
+ if(hydraulicContextLost)return 'Hydraulic controls will return when graphics recover.';
+ if(!active||locationFollowing||!cadillac?.riding||cadillac.exiting||scenePreparing||coop?.active||vr?.active||online?.inputBlocked||golf?.active||race?.active||fishing?.active||trials?.active||photo?.active)return 'Return to the parked Cadillac to use hydraulics.';
+ if(paused||!renderFocused||document.hidden)return 'Resume the ride before using hydraulics.';
+ if([...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].some(dialog=>!allowSettings||dialog.id!=='settings'))return 'Close the other menu before using hydraulics.';
+ if(Math.abs(cadillac.sim.pose.speed)>=.25)return 'Stop the Cadillac before using hydraulics.';
+ return '';
+}
+function setHydraulicMode(enabled:boolean){
+ if(enabled){
+  const reason=hydraulicUnavailable();if(reason)return{accepted:false,message:reason};
+  const result=cadillac!.enterParkedHydraulics(reduced);if(!result.accepted)return result;
+  hydraulicModeRide=cadillac;
+ }
+ else hydraulicModeRide=undefined;
+ hydraulicMode=enabled;clearCadillacInput();hydraulicCabinInput?.cancel();hydraulicAudio.silence();
+ return{accepted:true,message:enabled?'Hydraulic Mode · Smart Pump ready.':'Hydraulic Mode off. Uneven corners level before driving.'};
+}
+function suspendHydraulicControls(){resetHydraulicFrameTime();hydraulicMode=false;hydraulicModeRide=undefined;clearCadillacInput();hydraulicCabinInput?.cancel();hydraulicAudio.setActive(false);hydraulicControls?.refresh(true);}
+const hydraulicKeys:Partial<Record<string,HydraulicSmartPose>>={Digit7:'front-up',Digit8:'back-up',Digit9:'pancake'};
+function routeHydraulicKey(event:KeyboardEvent){
+ if(event.defaultPrevented||!cadillac?.riding||inputCaptureBlocked()||photo?.active)return false;
+ if(event.code==='KeyH'){
+  event.preventDefault();if(!event.repeat){const result=setHydraulicMode(!hydraulicMode);hydraulicControls?.showResult(result);if(result.accepted&&!hydraulicMode)canvas.focus({preventScroll:true});}return true;
+ }
+ if(!hydraulicMode)return false;
+ if(event.code==='Escape'){event.preventDefault();setHydraulicMode(false);hydraulicControls?.refresh(true);canvas.focus({preventScroll:true});return true;}
+ const pose=hydraulicKeys[event.code];if(!pose)return false;
+ event.preventDefault();if(!event.repeat)requestHydraulicAction({kind:'pose',pose},event);return true;
+}
+function requestHydraulicAction(action:HydraulicControlsAction|Exclude<CadillacModsAction,{kind:'wheels'}>,event:Event,allowSettings=false){
+ const reason=hydraulicUnavailable(allowSettings);if(reason){const result={accepted:false,message:reason};if(hydraulicMode)hydraulicControls?.showResult(result);return result;}
+ const ride=cadillac!;
+ const result=action.kind==='pose'?ride.setHydraulicPose(action.pose,reduced)
+  :action.kind==='corner'?ride.setSuspensionCorner(action.corner,action.metres,reduced)
+  :action.kind==='stance'?ride.setSuspensionStance(action.stance,reduced)
+  :action.kind==='hop'?ride.hopSuspension(action.mode,reduced):ride.settleSuspension();
+ if(result.accepted){
+  clearCadillacInput();hydraulicAudio.setActive(true);hydraulicAudio.setMuted(!belleAudio.effectsEnabled||belleAudio.effectsVolume<=0);
+  void hydraulicAudio.trigger(event,{enabled:belleAudio.effectsEnabled,volume:belleAudio.effectsVolume,reduced});
+ }
+ if(hydraulicMode)hydraulicControls?.showResult(result);
+ return result;
+}
 const cadillacControls=new CadillacControls(el<HTMLDialogElement>('ride-menu'),canvas,{
  state:()=>{const access=cadillac?.accessSnapshot();return{
   visible:active&&!!cadillac?.riding&&!!cadillac.access,parked:!!cadillac?.riding&&Math.abs(cadillac.sim.pose.speed)<.25&&!cadillac.exiting,
@@ -165,17 +228,45 @@ const cadillacControls=new CadillacControls(el<HTMLDialogElement>('ride-menu'),c
  },
  sounds:(enabled,event)=>belleAudio.setVehicleEffects(enabled,event),
 });
-window.addEventListener('pagehide',event=>{if(!event.persisted)cadillacControls.dispose();});
-window.addEventListener('keydown',e=>{if(golf?.active){if(!paused)golf.key(e);return;}if(e.code==='KeyG'&&!cadillac?.riding&&!hover?.riding&&!blocked()&&golf?.nearby){golf.begin();return;}if((e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable=true]'))return;if(trials?.active&&!hasOpenDialog()&&trials.key(e))return;if((e.target as HTMLElement)?.closest('button,a,summary'))return;if(trials?.active&&e.repeat){e.preventDefault();return;}if(fishing?.active){if(!paused&&!hasOpenDialog())fishing.key(e);return;}if(inputCaptureBlocked())return;if(cadillac?.riding){if(cadillacControls.key(e))return;if(cadillac.hydraulics){if(cadillac.hydraulics.key(e.code,keys.has('ShiftRight'),e.repeat,cadillac.sim.pose.speed)){cadillacDriveHud.refreshSelection();e.preventDefault();return;}if(!blocked()&&hydraulicHoldKeys.includes(e.code)){keys.add(e.code);if(e.code!=='ShiftRight')e.preventDefault();return;}}if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyF','KeyR','KeyV'].includes(e.code))return;e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='KeyE')cadillac.toggleDoor();if(e.code==='KeyF')cadillac.requestExit();if(e.code==='KeyR')recover=true;if(e.code==='KeyV')chooseView(!first);return;}if(e.code==='KeyJ'&&hover?.riding&&hover.vehicle==='corleo'&&hover.key(e))return;if(activities?.key(e))return;if(slide?.active&&e.code==='KeyR'){e.preventDefault();slide.cancel();return;}if(e.code==='KeyE'&&!e.repeat&&!hover?.riding&&!photo?.active){e.preventDefault();slide?.interact();return;}if(photo?.key(e))return;if(boat?.key(e))return;if(hover?.key(e))return;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyR','KeyF','KeyV'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='Space'&&!blocked())hop=true;if(e.code==='KeyR')recover=true;if(e.code==='KeyF')mount=true;if(e.code==='KeyV')chooseView(!first);});window.addEventListener('keyup',e=>{keys.delete(e.code);trials?.keyUp(e.code);fishing?.keyUp(e.code);hover?.keyUp(e.code);boat?.keyUp(e.code);});window.addEventListener('blur',clear);document.addEventListener('visibilitychange',clear);
-el('mount').onclick=()=>{if(!blocked()&&!trials?.active){if(cadillac?.riding)cadillac.requestExit();else mount=true;}};el('recover').onclick=()=>{if(trials?.active){trials.restart();return;}if(blocked())return;clear();if(slide?.active)slide.cancel();else recover=true;};el('view').onclick=()=>{if(!photo?.active)chooseView(!first);};el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause';clear();};
+const cadillacModsControls=new CadillacModsControls(el<HTMLDialogElement>('settings'),el<HTMLDialogElement>('ride-menu'),canvas,{
+ state:()=>({
+  riding:active&&!!cadillac?.riding,parked:!!cadillac?.riding&&!hydraulicContextLost&&!cadillac.exiting&&Math.abs(cadillac.sim.pose.speed)<.25,
+  reduced,busy:!!cadillac&&!cadillac.suspension.settled,hop:!!cadillac?.suspension.snapshot().hop,cooldown:cadillac?.suspension.snapshot().cooldown??0,
+  minHeight:CADILLAC_SUSPENSION_LIMITS.min,maxHeight:CADILLAC_SUSPENSION_LIMITS.max,
+  targets:cadillac?.suspension.targets??{FL:0,FR:0,RL:0,RR:0},wheels:cadillac?.wheels.selection??readCadillacModsPreferences(),
+ }),
+ request:(action,event)=>{
+  if(action.kind!=='wheels')return requestHydraulicAction(action,event,true);
+  if(!active||!cadillac?.riding||scenePreparing||coop?.active||vr?.active||online?.inputBlocked)return{accepted:false,message:'Return to the Cadillac to change its setup.'};
+  const result=cadillac.setWheels(action.selection);if(result.accepted)clearCadillacInput();return result;
+ },
+});
+const stopHydraulicPreviewBoundary=observeHydraulicPreviewBoundary(document.getElementById('cadillac-modifications'),resetHydraulicFrameTime);
+let stopHydraulicInputBoundary=()=>{};
+hydraulicControls=new HydraulicControls(el<HTMLDialogElement>('ride-menu'),canvas,{
+ state:()=>({
+  riding:active&&!!cadillac?.riding,parked:!!cadillac?.riding&&!hydraulicContextLost&&!cadillac.exiting&&Math.abs(cadillac.sim.pose.speed)<.25,
+  active:hydraulicMode&&cadillac===hydraulicModeRide,inside:first&&!cadillac?.trunkView,
+  blocked:blocked()||!!photo?.active||!renderFocused||document.hidden,reduced,
+  hop:!!cadillac?.suspension.snapshot().hop,busy:!!cadillac&&!cadillac.suspension.settled,cooldown:cadillac?.suspension.snapshot().cooldown??0,
+  targets:cadillac?.suspension.targets??{FL:0,FR:0,RL:0,RR:0},current:cadillac?.suspension.snapshot().current,minHeight:0,maxHeight:.24,
+ }),
+ request:(action,event)=>hydraulicMode?requestHydraulicAction(action,event):{accepted:false,message:'Turn on Hydraulic Mode first.'},
+ mode:enabled=>setHydraulicMode(enabled),
+});
+window.addEventListener('blur',suspendHydraulicControls);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendHydraulicControls();});
+window.addEventListener('pagehide',event=>{if(!event.persisted){stopHydraulicPreviewBoundary();stopHydraulicInputBoundary();cadillacControls.dispose();cadillacModsControls.dispose();hydraulicControls?.dispose();hydraulicCabinInput?.dispose();void hydraulicAudio.dispose();}});
+window.addEventListener('keydown',e=>{if(golf?.active){if(!paused)golf.key(e);return;}if(e.code==='KeyG'&&!cadillac?.riding&&!hover?.riding&&!blocked()&&golf?.nearby){golf.begin();return;}if((e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable=true]'))return;if(trials?.active&&!hasOpenDialog()&&trials.key(e))return;if((e.target as HTMLElement)?.closest('#hydraulic-controls')&&routeHydraulicKey(e))return;if((e.target as HTMLElement)?.closest('button,a,summary'))return;if(trials?.active&&e.repeat){e.preventDefault();return;}if(fishing?.active){if(!paused&&!hasOpenDialog())fishing.key(e);return;}if(inputCaptureBlocked())return;if(cadillac?.riding){if(routeHydraulicKey(e))return;if(cadillacControls.key(e))return;if(!photo?.active&&cadillac.suspensionKey(e.code,keys.has('ShiftRight'),e.repeat,reduced)){cadillacDriveHud.refreshSelection();e.preventDefault();return;}if(!photo?.active&&!blocked()&&hydraulicHoldKeys.includes(e.code)){keys.add(e.code);if(e.code!=='ShiftRight')e.preventDefault();return;}if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyF','KeyR','KeyV'].includes(e.code))return;e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='KeyE')cadillac.toggleDoor();if(e.code==='KeyF')cadillac.requestExit();if(e.code==='KeyR')recover=true;if(e.code==='KeyV')chooseView(!first);return;}if(e.code==='KeyJ'&&hover?.riding&&hover.vehicle==='corleo'&&hover.key(e))return;if(activities?.key(e))return;if(slide?.active&&e.code==='KeyR'){e.preventDefault();slide.cancel();return;}if(e.code==='KeyE'&&!e.repeat&&!hover?.riding&&!photo?.active){e.preventDefault();slide?.interact();return;}if(photo?.key(e))return;if(boat?.key(e))return;if(hover?.key(e))return;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyR','KeyF','KeyV'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='Space'&&!blocked())hop=true;if(e.code==='KeyR')recover=true;if(e.code==='KeyF')mount=true;if(e.code==='KeyV')chooseView(!first);});window.addEventListener('keyup',e=>{keys.delete(e.code);fishing?.keyUp(e.code);hover?.keyUp(e.code);boat?.keyUp(e.code);});window.addEventListener('blur',clear);document.addEventListener('visibilitychange',clear);
+el('mount').onclick=()=>{if(!blocked()&&!trials?.active){if(cadillac?.riding)cadillac.requestExit();else mount=true;}};el('recover').onclick=()=>{if(trials?.active){trials.restart();return;}if(blocked())return;clear();if(slide?.active)slide.cancel();else recover=true;};el('view').onclick=()=>{if(!photo?.active)chooseView(!first);};el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause';if(paused)suspendHydraulicControls();clear();};
 for(const [button,dialog]of[['map-open','guide'],['settings-open','settings'],['welcome-settings','settings']])el(button).onclick=()=>{clear();el<HTMLDialogElement>(dialog).showModal();};document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b=>b.onclick=()=>{el<HTMLDialogElement>(b.dataset.close!).close();if(!active&&b.dataset.close==='settings')el('welcome-settings').focus();else canvas.focus();});
 canvas.addEventListener('pointerdown',()=>{if(!blocked())canvas.focus({preventScroll:true});});
 
-document.addEventListener('click',e=>{if((e.target as HTMLElement).closest('button')&&!blocked())canvas.focus();});
+document.addEventListener('click',e=>{const target=e.target as HTMLElement;if(target.closest('button')&&!target.closest('#hydraulic-controls')&&!blocked())canvas.focus();});
 const zone=el('touch-zone'),touch=el<HTMLInputElement>('touch');
-hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDialog()):inputCaptureBlocked(),movementBlocked:()=>locationFollowing||!!photo?.active||!!hover?.riding||!!slide?.active,clear,move:(x,y)=>{steer=x;throttle=y;},look:(x,y)=>{cameraYaw-=x*.003;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+y*.002));},hop:()=>{if(!blocked()){if(cadillac?.hydraulics&&cadillac.riding){cadillacDriveHud.togglePanel();}else if(cadillac?.riding)cadillac.toggleDoor();else hop=true;}}});
+hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDialog()):inputCaptureBlocked(),canvasLookOnly:()=>hydraulicMode,movementBlocked:()=>locationFollowing||hydraulicMode||!!photo?.active||!!hover?.riding||!!slide?.active,clear,move:(x,y)=>{steer=x;throttle=y;},look:(x,y)=>{cameraYaw-=x*.003;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+y*.002));},hop:()=>{if(!blocked()){if(cadillac?.hydraulics&&cadillac.riding){cadillacDriveHud.togglePanel();}else if(cadillac?.riding)cadillac.toggleDoor();else hop=true;}}});
 const release=()=>hud?.clear();
-el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>reduced=(e.target as HTMLInputElement).checked;
+el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>{reduced=(e.target as HTMLInputElement).checked;resetHydraulicFrameTime();};
 const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>('fps'),aaSelect=el<HTMLSelectElement>('anti-aliasing');
 graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
 let appliedAaMode=readAntiAliasingMode(aaSelect.value);
@@ -218,6 +309,33 @@ import {createWintergardenExterior} from './wintergardenExterior.ts';
 import type {createWintergarden} from './wintergarden.ts';
 import './wintergarden.css';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
+const hydraulicNdc=new T.Vector2(),hydraulicScreenPoint=new T.Vector3();
+function hydraulicControlDiagnostics(){
+ if(locationFollowing||!cadillac?.riding)return null;
+ const car=cadillac,bounds=canvas.getBoundingClientRect(),inside=first&&!car.trunkView;
+ const parked=Math.abs(car.sim.pose.speed)<.25&&!car.exiting;
+ const blocked=!!hydraulicUnavailable();camera.updateMatrixWorld(true);
+ const switches=car.hydraulicSwitches.diagnostics().switches.map(item=>{
+  hydraulicScreenPoint.fromArray(item.world).project(camera);
+  const inViewport=hydraulicScreenPoint.z>=-1&&hydraulicScreenPoint.z<=1&&Math.abs(hydraulicScreenPoint.x)<=1&&Math.abs(hydraulicScreenPoint.y)<=1;
+  const clientX=bounds.left+(hydraulicScreenPoint.x+1)*bounds.width/2,clientY=bounds.top+(1-hydraulicScreenPoint.y)*bounds.height/2;
+  // The report is opened inside Settings. Record that real blocked state and
+  // name the separate, read-only reach check for when that dialog is closed.
+  const reachableWhenSettingsClosed=inViewport&&!hydraulicUnavailable(true)&&car.hydraulicSwitches.pick(camera,{x:hydraulicScreenPoint.x,y:hydraulicScreenPoint.y},{riding:car.riding,parked,hydraulicMode,inside,blocked:false})===item.pose;
+  return{pose:item.pose,clientX,clientY,inViewport,reachableWhenSettingsClosed};
+ });
+ return{active:hydraulicMode&&car===hydraulicModeRide,inside,blocked,switches,audio:hydraulicAudio.diagnostics()};
+}
+hydraulicCabinInput=new HydraulicCabinInput(canvas,{
+ enabled:()=>hydraulicMode&&cadillac===hydraulicModeRide&&first&&!cadillac?.trunkView&&!hydraulicUnavailable(),
+ pick:(x,y)=>{
+  if(!cadillac)return null;const bounds=canvas.getBoundingClientRect();if(bounds.width<=0||bounds.height<=0)return null;
+  hydraulicNdc.set((x-bounds.left)/bounds.width*2-1,1-(y-bounds.top)/bounds.height*2);
+  return cadillac.hydraulicSwitches.pick(camera,hydraulicNdc,{riding:cadillac.riding,parked:Math.abs(cadillac.sim.pose.speed)<.25&&!cadillac.exiting,hydraulicMode,inside:first&&!cadillac.trunkView,blocked:!!hydraulicUnavailable()});
+ },
+ request:(pose,event)=>requestHydraulicAction({kind:'pose',pose},event),
+});
+
  // The island scene stays at the world origin. Leave children on Three's normal
  // update path so animated riders and moving scenery keep their own transforms.
  cacheStaticLocalTransform(scene);
@@ -316,11 +434,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    camera:{position:camera.position.toArray(),direction:heading.toArray(),fovDegrees:camera.fov},paused,active,renderer:gpuName,assetStats:jeffersonAssetSnapshot(scene)};
  },configurable:false});
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
- const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
+ const preparationOwnership=new ScenePreparationOwnership(value=>{scenePreparing=value;resetFrameClock=true;});
+ let releaseWarmup:(()=>void)|undefined;
+ const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{
+  if(value){releaseWarmup??=preparationOwnership.acquire();clear();}
+  else{const release=releaseWarmup;releaseWarmup=undefined;release?.();}
+ });
  let clock=0;
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
-  const wasPreparing=scenePreparing;
-  scenePreparing=true;
+  const releasePreparation=preparationOwnership.acquire();
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
@@ -380,7 +502,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    }
    await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
   }
-  finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  finally{releasePreparation();}
  }
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
@@ -405,7 +527,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   if(online?.isHost){sharedEnvironment={...sharedEnvironment,settings:world.sky.settings,cloudClock:world.sky.cloudClock%86400};world.sky.synchronizeEnvironment(sharedEnvironment);boat?.setSharedEnvironment(sharedEnvironment);}
   return sharedEnvironment;
  };
- void import('./onlineRooms.ts').then(({BelleOnlineRooms})=>{online=new BelleOnlineRooms({race:(sender,message)=>race?.receive(sender,message),raceOpen:()=>race?.open(),circuit:(sender,message)=>trials?.receiveCircuit(sender,message),environment:roomEnvironment,syncEnvironment:environment=>{savedSoloSky??=world.sky.settings;sharedEnvironment=environment;world.sky.synchronizeEnvironment(environment);boat?.setSharedEnvironment(environment);},localEnvironment:()=>{sharedEnvironment=null;world.sky.synchronizeEnvironment(null);world.sky.setCircuitCloudDensity(0);boat?.setSharedEnvironment(null);},clear:()=>{realLocation?.stopFollow('Avatar follow stopped before multiplayer.');clear();release();core.clearPendingActions();},ride:()=>{if(!active)start.click();},sky:()=>world.sky.settings,syncSky:s=>{savedSoloSky??=world.sky.settings;world.sky.synchronize(s);},localSky:()=>{if(savedSoloSky){world.sky.configure(savedSoloSky);savedSoloSky=undefined;}},skyHost:host=>{document.querySelectorAll<HTMLInputElement|HTMLSelectElement>('.sky-settings input,.sky-settings select').forEach(e=>e.disabled=!host);el('sky-room-note').textContent=online?.online?(host?'You control the shared room sky.':'Time and clouds follow the room host.'):'Time pauses with solo play. Online rooms share the host’s sky.';},follow:p=>{for(const d of [4,7,11,18])for(let a=0;a<Math.PI*2;a+=Math.PI/4){const x=p.x+Math.sin(a)*d,z=p.z+Math.cos(a)*d;if(terrain.land(x,z)&&!terrain.obstructed(x,z,1.5)){jump(x,z,Math.atan2(p.x-x,p.z-z));return;}}}});}).catch(error=>{console.warn('Multiplayer unavailable',error);for(const id of ['friends-open','welcome-friends'])el(id).textContent='Multiplayer unavailable · reload';});
+ void import('./onlineRooms.ts').then(({BelleOnlineRooms})=>{online=new BelleOnlineRooms({race:(sender,message)=>race?.receive(sender,message),raceOpen:()=>race?.open(),circuit:(sender,message)=>trials?.receiveCircuit(sender,message),environment:roomEnvironment,syncEnvironment:environment=>{savedSoloSky??=world.sky.settings;sharedEnvironment=environment;world.sky.synchronizeEnvironment(environment);boat?.setSharedEnvironment(environment);},localEnvironment:()=>{sharedEnvironment=null;world.sky.synchronizeEnvironment(null);world.sky.setCircuitCloudDensity(0);boat?.setSharedEnvironment(null);},clear:()=>{resetHydraulicFrameTime();realLocation?.stopFollow('Avatar follow stopped before multiplayer.');clear();release();core.clearPendingActions();},ride:()=>{if(!active)start.click();},sky:()=>world.sky.settings,syncSky:s=>{savedSoloSky??=world.sky.settings;world.sky.synchronize(s);},localSky:()=>{if(savedSoloSky){world.sky.configure(savedSoloSky);savedSoloSky=undefined;}},skyHost:host=>{document.querySelectorAll<HTMLInputElement|HTMLSelectElement>('.sky-settings input,.sky-settings select').forEach(e=>e.disabled=!host);el('sky-room-note').textContent=online?.online?(host?'You control the shared room sky.':'Time and clouds follow the room host.'):'Time pauses with solo play. Online rooms share the host’s sky.';},follow:p=>{for(const d of [4,7,11,18])for(let a=0;a<Math.PI*2;a+=Math.PI/4){const x=p.x+Math.sin(a)*d,z=p.z+Math.cos(a)*d;if(terrain.land(x,z)&&!terrain.obstructed(x,z,1.5)){jump(x,z,Math.atan2(p.x-x,p.z-z));return;}}}});stopHydraulicInputBoundary();stopHydraulicInputBoundary=observeHydraulicInputBoundary(online.comms.root,resetHydraulicFrameTime);}).catch(error=>{console.warn('Multiplayer unavailable',error);for(const id of ['friends-open','welcome-friends'])el(id).textContent='Multiplayer unavailable · reload';});
  const crossings=portalStates({routes:districts.routes,terrain,pavementReady:!!scene.getObjectByName('Greater Detroit pavement')});
  const openPlaces=districtDestinations.filter(l=>crossings[l.id==='greater-detroit-elmwood'?1:0].connected);
  const destinations=[...jeffersonEcologyViews,...openPlaces,...jeffersonDestinations(data),...jeffersonStreetDestinations,...data.landmarks,...data.pois.filter(p=>!data.landmarks.some(l=>l.id===p.id))];
@@ -486,7 +608,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   }
   belleAudio.setTrunkSpeaker(frame);radio.setTrunkSpeaker(frame);
  }
- photo=new Photography(scene,canvas,hero.rider,()=>{if(photo?.active){realLocation?.stopFollow('Avatar follow stopped for photography.');trials?.interrupt();}clear();release();if(photo?.active&&!photoWasActive){photoSaved={first,yaw:cameraYaw,pitch:cameraPitch};first=true;}else if(!photo?.active&&photoWasActive){first=photoSaved.first;cameraYaw=photoSaved.yaw;cameraPitch=photoSaved.pitch;}photoWasActive=!!photo?.active;snap=true;},()=>mixGameAudio([natureAudio.capture(),hover?.captureAudio(),trials?.captureAudio(),radio.capture()]));
+ photo=new Photography(scene,canvas,hero.rider,()=>{resetHydraulicFrameTime();if(photo?.active){realLocation?.stopFollow('Avatar follow stopped for photography.');trials?.interrupt();}clear();release();if(photo?.active&&!photoWasActive){photoSaved={first,yaw:cameraYaw,pitch:cameraPitch};first=true;}else if(!photo?.active&&photoWasActive){first=photoSaved.first;cameraYaw=photoSaved.yaw;cameraPitch=photoSaved.pitch;}photoWasActive=!!photo?.active;snap=true;},()=>mixGameAudio([natureAudio.capture(),hover?.captureAudio(),trials?.captureAudio(),radio.capture()]));
  let fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};
  fishing=new Fishing(scene,data,{allowed:()=>!locationFollowing&&active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog(),travel:spot=>{activities?.interrupt('Activity ended when fishing started. Your saved records are kept.');fishingSaved={first,yaw:cameraYaw,pitch:cameraPitch};jump(...spot.stand,Math.atan2(spot.cast[0]-spot.stand[0],spot.cast[1]-spot.stand[1]));core.advance(1/60,{dismount:true});first=true;cameraPitch=.10;snap=true;},leave:()=>{first=fishingSaved.first;cameraYaw=fishingSaved.yaw;cameraPitch=fishingSaved.pitch;snap=true;clear();}});
  let golfSaved={first,yaw:cameraYaw,pitch:cameraPitch};
@@ -740,23 +862,36 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true});geometryBuffers.prepare();
- status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice=startup.choice;natureAudio.unlock();clear();startup.preparing();try{
-  status('Preparing handheld camera shaders');
-  await photo?.prepareCarriedCamera(renderer,camera);
-  if(isCadillacVariant(choice.vehicle)){
-  realLocation?.stopFollow('Avatar follow stopped for the Cadillac.');status('Preparing the Cadillac');
-  if(cadillac?.variant!==choice.vehicle){
+ status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;resetHydraulicFrameTime();const choice=startup.choice;natureAudio.unlock();clear();startup.preparing();
+ // The welcome preview must not submit new scene work between selected-ride
+ // asset loading, shader preparation and the existing nearby-landmark barrier.
+ // Nested warmup completion cannot release this owner before handoff.
+ const releaseSelectedPreparation=isCadillacVariant(choice.vehicle)?preparationOwnership.acquire():undefined;
+ try{
+  status('Preparing your selected ride');
+  const selectedCadillac=await prepareRideAssets(async()=>{
+   if(!isCadillacVariant(choice.vehicle)||cadillac?.variant===choice.vehicle)return;
    const variant=choice.vehicle;
    const [model,cabin]=await Promise.all([cadillacModel(variant),cadillacOccupants(variant)]);
+   return {variant,model,cabin};
+   },()=>photo?.prepareCarriedCamera(renderer,camera));
+   if(isCadillacVariant(choice.vehicle)){
+   realLocation?.stopFollow('Avatar follow stopped for the Cadillac.');status('Preparing the Cadillac');
+  if(selectedCadillac){
+   const {variant,model,cabin}=selectedCadillac;
    const ride=new CadillacRide(model.clone(true),terrain,cabin,variant);
+   ride.wheels.apply(readCadillacModsPreferences());
    cadillac?.dispose();
    cadillac?.model.removeFromParent();
    cadillac=ride;scene.add(ride.model);
   }
+  const selectedRide=cadillac;
+  if(!selectedRide||selectedRide.variant!==choice.vehicle)throw Error('The selected Cadillac is unavailable. Please try again.');
   status('Preparing Cadillac lighting');
-  await sceneWarmup.prepare(cadillac.model);
+  await sceneWarmup.prepare(selectedRide.model);
+  status('Preparing nearby landmarks');
   await world.prepareCadillacLandmarks(camera,core.current.x,core.current.z);
-  cadillac.start();cameraPitch=.1;
+  selectedRide.start();cameraPitch=.1;
  }else if(choice.vehicle==='onewheel'){
   status('Preparing the ride view');
   const pose=core.current;
@@ -770,11 +905,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    world.sky.preview(!SUNSET_REFERENCE);
    throw error;
   }
- }else{
-  await hover!.selectVehicle(choice,scene);
-  await hover!.prepare(scene,true);
- }
- startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
+ }else{await hover!.selectVehicle(choice,scene);await hover!.prepare(scene,true);}releaseSelectedPreparation?.();startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}finally{releaseSelectedPreparation?.();}};
  let savedFirst=false,savedQuality='automatic';
  vr=new BelleVR(renderer,scene,camera,terrain,{
   ready:()=>!locationFollowing&&active&&!scenePreparing&&!race?.active&&!trials?.active&&!coop?.active,pose:()=>core.current,places:()=>[{label:'Jefferson Avenue · bridge start',go:()=>el('restart').click()},...vrPlaces],clear:()=>{clear();core.clearPendingActions();},
@@ -783,7 +914,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  });
  const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
- const rideProfile=new URLSearchParams(location.search).has('profile')?new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(new URLSearchParams(location.search).get('profile')),loopProbe,loopCoverage:()=>loopBinding?.coverage(),gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}):null;
+ const rideProfile=new URLSearchParams(location.search).has('profile')?new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,hydraulicControls:hydraulicControlDiagnostics(),cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(new URLSearchParams(location.search).get('profile')),loopProbe,loopCoverage:()=>loopBinding?.coverage(),gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}):null;
  // The browser map has an explicit geographic origin. Fail closed if its projection changes.
  const locationMapMatches=Array.isArray(data.origin)&&data.origin.length===2&&data.origin.every((v,i)=>Number.isFinite(v)&&Math.abs(v-REAL_LOCATION_ORIGIN[i])<1e-8)&&(data as ParkMap&{axes?:string}).axes===REAL_LOCATION_AXES;
  const locationMapPoints=[...data.island,...data.mainland,...(data.outerIslets??[]).flatMap(i=>i.points)];
@@ -826,6 +957,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  let renderedPausedRevision:number|undefined;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
+ // Mode teardown must precede co-op, loading and hidden-frame early returns.
+ if(!active||locationFollowing||!cadillac?.riding||paused||scenePreparing||photo?.active||vr?.active||coop?.active||!renderFocused||document.hidden||hydraulicContextLost)resetHydraulicFrameTime();
+ if(hydraulicMode&&(!active||locationFollowing||!cadillac?.riding||cadillac!==hydraulicModeRide||cadillac.exiting||paused||scenePreparing||photo?.active||vr?.active||coop?.active))suspendHydraulicControls();
  locationPerformance?.check();
   if(wintergarden?.active){
    lastMeasurementEligible=false;
@@ -843,7 +977,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(softwareStartup&&pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen,!!vr?.active,pausedRevision!==undefined&&renderedPausedRevision===pausedRevision)){
   previous=now;lastMeasurementEligible=false;return;
  }
- if(scenePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
+ if(scenePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}if(resetFrameClock){resetHydraulicFrameTime();previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
  const slot=vr?.active?now:rideFrameSlot(now,lastRender,frameCap);
  if(slot===null)return;
  const measureFrame=active&&!overlay&&renderFocused;const eligibleFrame=measureFrame&&lastMeasurementEligible;lastMeasurementEligible=measureFrame;const cpuStart=performance.now();const elapsed=(now-previous)/1000;previous=now;lastRender=slot;clock+=Math.min(elapsed,.1);const dt=Math.min(elapsed,.05);world.sky.observeFrame(elapsed*1000,eligibleFrame&&!coop?.paused);const budgetChanged=graphics.value==='automatic'&&!vr?.active&&frameBudget.sample(elapsed,cap,eligibleFrame);world.sky.tick(dt,!!online?.online||(active&&!paused&&!coop?.paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended)),reduced);
@@ -870,14 +1004,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   belleAudio.update(pairPose,{active:sounding,wheel:false},now);updateSpatialListener(false);natureAudio.update(pairPose.x,pairPose.z,false,sounding,world.sky.hour);
   startupMetrics.sample(performance.now()-cpuStart,Number(document.getElementById('coop-overlay')?.dataset.drawCalls??renderer.info.render.calls),renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!coop.paused);lastMeasurementEligible=measureFrame&&!coop.paused;return;
  }
- const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);let pose=core.renderPose;const vrActions=vr?.active?vr.poll(xrFrame):null;if(vr?.active){if(!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){pose=core.advance(dt,{throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop'),reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running}).pose;hop=recover=mount=false;}if(cadillac?.riding){
+ const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);let pose=core.renderPose;const vrActions=vr?.active?vr.poll(xrFrame):null;if(vr?.active){if(!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){pose=core.advance(dt,{throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop'),reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running}).pose;hop=recover=mount=false;}const hydraulicPreview=!!cadillac?.riding&&el<HTMLDialogElement>('settings').open&&!!document.querySelector<HTMLDetailsElement>('#cadillac-modifications')?.open&&!hydraulicUnavailable(true);
+  hydraulicAudio.setMuted(!belleAudio.effectsEnabled||belleAudio.effectsVolume<=0);
+  hydraulicAudio.setActive(active&&!!cadillac?.riding&&!paused&&renderFocused&&!document.hidden&&!photo?.active&&(!blocked()||hydraulicPreview));
+  if(cadillac?.riding){
     if(!blocked()&&!photo?.active&&renderFocused){
-      if(recover){cadillac.start();recover=false;snap=true;}
+      if(recover){cadillac.start();resetHydraulicFrameTime();recover=false;snap=true;}
       const forward=throttle+cadillacDriveHud.throttle+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
       const turn=steer+cadillacDriveHud.steering+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-      cadillac.update(dt,{gas:Math.max(0,forward),brake:Math.max(-forward,hud?.held.has('brake')?1:0),steer:turn,handbrake:keys.has('Space')},world.sky.nightAmount.value,reduced,keys,cadillacDriveHud.hydraulicDirection);
+      cadillac.update(dt,{gas:Math.max(0,forward),brake:Math.max(-forward,hud?.held.has('brake')?1:0),steer:turn,handbrake:keys.has('Space')},world.sky.nightAmount.value,reduced,keys,hydraulicMode,hydraulicFrameClock.sample(now,cadillac,'active'),cadillacDriveHud.hydraulicDirection);
       if(cadillac.exitReady){const exit=cadillac.sim.exitPoint();if(exit){jump(exit.x,exit.z,exit.heading);core.advance(1/60,{dismount:true,instantDismount:true});pose=core.current;}}
-    }
+    }else if(hydraulicPreview)cadillac.updateHydraulicPreview(dt,reduced,hydraulicFrameClock.sample(now,cadillac,'preview'));
+    else resetHydraulicFrameTime();
     if(cadillac.riding){const p=cadillac.sim.pose;pose={...pose,x:p.x,y:p.y,z:p.z,headingY:p.heading,speed:p.speed,groundPitch:p.pitch,groundRoll:p.roll};}
   }
   sunsetPreview?.sync();hover?.update(dt,!blocked()&&!photo?.active&&!sunsetPreview?.showcase,clock);boat?.update(dt,!blocked()&&!photo?.active,clock,reduced);world.boatWake(boat?.wake??null);world.waterVehicle(hover?.riding?hover.sim.pose:null);if(hover?.riding){const hp=hover.sim.pose;pose={...pose,x:hp.x,y:hp.y,z:hp.z,headingY:hp.heading,speed:hp.speed,groundPitch:hp.pitch,groundRoll:hp.roll};}if(boat?.riding){const bp=boat.sim.pose;pose={...pose,x:bp.x,y:bp.y,z:bp.z,headingY:bp.heading,speed:bp.speed};}const slidePose=slide?.update(dt,!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding);if(slidePose)pose=slidePose;if(slide?.active){hop=recover=mount=false;}const manualPose=pose;world.observeStagedActor?.(manualPose,first);const trialPose:TrialPose={x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:hover?.riding?'hoverbike':'onewheel',onFoot:!hover?.riding&&pose.footBlend>.05,pitch:hover?.riding?hover.sim.pose.pitch:pose.wheelPitch,roll:hover?.riding?hover.sim.pose.roll:pose.groundRoll*.25-pose.rollAngle};trials?.update(elapsed,trialPose,now);const simEnd=performance.now();
@@ -904,13 +1042,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      displayedFps=Math.round(fpsWindowFrames/fpsWindowSeconds);
      fpsWindowFrames=0;fpsWindowSeconds=0;
     }
-    cadillacControls.refresh();cadillacDriveHud.refresh();firstRide.update(manualPose.x,manualPose.z,destination,active&&!locationFollowing&&!paused&&!vr?.active&&!coop?.active&&!race?.active&&!trials?.active);syncViewLabel();refreshSkySettings();drawMap(pose.x,pose.z,pose.headingY);el('speed').innerHTML=speedMph(pose.speed)+' <small>MPH</small>';hud?.mode(pose.footBlend>.5);syncTrialControls();el<HTMLButtonElement>('hop').disabled=locationFollowing||!!slide?.active;
+    cadillacControls.refresh();cadillacDriveHud.refresh();cadillacModsControls.refresh();hydraulicControls?.refresh();firstRide.update(manualPose.x,manualPose.z,destination,active&&!locationFollowing&&!paused&&!vr?.active&&!coop?.active&&!race?.active&&!trials?.active);syncViewLabel();refreshSkySettings();drawMap(pose.x,pose.z,pose.headingY);el('speed').innerHTML=speedMph(pose.speed)+' <small>MPH</small>';hud?.mode(pose.footBlend>.5);syncTrialControls();el<HTMLButtonElement>('hop').disabled=locationFollowing||!!slide?.active;
     const doorButton=el('hop');if(cadillac?.riding){el('ride-mode').textContent='CADILLAC · '+cadillac.sim.gear;el('mount-label').textContent='Exit';el('mount').setAttribute('aria-label','Exit parked Cadillac (F)');doorButton.querySelector('span')!.textContent=cadillac.hydraulics?'Hydraulics':'Door';doorButton.setAttribute('aria-label',cadillac.hydraulics?'Cadillac hydraulics controls':'Open or close parked driver door (E)');el('hint').textContent=cadillac.hydraulics?'WASD drive · S brake/reverse · Keypad 8/2 raise/lower · Hydraulics for more · V view':'WASD drive · S brake/reverse · E driver door · T trunk · 1/2 rear doors · C trunk view · V view';el('hover-enter').setAttribute('disabled','');}else if(/driver door|Cadillac hydraulics/.test(doorButton.getAttribute('aria-label')??'')){doorButton.querySelector('span')!.textContent='Hop';doorButton.setAttribute('aria-label','Hop (Space)');}
     const nearest=destinations.reduce((a,b)=>Math.hypot(a.x-pose.x,a.z-pose.z)<Math.hypot(b.x-pose.x,b.z-pose.z)?a:b);el('place').textContent=yachtRoom(pose.x,pose.z)||(data.dossin&&dossinRoom(data.dossin,pose.x,pose.z))||(data.aquarium&&(aquariumRoom(data.aquarium,pose.x,pose.z)||(Math.hypot(pose.x-aquariumWorld(data.aquarium,0,-38).x,pose.z-aquariumWorld(data.aquarium,0,-38).z)<13?'Aquarium · North entrance':null)))||(data.conservatory&&greenhouseRoom(data.conservatory,pose.x,pose.z))||(data.conservatory&&Math.hypot(pose.x-data.conservatory.center[0],pose.z-data.conservatory.center[1])<35?'Conservatory · West entrance':Math.hypot(pose.x,pose.z)<210?'Jefferson Avenue · Bridge approach':terrain.bridge(pose.x,pose.z).active?'MacArthur Bridge':(districtName(pose.x,pose.z)??beachPlace(pose.x,pose.z)??nearest.name));if(!locationFollowing)profilePlace=el('place').textContent||'';const districtLabel=districtName(pose.x,pose.z);el('district-title').textContent=districtLabel?.startsWith('Elmwood')?'ELMWOOD':districtLabel?.startsWith('Downtown')?'DOWNTOWN DETROIT':districtLabel?'SWOOP DETROIT':'BELLE ISLE';el('destination').textContent=destination?destination.name+' · '+Math.round(Math.hypot(destination.x-pose.x,destination.z-pose.z))+' m':destinations.length+' places · Greater Detroit guide';referenceHud?.update(pose,active&&!sunsetPreview?.showcase&&!photo?.active&&!vr?.active&&!race?.active&&!coop?.active,destination??undefined,el('place').textContent||'',!!trials?.active);const flightPanelFactor=flightHudBackdropFactor(pose.speed,!!hover?.riding,paused||overlay||!!coop?.active);document.body.style.setProperty('--belle-flight-hud-alpha',(.87*flightPanelFactor).toFixed(3));const s=samples.slice().sort((a,b)=>a-b),diagnostic=el('profile');Object.assign(diagnostic.dataset,{quality:graphics.value,effectiveQuality:world.quality.effective,adaptiveScale:String(world.quality.scale),frameCap:String(cap),activeFrames:String(activeFrames),stalledFrames:String(stalledFrames),severeFrames:String(severeFrames),longestFrameMs:longestFrameMs.toFixed(1),pixelRatio:renderer.getPixelRatio().toFixed(3),programs:String(renderer.info.programs?.length??0),sampleCount:String(s.length),frameP50Ms:s.length?s[Math.floor(s.length*.50)].toFixed(2):'',frameP95Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(2):'',frameP99Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.99))].toFixed(2):'',drawCalls:String(renderer.info.render.calls),triangles:String(renderer.info.render.triangles),textures:String(renderer.info.memory.textures),geometries:String(renderer.info.memory.geometries)});diagnostic.textContent=displayedFps===undefined?'':displayedFps+' FPS · '+renderer.info.render.calls+' draws · '+world.quality.effective+' · '+stalledFrames+' long stalls'+(rideProfile?.shortStatus?' · '+rideProfile.shortStatus:'');}rideProfile?.sample(elapsed,[simEnd-cpuStart,presentationEnd-simEnd,worldEnd-presentationEnd,renderEnd-worldEnd,performance.now()-renderEnd],renderer.info.render.calls,renderer.info.render.triangles,renderer.info.memory.textures,renderer.info.memory.geometries,manualPose.x,manualPose.z,manualPose.speed,profilePlace,eligibleFrame&&!blocked()&&!locationFollowing,renderProbe?.finishFrame(),submissionFrame);}
  // Hidden tabs may suspend animation frames entirely; do not charge that gap to a delivery.
  // An already-issued animation timestamp can precede this event's performance.now().
  // Reanchor on the next animation callback so a boundary cannot create negative dt.
- const breakMeasurementInterval=()=>{resetFrameClock=true;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();};
+ const breakMeasurementInterval=()=>{resetHydraulicFrameTime();resetFrameClock=true;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();};
  // This document can resume from the back/forward cache after pagehide.
  // Keep its modal observer for the same lifetime as the visibility listeners.
  observeModalMeasurementBoundaries(document,()=>{

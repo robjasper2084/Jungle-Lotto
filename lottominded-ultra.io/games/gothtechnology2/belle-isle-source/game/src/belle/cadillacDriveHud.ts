@@ -12,7 +12,7 @@ const makeButton=(label:string,accessibleLabel=label)=>{
  return button;
 };
 
-export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocked:()=>boolean){
+export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocked:()=>boolean,reduced:()=>boolean){
  const panel=get('cadillac-hydraulic-panel'),hop=get('hop');
  const touchDrive=get('cadillac-touch-drive'),wheel=get('cadillac-touch-wheel'),arrows=get('cadillac-touch-arrows');
  const stickMode=get<HTMLSelectElement>('cadillac-steering-mode');
@@ -117,7 +117,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   get(id).onclick=()=>{
    const ride=current();
    if(!ride?.hydraulics||blocked())return;
-   status.textContent=ride.hydraulics.hop(front,ride.sim.pose.speed)?'':'Slow down and allow the suspension to settle.';
+   status.textContent=ride.hydraulics.hop(front,ride.sim.pose.speed,reduced())?'':'Slow down and allow the suspension to settle.';
   };
  }
  try{

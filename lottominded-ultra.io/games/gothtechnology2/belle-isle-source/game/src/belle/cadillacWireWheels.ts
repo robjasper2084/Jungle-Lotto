@@ -54,7 +54,7 @@ function makeWireRim(){
   }
   const geometry=mergeGeometries(parts)!;
   parts.forEach(part=>part.dispose());
-  const material=new T.MeshStandardMaterial({name:'Candy red rims with chrome spokes',vertexColors:true,metalness:.77,roughness:.23});
+  const material=new T.MeshStandardMaterial({name:'Candy red and gold wire finish',vertexColors:true,metalness:.77,roughness:.23});
   return new T.Mesh(geometry,material);
 }
 
