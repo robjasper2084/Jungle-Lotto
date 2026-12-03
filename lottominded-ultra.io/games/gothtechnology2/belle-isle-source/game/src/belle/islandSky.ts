@@ -6,7 +6,7 @@ import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 
 import * as T from 'three';
-import {directionalShadowResolution,islandRenderOrder,softwareWebGLRenderer,type WorldPerformanceTier} from './worldPerformancePolicy.ts';
+import {ShadowMapCadence,directionalShadowResolution,islandRenderOrder,softwareWebGLRenderer,type WorldPerformanceTier} from './worldPerformancePolicy.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {BroaderPresentation} from './broaderPresentation.ts';
 import {defaultTracedSky,tracedSkyEnabled} from './presentationPolicy.ts';
@@ -144,7 +144,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  }catch(e){console.warn('Sky reflection probe unavailable',e);}
  key.userData.fixedShadowLayout=true;
  const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value);
- const volume=new VolumetricSky(renderer,scene);let tracedSelected=true,softwareShadow=false;
+ const volume=new VolumetricSky(renderer,scene,scene.userData.compactSkyPanorama===true?1024:2048);let tracedSelected=true,softwareShadow=false;
  try{
   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
   const gpu=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER)||'');
@@ -164,6 +164,8 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const daylightAmbient=new T.Color('#d8e8f5');
  const eye=new T.Vector3(),lightDirection=new T.Vector3(),tempColor=new T.Color(),fogColor=new T.Color(),reflectionTint=new T.Color();
  const shadowPlacement=new DirectionalShadowPlacement();
+ const tabletShadowCadence=new ShadowMapCadence(.25);
+ let tabletShadowActive=false;
  const referenceHorizon=new T.Color('#dcded7'),referenceZenith=new T.Color('#8daec2'),referenceFog=new T.Color('#d8d4c5');
  // Natural atmospheric colors; the anime materials elsewhere keep their own finish.
  const referenceColors={zenith:new T.Color('#397fb5'),horizon:new T.Color('#9dbdd1'),warm:new T.Color('#eed3ae'),cloudColor:new T.Color('#e5edf3'),sunColor:new T.Color('#fff1dc')};
@@ -201,12 +203,27 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    :cloudLightFactor(visualCloudClock,shape.coverage,shape.overcast,day,reduceMotion);
   key.intensity*=cloudLighting*(1+photoLook.warmth*.48);
   key.intensity*=chosenLook.sunScale;
-  shadowPlacement.update(key,lightDirection,x,z,eye.y);
+  const worldTier=quality as WorldPerformanceTier;
+  const tabletFlight=camera.userData.tabletFlightView===true;
+  const shadowSize=tabletFlight?768:directionalShadowResolution(worldTier,softwareShadow);
+  if(shadowQuality&&key.shadow.mapSize.x!==shadowSize){
+   key.shadow.mapSize.set(shadowSize,shadowSize);
+   key.shadow.map?.setSize(shadowSize,shadowSize);
+   key.shadow.needsUpdate=true;
+  }
+  shadowPlacement.update(key,lightDirection,x,z,eye.y,tabletFlight?55:undefined);
   // Keep the directional shader layout stable through dawn and dusk. A zero
   // shadow intensity preserves the unshadowed light without rendering a map.
   const shadowActive=shadowQuality&&key.intensity>.12;
-  if(shadowActive&&!key.shadow.autoUpdate)key.shadow.needsUpdate=true;
-  key.shadow.intensity=shadowActive?1:0;key.shadow.autoUpdate=shadowActive;
+ const pacedShadow=tabletFlight&&shadowActive;
+ if(pacedShadow!==tabletShadowActive){tabletShadowActive=pacedShadow;tabletShadowCadence.reset();}
+ if(pacedShadow){
+  if(tabletShadowCadence.shouldRefresh(performance.now()/1000,x,z))key.shadow.needsUpdate=true;
+ }else if(shadowActive&&!key.shadow.autoUpdate)key.shadow.needsUpdate=true;
+ // The island's sun owns the mapped shadow pass. Keep the geometry batches
+ // on their color-only path when the tablet is reusing the previous map.
+ if(tabletFlight)renderer.shadowMap.needsUpdate=pacedShadow&&key.shadow.needsUpdate;
+ key.shadow.intensity=shadowActive?1:0;key.shadow.autoUpdate=shadowActive&&!tabletFlight;
   scene.environmentIntensity=(.28+day*.31)*dim*(1-photoLook.warmth*.09)*chosenLook.environmentScale;fogColor.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.10*(1-day));(scene.fog as T.FogExp2).color.copy(fogColor).lerp(referenceFog,photoLook.haze*.09).lerp(artColors[artStyle].fog,chosenLook.fogMix);(scene.fog as T.FogExp2).density=islandHazeDensity(shape.overcast,night)*chosenLook.hazeScale+(look?0:sharedEnvironment.circuitCloudDensity*.0006);
   if(weather){
    weather.prepareView(camera,quality);const conditions=weather.getSnapshot(),storm=conditions.rain*(conditions.mode==='storm'?.46:.22);

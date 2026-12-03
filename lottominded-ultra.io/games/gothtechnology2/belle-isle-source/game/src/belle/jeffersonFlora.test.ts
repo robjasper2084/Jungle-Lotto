@@ -52,6 +52,17 @@ test('real view rotation compacts native instances without rebuilding unchanged 
  assert.deepEqual(copySelectedTreeSource(tree),source,'view compaction retains immutable selected sources');
  assert.equal(flora.stats.selectionUpdates,updates,'rotation alone does not rebuild placement');
  assert.equal(priorCalls,3);
+ const fullTriangles=flora.stats.triangles;
+ camera.userData.tabletFlightView=true;render(100);
+ const flightTree=pools.find(x=>x.name==='Jefferson cottonwood flight canopy')!;
+ assert.equal(tree.visible,false);
+ assert.equal(flightTree.count,1);
+ assert.deepEqual(copySelectedTreeSource(flightTree),source);
+ assert(flora.stats.triangles<fullTriangles/2);
+ camera.userData.tabletFlightView=false;render(100);
+ assert.equal(flightTree.visible,false);
+ assert.equal(tree.visible,true);
+ assert.equal(flora.stats.triangles,fullTriangles);
  const disposed=new Map<T.EventDispatcher,{count:number}>();
  for(const p of pools)for(const item of [p.geometry,p.material as T.Material,p.customDepthMaterial!,p.customDistanceMaterial!]){
   const entry={count:0};disposed.set(item,entry);item.addEventListener('dispose',()=>entry.count++);

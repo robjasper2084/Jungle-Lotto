@@ -164,17 +164,24 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const calendar=document.createElement('label');calendar.textContent='Island season';const monthSelect=document.createElement('select');monthSelect.id='season-month';monthSelect.setAttribute('aria-label','Island season month');['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>monthSelect.add(new Option(name,String(i+1))));monthSelect.value=String(month.value);calendar.append(monthSelect);document.querySelector('#settings .settings-body')?.append(calendar);if(!calendar.isConnected)document.getElementById('settings')?.append(calendar);monthSelect.onchange=()=>{month.value=Number(monthSelect.value);localStorage.setItem('belle-season-month',String(month.value));lastX=Infinity;};
  const diagnostic=localPerformanceProbe();
  let quality:keyof typeof natureBudget='automatic',lastX=Infinity,lastZ=Infinity,splitDetail=false,lastMonth=-1;
+ let tabletFlight=false;
  let lastCards:ReturnType<typeof treeCardRange>=null;
  const stats={boundsCounts,treeVariants:manifest.trees.length,groundVariants:manifest.ground.length,trees:plan.trees.length,ground:plan.ground.length,visibleTrees:0,visibleGround:0,get placementMatrices(){return placementMatrices.diagnostics;}};
  function select(x:number,z:number){
   cherry.scene.visible=Math.hypot(x-cherryTreeSite.x,z-cherryTreeSite.z)<900;
-  const cards=treeCardRange(month.value,splitDetail,referenceTrees,!!diagnostic);
+  const cards=treeCardRange(month.value,splitDetail,referenceTrees,!!diagnostic,tabletFlight);
   const horizon=quality==='smooth'?850:1300;
   const cardHorizon=splitDetail?Infinity:horizon;
   if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES&&lastCards===cards)return;
   if(renderProbe?.active)renderProbe.refresh();
   lastCards=cards;
-  lastX=x;lastZ=z;const budget=diagnostic?{...natureBudget.smooth,trees:PERF_PROBE_REDUCTIONS.nearTrees,treeRadius:PERF_PROBE_REDUCTIONS.treeRadius,ground:PERF_PROBE_REDUCTIONS.ground,groundRadius:PERF_PROBE_REDUCTIONS.groundRadius}:natureBudget[quality];
+  lastX=x;lastZ=z;
+  const baseBudget=diagnostic?{...natureBudget.smooth,trees:PERF_PROBE_REDUCTIONS.nearTrees,treeRadius:PERF_PROBE_REDUCTIONS.treeRadius,ground:PERF_PROBE_REDUCTIONS.ground,groundRadius:PERF_PROBE_REDUCTIONS.groundRadius}:natureBudget[quality];
+  // Keep the existing canopy horizon and use the distant meshes sooner in flight.
+  const budget=tabletFlight?{
+   trees:Math.min(baseBudget.trees,18),treeRadius:Math.min(baseBudget.treeRadius,60),
+   ground:Math.min(baseBudget.ground,240),groundRadius:Math.min(baseBudget.groundRadius,44),
+  }:baseBudget;
   const d=(p:Plant)=>(p.x-x)**2+(p.z-z)**2;
   const nearTrees=treeIndex.within(x,z,budget.treeRadius).sort((a,b)=>d(a)-d(b)).slice(0,budget.trees);
   const nearGround=groundIndex.within(x,z,budget.groundRadius*1.65).filter(p=>d(p)<(p.id.startsWith('rock')?budget.groundRadius*1.65:budget.groundRadius)**2).sort((a,b)=>d(a)-d(b)).slice(0,budget.ground);
@@ -253,6 +260,8 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   const useCards=!xr&&(singleSample?!target?.samples:!target);
   for(const display of leafDisplays)display.setSingleSample(useCards);
   const selectionStart=renderProbe?.active?renderProbe.now():0;
+  const flight=!diagnostic&&args[2].userData.tabletFlightView===true;
+  if(tabletFlight!==flight){tabletFlight=flight;lastX=Infinity;}
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
   if(renderProbe?.active){renderProbe.pass();renderProbe.elapsed('selectionCpuMs',selectionStart);}
   const cullStart=renderProbe?.active?renderProbe.now():0;
