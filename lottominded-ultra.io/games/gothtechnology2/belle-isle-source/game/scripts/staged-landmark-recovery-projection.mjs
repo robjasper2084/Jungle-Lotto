@@ -11,6 +11,9 @@ function project(source,edits){
 
 export function projectWalkDriver(source){
  return project(source,[
+  // Reverse the exact V2 heading edits before checking the archived driver.
+  ["  if(scope==='exterior'){assert.equal(report.headingProjectionVersion,1,'Missing required native heading projection version');assertExteriorEvidence(report);}\n",
+   "  if(scope==='exterior')assertExteriorEvidence(report);\n"],
   ["  // A completed proof already validated this native record after the final\n  // capture. Avoid serializing it again immediately before Chromium exits.\n  if(page&&!report.passed){\n",
    "  if(page){\n"],
   ["await bounded(browser?.close(),30_000,'Browser cleanup')",
@@ -77,6 +80,21 @@ export function projectRecoveryRunner(source){
 
 export function projectExteriorAimSource(source){
  return project(source,[
+  // Reverse the exact V2 heading edits before checking the archived driver.
+  ["import {projectSettledHeading,assertProjectedHeadingReceipt} from './staged-landmark-heading-projection.mjs';\n",
+   ""],
+  ["  const projection=projectSettledHeading(heading,current,headingAllowance(geometry,current.headingSettlement));\n  if(projection.within)break;\n  const delta=projection.correctionDeltaRadians;\n  assert(delta!==0,'No signed corrective direction for projected exterior heading');\n",
+   "  const delta=angle(heading-current.actor.headingY);if(Math.abs(delta)<=headingAllowance(geometry,current.headingSettlement))break;\n"],
+  ["  const correction={name:name+'-pulse-'+attempt,key,milliseconds,before:current,beforeProjection:projection,after:null};receipt.pulses.push(correction);\n",
+   "  const correction={name:name+'-pulse-'+attempt,key,milliseconds,before:current,after:null};receipt.pulses.push(correction);\n"],
+  [" receipt.headingProjection=projectSettledHeading(heading,current,receipt.tolerance);\n assert(receipt.headingProjection.within,'Native exterior pulse turn did not reach its projected settled heading');\n",
+   ""],
+  ["  if(report.headingProjectionVersion===1)assertProjectedHeadingReceipt(turn,report.nativeEvidence.traces);\n",
+   ""],
+  [" report.headingProjectionVersion=1;\n",
+   ""],
+  ["   return{...row,headingSettlement:{phase:name,headingStartY:tail[0].actor.headingY,firstFrame:tail[0].frames,lastFrame:row.frames,timeSpan:row.time-tail[0].time,\n",
+   "   return{...row,headingSettlement:{phase:name,firstFrame:tail[0].frames,lastFrame:row.frames,timeSpan:row.time-tail[0].time,\n"],
   ["  await phase(name+'-aim');\n  let initiallyAlignedYaw=null;\n  for(let attempt=0;attempt<24;attempt++){",
    "  await phase(name+'-aim');\n  for(let attempt=0;attempt<24;attempt++){"],
   ["   let yawDelta=angle(desiredYaw-yaw);\n   const pitchDelta=desiredPitch-pitch;\n   if(initiallyAlignedYaw!==null){\n    assert(Math.abs(angle(yaw-initiallyAlignedYaw))>=.012,'The native aiming drag did not move the camera');\n    initiallyAlignedYaw=null;\n   }\n   if(Math.abs(yawDelta)<.012&&Math.abs(pitchDelta)<.012){\n    assert(read.completeBoundsInFrame,'Aimed camera still crops the actual full-model bounds');\n    if(attempt>0)return read;\n    // An already-aligned pose still needs real drag evidence. Nudge off target\n    // and let the original loop aim back before capturing.\n    initiallyAlignedYaw=yaw;\n    yawDelta=.045;\n   }",
