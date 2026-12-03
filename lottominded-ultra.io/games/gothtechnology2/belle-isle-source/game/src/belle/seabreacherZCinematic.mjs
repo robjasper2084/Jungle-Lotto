@@ -166,7 +166,7 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
  Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25,near:.2,far:140});sun.shadow.camera.updateProjectionMatrix();
  if(!sun.target.parent)scene.add(sun.target);
  const deep=new T.Color(0x18263f),shallow=new T.Color(0x376e6a),sky=new T.Color(0x91bcc7),fog=new T.FogExp2(shallow,.05);
- const oldFog=scene.fog;let time=0,aniso=0,shadowSize=0,target4k=null,blitScene=null,blitCamera=null,blit=null,disposed=false;
+ const oldFog=scene.fog,oldBackground=scene.background.clone();const colorScratch=new T.Color(),shadowCenter=new T.Vector3();let time=0,aniso=0,shadowSize=0,target4k=null,blitScene=null,blitCamera=null,blit=null,disposed=false;
  function render(renderer,{dt=0,reduced=false,snapshot=null,force4k=false}={}){
   if(disposed)throw Error('Disposed cinematic review');
   if(!reduced&&Number.isFinite(dt))time+=Math.max(0,Math.min(.1,dt));
@@ -175,10 +175,10 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
   if(p){uniforms.zVessel.value.set(p.x,p.z);uniforms.zForward.value.set(Math.sin(p.heading),Math.cos(p.heading));uniforms.zWake.value=wakeStrength(snapshot.speed,p.depth);}else uniforms.zWake.value=0;
   ripples.offset.set((time*.014)%1,(time*.019)%1);swells.offset.set((-time*.004)%1,(time*.007)%1);
   const optics=waterOptics(-camera.position.y),under=Math.max(0,Math.min(1,(.22-camera.position.y)/.44));
-  scene.background.copy(sky).lerp(shallow.clone().lerp(deep,optics.blend),under);fog.color.copy(scene.background);fog.density=mix(.009,optics.fogDensity,under);scene.fog=fog;
+  scene.background.copy(sky).lerp(colorScratch.copy(shallow).lerp(deep,optics.blend),under);fog.color.copy(scene.background);fog.density=mix(.009,optics.fogDensity,under);scene.fog=fog;
   if(particles)particles.visible=under>.5;
   for(const l of lamps){const strength=snapshot?.light==='survey'?1:snapshot?.light==='dim'?.22:0;l.sprite.visible=under>.5&&strength>0;l.sprite.material.opacity=.65*strength;l.light.intensity=under>.5?6*strength:0;}
-  const center=p?new T.Vector3(p.x,-Math.min(8,p.depth+3),p.z):new T.Vector3((bounds.minX+bounds.maxX)/2,-Math.min(6,bounds.minimumDepth),(bounds.minZ+bounds.maxZ)/2);
+  const center=p?shadowCenter.set(p.x,-Math.min(8,p.depth+3),p.z):shadowCenter.set((bounds.minX+bounds.maxX)/2,-Math.min(6,bounds.minimumDepth),(bounds.minZ+bounds.maxZ)/2);
   sun.target.position.copy(center);sun.position.copy(center).addScaledVector(uniforms.zSun.value,55);sun.target.updateMatrixWorld();
   if(!aniso){aniso=filterLimit(renderer.capabilities.getMaxAnisotropy());for(const tex of textures.slice(0,5)){tex.anisotropy=aniso;tex.needsUpdate=true;}shadowSize=Math.min(Z_OPTICS.shadowSize,renderer.capabilities.maxTextureSize);sun.shadow.mapSize.set(shadowSize,shadowSize);}
   const gl=renderer.getContext(),native=renderer.getDrawingBufferSize(new T.Vector2()),previousTarget=renderer.getRenderTarget(),previousViewport=renderer.getViewport(new T.Vector4()),previousScissor=renderer.getScissor(new T.Vector4()),previousScissorTest=renderer.getScissorTest();
@@ -205,10 +205,11 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
     renderer.setRenderTarget(null);renderer.setViewport(previousViewport);renderer.setScissor(previousScissor);renderer.setScissorTest(previousScissorTest);
     blit.scale.set(plan.fitX,plan.fitY,1);renderer.render(blitScene,blitCamera);
    }else{
+    if(target4k){target4k.dispose();target4k=null;if(blit){blit.material.map=null;blit.material.needsUpdate=true;}}
     if(particles)particles.material.uniforms.zPixelScale.value=native.y/1080;
     renderer.render(scene,camera);drawCalls=renderer.info.render.calls;triangles=renderer.info.render.triangles;
    }
-   return {mode:force4k?'cinematic-4k':'cinematic-native',width:plan?.width??native.x,height:plan?.height??native.y,displayWidth:native.x,displayHeight:native.y,anisotropy:aniso,shadowSize,drawCalls,triangles,depth:optics.depth,transmittance:optics.transmittance,wake:uniforms.zWake.value,particles:particles?.geometry.attributes.position.count??0,waterIOR:Z_OPTICS.surfaceIOR,glassIOR:Z_OPTICS.glassIOR,screenSpaceTransmission:true};
+   return {mode:force4k?'cinematic-4k':'cinematic-native',width:plan?.width??native.x,height:plan?.height??native.y,displayWidth:native.x,displayHeight:native.y,anisotropy:aniso,shadowSize:sun.shadow.map?.width??0,requestedShadowSize:shadowSize,drawCalls,triangles,depth:optics.depth,transmittance:optics.transmittance,wake:uniforms.zWake.value,particles:particles?.geometry.attributes.position.count??0,waterIOR:Z_OPTICS.surfaceIOR,glassIOR:Z_OPTICS.glassIOR,screenSpaceTransmission:true,cockpitGlassVisible:!!(pane&&cockpit.root.visible),activeLampGlows:lamps.filter(l=>l.sprite.visible).length,causticTime:time};
   }finally{
    if(renderer.getRenderTarget()!==previousTarget)renderer.setRenderTarget(previousTarget);
    renderer.setViewport(previousViewport);renderer.setScissor(previousScissor);renderer.setScissorTest(previousScissorTest);
@@ -225,6 +226,6 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
   for(const t of textures)t.dispose();
   target4k?.dispose();if(blit){blit.geometry.dispose();blit.material.dispose();}
   if(sun.shadow.map!==oldSun.map){sun.shadow.map?.dispose();sun.shadow.map=oldSun.map;}
-  sun.castShadow=oldSun.castShadow;sun.position.copy(oldSun.position);sun.target.position.copy(oldSun.target);if(!oldSun.targetParent)sun.target.removeFromParent();sun.shadow.mapSize.copy(oldSun.mapSize);sun.shadow.autoUpdate=oldSun.autoUpdate;sun.shadow.bias=oldSun.bias;sun.shadow.normalBias=oldSun.normalBias;Object.assign(sun.shadow.camera,oldSun.cam);sun.shadow.camera.updateProjectionMatrix();scene.fog=oldFog;
+  sun.castShadow=oldSun.castShadow;sun.position.copy(oldSun.position);sun.target.position.copy(oldSun.target);if(!oldSun.targetParent)sun.target.removeFromParent();sun.shadow.mapSize.copy(oldSun.mapSize);sun.shadow.autoUpdate=oldSun.autoUpdate;sun.shadow.bias=oldSun.bias;sun.shadow.normalBias=oldSun.normalBias;Object.assign(sun.shadow.camera,oldSun.cam);sun.shadow.camera.updateProjectionMatrix();scene.fog=oldFog;scene.background.copy(oldBackground);
  }};
 }
