@@ -2,6 +2,7 @@ import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {batchRigidChildren} from '../coop/batchRigid.ts';
+import {loadStartupBytes} from '../startupAssets.ts';
 import {isCockpitPresentationMesh} from './cockpitPresentation.ts';
 import {JetsonCockpitController} from './vendor/JetsonCockpitController.js';
 import {JetsonVariantSystem} from './vendor/JetsonVariantSystem.js';
@@ -22,9 +23,18 @@ const files={
 const cache=new Map<string,Promise<GLTF>>();
 async function asset(file:keyof typeof files){
  let task=cache.get(file);if(!task){task=(async()=>{
-  const url=T.DefaultLoadingManager.resolveURL(new URL('./belle/vehicles/'+file,document.baseURI).href);
-  const response=await fetch(url,{credentials:'omit'});if(!response.ok)throw Error('Vehicle model unavailable: '+file);
-  const bytes=await response.arrayBuffer(),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+  const path='./belle/vehicles/'+file;
+  let bytes:ArrayBuffer;
+  if(import.meta.env?.PROD&&(file==='jetson-one.glb'||file.startsWith('pilot-'))){
+   // Request the packed model on demand. Authenticate the original GLB
+   // after unpacking, before parsing geometry, textures or animation.
+   bytes=await loadStartupBytes(path);
+  }else{
+   const url=T.DefaultLoadingManager.resolveURL(new URL(path,document.baseURI).href);
+   const response=await fetch(url,{credentials:'omit'});if(!response.ok)throw Error('Vehicle model unavailable: '+file);
+   bytes=await response.arrayBuffer();
+  }
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
   if(sha!==files[file])throw Error('Vehicle integrity check failed: '+file);
   return new GLTFLoader().parseAsync(bytes,'');
  })();cache.set(file,task);task.catch(()=>cache.delete(file));}return task;

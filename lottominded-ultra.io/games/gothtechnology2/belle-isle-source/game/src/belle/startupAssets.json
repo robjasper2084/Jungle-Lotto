@@ -7,5 +7,8 @@
   "belle/nature/cherry.glb",
   "belle/nature/meadow.json",
   "belle/pavement.bin",
-  "belle/street-details.bin"
+  "belle/street-details.bin",
+  "belle/vehicles/jetson-one.glb",
+  "belle/vehicles/pilot-professional.glb",
+  "belle/vehicles/pilot-maverick.glb"
 ]
