@@ -104,7 +104,7 @@ try{
  await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();
  report.profile=JSON.parse(await panel.locator('textarea').inputValue());
  await page.locator('[data-close="settings"]').click();await page.locator('#game').focus();
- await page.screenshot({path:resolve(out,'high-altitude-ascent.png'),timeout:120000});await save();
+ await page.screenshot({path:resolve(out,'high-altitude-ascent.png'),timeout:120000});report.clouds={ascent:await page.evaluate(()=>window.__belleFlightClouds?.()??null)};await save();
  const s=report.profile,b=report.before,a=report.after,i=report.input;
  report.checks={
   nativeMetal:/Metal/i.test(report.renderer||'')&&!/SwiftShader|llvmpipe|software rasterizer/i.test(report.renderer||''),
@@ -134,14 +134,14 @@ try{
  const approachRows=traceRows('ceiling-approach');
  report.checks.ceilingApproach=approachRows.length>=2?continuous(approachRows):report.after.altitude>=799.5&&report.checks.ascentMotionTrace&&approachRows.every(validRow);
  report.checks.ceilingHold=held.altitude>=799.5&&held.altitude<=801.5&&Math.abs(Number(held.verticalSpeed))<.25&&continuous(holdRows)&&holdRows.length>=30&&span(holdRows)>=9500&&holdRows.every(row=>row.altitude>=799.5&&Math.abs(row.verticalSpeed)<.25&&row.mode==='IN FLIGHT');
- await page.screenshot({path:resolve(out,'ceiling-hold.png'),timeout:120000});await save();
+ await page.screenshot({path:resolve(out,'ceiling-hold.png'),timeout:120000});report.clouds.ceiling=await page.evaluate(()=>window.__belleFlightClouds?.()??null);await save();
  await phase('landing');await page.keyboard.press('g');await expect(page.locator('#hover-mode')).toHaveText('LANDED',{timeout:180000});
  report.landing=await read();await phase('idle');await saveTrace();
  const landingRows=traceRows('landing');
  report.checks.landing=report.landing.altitude>=.1&&report.landing.altitude<.4&&Math.abs(Number(report.landing.verticalSpeed))<.25&&continuous(landingRows)&&landingRows[0]?.altitude>=799&&landingRows.at(-1)?.altitude<.4&&landingRows.some(row=>row.altitude>=300&&row.altitude<=500)&&landingRows.some(row=>row.altitude>=10&&row.altitude<=30);
  report.checks.completeMotionTrace=!report.motionTrace.overflow;
  await page.evaluate(()=>window.__flightV2TraceStop());
- await page.screenshot({path:resolve(out,'landed.png'),timeout:120000});
+ await page.screenshot({path:resolve(out,'landed.png'),timeout:120000});report.clouds.landed=await page.evaluate(()=>window.__belleFlightClouds?.()??null);
  report.passed=Object.values(report.checks).every(Boolean)&&!report.errors.length&&!report.failedRequests.length;
  if(!report.passed)report.errors.push('Failed gates: '+Object.entries(report.checks).filter(([,v])=>!v).map(([k])=>k).join(', '));
 }catch(e){report.errors.push(String(e?.stack||e));if(page){report.motionTrace=await page.evaluate(()=>window.__flightV2TraceRead?.()??null).catch(()=>report.motionTrace??null);await page.evaluate(()=>window.__flightV2TraceStop?.()).catch(()=>{});await page.screenshot({path:resolve(out,'failure.png'),timeout:15000}).catch(()=>{});}}

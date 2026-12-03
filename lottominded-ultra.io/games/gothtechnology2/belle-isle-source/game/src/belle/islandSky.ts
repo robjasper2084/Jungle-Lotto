@@ -1,6 +1,8 @@
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {ART_STYLE_IDS,ART_DIRECTIONS,ART_STYLE_KEY,ART_ROAD_WETNESS,normalizeArtStyle,artStyleSkyPreset,type ArtStyleId} from './artDirection.ts';
 import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
+import {FlightClouds} from './flightClouds.ts';
+import {verticalFlightPreview} from './verticalFlightController.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
 import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
@@ -144,6 +146,8 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  }catch(e){console.warn('Sky reflection probe unavailable',e);}
  key.userData.fixedShadowLayout=true;
  const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value);
+ const flightClouds=verticalFlightPreview(location.search)?new FlightClouds(scene,uniforms.cloudNoise.value):undefined;
+ if(flightClouds){status('Preparing flight cloud volumes');await flightClouds.prepare(renderer);Object.defineProperty(window,'__belleFlightClouds',{value:()=>flightClouds.diagnostics,configurable:true,writable:false});}
  const volume=new VolumetricSky(renderer,scene,scene.userData.compactSkyPanorama===true?1024:2048);let tracedSelected=true,softwareShadow=false;
  try{
   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
@@ -234,6 +238,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    key.intensity+=conditions.lightning*.35;hemi.intensity+=conditions.lightning*.45;
    uniforms.zenith.value.addScalar(conditions.lightning*.06);uniforms.horizon.value.addScalar(conditions.lightning*.04);
   }
+  flightClouds?.update(camera,eye,{active:!look&&camera.userData.flightClouds===true&&!renderer.xr.isPresenting,clock:cloudClock,coverage:shape.coverage,density:shape.density,humidity:weatherFrame?.humidity??.35,rain:weatherFrame?.rain??0,windX:weatherFrame?.windX??2.2,windZ:weatherFrame?.windZ??.8,day,sun:uniforms.sunDirection.value,color:uniforms.cloudColor.value,quality,reduced:reduceMotion});
   nightUniform.value=night;reflectionTint.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.40*(1-smooth(.1,.65,uniforms.sunDirection.value.y))).multiplyScalar(1.8);reflectionTint.lerp(tempColor.setRGB(1,1,1),day*.25);reflectionTint.multiplyScalar(1/Math.max(.1,reflectionTint.r,reflectionTint.g,reflectionTint.b));
   // Smooth is the low-GPU tier: do not submit costly 64-step traced cloud
   // panoramas into the same GPU queue as the real starting-line frame.
@@ -256,5 +261,5 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   finally{titlePreview=preview;update(camera,x,z);}
 
  }
- return {synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:sharedEnvironment.hour(hour);},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);hour=settings.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){volume.dispose();broader.dispose();},get settings(){return {...settings,hour};},get hour(){return sharedEnvironment.hour(hour);}};
+ return {synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:sharedEnvironment.hour(hour);},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);hour=settings.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){if(flightClouds){flightClouds.dispose();Reflect.deleteProperty(window,'__belleFlightClouds');}volume.dispose();broader.dispose();},get settings(){return {...settings,hour};},get hour(){return sharedEnvironment.hour(hour);}};
 }

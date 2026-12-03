@@ -848,6 +848,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(slot===null)return;
  const measureFrame=active&&!overlay&&renderFocused;const eligibleFrame=measureFrame&&lastMeasurementEligible;lastMeasurementEligible=measureFrame;const cpuStart=performance.now();const elapsed=(now-previous)/1000;previous=now;lastRender=slot;clock+=Math.min(elapsed,.1);const dt=Math.min(elapsed,.05);world.sky.observeFrame(elapsed*1000,eligibleFrame&&!coop?.paused);const budgetChanged=graphics.value==='automatic'&&!vr?.active&&frameBudget.sample(elapsed,cap,eligibleFrame);world.sky.tick(dt,!!online?.online||(active&&!paused&&!coop?.paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended)),reduced);
  // One weather/water frame is shared by vessel contact and every render view.
+ // Flight V2 clouds are solo cosmetic volumes; no race, online, XR or standard-flight changes.
+ camera.userData.flightClouds=!!hover?.riding&&(hover.vehicle==='jetson'||hover.vehicle==='hoverbike')&&hover.sim.flightCeiling>36&&!race?.active&&!trials?.active&&!coop?.active&&!vr?.active&&!online?.online;
  // Apply adaptive quality first so geometry and contact use the same flat/wave mode.
  if(budgetChanged)world.setBudget(frameBudget.scale);
  if(ipad){
