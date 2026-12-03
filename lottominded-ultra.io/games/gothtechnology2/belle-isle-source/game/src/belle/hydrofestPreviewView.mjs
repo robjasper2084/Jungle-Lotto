@@ -11,11 +11,13 @@ import {hydroTeam} from './hydrofestTeams.mjs';
 import {createHydroTeamStyler} from './hydrofestTeamView.mjs';
 import {createHydroWakeView} from './hydrofestWakeView.mjs';
 import {createHydroWaterfront} from './hydrofestWaterfrontView.mjs';
+import {HydrofestDeviceProbe} from './hydrofestDeviceProbe.mjs';
 import {MAX_REVIEW_ZIP_BYTES,reviewEntryAllowed,validateReviewArchive,selectReviewLod} from './hydrofestReviewPack.mjs';
 const $=id=>document.getElementById(id),colors=[0x67d9ff,0xffa44b,0x9deb83,0xff809c,0xd2a5ff,0xf4da6f],keys=new Set();
 const clip=(n,a,b)=>Math.max(a,Math.min(b,n)),pct=n=>Math.round(n*100)+'%',deg=n=>Math.round(n*180/Math.PI)+'°';
 const time=ms=>{if(ms===null||!Number.isFinite(ms))return '—';const m=Math.max(0,Math.floor(ms));return String(Math.floor(m/60000)).padStart(2,'0')+':'+String(Math.floor(m/1000)%60).padStart(2,'0')+'.'+String(m%1000).padStart(3,'0');};
 const view=$('view'),map=$('map').getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let deviceProbe=null;
 let reviewAssets=null,reviewBusy=false,modelVariants=[],reviewLods=[],teamStyler=null,teamDecals=[],wakeView=null,waterfront=null,waterfrontPending=false,waterfrontError=null,lastWeekendKey='';
 let festivalView=null,mappedFestivalPlan=null;const festivalAudio=new HydrofestPreviewAudio(),callouts=new HydrofestCallouts(),audioForward=new T.Vector3();
 let race,renderer,scene,camera,asset,detroitMap=null,detroitAudit=null,courseGroup=null,models=[],cameraMode=0,lastFrame=null,lastRaceClock=0,nextHud=0,spray,lastResultKey='';
@@ -112,6 +114,8 @@ function updateHud(s){
  $('reset').textContent=weekend?'Restart weekend':'Reset';
  $('review-load').disabled=reviewBusy||locked;
  $('review-original').disabled=reviewBusy||locked||!reviewAssets;
+ $('device-record').disabled=!deviceReady(s)||!!deviceProbe&&deviceProbe.phase!=='done';$('device-report').disabled=!deviceProbe||deviceProbe.phase!=='done';
+ if(deviceProbe)$('device-status').textContent=deviceProbe.phase==='measuring'?'Recording every frame interval for 90 seconds…':deviceProbe.phase==='classification'?'Measurement complete; awaiting six-boat classification…':(deviceProbe.report.passed?'Device preview check passed.':'Device preview check did not pass.')+' Save the report for review.';
  drawMap(s);
 }
 function clearInputs(){keys.clear();document.querySelectorAll('[data-held]').forEach(b=>delete b.dataset.held);}
@@ -122,6 +126,7 @@ function reset(){
  race=$('event-mode').value==='weekend'?new HydrofestPreviewWeekend(options):new HydrofestPreviewRace(options);prepareSession();
 }
 function prepareSession(){
+ deviceProbe?.cancel('Race or fleet reset during device recording');
  clearInputs();resetSpray();wakeView?.reset();festivalAudio.silence();festivalAudio.cancelSpeech();callouts.reset();$('race-callout').textContent='Race control ready.';lastWeekendKey='';
  courseMesh(race.course);requestWaterfront(race.course);
  if(!festivalView&&cameraMode===3)cameraMode=0;
@@ -186,7 +191,19 @@ function useOriginalFleet(){
  const old=reviewAssets;reviewAssets=null;reset();disposeReviewFleet(old);
  $('review-status').textContent='Existing hydroplane restored · production asset unchanged.';
 }
+function deviceReady(s){return !reviewBusy&&!waterfrontPending&&!!reviewAssets&&s.courseId==='detroit-map-candidate'&&s.session.clockMs===0&&s.session.state==='open'&&s.boats.length===6&&s.session.targetLaps===1&&!s.weekend&&$('wakes').checked&&$('wake-drill').checked&&$('auto').checked&&waterfront?.loaded.length===2&&!waterfront.errors.length;}
+function recordDevice(){
+ const s=race.snapshot();if(!deviceReady(s)||deviceProbe&&deviceProbe.phase!=='done')return;
+ const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info'),gpu=String(gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)||'');
+ deviceProbe=new HydrofestDeviceProbe({sourceSha:import.meta.env.VITE_HYDROFEST_SOURCE_SHA??null,userAgent:navigator.userAgent,renderer:gpu,software:!gpu||/swiftshader|llvmpipe|softpipe|software/i.test(gpu),viewport:{width:innerWidth,height:innerHeight},pixelRatio:devicePixelRatio,reviewFleet:true,course:s.courseId},s);
+ if(race.paused)toggle();updateHud(race.snapshot());
+}
+function saveDeviceReport(){
+ if(!deviceProbe||deviceProbe.phase!=='done')return;
+ const blob=new Blob([JSON.stringify(deviceProbe.report,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='hydrofest-device-report-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function bind(){
+ $('device-record').onclick=recordDevice;$('device-report').onclick=saveDeviceReport;$('auto').onchange=()=>updateHud(race.snapshot());
  $('start').onclick=toggle;$('reset').onclick=reset;$('camera').onclick=changeView;
  $('review-load').onclick=()=>{if(canSwapFleet())$('review-file').click();};
  $('review-file').onchange=e=>{const file=e.target.files?.[0];if(file)void loadLocalReview(file);};
@@ -198,7 +215,7 @@ function bind(){
  const recognized=['KeyW','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowLeft','ArrowRight','Space','KeyV'];
  addEventListener('keydown',e=>{if(!recognized.includes(e.code)||e.target.closest?.('button,select,input,a'))return;e.preventDefault();if(e.code==='Space'&&!e.repeat)toggle();else if(e.code==='KeyV'&&!e.repeat)changeView();else keys.add(e.code);});
  addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',clearInputs);
- document.addEventListener('visibilitychange',()=>{clearInputs();if(document.hidden){race?.setPaused(true);lastFrame=null;festivalAudio.silence();festivalAudio.cancelSpeech();}});
+ document.addEventListener('visibilitychange',()=>{clearInputs();if(document.hidden){deviceProbe?.cancel('Browser tab hidden');race?.setPaused(true);lastFrame=null;festivalAudio.silence();festivalAudio.cancelSpeech();}});
  addEventListener('pagehide',e=>{if(!e.persisted)festivalAudio.dispose();else festivalAudio.disable();});
  document.querySelectorAll('[data-key]').forEach(b=>{const key=b.dataset.key,up=()=>{keys.delete(key);delete b.dataset.held;};b.onpointerdown=e=>{if(!race||race.paused)return;e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);b.dataset.held='1';};b.onpointerup=b.onpointercancel=b.onlostpointercapture=b.onblur=up;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();keys.add(key);b.dataset.held='1';}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter')up();};});
 }
@@ -213,7 +230,7 @@ async function init(){
  const resize=()=>{const w=Math.max(1,view.clientWidth),h=Math.max(1,view.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe(view);resize();
  reset();bind();$('reset').disabled=false;$('camera').disabled=false;$('festival-sound').disabled=false;
  if(new URLSearchParams(location.search).get('hydrofestDiagnostics')==='1')Object.defineProperty(window,'__hydrofestPreviewDiagnostics',{value:()=>{const s=race.snapshot();return{courseId:s.courseId,clockMs:s.session.clockMs,state:s.session.state,paused:s.paused,reason:s.reason,player:s.player,boats:s.boats.map((b,i)=>({id:b.id,retired:b.retired,status:s.session.boats[i].status,pose:b.pose,lod:reviewLods[i]})),reviewFleet:!!reviewAssets,festival:festivalView?.counts??null,callout:callouts.current,render:{triangles:renderer.info.render.triangles,calls:renderer.info.render.calls},soundEnabled:festivalAudio.enabled,cameraMode,wake:s.wake,weekend:s.weekend??null,playerIndex:s.playerIndex,teams:s.boats.map((b,i)=>({...hydroTeam(b.id,$('team').value),boatId:b.id,decals:teamDecals[i]})),waterfront:waterfront?{loaded:waterfront.loaded,errors:waterfront.errors,facades:waterfront.facades}:null,waterfrontPending};},writable:false,configurable:false});
- function frame(now){const dt=lastFrame===null?0:(now-lastFrame)/1000;lastFrame=now;const has=(...codes)=>codes.some(c=>keys.has(c));const input={throttle:has('KeyW','ArrowUp')?1:0,steer:Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft')),trim:Number(has('KeyE'))-Number(has('KeyQ'))};const s=race.advance(dt,input,$('auto').checked);const simDt=Math.max(0,(s.session.clockMs-lastRaceClock)/1000);lastRaceClock=s.session.clockMs;updateSpray(s,simDt);water.uniforms.clock.value=reduced?0:s.session.clockMs/1000;draw(s,Math.min(dt,.1));if(now>=nextHud){updateHud(s);nextHud=now+100;}requestAnimationFrame(frame);}
+ function frame(now){const dt=lastFrame===null?0:(now-lastFrame)/1000;lastFrame=now;const has=(...codes)=>codes.some(c=>keys.has(c));const input={throttle:has('KeyW','ArrowUp')?1:0,steer:Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft')),trim:Number(has('KeyE'))-Number(has('KeyQ'))};const s=race.advance(dt,input,$('auto').checked);const simDt=Math.max(0,(s.session.clockMs-lastRaceClock)/1000);lastRaceClock=s.session.clockMs;updateSpray(s,simDt);water.uniforms.clock.value=reduced?0:s.session.clockMs/1000;draw(s,Math.min(dt,.1));deviceProbe?.frame(now,s);if(now>=nextHud){updateHud(s);nextHud=now+100;}requestAnimationFrame(frame);}
  requestAnimationFrame(frame);
 }
 init().catch(e=>{const error=$('error');error.hidden=false;error.textContent='Preview could not initialize: '+String(e);$('flag').textContent='PREVIEW UNAVAILABLE';$('message').textContent='Verify WebGL and the existing hydroplane GLB. No substitute model is shown.';});
