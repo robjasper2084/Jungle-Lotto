@@ -494,6 +494,23 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    finally{loading=false;entry.disabled=false;}
   };
   document.querySelector('header nav')!.append(entry);
+  const geographic=document.createElement('button');geographic.type='button';geographic.id='seabreacher-geographic-enter';geographic.textContent='Seabreacher Z · Detroit River survey';
+  geographic.onclick=async()=>{
+   if(loading||seabreacherReview?.active)return;
+   el<HTMLDialogElement>('ride-menu').close();
+   if(!allowed()){geographic.textContent='Z survey · Exit other vehicles and activities first';return;}
+   loading=true;geographic.disabled=true;
+   try{
+    const {openSeabreacherGeographicReview}=await import('./seabreacherZGeoReview.mjs');
+    if(!allowed())return;
+    clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z geographic survey.');resetFrameClock=true;
+    // Intentionally no geographic pilot approval: review real data before authorizing cells.
+    seabreacherReview=openSeabreacherGeographicReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
+    geographic.textContent='Seabreacher Z · Detroit River survey';
+   }catch(error){console.error('Seabreacher geographic review unavailable',error);geographic.textContent='Z survey unavailable · Retry';}
+   finally{loading=false;geographic.disabled=false;}
+  };
+  document.querySelector('header nav')!.append(geographic);
  }
  const boatAssets=await Promise.all([loader.loadAsync('./belle/vehicles/speedboat.glb'),loader.loadAsync('./belle/vehicles/hydroplane.glb')]);
  boat=new BoatRide(scene,terrain,hero.rider,{prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{offshore:boatAssets[0].scene,hydroplane:boatAssets[1].scene},world.trafficRay);
