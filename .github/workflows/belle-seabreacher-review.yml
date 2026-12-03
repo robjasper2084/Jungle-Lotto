@@ -27,7 +27,6 @@ jobs:
       VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
       VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
       VITE_STAGED_BELLE_ARCHITECTURE: '1'
-      Z_SURVEY_DIR: ${{ runner.temp }}/z-pinned-survey
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,12 +65,14 @@ jobs:
         timeout-minutes: 14
         env:
           Z_DEVICE: desktop
+          Z_SURVEY_DIR: ${{ runner.temp }}/z-pinned-survey
         run: node scripts/seabreacher-browser-review.mjs
       - name: Phone viewport and touch review
         if: always() && steps.build.outcome == 'success' && steps.browser.outcome == 'success'
         timeout-minutes: 14
         env:
           Z_DEVICE: phone
+          Z_SURVEY_DIR: ${{ runner.temp }}/z-pinned-survey
         run: node scripts/seabreacher-browser-review.mjs
       - name: Retain screenshots and failure reports
         if: always()
