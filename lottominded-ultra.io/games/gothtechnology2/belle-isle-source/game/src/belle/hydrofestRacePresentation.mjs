@@ -12,7 +12,7 @@ export class HydrofestCallouts{
   if(session.state==='aborted'&&old?.state!=='aborted'){kind='red';message='Red flag. The race has been stopped.';urgent=true;}
   else if(session.state==='closed'&&old?.state!=='closed'){
    const winner=s.results?.find(r=>r.position===1&&r.status==='finished');
-   kind='finish';message=winner?(winner.id==='player'?'Checkered flag. You win this heat!':'Checkered flag. '+winner.id.replace('rival-','Boat ')+' wins this heat.'):'Checkered flag. No classified winner.';urgent=true;
+   kind='finish';message=session.mode==='qualifying'?'Qualifying complete. Check the official qualification results.':session.mode==='final'?(winner?(winner.id==='player'?'Checkered flag. You are the champion!':'Checkered flag. '+winner.id.replace('rival-','Boat ')+' wins the championship.'):'Checkered flag. No classified champion.'):winner?(winner.id==='player'?'Checkered flag. You win this heat!':'Checkered flag. '+winner.id.replace('rival-','Boat ')+' wins this heat.'):'Checkered flag. No classified winner.';urgent=true;
   }else if(session.state!=='open')return null;
   else if(['dnf','dns','dsq'].includes(p.status)&&old?.status!==p.status){kind='retired';message='Race control: player boat has retired or been disqualified.';urgent=true;}
   else if(p.extraLaps>(old?.penalty??0)){kind='penalty';message='Early start penalty. Complete the extra lap.';urgent=true;}
