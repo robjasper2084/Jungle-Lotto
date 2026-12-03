@@ -1,0 +1,16 @@
+{
+  "purpose": "Bounded local functional smoke of actual built game using ordinary Playwright keyboard/pointer input and existing read-only HUD/camera telemetry.",
+  "limitations": "Software-rendered local Chromium, not physical-controller/mobile-device or performance acceptance. Reduced motion enabled; no scene fixtures or simulation pose changes.",
+  "startedAt": "2026-12-01T04:04:50.081Z",
+  "passed": false,
+  "phase": "boot",
+  "checks": {},
+  "errors": [
+    "Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator:  locator('#welcome')\nExpected: \"ready\"\nReceived: \"loading\"\nTimeout:  120000ms\n\nCall log:\n  - Expect \"to.have.attribute.value\" with timeout 120000ms\n  - waiting for locator('#welcome')\n    3 × locator resolved to <section id=\"welcome\" class=\"startup\" data-state=\"loading\" aria-label=\"Belle Isle Explorer start screen\">…</section>\n      - unexpected value \"loading\"\n    72 × locator resolved to <section id=\"welcome\" data-camera=\"tpp\" data-state=\"loading\" data-vehicle=\"hoverbike\" class=\"startup motion-off\" aria-label=\"Belle Isle Explorer start screen\">…</section>\n       - unexpected value \"loading\"\n\n    at captureRawStack (/workspace/scratch/4c8a0913db14/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/node_modules/playwright-core/lib/coreBundle.js:3172:17)\n    at callMatcherAsStep (/workspace/scratch/4c8a0913db14/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/node_modules/playwright/lib/matchers/expect.js:12877:57)\n    at Object.toHaveAttribute (/workspace/scratch/4c8a0913db14/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/node_modules/playwright/lib/matchers/expect.js:12867:23)\n    at /workspace/scratch/aa5ef50963bd/control-validation/browser/smoke.mjs:27:41",
+    "Failure screenshot: page.screenshot: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - taking page screenshot\u001b[22m\n\u001b[2m  - waiting for fonts to load...\u001b[22m\n\u001b[2m  - fonts loaded\u001b[22m\n"
+  ],
+  "requestFailures": [],
+  "captures": [],
+  "finishedAt": "2026-12-01T04:07:42.365Z",
+  "elapsedSeconds": 172.284
+}

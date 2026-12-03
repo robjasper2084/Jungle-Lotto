@@ -1,14 +1,53 @@
 import * as T from 'three';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
-import {uploadChangedPlacements} from './instanceUpload.ts';
+import {uploadChangedPlacements,uploadInstancePrefix} from './instanceUpload.ts';
 import {NatureSpatialIndex} from './natureSpatialIndex.ts';
 import {prepareColoredDetailPool} from './sceneWarmup.ts';
 import {SHORE_BUDGETS,environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
-import {TreeInstanceVisibility} from './farTreeVisibility.ts';
+import {TreeCameraVisibility,TreeInstanceVisibility} from './farTreeVisibility.ts';
 
 export type ShoreInstance={x:number;y:number;z:number;yaw:number;sx:number;sy:number;sz:number;color:number};
 type RockTile={mesh:T.InstancedMesh;bounds:T.Box2;visibility?:TreeInstanceVisibility};
 type ShoreDetailGeometry=T.Sphere|{near:T.BufferGeometry;distant:T.BufferGeometry;viewBound?:T.Sphere}|Partial<Record<EnvironmentQuality,T.BufferGeometry>>;
+type RockDrawSource={mesh:T.InstancedMesh;count:number;matrixVersion:number;colorVersion:number};
+type RockDraw={mesh?:T.InstancedMesh;previous:RockDrawSource[];sources:RockDrawSource[]};
+
+function updateRockDraw(root:T.Group,geometry:T.BufferGeometry,material:T.MeshStandardMaterial,name:string,draw:RockDraw){
+ const {sources,previous}=draw;
+ const count=sources.reduce((sum,source)=>sum+source.count,0);
+ if(!draw.mesh||draw.mesh.instanceMatrix.count<count){
+  if(draw.mesh){draw.mesh.removeFromParent();draw.mesh.dispose();}
+  const capacity=2**Math.ceil(Math.log2(count));
+  const mesh=draw.mesh=new T.InstancedMesh(geometry,material,capacity);
+  mesh.name=name+' Combined';
+  mesh.frustumCulled=false;
+  mesh.receiveShadow=true;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  prepareColoredDetailPool(mesh);
+  mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
+  mesh.raycast=()=>{};
+  root.add(cacheStaticLocalTransform(mesh));
+  previous.length=0;
+ }
+ const mesh=draw.mesh;
+ if(previous.length!==sources.length||sources.some((source,i)=>{
+  const old=previous[i];
+  return source.mesh!==old.mesh||source.count!==old.count||source.matrixVersion!==old.matrixVersion||source.colorVersion!==old.colorVersion;
+ })){
+  let offset=0;
+  for(const source of sources){
+   mesh.instanceMatrix.array.set(source.mesh.instanceMatrix.array.subarray(0,source.count*16),offset*16);
+   mesh.instanceColor!.array.set(source.mesh.instanceColor!.array.subarray(0,source.count*3),offset*3);
+   offset+=source.count;
+  }
+  uploadInstancePrefix(mesh.instanceMatrix,count);
+  uploadInstancePrefix(mesh.instanceColor,count);
+  draw.previous=sources.slice();
+ }
+ mesh.count=count;
+ mesh.visible=true;
+}
+
 const rockTileSize=110;
 const rockDetailTileSize=rockTileSize/3;
 
@@ -59,9 +98,18 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
  const tiles:{whole:RockTile;parts:RockTile[];detailRoot?:T.Group}[]=[];
  const tileRoot=new T.Group();
  const visibleTiles=new Set<RockTile>(),tileProjection=new T.Matrix4(),tileFrustum=new T.Frustum(),tileWorldBound=new T.Sphere();
+ const rockCameraVisibility=new TreeCameraVisibility();
+ const rockDraws=new Map<T.BufferGeometry,RockDraw>(),identity=new T.Matrix4(),hiddenTiles:T.InstancedMesh[]=[];
+ function restoreRockTiles(){
+  for(const tile of hiddenTiles)tile.visible=true;
+  hiddenTiles.length=0;
+  for(const {mesh} of rockDraws.values())if(mesh)mesh.visible=false;
+ }
  if(tileDetail&&viewBound){
-  const before=scene.onBeforeRender;
+  const before=scene.onBeforeRender,after=scene.onAfterRender;
+  scene.onAfterRender=function(...args){restoreRockTiles();after.apply(this,args);};
   scene.onBeforeRender=function(...args){
+   restoreRockTiles();
    before.apply(this,args);
    const [renderer,,camera]=args;
    const multipleViews=!!renderer.xr?.isPresenting||!!(camera as T.ArrayCamera).isArrayCamera;
@@ -70,9 +118,28 @@ export function createShoreDetailPool(scene:T.Scene,geometry:T.BufferGeometry,ma
    );
    // Three already rejects whole tiles. Compact only the tiles crossing the
    // camera frustum, using the shader-expanded bounds of each source stone.
+   // Batch the original color draws after tile and instance culling. Keep the
+   // source meshes for picking and for render paths with different cameras.
+   const combine=!multipleViews&&renderer.getRenderTarget?.()===null&&scene.overrideMaterial===null&&
+    renderer.shadowMap.type===T.PCFShadowMap&&(camera as T.PerspectiveCamera).isPerspectiveCamera&&camera.layers.mask===1&&
+    material.depthTest&&material.depthWrite&&!material.transparent&&tileRoot.matrixWorld.equals(identity);
+   if(combine)for(const group of rockDraws.values())group.sources.length=0;
+   const cameraView=rockCameraVisibility.read(camera);
    for(const tile of visibleTiles){
-    tileWorldBound.copy(tile.mesh.boundingSphere!).applyMatrix4(tile.mesh.matrixWorld);
-    if(multipleViews||tileFrustum.intersectsSphere(tileWorldBound))tile.visibility?.render(camera,multipleViews);
+    const source=tile.mesh;
+    tileWorldBound.copy(source.boundingSphere!).applyMatrix4(source.matrixWorld);
+    if(!multipleViews&&!tileFrustum.intersectsSphere(tileWorldBound))continue;
+    tile.visibility?.render(camera,multipleViews,cameraView);
+    if(!combine||!source.count||!source.visible||source.material!==material||source.layers.mask!==1||
+       source.castShadow||!source.matrixWorld.equals(identity)||!source.instanceColor)continue;
+    let group=rockDraws.get(source.geometry);
+    if(!group){group={previous:[],sources:[]};rockDraws.set(source.geometry,group);}
+    group.sources.push({mesh:source,count:source.count,matrixVersion:source.instanceMatrix.version,colorVersion:source.instanceColor.version});
+   }
+   if(combine)for(const [rockGeometry,group] of rockDraws){
+    if(group.sources.length<2)continue;
+    updateRockDraw(tileRoot,rockGeometry,material,name+' High',group);
+    for(const {mesh} of group.sources){mesh.visible=false;hiddenTiles.push(mesh);}
    }
   };
  }

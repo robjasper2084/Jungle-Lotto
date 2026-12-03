@@ -32,6 +32,18 @@
 .trial-course-record strong{font-size:13px;color:var(--trial-gold);font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
 .trial-course-controls{font-size:10px;line-height:1.65;color:#bbd3cd;margin:5px 0 18px;min-height:33px}
 .trial-course button{font-size:12px;min-height:44px;width:100%}
+.trial-course .trial-online-start{margin-top:8px;background:#233e48;color:var(--trial-gold)}
+.trial-race-options{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}
+.trial-race-options label{display:flex;flex-direction:column;gap:6px;font-size:12px;min-width:0;flex:1 1 180px}
+.trial-race-options select,.trial-race-options button{min-height:44px;max-width:100%;background:#19373b;color:var(--trial-paper);border:1px solid #9fcbb35c;border-radius:6px;padding:9px}
+.trial-invitation{border:1px solid var(--trial-gold);border-radius:8px;padding:12px;margin:14px 0}
+.trial-invitation button{min-height:44px;margin:5px}
+.trial-team-panel{grid-column:1/-1;min-width:0;border-top:1px solid #9abfb940;padding-top:4px}
+.trial-team-panel summary{min-height:44px;padding:12px 4px;cursor:pointer;color:var(--trial-river);font:11px ui-monospace,monospace}
+.trial-team-panel output{display:block;overflow-wrap:anywhere;font-size:10px;line-height:1.5}
+.trial-team-panel button{min-height:44px;max-width:100%;font-size:10px;margin:6px 6px 0 0;padding:8px 10px}
+#trial-hud .trial-hazard{color:#ffda8c;font-weight:650;border-left:2px solid currentColor;padding-left:7px}
+.trial-room-results{padding:0;list-style:none;display:grid;gap:10px;text-align:left;font-variant-numeric:tabular-nums}
 .trial-primary{background:var(--trial-river);color:#0a2a2d;border-color:transparent;font-weight:650}
 .trial-primary:hover{background:#b2f0e1;color:#0a2a2d}
 .trial-current{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-left:2px solid var(--trial-gold);background:#233e3c;font-size:12px;margin:18px 0}
@@ -156,6 +168,13 @@ body.island-trial.on-hoverbike.touch-controls .hover-steer button{min-width:44px
 @supports(font-size:1cqi){.trial-timing{container-type:inline-size}#trial-hud .trial-time{font-size:clamp(18px,18cqi,31px)}}
 #trial-hud[data-reduced-motion=true] .trial-direction,#trial-hud[data-reduced-motion=true] .trial-map-wrap{animation:none!important;transition:none!important}
 #trial-hud[data-off-course=true][data-reduced-motion=true] .trial-map-wrap{box-shadow:inset 0 0 0 2px #f5d38d99}
+/* Open teamwork controls as a readable, scrollable sheet above the flight row.
+   The ordinary compact route panels retain their unobstructed center view. */
+@media(max-width:600px),(max-height:520px){
+ #trial-hud .trial-team-panel[open]{position:fixed;left:calc(var(--island-safe-left) + 10px);top:var(--trial-top);width:min(300px,calc(var(--trial-usable-width) - 20px));max-height:calc(100dvh - var(--trial-top) - var(--island-safe-bottom) - 160px);overflow:auto;padding:8px 12px;background:#102f35fa;border:1px solid #9abfb970;border-radius:8px;z-index:20;box-shadow:0 6px 18px #0007}
+ #trial-hud .trial-team-panel[open] output,#trial-hud .trial-team-panel[open] p{font-size:11px;line-height:1.5;white-space:normal;overflow:visible}
+ #trial-hud .trial-team-panel[open] button{font-size:11px;margin-bottom:4px}
+}
 @media(prefers-reduced-motion:reduce){#trial-board *,#trial-results *,#trial-hud *{animation:none!important;transition:none!important;scroll-behavior:auto!important}#trial-hud[data-off-course=true] .trial-map-wrap{box-shadow:inset 0 0 0 2px #f5d38d99}}
 
 /* Mobile race focus · 2026-11-07. Preserve real input targets and screenreader detail. */

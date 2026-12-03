@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import type {ParkMap} from './terrain.ts';
 import {addWaterfrontSkyline,excludeWaterfrontSkylineSites,waterfrontSkylineSiteReceipts} from './waterfrontSkyline.ts';
+import coastGuard from './coastGuardLayout.json' with {type:'json'};
 
 test('the Windsor backdrop leaves the conservatory and aquarium footprints open',()=>{
  const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
@@ -27,6 +28,20 @@ test('the Windsor backdrop leaves the conservatory and aquarium footprints open'
   ray.set(center,down);hit=ray.intersectObject(root).length>0;if(hit)break;
  }
  assert(hit,'the south bank still has visible roofs');
+});
+
+test('the waterfront backdrop leaves the detailed Coast Guard station clear',()=>{
+ const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+ const root=addWaterfrontSkyline(new T.Scene(),map.landmarks);
+ root.updateMatrixWorld(true);
+ const [station]=waterfrontSkylineSiteReceipts(root,[coastGuard.buildingId])!;
+ assert(station.known&&station.attached&&station.vertices===0);
+ const ray=new T.Raycaster();
+ const down=new T.Vector3(0,-1,0);
+ for(const [x,z] of [[3386,731],[3426,736]]){
+  ray.set(new T.Vector3(x,100,z),down);
+  assert.equal(ray.intersectObject(root).length,0,'the skyline must leave the station facade and roof to the authored model');
+ }
 });
 
 test('staging and rollback keep the two production footprints clear',()=>{

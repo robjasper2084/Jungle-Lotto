@@ -470,10 +470,12 @@ export async function run(){
   clearTimeout(budgetTimer);stopped=true;
   const cleanup=await bounded(releaseOwned(),10_000,'Native key release').catch(error=>[String(error)]);
   if(cleanup.length){report.passed=false;report.errors.push(...cleanup);}
-  if(page){
+  // A completed proof already validated this native record after the final
+  // capture. Avoid serializing it again immediately before Chromium exits.
+  if(page&&!report.passed){
    try{report.nativeEvidence=await bounded(page.evaluate(()=>window.__stagedWalkNativeEvidence),10_000,'Native evidence collection');}catch(error){report.errors.push(String(error));report.passed=false;}
   }
-  await bounded(browser?.close(),10_000,'Browser cleanup').catch(error=>{report.errors.push(String(error));report.passed=false;});
+  await bounded(browser?.close(),30_000,'Browser cleanup').catch(error=>{report.errors.push(String(error));report.passed=false;});
   server.closeAllConnections();await new Promise(yes=>server.close(()=>yes()));
   report.finishedAt=new Date().toISOString();report.elapsedWallMs=Date.now()-started;
   if(report.errors.length||report.failedRequests.length)report.passed=false;

@@ -1,0 +1,94 @@
+name: Belle Isle V3 native hovercraft flight
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-hover-v3-native.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hoverController.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hoverThrustProfile.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hover.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sustained-ride-profile.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: belle-hover-v3-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check exact candidate and build full game
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$BELLE_PROFILE_SOURCE_SHA"
+          npm ci
+          npm run check
+          npm test
+          node --check scripts/sustained-ride-profile.mjs
+          npm run build
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs";import {createHash} from "node:crypto";writeFileSync("dist/belle-v3-native-source.json",JSON.stringify({commit:process.env.BELLE_PROFILE_SOURCE_SHA,indexSha256:createHash("sha256").update(readFileSync("dist/index.html")).digest("hex")}))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hover-v3-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+  flight:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        vehicle: [hoverbike, jetson]
+        device: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: hover-v3-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install native Chrome
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Fly selected V3 craft in the complete real game for 90 seconds
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BELLE_PROFILE_HOVER_V3: ${{ matrix.vehicle }}
+          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+          BELLE_PROFILE_MODE: 'full'
+          BELLE_PROFILE_SECONDS: '90'
+        run: node scripts/sustained-ride-profile.mjs
+      - name: Preserve every candidate lane result, including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hover-v3-native-${{ matrix.vehicle }}-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/hover-v3-native/${{ matrix.vehicle }}/${{ matrix.device }}
+          if-no-files-found: error
+          retention-days: 14
