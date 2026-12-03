@@ -8,8 +8,8 @@ import {createRequire} from 'node:module';
 const game=fileURLToPath(new URL('../',import.meta.url));
 const require=createRequire(resolve(game,'../../package.json'));
 const {chromium}=require('@playwright/test');
-const device=process.env.HYDROFEST_DEVICE==='phone'?'phone':'desktop';
-const viewport=device==='phone'?{width:390,height:844}:{width:1440,height:900};
+const device=process.env.HYDROFEST_DEVICE||'desktop';if(!['desktop','phone','ipad'].includes(device))throw Error('Unknown device lane');
+const viewport=device==='phone'?{width:390,height:844}:device==='ipad'?{width:1194,height:834}:{width:1440,height:900};
 const zip=process.env.HYDROFEST_REVIEW_ZIP?resolve(process.env.HYDROFEST_REVIEW_ZIP):null;
 const software=process.env.HYDROFEST_SOFTWARE==='1';
 const port=Number(process.env.HYDROFEST_PORT||8309);
@@ -17,7 +17,7 @@ if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid local dia
 const out=resolve(game,'output/hydrofest-browser',device+'-'+(zip?'review':'baseline')+'-'+new Date().toISOString().replace(/[:.]/g,'-'));
 await mkdir(out,{recursive:true});
 const head=execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'}).trim();
-const report={sourceHead:head,device,viewport,reviewPack:!!zip,scope:'Development preview only; not full game or physical-device certification',softwareRequested:software,passed:false,errors:[],pageErrors:[],failedRequests:[],screenshots:[]};
+const report={sourceHead:head,device,viewport,reviewPack:!!zip,scope:'Development preview only; phone and iPad are emulated viewport/input lanes, not physical-device certification',softwareRequested:software,passed:false,errors:[],pageErrors:[],failedRequests:[],screenshots:[]};
 if(process.env.HYDROFEST_SOURCE_SHA&&process.env.HYDROFEST_SOURCE_SHA!==head)throw Error('Expected source SHA mismatch');
 let server,browser,page,log='';
 const assert=(b,m)=>{if(!b)throw Error(m);};
@@ -31,7 +31,7 @@ try{
  const native=process.platform==='darwin'?'metal':process.platform==='win32'?'d3d11':'gl';
  const args=software?['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']:['--enable-gpu','--use-gl=angle','--use-angle='+native];
  browser=await chromium.launch({channel:'chrome',headless:process.platform!=='darwin',args});
- page=await browser.newPage({viewport,deviceScaleFactor:device==='phone'?2:1,hasTouch:device==='phone',isMobile:device==='phone'});
+ page=await browser.newPage({viewport,deviceScaleFactor:device==='desktop'?1:2,hasTouch:device!=='desktop',isMobile:device!=='desktop'});
  page.on('pageerror',e=>report.pageErrors.push(String(e)));
  page.on('requestfailed',r=>report.failedRequests.push({url:r.url(),failure:r.failure()}));
  await page.goto('http://127.0.0.1:'+port+'/hydrofest-preview.html?hydrofestDiagnostics=1',{waitUntil:'domcontentloaded',timeout:120000});
@@ -41,8 +41,8 @@ try{
  if(!software)assert(!/swiftshader|llvmpipe|softpipe|software/i.test(report.renderer),'Native lane fell back to software renderer');
  const snapshot=()=>page.evaluate(()=>window.__hydrofestPreviewDiagnostics());
  await page.locator('#course').selectOption('detroit-map-candidate');
- await page.locator('#field').selectOption('5');await page.locator('#laps').selectOption('1');
- await page.waitForFunction(()=>{const d=window.__hydrofestPreviewDiagnostics();return d.courseId==='detroit-map-candidate'&&d.boats.length===6&&d.festival?.spectators===320;});
+ await page.locator('#field').selectOption('5');await page.locator('#laps').selectOption('1');await page.locator('#team').selectOption('motor-city');await page.locator('#wakes').check();await page.locator('#wake-drill').check();
+ await page.waitForFunction(()=>{const d=window.__hydrofestPreviewDiagnostics();return d.courseId==='detroit-map-candidate'&&d.boats.length===6&&d.festival?.spectators===320&&!d.waterfrontPending;});
  if(zip){
   await page.locator('#review-file').setInputFiles(zip);
   await page.waitForFunction(()=>window.__hydrofestPreviewDiagnostics().reviewFleet&&document.querySelector('#review-status').textContent.includes('Verified review fleet'),{},{timeout:120000});
@@ -50,7 +50,7 @@ try{
   await page.waitForFunction(()=>document.querySelector('#review-status').textContent.includes('rejected'));
   assert((await snapshot()).reviewFleet,'Invalid ZIP removed valid fleet');
  }
- report.initial=await snapshot();assert(report.initial.festival.crew===16,'Festival crew missing');
+ report.initial=await snapshot();assert(report.initial.festival.crew===16&&report.initial.festival.equipment===10,'Festival crew/equipment missing');assert(report.initial.waterfront?.loaded.length===2&&!report.initial.waterfront.errors.length&&report.initial.waterfront.facades>=30,'Original waterfront asset import incomplete');assert(new Set(report.initial.teams.map(t=>t.number)).size===6,'Team numbers not unique');assert(report.initial.teams.every(t=>t.decals.every(n=>n===2)),'A sponson number decal is missing');
  report.horizontalOverflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
  assert(!report.horizontalOverflow,'Horizontal viewport overflow');
  await screenshot('ready-chase');
@@ -65,18 +65,18 @@ try{
  // gap, simulation pause or retirement is a failure, not a discarded sample.
  const frames=await page.evaluate(()=>new Promise(resolve=>{requestAnimationFrame(start=>{const samples=[];let last=start;function tick(now){samples.push(now-last);last=now;if(now-start>=90000)resolve({samples,wallMs:now-start});else requestAnimationFrame(tick);}requestAnimationFrame(tick);});}));
  report.frames=frames;const sorted=[...frames.samples].sort((a,b)=>a-b);
- report.p95Ms=sorted[Math.ceil(sorted.length*.95)-1];report.stallsAbove250Ms=sorted.filter(n=>n>250).length;
+ report.p95Ms=sorted[Math.ceil(sorted.length*.95)-1];report.stallsAbove250Ms=sorted.filter(n=>n>250).length;report.meanFps=frames.samples.length/(frames.wallMs/1000);
  report.final=await snapshot();await screenshot('after-90-seconds');
  assert(report.final.clockMs-report.initial.clockMs>=85000,'Simulation did not sustain at least 85 seconds of progress');
- assert(report.final.boats.every(b=>!b.retired),'Boat retired during sustained preview');
+ assert(report.final.boats.every(b=>!b.retired),'Boat retired during sustained preview');assert(report.final.wake?.affectedSamples>0,'No measured rival-wake contact samples');
  assert(report.final.state==='open'&&!report.final.paused,'Preview stopped or paused');
  assert(report.final.player.laps>=1||report.final.player.nextGate>=5,'Player did not reach late-course gates in the sustained preview');
- // The fitted course takes about 105 seconds from the beginning of the countdown.
+ // The staggered wake drill takes about 111 seconds from countdown.
  // Continue the same race beyond the fixed measurement window for classification.
  await page.waitForFunction(()=>window.__hydrofestPreviewDiagnostics().state==='closed',{},{timeout:60000});
  report.completed=await snapshot();assert(report.completed.boats.length===6&&report.completed.boats.every(b=>b.status==='finished'&&!b.retired),'Six-boat race classification did not finish cleanly');await screenshot('checkered-flag');
  assert(!report.pageErrors.length&&!report.failedRequests.length,'Browser errors or failed requests');
- assert(report.p95Ms<=50&&report.stallsAbove250Ms===0,'Original frame-time targets not met');
+ assert(report.p95Ms<=50&&report.stallsAbove250Ms===0,'Original frame-time targets not met');if(device==='ipad')assert(report.meanFps>=30,'iPad viewport 30 FPS target not met');
  report.passed=true;
 }catch(e){report.errors.push(String(e));if(page){try{report.failureSnapshot=await page.evaluate(()=>window.__hydrofestPreviewDiagnostics?.());await screenshot('failure');}catch{}}}
 finally{if(browser)await browser.close().catch(()=>{});if(server)server.kill();await writeFile(resolve(out,'vite.log'),log);await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));}
