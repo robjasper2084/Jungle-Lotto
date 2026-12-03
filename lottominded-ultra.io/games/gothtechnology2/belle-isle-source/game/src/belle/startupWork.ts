@@ -34,19 +34,20 @@ export function startupResource<T>(promise:Promise<T>,timeoutMs:number,label:str
  });
 }
 
-type ContextEpoch={generation:number};
-const contextEpochs=new WeakMap<object,ContextEpoch>();
-function textureContextEpoch(canvas:TextureInitializer['domElement']):ContextEpoch|undefined{
+export type StartupContextEpoch={readonly generation:number;subscribe:(listener:()=>void)=>()=>void};
+const contextEpochs=new WeakMap<object,StartupContextEpoch>();
+export function startupContextEpoch(canvas:TextureInitializer['domElement']):StartupContextEpoch|undefined{
  if(!canvas)return;
  const existing=contextEpochs.get(canvas);if(existing)return existing;
- const state={generation:0};
- const invalidate=()=>{state.generation++;};
- // One observer pair per canvas, with no retained renderer or texture references.
+ let generation=0;const listeners=new Set<()=>void>();
+ const state:StartupContextEpoch={get generation(){return generation;},subscribe(listener){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
+ const invalidate=()=>{generation++;for(const listener of [...listeners])listener();};
+ // One observer pair per canvas. Temporary preparation subscriptions are removed on settlement.
  canvas.addEventListener('webglcontextlost',invalidate);
  canvas.addEventListener('webglcontextrestored',invalidate);
  contextEpochs.set(canvas,state);return state;
 }
-type TextureUploadCache={epoch:ContextEpoch|undefined;generation:number|undefined;versions:WeakMap<Texture,number>};
+type TextureUploadCache={epoch:StartupContextEpoch|undefined;generation:number|undefined;versions:WeakMap<Texture,number>};
 const uploaded=new WeakMap<object,TextureUploadCache>();
 export type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'|'domElement'|'getContext'>>;
 /** Uploads cached textures only once per renderer/context generation/version, in short UI-friendly batches.
@@ -55,7 +56,7 @@ export type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'|'domElem
 export async function warmTextureList(renderer:TextureInitializer,textures:Iterable<Texture>,signal?:AbortSignal,yieldTask=yieldStartupTask){
  if(!renderer.initTexture)return 0;
  checkStartupAbort(signal);
- const epoch=textureContextEpoch(renderer.domElement),generation=epoch?.generation;
+ const epoch=startupContextEpoch(renderer.domElement),generation=epoch?.generation;
  const previous=uploaded.get(renderer);
  const cache=previous&&previous.epoch===epoch&&previous.generation===generation?previous:{epoch,generation,versions:new WeakMap<Texture,number>()};
  if(cache!==previous)uploaded.set(renderer,cache);
