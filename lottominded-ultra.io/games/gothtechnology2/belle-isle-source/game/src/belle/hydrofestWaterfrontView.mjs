@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {WATERFRONT_ASSETS,isWaterfrontMesh,waterfrontBoxAllowed,planWaterfrontBuildings} from './hydrofestWaterfront.mjs';
+import {WATERFRONT_ASSETS,isWaterfrontMesh,waterfrontLocalBoundsAllowed,planWaterfrontBuildings} from './hydrofestWaterfront.mjs';
 function disposeTree(root){
  const g=new Set(),m=new Set(),t=new Set();root.traverse(o=>{if(o.geometry)g.add(o.geometry);for(const v of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){m.add(v);for(const x of Object.values(v))if(x?.isTexture)t.add(x);}});for(const x of g)x.dispose();for(const x of m)x.dispose();for(const x of t)x.dispose();
 }
@@ -15,7 +15,11 @@ async function loadAsset(def,course){
  const gltf=await new GLTFLoader().parseAsync(bytes,'./belle/'),original=gltf.scene,selected=new T.Group();original.updateMatrixWorld(true);const meshes=[];
  original.traverse(o=>{if(o.isMesh&&isWaterfrontMesh(def.id,o.name))meshes.push(o);});
  if(!meshes.length){disposeTree(original);throw Error(def.id+' missing exterior groups');}
- for(const o of meshes){const b=new T.Box3().setFromObject(o);if(!waterfrontBoxAllowed({minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z},course)){disposeTree(original);throw Error(def.id+' exterior bounds cross corridor');}}
+ const vertex=new T.Vector3();
+ for(const o of meshes){const attr=o.geometry.attributes.position;let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+  for(let i=0;i<attr.count;i++){vertex.fromBufferAttribute(attr,i).applyMatrix4(o.matrixWorld);const p=course.toLocal(vertex);x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);}
+  if(!waterfrontLocalBoundsAllowed({x0,x1,z0,z1},course)){disposeTree(original);throw Error(def.id+' exterior vertices cross corridor: '+o.name);}
+ }
  // Preserve original world transforms, geometry and textures. Only curated,
  // visible exterior groups enter the preview; omit indoor/riverbank geometry.
  const retainedG=new Set(),retainedM=new Set(),retainedT=new Set();
