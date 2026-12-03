@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
+import {setWheelProfile,SPEED_22} from './wheelProfile.ts';
+import {speedMph} from './speedUnits.ts';
 import {BalanceEngine} from '../../runtime/ride-core/src/balanceEngine.ts';
 import {gentleSteering} from '../../runtime/ride-core/src/rideComfort.ts';
 import {advanceDrive,RIDE_TUNING,spring} from '../../runtime/ride-core/src/rideDynamics.ts';
@@ -13,6 +15,20 @@ const flat:TerrainSampler={
 };
 const create=(terrain:TerrainSampler=flat)=>new RideCore(terrain,{spawn:{position:{x:0,y:0,z:0},headingY:0}});
 function run(core:RideCore,seconds:number,input:Partial<RideActions>={},hz=120){for(let i=0;i<Math.round(seconds*hz);i++)core.advance(1/hz,input);}
+
+test('solo Speed 22 reaches 70 mph and switching to Classic restores the original handling',()=>{
+ const core=create(),classic=create();
+ run(classic,15,{throttle:1});
+ for(const model of [SPEED_22,undefined,SPEED_22]){
+  setWheelProfile(core,model);
+  core.reset({position:{x:0,y:0,z:0},headingY:0});
+  run(core,15,{throttle:1});
+  if(model){
+   assert.equal(speedMph(core.current.speed),70);
+   assert(core.current.speed<=70*.44704+1e-9);
+  }else assert.equal(core.current.speed,classic.current.speed);
+ }
+});
 
 test('wheel center response is gentle, continuous and symmetric while full lock remains available',()=>{
  for(const eye of [false,true]){

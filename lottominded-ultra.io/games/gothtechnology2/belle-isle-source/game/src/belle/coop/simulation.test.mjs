@@ -69,6 +69,22 @@ test('the selected city versus speed profile is applied to the motor, not only i
  for(let i=0;i<180;i++){city.advance(1/120,[command({throttle:1,steer:-.1}),command()]);speed.advance(1/120,[command({throttle:1,steer:-.1}),command()]);}
  assert(speed.actors[0].current.speed>city.actors[0].current.speed+.2);
 });
+test('Speed 22 reaches 70 mph on level pavement while the other wheels keep their limits',()=>{
+ const limit=70*.44704;
+ for(const [vehicleId,kph] of [['euc',21.8*3.6],['euc:city',34.923],['euc:tour',59.546],['euc:trail',80.467]]){
+  const s=sim({vehicleId},{vehicleId:'euc:speed'});
+  const [other,fast]=s.actors,gas=command({throttle:1});
+  for(let i=0;i<15*120;i++){
+   s.advance(1/120,[gas,gas]);
+   assert(fast.current.speed<=limit+1e-9);
+   assert(other.current.speed<=kph/3.6+1e-9);
+  }
+  assert(Math.abs(fast.current.speed-limit)<.001);
+  assert.equal(other.controller.regulatedSpeed,false);
+  for(let i=0;i<5*120;i++)s.advance(1/120,[command(),command({brake:true})]);
+  assert(Math.abs(fast.current.speed)<.15);
+ }
+});
 test('pause freezes both complete simulation clocks and clears queued actions',()=>{
  const s=sim();s.advance(.25,[command({throttle:1}),command({throttle:-1})]);const before=s.actors.map(a=>a.snapshot());
  s.advance(4,[command({throttle:1,hop:true}),command({throttle:1})],true);assert.deepEqual(s.actors.map(a=>a.snapshot()),before);
