@@ -33,3 +33,23 @@ The current ParkTerrain and DisplayedWaterSurface implementations describe groun
 - Existing normal scene/boats are untouched; main.ts changes are additive opt-in entry and early render branch. Native verification must confirm that entering/exiting restores game controls and scene state and that the preview remains unreachable without the query parameter. Preserve all original acceptance gates. Do not merge or deploy.
 
 **Next:** validate candidate build and native interactive screenshots, then add a sourced Detroit River bathymetry adapter and collision-aware underwater streaming, habitat interior and multiplayer support. Do not use the fictional basin as geographic evidence.
+
+## Phase 3 — surveyed-depth import contract and interior review
+
+### Verified source catalog (not yet downloaded or imported)
+- [NOAA H13618](https://www.ngdc.noaa.gov/nos/H12001-H14000/H13618.html): Fighting Island to Belle Isle, August 5–15, 2022; processed LWD BAG product, NAD83 UTM zone 17, CC0. [Catalog including 50 cm BAG](https://catalog.data.gov/dataset/h13618-nos-hydrographic-survey-2022-08-15).
+- [NOAA H13619](https://www.ngdc.noaa.gov/nos/H12001-H14000/H13619.html): Belle Isle to Grosse Pointe, August 11–23, 2022; 50 cm LWD BAG, 219.82 MB, NAD83 UTM 17, IGLD-1985 low water datum, CC0. Use product metadata and retain missing cells, uncertainty and survey limits. These historical data are not for real navigation.
+- [USGS 2022 reef multibeam surveys](https://doi.org/10.5066/P9XH1BUE): Belle Isle and New (East) Belle Isle spawning reefs and other reaches, LAS data. [Metadata](https://data.usgs.gov/datacatalog/data/USGS%3A63064a54d34e3b967a8bd7b5).
+- [USGS 2014–2017 measured and modeled Belle Isle currents](https://doi.org/10.5066/P98TQDJ2): candidate for historical game current fields, not a current-condition feed.
+- [NOAA Great Lakes low water datums](https://tidesandcurrents.noaa.gov/gldatums.html): Detroit River chart datum is a sloping surface. Do not apply one lakewide elevation offset.
+
+No source grid bytes, SHA-256, converted real cells, or real-world coverage acceptance are claimed. Keep raw surveys outside the published Pages asset tree. Offline ingestion must retain dataset/file identifiers, hashes, exact CRS/vertical reference and conversion, registered map origin, conservative minimum depth and uncertainty, water-mask/overhead collision validation and ecological exclusions. Do not fill survey holes, assume depth from surface height, or place a habitat on a documented spawning reef.
+
+`seabreacherZSurveyDepth.mjs` is the game-side preprocessed-grid contract, not a BAG/LAS reader. It accepts a bounded grid in registered Belle-map XZ coordinates and local game water-depth reference, with source hashes and provenance, conservative minimum depth minus uncertainty, no-data blocking, whole swept-envelope coverage, affirmative host wet-area and clearance callbacks. Nine synthetic fixture cases pass; no actual Detroit River grid is enabled. Provenance fields require offline review of actual bytes and transformations; presence of a hash string is not proof of source authenticity.
+
+### Review interiors and interaction
+- Camera-attached 3D dashboard with six live bar gauges, canopy frame, control grips and emergency indicator. Existing text HUD retains exact numbers; no JARVS voice integration or certified controls.
+- Furnished transparent dome with benches, instrument consoles, walking floor, two-sided glazing and support ribs. Dock-latched entry allows a fictional camera transfer into the habitat; not a pressure-tight docking connection or physical airlock. The station walk stays within a clear 1 m disk; W/S walk, A/D turn, Return to Z button. Loss of station eligibility exits the interior.
+- Fix source-inspected modal issue: close only the ride-menu dialog before checking ordinary blocked-state eligibility. Browser verification still required. Review controls have 44 px minimum target sizes.
+- Three additional pure station logic checks; two additional Three.js tests for gauge state, dome side, and furniture clearance. The original three visual tests remain.
+- New exact-source macOS Chrome workflow runs strict TypeScript, unchanged full npm test chain (plus additions), production build, and desktop/390px phone viewport normal-input review. It captures surface, submerged hover, cockpit, emergency surfacing, verifies touch input and return to main, checks opt-in gating, retains failure reports. It does not certify the station walkthrough visually, 90-second native frame performance or physical iPad. Those remain distinct release gates.
