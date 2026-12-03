@@ -1,0 +1,18 @@
+import test from 'node:test';
+import a from 'node:assert/strict';
+import {HydrofestPreviewRace,PREVIEW_COURSE,PREVIEW_GATES,coursePoint,courseDistance,previewSweepAllowed} from './hydrofestPreviewRace.mjs';
+function runPreviewTests(test,a){
+ const zero={throttle:0,steer:0,trim:0};
+ const run=(opts,maxSeconds=320)=>{const race=new HydrofestPreviewRace(opts);race.setPaused(false);let s;for(let i=0;i<maxSeconds*30;i++){s=race.advance(1/30,zero,true);if(s.session.state!=='open')break;}return s;};
+ test('synthetic oval matches distance and ordered gates, with wet corridor clearance',()=>{a.equal(PREVIEW_COURSE.synthetic,true);a.ok(Math.abs(PREVIEW_COURSE.lengthM-2.72*1609.344)<1e-8);a.equal(PREVIEW_GATES.length,8);for(let i=0;i<360;i++){const d=i*PREVIEW_COURSE.lengthM/360,p=coursePoint(d,20);a.ok(Math.abs(courseDistance(p)-d)<1e-7);a.ok(previewSweepAllowed(p,p));}a.equal(previewSweepAllowed({x:0,z:0},{x:0,z:0}),false);a.equal(previewSweepAllowed(coursePoint(0,69),coursePoint(0,69)),false);});
+ test('conservative swept hull cannot cut across oval infield',()=>{a.equal(previewSweepAllowed(coursePoint(200),coursePoint(PREVIEW_COURSE.lengthM/2-200)),false);});
+ test('four boats complete a three-lap race through actual integrated dynamics',()=>{const s=run({laps:3});a.equal(s.session.state,'closed');a.equal(s.results.length,4);a.ok(s.results.every(r=>r.status==='finished'&&r.laps===3&&r.extraLaps===0));a.ok(s.results.every(r=>r.bestLapMs>60000&&r.bestLapMs<95000));});
+ test('six boats complete a one-lap race with no contact retirement',()=>{const s=run({laps:1,opponents:5},150);a.equal(s.session.state,'closed');a.equal(s.results.length,6);a.ok(s.results.every(r=>r.status==='finished'&&r.laps===1));});
+ test('fixed steps are independent of normal render frame partitions',()=>{const p=new HydrofestPreviewRace(),q=new HydrofestPreviewRace();p.setPaused(false);q.setPaused(false);for(let i=0;i<180;i++)p.advance(1/60,zero,true);for(let i=0;i<90;i++)q.advance(1/30,zero,true);a.deepEqual(p.snapshot(),q.snapshot());});
+ test('paused or long frame gaps cannot skip simulated timing',()=>{const r=new HydrofestPreviewRace();a.equal(r.advance(.1,zero,true).session.clockMs,0);r.setPaused(false);r.advance(.1,zero,true);const t=r.snapshot().session.clockMs;const s=r.advance(1,zero,true);a.equal(s.session.clockMs,t);a.equal(s.paused,true);r.setPaused(false);a.ok(r.advance(.1,zero,true).session.clockMs>t);});
+ test('manual control leaves pilot stopped without throttle, while rivals move',()=>{const r=new HydrofestPreviewRace();r.setPaused(false);for(let i=0;i<180;i++)r.advance(1/60,zero,false);const s=r.snapshot();a.equal(s.player.telemetry.speedMps,0);a.ok(s.boats[1].pose.speedMps>0);});
+ for(const [steer,reason] of [[-1,'course boundary'],[1,'boat contact']])test('manual '+reason+' retires without crediting invalid progress',()=>{const r=new HydrofestPreviewRace({opponents:1});r.setPaused(false);let s;for(let i=0;i<1800;i++){s=r.advance(1/30,{throttle:1,steer},false);if(s.boats[0].retired)break;}a.equal(s.boats[0].retired,true);a.equal(s.reason,reason);a.equal(s.player.laps,0);a.ok(previewSweepAllowed(s.boats[0].pose,s.boats[0].pose));});
+ test('red flag abort is terminal and never awards a result',()=>{const r=new HydrofestPreviewRace();r.setPaused(false);r.advance(.1,zero,true);const s=r.abort();a.equal(s.session.state,'aborted');a.equal(s.results,null);a.equal(r.advance(.1,zero,true).session.clockMs,s.session.clockMs);});
+ test('input and roster limits are enforced',()=>{a.throws(()=>new HydrofestPreviewRace({opponents:6}));a.throws(()=>new HydrofestPreviewRace({laps:2}));const r=new HydrofestPreviewRace();a.throws(()=>r.advance(-1,zero));a.throws(()=>r.advance(.1,{throttle:2,steer:0}));});
+}
+runPreviewTests(test,a);

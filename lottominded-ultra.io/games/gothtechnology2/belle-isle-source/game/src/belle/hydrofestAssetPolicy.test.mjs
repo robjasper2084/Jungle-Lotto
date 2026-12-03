@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {HYDRO_ASSET_BUDGETS,HYDRO_ANCHORS,HYDRO_MODEL_BASELINE,inspectHydroGlb,validateHydroAsset} from './hydrofestAssetPolicy.mjs';
+const base=inspectHydroGlb(readFileSync(new URL('../../public/belle/vehicles/hydroplane.glb',import.meta.url)));
+test('exact existing GLB baseline meets exterior budget with all runtime anchors',()=>{assert.equal(base.triangles,HYDRO_MODEL_BASELINE.triangles);assert.equal(base.bytes,HYDRO_MODEL_BASELINE.bytes);assert.equal(base.primitives,14);assert.equal(base.materials,10);assert.equal(base.textures,0);assert.equal(validateHydroAsset(base,'LOD0'),true);});
+test('higher detail mode requires real embedded maps',()=>{assert.throws(()=>validateHydroAsset(base,'LOD0',{requireTextures:true}),/No embedded/);assert.equal(validateHydroAsset({...base,images:[[2048,2048]]},'LOD0',{requireTextures:true}),true);});
+test('texture limits and malformed dimensions fail closed',()=>{for(const size of [[4096,2048],[0,2],[-1,128],[NaN,512]])assert.throws(()=>validateHydroAsset({...base,images:[size]},'LOD0'));});
+test('invalid anchors and cockpit display type fail',()=>{assert.throws(()=>validateHydroAsset({...base,anchors:{...base.anchors,Driver_Eye:0}},'LOD0'));assert.throws(()=>validateHydroAsset({...base,anchors:{...base.anchors,Helm_Wheel:2}},'LOD0'));assert.throws(()=>validateHydroAsset({...base,anchorTypes:{...base.anchorTypes,Cockpit_Display:'node'}},'LOD0'));});
+test('all geometry tier budgets are enforced',()=>{for(const tier of ['LOD0','LOD1','LOD2']){const t={...base,triangles:HYDRO_ASSET_BUDGETS[tier]};assert.equal(validateHydroAsset(t,tier),true);assert.throws(()=>validateHydroAsset({...t,triangles:t.triangles+1},tier));}});
+test('collision proxy must be a single untextured mesh and within 128 triangles',()=>{const r={...base,triangles:64,primitives:1,meshes:1,materials:0,images:[]};assert.equal(validateHydroAsset(r,'collision'),true);assert.throws(()=>validateHydroAsset({...r,primitives:2},'collision'));assert.throws(()=>validateHydroAsset({...r,triangles:129},'collision'));assert.throws(()=>validateHydroAsset({...r,images:[[64,64]]},'collision'));});
+test('invalid GLB header and truncated files are rejected',()=>{assert.throws(()=>inspectHydroGlb(new Uint8Array(20)));assert.throws(()=>inspectHydroGlb(new Uint8Array(8)));});

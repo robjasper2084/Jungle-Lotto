@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#071923">
+  <title>Detroit Hydrofest | Race Preview</title>
+  <link rel="stylesheet" href="./src/belle/hydrofestPreview.css">
+</head>
+<body>
+  <main class="race-stage">
+    <section id="view" aria-label="Hydroplane race 3D view"><div id="error" role="alert" hidden></div></section>
+    <header class="race-header">
+      <div class="brand">
+        <small>GOTH TECHNOLOGY / BELLE ISLE EXPLORER</small>
+        <h1>DETROIT HYDROFEST</h1>
+        <p id="course-label">Development preview · synthetic 2.72-mile test oval</p>
+      </div>
+      <nav class="race-actions" aria-label="Race actions">
+        <button id="setup-toggle" type="button" aria-haspopup="dialog" aria-controls="setup-dialog">Setup</button>
+        <button id="camera" type="button" disabled aria-label="Change race camera">Chase view</button>
+        <button id="reset" type="button" disabled>Reset</button>
+        <button id="start" type="button" class="primary" disabled>Start race</button>
+        <button id="next-session" type="button" class="primary" hidden disabled>Next championship session</button>
+      </nav>
+    </header>
+    <section id="banner" aria-label="Race state">
+      <div class="banner-line"><strong id="flag">LOADING HYDROPLANE</strong><span id="clock">00:10.000</span></div>
+      <div id="message">Loading vehicle model…</div>
+    </section>
+    <aside class="race-hud" aria-label="Live race information">
+      <div class="speed"><span id="speed">0</span><span class="unit">MPH</span></div>
+      <div id="standing">P1 / 6 · Lap 0 / 1</div>
+      <div id="team-label"></div><div id="wake-status"></div>
+      <div class="course-map"><canvas id="map" width="280" height="240" role="img" aria-label="Course map showing boats and the next timing gate"></canvas><span id="map-label">Live standings and next buoy</span></div>
+      <div id="race-callout" role="status">Race control ready.</div>
+      <div id="notice" role="status">Choose a race and start.</div>
+      <details id="race-telemetry">
+        <summary>Telemetry &amp; standings</summary>
+        <div class="values">
+          <div><span>BEST LAP</span><b id="best">—</b></div><div><span>LIVE LAP</span><b id="lap">—</b></div>
+          <div><span>TURBINE N2 MODEL</span><b id="n2">0%</b></div><div><span>THERMAL LOAD</span><b id="heat">0%</b></div>
+          <div><span>PITCH / ROLL</span><b id="attitude">0° / 0°</b></div><div><span>BLOW-OVER RISK</span><b id="risk">0%</b></div>
+          <div><span>NEXT GATE</span><b id="gate">1 / 8</b></div><div><span>START PENALTY</span><b id="penalty">—</b></div>
+        </div>
+        <ol id="results" aria-label="Official preview results"></ol>
+        <section id="weekend-panel" hidden><strong id="weekend-status"></strong><p>Preview qualifying: 100 MPH. Four 3-lap heats, 5-lap final; winner of the final is champion.</p><ol id="weekend-points" aria-label="Championship points"></ol></section>
+      </details>
+    </aside>
+    <div class="controls" role="group" aria-label="Driving controls">
+      <button type="button" data-key="KeyA" aria-label="Steer left">◀ <span>Left</span></button>
+      <button type="button" data-key="KeyW" class="power" aria-label="Hold to apply throttle">Throttle ↑</button>
+      <button type="button" data-key="KeyD" aria-label="Steer right"><span>Right</span> ▶</button>
+      <button type="button" data-key="KeyQ" aria-label="Trim down">Trim −</button>
+      <button type="button" data-key="KeyE" aria-label="Trim up">Trim +</button>
+    </div>
+  </main>
+  <dialog id="setup-dialog" aria-labelledby="setup-title" aria-describedby="setup-intro">
+    <div class="setup-heading"><div><small>DETROIT HYDROFEST</small><h2 id="setup-title">Race setup</h2></div><button id="setup-close" type="button" aria-label="Close race setup" autofocus>Done <span aria-hidden="true">×</span></button></div>
+    <p id="setup-intro">Set your event, choose a team and prepare to race. Settings lock while a session is underway.</p>
+    <section class="setup-section" aria-labelledby="event-settings-title">
+      <h3 id="event-settings-title">Event</h3>
+      <div class="settings-grid">
+        <label>Course<select id="course"><option value="training">Training oval</option><option value="detroit-map-candidate" disabled>Detroit River map candidate</option></select></label>
+        <label>Event<select id="event-mode"><option value="single">Single race</option><option value="weekend">Championship weekend</option></select></label>
+        <label>Race<select id="laps"><option value="1" selected>1 lap</option><option value="3">3 laps</option><option value="5">5 laps</option></select></label>
+        <label>Field<select id="field"><option value="1">2 boats</option><option value="3">4 boats</option><option value="5" selected>6 boats</option></select></label>
+        <label>Handling<select id="handling"><option value="arcade">Arcade</option><option value="sport" selected>Sport</option><option value="professional">Professional</option></select></label>
+        <label>Team<select id="team"><option value="blue-flame">8 · Blue Flame</option><option value="motor-city">21 · Motor City Thunder</option><option value="crimson">33 · Crimson River</option><option value="emerald">44 · Emerald Current</option><option value="violet">62 · Violet Velocity</option><option value="silver">91 · Silver Arrow</option></select></label>
+      </div>
+      <div class="check-options"><label><input id="wakes" type="checkbox" checked> Physical wakes</label><label><input id="wake-drill" type="checkbox"> Staggered wake drill</label><label><input id="auto" type="checkbox"> AI demo</label></div>
+    </section>
+    <section class="setup-section" aria-labelledby="fleet-title">
+      <h3 id="fleet-title">Detailed racing fleet</h3><input id="review-file" type="file" accept=".zip,application/zip" hidden>
+      <div class="settings-actions"><button id="review-load" type="button" disabled>Load racing fleet ZIP</button><button id="review-original" type="button" disabled>Use existing fleet</button></div>
+      <p id="review-status" role="status">Loading detailed racing fleet…</p>
+    </section>
+    <section class="setup-section" aria-labelledby="sound-title">
+      <h3 id="sound-title">Sound &amp; waterfront</h3><div class="settings-actions"><button id="festival-sound" type="button" disabled>Enable sound</button><label class="check"><input id="festival-speech" type="checkbox" disabled> Spoken commentary</label></div>
+      <p id="festival-status">Festival scenery appears on the Detroit map candidate. Sound is synthesized.</p><p id="waterfront-status" role="status">Mapped architecture loads only on Detroit course.</p>
+      <p id="scenery-status" role="status">Original bridge and mapped trees load on the Detroit course.</p>
+    </section>
+    <section class="setup-section" aria-labelledby="device-title">
+      <h3 id="device-title">Device check</h3><div class="settings-actions"><button id="device-record" type="button" disabled>Record 90-second device test</button><button id="device-report" type="button" disabled>Save device report</button></div>
+      <p id="device-status" role="status">Use Detroit course, six boats, one lap, wake drill, AI demo and the verified detailed fleet.</p>
+    </section>
+    <section class="setup-section" aria-labelledby="controls-title">
+      <h3 id="controls-title">How to drive</h3>
+      <p>Hold W or ↑ to apply throttle. A/D or ←/→ steer; release throttle to slow. Q/E adjusts momentary trim. Turn left around the oval. Space pauses; V changes camera. AI demo drives your boat.</p>
+      <p>On a touchscreen, hold the driving buttons. Choose a camera with the camera button above the river.</p>
+    </section>
+    <footer class="setup-footer"><p>Development race preview. The Detroit course uses mapped shore outlines and existing Detroit exterior assets. Buoy placement and underwater clearance remain unverified. This preview does not change the live game or enable multiplayer.</p><a href="./">Back to Belle Isle Explorer</a></footer>
+  </dialog>
+  <script type="module">
+    if (import.meta.env.DEV) {
+      const {installHydrofestHud} = await import('./src/belle/hydrofestHud.mjs');
+      installHydrofestHud();
+      await import('./src/belle/hydrofestPreviewView.mjs');
+    } else {
+      const error = document.getElementById('error');error.hidden = false;
+      error.textContent = 'This race preview is available only in the development build.';
+      document.getElementById('flag').textContent = 'DEVELOPMENT PREVIEW';
+      document.getElementById('message').textContent = 'Return to Belle Isle Explorer to play the live game.';
+    }
+  </script>
+</body>
+</html>
