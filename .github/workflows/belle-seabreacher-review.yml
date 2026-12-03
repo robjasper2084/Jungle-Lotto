@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: belle-seabreacher-review-${{ github.ref }}
   cancel-in-progress: true
@@ -26,6 +27,7 @@ jobs:
       VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
       VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
       VITE_STAGED_BELLE_ARCHITECTURE: '1'
+      Z_SURVEY_DIR: ${{ runner.temp }}/z-pinned-survey
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,6 +53,14 @@ jobs:
         run: |
           npm ci
           npx playwright install chrome
+      - name: Download original successful NOAA review artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: seabreacher-noaa-review
+          path: ${{ runner.temp }}/z-pinned-survey
+          run-id: 47026311981
+          github-token: ${{ github.token }}
+          repository: robjasper2084/Jungle-Lotto
       - name: Desktop normal-input review
         if: steps.build.outcome == 'success' && steps.browser.outcome == 'success'
         timeout-minutes: 14

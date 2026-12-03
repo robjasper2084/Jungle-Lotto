@@ -9,6 +9,41 @@ import {createNativeTouchSequence} from './native-touch-sequence.mjs';
 const game=resolve(import.meta.dirname,'..'),device=process.env.Z_DEVICE==='phone'?'phone':'desktop',out=resolve(game,'output/seabreacher-review',device);
 await mkdir(out,{recursive:true});
 const report={passed:false,commit:process.env.Z_SHA,device,checks:[],errors:[],requests:[],captures:[],limitations:'Native Chrome browser UI/visual review, not sustained native performance acceptance or physical device certification.'};
+async function inspectRealSurvey({page,geo,expect,tap,report,out,resolve,readFile,createHash,assert}){
+ const folder=process.env.Z_SURVEY_DIR;
+ if(!folder){report.surveyReview={passed:false,skipped:true,reason:'Pinned NOAA review artifact was not supplied'};return;}
+ const pack=await readFile(resolve(folder,'depth-pack.json')),receiptBytes=await readFile(resolve(folder,'report.json')),receipt=JSON.parse(receiptBytes),geographic=JSON.parse(await readFile(resolve(folder,'geographic-coverage.json'),'utf8')),sourceHead=(await readFile(resolve(folder,'commit.txt'),'utf8')).trim();
+ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const packHash='3e210eb33843978e44d5ebf7411c2c2c03e9b5c68068f6373cae006b4ac853a3',mapHash='eb36e093fc477055c217025668403fc5d2c422bfdc9d9021769192dbb5660d87';
+ const survey={passed:false,sourceRun:47026311981,artifactId:15682952279,sourceHead,packHash:sha(pack),mapHash,readOnly:true,captures:[]};report.surveyReview=survey;
+ assert.equal(sourceHead,'c4ce8754a6e2870d7c7d00675b4f0807199850f3','Original survey source identity');
+ assert.equal(sha(pack),packHash);assert.equal(receipt.packSha256,packHash);assert.equal(receipt.gameMapSha256,mapHash);assert.equal(receipt.status,'review-only');
+ assert.equal(receipt.coveredCells,4015);assert.equal(receipt.totalCells,12000);
+ assert.equal(geographic.packSha256,packHash);assert.equal(geographic.gameMapSha256,mapHash);assert.equal(geographic.reviewOnly,true);assert.equal(geographic.approvedDiveCells,0);
+ assert.equal(geographic.surveyed,4015);assert.equal(geographic.excluded,1);assert.equal(geographic.wetCandidates,4014);assert.equal(geographic.chunks,11);assert.equal(geographic.triangles,21740);
+ const data=JSON.parse(pack);assert.deepEqual(data.sources.map(s=>[s.id,s.sha256]),[['H13618','a071c27659463a9a38aa9fe0e6d9516b55b8a7868ba500a6d73bea600af5fa20'],['H13619','26200ce6a2527895978e990abb9d7e8e5f2c8adef718a8be9b1892d236866769']]);
+ const awaitFrames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));
+ const screenshot=async name=>{await awaitFrames();const bytes=await page.screenshot({path:resolve(out,name+'.png'),timeout:120000});survey.captures.push({name,sha256:sha(bytes)});return bytes;};
+ const lock=()=>expect(page.locator('#z-geo-pilot')).toBeDisabled();
+ // Real file picker path, negative receipt first, no injected terrain, pilot or pose.
+ await page.locator('#z-geo-pack').setInputFiles({name:'depth-pack.json',mimeType:'application/json',buffer:pack});
+ await page.locator('#z-geo-receipt').setInputFiles({name:'report.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...receipt,packSha256:'0'.repeat(64)}))});
+ await tap('#z-geo-load');await expect(page.locator('#z-geo-status')).toContainText('Survey rejected:');await lock();
+ await screenshot('05-survey-rejected');
+ await page.locator('#z-geo-receipt').setInputFiles({name:'report.json',mimeType:'application/json',buffer:receiptBytes});
+ await tap('#z-geo-load');await expect(page.locator('#z-geo-status')).toContainText('Read-only; no approved geographic clearance.');
+ for(const [key,value] of Object.entries({covered:'4015',excluded:'1',candidates:'4014',triangles:'21740'}))await expect(geo).toHaveAttribute('data-'+key,value);
+ await lock();
+ const canvas=page.locator('#game');
+ await awaitFrames();
+ const overview=sha(await canvas.screenshot({timeout:120000}));await screenshot('06-survey-overview');
+ await tap('#z-geo-right');await awaitFrames();const rotated=sha(await canvas.screenshot({timeout:120000}));
+ assert.notEqual(rotated,overview,'Survey view did not change after normal camera rotation');await screenshot('07-survey-rotated');
+ await tap('#z-geo-near');await awaitFrames();const zoomed=sha(await canvas.screenshot({timeout:120000}));
+ assert.notEqual(zoomed,rotated,'Survey view did not change after normal zoom');await screenshot('08-survey-close');
+ await lock();survey.canvasHashes={overview,rotated,zoomed};survey.coverage=geographic;survey.passed=true;
+ report.checks.push('Pinned real NOAA survey pack loaded through normal file controls; invalid receipt rejected; coverage and mesh counts match; read-only camera rotation and zoom; geographic pilot remains locked');
+}
 let server,browser,page;
 try{
  const receipt=JSON.parse(await readFile(resolve(game,'dist/seabreacher-build.json'),'utf8'));
@@ -54,6 +89,7 @@ try{
  if(!await page.locator('#ride-menu').isVisible())await tap('#tools-toggle');await tap('#seabreacher-geographic-enter');
  const geo=page.locator('#seabreacher-geographic-review');await expect(geo).toBeVisible();await expect(page.locator('#z-geo-pilot')).toBeDisabled();await expect(page.locator('#z-geo-status')).toContainText('No survey loaded');
  await tap('#z-geo-load');await expect(page.locator('#z-geo-status')).toContainText('Select both');await expect(page.locator('#z-geo-pilot')).toBeDisabled();
+ await inspectRealSurvey({page,geo,expect,tap,report,out,resolve,readFile,createHash,assert});
  await tap('#z-geo-exit');await expect(geo).toHaveCount(0);report.checks.push('geographic review entry/exit; no pack means no pilot');
  url.searchParams.delete('seabreacher-review');await page.goto(url.href,{waitUntil:'domcontentloaded'});await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');await expect(page.locator('#seabreacher-review-enter')).toHaveCount(0);await expect(page.locator('#seabreacher-geographic-enter')).toHaveCount(0);report.checks.push('no review entry without opt-in');
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.requests,[]);report.passed=true;
