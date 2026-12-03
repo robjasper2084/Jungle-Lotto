@@ -101,7 +101,7 @@ The new `wintergardenFramePacing.test.mjs` suite had **four expected failures an
 
 The Wintergarden workflow now also triggers for changes to `main.ts`, `frameBudget.ts` and the settings HTML. Its native browser script, inputs, timing and assertions are unchanged. The branch handoff test does not execute the complete exterior loop; native integration and physical-device qualification remain separate.
 
-## Complete candidate validation
+## Initial PR candidate validation
 
 | Check | Result |
 | --- | --- |
@@ -118,6 +118,28 @@ The initial complete-suite attempt failed on two omitted sparse-checkout fixture
 The successful build retains warnings about the ancestor Astro TypeScript configuration, JSON import attributes, mixed static/dynamic imports and chunk size. These are reported rather than suppressed. The final build has no missing-asset warnings. Its generated `street-detail-stats.json` elapsed-time change was restored and is excluded from the candidate.
 
 These results establish compilation, packaging and tested behavior on the pinned source. They do not establish native presented FPS, GPU headroom, exact framebuffer equivalence or physical-iPad performance.
+
+## Additive native frame-target integration
+
+Review of the original Wintergarden playtest found that its fresh browser context uses Automatic/cap60. It never selects 90, reloads the saved setting or backgrounds the page. Its 180-interval observation has no FPS acceptance threshold, and its reentry condition can reuse an older interior timestamp. These facts limit what a successful original playtest can establish; its original script and requirements are preserved.
+
+The separate `Belle Isle frame-target integration` workflow adds independent desktop and phone-viewport jobs on native macOS Metal, with `fail-fast: false`. Each new job has its own 35-minute budget. The original Wintergarden and 90-second riding workflows, scripts, deadlines, quality rules and frozen runner stay byte-identical to the first published PR candidate.
+
+The new `scripts/frame-target-browser.mjs` driver:
+
+1. Selects High and each supported cap through the public Settings controls, then reloads and verifies the saved numeric 90 target. It checks the applied exterior HUD values as well as the UI and saved state: requested/effective High, scale 1, selected cap and DPR1.
+2. Uses the public Guide and Riverwalk entrance for interior visits at 90, 30 and 60. Every entry requires an interior timestamp newer than the pre-entry snapshot. Every exit requires actual exterior frame progression and the original Riverwalk location allowance.
+3. Retains every observed RAF timestamp and distinct interior-frame snapshot during its sampling windows. Summaries retain all raw intervals, p50/p95/p99/max, observed submission rate and every interval over 250 ms. A 60-FPS observation with a selected 90 cap never becomes a 90-FPS acceptance result.
+4. Moves to another actual browser tab and back. It requires trusted focus/visibility events, two unchanged observations while hidden/unfocused, and a fresh resumed interior frame. The foreground-paint wait has an explicit host deadline. Partial snapshots and events survive a failed assertion. This does not expose or claim native proof of the private first-resume simulation delta; the deterministic branch test covers that exact value.
+5. Records the actual Metal renderer, both initial and reloaded HTML hashes, and browser-consumed index/main/Wintergarden JavaScript hashes. Same-origin HTTP failures and request failures are retained. Only an old-navigation `ERR_ABORTED` observed during the deliberately requested reload is classified as an intentional reload cancellation; its record is still retained.
+
+`frame-target-build.mjs` binds the source commit/tree, actual workflow SHA, original-script identities, complete built-file inventory and generated timing provenance. It rejects dirty or untracked inputs, a preexisting build at input capture, changed assets and generated changes beyond `buildMs`. Its receipt is kept outside the served build. The old sustained-trace receipt helper has a different historical harness pin; that contract is left untouched rather than repurposed for this lane.
+
+The new evidence and receipt modules have **18 focused unit tests**, including negative controls for stale timestamps, wrong/string-valued caps, quality reductions, synthetic events, source/build drift, asset changes, forged timing evidence and retention of long stalls. They are registered in the existing npm test chain without altering the frozen runner. Independent review corrections preserve failed focus observations, the pre-reload observer receipt and the reloaded document's source identity.
+
+The complete follow-up `npm test` run passes **2,515 cases, zero failures, with the same four existing skips** (2,519 total). Syntax checks pass for all new scripts, the workflow YAML parses successfully, and explicit byte comparisons confirm the original workflows, native drivers, frozen runner, historical receipt contract and runtime loop are unchanged.
+
+The native entry point correctly refuses this Linux workspace before browser execution and writes a failed preflight receipt. Actual native execution remains pending. Every integration report explicitly keeps native performance, pixel equivalence, physical-device and release acceptance false, even when settings/lifecycle integration succeeds.
 
 ## Acceptance for the full optimization goal
 
