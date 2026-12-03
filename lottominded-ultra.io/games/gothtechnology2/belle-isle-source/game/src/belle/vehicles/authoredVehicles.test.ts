@@ -1,4 +1,6 @@
 import test from 'node:test';
+import './jetsonFootprint.test.ts';
+import './jetsonMechanics.test.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
