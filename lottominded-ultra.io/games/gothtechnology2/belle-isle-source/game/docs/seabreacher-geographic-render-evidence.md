@@ -1,0 +1,19 @@
+# Geographic survey rendering evidence — isolated follow-up
+This branch starts from PR #346 candidate c4ce8754a6e2870d7c7d00675b4f0807199850f3. Do not merge it into that PR while the current exact-head NOAA/native runs are queued. No normal game, surface boat physics, collision thresholds, approval cells, or release workflow gates are changed.
+
+## Source conversion first
+Use the successful original NOAA H13618/H13619 artifact from the identified workflow run, not a fixture. Verify the run's head, original hashes, source-metadata.json (WKT, CRS, bands, no-data, affine, XML), selected horizontal operation and local LWD metadata, coverage counts, pack/map hashes, geographic audit and unknown regions. Do not reinterpret an unsuccessful report as a valid survey. The receipt validator binds file consistency, not independent authenticity. No actual depth pack was available when staging this branch.
+
+## Native rendering review
+The opt-in geographic viewer adds a read-only submerged camera selected from a fully covered 3×3 neighborhood using source conservative depths, prioritizing local relief. No patch means no underwater inspection. The camera is not a vessel, no physical clearance is inferred, and the geographic pilot stays locked. A renderer evidence query flag publishes actual completed-render camera and draw receipts only in the review dialog.
+On a native macOS Chrome runner with Node 24, build this exact branch using the original production build flags (retain High quality, normal map and assets). Run the complete existing npm check and npm test chain plus appended tests. Generate dist/seabreacher-build.json from the exact HEAD and SHA-256 of dist/index.html using the existing native review workflow's build-receipt step. Install Playwright Chrome at the gothtechnology2 project root as in the original native workflow.
+Extract the reviewed actual NOAA artifact to a local directory outside the repo. Set Z_SURVEY_DIR to that directory, Z_SURVEY_SHA to the verified successful import commit, Z_SURVEY_RUN to its GitHub run ID and Z_SHA to this exact built commit. Run from game:
+    Z_DEVICE=desktop node scripts/seabreacher-geographic-render-evidence.mjs
+    Z_DEVICE=phone node scripts/seabreacher-geographic-render-evidence.mjs
+Retain output/seabreacher-geographic-evidence/ for both devices. The script verifies the exact map and import pack hashes, original source identities, real metadata receipts, actual mesh triangle count, then selects normal file inputs and renders overview, oblique shoreline, submerged floor and restored overview. Captures require positive actual draw/triangle counts, completed GPU fence and screenshot SHA-256. Preserve failure receipts; never replace missing files with fixtures. Manually inspect the PNGs for alignment, visible gaps and terrain appearance. The phone is a viewport, not physical hardware.
+
+## Collision and performance remain separate
+Do not infer native bridge/pier/reef or moving-vessel clearance from the survey preview. Require independently reviewed real cells, reef boundaries and a current world swept-volume callback, then validate actual submerged normal-input navigation, floor clearance, obstruction handling and emergency ascent. Keep geographic navigation locked in this branch. Retain the original 90-second desktop/phone tests, p95 <= 50 ms, zero intervals >250 ms, unchanged graphics quality and physical iPad acceptance; the read-only screenshots do not replace any release gate.
+
+## Local logic verification
+Six synthetic camera-selection cases and five synthetic receipt-validation cases passed using source-level logic in an isolated JS environment. Three.js/browser rendering and the actual survey import are not claimed as verified. No new hosted review workflow was dispatched for this separate branch; the exact existing import/native runs remain the current evidence source.
