@@ -3,6 +3,7 @@ import * as T from 'three';
 // Dimensions are provisional festival furniture, not surveyed architecture.
 export function createFestivalScene(plan,{reduced=false}={}){
  const group=new T.Group();group.name='Hydrofest provisional festival';
+ let equipment=0;
  const boxes=[],people=[],palette=[0x1f4b81,0xe8b63f,0xe0e5de,0x913d37,0x32694e,0x302e38],skins=[0xc1936b,0x9d704d,0xe2b38c,0x765039];
  const ground=.12;
  function box(site,x,y,z,sx,sy,sz,color,rotation=0){
@@ -31,6 +32,10 @@ export function createFestivalScene(plan,{reduced=false}={}){
    for(const x of [-5.7,5.7])for(const z of [-8.7,8.7])box(site,x,1.8,z,.18,3.6,.18,0xb7c4c9);
    box(site,0,3.7,0,12.3,.30,18.3,0x1c465d);
    box(site,4.9,1,0,.65,1.7,7.3,0x9eaaa7);
+   // Tool cabinets, service carts, spare-prop crates, benches and team canopy fascia.
+   for(const z of [-6,0,6]){box(site,4.9,.64,z,.92,.8,1.55,z===0?0xd5b047:0x2b4c64);box(site,4.9,1.08,z,1,.09,1.65,0xd1d6d6);for(const q of [-.56,.56])box(site,4.9,.20,z+q,.46,.32,.26,0x252d33);equipment++;}
+   for(const z of [-7.2,7.2]){box(site,1.6,.57,z,1.8,.66,1.2,0x877459);box(site,1.6,.93,z,1.9,.09,1.3,0xa89e85);equipment++;}
+   box(site,-4.9,3.38,0,.18,.55,15,site.id.endsWith('west')?0x20a2e8:0xe9b62c);
    for(let i=0;i<8;i++)person(site,-4+(i%4)*2.1,.24,-5+Math.floor(i/4)*9,i,true);
   }else if(site.kind==='gantry'){
    box(site,0,.18,0,9,.36,13,0x737b7d);
@@ -63,7 +68,7 @@ export function createFestivalScene(plan,{reduced=false}={}){
  // Bound includes the whole fixed crowd, plus any sub-metre arm motion.
  if(arms.boundingSphere)arms.boundingSphere.radius+=1;
  let last=-1;
- return {group,counts:{structures:boxes.length,spectators:plan.spectators,crew:plan.crew,drawBatches:4},update(clockMs){
+ return {group,counts:{structures:boxes.length,spectators:plan.spectators,crew:plan.crew,equipment,drawBatches:4},update(clockMs){
   const tick=Math.floor(clockMs/125);if(reduced||tick===last)return;last=tick;
   for(let i=0;i<people.length;i++){armTransform(dummy,people[i],tick*.125);dummy.updateMatrix();arms.setMatrixAt(i,dummy.matrix);}
   arms.instanceMatrix.needsUpdate=true;
