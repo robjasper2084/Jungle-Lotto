@@ -88,8 +88,15 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
    batches=batchRigidChildren(model,animated,choice.vehicle==='jetson'?(mesh)=>isCockpitPresentationMesh(mesh,model):undefined);
   const lamps=[...materials.values()].filter((m):m is T.MeshStandardMaterial=>m instanceof T.MeshStandardMaterial&&/Front white position lamp|CR_Headlamp|CR_RearLamp/.test(m.name)).map(material=>({material,intensity:material.emissiveIntensity}));
   root.updateMatrixWorld(true);
-  return {root,rider,jetson,choice:{...choice},eye(out){root.updateMatrixWorld(true);return head?head.getWorldPosition(out).add(new T.Vector3(0,.07,0)):out.set(root.position.x,root.position.y+(choice.vehicle==='corleo'?2.1:1.25),root.position.z);},
-   firstPerson(value){firstPersonView=value;variants?.setFirstPerson(value);heads.forEach(o=>o.visible=!value);},
+  let appliedView:boolean|undefined;
+  return {root,rider,jetson,choice:{...choice},eye(out){
+    // getWorldPosition updates the head and its ancestors without a second
+    // traversal of every Jetson mesh before rendering.
+    if(!jetson)root.updateMatrixWorld(true);
+    if(head){head.getWorldPosition(out);out.y+=.07;return out;}
+    return out.set(root.position.x,root.position.y+(choice.vehicle==='corleo'?2.1:1.25),root.position.z);
+   },
+   firstPerson(value){if(jetson&&appliedView===value)return;appliedView=firstPersonView=value;variants?.setFirstPerson(value);heads.forEach(o=>o.visible=!value);},
    update(p,dt,running,power,energy,lights=true,brake=false,input){
     root.userData.corleoAction=p.corleoAction;root.userData.corleoTime=p.corleoTime;root.userData.corleoPhase=p.corleoPhase;
     root.position.set(p.x,p.y-(choice.vehicle==='corleo'?.18:0),p.z);root.rotation.set(p.pitch,p.heading,p.roll,'YXZ');

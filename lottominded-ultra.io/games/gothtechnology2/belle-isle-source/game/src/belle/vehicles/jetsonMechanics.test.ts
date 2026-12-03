@@ -7,6 +7,20 @@ import {batchRigidChildren} from '../coop/batchRigid.ts';
 import {createJetsonAccess} from './jetsonAccess.ts';
 import {createJetsonPropulsion} from './jetsonPropulsion.ts';
 import {JETSON_SCALE} from './jetsonFootprint.ts';
+import {instruments} from './jetsonInstruments.ts';
+
+test('identical display frames reuse the full resolution texture while controls keep moving',()=>{
+ let uploads=0,controls=0;
+ const context=new Proxy({}, {get:()=>()=>{}});
+ const controller={state:{},context,_applyControls(){controls++},_texture:{set needsUpdate(on:boolean){if(on)uploads++}}} as unknown as Parameters<typeof instruments>[0];
+ const input={speed_mps:0,proximity_m:0,entry:1,power:0,attitude_roll_deg:0};
+ for(let i=0;i<100;i++)instruments(controller,{}, {...input,yaw:i*.01},0,true);
+ assert.equal(controls,100);assert.equal(uploads,1);
+ instruments(controller,{}, {...input,attitude_roll_deg:.001},0,true);
+ assert.equal(uploads,2);
+ instruments(controller,{}, {...input,entry:.999},0,true);
+ assert.equal(uploads,3);
+});
 
 async function load(id='jetson-one'){
  // Only image decoding requires a browser. Keep the actual node transforms,
