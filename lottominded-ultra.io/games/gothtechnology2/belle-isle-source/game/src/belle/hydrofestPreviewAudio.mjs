@@ -1,7 +1,7 @@
 import {hydrofestSoundFrame} from './hydrofestRacePresentation.mjs';
 // Procedural turbine and crowd layers, NOT recorded Lycoming turbine or PA audio.
 export class HydrofestPreviewAudio{
- #ctx=null;#master=null;#engines=[];#crowds=[];#enabled=false;#pending=false;#spoken=false;#lastUpdate=-Infinity;
+ #ctx=null;#master=null;#engines=[];#crowds=[];#enabled=false;#pending=false;#spoken=false;#lastUpdate=-Infinity;#silent=true;
  get enabled(){return this.#enabled;}
  get pending(){return this.#pending;}
  get speechAvailable(){return typeof globalThis.speechSynthesis!=='undefined'&&typeof globalThis.SpeechSynthesisUtterance==='function';}
@@ -36,11 +36,11 @@ export class HydrofestPreviewAudio{
   if(call.urgent)this.cancelSpeech();
   const utterance=new SpeechSynthesisUtterance(call.message);utterance.rate=1.03;utterance.volume=.65;globalThis.speechSynthesis.speak(utterance);
  }
- silence(){if(!this.#ctx)return;const t=this.#ctx.currentTime;for(const voice of [...this.#engines,...this.#crowds]){voice.gain.gain.cancelScheduledValues(t);voice.gain.gain.setValueAtTime(0,t);}this.#lastUpdate=-Infinity;}
+ silence(){if(!this.#ctx||this.#silent)return;this.#silent=true;const t=this.#ctx.currentTime;for(const voice of [...this.#engines,...this.#crowds]){voice.gain.gain.cancelScheduledValues(t);voice.gain.gain.setValueAtTime(0,t);}this.#lastUpdate=-Infinity;}
  update(s,sites,listener,forward,now){
   if(!this.#enabled||!this.#ctx)return;
   if(s.paused||s.session.state!=='open'){this.silence();return;}
-  if(now-this.#lastUpdate<50)return;this.#lastUpdate=now;
+  if(now-this.#lastUpdate<50)return;this.#lastUpdate=now;this.#silent=false;
   const frame=hydrofestSoundFrame(s,sites),c=this.#ctx,t=c.currentTime;
   const set=(param,value)=>param.setTargetAtTime(value,t,.045);
   const place=(node,p)=>{set(node.positionX,p.x);set(node.positionY,p.y);set(node.positionZ,p.z);};
