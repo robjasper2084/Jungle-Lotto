@@ -99,7 +99,7 @@ try{
  // Preserve every scheduled RAF interval over 90 wall-clock seconds. A large
  // gap, simulation pause or retirement is a failure, not a discarded sample.
  const frames=await page.evaluate(()=>new Promise(resolve=>{requestAnimationFrame(start=>{const samples=[];let last=start;function tick(now){samples.push(now-last);last=now;if(now-start>=90000)resolve({samples,wallMs:now-start});else requestAnimationFrame(tick);}requestAnimationFrame(tick);});}));
- report.frames=frames;if(trace){const active=trace;trace=null;await finishNativeTrace(active,report,out,resolve,open);}const sorted=[...frames.samples].sort((a,b)=>a-b);
+ report.frames=frames;const sorted=[...frames.samples].sort((a,b)=>a-b);
  report.p95Ms=sorted[Math.ceil(sorted.length*.95)-1];report.stallsAbove250Ms=sorted.filter(n=>n>250).length;report.meanFps=frames.samples.length/(frames.wallMs/1000);
  report.final=await snapshot();await screenshot('after-90-seconds');
  assert(report.final.clockMs-report.initial.clockMs>=85000,'Simulation did not sustain at least 85 seconds of progress');
