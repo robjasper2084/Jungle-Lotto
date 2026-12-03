@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {recordRequestFailure, prepareBeachWaterline} from './visual-review-evidence.mjs';
 import {previewMediaMiddleware} from './preview-media-server.mjs';
+import {AUDIO_KEY} from '../src/belle/belleAudioPolicy.ts';
 import {createReadStream} from 'node:fs';
 import {mkdir, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -110,6 +111,9 @@ async function runCase(configuration) {
     // Bootstrap at the already verified small viewport, then use the game's real
     // graphics controls before resizing. The final CSS viewport is never reduced.
     const context = await browser.newContext({viewport: setupViewport, deviceScaleFactor: 1, reducedMotion: configuration.reducedMotion, isMobile: !!configuration.mobile, hasTouch: !!configuration.mobile});
+    // Use the game's saved music-off preference for the visual route. The audio
+    // suite exercises streaming and playback, including transport failures.
+    await context.addInitScript(key => localStorage.setItem(key, JSON.stringify({music: false})), AUDIO_KEY);
     page = await context.newPage();
     page.setDefaultTimeout(90_000);
     page.on('pageerror', error => {
@@ -357,7 +361,9 @@ async function runCase(configuration) {
         // otherwise continues drawing while Chromium waits to shut down.
         // Keep both cleanup deadlines strict and preserve all visual checks.
         if (page && !page.isClosed()) await bounded(page.close({runBeforeUnload:false}), 10_000, `${configuration.name}: page close`);
-        await bounded(browser.close(), 15_000, `${configuration.name}: browser close`);
+        // The page is already closed. Allow the Chromium process time to
+        // retire software GPU work before judging process shutdown itself.
+        await bounded(browser.close(), 30_000, `${configuration.name}: browser close`);
       }
       catch (error) { cleanupFailure = error; entry.cleanupFailure = error.message; entry.passed = false; }
     }

@@ -191,7 +191,13 @@ test('only the declared evidence reader and verifier selection change in the act
   assert(source.includes(from));assert.throws(()=>assert.equal(hash(originalHarnessProjection(source.replace(from,to))),'b90add2c8244c2d3b829ce993443a0753a68dd6b0fe59668fccbe5f728241eea'));
  }
  const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
- const additions=[",'scripts/staged-landmark-walk-contact-identity.test.mjs'",",'scripts/staged-landmark-exterior-stop-planning.test.mjs'",",'src/belle/animatedLeafShadowParity.test.ts'"];
+ // Project out the registered hover test while still hashing the original
+ // runner, including all of its landmark evidence checks.
+ const additions=[
+  ",'scripts/staged-landmark-walk-contact-identity.test.mjs'",
+  ",'scripts/staged-landmark-exterior-stop-planning.test.mjs'",
+  ",'src/belle/hoverThrustProfile.test.ts'",
+ ];
  let originalRunner=projectRecoveryRunner(runner);
  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');

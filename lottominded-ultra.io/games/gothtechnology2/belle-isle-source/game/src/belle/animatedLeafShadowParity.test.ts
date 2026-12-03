@@ -1,3 +1,4 @@
+import {mapleColorWindVertex,mapleShadowWindVertex} from './mapleShadowWind.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -42,7 +43,7 @@ test('color and both actual shadow material paths use the same maple deformation
  const world=readFileSync(new URL('./worldAtmosphere.ts',import.meta.url),'utf8');
  assert.match(world,/flutter:mapleLeafFlutter\(mesh\.name,crown\)/);
  assert.match(world,/this\.patch\(c,wind\)/);
- assert.match(world,/this\.patchWind\(depth,wind\)/);
+ assert.match(world,/this\.patchWind\(depth,wind,wind\.crownPhase\)/);
  assert.match(world,/this\.patchWind\(distance,wind\)/);
  assert.match(world,/shader\.vertexShader=windVertex\(shader\.vertexShader,wind\.crown,wind\.flutter\)/);
  assert.match(world,/belle-maple-flutter-v1/);
@@ -102,6 +103,8 @@ test('opt-in maple relief changes color and shading only, preserving leaf geomet
  material.onBeforeCompile(shader,{} as T.WebGLRenderer);
  assert.match(shader.vertexShader,/float belleMapleLeaf=/);
  assert.match(shader.vertexShader,/objectNormal=normalize\(objectNormal\+belleMapleLeaf/);
+ assert.ok(shader.vertexShader.includes('dot(color.rgb,vec3('));
+ assert.ok(shader.fragmentShader.includes('dot(vColor.rgb,vec3('));
  assert.match(shader.fragmentShader,/float belleMapleCore=/);
  assert.match(shader.fragmentShader,/diffuseColor.rgb\*=mix\(1.0,belleMapleRelief,belleMapleCore\);/);
  const lighting=shader.vertexShader.split('// Normal-only camber')[1].split('#endif')[0];
@@ -110,4 +113,14 @@ test('opt-in maple relief changes color and shading only, preserving leaf geomet
  assert.ok(!/discard|alphaTest|diffuseColor.a|gl_FragDepth/.test(core));
  const source=readFileSync(new URL('./nature.ts',import.meta.url),'utf8');
  assert.ok(source.includes("entry.id==='maple'&&part==='leaves'&&!low&&new URLSearchParams(location.search).has('maple-crown-review')"));
+});
+
+test('optimized maple color and depth retain identical secondary displacement',()=>{
+ for(const patch of [mapleColorWindVertex,mapleShadowWindVertex]){
+  const shader=patch(source,true);
+  assert.ok(shader.includes('belleMapleWindBasis'));
+  assert.ok(shader.includes(LEAF_FLUTTER_VERTEX.trim()));
+  assert.ok(!patch(source).includes('belleLeafPhase'));
+ }
+ assert.ok(mapleColorWindVertex(source,true).includes(LEAF_FLUTTER_NORMAL.trim()));
 });

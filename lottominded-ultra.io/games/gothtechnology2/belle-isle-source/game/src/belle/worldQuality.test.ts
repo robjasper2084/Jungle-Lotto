@@ -32,6 +32,18 @@ test('explicit High and Smooth retain their authored detail and pixel policies',
  assert.deepEqual(f.details,['high','smooth']);assert.deepEqual(f.pixels,[1.5,1]);
  f.quality.setQuality('automatic');assert.equal(f.quality.effective,'automatic');assert.equal(f.quality.scale,1);assert.equal(f.pixels.at(-1),1.25);
 });
+
+test('iPad flight keeps High world detail while bounding the framebuffer',()=>{
+ const {quality,details,pixels}=fixture();
+ quality.setQuality('high');
+ quality.setTabletFlightView(true);
+ quality.setTabletFlightView(true);
+ assert.equal(quality.effective,'high');
+ assert.equal(dynamicShadowsEnabled(quality.effective),true);
+ quality.setTabletFlightView(false);
+ assert.deepEqual(details,['high']);
+ assert.deepEqual(pixels,[1.5,.72,1.5]);
+});
 test('DPR changes update resolution without invalidating a stable detail tier',()=>{
  const f=fixture();f.device(1);f.quality.setQuality('automatic');f.quality.setBudget(.9);
  f.device(2);f.quality.setBudget(.9);

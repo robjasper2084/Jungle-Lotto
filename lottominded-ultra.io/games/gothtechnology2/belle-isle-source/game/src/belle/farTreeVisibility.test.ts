@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
-import {FarTreeVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
+import {FarTreeVisibility,TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {readFileSync} from 'node:fs';
 import {reuseNatureInstanceSelection} from './natureViewSelection.ts';
@@ -37,6 +37,30 @@ function fill(meshes:T.InstancedMesh[],matrices:T.Matrix4[],season=0){
 }
 const translation=(x:number,z:number)=>new T.Matrix4().makeTranslation(x,0,z);
 
+test('distant tree cell rejection preserves every individual result after moving the camera, parents and sources',()=>{
+ const matrices=Array.from({length:480},(_,i)=>translation((i*73%1001)-500,(i*41%947)-500));
+ const a=pair(matrices.length),b=pair(matrices.length);
+ const cells=new TreeInstanceVisibility(a.meshes,undefined,'far',undefined,true);
+ const preparedView=new TreeCameraVisibility();
+ const individual=new TreeInstanceVisibility(b.meshes,undefined,'near',undefined,true);
+ const ids=(m:T.InstancedMesh)=>Array.from(m.geometry.getAttribute('sourceId').array.slice(0,m.count));
+ for(let pass=0;pass<2;pass++){
+  if(pass)matrices.reverse();
+  fill(a.meshes,matrices);fill(b.meshes,matrices);
+  cells.capture();individual.capture();
+  for(const offset of [0,175,-80]){
+   for(const mesh of [...a.meshes,...b.meshes]){mesh.position.x=offset;mesh.updateMatrixWorld(true);}
+   for(const camera of [view(),view(30,7,-90,200),view(-300,15,60,-270)]){
+    assert.equal(cells.render(camera,false,preparedView.read(camera)),individual.render(camera));
+    assert.deepEqual(ids(a.meshes[0]),ids(b.meshes[0]));
+    assert.equal(cells.render(camera),individual.render(camera),'stationary camera reuses the same selection');
+    cells.render(camera,true);
+    assert.equal(cells.render(camera),individual.render(camera),'a shadow fallback invalidates the camera selection');
+   }
+  }
+ }
+});
+
 test('stable distant sources retain their selection until placement order or GPU fade changes',()=>{
  const a={x:0},b={x:10},weight=(source:typeof a)=>source===a?1:.75;
  const first=reuseNatureInstanceSelection(undefined,[a,b],weight);
@@ -46,6 +70,27 @@ test('stable distant sources retain their selection until placement order or GPU
  const changed=reuseNatureInstanceSelection(first,[a,b],p=>p===a?1:.5);
  assert.notEqual(changed,first);
  assert.deepEqual(Array.from(changed.weights),[1,.5]);
+});
+
+test('two pools share camera planes and both respond to changes within one frame',t=>{
+ const first=pair(2),second=pair(2),camera=view(0,0);
+ for(const pool of [first,second]){
+  fill(pool.meshes,[translation(0,-30),translation(0,30)]);
+  pool.visibility.capture();
+ }
+ const planes=t.mock.method(T.Frustum.prototype,'setFromProjectionMatrix');
+ function check(expected:number[],builds:number){
+  for(const pool of [first,second]){
+   pool.visibility.render(camera);
+   assert.deepEqual(ids(pool.meshes[0]),expected);
+  }
+  assert.equal(planes.mock.callCount(),builds);
+ }
+ check([0],1);
+ camera.lookAt(0,0,100);camera.updateMatrixWorld(true);check([1],2);
+ camera.far=10;camera.updateProjectionMatrix();check([],3);
+ camera.matrixWorld.elements[15]=0;check([0,1],3);
+ camera.updateMatrixWorld(true);check([],4);
 });
 
 test('near trees keep every shadow caster and pickable instance when the beauty pass is compacted',()=>{
@@ -267,8 +312,8 @@ const farTreeFixtures=[
  {name:'original seasonal GLB',geometry:originalFarTreeGeometry},
 ];
 for(const fixture of farTreeFixtures)test(fixture.name+' vertices visible after float32 transforms survive culling under camera and parent changes',()=>{
- const {meshes,visibility:original}=pair(6,fixture.geometry());
- const visibility=fixture.name==='reference tree'?new TreeInstanceVisibility(meshes,undefined,'far',undefined,true):original;
+ const {meshes}=pair(6,fixture.geometry());
+ const visibility=new TreeInstanceVisibility(meshes,undefined,'far',undefined,true);
  const matrices=Array.from({length:6},(_,i)=>new T.Matrix4().compose(new T.Vector3((i%3-1)*27,0,i<3?-45:35),new T.Quaternion().setFromEuler(new T.Euler(.03,i*.47,.02)),new T.Vector3(.8+i*.09,1.2+i*.04,1.1)));
  fill(meshes,matrices);const scene=new T.Scene();meshes.forEach(mesh=>scene.add(mesh));scene.updateMatrixWorld(true);visibility.capture();
  const point=new T.Vector4(),instancePoint=new T.Vector4(),clip=new T.Vector4();

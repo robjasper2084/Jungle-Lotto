@@ -1,9 +1,10 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {VesselKind} from './riverTrafficPlan.ts';
+import {buildDetailedRiverHull,RIVER_DETAIL_VERTEX_LIMIT,type RiverHullDetails} from './riverVesselGeometry.ts';
 import {createMaritimeNavigation,installMaritimeMaterial,maritimeFlagGeometry,maritimeStayGeometry,observeMaritime,type MaritimeFrame,type MaritimeSample,type MaritimeOperatingState,type NavigationLamp} from './maritimePresentation.ts';
 /** Each moving hull has one opaque palette mesh and separate navigation lamps. */
-export function vesselModel(kind:VesselKind,length:number,width:number,weatherEnabled=false){
+export function vesselModel(kind:VesselKind,length:number,width:number,weatherEnabled=false,realistic=true){
  const group=new T.Group(),parts:T.BufferGeometry[][]=Array.from({length:5},()=>[]);
  const palettes:Record<VesselKind,number[]>={freighter:[0x773b2b,0xdddaca,0x263b43,0x8d8c76,0x263232],tanker:[0x245666,0xe2e2d9,0x263941,0xa1aaa5,0x252b2c],excursion:[0xe7e1cf,0xf1eee1,0x25383b,0xba4032,0x393d38],fishing:[0xc4c5ba,0xe8e4d9,0x213b42,0x788174,0x282e2b]};
  function add(geo:T.BufferGeometry,color:number,x=0,y=0,z=0,rx=0,ry=0,rz=0,role=color){geo.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1)));if(weatherEnabled){const count=geo.getAttribute('position').count;geo.setAttribute('marineSurface',new T.Float32BufferAttribute(new Float32Array(count).fill(role),1));if(!geo.getAttribute('marineFlex'))geo.setAttribute('marineFlex',new T.Float32BufferAttribute(new Float32Array(count*3),3));}if(geo.index){const expanded=geo.toNonIndexed();geo.dispose();parts[color].push(expanded);}else parts[color].push(geo);}
@@ -47,7 +48,7 @@ export function vesselModel(kind:VesselKind,length:number,width:number,weatherEn
    piece.setAttribute('color',new T.BufferAttribute(colors,3));
   }
  }
- const geometry=mergeGeometries(parts.flat())!;
+ let geometry=mergeGeometries(parts.flat())!;
  for(const pieces of parts)for(const piece of pieces)piece.dispose();
  geometry.computeBoundingSphere();
  const material=new T.MeshStandardMaterial({name:'River vessel role-based marine finish',vertexColors:true,roughness:.64,metalness:.17});
@@ -58,7 +59,7 @@ export function vesselModel(kind:VesselKind,length:number,width:number,weatherEn
  };
  material.customProgramCacheKey=()=>'river-vessel-fade';
  const surface=weatherEnabled?installMaritimeMaterial(material,{packed:true,flex:true,deckZ:-length*.24,deckWidth:Math.max(2,width*.5)}):undefined;
- group.add(new T.Mesh(geometry,material));
+ const hullMesh=new T.Mesh(geometry,material);group.add(hullMesh);
  const cabinZ=industrial?-length*.32:small?.3:length*.24,lampY=small?deck+1.1:industrial?deck+10:deck+9.6,radius=small?.075:.25;
  const lampPlan:NavigationLamp[]=[{kind:'port',x:width*.43,y:lampY,z:cabinZ,radius},{kind:'starboard',x:-width*.43,y:lampY,z:cabinZ,radius},
   {kind:'masthead',x:0,y:small?mastY:industrial?deck+5:deck+15,z:small?.1:length*(industrial?.31:.36),radius},
@@ -66,7 +67,22 @@ export function vesselModel(kind:VesselKind,length:number,width:number,weatherEn
   ...[-1,1].map(side=>({kind:'deck' as const,x:side*width*.28,y:deck+(small?1.4:1.8),z:cabinZ+length*.055,radius:small?.045:.12}))];
  if(length>=50)lampPlan.push({kind:'masthead',x:0,y:mastY,z:mastZ,radius});
  const navigation=createMaritimeNavigation(lampPlan,fade),lamps=navigation.mesh;group.add(lamps);
+ // Preserve the original collider exactly, including the existing mast/nav
+ // envelope. Never expand or shrink it to fit new visual art.
  const localBounds=new T.Box3().setFromObject(group).expandByScalar(.24);
- const unobserve=observeMaritime(group,'river-'+kind,()=>({surface:surface?.snapshot??null,weatherEnabled,navigation:navigation.state,riggingMaxDisplacement:weatherEnabled?.24:0,localBounds:{min:localBounds.min.toArray(),max:localBounds.max.toArray()}}));
- return {group,fade,night,lamps,localBounds,updatePresentation(frame:MaritimeFrame,sample?:Partial<MaritimeSample>,state?:MaritimeOperatingState){night.value=state?.night??sample?.night??frame.night;surface?.update(frame,sample,state);navigation.update(frame,sample,state);},presentationSnapshot:()=>({surface:surface?.snapshot??null,navigation:navigation.state}),dispose(){unobserve();surface?.dispose();navigation.dispose();geometry.dispose();material.dispose();group.removeFromParent();}};
+ const originalVertices=geometry.getAttribute('position').count;
+ let detail:RiverHullDetails|null=null,rejected:string|null=null;
+ if(realistic){
+  const candidate=buildDetailedRiverHull(kind,length,width,weatherEnabled);
+  const bounds=candidate.geometry.boundingBox!;
+  // Same .24 m allowance for animated flags and stays. Reject the art rather
+  // than clamp vertices, change traffic collision, or silently raise budget.
+  if(!localBounds.containsBox(bounds.clone().expandByScalar(.24)))rejected='original-collision-envelope';
+  else if(candidate.details.vertices>RIVER_DETAIL_VERTEX_LIMIT[kind])rejected='vertex-budget';
+  if(rejected)candidate.geometry.dispose();
+  else{geometry.dispose();geometry=candidate.geometry;hullMesh.geometry=geometry;detail=candidate.details;}
+ }
+ const realism={requested:realistic,enabled:detail!==null,rejected,originalVertices,vertices:geometry.getAttribute('position').count,details:detail};
+ const unobserve=observeMaritime(group,'river-'+kind,()=>({surface:surface?.snapshot??null,weatherEnabled,realism,navigation:navigation.state,riggingMaxDisplacement:weatherEnabled?.24:0,localBounds:{min:localBounds.min.toArray(),max:localBounds.max.toArray()}}));
+ return {group,fade,night,lamps,localBounds,realism,updatePresentation(frame:MaritimeFrame,sample?:Partial<MaritimeSample>,state?:MaritimeOperatingState){night.value=state?.night??sample?.night??frame.night;surface?.update(frame,sample,state);navigation.update(frame,sample,state);},presentationSnapshot:()=>({surface:surface?.snapshot??null,navigation:navigation.state}),dispose(){unobserve();surface?.dispose();navigation.dispose();geometry.dispose();material.dispose();group.removeFromParent();}};
 }

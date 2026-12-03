@@ -17,6 +17,8 @@ import {getDisplayedWater,newWaterPose,sampleWaterPose,observeDisplayedWaterView
 import {getWorldWeather} from './weatherRegistry.ts';
 import {installBoatMaritime} from './maritimePresentation.ts';
 import {MaritimeHullAppearance} from './maritimeAppearance.ts';
+import {loadBoatSkins,saveBoatSkins,resolveBoatSkin} from './boatSkinPreferences.ts';
+import {installBoatSkinSettings} from './boatSkinSettings.ts';
 import {parseSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
 type Hooks={allowed:()=>boolean;enter:()=>void;exit:()=>void;night:()=>number;prepareMaterial?:Parameters<typeof applyRealisticMaterials>[2]};
 function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<typeof applyRealisticMaterials>[2]){
@@ -48,8 +50,23 @@ export class BoatRide{
  private mooringLines=new Map<BoatKind,T.LineSegments>();private waterViewCleanup:()=>void;
  private scene:T.Scene;private maritime=new Map<BoatKind,ReturnType<typeof installBoatMaritime>>();private mooredContact=newWaterPose();private ropePoint=new T.Vector3();
  private keys=new Set<string>();private hud=document.createElement('section');private info=document.createElement('output');private telemetry=document.createElement('div');private nextHud=0;private reduced=false;private spray:BoatSpray;private trail:BoatWake;
+ private readonly skins=loadBoatSkins((()=>{try{return localStorage;}catch{return undefined;}})());
+ private sharedSkins:SkyEnvironment|null=null;
+ private skinSettings?:ReturnType<typeof installBoatSkinSettings>;
  get sim(){return this.sims[this.kind];}private get vessel(){return this.boats[this.kind];}
- setSharedEnvironment(environment:SkyEnvironment|null){const shared=parseSkyEnvironment(environment);for(const kind of ['hydroplane','offshore'] as const)this.boats[kind].appearance.set(shared?.hulls[kind]??null);}
+ private applySkin(kind:BoatKind){
+  const shared=this.sharedSkins;
+  const selected=resolveBoatSkin(this.skins,kind,shared?.hulls[kind]??null,!!shared);
+  if(selected.source==='shared')this.boats[kind].appearance.set(selected.appearance);
+  else this.boats[kind].appearance.setLocal(selected.appearance);
+  if(kind===this.kind)this.refreshSkinHud();
+ }
+ private refreshSkinHud(){
+  const local=this.skins.get(this.kind);
+  this.hud.dataset.livery=this.sharedSkins?.hulls[this.kind].livery??local.livery;
+  this.hud.dataset.finish=this.sharedSkins?'shared':local.finish;
+ }
+ setSharedEnvironment(environment:SkyEnvironment|null){this.sharedSkins=parseSkyEnvironment(environment);for(const kind of ['hydroplane','offshore'] as const)this.applySkin(kind);this.skinSettings?.refresh(!!this.sharedSkins);}
  constructor(scene:T.Scene,terrain:ParkTerrain,hero:T.Object3D,private hooks:Hooks,assets:Record<BoatKind,T.Object3D>,traffic?:FlightObstacle){
   this.scene=scene;const water=getDisplayedWater(scene);
   this.sims={offshore:new BoatController(terrain,traffic,'offshore',water),hydroplane:new BoatController(terrain,traffic,'hydroplane',water)};this.boats={offshore:prepareBoat(assets.offshore,hero,hooks.prepareMaterial),hydroplane:prepareBoat(assets.hydroplane,hero,hooks.prepareMaterial)};
@@ -63,9 +80,14 @@ export class BoatRide{
   this.hud.id='boat-hud';this.hud.hidden=true;this.hud.innerHTML='<strong id="boat-name"></strong><p>W / S throttle · A / D steer · Space brake assist · V cockpit</p><div class="boat-buttons"><button data-boat="KeyA" aria-label="Steer boat left">←</button><button data-boat="KeyW">Throttle</button><button data-boat="KeyS">Reverse assist</button><button data-boat="KeyD" aria-label="Steer boat right">→</button><button data-boat="Space">Brake</button><button id="boat-exit">Return to shore · F</button></div>';this.telemetry.id='boat-telemetry';this.telemetry.setAttribute('aria-label','Live boat telemetry');this.hud.prepend(this.info,this.telemetry);document.body.append(this.hud);
   this.hud.querySelectorAll<HTMLButtonElement>('[data-boat]').forEach(b=>{b.onpointerdown=e=>{if(!this.hooks.allowed())return;e.preventDefault();b.setPointerCapture(e.pointerId);this.keys.add(b.dataset.boat!);};const up=()=>this.keys.delete(b.dataset.boat!);b.onpointerup=b.onpointercancel=b.onlostpointercapture=up;b.onkeydown=e=>{if(['Space','Enter'].includes(e.code)){e.preventDefault();e.stopPropagation();if(this.hooks.allowed())this.keys.add(b.dataset.boat!);}};b.onkeyup=e=>{e.stopPropagation();up();};b.onblur=up;});this.hud.querySelector<HTMLButtonElement>('#boat-exit')!.onclick=()=>this.exit();
   for(const kind of ['hydroplane','offshore'] as const){const button=document.createElement('button');button.id=kind==='hydroplane'?'boat-enter':'speedboat-enter';button.textContent=BOAT_PROFILES[kind].name+' · Boat Club dock';button.onclick=()=>{document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());this.board(kind);};document.querySelector('header nav')!.append(button);}
+  this.skinSettings=installBoatSkinSettings(this.skins,(kind,livery,finish)=>{
+   if(!this.sharedSkins&&this.skins.set(kind,{livery,finish})){this.applySkin(kind);try{saveBoatSkins(localStorage,this.skins);}catch{}}
+   this.skinSettings?.refresh(!!this.sharedSkins);
+  });
+  for(const kind of ['hydroplane','offshore'] as const)this.applySkin(kind);
   this.dockBoats();this.waterViewCleanup=observeDisplayedWaterView(scene,()=>this.prepareMooredWaterView());
  }
- board(kind:BoatKind=this.kind){if(!this.hooks.allowed())return;this.leave();this.kind=kind;this.hooks.enter();const berth=CLUB_BERTHS[kind];this.sim.reset(berth.x,berth.z,berth.heading);this.riding=true;this.hud.hidden=false;this.vessel.group.visible=true;this.vessel.rider.visible=true;this.mooringLines.get(kind)!.visible=false;this.hud.querySelector('#boat-name')!.textContent='LOTTOMIND 2084 · '+BOAT_PROFILES[kind].name.toUpperCase();document.body.classList.add('on-boat');document.body.dataset.boatKind=kind;this.nextHud=0;this.vessel.cockpit.update(this.sim,0,true);document.getElementById('game')?.focus();}
+ board(kind:BoatKind=this.kind){if(!this.hooks.allowed())return;this.leave();this.kind=kind;this.refreshSkinHud();this.hooks.enter();const berth=CLUB_BERTHS[kind];this.sim.reset(berth.x,berth.z,berth.heading);this.riding=true;this.hud.hidden=false;this.vessel.group.visible=true;this.vessel.rider.visible=true;this.mooringLines.get(kind)!.visible=false;this.hud.querySelector('#boat-name')!.textContent='LOTTOMIND 2084 · '+BOAT_PROFILES[kind].name.toUpperCase();document.body.classList.add('on-boat');document.body.dataset.boatKind=kind;this.nextHud=0;this.vessel.cockpit.update(this.sim,0,true);document.getElementById('game')?.focus();}
  key(e:KeyboardEvent){if(!this.riding||!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyF','KeyR'].includes(e.code))return false;e.preventDefault();this.keys.add(e.code);if(e.code==='KeyF'&&!e.repeat)this.exit();if(e.code==='KeyR'&&!e.repeat)this.board();return true;}
  keyUp(code:string){this.keys.delete(code);}
  clear(){this.keys.clear();this.sim.stop();}
@@ -102,7 +124,7 @@ export class BoatRide{
   if(!frame)for(const lamp of v.lamps)lamp.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){o.material.emissive.copy(o.material.color);o.material.emissiveIntensity=this.hooks.night()>.2?1.8:.15;}});
   v.cockpit.update(this.sim,time);
   this.spray.update(dt,this.sim,running,reduced);this.trail.update(dt,this.sim,running,time,1-this.hooks.night()*.7);v.jets.update(dt,this.sim,running,reduced);
-  this.hud.dataset.helm=angle.toFixed(4);this.hud.dataset.jet=v.jets.intensity.toFixed(3);this.hud.dataset.wake=String(this.trail.history.count);this.hud.dataset.livery='lottomind-2084';
+  this.hud.dataset.helm=angle.toFixed(4);this.hud.dataset.jet=v.jets.intensity.toFixed(3);this.hud.dataset.wake=String(this.trail.history.count);
   if(time>=this.nextHud){this.nextHud=time+.1;this.info.textContent=speedMph(p.speed)+' MPH · '+(this.sim.collision?'Hull contact — steer clear':t.planing>.8?'On plane':'Boat Club waterfront');this.telemetry.textContent=Math.abs(p.speed).toFixed(1)+' m/s · '+(this.kind==='hydroplane'?'N2 '+t.powerPercent.toFixed(0)+'%':Math.round(t.rpm)+' RPM')+' · Power '+t.powerPercent.toFixed(0)+'% · '+t.gForce.toFixed(2)+' G';this.hud.dataset.speed=p.speed.toFixed(3);this.hud.dataset.heading=p.heading.toFixed(4);this.hud.dataset.power=t.powerPercent.toFixed(1);this.hud.dataset.collision=String(this.sim.collision);}
  }
  camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean){
@@ -114,5 +136,5 @@ export class BoatRide{
  }
  get wake(){const p=this.sim.pose,t=this.sim.telemetry,heading=p.heading+(p.speed<0?Math.PI:0);return this.riding?{x:p.x,z:p.z,dx:Math.sin(heading),dz:Math.cos(heading),length:this.kind==='hydroplane'?36+55*t.planing:24+15*t.planing,width:this.kind==='hydroplane'?4.5:3,power:Math.min(.95,Math.abs(p.speed)/18)}:null;}
  diagnostics(){return{riding:this.riding,...this.sim.diagnostics(),renderPose:{x:this.vessel.group.position.x,y:this.vessel.group.position.y,z:this.vessel.group.position.z,pitch:this.vessel.group.rotation.x,roll:this.vessel.group.rotation.z},modelWaterlineOffset:.05,wake:this.trail.diagnostics(),spray:this.spray.diagnostics(),moored:(['offshore','hydroplane'] as const).filter(k=>!this.riding||k!==this.kind).map(k=>({kind:k,y:this.boats[k].group.position.y,pitch:this.boats[k].group.rotation.x,roll:this.boats[k].group.rotation.z,ropeAttached:this.mooringLines.get(k)!.visible}))};}
- dispose(){this.waterViewCleanup();this.spray.dispose();this.trail.dispose();for(const boat of Object.values(this.boats))boat.appearance.dispose();for(const value of this.maritime.values())value.dispose();for(const line of this.mooringLines.values()){line.removeFromParent();line.geometry.dispose();(line.material as T.Material).dispose();}this.hud.remove();}
+ dispose(){this.skinSettings?.dispose();this.waterViewCleanup();this.spray.dispose();this.trail.dispose();for(const boat of Object.values(this.boats))boat.appearance.dispose();for(const value of this.maritime.values())value.dispose();for(const line of this.mooringLines.values()){line.removeFromParent();line.geometry.dispose();(line.material as T.Material).dispose();}this.hud.remove();}
 }
