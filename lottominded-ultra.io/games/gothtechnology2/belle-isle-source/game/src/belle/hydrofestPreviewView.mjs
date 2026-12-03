@@ -92,8 +92,9 @@ function reset(){
  $('course-label').textContent=race.course.synthetic?'Development preview · synthetic 2.72-mile test oval':'Map-fitted Detroit River · 2.72 mi · provisional buoys / unverified depth';
  for(const model of models)scene.remove(model);models=[];modelVariants=[];reviewLods=[];
  for(let i=0;i<race.snapshot().boats.length;i++){
+  if(!reviewAssets){const model=asset.clone(true);scene.add(model);models.push(model);modelVariants.push([model]);reviewLods.push(0);continue;}
   const model=new T.Group();
-  const variants=(reviewAssets?(i===0?[reviewAssets[0]]:reviewAssets):[asset]).map(src=>src.clone(true));
+  const variants=(i===0?[reviewAssets[0]]:reviewAssets).map(src=>src.clone(true));
   variants.forEach((child,j)=>{child.visible=j===0;model.add(child);});
   scene.add(model);models.push(model);modelVariants.push(variants);reviewLods.push(0);
  }
@@ -134,8 +135,8 @@ async function loadLocalReview(file){
   reviewAssets=loaded;reviewBusy=false;reset();disposeReviewFleet(old);
   $('review-status').textContent='Verified review fleet · player LOD0 · distance-based rival LODs · visual only.';
  }catch(e){
-  reviewAssets=old;reviewBusy=false;
-  try{reset();}finally{disposeReviewFleet(loaded);}
+  const switched=reviewAssets!==old;reviewAssets=old;reviewBusy=false;
+  try{if(switched)reset();}finally{disposeReviewFleet(loaded);}
   $('review-status').textContent='Review ZIP rejected; previous fleet retained: '+String(e);
  }finally{
   reviewBusy=false;$('review-file').value='';updateHud(race.snapshot());
