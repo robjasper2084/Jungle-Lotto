@@ -1,0 +1,65 @@
+name: Belle Isle Seabreacher actual-survey collision evidence
+on:
+  push:
+    branches:
+      - review/seabreacher-dynamic-collision-evidence
+    paths:
+      - '.github/workflows/belle-seabreacher-dynamic-evidence.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZObstacleInterval*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/seabreacher-dynamic-survey-evidence.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: belle-seabreacher-dynamic-evidence-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  actual-model-controlled-collisions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    env:
+      Z_SHA: ${{ github.sha }}
+      Z_SURVEY_SHA: c4ce8754a6e2870d7c7d00675b4f0807199850f3
+      Z_SURVEY_RUN: '47026311981'
+      Z_SURVEY_ARTIFACT: '15682952279'
+      Z_SURVEY_ZIP_SHA: 727d2205a8204c2f9910c3e0b44baa3e5b629f4afdb4baab9d28c12e2aaefc66
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Retrieve and verify the successful original NOAA artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$Z_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$Z_SURVEY_RUN" --jq .head_sha)" = "$Z_SURVEY_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$Z_SURVEY_RUN" --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT" --jq .workflow_run.id)" = "$Z_SURVEY_RUN"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT" --jq .digest)" = "sha256:$Z_SURVEY_ZIP_SHA"
+          mkdir -p "$RUNNER_TEMP/z-survey"
+          curl --fail --location --retry 2 --connect-timeout 30 --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT/zip" --output "$RUNNER_TEMP/z-survey.zip"
+          printf '%s  %s\n' "$Z_SURVEY_ZIP_SHA" "$RUNNER_TEMP/z-survey.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/z-survey.zip" -d "$RUNNER_TEMP/z-survey"
+          echo "Z_SURVEY_DIR=$RUNNER_TEMP/z-survey" >> "$GITHUB_ENV"
+      - name: Install exact game dependencies and preserve existing collision checks
+        run: |
+          npm ci
+          node --test src/belle/seabreacherZObstacleInterval.test.mjs src/belle/seabreacherZSurveyDepth.test.mjs src/belle/seabreacherZGeography.test.mjs src/belle/seabreacherZGeoPilot.test.mjs src/belle/seabreacherZController.test.mjs src/belle/riverVesselGeometry.test.ts scripts/seabreacher-survey-evidence.test.mjs
+      - name: Exercise existing fleet model bounds and the actual survey depth adapter
+        run: node --experimental-strip-types scripts/seabreacher-dynamic-survey-evidence.mjs
+      - name: Retain controlled collision evidence, including failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seabreacher-dynamic-survey-evidence
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/seabreacher-dynamic-evidence/
+          if-no-files-found: warn
+          retention-days: 14
