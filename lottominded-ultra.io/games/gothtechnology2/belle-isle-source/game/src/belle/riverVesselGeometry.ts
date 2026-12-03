@@ -142,10 +142,10 @@ export function buildDetailedRiverHull(kind:VesselKind,length:number,width:numbe
    const y=deck+level*2.8,z=-1,outer=width*(level===2?.87:.95),cabinW=width*.61,cabinL=length*.67;
    box(0,y+.10,z,outer,.24,length*.77,paint.house);
    box(0,y+1.32,-3,cabinW,2.22,cabinL,paint.house);
-   sideWindows(cabinW/2+.035,y+1.4,-3,cabinL*.96,14,1.28);
+   sideWindows(cabinW/2+.035,y+1.4,-3,cabinL*.96,12,1.28);
    faceWindows(y+1.38,-3+cabinL/2+.035,cabinW*.91,5,1.25);
-   for(const side of [-1,1])for(let i=0;i<9;i++)box(side*outer*.46,y+1.38,z+(i-4)*length*.077,.14,2.51,.14,paint.house);
-   rail(y+1.25,z,length*.72,outer*.94,3.4,.075);
+   for(const side of [-1,1])for(let i=0;i<7;i++)box(side*outer*.46,y+1.38,z+(i-3)*length*.103,.14,2.51,.14,paint.house);
+   rail(y+1.25,z,length*.72,outer*.94,5.2,.075);
   }
   box(0,deck+8.5,-1,width*.98,.32,length*.79,paint.house);
   box(0,deck+9.55,length*.24,5.5,1.9,5.8,paint.house);
