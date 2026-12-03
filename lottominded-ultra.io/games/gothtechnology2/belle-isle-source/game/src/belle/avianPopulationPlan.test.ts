@@ -68,6 +68,16 @@ test('gulls switch between their original meshes and distant billboards as the r
  gulls.update(2,199,1310);
  assert.equal(mate.parent,scene);
  assert.equal(gulls.stats.visible,2);
+ // Follow the MacArthur pair through a full lap from the bridge midpoint.
+ for(let sample=0;sample<=140;sample++){
+  gulls.update(3+sample*.5,264,475);
+  const riverGulls=rigs().filter(bird=>bird.visible);
+  assert.equal(riverGulls.length,2);
+  for(const {position:{x,z}} of riverGulls){
+   assert(segment(x,z,map.bridge.a,map.bridge.b).d>map.bridge.width/2+2);
+   assert(!inside(x,z,map.island)&&!inside(x,z,map.mainland));
+  }
+ }
 });
 const waterAt=(x:number,z:number)=>map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)));
 const roadClear=(x:number,z:number,margin:number)=>map.roads.every(r=>r.points.slice(1).every((v,i)=>segment(x,z,r.points[i],v).d>r.width/2+margin));

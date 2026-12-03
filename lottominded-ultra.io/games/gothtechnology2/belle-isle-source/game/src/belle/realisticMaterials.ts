@@ -55,7 +55,7 @@ export function applyRealisticMaterials(root:T.Object3D,context='',prepareBase?:
  root.traverse(object=>{if(!(object instanceof T.Mesh))return;
   const original=Array.isArray(object.material)?object.material:[object.material];
   const updated=original.map(material=>{
-   if(!(material instanceof T.MeshStandardMaterial)||done.has(material)||material.userData.jeffersonPhotoWall===true||material.userData.shoreRockSkins)return material;
+   if(!(material instanceof T.MeshStandardMaterial)||done.has(material)||material.userData.jeffersonPhotoWall===true||material.userData.shoreRockSkins||material.userData.maritimeSurface===true)return material;
    // These overlays receive their texture asynchronously on the original material.
    // Cloning before that load finishes leaves a permanent opaque white patch.
    if(/decal|mascot charm/i.test(object.name))return material;

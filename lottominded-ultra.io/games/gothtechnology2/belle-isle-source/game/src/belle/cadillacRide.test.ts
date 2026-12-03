@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import type {ParkTerrain} from './terrain.ts';
+import {ParkTerrain} from './terrain.ts';
 
 const glb=readFileSync('public/belle/vehicles/silver-cadillac.glb');
 const asset=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
@@ -55,6 +55,36 @@ test('Fleetwood rig drives, steers, brakes, opens at rest and stops before a wal
   advance(100,0,1,0);
   assert.equal(ride.sim.gear,'R');assert(ride.sim.pose.speed<0);
   assert(ride.diagnostics().driverDoorRad<-.9);ride.dispose();
+});
+
+test('Nature Center arrival keeps the silver Cadillac seated and drivable on pavement',()=>{
+  const terrain=new ParkTerrain(JSON.parse(readFileSync('public/belle/map.json','utf8')));
+  const ride=new CadillacRide(car(),terrain);
+  try{
+    assert.equal(ride.travelToNatureCenter(),false);
+    ride.start();ride.sim.pose.speed=9;ride.sim.cruise=9;
+    assert.equal(ride.travelToNatureCenter(),true);
+    const parked={...ride.sim.pose};
+    assert(Math.hypot(parked.x-3127.02,parked.z+9.59)<45);
+    assert(ride.model.visible&&ride.riding&&ride.sim.engine);
+    assert.equal(ride.sim.gear,'D');assert.equal(parked.speed,0);assert.equal(ride.sim.cruise,0);
+    for(let i=0;i<90;i++)ride.update(1/60,{gas:1,brake:0,steer:0,handbrake:false},0,false);
+    assert(Math.hypot(ride.sim.pose.x-parked.x,ride.sim.pose.z-parked.z)>2);
+  }finally{ride.dispose();}
+});
+
+test('swept Cadillac clearance matches individual checks and observes newly added obstacles',()=>{
+  const terrain=new ParkTerrain(JSON.parse(readFileSync('public/belle/map.json','utf8')));
+  const x=3089.327,z=-27.632,radius=7;
+  const exact=(px:number,pz:number)=>terrain.land(px,pz,2)&&!terrain.obstructed(px,pz,.23);
+  for(const [cx,cz] of [[x,z],[3093.39,-26.23],[3127.02,-9.59],[0,0]]){
+    const clear=terrain.footprintClearance(cx,cz,radius);
+    for(let dx=-6;dx<=6;dx+=2)for(let dz=-6;dz<=6;dz+=2)
+      assert.equal(clear(cx+dx,cz+dz,2,.23),exact(cx+dx,cz+dz));
+  }
+  assert(terrain.footprintClearance(x,z,radius)(x,z,2,.23));
+  terrain.boxes.push({minX:x+.1,maxX:x+1,minZ:z-1,maxZ:z+1,height:1});
+  assert.equal(terrain.footprintClearance(x,z,radius)(x,z,2,.23),false);
 });
 
 test('cabin view follows suspension and keeps both faces framed in either iPad orientation',()=>{

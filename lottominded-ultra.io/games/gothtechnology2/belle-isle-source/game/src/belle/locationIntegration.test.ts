@@ -6,7 +6,7 @@ import ts from 'typescript';
 import * as T from 'three';
 import {LocationPresentation} from './locationPresentation.ts';
 import {roadContactPresentation} from './roadContactPresentation.ts';
-import {sceneFrameCap} from './frameBudget.ts';
+import {sceneFrameCap,rideFrameSlot} from './frameBudget.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {RideProfileStats} from './rideProfileStats.ts';
 import {createOpenDialogState} from './openDialogState.ts';
@@ -55,7 +55,7 @@ function frameClockFixture(){
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},renderer:{},lastInteriorFrame:0,
   active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
-  rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,cap:60,
+  rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
   graphics:{value:'high'},frameBudget:undefined,online:undefined,reduced:true};
  const sandbox=vm.createContext(context);

@@ -234,7 +234,12 @@ export function installBatchedIndirectUpdates(batch:T.BatchedMesh):BatchedIndire
      for(let i=0;i<shape.length;i++)if(shape.data[i]!==snapshot.bytes[i]){equal=false;break;}
      if(equal){suppressed++;return;}
     }
-    if(state){bytes=new Uint32Array(shape.length);for(let i=0;i<shape.length;i++)bytes[i]=shape.data[i];}
+    if(state){
+     // The last verified snapshot is private to this batch. Once it differs,
+     // reuse its fixed-size storage for the next complete native ID list.
+     bytes=snapshot?.bytes??new Uint32Array(shape.length);
+     bytes.set(shape.data);
+    }
    }catch{state=null;bytes=null;}
   }
   delegated++;

@@ -28,11 +28,11 @@ function observed(mode='default',sequence=8){
   for(let level=0;level<3;level++)nodes.push({name:site.id+'_STAGED_LOD'+level,parentId:id,worldVisible:level===0});
  }
  const count={calls:12,triangles:2471,lines:0,points:0},zero={calls:0,triangles:0,lines:0,points:0},cam=camera(mode+'-camera');
- const latest={valid:true,sequence,observationPhase:'capture',issues:[],scene:{uuid:mode+'-scene'},camera:cam,postCamera:copy(cam),
+ const latest={valid:true,sequence,rendererFrameBefore:sequence-1,rendererFrameAfter:sequence,observationPhase:'capture',issues:[],scene:{uuid:mode+'-scene'},camera:cam,postCamera:copy(cam),
   colorDirectInvocations:5,colorSubmitted:count,shadowSubmitted:zero,otherSubmitted:zero,counters:copy(count),nativeEndTotals:copy(count)};
  return{ready:true,fresh:true,invalidPasses:0,captureInvalidPasses:0,captureWindow:boundary(),firstInvalidPasses:[],firstCaptureInvalidPasses:[],
   coverage:{renderer:true,render:true,direct:true,currentRenderHook:true,currentDirectHook:true},errors:[],inventory:{overflow:false,nodes},latest,
-  history:Array.from({length:6},(_,index)=>({...copy(latest),sequence:sequence-5+index}))};
+  history:Array.from({length:6},(_,index)=>({...copy(latest),sequence:sequence-5+index,rendererFrameBefore:sequence-6+index,rendererFrameAfter:sequence-5+index}))};
 }
 function nativeEvidence(layout='desktop'){
  const events=[{type:'click',target:'#start'}];
@@ -317,4 +317,28 @@ test('setting typeahead cannot admit gameplay movement, closed-dialog keys or po
  const mode=modeReport('default','phone');mode.nativeEvidence=accepted;assert.doesNotThrow(()=>assertModeReport(mode));
  mode.nativeEvidence.events.at(-1).at=mode.captureWindow.atMs+1;
  assert.throws(()=>assertModeReport(mode),/settings keys occurred after/);
+});
+
+test('Dec 1 phone counter epochs are independent; exact native progression is required',()=>{
+ function archived(sequence,native){
+  const o=observed('default',sequence);o.captureWindow.afterSequence=61;o.captureWindow.afterRendererFrame=5;
+  for(const pass of [o.latest,...o.history]){
+   pass.rendererFrameAfter=native-(sequence-pass.sequence);pass.rendererFrameBefore=pass.rendererFrameAfter-1;
+  }
+  return o;
+ }
+ const before=archived(85,29),after=archived(91,35);
+ assert.doesNotThrow(()=>assertObservedCamera(before));assert.doesNotThrow(()=>assertObservedCamera(after));
+ assert.equal(assertCameraMatch(before,after).matched,true);
+ const high=archived(85,149);high.captureWindow.afterRendererFrame=125;assert.doesNotThrow(()=>assertObservedCamera(high));
+ for(const corrupt of [
+  o=>{o.captureWindow.afterRendererFrame=-1;},
+  o=>{o.captureWindow.afterRendererFrame=6;},
+  o=>{o.latest.rendererFrameAfter++;},
+  o=>{o.latest.rendererFrameBefore++;o.latest.rendererFrameAfter++;},
+  o=>{delete o.latest.rendererFrameBefore;},
+  o=>{o.history[0].rendererFrameBefore--;},
+  o=>{o.history[1].rendererFrameBefore++;o.history[1].rendererFrameAfter++;},
+  o=>{o.history[2].rendererFrameAfter=Number.NaN;},
+ ]){const o=archived(85,29);corrupt(o);assert.throws(()=>assertObservedCamera(o),/native.*(frame|progression)/i);}
 });

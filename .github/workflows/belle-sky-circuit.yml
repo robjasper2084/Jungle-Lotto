@@ -1,0 +1,51 @@
+name: Belle Isle Sky Circuit components
+
+on:
+  pull_request:
+    paths:
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/fixtures/sky-*.html'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/fixtures/sky-*.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sky-circuit-component-smoke.mjs'
+      - '.github/workflows/belle-sky-circuit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-sky-circuit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  components:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            lottominded-ultra.io/games/gothtechnology2/package-lock.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+      - name: Install game and browser dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npm ci --prefix belle-isle-source/game
+          npx playwright install --with-deps chromium
+      - name: Verify two native data peers and the race/lobby components
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_CIRCUIT_EXPECT_TRANSPORT: direct
+        run: node scripts/sky-circuit-component-smoke.mjs
+      - name: Save component evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky-circuit-components
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sky-circuit-component
+          if-no-files-found: warn
+          retention-days: 14
