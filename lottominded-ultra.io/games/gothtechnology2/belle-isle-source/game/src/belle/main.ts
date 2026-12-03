@@ -177,7 +177,7 @@ hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDial
 const release=()=>hud?.clear();
 el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>reduced=(e.target as HTMLInputElement).checked;
 const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>('fps'),aaSelect=el<HTMLSelectElement>('anti-aliasing');
-graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
+graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
 let appliedAaMode=readAntiAliasingMode(aaSelect.value);
 const aaDevice={coarsePointer:matchMedia('(pointer:coarse)').matches,deviceMemoryGB:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,logicalCores:navigator.hardwareConcurrency};
 const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
@@ -830,9 +830,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   if(wintergarden?.active){
    lastMeasurementEligible=false;
    if(document.hidden||!renderFocused){previous=now;return;}
-   if(now-lastRender<1000/cap-.8)return;
+   if(resetFrameClock){previous=now;resetFrameClock=false;}
+   // Keep the scheduled cadence across paints; movement uses actual elapsed time.
+   const interiorSlot=rideFrameSlot(now,lastRender,cap);
+   if(interiorSlot===null)return;
    const interiorDt=Math.min(.05,Math.max(0,(now-previous)/1000));
-   previous=now;lastRender=now;
+   previous=now;lastRender=interiorSlot;
    wintergarden.frame(renderer,interiorDt,world.sky.nightAmount.value,reduced);
    lastInteriorFrame=now;
    return;
