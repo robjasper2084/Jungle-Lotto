@@ -9,9 +9,30 @@ import {ParkTerrain,segment,type ParkMap,type Point} from './terrain.ts';
 import {createJeffersonSidewalkSurface,type JeffersonSidewalkData} from './jeffersonSidewalks.ts';
 import {createGroundSample} from '../../runtime/ride-core/src/terrain.ts';
 import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
+import {JEFFERSON_CAMERA_TARGETS} from './jeffersonPlacements.ts';
 const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const rectangle=(x0:number,z0:number,x1:number,z1:number):Point[]=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1],[x0,z0]];
 function actualTerrain(){const terrain=new ParkTerrain(map,true);registerJeffersonBuildingSolids(terrain,planJeffersonBuildings(map,(x,z)=>terrain.height(x,z)));return terrain;}
+
+test('the public Stearns stop joins the authored workshop route on clear ground in both layouts',()=>{
+ const terrain=actualTerrain();
+ const {route,routeAnchor}=JEFFERSON_CAMERA_TARGETS[0];
+ assert.equal(routeAnchor,'stearns-guide');
+ for(const aspect of [1440/900,390/844]){
+  const view=selectJeffersonTravelView(terrain,'jefferson-detroit-89989',{aspect,verticalFov:60});
+  assert.ok(view);
+  const connector=route.slice(1).map((end,i)=>{
+   const start=route[i],hit=segment(view.x,view.z,[...start],[...end]);
+   return {distance:hit.d,index:i,x:start[0]+(end[0]-start[0])*hit.t,z:start[1]+(end[1]-start[1])*hit.t};
+  }).sort((a,b)=>a.distance-b.distance)[0];
+  assert.ok(connector.distance<65&&connector.index>=6);
+  const steps=Math.max(1,Math.ceil(connector.distance));
+  for(let i=0;i<=steps;i++){
+   const t=i/steps,x=view.x+(connector.x-view.x)*t,z=view.z+(connector.z-view.z)*t;
+   assert.ok(terrain.land(x,z)&&!terrain.obstructed(x,z,.7),'The Guide connector must remain walkable');
+  }
+ }
+});
 // Build the ordinary main.ts first-person camera independently of the selector:
 // actual 1.55 m on-foot eye, vertical FOV, viewport aspect and 15 m look target.
 function cameraAt(terrain:ParkTerrain,view:JeffersonTravelView,aspect:number,verticalFov=60){

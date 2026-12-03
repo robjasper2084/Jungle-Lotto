@@ -1,18 +1,20 @@
 import type {ParkTerrain} from './terrain.ts';
 import type {FlightObstacle} from './hoverController.ts';
 import {BOAT_PROFILES,boatClamp,type BoatKind} from './boatProfiles.ts';
-import {riverWaveHeight} from './riverWaves.ts';
+import {DisplayedWaterSurface,newWaterPose,sampleWaterPose} from './displayedWater.ts';
 export class BoatController {
  pose={x:0,y:0,z:0,heading:0,speed:0,pitch:0,roll:0};collision=false;
  telemetry={rpm:600,torqueNm:0,powerPercent:0,throttle:0,steer:0,acceleration:0,verticalAcceleration:0,gForce:1,planing:0,yawRate:0};
  private engine=0;private time=0;private verticalSpeed=0;private trimVelocity=0;private bankVelocity=0;
- readonly terrain:ParkTerrain;private traffic?:FlightObstacle;readonly kind:BoatKind;
- constructor(terrain:ParkTerrain,traffic?:FlightObstacle,kind:BoatKind='offshore'){this.terrain=terrain;this.traffic=traffic;this.kind=kind;}
+ readonly terrain:ParkTerrain;private traffic?:FlightObstacle;readonly kind:BoatKind;readonly water:DisplayedWaterSurface;
+ private sharedWater:boolean;private contact=newWaterPose();
+ constructor(terrain:ParkTerrain,traffic?:FlightObstacle,kind:BoatKind='offshore',water?:DisplayedWaterSurface){this.terrain=terrain;this.traffic=traffic;this.kind=kind;this.sharedWater=!!water;this.water=water??new DisplayedWaterSurface(terrain.map??{water:[],island:[],mainland:[]},terrain);}
  get profile(){return BOAT_PROFILES[this.kind];}
- reset(x:number,z:number,heading:number){this.pose={x,y:0,z,heading,speed:0,pitch:0,roll:0};this.stop();this.time=0;this.verticalSpeed=0;this.trimVelocity=0;this.bankVelocity=0;this.collision=false;}
+ reset(x:number,z:number,heading:number){const contact=sampleWaterPose(this.water,x,z,heading,this.profile.length,this.profile.beam,this.contact);this.pose={x,y:contact.height,z,heading,speed:0,pitch:contact.pitch,roll:contact.roll};this.stop();this.time=0;this.verticalSpeed=0;this.trimVelocity=0;this.bankVelocity=0;this.collision=false;}
  stop(){this.pose.speed=0;this.engine=0;Object.assign(this.telemetry,{rpm:this.profile.idleRpm,torqueNm:0,powerPercent:0,throttle:0,steer:0,acceleration:0,verticalAcceleration:0,gForce:1,planing:0,yawRate:0});}
  advance(dt:number,throttle:number,steer:number,brake:boolean,waterTime?:number){
   const duration=boatClamp(dt,0,.1);if(!duration)return this.pose;
+  if(!this.sharedWater)this.water.forView(waterTime??this.time+duration,this.pose.x,this.pose.z);
   throttle=boatClamp(throttle,-1,1);steer=boatClamp(steer,-1,1);this.collision=false;
   const steps=Math.ceil(duration*60),t=duration/steps,c=this.profile,p=this.pose,info=this.telemetry;
   for(let n=0;n<steps;n++){
@@ -33,17 +35,28 @@ export class BoatController {
    }));
    if(land||hit||Math.abs(x)>7500||Math.abs(z)>7500){this.collision ||= Math.abs(p.speed)>.2;p.speed=0;}else{p.x=x;p.z=z;p.heading=heading;}
    info.acceleration=(p.speed-speedBefore)/t;
-   const pitchTarget=-.035*info.planing-boatClamp(info.acceleration,-5,8)*.004,bankTarget=boatClamp(info.yawRate*p.speed/9.81,-.6,.6)*.09;
-   this.trimVelocity+=((pitchTarget-p.pitch)*35-this.trimVelocity*10)*t;p.pitch+=this.trimVelocity*t;
-   this.bankVelocity+=((bankTarget-p.roll)*30-this.bankVelocity*10)*t;p.roll+=this.bankVelocity*t;
-   const waveTime=waterTime===undefined?this.time:waterTime-duration+(n+1)*t;
-   const water=riverWaveHeight(p.x,p.z,waveTime)+.07*info.planing,verticalAcceleration=(water-p.y)*30-this.verticalSpeed*9;
-   info.verticalAcceleration=verticalAcceleration;
-   this.verticalSpeed+=verticalAcceleration*t;p.y+=this.verticalSpeed*t;
-   info.gForce=Math.hypot(1+verticalAcceleration/9.81,info.yawRate*p.speed/9.81);
+   this.advanceContact(t,info.acceleration,info.yawRate);
    info.rpm=c.idleRpm+(c.maxRpm-c.idleRpm)*this.engine;info.torqueNm=info.rpm>1?watts/(info.rpm*Math.PI/30):0;
    info.powerPercent=this.engine*100;info.throttle=brake?0:throttle;info.steer=steer;
   }
   return p;
+ }
+ /** Photo can stop propulsion while the active weather/water still animates.
+  * This changes only contact axes, never navigation, input or engine state. */
+ settleWater(dt:number){const duration=boatClamp(dt,0,.1);if(!duration)return;const count=Math.ceil(duration*60);for(let i=0;i<count;i++)this.advanceContact(duration/count,0,0);}
+ private advanceContact(t:number,acceleration:number,yawRate:number){
+  const p=this.pose,c=this.profile,info=this.telemetry,contact=sampleWaterPose(this.water,p.x,p.z,p.heading,c.length,c.beam,this.contact);
+  const pitchTarget=contact.pitch-.035*info.planing-boatClamp(acceleration,-5,8)*.004,bankTarget=contact.roll+boatClamp(yawRate*p.speed/9.81,-.6,.6)*.09;
+  this.trimVelocity+=((pitchTarget-p.pitch)*35-this.trimVelocity*10)*t;p.pitch+=this.trimVelocity*t;
+  this.bankVelocity+=((bankTarget-p.roll)*30-this.bankVelocity*10)*t;p.roll+=this.bankVelocity*t;
+  const water=contact.height+.07*info.planing,verticalAcceleration=(water-p.y)*30-this.verticalSpeed*9;
+  info.verticalAcceleration=verticalAcceleration;this.verticalSpeed+=verticalAcceleration*t;p.y+=this.verticalSpeed*t;info.gForce=Math.hypot(1+verticalAcceleration/9.81,yawRate*p.speed/9.81);
+ }
+ diagnostics(){
+  const p=this.pose,c=this.profile,s=Math.sin(p.heading),co=Math.cos(p.heading),fore=c.length*.4,side=c.beam*.4;
+  const contact=sampleWaterPose(this.water,p.x,p.z,p.heading,c.length,c.beam);
+  const points=[['centre',p.x,p.z],['bow',p.x+s*fore,p.z+co*fore],['stern',p.x-s*fore,p.z-co*fore],['positive-side',p.x+co*side,p.z-s*side],['negative-side',p.x-co*side,p.z+s*side]] as const;
+  const targetHeight=contact.height+.07*this.telemetry.planing;
+  return{kind:this.kind,pose:{...p},velocity:{x:s*p.speed,y:this.verticalSpeed,z:co*p.speed},telemetry:{...this.telemetry},collision:this.collision,profile:{length:c.length,beam:c.beam,height:c.height},contact:{...contact,targetHeight,suspensionError:p.y-targetHeight,heaveError:p.y-contact.height,points:points.map(([name,x,z])=>({name,x,z,...this.water.sample(x,z),wet:this.water.isWater(x,z)}))},water:this.water.snapshot()};
  }
 }

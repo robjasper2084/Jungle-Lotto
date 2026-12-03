@@ -77,3 +77,24 @@ test('bounds retain appended boxes, tangencies, endpoints and near-parallel dire
   same(terrain.raycastCamera(o,d,max,half),exhaustiveBoxes(terrain.boxes,o,d,max,half),'finite/negative parameters');
  }
 });
+
+test('the Cadillac swept query uses the original collision rays inside and outside its local bounds',()=>{
+ const terrain=new ParkTerrain(map);
+ const x=100000,z=100000;
+ terrain.land=()=>true;
+ terrain.boxes=[
+  {minX:x+2,maxX:x+3,minZ:z-.8,maxZ:z+.8,height:4},
+  {minX:x+12,maxX:x+16,minZ:z+9,maxZ:z+14,height:5},
+ ];
+ const local=terrain.footprintClearance(x,z,5);
+ for(const origin of [{x,y:3,z},{x,y:3,z:z+10}]){
+  for(const direction of [{x:1,y:0,z:0},{x:1,y:0,z:.3},{x:-1,y:0,z:0}]){
+   for(const max of [0,2,4,16])for(const half of [0,.15,1.05]){
+    assert.equal(local.raycast(origin,direction,max,half),terrain.raycastObstacle(origin,direction,max,half));
+   }
+  }
+ }
+ assert.equal(local.raycast({x,y:3,z},{x:1,y:0,z:0},4,1.05),x+2-1.05-x);
+ terrain.raycastObstacle=()=>.625;
+ assert.equal(local.raycast({x,y:3,z},{x:1,y:0,z:0},4,1.05),.625);
+});
