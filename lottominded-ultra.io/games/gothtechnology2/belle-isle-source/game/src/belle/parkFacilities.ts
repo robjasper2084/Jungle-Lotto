@@ -4,7 +4,8 @@ import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {oakwayRoof} from './oakwayRoof.ts';
 import {SHELTER_PROFILES} from './shelterProfiles.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {coastGuardWallFooting,facilityPlan,type FacilitySite} from './facilityPlan.ts';
+import {facilityPlan,type FacilitySite} from './facilityPlan.ts';
+import {coastGuardWallFooting} from './coastGuardWallFooting.ts';
 import {segment,type Point,type ParkMap} from './terrain.ts';
 export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
  const plan=facilityPlan(map),wood=new T.MeshStandardMaterial({color:0x6c5b40,roughness:.88}),stone=new T.MeshStandardMaterial({color:0xa3a297,roughness:.92}),roof=new T.MeshStandardMaterial({color:0x425047,roughness:.84,side:T.DoubleSide}),iron=new T.MeshStandardMaterial({color:0x303b39,metalness:.55,roughness:.52}),galvanized=new T.MeshStandardMaterial({color:0x929c98,metalness:.65,roughness:.48});
