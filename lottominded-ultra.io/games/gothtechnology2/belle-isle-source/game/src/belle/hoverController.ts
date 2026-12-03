@@ -1,4 +1,5 @@
 import {HoverTransmission} from './hoverTransmission.ts';
+import {LEGACY_FLIGHT_CEILING,verticalFlight,flightDensity} from './verticalFlightController.ts';
 import {THRUST_PROFILES,thrustAcceleration,groundWindScale,levelToward,thrustCameraVibration,type HoverThrustMode,type HoverThrustProfile} from './hoverThrustProfile.ts';
 import {inside} from './terrain.ts';
 import type {ParkTerrain} from './terrain.ts';
@@ -43,10 +44,20 @@ export class HoverController {
  throttleDemand=0;
  jetsonSportSteering=false;
  private raceThrustLocked=false;private thrustClock=0;
+ private verticalExploration=false;private extendedAltitudeEngaged=false;
+ get flightCeiling(){return this.verticalExploration&&this.activeThrustProfile!=='legacy'?verticalFlight.ceiling:LEGACY_FLIGHT_CEILING;}
+ /** Explicit mode boundaries recover to the existing last safe landing only
+  * when needed to prevent a high solo pose entering a restricted mode. */
+ setVerticalExploration(enabled:boolean){
+  enabled=!!enabled&&this.thrustProfile!=='legacy'&&this.mode==='classic'&&!this.raceThrustLocked;
+  if(enabled===this.verticalExploration)return;
+  if(!enabled&&(this.clearance>LEGACY_FLIGHT_CEILING||this.pose.y-this.floor(this.pose.x,this.pose.z)>LEGACY_FLIGHT_CEILING))this.reset();
+  this.verticalExploration=enabled;this.extendedAltitudeEngaged=false;
+ }
  private motorAcceleration=0;private terrainReference?:number;
  get activeThrustProfile():HoverThrustMode{return this.raceThrustLocked||this.mode!=='classic'?'legacy':this.thrustProfile;}
  /** Race rules retain legacy trajectories, irrespective of free-flight preview. */
- setRaceThrustLock(locked:boolean){if(this.raceThrustLocked!==locked){this.raceThrustLocked=locked;this.thrustClock=0;this.motorAcceleration=0;this.terrainReference=undefined;}}
+ setRaceThrustLock(locked:boolean){if(this.raceThrustLocked!==locked){if(locked)this.setVerticalExploration(false);this.raceThrustLocked=locked;this.thrustClock=0;this.motorAcceleration=0;this.terrainReference=undefined;}}
  get engineVibration(){return !this.flying||this.landed||this.clearance<=.3||this.collision||this.hazard||this.drive.brake>0||this.drive.gear===0?0:thrustCameraVibration(this.activeThrustProfile,Math.min(this.drive.throttle,this.throttleDemand),this.thrustClock);}
  toggleCruise(){
   if(this.cruiseSpeed!==null){this.cancelCruise();return false;}
@@ -56,7 +67,7 @@ export class HoverController {
  }
  adjustCruise(mph:number){if(this.cruiseSpeed!==null&&Number.isFinite(mph))this.cruiseSpeed=clamp(this.cruiseSpeed+mphToMps(mph),mphToMps(5),HOVER_TOP_SPEED);}
  cancelCruise(){this.cruiseSpeed=null;}
- setMode(mode:FlightMode){this.stop();this.mode=mode;}
+ setMode(mode:FlightMode){if(mode!=='classic')this.setVerticalExploration(false);this.stop();this.mode=mode;}
   pose:HoverPose;
   clearance=.18;
   flying=false;
@@ -80,7 +91,7 @@ export class HoverController {
  stop(){this.thrustClock=0;this.terrainReference=undefined;this.drive.clear();this.cancelCruise();this.clearMotionInput();this.throttleDemand=0;this.pose.speed=0;this.vx=this.vz=this.windX=this.windZ=0;this.verticalSpeed=0;this.boostActive=false;this.wingmanBoost=0;}
   reset(x=this.lastSafe.x,z=this.lastSafe.z,heading=this.lastSafe.heading){
     this.pose={x,z,heading,y:this.floor(x,z)+.18,speed:0,pitch:0,roll:0,lift:0,rpm:0};
-  this.clearance=.18;this.takeoffAge=0;this.flying=false;this.landed=true;this.stop();
+  this.clearance=.18;this.takeoffAge=0;this.flying=false;this.landed=true;this.extendedAltitudeEngaged=false;this.stop();
   }
   /** Start a flight course at its authored height, with no inherited momentum. */
   startFlight(p:{x:number;y:number;z:number;heading:number}){
@@ -128,10 +139,18 @@ export class HoverController {
       ?(1-groundFollow*.85)*(1-Math.abs(input.lift)*.75):0;
     const phase=this.thrustClock*2*Math.PI*profile.heaveHz;
     const heave=profile.heaveAmplitude*heaveGain*(.8*Math.sin(phase)+.2*Math.sin(phase*.57));
-    const height=clamp(reference+this.clearance+heave,supportHeight+.18,supportHeight+36);
+    const height=clamp(reference+this.clearance+heave,supportHeight+.18,supportHeight+this.flightCeiling);
     const stiffness=groundFollow*15+(1-groundFollow)*profile.altitudeRate**2;
     const damping=groundFollow*7.8+(1-groundFollow)*2*profile.altitudeRate*profile.altitudeDamping;
     return (height-p.y)*stiffness-(this.verticalSpeed-terrainRise*groundFollow)*damping;
+  }
+  /** The original terrain query remains first; only the opt-in solo mode adds
+   * the existing dynamic vessel/peer query. No new per-substep closure. */
+  private verticalRay(expanded:boolean,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){
+    const terrainHit=this.terrain.raycastFlight(o,d,max,half);
+    if(!expanded)return terrainHit;
+    const obstacleHit=this.obstacle?.(o,d,max,half)??null;
+    return terrainHit===null?obstacleHit:obstacleHit===null?terrainHit:Math.min(terrainHit,obstacleHit);
   }
   private step(dt:number,input:HoverInput){
     const p=this.pose;
@@ -143,15 +162,23 @@ export class HoverController {
     const requestedForward=flightAxis(input.throttle),requestedSide=this.mode==='drone'?flightAxis(input.strafe??0):0,requestedSteering=flightAxis(input.steer);
     let forward=requestedForward,lateral=requestedSide;
     if(input.lift>.01&&!this.flying)this.launch();
-    if(this.flying)this.clearance=clamp(this.clearance+(this.mode==='drone'?flightAxis(input.lift):input.lift)*(profile?(input.lift>=0?profile.climb:profile.descent):5)*dt,.18,36);
-    const support=this.support();
-    this.verticalSpeed+=this.liftAcceleration(dt,input,support.height,profile)*dt;
-    if(profile&&this.verticalSpeed>0){
-      this.verticalSpeed=Math.min(this.verticalSpeed,Math.max(0,support.height+36-p.y)/dt);
+    const ceiling=this.flightCeiling,expanded=ceiling>LEGACY_FLIGHT_CEILING;
+    if(this.flying){
+      const axis=this.mode==='drone'?flightAxis(input.lift):input.lift,rate=profile?(input.lift>=0?profile.climb:profile.descent):5;
+      this.clearance=expanded?verticalFlight.command(this.clearance,axis,rate,dt):clamp(this.clearance+axis*rate*dt,.18,36);
     }
+    const support=this.support(),agl=p.y-support.height;
+    if(expanded&&(this.clearance>LEGACY_FLIGHT_CEILING||agl>LEGACY_FLIGHT_CEILING))this.extendedAltitudeEngaged=true;
+    const extended=expanded&&this.extendedAltitudeEngaged;
+    const liftAcceleration=this.liftAcceleration(dt,input,support.height,profile);
+    this.verticalSpeed=extended?verticalFlight.velocity(this.verticalSpeed,liftAcceleration,dt,agl):this.verticalSpeed+liftAcceleration*dt;
+    if(profile&&this.verticalSpeed>0){
+      this.verticalSpeed=Math.min(this.verticalSpeed,Math.max(0,support.height+ceiling-p.y)/dt);
+    }
+    const density=extended?flightDensity(agl):1;
     const dy=this.verticalSpeed*dt;
-    if(dy>0&&this.terrain.raycastFlight({x:p.x,y:p.y+1.95,z:p.z},{x:0,y:1,z:0},dy+.08,.85)!==null){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}
-    else if(dy<0){const hit=this.terrain.raycastFlight({x:p.x,y:p.y+.16,z:p.z},{x:0,y:-1,z:0},-dy+.16,.85);if(hit!==null&&hit<-dy+.16){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));p.y+=.16-hit+.02;this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}else p.y=Math.max(support.height+.15,p.y+dy);}else p.y=Math.max(support.height+.15,p.y+dy);
+    if(dy>0&&this.verticalRay(expanded,{x:p.x,y:p.y+1.95,z:p.z},{x:0,y:1,z:0},dy+.08,.85)!==null){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}
+    else if(dy<0){const hit=this.verticalRay(expanded,{x:p.x,y:p.y+.16,z:p.z},{x:0,y:-1,z:0},-dy+.16,.85);if(hit!==null&&hit<-dy+.16){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));p.y+=.16-hit+.02;this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}else p.y=Math.max(support.height+.15,p.y+dy);}else p.y=Math.max(support.height+.15,p.y+dy);
     const moving=this.flying&&this.clearance>.3;
     this.wingmanBoost=moving&&p.speed>=WINGMAN.minimumSpeed&&!input.brake&&!this.collision&&requestedForward>.08&&this.drive.gear!==0&&this.drive.clutch<=.05&&Number.isFinite(input.wingmanBoost)?clamp(input.wingmanBoost!,0,1):0;
     // Safety actions use the immediate command, never a lingering filtered demand.
@@ -165,7 +192,7 @@ export class HoverController {
     const cruise=this.cruiseSpeed!==null;
     if(cruise){
       const along=this.vx*Math.sin(p.heading)+this.vz*Math.cos(p.heading);
-      const drag=along*(.04+.0007*Math.abs(along));
+      const drag=along*(.04+.0007*Math.abs(along))*density;
       // Feed-forward drag compensation plus proportional speed control, in m/s.
       // A positive throttle temporarily overrides the set speed; releasing resumes it.
       forward=Math.max(forward,clamp((drag+(this.cruiseSpeed!-along)*2.2)/10,0,1));
@@ -191,15 +218,15 @@ export class HoverController {
     if(moving&&!input.brake){
       const norm=Math.max(1,Math.hypot(forward,lateral));
       // Quadratic drag grows with airspeed; released throttle coasts to a stop.
-      acceleration=forward/norm*(10+8*boostAmount)-speedAlong*(.04+.0007*Math.abs(speedAlong));
+      acceleration=forward/norm*(10+8*boostAmount)-speedAlong*(.04+.0007*Math.abs(speedAlong))*density;
       if(cruise&&input.throttle<=.06&&speedAlong>this.cruiseSpeed!)acceleration=Math.min(acceleration,(this.cruiseSpeed!-speedAlong)*2.2);
-      sideAcceleration=lateral/norm*10-sideAlong*(1.25+.015*Math.abs(sideAlong));
-      if(forward===0&&!cruise)acceleration-=speedAlong*.04;
+      sideAcceleration=lateral/norm*10-sideAlong*(1.25+.015*Math.abs(sideAlong))*density;
+      if(forward===0&&!cruise)acceleration-=speedAlong*.04*density;
       if(speedAlong<-7)acceleration+=(-7-speedAlong)*3;
       if(jetson&&!cruise&&this.drive.gear!==0&&this.drive.clutch<=.05){
         const motor=THRUST_PROFILES.jetson;
         const demand=requestedForward===0?0:forward/norm;
-        const targetAcceleration=thrustAcceleration(motor,demand,speedAlong,HOVER_TOP_SPEED*this.drive.ratio,boostAmount,dt);
+        const targetAcceleration=thrustAcceleration(motor,demand,speedAlong,HOVER_TOP_SPEED*this.drive.ratio,boostAmount,dt)*(extended&&demand===0?density:1);
         this.motorAcceleration=levelToward(this.motorAcceleration,targetAcceleration,motor.motorRate,dt);
         acceleration=this.motorAcceleration;
         if(sportSteering)sideAcceleration*=1+.7*Math.abs(steering);
@@ -267,7 +294,7 @@ export class HoverController {
     // Keep the complete craft above the support surface at ramps and bridge transitions.
     const contact=this.support();p.y=Math.max(p.y,contact.height+.15);
     this.landed=this.clearance<.3&&Math.abs(p.y-contact.height-.18)<.12&&Math.abs(this.verticalSpeed)<.25&&Math.abs(p.speed)<.1;
-    if(this.landed){this.flying=false;this.vx=this.vz=this.windX=this.windZ=0;this.clearMotionInput();p.speed=this.wingmanBoost=0;this.lastSafe={x:p.x,z:p.z,heading:p.heading};}
+    if(this.landed){this.extendedAltitudeEngaged=false;this.flying=false;this.vx=this.vz=this.windX=this.windZ=0;this.clearMotionInput();p.speed=this.wingmanBoost=0;this.lastSafe={x:p.x,z:p.z,heading:p.heading};}
     const air=clamp((p.y-contact.height-.22)/.9,0,1),flightPitch=-clamp(acceleration*.018+speedAlong*.003,-.20,.25),flightRoll=this.mode==='drone'?clamp(this.droneSide/400,-.065,.065):clamp(this.yawRate*Math.abs(p.speed)*.014,-.34,.34);
     if(jetson){
       // Pitch into thrust and ease back through level as the fans arrest a climb.
