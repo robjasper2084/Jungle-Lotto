@@ -62,14 +62,15 @@ function updateHud(s){
  for(const id of ['laps','field','handling'])$(id).disabled=session.clockMs>0&&session.state==='open';
  drawMap(s);
 }
+function clearInputs(){keys.clear();document.querySelectorAll('[data-held]').forEach(b=>delete b.dataset.held);}
 function reset(){
- keys.clear();resetSpray();race=new HydrofestPreviewRace({mode:$('handling').value,laps:Number($('laps').value),opponents:Number($('field').value)});
+ clearInputs();resetSpray();race=new HydrofestPreviewRace({mode:$('handling').value,laps:Number($('laps').value),opponents:Number($('field').value)});
  for(const model of models)scene.remove(model);models=[];
  for(let i=0;i<race.snapshot().boats.length;i++){const model=asset.clone(true);scene.add(model);models.push(model);}
  lastRaceClock=0;lastFrame=null;nextHud=0;lastResultKey='';updateHud(race.snapshot());
 }
-function toggle(){if(!race||race.snapshot().session.state!=='open')return;keys.clear();race.setPaused(!race.paused);updateHud(race.advance(0));}
-function changeView(){cameraMode=(cameraMode+1)%3;$('camera').textContent=['Chase view','Cockpit view','Aerial view'][cameraMode];}
+function toggle(){if(!race||race.snapshot().session.state!=='open')return;clearInputs();lastFrame=null;race.setPaused(!race.paused);updateHud(race.advance(0));}
+function changeView(){cameraMode=(cameraMode+1)%3;$('camera').textContent=['Chase view','Driver-eye view','Aerial view'][cameraMode];}
 function draw(s,dt){
  s.boats.forEach((boat,i)=>{const p=boat.pose,model=models[i],status=s.session.boats[i].status;model.visible=!boat.retired&&(i===0||status!=='finished');model.position.set(p.x,p.y+.136,p.z);model.rotation.set(-p.pitch,p.heading,-p.roll,'YXZ');});
  const p=s.player.telemetry,dx=Math.sin(p.heading),dz=Math.cos(p.heading),target=new T.Vector3(p.x+dx*26,p.y+1.5,p.z+dz*26);
@@ -83,8 +84,8 @@ function bind(){
  for(const id of ['laps','field','handling'])$(id).onchange=reset;
  const recognized=['KeyW','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowLeft','ArrowRight','Space','KeyV'];
  addEventListener('keydown',e=>{if(!recognized.includes(e.code)||e.target.closest?.('button,select,input,a'))return;e.preventDefault();if(e.code==='Space'&&!e.repeat)toggle();else if(e.code==='KeyV'&&!e.repeat)changeView();else keys.add(e.code);});
- addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
- document.addEventListener('visibilitychange',()=>{keys.clear();if(document.hidden){race?.setPaused(true);lastFrame=null;}});
+ addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',clearInputs);
+ document.addEventListener('visibilitychange',()=>{clearInputs();if(document.hidden){race?.setPaused(true);lastFrame=null;}});
  document.querySelectorAll('[data-key]').forEach(b=>{const key=b.dataset.key,up=()=>{keys.delete(key);delete b.dataset.held;};b.onpointerdown=e=>{if(!race||race.paused)return;e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);b.dataset.held='1';};b.onpointerup=b.onpointercancel=b.onlostpointercapture=b.onblur=up;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();keys.add(key);b.dataset.held='1';}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter')up();};});
 }
 async function init(){
