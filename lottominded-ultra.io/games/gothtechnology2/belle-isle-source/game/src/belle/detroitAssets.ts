@@ -1,3 +1,4 @@
+import {verticalFlightPreview,verticalPrefetchRadius} from './verticalFlightController.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {districts} from './detroitGround.ts';
@@ -110,15 +111,16 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
  });
  const started=new Set<string>(),retry=new Map<string,number>();
  let preparation=Promise.resolve();
- let lastX=Infinity,lastZ=Infinity,streetsReady=false;
+ let lastX=Infinity,lastZ=Infinity,streetsReady=false,lastFlightY=0,prefetchUrl:string|undefined;
+ const verticalPreview=typeof window!=='undefined'&&verticalFlightPreview(window.location.search);
  // Keep the map proxies visible until an entire pack is prepared against the
  // active lights. Only register its tiles after upload and program reflection.
  type PublishPack=(()=>void)&{abort?:()=>void};
  type PreparePack=(pack:T.Group,stage:T.Group,camera:T.Camera)=>PublishPack|Promise<PublishPack>;
- function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group){
+ function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group,prefetch=false){
   if(started.has(url)||performance.now()<(retry.get(url)??0))return;
   retry.delete(url);
-  started.add(url);
+  started.add(url);if(prefetch)prefetchUrl=url;
   void loader.loadAsync(url).then(({scene:pack})=>{
    const task=preparation.then(async()=>{
     const stage=new Stage();
@@ -130,12 +132,13 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
     // The current location may have changed while the driver was compiling.
     // The next world update chooses visible batches before Three draws them.
     ready.set(stage,publish);
+    if(prefetchUrl===url)prefetchUrl=undefined;
     lastX=Infinity;
    });
    preparation=task.catch(()=>{});
    return task;
   }).catch(error=>{
-   started.delete(url);
+   started.delete(url);if(prefetchUrl===url)prefetchUrl=undefined;
    retry.set(url,performance.now()+15000);
    console.warn('District art unavailable',url,error);
   });
@@ -204,12 +207,14 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   return publish;
  }
  return (x:number,z:number,camera:T.Camera)=>{
-  if(Math.hypot(x-lastX,z-lastZ)<16&&Math.min(...retry.values())>performance.now())return;
-  lastX=x;lastZ=z;
+  const radius=verticalPreview?verticalPrefetchRadius(camera.position.y):0;
+  const verticalRefresh=radius>0&&Math.abs(camera.position.y-lastFlightY)>=32;
+  if(!verticalRefresh&&Math.hypot(x-lastX,z-lastZ)<16&&Math.min(...retry.values())>performance.now())return;
+  lastX=x;lastZ=z;lastFlightY=camera.position.y;
   // Begin on the bridge between the island landing and the mainland.
   if(x<520)load(models['street-at-sunset'],camera,prepareStreets,FixedSceneryGroup);
   load(models['detroit-scenery'],camera,prepareProps,FixedSceneryGroup);
-  for(const p of districts.models)if(Math.hypot(p.point[0]-x,p.point[1]-z)<(p.asset==='elmwood-chapel'?270:350)){
+  const loadLandmark=(p:(typeof districts.models)[number],prefetch=false)=>{
    load(models[p.asset],camera,(object,stage)=>{
     object.position.set(p.point[0],terrain.height(...p.point),p.point[1]);
     object.rotation.y=p.yaw;object.scale.setScalar(p.scale);object.name=p.asset;
@@ -218,7 +223,16 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
      const proxy=architecturalProxies.get(p.asset);
      if(proxy)proxy.visible=false;
     };
-   });
+   },T.Group,prefetch);
+  };
+  for(const p of districts.models)if(Math.hypot(p.point[0]-x,p.point[1]-z)<(p.asset==='elmwood-chapel'?270:350))loadLandmark(p);
+  // Keep original mapped requests and proxy publication authoritative. At
+  // altitude, prefetch only one additional existing landmark at a time.
+  if(radius>0&&!prefetchUrl){
+   const candidate=districts.models.filter(p=>!started.has(models[p.asset])&&performance.now()>=(retry.get(models[p.asset])??0))
+    .map(p=>({p,distance:Math.hypot(p.point[0]-x,p.point[1]-z)}))
+    .filter(v=>v.distance<radius).sort((a,b)=>a.distance-b.distance)[0];
+   if(candidate)loadLandmark(candidate.p,true);
   }
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
