@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DETROIT_CANDIDATE,TRAINING_COURSE} from './hydrofestDetroitCourse.mjs';
+import {planHydrofestFestival,festivalSiteAllowed} from './hydrofestFestival.mjs';
+import {HydrofestCallouts,hydrofestSoundFrame} from './hydrofestRacePresentation.mjs';
+function festivalTests(test,a,map){
+ test('all eight provisional festival footprints fit actual mapped banks',()=>{const p=planHydrofestFestival(map);a.equal(p.sites.length,8);a.equal(p.spectators,320);a.equal(p.crew,16);a.equal(p.omitted.length,0);for(let i=0;i<p.sites.length;i++)a.equal(festivalSiteAllowed(map,DETROIT_CANDIDATE,p.sites[i],p.sites.slice(0,i)),true);a.deepEqual(p,planHydrofestFestival(map));});
+ test('festival never adds facilities to the training oval',()=>{a.equal(planHydrofestFestival(null,TRAINING_COURSE).sites.length,0);});
+ test('water position, overlapping site and malformed map fail closed',()=>{const p=planHydrofestFestival(map),s=p.sites[0],wet=DETROIT_CANDIDATE.coursePoint(50);a.equal(festivalSiteAllowed(map,DETROIT_CANDIDATE,{...s,x:wet.x,z:wet.z}),false);a.equal(festivalSiteAllowed(map,DETROIT_CANDIDATE,s,[s]),false);a.throws(()=>planHydrofestFestival({...map,roads:null}));});
+ const frame=(clock,over={},p={})=>({paused:false,session:{state:'open',clockMs:clock,countdownMs:Math.max(0,10000-clock),targetLaps:3,boats:[{status:'active'}],...over},player:{laps:0,status:'active',extraLaps:0,position:2,...p},boats:[{retired:false,pose:{x:1,y:0,z:2,spool:.8,speedMps:60}}]});
+ test('countdown and green calls are not repeated on duplicate or paused frames',()=>{const c=new HydrofestCallouts();a.equal(c.update(frame(0)),null);a.equal(c.update(frame(5000)).kind,'countdown');a.equal(c.update(frame(5000)),null);a.equal(c.update({...frame(10000),paused:true}),null);a.equal(c.update(frame(10000)).kind,'green');a.equal(c.update(frame(10001)),null);});
+ test('penalty, lap and position messages use race state',()=>{const c=new HydrofestCallouts();c.update(frame(10000));a.equal(c.update(frame(11000,{}, {extraLaps:1})).kind,'penalty');a.equal(c.update(frame(85000,{}, {extraLaps:1,laps:1})).message,'Lap 1 complete. 3 laps remaining.');a.equal(c.update(frame(90000,{}, {extraLaps:1,laps:1,position:1})).kind,'position');a.equal(c.update(frame(90010,{}, {extraLaps:1,laps:1,position:2})),null);});
+ test('red flag and classified finish take priority over all other calls',()=>{const c=new HydrofestCallouts();a.equal(c.update(frame(1000,{state:'aborted'})).kind,'red');a.equal(c.update(frame(1000,{state:'aborted'})),null);c.reset();const f={...frame(150000,{state:'closed'}),results:[{id:'rival-2',status:'finished',position:1}]};a.equal(c.update(f).message,'Checkered flag. Boat 2 wins this heat.');a.equal(c.update(f),null);});
+ test('audio follows bounded turbine spool and stays silent on pause and retirement',()=>{const f=frame(12000),sites=[{kind:'stand',x:1,z:2}];const active=hydrofestSoundFrame(f,sites);a.equal(active.engines.length,1);a.ok(active.engines[0].gain>0&&active.engines[0].frequency>95);a.ok(active.crowd[0].gain>0);a.equal(hydrofestSoundFrame({...f,paused:true},sites).engines[0].gain,0);a.equal(hydrofestSoundFrame({...f,boats:[{...f.boats[0],retired:true}]}).engines[0].gain,0);a.equal(hydrofestSoundFrame({...f,session:{...f.session,state:'closed'}},sites).crowd[0].gain,0);});
+}
+festivalTests(test,assert,JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')));
