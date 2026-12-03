@@ -11,6 +11,10 @@ function project(source,edits){
 
 export function projectWalkDriver(source){
  return project(source,[
+  ["  // A completed proof already validated this native record after the final\n  // capture. Avoid serializing it again immediately before Chromium exits.\n  if(page&&!report.passed){\n",
+   "  if(page){\n"],
+  ["await bounded(browser?.close(),30_000,'Browser cleanup')",
+   "await bounded(browser?.close(),10_000,'Browser cleanup')"],
   ["const nominalEntranceTurnRate=2.7/1000;\nconst entrancePulseRate=(rate,index)=>index===3?Math.max(nominalEntranceTurnRate/2,rate):rate;\n\n",
    ""],
   ["  // An unusually slow third pulse cannot trigger a long final correction.\n  const rate=entrancePulseRate(radiansPerRequestedMs,attempt);\n  const key=delta>0?'a':'d',milliseconds=Math.min(900,Math.max(8,Math.abs(delta)/rate*.75));\n  const correction={name:name+'-pulse-'+attempt,key,milliseconds,radiansPerRequestedMs:rate,before:current,after:null};receipt.pulses.push(correction);\n",

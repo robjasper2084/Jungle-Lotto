@@ -25,22 +25,22 @@ function harness(dpr:number){
  return {renderer:renderer as unknown as T.WebGLRenderer,draws,logicalViewport,logicalScissor};
 }
 const scene={} as T.Scene,camera={} as T.Camera;
-for(const dpr of [0.75,1,1.125,1.25,1.5,2,3]){
- test('panorama covers every native texel row exactly once at canvas DPR '+dpr,()=>{
-  const h=harness(dpr),panorama=target(2048,1024);
+for(const width of [1024,2048])for(const dpr of [0.75,1,1.125,1.25,1.5,2,3]){
+ test(width+' panorama covers every native texel row exactly once at canvas DPR '+dpr,()=>{
+  const h=harness(dpr),panorama=target(width,width/2);
   const asTarget=panorama as unknown as T.WebGLRenderTarget;
-  for(let row=0;row<512;row++)renderSkyPanoramaRows(h.renderer,asTarget,scene,camera,row);
-  assert.equal(h.draws.length,1024);
+  for(let row=0;row<width/4;row++)renderSkyPanoramaRows(h.renderer,asTarget,scene,camera,row);
+  assert.equal(h.draws.length,width/2);
   const rows=new Set<number>();
   for(let i=0;i<h.draws.length;i++){
-   const draw=h.draws[i],expectedRow=Math.floor(i/2)+(i%2)*512;
+   const draw=h.draws[i],expectedRow=Math.floor(i/2)+(i%2)*width/4;
    assert.equal(draw.target,panorama);
-   assert.deepEqual(draw.viewport,[0,0,2048,1024]);
-   assert.deepEqual(draw.scissor,[0,expectedRow,2048,1]);
+   assert.deepEqual(draw.viewport,[0,0,width,width/2]);
+   assert.deepEqual(draw.scissor,[0,expectedRow,width,1]);
    assert.equal(draw.scissorTest,true);
    assert.ok(!rows.has(expectedRow));rows.add(expectedRow);
   }
-  assert.equal(rows.size,1024);
+  assert.equal(rows.size,width/2);
   const probe=target(512,256);
   renderSkyTarget(h.renderer,probe as unknown as T.WebGLRenderTarget,scene,camera);
   assert.deepEqual(h.draws.at(-1),{target:probe,viewport:[0,0,512,256],scissor:[0,0,512,256],scissorTest:false});

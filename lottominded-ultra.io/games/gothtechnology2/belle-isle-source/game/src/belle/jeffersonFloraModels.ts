@@ -152,7 +152,7 @@ function curvedBranch(start:T.Vector3,end:T.Vector3,bend:number,segments:number)
  return points;
 }
 
-function tree(builder:PlantBuilder,species:'cottonwood'|'sycamore',detail:JeffersonFloraDetail){
+function tree(builder:PlantBuilder,species:'cottonwood'|'sycamore',detail:JeffersonFloraDetail,compact:boolean){
  const spec=JEFFERSON_FLORA_SPECS[species],random=generator(species==='cottonwood'?92117:92339);
  const h=spec.heightMeters,near=detail==='near',sycamore=species==='sycamore';
  const bark=sycamore?[0xc8c9ae,0xe1dfc4,0x8e9580,0xb6b39a,0xd7d5bd,0x707d69]:[0x6f7064,0x898777,0x5d6258,0x979280];
@@ -175,7 +175,7 @@ function tree(builder:PlantBuilder,species:'cottonwood'|'sycamore',detail:Jeffer
   centers.push(center);
   for(let j=0;j<2;j++){
    const a=angle+(j===0?-.74:.78),end=center.clone().add(new T.Vector3(Math.cos(a)*(.7+random()*.65),.25+random()*.8,Math.sin(a)*(.7+random()*.65)));
-   builder.tube(curvedBranch(path[2],end,.25,3),[.047,.030,.014,.004],near?5:3,bark,i*3+j);
+   if(!compact)builder.tube(curvedBranch(path[2],end,.25,3),[.047,.030,.014,.004],near?5:3,bark,i*3+j);
   }
  }
  centers.push(new T.Vector3(.2,h*.91,-.1));
@@ -186,7 +186,10 @@ function tree(builder:PlantBuilder,species:'cottonwood'|'sycamore',detail:Jeffer
   const p=center.clone().add(new T.Vector3(Math.cos(angle)*horizontal*radial,v*radial*.83,Math.sin(angle)*horizontal*radial));
   const size=(sycamore?.37:.32)+random()*(sycamore?.23:.21);
   const rotation=new T.Quaternion().setFromEuler(new T.Euler((random()-.5)*1.9,random()*TAU,(random()-.5)*1.7));
-  builder.leaf(species,p,size,rotation,.76+random()*.37,detail);
+  const shade=.76+random()*.37;
+  // Keep the original random sequence and sample every crown lobe evenly.
+  if(!compact||Math.floor(i/centers.length)%4===i%4)
+   builder.leaf(species,p,compact?size*1.75:size,rotation,shade,detail);
  }
 }
 
@@ -274,12 +277,12 @@ function flowerClump(builder:PlantBuilder,species:'wild-bergamot'|'black-eyed-su
  }
 }
 
-export function createJeffersonFloraModel(species:JeffersonFloraSpecies,detail:JeffersonFloraDetail):JeffersonFloraModel {
+export function createJeffersonFloraModel(species:JeffersonFloraSpecies,detail:JeffersonFloraDetail,compact=false):JeffersonFloraModel {
  const spec=JEFFERSON_FLORA_SPECS[species];
  if(!spec)throw new Error('Unknown Jefferson flora species: '+species);
  if(detail!=='near'&&detail!=='far')throw new Error('Unknown Jefferson flora detail: '+detail);
  const builder=new PlantBuilder();
- if(species==='cottonwood'||species==='sycamore')tree(builder,species,detail);
+ if(species==='cottonwood'||species==='sycamore')tree(builder,species,detail,compact&&detail==='far');
  else if(species==='gray-dogwood'||species==='ninebark')shrub(builder,species,detail);
  else flowerClump(builder,species,detail);
  const geometry=builder.finish();geometry.name='Jefferson flora '+species+' '+detail;

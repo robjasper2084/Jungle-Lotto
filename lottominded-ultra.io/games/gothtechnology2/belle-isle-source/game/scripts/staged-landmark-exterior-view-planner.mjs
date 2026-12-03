@@ -11,7 +11,8 @@ import assert from 'node:assert/strict';
 import {searchFewTurnExteriorGrid} from './staged-landmark-exterior-grid-search.mjs';
 import {createCornerSafeExteriorPlanner as originalStopPlanner} from './staged-landmark-exterior-stop-planner.mjs';
 import {prepareExteriorLegs,checkExteriorProspectivePath,partiallyCoalesceExteriorPath} from './staged-landmark-exterior-stop-checks.mjs';
-import {createExteriorViewScorer} from './staged-landmark-exterior-view-advice.mjs';
+import {createExteriorViewScorer,fitsCompleteExteriorBounds} from './staged-landmark-exterior-view-advice.mjs';
+import {projectedExteriorSite,useProjectedExteriorFraming,searchOriginalExteriorGrid} from './staged-landmark-exterior-projected-policy.mjs';
 
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -19,7 +20,8 @@ const edgeKey=(a,b)=>a<b?a+':'+b:b+':'+a;
 const linePoints=(a,b)=>{const count=Math.max(1,Math.ceil(distance(a,b)/.5));return Array.from({length:count+1},(_,i)=>({x:a.x+(b.x-a.x)*i/count,z:a.z+(b.z-a.z)*i/count}));};
 
 export async function createCornerSafeExteriorPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds,receipt={}}){
- if(layout!=='phone'&&(!queryViewBounds||!matchesConservatoryViewBounds(bounds)))return originalStopPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds,receipt});
+ const desktopAquarium=layout==='desktop'&&Boolean(queryViewBounds)&&projectedExteriorSite(bounds)==='107227742';
+ if(layout!=='phone'&&(!queryViewBounds||!matchesConservatoryViewBounds(bounds))&&!desktopAquarium)return originalStopPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds,receipt});
  const center={x:bounds.center[0],z:bounds.center[2]},radius=Math.hypot(...bounds.max.map((n,i)=>n-bounds.min[i]))/2;
  const halfV=camera.fov*Math.PI/360,halfH=Math.atan(Math.tan(halfV)*camera.aspect);
  const viewDistance=radius/Math.sin(Math.min(halfV,halfH))*1.22,range=viewDistance+60,spacing=2,width=Math.ceil(range*2/spacing)+1;
@@ -56,20 +58,25 @@ export async function createCornerSafeExteriorPlanner({bounds,camera,layout,quer
   const observation=queryViewBounds?await queryViewBounds():null;
   if(queryViewBounds)assert(observation,'Missing actual loaded view bounds');
   const scoreView=observation?createExteriorViewScorer(observation):null;
+  const projected=useProjectedExteriorFraming(bounds,observation,layout);
+  if(projected)planReceipt.projectedFraming={minimumDistanceFactor:.65,margin:.90,ranking:'obstruction count, then original distance/angle score; archived preference breaks exact ties only',visualAcceptance:null};
   const candidates=points.flatMap((p,i)=>{
    const d=distance(p,center),delta=Math.abs(angle(Math.atan2(p.x-center.x,p.z-center.z)-bearing));
    const opposite=oppositeBearing===null||Math.abs(angle(Math.atan2(p.x-center.x,p.z-center.z)-oppositeBearing))>=Math.PI*.8+Math.atan2(.4,viewDistance);
-   return ground[i].walkable&&d>=viewDistance&&d<=viewDistance+48&&delta<=Math.PI/9&&opposite?[{i,score:d-viewDistance+delta*viewDistance,view:scoreView?scoreView([p.x,ground[i].height+1.55,p.z]):null}]:[];
+   const origin=[p.x,ground[i].height+1.55,p.z];
+   const distanceOK=projected?d>=viewDistance*.65&&fitsCompleteExteriorBounds(bounds,camera,origin):d>=viewDistance;
+   return ground[i].walkable&&distanceOK&&d<=viewDistance+48&&delta<=Math.PI/9&&opposite?[{i,score:d-viewDistance+delta*viewDistance,view:scoreView?scoreView(origin):null}]:[];
   }).sort((a,b)=>(a.view?.blockedSamples??0)-(b.view?.blockedSamples??0)||a.score-b.score);
   const viewPreference=preferConservatoryViewCandidates(candidates,points,observation,layout,bearing);
   if(viewPreference)planReceipt.viewPreference=viewPreference;
+  if(projected)candidates.sort((a,b)=>(a.view?.blockedSamples??0)-(b.view?.blockedSamples??0)||a.score-b.score);
   const routeObjective=phoneExteriorRouteObjective(observation,layout,bearing);
   if(routeObjective)planReceipt.routeObjective={priority:routeObjective,scope:'Path ordering only within the original shortest-depth graph; all physical and native gates retained'};
   assert(candidates.length,'No dry exterior viewpoint exists in the required direction');
   for(let attempt=0;attempt<64;attempt++){
    const pathReceipt={attempt,connectedCells:0,waypoints:[],failedGround:[],failedSweeps:[],failedProspective:[],coalesced:null,uncoalesced:null};planReceipt.attempts.push(pathReceipt);
    const options={points,width,first,ground,blocked,conservativeCorners};
-   const search=viewPreference&&layout==='desktop'?searchNonpruningFewTurnExteriorGrid:searchFewTurnExteriorGrid;
+   const search=desktopAquarium?searchOriginalExteriorGrid:viewPreference&&layout==='desktop'?searchNonpruningFewTurnExteriorGrid:searchFewTurnExteriorGrid;
    const result=routeObjective?searchObjectiveExteriorGrid(options,routeObjective):search(options);
    const {parent,queue,pathTo}=result;
    pathReceipt.connectedCells=queue.length;

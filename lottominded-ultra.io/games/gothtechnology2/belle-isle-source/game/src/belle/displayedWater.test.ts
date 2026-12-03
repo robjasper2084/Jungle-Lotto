@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
-import {DisplayedWaterSurface,prepareDisplayedWaterFrame,registerDisplayedWater,sampleWaterPose,observeDisplayedWaterView,withDisplayedWaterView} from './displayedWater.ts';
+import {DisplayedWaterSurface,prepareDisplayedWaterFrame,registerDisplayedWater,sampleWaterPose,fixedWaterPose,newWaterPose,observeDisplayedWaterView,withDisplayedWaterView} from './displayedWater.ts';
 import {RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,flatRiverPatchIndex} from './riverPatch.ts';
 import {riverWaveHeight} from './riverWaves.ts';
 import {createWater} from './water.ts';
@@ -109,4 +109,18 @@ test('contact-only Photo updates follow animated water without propelling or ste
  for(let i=1;i<=180;i++){surface.prepare(i,700,660,i/60);boat.settleWater(1/60);}
  assert.equal(boat.pose.x,before.x);assert.equal(boat.pose.z,before.z);assert.equal(boat.pose.heading,before.heading);assert.equal(boat.pose.speed,before.speed);assert.notEqual(boat.pose.y,before.y);
  assert.deepEqual({rpm:boat.telemetry.rpm,throttle:boat.telemetry.throttle,powerPercent:boat.telemetry.powerPercent},engine);assert(Math.abs(boat.diagnostics().contact.suspensionError)<.08);
+});
+
+test('moored probes keep exact animated hull contact at river and inland boundaries',()=>{
+ const data=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+ const water=new DisplayedWaterSurface(data);
+ const shore=data.water[0].points[0];
+ for(const [x,z] of [[0,0],[shore[0],shore[1]],[shore[0]+.45,shore[1]-.3]]){
+  const fixed=fixedWaterPose(water,x,z,1.3,14,4);
+  for(const quality of ['smooth','high'])for(const offset of [0,168,194,400]){
+   water.setQuality(quality);
+   const frame=water.prepare(offset+7,x+offset,z,offset*.27);
+   assert.deepEqual(fixed(frame,newWaterPose()),sampleWaterPose(water,x,z,1.3,14,4));
+  }
+ }
 });

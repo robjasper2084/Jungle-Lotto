@@ -63,8 +63,8 @@ function installPlantShader(material:T.Material,near:boolean,uniforms:{density:T
 /** Twelve shared geometry pools, with the existing camera/shadow visibility
  * helper. The source canopy, not a fresh random sample, belongs to every view. */
 export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPlant[],options:{yieldStartup?:boolean;listenToSeason?:boolean}={}){
- const dummy=new T.Object3D(),tint=new T.Color(),pools:{species:JeffersonFloraSpecies;near:boolean;mesh:T.InstancedMesh;visibility:TreeInstanceVisibility;uniforms:{density:T.IUniform<number>;autumn:T.IUniform<number>;bloom:T.IUniform<number>};triangles:number;indices:number[];weights:number[]}[]=[];
- let quality:Quality='automatic',lastX=Infinity,lastZ=Infinity,disposed=false;
+ const dummy=new T.Object3D(),tint=new T.Color(),pools:{species:JeffersonFloraSpecies;near:boolean;enabled:(tabletFlight:boolean)=>boolean;mesh:T.InstancedMesh;visibility:TreeInstanceVisibility;uniforms:{density:T.IUniform<number>;autumn:T.IUniform<number>;bloom:T.IUniform<number>};triangles:number;indices:number[];weights:number[]}[]=[];
+ let quality:Quality='automatic',lastX=Infinity,lastZ=Infinity,disposed=false,tabletFlight=false;
  const stored=options.listenToSeason!==false&&typeof localStorage!=='undefined'?Number(localStorage.getItem('belle-season-month')):7;
  let month=Number.isFinite(stored)&&stored>=1&&stored<=12?stored:7;
  const selectInput=options.listenToSeason!==false&&typeof document!=='undefined'?document.getElementById('season-month') as HTMLSelectElement|null:null;
@@ -72,13 +72,15 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
  const stats={total:plants.length,replacements:plants.filter(p=>p.replacement).length,species:Object.fromEntries(JEFFERSON_FLORA_SPECIES.map(s=>[s,plants.filter(p=>p.species===s).length])),
   selectedNear:0,selectedFar:0,visibleInstances:0,draws:0,triangles:0,maxDraws:12,selectionUpdates:0,month,
   modelTriangles:{} as Record<string,number>,evidence:'Deterministic authored species geometry. Counts describe this artistic planting plan, not surveyed plants.'};
- for(const species of JEFFERSON_FLORA_SPECIES)for(const near of [true,false]){
+ for(const species of JEFFERSON_FLORA_SPECIES)for(const detail of ['near','far','flight'] as const){
+  const kind=JEFFERSON_FLORA_SPECS[species].kind,near=detail==='near',compact=detail==='flight';
+  if(compact&&kind!=='tree')continue;
   if(options.yieldStartup!==false)await yieldStartupTask();
-  const model=createJeffersonFloraModel(species,near?'near':'far'),count=plants.filter(p=>p.species===species).length;
-  const capacity=near?Math.min(count,JEFFERSON_FLORA_LIMITS.high[JEFFERSON_FLORA_SPECS[species].kind].near):count;
+  const model=createJeffersonFloraModel(species,near?'near':'far',compact),count=plants.filter(p=>p.species===species).length;
+  const capacity=near?Math.min(count,JEFFERSON_FLORA_LIMITS.high[kind].near):count;
   const mesh=new T.InstancedMesh(model.geometry,model.material,Math.max(1,capacity));
-  mesh.name='Jefferson '+species+' '+(near?'detail':'canopy');mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=true;
-  mesh.castShadow=near&&JEFFERSON_FLORA_SPECS[species].kind!=='flower';
+  mesh.name='Jefferson '+species+' '+(near?'detail':compact?'flight canopy':'canopy');mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.receiveShadow=true;
+  mesh.castShadow=near&&kind!=='flower';
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.setColorAt(0,new T.Color(0xffffff));
   mesh.geometry.setAttribute('ecologyWeight',new T.InstancedBufferAttribute(new Float32Array(Math.max(1,capacity)),1).setUsage(T.DynamicDrawUsage));
   const uniforms={density:{value:1},autumn:{value:0},bloom:{value:1}};
@@ -87,8 +89,9 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   mesh.customDistanceMaterial=new T.MeshDistanceMaterial({side:T.DoubleSide});
   installPlantShader(mesh.customDepthMaterial,near,uniforms,true);installPlantShader(mesh.customDistanceMaterial,near,uniforms,true);
   const visibility=new TreeInstanceVisibility([mesh],undefined,near?'near':'far');
-  pools.push({species,near,mesh,visibility,uniforms,triangles:model.triangleCount,indices:[],weights:[]});
-  stats.modelTriangles[species+'/'+(near?'near':'far')]=model.triangleCount;scene.add(mesh);
+  const alternateCanopy=!near&&kind==='tree';
+  pools.push({species,near,enabled:flight=>!alternateCanopy||flight===compact,mesh,visibility,uniforms,triangles:model.triangleCount,indices:[],weights:[]});
+  stats.modelTriangles[species+'/'+detail]=model.triangleCount;scene.add(mesh);
  }
  function setMonth(value:number){
   month=Number.isFinite(value)?Math.min(12,Math.max(1,value)):7;stats.month=month;
@@ -104,6 +107,7 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
   lastX=x;lastZ=z;stats.selectionUpdates++;
   const selection=selectJeffersonFlora(plants,quality,x,z);stats.selectedNear=selection.near.length;stats.selectedFar=selection.far.length;
   for(const pool of pools){
+   if(!pool.enabled(tabletFlight)){pool.mesh.visible=false;pool.indices=[];pool.weights=[];continue;}
    const chosen=(pool.near?selection.near:selection.far).filter(p=>plants[p.index].species===pool.species);
    if(chosen.length===pool.indices.length&&chosen.every((p,i)=>p.index===pool.indices[i]&&Math.fround(p.weight)===pool.weights[i]))continue;
    const attr=pool.mesh.geometry.getAttribute('ecologyWeight') as T.InstancedBufferAttribute;
@@ -119,9 +123,12 @@ export async function addJeffersonFlora(scene:T.Scene,plants:readonly EcologyPla
  const view=new NatureViewSelection(select),eye=new T.Vector3(),shadows=new TreeShadowVisibility(),previous=scene.onBeforeRender;
  const render:typeof scene.onBeforeRender=function(...args){
   previous.apply(scene,args);if(disposed)return;
+  const flight=args[2].userData.tabletFlightView===true;
+  if(flight!==tabletFlight){tabletFlight=flight;lastX=Infinity;}
   args[2].getWorldPosition(eye);view.render(eye.x,eye.z);
   const shadowView=shadows.forRender(scene,args[0],args[2]);stats.visibleInstances=stats.draws=stats.triangles=0;
   for(const p of pools){
+   if(!p.enabled(tabletFlight))continue;
    p.visibility.render(args[2],p.mesh.castShadow?shadowView:false);
    if(p.mesh.visible&&p.mesh.count){stats.draws++;stats.visibleInstances+=p.mesh.count;stats.triangles+=p.mesh.count*p.triangles;}
   }

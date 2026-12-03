@@ -12,6 +12,8 @@ const projection={"basePlannerSha256":"92d3a3c56f5e0918cd1867b03deaad1734daaea7e
 test('selected view planner and executor retain every original C4 byte after only declared ranking, path ordering and transport additions',async()=>{
  const original=await read('./staged-landmark-exterior-few-turn-planner.mjs');assert.equal(hash(original),projection.basePlannerSha256);
  let selected=await read('./staged-landmark-exterior-view-planner.mjs');
+ // Reverse only the exact declared framing, dispatch and ranking additions before the unchanged historical C4 projection.
+ for(const [before,after] of [["   const search=viewPreference&&layout==='desktop'?searchNonpruningFewTurnExteriorGrid:searchFewTurnExteriorGrid;\n","   const search=desktopAquarium?searchOriginalExteriorGrid:viewPreference&&layout==='desktop'?searchNonpruningFewTurnExteriorGrid:searchFewTurnExteriorGrid;\n"],["  if(viewPreference)planReceipt.viewPreference=viewPreference;\n","  if(viewPreference)planReceipt.viewPreference=viewPreference;\n  if(projected)candidates.sort((a,b)=>(a.view?.blockedSamples??0)-(b.view?.blockedSamples??0)||a.score-b.score);\n"],["   return ground[i].walkable&&d>=viewDistance&&d<=viewDistance+48&&delta<=Math.PI/9&&opposite?[{i,score:d-viewDistance+delta*viewDistance,view:scoreView?scoreView([p.x,ground[i].height+1.55,p.z]):null}]:[];\n","   const origin=[p.x,ground[i].height+1.55,p.z];\n   const distanceOK=projected?d>=viewDistance*.65&&fitsCompleteExteriorBounds(bounds,camera,origin):d>=viewDistance;\n   return ground[i].walkable&&distanceOK&&d<=viewDistance+48&&delta<=Math.PI/9&&opposite?[{i,score:d-viewDistance+delta*viewDistance,view:scoreView?scoreView(origin):null}]:[];\n"],["  const scoreView=observation?createExteriorViewScorer(observation):null;\n","  const scoreView=observation?createExteriorViewScorer(observation):null;\n  const projected=useProjectedExteriorFraming(bounds,observation,layout);\n  if(projected)planReceipt.projectedFraming={minimumDistanceFactor:.65,margin:.90,ranking:'obstruction count, then original distance/angle score; archived preference breaks exact ties only',visualAcceptance:null};\n"],[" if(layout!=='phone'&&(!queryViewBounds||!matchesConservatoryViewBounds(bounds)))return originalStopPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds,receipt});\n"," const desktopAquarium=layout==='desktop'&&Boolean(queryViewBounds)&&projectedExteriorSite(bounds)==='107227742';\n if(layout!=='phone'&&(!queryViewBounds||!matchesConservatoryViewBounds(bounds))&&!desktopAquarium)return originalStopPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds,receipt});\n"],["import {createExteriorViewScorer} from './staged-landmark-exterior-view-advice.mjs';\n","import {createExteriorViewScorer,fitsCompleteExteriorBounds} from './staged-landmark-exterior-view-advice.mjs';\nimport {projectedExteriorSite,useProjectedExteriorFraming,searchOriginalExteriorGrid} from './staged-landmark-exterior-projected-policy.mjs';\n"]])selected=once(selected,after,before);
  for(const addition of [projection.objectiveImports,projection.objectiveHook])selected=once(selected,addition);
  selected=once(selected,projection.objectiveSearchAfter,projection.objectiveSearchBefore);
  selected=once(selected,projection.objectivePathAfter,projection.objectivePathBefore);
@@ -83,4 +85,74 @@ test('missing own coordinates in sparse or inherited bound arrays never qualify 
   assert.equal(matchesConservatoryViewBounds(changed.target),false);
   assert.equal(conservatoryViewPreference(changed,'phone',frontBearing),null);
  }
+});
+
+// Exercise the actual selected planner, not just its projection predicate.
+import {createCornerSafeExteriorPlanner as selectedPlanner} from './staged-landmark-exterior-view-planner.mjs';
+import {projectedExteriorSite,useProjectedExteriorFraming,searchOriginalExteriorGrid} from './staged-landmark-exterior-projected-policy.mjs';
+import {fitsCompleteExteriorBounds} from './staged-landmark-exterior-view-advice.mjs';
+import {readStagedRouteGround,readStagedRouteSweeps} from '../src/belle/stagedLandmarkGroundFit.ts';
+const framingAquarium={"min":[1345.4098449882,2,1127.7273441438022],"max":[1382.1501550118,11.822516441345215,1205.8886281462787],"center":[1363.78,6.911258220672607,1166.8079861450406]};
+const framingConservatory={"min":[1309.7413963424447,2,1134.1169007121584],"max":[1355.2156806327953,27.875,1215.9966598702301],"center":[1332.47853848762,14.9375,1175.0567802911942]};
+const framingRestoredConservatory={min:[1309.7413963424447,2,1133.611130351419],max:[1356.4806396512674,27.899999618530273,1215.1227850131181],center:[1333.111017996856,14.949999809265137,1174.3669576822685]};
+const framingSites=[
+ ['107227742',framingAquarium,-2.828592653589793+Math.PI/4],
+ ['107310050',framingConservatory,frontBearing],
+ ['107310050',framingRestoredConservatory,frontBearing,' restored curved model'],
+];
+test('original desktop Aquarium BFS body and every parent/discovery result remain exact',async()=>{
+ const original=await read('./staged-landmark-exterior-stop-planner.mjs');
+ const begin=original.indexOf("   const parent=new Int32Array(points.length).fill(-1),queue=[first];parent[first]=first;"),end=original.indexOf("   pathReceipt.connectedCells=queue.length;",begin);
+ assert(begin>=0&&end>begin);
+ const body=original.slice(begin,end),helper=await read('./staged-landmark-exterior-projected-policy.mjs');
+ assert(helper.includes(body+' return {parent,queue};\n}'),'Exact frozen original BFS body');
+ const baseline=Function('points','width','first','ground','blocked','conservativeCorners',"const edgeKey=(a,b)=>a<b?a+':'+b:b+':'+a;\n"+body+'return {parent,queue};');
+ const points=Array.from({length:9},(_,i)=>({x:i%3,z:Math.floor(i/3)}));
+ for(let mask=0;mask<256;mask++)for(const conservativeCorners of [false,true])for(const reject of [false,true]){
+  const first=4,ground=points.map((_,i)=>({walkable:i===first||Boolean(mask&(1<<(i<first?i:i-1)))})),blocked=new Set(reject?['0:1','1:4','4:8']:[]);
+  const options={points,width:3,first,ground,blocked,conservativeCorners};
+  const a=searchOriginalExteriorGrid(options),b=baseline(points,3,first,ground,blocked,conservativeCorners);
+  assert.deepEqual(a.parent,b.parent);assert.deepEqual(a.queue,b.queue);
+ }
+});
+for(const [id,bounds,front,variant=''] of framingSites)for(const [layout,aspect] of [['desktop',1.6],['phone',390/844]])for(const [side,bearing] of [['front',front],['rear',front+Math.PI]]){
+ test('selected '+id+variant+' '+layout+' '+side+' chooses closer framed viewpoint without changing native planning safeguards',async()=>{
+  const camera={fov:60,aspect},observation={id,target:bounds,boxes:[],unsupported:[],selectedLevels:[],scope:'synthetic flat-terrain planner test, not native evidence'};
+  const radius=Math.hypot(...bounds.max.map((n,i)=>n-bounds.min[i]))/2,viewDistance=radius/Math.sin(Math.min(Math.PI/6,Math.atan(Math.tan(Math.PI/6)*aspect)))*1.22;
+  const center={x:bounds.center[0],z:bounds.center[2]},dx=Math.sin(bearing),dz=Math.cos(bearing);
+  // Both old and nearer candidate rings are reachable on a bounded, obstacle-free strip.
+  const terrain={height:()=>2,land:(x,z)=>{const u=x-center.x,v=z-center.z,along=u*dx+v*dz;return along>=viewDistance*.58-6&&along<=viewDistance+55&&Math.abs(u*dz-v*dx)<=viewDistance*.4+8;},obstructed:()=>false,raycastObstacle:()=>null};
+  const requests=[],queryGround=points=>readStagedRouteGround(terrain,points),querySweeps=segments=>{requests.push(...segments);return readStagedRouteSweeps(terrain,segments);};
+  const receipt={},start={x:center.x+dx*(viewDistance+4),z:center.z+dz*(viewDistance+4)};
+  const plan=await selectedPlanner({bounds,camera,layout,queryGround,querySweeps,queryViewBounds:async()=>observation,receipt});
+  const opposite=side==='rear'?front:null,route=await plan.route(start,bearing,opposite);
+  const d=Math.hypot(route.endpoint.x-center.x,route.endpoint.z-center.z),actual=Math.atan2(route.endpoint.x-center.x,route.endpoint.z-center.z);
+  assert(receipt.plans[0].projectedFraming,'Actual selected planner must enable the reviewed projection policy');
+  assert(d>=viewDistance*.65&&d<viewDistance,'A genuinely nearer candidate must win on clear synthetic terrain');
+  assert(fitsCompleteExteriorBounds(bounds,camera,[route.endpoint.x,3.55,route.endpoint.z]));
+  assert(Math.abs(angle(actual-bearing))<=Math.PI/9);
+  if(opposite!==null)assert(Math.abs(angle(actual-opposite))>=Math.PI*.8+Math.atan2(.4,viewDistance));
+  assert.equal(receipt.maximumSearchAttempts,64);assert(receipt.plans[0].attempts.length<=64);
+  assert(route.prospective.clear);assert.equal(route.prospective.maxForward,.75);
+  assert.equal(route.viewAdvice.selected.visualAcceptance,null);assert(requests.some(s=>s.maxForward===.75));assert(requests.some(s=>s.maxForward===0));
+  if(layout==='desktop'&&id==='107227742')assert.equal(receipt.plans[0].routeObjective,undefined);
+ });
+}
+test('projected distance is fail-closed for unknown/mismatched observations and layouts',()=>{
+ for(const [id,bounds] of framingSites){
+  const observation={id,target:bounds};
+  assert.equal(projectedExteriorSite(bounds),id);
+  assert.equal(useProjectedExteriorFraming(bounds,observation,'desktop'),true);
+  assert.equal(useProjectedExteriorFraming(bounds,observation,'phone'),true);
+  assert.equal(useProjectedExteriorFraming(bounds,{...observation,id:'other'},'desktop'),false);
+  assert.equal(useProjectedExteriorFraming(bounds,{...observation,target:{...bounds,center:[0,0,0]}},'phone'),false);
+  assert.equal(useProjectedExteriorFraming(bounds,null,'desktop'),false);
+  assert.equal(useProjectedExteriorFraming(bounds,observation,'unknown'),false);
+ }
+});
+test('actual selected desktop Aquarium planner rejects every obstructed original connector',async()=>{
+ const bounds=framingAquarium,id='107227742',camera={fov:60,aspect:1.6},terrain={height:()=>2,land:()=>true,obstructed:()=>false,raycastObstacle:(origin,direction,length)=>length===0?null:0};
+ const receipt={},plan=await selectedPlanner({bounds,camera,layout:'desktop',queryGround:points=>readStagedRouteGround(terrain,points),querySweeps:segments=>readStagedRouteSweeps(terrain,segments),queryViewBounds:async()=>({id,target:bounds,boxes:[]}),receipt});
+ await assert.rejects(()=>plan.route({x:bounds.center[0]-100,z:bounds.center[2]},-Math.PI/2),/no walkable original-terrain connector/);
+ assert.equal(receipt.plans[0].status,'failed');assert(receipt.plans[0].connectors.some(c=>c.originalSweep?.clear===false));assert.equal(receipt.plans[0].selected,null);
 });

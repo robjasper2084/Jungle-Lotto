@@ -16,8 +16,29 @@ const fixture=JSON.parse(fixtureBytes);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const radians=value=>Math.atan2(Math.sin(value),Math.cos(value));
 
-test('desktop continues to use the original turn function directly',()=>{
- assert.equal(selectExteriorTurn('desktop',turnExteriorHeading,allowance),turnExteriorHeading);
+test('desktop holds a missed native turn through a slow frame at the same heading tolerance',async()=>{
+ const cadence={intervals:Array.from({length:4},()=>({frames:1,seconds:.065})),meanFrameSeconds:.065,maximumHeadingDifference:0};
+ const pulses=[],modes=[],receipt={};
+ let actualHeading=0,firstPerson=true;
+ const observation=async()=>({actor:{x:0,y:2,z:0,headingY:actualHeading,firstPerson,onFoot:true},headingSettlement:cadence});
+ const options={heading:.074,name:'slow-desktop-turn',legLength:2.5,maxLateral:.41,maxForward:.75,receipt,
+  motion:observation,settleHeading:observation,phase:async()=>{},focusCanvas:async()=>{},
+  setFirstPerson:async value=>{modes.push(value);firstPerson=value;},
+  pulse:async(key,milliseconds)=>{
+   pulses.push({key,milliseconds});
+   if(milliseconds>=65)actualHeading=.135;
+  }};
+ await selectExteriorTurn('desktop',turnExteriorHeading,allowance)(options);
+ assert.deepEqual(modes,[false,true]);
+ assert.equal(pulses.length,2);
+ assert.equal(pulses[0].key,'a');
+ assert(pulses[0].milliseconds<65);
+ assert.deepEqual(pulses[1],{key:'a',milliseconds:65});
+ assert.equal(receipt.pulses[0].noObservedHeadingChange,true);
+ assert.equal(receipt.pulses[1].requestedMilliseconds,pulses[0].milliseconds);
+ assert.equal(receipt.pulses[1].milliseconds,pulses[1].milliseconds);
+ assert.equal(receipt.tolerance,allowance(receipt.geometry,cadence));
+ assert.equal(receipt.complete,true);
 });
 
 test('all 239 retained native turns replay; only the 149 already aligned records avoid camera toggles',async()=>{

@@ -49,6 +49,9 @@ export function createStartup(){
  const next=document.getElementById('startup-next') as HTMLButtonElement;
  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
  let motionOff=media.matches,stage=0,ready=false,leaving=false,seconds=1,lastScene=-1,lastShutter=NaN,lastProgress=NaN;
+ // A paused flyover still draws once after changing views or resizing.
+ let sceneRevision=0;
+ window.addEventListener('resize',()=>{sceneRevision++;});
  let leaveTimer:ReturnType<typeof setTimeout>|undefined;
  const items=Array.from(screen.querySelectorAll<HTMLElement>('[data-stage]'));
  const views=Array.from(screen.querySelectorAll<HTMLElement>('.cinema-views i'));
@@ -61,13 +64,13 @@ export function createStartup(){
   count.textContent=ready?'READY':String(stage+1).padStart(2,'0')+' / 06';
  };
  const setMotion=(value:boolean)=>{
-  motionOff=value;screen.classList.toggle('motion-off',value);
+  sceneRevision++;motionOff=value;screen.classList.toggle('motion-off',value);
   motion.setAttribute('aria-pressed',String(value));
   motion.innerHTML=value?'Resume flyover <span aria-hidden="true">▷</span>':'Pause flyover <span aria-hidden="true">Ⅱ</span>';
  };
  motion.onclick=()=>setMotion(!motionOff);
  media.addEventListener('change',e=>setMotion(e.matches));
- next.onclick=()=>{seconds=(Math.floor(seconds/FLYOVER_SHOT_SECONDS)+1)*FLYOVER_SHOT_SECONDS+(motionOff?1:0);};
+ next.onclick=()=>{sceneRevision++;seconds=(Math.floor(seconds/FLYOVER_SHOT_SECONDS)+1)*FLYOVER_SHOT_SECONDS+(motionOff?1:0);};
  const controls=document.getElementById('startup-controls') as HTMLButtonElement;
  const panel=document.getElementById('startup-controls-panel')!;
  const closeControls=()=>{panel.hidden=true;controls.setAttribute('aria-expanded','false');controls.focus();};
@@ -84,6 +87,8 @@ export function createStartup(){
  updateStages();setMotion(motionOff);
  return {
   get choice(){return setup.choice;},
+  get pickerOpen(){return picker.open;},
+  get pausedSceneRevision(){return motionOff?sceneRevision:undefined;},
   bindVehicles(wheel:Object3D,bike:()=>Promise<Object3D>){sources={wheel,bike};refreshPreview();},
   setSoftwarePreview(value:boolean){softwarePreview=value;refreshPreview();},
   setCamera:setup.setCamera,
@@ -116,7 +121,7 @@ export function createStartup(){
    if(motionOff)finish();else leaveTimer=setTimeout(finish,260);
   },
   show(){
-   clearTimeout(leaveTimer);leaving=false;screen.hidden=false;screen.dataset.state='ready';
+   sceneRevision++;clearTimeout(leaveTimer);leaving=false;screen.hidden=false;screen.dataset.state='ready';
    document.body.classList.remove('entering-ride');document.body.classList.add('at-start');
    setup.disable(false);start.disabled=false;next.disabled=false;friends.disabled=friendsDisabled;
    label.textContent='Start exploring';loading.textContent='Choose your next ride.';start.focus();

@@ -11,9 +11,9 @@ export class DirectionalShadowPlacement {
   private readonly right = new T.Vector3();
   private readonly up = new T.Vector3();
 
-  update(light: T.DirectionalLight, direction: T.Vector3, x: number, z: number, cameraHeight: number) {
-    const minimum = photoShadowExtent(cameraHeight - altitudeHysteresis);
-    const maximum = photoShadowExtent(cameraHeight + altitudeHysteresis);
+  update(light: T.DirectionalLight, direction: T.Vector3, x: number, z: number, cameraHeight: number, extentLimit=Infinity) {
+    const minimum = Math.min(extentLimit,photoShadowExtent(cameraHeight - altitudeHysteresis));
+    const maximum = Math.min(extentLimit,photoShadowExtent(cameraHeight + altitudeHysteresis));
     const extent = this.extent = T.MathUtils.clamp(this.extent ?? photoShadowExtent(cameraHeight), minimum, maximum);
     const {camera, mapSize} = light.shadow;
     if (camera.right !== extent) {

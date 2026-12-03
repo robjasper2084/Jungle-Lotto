@@ -1,4 +1,23 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {FrameBudget,sceneFrameCap} from './frameBudget.ts';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {FrameBudget,sceneFrameCap,rideFrameSlot} from './frameBudget.ts';
+test('a delayed callback does not consume the next display slot',()=>{
+ let slot=0;
+ for(const now of [19,33.4,51,66.7]){
+  const due=rideFrameSlot(now,slot,60);assert.notEqual(due,null);slot=due!;
+ }
+ assert.equal(rideFrameSlot(70,slot,60),null);
+ assert.equal(rideFrameSlot(800,slot,60),800);
+ assert.equal(rideFrameSlot(801,800,60),null);
+});
+test('a fast display still observes the selected 30 and 60 FPS caps',()=>{
+ for(const cap of [30,60]){
+  let slot=0,frames=0;
+  for(let tick=1;tick<=1440;tick++){
+   const due=rideFrameSlot(tick*1000/144,slot,cap);
+   if(due!==null){slot=due;frames++;}
+  }
+  assert.equal(frames,cap*10);
+ }
+});
 test('menus and unfocused previews reduce rendering without capping active riding',()=>{assert.equal(sceneFrameCap(60,true,false,true),60);assert.equal(sceneFrameCap(60,true,true,true),10);assert.equal(sceneFrameCap(60,true,false,false),5);assert.equal(sceneFrameCap(60,false,false,true),30);});
 test('automatic scaling reacts to sustained slow frames and recovers gradually',()=>{const b=new FrameBudget();for(let i=0;i<400;i++)b.sample(1/25,60,true);assert(b.scale<1&&b.scale>=.65);const low=b.scale;for(let i=0;i<400;i++)b.sample(1/60,60,true);assert.equal(b.scale,low);for(let i=0;i<3000;i++)b.sample(1/60,60,true);assert(b.scale>low&&b.scale<=1);});
 test('a brief load hitch and menus do not degrade automatic resolution',()=>{const b=new FrameBudget();for(let i=0;i<600;i++)b.sample(1/60,60,true);b.sample(.2,60,true);for(let i=0;i<600;i++)b.sample(.1,60,false);assert.equal(b.scale,1);b.reset();assert.equal(b.scale,1);});
@@ -148,4 +167,18 @@ test('critical fallback stays idempotent at the floor and recovery still takes g
  assert.deepEqual(changes.map(change=>change.scale),[.7,.75,.8,.85,.9,.95,1]);
  assert(changes[0].seconds>=12&&changes[0].seconds<14,'fallback clears warmup while retaining the recovery evidence requirement');
  for(let i=1;i<changes.length;i++)assert(changes[i].seconds-changes[i-1].seconds>=12);
+});
+test('software rendering reduces pixel load again only after repeated critical foreground stalls',()=>{
+ const b=new FrameBudget(true);
+ const criticalBurst=()=>{for(let i=0;i<3;i++)b.sample(2,60,true);};
+ criticalBurst();assert.equal(b.scale,.65);
+ b.sample(2,60,true);b.sample(2,60,true);b.sample(2,60,false);
+ assert.equal(b.scale,.65);
+ criticalBurst();assert.equal(b.scale,.47);
+ criticalBurst();assert.equal(b.scale,.35);
+ for(let i=0;i<100;i++)b.sample(.3,60,true);
+ assert.equal(b.scale,.35,'continuing pressure cannot increase resolution');
+ for(let i=0;i<17000;i++)b.sample(1/60,60,true);
+ assert.equal(b.scale,1,'sustained headroom recovers the full framebuffer');
+ b.reset();assert.equal(b.scale,1);
 });
