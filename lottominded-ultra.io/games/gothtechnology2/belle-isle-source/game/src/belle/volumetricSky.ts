@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT} from './skyProbe.ts';
+import {renderSkyPanoramaRows,renderSkyTarget} from './skyPanoramaTarget.ts';
 
 /** Shared linear radiance: water traces its reflection direction into this sky. */
 export const skyRadiance={texture:{value:null as T.Texture|null},ready:{value:0}};
@@ -69,7 +70,9 @@ void main(){
   if(transmittance<.008)break;
  }
  float haze=1.-exp(-start*.000012);scattering=mix(scattering,background*(1.-transmittance),haze);
- outputColor=vec4(background*transmittance+scattering,1.-transmittance);
+ // Fade the cloud layer into the actual horizon rather than drawing a hard circular rim.
+ float horizonFade=smoothstep(.002,.06,d.y);
+ outputColor=vec4(mix(background,background*transmittance+scattering,horizonFade),(1.-transmittance)*horizonFade);
 }
 `;
 
@@ -83,7 +86,6 @@ export class VolumetricSky {
  private readonly targets:T.WebGLRenderTarget[];
  private readonly hemisphereRows:number;
  private frame=0;private row=0;private back=0;private complete=false;private lastSun=new T.Vector3();private lastCoverage=-1;
- private viewport=new T.Vector4();private scissor=new T.Vector4();
  private probeScene=new T.Scene();private probeTarget=new T.WebGLRenderTarget(SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT,{type:T.HalfFloatType,depthBuffer:false});private probeCopy:T.ShaderMaterial;private pmrem:T.PMREMGenerator;private probe?:T.WebGLRenderTarget;private lastProbe=-Infinity;
  enabled=true;
  private renderer:T.WebGLRenderer; private world:T.Scene;
@@ -101,23 +103,18 @@ export class VolumetricSky {
   // A deliberately changed preset restarts the unfinished batch, not the visible sky.
   if(this.lastSun.distanceTo(frame.sun)>.16||Math.abs(this.lastCoverage-frame.coverage)>.2)this.row=0;
   if(this.row===0){this.uniforms.sun.value.copy(frame.sun);for(const key of ['zenith','horizon','warm','sunColor'] as const)this.uniforms[key].value.copy(frame[key]);for(const key of ['coverage','density','stretch','night'] as const)this.uniforms[key].value=frame[key];this.uniforms.cloudScale.value=frame.scale;this.uniforms.cloudTime.value=frame.time;this.lastSun.copy(frame.sun);this.lastCoverage=frame.coverage;}
-  const r=this.renderer,target=r.getRenderTarget(),scissorTest=r.getScissorTest(),auto=r.autoClear,xr=r.xr.enabled;r.getViewport(this.viewport);r.getScissor(this.scissor);r.xr.enabled=false;r.autoClear=false;
+  const r=this.renderer,target=r.getRenderTarget(),face=r.getActiveCubeFace(),mip=r.getActiveMipmapLevel(),auto=r.autoClear,xr=r.xr.enabled;r.xr.enabled=false;r.autoClear=false;
   try{
-   const panorama=this.targets[this.back];
-   r.setRenderTarget(panorama);r.setViewport(0,0,panorama.width,panorama.height);r.setScissorTest(true);
-   // Pair a clear lower-hemisphere row with a cloud row. Both sample the same
-   // frozen sky as before, with one cloud march per column on each update.
-   for(const offset of [0,this.hemisphereRows]){
-    r.setScissor(0,this.row+offset,panorama.width,1);
-    r.render(this.scene,this.camera);
-   }
+   // Target-local pixel rectangles are independent of canvas DPR, including adaptive scaling.
+   // The two rows still sample one frozen sky, with no added cloud marches.
+   renderSkyPanoramaRows(r,this.targets[this.back],this.scene,this.camera,this.row);
    if(++this.row===this.hemisphereRows){
     this.complete=true;skyRadiance.texture.value=this.targets[this.back].texture;skyRadiance.ready.value=1;this.back=1-this.back;this.row=0;
     // Filter only a small probe, at a bounded cadence; never render the world six times.
-    const now=performance.now();if(now-this.lastProbe>5000){this.probeCopy.uniforms.source.value=skyRadiance.texture.value;r.setRenderTarget(this.probeTarget);r.setViewport(0,0,SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT);r.setScissorTest(false);r.render(this.probeScene,this.camera);this.probeTarget.texture.mapping=T.EquirectangularReflectionMapping;this.probe=this.pmrem.fromEquirectangular(this.probeTarget.texture,this.probe);this.world.environment=this.probe.texture;this.lastProbe=now;}
+    const now=performance.now();if(now-this.lastProbe>5000){this.probeCopy.uniforms.source.value=skyRadiance.texture.value;renderSkyTarget(r,this.probeTarget,this.probeScene,this.camera);this.probeTarget.texture.mapping=T.EquirectangularReflectionMapping;this.probe=this.pmrem.fromEquirectangular(this.probeTarget.texture,this.probe);this.world.environment=this.probe.texture;this.lastProbe=now;}
    }
    if(this.complete)skyRadiance.ready.value=1;
-  }finally{r.setRenderTarget(target);r.setViewport(this.viewport);r.setScissor(this.scissor);r.setScissorTest(scissorTest);r.autoClear=auto;r.xr.enabled=xr;}
+  }finally{r.setRenderTarget(target,face,mip);r.autoClear=auto;r.xr.enabled=xr;}
  }
  dispose(){if(this.world.environment===this.probe?.texture)this.world.environment=null;this.probe?.dispose();this.pmrem.dispose();this.probeTarget.dispose();for(const t of this.targets)t.dispose();for(const scene of[this.scene,this.probeScene])scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});skyRadiance.ready.value=0;}
 }
