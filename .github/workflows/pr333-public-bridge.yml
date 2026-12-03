@@ -1,8 +1,8 @@
-name: Verify the published PR 333 bridge ride on Mac
+name: Verify the published PR 333 bridge ride on Intel Mac
 
 on:
   push:
-    branches: [diagnostic-pr333-mac-landing-20261202]
+    branches: [diagnostic-pr333-mac-intel-20261202]
     paths: ['.github/workflows/pr333-public-bridge.yml', 'qa/pr333-landing/public-ride.mjs']
 
 permissions:
@@ -13,7 +13,7 @@ env:
 
 jobs:
   bridge:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
