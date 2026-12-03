@@ -19,3 +19,14 @@ function cases(){
  ];
 }
 for(const [name,fn] of cases())test(name,fn);
+
+import {readFileSync} from 'node:fs';
+test('actual Belle Isle map rejects bridge and Boat Club on a synthetic coverage control',()=>{
+ const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
+ const pack={schema:1,coordinateFrame:'belle-map-xz-metres',verticalFrame:'depth-below-local-game-water',mapOrigin:map.origin,originX:400,originZ:400,cols:120,rows:100,cellSize:5,cells:Array.from({length:12000},()=>({minDepth:8,uncertainty:.25}))};
+ const mask=createShorelineMask(pack,map);
+ assert.equal(mask.receipt.total,12000);assert.equal(mask.receipt.surveyed,12000);
+ assert.ok(mask.receipt.excluded>0&&mask.receipt.wetCandidates>0);
+ assert.equal(mask.wetArea({minX:656,maxX:658,minZ:737,maxZ:739}),false);
+ assert.equal(mask.wetArea({minX:419,maxX:422,minZ:749,maxZ:752}),false);
+});
