@@ -301,6 +301,17 @@ test('original render, before, after and nested exceptions preserve their exact 
   }
 });
 
+test('a native-view preference skips geometry substitution and pooled draws resume for the next view',()=>{
+  const f=fixture({options:{preferNativeView:view=>view.userData.tabletFlightView===true}});
+  const native=fixture({adapt:false}).draw();
+  f.cam.userData.tabletFlightView=true;
+  assert.deepEqual(f.draw(),native);
+  assert.equal(f.handle.read().pooledCalls,0);
+  f.cam.userData.tabletFlightView=false;
+  assert.deepEqual(f.draw(),native);
+  assert(f.handle.read().pooledCalls>0);
+});
+
 test('offscreen, ArrayCamera and XR scopes stay native while orthographic default rendering remains eligible',()=>{
   for(const kind of ['offscreen','array','xr']){
     const f=fixture();if(kind==='offscreen')f.renderer.setRenderTarget({});if(kind==='array')f.cam=new T.ArrayCamera([camera()]);if(kind==='xr')f.renderer.xr.isPresenting=true;

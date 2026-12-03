@@ -102,9 +102,87 @@ export function installLandmarkComparisonObserver(options={}){
    if(target[key]!==wrapped)throw Error('Renderer wrapper was not installed');coverage[flag]=true;
   }catch(e){error('install '+key,e);}
  }
+
+ // Opt-in comparison-only watchdog. Never schedule another RAF, call render,
+ // change application inputs, graphics, camera or GPU fences. The watchdog is
+ // independent of the one-shot capture verdict, and bounded even on failure.
+ const watch=options.diagnosticWatchdog===true?{
+  version:1,diagnosticOnly:true,releaseAcceptance:false,
+  loop:{available:false,registrations:0,registrationFailures:0,active:null,generation:0,starts:0,completions:0,throws:0,nativeAdvances:0,islandAdvances:0,lastStartMs:null,lastEndMs:null,lastRafTimestampMs:null,lastNativeBefore:null,lastNativeAfter:null,lastSequenceBefore:null,lastSequenceAfter:null,lastCallbackGeneration:null},
+  samples:[],sampleOverflow:false,contextEvents:[],contextEventOverflow:false,errors:[],
+  limits:{intervalMs:1000,samples:2048,contextEvents:32},
+  scope:'Diagnostic only: observed callback delivery, native counters, hook and context state, and public Guide/UI state. Native callback delivery is not GPU execution/presentation. Private application preparation and pacing guard decisions are not directly observed.'
+ }:null;
+ let attestedSet,lastWatchMs=-Infinity;
+ function watchError(where,e){try{if(watch&&watch.errors.length<16)watch.errors.push({where,message:String(e)});}catch{}}
+ function observeWatch(where,fn){try{return fn();}catch(e){watchError(where,e);}}
+ function nativeFrame(){const v=renderer?.info?.render?.frame;return Number.isSafeInteger(v)&&v>=0?v:null;}
+ function installWatchdog(){
+  if(!watch)return;
+  observeWatch('install animation watchdog',()=>{
+   const original=renderer.setAnimationLoop,descriptor=Object.getOwnPropertyDescriptor(renderer,'setAnimationLoop');
+   if(typeof original!=='function'||descriptor&&!('value'in descriptor))return;
+   const wrapped=function(callback,...rest){
+    const loop=watch.loop,isCallback=typeof callback==='function',generation=loop.generation+1;loop.registrations++;
+    // Observe the real registered callback, including the application's
+    // forwarding pacing wrapper. Preserve original receiver, arguments,
+    // return value, throw identity, null cancellation and callback timing.
+    const forwarded=isCallback?function(...args){
+     let before=null,seq=sequence;loop.starts++;
+     observeWatch('callback start',()=>{before=nativeFrame();loop.lastStartMs=now();loop.lastRafTimestampMs=number(args[0]);loop.lastNativeBefore=before;loop.lastSequenceBefore=seq;loop.lastCallbackGeneration=generation;});
+     try{return Reflect.apply(callback,this,args);}
+     catch(e){loop.throws++;throw e;}
+     finally{
+      loop.completions++;
+      observeWatch('callback finish',()=>{
+       const after=nativeFrame();loop.lastEndMs=now();loop.lastNativeAfter=after;loop.lastSequenceAfter=sequence;
+       if(before!==null&&after!==null&&after!==before)loop.nativeAdvances++;
+       if(sequence!==seq)loop.islandAdvances++;
+      });
+     }
+    }:callback;
+    try{
+     const result=Reflect.apply(original,this,[forwarded,...rest]);
+     loop.active=isCallback;loop.generation=generation;
+     observeWatch('registration receipt',()=>{attestedSet=renderer.setAnimationLoop;});
+     return result;
+    }catch(e){loop.registrationFailures++;throw e;}
+   };
+   Object.defineProperty(renderer,'setAnimationLoop',descriptor?{...descriptor,value:wrapped}:{value:wrapped,writable:true,configurable:true});
+   watch.loop.available=renderer.setAnimationLoop===wrapped;
+  });
+  observeWatch('install context listeners',()=>{
+   for(const type of ['webglcontextlost','webglcontextrestored'])renderer.domElement?.addEventListener?.(type,()=>{
+    observeWatch('context event',()=>{
+     if(watch.contextEvents.length>=watch.limits.contextEvents){watch.contextEventOverflow=true;return;}
+     watch.contextEvents.push({type,atMs:now(),sequence,rendererFrame:nativeFrame()});
+    });
+   });
+  });
+ }
+ function sampleWatchdog(reason,force=false){
+  if(!watch)return;
+  observeWatch('watchdog sample',()=>{
+   const atMs=now();if(!force&&atMs-lastWatchMs<watch.limits.intervalMs)return;lastWatchMs=atMs;
+   if(watch.samples.length>=watch.limits.samples){watch.sampleOverflow=true;return;}
+   const doc=root.document,element=id=>doc?.getElementById?.(id),gl=renderer?.getContext?.(),s=state();
+   watch.samples.push({reason,atMs,phase:root.__landmarkComparisonInputs?.phase??null,rendererFrame:nativeFrame(),sequence,latestFinishedAtMs:latest?.finishedAtMs??null,
+    ready:s.ready,fresh:s.fresh,captureInvalidPasses:s.captureInvalidPasses,ignoredOffscreenRenders,ignoredOtherSceneRenders,
+    currentRenderHook:s.coverage.currentRenderHook,currentDirectHook:s.coverage.currentDirectHook,
+    registrationHookCurrent:attestedSet?renderer?.setAnimationLoop===attestedSet:null,loop:{...watch.loop},
+    contextLost:typeof gl?.isContextLost==='function'?gl.isContextLost():null,
+    visibility:doc?.visibilityState??null,focused:typeof doc?.hasFocus==='function'?doc.hasFocus():null,
+    guideOpen:element('guide')?.open??null,settingsOpen:element('settings')?.open??null,
+    atStart:doc?.body?.classList?.contains('at-start')??null,welcomeState:element('welcome')?.dataset?.state??null,
+    rideMode:element('ride-mode')?.textContent?.slice(0,80)??null,place:element('place')?.textContent?.slice(0,160)??null,
+    effectiveQuality:element('profile')?.dataset?.effectiveQuality??null,frameCap:element('profile')?.dataset?.frameCap??null});
+  });
+ }
+ function watchdogSnapshot(){sampleWatchdog('final',true);return copy(watch);}
+
  function observeRenderer(value){
   if(renderer||value?.domElement!==root.document?.getElementById('game')||typeof value?.render!=='function'||typeof value?.renderBufferDirect!=='function'||typeof value?.getRenderTarget!=='function'||!value.info?.render)return;
-  renderer=value;coverage.renderer=true;
+  renderer=value;coverage.renderer=true;installWatchdog();
   wrap(renderer,'render',original=>function(...args){
    let scope;const parent=scopes.at(-1)?.scope;
    if(parent)issue(parent,'nested-render');
@@ -204,6 +282,7 @@ export function installLandmarkComparisonObserver(options={}){
   if(!state().canArm)throw Error('A current complete native island pass with intact hooks is required before arming');
   captureWindow=Object.freeze({kind:'one-shot-native-pass-boundary',atMs:now(),afterSequence:sequence,
    afterRendererFrame:renderer.info.render.frame,preparationInvalidPasses:invalidPasses});
+  sampleWatchdog('armed',true);
   return copy(captureWindow);
  }
  function snapshot(){
@@ -212,7 +291,7 @@ export function installLandmarkComparisonObserver(options={}){
   catch(e){error('snapshot inventory',e);}
   return copy({...state(),latest,history,firstInvalidPasses,firstCaptureInvalidPasses,inventory:scan});
  }
- Object.defineProperty(root,'__landmarkComparisonObserver',{value:Object.freeze({ready:()=>state().ready,canArm:()=>state().canArm,arm,frame:()=>sequence,snapshot}),configurable:false});
+ Object.defineProperty(root,'__landmarkComparisonObserver',{value:Object.freeze({ready:()=>{sampleWatchdog('poll');return state().ready;},canArm:()=>{sampleWatchdog('preparation-poll');return state().canArm;},arm,frame:()=>sequence,snapshot,...(watch?{watchdogMark:()=>sampleWatchdog('phase',true),watchdogSnapshot}:{})}),configurable:false});
  const existing=root.__THREE_DEVTOOLS__;
  if(existing!==undefined&&typeof existing.addEventListener!=='function'){error('devtools hook','An incompatible existing hook was retained');return;}
  const events=existing??new EventTarget();if(existing===undefined)root.__THREE_DEVTOOLS__=events;

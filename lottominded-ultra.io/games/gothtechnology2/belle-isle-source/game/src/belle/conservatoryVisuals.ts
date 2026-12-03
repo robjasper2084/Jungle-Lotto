@@ -55,13 +55,17 @@ export function letterFormalGardenSign(garden:T.Object3D){
 // wash in the palm house and wings, with the ironwork silhouetted between panes.
 export function lightConservatoryAtNight(root:T.Object3D,night:{value:number},cfg:{center:number[];yaw:number}){
  const frame={value:new T.Vector4(cfg.center[0],cfg.center[1],Math.cos(cfg.yaw),Math.sin(cfg.yaw))};
+ const decorated=new Set<T.MeshStandardMaterial>();
  root.traverse(o=>{
-  if(!(o instanceof T.Mesh)||!o.name.startsWith('107310050_'))return;
+  if(!(o instanceof T.Mesh))return;
   const m=o.material as T.MeshStandardMaterial;
+  // All three study levels share the authored glazing. Install its shader once.
+  if(decorated.has(m))return;
   if(m.name==='Conservatory restored gray steel'){
    m.color.setRGB(.63,.67,.65);m.roughness=.54;m.metalness=.24;
   }
   if(m.name!=='Conservatory clear panes')return;
+  decorated.add(m);
   const original=m.onBeforeCompile;
   m.onBeforeCompile=(shader,renderer)=>{
    original.call(m,shader,renderer);
@@ -73,7 +77,8 @@ export function lightConservatoryAtNight(root:T.Object3D,night:{value:number},cf
    shader.fragmentShader='varying vec3 housePos;uniform float glasshouseNight;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
     float radial=length(housePos.xz);
     bool dome=radial<11.5 && housePos.y>5.4;
-    vec2 grid=vec2(dome?atan(housePos.z,housePos.x)*11.45916:abs(housePos.z)>11.?housePos.z/.86:housePos.x/.91,housePos.y/.83);
+    bool westFacade=housePos.x < -15.5 && abs(housePos.z)<5.6;
+    vec2 grid=vec2(dome?atan(housePos.z,housePos.x)*11.45916:westFacade||abs(housePos.z)>11.?housePos.z/.86:housePos.x/.91,housePos.y/.83);
     vec2 cell=abs(fract(grid+.5)-.5);
     // Filter subpixel mullions to their average coverage in long views.
     vec2 footprint=min(fwidth(grid),vec2(1.));

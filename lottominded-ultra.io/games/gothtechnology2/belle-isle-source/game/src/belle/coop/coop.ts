@@ -116,9 +116,9 @@ export class CoopLobbyState {
     return this.pair.map((p,i)=>assignPlayer(i as Seat,p));
   }
 }
-export type InputFrame = { throttle:number; steer:number; hop:boolean; recover:boolean; interact:boolean; brake:boolean; lift?:number;clutch?:number;shift?:number };
-const zero = (): InputFrame => ({throttle:0,steer:0,hop:false,recover:false,interact:false,brake:false});
-const MAP = {wasd:['KeyW','KeyS','KeyA','KeyD','Space','KeyR','KeyF','ShiftLeft'],arrows:['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','ShiftRight']} as const;
+export type InputFrame = { throttle:number; steer:number; hop:boolean; recover:boolean; interact:boolean; brake:boolean; lift?:number;clutch?:number;shift?:number;wingman?:boolean };
+const zero = (): InputFrame => ({throttle:0,steer:0,hop:false,recover:false,interact:false,brake:false,wingman:false});
+const MAP = {wasd:['KeyW','KeyS','KeyA','KeyD','Space','KeyR','KeyF','ShiftLeft','KeyT'],arrows:['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','ShiftRight','Numpad0']} as const;
 const analog = (value: number) => !Number.isFinite(value) || Math.abs(value) <= .14 ? 0 : Math.sign(value)*Math.min(1,(Math.abs(value)-.14)/.86);
 /** Per-player controls. A lost pad NEVER migrates the other pad into its seat. */
 export class CoopInput {
@@ -135,13 +135,14 @@ export class CoopInput {
     if (blocked) { this.reset(); return zero(); }
     let raw = zero();
     if (this.binding === 'wasd' || this.binding === 'arrows') {
-      const m = MAP[this.binding]; raw={throttle:Number(keys.has(m[0]))-Number(keys.has(m[1])),steer:Number(keys.has(m[3]))-Number(keys.has(m[2])),hop:keys.has(m[4]),recover:keys.has(m[5]),interact:keys.has(m[6]),brake:keys.has(m[7])};
+      const m = MAP[this.binding]; raw={throttle:Number(keys.has(m[0]))-Number(keys.has(m[1])),steer:Number(keys.has(m[3]))-Number(keys.has(m[2])),hop:keys.has(m[4]),recover:keys.has(m[5]),interact:keys.has(m[6]),brake:keys.has(m[7]),wingman:keys.has(m[8])};
     } else if (!this.binding.startsWith('touch:')) {
       const pad = pads.find(p=>p?.index===Number(this.binding.slice(4)));
       if (!pad?.connected || pad.mapping !== 'standard' || pad.axes.length < 2 || !Number.isFinite(pad.axes[0]) || !Number.isFinite(pad.axes[1])) { this.reset(); return zero(); }
       if (this.padIdentity !== pad.id) { this.reset(); this.padIdentity=pad.id; }
       const press=(i:number)=>pad.buttons[i]?.pressed===true;
-      raw={throttle:(-analog(pad.axes[1])||0),steer:analog(pad.axes[0]),hop:press(0),recover:press(2),interact:press(3),brake:press(1),lift:Number(press(5))-Number(press(4)),clutch:pad.buttons[6]?.value??0,shift:Number(press(15))-Number(press(14))};
+      const trigger=pad.buttons[7]?.value;
+      raw={throttle:(-analog(pad.axes[1])||0),steer:analog(pad.axes[0]),hop:press(0),recover:press(2),interact:press(3),brake:press(1),lift:Number(press(5))-Number(press(4)),clutch:pad.buttons[6]?.value??0,shift:Number(press(15))-Number(press(14)),wingman:press(7)||(typeof trigger==='number'&&Number.isFinite(trigger)&&trigger>.5)};
     }
     if(this.binding==='wasd') raw.lift=Number(keys.has('KeyE'))-Number(keys.has('KeyQ'));
     if(this.binding==='arrows') raw.lift=Number(keys.has('PageUp'))-Number(keys.has('PageDown'));
@@ -155,6 +156,64 @@ export class CoopInput {
     this.taps={hop:false,recover:false,interact:false};
     this.previous=raw; return result;
   }
+}
+/** Momentary touch/keyboard ownership. Another finger or a stale release cannot
+ * cancel or inherit a pilot's hold, and a cleared capture needs a fresh press. */
+export class CoopHoldControl {
+  private pointer:number|null=null;
+  private key:string|null=null;
+  get held(){return this.pointer!==null||this.key!==null;}
+  get pointerId(){return this.pointer;}
+  pressPointer(id:number,button=0){
+    if(button!==0||!Number.isSafeInteger(id)||id<0||this.held)return false;
+    this.pointer=id;return true;
+  }
+  releasePointer(id:number){if(this.pointer!==id)return false;this.pointer=null;return true;}
+  pressKey(code:string,repeat=false){
+    if(!['Space','Enter'].includes(code)||repeat||this.held)return false;
+    this.key=code;return true;
+  }
+  releaseKey(code:string){if(this.key!==code)return false;this.key=null;return true;}
+  reset(){this.pointer=this.key=null;}
+}
+export function coopWingmanSupported(players:readonly Pick<PlayerManifest,'controller'>[]){
+  return players.length===2&&players.every(p=>p.controller==='HoverController');
+}
+type CoopCameraPose=Readonly<{x:number;y:number;z:number;headingY:number}>;
+type CameraOffset={x:number;y:number;z:number};
+/** Presentation-only framing. The last bounded offsets ease away when teammates
+ * separate; a far-away recovery never drags a camera across the island. */
+export class CoopTeamCamera {
+  private blend=0;
+  private offsets:[CameraOffset,CameraOffset]=[{x:0,y:0,z:0},{x:0,y:0,z:0}];
+  private heading=0;
+  private distance=0;
+  private seeded=false;
+  reset(){this.blend=this.distance=this.heading=0;this.seeded=false;this.offsets=[{x:0,y:0,z:0},{x:0,y:0,z:0}];}
+  advance(seconds:number,enabled:boolean,poses:readonly CoopCameraPose[],reducedMotion=false){
+    const dt=Number.isFinite(seconds)?Math.min(.1,Math.max(0,seconds)):0,alpha=1-Math.exp(-5*dt);
+    let target=0;
+    if(enabled&&!reducedMotion&&poses.length===2&&poses.every(p=>[p.x,p.y,p.z,p.headingY].every(Number.isFinite))){
+      const [a,b]=poses,dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,distance=Math.hypot(dx,dy,dz);
+      if(distance<=60){
+        target=1;this.distance=distance;this.offsets=[{x:dx/2,y:dy/2,z:dz/2},{x:-dx/2,y:-dy/2,z:-dz/2}];
+        const x=Math.sin(a.headingY)+Math.sin(b.headingY),z=Math.cos(a.headingY)+Math.cos(b.headingY);
+        const heading=Math.hypot(x,z)<.0001?a.headingY:Math.atan2(x,z);
+        this.heading=!this.seeded||reducedMotion?heading:this.heading+Math.atan2(Math.sin(heading-this.heading),Math.cos(heading-this.heading))*alpha;
+        this.seeded=true;
+      }
+    }
+    this.blend=reducedMotion?target:this.blend+(target-this.blend)*alpha;
+    if(this.blend<.0001)this.blend=0;
+    return {blend:this.blend,heading:this.heading,distance:this.distance,offsets:this.offsets.map(p=>({...p}))};
+  }
+}
+/** Fit both pilots in the narrower view angle, retaining a border around them. */
+export function coopTeamCameraDistance(separation:number,aspect:number){
+  const distance=Number.isFinite(separation)?Math.max(0,Math.min(60,separation)):0;
+  const ratio=Number.isFinite(aspect)?Math.max(.2,Math.min(5,aspect)):1;
+  const halfFov=Math.min(Math.PI*31/180,Math.atan(Math.tan(Math.PI*31/180)*ratio));
+  return Math.max(4.5,(distance/2+2.2)/Math.sin(halfFov*.85));
 }
 export type Spawn = {x:number;y:number;z:number;heading:number};
 export type Ground = (x:number,z:number)=>{height:number;land:boolean;blocked:boolean};

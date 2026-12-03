@@ -1,0 +1,97 @@
+name: Belle Isle realistic river fleet gallery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-river-fleet-gallery.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverVessel*.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverFleetGallery.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/river-fleet-gallery.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: belle-river-fleet-gallery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify exact source and build the actual full game
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          RIVER_GALLERY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+          VITE_BELLE_RIVER_GALLERY: '1'
+        run: |
+          test "$(git rev-parse HEAD)" = "$RIVER_GALLERY_SHA"
+          npm ci
+          npm run check
+          npm test
+          node --check scripts/river-fleet-gallery.mjs
+          npm run build
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs";import {createHash} from "node:crypto";writeFileSync("dist/river-gallery-build.json",JSON.stringify({commit:process.env.RIVER_GALLERY_SHA,indexSha256:createHash("sha256").update(readFileSync("dist/index.html")).digest("hex")}))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: river-fleet-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+          retention-days: 1
+          if-no-files-found: error
+  gallery:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        condition: [daylight, rain, night]
+        device: [desktop]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: river-fleet-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install native Chrome
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Capture each real moving vessel at the selected weather and light
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          RIVER_GALLERY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RIVER_GALLERY_CONDITION: ${{ matrix.condition }}
+          ENV_GALLERY_DEVICE: ${{ matrix.device }}
+          ENV_GALLERY_REQUIRE_METAL: '1'
+        run: node scripts/river-fleet-gallery.mjs
+      - name: Retain every actual PNG, camera and weather receipt and failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: river-fleet-${{ matrix.device }}-${{ matrix.condition }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/river-fleet-gallery/${{ matrix.device }}/${{ matrix.condition }}
+          if-no-files-found: error
+          retention-days: 14

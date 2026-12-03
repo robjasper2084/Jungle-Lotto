@@ -112,6 +112,16 @@ export class CadillacRide {
     this.cabin?.reset();
     this.update(0,{gas:0,brake:0,steer:0,handbrake:false},0,false);
   }
+  /** Park on the Nature Center service road facing along its straight section. */
+  travelToNatureCenter(){
+    if(!this.riding||this.exiting||this.variant!=='cadillac')return false;
+    const gear=this.sim.gear;
+    const heading=Math.atan2(3052.76-3093.39,-40.25+26.23);
+    if(!this.sim.reset(3089.327,-27.632,heading))return false;
+    this.sim.selectGear(gear);
+    this.pitch=this.heave=this.lastSpeed=0;
+    return true;
+  }
   leave(){
     this.riding=this.model.visible=this.exiting=this.doorOpen=this.inspectTrunk=false;
     this.doorAngle=0;if(this.door)this.door.rotation.y=0;this.access?.reset();this.trunk?.setOpen(0);this.sim.cancelCruise();this.sim.pose.speed=0;
