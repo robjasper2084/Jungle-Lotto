@@ -316,6 +316,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    camera:{position:camera.position.toArray(),direction:heading.toArray(),fovDegrees:camera.fov},paused,active,renderer:gpuName,assetStats:jeffersonAssetSnapshot(scene)};
  },configurable:false});
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
+ if((import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_JEFFERSON_ARMORY==='1'){
+  const {installJeffersonArmoryStage}=await import('./jeffersonArmoryStage.ts');
+  installJeffersonArmoryStage(world,scene,renderer,loader);
+ }
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
@@ -409,6 +413,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const crossings=portalStates({routes:districts.routes,terrain,pavementReady:!!scene.getObjectByName('Greater Detroit pavement')});
  const openPlaces=districtDestinations.filter(l=>crossings[l.id==='greater-detroit-elmwood'?1:0].connected);
  const destinations=[...jeffersonEcologyViews,...openPlaces,...jeffersonDestinations(data),...jeffersonStreetDestinations,...data.landmarks,...data.pois.filter(p=>!data.landmarks.some(l=>l.id===p.id))];
+ // Staging-only Guide card for real gameplay captures. No production map or collision edits.
+ const armoryFootwayId='jefferson-armory-footway-qa';
+ if((import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_QA_GUIDE==='1'){
+  destinations.push({id:'jefferson-armory-qa',name:'Detroit Naval Armory Jefferson QA',x:347.303359,z:-198.411080,
+    kind:'attraction',viewDistance:58,description:'Review-only visual camera waypoint; roof heights and elevations are not survey verified.'});
+  // Footway 777836205, at the point reached on foot opposite the facade.
+  destinations.push({id:armoryFootwayId,name:'Detroit Naval Armory footway overview QA',x:300.237,z:-385.157,
+    kind:'attraction',description:'Staged view of the full Armory from the opposite public footway.'});
+ }
   const wintergardenBase=terrain.height(WINTERGARDEN_DOOR.x,WINTERGARDEN_DOOR.z);
   terrain.boxes.push(...wintergardenExteriorCollision(wintergardenBase));
   const wintergardenExterior=createWintergardenExterior(wintergardenBase);
@@ -630,7 +643,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  }
  const showcaseTravel=new Map<string,HTMLButtonElement>();
  let pendingJeffersonTravel:(()=>void)|undefined;
- for(const lm of destinations){const c=document.createElement('article');c.className='landmark';c.dataset.kind=['659605208','107208288'].includes(lm.id)?'monument':lm.kind;c.dataset.search=lm.name.toLowerCase();const h=document.createElement('h3');h.textContent=lm.name;const go=document.createElement('button');go.textContent='Navigate';go.onclick=()=>{pendingJeffersonTravel=undefined;destination=lm;el<HTMLDialogElement>('guide').close();};const travel=document.createElement('button');travel.textContent=lm.id.startsWith('jefferson-')?'Travel to street view':data.facilities?.sites.some(s=>s.id===lm.id)?'Travel nearby':'Travel to path';travel.onclick=()=>{pendingJeffersonTravel=undefined;const ecologyView=jeffersonEcologyViews.find(v=>v.id===lm.id);if(ecologyView){if(!terrain.land(ecologyView.x,ecologyView.z)||terrain.obstructed(ecologyView.x,ecologyView.z,1.25))return;const visit=()=>{destination=lm;jump(ecologyView.x,ecologyView.z,ecologyView.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);cameraPitch=ecologyView.pitch;zone.hidden=!touch.checked;el<HTMLDialogElement>('guide').close();canvas.focus();};if(active)visit();else{pendingJeffersonTravel=visit;el<HTMLDialogElement>('guide').close();start.click();}return;}if(lm.id.startsWith('jefferson-')){const view=selectJeffersonTravelView(terrain,lm.id,{aspect:innerWidth/innerHeight,verticalFov:60});if(!view)return;const visit=()=>{destination=lm;jump(view.x,view.z,view.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);cameraPitch=view.pitch;zone.hidden=!touch.checked;el<HTMLDialogElement>('guide').close();canvas.focus();};if(active)visit();else{pendingJeffersonTravel=visit;el<HTMLDialogElement>('guide').close();start.click();}return;}if(lm.id===BRIDGE_PICTURE_VIEW_ID){destination=lm;jump(pictureView.x,pictureView.z,pictureView.heading);first=false;cameraPitch=.08;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.name==='Nashua Canal'){
+ for(const lm of destinations){const c=document.createElement('article');c.className='landmark';c.dataset.kind=['659605208','107208288'].includes(lm.id)?'monument':lm.kind;c.dataset.search=lm.name.toLowerCase();const h=document.createElement('h3');h.textContent=lm.name;const go=document.createElement('button');go.textContent='Navigate';go.onclick=()=>{pendingJeffersonTravel=undefined;destination=lm;el<HTMLDialogElement>('guide').close();};const armoryQa=lm.id===armoryFootwayId||lm.id==='jefferson-armory-qa';const travel=document.createElement('button');travel.textContent=!armoryQa&&lm.id.startsWith('jefferson-')?'Travel to street view':data.facilities?.sites.some(s=>s.id===lm.id)?'Travel nearby':'Travel to path';travel.onclick=()=>{pendingJeffersonTravel=undefined;
+  if(lm.id===armoryFootwayId){
+   if(!terrain.land(lm.x,lm.z)||terrain.obstructed(lm.x,lm.z,.55))return;
+   const dx=347.56-lm.x,dz=-199.39-lm.z;
+   destination=lm;jump(lm.x,lm.z,Math.atan2(dx,dz));core.advance(1/60,{dismount:true});
+   first=true;cameraPitch=Math.atan2(terrain.height(lm.x,lm.z)+1.55-10.15,Math.hypot(dx,dz));
+   el<HTMLDialogElement>('guide').close();if(!active)start.click();return;
+  }
+const ecologyView=jeffersonEcologyViews.find(v=>v.id===lm.id);if(ecologyView){if(!terrain.land(ecologyView.x,ecologyView.z)||terrain.obstructed(ecologyView.x,ecologyView.z,1.25))return;const visit=()=>{destination=lm;jump(ecologyView.x,ecologyView.z,ecologyView.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);cameraPitch=ecologyView.pitch;zone.hidden=!touch.checked;el<HTMLDialogElement>('guide').close();canvas.focus();};if(active)visit();else{pendingJeffersonTravel=visit;el<HTMLDialogElement>('guide').close();start.click();}return;}if(!armoryQa&&lm.id.startsWith('jefferson-')){const view=selectJeffersonTravelView(terrain,lm.id,{aspect:innerWidth/innerHeight,verticalFov:60});if(!view)return;const visit=()=>{destination=lm;jump(view.x,view.z,view.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);cameraPitch=view.pitch;zone.hidden=!touch.checked;el<HTMLDialogElement>('guide').close();canvas.focus();};if(active)visit();else{pendingJeffersonTravel=visit;el<HTMLDialogElement>('guide').close();start.click();}return;}if(lm.id===BRIDGE_PICTURE_VIEW_ID){destination=lm;jump(pictureView.x,pictureView.z,pictureView.heading);first=false;cameraPitch=.08;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.name==='Nashua Canal'){
  // Approach on the mapped Nashua Trail footbridge from the retained profiling route.
  const x=2152.81,z=694.94;
  if(terrain.land(x,z)&&!terrain.obstructed(x,z,.55)){destination=lm;jump(x,z,Math.atan2(8.15,-1.24));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}
