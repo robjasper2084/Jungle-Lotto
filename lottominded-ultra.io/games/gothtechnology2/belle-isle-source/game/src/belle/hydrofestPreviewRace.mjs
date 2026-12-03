@@ -64,7 +64,7 @@ export class HydrofestPreviewRace{
  }
  #samples(){return this.#boats.map(b=>({id:b.id,x:b.pose.x,z:b.pose.z}));}
  get paused(){return this.#paused;}
- setPaused(p){this.#paused=!!p;this.#acc=0;}
+ setPaused(p){this.#paused=!!p;this.#acc=0;if(!this.#paused&&this.#reason==='Frame gap: resume to continue')this.#reason=null;}
  #refresh(){
  const s=this.#session.snapshot(),player=s.boats.find(b=>b.id==='player'),boat=this.#boats[0];
  const ranked=s.boats.map(b=>{const p=this.#boats.find(x=>x.id===b.id).pose;let progress=courseDistance(p);if(b.status==='waiting')progress=progress-PREVIEW_COURSE.lengthM;else if(b.nextGate===1)progress=Math.min(progress,PREVIEW_COURSE.lengthM/8);else if(b.nextGate===0)progress=Math.max(progress,PREVIEW_COURSE.lengthM*7/8);else progress=limit(progress,(b.nextGate-1)*PREVIEW_COURSE.lengthM/8,b.nextGate*PREVIEW_COURSE.lengthM/8);return{id:b.id,status:b.status,score:b.laps*LENGTH+progress,finish:b.finishMs};}).sort((a,b)=>Number(b.status==='finished')-Number(a.status==='finished')||(a.finish??Infinity)-(b.finish??Infinity)||Number(['dnf','dns','dsq'].includes(a.status))-Number(['dnf','dns','dsq'].includes(b.status))||b.score-a.score||a.id.localeCompare(b.id));
