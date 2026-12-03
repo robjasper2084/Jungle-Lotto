@@ -1,11 +1,34 @@
 import * as T from 'three';
 import {HYDRO_WAKE} from './hydrofestWake.mjs';
 // A single bounded translucent crest batch, tied to the physical wake field.
-// The underlying preview river remains a flat shader plane.
+// The existing physical crest positions and capacity are unchanged. A static
+// per-quad coordinate feathers their ends/sides instead of drawing rectangles.
 export function createHydroWakeView(scene){
- const cap=HYDRO_WAKE.maxPackets*2*6,positions=new Float32Array(cap*3),alpha=new Float32Array(cap);
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));geo.setAttribute('opacity',new T.BufferAttribute(alpha,1).setUsage(T.DynamicDrawUsage));geo.setDrawRange(0,0);
- const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,vertexShader:'attribute float opacity;varying float a;void main(){a=opacity;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying float a;void main(){gl_FragColor=vec4(.72,.91,.96,a);}'});const mesh=new T.Mesh(geo,mat);mesh.name='Physical wake crest preview';mesh.frustumCulled=false;scene.add(mesh);
+ const cap=HYDRO_WAKE.maxPackets*2*6,positions=new Float32Array(cap*3),alpha=new Float32Array(cap),uv=new Float32Array(cap*2);
+ const quad=[0,0,1,0,0,1,0,1,1,0,1,1];for(let i=0;i<cap;i+=6)uv.set(quad,i*2);
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));geo.setAttribute('opacity',new T.BufferAttribute(alpha,1).setUsage(T.DynamicDrawUsage));geo.setAttribute('uv',new T.BufferAttribute(uv,2));geo.setDrawRange(0,0);
+ const mat=new T.ShaderMaterial({uniforms:T.UniformsUtils.clone(T.UniformsLib.fog),transparent:true,depthWrite:false,side:T.DoubleSide,fog:true,vertexShader:`
+ attribute float opacity;
+ varying float a;
+ varying vec2 crestUv;
+ #include <fog_pars_vertex>
+ void main(){
+  a=opacity;crestUv=uv;
+  vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+  gl_Position=projectionMatrix*mvPosition;
+  #include <fog_vertex>
+ }`,fragmentShader:`
+ varying float a;
+ varying vec2 crestUv;
+ #include <fog_pars_fragment>
+ void main(){
+  float endFade=sin(3.14159265*crestUv.x);
+  float edgeFade=smoothstep(0.,.36,crestUv.y)*(1.-smoothstep(.64,1.,crestUv.y));
+  gl_FragColor=vec4(.85,.94,.96,a*endFade*endFade*edgeFade);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+ }`});const mesh=new T.Mesh(geo,mat);mesh.name='Physical wake crest preview';mesh.frustumCulled=false;scene.add(mesh);
  let last=-1;
  function reset(){last=-1;geo.setDrawRange(0,0);mesh.visible=false;}
  return {reset,update(clock,readCrests){

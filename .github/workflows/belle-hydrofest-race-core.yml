@@ -3,46 +3,38 @@ on:
   pull_request:
     paths:
       - '.github/workflows/belle-hydrofest-race-core.yml'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRace.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRace.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestCourse.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestCourse.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewRace.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewRace.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewView.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestReviewPack.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestReviewPack.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestival.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestival.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWake.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewWeekend.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeams.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeamView.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWakeView.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfront.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfrontView.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDeviceProbe.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWake.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestChampionship.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeams.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfront.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDeviceProbe.test.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRacePresentation.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestivalView.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewAudio.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofest*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreview.css'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/skylineMaterials.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/bridgeMaterialFinish.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSurface.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurRailFinish.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpandrels.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/habitatPolicy.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/sunsetCanopy.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-browser-review.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/hydroplane.glb'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/landmarks.glb'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/placements.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/detroit-skyline.glb'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/yacht-club.glb'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/manifest.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/maple-far.png'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/willow-far.png'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/birch-far.png'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/pine-far.png'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/skins/water-normal.webp'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dev-assets/hydrofest/**'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/export-hydrofest-lods.py'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/verify-hydrofest-lods.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/extract-hydrofest-bridge*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/hydrofest-fleet-texture-sharing.test.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/pack-hydrofest-assets*.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,67 +42,69 @@ jobs:
   race-policy:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          sparse-checkout: |
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRace.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRace.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestCourse.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestCourse.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewRace.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewRace.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewView.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestReviewPack.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestReviewPack.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestival.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestival.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWake.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewWeekend.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeams.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeamView.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWakeView.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfront.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfrontView.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDeviceProbe.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWake.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestChampionship.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeams.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfront.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDeviceProbe.test.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRacePresentation.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestivalView.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewAudio.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-browser-review.mjs
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/hydroplane.glb
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/export-hydrofest-lods.py
-            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/verify-hydrofest-lods.mjs
           sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofest*.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreview.css
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics*.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/skylineMaterials.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/bridgeMaterialFinish.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSurface.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurRailFinish.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpandrels.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/habitatPolicy.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/sunsetCanopy.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-browser-review.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/hydroplane.glb
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/landmarks.glb
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/placements.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/detroit-skyline.glb
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/yacht-club.glb
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/manifest.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/maple-far.png
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/willow-far.png
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/birch-far.png
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/pine-far.png
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/skins/water-normal.webp
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dev-assets/hydrofest/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/export-hydrofest-lods.py
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/verify-hydrofest-lods.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/extract-hydrofest-bridge*.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/hydrofest-fleet-texture-sharing.test.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/pack-hydrofest-assets*.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify exact source and run standalone tests
+      - name: Verify exact source and install pinned test dependencies
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node --test lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRace.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestCourse.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewRace.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestReviewPack.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestival.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWake.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestChampionship.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeams.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfront.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDeviceProbe.test.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewView.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestTeamView.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWakeView.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestWaterfrontView.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestFestivalView.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewAudio.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-browser-review.mjs
-          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/verify-hydrofest-lods.mjs
-          python3 -m py_compile lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/export-hydrofest-lods.py
+          npm ci
+      - name: Test race policy, scene readiness and original scenery
+        run: npm run test:hydrofest
+      - name: Verify byte-exact scene bundle is reproducible
+        run: |
+          git ls-files --error-unmatch -- dev-assets/hydrofest/scene-assets.zip.001 dev-assets/hydrofest/scene-assets.zip.002 dev-assets/hydrofest/scene-assets-manifest.json > /dev/null
+          npm run pack:hydrofest-assets
+          git diff --exit-code -- dev-assets/hydrofest/scene-assets.zip.001 dev-assets/hydrofest/scene-assets.zip.002 dev-assets/hydrofest/scene-assets-manifest.json
+      - name: Check preview modules and asset tools
+        run: |
+          for file in src/belle/hydrofest*.mjs src/belle/hydroplaneDynamics.mjs; do node --check "$file"; done
+          node --input-type=module -e "await import('./src/belle/hydrofestWaterfrontView.mjs'); await import('./src/belle/hydrofestEnvironmentView.mjs');"
+          node --check scripts/hydrofest-browser-review.mjs
+          node --check ../tools/verify-hydrofest-lods.mjs
+          node --check ../tools/extract-hydrofest-bridge.mjs
+          node --check ../tools/pack-hydrofest-assets.mjs
+          python3 -m py_compile ../tools/export-hydrofest-lods.py

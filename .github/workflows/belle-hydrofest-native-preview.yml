@@ -5,6 +5,26 @@ on:
       - '.github/workflows/belle-hydrofest-native-preview.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofest*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreview.css'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/skylineMaterials.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/bridgeMaterialFinish.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSurface.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurRailFinish.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpandrels.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/habitatPolicy.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/sunsetCanopy.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dev-assets/hydrofest/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/hydroplane.glb'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/detroit-skyline.glb'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/yacht-club.glb'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/manifest.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/placements.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/nature/*-far.png'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/skins/water-normal.webp'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-browser-review.mjs'
   workflow_dispatch:
@@ -36,15 +56,22 @@ jobs:
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofest*.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreview.css
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/skylineMaterials.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/bridgeMaterialFinish.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSurface.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurRailFinish.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpandrels.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/habitatPolicy.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/sunsetCanopy.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dev-assets/hydrofest/scene-assets.zip.*
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dev-assets/hydrofest/scene-assets-manifest.json
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.mjs
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/polyhavenRockReviewFiles.ts
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-browser-review.mjs
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/preview-media-server.mjs
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/pages-district-models.mjs
-            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
-            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/hydroplane.glb
-            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/detroit-skyline.glb
-            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/yacht-club.glb
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/favicon.svg
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -60,16 +87,17 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HYDROFEST_SOURCE_SHA"
           npm ci
-      - name: Capture six-boat wake drill and actual exterior assets
+      - name: Capture bundled reviewed fleet and original Detroit scenery
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/
         env:
           HYDROFEST_DEVICE: ${{ matrix.device }}
+          HYDROFEST_FLEET: bundled
           HYDROFEST_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: npm run review:hydrofest-browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hydrofest-native-preview-${{ matrix.device }}-baseline-fleet
+          name: hydrofest-native-preview-${{ matrix.device }}-reviewed-fleet
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/hydrofest-browser/
           if-no-files-found: warn
           retention-days: 14

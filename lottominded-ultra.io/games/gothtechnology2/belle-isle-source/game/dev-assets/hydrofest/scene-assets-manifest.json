@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "purpose": "Development-only byte-exact Hydrofest asset transport",
+  "codec": "ZIP STORE / DEFLATE level 9 (fflate 0.8.3)",
+  "zipTimestamp": "2020-01-01 00:00:00",
+  "bundle": {
+    "file": "scene-assets.zip",
+    "bytes": 14084660,
+    "sha256": "2db0b8c28255c59bb7a0761b2bcf5d95aa38b15e84be8ddb9ea15fb8a73a3cb7",
+    "parts": [
+      {
+        "file": "scene-assets.zip.001",
+        "bytes": 8388608,
+        "sha256": "d097e6db154048ea89d663ad019f02e7ca404ecdd9599f7752e31782011720d0"
+      },
+      {
+        "file": "scene-assets.zip.002",
+        "bytes": 5696052,
+        "sha256": "d1702aed76b50576dc03aeb61c85fd6aa3ea5498fe02840ef3b9105bb6bd4640"
+      }
+    ],
+    "assembly": "Concatenate parts in listed order; no additional compression or encoding",
+    "files": 13,
+    "decodedBytes": 30485166,
+    "compressedPayloadBytes": 14082944,
+    "containerBytes": 1716,
+    "savedBytes": 16400506,
+    "reductionPercent": 53.7983
+  },
+  "preservation": {
+    "decodedFiles": "All 13 original files are byte-for-byte identical",
+    "reviewArchive": "Entire original ZIP retained, including license and authoring/review assets",
+    "geometry": "Unchanged vertices, indices, normals, UVs and transforms",
+    "textures": "Unchanged encoded image bytes and decoded pixels",
+    "materials": "Unchanged definitions and texture state",
+    "physics": "Unchanged collision, course and simulation data"
+  },
+  "files": [
+    {
+      "path": "./dev-assets/hydrofest/macarthur-bridge.glb",
+      "entry": "dev-assets/hydrofest/macarthur-bridge.glb",
+      "bytes": 10104436,
+      "sha256": "32dcd903e45aebaeab141ea23c002e9e202d50e7826c9f1f6cc1eff8da35806c",
+      "compression": "deflate",
+      "compressedBytes": 2697847
+    },
+    {
+      "path": "./dev-assets/hydrofest/review-fleet.zip",
+      "entry": "dev-assets/hydrofest/review-fleet.zip",
+      "bytes": 5169454,
+      "sha256": "1b4d276e09a93a7aeb62976c554d0d78b2f693e1fb02f180e66981297f1228a2",
+      "compression": "store",
+      "compressedBytes": 5169454
+    },
+    {
+      "path": "./belle/vehicles/hydroplane.glb",
+      "entry": "belle/vehicles/hydroplane.glb",
+      "bytes": 635916,
+      "sha256": "e4127d1ded87fd8f0c9bbb29839f2ffb8f3488e01fb9c2804a552de957389b48",
+      "compression": "deflate",
+      "compressedBytes": 297578
+    },
+    {
+      "path": "./belle/detroit-skyline.glb",
+      "entry": "belle/detroit-skyline.glb",
+      "bytes": 2788944,
+      "sha256": "987a3366c0964856615cb14ac51c010a615da42a00fd7b06fd2480f8cafd30a1",
+      "compression": "deflate",
+      "compressedBytes": 632899
+    },
+    {
+      "path": "./belle/yacht-club.glb",
+      "entry": "belle/yacht-club.glb",
+      "bytes": 8144556,
+      "sha256": "47ddd0f03c1ed24fd2abb55e01cff4b43efd8fb35775d846b6c1bd5d320a1f12",
+      "compression": "deflate",
+      "compressedBytes": 3244386
+    },
+    {
+      "path": "./belle/map.json",
+      "entry": "belle/map.json",
+      "bytes": 988881,
+      "sha256": "eb36e093fc477055c217025668403fc5d2c422bfdc9d9021769192dbb5660d87",
+      "compression": "deflate",
+      "compressedBytes": 235960
+    },
+    {
+      "path": "./belle/nature/manifest.json",
+      "entry": "belle/nature/manifest.json",
+      "bytes": 3220,
+      "sha256": "618286cb9fb128cc312efe2549f3955e048ce3b4b1abba5f98a1f7ace0e5e4a8",
+      "compression": "deflate",
+      "compressedBytes": 655
+    },
+    {
+      "path": "./belle/nature/placements.json",
+      "entry": "belle/nature/placements.json",
+      "bytes": 1080179,
+      "sha256": "00dfa32a912db9b9da502c4823d5857075573223fe6642acce9b9806e60c2966",
+      "compression": "deflate",
+      "compressedBytes": 234585
+    },
+    {
+      "path": "./belle/nature/maple-far.png",
+      "entry": "belle/nature/maple-far.png",
+      "bytes": 352775,
+      "sha256": "5203c03341603fabfc9b082cc8307c3223c8eb52ee5be398454575be0eb7efdd",
+      "compression": "store",
+      "compressedBytes": 352775
+    },
+    {
+      "path": "./belle/nature/willow-far.png",
+      "entry": "belle/nature/willow-far.png",
+      "bytes": 335945,
+      "sha256": "2a1a85c6378b6463cb551d93c424bd2f2db8808731cd76e7994f724fa915ed54",
+      "compression": "store",
+      "compressedBytes": 335945
+    },
+    {
+      "path": "./belle/nature/birch-far.png",
+      "entry": "belle/nature/birch-far.png",
+      "bytes": 289933,
+      "sha256": "476db7cf6c8fa1d15eb776c7d5f18e5c51a1b8d71a382b75f8aa030f722e3290",
+      "compression": "store",
+      "compressedBytes": 289933
+    },
+    {
+      "path": "./belle/nature/pine-far.png",
+      "entry": "belle/nature/pine-far.png",
+      "bytes": 297193,
+      "sha256": "499ab336a3db4034e373b0866213442677e04e6edb53f85c70b50e0680a7eba7",
+      "compression": "store",
+      "compressedBytes": 297193
+    },
+    {
+      "path": "./belle/skins/water-normal.webp",
+      "entry": "belle/skins/water-normal.webp",
+      "bytes": 293734,
+      "sha256": "62574c8e014ccfa92c85cfd4a48a50921adac515998dd4dea71a3ddf6683bf6c",
+      "compression": "store",
+      "compressedBytes": 293734
+    }
+  ]
+}

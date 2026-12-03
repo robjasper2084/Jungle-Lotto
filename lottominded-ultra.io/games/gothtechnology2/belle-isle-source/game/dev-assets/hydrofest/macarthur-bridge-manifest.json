@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "purpose": "Display-only lossless subset; original bridge geometry and world coordinates",
+  "source": {
+    "file": "../../public/belle/landmarks.glb",
+    "gitBlob": "8319c6e16be404ac8316754e4459d1f864532220",
+    "sha256": "560632f68f9f68974fef2f2f09f2e436f6742658ac864e35091e1c9a7c79e80f",
+    "bytes": 59618460
+  },
+  "asset": {
+    "file": "macarthur-bridge.glb",
+    "sha256": "32dcd903e45aebaeab141ea23c002e9e202d50e7826c9f1f6cc1eff8da35806c",
+    "bytes": 10104436,
+    "meshes": 5,
+    "triangles": 154088
+  },
+  "nodes": [
+    {
+      "sourceNode": 183,
+      "name": "MacArthur_Higgsfield • warm limestone"
+    },
+    {
+      "sourceNode": 184,
+      "name": "MacArthur_MacArthur galvanized crash barrier"
+    },
+    {
+      "sourceNode": 185,
+      "name": "MacArthur_MacArthur sidewalk expansion joints"
+    },
+    {
+      "sourceNode": 186,
+      "name": "MacArthur_Painted steel glazing bars"
+    },
+    {
+      "sourceNode": 187,
+      "name": "MacArthur_Patinated bronze"
+    }
+  ]
+}
