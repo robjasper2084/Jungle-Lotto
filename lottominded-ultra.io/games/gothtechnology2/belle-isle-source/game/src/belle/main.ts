@@ -480,6 +480,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   let loading=false;
   entry.onclick=async()=>{
    if(loading||seabreacherReview?.active)return;
+   // Close only the ride menu that contains this entry before checking modal blocking.
+   el<HTMLDialogElement>('ride-menu').close();
    if(!allowed()){entry.textContent='Z · Exit other vehicles and activities first';return;}
    loading=true;entry.disabled=true;
    try{
