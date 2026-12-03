@@ -82,10 +82,25 @@ try{
  for(let i=0;i<Math.ceil(target/.8*60);i++)step({dive:1},left,left);
  let snap;for(let i=0;i<180;i++)snap=step({},left,left);
  assert.ok(snap.pose.depth>target-.1&&snap.pose.depth<=best.bottomDepth-1.5&&snap.mode==='hover'&&!snap.emergency);
+ const overhead=[best.x,.1,best.z],lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+ // The tunneling negative control above is adversarial. This ascent scenario
+ // instead moves a scripted surface model at 0.8 m/s, with a new bound each step.
+ const travelFrames=Math.ceil(reach/.8*60);
+ for(let i=0;i<travelFrames;i++){
+  snap=step({},lerp(left,overhead,i/travelFrames),lerp(left,overhead,(i+1)/travelFrames));
+  assert.equal(snap.mode,'hover');assert.equal(snap.collision,false);assert.equal(snap.emergency,null);
+ }
  const before=snap.pose.depth;
- snap=step({emergency:true},left,right);
+ snap=step({emergency:true},overhead,overhead);
  assert.equal(snap.mode,'emergency-hold');assert.equal(snap.pose.depth,before);
- report.blockedAscent={before,after:snap.pose.depth,mode:snap.mode};
+ report.blockedAscent={before,after:snap.pose.depth,mode:snap.mode,scriptedBoatSpeedMps:reach/(travelFrames*dt)};
+ let heldSteps=1;
+ for(let i=0;i<travelFrames;i++){
+  const previous=snap.pose.depth;
+  snap=step({emergency:true},lerp(overhead,right,i/travelFrames),lerp(overhead,right,(i+1)/travelFrames));
+  if(snap.mode==='emergency-hold'){assert.equal(snap.pose.depth,previous);heldSteps++;}
+ }
+ report.blockedAscent.heldSteps=heldSteps;
  for(let i=0;i<60*20;i++){snap=step({emergency:true},right,right);if(snap.mode==='emergency-surface')break;}
  assert.equal(snap.mode,'emergency-surface');assert.ok(snap.pose.depth<=.008);
  report.clearAscent={depth:snap.pose.depth,mode:snap.mode};
