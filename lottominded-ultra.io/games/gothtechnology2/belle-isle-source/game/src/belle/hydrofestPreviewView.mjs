@@ -2,12 +2,17 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {HydrofestPreviewRace} from './hydrofestPreviewRace.mjs';
 import {auditDetroitCourse} from './hydrofestDetroitCourse.mjs';
+import {planHydrofestFestival} from './hydrofestFestival.mjs';
+import {createFestivalScene} from './hydrofestFestivalView.mjs';
+import {HydrofestCallouts} from './hydrofestRacePresentation.mjs';
+import {HydrofestPreviewAudio} from './hydrofestPreviewAudio.mjs';
 import {MAX_REVIEW_ZIP_BYTES,reviewEntryAllowed,validateReviewArchive,selectReviewLod} from './hydrofestReviewPack.mjs';
 const $=id=>document.getElementById(id),colors=[0x67d9ff,0xffa44b,0x9deb83,0xff809c,0xd2a5ff,0xf4da6f],keys=new Set();
 const clip=(n,a,b)=>Math.max(a,Math.min(b,n)),pct=n=>Math.round(n*100)+'%',deg=n=>Math.round(n*180/Math.PI)+'°';
 const time=ms=>{if(ms===null||!Number.isFinite(ms))return '—';const m=Math.max(0,Math.floor(ms));return String(Math.floor(m/60000)).padStart(2,'0')+':'+String(Math.floor(m/1000)%60).padStart(2,'0')+'.'+String(m%1000).padStart(3,'0');};
 const view=$('view'),map=$('map').getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let reviewAssets=null,reviewBusy=false,modelVariants=[],reviewLods=[];
+let festivalView=null,mappedFestivalPlan=null;const festivalAudio=new HydrofestPreviewAudio(),callouts=new HydrofestCallouts(),audioForward=new T.Vector3();
 let race,renderer,scene,camera,asset,detroitMap=null,detroitAudit=null,courseGroup=null,models=[],cameraMode=0,lastFrame=null,lastRaceClock=0,nextHud=0,spray,lastResultKey='';
 const limit=768,positions=new Float32Array(limit*3),velocity=new Float32Array(limit*3),age=new Float32Array(limit),life=new Float32Array(limit),alpha=new Float32Array(limit),carry=new Float32Array(6);
 let sprayHead=0,spraySerial=0;
@@ -32,7 +37,8 @@ function updateSpray(s,dt){
  spray.geometry.attributes.position.needsUpdate=true;spray.geometry.attributes.opacity.needsUpdate=true;
 }
 function courseMesh(course){
- if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});}
+ if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();if(o.isInstancedMesh)o.dispose();}});}
+ festivalView=null;
  courseGroup=new T.Group();scene.add(courseGroup);
  const coursePoint=course.coursePoint,PREVIEW_COURSE=course,PREVIEW_GATES=course.gates;
  if(!course.synthetic&&detroitMap){
@@ -42,7 +48,10 @@ function courseMesh(course){
   }
   const b=detroitMap.bridge,dx=b.b[0]-b.a[0],dz=b.b[1]-b.a[1],len=Math.hypot(dx,dz);
   const bridge=new T.Mesh(new T.BoxGeometry(b.width,2,len),new T.MeshStandardMaterial({color:0xa5a6a1,roughness:.95}));bridge.position.set((b.a[0]+b.b[0])/2,6,(b.a[1]+b.b[1])/2);bridge.rotation.y=Math.atan2(dx,dz);courseGroup.add(bridge);
+  mappedFestivalPlan??=planHydrofestFestival(detroitMap,course);
+  festivalView=createFestivalScene(mappedFestivalPlan,{reduced});courseGroup.add(festivalView.group);
  }
+ $('festival-status').textContent=festivalView?'Provisional festival · '+festivalView.counts.spectators+' spectators · '+festivalView.counts.crew+' crew · synthesized audio':'Training oval · no festival structures · synthesized audio';
 
  const buoyGeo=new T.CylinderGeometry(.65,.9,1.1,12),mat=new T.MeshStandardMaterial({color:0xffffff,roughness:.5}),markers=[];
  for(let i=0;i<96;i++){for(const sign of [-1,1]){const p=coursePoint(PREVIEW_COURSE.lengthM*i/96,sign*PREVIEW_COURSE.widthM/2);markers.push({p,c:sign<0?0xff5b40:0x70da8b,y:.6,scale:1});}}
@@ -74,6 +83,7 @@ function updateHud(s){
  $('flag').textContent=session.state==='closed'?'CHECKERED FLAG':session.state==='aborted'?'RED FLAG':session.countdownMs>0?'FLYING START COUNTDOWN':p.status==='finished'?'PLAYER FINISHED':p.status==='dnf'||p.status==='dns'?'PLAYER RETIRED':'GREEN FLAG';
  $('clock').textContent=time(session.countdownMs>0?session.countdownMs:session.clockMs-10000);
  $('message').textContent=session.state==='open'?(s.paused?'Paused — press Start / Resume':p.status==='finished'?'Waiting for the rest of the field':'Clear gates in order. Stay between the buoys.'):'Race session ended.';
+ const call=callouts.update(s);if(call){$('race-callout').textContent=call.message;try{festivalAudio.speak(call);}catch(e){console.warn('Commentary unavailable:',e);}}
  const event=[...s.events].reverse().find(e=>e.id==='player');$('notice').textContent=s.reason||event?.message||'Keep within the marked course.';
  const resultKey=JSON.stringify(s.results);if(resultKey!==lastResultKey){lastResultKey=resultKey;$('results').replaceChildren();for(const r of s.results??[]){const li=document.createElement('li');li.textContent=(r.id==='player'?'You':r.id)+' · '+r.status.toUpperCase()+' · '+time(r.elapsedMs)+' · '+r.points+' pts';$('results').append(li);}}
  $('start').textContent=session.state!=='open'?'Race ended':s.paused?(session.clockMs===0?'Start race':'Resume'):'Pause';$('start').disabled=reviewBusy||session.state!=='open';
@@ -87,7 +97,7 @@ function updateHud(s){
 function clearInputs(){keys.clear();document.querySelectorAll('[data-held]').forEach(b=>delete b.dataset.held);}
 function reset(){
  if(reviewBusy)return;
- clearInputs();resetSpray();race=new HydrofestPreviewRace({mode:$('handling').value,laps:Number($('laps').value),opponents:Number($('field').value),courseId:$('course').value,map:detroitMap});
+ clearInputs();resetSpray();festivalAudio.silence();festivalAudio.cancelSpeech();callouts.reset();$('race-callout').textContent='Race control ready.';race=new HydrofestPreviewRace({mode:$('handling').value,laps:Number($('laps').value),opponents:Number($('field').value),courseId:$('course').value,map:detroitMap});
  courseMesh(race.course);
  $('course-label').textContent=race.course.synthetic?'Development preview · synthetic 2.72-mile test oval':'Map-fitted Detroit River · 2.72 mi · provisional buoys / unverified depth';
  for(const model of models)scene.remove(model);models=[];modelVariants=[];reviewLods=[];
@@ -100,7 +110,7 @@ function reset(){
  }
  lastRaceClock=0;lastFrame=null;nextHud=0;lastResultKey='';updateHud(race.snapshot());
 }
-function toggle(){if(reviewBusy||!race||race.snapshot().session.state!=='open')return;clearInputs();lastFrame=null;race.setPaused(!race.paused);updateHud(race.advance(0));}
+function toggle(){if(reviewBusy||!race||race.snapshot().session.state!=='open')return;clearInputs();lastFrame=null;race.setPaused(!race.paused);if(race.paused){festivalAudio.silence();festivalAudio.cancelSpeech();}updateHud(race.advance(0));}
 function changeView(){cameraMode=(cameraMode+1)%3;$('camera').textContent=['Chase view','Driver-eye view','Aerial view'][cameraMode];}
 function draw(s,dt){
  s.boats.forEach((boat,i)=>{const p=boat.pose,model=models[i],status=s.session.boats[i].status;model.visible=!boat.retired&&(i===0||status!=='finished');model.position.set(p.x,p.y+.136,p.z);model.rotation.set(-p.pitch,p.heading,-p.roll,'YXZ');});
@@ -110,7 +120,9 @@ function draw(s,dt){
  else{const desired=new T.Vector3(p.x-dx*22,p.y+7,p.z-dz*22);if(!Number.isFinite(camera.position.x)||camera.position.distanceTo(desired)>100)camera.position.copy(desired);else camera.position.lerp(desired,1-Math.exp(-Math.max(dt,.016)*9));}
  camera.lookAt(target);
  if(reviewAssets){for(let i=1;i<models.length;i++){if(!models[i].visible)continue;const lod=selectReviewLod(reviewLods[i],camera.position.distanceTo(models[i].position));if(lod!==reviewLods[i]){modelVariants[i][reviewLods[i]].visible=false;modelVariants[i][lod].visible=true;reviewLods[i]=lod;}}}
+ festivalView?.update(s.session.clockMs);
  renderer.render(scene,camera);
+ if(festivalAudio.enabled){try{camera.getWorldDirection(audioForward);festivalAudio.update(s,festivalView?mappedFestivalPlan.sites:[],camera.position,audioForward,performance.now());}catch(e){festivalAudio.disable();$('festival-sound').textContent='Enable sound';$('festival-status').textContent='Audio unavailable: '+String(e);}}
 }
 function canSwapFleet(){if(!race||reviewBusy)return false;const s=race.snapshot().session;return s.clockMs===0||s.state!=='open';}
 function disposeReviewFleet(fleet){
@@ -153,10 +165,13 @@ function bind(){
  $('review-file').onchange=e=>{const file=e.target.files?.[0];if(file)void loadLocalReview(file);};
  $('review-original').onclick=useOriginalFleet;
  for(const id of ['course','laps','field','handling'])$(id).onchange=reset;
+ $('festival-sound').onclick=async()=>{const b=$('festival-sound');if(festivalAudio.enabled){festivalAudio.disable();b.textContent='Enable sound';return;}b.disabled=true;try{await festivalAudio.enable();if(document.hidden)festivalAudio.disable();b.textContent=festivalAudio.enabled?'Mute sound':'Enable sound';}catch(e){$('festival-status').textContent='Audio unavailable: '+String(e);}finally{b.disabled=false;}};
+ $('festival-speech').disabled=!festivalAudio.speechAvailable;$('festival-speech').onchange=e=>festivalAudio.setSpeech(e.target.checked);
  const recognized=['KeyW','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowLeft','ArrowRight','Space','KeyV'];
  addEventListener('keydown',e=>{if(!recognized.includes(e.code)||e.target.closest?.('button,select,input,a'))return;e.preventDefault();if(e.code==='Space'&&!e.repeat)toggle();else if(e.code==='KeyV'&&!e.repeat)changeView();else keys.add(e.code);});
  addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',clearInputs);
- document.addEventListener('visibilitychange',()=>{clearInputs();if(document.hidden){race?.setPaused(true);lastFrame=null;}});
+ document.addEventListener('visibilitychange',()=>{clearInputs();if(document.hidden){race?.setPaused(true);lastFrame=null;festivalAudio.silence();festivalAudio.cancelSpeech();}});
+ addEventListener('pagehide',e=>{if(!e.persisted)festivalAudio.dispose();else festivalAudio.disable();});
  document.querySelectorAll('[data-key]').forEach(b=>{const key=b.dataset.key,up=()=>{keys.delete(key);delete b.dataset.held;};b.onpointerdown=e=>{if(!race||race.paused)return;e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(key);b.dataset.held='1';};b.onpointerup=b.onpointercancel=b.onlostpointercapture=b.onblur=up;b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();keys.add(key);b.dataset.held='1';}};b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter')up();};});
 }
 async function init(){
@@ -168,7 +183,8 @@ async function init(){
  asset=(await new GLTFLoader().loadAsync('./belle/vehicles/hydroplane.glb')).scene;
  try{const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map request failed');const data=await response.json();const audit=auditDetroitCourse(data);if(!audit.passed)throw Error('Mapped corridor no longer meets clearance');detroitMap=data;detroitAudit=audit;$('course').querySelector('option[value="detroit-map-candidate"]').disabled=false;}catch(e){console.warn('Detroit map candidate disabled:',e);$('course').querySelector('option[value="detroit-map-candidate"]').textContent='Detroit map unavailable';}
  const resize=()=>{const w=Math.max(1,view.clientWidth),h=Math.max(1,view.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe(view);resize();
- reset();bind();$('reset').disabled=false;$('camera').disabled=false;
+ reset();bind();$('reset').disabled=false;$('camera').disabled=false;$('festival-sound').disabled=false;
+ if(new URLSearchParams(location.search).get('hydrofestDiagnostics')==='1')Object.defineProperty(window,'__hydrofestPreviewDiagnostics',{value:()=>{const s=race.snapshot();return{courseId:s.courseId,clockMs:s.session.clockMs,state:s.session.state,paused:s.paused,reason:s.reason,player:s.player,boats:s.boats.map((b,i)=>({id:b.id,retired:b.retired,status:s.session.boats[i].status,pose:b.pose,lod:reviewLods[i]})),reviewFleet:!!reviewAssets,festival:festivalView?.counts??null,callout:callouts.current,render:{triangles:renderer.info.render.triangles,calls:renderer.info.render.calls},soundEnabled:festivalAudio.enabled};},writable:false,configurable:false});
  function frame(now){const dt=lastFrame===null?0:(now-lastFrame)/1000;lastFrame=now;const has=(...codes)=>codes.some(c=>keys.has(c));const input={throttle:has('KeyW','ArrowUp')?1:0,steer:Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft')),trim:Number(has('KeyE'))-Number(has('KeyQ'))};const s=race.advance(dt,input,$('auto').checked);const simDt=Math.max(0,(s.session.clockMs-lastRaceClock)/1000);lastRaceClock=s.session.clockMs;updateSpray(s,simDt);water.uniforms.clock.value=reduced?0:s.session.clockMs/1000;draw(s,Math.min(dt,.1));if(now>=nextHud){updateHud(s);nextHud=now+100;}requestAnimationFrame(frame);}
  requestAnimationFrame(frame);
 }
