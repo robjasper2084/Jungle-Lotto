@@ -5,6 +5,8 @@ on:
       - '.github/workflows/belle-seabreacher-bathymetry.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/*seabreacher_bathymetry.py'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/*seabreacher_survey_mesh.py'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/audit_seabreacher_geography.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZGeography*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json'
   workflow_dispatch:
 permissions:
@@ -32,6 +34,14 @@ jobs:
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/build_seabreacher_survey_mesh.py
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/test_seabreacher_survey_mesh.py
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/audit_seabreacher_geography.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZGeography.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZGeography.test.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check shoreline and mesh logic
+        run: node --test "$Z_ROOT/game/src/belle/seabreacherZGeography.test.mjs"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -58,6 +68,8 @@ jobs:
           python "$Z_ROOT/tools/build_seabreacher_bathymetry.py" --source-dir "$RUNNER_TEMP/z-noaa" --map "$Z_ROOT/game/public/belle/map.json" --out "$RUNNER_TEMP/z-survey-review"
       - name: Produce coverage map and conservative riverbed review mesh
         run: python "$Z_ROOT/tools/build_seabreacher_survey_mesh.py" "$RUNNER_TEMP/z-survey-review/depth-pack.json" --out "$RUNNER_TEMP/z-survey-review"
+      - name: Inspect imported coverage against the exact geographic game map
+        run: node "$Z_ROOT/tools/audit_seabreacher_geography.mjs" "$RUNNER_TEMP/z-survey-review" "$Z_ROOT/game/public/belle/map.json"
       - name: Retain compact review pack and data receipts only
         if: always()
         uses: actions/upload-artifact@v4
