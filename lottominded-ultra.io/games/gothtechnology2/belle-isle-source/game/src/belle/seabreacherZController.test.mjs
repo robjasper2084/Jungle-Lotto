@@ -18,6 +18,7 @@ function testCases(){
  ["dock requires clearance, matching heading and range",()=>{const c=new SeabreacherZController();const d=()=>({id:'review-habitat',x:0,z:0,depth:0,heading:0});let a=run(c,1,{dock:true},env(undefined,()=>false,d));check(a.docked===null,"blocked dock");a=run(c,1,{dock:true},env(undefined,()=>true,d));check(a.docked==='review-habitat',"dock");a=run(c,1,{releaseDock:true},env(undefined,()=>true,d));check(a.docked===null,"release");}],
  ["passive wildlife observation",()=>{const c=new SeabreacherZController();let a=run(c,1,{observe:true},env(()=>water({fishNear:true})));check(a.light==='dim'&&a.fishDetected,"dim near fish");a=run(c,1,{},env());check(a.light==='off'&&!a.fishDetected,"off");}],
  ["invalid commands and time",()=>{const c=new SeabreacherZController();let a=c.advance(NaN,{throttle:1},env());check(a.pose.z===0,"invalid dt");a=run(c,1,{throttle:NaN,dive:Infinity,steer:NaN},env());check(a.pose.depth===0&&a.pose.z===0&&Number.isFinite(a.pose.heading),"finite pose");}],
+ ["independent ballast trim",()=>{const c=new SeabreacherZController();const a=run(c,2,{trim:1},env());check(a.foreBallast>a.aftBallast&&a.pitch<0,"independent fore/aft trim");}],
  ["snapshots do not mutate controller",()=>{const c=new SeabreacherZController();const a=c.snapshot();a.pose.depth=99;check(c.snapshot().pose.depth===0,"snapshot isolation");}]
  ];
  return cases;
