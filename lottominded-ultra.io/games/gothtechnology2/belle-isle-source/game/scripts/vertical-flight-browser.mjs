@@ -68,7 +68,8 @@ try{
    if(phase==='idle')return;
    if(rows.length>=25000){overflow=true;return;}
    const d=hud.dataset;
-   rows.push({phase,at:performance.now(),x:Number(d.x),y:Number(d.y),z:Number(d.z),altitude:Number(document.getElementById('hover-altitude')?.textContent),verticalSpeed:Number(d.verticalSpeed),density:Number(d.airDensity),ceiling:Number(d.flightCeiling),mode:document.getElementById('hover-mode')?.textContent,hidden:document.hidden,focused:document.hasFocus()});
+   // The RAF pose belongs to the document frame time. Keep delivery time to detect delayed observers.
+   rows.push({phase,at:document.timeline.currentTime,observedAt:performance.now(),x:Number(d.x),y:Number(d.y),z:Number(d.z),altitude:Number(document.getElementById('hover-altitude')?.textContent),verticalSpeed:Number(d.verticalSpeed),density:Number(d.airDensity),ceiling:Number(d.flightCeiling),mode:document.getElementById('hover-mode')?.textContent,hidden:document.hidden,focused:document.hasFocus()});
   };
   const observer=new MutationObserver(sample);
   observer.observe(hud,{attributes:true,attributeFilter:['data-y']});
@@ -79,14 +80,15 @@ try{
  const phase=value=>page.evaluate(v=>window.__flightV2TracePhase(v),value);
  const saveTrace=async()=>{report.motionTrace=await page.evaluate(()=>window.__flightV2TraceRead());await save();};
  const traceRows=name=>report.motionTrace.rows.filter(row=>row.phase===name);
- const validRow=row=>[row.at,row.x,row.y,row.z,row.altitude,row.verticalSpeed,row.density,row.ceiling].every(Number.isFinite)&&row.ceiling===800&&!row.hidden&&row.focused&&row.altitude>=.1&&row.altitude<=801.5&&Math.abs(row.verticalSpeed)<=11.05;
+ const validRow=row=>[row.at,row.observedAt,row.x,row.y,row.z,row.altitude,row.verticalSpeed,row.density,row.ceiling].every(Number.isFinite)&&row.ceiling===800&&!row.hidden&&row.focused&&row.altitude>=.1&&row.altitude<=801.5&&Math.abs(row.verticalSpeed)<=11.05;
  const span=rows=>rows.length>1?rows.at(-1).at-rows[0].at:0;
  const continuous=rows=>rows.length>=2&&rows.every((row,index)=>{
   if(!validRow(row))return false;
   if(index===0)return true;
   const before=rows[index-1],dt=(row.at-before.at)/1000;
   // Retain discontinuities and gaps instead of selecting a favorable segment.
-  return dt>0&&dt<=1&&Math.abs(row.y-before.y)<=11.05*dt+.35;
+  const delivery=(row.observedAt-before.observedAt)/1000;
+  return delivery>0&&delivery<=1&&dt>0&&dt<=1&&Math.abs(row.y-before.y)<=11.05*dt+.35;
  });
  report.before=await read();await phase('ascent');await page.evaluate(()=>window.__flightV2Arm());
  let heartbeatError=null,inFlight=false,pending=Promise.resolve(),repeats=0;
