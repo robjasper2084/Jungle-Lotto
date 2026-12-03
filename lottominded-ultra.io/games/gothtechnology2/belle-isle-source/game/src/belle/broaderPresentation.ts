@@ -1,3 +1,4 @@
+import {documentDialogState} from './openDialogState.ts';
 import {CinematicTerrain} from './cinematicTerrain.ts';
 import * as T from 'three';
 import {installRiderPresentation} from '../../runtime/elmwood-source/src/detroit/riding/riderPresentation.ts';
@@ -18,7 +19,7 @@ export class BroaderPresentation {
  tick(seconds:number,running:boolean,reduced:boolean){
   // Online sky time may keep advancing while this client is paused; decorative
   // animation and probe work still obey this client's visible foreground state.
-  const live=running&&!document.hidden&&document.hasFocus()&&document.getElementById('pause')?.textContent!=='Resume'&&!document.querySelector('dialog[open]');
+  const live=running&&!document.hidden&&document.hasFocus()&&document.getElementById('pause')?.textContent!=='Resume'&&!documentDialogState(document).hasOpenDialog();
   this.running=live;this.reduced=reduced;if(live&&Number.isFinite(seconds))this.liveClock+=Math.max(0,Math.min(.1,seconds));if(live&&!reduced&&Number.isFinite(seconds))this.clock+=Math.max(0,Math.min(.1,seconds));
  }
  update(hour:number,coverage:number,day:number,overcast:number,direction:T.Vector3,quality:string,preview:boolean,externalReflections=false){

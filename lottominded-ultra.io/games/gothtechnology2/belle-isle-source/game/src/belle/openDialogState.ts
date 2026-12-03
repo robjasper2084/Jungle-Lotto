@@ -55,3 +55,12 @@ export function createOpenDialogState(root:DialogRoot,
  }
  return {hasOpenDialog,dispose};
 }
+
+// Main, weather and HUD must observe the same live modal boundary. Reuse
+// the observer per document while keeping synchronous takeRecords checks.
+const byDocument=new WeakMap<DialogRoot,ReturnType<typeof createOpenDialogState>>();
+export function documentDialogState(root:DialogRoot){
+ let state=byDocument.get(root);
+ if(!state){state=createOpenDialogState(root);byDocument.set(root,state);}
+ return state;
+}

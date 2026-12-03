@@ -1,3 +1,4 @@
+import {documentDialogState} from './openDialogState.ts';
 import * as T from 'three';
 import type {ParkTerrain} from './terrain.ts';
 import {WeatherAudio} from './weatherAudio.ts';
@@ -87,7 +88,7 @@ export class WorldWeather{
  getListener(){return{x:this.origin.x,y:this.origin.y,z:this.origin.z,forwardX:this.forward.x,forwardZ:this.forward.z};}
  update(dt:number,input:WeatherUpdate){
   if(this.disposed)return;
-  const foreground=typeof document==='undefined'||(!document.hidden&&document.hasFocus()&&!document.querySelector('dialog[open]'));
+  const foreground=typeof document==='undefined'||(!document.hidden&&document.hasFocus()&&!documentDialogState(document).hasOpenDialog());
   this.quality=input.quality;this.xr=!!input.xr;
   this.frame=this.state.update(dt,{...input,running:input.running&&foreground});this.syncUniforms();
   if(!this.frame.running||this.frame.reducedMotion||this.xr){this.rain.visible=false;this.air.visible=false;this.bolt.visible=false;}
