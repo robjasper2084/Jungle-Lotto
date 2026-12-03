@@ -1,3 +1,4 @@
+import {stagePictureBalustrade} from './macArthurPictureBalustrade.ts';
 import {cinematicRider,glowVehicle} from './referenceActors.ts';
 import {Golf} from './golf.ts';
 import {RealLocationPanel} from './realLocationPanel.ts';
@@ -306,7 +307,42 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    jeffersonEcology.dispose();
   });
  }
- el('profile').dataset.jeffersonBuildings=String(world.stats.jefferson.buildings.buildings);el('profile').dataset.jeffersonPhotoFacades=String(world.stats.jefferson.buildings.photoFacades);el('profile').dataset.jeffersonSignalIntersections=String(world.stats.jefferson.signals.renderedIntersections);el('profile').dataset.jeffersonSidewalkSurfaces=String(world.stats.jefferson.sidewalks.surfaces);el('profile').dataset.jeffersonSidewalkRamps=String(world.stats.jefferson.sidewalks.ramps);el('profile').dataset.jeffersonSidewalkTriangles=String(world.stats.jefferson.sidewalks.topTriangles);el('profile').dataset.macarthurRailMeshes=String(world.stats.bridgeRailFinish.meshes);el('profile').dataset.macarthurRailMaterials=String(world.stats.bridgeRailFinish.newMaterials);world.sky.preview(!SUNSET_REFERENCE);const refreshSkySettings=connectSkySettings(world.sky);const sunsetPreview=SUNSET_REFERENCE?createSunsetPreview(camera,()=>hover,()=>active&&!trials?.active&&!race?.active&&!coop?.active&&!photo?.active,()=>{clear();cameraYaw=0;cameraPitch=.1;snap=true;},data.spawn,data):undefined;
+ el('profile').dataset.jeffersonBuildings=String(world.stats.jefferson.buildings.buildings);el('profile').dataset.jeffersonPhotoFacades=String(world.stats.jefferson.buildings.photoFacades);el('profile').dataset.jeffersonSignalIntersections=String(world.stats.jefferson.signals.renderedIntersections);el('profile').dataset.jeffersonSidewalkSurfaces=String(world.stats.jefferson.sidewalks.surfaces);el('profile').dataset.jeffersonSidewalkRamps=String(world.stats.jefferson.sidewalks.ramps);el('profile').dataset.jeffersonSidewalkTriangles=String(world.stats.jefferson.sidewalks.topTriangles);el('profile').dataset.macarthurRailMeshes=String(world.stats.bridgeRailFinish.meshes);el('profile').dataset.macarthurRailMaterials=String(world.stats.bridgeRailFinish.newMaterials);world.sky.preview(!SUNSET_REFERENCE);const refreshSkySettings=connectSkySettings(world.sky);
+ // Apply the optional visual style after the original world has finished construction.
+ let bridgePictureStudy:ReturnType<typeof stagePictureBalustrade>|undefined;
+ function setPictureBridgeEnabled(enabled:boolean){
+  if(enabled===Boolean(bridgePictureStudy))return enabled;
+  if(enabled){
+   const study=stagePictureBalustrade(scene,data.bridge,scene);
+   bridgePictureStudy=study;return true;
+  }
+  bridgePictureStudy?.rollback();bridgePictureStudy=undefined;return false;
+ }
+ let savedStoneBridge=false;
+ try{savedStoneBridge=localStorage.getItem('belle-cinematic-stone-bridge-v1')==='true';}catch{/* Storage may be disabled. */}
+ const previewStoneBridge=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_BRIDGE_BALUSTRADE_PREVIEW==='1';
+ if(previewStoneBridge||savedStoneBridge)setPictureBridgeEnabled(true);
+ if(new URLSearchParams(location.search).has('gds-capture'))
+  Object.defineProperty(window,'__bridgePictureStatus',{value:()=>({
+   active:!!bridgePictureStudy,legacyVisible:bridgePictureStudy?.legacy.visible??true,
+   legacyMarkedReplaced:bridgePictureStudy?.legacy.userData.staticSprayReplaced===true,
+   newVisible:!!bridgePictureStudy?.group.visible&&bridgePictureStudy.group.parent===scene,
+   instancedMeshes:bridgePictureStudy?.meshes??0,stonePanels:bridgePictureStudy?.panels??0,
+   collisionChanged:false,asBuiltVerified:false
+  }),configurable:false});
+ const bridgeStyleToggle=el<HTMLInputElement>('bridge-stone-style');
+ bridgeStyleToggle.checked=!!bridgePictureStudy;
+ bridgeStyleToggle.onchange=()=>{
+  try{
+   const enabled=setPictureBridgeEnabled(bridgeStyleToggle.checked);
+   bridgeStyleToggle.checked=enabled;
+   try{localStorage.setItem('belle-cinematic-stone-bridge-v1',String(enabled));}catch{/* Session works without persistence. */}
+  }catch(error){
+   bridgeStyleToggle.checked=!!bridgePictureStudy;
+   console.warn('Cinematic stone bridge could not be applied; existing railings retained',error);
+  }
+ };
+ const sunsetPreview=SUNSET_REFERENCE?createSunsetPreview(camera,()=>hover,()=>active&&!trials?.active&&!race?.active&&!coop?.active&&!photo?.active,()=>{clear();cameraYaw=0;cameraPitch=.1;snap=true;},data.spawn,data):undefined;
  // A query-gated observer for real-input visual review. It cannot reposition a
  // rider or camera, and refuses to expose a real location-following session.
  if(new URLSearchParams(location.search).has('jefferson-gallery'))Object.defineProperty(window,'__jeffersonGalleryState',{value:()=>{

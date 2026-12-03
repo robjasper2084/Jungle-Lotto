@@ -30,3 +30,12 @@ test('the real game still owns initial GPU readiness, hover choice, and resumed 
  assert(startup.includes("done.onclick=()=>{picker.open=false"));
  assert(startup.includes("if(!ready||leaving)return;leaving=true;preview?.dispose();"));
 });
+
+test('the frame policy reads the cached picker without searching the DOM',()=>{
+ const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const startup=readFileSync(new URL('./startup.ts',import.meta.url),'utf8');
+ const line=main.split('\n').find(value=>value.includes('if(softwareStartup&&pauseSoftwareStartupScene('));
+ assert.ok(line?.includes('startup.pickerOpen'));
+ assert.ok(!line?.includes('querySelector'));
+ assert.ok(startup.includes('get pickerOpen(){return picker.open;}'));
+});

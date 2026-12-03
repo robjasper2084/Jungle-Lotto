@@ -1,3 +1,4 @@
+import {freezeStaticWorldTransforms} from './worldPerformancePolicy.ts';
 import * as T from 'three';
 import {installBatchedIndirectUpdates} from './batchedIndirectUpdates.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
@@ -105,6 +106,7 @@ export function addParkFacilities(scene:T.Scene,map:ParkMap,multiDraw=false){
    const mesh=new T.Mesh(g,material);mesh.name='Mapped park facilities';mesh.castShadow=true;mesh.receiveShadow=true;scene.add(cacheStaticLocalTransform(mesh));batches.push({object:mesh,x,z});
   }
  }
+ freezeStaticWorldTransforms(batches.map(batch=>batch.object));
  return{stats:{sites:map.facilities?.sites.length||0,shelters:plan.shelters.length,gates:map.facilities?.gates.length||0,fences:map.facilities?.fences.length||0,triangles},update(x:number,z:number){
   for(const b of batches)b.object.visible=Math.hypot(x-b.x,z-b.z)<520;
   for(const {mesh,tiles} of tileGroups){
