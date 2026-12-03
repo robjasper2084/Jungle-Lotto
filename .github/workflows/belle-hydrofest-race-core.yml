@@ -14,9 +14,14 @@ on:
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewView.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.test.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.test.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/hydroplane.glb'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/export-hydrofest-lods.py'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/verify-hydrofest-lods.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,9 +45,14 @@ jobs:
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewView.mjs
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.mjs
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.test.mjs
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.mjs
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.test.mjs
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/hydroplane.glb
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/export-hydrofest-lods.py
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/verify-hydrofest-lods.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
@@ -52,5 +62,7 @@ jobs:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          node --test lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRace.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestCourse.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewRace.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.test.mjs
+          node --test lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestRace.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestCourse.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewRace.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestDetroitCourse.test.mjs lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestAssetPolicy.test.mjs
           node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreviewView.mjs
+          node --check lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/verify-hydrofest-lods.mjs
+          python3 -m py_compile lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/export-hydrofest-lods.py
