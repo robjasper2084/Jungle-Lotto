@@ -1,3 +1,4 @@
+import {documentDialogState} from './openDialogState.ts';
 import {clone,profileOf,contains,layoutProblems,normalizedPosition,placementRect,type ControlId,type HudLayout,type Rect,type HudMode} from './hudLayoutModel.ts';
 import {availableHudStorage,loadHudArchive,saveHudArchive,legacyHudPreferences} from './hudLayoutStore.ts';
 import {mountHudLayoutEditor,type HudEditScope} from './hudLayoutEditor.ts';
@@ -109,7 +110,7 @@ export function installHudCustomization(hooks:{clear:()=>void}){
   if(action?.closest('.coop-session-toolbar,.belle-comms')||(!editor.isOpen&&action?.matches('#reference-hud .reference-map')))return;
   suppressedClicks.delete(e.pointerId);
   let role:TouchRole=action?'action':movement?'move':'look';
-  const blocked=editor.isOpen||!!document.querySelector('dialog[open]');
+  const blocked=editor.isOpen||documentDialogState(document).hasOpenDialog();
   if(blocked||(action instanceof HTMLButtonElement&&action.disabled))role='ignored';
   if(!action&&!blocked){const background=backgroundTouchRole(s.view,e.clientX,e.clientY,s.layout.handedness,s.layout.centerGuardFraction);
    if(movement){const fixed=document.body.dataset.joystickMode==='fixed'||s.key.startsWith('coop-');const stick=movement.matches('.coop-touch-stick')?movement:q(s.key.includes(':hover:')?'#hover-flight-stick':'#stick');

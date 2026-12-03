@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createOpenDialogState} from './openDialogState.ts';
+import {createOpenDialogState,documentDialogState} from './openDialogState.ts';
 
 const changed={type:'childList'} as MutationRecord;
 const opened={type:'attributes',attributeName:'open'} as MutationRecord;
@@ -164,4 +164,13 @@ test('disposal is idempotent and later reads stay live, including queued old del
  f.mutate(true);f.deliver();assert.equal(f.hasOpenDialog(),true);
  f.mutate(false);f.deliver();assert.equal(f.hasOpenDialog(),false);
  assert.equal(f.queries(),3);
+});
+
+test('frame consumers share one live observer per document',()=>{
+ const root={querySelector:()=>null} as unknown as Document;
+ const other={querySelector:()=>({})} as unknown as Document;
+ assert.equal(documentDialogState(root),documentDialogState(root));
+ assert.notEqual(documentDialogState(root),documentDialogState(other));
+ assert.equal(documentDialogState(root).hasOpenDialog(),false);
+ assert.equal(documentDialogState(other).hasOpenDialog(),true);
 });
