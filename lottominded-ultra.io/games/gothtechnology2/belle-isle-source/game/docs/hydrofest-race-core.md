@@ -79,3 +79,19 @@ Exact existing game hydroplane GLB audit: git blob 466c6a99d3bf12f5119eafdadb309
 7. Before accepting exported assets: inspect matched orthographic and in-game chase/driver-eye/mid-distance views, confirm stable LOD switching with hysteresis, PBR fidelity, cockpit/anchor transform parity, hull waterline and proxy collision accuracy. Run one-, four- and six-boat native races and all original performance/visual gates (90 seconds, desktop p95 <=50 ms, zero intervals >250 ms, physical iPad 30 FPS target). Keep #342, live game and original boat meshes untouched until explicit release authorization. No new GLBs or runtime asset changes have been made in this pass.
 
 Seven focused asset policy checks passed against the exact existing GLB bytes in the authoring harness. CI is registered to run the actual Node test module and Python syntax compilation, not a Blender execution. Full asset export, browser rendering, texture inspection and native testing remain unverified.
+
+
+## Phase 7: legacy source recovered — review asset generated outside repository
+
+The archive blocker above is resolved. The supplied archive `hydroplane Boat(1).zip` passed integrity testing and contains `wikkid_widgets_dragboat.blend` and the supplied CC0 license crediting WiKKiD Widgets. Source SHA-256: `96a82893adf5d2d275a32174ef3c2dff9cf97123aed471141069d4661b08776a`. This is a 32-bit little-endian Blender 2.49 file. Its stored geometry and packed texture were extracted directly using the file's SDNA structure; modern Blender was not executed.
+
+External review package `Hydrofest_Recovered_Asset.zip` contains two GLBs, original hull texture, diagnostic four-view render, license and validation manifest. The GLBs were independently reloaded and geometry counts checked. No binary asset was committed to this PR; package transfer into a staging directory and exact-byte verification are still required.
+
+| Artifact | Triangles | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| hydroplane-recovered-review.glb | 3808 | 883268 | 381f6ee496c367b2a35d14ce1e862c0d1be6918c697b2f95d4d3c044da327ef0 |
+| hydroplane-collision-review.glb | 92 | 3440 | 366604d2e39edf34f248bdb218006e7896445d0d1f708240cd6265a286818d12 |
+
+Uniform scale 0.1909796557 preserves the source proportions; resulting glTF +Y up / +Z bow dimensions are 4.1072 m beam, 1.6835 m total height, 9.2 m length. Lowest vertex provisionally -0.05 m. The source hull has 3700 triangles and canopy 108. Both have consistent winding, zero degenerate triangles, 18 open boundary edges each, no edges shared by more than two faces. Visual model is NOT a watertight solid. Original packed DragBoatUV.tga (1024×1024 RGB) was decoded losslessly to PNG and embedded with recovered corner UVs. Metallic/roughness and alpha are provisional material choices, not authored normal/roughness maps. Existing live hull has 16298 triangles; the recovered visual model has 76.6% fewer, not a measured runtime speedup.
+
+The separate conservative collision envelope uses 26 support half-spaces, is closed and consistently wound, and encloses every recovered visual vertex (92 triangles; max signed containment plane error -0.003 m). It fills the sponson tunnel and includes the wing, so collision acceptance is still pending. The eight required cockpit/navigation/jet anchors are absent. Do not install this as LOD0 or use the proxy in runtime. Next: import review GLB into modern Blender, visually check against supplied references, refine intake/canopy/drive hardware, align and verify waterline and all eight anchors, author PBR maps and approved LODs, then test collision, native gameplay, and original performance gates. The 3808-triangle source is already below the LOD2 cap, so avoid needless decimation. Preserve existing boat mesh, #342 and main. No deployment or production change authorized.
