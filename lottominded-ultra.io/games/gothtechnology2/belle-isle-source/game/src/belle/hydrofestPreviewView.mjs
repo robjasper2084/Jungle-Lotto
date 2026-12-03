@@ -6,12 +6,17 @@ import {planHydrofestFestival} from './hydrofestFestival.mjs';
 import {createFestivalScene} from './hydrofestFestivalView.mjs';
 import {HydrofestCallouts} from './hydrofestRacePresentation.mjs';
 import {HydrofestPreviewAudio} from './hydrofestPreviewAudio.mjs';
+import {HydrofestPreviewWeekend} from './hydrofestPreviewWeekend.mjs';
+import {hydroTeam} from './hydrofestTeams.mjs';
+import {createHydroTeamStyler} from './hydrofestTeamView.mjs';
+import {createHydroWakeView} from './hydrofestWakeView.mjs';
+import {createHydroWaterfront} from './hydrofestWaterfrontView.mjs';
 import {MAX_REVIEW_ZIP_BYTES,reviewEntryAllowed,validateReviewArchive,selectReviewLod} from './hydrofestReviewPack.mjs';
 const $=id=>document.getElementById(id),colors=[0x67d9ff,0xffa44b,0x9deb83,0xff809c,0xd2a5ff,0xf4da6f],keys=new Set();
 const clip=(n,a,b)=>Math.max(a,Math.min(b,n)),pct=n=>Math.round(n*100)+'%',deg=n=>Math.round(n*180/Math.PI)+'°';
 const time=ms=>{if(ms===null||!Number.isFinite(ms))return '—';const m=Math.max(0,Math.floor(ms));return String(Math.floor(m/60000)).padStart(2,'0')+':'+String(Math.floor(m/1000)%60).padStart(2,'0')+'.'+String(m%1000).padStart(3,'0');};
 const view=$('view'),map=$('map').getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let reviewAssets=null,reviewBusy=false,modelVariants=[],reviewLods=[];
+let reviewAssets=null,reviewBusy=false,modelVariants=[],reviewLods=[],teamStyler=null,teamDecals=[],wakeView=null,waterfront=null,waterfrontPending=false,waterfrontError=null,lastWeekendKey='';
 let festivalView=null,mappedFestivalPlan=null;const festivalAudio=new HydrofestPreviewAudio(),callouts=new HydrofestCallouts(),audioForward=new T.Vector3();
 let race,renderer,scene,camera,asset,detroitMap=null,detroitAudit=null,courseGroup=null,models=[],cameraMode=0,lastFrame=null,lastRaceClock=0,nextHud=0,spray,lastResultKey='';
 const limit=768,positions=new Float32Array(limit*3),velocity=new Float32Array(limit*3),age=new Float32Array(limit),life=new Float32Array(limit),alpha=new Float32Array(limit),carry=new Float32Array(6);
@@ -35,6 +40,15 @@ function updateSpray(s,dt){
   }
  }
  spray.geometry.attributes.position.needsUpdate=true;spray.geometry.attributes.opacity.needsUpdate=true;
+}
+function requestWaterfront(course){
+ camera.far=course.synthetic?4500:10000;camera.updateProjectionMatrix();scene.fog.near=course.synthetic?220:650;scene.fog.far=course.synthetic?2600:9000;
+ if(waterfront)waterfront.group.visible=!course.synthetic;
+ if(course.synthetic){$('waterfront-status').textContent='Training oval · no Detroit architecture';return;}
+ if(waterfront){$('waterfront-status').textContent='Detroit exteriors: '+waterfront.loaded.map(x=>x.id).join(', ')+' · '+waterfront.facades+' mapped facades'+(waterfront.errors.length?' · '+waterfront.errors.join('; '):'');return;}
+ if(waterfrontError){$('waterfront-status').textContent=waterfrontError;return;}
+ if(waterfrontPending)return;waterfrontPending=true;$('waterfront-status').textContent='Verifying and loading original Detroit exterior assets…';
+ void createHydroWaterfront(detroitMap,course).then(result=>{waterfront=result;scene.add(result.group);waterfrontPending=false;requestWaterfront(race.course);updateHud(race.snapshot());},e=>{waterfrontPending=false;waterfrontError='Waterfront unavailable: '+String(e);$('waterfront-status').textContent=waterfrontError;updateHud(race.snapshot());});
 }
 function courseMesh(course){
  if(courseGroup){scene.remove(courseGroup);courseGroup.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();if(o.isInstancedMesh)o.dispose();}});}
@@ -73,10 +87,14 @@ function drawMap(s){
 
  for(const lane of [-PREVIEW_COURSE.widthM/2,0,PREVIEW_COURSE.widthM/2]){map.beginPath();for(let i=0;i<=180;i++){const a=pos(coursePoint(i*PREVIEW_COURSE.lengthM/180,lane));if(i===0)map.moveTo(...a);else map.lineTo(...a);}map.closePath();map.strokeStyle=lane?'#648b9e':'#284f66';map.lineWidth=lane?1.5:1;map.stroke();}
  PREVIEW_GATES.forEach((g,i)=>{map.beginPath();map.moveTo(...pos(g.a));map.lineTo(...pos(g.b));map.strokeStyle=i===s.player.nextGate?'#f5d56f':'#537184';map.lineWidth=i===s.player.nextGate?2.5:1;map.stroke();});
- s.boats.forEach((b,i)=>{if(b.retired)return;const [x,y]=pos(b.pose);map.beginPath();map.arc(x,y,i===0?4.2:3,0,Math.PI*2);map.fillStyle='#'+colors[i].toString(16).padStart(6,'0');map.fill();if(i===0){map.strokeStyle='#fff';map.stroke();}});
+ s.boats.forEach(b=>{if(b.retired)return;const [x,y]=pos(b.pose),team=hydroTeam(b.id,$('team').value);map.beginPath();map.arc(x,y,b.id==='player'?4.2:3,0,Math.PI*2);map.fillStyle='#'+team.color.toString(16).padStart(6,'0');map.fill();if(b.id==='player'){map.strokeStyle='#fff';map.stroke();}});
 }
 function updateHud(s){
- const p=s.player,t=p.telemetry,session=s.session;
+ const p=s.player,t=p.telemetry,session=s.session,team=hydroTeam('player',$('team').value);
+ $('team-label').textContent='U-'+team.number+' · '+team.name;
+ $('wake-status').textContent=s.wake?'Physical wakes · '+s.wake.affectedSamples.toLocaleString()+' contact-field samples affected':'Calm-water physics';
+ const weekend=s.weekend;$('weekend-panel').hidden=!weekend;$('next-session').hidden=!weekend;$('next-session').disabled=reviewBusy||!weekend?.canNext;
+ if(weekend){const key=JSON.stringify(weekend);if(lastWeekendKey!==key){lastWeekendKey=key;const stage=session.mode==='qualifying'?'Qualifying':session.mode==='heat'?'Preliminary heat '+(weekend.completedSession?.state===session.state&&session.state!=='open'?weekend.completedSession.round:weekend.round)+'/4':'Gold Cup final';$('weekend-status').textContent=weekend.playerEliminated?'Player eliminated in qualifying':weekend.phase==='complete'?(weekend.winner?'Champion: '+hydroTeam(weekend.winner,$('team').value).name:'No classified champion'):stage+(weekend.canNext?' · next session ready':'');$('next-session').textContent=session.state==='aborted'?'Retry session':'Next championship session';$('weekend-points').replaceChildren();for(const [id,points] of Object.entries(weekend.points).sort((a,b)=>b[1]-a[1])){const li=document.createElement('li'),team=hydroTeam(id,$('team').value);li.textContent='U-'+team.number+' '+team.name+' · '+points+' pts';$('weekend-points').append(li);}}}
  $('speed').textContent=Math.round(t.groundSpeedMps*2.236936);
  $('standing').textContent='P'+p.position+' / '+p.fieldSize+' · Lap '+Math.min(p.laps,session.targetLaps)+' / '+session.targetLaps+(p.extraLaps?' + penalty lap':'');
  $('best').textContent=time(p.bestLapMs);$('lap').textContent=time(p.liveLapMs);$('n2').textContent=pct(t.spool);$('heat').textContent=pct(t.temperatureLoad);$('attitude').textContent=deg(t.pitch)+' / '+deg(t.roll);$('risk').textContent=pct(t.blowoverRisk);$('gate').textContent=(p.nextGate+1)+' / '+race.course.gates.length;$('penalty').textContent=p.extraLaps?'+'+p.extraLaps+' lap':'—';
@@ -85,49 +103,55 @@ function updateHud(s){
  $('message').textContent=session.state==='open'?(s.paused?'Paused — press Start / Resume':p.status==='finished'?'Waiting for the rest of the field':'Clear gates in order. Stay between the buoys.'):'Race session ended.';
  const call=callouts.update(s);if(call){$('race-callout').textContent=call.message;try{festivalAudio.speak(call);}catch(e){console.warn('Commentary unavailable:',e);}}
  const event=[...s.events].reverse().find(e=>e.id==='player');$('notice').textContent=s.reason||event?.message||'Keep within the marked course.';
- const resultKey=JSON.stringify(s.results);if(resultKey!==lastResultKey){lastResultKey=resultKey;$('results').replaceChildren();for(const r of s.results??[]){const li=document.createElement('li');li.textContent=(r.id==='player'?'You':r.id)+' · '+r.status.toUpperCase()+' · '+time(r.elapsedMs)+' · '+r.points+' pts';$('results').append(li);}}
- $('start').textContent=session.state!=='open'?'Race ended':s.paused?(session.clockMs===0?'Start race':'Resume'):'Pause';$('start').disabled=reviewBusy||session.state!=='open';
+ const resultKey=JSON.stringify(s.results);if(resultKey!==lastResultKey){lastResultKey=resultKey;$('results').replaceChildren();for(const r of s.results??[]){const li=document.createElement('li');const team=hydroTeam(r.id,$('team').value);li.textContent='U-'+team.number+' '+team.name+' · '+r.status.toUpperCase()+' · '+time(r.elapsedMs)+' · '+r.points+' pts'+(session.mode==='qualifying'?(r.eligible?' · qualified':' · not qualified'):'');$('results').append(li);}}
+ $('start').textContent=session.state!=='open'?'Race ended':s.paused?(session.clockMs===0?'Start race':'Resume'):'Pause';$('start').disabled=reviewBusy||(!race.course.synthetic&&waterfrontPending)||session.state!=='open';
  $('reset').disabled=reviewBusy;
- const locked=session.clockMs>0&&session.state==='open';
- for(const id of ['course','laps','field','handling'])$(id).disabled=reviewBusy||locked;
+ const locked=configurationLocked(s);
+ for(const id of ['course','laps','field','handling','event-mode','team','wakes','wake-drill'])$(id).disabled=reviewBusy||locked;
+ $('laps').disabled||=$('event-mode').value==='weekend';$('wake-drill').disabled||=$('event-mode').value==='weekend'||!$('wakes').checked;
+ $('reset').textContent=weekend?'Restart weekend':'Reset';
  $('review-load').disabled=reviewBusy||locked;
  $('review-original').disabled=reviewBusy||locked||!reviewAssets;
  drawMap(s);
 }
 function clearInputs(){keys.clear();document.querySelectorAll('[data-held]').forEach(b=>delete b.dataset.held);}
+function configurationLocked(s){return s.session.clockMs>0&&s.session.state==='open'||!!s.weekend&&(s.weekend.canNext||s.weekend.history.length>0&&s.weekend.phase!=='complete'&&!s.weekend.playerEliminated);}
 function reset(){
  if(reviewBusy)return;
- clearInputs();resetSpray();festivalAudio.silence();festivalAudio.cancelSpeech();callouts.reset();$('race-callout').textContent='Race control ready.';race=new HydrofestPreviewRace({mode:$('handling').value,laps:Number($('laps').value),opponents:Number($('field').value),courseId:$('course').value,map:detroitMap});
- courseMesh(race.course);
+ const options={mode:$('handling').value,laps:Number($('laps').value),opponents:Number($('field').value),courseId:$('course').value,map:detroitMap,wake:$('wakes').checked,wakeDrill:$('wakes').checked&&$('wake-drill').checked};
+ race=$('event-mode').value==='weekend'?new HydrofestPreviewWeekend(options):new HydrofestPreviewRace(options);prepareSession();
+}
+function prepareSession(){
+ clearInputs();resetSpray();wakeView?.reset();festivalAudio.silence();festivalAudio.cancelSpeech();callouts.reset();$('race-callout').textContent='Race control ready.';lastWeekendKey='';
+ courseMesh(race.course);requestWaterfront(race.course);
  if(!festivalView&&cameraMode===3)cameraMode=0;
  $('camera').textContent=['Chase view','Driver-eye view','Aerial view','Riverfront spectator'][cameraMode];
  $('course-label').textContent=race.course.synthetic?'Development preview · synthetic 2.72-mile test oval':'Map-fitted Detroit River · 2.72 mi · provisional buoys / unverified depth';
- for(const model of models)scene.remove(model);models=[];modelVariants=[];reviewLods=[];
- for(let i=0;i<race.snapshot().boats.length;i++){
-  if(!reviewAssets){const model=asset.clone(true);scene.add(model);models.push(model);modelVariants.push([model]);reviewLods.push(0);continue;}
-  const model=new T.Group();
-  const variants=(i===0?[reviewAssets[0]]:reviewAssets).map(src=>src.clone(true));
-  variants.forEach((child,j)=>{child.visible=j===0;model.add(child);});
-  scene.add(model);models.push(model);modelVariants.push(variants);reviewLods.push(0);
+ for(const model of models)scene.remove(model);models=[];modelVariants=[];reviewLods=[];teamDecals=[];teamStyler?.dispose();teamStyler=createHydroTeamStyler();
+ for(const boat of race.snapshot().boats){
+  const model=new T.Group(),team=hydroTeam(boat.id,$('team').value);
+  const variants=(reviewAssets?(boat.id==='player'?[reviewAssets[0]]:reviewAssets):[asset]).map(src=>src.clone(true));
+  const decals=[];variants.forEach((child,j)=>{decals.push(teamStyler.style(child,team,!!reviewAssets));child.visible=j===0;model.add(child);});
+  scene.add(model);models.push(model);modelVariants.push(variants);reviewLods.push(0);teamDecals.push(decals);
  }
  lastRaceClock=0;lastFrame=null;nextHud=0;lastResultKey='';updateHud(race.snapshot());
 }
-function toggle(){if(reviewBusy||!race||race.snapshot().session.state!=='open')return;clearInputs();lastFrame=null;race.setPaused(!race.paused);if(race.paused){festivalAudio.silence();festivalAudio.cancelSpeech();}updateHud(race.advance(0));}
+function toggle(){if(reviewBusy||!race||!race.course.synthetic&&waterfrontPending||race.snapshot().session.state!=='open')return;clearInputs();lastFrame=null;race.setPaused(!race.paused);if(race.paused){festivalAudio.silence();festivalAudio.cancelSpeech();}updateHud(race.advance(0));}
 function changeView(){cameraMode=(cameraMode+1)%(festivalView?4:3);$('camera').textContent=['Chase view','Driver-eye view','Aerial view','Riverfront spectator'][cameraMode];}
 function draw(s,dt){
- s.boats.forEach((boat,i)=>{const p=boat.pose,model=models[i],status=s.session.boats[i].status;model.visible=!boat.retired&&(i===0||status!=='finished');model.position.set(p.x,p.y+.136,p.z);model.rotation.set(-p.pitch,p.heading,-p.roll,'YXZ');});
+ s.boats.forEach((boat,i)=>{const p=boat.pose,model=models[i],status=s.session.boats[i].status;model.visible=!boat.retired&&(boat.id==='player'||status!=='finished');model.position.set(p.x,p.y+.136,p.z);model.rotation.set(-p.pitch,p.heading,-p.roll,'YXZ');});
  const p=s.player.telemetry,dx=Math.sin(p.heading),dz=Math.cos(p.heading),target=new T.Vector3(p.x+dx*26,p.y+1.5,p.z+dz*26);
- if(cameraMode===1&&!s.boats[0].retired){models[0].updateMatrixWorld(true);const eye=models[0].getObjectByName('Driver_Eye');if(eye){eye.getWorldPosition(camera.position);target.set(p.x+dx*40,p.y+1.4+Math.sin(p.pitch)*25,p.z+dz*40);}else camera.position.set(p.x,p.y+1.5,p.z);models[0].visible=false;}
+ if(cameraMode===1&&!s.boats[s.playerIndex].retired){models[s.playerIndex].updateMatrixWorld(true);const eye=models[s.playerIndex].getObjectByName('Driver_Eye');if(eye){eye.getWorldPosition(camera.position);target.set(p.x+dx*40,p.y+1.4+Math.sin(p.pitch)*25,p.z+dz*40);}else camera.position.set(p.x,p.y+1.5,p.z);models[s.playerIndex].visible=false;}
  else if(cameraMode===2){camera.position.set(p.x-dx*80,p.y+115,p.z-dz*80);}
  else if(cameraMode===3&&festivalView){const stand=mappedFestivalPlan.sites.find(site=>site.kind==='stand')??mappedFestivalPlan.sites[0];const observer=race.course.toWorld(stand.localX-stand.side*(stand.depth/2-1),stand.localZ);camera.position.set(observer.x,3.2,observer.z);target.set(p.x,p.y+1,p.z);}
  else{const desired=new T.Vector3(p.x-dx*22,p.y+7,p.z-dz*22);if(!Number.isFinite(camera.position.x)||camera.position.distanceTo(desired)>100)camera.position.copy(desired);else camera.position.lerp(desired,1-Math.exp(-Math.max(dt,.016)*9));}
  camera.lookAt(target);
- if(reviewAssets){for(let i=1;i<models.length;i++){if(!models[i].visible)continue;const lod=selectReviewLod(reviewLods[i],camera.position.distanceTo(models[i].position));if(lod!==reviewLods[i]){modelVariants[i][reviewLods[i]].visible=false;modelVariants[i][lod].visible=true;reviewLods[i]=lod;}}}
- festivalView?.update(s.session.clockMs);
+ if(reviewAssets){for(let i=0;i<models.length;i++){if(i===s.playerIndex||!models[i].visible)continue;const lod=selectReviewLod(reviewLods[i],camera.position.distanceTo(models[i].position));if(lod!==reviewLods[i]){modelVariants[i][reviewLods[i]].visible=false;modelVariants[i][lod].visible=true;reviewLods[i]=lod;}}}
+ festivalView?.update(s.session.clockMs);wakeView?.update(s.session.clockMs,()=>race.wakes);
  renderer.render(scene,camera);
  if(festivalAudio.enabled){try{camera.getWorldDirection(audioForward);festivalAudio.update(s,festivalView?mappedFestivalPlan.sites:[],camera.position,audioForward,performance.now());}catch(e){festivalAudio.disable();$('festival-sound').textContent='Enable sound';$('festival-status').textContent='Audio unavailable: '+String(e);}}
 }
-function canSwapFleet(){if(!race||reviewBusy)return false;const s=race.snapshot().session;return s.clockMs===0||s.state!=='open';}
+function canSwapFleet(){return !!race&&!reviewBusy&&!configurationLocked(race.snapshot());}
 function disposeReviewFleet(fleet){
  if(!fleet)return;
  const geometries=new Set(),materials=new Set(),textures=new Set();
@@ -167,7 +191,8 @@ function bind(){
  $('review-load').onclick=()=>{if(canSwapFleet())$('review-file').click();};
  $('review-file').onchange=e=>{const file=e.target.files?.[0];if(file)void loadLocalReview(file);};
  $('review-original').onclick=useOriginalFleet;
- for(const id of ['course','laps','field','handling'])$(id).onchange=reset;
+ for(const id of ['course','laps','field','handling','event-mode','team','wakes','wake-drill'])$(id).onchange=reset;
+ $('next-session').onclick=()=>{if(race instanceof HydrofestPreviewWeekend&&race.canNext){race.next();prepareSession();}};
  $('festival-sound').onclick=async()=>{const b=$('festival-sound');if(festivalAudio.enabled){festivalAudio.disable();b.textContent='Enable sound';return;}b.disabled=true;try{await festivalAudio.enable();if(document.hidden)festivalAudio.disable();b.textContent=festivalAudio.enabled?'Mute sound':'Enable sound';}catch(e){$('festival-status').textContent='Audio unavailable: '+String(e);}finally{b.disabled=false;}};
  $('festival-speech').disabled=!festivalAudio.speechAvailable;$('festival-speech').onchange=e=>festivalAudio.setSpeech(e.target.checked);
  const recognized=['KeyW','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowLeft','ArrowRight','Space','KeyV'];
@@ -182,12 +207,12 @@ async function init(){
  scene=new T.Scene();scene.background=new T.Color(0x91b6d1);scene.fog=new T.Fog(0x91b6d1,220,2600);
  renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;view.prepend(renderer.domElement);renderer.domElement.setAttribute('aria-label','Development test oval 3D race');
  camera=new T.PerspectiveCamera(62,1,.2,4500);scene.add(new T.HemisphereLight(0xd4eaff,0x477177,2.3));const sun=new T.DirectionalLight(0xfff2cf,2.4);sun.position.set(100,200,-80);scene.add(sun);
- const water=waterMesh();createSpray();
+ const water=waterMesh();createSpray();wakeView=createHydroWakeView(scene);
  asset=(await new GLTFLoader().loadAsync('./belle/vehicles/hydroplane.glb')).scene;
  try{const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map request failed');const data=await response.json();const audit=auditDetroitCourse(data);if(!audit.passed)throw Error('Mapped corridor no longer meets clearance');detroitMap=data;detroitAudit=audit;$('course').querySelector('option[value="detroit-map-candidate"]').disabled=false;}catch(e){console.warn('Detroit map candidate disabled:',e);$('course').querySelector('option[value="detroit-map-candidate"]').textContent='Detroit map unavailable';}
  const resize=()=>{const w=Math.max(1,view.clientWidth),h=Math.max(1,view.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};new ResizeObserver(resize).observe(view);resize();
  reset();bind();$('reset').disabled=false;$('camera').disabled=false;$('festival-sound').disabled=false;
- if(new URLSearchParams(location.search).get('hydrofestDiagnostics')==='1')Object.defineProperty(window,'__hydrofestPreviewDiagnostics',{value:()=>{const s=race.snapshot();return{courseId:s.courseId,clockMs:s.session.clockMs,state:s.session.state,paused:s.paused,reason:s.reason,player:s.player,boats:s.boats.map((b,i)=>({id:b.id,retired:b.retired,status:s.session.boats[i].status,pose:b.pose,lod:reviewLods[i]})),reviewFleet:!!reviewAssets,festival:festivalView?.counts??null,callout:callouts.current,render:{triangles:renderer.info.render.triangles,calls:renderer.info.render.calls},soundEnabled:festivalAudio.enabled,cameraMode};},writable:false,configurable:false});
+ if(new URLSearchParams(location.search).get('hydrofestDiagnostics')==='1')Object.defineProperty(window,'__hydrofestPreviewDiagnostics',{value:()=>{const s=race.snapshot();return{courseId:s.courseId,clockMs:s.session.clockMs,state:s.session.state,paused:s.paused,reason:s.reason,player:s.player,boats:s.boats.map((b,i)=>({id:b.id,retired:b.retired,status:s.session.boats[i].status,pose:b.pose,lod:reviewLods[i]})),reviewFleet:!!reviewAssets,festival:festivalView?.counts??null,callout:callouts.current,render:{triangles:renderer.info.render.triangles,calls:renderer.info.render.calls},soundEnabled:festivalAudio.enabled,cameraMode,wake:s.wake,weekend:s.weekend??null,playerIndex:s.playerIndex,teams:s.boats.map((b,i)=>({...hydroTeam(b.id,$('team').value),boatId:b.id,decals:teamDecals[i]})),waterfront:waterfront?{loaded:waterfront.loaded,errors:waterfront.errors,facades:waterfront.facades}:null,waterfrontPending};},writable:false,configurable:false});
  function frame(now){const dt=lastFrame===null?0:(now-lastFrame)/1000;lastFrame=now;const has=(...codes)=>codes.some(c=>keys.has(c));const input={throttle:has('KeyW','ArrowUp')?1:0,steer:Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft')),trim:Number(has('KeyE'))-Number(has('KeyQ'))};const s=race.advance(dt,input,$('auto').checked);const simDt=Math.max(0,(s.session.clockMs-lastRaceClock)/1000);lastRaceClock=s.session.clockMs;updateSpray(s,simDt);water.uniforms.clock.value=reduced?0:s.session.clockMs/1000;draw(s,Math.min(dt,.1));if(now>=nextHud){updateHud(s);nextHud=now+100;}requestAnimationFrame(frame);}
  requestAnimationFrame(frame);
 }
