@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HydroplaneDynamics,HYDROPLANE_SPEC} from './hydroplaneDynamics.mjs';
-const CONTACTS=[0,1,2];
 function physicsTests(test,a){
  const flat={sampleWater:()=>({height:0})};
  const control={throttle:1,steer:0,trim:0};
  const run=(sim,seconds,c=control,e=flat)=>{let s;for(let i=0;i<Math.round(seconds/HYDROPLANE_SPEC.stepSeconds);i++)s=sim.step(c,e);return s;};
- test("physical references are consistent with existing unlimited profile",()=>{a.equal(HYDROPLANE_SPEC.massKg,3062);a.equal(HYDROPLANE_SPEC.powerWatts,2237100);a.equal(CONTACTS.length,3);});
+ test("physical references are consistent with existing unlimited profile",()=>{a.equal(HYDROPLANE_SPEC.massKg,3062);a.equal(HYDROPLANE_SPEC.powerWatts,2237100);a.equal(new HydroplaneDynamics().snapshot().contactLoadsN.length,3);});
  test("stationary hull settles with balanced three point support",()=>{const s=run(new HydroplaneDynamics(),5,{throttle:0,steer:0});a.ok(Math.abs(s.contactLoadsN.reduce((x,y)=>x+y,0)-HYDROPLANE_SPEC.massKg*9.81)<100);a.ok(Math.abs(s.pitch)<.01);a.ok(Math.abs(s.roll)<.01);a.equal(s.speedMps,0);a.equal(s.roosterTail.intensity,0);});
  test("turbine spools progressively, not instantly",()=>{const sim=new HydroplaneDynamics();const s=sim.step(control,flat);a.ok(s.spool>0&&s.spool<.01);const t=run(sim,2);a.ok(t.spool>.6&&t.spool<.8);a.ok(t.speedMps>s.speedMps);});
  test("full throttle 90 second run reaches 150+ mph without instability",()=>{const s=run(new HydroplaneDynamics(),90);a.equal(s.incident,null);a.ok(s.speedMps>150/2.236936&&s.speedMps<100);a.ok(s.aeroLiftN>0);a.ok(s.planing>.99);a.ok(s.roosterTail.heightM>8&&s.roosterTail.heightM<=18);});
