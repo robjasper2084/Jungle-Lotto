@@ -494,7 +494,7 @@
     },
     "src/belle/world.ts": {
       "historicBlob": "d5c61693b4c4cd4be9e7d580f2942b5a958338f1",
-      "integratedBlob": "0c85e9069a4d098640af7ad2f0bd49b87d3b6c85",
+      "integratedBlob": "6aa5490755cb4a64feddab4107c3c1678ffc3325",
       "edits": [
         {
           "offset": 2625,
@@ -602,19 +602,55 @@
           "historicText": ""
         },
         {
-          "offset": 29460,
+          "offset": 27759,
+          "length": 206,
+          "historicText": " const coastGuard=addCoastGuard(scene,islandSky.prepareMaterial);applyRealisticMaterials(coastGuard.root,'',islandSky.prepareMaterial);\n"
+        },
+        {
+          "offset": 29530,
           "length": 368,
           "historicText": " landmarks.scene.traverse(o=>{if(!(o instanceof T.Mesh))return;const sphere=o.geometry.boundingSphere!;\n  landmarkDraws.push({mesh:o,center:sphere.center.clone().applyMatrix4(o.matrixWorld),radius:sphere.radius*Math.max(...o.scale.toArray()),range:landmarkDisplayRange(o.name),shadow:o.castShadow});\n"
         },
         {
-          "offset": 30877,
+          "offset": 30947,
           "length": 280,
           "historicText": "  water.setQuality(q);islandSky.setQuality(q,mappedLayout);geology.setQuality(q);canalRoots.setQuality(q);livingCanals.setQuality(q);canalReflections.setQuality(q);birds.setQuality(q);gulls.setQuality(q);waterfowl.setQuality(q);shoreBirds.setQuality(q);\n"
         },
         {
-          "offset": 31983,
+          "offset": 32053,
           "length": 4940,
           "historicText": " return {observeStagedActor:stagedProof?.observeActor,prepareYachtClub,prepareCadillacLandmarks,boatWake:(wake:typeof playerWake)=>{playerWake=wake;},prepareSplitDetail:()=>landmarkDetail.prepare(),splitBatchRoot:()=>landmarkDetail.batchRoot,beginSplitView:(camera:T.Camera)=>landmarkDetail.beginView(camera),endSplitView:()=>landmarkDetail.endView(),splitDetail:(enabled:boolean)=>{landmarkDetail.setActive(enabled);nature.setSplitDetail(enabled);},sky:islandSky,trafficRay:traffic.raycast,waterVehicle:water.setVehicle,contactVehicle(pose:ContactShadowPose|null){contactShadow.update(pose);},quality,setBudget(scale:number){quality.setBudget(scale);},setQuality(q:string){quality.setQuality(q);},update(time:number,x:number,z:number,camera:T.Camera,running=true,allowDeferred=true){stagedStudies?.maintainOwnership();stagedProof?.observeView(time,x,z,camera);const firstWorldView=sharedFrameWork.begin(time);if(renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective)&&shadowCadence.shouldRefresh(time,x,z))renderer.shadowMap.needsUpdate=true;referenceGarden?.update(x,z,camera);localLights.beginFrame(x,z);conservatoryGarden.update(x,z);updateYachtClub(x,z,camera,running&&allowDeferred);golfCenterDetail.update(x,z,camera,running&&allowDeferred);referenceArchitectureDetail.update(x,z,camera,running&&allowDeferred);playgroundDetail.update(x,z,camera,running&&allowDeferred);const skyLight=islandSky.update(camera,x,z);if(REFERENCE_STYLE&&islandSky.artStyle==='authentic'&&scene.fog instanceof T.FogExp2)scene.fog.density=.00012;const lampNight=1-smooth(-.12,.08,sunDirection(islandSky.renderHour)[1]);if(firstWorldView){coastGuard.update(time,lampNight);bridgeLights.setMood(islandSky.artStyle);streetLights.setMood(islandSky.artStyle);bridgeLights.setNight(lampNight);streetLights.setNight(lampNight);water.setLighting(skyLight.reflection,skyLight.light,skyLight.sun,skyLight.glint);water.setFountainNight(lampNight);}bridgeLights.update(time,x,z);water.setShipWakes([...(playerWake?[playerWake]:[]),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));water.update(time,camera);waterfront.update(x,z,lampNight);koi.update(time,x,z);waterfowl.update(time,x,z);shoreBirds.update(time,x,z);fountainFlow.update(time,x,z,lampNight);birds.update(time,x,z);gulls.update(time,x,z);activities.update(islandSky.hour,x,z);nature.update(x,z,skyLight.night,skyLight.golden);shoreDetails.update(x,z);beachStats.update(x,z);if(firstWorldView){shoreDetails.animate(time,skyLight.light);gardens.animate(time);}waterBanks.update(x,z);geology.update(x,z);canalRoots.update(x,z);livingCanals.update(x,z,time);if(firstWorldView)canalReflections.update(time);meadow.update(time,x,z,camera.position.y-1.5);updateDetroitArt(x,z,camera);aquariumLife?.update(time,x,z);dossinLighting?.update(x,z);localLights.update();if(Math.hypot(x-lastX,z-lastZ)>30){lastX=x;lastZ=z;historic.scene.visible=visibleWithHysteresis(Math.hypot(x-1428,z-1000),900,historic.scene.visible,50);lakeHabitat.update(x,z);lagoonBridge.visible=visibleWithHysteresis(Math.hypot(x-3950,z+200),600,lagoonBridge.visible,40);facilities.update(x,z);streetStats.update(x,z);gardens.update(x,z);oudolf.update(x,z);for(const item of landmarkDraws){const distance=Math.hypot(item.center.x-x,item.center.z-z);item.mesh.visible=!item.mesh.userData.staticSprayReplaced&&(/MacArthur/.test(item.mesh.name)||visibleWithHysteresis(distance,item.range+item.radius,item.mesh.visible,item.range<200?14:45));item.mesh.castShadow=directionalCasterEligible(quality.effective,Math.max(0,distance-(item.mesh.castShadow?12:0)),item.radius,item.shadow);}}},stats:{performanceDiagnostic:localPerformanceProbe(),bridgePhotoFinish,bridgeRailFinish,water:{shallow:water.shallowStats},groundBatch,conservatoryGarden:conservatoryGarden.stats,splitLandmarks:landmarkDetail.stats,smallBridges:smallBridges.stats,traffic:traffic.stats,waterfowl:waterfowl.stats,gulls:gulls.stats,shoreBirds:shoreBirds.stats,activities:activities.stats,meadow:meadow.stats,playgrounds:playgroundStats,golfCenter:golfStats,yachtClub:yachtStats,koi:koi.stats,fountains:fountainFlow.stats,lakeHabitat:lakeHabitat.stats,birds:birds.stats,facilities:facilities.stats,beaches:{triangles:beachStats.triangles,detail:beachStats.stats},shore:{...shoreDetails.stats,lagoonSedges:waterBanks.stats,strata:shoreStrata.stats},geology:geology.stats,canalRoots:canalRoots.stats,livingCanals:livingCanals.stats,canalReflections:canalReflections.stats,gardens:gardens.stats,street:streetStats,nature:nature.stats,trees:nature.stats.trees,landmarks:data.landmarks.length,roads:data.roads.length}};\n"
+        }
+      ]
+    },
+    "src/belle/coastGuard.ts": {
+      "historicBlob": "6889924f9195c10313700ab0b03c0e530feb1f56",
+      "integratedBlob": "faf0a2bb417cd2650fe427199a2c157c6db5130c",
+      "edits": [
+        {
+          "offset": 168,
+          "length": 60,
+          "historicText": ""
+        },
+        {
+          "offset": 319,
+          "length": 248,
+          "historicText": ""
+        },
+        {
+          "offset": 4698,
+          "length": 368,
+          "historicText": "  const net=new T.PlaneGeometry(len,2.8);net.rotateY(yaw);net.translate(mx,3.48,mz);add(net,new T.MeshStandardMaterial({name:'Station chain link fence',color:0x87938b,transparent:true,opacity:.6,alphaTest:.3,side:T.DoubleSide,map:fenceTexture(),roughness:.55,metalness:.3}));\n"
+        },
+        {
+          "offset": 6395,
+          "length": 572,
+          "historicText": " const nightMaterials:T.MeshStandardMaterial[]=[];for(const [x,z]of [[-35,-36],[18,-24],[-22,15],[32,14]]){box(x,5,z,.12,6,.12,metal);box(x,8.05,z,1.2,.14,.36,metal);const lm=m('Station lamp glass',0xffe8b7,.3);lm.emissive.setHex(0xffd293);nightMaterials.push(lm);box(x,7.96,z,.9,.07,.25,lm);const pool=new T.Mesh(new T.CircleGeometry(7,24).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xf9d7a0,transparent:true,opacity:0,depthWrite:false}));pool.position.set(x,2.035,z);pool.visible=false;pool.userData.warmIslandShaders=true;group.add(pool);pool.userData.stationPool=true;}\n"
+        },
+        {
+          "offset": 7187,
+          "length": 1830,
+          "historicText": " const boats:T.Group[]=[];for(const [x,z,yaw]of [[3368,766,-1.08],[3378,784,-1.08]]){const boat=makeBoat('response',prepareBase);boat.position.set(x,0,z);boat.rotation.y=yaw;root.add(boat);boats.push(boat);}\n return{root,update(time:number,night:number){nightMaterials.forEach(m=>m.emissiveIntensity=night*1.4);group.children.forEach(o=>{if(o.userData.stationPool){o.visible=night>0;(o as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material.opacity=.065*night;}});boats.forEach((b,i)=>{b.position.y=.05+Math.sin(time*.9+i)*.025;});},stats:{mappedPiers:layout.piers.length,responseBoats:boats.length}};\n"
         }
       ]
     }
