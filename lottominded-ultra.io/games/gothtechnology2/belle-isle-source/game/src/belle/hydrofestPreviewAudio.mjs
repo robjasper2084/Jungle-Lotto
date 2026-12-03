@@ -39,7 +39,7 @@ export class HydrofestPreviewAudio{
  silence(){if(!this.#ctx||this.#silent)return;this.#silent=true;const t=this.#ctx.currentTime;for(const voice of [...this.#engines,...this.#crowds]){voice.gain.gain.cancelScheduledValues(t);voice.gain.gain.setValueAtTime(0,t);}this.#lastUpdate=-Infinity;}
  update(s,sites,listener,forward,now){
   if(!this.#enabled||!this.#ctx)return;
-  if(s.paused||s.session.state!=='open'){this.silence();return;}
+  if(s.paused||s.session.state!=='open'){if(!this.#silent&&s.session.state==='open')this.cancelSpeech();this.silence();return;}
   if(now-this.#lastUpdate<50)return;this.#lastUpdate=now;this.#silent=false;
   const frame=hydrofestSoundFrame(s,sites),c=this.#ctx,t=c.currentTime;
   const set=(param,value)=>param.setTargetAtTime(value,t,.045);
