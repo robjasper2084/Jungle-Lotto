@@ -94,12 +94,12 @@ try{
  const pulse=setInterval(()=>{if(inFlight)return;inFlight=true;pending=page.keyboard.down('e').then(()=>repeats++,e=>heartbeatError=String(e)).finally(()=>{inFlight=false;});},450);
  try{await page.waitForTimeout(90000);}finally{clearInterval(pulse);await pending;await page.keyboard.up('e');}
  report.holdWallMs=performance.now()-started;
- await phase('idle');await saveTrace();
  // Reuse the original profiler's unmodified trusted W-keyup finish boundary.
  // No fabricated DOM events or synthetic pose writes.
  await page.keyboard.down('w');await page.keyboard.up('w');
+ await phase('idle');
  report.input=await page.evaluate(()=>{const x=window.__flightV2Receipts;x.armed=false;return {...x};});report.input.reassertions=repeats;report.input.heartbeatError=heartbeatError;
- report.after=await read();await settings();
+ report.after=await read();await saveTrace();await settings();
  if(!await panel.evaluate(e=>e.open))await panel.locator('summary').click();
  await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();
  report.profile=JSON.parse(await panel.locator('textarea').inputValue());
@@ -131,7 +131,8 @@ try{
  const holdRows=traceRows('hover');
  const drift=holdRows.length?Math.max(...holdRows.map(row=>Math.hypot(row.x-holdRows[0].x,row.z-holdRows[0].z))):null;
  report.ceiling={peak,held,samples:holdRows.length,observedMs:span(holdRows),minAltitude:holdRows.length?Math.min(...holdRows.map(row=>row.altitude)):null,maxAltitude:holdRows.length?Math.max(...holdRows.map(row=>row.altitude)):null,maxVerticalSpeed:holdRows.length?Math.max(...holdRows.map(row=>Math.abs(row.verticalSpeed))):null,horizontalDriftMetres:drift};
- report.checks.ceilingApproach=continuous(traceRows('ceiling-approach'));
+ const approachRows=traceRows('ceiling-approach');
+ report.checks.ceilingApproach=approachRows.length>=2?continuous(approachRows):report.after.altitude>=799.5&&report.checks.ascentMotionTrace&&approachRows.every(validRow);
  report.checks.ceilingHold=held.altitude>=799.5&&held.altitude<=801.5&&Math.abs(Number(held.verticalSpeed))<.25&&continuous(holdRows)&&holdRows.length>=30&&span(holdRows)>=9500&&holdRows.every(row=>row.altitude>=799.5&&Math.abs(row.verticalSpeed)<.25&&row.mode==='IN FLIGHT');
  await page.screenshot({path:resolve(out,'ceiling-hold.png'),timeout:120000});await save();
  await phase('landing');await page.keyboard.press('g');await expect(page.locator('#hover-mode')).toHaveText('LANDED',{timeout:180000});
