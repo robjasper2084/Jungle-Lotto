@@ -11,7 +11,7 @@ const origin={x:0,z:0,heading:0};
 const idle={throttle:0,lift:0,steer:0,brake:false,boost:false,reducedMotion:true};
 
 test('Jefferson spawn fits, marina piers reject boarding and the yacht club facade stops a low approach',()=>{
- const data=JSON.parse(readFileSync(new URL('../../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+ const data=JSON.parse(readFileSync('public/belle/map.json','utf8')) as ParkMap;
  const c=new HoverController(new ParkTerrain(data),data.spawn,undefined,'jetson');
  assert(c.canPlaceJetson(data.spawn));assert(c.exitPoint());
  for(const {u,end} of YACHT.piers){
