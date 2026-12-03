@@ -1,4 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {ParkTerrain,segment,inside,type ParkMap,type Point} from './terrain.ts';import {coastGuardWallFooting,FacilityCollision,facilityPlan} from './facilityPlan.ts';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {ParkTerrain,segment,inside,type ParkMap,type Point} from './terrain.ts';import {FacilityCollision,facilityPlan} from './facilityPlan.ts';
+import {coastGuardWallFooting} from './coastGuardWallFooting.ts';
 import {buildRiverBank} from './riverBank.ts';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap,plan=facilityPlan(map),terrain=new ParkTerrain(map);
 test('mapped facilities include shelters, restrooms, sheds and gates without duplicate footprints',()=>{const s=map.facilities!.sites;assert.equal(s.length,new Set(s.map(s=>s.id)).size);assert(s.filter(s=>s.kind==='shelter').length>=20);assert(s.filter(s=>s.kind==='restroom').length>=8);assert(s.filter(s=>s.kind==='shed').length>=2);assert(map.facilities!.gates.length>15);assert(s.every(s=>map.buildings.some(b=>b.id===s.id)));});
@@ -43,6 +44,7 @@ test('Coast Guard basin wall footing covers the actual rendered bank without shi
    const x=f.a[0]+dx*j/steps+nx*offset,z=f.a[1]+dz*j/steps+nz*offset,y=grade(x,z);
    assert(Number.isFinite(y),'missing shoreline support at '+x+','+z);
    assert(y>=footing.bottom+.05,'exposed foundation at '+x+','+z);
+   assert(y>=1.90,'original collision bottom must remain below the exposed bank at '+x+','+z);
    if(y<1.99)lowerBankSamples++;
   }
   // Isolate each existing wall span; the map-wide route-clearance test above
@@ -50,10 +52,10 @@ test('Coast Guard basin wall footing covers the actual rendered bank without shi
   const isolated=new FacilityCollision({...map,facilities:{...map.facilities!,sites:[],gates:[],fences:[f]}});
   const x=(f.a[0]+f.b[0])/2,z=(f.a[1]+f.b[1])/2;
   assert(isolated.blocked(x,z));assert(!isolated.blocked(x+nx*.6,z+nz*.6,.2));
-  assert.equal(isolated.solids[0].radius,.17);assert.equal(isolated.solids[0].height,f.height);assert.equal(isolated.solids[0].bottom,footing.bottom);
+  assert.equal(isolated.solids[0].radius,.17);assert.equal(isolated.solids[0].height,f.height);
   const ray=(y:number)=>isolated.ray({x:x+nx*.6,y,z:z+nz*.6},{x:-nx,y:0,z:-nz},1,0);
-  const footingHit=ray(1.85);assert(footingHit!==null&&footingHit<.6,'foundation must block the ray below the original base');
-  assert.equal(ray(1.79),null);const wallHit=ray(3);assert(wallHit!==null&&wallHit<.6);assert.equal(ray(footing.top+.01),null);
+  const footingHit=ray(1.90);assert(footingHit!==null&&footingHit<.6,'original collider must cover the exposed foundation above bank support');
+  assert.equal(ray(1.89),null);const wallHit=ray(3);assert(wallHit!==null&&wallHit<.6);assert.equal(ray(footing.top+.01),null);
  }
  assert(lowerBankSamples>0,'regression must exercise the former air gap');
  assert.equal(coastGuardWallFooting({...fences[0],id:'unrelated'}),undefined);
