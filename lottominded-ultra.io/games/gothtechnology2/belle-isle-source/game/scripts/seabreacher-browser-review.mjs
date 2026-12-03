@@ -51,7 +51,11 @@ try{
  await tap('#z-emergency');await expect(hud).toHaveAttribute('data-emergency','manual');await expect.poll(()=>number('depth')).toBeLessThan(.009);await expect(hud).toHaveAttribute('data-mode','emergency-surface');await capture('04-emergency-surface');
  await tap('#z-exit');await expect(hud).toHaveCount(0);const initial=Number(await page.locator('#profile').getAttribute('data-active-frames'));await expect.poll(async()=>Number(await page.locator('#profile').getAttribute('data-active-frames'))).toBeGreaterThan(initial);
  report.checks.push('normal menu entry','native held dive input','hover','cockpit switch','observation control','emergency surface','main scene resumes after exit');
- url.searchParams.delete('seabreacher-review');await page.goto(url.href,{waitUntil:'domcontentloaded'});await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');await expect(page.locator('#seabreacher-review-enter')).toHaveCount(0);report.checks.push('no review entry without opt-in');
+ if(!await page.locator('#ride-menu').isVisible())await tap('#tools-toggle');await tap('#seabreacher-geographic-enter');
+ const geo=page.locator('#seabreacher-geographic-review');await expect(geo).toBeVisible();await expect(page.locator('#z-geo-pilot')).toBeDisabled();await expect(page.locator('#z-geo-status')).toContainText('No survey loaded');
+ await tap('#z-geo-load');await expect(page.locator('#z-geo-status')).toContainText('Select both');await expect(page.locator('#z-geo-pilot')).toBeDisabled();
+ await tap('#z-geo-exit');await expect(geo).toHaveCount(0);report.checks.push('geographic review entry/exit; no pack means no pilot');
+ url.searchParams.delete('seabreacher-review');await page.goto(url.href,{waitUntil:'domcontentloaded'});await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');await expect(page.locator('#seabreacher-review-enter')).toHaveCount(0);await expect(page.locator('#seabreacher-geographic-enter')).toHaveCount(0);report.checks.push('no review entry without opt-in');
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.requests,[]);report.passed=true;
 }catch(e){report.errors.push(e.stack||String(e));if(page)try{await page.screenshot({path:resolve(out,'failure.png'),timeout:30000});}catch{}}
 finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(!report.passed)process.exitCode=1;}
