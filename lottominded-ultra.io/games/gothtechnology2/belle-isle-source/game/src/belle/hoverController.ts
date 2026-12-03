@@ -144,6 +144,14 @@ export class HoverController {
     const damping=groundFollow*7.8+(1-groundFollow)*2*profile.altitudeRate*profile.altitudeDamping;
     return (height-p.y)*stiffness-(this.verticalSpeed-terrainRise*groundFollow)*damping;
   }
+  /** The original terrain query remains first; only the opt-in solo mode adds
+   * the existing dynamic vessel/peer query. No new per-substep closure. */
+  private verticalRay(expanded:boolean,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){
+    const terrainHit=this.terrain.raycastFlight(o,d,max,half);
+    if(!expanded)return terrainHit;
+    const obstacleHit=this.obstacle?.(o,d,max,half)??null;
+    return terrainHit===null?obstacleHit:obstacleHit===null?terrainHit:Math.min(terrainHit,obstacleHit);
+  }
   private step(dt:number,input:HoverInput){
     const p=this.pose;
     // Explicit candidate only. Legacy and drone control paths remain unchanged.
@@ -168,17 +176,9 @@ export class HoverController {
       this.verticalSpeed=Math.min(this.verticalSpeed,Math.max(0,support.height+ceiling-p.y)/dt);
     }
     const density=extended?flightDensity(agl):1;
-    // Expanded flight also sweeps the current dynamic fleet/peer obstacle
-    // callback vertically. Do not alter the legacy ray ordering or distances.
-    const verticalHit=(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number)=>{
-      const terrainHit=this.terrain.raycastFlight(o,d,max,half);
-      if(!expanded)return terrainHit;
-      const obstacleHit=this.obstacle?.(o,d,max,half)??null;
-      return terrainHit===null?obstacleHit:obstacleHit===null?terrainHit:Math.min(terrainHit,obstacleHit);
-    };
     const dy=this.verticalSpeed*dt;
-    if(dy>0&&verticalHit({x:p.x,y:p.y+1.95,z:p.z},{x:0,y:1,z:0},dy+.08,.85)!==null){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}
-    else if(dy<0){const hit=verticalHit({x:p.x,y:p.y+.16,z:p.z},{x:0,y:-1,z:0},-dy+.16,.85);if(hit!==null&&hit<-dy+.16){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));p.y+=.16-hit+.02;this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}else p.y=Math.max(support.height+.15,p.y+dy);}else p.y=Math.max(support.height+.15,p.y+dy);
+    if(dy>0&&this.verticalRay(expanded,{x:p.x,y:p.y+1.95,z:p.z},{x:0,y:1,z:0},dy+.08,.85)!==null){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}
+    else if(dy<0){const hit=this.verticalRay(expanded,{x:p.x,y:p.y+.16,z:p.z},{x:0,y:-1,z:0},-dy+.16,.85);if(hit!==null&&hit<-dy+.16){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));p.y+=.16-hit+.02;this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}else p.y=Math.max(support.height+.15,p.y+dy);}else p.y=Math.max(support.height+.15,p.y+dy);
     const moving=this.flying&&this.clearance>.3;
     this.wingmanBoost=moving&&p.speed>=WINGMAN.minimumSpeed&&!input.brake&&!this.collision&&requestedForward>.08&&this.drive.gear!==0&&this.drive.clutch<=.05&&Number.isFinite(input.wingmanBoost)?clamp(input.wingmanBoost!,0,1):0;
     // Safety actions use the immediate command, never a lingering filtered demand.
