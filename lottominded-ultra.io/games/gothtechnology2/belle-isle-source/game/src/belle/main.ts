@@ -472,6 +472,46 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  slide=new GiantSlideRide(core,hero,scene,()=>{realLocation?.stopFollow('Avatar follow stopped for the slide.');clear();release();first=false;cameraYaw=0;cameraPitch=.1;snap=true;canvas.focus();});
  const companion=new ParkCompanion(scene,terrain);let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let boatReturn={x:data.spawn.x,z:data.spawn.z,headingY:data.spawn.heading};
+ // The Z review is isolated and opt-in until actual riverbed data and native acceptance exist.
+ let seabreacherReview:import('./seabreacherZReview.mjs').SeabreacherReview|undefined;
+ if(new URLSearchParams(location.search).get('seabreacher-review')==='1'){
+  const entry=document.createElement('button');entry.type='button';entry.id='seabreacher-review-enter';entry.textContent='Seabreacher Z · Dive lab';
+  const allowed=()=>active&&!blocked()&&!locationFollowing&&!online?.sessionActive&&!online?.online&&!wintergarden?.active&&!trials?.active&&!activities?.active&&!cadillac?.riding&&!cadillac?.exiting&&!hover?.riding&&!boat?.riding&&!slide?.active&&!photo?.active;
+  let loading=false;
+  entry.onclick=async()=>{
+   if(loading||seabreacherReview?.active)return;
+   // Close only the ride menu that contains this entry before checking modal blocking.
+   el<HTMLDialogElement>('ride-menu').close();
+   if(!allowed()){entry.textContent='Z · Exit other vehicles and activities first';return;}
+   loading=true;entry.disabled=true;
+   try{
+    const {openSeabreacherReview}=await import('./seabreacherZReview.mjs');
+    if(!allowed())return;
+    clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z dive lab.');resetFrameClock=true;
+    seabreacherReview=openSeabreacherReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
+    entry.textContent='Seabreacher Z · Dive lab';
+   }catch(error){console.error('Seabreacher review unavailable',error);entry.textContent='Z dive lab unavailable · Retry';}
+   finally{loading=false;entry.disabled=false;}
+  };
+  document.querySelector('header nav')!.append(entry);
+  const geographic=document.createElement('button');geographic.type='button';geographic.id='seabreacher-geographic-enter';geographic.textContent='Seabreacher Z · Detroit River survey';
+  geographic.onclick=async()=>{
+   if(loading||seabreacherReview?.active)return;
+   el<HTMLDialogElement>('ride-menu').close();
+   if(!allowed()){geographic.textContent='Z survey · Exit other vehicles and activities first';return;}
+   loading=true;geographic.disabled=true;
+   try{
+    const {openSeabreacherGeographicReview}=await import('./seabreacherZGeoReview.mjs');
+    if(!allowed())return;
+    clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z geographic survey.');resetFrameClock=true;
+    // Intentionally no geographic pilot approval: review real data before authorizing cells.
+    seabreacherReview=openSeabreacherGeographicReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
+    geographic.textContent='Seabreacher Z · Detroit River survey';
+   }catch(error){console.error('Seabreacher geographic review unavailable',error);geographic.textContent='Z survey unavailable · Retry';}
+   finally{loading=false;geographic.disabled=false;}
+  };
+  document.querySelector('header nav')!.append(geographic);
+ }
  const boatAssets=await Promise.all([loader.loadAsync('./belle/vehicles/speedboat.glb'),loader.loadAsync('./belle/vehicles/hydroplane.glb')]);
  boat=new BoatRide(scene,terrain,hero.rider,{prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{offshore:boatAssets[0].scene,hydroplane:boatAssets[1].scene},world.trafficRay);
  const radio=new RideRadio(canvas);hover.setRadio(radio,canvas);
@@ -837,6 +877,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    lastInteriorFrame=now;
    return;
   }
+   if(seabreacherReview?.active){
+    lastMeasurementEligible=false;
+    if(document.hidden||!renderFocused){previous=now;return;}
+    if(now-lastRender<1000/cap-.8)return;
+    const reviewDt=Math.min(.05,Math.max(0,(now-previous)/1000));
+    previous=now;lastRender=now;
+    seabreacherReview.frame(renderer,reviewDt,reduced);
+    return;
+   }
  // Keep the actual first island frame. A paused flyover redraws on Next,
  // resize and return to the title. Starting a ride always resumes rendering.
  const pausedRevision=softwareStartup?startup.pausedSceneRevision:undefined;
