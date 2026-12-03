@@ -5,6 +5,7 @@ import {batchRigidChildren} from '../coop/batchRigid.ts';
 import {isCockpitPresentationMesh} from './cockpitPresentation.ts';
 import {JetsonCockpitController} from './vendor/JetsonCockpitController.js';
 import {JetsonVariantSystem} from './vendor/JetsonVariantSystem.js';
+import {createJetsonRide,type JetsonInput} from './jetsonRide.ts';
 import {corleoGaitClips} from './corleoMotion.ts';
 import {createCorleoActions,loadCorleoActions} from './corleoActions.ts';
 import {corleoDashboard} from './corleoDashboard.ts';
@@ -28,7 +29,7 @@ async function asset(file:keyof typeof files){
   return new GLTFLoader().parseAsync(bytes,'');
  })();cache.set(file,task);task.catch(()=>cache.delete(file));}return task;
 }
-export type VehicleModel={root:T.Group;rider:T.Object3D;choice:AuthoredChoice;eye:(out:T.Vector3)=>T.Vector3;firstPerson:(value:boolean)=>void;update:(pose:HoverPose,dt:number,running:boolean,power:number,energy:number,lights?:boolean,brake?:boolean)=>void;dispose:()=>void};
+export type VehicleModel={root:T.Group;rider:T.Object3D;choice:AuthoredChoice;eye:(out:T.Vector3)=>T.Vector3;firstPerson:(value:boolean)=>void;update:(pose:HoverPose,dt:number,running:boolean,power:number,energy:number,lights?:boolean,brake?:boolean,input?:JetsonInput)=>void;jetson?:ReturnType<typeof createJetsonRide>;dispose:()=>void};
 export type VehicleModelOptions={preview?:boolean;signal?:AbortSignal;compactDashboard?:boolean};
 export async function createVehicleModel(choice:AuthoredChoice,preparation?:AbortSignal|VehicleModelOptions):Promise<VehicleModel>{
  const options:VehicleModelOptions|undefined=preparation&&'aborted' in preparation?{signal:preparation}:preparation;
@@ -44,12 +45,13 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
  model.traverse(o=>{const mesh=o as T.Mesh;if((o as T.Light).isLight)showcaseLights.push(o);if((o as T.SkinnedMesh).isSkinnedMesh)skeletons.add((o as T.SkinnedMesh).skeleton);if(!mesh.isMesh)return;mesh.castShadow=false;mesh.receiveShadow=true;const own=(m:T.Material)=>{let c=materials.get(m);if(!c){c=m.clone();materials.set(m,c);}return c;};mesh.material=Array.isArray(mesh.material)?mesh.material.map(own):own(mesh.material);});
  showcaseLights.forEach(light=>light.removeFromParent());
  let variants:JetsonVariantSystem|undefined,cockpit:JetsonCockpitController|undefined,mixer:T.AnimationMixer|undefined,batches:ReturnType<typeof batchRigidChildren>|undefined;
- let disposed=false,displayClock=0,firstPersonView=false;let rider:T.Object3D=model,head:T.Object3D|undefined;const heads:T.Object3D[]=[];
- const dispose=()=>{if(disposed)return;disposed=true;root.removeFromParent();mixer?.stopAllAction();mixer?.uncacheRoot(model);batches?.dispose();variants?.dispose();cockpit?.dispose();for(const s of skeletons)s.dispose();for(const m of materials.values())m.dispose();};
+ let jetson:VehicleModel['jetson'];
+ let disposed=false,firstPersonView=false;let rider:T.Object3D=model,head:T.Object3D|undefined;const heads:T.Object3D[]=[];
+ const dispose=()=>{if(disposed)return;disposed=true;root.removeFromParent();mixer?.stopAllAction();mixer?.uncacheRoot(model);batches?.dispose();jetson?.dispose();variants?.dispose();cockpit?.dispose();for(const s of skeletons)s.dispose();for(const m of materials.values())m.dispose();};
  try{
   let actions:T.AnimationAction[]=[],corleoActions:ReturnType<typeof createCorleoActions>|undefined,dashboard:ReturnType<typeof corleoDashboard>|undefined,fit:ReturnType<typeof fitCorleoRider>|undefined;
   if(choice.vehicle==='jetson'){
-   cockpit=new JetsonCockpitController(T,model,{PilotID:choice.pilot,LiveryID:choice.livery});
+   cockpit=new JetsonCockpitController(T,model,{PilotID:choice.pilot,LiveryID:choice.livery,flightModes:['ACCESS','STANDBY','FLIGHT','BRAKE']});
    if(options?.compactDashboard&&cockpit.context){
     const context=cockpit.context, surface=model.getObjectByName('Dash_Dynamic_Surface');
     if(surface instanceof T.Mesh&&surface.material instanceof T.MeshBasicMaterial&&surface.material.map instanceof T.CanvasTexture){
@@ -62,6 +64,7 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
    }
    variants=new JetsonVariantSystem(T,model,{PilotID:choice.pilot,LiveryID:choice.livery,cloneSkinned:clone,cockpitController:cockpit,loadPilot:(id:string)=>asset(id==='maverick'?'pilot-maverick.glb':'pilot-professional.glb')});await variants.ready;check();
    model.traverse(o=>{if(o.userData.jetson_pilot_instance)rider=o;});
+   jetson=createJetsonRide(model,rider,cockpit,variants);
   }else{
    // Blender +Y forward exports to glTF -Z; Belle Isle moves along local +Z.
    model.rotation.y=Math.PI;
@@ -78,22 +81,20 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
   model.traverse(o=>{if(o.userData.first_person_hidden)heads.push(o);if((o as T.Bone).isBone&&/head$/i.test(o.name))head=o;});
   // Preserve cockpit targets, head visibility, skeletons, and all animated nodes.
   const animated=new Set(source.animations.flatMap(a=>a.tracks.map(t=>t.name.split('.')[0])));model.traverse(o=>{if(/CTRL|Socket|Attach|Display|Screen|Rotor|Pilot|Head|Helmet|CR_HUD|FixedGrip|StirrupPlate/i.test(o.name)||o.userData.first_person_hidden)animated.add(o.name);});
+  jetson?.animated.forEach(node=>animated.add(node.name));
   corleoActions?.animatedNodes.forEach(name=>animated.add(name));
    // The live Jetson dashboard and cockpit controls must remain attached: the
    // cockpit controller retains their original node references for updates.
    batches=batchRigidChildren(model,animated,choice.vehicle==='jetson'?(mesh)=>isCockpitPresentationMesh(mesh,model):undefined);
   const lamps=[...materials.values()].filter((m):m is T.MeshStandardMaterial=>m instanceof T.MeshStandardMaterial&&/Front white position lamp|CR_Headlamp|CR_RearLamp/.test(m.name)).map(material=>({material,intensity:material.emissiveIntensity}));
   root.updateMatrixWorld(true);
-  return {root,rider,choice:{...choice},eye(out){root.updateMatrixWorld(true);return head?head.getWorldPosition(out).add(new T.Vector3(0,.07,0)):out.set(root.position.x,root.position.y+(choice.vehicle==='corleo'?2.1:1.25),root.position.z);},
+  return {root,rider,jetson,choice:{...choice},eye(out){root.updateMatrixWorld(true);return head?head.getWorldPosition(out).add(new T.Vector3(0,.07,0)):out.set(root.position.x,root.position.y+(choice.vehicle==='corleo'?2.1:1.25),root.position.z);},
    firstPerson(value){firstPersonView=value;variants?.setFirstPerson(value);heads.forEach(o=>o.visible=!value);},
-   update(p,dt,running,power,energy,lights=true,brake=false){
+   update(p,dt,running,power,energy,lights=true,brake=false,input){
     root.userData.corleoAction=p.corleoAction;root.userData.corleoTime=p.corleoTime;root.userData.corleoPhase=p.corleoPhase;
     root.position.set(p.x,p.y-(choice.vehicle==='corleo'?.18:0),p.z);root.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
     const delta=running?Math.min(.1,Math.max(0,dt)):0;
-    if(cockpit){const displayInterval=options?.compactDashboard&&!firstPersonView ? .2 : .1;
-     displayClock+=delta;const context=cockpit.context;if(displayClock<displayInterval)cockpit.context=null;else displayClock%=displayInterval;
-     cockpit.update({pitch:-p.pitch*3,roll:p.roll*3,yaw:0,power:Math.max(0,Math.min(1,p.rpm*.75+power*.2)),battery_level:energy,attitude_pitch_deg:p.pitch*180/Math.PI,attitude_roll_deg:p.roll*180/Math.PI,flight_mode:p.rpm>.1?1:0},delta);cockpit.context=context;variants?.update(delta);
-    }
+    jetson?.update(p,delta,power,energy,brake,options?.compactDashboard&&!firstPersonView?.2:.08,input);
     if(corleoActions)fit?.update(corleoActions.update(p,delta));
     lamps.forEach(({material,intensity})=>material.emissiveIntensity=lights?intensity:0);
     dashboard?.(p,power,lights,brake);
