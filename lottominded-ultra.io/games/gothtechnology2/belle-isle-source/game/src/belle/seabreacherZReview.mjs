@@ -5,6 +5,7 @@ import {createSeabreacherZVisual,createSeabreacherZHabitatVisual} from './seabre
 import {SEABREACHER_TRAINING_BASIN as B,createTrainingBasin} from './seabreacherZTrainingBasin.mjs';
 import {createZCockpit,furnishZHabitat} from './seabreacherZInteriors.mjs';
 import {advanceStationWalk,stationEntryAllowed} from './seabreacherZStationWalk.mjs';
+import {installSeabreacherReviewChrome} from './seabreacherZReviewChrome.mjs';
 const mat=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.8,...extra});
 function box(scene,name,size,position,material){
  const m=new T.Mesh(new T.BoxGeometry(...size),material);m.name=name;m.position.set(...position);scene.add(m);return m;
@@ -50,10 +51,10 @@ export function openSeabreacherReview(hooks){
  const basin=addBasin(scene),vessel=createSeabreacherZVisual();scene.add(vessel.root);const fish=addFish(scene);
  let visiting=false,walk={x:0,z:0,heading:0};
  let t=0,disposed=false,first=false,observe=false,emergency=false,deadMan=false,dock=false,releaseDock=false,lastHud=-1;
- const pressed=new Set(),pointers=new Map(),dialog=document.createElement('dialog'),style=document.createElement('style');
- style.textContent='#seabreacher-review::backdrop{background:transparent} #seabreacher-review button:focus-visible{outline:2px solid #b4ffee;outline-offset:2px}';
+ const pressed=new Set(),pointers=new Map(),dialog=document.createElement('dialog');
  dialog.id='seabreacher-review';dialog.setAttribute('aria-labelledby','seabreacher-title');dialog.style.cssText='position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(730px,calc(100vw - 18px));max-height:48dvh;overflow:auto;box-sizing:border-box;background:#081f26ed;color:#def8f3;border:1px solid #508f94;border-radius:12px;padding:10px;font:13px system-ui;';
- dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEABREACHER Z · DIVE LAB</strong><span style="color:#a7d9d2">Fictional training basin</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-emergency">Emergency surface</button><button id="z-reset">Reset simulation</button></div>';
+ dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEABREACHER Z · DIVE LAB</strong><span style="color:#a7d9d2">Fictional training basin</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0"><button id="z-compact" aria-expanded="true" aria-controls="z-control-buttons">View scene</button><button id="z-emergency">Emergency surface</button></div><div id="z-control-buttons" style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-reset">Reset simulation</button></div>';
+ const removeChrome=installSeabreacherReviewChrome(dialog);
  const output=dialog.querySelector('#z-telemetry'),status=dialog.querySelector('#z-status'),ob=dialog.querySelector('#z-observe'),view=dialog.querySelector('#z-view'),visit=dialog.querySelector('#z-visit');
  for(const b of dialog.querySelectorAll('button')){b.type='button';b.style.cssText+=buttonStyle;b.style.minHeight='44px';b.style.minWidth='44px';}
  const codes=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyL','KeyF','KeyV']);
@@ -74,15 +75,17 @@ export function openSeabreacherReview(hooks){
   b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();pressed.add(code);}};
   b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter')pressed.delete(code);};b.onblur=()=>pressed.delete(code);
  }
+ const compact=dialog.querySelector('#z-compact'),controlButtons=dialog.querySelector('#z-control-buttons');
+ compact.onclick=()=>{pressed.clear();pointers.clear();controlButtons.hidden=!controlButtons.hidden;compact.setAttribute('aria-expanded',String(!controlButtons.hidden));compact.textContent=controlButtons.hidden?'Show controls':'View scene';};
  dialog.querySelector('#z-exit').onclick=()=>dialog.close();
  ob.onclick=toggleObserve;view.onclick=toggleView;dialog.querySelector('#z-dock').onclick=requestDock;
  dialog.querySelector('#z-emergency').onclick=()=>{emergency=true;pressed.clear();pointers.clear();};
  dialog.querySelector('#z-reset').onclick=()=>{signal();leaveStation();sim.reset(0,-14,0);emergency=deadMan=dock=releaseDock=false;observe=false;ob.setAttribute('aria-pressed','false');lastHud=-1;};
  const held=(...values)=>values.some(k=>pressed.has(k)||[...pointers.values()].includes(k));
- const dispose=()=>{if(disposed)return;disposed=true;pressed.clear();pointers.clear();window.removeEventListener('keydown',keydown,true);window.removeEventListener('keyup',keyup,true);window.removeEventListener('blur',signal);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',pagehide);if(dialog.open)dialog.close();dialog.remove();style.remove();destroyScene(scene);hooks.closed();};
+ const dispose=()=>{if(disposed)return;disposed=true;pressed.clear();pointers.clear();window.removeEventListener('keydown',keydown,true);window.removeEventListener('keyup',keyup,true);window.removeEventListener('blur',signal);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',pagehide);if(dialog.open)dialog.close();dialog.remove();removeChrome();destroyScene(scene);hooks.closed();};
  const pagehide=e=>{if(e.persisted)signal();else dispose();};
  dialog.addEventListener('close',dispose,{once:true});
- document.head.append(style);document.body.append(dialog);
+ document.body.append(dialog);
  try{dialog.showModal();}catch(e){dispose();throw e;}
  window.addEventListener('keydown',keydown,true);window.addEventListener('keyup',keyup,true);window.addEventListener('blur',signal);document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',pagehide);
  const point=new T.Vector3(),focus=new T.Vector3();
