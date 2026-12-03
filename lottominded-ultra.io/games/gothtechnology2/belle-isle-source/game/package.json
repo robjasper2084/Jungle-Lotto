@@ -15,7 +15,7 @@
     "check:canal-ecology": "node scripts/build-canal-ecology.mjs --check",
     "test:ecology": "node --test src/belle/jeffersonFloraModels.test.ts src/belle/jeffersonFlora.test.ts src/belle/jeffersonEcologyPlan.test.ts src/belle/jeffersonFauna.test.ts src/belle/jeffersonShallows.test.ts src/belle/canalFloraModels.test.ts src/belle/canalEcologyPlan.test.ts src/belle/canalEcology.test.ts",
     "test:maritime-weather": "node --test src/belle/weatherState.test.ts src/belle/worldWeather.test.ts src/belle/weatherAudio.test.ts src/belle/displayedWater.test.ts src/belle/maritimeWaterContact.test.ts src/belle/maritimePresentation.test.ts src/belle/marinaPresentation.test.ts",
-    "test:hydrofest": "node --test src/belle/hydrofestRace.test.mjs src/belle/hydrofestCourse.test.mjs"
+    "test:hydrofest": "node --test src/belle/hydrofestRace.test.mjs src/belle/hydrofestCourse.test.mjs src/belle/hydroplaneDynamics.test.mjs"
   },
   "dependencies": {
     "@supabase/realtime-js": "^2.117.2",
