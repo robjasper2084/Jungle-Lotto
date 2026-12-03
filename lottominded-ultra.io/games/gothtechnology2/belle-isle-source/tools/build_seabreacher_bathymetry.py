@@ -150,6 +150,7 @@ def main():
               'limitations': 'Historical local LWD reference; no real-time water level, verified collision/shoreline/reef exclusion, or geographic dive authorization.'}
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out/'depth-pack.json').write_text(json.dumps(pack, separators=(',', ':'), allow_nan=False)+'\n')
+    report['packSha256'] = sha256(args.out/'depth-pack.json')
     (args.out/'report.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
     print(json.dumps(report, indent=2))
     if not valid:
