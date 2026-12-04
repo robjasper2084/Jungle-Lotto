@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {featherMotion} from './flightFeathers.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,type ParkMap,type ParkTerrain} from './terrain.ts';
 import {roadIndex} from './streetPlan.ts';
@@ -9,7 +10,7 @@ import type {BiomeEmitter} from './spatialAudioPolicy.ts';
 const livingAudioFields=new WeakMap<T.Scene,()=>SpatialField>();
 /** Lazily reuse this exact fauna instance; do not create another scene or fauna pool. */
 export function getLivingIslandSoundField(scene:T.Scene){return livingAudioFields.get(scene)?.();}
-import {LIVING_SPECIES,planLivingFauna,livingPose,planUtilityAccess,type LivingSpecies,type UtilitySite} from './livingIslandPlan.ts';
+import {LIVING_SPECIES,planLivingFauna,livingPose,perchPose,planUtilityAccess,type LivingSpecies,type UtilitySite} from './livingIslandPlan.ts';
 import habitat from './interiorHabitat.json' with {type:'json'};
 
 function colored(g:T.BufferGeometry,color:number,wing=0){
@@ -68,44 +69,80 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
   !restricted.some(a=>inside(x,z,a.points)&&!a.holes?.some(h=>inside(x,z,h)));
  const sites=planLivingFauna(habitat.birds,clear),index=new NatureSpatialIndex(sites);
  const material=new T.MeshLambertMaterial({vertexColors:true});
- material.onBeforeCompile=shader=>{
-  shader.vertexShader='attribute float lifeWing;attribute float lifeFlap;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-   '#include <begin_vertex>\ntransformed.x+=lifeWing*abs(lifeFlap)*.075;transformed.y+=abs(lifeWing)*lifeFlap*.060;');
- };
- material.customProgramCacheKey=()=>'living-island-fauna-v1';
+ const beat={value:0};
+ // Perching pairs share the same instanced meshes as the foraging birds.
+ const visitors=[
+  {species:'cardinal' as const,phase:0,x:3076.8,z:10.65,endX:3084.5,endZ:19},
+  {species:'chickadee' as const,phase:7,x:3079.2,z:10.65,endX:3071.5,endZ:19}
+ ];
+ const targets:{id:string;x:number;z:number}[]=[];
+ scene.userData.birdTargets=targets;
+ featherMotion(material,beat);
  const dummy=new T.Object3D(),capacity=8;
  const pools=LIVING_SPECIES.map(kind=>{
-  const geo=createLivingGeometry(kind),flap=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);
+  const geo=createLivingGeometry(kind),flap=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(T.DynamicDrawUsage);
   geo.setAttribute('lifeFlap',flap);
   const mesh=new T.InstancedMesh(geo,material,capacity);mesh.name='Living Island preview '+kind;
-  mesh.visible=false;mesh.count=0;mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=false;
+  mesh.visible=false;mesh.count=0;mesh.frustumCulled=true;mesh.castShadow=false;mesh.receiveShadow=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return {kind,mesh,flap};
  });
  const stats={total:sites.length,visible:0,draws:0,bySpecies:Object.fromEntries(LIVING_SPECIES.map(k=>[k,sites.filter(s=>s.species===k).length])),maxDraws:4,intervalMs:125};
  let audioBirds:BiomeEmitter[]|undefined,field:SpatialField|undefined;
  livingAudioFields.set(scene,()=>{audioBirds??=[];return field??=createIslandSoundField(map,terrain,trees.map(t=>({x:t.x,z:t.z,y:t.y??terrain.height(t.x,t.z),scale:t.scale??1})),()=>audioBirds??[]);});
+ let gateVisible=false;
  let last=-Infinity,lastX=Infinity,lastZ=Infinity,limit=6,range=110;
  return {stats,setQuality(q:string){limit=q==='smooth'?3:q==='high'?8:6;range=q==='smooth'?75:q==='high'?135:110;last=-Infinity;},
   update(time:number,x:number,z:number){
    if(![time,x,z].every(Number.isFinite))return;
-   if(time>=last&&time-last<.125&&Math.hypot(x-lastX,z-lastZ)<1)return;
+   beat.value=(time*38)%(Math.PI*2);
+   const skip=time>=last&&time-last<.125&&Math.hypot(x-lastX,z-lastZ)<10;
+   if(skip&&!gateVisible)return;
+   // On intermediate frames move only the two close perching birds.
+   if(skip){
+    for(let i=0;i<visitors.length;i++){
+     const site=visitors[i],p=pools[i],pose=perchPose(site,time);
+     dummy.position.set(pose.x,terrain.height(site.x,site.z)+pose.up+.005,pose.z);
+     dummy.rotation.set(0,pose.yaw,pose.flight*.12);dummy.scale.setScalar(i===1?.78:1);
+     dummy.updateMatrix();p.mesh.setMatrixAt(0,dummy.matrix);
+     p.flap.setXY(0,Math.min(1,pose.flight*3),site.phase);
+     p.mesh.instanceMatrix.needsUpdate=p.flap.needsUpdate=true;
+    }
+    return;
+   }
    last=time;lastX=x;lastZ=z;
    if(audioBirds)audioBirds.length=0;
+   targets.length=0;targets.push(...(scene.userData.coastalTargets||[]));
    for(const p of pools)p.mesh.count=0;
    const nearby=index.within(x,z,range).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
-   for(const site of nearby){
+   const preserve=!!scene.userData.preserveBounds&&Math.hypot(x-3078,z-13)<75;
+   gateVisible=preserve;
+   for(const site of preserve?[...visitors,...nearby]:nearby){
     const p=pools[LIVING_SPECIES.indexOf(site.species)];if(p.mesh.count>=limit)continue;
-    const pose=livingPose(site,time);
+    const visitsGate='endX' in site;
+    const bird=site.species==='cardinal'||site.species==='chickadee';
+    let pose=visitsGate?perchPose(site,time):livingPose(site,time);
     // Recheck the actual moving point: site-envelope tests alone cannot prove a narrow obstacle is absent.
-    if(!clear(pose.x,pose.z))continue;
+    if(!visitsGate&&!clear(pose.x,pose.z))continue;
+    if(bird){
+     const dog=scene.userData.chasingDog;
+     const flush=dog?T.MathUtils.smoothstep(7-Math.hypot(pose.x-dog.x,pose.z-dog.z),0,5):0;
+     if(visitsGate){
+      const wait=7-(((time+site.phase)%10+10)%10);
+      if(flush>.15&&wait>0){site.phase=(site.phase+wait)%20;pose=perchPose(site,time)}
+     }else{
+      pose.up+=flush*3;
+      pose.flight=Math.max(pose.flight,flush);
+     }
+     targets.push({id:site.species+':'+site.x+':'+site.z,x:pose.x,z:pose.z});
+    }
     const y=terrain.height(pose.x,pose.z);if(!Number.isFinite(y))continue;
     dummy.position.set(pose.x,y+pose.up+.005,pose.z);dummy.rotation.set(0,pose.yaw,pose.flight*.12);
     dummy.scale.setScalar(site.species==='chickadee'?.78:1);dummy.updateMatrix();
-    p.flap.setX(p.mesh.count,pose.flap);p.mesh.setMatrixAt(p.mesh.count++,dummy.matrix);
+    p.flap.setXY(p.mesh.count,Math.min(1,pose.flight*3),site.phase);p.mesh.setMatrixAt(p.mesh.count++,dummy.matrix);
     if(audioBirds&&(site.species==='cardinal'||site.species==='chickadee'))audioBirds.push({id:site.species+':'+site.x+':'+site.z,kind:'birds',x:pose.x,y:y+pose.up+.18,z:pose.z});
    }
    stats.visible=stats.draws=0;
-   for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.flap.needsUpdate=true;stats.visible+=p.mesh.count;stats.draws++;}}
+   for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.computeBoundingSphere();p.mesh.boundingSphere!.radius+=gateVisible?1.2:.2;p.mesh.instanceMatrix.needsUpdate=true;p.flap.needsUpdate=true;stats.visible+=p.mesh.count;stats.draws++;}}
   }};
 }
 

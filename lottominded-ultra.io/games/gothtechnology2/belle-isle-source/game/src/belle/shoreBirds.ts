@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {featherMotion} from './flightFeathers.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkTerrain} from './terrain.ts';
 import {SHORE_BIRDS,shoreBirdWander,avianFlightHeight} from './avianPopulationPlan.ts';
@@ -53,7 +54,7 @@ function makeGeometry(kind:'goose'|'wader'|'robin'|'jay'){
    ell(back,side*.042,.106,-.026,.017,.038,.084);
    if(jay)for(const z of [-.067,-.040])ell(0xcad8d8,side*.055,.110,z,.005,.021,.006);
   }
-  parts.forEach((part,i)=>part.setAttribute('songWing',new T.Float32BufferAttribute(
+  parts.forEach((part,i)=>part.setAttribute('lifeWing',new T.Float32BufferAttribute(
    new Float32Array(part.attributes.position.count).fill(i<fixed?0:Math.sign(part.attributes.position.getX(0))),1)));
  }
  const result=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());result.computeBoundingSphere();return result;
@@ -61,21 +62,15 @@ function makeGeometry(kind:'goose'|'wader'|'robin'|'jay'){
 
 /** Native ground-foraging birds use mapped parkland sites; the two species share
  * one material and each uses one instanced draw when a flock is in range. */
-function addInteriorSongbirds(scene:T.Scene,terrain:ParkTerrain){
+function addInteriorSongbirds(scene:T.Scene,terrain:ParkTerrain,beat:{value:number}){
  const birds=habitat.birds.map(([x,z,species],i)=>({x,z,y:terrain.height(x,z),species,phase:i*2.39996}));
  const index=new NatureSpatialIndex(birds),material=new T.MeshLambertMaterial({vertexColors:true}),dummy=new T.Object3D();
- material.onBeforeCompile=shader=>{
-  shader.vertexShader='attribute float songWing;attribute float songFlap;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-   transformed.x+=songWing*songFlap*.065;
-   transformed.y+=abs(songWing)*songFlap*.064;
-  `);
- };
- material.customProgramCacheKey=()=> 'island-songbird-wings-v1';
+ featherMotion(material,beat);
  const pools=(['robin','jay'] as const).map(kind=>{
-  const geo=makeGeometry(kind),flap=new T.InstancedBufferAttribute(new Float32Array(36),1).setUsage(T.DynamicDrawUsage);
-  geo.setAttribute('songFlap',flap);
+  const geo=makeGeometry(kind),flap=new T.InstancedBufferAttribute(new Float32Array(72),2).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('lifeFlap',flap);
   const mesh=new T.InstancedMesh(geo,material,36);
-  mesh.name=kind==='robin'?'American robins':'Blue jays';mesh.visible=false;mesh.count=0;mesh.frustumCulled=false;
+  mesh.name=kind==='robin'?'American robins':'Blue jays';mesh.visible=false;mesh.count=0;mesh.frustumCulled=true;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
   return {mesh,flap};
  });
@@ -90,15 +85,20 @@ function addInteriorSongbirds(scene:T.Scene,terrain:ParkTerrain){
    dummy.position.set(bird.x+1.6*sweep*Math.cos(a),bird.y+hop+flight*1.85,bird.z+1.6*sweep*Math.sin(a));
    dummy.rotation.set(-flight*.14,Math.PI/2-a+(t>=4?Math.PI:0)+.17*Math.sin(time+a),0);
    dummy.scale.setScalar(bird.species===1?1.15:1);dummy.updateMatrix();
-   flap.setX(mesh.count,flight*(.6+.4*Math.sin(time*17+a)));mesh.setMatrixAt(mesh.count++,dummy.matrix);
+   const dog=scene.userData.chasingDog,pos=dummy.position;
+   const flush=dog?T.MathUtils.smoothstep(7-Math.hypot(pos.x-dog.x,pos.z-dog.z),0,5):0;
+   if(flush){pos.y+=flush*3;dummy.updateMatrix()}
+   scene.userData.coastalTargets.push({id:(bird.species===1?'jay:':'robin:')+i,x:pos.x,z:pos.z});
+   flap.setXY(mesh.count,Math.min(1,Math.max(flight,flush)*3),a%6.283);mesh.setMatrixAt(mesh.count++,dummy.matrix);
   });
-  for(const {mesh,flap} of pools){mesh.visible=mesh.count>0;if(mesh.visible){mesh.instanceMatrix.needsUpdate=true;flap.needsUpdate=true;}}
+  for(const {mesh,flap} of pools){mesh.visible=mesh.count>0;if(mesh.visible){mesh.computeBoundingSphere();mesh.boundingSphere!.radius+=.2;mesh.instanceMatrix.needsUpdate=true;flap.needsUpdate=true;}}
  };
 }
 
 /** Two bounded near mesh pools plus two billboard pools, never bird physics. */
 export function addShoreBirds(scene:T.Scene,terrain:ParkTerrain){
- const updateSongbirds=addInteriorSongbirds(scene,terrain);
+ const beat={value:0},updateSongbirds=addInteriorSongbirds(scene,terrain,beat);
+ scene.userData.coastalTargets=[];
  const birds=SHORE_BIRDS.map((bird,i)=>({
   ...bird,height:terrain.height(bird.x,bird.z),lastTakeoff:-Infinity,
   scale:i%3===0?1:i%3===1?.94:1.05
@@ -118,10 +118,12 @@ export function addShoreBirds(scene:T.Scene,terrain:ParkTerrain){
    .filter(c=>c.dist<245).sort((a,b)=>a.dist-b.dist);
   let nearCount=0,farCount=0;
   for(const {bird:b,dist} of candidates){
-   if(dist<24&&time-b.lastTakeoff>14)b.lastTakeoff=time;
+   const dog=scene.userData.chasingDog;
+   if((dist<24||dog&&Math.hypot(b.x-dog.x,b.z-dog.z)<11)&&time-b.lastTakeoff>14)b.lastTakeoff=time;
    const rise=avianFlightHeight(time-b.lastTakeoff,kind),wander=shoreBirdWander(b.phase,time);
    const x=b.x+wander.along,z=b.z+wander.across,y=b.height+rise;
    if(dist<100&&nearCount<nearLimit){
+    scene.userData.coastalTargets.push({id:kind+':'+b.x+':'+b.z,x,z});
     dummy.position.set(x,y,z);
     dummy.rotation.set(Math.sin(time*.8+b.phase)*.12*(rise>0?1:0),b.yaw+Math.sin(time*.22+b.phase)*.20,0);
     dummy.scale.setScalar(b.scale);dummy.updateMatrix();mesh.setMatrixAt(nearCount++,dummy.matrix);
@@ -136,8 +138,9 @@ export function addShoreBirds(scene:T.Scene,terrain:ParkTerrain){
  return{stats,
   setQuality(quality:string){maxGoose=quality==='smooth'?6:quality==='high'?14:10;maxWader=quality==='smooth'?4:quality==='high'?10:6;maxFar=quality==='smooth'?6:quality==='high'?12:10;lastUpdate=-Infinity;},
   update(time:number,x:number,z:number){
+   beat.value=time*34%(Math.PI*2);
    if(!Number.isFinite(time)||!Number.isFinite(x)||!Number.isFinite(z)||time-lastUpdate<.125)return;
-   lastUpdate=time;updateSongbirds(time,x,z);
+   scene.userData.coastalTargets.length=0;lastUpdate=time;updateSongbirds(time,x,z);
    const g=updateKind('goose',maxGoose,x,z,time),w=updateKind('wader',maxWader,x,z,time);
    stats.active=g.nearCount+w.nearCount;stats.billboards=g.farCount+w.farCount;
   }
