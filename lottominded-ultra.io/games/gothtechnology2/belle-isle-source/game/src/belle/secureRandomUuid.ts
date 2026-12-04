@@ -1,16 +1,13 @@
-/** UUID v4 for HTTPS and HTTP LAN previews, using Web Crypto entropy only. */
-interface UuidCrypto {
-  randomUUID?: () => string;
-  getRandomValues?: (bytes: Uint8Array) => Uint8Array;
-}
+type UuidCrypto = Partial<Pick<Crypto, 'randomUUID' | 'getRandomValues'>>;
 
-export function randomUuid(source: UuidCrypto | null | undefined = globalThis.crypto): string {
-  // Keep the original receiver: browser Crypto methods may reject an unbound call.
+/** Preserve UUIDv4 identities on HTTP LAN previews, where randomUUID is absent. */
+export function secureRandomUuid(source: UuidCrypto | undefined = globalThis.crypto): string {
   if (typeof source?.randomUUID === 'function') return source.randomUUID();
   if (typeof source?.getRandomValues !== 'function') {
-    throw new Error('Cannot create a UUID: secure Web Crypto randomness is unavailable.');
+    throw new Error('Cryptographic random generation is unavailable.');
   }
 
+  // Keep the receiver: Web Crypto methods require their Crypto object as `this`.
   const bytes = new Uint8Array(16);
   source.getRandomValues(bytes);
   bytes[6] = (bytes[6] & 0x0f) | 0x40;

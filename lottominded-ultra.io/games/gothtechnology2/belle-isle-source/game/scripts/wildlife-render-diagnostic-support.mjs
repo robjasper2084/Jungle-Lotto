@@ -1,5 +1,6 @@
 /** Supplemental observation only. Collection completeness is never acceptance. */
 import {scanTraceFile} from './sustained-trace-stream.mjs';
+import {parseRideProfileBuildMarker} from '../src/belle/rideProfileBuild.ts';
 
 export const WILDLIFE_TRACE_PREFIX='belle-wildlife-render:';
 export const WILDLIFE_TRACE_CATEGORIES=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline',
@@ -7,6 +8,21 @@ export const WILDLIFE_TRACE_CATEGORIES=['toplevel','devtools.timeline','disabled
 export const WILDLIFE_TRACE_LIMITS=Object.freeze({durationMs:90000,bufferKb:131072,maxBytes:384*1024*1024,flushMs:60000,readMs:60000});
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const categories=event=>typeof event.cat==='string'?event.cat.split(',').map(x=>x.trim()):[];
+
+/** Use the game's actual parser, then bind every required manual field to the
+ * checkout/index this diagnostic has independently verified. */
+export function validateWildlifeManualMarker(value,source){
+ const marker=parseRideProfileBuildMarker(value);
+ if(!marker||marker.version!==1||marker.repository!=='robjasper2084/Jungle-Lotto'||
+  marker.commit!==source?.commit||marker.buildId!=='wildlife-native-'+source?.commit||
+  !/^[0-9a-f]{64}$/.test(marker.indexSha256??'')||marker.indexSha256!==source?.indexSha256||marker.profileQuery!=='manual')return null;
+ return marker;
+}
+export function wildlifeManualProfileBuildMatches(build,source){
+ if(build?.status!=='available'||build.source!=='same-origin build marker')return false;
+ const actual=validateWildlifeManualMarker(build.marker,source),expected=validateWildlifeManualMarker(source?.manualBuild,source);
+ return !!actual&&!!expected&&Object.keys(actual).length===Object.keys(expected).length&&Object.entries(expected).every(([key,value])=>actual[key]===value);
+}
 
 /** This init script observes actual UI events. It supplies no simulation input. */
 export function installWildlifeTraceMarkers({prefix}){
@@ -117,6 +133,8 @@ export function wildlifeDiagnosticCollection(report){
  const profile=report.profile,quality=value=>value?.quality==='high'&&value?.effectiveQuality==='high'&&value?.cap===60&&value?.pixelRatio===1&&value?.adaptiveScale===1&&value?.diagnosticReduction===false&&value?.world?.performanceDiagnostic===false;
  const checks={source:report.sourceVerified===true,browserSource:report.browserSourceVerified===true,
   primaryFailurePreserved:report.primary?.passed===false&&report.primary?.unchanged===true,
+  manualBuildAtStart:wildlifeManualProfileBuildMatches(profile?.buildAtStart,report.source),
+  manualBuildAtFinish:wildlifeManualProfileBuildMatches(profile?.build,report.source),
   nativeMetal:/Metal/i.test(report.renderer?.renderer??'')&&!/SwiftShader|llvmpipe|software/i.test(report.renderer?.renderer??''),
   native1440p:report.renderer?.width===2560&&report.renderer?.height===1440&&JSON.stringify(profile?.viewport)===JSON.stringify([2560,1440,1]),
   fullHigh:quality(profile?.settingsAtStart)&&quality(profile?.settings),

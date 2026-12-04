@@ -493,7 +493,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(WILDLIFE_PREVIEW&&new URLSearchParams(location.search).get('wildlife-evidence')==='1'){
   Object.defineProperty(window,'__belleWildlifeEvidence',{value:()=>{
    if(locationFollowing||wildlifeLocationPrivate)return {unavailable:'Real location follow is private. Reload before recording wildlife evidence.'};
-   return {version:1,enabled:true,reducedMotion:reduced,quality:graphics.value,cap,player:{x:core.current.x,y:core.current.y,z:core.current.z,heading:core.current.headingY},heroWater:heroWater?.snapshot(),heroOptics:heroOptics?.snapshot(),seabreacher:seabreacherReview?.evidenceSnapshot?.()??null,dog:companion.snapshot(),...world.wildlifeEvidence(),render:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,width:canvas.width,height:canvas.height}};
+   return {version:1,enabled:true,reducedMotion:reduced,quality:graphics.value,cap,player:{x:core.current.x,y:core.current.y,z:core.current.z,heading:core.current.headingY,speed:core.current.speed},heroWater:heroWater?.snapshot(),heroOptics:heroOptics?.snapshot(),seabreacher:seabreacherReview?.evidenceSnapshot?.()??null,dog:companion.snapshot(),...world.wildlifeEvidence(),render:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,width:canvas.width,height:canvas.height}};
   },configurable:false});
  }
 let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;

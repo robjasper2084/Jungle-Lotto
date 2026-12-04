@@ -1,4 +1,4 @@
-import {randomUuid} from './randomUuid.ts';
+import {secureRandomUuid} from './secureRandomUuid.ts';
 import {RealtimeClient,type RealtimeChannel} from '@supabase/realtime-js';
 import {ONLINE_CONFIG} from '../../runtime/elmwood-source/src/detroit/onlineConfig.ts';
 import {VoiceChat} from '../../runtime/ride-core/src/voiceChat.ts';
@@ -13,7 +13,7 @@ import type {SkySettings} from './skyModel.ts';
 import './onlineRooms.css';
 type Hooks={race?:(sender:string,message:unknown)=>void;raceOpen?:()=>void;circuit?:(sender:string,message:unknown)=>void;environment?:()=>SkyEnvironment;syncEnvironment?:(environment:SkyEnvironment)=>void;localEnvironment?:()=>void;clear:()=>void;ride:()=>void;sky:()=>SkySettings;syncSky:(s:SkySettings)=>void;localSky:()=>void;skyHost:(host:boolean)=>void;follow:(p:ExplorerFrame['pose'])=>void};
 export class BelleOnlineRooms{
- readonly dialog=document.createElement('dialog');readonly self=randomUuid();
+ readonly dialog=document.createElement('dialog');readonly self=secureRandomUuid();
  readonly voice=new VoiceChat();readonly chat:RoomChatPanel;readonly comms:RoomCommunications;
  readonly buffers=new Map<string,ExplorerBuffer>();members:Explorer[]=[];
  private readonly circuitPeer:SkyCircuitPeer;
@@ -27,8 +27,8 @@ export class BelleOnlineRooms{
   this.dialog.innerHTML='<button type="button" class="close" aria-label="Close multiplayer lobby">Close</button><small>EXPLORE TOGETHER</small><h2 id="online-title">An island to share.</h2><p>Up to four explorers. Ride, walk and visit landmarks together from separate devices.</p>';
   this.dialog.querySelector('button')!.onclick=()=>this.close();this.dialog.addEventListener('close',()=>{this.hooks.clear();this.comms.place();});this.dialog.addEventListener('keydown',e=>e.stopPropagation());
   const label=document.createElement('label');label.textContent='Your name';this.name.maxLength=24;this.name.setAttribute('autocomplete','nickname');this.name.value='Explorer';try{this.name.value=cleanName(localStorage.getItem('belle-explorer-name'))||'Explorer';}catch{}label.append(this.name);
-  const entry=document.createElement('div');entry.className='room-entry';this.create.textContent='Create private room';this.create.className='room-primary';this.create.onclick=()=>void this.connect(randomUuid().replaceAll('-',''));const joinLabel=document.createElement('label');joinLabel.textContent='Invitation link or room code';this.codeInput.placeholder='Paste your friend’s invitation';this.codeInput.autocomplete='off';this.codeInput.spellcheck=false;joinLabel.append(this.codeInput);this.join.textContent='Join room';this.join.onclick=()=>{const invite=parseRoomInvitation(this.codeInput.value,32);if(!invite){this.status.textContent='Paste a Belle Isle invitation or its 32-character room code.';return;}void this.connect(invite.code);};
-  this.publicCreate.textContent='Create public room';this.publicCreate.onclick=()=>void this.connect(randomUuid().replaceAll('-',''),true,this.publicName.value);
+  const entry=document.createElement('div');entry.className='room-entry';this.create.textContent='Create private room';this.create.className='room-primary';this.create.onclick=()=>void this.connect(secureRandomUuid().replaceAll('-',''));const joinLabel=document.createElement('label');joinLabel.textContent='Invitation link or room code';this.codeInput.placeholder='Paste your friend’s invitation';this.codeInput.autocomplete='off';this.codeInput.spellcheck=false;joinLabel.append(this.codeInput);this.join.textContent='Join room';this.join.onclick=()=>{const invite=parseRoomInvitation(this.codeInput.value,32);if(!invite){this.status.textContent='Paste a Belle Isle invitation or its 32-character room code.';return;}void this.connect(invite.code);};
+  this.publicCreate.textContent='Create public room';this.publicCreate.onclick=()=>void this.connect(secureRandomUuid().replaceAll('-',''),true,this.publicName.value);
   const publicLabel=document.createElement('label');publicLabel.textContent='Public room name';this.publicName.maxLength=48;this.publicName.placeholder='Belle Isle flight crew';publicLabel.append(this.publicName);entry.append(this.create,this.publicCreate,publicLabel,joinLabel,this.join);
   const browseTitle=document.createElement('summary');browseTitle.textContent='Browse public rooms';this.lobbyBrowser.className='room-browser';this.lobbyStatus.role='status';this.lobbyStatus.textContent='Open the browser to find public rooms.';this.lobbyList.setAttribute('aria-label','Public Belle Isle rooms');
   const refreshRooms=document.createElement('button');refreshRooms.textContent='Refresh rooms';refreshRooms.onclick=()=>{this.ensureDiscovery();this.discovery?.refresh();};
@@ -38,7 +38,7 @@ export class BelleOnlineRooms{
   this.status.role='status';this.roster.setAttribute('aria-label','Explorers in this room');this.play.textContent='Explore together';this.play.className='room-primary';this.play.onclick=()=>{this.close();this.hooks.ride();};this.leaveButton.textContent='Leave room';this.leaveButton.onclick=()=>void this.leave();
   const note=document.createElement('p');note.className='room-note';note.textContent='Share invitations only with people you want to join. Microphone starts off. Use Open mic for hands-free talking or Push to talk. The host controls time and clouds in Settings.';
   const localNotice=document.createElement('p');localNotice.className='room-note';localNotice.textContent=['localhost','127.0.0.1'].includes(location.hostname)?'Local preview: this link works on this computer. For another device, both players need the published HTTPS game and the same room code.':'';this.dialog.append(label,entry,this.lobbyBrowser,this.share,this.status,this.roster,this.play,this.leaveButton,note,localNotice);document.body.append(this.dialog);
-  this.chat=new RoomChatPanel(message=>{if(!this.connected||!this.messageGate.allow(this.self,performance.now()))return;const text=cleanChatText(message);if(!text)return;const data={id:randomUuid(),player:this.self,name:cleanName(this.name.value),text,at:Date.now()};this.chat.receive(data);this.send('chat',data);},()=>hooks.clear(),()=>this.connected);
+  this.chat=new RoomChatPanel(message=>{if(!this.connected||!this.messageGate.allow(this.self,performance.now()))return;const text=cleanChatText(message);if(!text)return;const data={id:secureRandomUuid(),player:this.self,name:cleanName(this.name.value),text,at:Date.now()};this.chat.receive(data);this.send('chat',data);},()=>hooks.clear(),()=>this.connected);
   this.comms=new RoomCommunications(this.chat,this.voice,()=>hooks.clear());this.comms.root.classList.add('belle-comms');
   this.voice.root.querySelector('select[aria-label="Voice channel"]')?.setAttribute('aria-label','Voice channel');
   this.badge.id='room-status';this.badge.hidden=true;this.badge.onclick=()=>this.open();document.body.append(this.badge);
