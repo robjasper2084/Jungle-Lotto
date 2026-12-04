@@ -30,6 +30,15 @@ export function planLivingFauna(anchors:readonly (readonly number[])[],clear:Cle
  return result;
 }
 
+/** Perch at each fence post for seven seconds; arc across the meadow between stops. */
+export function perchPose(site:{x:number;z:number;endX:number;endZ:number;phase:number},time:number){
+ const phase=((time+site.phase)%20+20)%20;
+ const q=Math.min(1,Math.max(0,((phase%10)-7)/3));
+ const u=q*q*(3-2*q),k=phase<10?u:1-u,flight=Math.sin(q*Math.PI);
+ return {x:site.x+(site.endX-site.x)*k,z:site.z+(site.endZ-site.z)*k,
+  up:1.4+flight*2.8,yaw:Math.atan2(site.endX-site.x,site.endZ-site.z)+(phase<10?0:Math.PI),flight};
+}
+
 export function livingPose(site:LivingSite,time:number){
  const t=Math.max(0,Number.isFinite(time)?time:0)+site.phase;
  const bird=site.species==='cardinal'||site.species==='chickadee';

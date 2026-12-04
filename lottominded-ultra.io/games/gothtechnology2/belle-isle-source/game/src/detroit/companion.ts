@@ -7,6 +7,9 @@ const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
 export class DogCompanion {
   x=0;y=0;z=0;heading=0;speed=0;groundPitch=0;groundRoll=0;
   side=1;
+  // Explorer may relax step height on the bank and limit speed in water.
+  stepHeight=.35;maxSpeed=Infinity;
+  protected intercept?:{x:number;z:number};
   protected speedLimit=Infinity;
   private ready=false;
   private ground=createGroundSample();
@@ -27,15 +30,15 @@ export class DogCompanion {
       const x=r.x+sx*side*this.side+fx*ahead,z=r.z+sz*side*this.side+fz*ahead,g=this.terrain.sampleGround(x,z,this.targetGround);
       if(!g.offCourse&&g.normal.y>.65&&Math.abs(g.height-floor)<1.1&&this.clear(r.x,r.z,x,z,floor))return{x,y:g.height,z,heading};
     }
-    return{x:r.x-fx*1.4,y:floor,z:r.z-fz*1.4,heading};
+    return{x:r.x,y:floor,z:r.z,heading};
   }
   reset(r:CompanionRider){const g=this.goal(r);Object.assign(this,{x:g.x,y:g.y,z:g.z,heading:g.heading,speed:0});this.ready=true;this.orientToGround();}
   update(r:CompanionRider,seconds:number){
     if(!this.ready){this.reset(r);return;}
-    const dt=clamp(seconds,0,.06);if(!dt)return;
+    const dt=clamp(seconds,0,1/15);if(!dt)return;
     if(Math.hypot(this.x-r.x,this.z-r.z)>45){this.reset(r);return;}
-    const target=this.goal(r),dx=target.x-this.x,dz=target.z-this.z,distance=Math.hypot(dx,dz);
-    const desired=Math.min(this.speedLimit,Math.max(7,Math.abs(r.speed)*1.25),Math.max(0,distance-.055)*7);
+    const target=this.intercept?{...this.intercept,heading:this.heading}:this.goal(r),dx=target.x-this.x,dz=target.z-this.z,distance=Math.hypot(dx,dz);
+    const desired=Math.min(this.maxSpeed,this.speedLimit,Math.max(7,Math.abs(r.speed)*1.25),Math.max(0,distance-.055)*7);
     this.speed+=(desired-this.speed)*(1-Math.exp(-dt*10));
     if(distance<.065){this.speed=0;this.heading+=angle(target.heading-this.heading)*(1-Math.exp(-dt*3));this.orientToGround();return;}
     const direction=Math.atan2(dx,dz),step=Math.min(distance,this.speed*dt);
@@ -43,7 +46,7 @@ export class DogCompanion {
     for(const turn of [0,.6,-.6,1.1,-1.1]){
       const heading=direction+turn,x=this.x+Math.sin(heading)*step,z=this.z+Math.cos(heading)*step;
       const g=this.terrain.sampleGround(x,z,this.targetGround);
-      if(g.offCourse||g.normal.y<.6||Math.abs(g.height-this.y)>.35||!this.clear(this.x,this.z,x,z,this.y))continue;
+      if(g.offCourse||g.normal.y<.6||Math.abs(g.height-this.y)>this.stepHeight||!this.clear(this.x,this.z,x,z,this.y))continue;
       this.x=x;this.z=z;this.y=g.height;this.heading+=angle(heading-this.heading)*(1-Math.exp(-dt*12));moved=true;break;
     }
     if(!moved)this.speed=0;

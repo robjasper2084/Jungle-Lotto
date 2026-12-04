@@ -18,6 +18,16 @@ export function createRideSetup(screen:HTMLElement){
  for(const [id,label,help]of [['jetson','Jetson ONE','Eight rotors. Open cockpit flight.'],['corleo','CORLEO robot horse','Cheetah walk, trot and sprint.'],['cadillac','Silver Cadillac','Fleetwood Brougham · whitewall wire wheels.'],['hydraulic-cadillac','Hydraulic Cadillac','Wine-red Fleetwood · adjustable suspension.']]){
   const card=document.createElement('label');card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32" aria-hidden="true">'+vehicleIcons[id==='hydraulic-cadillac'?'cadillac':id]+'</svg></span><strong>'+label+'</strong><small>'+help+'</small></span>';setup.querySelector('.ride-options')!.append(card);
  }
+ const marine={red:'Seabreacher Z · No. 21',silver:'Silver exploration sub'} as const;
+ const marineKind=(value:string|null|undefined)=>value==='red'||value==='silver'?value:'' as const;
+ let water:'red'|'silver'|''=marineKind(requested);
+ if(water)choice.vehicle='onewheel';
+ for(const [id,title] of Object.entries(marine)){
+  const card=document.createElement('label');card.dataset.marine=id;
+  const color=id==='red'?'#ff8077':'#b8ddee';
+  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path fill="'+color+'" d="M6 12L15 14Q35 6 58 13Q49 21 34 21L27 24L29 20L11 19L5 21Z"/><path d="M26 11Q31 2 43 11M5 27Q10 25 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>River cruise · dive basin</small></span>';
+  setup.querySelector('.ride-options')!.append(card);
+ }
  const fitted=document.createElement('fieldset');fitted.className='fitted-ride-choice';fitted.innerHTML='<legend>Pilot &amp; finish</legend><label>Pilot<select name="startup-pilot" aria-label="Vehicle pilot"><option value="professional">Professional · olive</option><option value="maverick">Maverick · graphite</option></select></label><label data-jetson-livery>Jetson finish<select name="startup-livery" aria-label="Jetson finish"><option value="industrial">Industrial</option><option value="sport_red">Sport red</option><option value="sport_blue">Sport blue</option></select></label>';setup.querySelector('.camera-choice')!.before(fitted);
  const wheel=document.createElement('fieldset');wheel.className='fitted-ride-choice wheel-model-choice';
  wheel.innerHTML='<legend>One wheel model</legend><select name="startup-wheel" aria-label="One wheel model"></select>';
@@ -26,9 +36,12 @@ export function createRideSetup(screen:HTMLElement){
  setup.querySelector('[value="hoverbike"]')!.closest('label')!.after(wheel);
  const persist=()=>{try{localStorage.setItem(storageKey,JSON.stringify(choice));}catch{}};
  const sync=()=>{
-  wheel.hidden=choice.vehicle!=='onewheel';
+  wheel.hidden=!!water||choice.vehicle!=='onewheel';
   model.value=choice.wheelModel??'euc';
-  setup.querySelectorAll<HTMLInputElement>('input').forEach(input=>{input.checked=input.value===(input.name==='startup-vehicle'?choice.vehicle:choice.camera);});fitted.hidden=choice.vehicle!=='jetson'&&choice.vehicle!=='corleo';fitted.querySelector<HTMLElement>('[data-jetson-livery]')!.hidden=choice.vehicle!=='jetson';setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')!.value=choice.pilot??'professional';setup.querySelector<HTMLSelectElement>('[name=startup-livery]')!.value=choice.livery??'industrial';screen.dataset.vehicle=choice.vehicle;screen.dataset.camera=choice.camera;};
- setup.addEventListener('change',()=>{choice=normalizeRideChoice({wheelModel:model.value,vehicle:setup.querySelector<HTMLInputElement>('input[name="startup-vehicle"]:checked')?.value,camera:setup.querySelector<HTMLInputElement>('input[name="startup-camera"]:checked')?.value,pilot:setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')?.value,livery:setup.querySelector<HTMLSelectElement>('[name=startup-livery]')?.value});persist();sync();});sync();
- return {get choice(){return {...choice};},get name(){return rideName(choice);},setCamera(camera:RideChoice['camera']){choice={...choice,camera};persist();sync();},disable(disabled:boolean){setup.querySelectorAll('fieldset').forEach(field=>field.disabled=disabled);}};
+  setup.querySelectorAll<HTMLInputElement>('input').forEach(input=>{input.checked=input.value===(input.name==='startup-vehicle'?(water||choice.vehicle):choice.camera);});fitted.hidden=choice.vehicle!=='jetson'&&choice.vehicle!=='corleo';fitted.querySelector<HTMLElement>('[data-jetson-livery]')!.hidden=choice.vehicle!=='jetson';setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')!.value=choice.pilot??'professional';setup.querySelector<HTMLSelectElement>('[name=startup-livery]')!.value=choice.livery??'industrial';screen.dataset.vehicle=water||choice.vehicle;screen.dataset.camera=choice.camera;};
+ setup.addEventListener('change',()=>{
+  const selected=setup.querySelector<HTMLInputElement>('input[name="startup-vehicle"]:checked')?.value;
+  water=marineKind(selected);
+  choice=normalizeRideChoice({wheelModel:model.value,vehicle:water?'onewheel':selected,camera:setup.querySelector<HTMLInputElement>('input[name="startup-camera"]:checked')?.value,pilot:setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')?.value,livery:setup.querySelector<HTMLSelectElement>('[name=startup-livery]')?.value});persist();sync();});sync();
+ return {get choice(){return {...choice,water};},get name(){return water?marine[water]:rideName(choice);},setCamera(camera:RideChoice['camera']){choice={...choice,camera};persist();sync();},disable(disabled:boolean){setup.querySelectorAll('fieldset').forEach(field=>field.disabled=disabled);}};
 }

@@ -9,6 +9,7 @@ import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting
 import type {ShipWake} from './riverTraffic.ts';
 import {scottLayout} from './fountainLayout.ts';
 import {realisticWaterNormal} from './realisticMaterials.ts';
+import {swimShelf} from './swimShelf.ts';
 import {addShallowWater} from './shallowWater.ts';
 import * as T from 'three';
 import {KOI_POND_ID} from './waterFeatures.ts';
@@ -151,6 +152,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  installWaterWeather(scene,lagoon,'lagoon');installWaterWeather(scene,pond,'lagoon');
  for(const w of map.water){const koi=isKoi(w),mesh=new T.Mesh(polygon(w.points,1.05,w.holes),koi?pond:lagoon);mesh.name=koi?'Koi pond · clear surface':'Lagoon · '+w.name;scene.add(mesh);if(koi){const bed=new T.Mesh(polygon(w.points,.2,w.holes),new T.MeshStandardMaterial({color:0x685f47,roughness:.95}));bed.name='Koi pond gravel bed';scene.add(bed);}}
 
+ const shelf=swimShelf(scene,terrain,nearShader,(x,z)=>waterLevel(map,x,z));
  const shallow=addShallowWater(scene,map,polygon);
  // Separate shallow foam ribbons use the actual mapped shoreline, including islands in ponds.
  const positions:number[]=[],uv:number[]=[],indices:number[]=[];
@@ -176,7 +178,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
    near.geometry.setIndex(lightweight?flatIndex:waveIndex);
    near.material=lightweight?calmWater:nearShader;
    far.material=lightweight?calmWater:farShader;
-  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot();camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??t,weather?.running??true,weather?.reducedMotion??false);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);shallow.update(waterEye.x,waterEye.z,t);
+  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot();camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??t,weather?.running??true,weather?.reducedMotion??false);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);shelf(waterEye,t,near.material===nearShader);shallow.update(waterEye.x,waterEye.z,t);
    if(active&&!terrain.land(active.x,active.z)){const level=waterLevel(map,active.x,active.z),power=active.rpm*Math.max(0,1-Math.max(0,active.y-level)/7);vehicle.value.set(active.x,active.z,power,level);if(power>.05&&t-lastRipple>.32){ripples.value[cursor].set(active.x,active.z,t,power);cursor=(cursor+1)%12;lastRipple=t;}}else vehicle.value.z=0;
    // Match the five-second lifetime in the shader, including on a clock reset.
    activeRipples.value=ripples.value.some(r=>r.w!==0&&t-r.z<5);
