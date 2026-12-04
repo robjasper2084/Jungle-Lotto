@@ -454,7 +454,7 @@ export async function run(){
   report.finalGraphics=await page.evaluate(()=>({quality:document.querySelector('#quality')?.value,fps:document.querySelector('#fps')?.value,antiAliasing:document.querySelector('#anti-aliasing')?.value}));
   assert.deepEqual(report.finalGraphics,report.initialGraphics,'The walk proof changed graphics settings');
   report.nativeEvidence=await page.evaluate(()=>window.__stagedWalkNativeEvidence);
-  if(scope==='exterior')assertExteriorEvidence(report);
+  if(scope==='exterior'){assert.equal(report.headingProjectionVersion,1,'Missing required native heading projection version');assertExteriorEvidence(report);}
   else{
   assertNativeEvidence(report.nativeEvidence);
   assertEntranceTurns(report);
