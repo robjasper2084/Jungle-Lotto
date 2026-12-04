@@ -21,7 +21,7 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
  if(Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),renderer.capabilities.maxTextureSize)<4096)
   throw Error('A 4096-pixel render target is required for this preview.');
  const saved=renderer.getSize(new T.Vector2()),ratio=renderer.getPixelRatio(),fit=canvas.style.objectFit;
- const shadows=renderer.shadowMap,oldShadow=[shadows.enabled,shadows.type,shadows.autoUpdate];
+ const oldShadow=[renderer.shadowMap.enabled,renderer.shadowMap.type,renderer.shadowMap.autoUpdate];
  const aniso=Math.min(16,renderer.capabilities.getMaxAnisotropy()||1),noise=flowTexture(aniso);
  const target=new T.WebGLRenderTarget(W,H,{type:gl.getExtension('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthTexture:new T.DepthTexture(W,H,T.UnsignedIntType)});
  const U={windZ:{value:shared?.texture||noise},sourceZ:{value:target.texture},depthZ:{value:target.depthTexture},noiseZ:{value:noise},invP:{value:null},worldCam:{value:null},
@@ -35,6 +35,14 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
  const removeMotes=addSilt(scene,U.clockZ);
  if(basin)plantBasin(scene);
  const installed=new Set();let paint,craft,lastFrame,disposed=false;
+ let resourcesRetired=false;
+ function retireResources(){
+  if(resourcesRetired)return;resourcesRetired=true;
+  target.dispose();quad.geometry.dispose();quad.material.dispose();probe.dispose();noise.dispose();
+  sun.shadow.map?.dispose();sun.shadow.mapPass?.dispose();
+ }
+ const lose=()=>{if(renderer.getContext().isContextLost())retireResources();};
+ canvas.addEventListener('webglcontextlost',lose);
  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);
  Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.1,far:105});sun.shadow.camera.updateProjectionMatrix();
  sun.shadow.bias=-.00008;sun.shadow.normalBias=.008;scene.add(sun.target);
@@ -78,9 +86,10 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
   U.craftZ.value.copy(craft?.position||camera.position);
   U.lightZ.value.copy(sun.position).sub(sun.target.position).normalize();
   sun.target.position.copy(U.craftZ.value);sun.position.copy(sun.target.position).addScaledVector(U.lightZ.value,45);
-  shadows.enabled=true;shadows.type=T.PCFShadowMap;shadows.autoUpdate=true;
+  const shadows=renderer.shadowMap;shadows.enabled=true;shadows.type=T.PCFShadowMap;shadows.autoUpdate=true;
   const previous=renderer.getRenderTarget(),auto=renderer.autoClear;renderer.autoClear=true;
   try{
+   resourcesRetired=false;
    renderer.setRenderTarget(target);renderer.render(scene,camera);
    renderer.setRenderTarget(previous);
    if(viewport){renderer.setViewport(...viewport);renderer.setScissor(...viewport);renderer.setScissorTest(true)}
@@ -93,12 +102,16 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
   if(disposed)return;
   const stamp=captureStartupContext(renderer),check=()=>{checkStartupAbort(signal);checkStartupContext(renderer,stamp,'submerged water owner recovery');if(disposed)throw Error('Water renderer was disposed during graphics recovery');};
   check();
+  retireResources();
   const environment=new RoomEnvironment(),generator=new T.PMREMGenerator(renderer);let next;
   try{
    next=generator.fromScene(environment,.065);check();
-   const previous=probe;probe=next;next=undefined;scene.environment=probe.texture;previous.dispose();
-  }finally{next?.dispose();generator.dispose();environment.dispose();}
-  target.dispose();sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
+   probe=next;next=undefined;resourcesRetired=false;scene.environment=probe.texture;
+  }finally{
+   let current=true;try{checkStartupContext(renderer,stamp);}catch{current=renderer.getContext().isContextLost();}
+   if(current){next?.dispose();generator.dispose();environment.dispose();}
+  }
+  sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
   // Refill the same color/depth targets and native 4K post pass with the last
   // displayed camera and simulation snapshot, without advancing the vehicle.
   if(lastFrame){
@@ -109,11 +122,12 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
  let owners=liveWaterRenderers.get(renderer);if(!owners){owners=new Set();liveWaterRenderers.set(renderer,owners);}owners.add(recover);
  function dispose(){
   if(disposed)return;disposed=true;owners.delete(recover);if(!owners.size)liveWaterRenderers.delete(renderer);
-  css.remove();paint?.dispose();removeMotes();noise.dispose();target.dispose();quad.geometry.dispose();quad.material.dispose();probe.dispose();
+  canvas.removeEventListener('webglcontextlost',lose);
+  css.remove();paint?.dispose();removeMotes();retireResources();
   scene.environment=null;scene.fog=fog;scene.background=background;
   for(const m of installed){delete m.onBeforeCompile;m.needsUpdate=true}
   sun.shadow.dispose();sun.shadow.map=null;sun.castShadow=false;sun.target.removeFromParent();sun.target.position.set(0,0,0);sun.position.copy(originalSun);
-  [shadows.enabled,shadows.type,shadows.autoUpdate]=oldShadow;
+  [renderer.shadowMap.enabled,renderer.shadowMap.type,renderer.shadowMap.autoUpdate]=oldShadow;
   renderer.setDrawingBufferSize(saved.x,saved.y,ratio);canvas.style.objectFit=fit;
  }
  return {frame,dispose};

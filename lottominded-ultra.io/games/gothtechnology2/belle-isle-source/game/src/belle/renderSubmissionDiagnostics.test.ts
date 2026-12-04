@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as T from 'three';
+import {WebGLProperties} from 'three/src/renderers/webgl/WebGLProperties.js';
+import {RenderSubmissionSummary,NatureRenderProbe} from './renderDiagnostics.ts';
+import {RideProfileStats} from './rideProfileStats.ts';
 import {
   installRenderSubmissionProbe,createEmptyRenderSubmissionFrame,copyRenderSubmissionFrame,
-  renderSubmissionOperationNames,type RenderSubmissionProbe,
+  renderSubmissionOperationNames,renderProgramLinkLimit,renderProgramKeyLimit,type RenderSubmissionProbe,
 } from './renderSubmissionDiagnostics.ts';
 
 function fixture(){
@@ -203,4 +207,133 @@ test('snapshots and resets are isolated; malformed values are rejected without r
   const malformed=createEmptyRenderSubmissionFrame();malformed.operations.draw.cpuMs=NaN;assert.equal(copyRenderSubmissionFrame(malformed),null);
   assert.equal(copyRenderSubmissionFrame({get operations(){throw Error('bad');}}),null);
   assert.equal(copyRenderSubmissionFrame(null),null);probe.dispose();
+});
+
+function linkedFixture(){
+  let time=0,queries=0,links=0,link=true,programId=11,cacheKey='physical,highp,srgb,306,128,old';
+  const properties=new WebGLProperties(),material=new T.MeshStandardMaterial(),geometry=new T.BoxGeometry();
+  const first=new T.Mesh(geometry,material),second=new T.Mesh(geometry,material),scene=new T.Scene();
+  first.name='MacArthur limestone';second.name='Shared limestone copy';material.name='Limestone';scene.add(first,second);
+  const oldEnvironment=new T.WebGLRenderTarget(192,128).texture,newEnvironment=new T.WebGLRenderTarget(192,256).texture;
+  oldEnvironment.mapping=newEnvironment.mapping=T.CubeUVReflectionMapping;scene.environment=newEnvironment;scene.fog=new T.FogExp2(0xffffff,.01);
+  const cached=properties.get(material) as Record<string,unknown>;
+  Object.assign(cached,{currentProgram:{id:10,cacheKey:'physical,highp,srgb,306,128,old'},environment:oldEnvironment,envMap:oldEnvironment,
+    fog:scene.fog,__version:0,lightsStateVersion:1,toneMapping:4,outputColorSpace:'srgb',numClippingPlanes:0,numIntersection:0,
+    uniforms:Object.fromEntries(['directionalLights','pointLights','spotLights','hemisphereLights','rectAreaLights','directionalLightShadows','pointLightShadows','spotLightShadows','spotLightMap'].map(name=>[name,{value:Array(name==='pointLights'?4:1).fill(null)}]))});
+  const gl={linkProgram(){links++;time+=2;},getProgramParameter(){queries++;throw Error('Observer must not query GL');}};
+  const receiver:unknown[]=[];
+  const renderer={properties,getContext:()=>gl,getRenderTarget:()=>null,toneMapping:4,_outputColorSpace:'srgb',shadowMap:{enabled:false,type:1},
+    renderBufferDirect(this:unknown,..._args:unknown[]){receiver.push(this);if(link){gl.linkProgram();cached.currentProgram={id:programId,cacheKey};cached.environment=cached.envMap=newEnvironment;}time+=3;return material;}};
+  const probe=installRenderSubmissionProbe(renderer,scene,()=>time);
+  return {probe,renderer,scene,material,geometry,first,second,cached,receiver,oldEnvironment,newEnvironment,
+    set(next:{link?:boolean;id?:number;key?:string}){if(next.link!==undefined)link=next.link;if(next.id!==undefined)programId=next.id;if(next.key!==undefined)cacheKey=next.key;},
+    draw(object=first){return renderer.renderBufferDirect({},scene,geometry,material,object);},get queries(){return queries;},get links(){return links;}};
+}
+
+test('linked draws retain changed and shared native program keys without inventing rows for reuse',()=>{
+  const f=linkedFixture();f.set({key:'physical,highp,srgb,306,256,new'});f.probe.beginFrame(true);
+  assert.equal(f.draw(),f.material);f.set({link:false});assert.equal(f.draw(f.second),f.material);
+  const frame=f.probe.finishFrame()!,row=frame.programLinks[0];
+  assert.equal(frame.linkedDirectDraws,1);assert.equal(frame.linkedDirectCalls,1);assert.equal(frame.programLinks.length,1);
+  assert.equal(row.object,'MacArthur limestone');assert.equal(row.completed,true);
+  assert.equal(row.before.programId,10);assert.equal(row.after.programId,11);
+  assert.equal(row.before.cacheKey,'physical,highp,srgb,306,128,old');assert.equal(row.after.cacheKey,'physical,highp,srgb,306,256,new');
+  assert.equal(row.before.environment!.height,128);assert.equal(row.after.environment!.height,256);
+  assert.equal(row.atLink.environment!.height,256);assert.equal(row.afterDraw.environment!.height,256);
+  assert.equal(row.before.uniformLightCounts.pointLights,4);assert.equal(row.atLink.fog,'FogExp2');
+  assert.equal(row.atLink.target,null);assert.equal(row.atLink.outputColorSpace,'srgb');assert.equal(row.atLink.shadowEnabled,false);
+  assert(row.before.available&&row.after.available&&row.atLink.available&&row.afterDraw.available);
+  assert.equal(f.queries,0);assert.equal(f.links,1);assert.deepEqual(f.receiver,[f.renderer,f.renderer]);
+  const summary=new RenderSubmissionSummary();summary.add(frame);assert.equal(summary.report().programKeyEvidence.callbackCaptureComplete,true);
+  summary.invalidSample();assert.equal(summary.report().programKeyEvidence.callbackCaptureComplete,false,'An invalid diagnostic callback leaves its native links unknown');
+  // A native recreation can keep the exact same key. Preserve both IDs rather
+  // than classifying every link as a new shader variant.
+  f.set({link:true,id:12});f.probe.beginFrame(true);f.draw(f.second);const next=f.probe.finishFrame()!.programLinks[0];
+  assert.equal(next.before.cacheKey,next.after.cacheKey);assert.equal(next.before.programId,11);assert.equal(next.after.programId,12);f.probe.dispose();
+});
+
+test('linked state copies are detached and unknown source fields cannot retain object references',()=>{
+  const f=linkedFixture();f.probe.beginFrame(true);f.draw();const frame=f.probe.finishFrame()!;
+  const copy=copyRenderSubmissionFrame(frame)!;copy.programLinks[0].before.environment!.height=999;
+  copy.programLinks[0].after.uniformLightCounts.pointLights=999;copy.programLinks[0].afterDraw.environment!.width=999;
+  assert.equal(frame.programLinks[0].before.environment!.height,128);assert.equal(frame.programLinks[0].after.uniformLightCounts.pointLights,4);assert.equal(frame.programLinks[0].afterDraw.environment!.width,192);
+  const unsafe=frame.programLinks[0].before as unknown as Record<string,unknown>;unsafe.liveSource=f.scene;
+  assert.equal('liveSource' in copyRenderSubmissionFrame(frame)!.programLinks[0].before,false);
+  f.cached.currentProgram={id:99,cacheKey:'changed later'};(f.newEnvironment.source.data as {height:number}).height=1024;
+  assert.equal(frame.programLinks[0].after.programId,11);assert.equal(frame.programLinks[0].after.environment!.height,256);
+  frame.programLinks[0].after.cacheKeyLength=0;assert.equal(copyRenderSubmissionFrame(frame),null);f.probe.dispose();
+});
+
+test('profile current/preceding callback receipts survive input and returned-report mutation',()=>{
+  const f=linkedFixture(),stats=new RideProfileStats(),nature=new NatureRenderProbe(()=>0);
+  f.set({key:'physical,new-layout'});f.probe.beginFrame(true);f.draw();const submission=f.probe.finishFrame()!;
+  nature.beginFrame(true);nature.pass();const frame={dt:.3,times:[1,2,3,99,1],draws:1,triangles:1,textures:1,geometries:1,x:393,z:711,speed:2,place:'Bridge',eligible:true,hidden:false,nature:nature.finishFrame()!};
+  stats.sample({...frame,submission});submission.programLinks[0].after.cacheKey='mutated input';submission.programLinks[0].before.environment!.height=999;
+  stats.sample({...frame,dt:.4,x:394,times:[1,2,3,1,1]});
+  const report=stats.report(),previous=report.slowFrames[0].previousEligibleCallback!.submission!.programLinks[0];
+  assert.equal(previous.after.cacheKey,'physical,new-layout');assert.equal(previous.before.environment!.height,128);
+  report.renderDiagnostics!.topRenderWork[0].submission!.programLinks[0].after.cacheKey='mutated top row';previous.atLink.environment!.height=999;
+  report.submissionDiagnostics!.programKeyEvidence.droppedRows=999;
+  const again=stats.report();assert.equal(again.renderDiagnostics!.topRenderWork[0].submission!.programLinks[0].after.cacheKey,'physical,new-layout');
+  assert.equal(again.slowFrames[0].previousEligibleCallback!.submission!.programLinks[0].atLink.environment!.height,256);
+  assert.equal(again.submissionDiagnostics!.programKeyEvidence.callbackCaptureComplete,true);assert.equal(again.submissionDiagnostics!.programKeyEvidence.droppedRows,0);f.probe.dispose();
+});
+
+test('linked receipts expose row/key truncation and summaries retain missing evidence without altering timings',()=>{
+  const f=linkedFixture(),long='x'.repeat(renderProgramKeyLimit+7);f.set({key:long});f.probe.beginFrame(true);
+  for(let i=0;i<renderProgramLinkLimit+2;i++)f.draw();const frame=f.probe.finishFrame()!;
+  assert.equal(frame.programLinks.length,renderProgramLinkLimit);assert.equal(frame.droppedProgramLinks,2);assert.equal(frame.linkedDirectDraws,130);assert.equal(frame.linkedDirectCalls,130);
+  assert.equal(frame.programLinks[0].after.cacheKey!.length,renderProgramKeyLimit);assert.equal(frame.programLinks[0].after.cacheKeyLength,long.length);
+  assert.equal(frame.operations.programLink.calls,130);assert.equal(frame.operations.programLink.cpuMs,260);
+  const summary=new RenderSubmissionSummary();summary.add(frame);const report=summary.report();
+  assert.equal(report.programKeyEvidence.callbackCaptureComplete,false);assert.equal(report.programKeyEvidence.droppedRows,2);assert(report.programKeyEvidence.truncatedKeys>0);
+  assert.equal(report.operations.programLink.calls,130);assert.equal(f.queries,0);f.probe.dispose();
+});
+
+test('inactive receipts do not inspect caches and hostile metadata cannot replace a native exception',()=>{
+  let time=0,reads=0,getters=0;const native=Error('native draw failed');
+  const gl={linkProgram(){time++;}};
+  const material={id:1,name:'surface',type:'MeshStandardMaterial'};
+  const renderer={properties:{has(){reads++;throw Error('cache unavailable');},get(){throw Error('must not get');}},getContext:()=>gl,
+    get getRenderTarget(){getters++;throw Error('must not invoke target getter');},
+    renderBufferDirect(..._args:unknown[]){gl.linkProgram();throw native;}};
+  const probe=installRenderSubmissionProbe(renderer,{},()=>time);
+  assert.throws(()=>renderer.renderBufferDirect(null,null,{id:3},material,{id:2}),error=>error===native);assert.equal(reads,0);assert.equal(getters,0);
+  probe.beginFrame(true);assert.throws(()=>renderer.renderBufferDirect(null,null,{id:3},material,{id:2}),error=>error===native);
+  const frame=probe.finishFrame()!,row=frame.programLinks[0];assert.equal(row.completed,false);assert.equal(row.before.available,false);assert.equal(row.after.available,false);assert.equal(row.atLink.available,false);assert.equal(getters,0);
+  assert.equal(frame.operations.programLink.calls,1);assert.equal(frame.invalidObservations,0);
+  const summary=new RenderSubmissionSummary();summary.add(frame);assert.equal(summary.report().programKeyEvidence.incompleteRows,1);probe.dispose();
+});
+
+test('nested native links belong only to the innermost direct call and cancellation drops stale scopes',()=>{
+  let time=0,reset=false;let probe:RenderSubmissionProbe;
+  const gl={linkProgram(){time++;}},material={id:1,name:'shared',type:'MeshStandardMaterial'};
+  const renderer={getContext:()=>gl,renderBufferDirect(level:number,...args:unknown[]){if(level)renderer.renderBufferDirect(0,...args);else{gl.linkProgram();if(reset){probe.cancelFrame();probe.beginFrame(true);}}time++;}};
+  probe=installRenderSubmissionProbe(renderer,{},()=>time);probe.beginFrame(true);renderer.renderBufferDirect(1,{}, {id:3},material,{id:2});
+  let frame=probe.finishFrame()!;assert.equal(frame.operations.directDraw.calls,2);assert.equal(frame.linkedDirectDraws,1);assert.equal(frame.linkedDirectCalls,1);assert.equal(frame.programLinks.length,1);
+  reset=true;probe.beginFrame(true);renderer.renderBufferDirect(1,{}, {id:3},material,{id:2});frame=probe.finishFrame()!;
+  assert.equal(frame.linkedDirectDraws,0);assert.equal(frame.programLinks.length,0);probe.dispose();
+});
+
+test('metadata reset after the native draw cannot leak old timing or keys into a new frame',()=>{
+  let time=0,reads=0;let probe:RenderSubmissionProbe;
+  const gl={linkProgram(){time+=5;}},material={id:1,name:'old surface',type:'MeshStandardMaterial'};
+  const cache={currentProgram:{id:1,cacheKey:'old'}};
+  const renderer={properties:{has:()=>true,get(){if(++reads===2){probe.cancelFrame();probe.beginFrame(true);}return cache;}},getContext:()=>gl,
+    renderBufferDirect(..._args:unknown[]){gl.linkProgram();}};
+  probe=installRenderSubmissionProbe(renderer,{},()=>time);probe.beginFrame(true);
+  renderer.renderBufferDirect(null,null,{id:3},material,{id:2,name:'old draw'});
+  assert.deepEqual(probe.finishFrame(),createEmptyRenderSubmissionFrame());probe.dispose();
+});
+
+test('revoked metadata proxies cannot prevent or replace original linked draws',()=>{
+  const revoked=Proxy.revocable([],{});revoked.revoke();let nativeCalls=0,links=0,time=0;
+  const originalError=Error('original failure'),gl={linkProgram(){links++;time++;}};
+  const cached={currentProgram:{id:1,cacheKey:'physical'},uniforms:{directionalLights:{value:revoked.proxy}}};
+  const renderer={properties:{has:()=>true,get:()=>cached},getContext:()=>gl,getRenderTarget:()=>({textures:revoked.proxy}),
+    renderBufferDirect(..._args:unknown[]){nativeCalls++;gl.linkProgram();throw originalError;}};
+  const probe=installRenderSubmissionProbe(renderer,{},()=>time);probe.beginFrame(true);
+  assert.throws(()=>renderer.renderBufferDirect(null,{}, {id:1},{id:2},{id:3}),error=>error===originalError);
+  const frame=probe.finishFrame()!;assert.equal(nativeCalls,1);assert.equal(links,1);assert.equal(frame.programLinks.length,1);
+  assert.equal(frame.programLinks[0].before.available,false);assert.equal(frame.programLinks[0].after.available,false);assert.equal(frame.programLinks[0].afterDraw.available,false);probe.dispose();
 });

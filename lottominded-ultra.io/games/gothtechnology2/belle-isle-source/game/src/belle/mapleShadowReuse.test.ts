@@ -36,11 +36,11 @@ test('static depth is copied while moving casters are rendered on every refresh'
   }},
   xr:{isPresenting:false},capabilities:{reversedDepthBuffer:false},domElement:new EventTarget(),
  };
- const nativeDraw=renderer.renderBufferDirect;
+ const nativeDraw=renderer.renderBufferDirect,nativeShadowRender=renderer.shadowMap.render;
  installMapleShadowReuse(renderer as unknown as T.WebGLRenderer,scene,[maple],()=>true);
- const render=renderer.shadowMap.render as T.WebGLRenderer['shadowMap']['render'];
  function refresh(){
   renderer.shadowMap.needsUpdate=true;
+  const render=renderer.shadowMap.render as T.WebGLRenderer['shadowMap']['render'];
   render.call(renderer.shadowMap,[light],scene,camera);
   assert.equal(light.shadow.map,main);
   assert.equal(renderer.renderBufferDirect,nativeDraw);
@@ -63,4 +63,17 @@ test('static depth is copied while moving casters are rendered on every refresh'
  refresh();
  assert.equal(copies,6,'copy failure restores the complete original shadow pass');
  assert.equal(target,null);
+ for(let generation=0;generation<2;generation++){
+  const before:{treeDraws:number;actorDraws:number;copies:number}={treeDraws,actorDraws,copies};
+  const retiredOwner=renderer.shadowMap;
+  copyFails=false;depth.clear();
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  renderer.shadowMap={...retiredOwner,render:nativeShadowRender};
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+  assert.equal(retiredOwner.render,nativeShadowRender,'the retired owner no longer holds the cache wrapper');
+  for(let i=0;i<6;i++)refresh();
+  assert.equal(treeDraws-before.treeDraws,3,'fresh static depths are cached again after restoration');
+  assert.equal(actorDraws-before.actorDraws,6,'moving casters remain present on every restored refresh');
+  assert.equal(copies-before.copies,4,'the new native owner uses its newly rendered depth cache');
+ }
 });

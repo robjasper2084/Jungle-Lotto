@@ -638,7 +638,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   el<HTMLButtonElement>('hover-enter').disabled=locationFollowing||inTrial||!!slide?.active;
  }
  trials=new IslandTrials(scene,data,terrain,canvas,{
-  ready:()=>active||!start.disabled,
+  ready:()=>!graphicsGuard.blocked&&(active||!start.disabled),
   available:()=>!locationFollowing&&!coop?.active&&!vr?.active&&!race?.active&&!fishing?.active&&!slide?.active,
   running:()=>!locationFollowing&&active&&!paused&&!document.hidden&&renderFocused&&!vr?.active&&!race?.active&&!fishing?.active&&!slide?.active&&!online?.inputBlocked&&!hasOpenDialog(),
   reducedMotion:()=>reduced,
@@ -648,12 +648,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   assistance:(boost,wind,teammate,density=0)=>{hover?.setCircuitAssistance(boost,wind,teammate);world.sky.setCircuitCloudDensity(density);},
   clear,
   prepare:async(course,signal,room)=>{
-   if(signal.aborted||vr?.active||starting||locationFollowing)return false;
+   if(signal.aborted||graphicsGuard.blocked||vr?.active||starting||locationFollowing)return false;
    activities?.interrupt('Activity ended when the time trial started. Your records are saved.');
    race?.stop();fishing?.stop();slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();clear();
    document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());
-   if(!room)await online?.leave();if(signal.aborted)return false;
-   if(course.vehicle==='hoverbike'){await hover!.selectVehicle({vehicle:'hoverbike',camera:'tpp'},scene,signal);await hover!.prepare(scene,true,signal);if(signal.aborted)return false;}
+   if(!room)await online?.leave();if(signal.aborted||graphicsGuard.blocked)return false;
+   if(course.vehicle==='hoverbike'){await hover!.selectVehicle({vehicle:'hoverbike',camera:'tpp'},scene,signal);if(signal.aborted||graphicsGuard.blocked)return false;await hover!.prepare(scene,true,signal);if(signal.aborted||graphicsGuard.blocked)return false;}
    startup.leave(()=>{});active=true;paused=false;el('pause').textContent='Pause';world.sky.preview(false);
    destination=undefined;chooseView(false);cameraYaw=0;cameraPitch=.1;snap=true;
    const grid=room?.spawn??course.start;

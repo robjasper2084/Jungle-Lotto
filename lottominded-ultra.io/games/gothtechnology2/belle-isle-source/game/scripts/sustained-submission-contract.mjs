@@ -9,6 +9,7 @@ export const SUBMISSION_LIMITATIONS=Object.freeze([
  'The existing observer intercepts core GL calls, not extension calls such as WEBGL_multi_draw. Named direct draws still include their nested work.',
  'The original startup link observers can remain captured beneath instance-level submission hooks after prototype cleanup. Their additional bookkeeping is part of diagnostic overhead.',
  'Each callback retains its three most expensive named direct draws. The report retains at most 100 slow intervals and 100 expensive render callbacks; no other samples are reconstructed.',
+ 'Only direct draws that actually invoke linkProgram retain old/new cached program keys and JavaScript renderer state. Each callback retains at most 128 such rows and 8192 UTF-16 units per key; explicit counts expose dropped rows, incomplete snapshots and key truncation. This metadata adds observer overhead and never changes original performance gates.',
  'A slow interval and its preceding eligible callback are associated observations, not proof of a particular draw causing the interval.',
 ]);
 

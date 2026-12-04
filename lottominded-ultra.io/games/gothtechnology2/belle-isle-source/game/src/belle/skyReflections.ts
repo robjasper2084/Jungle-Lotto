@@ -18,6 +18,7 @@ export class SkyReflections {
  private last=-Infinity;private lastHour=0;private lastCoverage=0;private disabled=false;private disposed=false;
  private lastCost=0;private captures=0;private startupGate=new ReflectionStartupGate();
  private interrupted=false;
+ private resourcesRetired=false;
  private lastCapture:{clock:number;hour:number;coverage:number;size:number;uniforms:T.ShaderMaterial['uniforms']}|undefined;
  constructor(scene:T.Scene,renderer:T.WebGLRenderer,source:T.ShaderMaterial){
   this.scene=scene;this.renderer=renderer;this.fallback=scene.environment;this.generator=new T.PMREMGenerator(renderer);
@@ -28,7 +29,17 @@ export class SkyReflections {
   renderer.domElement.addEventListener('webglcontextlost',this.restored);
   renderer.domElement.addEventListener('webglcontextrestored',this.restored);
  }
- private restored=()=>{this.interrupted=true;this.startupGate.protect(performance.now());};
+ private restored=()=>{
+  this.interrupted=true;this.startupGate.protect(performance.now());
+  // Three replaces its caches on restoration, but old resource dispose
+  // listeners retain the old native handles. Retire them while GL is lost.
+  if(this.renderer.getContext().isContextLost())this.retireResources();
+ };
+ private retireResources(){
+  if(this.resourcesRetired)return;this.resourcesRetired=true;
+  this.generator.dispose();this.target?.dispose();
+  this.probe.geometry.dispose();this.probe.material.dispose();
+ }
  observe(frameMs:number,eligible:boolean){this.startupGate.observe(frameMs,eligible);}
  protect(){this.startupGate.protect(performance.now());}
  prepare(clock:number,hour:number,coverage:number,quality:string){
@@ -56,10 +67,9 @@ export class SkyReflections {
   if(this.disposed)throw Error('Sky reflections were disposed during graphics recovery');
   const stamp=captureStartupContext(this.renderer),check=()=>{checkStartupAbort(signal);checkStartupContext(this.renderer,stamp,'sky reflection recovery');};
   check();
-  const previous=this.target;
   const environment=this.scene.environment,captured=this.lastCapture,uniforms=this.probe.material.uniforms;
-  this.fallback=fallback;this.generator.dispose();this.generator=new T.PMREMGenerator(this.renderer);
-  previous?.dispose();this.target=undefined;this.disabled=false;
+  this.fallback=fallback;this.retireResources();this.generator=new T.PMREMGenerator(this.renderer);
+  this.target=undefined;this.resourcesRetired=false;this.disabled=false;
   try{
    if(captured){
     this.probe.material.uniforms=captured.uniforms;
@@ -76,16 +86,21 @@ export class SkyReflections {
   const xr=renderer.xr.enabled,tone=renderer.toneMapping,autoClear=renderer.autoClear;
   const viewport=renderer.getViewport(new T.Vector4()),scissor=renderer.getScissor(new T.Vector4()),scissorTest=renderer.getScissorTest();
   const clear=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha(),begin=performance.now();
+  const stamp=captureStartupContext(renderer);
   let next:T.WebGLRenderTarget|undefined;
   try{
-   const stamp=captureStartupContext(renderer);
    verify?.();next=this.generator.fromScene(this.probeScene,0,.1,100,{size});
    checkStartupContext(renderer,stamp,'sky reflection capture');verify?.();
    const previous=this.target;this.target=next;this.scene.environment=next.texture;previous?.dispose();
    next=undefined;
    this.last=clock;this.lastHour=hour;this.lastCoverage=coverage;this.captures++;
    this.lastCapture={clock,hour,coverage,size,uniforms:copyUniforms(this.probe.material.uniforms)};
-  }catch(error){next?.dispose();this.disabled=true;if(verify)throw error;console.warn('Dynamic sky reflections unavailable; keeping the last valid environment.',error);}
+  }catch(error){
+   // A candidate not yet returned by PMREM cannot be retired by the owner
+   // listener. A completed loss/restore already freed its native allocation.
+   let current=true;try{checkStartupContext(renderer,stamp);}catch{current=renderer.getContext().isContextLost();}
+   if(current)next?.dispose();this.disabled=true;if(verify)throw error;console.warn('Dynamic sky reflections unavailable; keeping the last valid environment.',error);
+  }
   finally{
    this.lastCost=performance.now()-begin;
    renderer.setRenderTarget(oldTarget,face,mip);renderer.xr.enabled=xr;renderer.toneMapping=tone;renderer.autoClear=autoClear;
@@ -93,5 +108,5 @@ export class SkyReflections {
   }
  }
  get stats(){return{captures:this.captures,captureCpuMs:this.lastCost,usingFallback:!this.target,disabled:this.disabled,startup:this.startupGate.stats};}
- dispose(){if(this.disposed)return;this.disposed=true;this.renderer.domElement.removeEventListener('webglcontextlost',this.restored);this.renderer.domElement.removeEventListener('webglcontextrestored',this.restored);if(this.scene.environment===this.target?.texture)this.scene.environment=this.fallback;this.target?.dispose();this.generator.dispose();this.probe.geometry.dispose();this.probe.material.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.renderer.domElement.removeEventListener('webglcontextlost',this.restored);this.renderer.domElement.removeEventListener('webglcontextrestored',this.restored);if(this.scene.environment===this.target?.texture)this.scene.environment=this.fallback;this.retireResources();}
 }

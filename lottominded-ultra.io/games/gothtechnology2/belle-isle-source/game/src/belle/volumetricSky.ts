@@ -87,6 +87,7 @@ export class VolumetricSky {
  private frame=0;private row=0;private back=0;private complete=false;private lastSun=new T.Vector3();private lastCoverage=-1;
  private activeFrame:SkyFrame|undefined;private visibleFrame:SkyFrame|undefined;private probeFrame:SkyFrame|undefined;
  private interrupted=false;private disposed=false;
+ private resourcesRetired=false;
  private viewport=new T.Vector4();private scissor=new T.Vector4();
  private probeScene=new T.Scene();private probeTarget=new T.WebGLRenderTarget(SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT,{type:T.HalfFloatType,depthBuffer:false});private probeCopy:T.ShaderMaterial;private pmrem:T.PMREMGenerator;private probe?:T.WebGLRenderTarget;private lastProbe=-Infinity;
  enabled=true;
@@ -101,7 +102,16 @@ export class VolumetricSky {
   renderer.domElement.addEventListener('webglcontextlost',this.invalidate);
   renderer.domElement.addEventListener('webglcontextrestored',this.invalidate);
  }
- private invalidate=()=>{this.interrupted=true;skyRadiance.ready.value=0;};
+ private invalidate=()=>{this.interrupted=true;skyRadiance.ready.value=0;if(this.renderer.getContext().isContextLost())this.retireResources();};
+ private retireResources(){
+  if(this.resourcesRetired)return;this.resourcesRetired=true;
+  // Keep CPU target identities, captured times and row progress. Only their
+  // lost allocations/listeners are retired before Three replaces its caches.
+  this.probe?.dispose();this.pmrem.dispose();this.probeTarget.dispose();
+  for(const target of this.targets)target.dispose();
+  for(const scene of [this.scene,this.probeScene])scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];for(const material of materials)material.dispose();}});
+  this.uniforms.volumeNoise.value.dispose();
+ }
  private applyFrame(frame:SkyFrame){
   this.uniforms.sun.value.copy(frame.sun);
   for(const key of ['zenith','horizon','warm','sunColor'] as const)this.uniforms[key].value.copy(frame[key]);
@@ -147,8 +157,7 @@ export class VolumetricSky {
   check();this.interrupted=true;skyRadiance.ready.value=0;
   const back=this.targets[this.back],front=this.targets[1-this.back];
   const visible=this.visibleFrame,probeFrame=this.probeFrame,active=this.activeFrame;
-  this.probe?.dispose();this.probe=undefined;this.pmrem.dispose();this.pmrem=new T.PMREMGenerator(r);
-  this.probeTarget.dispose();for(const target of this.targets)target.dispose();
+  this.retireResources();this.probe=undefined;this.pmrem=new T.PMREMGenerator(r);this.resourcesRetired=false;
   const withState=<R>(work:()=>R):R=>{
    const target=r.getRenderTarget(),face=r.getActiveCubeFace(),mip=r.getActiveMipmapLevel();
    const viewport=r.getViewport(new T.Vector4()),scissor=r.getScissor(new T.Vector4());
@@ -185,7 +194,10 @@ export class VolumetricSky {
      r.setRenderTarget(this.probeTarget);r.setViewport(0,0,SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT);r.setScissorTest(false);r.render(this.probeScene,this.camera);check();
      this.probeTarget.texture.mapping=T.EquirectangularReflectionMapping;
      const next=this.pmrem.fromEquirectangular(this.probeTarget.texture);
-     try{check();return next;}catch(error){next.dispose();throw error;}
+     try{check();return next;}catch(error){
+      let current=true;try{checkStartupContext(r,stamp);}catch{current=r.getContext().isContextLost();}
+      if(current)next.dispose();throw error;
+     }
     });
    }
    if(this.row&&active)await redraw(back,active,this.row);
@@ -195,5 +207,5 @@ export class VolumetricSky {
    this.interrupted=false;
   }finally{if(active)this.applyFrame(active);}
  }
- dispose(){if(this.disposed)return;this.disposed=true;this.renderer.domElement.removeEventListener('webglcontextlost',this.invalidate);this.renderer.domElement.removeEventListener('webglcontextrestored',this.invalidate);if(this.world.environment===this.probe?.texture)this.world.environment=null;this.probe?.dispose();this.pmrem.dispose();this.probeTarget.dispose();for(const t of this.targets)t.dispose();for(const scene of[this.scene,this.probeScene])scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});skyRadiance.ready.value=0;}
+ dispose(){if(this.disposed)return;this.disposed=true;this.renderer.domElement.removeEventListener('webglcontextlost',this.invalidate);this.renderer.domElement.removeEventListener('webglcontextrestored',this.invalidate);if(this.world.environment===this.probe?.texture)this.world.environment=null;this.retireResources();skyRadiance.ready.value=0;}
 }

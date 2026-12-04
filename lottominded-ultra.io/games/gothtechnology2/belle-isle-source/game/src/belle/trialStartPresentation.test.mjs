@@ -8,7 +8,7 @@ function fixture(){
  const callbacks=new Map(),paints=new Map(),calls={draw:0,after:0,deleted:0,flush:0,wait:0};
  const timing={now:()=>now,later:(fn,ms)=>{const id=++next;callbacks.set(id,{fn,at:now+ms});return id;},cancelLater:id=>callbacks.delete(id),paint:fn=>{const id=++next;paints.set(id,fn);return id;},cancelPaint:id=>paints.delete(id)};
  const gl={SYNC_GPU_COMMANDS_COMPLETE:10,ALREADY_SIGNALED:1,CONDITION_SATISFIED:2,WAIT_FAILED:3,TIMEOUT_EXPIRED:4,isContextLost:()=>lost,fenceSync:()=>({}),deleteSync:()=>calls.deleted++,flush:()=>calls.flush++,clientWaitSync:(_f,flags,timeout)=>{assert.equal(flags,0);assert.equal(timeout,0);calls.wait++;return status;}};
- const scene={onAfterRender:()=>calls.after++},camera={},canvas={width:390,height:340};
+ const scene={onAfterRender:()=>calls.after++},camera={},canvas=Object.assign(new EventTarget(),{width:390,height:340});
  const original=(s,c)=>{calls.draw++;if(renderError)throw renderError;s.onAfterRender?.(renderer,s,c);};
  const renderer={xr:{isPresenting:false},domElement:canvas,getRenderTarget:()=>target,getContext:()=>gl,render:original};
  const controller=new TrialStartPresentation(scene,()=>countdown,timing);
@@ -68,6 +68,38 @@ test('context loss, a failed fence and a renderer exception cannot become readin
   if(kind==='lost')f.setLost(true);if(kind==='fence')f.setStatus(f.gl.WAIT_FAILED);if(kind==='draw')f.setError(Error('draw failed'));
   if(kind==='draw')assert.throws(f.draw,/draw failed/);else f.draw();
   await assert.rejects(p);assert.notEqual(f.controller.snapshot.state,'ready');f.controller.dispose();}
+});
+test('a loss and restoration between fence polls retires the sync without querying or deleting it',async()=>{
+ const f=fixture();f.setStatus(f.gl.TIMEOUT_EXPIRED);
+ const p=f.controller.prepare(new AbortController().signal);p.catch(()=>{});f.draw();
+ const stale=[...f.callbacks.values()].map(t=>t.fn),waits=f.calls.wait;
+ f.setLost(true);f.canvas.dispatchEvent(new Event('webglcontextlost'));
+ f.setLost(false);f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+ assert.equal(f.controller.snapshot.holding,false,'a native interruption releases the retained starting frame immediately');
+ assert.equal(f.callbacks.size,0,'no invalidated fence poll remains scheduled');
+ await assert.rejects(p,/context changed/);
+ stale.forEach(fn=>fn());f.advance(16);
+ assert.equal(f.calls.wait,waits);assert.equal(f.calls.deleted,0);
+ assert.equal(f.controller.snapshot.holding,false);assert.equal(f.callbacks.size,0);
+ const fresh=f.controller.prepare(new AbortController().signal);
+ f.setStatus(f.gl.CONDITION_SATISFIED);f.draw();f.paint();f.paint();await fresh;
+ assert.equal(f.calls.deleted,1,'the fresh context owns and releases its own sync');
+ f.controller.dispose();
+});
+test('interruption after GPU completion prevents late paint readiness and a stale retained frame',async()=>{
+ for(const complete of [false,true]){
+  const f=fixture(),p=f.controller.prepare(new AbortController().signal);p.catch(()=>{});f.draw();
+  const stale=[...f.paints.values()];
+  if(complete){f.paint();f.paint();await p;f.setCountdown(true);}
+  f.setLost(true);f.canvas.dispatchEvent(new Event('webglcontextlost'));
+  f.setLost(false);f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+  stale.forEach(fn=>fn());
+  assert.equal(f.controller.snapshot.holding,false,'a restored framebuffer cannot reuse the old countdown image');
+  if(!complete)await assert.rejects(p,/context changed/);
+  assert.equal(f.controller.snapshot.holding,false);assert.notEqual(f.controller.snapshot.state,'ready');
+  const before=f.calls.draw;f.draw();assert.equal(f.calls.draw,before+1,'restored countdown gets a real frame');
+  f.controller.dispose();
+ }
 });
 test('resizing during the countdown renders a new surface, and exit returns ordinary rendering',async()=>{
  const f=fixture(),p=f.controller.prepare(new AbortController().signal);f.draw();f.paint();f.paint();await p;f.setCountdown(true);

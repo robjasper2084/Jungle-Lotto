@@ -113,9 +113,10 @@ try{
   // A fresh document gets a fresh token even if a reload replays this prelude.
   Object.defineProperty(window,'__graphicsEvidenceDocument',{value:token+':'+performance.timeOrigin+':'+Math.random()});
  },{cap,token});
- page.on('pageerror',error=>report.errors.push(errorText(error)));
+ const observedTiming=()=>({atHostMs:Date.now()-started,status:report.status,cycle:activeCycle?.index??null,stage:activeCycle?.stage??null});
+ page.on('pageerror',error=>{report.errors.push(errorText(error));report.console.push({type:'pageerror',text:errorText(error),...observedTiming()});});
  page.on('console',message=>{
-  if(['error','warning'].includes(message.type()))report.console.push({type:message.type(),text:message.text()});
+  if(['error','warning'].includes(message.type()))report.console.push({type:message.type(),text:message.text(),...observedTiming()});
   if(message.type()==='error')report.errors.push(message.text());
  });
  page.on('requestfailed',request=>report.failedRequests.push({url:request.url(),error:request.failure()?.errorText??'unknown'}));
@@ -139,6 +140,10 @@ try{
  await page.waitForFunction(()=>document.querySelector('#welcome')?.dataset.state==='ready'||document.querySelector('#welcome')?.dataset.state==='error',undefined,{timeout:180_000});
  await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
  await page.waitForFunction(()=>typeof window.__belleGraphicsRecovery==='function');
+ const clockRequestAtHostMs=Date.now()-started;
+ report.browserClock={...await page.evaluate(()=>({timeOrigin:performance.timeOrigin,now:performance.now()})),
+  hostTimeOrigin:started,requestAtHostMs:clockRequestAtHostMs,responseAtHostMs:Date.now()-started,
+  note:'Console timestamps are host receipt times, not exact browser emission times. This bounded clock sample supports approximate correlation with browser context-event times.'};
  report.gpu=await page.locator('#game').evaluate(canvas=>{
   const gl=canvas.getContext('webgl2');if(!gl||gl.isContextLost())throw Error('Game WebGL2 unavailable');
   const extension=gl.getExtension('WEBGL_debug_renderer_info');

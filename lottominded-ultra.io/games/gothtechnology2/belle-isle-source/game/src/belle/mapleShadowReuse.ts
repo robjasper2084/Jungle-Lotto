@@ -5,8 +5,8 @@ import {PCFShadowMap,type Camera,type DirectionalLight,type InstancedMesh,type M
 export function installMapleShadowReuse(
  renderer:WebGLRenderer,world:Scene,maples:readonly InstancedMesh[],enabled:()=>boolean,
 ){
- const shadowMap=renderer.shadowMap;
- const nativeRender=shadowMap.render;
+ let shadowMap=renderer.shadowMap;
+ let nativeRender=shadowMap.render;
  const staticMeshes=new Set<InstancedMesh>();
  let source:WebGLRenderTarget|undefined,cache:WebGLRenderTarget|undefined,key:(number|string)[]|undefined;
  let sameViewCount=0,cacheReady=false,failed=false;
@@ -16,7 +16,7 @@ export function installMapleShadowReuse(
  };
  renderer.domElement.addEventListener('webglcontextlost',release);
 
- shadowMap.render=function(lights,scene,camera){
+ const render:WebGLRenderer['shadowMap']['render']=function(lights,scene,camera){
   const native=()=>nativeRender.call(shadowMap,lights,scene,camera);
   const light=lights[0] as DirectionalLight|undefined;
   if(scene!==world||failed||!enabled()||lights.length!==1||!light?.isDirectionalLight||
@@ -101,4 +101,14 @@ export function installMapleShadowReuse(
    shadow.map=map;renderer.clear=clear;renderer.renderBufferDirect=draw;
   }
  };
+ shadowMap.render=render;
+ // Three replaces the shadow-map owner when its context is restored. The
+ // lost listener already retired the old depth target; bind the optimization
+ // to the new native pass and build its cache from fresh rendered depths.
+ renderer.domElement.addEventListener('webglcontextrestored',()=>{
+  if(renderer.shadowMap===shadowMap)return;
+  if(shadowMap.render===render)shadowMap.render=nativeRender;
+  shadowMap=renderer.shadowMap;nativeRender=shadowMap.render;failed=false;
+  shadowMap.render=render;
+ });
 }
