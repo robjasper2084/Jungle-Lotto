@@ -6,6 +6,7 @@ import {swimFish} from './swimFish.ts';
 // One low-resolution depth field per mapped beach. Bed geometry and water
 // transmission sample the same shelf as the buoyancy controller.
 export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysicalMaterial,level:(x:number,z:number)=>number){
+ if(!terrain.beaches?.length)return (_eye:T.Vector3,_time:number,_detail:boolean)=>{};
  const bed=new T.MeshLambertMaterial({color:0xb5a476});
  const clock={value:0};
  bed.onBeforeCompile=s=>{
@@ -38,9 +39,10 @@ export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysical
   return {shelf,tex,nx,nz,bounds:new T.Vector4(x-1,z-1,2*nx+2,2*nz+2)};
  });
  const field={value:patches[0]?.tex},bounds={value:new T.Vector4()};
- const compile=river.onBeforeCompile.bind(river),cache=river.customProgramCacheKey.bind(river);
- river.customProgramCacheKey=()=>cache()+'-swimShelf';
- river.onBeforeCompile=(s,r)=>{
+ const originalCompile=river.onBeforeCompile,originalKey=river.customProgramCacheKey;
+ const compile=originalCompile.bind(river),cache=originalKey.bind(river);
+ const beachKey=()=>cache()+'-swimShelf';
+ const beachCompile:typeof river.onBeforeCompile=(s,r)=>{
   compile(s,r);s.uniforms.shelfMap=field;s.uniforms.shelfBounds=bounds;
   s.fragmentShader='uniform sampler2D shelfMap;uniform vec4 shelfBounds;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`#include <opaque_fragment>
    if(shelfBounds.z>0.){
@@ -63,7 +65,12 @@ export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysical
    if(p.shelf.visible){field.value=p.tex;bounds.value.copy(p.bounds);beach=true}
   }
   if(!beach)bounds.value.z=0;
-  if(river.transparent!==beach){river.transparent=beach;river.needsUpdate=true}
+  if(river.transparent!==beach){
+   river.transparent=beach;
+   river.onBeforeCompile=beach?beachCompile:originalCompile;
+   river.customProgramCacheKey=beach?beachKey:originalKey;
+   river.needsUpdate=true;
+  }
   bottom.visible=eye.y<0;bottom.position.set(eye.x,-5.52,eye.z);
   if(eye.y>6||(!beach&&eye.y>1.1)||(!detail&&eye.y>0)){
    if(cell){cell='';schools=[];fish?.(t,schools)}
