@@ -42,17 +42,17 @@ function geometryBytes(geometry:T.BufferGeometry){
  return hash.digest('hex');
 }
 
-test('actual connected river materials share the byte-identical original near shader and preserve lagoon state',t=>{
+test('actual connected river materials share the byte-identical gust-driven near shader and preserve lagoon state',t=>{
  const f=setup();t.after(f.dispose);
  const near=f.compile(f.near),far=f.compile(f.far),lagoon=f.compile(f.lagoon);
  assert.equal(near.vertexShader,far.vertexShader);assert.equal(near.fragmentShader,far.fragmentShader);
  assert.equal(f.near.material.customProgramCacheKey(),f.far.material.customProgramCacheKey());
- // SHA-256 of the actual e424aac64ad82f2448c11717c38c592d666c2af9
+ // SHA-256 of the gust-driven fallback (no island optics)
  // createWater near hook applied to the pinned r185 physical ShaderLib,
  // including the unchanged district-mask wrapper. This pins every source byte.
  assert.equal(T.REVISION,'185');
- assert.equal(createHash('sha256').update(near.vertexShader).digest('hex'),'7429edb753fea2bfd36ae798b5e046e92a6ae1e4544bdfecc93497d5c208db3c');
- assert.equal(createHash('sha256').update(near.fragmentShader).digest('hex'),'5f158bee5759641f0b75734efade43408f8847ec51353daaa70fbebf90a9e9d3');
+ assert.equal(createHash('sha256').update(near.vertexShader).digest('hex'),'4b3e47cfe77799cf55f4e9bca7fa53743d3c5268158d0194187cf630446022ff');
+ assert.equal(createHash('sha256').update(near.fragmentShader).digest('hex'),'a860dec59679a31db981d98f78832743266c9753980e15b3c0d5b0135998d213');
  assert(near.vertexShader.includes('transformed.y+=('+riverWaveGLSL+')*edge;'),'Original near-wave calculation is retained');
  assert.equal(near.uniforms.riverDisplacement,undefined);assert.equal(far.uniforms.riverDisplacement,undefined);
  assert.doesNotMatch(near.vertexShader,/riverDisplacement/);

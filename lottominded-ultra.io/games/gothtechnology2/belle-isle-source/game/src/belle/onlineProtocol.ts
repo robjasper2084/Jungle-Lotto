@@ -9,7 +9,8 @@ export const BELLE_PROTOCOL='belle-isle-explore-v2';
 export const MAX_EXPLORERS=4;
 export const PLAYER_COLORS=['#62e0d1','#ffc66d','#adabff','#fb91ab'] as const;
 export type Explorer={id:string;name:string;joined:number;protocol:typeof BELLE_PROTOCOL;voice:false|'all'|'squad-a'|'squad-b';circuit?:1};
-type CadillacFrame={steering:number;gear:CarGear;panels?:readonly [number,number,number];suspension?:HydraulicPose};
+import {roadId} from './carNames.mjs';
+type CadillacFrame={road?:{turn:number;beacon:number;door:number;siren?:number};steering:number;gear:CarGear;panels?:readonly [number,number,number];suspension?:HydraulicPose};
 function hydraulicPose(value:unknown):HydraulicPose|undefined{
  if(!value||typeof value!=='object')return;
  const {heave,pitch,roll,front,rear}=value as HydraulicPose;
@@ -30,7 +31,8 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  const isCar=isCadillacVariant(v.vehicle);
  if(v.vehicle!==undefined&&!isCar&&!['onewheel','hoverbike','jetson','corleo'].includes(v.vehicle))return;
  if(isCar&&v.mode!=='ride')return;
- const car=v.cadillac;
+ const car=v.cadillac,signal=car?.road;
+ if(signal!==undefined&&(!roadId(v.vehicle)||!signal||![-1,0,1,2].includes(signal.turn)||![0,1,2].includes(signal.beacon)||(signal.siren!==undefined&&(![0,1,2].includes(signal.siren)||signal.siren>0&&v.vehicle!=='patrol'))||!Number.isFinite(signal.door)||signal.door<0||signal.door>1||(signal.beacon>0&&v.vehicle!=='patrol')))return;
  const suspension=hydraulicPose(car?.suspension);
  if(car?.suspension!==undefined&&(v.vehicle!=='hydraulic-cadillac'||!suspension))return;
  if(car!==undefined&&(!car||!isCar||!Number.isFinite(car.steering)||Math.abs(car.steering)>.55||!['P','R','N','D'].includes(car.gear)
@@ -42,7 +44,7 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  const selection=v.vehicle===undefined?{}:{vehicle:v.vehicle,...(v.pilot===undefined?{}:{pilot:v.pilot}),...(v.livery===undefined?{}:{livery:v.livery})};
  if(v.corleoPhase!==undefined&&(v.vehicle!=='corleo'||!Number.isFinite(v.corleoPhase)||v.corleoPhase<0||v.corleoPhase>=1))return;
  const telemetry=Object.fromEntries(['lights','brake','energy','corleoAction','corleoTime','corleoPhase'].filter(k=>v[k]!==undefined).map(k=>[k,v[k]]));
- const cadillac:CadillacFrame|undefined=car&&{steering:car.steering,gear:car.gear,...(suspension?{suspension}:{}),...(car.panels?{panels:[car.panels[0],car.panels[1],car.panels[2]] as const}:{})};
+ const cadillac:CadillacFrame|undefined=car&&{...(signal?{road:{siren:signal.siren??0,turn:signal.turn,door:signal.door,beacon:signal.beacon}}:{}),steering:car.steering,gear:car.gear,...(suspension?{suspension}:{}),...(car.panels?{panels:[car.panels[0],car.panels[1],car.panels[2]] as const}:{})};
  return {seq:v.seq,pose:Object.fromEntries(poseKeys.map(k=>[k,v.pose[k]])) as RidePose,mode:v.mode,seat:v.seat,active:v.active,...selection,...telemetry,...(cadillac?{cadillac}:{})};
 }
 export function networkSky(v:any):SkySettings|undefined{if(!v||!Number.isFinite(v.hour)||v.hour<0||v.hour>=24||typeof v.cycle!=='boolean'||![10,20,60].includes(v.dayMinutes)||!CLOUD_TYPES.includes(v.clouds))return;return{hour:v.hour,cycle:v.cycle,dayMinutes:v.dayMinutes,clouds:v.clouds};}

@@ -1,4 +1,14 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import * as T from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+test('Explorer race boat includes its animated rig at every detail level',async()=>{
+ for(let tier=0;tier<4;tier++){
+  const data=await readFile(new URL('./loadingShots/hydroplane-lod'+tier+'.glb',import.meta.url));
+  const {nodes}=JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)));
+  const names=new Set(nodes.map((node:{name:string})=>node.name));
+  const required=['Canard','Rear_Wing','Wing_Decal','Rudder','Driver_Eye'];
+  if(tier<3)required.push('Helm_Wheel','CanardUp','CanardDown','ThrottlePedal','WarningN2','WarningEGT');
+  for(const name of required)assert(names.has(name),'LOD '+tier+' missing '+name);
+ }
+});
 for(const file of ['speedboat','hydroplane'])test(file+' ships finite bounded geometry and authored cockpit anchors',async()=>{
  const data=await readFile(new URL('../../public/belle/vehicles/'+file+'.glb',import.meta.url));assert(data.length<1500000);const json=JSON.parse(data.subarray(20,20+data.readUInt32LE(12)).toString());assert(!json.images?.length,'no hidden texture downloads');
  const gltf=await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer,'');gltf.scene.updateMatrixWorld(true);

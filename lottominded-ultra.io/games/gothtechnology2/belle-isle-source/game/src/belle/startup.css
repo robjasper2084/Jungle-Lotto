@@ -102,6 +102,62 @@ body.at-start{background:#07141a}
 @media(max-width:760px){.cinema-actions{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}#welcome.startup #start{grid-column:1/-1}#welcome.startup #welcome-friends,#welcome.startup #startup-controls{justify-self:start}.cinema-ride-picker{top:calc(100% + 3px)}.cinema-location{left:auto;bottom:124px}.cinema-live{display:none}}
 @media(max-height:500px) and (min-width:600px){.cinema-actions{display:flex;max-width:580px;gap:18px}.cinema-ride-picker{left:330px;top:auto;bottom:0;width:min(360px,calc(100vw - 390px))}.cinema-ride-picker[open]{bottom:0}.cinema-location{display:none}}
 
+/* Race choices float beneath the toolbar without moving the title or launch controls. */
+#welcome #river-events{margin:0;color:var(--cream);pointer-events:auto}
+#river-events summary{display:flex;align-items:center;justify-content:center;gap:12px;list-style:none;cursor:pointer;min-height:44px;padding:0 12px;box-sizing:border-box;border:1px solid #ddbe8169;border-radius:4px;background:#101c23c9;font:600 12px Arial,sans-serif;white-space:nowrap}
+#river-events summary::-webkit-details-marker{display:none}
+#river-events summary:after{content:'';width:6px;height:6px;border-right:1px solid var(--gold);border-bottom:1px solid var(--gold);transform:translateY(-2px) rotate(45deg)}
+#river-events[open] summary:after{transform:translateY(2px) rotate(225deg)}
+#river-events[open] summary,#river-events summary:hover{border-color:var(--gold)}
+#river-events>div{position:absolute;top:calc(100% + 8px);right:0;width:min(272px,calc(100vw - 48px));background:#0c1e27;border:1px solid #ddbe8157;border-radius:5px;box-shadow:0 14px 28px #0004;padding:6px;box-sizing:border-box}
+#welcome.startup #river-events button{width:100%;display:grid;grid-template-columns:1fr auto;gap:4px;text-align:left;letter-spacing:normal;font:600 14px/1.35 Arial,sans-serif;padding:13px 12px;color:var(--cream);cursor:pointer}
+#welcome.startup #river-events button+button{border-top:1px solid #c8dfdb28}
+#welcome.startup #river-events button small{grid-column:1;letter-spacing:normal;color:#afc4c4;font:12px/1.4 Arial,sans-serif}
+#river-events button:after{content:'→';grid-area:1/2/3/3;color:var(--gold)}
+#welcome.startup #river-events button:is(:hover,:focus-visible){background:#1a343d}
+#river-events :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(min-width:761px) and (min-height:501px) and (max-height:680px){
+ #welcome.startup .cinema-title{bottom:161px}
+ #welcome.startup h1{font-size:clamp(60px,12.4vh,84px)}
+ #welcome.startup h1>span{margin-top:12px}
+ #welcome.startup .cinema-kicker{margin-bottom:12px}
+ #welcome.startup .cinema-description{margin:12px 0 16px;font-size:12px}
+ #welcome.startup .cinema-description br{display:none}
+ #welcome.startup .cinema-actions{row-gap:6px}
+ #welcome.startup #start{min-height:50px}
+ #welcome.startup #start-hint{margin-top:8px}
+}
+@media(min-width:761px) and (min-height:501px) and (max-height:540px){
+ #welcome.startup .cinema-description{display:none}
+ #welcome.startup .cinema-actions{margin-top:10px}
+}
+@media(max-width:550px){
+ #welcome.startup .cinema-top:has(#river-events){left:14px;right:14px;gap:3px}
+ #welcome.startup .cinema-tools{gap:4px}
+ .cinema-top:has(#river-events) .cinema-brand{font-size:0;gap:0;letter-spacing:0}
+ .cinema-top:has(#river-events) .cinema-brand span{display:none}
+ #river-events summary{font-size:11px;gap:6px;padding:0 6px}
+}
+@media(max-width:760px) and (min-height:501px) and (max-height:720px){
+ #welcome.startup .cinema-title{bottom:128px}
+ #welcome.startup .cinema-description,#welcome.startup .cinema-kicker,#welcome.startup .cinema-location{display:none}
+ #welcome.startup h1{font-size:clamp(43px,9vh,60px);margin-bottom:12px}
+ #welcome.startup h1>span{margin-top:8px}
+ #welcome.startup .cinema-actions{column-gap:10px}
+ #welcome.startup #start{min-height:48px}
+}
+@media(max-height:445px) and (min-width:601px){
+ #welcome.startup .cinema-kicker{display:none}
+ #welcome.startup h1{font-size:clamp(38px,13vh,56px)}
+ #welcome.startup .cinema-actions{margin-top:12px;row-gap:4px}
+}
+#welcome.startup #startup-scenery{display:none;position:absolute;right:0;top:-21px;min-width:0;min-height:40px;padding:0 11px;margin:0;border:1px solid #dec18b55;border-radius:4px;background:#061922ca;color:var(--cream);font:600 11px Arial,sans-serif;cursor:pointer;pointer-events:auto}
+#welcome.startup[data-state="ready"] #startup-count{visibility:hidden}
+#welcome.startup[data-state="ready"] #startup-scenery{display:block}
+#welcome.startup.scenic>*{visibility:hidden}
+#welcome.startup.scenic:before{display:none}
+#welcome.startup.scenic #startup-scenery{visibility:visible;top:auto;bottom:0}
+@media(max-width:550px){#welcome.startup #startup-scenery{font-size:10px;padding:0 5px;top:-10px}}
 /* Keep settings readable beside the icon-only flyover controls on phones. */
 #welcome.startup .cinema-tools #welcome-settings{font-size:11px;min-width:64px;min-height:44px;padding:8px;border:1px solid #ffffff40;border-radius:4px;background:#07192388;}
 @media(max-width:400px){.cinema-tools{gap:4px}.cinema-brand{gap:4px;letter-spacing:0}}

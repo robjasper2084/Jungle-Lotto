@@ -1,4 +1,5 @@
 import './startup.css';
+import {loadingFilm,entryDissolve} from './loadingFilm.ts';
 import type {Object3D} from 'three';
 import {createRidePreview} from './ridePreview.ts';
 import {createRideSetup} from './rideSetup.ts';
@@ -6,9 +7,15 @@ import {sampleFlyover,FLYOVER_SHOT_SECONDS,FLYOVER_SHOTS} from './flyover.ts';
 
 export function createStartup(){
  const screen=document.getElementById('welcome')!;
+ // A short object URL avoids CSS variable length limits. Retain it for
+ // graphics recovery and let the browser free it with the document.
+ void import('./bridgePlate.ts').then(m=>m.installBridgePlate()).catch(()=>{});
+ const film=loadingFilm(screen),entry=entryDissolve();
  const setup=createRideSetup(screen);
  const picker=document.createElement('details');picker.className='cinema-ride-picker';picker.innerHTML='<summary>Choose your ride &amp; view</summary>';
  const rideSetup=screen.querySelector('.ride-setup')!;rideSetup.before(picker);picker.append(rideSetup);
+ const showRide=()=>{picker.querySelector('summary')!.textContent='Choose your ride & view'+((setup.choice.water||/chrysler|patrol/.test(setup.choice.vehicle))?' · '+setup.name:'');};
+ picker.addEventListener('change',showRide);showRide();
  const toolbar=screen.querySelector<HTMLElement>('.cinema-top')!;
  const fitPicker=()=>{
   if(!picker.open)return;
@@ -48,9 +55,23 @@ export function createStartup(){
  const motion=document.getElementById('startup-motion') as HTMLButtonElement;
  const next=document.getElementById('startup-next') as HTMLButtonElement;
  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+ // Legacy shoreline links also start on the bridge. A QA camera must
+ // explicitly opt into the water diagnostics and cannot persist a setting.
+ const query=new URLSearchParams(location.search);
+ const shoreId=query.has('water-check')?query.get('shore'):null;
+ const shoreView=shoreId==='1'||shoreId==='2'||shoreId==='3';
+ let holdBridge=true;
  let motionOff=media.matches,stage=0,ready=false,leaving=false,seconds=1,lastScene=-1,lastShutter=NaN,lastProgress=NaN;
  // A paused flyover still draws once after changing views or resizing.
  let sceneRevision=0;
+ const scenery=document.createElement('button');scenery.id='startup-scenery';scenery.type='button';scenery.textContent='Hide menu · H';
+ count.after(scenery);
+ function sceneryMode(on:boolean){
+  if(on){picker.open=false;const menu=screen.querySelector<HTMLDetailsElement>('#river-events');if(menu)menu.open=false;}
+  screen.classList.toggle('scenic',on);
+  scenery.textContent=on?'Show menu · H':'Hide menu · H';sceneRevision++;
+ }
+ scenery.onclick=()=>sceneryMode(!screen.classList.contains('scenic'));
  window.addEventListener('resize',()=>{sceneRevision++;});
  let leaveTimer:ReturnType<typeof setTimeout>|undefined;
  const items=Array.from(screen.querySelectorAll<HTMLElement>('[data-stage]'));
@@ -64,13 +85,13 @@ export function createStartup(){
   count.textContent=ready?'READY':String(stage+1).padStart(2,'0')+' / 06';
  };
  const setMotion=(value:boolean)=>{
-  sceneRevision++;motionOff=value;screen.classList.toggle('motion-off',value);
+  film.motion(value);sceneRevision++;motionOff=value;screen.classList.toggle('motion-off',value);
   motion.setAttribute('aria-pressed',String(value));
   motion.innerHTML=value?'Resume flyover <span aria-hidden="true">▷</span>':'Pause flyover <span aria-hidden="true">Ⅱ</span>';
  };
  motion.onclick=()=>setMotion(!motionOff);
  media.addEventListener('change',e=>setMotion(e.matches));
- next.onclick=()=>{sceneRevision++;seconds=(Math.floor(seconds/FLYOVER_SHOT_SECONDS)+1)*FLYOVER_SHOT_SECONDS+(motionOff?1:0);};
+ next.onclick=()=>{if(holdBridge){holdBridge=false;seconds=1;}sceneRevision++;seconds=(Math.floor(seconds/FLYOVER_SHOT_SECONDS)+1)*FLYOVER_SHOT_SECONDS+(motionOff?1:0);};
  const controls=document.getElementById('startup-controls') as HTMLButtonElement;
  const panel=document.getElementById('startup-controls-panel')!;
  const closeControls=()=>{panel.hidden=true;controls.setAttribute('aria-expanded','false');controls.focus();};
@@ -78,6 +99,9 @@ export function createStartup(){
  document.getElementById('startup-controls-close')!.onclick=closeControls;
  document.addEventListener('keydown',e=>{
   if(screen.hidden||leaving||document.querySelector('dialog[open]'))return;
+  if(ready&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(e.target as HTMLElement)?.closest?.('input,select,textarea')&&(e.code==='KeyH'||(e.code==='Escape'&&screen.classList.contains('scenic')))){
+   scenery.click();e.preventDefault();return;
+  }
   if(e.code==='Escape'&&picker.open){picker.open=false;picker.querySelector('summary')?.focus();return;}
   if(e.code==='Escape'&&!panel.hidden){closeControls();return;}
   if(!ready||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -86,33 +110,41 @@ export function createStartup(){
  });
  updateStages();setMotion(motionOff);
  return {
+  prepareGraphics:film.prepareGraphics,
   get choice(){return setup.choice;},
   get pickerOpen(){return picker.open;},
   get pausedSceneRevision(){return motionOff?sceneRevision:undefined;},
   bindVehicles(wheel:Object3D,bike:()=>Promise<Object3D>){sources={wheel,bike};refreshPreview();},
   setSoftwarePreview(value:boolean){softwarePreview=value;refreshPreview();},
   setCamera:setup.setCamera,
-  preparing(){friendsDisabled=friends.disabled;friends.disabled=true;setup.disable(true);start.disabled=true;label.textContent='Preparing '+setup.name.toLowerCase()+'…';loading.textContent='Getting your selected ride ready.';},
+  preparing(){sceneryMode(false);friendsDisabled=friends.disabled;friends.disabled=true;setup.disable(true);start.disabled=true;label.textContent='Preparing '+setup.name.toLowerCase()+'…';loading.textContent='Getting your selected ride ready.';},
   retryRide(message:string){friends.disabled=friendsDisabled;setup.disable(false);start.disabled=false;label.textContent='Try starting again';loading.textContent=message;},
   status(message:string){
    loading.textContent=message;
    const nextStage=/first frame|shaders/i.test(message)?5:/rider/i.test(message)?4:/trees|rocks|flowers|gardens/i.test(message)?3:/landmark/i.test(message)?2:/sky|road|skyline/i.test(message)?1:0;
    stage=Math.max(stage,nextStage);updateStages();
   },
+  presented(canvas:HTMLCanvasElement){if(leaving&&!motionOff)entry.draw(canvas,!screen.hidden)},
   ready(destinations:number){
-   ready=true;stage=5;screen.dataset.state='ready';loading.textContent='Island ready · '+destinations+' places to explore';
+   film.finish();
+   ready=true;sceneryMode(new URLSearchParams(location.search).has('scenic'));stage=5;screen.dataset.state='ready';loading.textContent='Island ready · '+destinations+' places to explore';
    label.textContent='Start exploring';hint.innerHTML='<kbd>ENTER</kbd> to begin · <kbd>V</kbd> switches FPP / TPP';
    start.disabled=false;next.disabled=false;updateStages();
   },
   camera(dt:number,aspect=16/9){
-   if(!motionOff&&!leaving&&ready)seconds+=dt;
-   const shot=sampleFlyover(seconds,aspect);
+   if(!holdBridge&&!motionOff&&!leaving&&ready)seconds+=dt;
+   const shot=sampleFlyover(holdBridge?8:seconds,aspect);
+   if(holdBridge&&shoreView){
+    if(shoreId==='2'){shot.position=[1137,1.24,584.8];shot.target=[1126,.22,586.83];}
+    else if(shoreId==='3'){shot.position=[3838,1.32,-288];shot.target=[3827,.20,-281.1];}
+    else{shot.position=[389,1.26,761];shot.target=[397,.02,758.62];}
+   }
    // Avoid two style invalidations per 3D preview frame for subpixel changes.
    const shutter=Math.round((motionOff?0:shot.shutter)*100)/100;
    const progress=Math.round(shot.progress*100)/100;
    if(shutter!==lastShutter){lastShutter=shutter;screen.style.setProperty('--shot-shutter',String(shutter));}
    if(progress!==lastProgress){lastProgress=progress;screen.style.setProperty('--shot-progress',String(progress));}
-   if(lastScene!==shot.index){lastScene=shot.index;document.getElementById('startup-scene')!.textContent=shot.name;views.forEach((v,i)=>v.classList.toggle('is-current',i===shot.index));}
+   if(lastScene!==shot.index){lastScene=shot.index;document.getElementById('startup-scene')!.textContent=holdBridge&&shoreView?'BELLE ISLE · RIVERBANK':shot.name;views.forEach((v,i)=>v.classList.toggle('is-current',i===shot.index));}
    return shot;
   },
   leave(onComplete:()=>void){
@@ -121,12 +153,14 @@ export function createStartup(){
    if(motionOff)finish();else leaveTimer=setTimeout(finish,260);
   },
   show(){
+   entry.remove();
    sceneRevision++;clearTimeout(leaveTimer);leaving=false;screen.hidden=false;screen.dataset.state='ready';
    document.body.classList.remove('entering-ride');document.body.classList.add('at-start');
    setup.disable(false);start.disabled=false;next.disabled=false;friends.disabled=friendsDisabled;
    label.textContent='Start exploring';loading.textContent='Choose your next ride.';start.focus();
   },
   error(message:string){
+   film.finish(false);entry.remove();
    screen.dataset.state='error';loading.textContent='Island could not load. '+message;
    label.textContent='Try again';hint.textContent='Reload the island and try once more.';start.disabled=false;
    start.onclick=()=>location.reload();

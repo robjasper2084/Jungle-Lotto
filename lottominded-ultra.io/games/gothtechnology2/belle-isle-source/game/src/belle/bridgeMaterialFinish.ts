@@ -41,6 +41,26 @@ export function finishBridgeMaterial(material:T.MeshStandardMaterial,type:Bridge
  material.onBeforeCompile=(shader,renderer)=>{
   oldCompile(shader,renderer);
   shader.vertexShader='varying vec3 bridgeWorld;\n'+shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nbridgeWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+  if(type==='aged-concrete')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+  {
+   vec2 B=bridgeWorld.xz-vec2(94.62,161.41);
+   float u=dot(B,vec2(.48435,.87488)),v=abs(dot(B,vec2(.87488,-.48435)));
+   if(v<24.&&u>-.5&&u<701.){
+    float depth=6.+4.*sin(u*.0044891)-bridgeWorld.y;
+    float soffit=(1.-smoothstep(5.,12.35,v))*smoothstep(-.12,.5,depth);
+    vec2 p=vec2(u*1.18,bridgeWorld.y*.35);
+    vec2 f=fract(p);f=f*f*(3.-2.*f);
+    vec4 seed=fract((dot(floor(p),vec2(.713,.309))+vec4(0.,.713,.309,1.022))*.714);
+    vec4 ink=fract(seed*seed*3617.7);
+    float stain=mix(mix(ink.x,ink.y,f.x),mix(ink.z,ink.w,f.x),f.y);
+    float drip=.5+.5*sin(u*8.+5.*sin(u*7.62)+.12*bridgeWorld.y);
+    float wet=1.-smoothstep(.18,1.14,bridgeWorld.y+stain*.34);
+    float jointAO=1.-.24*exp(-abs(depth-.46)*4.);
+    outgoingLight*=mix(vec3(.95,.90,.82),vec3(.38,.42,.34),wet)*(.72+.38*stain+.075*drip)*(1.-.67*soffit)*jointAO;
+   }
+  }
+  #include <opaque_fragment>
+  `);
   shader.fragmentShader='varying vec3 bridgeWorld;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+bridgeFinishFragment(type));
  };
  material.customProgramCacheKey=()=>oldKey+'-belle-bridge-weather-v3-'+type;

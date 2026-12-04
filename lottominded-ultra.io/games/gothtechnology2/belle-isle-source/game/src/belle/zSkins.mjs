@@ -1,5 +1,4 @@
 import * as T from 'three';
-const tiles={Perch:()=>import('./tilePerch.mjs'),Rosso:()=>import('./tileRosso.mjs'),Silver:()=>import('./tileSilver.mjs')};
 const assets=new Map(),patched=new WeakSet();
 export const skinMix={value:1};
 export const skinsReady=()=>[...assets.keys()].filter(k=>assets.get(k).ready.value===1).join(' ');
@@ -8,8 +7,8 @@ function load(name){
   const tex=new T.Texture(),ready={value:0};
   tex.name='Belle Isle · '+name;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=16;
   tex.wrapT=tex.wrapS=T.MirroredRepeatWrapping;assets.set(name,{tex,ready});
-  tiles[name]().then(async asset=>{
-   const image=new Image();image.src=asset.default;await image.decode();
+  Promise.resolve().then(async()=>{
+   const image=new Image();image.crossOrigin="anonymous";image.src=import.meta.env.VITE_REEL_BASE+name+".webp";await image.decode();
    tex.image=image;tex.needsUpdate=true;ready.value=1;
   }).catch(e=>console.error('Skin unavailable',name,e));
  }

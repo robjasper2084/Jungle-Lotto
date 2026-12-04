@@ -1,3 +1,4 @@
+import {skin} from './zSkins.mjs';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkTerrain} from './terrain.ts';
@@ -179,7 +180,7 @@ function faunaMaterial(fish:boolean,clock:{value:number}){
    #endif
   `);
  };
- material.customProgramCacheKey=()=>fish?'jefferson-aquatic-pigment-v1':'jefferson-avian-plumage-v1';return material;
+ material.customProgramCacheKey=()=>fish?'jefferson-aquatic-pigment-v1':'jefferson-avian-plumage-v1';if(fish)skin(material,'Perch');return material;
 }
 
 export function addJeffersonFauna(scene:T.Scene,terrain:FaunaTerrain,sites:readonly JeffersonFaunaSite[],options:{listenToMotion?:boolean}={}){

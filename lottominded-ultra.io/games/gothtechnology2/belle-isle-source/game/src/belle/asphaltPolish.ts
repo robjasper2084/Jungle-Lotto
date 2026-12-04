@@ -13,5 +13,9 @@ export const ASPHALT_PATCH_DETAIL = `
  float repairShape=smoothstep(0.,repairAa.x*1.5,repairEdge.x)*smoothstep(0.,repairAa.y*1.5,repairEdge.y);
  float repairResolved=1.-smoothstep(.035,.12,max(repairAa.x,repairAa.y));
  float repairAmount=step(.77,repairSeed)*repairShape*repairResolved;
+ // The bridge is resurfaced in continuous runs, with no square street repairs.
+ vec2 bridgeDelta=asphaltXZ-vec2(94.62,161.41);
+ float station=dot(bridgeDelta,vec2(.48436,.87486));
+ if(station>0. && station<699.84 && abs(dot(bridgeDelta,vec2(.87486,-.48436)))<13.)repairAmount=0.;
  diffuseColor.rgb*=1.-repairAmount*(.045+.055*repairSeed);
 `;

@@ -4,7 +4,7 @@ import {createBirdImpostor} from './birdImpostor.ts';
 
 /** Shared, lightweight gull meshes: body and two articulated wings, no texture download. */
 export function addGulls(scene:T.Scene){
- const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.85,side:T.DoubleSide});
+ const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  const colored=(g:T.BufferGeometry,color:number)=>{const c=new T.Color(color),a=new Float32Array(g.attributes.position.count*3);for(let i=0;i<a.length;i+=3){a[i]=c.r;a[i+1]=c.g;a[i+2]=c.b;}g.setAttribute('color',new T.BufferAttribute(a,3));const out=g.index?g.toNonIndexed():g;if(out!==g)g.dispose();return out;};
  const ell=(p:number[],scale:number[],color:number)=>{const g=new T.SphereGeometry(1,10,7);g.scale(...scale as [number,number,number]);g.translate(...p as [number,number,number]);return colored(g,color);};
  const parts=[ell([0,0,0],[.12,.12,.34],0xe6e8e2),ell([0,.06,.31],[.09,.09,.12],0xf1f1e8),ell([0,.045,.43],[.028,.026,.10],0xd8ae57),ell([0,0,-.34],[.14,.025,.18],0xedefe6)];

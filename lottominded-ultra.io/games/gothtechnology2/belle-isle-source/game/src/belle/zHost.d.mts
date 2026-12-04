@@ -1,4 +1,6 @@
+import type {Scene} from 'three';
 import type {SeabreacherReview} from './seabreacherZReview.mjs';
-import type {ParkMap} from './terrain.ts';
-export function boardExplorerSub(map:ParkMap,host:unknown,kind:'silver'|'red',exit:()=>void):SeabreacherReview;
+export function boardExplorerSub(map:unknown,host:unknown,kind:string,exit:()=>void):SeabreacherReview;
 export function ready():Promise<void>;
+export function review(map:unknown,host?:unknown):Promise<(boat:boolean,closed:()=>void)=>SeabreacherReview>;
+export function dockWorld(scene:Scene,map:unknown):(x:number,z:number,time?:number)=>void;
