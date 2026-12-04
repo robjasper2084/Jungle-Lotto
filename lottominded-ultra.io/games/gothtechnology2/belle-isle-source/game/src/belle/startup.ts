@@ -1,4 +1,5 @@
 import './startup.css';
+import {loadingFilm,entryDissolve} from './loadingFilm.ts';
 import type {Object3D} from 'three';
 import {createRidePreview} from './ridePreview.ts';
 import {createRideSetup} from './rideSetup.ts';
@@ -6,6 +7,9 @@ import {sampleFlyover,FLYOVER_SHOT_SECONDS,FLYOVER_SHOTS} from './flyover.ts';
 
 export function createStartup(){
  const screen=document.getElementById('welcome')!;
+ void import('./bridgePlate.ts').then(m=>m.installBridgePlate()).catch(()=>{});
+ const film=loadingFilm(screen),entry=entryDissolve();
+ let holdBridge=true;
  const setup=createRideSetup(screen);
  const picker=document.createElement('details');picker.className='cinema-ride-picker';picker.innerHTML='<summary>Choose your ride &amp; view</summary>';
  const rideSetup=screen.querySelector('.ride-setup')!;rideSetup.before(picker);picker.append(rideSetup);
@@ -64,13 +68,13 @@ export function createStartup(){
   count.textContent=ready?'READY':String(stage+1).padStart(2,'0')+' / 06';
  };
  const setMotion=(value:boolean)=>{
-  sceneRevision++;motionOff=value;screen.classList.toggle('motion-off',value);
+  film.motion(value);sceneRevision++;motionOff=value;screen.classList.toggle('motion-off',value);
   motion.setAttribute('aria-pressed',String(value));
   motion.innerHTML=value?'Resume flyover <span aria-hidden="true">▷</span>':'Pause flyover <span aria-hidden="true">Ⅱ</span>';
  };
  motion.onclick=()=>setMotion(!motionOff);
  media.addEventListener('change',e=>setMotion(e.matches));
- next.onclick=()=>{sceneRevision++;seconds=(Math.floor(seconds/FLYOVER_SHOT_SECONDS)+1)*FLYOVER_SHOT_SECONDS+(motionOff?1:0);};
+ next.onclick=()=>{holdBridge=false;sceneRevision++;seconds=(Math.floor(seconds/FLYOVER_SHOT_SECONDS)+1)*FLYOVER_SHOT_SECONDS+(motionOff?1:0);};
  const controls=document.getElementById('startup-controls') as HTMLButtonElement;
  const panel=document.getElementById('startup-controls-panel')!;
  const closeControls=()=>{panel.hidden=true;controls.setAttribute('aria-expanded','false');controls.focus();};
@@ -99,14 +103,17 @@ export function createStartup(){
    const nextStage=/first frame|shaders/i.test(message)?5:/rider/i.test(message)?4:/trees|rocks|flowers|gardens/i.test(message)?3:/landmark/i.test(message)?2:/sky|road|skyline/i.test(message)?1:0;
    stage=Math.max(stage,nextStage);updateStages();
   },
+  prepareGraphics:film.prepareGraphics,
+  presented(canvas:HTMLCanvasElement){if(leaving&&!motionOff)entry.draw(canvas,!screen.hidden)},
   ready(destinations:number){
+   film.finish();
    ready=true;stage=5;screen.dataset.state='ready';loading.textContent='Island ready · '+destinations+' places to explore';
    label.textContent='Start exploring';hint.innerHTML='<kbd>ENTER</kbd> to begin · <kbd>V</kbd> switches FPP / TPP';
    start.disabled=false;next.disabled=false;updateStages();
   },
   camera(dt:number,aspect=16/9){
-   if(!motionOff&&!leaving&&ready)seconds+=dt;
-   const shot=sampleFlyover(seconds,aspect);
+   if(!holdBridge&&!motionOff&&!leaving&&ready)seconds+=dt;
+   const shot=sampleFlyover(holdBridge?8:seconds,aspect);
    // Avoid two style invalidations per 3D preview frame for subpixel changes.
    const shutter=Math.round((motionOff?0:shot.shutter)*100)/100;
    const progress=Math.round(shot.progress*100)/100;
@@ -121,12 +128,14 @@ export function createStartup(){
    if(motionOff)finish();else leaveTimer=setTimeout(finish,260);
   },
   show(){
+   entry.remove();
    sceneRevision++;clearTimeout(leaveTimer);leaving=false;screen.hidden=false;screen.dataset.state='ready';
    document.body.classList.remove('entering-ride');document.body.classList.add('at-start');
    setup.disable(false);start.disabled=false;next.disabled=false;friends.disabled=friendsDisabled;
    label.textContent='Start exploring';loading.textContent='Choose your next ride.';start.focus();
   },
   error(message:string){
+   film.finish(false);entry.remove();
    screen.dataset.state='error';loading.textContent='Island could not load. '+message;
    label.textContent='Try again';hint.textContent='Reload the island and try once more.';start.disabled=false;
    start.onclick=()=>location.reload();
