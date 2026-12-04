@@ -74,18 +74,15 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
-for(const interruption of ['restored','lost','aborted'] as const)test(`shadow warmup never polls invalid ownership after an awaited frame: ${interruption}`,async t=>{
- const previousRaf=Object.getOwnPropertyDescriptor(globalThis,'requestAnimationFrame');
- let nextFrame:FrameRequestCallback|undefined;
- Object.defineProperty(globalThis,'requestAnimationFrame',{configurable:true,value:(callback:FrameRequestCallback)=>{nextFrame=callback;return 1;}});
- t.after(()=>{if(previousRaf)Object.defineProperty(globalThis,'requestAnimationFrame',previousRaf);else Reflect.deleteProperty(globalThis,'requestAnimationFrame');});
+for(const interruption of ['restored','lost','aborted'] as const)test(`shadow warmup never polls invalid ownership while awaiting native retirement: ${interruption}`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
  const canvas=new EventTarget(),scene=new Scene(),rider=new Group(),view=new PerspectiveCamera();
  const signal=new AbortController(),reason=Error('Shadow owner cancelled');
  rider.visible=false;scene.add(rider);
  let lost=false,ready=false,polls=0,deletions=0,submissions=0,draws=0,scissorTest=false;
  const scissor=new Vector4(7,8,900,600),fence={};
  const gl={isContextLost:()=>lost,fenceSync(){submissions++;return fence;},
-  clientWaitSync(value:unknown){assert.equal(value,fence);polls++;return ready?1:2;},
+  clientWaitSync(value:unknown){assert.equal(value,fence);polls++;return submissions===1||ready?1:2;},
   ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,flush(){},deleteSync(value:unknown){assert.equal(value,fence);deletions++;}};
  const renderer={domElement:canvas,shadowMap:{enabled:false},renderBufferDirect(){},getContext:()=>gl,
   getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
@@ -95,15 +92,98 @@ for(const interruption of ['restored','lost','aborted'] as const)test(`shadow wa
   render(active:Scene,camera:PerspectiveCamera){assert.equal(active,scene);assert.equal(camera,view);draws++;}};
  const work=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,signal.signal);
  const rejected=assert.rejects(work,error=>interruption==='aborted'?error===reason:error instanceof StartupContextError);
- assert.ok(nextFrame);assert.equal(polls,1);assert.equal(submissions,1);
+ await flushMicrotasks();assert.equal(polls,2);assert.equal(submissions,2);
  if(interruption==='aborted')signal.abort(reason);
  else{
   lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));
   if(interruption==='restored'){lost=false;canvas.dispatchEvent(new Event('webglcontextrestored'));}
  }
- ready=true;nextFrame(1);await rejected;
- assert.equal(polls,1,'Ownership must be checked before touching the old native fence');
- assert.equal(deletions,interruption==='aborted'?1:0,'Only a still-current context may delete its fence');
+ ready=true;await rejected;t.mock.timers.tick(90_000);
+ assert.equal(polls,2,'Ownership must be checked before touching the old native fence');
+ assert.equal(deletions,interruption==='aborted'?2:1,'Only a still-current context may delete its fence');
  assert.equal(draws,1);assert.equal(rider.visible,false);assert.equal(scissorTest,false);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
+});
+
+function twoPassFixture(priorReady=true){
+ const canvas=new EventTarget(),scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),lamp=new DirectionalLight();
+ rider.visible=false;lamp.castShadow=true;lamp.shadow.autoUpdate=false;
+ lamp.position.set(4,6,9);lamp.target.position.set(3,0,5);scene.add(rider,lamp,lamp.target);
+ const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),depth=new MeshDepthMaterial(),mesh=new Mesh(geometry,material);
+ const previousTarget=new WebGLRenderTarget(8,8),scissor=new Vector4(7,8,900,600);
+ let target:WebGLRenderTarget|null=previousTarget,scissorTest=false,lost=false,generation=0,next=0;
+ const ready=new Set<number>(priorReady?[1]:[]),draws:string[]=[],polls:number[]=[],deleted:number[]=[],ranges:number[]=[];
+ const programs:{type:string;diagnostics?:{runnable:boolean}}[]=[];
+ const nativeDraw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>ranges.push(buffer.drawRange.count);
+ const gl={SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,TIMEOUT_EXPIRED:4,
+  isContextLost:()=>lost,fenceSync:()=>({id:++next,generation}),flush(){},
+  clientWaitSync(fence:{id:number;generation:number},flags:number,timeout:number){assert.equal(fence.generation,generation);assert.equal(flags,0);assert.equal(timeout,0);polls.push(fence.id);return ready.has(fence.id)?2:4;},
+  deleteSync(fence:{id:number;generation:number}){assert.equal(fence.generation,generation);deleted.push(fence.id);}};
+ const renderer={domElement:canvas,info:{programs},renderBufferDirect:nativeDraw,shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,
+  getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},
+  getScissor:(value:Vector4)=>value.copy(scissor),getScissorTest:()=>scissorTest,
+  setScissor:(x:Vector4|number,y:number,w:number,h:number)=>{if(x instanceof Vector4)scissor.copy(x);else scissor.set(x,y,w,h);},setScissorTest:(value:boolean)=>{scissorTest=value;},
+  render(active:Scene,camera:Parameters<WebGLRenderer['render']>[1]){
+   assert.equal(active,scene);assert.equal(rider.visible,true);assert.equal(lamp.target.position.x,433);assert.equal(lamp.shadow.autoUpdate,true);
+   if(target?.width===1){draws.push('depth');this.renderBufferDirect(camera,null!,geometry,depth,mesh,null!);}
+   else{assert.equal(target,null);assert.equal(camera,view);draws.push('launch');this.renderBufferDirect(camera,scene,geometry,material,mesh,null!);}
+  }};
+ return {renderer:renderer as unknown as WebGLRenderer,scene,rider,view,ready,draws,polls,deleted,ranges,programs,
+  restored(){assert.equal(renderer.renderBufferDirect,nativeDraw);assert.equal(target,previousTarget);assert.equal(scissorTest,false);assert.deepEqual(scissor.toArray(),[7,8,900,600]);assert.equal(rider.visible,false);assert.equal(lamp.shadow.autoUpdate,false);assert.deepEqual(lamp.position.toArray(),[4,6,9]);assert.deepEqual(lamp.target.position.toArray(),[3,0,5]);assert.equal(geometry.drawRange.count,Infinity);},
+  replaceContext(){lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));lost=false;generation++;canvas.dispatchEvent(new Event('webglcontextrestored'));},
+  dispose(){previousTarget.dispose();geometry.dispose();material.dispose();depth.dispose();}};
+}
+const flushMicrotasks=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+
+test('prior work retires before depth, depth before launch, and no unfinished pass hands off after three seconds',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});let now=0;t.mock.method(performance,'now',()=>now);
+ const f=twoPassFixture(false);t.after(()=>f.dispose());const stages:string[]=[];let finished=false;
+ const work=warmRideShadows(f.renderer,f.scene,f.rider,433,773,f.view,true,undefined,async(stage,run)=>{
+  stages.push(stage+' begin');await run();stages.push(stage+' end');
+ }).then(()=>{finished=true;});
+ await flushMicrotasks();assert.deepEqual(f.draws,[]);f.restored();
+ now=3001;t.mock.timers.tick(3001);await flushMicrotasks();assert.equal(finished,false);assert.deepEqual(f.draws,[]);
+ f.ready.add(1);now+=10;t.mock.timers.tick(10);await flushMicrotasks();assert.deepEqual(f.draws,['depth']);assert.deepEqual(f.ranges,[3]);f.restored();
+ now+=3001;t.mock.timers.tick(3001);await flushMicrotasks();assert.equal(finished,false);assert.deepEqual(f.draws,['depth']);
+ f.ready.add(2);now+=10;t.mock.timers.tick(10);await flushMicrotasks();assert.deepEqual(f.draws,['depth','launch']);f.restored();
+ assert.deepEqual(f.ranges,[3,Infinity]);assert.equal(finished,false);
+ now+=3001;t.mock.timers.tick(3001);await flushMicrotasks();assert.equal(finished,false);assert.deepEqual(f.deleted,[1,2]);
+ f.ready.add(3);now+=10;t.mock.timers.tick(10);await work;assert.equal(finished,true);f.restored();
+ assert.deepEqual(f.deleted,[1,2,3]);assert.deepEqual(stages,['prior-retirement begin','prior-retirement end','depth-draw begin','depth-draw end','depth-retirement begin','depth-retirement end','launch-draw begin','launch-draw end','launch-retirement begin','launch-retirement end']);
+});
+
+test('an unfinished depth pass rejects its deadline instead of submitting the launch pass',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});const f=twoPassFixture();t.after(()=>f.dispose());
+ const rejected=assert.rejects(warmRideShadows(f.renderer,f.scene,f.rider,433,773,f.view),/shadow depth preparation deadline/);
+ await flushMicrotasks();f.restored();t.mock.timers.tick(45_000);await rejected;
+ assert.deepEqual(f.draws,['depth']);assert.deepEqual(f.deleted,[1,2]);f.restored();
+});
+
+test('replacement while depth is pending prevents launch and never polls or deletes the old sync',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});const f=twoPassFixture();t.after(()=>f.dispose());
+ const rejected=assert.rejects(warmRideShadows(f.renderer,f.scene,f.rider,433,773,f.view),StartupContextError);
+ await flushMicrotasks();assert.deepEqual(f.polls,[1,2]);f.replaceContext();await rejected;t.mock.timers.tick(90_000);
+ assert.deepEqual(f.polls,[1,2]);assert.deepEqual(f.deleted,[1]);assert.deepEqual(f.draws,['depth']);f.restored();
+});
+
+for(const interruption of ['abort','restore'] as const)test('pending prior work prevents every draw when interrupted by '+interruption,async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});const f=twoPassFixture(false);t.after(()=>f.dispose());
+ const cancel=new AbortController(),reason=Error('shadow view cancelled');
+ const rejected=assert.rejects(warmRideShadows(f.renderer,f.scene,f.rider,433,773,f.view,false,cancel.signal),error=>interruption==='abort'?error===reason:error instanceof StartupContextError);
+ await flushMicrotasks();assert.deepEqual(f.polls,[1]);f.restored();
+ if(interruption==='abort')cancel.abort(reason);else f.replaceContext();
+ await rejected;t.mock.timers.tick(90_000);assert.deepEqual(f.polls,[1]);assert.deepEqual(f.draws,[]);
+ assert.deepEqual(f.deleted,interruption==='abort'?[1]:[]);f.restored();
+});
+
+for(const failedPass of ['depth','launch'] as const)test('a reported '+failedPass+' shader failure rejects preparation even when native fences signal',async t=>{
+ const f=twoPassFixture();t.after(()=>f.dispose());f.ready.add(2);f.ready.add(3);
+ const render=f.renderer.render.bind(f.renderer),type=failedPass==='depth'?'MeshDepthMaterial':'MeshStandardMaterial';
+ f.renderer.render=(scene,camera)=>{
+  render(scene,camera);
+  if(f.draws.at(-1)===failedPass)f.programs.push({type,diagnostics:{runnable:false}});
+ };
+ await assert.rejects(warmRideShadows(f.renderer,f.scene,f.rider,433,773,f.view),new RegExp('Shader program failed during shadow preparation: '+type));
+ assert.deepEqual(f.draws,failedPass==='depth'?['depth']:['depth','launch']);
+ assert.deepEqual(f.deleted,failedPass==='depth'?[1]:[1,2]);f.restored();
 });

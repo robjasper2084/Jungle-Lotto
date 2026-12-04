@@ -117,6 +117,10 @@ configureAssetDelivery();
 const el=<E extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as E;
 const {hasOpenDialog}=createOpenDialogState(document);
 const canvas=el<HTMLCanvasElement>('game'),start=el<HTMLButtonElement>('start');const startup=createStartup();const graphicsGuard=guardGraphics(canvas,startup.status);const startupMetrics=new StartupTelemetry();
+const graphicsRecoveryQa=new URLSearchParams(location.search).get('graphicsRecoveryQa')==='1';
+const graphicsPreparationTrace=createGraphicsPreparationTrace(graphicsRecoveryQa);
+// Available before boot so a failed initial preparation retains its owner trail.
+if(graphicsRecoveryQa)Object.defineProperty(window,'__belleGraphicsPreparationTrace',{value:()=>graphicsPreparationTrace.read(),configurable:false});
 Object.defineProperty(window,'__belleStartupProfile',{value:()=>startupMetrics.snapshot(),configurable:true});
 window.addEventListener('pagehide',()=>startupMetrics.dispose(),{once:true});
 const status=(s:string)=>{startupMetrics.stage(s);startup.status(s);};const belleAudio=createBelleAudio();
@@ -338,7 +342,6 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  let berthLightingPreparations=0,berthPreparationPrevious=false,sceneWarmupBusy=false;
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{sceneWarmupBusy=value;scenePreparing=value||berthLightingPreparations>0;resetFrameClock=true;if(value)clear();});
- const graphicsPreparationTrace=createGraphicsPreparationTrace(new URLSearchParams(location.search).get('graphicsRecoveryQa')==='1');
  // The berths add four real spotlights when either club enters its original
  // 265 m range. Prepare those shader layouts while the loading view owns the
  // scene, including on iPad and after a native context replacement.
@@ -374,15 +377,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  let restoredStartupContext:StartupContextStamp|undefined;
  // Retry resource preparation once after a genuine context replacement. Never
  // replay boot/createWorld: their objects, listeners and ride identity survive.
- async function prepareInitialGraphics(prepare:()=>Promise<void>){
+ async function prepareInitialGraphics(prepare:()=>Promise<void>,stage='startup-resources'){
   const run=async()=>{
    const stamp=captureStartupContext(renderer);checkStartupContext(renderer,stamp);
    if(graphicsGuard.snapshot().losses&&restoredStartupContext?.generation!==stamp.generation){
-    await world.sky.recoverGraphics(camera,core.current.x,core.current.z);
-    await warmRealisticMaterialTextures(renderer);
+    await graphicsPreparationTrace.run('startup-restored-sky',stamp.generation!,()=>world.sky.recoverGraphics(camera,core.current.x,core.current.z,undefined,
+     (name,work)=>graphicsPreparationTrace.run(name,stamp.generation!,work)));
+    await graphicsPreparationTrace.run('startup-restored-textures',stamp.generation!,()=>warmRealisticMaterialTextures(renderer));
     checkStartupContext(renderer,stamp);restoredStartupContext=stamp;
    }
-   await prepare();checkStartupContext(renderer,stamp);return stamp;
+   await graphicsPreparationTrace.run(stage,stamp.generation!,prepare);checkStartupContext(renderer,stamp);return stamp;
   };
   try{return await run();}
   catch(error){let preparedContext:StartupContextStamp|undefined;
@@ -395,6 +399,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   let viewIndex=0;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -404,12 +409,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
-    if(selectDrawPools){
-     // Use the draw pools for this camera and location so screen warmup
-     // exercises the pipeline the player will actually see.
-     world.update(clock,x,z,view,false,false);
-    }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    const stage='shadow-view-'+viewIndex++,stamp=captureStartupContext(renderer);
+    await graphicsPreparationTrace.run(stage,stamp.generation!,async()=>{
+     if(selectDrawPools){
+      // Use the draw pools for this camera and location so screen warmup
+      // exercises the pipeline the player will actually see.
+      world.update(clock,x,z,view,false,false);
+     }
+     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,undefined,
+      (name,work)=>graphicsPreparationTrace.run(stage+'-'+name,stamp.generation!,work));
+    });
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
@@ -457,11 +466,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
  const headlamp=new VehicleHeadlamp(scene);
- status('Preparing stable sky reflections');await prepareInitialGraphics(()=>world.sky.prepareReflections(camera,core.current.x,core.current.z));
+ status('Preparing stable sky reflections');await prepareInitialGraphics(()=>world.sky.prepareReflections(camera,core.current.x,core.current.z),'startup-reflections');
  status('Preparing your rider');
  const [rider,wheel]=await Promise.all([
   modelTasks[0],modelTasks[1],
-  prepareInitialGraphics(async()=>{sceneWarmup.primeIsland();})
+  prepareInitialGraphics(async()=>{sceneWarmup.primeIsland();},'startup-island-prime')
  ]);
  const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});scene.add(hero.root);applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
  // The first acceleration uses the fitted riding rig, including its skinned
@@ -913,11 +922,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   ctx.clearRect(0,0,420,420);ctx.drawImage(mapLayer,0,0);
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
- status('Warming up island lighting');await prepareInitialGraphics(()=>prepareSceneLighting());
+ status('Warming up island lighting');await prepareInitialGraphics(()=>prepareSceneLighting(),'startup-scene-lighting');
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true});geometryBuffers.prepare();
- status('Preparing rider shadows');await yieldStartupTask();const startupPreparedContext=await prepareInitialGraphics(async()=>{await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);});status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared||graphicsGuard.blocked)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
+ status('Preparing rider shadows');await yieldStartupTask();const startupPreparedContext=await prepareInitialGraphics(async()=>{await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);},'startup-shadow-views');status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared||graphicsGuard.blocked)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   if(choice.water)await prepareWater(choice.water);
   status('Preparing handheld camera shaders');
   await photo?.prepareCarriedCamera(renderer,camera);
@@ -1145,7 +1154,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     renderer.shadowMap.needsUpdate=true;
     // A water review owns the full viewport. Warm hidden island programs in a
     // one-pixel scissor and leave the active water owner's image prepared last.
-    await prepareStage('restored-shadow-draw',()=>warmRideShadows(renderer,scene,hero.root,core.current.x,core.current.z,camera,!seabreacherReview?.active,signal));check();
+    await prepareStage('restored-shadow-draw',()=>warmRideShadows(renderer,scene,hero.root,core.current.x,core.current.z,camera,!seabreacherReview?.active,signal,prepareStage));check();
     await prepareStage('weather',()=>weather?.prepare(renderer,camera));check();
     const {recoverWaterRenderers}=await prepareStage('submerged-water-module',()=>import('./zWater.mjs'));check();
     await prepareStage('submerged-water-renderers',()=>recoverWaterRenderers(renderer,signal));check();
@@ -1154,7 +1163,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   },
   resume:()=>{clear();release();wintergarden?.setInputSuspended(false);seabreacherReview?.setInputSuspended?.(false);resetFrameClock=true;lastMeasurementEligible=false;renderedPausedRevision=undefined;rideProfile?.breakFrameAssociation();renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}
  });
- if(new URLSearchParams(location.search).get('graphicsRecoveryQa')==='1')Object.defineProperty(window,'__belleGraphicsRecovery',{value:()=>({
+ if(graphicsRecoveryQa)Object.defineProperty(window,'__belleGraphicsRecovery',{value:()=>({
   state:graphicsGuard.snapshot(),identity:{scene:scene.uuid,hero:hero.root.uuid,vehicle:cadillac?.riding?cadillac.model.uuid:hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel'},
   pose:{...core.current},camera:{position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),fov:camera.fov},
   quality:graphics.value,effectiveQuality:world.quality.effective,cap,pixelRatio:renderer.getPixelRatio(),active,paused,

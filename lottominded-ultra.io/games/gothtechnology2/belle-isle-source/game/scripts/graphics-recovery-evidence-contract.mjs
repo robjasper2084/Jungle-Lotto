@@ -13,6 +13,51 @@ export function assertNativeRecoveryGpu(platform,gpu){
  assert(platform==='darwin'?/Metal/i.test(gpu.renderer):/D3D11|Direct3D11/i.test(gpu.renderer),'The actual game GPU does not match the required native backend');
 }
 
+/** These self-contained functions are serialized into the page by Playwright.
+ * Capture real canvas events before the game's renderer or boot work begins. */
+export function installNativeRecoveryCapture(){
+ const evidence=window.__graphicsEvidence={canvas:null,extension:null,events:[]};
+ const record=event=>{
+  if(!(event.target instanceof HTMLCanvasElement)||event.target.id!=='game')return;
+  evidence.canvas??=event.target;
+  evidence.events.push({type:event.type,trusted:event.isTrusted,atMs:performance.now(),
+   statusMessage:typeof event.statusMessage==='string'?event.statusMessage.slice(0,500):null});
+ };
+ for(const type of ['webglcontextlost','webglcontextrestored'])document.addEventListener(type,record,true);
+}
+
+export function attachNativeRecoveryExtension(){
+ const canvas=document.querySelector('#game'),gl=canvas?.getContext('webgl2'),extension=gl?.getExtension('WEBGL_lose_context');
+ if(!extension)throw Error('WEBGL_lose_context is unavailable; no recovery proof can be generated');
+ const evidence=window.__graphicsEvidence;
+ if(!evidence)throw Error('Early native graphics event capture is unavailable');
+ // Keep every boot event and the original capture listeners. Adding another
+ // listener here would double-count each deliberately injected native event.
+ evidence.canvas=canvas;evidence.extension=extension;
+}
+
+export function readRecoveryObservation(startedAtMs){
+ const evidence=window.__graphicsEvidence,readErrors=[];
+ const read=(name,work)=>{try{return work();}catch(error){readErrors.push({name,error:String(error?.message??error).slice(0,500)});return null;}};
+ const short=(value,limit)=>typeof value==='string'?value.slice(0,limit):null;
+ const number=value=>Number.isFinite(value)?value:null;
+ const state=read('ride state',()=>window.__belleGraphicsRecovery?.()??null);
+ const preparationTrace=state?.preparationTrace??read('preparation trace',()=>window.__belleGraphicsPreparationTrace?.()??null);
+ let startup=null;
+ if(!state){
+  const raw=read('startup telemetry',()=>window.__belleStartupProfile?.()??null);
+  const phases=Array.isArray(raw?.phases)?raw.phases:[],longTasks=Array.isArray(raw?.longTasks)?raw.longTasks:[];
+  startup={welcomeState:short(document.querySelector('#welcome')?.dataset.state,40),loadingText:short(document.querySelector('#loading')?.textContent,500),
+   telemetry:raw?{mode:short(raw.mode,40),scope:short(raw.scope,320),currentPhase:short(raw.currentPhase,160),submittedFrames:number(raw.submittedFrames),
+    phaseCount:phases.length,phasesTruncated:phases.length>128,phases:phases.slice(-128).map(row=>({name:short(row?.name,160),ms:number(row?.ms)})),
+    longTaskCount:longTasks.length,longTasksTruncated:longTasks.length>128,longTasks:longTasks.slice(-128).map(row=>({startMs:number(row?.startMs),durationMs:number(row?.durationMs)}))}:null};
+ }
+ const now=performance.now();
+ return{state,preparationTrace,startup,readErrors,document:window.__graphicsEvidenceDocument??null,
+  canvasSame:evidence?.canvas?document.querySelector('#game')===evidence.canvas:null,events:evidence?.events??[],
+  clock:{timeOrigin:performance.timeOrigin,now},elapsedMs:startedAtMs===null?null:now-startedAtMs};
+}
+
 /** Validate diagnostic receipt integrity only. An open or failed preparation
  * stage is allowed here and cannot satisfy assertRecoveryCycle. */
 export function assertGraphicsPreparationTrace(trace){
@@ -48,7 +93,10 @@ export function retainRecoveryObservation(report,cycle,observation){
  report.lastState=observation.state;report.contextEvents=observation.events;
  // Keep the last available diagnostic trail if the document later disappears.
  // Retain it before any acceptance assertions so a failed owner remains visible.
- if(observation.state?.preparationTrace)report.preparationTrace=observation.state.preparationTrace;
+ const preparationTrace=observation.state?.preparationTrace??observation.preparationTrace;
+ if(preparationTrace)report.preparationTrace=preparationTrace;
+ if(observation.startup)report.startup=observation.startup;
+ if(observation.clock)report.lastBrowserClock=observation.clock;
  if(!cycle)return;
  Object.assign(cycle,{lastState:observation.state,documentAfter:observation.document,canvasSame:observation.canvasSame,
   navigationsAfter:report.navigations.length,contextEvents:observation.events.slice(cycle.eventStartIndex??0),elapsedMs:observation.elapsedMs});

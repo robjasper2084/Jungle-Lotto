@@ -8,7 +8,7 @@ import {createRequire} from 'node:module';
 import {resolve,relative} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
-import {assertGraphicsPreparationTrace,assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
+import {assertGraphicsPreparationTrace,assertNativeRecoveryGpu,assertRecoveryCycle,attachNativeRecoveryExtension,installNativeRecoveryCapture,readRecoveryObservation,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
 
 const game=resolve(import.meta.dirname,'..'),repo=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:game,encoding:'utf8'}).trim();
 const device=process.env.BELLE_RECOVERY_DEVICE??'desktop';
@@ -19,13 +19,13 @@ const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 const git=args=>execFileSync('git',args,{cwd:game,encoding:'utf8'}).trim();
 const errorText=error=>error?.stack??String(error);
 const report={version:1,...recoveryEvidenceScope,passed:false,status:'starting',device,viewport,cap,
- host:{platform:process.platform,architecture:process.arch},source:null,build:null,gpu:null,
+ host:{platform:process.platform,architecture:process.arch,timeOrigin:started},source:null,build:null,gpu:null,
  limitations:['Phone is a native desktop browser with a phone viewport, not a physical iPad.',
   'Submitted-frame counters describe successful game render submissions, not GPU presentation or FPS.',
   'Preparation traces record CPU owner boundaries only; they do not establish GPU completion, memory use, or successful recovery.',
   'The forced loss is separate from the unresolved cause of spontaneous MacArthur Bridge/Jefferson interruptions.',
   'Before/after screenshots are retained for review; dynamic sky and water are not asserted pixel-identical by this script.'],
- errors:[],console:[],failedRequests:[],navigations:[],consumedCompiled:[],contextEvents:[],cycles:[],screenshots:[],elapsedWallMs:null};
+ errors:[],captureErrors:[],console:[],failedRequests:[],navigations:[],consumedCompiled:[],contextEvents:[],cycles:[],screenshots:[],elapsedWallMs:null};
 await mkdir(output,{recursive:true});
 const save=()=>writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
 let browser,page,server,timer,activeCycle,stopped=false;
@@ -73,12 +73,11 @@ async function build(){
 }
 async function snapshot(){check();return page.evaluate(()=>window.__belleGraphicsRecovery());}
 async function retainProgress(){
- const observation=await page.evaluate(startedAtMs=>{
-  const evidence=window.__graphicsEvidence;
-  return{state:window.__belleGraphicsRecovery?.()??null,document:window.__graphicsEvidenceDocument??null,
-   canvasSame:evidence?document.querySelector('#game')===evidence.canvas:null,events:evidence?.events??[],
-   elapsedMs:startedAtMs===null?null:performance.now()-startedAtMs};
- },activeCycle?.startedAtMs??null);
+ const requestAtHostMs=Date.now()-started;
+ const observation=await page.evaluate(readRecoveryObservation,activeCycle?.startedAtMs??null);
+ observation.clock={...observation.clock,hostTimeOrigin:started,requestAtHostMs,responseAtHostMs:Date.now()-started,
+  note:'Console timestamps are host receipt times, not exact browser emission times.'};
+ if(observation.readErrors.length)report.captureErrors.push(...observation.readErrors.map(row=>row.name+': '+row.error));
  retainRecoveryObservation(report,activeCycle,observation);await save();
 }
 async function stablePausedSnapshot(){
@@ -92,8 +91,8 @@ async function stablePausedSnapshot(){
  }
  throw Error('The paused ride did not settle for six distinct submitted frames');
 }
-async function screenshot(name){
- const bytes=await page.screenshot({path:resolve(output,name+'.png'),timeout:60_000});
+async function screenshot(name,timeout=60_000){
+ const bytes=await page.screenshot({path:resolve(output,name+'.png'),timeout});
  assert(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'Screenshot is not PNG');
  assert.equal(bytes.readUInt32BE(16),viewport.width);assert.equal(bytes.readUInt32BE(20),viewport.height);
  report.screenshots.push({file:name+'.png',bytes:bytes.length,sha256:sha256(bytes),width:viewport.width,height:viewport.height});
@@ -114,6 +113,7 @@ try{
   // A fresh document gets a fresh token even if a reload replays this prelude.
   Object.defineProperty(window,'__graphicsEvidenceDocument',{value:token+':'+performance.timeOrigin+':'+Math.random()});
  },{cap,token});
+ await page.addInitScript(installNativeRecoveryCapture);
  const observedTiming=()=>({atHostMs:Date.now()-started,status:report.status,cycle:activeCycle?.index??null,stage:activeCycle?.stage??null});
  page.on('pageerror',error=>{report.errors.push(errorText(error));report.console.push({type:'pageerror',text:errorText(error),...observedTiming()});});
  page.on('console',message=>{
@@ -139,6 +139,7 @@ try{
  report.status='booting';await save();
  await page.goto(origin+'/?profile=manual&graphicsRecoveryQa=1',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.querySelector('#welcome')?.dataset.state==='ready'||document.querySelector('#welcome')?.dataset.state==='error',undefined,{timeout:180_000});
+ await retainProgress();
  await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
  await page.waitForFunction(()=>typeof window.__belleGraphicsRecovery==='function');
  const clockRequestAtHostMs=Date.now()-started;
@@ -157,12 +158,7 @@ try{
  await page.locator('#start').click();await expect(page.locator('body')).not.toHaveClass(/at-start/);
  await page.locator('#pause').click();
  await page.waitForFunction(()=>window.__belleGraphicsRecovery().active&&window.__belleGraphicsRecovery().paused);
- await page.evaluate(()=>{
-  const canvas=document.querySelector('#game'),gl=canvas.getContext('webgl2'),extension=gl.getExtension('WEBGL_lose_context');
-  if(!extension)throw Error('WEBGL_lose_context is unavailable; no recovery proof can be generated');
-  const evidence=window.__graphicsEvidence={canvas,extension,events:[]};
-  for(const type of ['webglcontextlost','webglcontextrestored'])canvas.addEventListener(type,event=>evidence.events.push({type:event.type,trusted:event.isTrusted,atMs:performance.now(),statusMessage:typeof event.statusMessage==='string'?event.statusMessage.slice(0,500):null}));
- });
+ await page.evaluate(attachNativeRecoveryExtension);
  for(let index=0;index<2;index++){
   check();report.status='cycle-'+(index+1);
   const cycle=activeCycle={index:index+1,stage:'waiting-for-baseline',eventStartIndex:report.contextEvents.length};
@@ -207,14 +203,15 @@ try{
  report.errors.push(errorText(error));report.status='failed';process.exitCode=1;
  if(activeCycle){activeCycle.failureStage=activeCycle.stage;activeCycle.stage='failed';activeCycle.failure=errorText(error);}
  await save();
+ if(page)try{await screenshot('failure',15_000);}catch(captureError){report.captureErrors.push('Failure screenshot: '+errorText(captureError));}
 }
 finally{
  clearTimeout(timer);
- if(page)try{await retainProgress();}catch(error){report.errors.push('Final diagnostic capture: '+errorText(error));}
+ if(page)try{await retainProgress();}catch(error){report.captureErrors.push('Final diagnostic capture: '+errorText(error));}
  await browser?.close().catch(error=>{report.errors.push(errorText(error));});
  await Promise.all([...pendingResponses]);
  if(server)await new Promise(resolve=>server.close(resolve));
- if(report.errors.length||report.failedRequests.length){report.passed=false;report.status='failed';process.exitCode=1;}
+ if(report.errors.length||report.failedRequests.length||report.captureErrors.length){report.passed=false;report.status='failed';process.exitCode=1;}
  report.elapsedWallMs=Date.now()-started;await save();
  console.log(JSON.stringify({passed:report.passed,status:report.status,report:resolve(output,'report.json'),scope:report.description}));
 }
