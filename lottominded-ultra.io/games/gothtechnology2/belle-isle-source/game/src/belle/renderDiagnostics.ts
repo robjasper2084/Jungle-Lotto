@@ -38,7 +38,11 @@ export class NatureRenderProbe {
 }
 export function createNatureRenderProbe(search:string,clock?:()=>number){
  const query=new URLSearchParams(search);
- return query.get('profile')==='manual'&&query.get('renderTrace')!=='0'?new NatureRenderProbe(clock):undefined;
+ // The additive native diagnostic retains profile=1's trusted-W-keyup
+ // boundary. Ordinary profile=1 and ordinary gameplay still install no hooks.
+ const selected=query.get('profile')==='manual'&&query.get('renderTrace')!=='0'||
+  query.get('profile')==='1'&&query.get('renderTrace')==='1';
+ return selected?new NatureRenderProbe(clock):undefined;
 }
 
 export interface RenderWorkRow {sample:number;place:string;x:number;z:number;renderMs:number;draws:number;triangles:number;nature:NatureRenderFrame;submission?:RenderSubmissionFrame|null}

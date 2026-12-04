@@ -4,9 +4,11 @@ import * as T from 'three';
 import {createNatureRenderProbe,NatureRenderProbe,copyNatureRenderFrame,RENDER_DIAGNOSTICS_NOTE} from './renderDiagnostics.ts';
 import {FarTreeVisibility} from './farTreeVisibility.ts';
 
-test('only an explicit manual query creates a probe and dormant probes never read the clock',()=>{
+test('only an explicit diagnostic query creates a probe and dormant probes never read the clock',()=>{
  let reads=0;const clock=()=>{reads++;return 1;};
- for(const query of ['', '?profile=1','?profile=automatic','?other=manual','?profile=manual&renderTrace=0'])assert.equal(createNatureRenderProbe(query,clock),undefined);
+ for(const query of ['', '?profile=1','?profile=automatic','?other=manual','?profile=manual&renderTrace=0','?renderTrace=1','?profile=1&renderTrace=0','?profile=1&renderTrace=true','?profile=automatic&renderTrace=1'])assert.equal(createNatureRenderProbe(query,clock),undefined);
+ const native=createNatureRenderProbe('?profile=1&renderTrace=1',clock)!;
+ assert.ok(native);native.beginFrame(false);native.now();assert.equal(native.finishFrame(),undefined);assert.equal(reads,0);
  const p=createNatureRenderProbe('?profile=manual',clock)!;
  p.beginFrame(false);assert.equal(p.now(),0);p.elapsed('selectionCpuMs',0);p.pass();p.refresh();p.capture();p.pool(2,1);p.compact();p.marked('capture',4);assert.equal(p.finishFrame(),undefined);assert.equal(reads,0);
  p.beginFrame(true);p.now();assert.equal(reads,1);p.cancelFrame();assert.equal(p.finishFrame(),undefined);
