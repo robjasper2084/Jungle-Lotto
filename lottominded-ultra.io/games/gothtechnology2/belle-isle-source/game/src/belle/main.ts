@@ -681,7 +681,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     const arrival=planDogRockGuideArrival(terrain,view,core.profile);
     if(!arrival){rockNote.textContent='A clear on-foot arrival beside this rock is not available.';return;}
     button.dataset.rockInspection=JSON.stringify(inspection);rockNote.textContent=inspection.instructions;
-    jump(arrival.position.x,arrival.position.z,arrival.headingY);core.advance(1/60,{dismount:true,instantDismount:true});companion.relocate(core.current);chooseView(false);cameraPitch=.22;
+    jump(arrival.position.x,arrival.position.z,arrival.headingY);core.advance(1/60,{dismount:true,instantDismount:true});companion.relocate(core.current);chooseView(false);cameraYaw=view.cameraYaw;cameraPitch=.22;
     el<HTMLDialogElement>('guide').close();if(!active)start.click();
    };card.append(button);
   }

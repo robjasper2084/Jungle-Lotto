@@ -13,7 +13,7 @@ import {installDogWetCoat} from './dogSwimmingCoat.ts';
 import {DogBehavior,readPetCommand,dogDirectSteering,moveDogNavigation,type PetCommand} from './dogBehavior.ts';
 import {DogChaseNavigation} from './dogChaseNavigation.ts';
 import {createDogChasePlanner} from './dogChaseClient.ts';
-import type {DogChaseTarget} from './dogChasePlan.ts';
+import {dogChaseTargetEligible,type DogChaseTarget} from './dogChasePlan.ts';
 import {dogWaterFollowAnchor} from './dogFollowAnchor.ts';
 import {cancelDogClamber,dogIsClambering} from './dogRockLocomotion.ts';
 import {dogRockInspection} from './dogRockInspection.ts';
@@ -100,14 +100,22 @@ export class ParkCompanion {
   if(b.mode==='chase'){
    navigation.update(this.dog);
    const grid=navigation.grid;
-   if(!grid){b.acceptRoute(b.generation,null,[]);this.steering=null;return;}
-   if(grid.revision!==this.navRevision){this.navRevision=grid.revision;b.acceptRoute(b.generation,null,[]);this.acceptedRequest=-1;}
+   if(this.chasePlanner?.status==='unavailable'){b.acceptRoute(b.generation,null,[],true);this.steering=null;return;}
+   let targets:readonly DogChaseTarget[]|undefined;
+   const currentTargets=()=>targets??=this.targetProvider();
+   const eligible=(id:string|null)=>id!==null&&currentTargets().some(target=>target.id===id&&dogChaseTargetEligible(this.dog,target));
+   if(b.targetId!==null&&!eligible(b.targetId))b.acceptRoute(b.generation,null,[]);
+   // Recentring invalidates every old waypoint, not the command's still-valid
+   // selected animal. Keep that intent only while it passes the worker's same
+   // eligibility rule; movement waits for a matching new-revision reply.
+   if(!grid){b.acceptRoute(b.generation,b.targetId,[]);this.steering=null;return;}
+   if(grid.revision!==this.navRevision){this.navRevision=grid.revision;b.acceptRoute(b.generation,b.targetId,[]);this.acceptedRequest=-1;}
    const latest=this.chasePlanner?.latest;
    if(latest&&latest.generation===b.generation&&latest.navRevision===grid.revision&&latest.requestId!==this.acceptedRequest){
-    b.acceptRoute(latest.generation,latest.targetId,latest.path,latest.status==='blocked'||latest.status==='invalid-grid');this.acceptedRequest=latest.requestId;
+    const targetId=eligible(latest.targetId)?latest.targetId:null;
+    b.acceptRoute(latest.generation,targetId,targetId?latest.path:[],latest.status==='blocked'||latest.status==='invalid-grid');this.acceptedRequest=latest.requestId;
    }
-   if(this.chasePlanner?.status==='unavailable'){b.acceptRoute(b.generation,null,[],true);this.steering=null;return;}
-   if(b.chaseDue())this.chasePlanner?.request({generation:b.generation,dog:{x:this.dog.x,z:this.dog.z,speed:Math.max(3,this.dog.speed)},targets:this.targetProvider(),nav:grid});
+   if(b.chaseDue())this.chasePlanner?.request({generation:b.generation,dog:{x:this.dog.x,z:this.dog.z,speed:Math.max(3,this.dog.speed)},targets:currentTargets(),nav:grid});
    b.advanceWaypoint(this.dog);this.steering=b.waypoint;return;
   }
   if(dogIsClambering(this.dog))return;

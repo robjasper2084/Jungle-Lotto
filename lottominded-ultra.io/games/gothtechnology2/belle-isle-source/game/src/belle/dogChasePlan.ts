@@ -16,6 +16,13 @@ export const DOG_CHASE_LIMITS=Object.freeze({replanMs:200,radius:40,maxLeadSecon
 const finite=(...values:number[])=>values.every(Number.isFinite);
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 
+/** Shared eligibility only; target choice and route search stay in the worker.
+ * The controller uses the same rule to invalidate a departed/airborne target
+ * while an asynchronous replacement navigation window is being prepared. */
+export function dogChaseTargetEligible(dog:DogChasePoint,target:DogChaseTarget|undefined|null):target is DogChaseTarget{
+ return !!target&&typeof target.id==='string'&&target.id.length>0&&(target.kind==='deer'||target.kind==='bird')&&target.eligible!==false&&finite(target.x,target.z)&&Math.hypot(target.x-dog.x,target.z-dog.z)<=DOG_CHASE_LIMITS.radius;
+}
+
 /** Solve |relativePosition + targetVelocity * t| = pursuitSpeed * t,
  * retaining only a short prediction. Teleports and noisy velocities cannot
  * pull the planned intercept beyond the local chase radius. */
@@ -94,7 +101,7 @@ export function planDogChase(request:DogChaseRequest,requestId=0):DogChaseResult
  if(!request||!Number.isInteger(request.generation)||request.generation<0||!request.dog||!finite(request.dog.x,request.dog.z,request.dog.speed)||!validGrid(request.nav)||!Array.isArray(request.targets))return base;
  const {nav,dog}=request,start=cellIndex(nav,dog);
  if(start<0||!nav.walkable[start])return{...base,status:'blocked',reason:'Dog is outside the prepared walkable navigation grid'};
- const targets=request.targets.filter(t=>t&&typeof t.id==='string'&&t.id.length>0&&(t.kind==='deer'||t.kind==='bird')&&t.eligible!==false&&finite(t.x,t.z)&&Math.hypot(t.x-dog.x,t.z-dog.z)<=DOG_CHASE_LIMITS.radius)
+ const targets=request.targets.filter(t=>dogChaseTargetEligible(dog,t))
   .sort((a,b)=>Math.hypot(a.x-dog.x,a.z-dog.z)-Math.hypot(b.x-dog.x,b.z-dog.z)||a.id.localeCompare(b.id)).slice(0,DOG_CHASE_LIMITS.maxTargets);
  if(!targets.length)return{...base,status:'no-target',reason:'No eligible nearby deer or bird'};
  let budget=DOG_CHASE_LIMITS.maxVisited,firstBlocked:DogChaseResult|undefined;

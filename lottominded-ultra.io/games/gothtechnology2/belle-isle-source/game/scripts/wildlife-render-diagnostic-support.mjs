@@ -5,9 +5,13 @@ import {parseRideProfileBuildMarker} from '../src/belle/rideProfileBuild.ts';
 export const WILDLIFE_TRACE_PREFIX='belle-wildlife-render:';
 export const WILDLIFE_TRACE_CATEGORIES=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline',
  'blink.user_timing','v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
-// The observed native JSON export exceeded 384 MiB. Gzip transport preserves
-// every event under the same transfer bound; decoding has its own finite cap.
-export const WILDLIFE_TRACE_LIMITS=Object.freeze({durationMs:90000,bufferKb:131072,maxBytes:384*1024*1024,maxDecodedBytes:1024*1024*1024,flushMs:60000,readMs:60000});
+// Gzip preserves the exported bytes, but cannot recover events lost while
+// recording. Native run 47396545914 filled the 128 MiB recording buffer and
+// reported 10,784 discarded chunks. At the observed 4 KiB mean written chunk
+// size, this suggests about 170.125 MiB attempted, rather than a full recording.
+// Reserve a bounded 256 MiB for the same categories and full 90-second input;
+// transport, decoded-size, deadline and no-data-loss checks remain unchanged.
+export const WILDLIFE_TRACE_LIMITS=Object.freeze({durationMs:90000,bufferKb:262144,maxBytes:384*1024*1024,maxDecodedBytes:1024*1024*1024,flushMs:60000,readMs:60000});
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const categories=event=>typeof event.cat==='string'?event.cat.split(',').map(x=>x.trim()):[];
 
