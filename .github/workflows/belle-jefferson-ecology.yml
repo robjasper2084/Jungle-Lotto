@@ -2,7 +2,7 @@ name: Jefferson native ecology isolated verification
 
 on:
   push:
-    branches: [upgrade-redesign-jefferson-ecology-20261130]
+    branches: [verify/318-production-2118a2a7-native]
     paths:
       - '.github/workflows/belle-jefferson-ecology.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/scripts/jefferson-ecology-review.mjs'
@@ -25,7 +25,7 @@ permissions:
 # Keep failures from each revision available; no automatic rerun or deployment.
 jobs:
   build:
-    if: github.ref == 'refs/heads/upgrade-redesign-jefferson-ecology-20261130'
+    if: github.ref == 'refs/heads/verify/318-production-2118a2a7-native'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
