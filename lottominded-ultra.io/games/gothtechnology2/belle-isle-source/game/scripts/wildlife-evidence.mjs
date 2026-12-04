@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
+import {installWildlifeInputObserver} from './wildlife-evidence-observer.mjs';
 
 const game=resolve(import.meta.dirname,'..'),repository=resolve(game,'../../../../..');
 const require=createRequire(resolve(game,'../../package.json'));
@@ -56,6 +57,8 @@ async function snapshot(){
  assert.equal(state?.version,1,'Unsupported wildlife evidence schema');
  assert.equal(state?.enabled,true,'Wildlife preview is not enabled in this build');
  assert.equal(state?.reducedMotion,motion==='reduce','Requested reduced-motion setting must reach the actual wildlife systems');
+ assert.equal(state?.quality,'high','Wildlife evidence must retain High graphics throughout');
+ assert.equal(state?.cap,60,'Wildlife evidence must retain its selected 60 FPS target');
  assert(state?.dog&&state?.deer&&state?.birds&&state?.fish,'Wildlife hook must report dog, deer, birds, and fish');
  assert.equal(state.deer.total,6,'The Nature Center preserve must contain exactly six deer');
  assert.equal(state.deer.insideCount,6,'A deer has left the authored preserve boundary');
@@ -135,6 +138,9 @@ async function dogCommand(command){
 async function heroCommand(command){
  const button=page.locator('[data-hero-swim="'+command+'"]');
  await expect(button).toBeVisible();await expect(button).toBeEnabled();await button.click();
+ // Opening the dive lab imports its renderer asynchronously. Wait for the
+ // actual modal before choosing its focus owner instead of racing the import.
+ if(command==='seabreacher')await expect(page.locator('#seabreacher-review')).toBeVisible();
  await focused();
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -159,7 +165,10 @@ async function hold(key,until,timeout=25000){
 async function stage(name,work){
  const receipt={name,passed:false};report.functional.push(receipt);
  try{receipt.result=await work();receipt.passed=true;}
- catch(error){receipt.error=String(error?.stack||error);}
+ catch(error){
+  receipt.error=String(error?.stack||error);
+  try{receipt.failureState=await snapshot();}catch(stateError){receipt.failureStateError=String(stateError);}
+ }
 }
 
 async function sustained(){
@@ -173,21 +182,21 @@ async function sustained(){
  const panel=page.locator('#ride-profile');
  await expect(panel).toBeAttached();
  if(!await panel.evaluate(e=>e.open))await panel.locator('summary').click();
- const inputBefore=await page.evaluate(()=>({...window.__belleWildlifeInput}));
  await panel.getByRole('button',{name:'Start 10-minute capture',exact:true}).click();
  await page.locator('[data-close="settings"]').click();await focused();
- const before=await snapshot(),start=performance.now();
+ const before=await snapshot(),inputBefore=await page.evaluate(()=>({...window.__belleWildlifeInput}));
+ const start=performance.now();
  await page.keyboard.down('w');
  let reassertions=0;
  try{
   while(performance.now()-start<90000){await page.waitForTimeout(450);await page.keyboard.down('w');reassertions++;}
  }finally{await page.keyboard.up('w');}
- const heldMs=performance.now()-start,after=await snapshot();
+ const heldMs=performance.now()-start,inputAfter=await page.evaluate(()=>({...window.__belleWildlifeInput}));
+ const after=await snapshot();
  await settings();
  if(!await panel.evaluate(e=>e.open))await panel.locator('summary').click();
  await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();
  const profile=JSON.parse(await panel.locator('textarea').inputValue());
- const inputAfter=await page.evaluate(()=>({...window.__belleWildlifeInput}));
  const input=Object.fromEntries(Object.keys(inputAfter).map(key=>[key,inputAfter[key]-inputBefore[key]]));
  const checks={
   nativeMetal:/Metal/i.test(report.renderer?.renderer||'')&&!/SwiftShader|llvmpipe|software/i.test(report.renderer?.renderer||''),
@@ -225,12 +234,8 @@ try{
  // unrelated quality transition during the measurement window.
  await page.addInitScript(()=>{
   localStorage.setItem('belle-graphics-v1',JSON.stringify({quality:'high',cap:60,antiAliasing:'automatic'}));
-  const receipt={wDown:0,wUp:0,untrustedMovement:0,blurs:0};
-  window.__belleWildlifeInput=receipt;
-  window.addEventListener('keydown',e=>{if(e.code==='KeyW'){if(e.isTrusted)receipt.wDown++;else receipt.untrustedMovement++;}},true);
-  window.addEventListener('keyup',e=>{if(e.code==='KeyW'){if(e.isTrusted)receipt.wUp++;else receipt.untrustedMovement++;}},true);
-  window.addEventListener('blur',()=>receipt.blurs++,true);
  });
+ await page.addInitScript(installWildlifeInputObserver);
  page.on('pageerror',e=>report.errors.push(e.message));
  page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
  page.on('response',r=>{if(r.status()>=400)report.errors.push('HTTP '+r.status()+' '+r.url());});
@@ -274,9 +279,13 @@ try{
  await stage('original-90-second-frame-budget',sustained);
  await stage('shoreline-fish-and-water-depth',async()=>{
   await visit('wildlife-shore-visit');
+  // The beach entry faces one shiner school. Turn normally along the shelf to
+  // include the neighbouring schools without changing their spawn or culling.
+  const entry=await snapshot();
+  await hold('d',s=>Math.atan2(Math.sin(s.player.heading-entry.player.heading),Math.cos(s.player.heading-entry.player.heading))<-.9,10000);
   const state=await waitState('Visible native fish schools at the shipped shoreline view',s=>s.fish.visible>0&&s.fish.schools>=2);
   assert(Array.isArray(state.fish.species)&&new Set(state.fish.species).size>=3,'At least three native fish species must be reported');
-  return capture('02-shoreline-depth-and-fish');
+  return capture('02-shoreline-depth-and-fish',s=>s.fish.visible>0&&s.fish.schools>=2);
  });
  await stage('dog-swim-and-wet-coat-return',async()=>{
   await visit('wildlife-shore-visit');
@@ -308,13 +317,25 @@ try{
   await capture('07-preserve-grazing',s=>s.deer.visible>0&&s.deer.states?.grazing>0);
   const alert=await hold('w',s=>s.deer.visible>0&&s.deer.states?.alert>0,20000);
   await capture('08-preserve-alert',s=>s.deer.visible>0&&s.deer.states?.alert>0);
-  const fleeing=await hold('w',s=>s.deer.visible>0&&s.deer.states?.fleeing>0,20000);
-  await capture('09-preserve-fleeing',s=>s.deer.visible>0&&s.deer.states?.fleeing>0);
+  // The gate stays closed. Keep the player outside the seven-metre startle
+  // radius and let the commanded dog find its own reachable fence approach.
+  const beforeChase=await snapshot();
+  assert(beforeChase.gateClosed,'The preserve gate must remain closed');
+  assert(beforeChase.deer.animals.every(deer=>distance(deer,beforeChase.player)>beforeChase.deer.awareness.flee),'Player must remain outside the flee radius before the dog approaches');
+  await dogCommand('chase');
+  const fleeing=await waitState('A real dog chase startles visible deer behind the closed fence',s=>s.deer.visible>0&&s.deer.states?.fleeing>0&&
+   s.dog.behavior==='chase'&&s.dog.chasing&&s.dog.targetId?.startsWith('deer:')&&s.dog.worker.completed>beforeChase.dog.worker.completed,30000);
+  assert(distance(fleeing.player,beforeChase.player)<.1,'The dog must initiate the approach while the player stays put');
+  assert(fleeing.deer.animals.every(deer=>distance(deer,fleeing.player)>fleeing.deer.awareness.flee),'Player proximity cannot substitute for the dog startle interaction');
+  const bounds=fleeing.deer.bounds;
+  assert(bounds&&!(fleeing.dog.position.x>bounds.minX&&fleeing.dog.position.x<bounds.maxX&&fleeing.dog.position.z>bounds.minZ&&fleeing.dog.position.z<bounds.maxZ),'Dog cannot pass through the closed preserve gate');
+  await capture('09-preserve-fleeing',s=>s.gateClosed&&s.deer.visible>0&&s.deer.states?.fleeing>0&&s.dog.behavior==='chase');
+  await dogCommand('come');
   // Keep observing actual simulation after the approach. No hidden-frame
   // teleport or counter reset can manufacture containment.
   const samples=[];const started=performance.now();
   while(performance.now()-started<10000){samples.push(await snapshot());await page.waitForTimeout(250);}
-  return {grazing,alert,fleeing,containmentSamples:samples};
+  return {grazing,alert,beforeChase,fleeing,containmentSamples:samples};
  });
  await stage('dog-held-commands-and-recall',async()=>{
   await visit('wildlife-preserve-visit');await dogCommand('sit');
@@ -419,7 +440,7 @@ try{
  });
  await stage('seabreacher-breach-and-water-return',async()=>{
   await visit('wildlife-shore-visit');await heroCommand('swim');
-  await waitState('Swimming interaction set is available in supported water',s=>s.heroWater?.active&&s.heroWater.mode==='treading'&&!s.heroWater.approaching,90000);
+  await waitState('Swimming interaction set is available at rest in supported water',s=>s.heroWater?.active&&s.heroWater.mode==='treading'&&!s.heroWater.approaching&&s.heroWater.speed===0,90000);
   const parkedSwimmer=await snapshot();await heroCommand('seabreacher');
   await expect(page.locator('#seabreacher-review')).toBeVisible();
   await page.locator('#z-cinematic').click();

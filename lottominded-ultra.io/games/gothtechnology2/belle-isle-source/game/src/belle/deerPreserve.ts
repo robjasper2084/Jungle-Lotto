@@ -6,6 +6,7 @@ export type DeerObstacle=WildlifePoint&{radius:number};
 export type DeerPreserve={id:string;center:WildlifePoint;minX:number;maxX:number;minZ:number;maxZ:number;fenceHeight:number;gate:{x:number;z:number;width:number;closed:true};provenance:string};
 // Covers the fully lowered neck and ears, not only the standing torso.
 export const DEER_BODY_RADIUS=1.65;
+export const DEER_AWARENESS=Object.freeze({alert:15,flee:7});
 export const DEER_GRAZE_PIVOT=[0,.85,.36] as const;
 export const DEER_GRAZE_ANGLE=1.65;
 export const DEER_TAIL_ANGLE=1.15;
@@ -60,8 +61,8 @@ export function stepDeer(state:DeerState,p:DeerPreserve,dt:number,threats:readon
  state.age+=duration;let nearest:WildlifePoint|undefined,distance=Infinity;
  for(const threat of threats){if(!finite(threat.x,threat.z))continue;const d=Math.hypot(state.x-threat.x,state.z-threat.z);if(d<distance){distance=d;nearest=threat;}}
  const change=(mode:DeerMode)=>{if(state.mode!==mode){state.mode=mode;state.age=0;}};
- if(distance<7){change('fleeing');state.calm=0;}
- else if(distance<15){if(state.mode!=='fleeing')change('alert');state.calm=0;}
+ if(distance<DEER_AWARENESS.flee){change('fleeing');state.calm=0;}
+ else if(distance<DEER_AWARENESS.alert){if(state.mode!=='fleeing')change('alert');state.calm=0;}
  else {state.calm+=duration;if(state.mode==='fleeing'&&state.calm>2.4)change('alert');else if(state.mode==='alert'&&state.calm>6)change('idle');}
  if(state.mode==='idle'&&state.age>4+state.id*.65)change('grazing');
  else if(state.mode==='grazing'&&state.age>9+state.id*.8)change('idle');

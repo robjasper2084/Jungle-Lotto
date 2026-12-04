@@ -1,5 +1,28 @@
 import type {ParkTerrain} from './terrain.ts';
 import {getRockContactSurface} from './rockContacts.ts';
+import {RideCore,type RideSpawn} from '../../runtime/ride-core/src/ridecore.ts';
+import type {RiderProfile} from '../../runtime/ride-core/src/profiles.ts';
+
+/** Guide coordinates describe the person's arrival, while RideCore reset
+ * describes the parked wheel. Ask the real dismount controller where a clear
+ * side step ends, then validate a parking point that lands at the requested
+ * coordinate. No controller fields or collision rules are bypassed. */
+export function planDogRockGuideArrival(terrain:ParkTerrain,view:{x:number;z:number;heading:number},profile?:RiderProfile):RideSpawn|null{
+ if(![view.x,view.z,view.heading].every(Number.isFinite)||!terrain.land(view.x,view.z)||terrain.obstructed(view.x,view.z,.6))return null;
+ const probe=(x:number,z:number)=>{
+  if(!terrain.land(x,z)||terrain.obstructed(x,z,.6))return null;
+  const spawn={position:{x,y:terrain.height(x,z),z},headingY:view.heading};
+  const core=new RideCore(terrain,{spawn,profile});core.advance(1/60,{dismount:true,instantDismount:true});
+  return core.current.footMode===2&&core.current.footBlend===1?{spawn,pose:core.current}:null;
+ };
+ const initial=probe(view.x,view.z);if(!initial)return null;
+ const dx=initial.pose.x-view.x,dz=initial.pose.z-view.z;
+ for(const side of [1,-1]){
+  const corrected=probe(view.x-dx*side,view.z-dz*side);
+  if(corrected&&Math.hypot(corrected.pose.x-view.x,corrected.pose.z-view.z)<1e-6)return corrected.spawn;
+ }
+ return null;
+}
 /** Read-only Guide location beside the actual mapped low boulder. The player
  * walks a clear parallel line while the following dog's normal side offset
  * crosses the visible stone. This never changes a dog/player pose itself. */

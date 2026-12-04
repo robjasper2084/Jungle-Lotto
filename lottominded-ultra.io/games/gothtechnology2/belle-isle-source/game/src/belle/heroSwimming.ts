@@ -152,5 +152,5 @@ export class HeroSwimmingController{
    if(ground&&Math.abs(ground.y-p.y)<.08){this.active=false;this.mode='land';this.blend=0;this.dive=this.returning=false;this.counts.exits++;this.reason='Back on supported shore.';}
   }
  }
- snapshot(){return Object.freeze({active:this.active,mode:this.mode,position:{...this.position},surface:this.surface,floor:this.floor,depth:this.depth,eyeHeight:this.eyeHeight,wetness:this.wetness,swimBlend:this.blend,phase:this.phase,blocked:this.blocked,returning:this.returning,approaching:this.goals.length>0,entryId:this.entry?.id??null,reason:this.reason,...this.counts});}
+ snapshot(){return Object.freeze({active:this.active,mode:this.mode,position:{...this.position},speed:this.at.speed,surface:this.surface,floor:this.floor,depth:this.depth,eyeHeight:this.eyeHeight,wetness:this.wetness,swimBlend:this.blend,phase:this.phase,blocked:this.blocked,returning:this.returning,approaching:this.goals.length>0,entryId:this.entry?.id??null,reason:this.reason,...this.counts});}
 }

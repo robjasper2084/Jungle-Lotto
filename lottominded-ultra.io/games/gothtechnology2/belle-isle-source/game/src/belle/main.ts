@@ -75,6 +75,7 @@ import {BRIDGE_PICTURE_VIEW_ID,BRIDGE_PICTURE_VIEW_NAME,bridgePictureView} from 
 import {setSharedSolarCalibration} from './skyModel.ts';
 import {Photography,mixGameAudio} from './photography.ts';
 import {ParkCompanion} from './parkCompanion.ts';
+import {planDogRockGuideArrival} from './dogRockInspection.ts';
 import {bridgeOverlook} from './bridgeLighting.ts';
 import {resolveShowcaseStops} from './showcaseStops.ts';
 import {resolveEnvironmentZones} from './environmentZones.ts';
@@ -499,16 +500,16 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let boatReturn={x:data.spawn.x,z:data.spawn.z,headingY:data.spawn.heading};
  // The Z review is isolated and opt-in until actual riverbed data and native acceptance exist.
  let seabreacherReview:import('./seabreacherZReview.mjs').SeabreacherReview|undefined;
+ let seabreacherLoading=false;
  if(WILDLIFE_PREVIEW||new URLSearchParams(location.search).get('seabreacher-review')==='1'){
   const entry=document.createElement('button');entry.type='button';entry.id='seabreacher-review-enter';entry.textContent='Seabreacher Z · Dive lab';
   const allowed=()=>active&&!blocked()&&!locationFollowing&&!online?.sessionActive&&!online?.online&&!wintergarden?.active&&!trials?.active&&!activities?.active&&!cadillac?.riding&&!cadillac?.exiting&&!hover?.riding&&!boat?.riding&&!slide?.active&&!photo?.active;
-  let loading=false;
   entry.onclick=async()=>{
-   if(loading||seabreacherReview?.active)return;
+   if(seabreacherLoading||seabreacherReview?.active)return;
    // Close only the ride menu that contains this entry before checking modal blocking.
    el<HTMLDialogElement>('ride-menu').close();
    if(!allowed()){entry.textContent='Z · Exit other vehicles and activities first';return;}
-   loading=true;entry.disabled=true;
+   seabreacherLoading=true;entry.disabled=true;clear();release();resetFrameClock=true;
    try{
     const {openSeabreacherReview}=await import('./seabreacherZReview.mjs');
     if(!allowed())return;
@@ -516,16 +517,16 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     seabreacherReview=openSeabreacherReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
     entry.textContent='Seabreacher Z · Dive lab';
    }catch(error){console.error('Seabreacher review unavailable',error);entry.textContent='Z dive lab unavailable · Retry';}
-   finally{loading=false;entry.disabled=false;}
+   finally{seabreacherLoading=false;entry.disabled=false;clear();resetFrameClock=true;}
   };
   document.querySelector('header nav')!.append(entry);
   openSeabreacher=()=>entry.click();
   const geographic=document.createElement('button');geographic.type='button';geographic.id='seabreacher-geographic-enter';geographic.textContent='Seabreacher Z · Detroit River survey';
   geographic.onclick=async()=>{
-   if(loading||seabreacherReview?.active)return;
+   if(seabreacherLoading||seabreacherReview?.active)return;
    el<HTMLDialogElement>('ride-menu').close();
    if(!allowed()){geographic.textContent='Z survey · Exit other vehicles and activities first';return;}
-   loading=true;geographic.disabled=true;
+   seabreacherLoading=true;geographic.disabled=true;clear();release();resetFrameClock=true;
    try{
     const {openSeabreacherGeographicReview}=await import('./seabreacherZGeoReview.mjs');
     if(!allowed())return;
@@ -534,7 +535,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     seabreacherReview=openSeabreacherGeographicReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
     geographic.textContent='Seabreacher Z · Detroit River survey';
    }catch(error){console.error('Seabreacher geographic review unavailable',error);geographic.textContent='Z survey unavailable · Retry';}
-   finally{loading=false;geographic.disabled=false;}
+   finally{seabreacherLoading=false;geographic.disabled=false;clear();resetFrameClock=true;}
   };
   document.querySelector('header nav')!.append(geographic);
  }
@@ -677,8 +678,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     // imports and later quality choices must not retain a stale rock route.
     const inspection=companion.rockInspection(),view=farSide?inspection?.recall:inspection;
     if(!inspection||!view||!terrain.land(view.x,view.z)||terrain.obstructed(view.x,view.z,.6)){rockNote.textContent='A clear rock inspection route is not available at the current location.';return;}
+    const arrival=planDogRockGuideArrival(terrain,view,core.profile);
+    if(!arrival){rockNote.textContent='A clear on-foot arrival beside this rock is not available.';return;}
     button.dataset.rockInspection=JSON.stringify(inspection);rockNote.textContent=inspection.instructions;
-    jump(view.x,view.z,view.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(false);cameraPitch=.22;
+    jump(arrival.position.x,arrival.position.z,arrival.headingY);core.advance(1/60,{dismount:true,instantDismount:true});companion.relocate(core.current);chooseView(false);cameraPitch=.22;
     el<HTMLDialogElement>('guide').close();if(!active)start.click();
    };card.append(button);
   }
@@ -914,6 +917,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
  locationPerformance?.check();
+  // Loading an optional review owns the same pause as its open modal. Keep
+  // the island swimmer and companion at their click-time positions even when
+  // the module download takes several frames, and never charge that gap to play.
+  if(seabreacherLoading){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}
   if(wintergarden?.active){
    lastMeasurementEligible=false;
    if(document.hidden||!renderFocused){previous=now;return;}
@@ -944,7 +951,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  if(softwareStartup&&pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen,!!vr?.active,pausedRevision!==undefined&&renderedPausedRevision===pausedRevision)){
   previous=now;lastMeasurementEligible=false;return;
  }
- if(scenePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
+ if(scenePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}const resetMeasurementFrame=resetFrameClock;if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
  const slot=vr?.active?now:rideFrameSlot(now,lastRender,frameCap);
  if(slot===null)return;
  const measureFrame=active&&!overlay&&renderFocused;const eligibleFrame=measureFrame&&lastMeasurementEligible;lastMeasurementEligible=measureFrame;const cpuStart=performance.now();const elapsed=(now-previous)/1000;previous=now;lastRender=slot;clock+=Math.min(elapsed,.1);const dt=Math.min(elapsed,.05);world.sky.observeFrame(elapsed*1000,eligibleFrame&&!coop?.paused);const budgetChanged=graphics.value==='automatic'&&!vr?.active&&frameBudget.sample(elapsed,cap,eligibleFrame);world.sky.tick(dt,!!online?.online||(active&&!paused&&!coop?.paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended)),reduced);
@@ -1019,7 +1026,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     }
     cadillacControls.refresh();cadillacDriveHud.refresh();firstRide.update(manualPose.x,manualPose.z,destination,active&&!locationFollowing&&!paused&&!vr?.active&&!coop?.active&&!race?.active&&!trials?.active);syncViewLabel();refreshSkySettings();drawMap(pose.x,pose.z,pose.headingY);el('speed').innerHTML=speedMph(pose.speed)+' <small>MPH</small>';hud?.mode(pose.footBlend>.5);syncTrialControls();el<HTMLButtonElement>('hop').disabled=locationFollowing||!!slide?.active;
     const doorButton=el('hop');if(cadillac?.riding){el('ride-mode').textContent='CADILLAC · '+cadillac.sim.gear;el('mount-label').textContent='Exit';el('mount').setAttribute('aria-label','Exit parked Cadillac (F)');doorButton.querySelector('span')!.textContent=cadillac.hydraulics?'Hydraulics':'Door';doorButton.setAttribute('aria-label',cadillac.hydraulics?'Cadillac hydraulics controls':'Open or close parked driver door (E)');el('hint').textContent=cadillac.hydraulics?'WASD drive · S brake/reverse · Keypad 8/2 raise/lower · Hydraulics for more · V view':'WASD drive · S brake/reverse · E driver door · T trunk · 1/2 rear doors · C trunk view · V view';el('hover-enter').setAttribute('disabled','');}else if(/driver door|Cadillac hydraulics/.test(doorButton.getAttribute('aria-label')??'')){doorButton.querySelector('span')!.textContent='Hop';doorButton.setAttribute('aria-label','Hop (Space)');}
-    const nearest=destinations.reduce((a,b)=>Math.hypot(a.x-pose.x,a.z-pose.z)<Math.hypot(b.x-pose.x,b.z-pose.z)?a:b);el('place').textContent=yachtRoom(pose.x,pose.z)||(data.dossin&&dossinRoom(data.dossin,pose.x,pose.z))||(data.aquarium&&(aquariumRoom(data.aquarium,pose.x,pose.z)||(Math.hypot(pose.x-aquariumWorld(data.aquarium,0,-38).x,pose.z-aquariumWorld(data.aquarium,0,-38).z)<13?'Aquarium · North entrance':null)))||(data.conservatory&&greenhouseRoom(data.conservatory,pose.x,pose.z))||(data.conservatory&&Math.hypot(pose.x-data.conservatory.center[0],pose.z-data.conservatory.center[1])<35?'Conservatory · West entrance':Math.hypot(pose.x,pose.z)<210?'Jefferson Avenue · Bridge approach':terrain.bridge(pose.x,pose.z).active?'MacArthur Bridge':(districtName(pose.x,pose.z)??beachPlace(pose.x,pose.z)??nearest.name));if(!locationFollowing)profilePlace=el('place').textContent||'';const districtLabel=districtName(pose.x,pose.z);el('district-title').textContent=districtLabel?.startsWith('Elmwood')?'ELMWOOD':districtLabel?.startsWith('Downtown')?'DOWNTOWN DETROIT':districtLabel?'SWOOP DETROIT':'BELLE ISLE';el('destination').textContent=destination?destination.name+' · '+Math.round(Math.hypot(destination.x-pose.x,destination.z-pose.z))+' m':destinations.length+' places · Greater Detroit guide';referenceHud?.update(pose,active&&!sunsetPreview?.showcase&&!photo?.active&&!vr?.active&&!race?.active&&!coop?.active,destination??undefined,el('place').textContent||'',!!trials?.active);const flightPanelFactor=flightHudBackdropFactor(pose.speed,!!hover?.riding,paused||overlay||!!coop?.active);document.body.style.setProperty('--belle-flight-hud-alpha',(.87*flightPanelFactor).toFixed(3));const s=samples.slice().sort((a,b)=>a-b),diagnostic=el('profile');Object.assign(diagnostic.dataset,{quality:graphics.value,effectiveQuality:world.quality.effective,adaptiveScale:String(world.quality.scale),frameCap:String(cap),activeFrames:String(activeFrames),stalledFrames:String(stalledFrames),severeFrames:String(severeFrames),longestFrameMs:longestFrameMs.toFixed(1),pixelRatio:renderer.getPixelRatio().toFixed(3),programs:String(renderer.info.programs?.length??0),sampleCount:String(s.length),frameP50Ms:s.length?s[Math.floor(s.length*.50)].toFixed(2):'',frameP95Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(2):'',frameP99Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.99))].toFixed(2):'',drawCalls:String(renderer.info.render.calls),triangles:String(renderer.info.render.triangles),textures:String(renderer.info.memory.textures),geometries:String(renderer.info.memory.geometries)});diagnostic.textContent=displayedFps===undefined?'':displayedFps+' FPS · '+renderer.info.render.calls+' draws · '+world.quality.effective+' · '+stalledFrames+' long stalls'+(rideProfile?.shortStatus?' · '+rideProfile.shortStatus:'');}rideProfile?.sample(elapsed,[simEnd-cpuStart,presentationEnd-simEnd,worldEnd-presentationEnd,renderEnd-worldEnd,performance.now()-renderEnd],renderer.info.render.calls,renderer.info.render.triangles,renderer.info.memory.textures,renderer.info.memory.geometries,manualPose.x,manualPose.z,manualPose.speed,profilePlace,eligibleFrame&&!blocked()&&!locationFollowing,renderProbe?.finishFrame(),submissionFrame);}
+    const nearest=destinations.reduce((a,b)=>Math.hypot(a.x-pose.x,a.z-pose.z)<Math.hypot(b.x-pose.x,b.z-pose.z)?a:b);el('place').textContent=yachtRoom(pose.x,pose.z)||(data.dossin&&dossinRoom(data.dossin,pose.x,pose.z))||(data.aquarium&&(aquariumRoom(data.aquarium,pose.x,pose.z)||(Math.hypot(pose.x-aquariumWorld(data.aquarium,0,-38).x,pose.z-aquariumWorld(data.aquarium,0,-38).z)<13?'Aquarium · North entrance':null)))||(data.conservatory&&greenhouseRoom(data.conservatory,pose.x,pose.z))||(data.conservatory&&Math.hypot(pose.x-data.conservatory.center[0],pose.z-data.conservatory.center[1])<35?'Conservatory · West entrance':Math.hypot(pose.x,pose.z)<210?'Jefferson Avenue · Bridge approach':terrain.bridge(pose.x,pose.z).active?'MacArthur Bridge':(districtName(pose.x,pose.z)??beachPlace(pose.x,pose.z)??nearest.name));if(!locationFollowing)profilePlace=el('place').textContent||'';const districtLabel=districtName(pose.x,pose.z);el('district-title').textContent=districtLabel?.startsWith('Elmwood')?'ELMWOOD':districtLabel?.startsWith('Downtown')?'DOWNTOWN DETROIT':districtLabel?'SWOOP DETROIT':'BELLE ISLE';el('destination').textContent=destination?destination.name+' · '+Math.round(Math.hypot(destination.x-pose.x,destination.z-pose.z))+' m':destinations.length+' places · Greater Detroit guide';referenceHud?.update(pose,active&&!sunsetPreview?.showcase&&!photo?.active&&!vr?.active&&!race?.active&&!coop?.active,destination??undefined,el('place').textContent||'',!!trials?.active);const flightPanelFactor=flightHudBackdropFactor(pose.speed,!!hover?.riding,paused||overlay||!!coop?.active);document.body.style.setProperty('--belle-flight-hud-alpha',(.87*flightPanelFactor).toFixed(3));const s=samples.slice().sort((a,b)=>a-b),diagnostic=el('profile');Object.assign(diagnostic.dataset,{quality:graphics.value,effectiveQuality:world.quality.effective,adaptiveScale:String(world.quality.scale),frameCap:String(cap),activeFrames:String(activeFrames),stalledFrames:String(stalledFrames),severeFrames:String(severeFrames),longestFrameMs:longestFrameMs.toFixed(1),pixelRatio:renderer.getPixelRatio().toFixed(3),programs:String(renderer.info.programs?.length??0),sampleCount:String(s.length),frameP50Ms:s.length?s[Math.floor(s.length*.50)].toFixed(2):'',frameP95Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(2):'',frameP99Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.99))].toFixed(2):'',drawCalls:String(renderer.info.render.calls),triangles:String(renderer.info.render.triangles),textures:String(renderer.info.memory.textures),geometries:String(renderer.info.memory.geometries)});diagnostic.textContent=displayedFps===undefined?'':displayedFps+' FPS · '+renderer.info.render.calls+' draws · '+world.quality.effective+' · '+stalledFrames+' long stalls'+(rideProfile?.shortStatus?' · '+rideProfile.shortStatus:'');}
+  // A clock reset deliberately renders with zero simulation time. It is a
+  // measurement boundary, not a malformed captured interval. Keep every
+  // subsequent interval (including long stalls and invalid real samples).
+  if(!resetMeasurementFrame)rideProfile?.sample(elapsed,[simEnd-cpuStart,presentationEnd-simEnd,worldEnd-presentationEnd,renderEnd-worldEnd,performance.now()-renderEnd],renderer.info.render.calls,renderer.info.render.triangles,renderer.info.memory.textures,renderer.info.memory.geometries,manualPose.x,manualPose.z,manualPose.speed,profilePlace,eligibleFrame&&!blocked()&&!locationFollowing,renderProbe?.finishFrame(),submissionFrame);}
  // Hidden tabs may suspend animation frames entirely; do not charge that gap to a delivery.
  // An already-issued animation timestamp can precede this event's performance.now().
  // Reanchor on the next animation callback so a boundary cannot create negative dt.

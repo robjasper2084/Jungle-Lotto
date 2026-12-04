@@ -71,3 +71,28 @@ The harness records GPU-complete screenshots, normal UI actions, real worker exe
 The opt-in `?wildlife-evidence=1` hook is read-only. It is unavailable while real GPS follow is active and remains unavailable after real location has influenced wildlife in that session. A reload is required before recording local wildlife evidence. Game progress, network messages and ordinary performance profiles continue to use the parked authoritative simulation pose.
 
 CPU tests and a successful build do not establish native GPU compilation, visual approval, physical-device compatibility or the sustained 1440p frame budget. Those claims require the corresponding newly generated native workflow artifacts; prior Seabreacher artifacts retain their original source identity.
+
+### Native capture findings and follow-up repairs — 4 December 2026
+
+[Native run 47273252534](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47273252534) tested commit `bb8e1f40e272c4f19ea0f3f96e9c98f507be4e2b` with native Chrome Metal. Both modes failed acceptance. The recorded results remain the baseline; the following repairs do not retroactively change those reports.
+
+| Original 1440p High capture | Normal motion | Reduced motion |
+| --- | ---: | ---: |
+| Foreground duration | 90.3532 s | 90.3004 s |
+| Frames captured and retained | 929 / 929 | 903 / 903 |
+| Frame-time p95 | 150.0 ms | 149.6 ms |
+| Intervals over 250 ms | 4 | 2 |
+| Invalid intervals | 1 | 1 |
+| Hidden time / visibility interruptions | 0 / 0 | 0 / 0 |
+
+The six fully successful functional stages covered dog swimming and wet return, native bird perch/flight, anchored commands and recall, dedicated-worker pursuit and recall, hero swimming/diving/shore return, and the separate 3840 × 2160 cockpit capture. The normal-motion run also captured an actual airborne breach and splashdown before its swimmer-position comparison failed. These are functional and rendering receipts, not artistic approval or a performance pass.
+
+The continuation repairs address specific native failures:
+
+- **Clock and focus accounting:** the intentional zero-duration clock-reset render is excluded at its explicit measurement boundary; genuine subsequent invalid intervals and long foreground stalls remain counted. The input observer counts top-level window focus loss, while ordinary element focus changes within Tools and Settings do not count as background interruptions. Its counters bracket the actual movement window.
+- **Fish view:** ordinary right-turn input looks along the existing shoreline schools. The same requirement for at least two visible schools is checked before and after the GPU-complete screenshot; fish density and culling are unchanged.
+- **Preserve interaction:** after a visible alert, the player remains outside the flee radius and issues Chase. The dog uses its normal worker path to approach the closed fence. The capture requires visible fleeing deer, a completed worker result, an unchanged player position, and the dog remaining outside the enclosure. Come then ends pursuit while containment observation continues. Exactly six deer and zero escapes remain required throughout.
+- **Rock Guide arrival:** a normal RideCore dismount places the person 0.68 m beside the parked wheel. The Guide now plans and collision-validates the wheel's parking point so the person arrives at the authored rock waypoint. Held dog anchors and actual High-detail rock contacts are preserved.
+- **Dive-lab handoff:** the swimmer exposes actual residual speed for a stationary-state check. Optional module loading pauses the island from the click onward, with cleanup on success, cancellation or failure. The harness waits for the visible modal before focusing its controls.
+
+The genuine approximately 150 ms p95 remains unresolved by these functional and accounting repairs. The original foreground frame gate still requires p95 ≤ 50 ms and zero intervals above 250 ms, with High quality and all detail flags. A separate instrumented native trace is collected after a primary failure to attribute renderer, browser and GPU-process costs. That trace is explicitly diagnostic and cannot replace or override the original acceptance result.

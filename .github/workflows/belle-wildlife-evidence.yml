@@ -9,6 +9,7 @@ on:
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/detroit/dog-view.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/runtime/ride-core/src/**'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-evidence*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-render-diagnostic*.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json'
   workflow_dispatch:
 
@@ -22,7 +23,9 @@ concurrency:
 jobs:
   native-wildlife:
     runs-on: macos-15
-    timeout-minutes: 70
+    # Primary step limits stay unchanged; reserve a bounded supplemental trace
+    # after failure without allowing that trace to replace the failed verdict.
+    timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +54,7 @@ jobs:
           npm run check
           npm test
           node --check scripts/wildlife-evidence.mjs
+          node --check scripts/wildlife-render-diagnostic.mjs
           npm run build
           node --input-type=module <<'NODE'
           import {readFileSync,writeFileSync} from 'node:fs';
@@ -67,12 +71,21 @@ jobs:
           npm ci
           npx playwright install chrome
       - name: Exercise shipped wildlife UI and unchanged 90-second frame thresholds
+        id: wildlife
         timeout-minutes: 35
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
           BELLE_WILDLIFE_SHA: ${{ github.sha }}
           BELLE_WILDLIFE_MOTION: ${{ matrix.motion }}
         run: node scripts/wildlife-evidence.mjs
+      - name: Collect supplemental full-quality native trace after primary failure
+        if: ${{ failure() && steps.wildlife.outcome == 'failure' }}
+        timeout-minutes: 12
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_WILDLIFE_SHA: ${{ github.sha }}
+          BELLE_WILDLIFE_MOTION: ${{ matrix.motion }}
+        run: node scripts/wildlife-render-diagnostic.mjs
       - name: Retain authentic screenshots and failures
         if: always()
         uses: actions/upload-artifact@v4
@@ -80,4 +93,12 @@ jobs:
           name: belle-wildlife-native-1440p-${{ matrix.motion }}
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/wildlife-evidence/${{ matrix.motion }}
           if-no-files-found: warn
+          retention-days: 14
+      - name: Retain supplemental CPU and native browser trace separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-wildlife-render-diagnostic-1440p-${{ matrix.motion }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/wildlife-render-diagnostic/${{ matrix.motion }}
+          if-no-files-found: ignore
           retention-days: 14

@@ -14,7 +14,8 @@ import {addGeology} from './geology.ts';
 import {fitRockReviewGeometry} from './polyhavenRockReview.ts';
 import {REVIEW_ROCK_FILES} from './polyhavenRockReviewFiles.ts';
 import {createDogGroundContacts,DOG_ROCK_LIMITS} from './dogGroundContacts.ts';
-import {dogRockInspection} from './dogRockInspection.ts';
+import {dogRockInspection,planDogRockGuideArrival} from './dogRockInspection.ts';
+import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
 import {DogBehavior,dogDirectSteering,moveDogNavigation} from './dogBehavior.ts';
 import {advanceDogClamber,beginDogClamber,dogIsClambering} from './dogRockLocomotion.ts';
 import {dogWaterPathClear,type SwimmingDog,type DogWaterPoint} from './dogSwimming.ts';
@@ -129,6 +130,14 @@ test('High artwork supports the ordinary Stay–Guide–Come route with actual s
  const trees=JSON.parse(readFileSync(new URL('../../public/belle/nature/placements.json',import.meta.url),'utf8')).trees as {x:number;z:number;y?:number;scale?:number}[];
  for(const tree of trees){const y=tree.y??terrain.height(tree.x,tree.z);terrain.flightSolids.add({x:tree.x,z:tree.z,bottom:y,top:y+20,radius:.28*(tree.scale??1),kind:'tree'});}
  const env=createDogGroundContacts(terrain),visit=dogRockInspection(terrain);assert(visit);assert.equal(visit.contactProfile,'review');assert.equal(visit.rockId,'boulder:31');
+ // Exercise the real Guide reset/dismount sequence: its clear side step must
+ // end at each authored person coordinate, not 0.68 m beside the waypoint.
+ for(const target of [visit,visit.recall]){
+  const spawn=planDogRockGuideArrival(terrain,target);assert(spawn,'A collision-validated parking point exists');
+  const core=new RideCore(terrain,{spawn});core.advance(1/60,{dismount:true,instantDismount:true});
+  assert.equal(core.current.footMode,2);close(core.current.x,target.x);close(core.current.z,target.z);
+  assert(Math.hypot(core.current.parkX-core.current.x,core.current.parkZ-core.current.z)>.6,'The parked wheel remains separate from the person');
+ }
  const source=await asset(),runs=[...[20,30,60,120].map(hz=>({hz,hold:0})),...[1,2.17,4.8].flatMap(hold=>[20,60].map(hz=>({hz,hold})))];
  let measuredPeak=0,measuredClip=0;
  for(const {hz,hold}of runs){

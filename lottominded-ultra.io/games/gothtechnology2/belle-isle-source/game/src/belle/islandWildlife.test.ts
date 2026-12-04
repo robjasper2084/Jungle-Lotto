@@ -1,6 +1,8 @@
 import {createNativeBirdMotion,nativeBirdMotionPose,startleNativeBird} from './islandWildlifePlan.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {Worker as NodeWorker} from 'node:worker_threads';
 import * as T from 'three';
 import fs from 'node:fs';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
@@ -8,6 +10,11 @@ import {createNativeBirdGeometry,createWhiteTailedDeerGeometry,addIslandWildlife
 import {NATIVE_BIRD_SPECIES,nativeBirdPose,wildlifeLod,type BirdRoute} from './islandWildlifePlan.ts';
 import {surfaceKind} from './realisticMaterialRules.ts';
 import {insideDeerPreserve,DEER_BODY_RADIUS,DEER_GRAZE_ANGLE,DEER_TAIL_ANGLE} from './deerPreserve.ts';
+import {createDogGroundContacts} from './dogGroundContacts.ts';
+import {DogChaseNavigation} from './dogChaseNavigation.ts';
+import {DogBehavior,dogDirectSteering,moveDogNavigation} from './dogBehavior.ts';
+import type {DogChaseResult} from './dogChasePlan.ts';
+import type {SwimmingDog} from './dogSwimming.ts';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const route:BirdRoute={id:1,species:'red-winged-blackbird',a:{x:0,y:3,z:0},b:{x:30,y:4,z:10},clearance:6,phase:0};
 
@@ -27,6 +34,65 @@ test('actual mapped preserve registers physical fences and removes only its own 
  const terrain=new ParkTerrain(map),before=terrain.boxes.length,scene=new T.Scene(),wildlife=addIslandWildlife(scene,map,terrain,[]);assert(wildlife.preserve);assert.equal(wildlife.stats.deer,6);assert.equal(terrain.boxes.length,before+4);
  const p=wildlife.preserve!;assert(terrain.obstructed(p.gate.x,p.gate.z,.3));assert.equal(terrain.raycastCamera({x:p.center.x,y:3,z:p.minZ-3},{x:0,y:0,z:1},10,.3)!<3,true);
  const foreign={minX:0,maxX:1,minZ:0,maxZ:1,height:1};terrain.boxes.push(foreign);wildlife.dispose();wildlife.dispose();assert.equal(terrain.boxes.length,before+1);assert(terrain.boxes.includes(foreign));assert.equal(scene.children.length,0);
+});
+
+test('a commanded dog uses its worker route to startle deer behind the closed fence and then recalls',{timeout:30000},async()=>{
+ // Positions from the native High capture that stalled directly in front of
+ // the closed gate. The player stays still; only the commanded dog approaches.
+ const observed=[[3109.874,79.707],[3119.751,81.101],[3101.393,84.406],[3121.221,78.502],[3101.249,73.948],[3111.868,82.712]];
+ const trees=JSON.parse(fs.readFileSync(new URL('../../public/belle/nature/placements.json',import.meta.url),'utf8')).trees;
+ for(const hz of [20,60])for(const reduced of [false,true]){
+  const terrain=new ParkTerrain(map),scene=new T.Scene(),wildlife=addIslandWildlife(scene,map,terrain,trees),preserve=wildlife.preserve!;
+  const player=Object.freeze({x:3110.68,y:2,z:62.701,headingY:0,speed:0});
+  const dog:SwimmingDog={x:3112.0296,y:2,z:61.8797,heading:0,speed:0,groundPitch:0,groundRoll:0,sit:0,lie:0};
+  const environment=createDogGroundContacts(terrain),navigation=new DogChaseNavigation(terrain,environment),behavior=new DogBehavior();
+  behavior.observePlayer(player);behavior.issue('chase',dog);
+  wildlife.stats.states.forEach((deer,i)=>Object.assign(deer,{x:observed[i][0],z:observed[i][1],speed:0,mode:i===4?'alert':i<2?'grazing':'idle',head:i<2?1:0}));
+  const camera=new T.PerspectiveCamera(60,16/9,.1,1000);camera.position.set(player.x,player.y+2.7,player.z-4.8);camera.lookAt(player.x,player.y+1.15,player.z);camera.updateMatrixWorld();
+  const entry=new URL('./dogChase.worker.ts',import.meta.url).href;
+  const worker=new NodeWorker(`const {parentPort,threadId}=require('node:worker_threads');
+   globalThis.self={onmessage:null,postMessage:value=>parentPort.postMessage({threadId,value})};
+   import(${JSON.stringify(entry)}).then(()=>{parentPort.on('message',data=>self.onmessage({data}));parentPort.postMessage({threadId,ready:true});});`,{eval:true});
+  let time=0,fled=false,requests=0,steering:ReturnType<typeof dogDirectSteering>=null;
+  try{
+   const [ready]=await once(worker,'message');assert(ready.ready&&ready.threadId>0);
+   const frame=async()=>{
+    time+=1/hz;
+    if(behavior.tick(1/hz)){
+     if(behavior.mode==='chase'){
+      navigation.update(dog);assert(navigation.lastSamples<=64);
+      if(navigation.grid&&behavior.chaseDue()){
+       const reply=once(worker,'message');worker.postMessage({type:'plan',requestId:++requests,generation:behavior.generation,dog:{x:dog.x,z:dog.z,speed:Math.max(3,dog.speed)},targets:wildlife.getTargets(),nav:navigation.grid});
+       const [message]=await reply;assert(message.threadId>0);const result=message.value as DogChaseResult;
+       assert.equal(result.requestId,requests);assert(behavior.acceptRoute(result.generation,result.targetId,result.path,result.status==='blocked'));
+      }
+      behavior.advanceWaypoint(dog);steering=behavior.waypoint;
+     }else steering=dogDirectSteering(environment,dog,player);
+    }
+    moveDogNavigation(dog,steering,1/hz,environment);
+    wildlife.update(time,player.x,player.z,camera,{reduced,threats:[player,...(behavior.chasing?[dog]:[])]});
+    const evidence=wildlife.snapshot();assert.equal(evidence.deer.total,6);assert.equal(evidence.deer.insideCount,6);assert(evidence.gateClosed);
+    assert(!(dog.x>preserve.minX-.28&&dog.x<preserve.maxX+.28&&dog.z>preserve.minZ-.28&&dog.z<preserve.maxZ+.28),'Dog must remain outside the closed preserve');
+    if(!fled&&evidence.deer.states.fleeing>0&&evidence.deer.visible>0){
+     assert(behavior.chasing);assert.match(behavior.targetId!,/^deer:/);assert(requests>0);
+     assert(wildlife.stats.states.every(deer=>Math.hypot(deer.x-player.x,deer.z-player.z)>evidence.deer.awareness.flee),'Stationary player must stay outside every flee radius');
+     fled=true;
+    }
+   };
+   await frame();const evidence=wildlife.snapshot();
+   assert.deepEqual(evidence.deer.bounds,{minX:3095,maxX:3125,minZ:70,maxZ:90});assert.deepEqual(evidence.deer.awareness,{alert:15,flee:7});
+   evidence.deer.bounds!.minZ=-100;const mutableAwareness:{alert:number;flee:number}=evidence.deer.awareness;mutableAwareness.flee=100;
+   assert.equal(wildlife.snapshot().deer.bounds!.minZ,70);assert.equal(wildlife.snapshot().deer.awareness.flee,7,'Read-only receipts must not mutate behavior');
+   for(let i=0;i<hz*8;i++)await frame();assert(fled,'The unchanged seven-metre awareness radius must trigger a visible flee');
+   behavior.issue('come',dog);steering=null;worker.postMessage({type:'cancel',generation:behavior.generation,requestId:requests});
+   const beforeRecall=requests;
+   for(let i=0;i<hz*10;i++)await frame();
+   assert.equal(requests,beforeRecall);assert.equal(behavior.chasing,false);assert.equal(behavior.targetId,null);
+   assert(Math.hypot(dog.x-player.x,dog.z-player.z)<1.5,'Come must recall the dog from the reachable fence boundary');
+  }finally{
+   wildlife.dispose();await worker.terminate();
+  }
+ }
 });
 test('frustum rejection and LOD do not disable 90-second deer boundary simulation',()=>{
  const terrain=new ParkTerrain(map),scene=new T.Scene(),wildlife=addIslandWildlife(scene,map,terrain,[]),p=wildlife.preserve!,camera=new T.PerspectiveCamera(60,16/9,.1,1000);

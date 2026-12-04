@@ -38,6 +38,16 @@ test('swim state is deterministic at 30/60/120 Hz, reduced motion freezes stroke
  const x=p.x;const movement=swim.update(p,30,{throttle:1,steer:0});if(movement)Object.assign(p,movement);assert(Math.abs(p.x-x)<.18,'A stalled frame cannot teleport across the lane');
 });
 
+test('read-only swimming evidence distinguishes the treading transition from a settled stationary player',()=>{
+ const p=pose(),swim=new HeroSwimmingController(environment,[entry]);assert(swim.command('swim',p));
+ for(let i=0;i<2400&&swim.mode!=='treading';i++)advance(swim,p,1/60);
+ assert.equal(swim.mode,'treading');assert(swim.snapshot().speed>0,'Treading presentation starts while residual speed decays');
+ const arriving=swim.snapshot().position;advance(swim,p,1);
+ assert.equal(swim.snapshot().speed,0);assert(Math.hypot(p.x-arriving.x,p.z-arriving.z)>1e-5);
+ const settled=swim.snapshot().position;advance(swim,p,1);
+ assert.equal(p.x,settled.x);assert.equal(p.z,settled.z,'A settled player can be compared exactly across inspection entry');
+});
+
 test('automatic shoreline contact takes control before the virtual rider water boundary without a button',()=>{
  const p={...pose(),x:-.55,y:.1365},swim=new HeroSwimmingController(environment,[entry]);
  advance(swim,p,12,60,false,{throttle:1,steer:0});assert(p.x>10);assert(swim.active);assert(['swimming','wading'].includes(swim.mode));
