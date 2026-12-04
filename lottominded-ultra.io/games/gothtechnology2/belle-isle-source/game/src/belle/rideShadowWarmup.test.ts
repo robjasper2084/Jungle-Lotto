@@ -187,3 +187,21 @@ for(const failedPass of ['depth','launch'] as const)test('a reported '+failedPas
  assert.deepEqual(f.draws,failedPass==='depth'?['depth']:['depth','launch']);
  assert.deepEqual(f.deleted,failedPass==='depth'?[1]:[1,2]);f.restored();
 });
+
+for(const autoUpdate of [false,true])test('splitting preparation preserves the consumed shadow request with global autoUpdate='+autoUpdate,async t=>{
+ const f=twoPassFixture();t.after(()=>f.dispose());f.ready.add(2);f.ready.add(3);
+ f.renderer.shadowMap.autoUpdate=autoUpdate;
+ const render=f.renderer.render.bind(f.renderer),shadowPasses:string[]=[],requests:boolean[]=[];
+ f.renderer.render=(scene,camera)=>{
+  // Three's real shadow-map policy consumes a requested update on render.
+  // The first pass uses the bounded depth wrapper; launch uses the full one.
+  const requested=f.renderer.shadowMap.needsUpdate;requests.push(requested);
+  render(scene,camera);
+  if(autoUpdate||requested){shadowPasses.push(f.draws.at(-1)!);f.renderer.shadowMap.needsUpdate=false;}
+ };
+ await warmRideShadows(f.renderer,f.scene,f.rider,433,773,f.view);
+ assert.deepEqual(requests,[true,false]);
+ assert.deepEqual(shadowPasses,autoUpdate?['depth','launch']:['depth']);
+ assert.equal(f.renderer.shadowMap.needsUpdate,true,'The real view must still refresh after temporary preparation');
+ f.restored();
+});

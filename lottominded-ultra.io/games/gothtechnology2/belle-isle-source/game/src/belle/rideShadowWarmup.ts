@@ -31,6 +31,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  await prepareStage('prior-retirement',()=>waitForGpuPreparation(renderer,{signal,stage:'prior graphics preparation'}));check();
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
+ let launchShadowUpdate:boolean|undefined;
  function drawPass(target?:WebGLRenderTarget){
   check();
   const previousTarget=renderer.getRenderTarget(),cube=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
@@ -41,7 +42,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   if(light){
    const offset=new Vector3(x-light.target.position.x,0,z-light.target.position.z);
    light.position.add(offset);light.target.position.add(offset);
-   light.shadow.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
+   light.shadow.autoUpdate=true;
+   // The bounded depth pass consumes the manual shadow request. Retain that
+   // result for launch even though restoring the live view marks it dirty.
+   renderer.shadowMap.needsUpdate=target?true:launchShadowUpdate??true;
   }
   rider.visible=true;
   try{
@@ -56,6 +60,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
      finally{geometry.setDrawRange(start,count);}
     };
     renderer.setRenderTarget(target);renderer.render(scene,camera);
+    launchShadowUpdate=renderer.shadowMap.needsUpdate;
    }else{
     // A render target uses different color output state from the screen.
     // Keep the original launch/scissor inputs; only pass scheduling changes.
