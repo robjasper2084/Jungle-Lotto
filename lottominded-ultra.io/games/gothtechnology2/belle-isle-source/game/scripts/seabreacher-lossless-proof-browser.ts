@@ -267,6 +267,9 @@ async function restoreContext(){
   const event=(name:string)=>new Promise<void>((resolve,reject)=>{const timeout=setTimeout(()=>{canvas.removeEventListener(name,listener);reject(Error(name+' timed out'));},30000);
    const listener=(e:Event)=>{e.preventDefault();clearTimeout(timeout);canvas.removeEventListener(name,listener);resolve();};canvas.addEventListener(name,listener);});
   const lost=event('webglcontextlost');extension!.loseContext();await lost;row.lostObserved=gl.isContextLost();
+  // The listener's promise can resume before native event dispatch completes.
+  // WEBGL_lose_context permits restoration only after that dispatch has ended.
+  await new Promise<void>(resolve=>setTimeout(resolve,0));
   const lossRows=(['baseline','candidate'] as Variant[]).map(variant=>{const r=newRow(variant,'context-loss');r.labels.push('expected-context-loss-rejection');render(r,'cockpit',5.75);r.expectedError=true;return r;});
   row.lostRendersRejected=lossRows.every(r=>!!r.error);
   const restored=event('webglcontextrestored');extension!.restoreContext();await restored;contextGeneration++;row.restoredObserved=!gl.isContextLost();row.sameContext=renderer.getContext()===gl;resize();

@@ -110,6 +110,7 @@ try{
  const effect=resolve(game,'src/belle/seabreacherZCinematic.mjs'),builders=resolve(game,'src/belle/seabreacherZReview.mjs');
  const fixture=resolve(game,'scripts/seabreacher-lossless-proof-browser.ts');
  const baselineBytes=gitBytes(SEABREACHER_LOSSLESS_BASELINE,effect);
+ if(!compileOnly)assert.notDeepEqual(await readFile(effect),baselineBytes,'no active optimization candidate; cache reverted after native rejection');
  const buildersBytes=await recordSource(builders,{pinned:true}),buildersExport='\nexport {addBasin,addFish,destroyScene};\n';
  for(const file of [effect,fixture,resolve(game,'scripts/seabreacher-lossless-proof.mjs'),resolve(game,'scripts/seabreacher-lossless-proof-support.mjs'),resolve(game,'scripts/seabreacher-lossless-proof-support.test.mjs')])await recordSource(file);
  await recordSource(resolve(game,'package-lock.json'),{pinned:true});

@@ -10,8 +10,7 @@ on:
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/runtime/ride-core/src/**'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-evidence*.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-render-diagnostic*.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/seabreacher-lossless-*.mjs'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/seabreacher-lossless-*.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-trace-transfer*.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json'
   workflow_dispatch:
 
@@ -108,55 +107,5 @@ jobs:
         with:
           name: belle-wildlife-render-diagnostic-1440p-${{ matrix.motion }}
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/wildlife-render-diagnostic/${{ matrix.motion }}
-          if-no-files-found: ignore
-          retention-days: 14
-  native-lossless-4k:
-    # A separate runner keeps comparison warmup and readback outside the
-    # original full-world capture's browser and preparation sequence.
-    runs-on: macos-15
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        motion: [no-preference, reduce]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Verify and compile the paired actual-source fixture
-        timeout-minutes: 8
-        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
-        env:
-          BELLE_WILDLIFE_SHA: ${{ github.sha }}
-          BELLE_WILDLIFE_MOTION: ${{ matrix.motion }}
-        run: |
-          npm ci
-          git fetch --no-tags --depth=1 origin 70a3446807eb61eb14994b240957939b54a077d5
-          npm run test:seabreacher
-          node --check scripts/seabreacher-lossless-proof.mjs
-          SEABREACHER_LOSSLESS_COMPILE_ONLY=1 node scripts/seabreacher-lossless-proof.mjs
-      - name: Install native Chrome comparison runtime
-        timeout-minutes: 5
-        working-directory: lottominded-ultra.io/games/gothtechnology2
-        run: |
-          npm ci
-          npx playwright install chrome
-      - name: Compare original and candidate native 4K optics losslessly
-        timeout-minutes: 15
-        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
-        env:
-          BELLE_WILDLIFE_SHA: ${{ github.sha }}
-          BELLE_WILDLIFE_MOTION: ${{ matrix.motion }}
-        run: node scripts/seabreacher-lossless-proof.mjs
-      - name: Retain exact 4K parity and every timing observation
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: seabreacher-lossless-4k-${{ matrix.motion }}
-          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/seabreacher-lossless-proof/${{ matrix.motion }}
           if-no-files-found: ignore
           retention-days: 14

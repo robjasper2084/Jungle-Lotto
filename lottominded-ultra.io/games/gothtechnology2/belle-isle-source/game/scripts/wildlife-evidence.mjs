@@ -26,7 +26,7 @@ const requiredStages=['original-90-second-frame-budget','shoreline-fish-and-wate
 const report={schema:1,sourceHead:null,checkout:null,build:null,viewport,motion,quality:'high',cap:60,
  scope:'Full-world native Chrome Metal, 1440p High. Supplemental wildlife lane; original release and physical iPad gates remain separate.',
  physicalDeviceVerified:false,visualApproved:false,releasePerformanceVerified:false,
- sourceVerified:false,renderer:null,settings:null,performance:null,functional:[],screenshots:[],
+ sourceVerified:false,renderer:null,settings:null,performance:null,functional:[],screenshots:[],captureAttempts:[],
  errors:[],failedRequests:[],passed:false};
 await mkdir(output,{recursive:true});
 const server=createCoopStaticServer(resolve(game,'dist'));
@@ -97,18 +97,23 @@ async function gpuFence(){
  }));
 }
 async function capture(name,requiredState,expectedSize=viewport){
- const fence=await gpuFence();
- assert.equal(fence.buffer.width,expectedSize.width,'Evidence must retain the requested native drawing-buffer width');
- assert.equal(fence.buffer.height,expectedSize.height,'Evidence must retain the requested native drawing-buffer height');
- const state=await snapshot();
- if(requiredState)assert(requiredState(state),'Requested pose changed before GPU-complete capture '+name);
- const filename=name+'.png';
- await page.screenshot({path:resolve(output,filename),timeout:180000});
- const after=await snapshot();
- if(requiredState)assert(requiredState(after),'Requested pose changed while capturing '+name);
- const receipt={name:filename,fence,state,after,render:await page.locator('#profile').evaluate(e=>({...e.dataset}))};
- report.screenshots.push(receipt);
- return receipt;
+ const receipt={name:name+'.png',passed:false,startedAtMs:performance.now(),finishedAtMs:null,fence:null,state:null,after:null,render:null,error:null};
+ // A PNG can exist even when its live pose expires during capture. Preserve
+ // that attempt's exact pre/post evidence, but never count it as a valid shot.
+ report.captureAttempts.push(receipt);
+ try{
+  const fence=receipt.fence=await gpuFence();
+  assert.equal(fence.buffer.width,expectedSize.width,'Evidence must retain the requested native drawing-buffer width');
+  assert.equal(fence.buffer.height,expectedSize.height,'Evidence must retain the requested native drawing-buffer height');
+  const state=receipt.state=await snapshot();
+  if(requiredState)assert(requiredState(state),'Requested pose changed before GPU-complete capture '+name);
+  await page.screenshot({path:resolve(output,receipt.name),timeout:180000});
+  const after=receipt.after=await snapshot();
+  receipt.render=await page.locator('#profile').evaluate(e=>({...e.dataset}));
+  if(requiredState)assert(requiredState(after),'Requested pose changed while capturing '+name);
+  receipt.passed=true;report.screenshots.push(receipt);return receipt;
+ }catch(error){receipt.error=String(error?.stack??error);throw error;}
+ finally{receipt.finishedAtMs=performance.now();}
 }
 async function visit(id){
  await menu();await page.locator('#map-open').click();

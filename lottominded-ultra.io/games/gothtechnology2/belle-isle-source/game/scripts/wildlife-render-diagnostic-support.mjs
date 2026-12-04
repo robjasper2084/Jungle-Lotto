@@ -5,7 +5,9 @@ import {parseRideProfileBuildMarker} from '../src/belle/rideProfileBuild.ts';
 export const WILDLIFE_TRACE_PREFIX='belle-wildlife-render:';
 export const WILDLIFE_TRACE_CATEGORIES=['toplevel','devtools.timeline','disabled-by-default-devtools.timeline',
  'blink.user_timing','v8','disabled-by-default-v8.gc','renderer.scheduler','gpu','viz','cc','disabled-by-default-gpu.service'];
-export const WILDLIFE_TRACE_LIMITS=Object.freeze({durationMs:90000,bufferKb:131072,maxBytes:384*1024*1024,flushMs:60000,readMs:60000});
+// The observed native JSON export exceeded 384 MiB. Gzip transport preserves
+// every event under the same transfer bound; decoding has its own finite cap.
+export const WILDLIFE_TRACE_LIMITS=Object.freeze({durationMs:90000,bufferKb:131072,maxBytes:384*1024*1024,maxDecodedBytes:1024*1024*1024,flushMs:60000,readMs:60000});
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const categories=event=>typeof event.cat==='string'?event.cat.split(',').map(x=>x.trim()):[];
 
@@ -142,7 +144,10 @@ export function wildlifeDiagnosticCollection(report){
   instrumentedReport:profile?.renderDiagnostics?.profiledCallbacks>0&&profile?.submissionDiagnostics?.profiledCallbacks>0&&profile?.loopDiagnostics?.status==='available',
   trustedForeground:report.pageEvidence?.input?.wDown>0&&report.pageEvidence?.input?.wUp===1&&report.pageEvidence?.input?.untrustedMovement===0&&report.pageEvidence?.input?.windowBlurs===0&&report.pageEvidence?.input?.hiddenTransitions===0,
   ninetySeconds:report.trace?.summary?.nativeRide?.durationMs>=WILDLIFE_TRACE_LIMITS.durationMs,
-  rawTrace:report.traceComplete?.dataLossOccurred===false&&report.trace?.receipt?.completeDocument===true&&report.trace?.receipt?.unchangedBetweenPasses===true,
+  rawTrace:report.traceComplete?.dataLossOccurred===false&&report.traceComplete?.streamCompression==='gzip'&&
+   report.traceTransfer?.complete===true&&report.traceTransfer?.decoded?.complete===true&&
+   report.traceTransfer.decoded.bytes===report.trace?.receipt?.bytes&&report.traceTransfer.decoded.sha256===report.trace?.receipt?.sha256&&
+   report.trace?.receipt?.completeDocument===true&&report.trace?.receipt?.unchangedBetweenPasses===true,
   traceCoverage:!!report.trace?.summary&&!report.trace.summary.errors.length,
   browserProcessActivity:report.trace?.summary?.activity?.browser?.events>0,
   gpuProcessActivity:report.trace?.summary?.activity?.gpu?.events>0,

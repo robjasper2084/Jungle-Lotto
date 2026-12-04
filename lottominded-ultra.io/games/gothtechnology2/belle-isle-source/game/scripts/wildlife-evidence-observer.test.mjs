@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
 import {installWildlifeInputObserver} from './wildlife-evidence-observer.mjs';
 
 function fixture(){
@@ -47,4 +48,24 @@ test('receipts are detached, installation is idempotent, and application focus h
  assert.equal(applicationBlurs,1);
  const descriptor=Object.getOwnPropertyDescriptor(f.window,'__belleWildlifeInput');
  assert.equal(descriptor.set,undefined);assert.equal(descriptor.configurable,false);
+});
+
+test('actual capture retains a failed live-pose attempt and never promotes it to a valid screenshot',async()=>{
+ const source=await readFile(new URL('./wildlife-evidence.mjs',import.meta.url),'utf8');
+ const body=source.slice(source.indexOf('async function capture('),source.indexOf('async function visit('));
+ assert.match(body,/^async function capture\(/);
+ for(const [before,after,passed] of [[true,false,false],[false,true,false],[true,true,true]]){
+  const report={captureAttempts:[],screenshots:[]},states=[{flying:before},{flying:after}];let shots=0;
+  const capture=new Function('report','gpuFence','snapshot','page','viewport','resolve','output','assert','performance',body+'\nreturn capture;')(
+   report,async()=>({completed:true,paintOpportunities:2,buffer:{width:2560,height:1440}}),async()=>states.shift(),
+   {screenshot:async()=>{shots++;},locator:()=>({evaluate:async()=>({drawCalls:'333'})})},
+   {width:2560,height:1440},(...parts)=>parts.join('/'),'fixture-output',assert,performance);
+  if(passed)await capture('live-flight',s=>s.flying);
+  else await assert.rejects(capture('live-flight',s=>s.flying),new RegExp(before?'while capturing':'before GPU-complete capture'));
+  assert.equal(report.captureAttempts.length,1);const receipt=report.captureAttempts[0];
+  assert.equal(receipt.passed,passed);assert.equal(receipt.state.flying,before);assert.equal(receipt.after?.flying,before?after:undefined);
+  assert.equal(shots,before?1:0);assert.equal(report.screenshots.length,passed?1:0);
+  assert(receipt.finishedAtMs>=receipt.startedAtMs);assert.equal(receipt.fence.completed,true);
+  if(!passed)assert.match(receipt.error,/Requested pose changed/);
+ }
 });

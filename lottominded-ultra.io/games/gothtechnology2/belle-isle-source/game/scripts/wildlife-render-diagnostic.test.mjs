@@ -9,6 +9,8 @@ import {join} from 'node:path';
 import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_LIMITS,createWildlifeTraceAccumulator,summarizeWildlifeTrace,wildlifeDiagnosticCollection,validateWildlifeManualMarker,wildlifeManualProfileBuildMatches} from './wildlife-render-diagnostic-support.mjs';
 import {createRideProfileBuildReader,parseRideProfileBuildMarker} from '../src/belle/rideProfileBuild.ts';
 import {createCoopStaticServer} from './coop-static-server.mjs';
+import {gzipSync} from 'node:zlib';
+import {collectWildlifeTraceStream} from './wildlife-trace-transfer.mjs';
 
 // Synthetic fixtures test evidence validation only. They are never exported
 // as native observations or substituted into either browser harness.
@@ -62,6 +64,108 @@ test('streamed trace validates and hashes all original bytes across both passes'
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
+function traceBytes(unicodeBoundary=false){
+ const f=fixture(),prefix='{"traceEvents":[\n'+f.events.map(x=>JSON.stringify(x)).join(',\n');
+ if(!unicodeBoundary)return Buffer.from(prefix+'\n]}\n');
+ const eventPrefix=prefix+',\n{"ph":"X","cat":"gpu","pid":3,"tid":30,"ts":1500000,"dur":1,"name":"';
+ // A three-byte character crosses both the decode write and scanner read
+ // boundary. The exact bytes, not a reserialized JSON equivalent, must survive.
+ return Buffer.from(eventPrefix+'x'.repeat(1024*1024-1-Buffer.byteLength(eventPrefix))+'雪🦌'+'y'.repeat(1024*1024)+'"}\n]}\n');
+}
+async function transfer(dir,bytes,{step=17,limits={},readFault,now}={}){
+ let offset=0,closed=0,reads=0;
+ const result=collectWildlifeTraceStream({output:dir,limits:{...WILDLIFE_TRACE_LIMITS,...limits},now,
+  read:async({size,timeoutMs})=>{assert.equal(size,1024*1024);assert(timeoutMs>0&&timeoutMs<=15000);reads++;
+   if(readFault&&reads>1)throw Error(readFault);
+   const chunk=bytes.subarray(offset,Math.min(bytes.length,offset+step));offset+=chunk.length;
+   return {data:chunk.toString('base64'),base64Encoded:true,eof:offset===bytes.length};},
+  close:async()=>{closed++;}});
+ try{return await result;}finally{assert.equal(closed,1,'Every CDP stream is closed exactly once');}
+}
+test('gzip trace transport retains exact compressed and UTF-8 JSON bytes across bounded chunks',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'wildlife-gzip-test-'));
+ try{
+  const bytes=traceBytes(true),gzip=gzipSync(bytes),r=await transfer(dir,gzip),f=fixture();
+  assert.equal(r.complete,true);assert.equal(r.eof,true);assert.equal(r.partialFile,null);
+  assert.equal(r.bytes,gzip.length);assert.equal(r.sha256,sha256(gzip));
+  assert.deepEqual(await readFile(join(dir,r.file)),gzip);
+  assert.equal(r.decoded.complete,true);assert.equal(r.decoded.bytes,bytes.length);assert.equal(r.decoded.sha256,sha256(bytes));
+  assert.deepEqual(await readFile(join(dir,r.decoded.file)),bytes);
+  const summary=await summarizeWildlifeTrace(join(dir,r.decoded.file),f.page,f.cpu);
+  assert.equal(summary.receipt.sha256,r.decoded.sha256);assert.equal(summary.receipt.bytes,bytes.length);
+  assert.equal(summary.receipt.events,f.events.length+1);assert.deepEqual(summary.summary.errors,[]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('truncated and corrupt gzip streams preserve raw and decoded partial evidence without becoming complete',async()=>{
+ const gzip=gzipSync(traceBytes());
+ for(const kind of ['truncated','corrupt']){
+  const dir=await mkdtemp(join(tmpdir(),'wildlife-gzip-invalid-'));
+  try{
+   const invalid=kind==='truncated'?gzip.subarray(0,-7):Buffer.from(gzip);if(kind==='corrupt')invalid[invalid.length-5]^=0xff;
+   await assert.rejects(transfer(dir,invalid),error=>{
+    assert.equal(error.traceTransfer.complete,false);assert.equal(error.traceTransfer.eof,true);
+    assert.equal(error.traceTransfer.decoded.complete,false);assert.equal(error.traceTransfer.sha256,sha256(invalid));return true;
+   });
+   assert.deepEqual(await readFile(join(dir,'browser-trace.json.gz')),invalid);
+   await assert.rejects(readFile(join(dir,'browser-trace.json')),/ENOENT/);
+   await readFile(join(dir,'browser-trace.partial.json'));
+  }finally{await rm(dir,{recursive:true,force:true});}
+ }
+});
+test('compressed and decoded byte bounds fail closed and hash only the retained exact prefix',async()=>{
+ const bytes=traceBytes(true),gzip=gzipSync(bytes);
+ for(const kind of ['compressed','decoded']){
+  const dir=await mkdtemp(join(tmpdir(),'wildlife-gzip-bound-'));let receipt;
+  try{
+   const limits=kind==='compressed'?{maxBytes:34}:{maxDecodedBytes:1024*1024+1};
+   await assert.rejects(transfer(dir,gzip,{limits}),error=>{receipt=error.traceTransfer;assert.equal(receipt.complete,false);return /bounded artifact size/.test(error.message);});
+   if(kind==='compressed'){
+    const stored=await readFile(join(dir,receipt.partialFile));assert.deepEqual(stored,gzip.subarray(0,34));
+    assert.equal(receipt.bytes,34);assert.equal(receipt.sha256,sha256(stored));assert.equal(receipt.eof,false);
+   }else{
+    const stored=await readFile(join(dir,receipt.decoded.partialFile));assert(stored.length>0&&stored.length<=limits.maxDecodedBytes);
+    assert.deepEqual(stored,bytes.subarray(0,stored.length));assert.equal(receipt.decoded.sha256,sha256(stored));
+    assert.equal(receipt.sha256,sha256(gzip));assert.equal(receipt.decoded.complete,false);
+   }
+   await assert.rejects(readFile(join(dir,'browser-trace.json')),/ENOENT/);
+  }finally{await rm(dir,{recursive:true,force:true});}
+ }
+});
+test('a failed CDP read retains its compressed prefix and closes the stream without decoding',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'wildlife-gzip-read-')),gzip=gzipSync(traceBytes());
+ try{
+  await assert.rejects(transfer(dir,gzip,{readFault:'Native read deadline exceeded'}),error=>{
+   assert.match(error.message,/deadline/);assert.equal(error.traceTransfer.bytes,17);assert.equal(error.traceTransfer.eof,false);
+   assert.equal(error.traceTransfer.sha256,sha256(gzip.subarray(0,17)));assert.equal(error.traceTransfer.complete,false);return true;
+  });
+  assert.deepEqual(await readFile(join(dir,'browser-trace.partial.json.gz')),gzip.subarray(0,17));
+  await assert.rejects(readFile(join(dir,'browser-trace.json')),/ENOENT/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('decode deadline rejects both a stalled stream and a late final operation',async t=>{
+ const bytes=traceBytes(),gzip=gzipSync(bytes),originalTimer=globalThis.setTimeout;
+ for(const kind of ['waiting','final']){
+  const dir=await mkdtemp(join(tmpdir(),'wildlife-gzip-deadline-'));let calls=0;
+  try{
+   if(kind==='waiting')t.mock.method(globalThis,'setTimeout',(callback,ms)=>{
+    assert.equal(ms,WILDLIFE_TRACE_LIMITS.readMs);
+    // Expire the real helper's timer before the first read yields. The fake
+    // clock remains at zero, so a per-chunk clock check alone cannot pass.
+    queueMicrotask(callback);return originalTimer(()=>{},ms);
+   });
+   const now=kind==='waiting'?()=>0:()=>++calls<5?0:WILDLIFE_TRACE_LIMITS.readMs+1;
+   await assert.rejects(transfer(dir,gzip,{step:gzip.length,now}),error=>{
+    assert.match(error.message,/decode exceeded its bounded deadline/);assert.equal(error.traceTransfer.complete,false);
+    assert.equal(error.traceTransfer.decoded.complete,false);assert.equal(error.traceTransfer.sha256,sha256(gzip));return true;
+   });
+   assert.deepEqual(await readFile(join(dir,'browser-trace.json.gz')),gzip);
+   await assert.rejects(readFile(join(dir,'browser-trace.json')),/ENOENT/);
+   if(kind==='final')assert.deepEqual(await readFile(join(dir,'browser-trace.partial.json')),bytes);
+  }finally{t.mock.restoreAll();await rm(dir,{recursive:true,force:true});}
+ }
+});
+
 function collected(){
  const settings={quality:'high',effectiveQuality:'high',cap:60,pixelRatio:1,adaptiveScale:1,diagnosticReduction:false,world:{performanceDiagnostic:false}};
  const source={commit:'a'.repeat(40),indexSha256:'b'.repeat(64)};
@@ -71,7 +175,8 @@ function collected(){
   profile:{buildAtStart:structuredClone(build),build:structuredClone(build),viewport:[2560,1440,1],settingsAtStart:settings,settings,stopReason:'manual',activeSeconds:90,frames:900,sampledFrames:900,invalidSamples:0,invalidMetricSamples:0,
    renderDiagnostics:{profiledCallbacks:900},submissionDiagnostics:{profiledCallbacks:900},loopDiagnostics:{status:'available'},metrics:{frameMs:{p95:150}},over250ms:4},
   pageEvidence:{input:{wDown:201,wUp:1,untrustedMovement:0,windowBlurs:0,hiddenTransitions:0}},
-  traceComplete:{dataLossOccurred:false},trace:{receipt:{completeDocument:true,unchangedBetweenPasses:true},summary:summary(fixture())}};
+  traceComplete:{dataLossOccurred:false,streamCompression:'gzip'},traceTransfer:{complete:true,decoded:{complete:true,bytes:100,sha256:'c'.repeat(64)}},
+  trace:{receipt:{bytes:100,sha256:'c'.repeat(64),completeDocument:true,unchangedBetweenPasses:true},summary:summary(fixture())}};
 }
 test('a fully collected diagnostic never approves performance or changes the primary failure',()=>{
  const r=collected(),v=wildlifeDiagnosticCollection(r);assert.equal(v.collectionComplete,true);
@@ -84,6 +189,8 @@ test('quality, raw-data loss, missing process activity and primary-report integr
  for(const [field,mutate] of [
   ['fullHigh',r=>{r.profile.settings={...r.profile.settings,quality:'smooth'};}],
   ['rawTrace',r=>{r.traceComplete.dataLossOccurred=true;}],
+  ['rawTrace',r=>{r.traceTransfer.complete=false;}],
+  ['rawTrace',r=>{r.traceTransfer.decoded.sha256='d'.repeat(64);}],
   ['gpuProcessActivity',r=>{r.trace.summary.activity.gpu.events=0;}],
   ['primaryFailurePreserved',r=>{r.primary.unchanged=false;}],
   ['instrumentedReport',r=>{r.profile.loopDiagnostics.status='unavailable';}],
@@ -129,10 +236,12 @@ test('workflow manual marker is served unchanged and accepted by the actual game
 });
 test('supplemental runner and CI preserve native High, original failure and bounded capture contracts',async()=>{
  const runner=await readFile(new URL('./wildlife-render-diagnostic.mjs',import.meta.url),'utf8');
+ const transfer=await readFile(new URL('./wildlife-trace-transfer.mjs',import.meta.url),'utf8');
  const workflow=await readFile(new URL('../../../../../../.github/workflows/belle-wildlife-evidence.yml',import.meta.url),'utf8');
  assert.match(runner,/profile=manual&wildlife-evidence=1/);assert.match(runner,/headless:false/);assert.match(runner,/--use-angle=metal/);
- assert.match(runner,/assert\.equal\(primary\.passed,false/);assert.match(runner,/browser-trace\.partial\.json/);
- assert.match(runner,/maxBytes/);assert.match(runner,/readMs/);assert.match(runner,/flushMs/);
+ assert.match(runner,/assert\.equal\(primary\.passed,false/);assert.match(transfer,/browser-trace\.partial\.json/);
+ assert.match(transfer,/maxBytes/);assert.match(transfer,/maxDecodedBytes/);assert.match(transfer,/readMs/);assert.match(runner,/flushMs/);
+ assert.match(runner,/streamCompression:'gzip'/);assert.match(runner,/collectWildlifeTraceStream/);
  assert.match(runner,/wildlifeManualProfileBuildMatches\(report\.profile\.buildAtStart,report\.source\)/);
  assert.match(runner,/wildlifeManualProfileBuildMatches\(report\.profile\.build,report\.source\)/);
  assert.match(runner,/response\.status\(\)>=400/);assert.doesNotMatch(runner,/page\.route|route\.fulfill/);
@@ -140,5 +249,6 @@ test('supplemental runner and CI preserve native High, original failure and boun
  assert.match(workflow,/failure\(\) && steps\.wildlife\.outcome == 'failure'/);
  assert.match(workflow,/id: wildlife\s+timeout-minutes: 35/);assert.doesNotMatch(workflow,/continue-on-error/);
  assert.equal(WILDLIFE_TRACE_LIMITS.durationMs,90000);assert(WILDLIFE_TRACE_LIMITS.maxBytes<=384*1024*1024);
+ assert.equal(WILDLIFE_TRACE_LIMITS.maxDecodedBytes,1024*1024*1024);
  assert(WILDLIFE_TRACE_LIMITS.flushMs<=60000);assert(WILDLIFE_TRACE_LIMITS.readMs<=60000);
 });

@@ -156,31 +156,6 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
  if(!sun.target.parent)scene.add(sun.target);
  const deep=new T.Color(0x18263f),shallow=new T.Color(0x376e6a),sky=new T.Color(0x91bcc7),fog=new T.FogExp2(shallow,.05);
  const oldFog=scene.fog,oldBackground=scene.background.clone();const colorScratch=new T.Color(),shadowCenter=new T.Vector3();let time=0,aniso=0,shadowSize=0,target4k=null,blitScene=null,blitCamera=null,blit=null,disposed=false;
- let capabilityRenderer=null,capabilityContext=null,capabilityCanvas=null,capabilityParameterReader=null,capabilityExtensionReader=null,capabilityLimits=null;
- const invalidateCapabilities=()=>{capabilityLimits=null;};
- function releaseCapabilities(){
-  capabilityCanvas?.removeEventListener('webglcontextlost',invalidateCapabilities);
-  capabilityCanvas?.removeEventListener('webglcontextrestored',invalidateCapabilities);
-  capabilityRenderer=capabilityContext=capabilityCanvas=capabilityParameterReader=capabilityExtensionReader=null;invalidateCapabilities();
- }
- function observeCapabilities(renderer,gl){
-  if(capabilityRenderer===renderer&&capabilityContext===gl&&capabilityCanvas===renderer.domElement&&capabilityParameterReader===gl.getParameter&&capabilityExtensionReader===gl.getExtension)return;
-  releaseCapabilities();capabilityRenderer=renderer;capabilityContext=gl;capabilityCanvas=renderer.domElement;
-  capabilityParameterReader=gl.getParameter;capabilityExtensionReader=gl.getExtension;
-  capabilityCanvas.addEventListener('webglcontextlost',invalidateCapabilities);
-  capabilityCanvas.addEventListener('webglcontextrestored',invalidateCapabilities);
- }
- function capabilities4K(gl){
-  if(gl.isContextLost()){invalidateCapabilities();throw Error('4K HDR review unavailable while the WebGL context is lost');}
-  if(!capabilityLimits){
-   // These limits are immutable until context restoration. Keep actual target
-   // completeness and viewport validation in the render path below.
-   const limits={maxRenderbufferSize:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),halfFloatColor:!!gl.getExtension('EXT_color_buffer_float')};
-   if(gl.isContextLost()){invalidateCapabilities();throw Error('4K HDR review unavailable while the WebGL context is lost');}
-   capabilityLimits=limits;
-  }
-  return capabilityLimits;
- }
  function render(renderer,{dt=0,reduced=false,snapshot=null,force4k=false,surfaceState=null}={}){
   if(disposed)throw Error('Disposed cinematic review');
   if(surfaceState&&Number.isFinite(surfaceState.time))time=surfaceState.time;else if(!reduced&&Number.isFinite(dt))time+=Math.max(0,Math.min(.1,dt));
@@ -196,14 +171,13 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
   sun.target.position.copy(center);sun.position.copy(center).addScaledVector(uniforms.zSun.value,55);sun.target.updateMatrixWorld();
   if(!aniso){aniso=filterLimit(renderer.capabilities.getMaxAnisotropy());for(const tex of textures.slice(0,5)){tex.anisotropy=aniso;tex.needsUpdate=true;}shadowSize=Math.min(Z_OPTICS.shadowSize,renderer.capabilities.maxTextureSize);sun.shadow.mapSize.set(shadowSize,shadowSize);}
   const gl=renderer.getContext(),native=renderer.getDrawingBufferSize(new T.Vector2()),previousTarget=renderer.getRenderTarget(),previousViewport=renderer.getViewport(new T.Vector4()),previousScissor=renderer.getScissor(new T.Vector4()),previousScissorTest=renderer.getScissorTest();
-  observeCapabilities(renderer,gl);
   const oldAspect=camera.aspect,oldEnabled=renderer.shadowMap.enabled,oldAuto=renderer.shadowMap.autoUpdate,oldNeeds=renderer.shadowMap.needsUpdate,oldClear=renderer.autoClear;
   let plan=null,drawCalls=0,triangles=0;
   try{
    renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=true;renderer.autoClear=true;
    if(force4k){
     if(previousTarget!==null)throw Error('4K review requires the canvas target');
-    plan=cinematic4K(native.x,native.y,{maxTextureSize:renderer.capabilities.maxTextureSize,...capabilities4K(gl)});
+    plan=cinematic4K(native.x,native.y,{maxTextureSize:renderer.capabilities.maxTextureSize,maxRenderbufferSize:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),halfFloatColor:!!gl.getExtension('EXT_color_buffer_float')});
     if(!target4k||target4k.width!==plan.width||target4k.height!==plan.height){
      target4k?.dispose();target4k=new T.WebGLRenderTarget(plan.width,plan.height,{type:T.HalfFloatType,depthBuffer:true,stencilBuffer:false,generateMipmaps:false});
      // Retain the normal canvas AA setting on the explicit stress target where supported.
@@ -234,7 +208,6 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
  }
  return {render,dispose(){
   if(disposed)return;disposed=true;
-  releaseCapabilities();
   for(const f of restores.reverse())f();
   for(const m of materials)m.dispose();
   for(const o of [surface,particles,pane])if(o){o.removeFromParent();o.geometry.dispose();o.material.dispose();}

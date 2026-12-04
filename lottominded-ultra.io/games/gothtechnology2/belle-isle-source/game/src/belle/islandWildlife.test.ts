@@ -15,6 +15,8 @@ import {DogChaseNavigation} from './dogChaseNavigation.ts';
 import {DogBehavior,dogDirectSteering,moveDogNavigation} from './dogBehavior.ts';
 import type {DogChaseResult} from './dogChasePlan.ts';
 import type {SwimmingDog} from './dogSwimming.ts';
+import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
+import {keepOriginalTree} from './surveyVegetation.ts';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 const route:BirdRoute={id:1,species:'red-winged-blackbird',a:{x:0,y:3,z:0},b:{x:30,y:4,z:10},clearance:6,phase:0};
 
@@ -23,6 +25,50 @@ test('native bird routes include grounded perches, continuous flights and wrist-
  const start=nativeBirdPose(route,0),launch=nativeBirdPose(route,7.8),land=nativeBirdPose(route,15);assert.equal(start.y,3);assert(Math.hypot(start.x-launch.x,start.y-launch.y,start.z-launch.z)<1e-6);assert.equal(land.y,4);
  const before=nativeBirdPose(route,15-1e-5);assert(Math.hypot(before.x-land.x,before.y-land.y,before.z-land.z)<.0001);
  const flight=nativeBirdPose(route,10),glide=nativeBirdPose(route,10,true);assert.equal(flight.x,glide.x);assert.equal(glide.wing,.08);assert.equal(glide.wrist,.03);assert.notEqual(flight.wing,flight.wrist);
+});
+test('actual bird Guide frames both mapped perches and the full live flight with the unchanged native camera',()=>{
+ const trees=JSON.parse(fs.readFileSync(new URL('../../public/belle/nature/placements.json',import.meta.url),'utf8')).trees.filter(keepOriginalTree);
+ for(const [hz,reduced] of [[60,false],[20,true]] as const){
+  const terrain=new ParkTerrain(map),scene=new T.Scene(),wildlife=addIslandWildlife(scene,map,terrain,trees),view=wildlife.birdInspection!;
+  assert(view);assert(terrain.land(view.x,view.z));assert.equal(terrain.obstructed(view.x,view.z,1.35),false);
+  const core=new RideCore(terrain,{spawn:{position:{x:view.x,y:terrain.height(view.x,view.z),z:view.z},headingY:view.heading}});
+  core.advance(1/60,{dismount:true,instantDismount:true});const player=core.current;
+  assert.equal(player.footMode,2);assert.equal(player.footBlend,1);assert.equal(terrain.obstructed(player.x,player.z,.6),false);
+  const first=wildlife.getTargets().find(t=>t.kind==='bird')!;
+  assert.equal(first.id,'bird:97');assert(Math.hypot(first.x-3101.555,first.z-43.324)<1e-6,'Use the observed native route, not a synthetic flight');
+  // The actual main.ts on-foot TPP branch: 60° FOV, 16:9 native viewport,
+  // 4.8 m follow distance, Guide pitch -.10 and ordinary camera collision.
+  const cameraFor=(p:{x:number;y:number;z:number;headingY:number})=>{
+   const camera=new T.PerspectiveCamera(60,2560/1440,.1,8000),target=new T.Vector3(p.x,p.y+1.15,p.z);
+   const desired=target.clone().add(new T.Vector3(-Math.sin(p.headingY)*4.8,1.4-.10*3,-Math.cos(p.headingY)*4.8));
+   const direction=desired.clone().sub(target),distance=direction.length();direction.normalize();
+   const hit=terrain.raycastCamera(target,direction,distance,.16);if(hit!==null)desired.copy(target).addScaledVector(direction,Math.max(.15,hit-.2));
+   camera.position.copy(desired);camera.lookAt(target);camera.updateMatrixWorld();return camera;
+  };
+  const camera=cameraFor(player),legacyPlayer={x:3094.063238336705,y:2,z:33.872232589595654,headingY:.7266423406817256};
+  const legacy=cameraFor(legacyPlayer);let oldMissing=0,flight=0,perched=0,otherPerch=false,longestWait=0,run=0,last='';
+  try{
+   for(let frame=0;frame<=30*hz;frame++){
+    const time=frame/hz;
+    wildlife.update(time,legacyPlayer.x,legacyPlayer.z,legacy,{reduced,threats:[]});if(wildlife.snapshot().birds.visible===0)oldMissing++;
+    wildlife.update(time,player.x,player.z,camera,{reduced,threats:[]});
+    const pose=wildlife.getTargets().find(t=>t.id===first.id)!;assert(pose.kind==='bird');
+    const ndc=new T.Vector3(pose.x,pose.y+.45,pose.z).project(camera);
+    assert(Math.abs(ndc.x)<.9&&Math.abs(ndc.y)<.9&&ndc.z>-1&&ndc.z<1,'The whole route has visible framing margin');
+    const state=wildlife.snapshot().birds;assert(state.visible>0);
+    if(pose.state==='flying'){assert(state.flying>0);flight++;}else{assert(state.perched>0);perched++;if(Math.hypot(pose.x-first.x,pose.z-first.z)>20)otherPerch=true;}
+    run=pose.state===last?run+1:1;longestWait=Math.max(longestWait,run/hz);last=pose.state;
+   }
+   assert(oldMissing>hz*10,'Reproduce the observed old view losing the route');
+   assert(flight>hz*14&&perched>hz*15&&otherPerch);assert(longestWait<8,'Neither normal phase needs a longer stage timeout');
+   assert.equal(wildlife.snapshot().birds.startles,0,'Inspection must not force the ordinary route or startle state');
+   // Ordinary proximity still interrupts a stationary perch through the real
+   // 15 Hz behavior step; the Guide did not replace the animation controller.
+   for(let frame=1;frame<=hz;frame++)wildlife.update(30+frame/hz,player.x,player.z,camera,{reduced,threats:[{x:first.x,z:first.z}]});
+   const startled=wildlife.getTargets().find(t=>t.id===first.id)!;assert(startled.kind==='bird');
+   assert(wildlife.snapshot().birds.startles>0);assert.equal(startled.state,'flying');
+  }finally{wildlife.dispose();}
+ }
 });
 test('species geometry has distinct silhouettes, articulated parts and bounded real LOD reductions',()=>{
  const signatures=new Set<number>();for(const species of NATIVE_BIRD_SPECIES){const near=createNativeBirdGeometry(species),far=createNativeBirdGeometry(species,true);assert(far.attributes.position.count<near.attributes.position.count*.45);signatures.add(near.attributes.position.count);

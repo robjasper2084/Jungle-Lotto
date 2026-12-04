@@ -113,6 +113,25 @@ function planBirdRoutes(map:ParkMap,terrain:ParkTerrain,trees:readonly Tree[]){
  return routes;
 }
 
+/** Frame the whole ordinary two-perch circuit. A stand beside only perch A
+ * lets the launch arc leave the top of the unchanged third-person view and
+ * puts perch B behind the camera. This changes only the visible Guide visit,
+ * never the birds' route, clock, culling or camera settings. */
+function birdRouteInspection(route:BirdRoute|undefined,terrain:ParkTerrain){
+ if(!route)return null;
+ const dx=route.b.x-route.a.x,dz=route.b.z-route.a.z,length=Math.hypot(dx,dz);if(!Number.isFinite(length)||length===0)return null;
+ const center={x:(route.a.x+route.b.x)/2,z:(route.a.z+route.b.z)/2},distance=Math.max(24,length*.9,route.clearance*4);
+ // Perches extend east from their trunks. Prefer the east side of the circuit
+ // so the support trunk is behind the bird from the observer's position.
+ const normal={x:-dz/length,z:dx/length},east=normal.x>=0?1:-1;
+ for(const side of [east,-east]){
+  const x=center.x+normal.x*distance*side,z=center.z+normal.z*distance*side;
+  if(!terrain.land(x,z)||terrain.obstructed(x,z,1.35)||terrain.raycastCamera({x,y:terrain.height(x,z)+.1,z},{x:0,y:1,z:0},1.8,.6)!==null)continue;
+  return {x,z,heading:Math.atan2(center.x-x,center.z-z),look:{x:center.x,y:(route.a.y+route.b.y)/2+route.clearance*.5,z:center.z},species:route.species};
+ }
+ return null;
+}
+
 type Pool={mesh:T.InstancedMesh;pose:T.InstancedBufferAttribute;bounds:T.Box3};
 function createPool(geometry:T.BufferGeometry,material:T.Material,count:number,name:string):Pool{
  const pose=new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage);geometry.setAttribute('faPose',pose);
@@ -163,7 +182,7 @@ export function addIslandWildlife(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,
   dummy.position.set(x,y,z);dummy.rotation.set(pitch,yaw,roll);dummy.scale.setScalar(scale);dummy.updateMatrix();p.mesh.setMatrixAt(i,dummy.matrix);p.pose.setXYZW(i,pose[0],pose[1],pose[2],pose[3]);p.mesh.count++;
   point.set(x-radius,y-radius,z-radius);p.bounds.expandByPoint(point);point.set(x+radius,y+radius,z+radius);p.bounds.expandByPoint(point);
  }
- const birdInspection=routes[0]?{x:routes[0].a.x-8,z:routes[0].a.z-9,heading:Math.atan2(8,9),look:{x:routes[0].a.x,y:routes[0].a.y+.4,z:routes[0].a.z},species:routes[0].species}:null;
+ const birdInspection=birdRouteInspection(routes[0],terrain);
  return {preserve,stats,birdInspection,
   getTargets(){return Object.freeze([...herd.map(deer=>Object.freeze({id:'deer:'+deer.id,kind:'deer' as const,x:deer.x,y:terrain.height(deer.x,deer.z),z:deer.z,vx:simulationRunning?Math.sin(deer.heading)*deer.speed:0,vz:simulationRunning?Math.cos(deer.heading)*deer.speed:0,radius:DEER_BODY_RADIUS})),...routes.map((route,index)=>{const pose=nativeBirdMotionPose(route,birdMotion[index],simulationTime);return Object.freeze({id:'bird:'+route.id,kind:'bird' as const,x:pose.x,y:pose.y,z:pose.z,vx:simulationRunning?pose.vx:0,vy:simulationRunning?pose.vy:0,vz:simulationRunning?pose.vz:0,eligible:pose.y-terrain.height(pose.x,pose.z)<=3.2,state:pose.state,radius:route.species==='great-blue-heron'?1:.35});})]);},inspection:preserve?{x:preserve.center.x,z:preserve.minZ-15,heading:0,look:{x:preserve.center.x,z:preserve.center.z}}:null,
   snapshot(){const insideCount=preserve?herd.filter(d=>insideDeerPreserve(preserve,d.x,d.z)).length:0;return {deer:{total:herd.length,insideCount,escapes:herd.length-insideCount,visible:stats.visibleDeer,bounds:preserve?{minX:preserve.minX,maxX:preserve.maxX,minZ:preserve.minZ,maxZ:preserve.maxZ}:null,awareness:{...DEER_AWARENESS},states:{...stats.modeCounts},animals:herd.map(d=>({id:d.id,x:d.x,z:d.z,mode:d.mode,head:d.head,tail:d.tail}))},birds:{total:routes.length,startles:birdMotion.reduce((sum,bird)=>sum+bird.startles,0),visible:stats.visibleBirds,perched:stats.perched,flying:stats.flying,wingPhase:stats.wingPhase},draws:stats.draws,culled:stats.culled,near:stats.near,far:stats.far,gateClosed:preserve?.gate.closed??false};},setQuality(q:string){capacity=q==='smooth'?6:q==='high'?12:9;lastMatrices=-Infinity;},

@@ -180,6 +180,86 @@ test('actual browser timingBlock and newRow satisfy the contract under 100ms RAF
  const result=analyzeLosslessTiming(blocks,functions.records);assert.deepEqual(result.errors,[]);assert.equal(result.complete,true);assert.equal(result.gain.qualified,true);
 });
 
+test('actual context restoration waits for lost-event dispatch completion and retains timeout failures',async()=>{
+ const browser=await readFile(new URL('./seabreacher-lossless-proof-browser.ts',import.meta.url),'utf8');
+ const tree=ts.createSourceFile('fixture.ts',browser,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+ const declaration=name=>{const node=tree.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text===name);assert(node,'Missing actual function '+name);return node.getText(tree);};
+ const restoration=declaration('restoreContext');
+ async function simulate(body,{emitRestored=true}={}){
+  let now=0,nextId=0,lost=false,restoreAllowed=false,invalidRestores=0,resizes=0;
+  const tasks=new Map(),listeners=new Map(),order=[],timeoutDelays=[];
+  const schedule=(callback,delay)=>{const id=++nextId;tasks.set(id,{callback,due:now+delay});return id;};
+  const canvas={addEventListener(name,listener){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(listener);},
+   removeEventListener(name,listener){listeners.get(name)?.delete(listener);}};
+  async function dispatch(name){
+   const event={defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};
+   for(const listener of [...(listeners.get(name)??[])])listener(event);
+   // Hold simulated native dispatch open through all listener microtasks. The
+   // separate fake task queue cannot run until this dispatch returns.
+   await new Promise(resolve=>setImmediate(resolve));
+   if(name==='webglcontextlost')restoreAllowed=event.defaultPrevented;
+   order.push(name+'-complete');
+  }
+  const extension={loseContext(){lost=true;schedule(()=>dispatch('webglcontextlost'),0);},restoreContext(){
+   order.push(restoreAllowed?'restore-allowed':'restore-too-early');
+   if(!restoreAllowed){invalidRestores++;return;}
+   if(emitRestored)schedule(()=>{lost=false;return dispatch('webglcontextrestored');},0);
+  }};
+  const gl={getExtension(name){assert.equal(name,'WEBGL_lose_context');return extension;},isContextLost:()=>lost};
+  const code=transformSync(`const records=[],errors=[];let recordId=0,disposed=false,contextGeneration=0;
+   const requireTrue=(value,message)=>{if(!value)throw Error(message)};const errorText=error=>String(error);
+   ${declaration('newRow')}\n${body}`,{loader:'ts',target:'es2022'}).code;
+  const functions=new Function('gl','canvas','renderer','performance','document','render','resize','drainGpu','setTimeout','clearTimeout','requestAnimationFrame',
+   code+';return {restoreContext,records,errors,get generation(){return contextGeneration}};')(
+   gl,canvas,{getContext:()=>gl},{now:()=>now},{hidden:false,hasFocus:()=>true},
+   row=>{if(lost)row.error='Expected lost-context render rejection';else row.queries=[query('immutable-limit','limit'),query('immutable-extension','extension')];},
+   ()=>resizes++,async()=>({startedAtMs:now,completedAtMs:now}),
+   (callback,delay)=>{timeoutDelays.push(delay);return schedule(callback,delay);},id=>tasks.delete(id),callback=>schedule(()=>callback(now),16));
+  let settled=false,result;const completion=functions.restoreContext().then(value=>{result=value;settled=true;});
+  for(let turn=0;!settled&&turn<100;turn++){
+   await Promise.resolve();
+   if(tasks.size){const [id,task]=[...tasks].sort((a,b)=>a[1].due-b[1].due||a[0]-b[0])[0];tasks.delete(id);now=task.due;await task.callback();}
+  }
+  assert.equal(settled,true,'Restoration did not settle within the simulated event loop');await completion;
+  assert.equal(tasks.size,0);assert([...listeners.values()].every(set=>set.size===0),'Event listeners leaked');
+  assert.deepEqual(timeoutDelays.filter(delay=>delay>0),[30000,30000],'Both event waits must retain their 30-second timeout');
+  return {result,functions,order,invalidRestores,resizes,now};
+ }
+ const good=await simulate(restoration);
+ assert.equal(good.result.row.passed,true);assert.equal(good.invalidRestores,0);assert.equal(good.resizes,1);assert.equal(good.functions.generation,1);
+ assert(good.order.indexOf('webglcontextlost-complete')<good.order.indexOf('restore-allowed'));
+ assert.deepEqual(good.functions.errors,[]);assert.equal(good.result.records.length,6);
+ assert(good.result.records.slice(0,2).every(row=>row.phase==='context-loss'&&row.error&&row.expectedError===true));
+ assert.deepEqual(good.result.records.slice(2).map(row=>row.variant),BLOCK_SEQUENCE);
+ assert(good.result.records.slice(2).every(row=>row.phase==='context-restored'&&row.error===null&&row.labels.includes('retained-restoration-warmup')));
+ const microtaskOnly=restoration.replace('await new Promise<void>(resolve=>setTimeout(resolve,0));','await Promise.resolve();');
+ assert.notEqual(microtaskOnly,restoration,'Regression control must remove the task boundary');
+ const early=await simulate(microtaskOnly),missing=await simulate(restoration,{emitRestored:false});
+ assert.equal(early.invalidRestores,1);assert.equal(missing.invalidRestores,0);
+ for(const failed of [early,missing]){
+  assert.equal(failed.result.row.passed,false);assert.equal(failed.result.row.restoredObserved,false);
+  assert.equal(failed.result.row.baselineRequeried,false);assert.equal(failed.result.row.candidateRequeried,false);
+  assert.match(failed.result.row.error,/webglcontextrestored timed out/);assert.equal(failed.functions.errors.length,1);
+  assert.equal(failed.result.records.length,2);assert.equal(failed.functions.generation,0);assert.equal(failed.now,30000);
+ }
+});
+
+test('actual native candidate guard refuses baseline-equivalent source before browser launch but permits compilation',async()=>{
+ const source=await readFile(new URL('./seabreacher-lossless-proof.mjs',import.meta.url),'utf8');
+ const tree=ts.createSourceFile('runner.mjs',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+ const message='no active optimization candidate; cache reverted after native rejection';
+ const body=tree.statements.find(node=>ts.isTryStatement(node))?.tryBlock;
+ const guard=body?.statements.find(node=>ts.isIfStatement(node)&&node.getText(tree).includes(message));
+ assert(guard,'Missing actual native candidate guard');
+ const check=new Function('assert','compileOnly','readFile','effect','baselineBytes','return (async()=>{'+guard.getText(tree)+'})();');
+ const baseline=Buffer.from('pinned effect');let reads=0;
+ const readSame=async file=>{reads++;assert.equal(file,'effect.mjs');return Buffer.from(baseline);};
+ await assert.rejects(check(assert,false,readSame,'effect.mjs',baseline),new RegExp(message));assert.equal(reads,1);
+ await check(assert,true,readSame,'effect.mjs',baseline);assert.equal(reads,1,'Compile-only must not invoke the native candidate requirement');
+ await check(assert,false,async()=>Buffer.from('declared candidate'),'effect.mjs',baseline);
+ assert(source.indexOf(message)<source.indexOf('chromium.launch'),'Candidate rejection must precede any native browser launch');
+});
+
 test('native runner retains exact source binding, complete artifacts and strict unfavorable-result exit',async()=>{
  const source=await readFile(new URL('./seabreacher-lossless-proof.mjs',import.meta.url),'utf8');
  assert.match(source,/SEABREACHER_LOSSLESS_COMPILE_ONLY==='1'/);assert.match(source,/headless:false/);assert.match(source,/--use-angle=metal/);

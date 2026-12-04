@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {mkdir,open,readFile,writeFile,rename} from 'node:fs/promises';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve,relative} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {cdp} from './sustained-trace-observer.mjs';
+import {collectWildlifeTraceStream} from './wildlife-trace-transfer.mjs';
 import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_CATEGORIES,WILDLIFE_TRACE_LIMITS,
  installWildlifeTraceMarkers,summarizeWildlifeTrace,wildlifeDiagnosticCollection,validateWildlifeManualMarker,wildlifeManualProfileBuildMatches} from './wildlife-render-diagnostic-support.mjs';
 
@@ -44,19 +45,14 @@ async function endObservations(){
   try{await cdp(browserSession,'Tracing.end');report.traceComplete=await ended;}
   finally{clearTimeout(timer);browserSession.off('Tracing.tracingComplete',notify);}
   assert(report.traceComplete.stream,'Native trace returned no raw stream');
-  const handle=report.traceComplete.stream,partial=resolve(output,'browser-trace.partial.json'),file=await open(partial,'w');
-  let bytes=0,eof=false;const deadline=performance.now()+WILDLIFE_TRACE_LIMITS.readMs;
-  try{
-   while(!eof){
-    const remaining=deadline-performance.now();assert(remaining>0,'Native trace stream exceeded its read deadline');
-    const chunk=await cdp(browserSession,'IO.read',{handle,size:1024*1024},Math.min(15000,remaining));
-    const data=Buffer.from(chunk.data,chunk.base64Encoded?'base64':'utf8');
-    assert(bytes+data.length<=WILDLIFE_TRACE_LIMITS.maxBytes,'Native trace exceeded the bounded artifact size; partial raw bytes retained');
-    await file.writeFile(data);bytes+=data.length;eof=chunk.eof===true;
-   }
-  }finally{await file.close();await cdp(browserSession,'IO.close',{handle});report.traceTransfer={bytes,eof,complete:eof,partialFile:eof?null:'browser-trace.partial.json'};}
-  await rename(partial,resolve(output,'browser-trace.json'));
- }catch(error){fail(error);}
+  const handle=report.traceComplete.stream;
+  if(report.traceComplete.streamCompression!=='gzip'){
+   await cdp(browserSession,'IO.close',{handle});throw Error('Native trace did not return the requested lossless gzip transport');
+  }
+  report.traceTransfer=await collectWildlifeTraceStream({output,limits:WILDLIFE_TRACE_LIMITS,
+   read:({size,timeoutMs})=>cdp(browserSession,'IO.read',{handle,size},timeoutMs),
+   close:()=>cdp(browserSession,'IO.close',{handle})});
+ }catch(error){if(error.traceTransfer)report.traceTransfer=error.traceTransfer;fail(error);}
 }
 
 async function settings(){
@@ -132,7 +128,7 @@ try{
  const available=await optional(browserSession,'Tracing.getCategories');report.categories={requested:WILDLIFE_TRACE_CATEGORIES,available:available?.categories??null,enumerationAdvisory:true};
  report.target=await cdp(gameSession,'Target.getTargetInfo');assert.equal(report.target.targetInfo.type,'page');assert.equal(report.target.targetInfo.url,page.url());
  await cdp(gameSession,'Performance.enable');report.metricsBefore=await cdp(gameSession,'Performance.getMetrics');
- try{await cdp(browserSession,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'none',
+ try{await cdp(browserSession,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'gzip',
   traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:WILDLIFE_TRACE_LIMITS.bufferKb,includedCategories:WILDLIFE_TRACE_CATEGORIES}});traceRecording=true;
  }catch(error){report.unsupported.push({method:'Tracing.start',error:errorText(error)});}
  try{await cdp(gameSession,'Profiler.enable');await cdp(gameSession,'Profiler.setSamplingInterval',{interval:1000});await cdp(gameSession,'Profiler.start');cpuRecording=true;
@@ -165,7 +161,11 @@ finally{
  await Promise.allSettled([...responseTasks]);
  report.errors.push(...responseErrors);if(responseErrors.length)report.browserSourceVerified=false;
  try{
-  if(report.cpu&&report.traceTransfer?.complete)report.trace=await summarizeWildlifeTrace(resolve(output,'browser-trace.json'),report.pageEvidence,JSON.parse(await readFile(resolve(output,'renderer.cpuprofile'),'utf8')));
+  if(report.cpu&&report.traceTransfer?.complete){
+   report.trace=await summarizeWildlifeTrace(resolve(output,report.traceTransfer.decoded.file),report.pageEvidence,JSON.parse(await readFile(resolve(output,'renderer.cpuprofile'),'utf8')));
+   assert.equal(report.trace.receipt.bytes,report.traceTransfer.decoded.bytes,'Decoded trace changed before its full event summary');
+   assert.equal(report.trace.receipt.sha256,report.traceTransfer.decoded.sha256,'Decoded trace changed before its full event summary');
+  }
  }catch(error){if(error.traceReceipt)report.traceValidation=error.traceReceipt;fail(error);}
  if(primaryBytes)try{assert.equal(digest(await readFile(resolve(game,'output/wildlife-evidence',motion,'report.json'))),digest(primaryBytes),'Primary failure report was modified during supplemental collection');report.primary.unchanged=true;}catch(error){fail(error);}
  report.collection=wildlifeDiagnosticCollection(report);report.status=report.collection.collectionComplete?'collected':'incomplete';
