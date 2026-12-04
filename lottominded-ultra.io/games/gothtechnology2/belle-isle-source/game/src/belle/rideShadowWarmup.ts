@@ -3,14 +3,16 @@ import {
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
+import {captureStartupContext,checkStartupAbort,checkStartupContext} from './startupWork.ts';
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,signal?:AbortSignal){
  const gl=renderer.getContext() as WebGL2RenderingContext;
- if(gl.isContextLost())return;
+ const stamp=captureStartupContext(renderer),check=()=>{checkStartupAbort(signal);checkStartupContext(renderer,stamp,'shadow preparation');};
+ check();
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
@@ -41,6 +43,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    };
    renderer.setRenderTarget(target);
    renderer.render(scene,camera);
+   check();
   }
   if(launchView){
    // A render target uses different color output state from the screen.
@@ -51,6 +54,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
    renderer.render(scene,launchView);
+   check();
   }
  }finally{
   renderer.renderBufferDirect=draw;rider.visible=visible;
@@ -68,8 +72,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const deadline=performance.now()+3000;
  try{
   gate.submitted();
-  while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline)
-   await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+  while(!gate.ready()&&performance.now()<deadline){
+   check();await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+  }
+  check();
  }finally{gate.clear();}
 }
 

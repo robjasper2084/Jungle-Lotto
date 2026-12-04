@@ -29,6 +29,8 @@ export class BroaderPresentation {
  }
  prepareMaterial(...args:Parameters<WorldAtmosphere['prepareMaterial']>){this.atmosphere.prepareMaterial(...args);}
  prepareReflections(hour:number,coverage:number,quality:string){this.reflections.prepare(this.liveClock,hour,coverage,quality);}
+ ownsEnvironment(texture:T.Texture|null){return this.reflections.ownsEnvironment(texture);}
+ recoverGraphics(fallback:T.Texture|null,publishEnvironment:boolean,signal?:AbortSignal){this.reflections.recoverGraphics(fallback,publishEnvironment,signal);}
  protectStartup(){this.reflections.protect();}
  observeFrame(frameMs:number,eligible:boolean){this.reflections.observe(frameMs,eligible);}
  get stats(){return{atmosphere:this.atmosphere.stats,reflections:this.reflections.stats};}

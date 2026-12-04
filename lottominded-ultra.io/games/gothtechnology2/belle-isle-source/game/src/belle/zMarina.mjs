@@ -108,10 +108,10 @@ export function openMarina(hooks){
  d.innerHTML='<nav><b>DETROIT YACHT CLUB</b><small>PIER 2 · SURFACE ONLY</small><select aria-label="Boat"><option>Red No. 21</option><option>Silver explorer</option></select><output>Moored</output></nav>';
  if(hooks.boat)d.querySelector('b').textContent='DETROIT BOAT CLUB';
  document.body.append(d);d.showModal();
- let focus=0,camMode=0,t=0,water,closed=false;
+ let focus=0,camMode=0,t=0,water,closed=false,inputSuspended=false;
  const bar=d.querySelector('nav'),msg=d.querySelector('output');
- function button(text,fn){const b=document.createElement('button');bar.append(b);b.textContent=text;b.onclick=fn;return b}
- d.querySelector('select').onchange=e=>{focus=e.target.selectedIndex;camMode=1};
+ function button(text,fn){const b=document.createElement('button');bar.append(b);b.textContent=text;b.onclick=e=>{if(!inputSuspended)fn(e)};return b}
+ d.querySelector('select').onchange=e=>{if(inputSuspended)return;focus=e.target.selectedIndex;camMode=1};
  const view=button('Board',()=>camMode=camMode===2?1:2);
  const motion=button('Cast off',()=>{berth.move(focus);hatch.textContent='Open hatch';if(camMode===0)camMode=1});
  const hatch=button('Open hatch',()=>{hatch.textContent=berth.hatch()?'Close hatch':'Open hatch'});
@@ -128,7 +128,8 @@ export function openMarina(hooks){
   if(closed)return;closed=true;if(d.open)d.close();d.remove();water?.dispose();berth.dispose();clear(scene);hooks.closed();
  }
  d.addEventListener('close',dispose);
- return {get active(){return !closed&&d.open},dispose,frame(renderer,dt){
+ return {get active(){return !closed&&d.open},dispose,setInputSuspended(suspended){inputSuspended=Boolean(suspended)},frame(renderer,dt){
+  if(inputSuspended)return;
   dt=Math.min(.05,dt);t+=dt;const first=camMode===2;
   berth.update(dt,t,first?focus:-1);
   const s=berth.state[focus],craft=berth.crafts[focus],side=focus?1:-1;

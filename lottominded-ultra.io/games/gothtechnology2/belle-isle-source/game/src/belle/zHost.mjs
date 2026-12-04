@@ -21,7 +21,7 @@ export function boardExplorerSub(map,host,kind,exit){
 export async function review(map,host){
  await ready();club??=await bytes('yacht-club.glb');
  return function start(boat,closed){
-  let current,switching=false;
+  let current,switching=false,inputSuspended=false;
   function entry(other){
    switching=true;current?.dispose();switching=false;
    current=openMarina({map,layout,club,boat:other,switch:()=>entry(!other),exitName:'Return to island',
@@ -30,11 +30,15 @@ export async function review(map,host){
       if(!point)return false;
       switching=true;current.dispose();switching=false;
       current=riverPilot(host,point,{...pose,club:other?1:0,index},()=>{if(!switching)entry(other)});
+      current.setInputSuspended?.(inputSuspended);
       return true;
      }:undefined,back:()=>current.dispose(),closed:()=>{if(!switching)closed()}});
+   current.setInputSuspended?.(inputSuspended);
   }
   entry(boat);
-  return {get active(){return current.active},dispose(){current.dispose()},frame(...args){current.frame(...args)}}
+  return {get active(){return current.active},dispose(){current.dispose()},
+   setInputSuspended(suspended){inputSuspended=Boolean(suspended);current.setInputSuspended?.(inputSuspended)},
+   frame(...args){if(!inputSuspended)current.frame(...args)}}
  }
 }
 export function dockWorld(scene,map){

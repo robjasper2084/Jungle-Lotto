@@ -2,6 +2,17 @@ import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {waves,terrain,composite} from './zOptics.mjs';
 import {flowTexture,addSilt,detailCraft,plantBasin} from './zDetail.mjs';
+import {captureStartupContext,checkStartupContext,checkStartupAbort,yieldStartupTask} from './startupWork.ts';
+
+const liveWaterRenderers=new WeakMap();
+/** The game recovery boundary owns when these passes may submit GPU work. */
+export async function recoverWaterRenderers(renderer,signal){
+ const stamp=captureStartupContext(renderer),check=()=>{checkStartupAbort(signal);checkStartupContext(renderer,stamp,'submerged water recovery');};
+ check();
+ for(const recover of [...(liveWaterRenderers.get(renderer)??[])]){
+  check();await recover(signal);check();
+ }
+}
 
 export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false){
  const swell=s=>shared?('uniform sampler2D windZ;\n'+s).replace('texture2D(noiseZ,p*.058','texture2D(windZ,p*.058').replace('texture2D(noiseZ,p.yx*.37','texture2D(windZ,p.yx*.37').replace('vec2(.8,.32)','vec2(.184,.087)').replace('vec2(-.56,1.25)','vec2(-.136,.303)'):s;
@@ -19,11 +30,11 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
  const post=new T.Scene(),cam=new T.OrthographicCamera(),quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,
   vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:swell(composite),depthTest:false,depthWrite:false}));
  quad.frustumCulled=false;post.add(quad);
- const env=new RoomEnvironment(),pmrem=new T.PMREMGenerator(renderer),probe=pmrem.fromScene(env,.065);
+ const env=new RoomEnvironment(),pmrem=new T.PMREMGenerator(renderer);let probe=pmrem.fromScene(env,.065);
  pmrem.dispose();env.dispose();scene.environment=probe.texture;scene.environmentIntensity=.6;
  const removeMotes=addSilt(scene,U.clockZ);
  if(basin)plantBasin(scene);
- const installed=new Set();let paint,craft;
+ const installed=new Set();let paint,craft,lastFrame,disposed=false;
  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);
  Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.1,far:105});sun.shadow.camera.updateProjectionMatrix();
  sun.shadow.bias=-.00008;sun.shadow.normalBias=.008;scene.add(sun.target);
@@ -41,6 +52,7 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
   m.needsUpdate=true;
  }
  function frame(camera,time,vessel,snapshot,cockpit=false,viewport){
+  if(disposed||renderer.getContext().isContextLost())return;
   const vertical=canvas.clientHeight>canvas.clientWidth;
   const ww=viewport?.[2]??(vertical?2160:3840),hh=viewport?.[3]??(vertical?3840:2160);
   if(W!==ww||H!==hh){W=ww;H=hh;target.setSize(W,H);U.ar.value=W/H;}
@@ -74,9 +86,29 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
    if(viewport){renderer.setViewport(...viewport);renderer.setScissor(...viewport);renderer.setScissorTest(true)}
    renderer.render(post,cam);
    Object.assign(dialog.dataset,{width:String(gl.drawingBufferWidth),height:String(gl.drawingBufferHeight),shadow:String(sun.shadow.map?.width||0),anisotropy:String(aniso),cockpitLens:String(cockpit)});
+   if(!renderer.getContext().isContextLost())lastFrame={camera,time,vessel,snapshot:snapshot?{speed:snapshot.speed,pose:{heading:snapshot.pose?.heading}}:undefined,cockpit,viewport:viewport?.slice()};
   }finally{renderer.setRenderTarget(previous);renderer.autoClear=auto;}
  }
+ async function recover(signal){
+  if(disposed)return;
+  const stamp=captureStartupContext(renderer),check=()=>{checkStartupAbort(signal);checkStartupContext(renderer,stamp,'submerged water owner recovery');if(disposed)throw Error('Water renderer was disposed during graphics recovery');};
+  check();
+  const environment=new RoomEnvironment(),generator=new T.PMREMGenerator(renderer);let next;
+  try{
+   next=generator.fromScene(environment,.065);check();
+   const previous=probe;probe=next;next=undefined;scene.environment=probe.texture;previous.dispose();
+  }finally{next?.dispose();generator.dispose();environment.dispose();}
+  target.dispose();sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;
+  // Refill the same color/depth targets and native 4K post pass with the last
+  // displayed camera and simulation snapshot, without advancing the vehicle.
+  if(lastFrame){
+   await yieldStartupTask();check();
+   const last=lastFrame;frame(last.camera,last.time,last.vessel,last.snapshot,last.cockpit,last.viewport);check();
+  }
+ }
+ let owners=liveWaterRenderers.get(renderer);if(!owners){owners=new Set();liveWaterRenderers.set(renderer,owners);}owners.add(recover);
  function dispose(){
+  if(disposed)return;disposed=true;owners.delete(recover);if(!owners.size)liveWaterRenderers.delete(renderer);
   css.remove();paint?.dispose();removeMotes();noise.dispose();target.dispose();quad.geometry.dispose();quad.material.dispose();probe.dispose();
   scene.environment=null;scene.fog=fog;scene.background=background;
   for(const m of installed){delete m.onBeforeCompile;m.needsUpdate=true}
