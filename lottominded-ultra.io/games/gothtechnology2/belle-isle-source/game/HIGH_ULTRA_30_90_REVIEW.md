@@ -2,17 +2,20 @@
 
 Review date: December 3, 2026. Source baseline: `a0e31ebbf946690201587eb3167c080befa593e1` in `robjasper2084/Jungle-Lotto`.
 
+Scope: this report describes the frame-target, pacing and fidelity-verification work. During publication, the shared branch also received separate wildlife, water-traversal and Seabreacher features in `db90ff436b2e4bee6f85b89ee1d88ff4e6787bf9`. Those features and their tests are preserved. This observer repair does not claim that separate feature work is a lossless rendering optimization; its before/after baseline for final integration is that concurrent commit.
+
 ## Status and delivered change
 
 The requested performance range is **30–90 FPS**, while preserving the selected visual result. The nominal frame budgets are 33.333… ms at 30 FPS, 16.666… ms at 60 FPS, and 11.111… ms at 90 FPS. These are targets, not measurements of this candidate.
 
-This candidate makes three application changes:
+This performance and verification work contributes the following application changes:
 
 1. `index.html` adds an opt-in **90 FPS target · high-refresh display** option to the existing frame-limit select.
 2. `src/belle/main.ts` accepts and restores a saved numeric cap of 90, alongside 30 and 60.
 3. The Wintergarden branch uses the existing `rideFrameSlot` scheduler and honors pending frame-clock resets. It retains actual elapsed time for movement, the existing 50 ms simulation clamp, and the same render arguments.
+4. The Jefferson review observer reads original street-proxy visibility from the actual constructed tile and batched instance, including its identity and scene ancestry. The renderer continues to choose visibility with the original rules.
 
-The default cap of 60, outdoor scheduling, reference-preview settings, graphics presets, assets, shaders, geometry, collision, lighting and render-resolution policies remain unchanged. Interior cadence is corrected where the old limiter undershot the selected cap. No measured GPU optimization, full-game FPS improvement, pixel-equivalence pass, physical-iPad pass, merge or deployment is claimed.
+These scoped changes preserve the default cap of 60, outdoor scheduling, reference-preview settings, graphics presets, assets, shaders, geometry, collision, lighting and render-resolution policies. Interior cadence is corrected where the old limiter undershot the selected cap. Separate feature work on the shared branch is outside that preservation claim. No measured GPU optimization, full-game FPS improvement, pixel-equivalence pass, physical-iPad pass, merge or deployment is claimed.
 
 ## Verified source facts
 
@@ -28,11 +31,15 @@ Relevant existing mechanisms:
 | --- | --- |
 | `staticLocalTransform.ts` | Caches local transforms for fixed, module-owned objects while preserving ancestor/world transformation. |
 | `instanceUpload.ts` | Retains allocations and tracks changed instance ranges for upload. |
+| `shadowMatrixCache.ts` | Suppresses identical eligible uniform-array uploads with native flattening, context, method, location and epoch safeguards. |
 | `staticArchitectureBatch.ts` | Uses supported multi-draw batching for eligible architecture with fallback paths. |
 | `batchedIndirectUpdates.ts` | Suppresses unchanged indirect-texture dirtiness with version, layout, mutation and renderer safeguards. |
 | `sharedGeometryBuffers.ts` | Shares eligible geometry storage while preserving original draws, order and source authority. |
 | `startupWork.ts`, `sceneWarmup.ts` | Prepare textures and color-program variants before the selected scene becomes interactive. |
 | `rideShadowWarmup.ts` | Exercises actual depth/shadow programs and selected launch views during preparation. |
+| `mapleShadowReuse.ts` | Has a guarded High-mode path for reusing unchanged static maple depth contributions. |
+| `macArthurSpanCulling.ts`, `instanceRowCulling.ts` | Preserve source geometry while applying existing conservative span/instance visibility policies; bridge rider and light views are handled separately. |
+| `streetDetails.ts` | Already shares a text atlas across wayfinding signs. |
 
 The presence of these mechanisms is established by source inspection. It does not independently prove their native performance or pixel equivalence, and they should not be presented as newly implemented by this change.
 
@@ -49,6 +56,10 @@ The presence of these mechanisms is established by source inspection. It does no
 | Texture atlasing | Conditional. Preserve texels, mip chains, UV derivatives, wrapping, filtering, color space and precision. An atlas alone does not combine draw calls, and “memory-mapped atlasing” is not a browser capability switch. |
 
 Sources: [Three.js WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer.html), [WGSL stages](https://www.w3.org/TR/WGSL/#shader-stages), [WebGPU](https://www.w3.org/TR/webgpu/), [WebGL2](https://registry.khronos.org/webgl/specs/latest/2.0/), [Texture sampling state](https://threejs.org/docs/pages/Texture.html), [virtual texturing limitations](https://dev.epicgames.com/documentation/unreal-engine/streaming-virtual-texturing-in-unreal-engine), [temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine), [static lighting](https://dev.epicgames.com/documentation/en-us/unreal-engine/static-light-mobility-in-unreal-engine).
+
+The repeated architecture brief also mentions 120 FPS. Its exact nominal budget is 8.333… ms, compared with 11.111… ms at 90, 16.666… ms at 60 and 33.333… ms at 30. Current selectable targets remain 30/60/90. Neither a selectable cap nor a CPU-side draw counter proves a matching GPU or presented-frame rate. A 120-FPS qualification and an Ultra preset need explicit reference settings and measured device evidence; neither is added by this observer repair.
+
+For the strict visual contract, source-asset identity and rendered-pixel identity are separate checks. Preserve source/decoded texels, geometry, sampling state and material inputs. Compare candidate framebuffer pixels with reference framebuffer pixels on the same deterministic backend/state. A lit, filtered and tone-mapped pavement or bark pixel is not expected to equal a raw source texel. Additional streaming, atlasing or culling must preserve every relevant color, shadow and reflection contribution; a main-camera frustum alone is insufficient.
 
 ## Recovered native evidence and its limits
 
@@ -178,6 +189,50 @@ The fresh-context Automatic/cap60 setting is inferred from the exact source and 
 The [Jefferson candidate phone job](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181396/job/144694565107) failed after its route and native frame/GPU-fence check. The exact assertion was `proxyVisible: null` where the gallery requires `false` for `detroit-38139`; no PNG capture passed. The observer in `detroitAssets.ts` derives this field from permanent exclusion-set membership and does not observe the actual original proxy tile. This establishes missing visibility evidence, not observed visibility or invisibility. A repair needs to read the actual mesh or BatchedMesh instance flag and parent visibility. The strict assertion, runtime rendering and original failed artifact remain unchanged by the receipt-path repair.
 
 The [Jefferson artifact](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181396/artifacts/15808496219) is 16,203 bytes, SHA-256 `b9f44ed5bd2b2359c75ad6d3349f1fd578a2b92263e6fb4e5139752b44747045`. It records hosted Metal, a 390 × 844 viewport and Smooth quality. Its 281,976 ms elapsed time is below its existing deadline; the failure is the visibility assertion. It supplies no High, physical-phone or performance acceptance.
+
+### Completed CI for the receipt-repair candidate
+
+The [sustained build job for head `f54ef99`](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47266426023/job/144818048760) subsequently passed TypeScript, the full test chain and production packaging. Its checkout log directly records merge `24924e0beff4e86ea4ae946aa1bb1fe8d67f2d7e`, tree `da60de95f0ea9007cad3da25432a67871e6667a6`, with parents `0e97c2aba6b1d6c0f64f09c79235d092cbd06bb4` and `f54ef99f5fd7d3d8baaaf339c84f4477edb95a60`. This actual checkout takes precedence over an older base SHA in PR metadata.
+
+That merged-source CI run passed **2,531 tests with four existing skips and zero failures/cancellations** (2,535 total across six processes). These counts include current-main changes and must remain separate from local tests of the standalone branch. The build artifact `15808694193` reports 198,622,288 bytes and uploader/API SHA-256 `d077c4685e98be9772e9dbb91d7c66d106fddf922b2175750a1593cd51cf9d3b`; that large archive was not downloaded for independent verification. All four native sustained jobs and both High frame-target jobs were still queued at this inspection.
+
+The [four-zone phone capture](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47266426165/job/144818045496) passed eight visits on the same merge, using **Ubuntu, ANGLE Vulkan SwiftShader, Smooth/effective Smooth, cap30, DPR1 and quick mode**. Its report retains `fpsCertified:false`, 0–2 FPS HUD observations and multi-second software stalls. Errors, failed requests and coverage gaps are empty. These are software screenshot-coverage results; they do not establish macOS helper execution, native High performance, appearance approval, exact-pixel equivalence or physical-phone acceptance.
+
+The [four-zone artifact](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47266426165/artifacts/15809229820) is 3,163,081 bytes, independently verified SHA-256 `046b57272b6a94877d0f2d9a2165bd7d30bad63a9b31146a0194bd19bc2cfe16`. All eleven ZIP members pass CRC verification and all eight PNG hashes/decode dimensions match their 390 × 844 receipts. Report SHA-256 is `dd2aefb9fc552b19fcf67a7918b95f8ecd0a3599c1e0d849ab7f867fd1a0f01a`.
+
+## Original proxy visibility evidence repair
+
+The next repair addresses the qualified Jefferson observer failure above. It is an evidence repair, not a new occlusion algorithm or a measured GPU speedup. The prior `null !== false` native failure remains recorded; a subsequent native gallery run must still satisfy the original strict assertion and capture requirements.
+
+During the existing district construction, `districtTileBatch.add()` returns its already computed tile key. An optional initialization callback from `finish()` supplies the actual created Mesh, or BatchedMesh plus the actual instance ID returned by Three. `addDetroitDistricts()` registers only the two gallery-assigned building IDs and passes the observer into the existing snapshot producer. Geometry merging, source vertices/indices, material identity, tile order, disposal, transforms and both original `>=405` metre visibility updates are unchanged.
+
+`districtProxyVisibility.ts` reads current visibility from those handles and follows the visible parent chain to the exact expected Scene. Missing membership or a missing/invalid handle returns `null`. A hidden valid instance, hidden object/ancestor or detached hierarchy returns `false`. The observer does not reconstruct visibility from distance, replacement publication, a previous snapshot or the architectural exclusion set.
+
+For the pinned `three@0.185.1` BatchedMesh lifecycle, the observer captures the native instance-storage array and slot-record identities through own-data property descriptors. A deleted numeric ID can be recycled for the same geometry, so matching the number and geometry alone is insufficient. Reads reject replaced storage/records, inactive instances, geometry reassignment, malformed metadata and accessor-backed native fields before consulting the public getters. Unsupported metadata stays unknown; no renderer method is replaced and no accessor is executed by this guard.
+
+The public review hook remains query-gated by `jefferson-gallery` and protects location-following sessions. Observations run when the review snapshot is requested; no per-frame renderer callback, GPU query, upload or visibility mutation is added.
+
+### Observer verification
+
+The telemetry regression failed on the original runtime: **three existing tests passed and the new test failed**, because expected live `false`/`true` values were reported as `null`/`null`. The completed focused suite passes **11 cases**, including ordinary/multidraw paths, shared tiles, live changes without movement, the exact 405-metre threshold, nonzero instance IDs, parent/scene changes, missing evidence, same-ID/same-geometry reuse without an intervening read, and accessor rejection without execution. Repeated registration/observation preserves geometry/index contents and versions, matrices, material versions, data-texture/source versions and the native visibility-dirty flag.
+
+The existing asset suite is now registered in `package.json`; the frozen runner is unchanged. TypeScript and independent review pass for the isolated observer candidate based on `f54ef99`. Its complete local `npm test` chain passes **2,528 cases with zero failures/cancellations and four existing skips** (2,532 total across all six processes). These are standalone-branch results before integrating the concurrent feature commit, separate from the preceding merged-source CI counts.
+
+Initial local checks exposed missing runtime and fixture files in the sparse checkout. Two complete-suite attempts stopped with five and then two failures for missing authoring/reference JSON and original hero/mascot GLBs. Those files were restored from the pinned repository; no application behavior or test expectation was changed to resolve the checkout omissions. The successful complete run includes every originally failed suite and the new observer cases. The four skips remain the original Windows-specific case and three opt-in CPU benchmarks.
+
+The final isolated production build passes with **245 output files and no unresolved build-time asset warnings**. The existing Astro-base-configuration, JSON import-attribute, mixed static/dynamic import and chunk-size warnings remain reported. An earlier build was interrupted before completion, and a later preliminary build retained an unresolved mascot URL while the sparse fixture restoration was incomplete; neither is used as complete packaging evidence. The final build includes the restored original asset. Source hashes for all changed application/test/package inputs stayed identical across that final build. Generated timing and packaging-report changes were restored and are excluded from the candidate.
+
+For that isolated repair, explicit byte comparisons preserve the original gallery, Wintergarden, sustained-profile and frame-target drivers, frozen runner, main loop, quality policy and native tile-draw factory. The strict `proxyVisible === false` gallery assertion, original capture deadlines, 90-second performance tests and existing frame-time limits remain in force. The earlier source-qualified native failure is not reclassified as a pass.
+
+### Shared-branch reconciliation
+
+The first publication attempt encountered the concurrent `db90ff4` feature commit. The repair was rebased onto it without a forced ref update. Only `package.json` overlapped: the resolution retains both new wildlife/Seabreacher test commands and adds the observer suite. Independent blob comparison confirms that all other 110 paths changed by the concurrent commit are preserved exactly; the repair still changes only its intended six files.
+
+On that combined source, TypeScript passes and the complete test chain passes **2,704 cases, zero failures/cancellations, with the same four existing skips** (2,708 total across eight processes, including the wildlife and Seabreacher suites). These combined results supersede the isolated counts for the final candidate; neither establishes native visual or performance acceptance.
+
+The combined production build also passes with **249 output files and zero unresolved build-time asset warnings**. Observer application, test and package input hashes remain unchanged throughout the combined check/test/build sequence. Generated timing and packaging-report changes are restored before publication. The final repair is therefore reviewed and compiled together with the concurrent features, while their separate native acceptance remains outstanding.
+
+No matched-pixel result, sustained 30/60/90/120 FPS result, physical-iPad result, merge or deployment is inferred from these observer tests. The current source audit found extensive existing state/buffer caching but no additional current-source native attribution establishing a removable rendering operation.
 
 ## Acceptance for the full optimization goal
 
