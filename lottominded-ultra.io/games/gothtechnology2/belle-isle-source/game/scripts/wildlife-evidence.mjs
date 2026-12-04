@@ -13,7 +13,7 @@ import {installWildlifeInputObserver} from './wildlife-evidence-observer.mjs';
 import {planPreserveApproach,preserveChaseAccess,wildlifeNavigationInput} from './wildlife-evidence-navigation.mjs';
 import {createBirdPhaseReceipt,observeFreshBirdPhase} from './wildlife-evidence-phases.mjs';
 import {captureNativePng,writeNativePng} from './wildlife-native-png.mjs';
-import {runNativePngProof} from './wildlife-native-png-proof.mjs';
+import {createRockTraversalReceipt,checkpointRockTraversal,observeRockTraversal,finishRockTraversal} from './wildlife-rock-observations.mjs';
 
 const game=resolve(import.meta.dirname,'..'),repository=resolve(game,'../../../../..');
 const require=createRequire(resolve(game,'../../package.json'));
@@ -29,7 +29,12 @@ const requiredStages=['original-90-second-frame-budget','shoreline-fish-and-wate
 const report={schema:1,sourceHead:null,checkout:null,build:null,viewport,motion,quality:'high',cap:60,
  scope:'Full-world native Chrome Metal, 1440p High. Supplemental wildlife lane; original release and physical iPad gates remain separate.',
  physicalDeviceVerified:false,visualApproved:false,releasePerformanceVerified:false,
- sourceVerified:false,renderer:null,settings:null,performance:null,functional:[],screenshots:[],captureAttempts:[],birdPhaseObservations:[],nativePngQualification:null,
+ sourceVerified:false,renderer:null,settings:null,performance:null,functional:[],screenshots:[],captureAttempts:[],birdPhaseObservations:[],rockTraversalObservations:[],nativePngQualification:{
+  version:2,status:'rejected-for-live-capture',qualified:false,selectedMode:'playwright',
+  scope:'The static fixture result does not qualify the live page. No unchanged calibration is repeated in the acceptance lane.',
+  rejection:{run:47434234204,source:'cdbce51ea1a8eee28f71806238e048c3cbd5ee1f',method:'cdp-fast',
+   expected:{width:2560,height:1440},observed:{width:2562,height:597},failedAttemptsPerMotion:9,
+   reference:'https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47434234204'}},
  errors:[],failedRequests:[],passed:false};
 await mkdir(output,{recursive:true});
 const server=createCoopStaticServer(resolve(game,'dist'));
@@ -109,9 +114,9 @@ async function gpuFence(){
  return {...fence,counter:{attribute,initial:first,samples:counterSamples,elapsedMs:counterElapsedMs},totalMs:performance.now()-startedAtMs};
 }
 async function capture(name,requiredState,expectedSize=viewport,inspection){
- // Qualification is limited to the actual 1440p browser and fixture. A 4K
- // inspection keeps the original screenshot path until separately proved.
- const mode=report.nativePngQualification?.qualified===true&&expectedSize.width===viewport.width&&expectedSize.height===viewport.height?'cdp-fast':'playwright';
+ // Run47434234204 retained nine incorrectly sized live CDP images per motion.
+ // Static-image parity cannot authorize that path; all live sizes use baseline.
+ const mode='playwright';
  const receipt={name:name+'.png',passed:false,startedAtMs:performance.now(),finishedAtMs:null,fence:null,state:null,after:null,render:null,
   png:null,write:null,timings:{},inspection:inspection?{before:null,after:null}:null,inspectionError:null,error:null,postError:null,writeError:null};
  let buffer=null,failure=null,postAttempted=false,postInspectionAttempted=false;
@@ -162,47 +167,6 @@ async function capture(name,requiredState,expectedSize=viewport,inspection){
  receipt.finishedAtMs=performance.now();
  if(failure){receipt.error=String(failure?.stack??failure);throw failure;}
  receipt.passed=true;report.screenshots.push(receipt);return receipt;
-}
-async function qualifyNativePng(){
- const receipt={version:1,scope:'Same-browser static PNG acquisition only; not game frame time or dynamic-pose parity.',
-  sourceHead:report.sourceHead,motion,viewport:{...viewport,dpr:1},status:'pending',qualified:false,selectedMode:'playwright',
-  startedAtMs:performance.now(),finishedAtMs:null,browserVersion:null,input:null,proof:null,restored:null,error:null};
- report.nativePngQualification=receipt;
- let calibration=null;
- const primaryHash=()=>createHash('sha256').update(JSON.stringify(report.performance)).digest('hex');
- receipt.primaryOutcomeSha256Before=primaryHash();
- try{
-  assert(report.performance?.input?.wUp>0&&report.performance?.profile?.stopReason==='trusted-W-keyup',
-   'PNG qualification requires the completed original trusted-input window');
-  assert(report.sourceVerified&&/Metal/i.test(report.renderer?.renderer??'')&&!/SwiftShader|llvmpipe|software/i.test(report.renderer?.renderer??''),
-   'PNG qualification requires this verified native Metal game browser');
-  const first=report.captureAttempts.find(attempt=>attempt.name==='01-full-world-after-90-seconds.png');
-  assert(first?.passed&&first.png?.mode==='playwright'&&first.write,
-   'PNG qualification requires the first completed original baseline capture; no replacement fixture is permitted');
-  const input=await readFile(resolve(output,first.name));
-  receipt.input={name:first.name,bytes:input.length,sha256:createHash('sha256').update(input).digest('hex')};
-  assert.equal(receipt.input.sha256,first.write.sha256,'Retained calibration source differs from the captured baseline PNG');
-  receipt.browserVersion=await browser.version();
-  calibration=await page.context().newPage();
-  assert.equal(calibration.context(),page.context(),'PNG calibration must use the current game browser context');
-  await calibration.setViewportSize(viewport);await calibration.bringToFront();
-  receipt.proof=await runNativePngProof(calibration,{input,...viewport,outputDirectory:resolve(output,'native-png-proof')});
-  receipt.status=receipt.proof.qualify===true?'qualified':'rejected';
- }catch(error){receipt.status='unavailable';receipt.error=String(error?.stack??error);}
- finally{
-  try{
-   if(calibration)await calibration.close();
-   await focused();
-   receipt.restored=await snapshot();
-   const fence=await gpuFence();
-   assert.equal(fence.buffer.width,viewport.width);assert.equal(fence.buffer.height,viewport.height);
-   receipt.restoredFence=fence;
-   receipt.primaryOutcomeSha256After=primaryHash();
-   assert.equal(receipt.primaryOutcomeSha256After,receipt.primaryOutcomeSha256Before,'PNG qualification changed the primary outcome');
-   receipt.qualified=receipt.status==='qualified';receipt.selectedMode=receipt.qualified?'cdp-fast':'playwright';
-  }catch(error){receipt.status='restore-failed';receipt.qualified=false;receipt.selectedMode='playwright';receipt.restoreError=String(error?.stack??error);throw error;}
-  finally{receipt.finishedAtMs=performance.now();}
- }
 }
 function native4kLampInspection(expected){
  return {
@@ -377,8 +341,7 @@ try{
  assert.equal(report.build.wildlifePreview,true,'Build receipt must identify the wildlife staging flag');
  report.sourceVerified=true;
  browser=await chromium.launch({channel:'chrome',headless:false,args:['--enable-gpu','--use-gl=angle','--use-angle=metal']});
- // An explicit context permits the later same-context calibration page.
- // browser.newPage() owns a single-page context and rejects that second page.
+ // Preserve the established explicit browser context and native viewport.
  const context=await browser.newContext({viewport,deviceScaleFactor:1,reducedMotion:motion});
  page=await context.newPage();
  page.setDefaultTimeout(180000);
@@ -429,9 +392,6 @@ try{
 
  // A known performance failure must not suppress the functional evidence.
  await stage('original-90-second-frame-budget',sustained);
- // This encoding comparison runs only after primary sampling and its first
- // baseline screenshot. All later captures retain their original live guards.
- await qualifyNativePng();
  await stage('shoreline-fish-and-water-depth',async()=>{
   await visit('wildlife-shore-visit');
   // The beach entry faces one shiner school. Turn normally along the shelf to
@@ -550,33 +510,41 @@ try{
   return {before,chasing,replanned,workerContexts,recalled,settled};
  });
  await stage('dog-high-detail-rock-traversal',async()=>{
+  const observation=createRockTraversalReceipt();report.rockTraversalObservations.push(observation);let failure=null;
+  try{
   await visit('wildlife-rock-visit');
   const route=JSON.parse(await page.locator('#wildlife-rock-visit').getAttribute('data-rock-inspection'));
+  checkpointRockTraversal(observation,'route',route);
   assert.equal(route.contactProfile,'review','High-quality evidence must use the actual imported rock triangles');
   assert.equal(route.requiredQuality,null,'The rock route cannot request a quality downgrade');
   await dogCommand('stay');
   const held=await waitState('Dog holds the near-side rock approach',s=>s.dog.locked&&s.dog.behavior==='stay');
+  checkpointRockTraversal(observation,'held',held);
   assert(held.dog.lock);await visit('wildlife-rock-recall-visit');
-  const farSide=await snapshot();anchored(farSide,held.dog.lock);
+  const farSide=await snapshot();checkpointRockTraversal(observation,'farSide',farSide);anchored(farSide,held.dog.lock);
   assert.equal(farSide.quality,'high');assert(distance(farSide.player,route.recall)<.1);
   await dogCommand('come');
-  const samples=[];
   const climbing=await waitState('Normal Come navigation climbs the visible High-detail rock',s=>{
-   samples.push(s);
+   observeRockTraversal(observation,'climb',s);
    return !s.dog.locked&&s.dog.rockSupport===route.rockId&&s.dog.rockTraction===1.45&&
     s.dog.position.y>held.dog.position.y+.15&&s.dog.pawIK?.feet.some(foot=>foot.support===route.rockId);
   },60000);
+  checkpointRockTraversal(observation,'climbing',climbing);
   assert.equal(climbing.dog.pawIK.queryLimit,68,'The published contact budget must include torso and continuous-sole queries');
   assert(climbing.dog.pawIK.chains===4&&climbing.dog.pawIK.queries<=68,'Complex rock contact must retain its bounded four-chain correction budget');
   const contact=await capture('20-dog-high-detail-rock-contact',s=>s.dog.rockSupport===route.rockId&&s.dog.position.y>held.dog.position.y+.1);
+  checkpointRockTraversal(observation,'contact',{name:contact.name,passed:contact.passed,write:contact.write});
   const exited=await waitState('Recall returns all four paws to validated dry ground',s=>{
-   samples.push(s);
+   observeRockTraversal(observation,'exit',s);
    return s.dog.mode==='land'&&!s.dog.clambering&&s.dog.rockSupport===null&&distance(s.dog.position,s.player)<1.5&&
     s.dog.pawIK?.feet.length===4&&s.dog.pawIK.feet.every(foot=>foot.support==='ground'&&foot.planted&&Math.abs(foot.error)<.003);
   },60000);
+  checkpointRockTraversal(observation,'exited',exited);
   assert.equal(exited.quality,'high');
   await capture('21-dog-ground-after-rock');
-  return {route,held,farSide,climbing,contact,exited,samples};
+  return {route,held,farSide,climbing,contact,exited,observation};
+  }catch(error){failure=error;throw error;}
+  finally{finishRockTraversal(observation,failure);}
  });
  await stage('hero-swim-dive-and-validated-exit',async()=>{
   await visit('wildlife-shore-visit');const before=await snapshot();

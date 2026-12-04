@@ -74,7 +74,7 @@ test('GPU-complete observation retains the original frame threshold, default pol
 });
 
 function captureFixture({before=true,after=true,postError=null,writeError=null,imageError=null,qualified=false,size={width:2560,height:1440},inspectionStates=null}={}){
- const body=source.slice(source.indexOf('async function capture('),source.indexOf('async function qualifyNativePng('));
+ const body=source.slice(source.indexOf('async function capture('),source.indexOf('function native4kLampInspection('));
  assert.match(body,/^async function capture\(/);
  const report={captureAttempts:[],screenshots:[],nativePngQualification:{qualified}},events=[],states=[{flying:before},{flying:after}],bytes=Buffer.from('original acquired PNG bytes');
  const acquire=async(_page,options)=>{events.push({kind:'acquire',options});if(imageError)throw Object.assign(imageError,{buffer:bytes,receipt:{mode:options.mode,failed:true}});return {buffer:bytes,receipt:{mode:options.mode}};};
@@ -116,8 +116,8 @@ test('post-snapshot, PNG-validation and write failures preserve acquired evidenc
  }
 });
 
-test('fast capture requires qualification for the exact 1440p size; 4K and unqualified captures keep baseline',async()=>{
- for(const [qualified,size,mode]of [[false,{width:2560,height:1440},'playwright'],[true,{width:2560,height:1440},'cdp-fast'],[true,{width:3840,height:2160},'playwright'],[true,{width:1440,height:2560},'playwright']]){
+test('static qualification cannot enable the rejected CDP method for any live size',async()=>{
+ for(const [qualified,size,mode]of [[false,{width:2560,height:1440},'playwright'],[true,{width:2560,height:1440},'playwright'],[true,{width:3840,height:2160},'playwright'],[true,{width:1440,height:2560},'playwright']]){
   const f=captureFixture({qualified,size});await f.capture();
   assert.deepEqual(f.events.find(e=>e.kind==='acquire').options,{...size,mode});assert.equal(f.report.screenshots.length,1);
  }
@@ -142,21 +142,6 @@ test('buffer-bearing failures retain exactly one post-state and rendered-state i
  assert.deepEqual(f.events.map(row=>row.kind),['snapshot','inspection','acquire','snapshot','inspection','write']);
  assert.strictEqual(f.events.at(-1).buffer,f.bytes);
 });
-
-function qualificationFixture({firstPassed=true,proof={qualify:true},proofError=null,restoreError=null}={}){
- const body=source.slice(source.indexOf('async function qualifyNativePng('),source.indexOf('async function visit('));
- const bytes=Buffer.from('unchanged first screenshot'),events=[];
- const first={name:'01-full-world-after-90-seconds.png',passed:firstPassed,png:{mode:'playwright'},write:{sha256:createHash('sha256').update(bytes).digest('hex')}};
- const report={sourceHead:'exact-source',sourceVerified:true,renderer:{renderer:'ANGLE Metal'},captureAttempts:[first,{...first,name:'later-valid.png',passed:true}],performance:{input:{wUp:1},profile:{stopReason:'trusted-W-keyup'},passed:false}};
- let context;
- const calibration={context:()=>context,setViewportSize:async size=>events.push(['viewport',size]),bringToFront:async()=>events.push(['calibration-front']),close:async()=>events.push(['calibration-close'])};
- context={newPage:async()=>{events.push(['new-calibration']);return calibration;}};
- const runProof=async(page,options)=>{assert.strictEqual(page,calibration);assert.strictEqual(options.input,bytes);events.push(['proof']);if(proofError)throw proofError;return proof;};
- const qualify=new Function('report','viewport','motion','performance','createHash','assert','readFile','resolve','output','browser','page','runNativePngProof','focused','snapshot','gpuFence',body+'\nreturn qualifyNativePng;')(
-  report,{width:2560,height:1440},'reduce',performance,createHash,assert,async path=>{assert.equal(path,'output/'+first.name);events.push(['read-first']);return bytes;},(...parts)=>parts.join('/'),'output',
-  {version:async()=>'native-test-browser'},{context:()=>context},runProof,async()=>{events.push(['game-focused']);if(restoreError)throw restoreError;},async()=>({quality:'high',cap:60}),async()=>({buffer:{width:2560,height:1440}}));
- return {report,events,qualify};
-}
 
 test('native startup uses an explicit multi-page context with unchanged capture settings',async()=>{
  const bootstrap=source.slice(source.indexOf(' browser=await chromium.launch('),source.indexOf(' // Boot the same High/60'));
@@ -195,22 +180,14 @@ test('4K lamp inspection rejects local-glow-only evidence and retains all origin
  }
 });
 
-test('same-browser PNG qualification preserves the frozen failed primary result and restores focus before enabling fast capture',async()=>{
- const f=qualificationFixture(),before=structuredClone(f.report.performance);await f.qualify();
- const receipt=f.report.nativePngQualification;assert.equal(receipt.qualified,true);assert.equal(receipt.selectedMode,'cdp-fast');
- assert.deepEqual(f.report.performance,before);assert.equal(receipt.primaryOutcomeSha256Before,receipt.primaryOutcomeSha256After);
- assert.deepEqual(f.events.map(e=>e[0]),['read-first','new-calibration','viewport','calibration-front','proof','calibration-close','game-focused']);
- assert.equal(receipt.motion,'reduce');assert.deepEqual(receipt.viewport,{width:2560,height:1440,dpr:1});
-});
-
-test('failed or unavailable PNG qualification never substitutes another fixture or enables the candidate',async()=>{
- for(const scenario of [{firstPassed:false},{proof:{qualify:false}},{proofError:Error('parity failed')},{restoreError:Error('game focus unavailable')}]){
-  const f=qualificationFixture(scenario);
-  if(scenario.restoreError)await assert.rejects(f.qualify(),/game focus unavailable/);else await f.qualify();
-  const receipt=f.report.nativePngQualification;assert.equal(receipt.qualified,false);assert.equal(receipt.selectedMode,'playwright');
-  if(scenario.firstPassed===false){assert.equal(f.events.some(e=>e[0]==='read-first'||e[0]==='new-calibration'),false);assert.match(receipt.error,/first completed original baseline/);}
-  else assert.equal(f.events.filter(e=>e[0]==='proof').length,1);
-  if(scenario.proofError)assert.match(receipt.error,/parity failed/);
-  if(scenario.restoreError){assert.equal(receipt.status,'restore-failed');assert.match(receipt.restoreError,/game focus unavailable/);}
+test('live rejection preserves its native provenance and never repeats the unchanged static comparison',()=>{
+ const statement=source.slice(source.indexOf('const report={schema:'),source.indexOf('await mkdir(output,'));
+ for(const motion of ['reduce','no-preference']){
+  const report=new Function('viewport','motion',statement+'\nreturn report;')({width:2560,height:1440},motion);
+  const value=report.nativePngQualification;assert.equal(value.status,'rejected-for-live-capture');assert.equal(value.qualified,false);assert.equal(value.selectedMode,'playwright');
+  assert.equal(value.rejection.run,47434234204);assert.equal(value.rejection.source,'cdbce51ea1a8eee28f71806238e048c3cbd5ee1f');
+  assert.deepEqual(value.rejection.expected,{width:2560,height:1440});assert.deepEqual(value.rejection.observed,{width:2562,height:597});assert.equal(value.rejection.failedAttemptsPerMotion,9);
+  assert.deepEqual(report.rockTraversalObservations,[]);
  }
+ assert.doesNotMatch(source,/runNativePngProof|qualifyNativePng/);
 });
