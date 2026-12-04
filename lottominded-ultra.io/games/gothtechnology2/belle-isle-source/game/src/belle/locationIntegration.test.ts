@@ -61,6 +61,22 @@ function frameClockFixture(){
  return {context,run,interiorFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
 
+test('Z pilot honors reduced motion, suspends regular riding and reanchors on return',()=>{
+ const f=frameClockFixture(),frames:number[]=[];
+ const pilot={active:true,frame(_renderer:unknown,dt:number,reduced:boolean){
+  assert.equal(reduced,true);frames.push(dt);
+ }};
+ Object.assign(f.context,{seabreacherReview:pilot});
+ f.run.frame(125);f.run.frame(130);
+ assert.deepEqual(frames,[.025]);assert.equal(f.context.clock,0);
+ f.context.renderFocused=false;f.run.frame(900);
+ f.context.renderFocused=true;f.run.frame(920);
+ assert.deepEqual(frames,[.025,.02]);
+ pilot.active=false;f.context.resetFrameClock=true;
+ const outside=f.run.frame(960)!;
+ assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
+});
+
 test('Wintergarden frames respect focus and the frame cap and suspend the outdoor clock',()=>{
  const f=frameClockFixture();
  f.context.wintergarden.active=true;

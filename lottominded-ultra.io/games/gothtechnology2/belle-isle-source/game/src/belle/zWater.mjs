@@ -5,8 +5,11 @@ import {flowTexture,addSilt,detailCraft,plantBasin} from './zDetail.mjs';
 
 export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false){
  const swell=s=>shared?('uniform sampler2D windZ;\n'+s).replace('texture2D(noiseZ,p*.058','texture2D(windZ,p*.058').replace('texture2D(noiseZ,p.yx*.37','texture2D(windZ,p.yx*.37').replace('vec2(.8,.32)','vec2(.184,.087)').replace('vec2(-.56,1.25)','vec2(-.136,.303)'):s;
+ let W=3840,H=2160;
  const gl=renderer.getContext(),canvas=renderer.domElement;
- let W=canvas.width,H=canvas.height;
+ if(Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),renderer.capabilities.maxTextureSize)<4096)
+  throw Error('A 4096-pixel render target is required for this preview.');
+ const saved=renderer.getSize(new T.Vector2()),ratio=renderer.getPixelRatio(),fit=canvas.style.objectFit;
  const shadows=renderer.shadowMap,oldShadow=[shadows.enabled,shadows.type,shadows.autoUpdate];
  const aniso=Math.min(16,renderer.capabilities.getMaxAnisotropy()||1),noise=flowTexture(aniso);
  const target=new T.WebGLRenderTarget(W,H,{type:gl.getExtension('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthTexture:new T.DepthTexture(W,H,T.UnsignedIntType)});
@@ -21,7 +24,7 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
  const removeMotes=addSilt(scene,U.clockZ);
  if(basin)plantBasin(scene);
  const installed=new Set();let paint,craft;
- sun.castShadow=true;const shadowSize=W*H>=2600000?2048:1024;sun.shadow.mapSize.set(shadowSize,shadowSize);
+ sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);
  Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.1,far:105});sun.shadow.camera.updateProjectionMatrix();
  sun.shadow.bias=-.00008;sun.shadow.normalBias=.008;scene.add(sun.target);
  const fog=scene.fog,background=scene.background,originalSun=sun.position.clone();
@@ -39,8 +42,13 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
  }
  function frame(camera,time,vessel,snapshot,cockpit=false,viewport){
   const vertical=canvas.clientHeight>canvas.clientWidth;
-  const ww=viewport?.[2]??canvas.width,hh=viewport?.[3]??canvas.height;
+  const ww=viewport?.[2]??(vertical?2160:3840),hh=viewport?.[3]??(vertical?3840:2160);
   if(W!==ww||H!==hh){W=ww;H=hh;target.setSize(W,H);U.ar.value=W/H;}
+  if(!shared){
+  if(canvas.width!==W||canvas.height!==H||renderer.getPixelRatio()!==1)renderer.setDrawingBufferSize(W,H,1);
+  if(gl.drawingBufferWidth!==W||gl.drawingBufferHeight!==H)throw Error('Native 4K unavailable on this device');
+  canvas.style.objectFit=vertical?'cover':'contain';
+  }
   const authored=camera.fov;
   if(vertical&&!shared){
    const aspect=Math.min(W/H,canvas.clientWidth/Math.max(1,canvas.clientHeight));
@@ -74,7 +82,7 @@ export function waterRenderer(renderer,scene,sun,dialog,basin=false,shared=false
   for(const m of installed){delete m.onBeforeCompile;m.needsUpdate=true}
   sun.shadow.dispose();sun.shadow.map=null;sun.castShadow=false;sun.target.removeFromParent();sun.target.position.set(0,0,0);sun.position.copy(originalSun);
   [shadows.enabled,shadows.type,shadows.autoUpdate]=oldShadow;
-
+  renderer.setDrawingBufferSize(saved.x,saved.y,ratio);canvas.style.objectFit=fit;
  }
  return {frame,dispose};
 }
