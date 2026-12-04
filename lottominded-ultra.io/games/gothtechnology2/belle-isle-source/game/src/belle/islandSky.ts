@@ -282,27 +282,30 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // Keep the selected environment owner across an interrupted recovery. A second
  // loss must not mistake the temporary HDR fallback for the user's traced sky.
  let recoveryOwner:'fallback'|'layered'|'traced'|undefined;
- async function recoverGraphics(_camera:T.Camera,_x:number,_z:number,signal?:AbortSignal){
+ async function recoverGraphics(_camera:T.Camera,_x:number,_z:number,signal?:AbortSignal,
+  prepareStage=async(_stage:string,work:()=>void|Promise<void>)=>{await work();}){
   const stamp=captureStartupContext(renderer),check=()=>{checkStartupAbort(signal);checkStartupContext(renderer,stamp,'island sky recovery');};
   check();
   recoveryOwner??=volume.ownsEnvironment(scene.environment)?'traced':broader.ownsEnvironment(scene.environment)?'layered':'fallback';
   const hdr=dayProbe.islandDayHDR.value;
   let bounded:T.DataTexture|undefined,generator:T.PMREMGenerator|undefined,next:T.WebGLRenderTarget|undefined;
-  try{
-   if(hdr){
-    bounded=boundedSkyProbe(hdr);generator=new T.PMREMGenerator(renderer);check();
-    next=generator.fromEquirectangular(bounded);check();
+  await prepareStage('sky-hdr-reflections',()=>{
+   try{
+    if(hdr){
+     bounded=boundedSkyProbe(hdr);generator=new T.PMREMGenerator(renderer);check();
+     next=generator.fromEquirectangular(bounded);check();
+    }
+    retireFallback();fallbackTarget=next;fallbackRetired=false;next=undefined;
+    scene.environment=fallbackTarget?.texture??null;
+   }finally{
+    let current=true;try{checkStartupContext(renderer,stamp);}catch{current=renderer.getContext().isContextLost();}
+    if(current){next?.dispose();generator?.dispose();bounded?.dispose();}
    }
-   retireFallback();fallbackTarget=next;fallbackRetired=false;next=undefined;
-   scene.environment=fallbackTarget?.texture??null;
-  }finally{
-   let current=true;try{checkStartupContext(renderer,stamp);}catch{current=renderer.getContext().isContextLost();}
-   if(current){next?.dispose();generator?.dispose();bounded?.dispose();}
-  }
+  });
   await yieldStartupTask();check();
-  broader.recoverGraphics(fallbackTarget?.texture??null,recoveryOwner==='layered',signal);
+  await prepareStage('sky-layered-reflections',()=>broader.recoverGraphics(fallbackTarget?.texture??null,recoveryOwner==='layered',signal));
   await yieldStartupTask();check();
-  await volume.recoverGraphics(recoveryOwner==='traced',signal);check();
+  await prepareStage('sky-volumetric-panorama',()=>volume.recoverGraphics(recoveryOwner==='traced',signal));check();
   // Refill the original shadow map on the first restored scene presentation,
   // including tablet views whose normal shadow policy deliberately reuses it.
   key.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;tabletShadowCadence.reset();

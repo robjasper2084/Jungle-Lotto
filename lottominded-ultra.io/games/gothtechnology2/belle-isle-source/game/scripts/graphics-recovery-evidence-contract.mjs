@@ -13,11 +13,42 @@ export function assertNativeRecoveryGpu(platform,gpu){
  assert(platform==='darwin'?/Metal/i.test(gpu.renderer):/D3D11|Direct3D11/i.test(gpu.renderer),'The actual game GPU does not match the required native backend');
 }
 
+/** Validate diagnostic receipt integrity only. An open or failed preparation
+ * stage is allowed here and cannot satisfy assertRecoveryCycle. */
+export function assertGraphicsPreparationTrace(trace){
+ assert.equal(trace?.version,1);assert.equal(trace.enabled,true);assert.equal(trace.limit,128);
+ assert(Number.isSafeInteger(trace.totalEvents)&&trace.totalEvents>=0,'Invalid preparation event count');
+ assert.equal(trace.droppedEvents,Math.max(0,trace.totalEvents-trace.limit));
+ assert.equal(trace.truncated,trace.droppedEvents>0);
+ assert(Array.isArray(trace.events));assert.equal(trace.events.length,Math.min(trace.totalEvents,trace.limit));
+ const operations=new Map();let lastTime=-Infinity;
+ for(const [index,row]of trace.events.entries()){
+  assert.equal(row.sequence,trace.droppedEvents+index+1,'Preparation receipt order is incomplete');
+  assert(Number.isSafeInteger(row.operation)&&row.operation>0&&row.operation<=trace.totalEvents);
+  assert(Number.isSafeInteger(row.generation)&&row.generation>=0);
+  assert(typeof row.stage==='string'&&row.stage.length>0&&row.stage.length<=120);
+  assert(['begin','end','error'].includes(row.phase));
+  assert(row.atMs===null||(Number.isFinite(row.atMs)&&row.atMs>=0));
+  if(row.atMs!==null){assert(row.atMs>=lastTime,'Preparation clock moved backwards');lastTime=row.atMs;}
+  if(row.phase==='error')assert(typeof row.error==='string'&&row.error.length<=500);
+  else assert.equal(row.error,undefined);
+  const prior=operations.get(row.operation);
+  if(prior){
+   assert.equal(row.stage,prior.stage);assert.equal(row.generation,prior.generation);
+   assert.equal(prior.phase,'begin');assert.notEqual(row.phase,'begin');
+  }
+  operations.set(row.operation,row);
+ }
+}
+
 /** Retain partial receipts too. Recording an observation never certifies it;
  * assertRecoveryCycle remains the only successful-cycle gate below. */
 export function retainRecoveryObservation(report,cycle,observation){
  (report.contextObservations??=[]).push({cycle:cycle?.index??null,...observation});
  report.lastState=observation.state;report.contextEvents=observation.events;
+ // Keep the last available diagnostic trail if the document later disappears.
+ // Retain it before any acceptance assertions so a failed owner remains visible.
+ if(observation.state?.preparationTrace)report.preparationTrace=observation.state.preparationTrace;
  if(!cycle)return;
  Object.assign(cycle,{lastState:observation.state,documentAfter:observation.document,canvasSame:observation.canvasSame,
   navigationsAfter:report.navigations.length,contextEvents:observation.events.slice(cycle.eventStartIndex??0),elapsedMs:observation.elapsedMs});

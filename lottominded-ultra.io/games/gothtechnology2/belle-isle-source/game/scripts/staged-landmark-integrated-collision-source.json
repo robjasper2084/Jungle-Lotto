@@ -509,7 +509,7 @@
     },
     "src/belle/world.ts": {
       "historicBlob": "d5c61693b4c4cd4be9e7d580f2942b5a958338f1",
-      "integratedBlob": "779b1b05b8be8229639d1f6013ff8f93d346154a",
+      "integratedBlob": "96a99e62732313f9736c357bc1398b0a078a4da2",
       "edits": [
         {
           "offset": 2112,
@@ -663,7 +663,7 @@
         },
         {
           "offset": 33762,
-          "length": 5102,
+          "length": 5145,
           "historicText": " return {observeStagedActor:stagedProof?.observeActor,prepareYachtClub,prepareCadillacLandmarks,boatWake:(wake:typeof playerWake)=>{playerWake=wake;},prepareSplitDetail:()=>landmarkDetail.prepare(),splitBatchRoot:()=>landmarkDetail.batchRoot,beginSplitView:(camera:T.Camera)=>landmarkDetail.beginView(camera),endSplitView:()=>landmarkDetail.endView(),splitDetail:(enabled:boolean)=>{landmarkDetail.setActive(enabled);nature.setSplitDetail(enabled);},sky:islandSky,trafficRay:traffic.raycast,waterVehicle:water.setVehicle,contactVehicle(pose:ContactShadowPose|null){contactShadow.update(pose);},quality,setBudget(scale:number){quality.setBudget(scale);},setQuality(q:string){quality.setQuality(q);},update(time:number,x:number,z:number,camera:T.Camera,running=true,allowDeferred=true){stagedStudies?.maintainOwnership();stagedProof?.observeView(time,x,z,camera);const firstWorldView=sharedFrameWork.begin(time);if(renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective)&&shadowCadence.shouldRefresh(time,x,z))renderer.shadowMap.needsUpdate=true;referenceGarden?.update(x,z,camera);localLights.beginFrame(x,z);conservatoryGarden.update(x,z);updateYachtClub(x,z,camera,running&&allowDeferred);golfCenterDetail.update(x,z,camera,running&&allowDeferred);referenceArchitectureDetail.update(x,z,camera,running&&allowDeferred);playgroundDetail.update(x,z,camera,running&&allowDeferred);const skyLight=islandSky.update(camera,x,z);if(REFERENCE_STYLE&&islandSky.artStyle==='authentic'&&scene.fog instanceof T.FogExp2)scene.fog.density=.00012;const lampNight=1-smooth(-.12,.08,sunDirection(islandSky.renderHour)[1]);if(firstWorldView){coastGuard.update(time,lampNight);bridgeLights.setMood(islandSky.artStyle);streetLights.setMood(islandSky.artStyle);bridgeLights.setNight(lampNight);streetLights.setNight(lampNight);water.setLighting(skyLight.reflection,skyLight.light,skyLight.sun,skyLight.glint);water.setFountainNight(lampNight);}bridgeLights.update(time,x,z);water.setShipWakes([...(playerWake?[playerWake]:[]),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));water.update(time,camera);waterfront.update(x,z,lampNight);koi.update(time,x,z);waterfowl.update(time,x,z);shoreBirds.update(time,x,z);fountainFlow.update(time,x,z,lampNight);birds.update(time,x,z);gulls.update(time,x,z);activities.update(islandSky.hour,x,z);nature.update(x,z,skyLight.night,skyLight.golden);shoreDetails.update(x,z);beachStats.update(x,z);if(firstWorldView){shoreDetails.animate(time,skyLight.light);gardens.animate(time);}waterBanks.update(x,z);geology.update(x,z);canalRoots.update(x,z);livingCanals.update(x,z,time);if(firstWorldView)canalReflections.update(time);meadow.update(time,x,z,camera.position.y-1.5);updateDetroitArt(x,z,camera);aquariumLife?.update(time,x,z);dossinLighting?.update(x,z);localLights.update();if(Math.hypot(x-lastX,z-lastZ)>30){lastX=x;lastZ=z;historic.scene.visible=visibleWithHysteresis(Math.hypot(x-1428,z-1000),900,historic.scene.visible,50);lakeHabitat.update(x,z);lagoonBridge.visible=visibleWithHysteresis(Math.hypot(x-3950,z+200),600,lagoonBridge.visible,40);facilities.update(x,z);streetStats.update(x,z);gardens.update(x,z);oudolf.update(x,z);for(const item of landmarkDraws){const distance=Math.hypot(item.center.x-x,item.center.z-z);item.mesh.visible=!item.mesh.userData.staticSprayReplaced&&(/MacArthur/.test(item.mesh.name)||visibleWithHysteresis(distance,item.range+item.radius,item.mesh.visible,item.range<200?14:45));item.mesh.castShadow=directionalCasterEligible(quality.effective,Math.max(0,distance-(item.mesh.castShadow?12:0)),item.radius,item.shadow);}}},stats:{performanceDiagnostic:localPerformanceProbe(),bridgePhotoFinish,bridgeRailFinish,water:{shallow:water.shallowStats},groundBatch,conservatoryGarden:conservatoryGarden.stats,splitLandmarks:landmarkDetail.stats,smallBridges:smallBridges.stats,traffic:traffic.stats,waterfowl:waterfowl.stats,gulls:gulls.stats,shoreBirds:shoreBirds.stats,activities:activities.stats,meadow:meadow.stats,playgrounds:playgroundStats,golfCenter:golfStats,yachtClub:yachtStats,koi:koi.stats,fountains:fountainFlow.stats,lakeHabitat:lakeHabitat.stats,birds:birds.stats,facilities:facilities.stats,beaches:{triangles:beachStats.triangles,detail:beachStats.stats},shore:{...shoreDetails.stats,lagoonSedges:waterBanks.stats,strata:shoreStrata.stats},geology:geology.stats,canalRoots:canalRoots.stats,livingCanals:livingCanals.stats,canalReflections:canalReflections.stats,gardens:gardens.stats,street:streetStats,nature:nature.stats,trees:nature.stats.trees,landmarks:data.landmarks.length,roads:data.roads.length}};\n"
         }
       ]
@@ -707,7 +707,7 @@
     },
     "src/belle/sceneWarmup.ts": {
       "historicBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
-      "integratedBlob": "af43d1c26098f2f3ebd00709f5b9444037c92647",
+      "integratedBlob": "a5e371d7305d95cecd555f3b86acccb350668ed5",
       "edits": [
         {
           "offset": 150,
@@ -725,127 +725,152 @@
           "historicText": ""
         },
         {
-          "offset": 2561,
-          "length": 217,
+          "offset": 749,
+          "length": 1640,
+          "historicText": ""
+        },
+        {
+          "offset": 3497,
+          "length": 686,
+          "historicText": ""
+        },
+        {
+          "offset": 4887,
+          "length": 241,
           "historicText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
         },
         {
-          "offset": 3140,
+          "offset": 5490,
           "length": 31,
           "historicText": "  setShadows(enabled);\n"
         },
         {
-          "offset": 3247,
-          "length": 12,
+          "offset": 5597,
+          "length": 29,
           "historicText": "   checkStartupAbort(signal);\n"
         },
         {
-          "offset": 3529,
+          "offset": 5896,
           "length": 12,
           "historicText": ""
         },
         {
-          "offset": 3639,
+          "offset": 6006,
           "length": 55,
           "historicText": "  gl.flush();await yieldStartupTask();\n"
         },
         {
-          "offset": 3766,
+          "offset": 6133,
           "length": 11,
           "historicText": "  checkStartupAbort(signal);\n  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');\n"
         },
         {
-          "offset": 4018,
+          "offset": 6385,
           "length": 309,
           "historicText": "   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;\n   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n"
         },
         {
-          "offset": 4445,
+          "offset": 6812,
           "length": 32,
           "historicText": "   entry.getUniforms();\n"
         },
         {
-          "offset": 4504,
+          "offset": 6871,
           "length": 103,
           "historicText": "   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}\n"
         },
         {
-          "offset": 4684,
+          "offset": 7051,
           "length": 22,
           "historicText": " checkStartupAbort(signal);return true;\n"
         },
         {
-          "offset": 5417,
+          "offset": 7784,
           "length": 33,
           "historicText": ""
         },
         {
-          "offset": 6075,
+          "offset": 8442,
           "length": 335,
           "historicText": ""
         },
         {
-          "offset": 6841,
+          "offset": 9208,
           "length": 117,
           "historicText": ""
         },
         {
-          "offset": 7018,
+          "offset": 9385,
           "length": 76,
           "historicText": "  gl.flush();\n"
         },
         {
-          "offset": 7207,
+          "offset": 9574,
           "length": 844,
           "historicText": ""
         },
         {
-          "offset": 8511,
+          "offset": 10482,
+          "length": 364,
+          "historicText": "  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');\n"
+        },
+        {
+          "offset": 11168,
           "length": 117,
           "historicText": ""
         },
         {
-          "offset": 8727,
-          "length": 20,
+          "offset": 11384,
+          "length": 37,
           "historicText": ""
         },
         {
-          "offset": 9759,
+          "offset": 12433,
           "length": 21,
           "historicText": ""
         },
         {
-          "offset": 11688,
-          "length": 149,
+          "offset": 12892,
+          "length": 140,
+          "historicText": "   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];\n"
+        },
+        {
+          "offset": 14392,
+          "length": 164,
           "historicText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
         },
         {
-          "offset": 11950,
+          "offset": 14669,
           "length": 42,
           "historicText": "     setShadows(enabled);\n"
         },
         {
-          "offset": 12335,
-          "length": 23,
+          "offset": 15054,
+          "length": 40,
           "historicText": ""
         },
         {
-          "offset": 12809,
+          "offset": 15545,
           "length": 190,
           "historicText": "      this.renderer.getContext?.().flush();\n      await readyOrCancelled(ready,cancel.signal);\n"
         },
         {
-          "offset": 13412,
+          "offset": 16148,
           "length": 62,
           "historicText": "       checkDeadline();program.getUniforms();\n"
         },
         {
-          "offset": 13897,
+          "offset": 16410,
+          "length": 38,
+          "historicText": "    checkDeadline();\n"
+        },
+        {
+          "offset": 16650,
           "length": 113,
           "historicText": "  }).finally(()=>{signal?.removeEventListener('abort',abort);});\n"
         },
         {
-          "offset": 14245,
+          "offset": 16998,
           "length": 818,
           "historicText": ""
         }

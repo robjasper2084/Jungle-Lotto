@@ -7,6 +7,33 @@ type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
 type WarmupContext=StartupContextStamp&{requests:Set<AbortController>};
 const white=new Color(0xffffff);
 
+type CompileLight=Object3D&{isLight?:boolean;isLightProbe?:boolean;isDirectionalLight?:boolean;isPointLight?:boolean;isSpotLight?:boolean;isRectAreaLight?:boolean;isHemisphereLight?:boolean;map?:unknown};
+/** Three's program keys depend on visible, camera-layer-matched light counts,
+ * including lights whose intensity is zero. Directional shadows are canonical
+ * here because prepare() submits both variable policies, then restores them. */
+function lightingKey(scene:Scene,camera:Camera,model:Object3D|undefined,mapped:boolean,shadowType:unknown){
+ const counts={directional:0,fixedDirectional:0,variableDirectional:0,point:0,pointShadow:0,spot:0,spotShadow:0,spotMap:0,spotShadowMap:0,rectArea:0,hemisphere:0,probe:0};
+ const visible=model?.visible;
+ try{
+  if(model)model.visible=true;
+  scene.traverseVisible(object=>{
+   const light=object as CompileLight;
+   if(!light.isLight||!light.layers.test(camera.layers))return;
+   if(light.isDirectionalLight){
+    counts.directional++;
+    if(mapped){if(light.userData.fixedShadowLayout)counts.fixedDirectional++;else counts.variableDirectional++;}
+   }else if(light.isPointLight){counts.point++;if(light.castShadow)counts.pointShadow++;}
+   else if(light.isSpotLight){
+    counts.spot++;if(light.castShadow)counts.spotShadow++;
+    if(light.map){counts.spotMap++;if(light.castShadow)counts.spotShadowMap++;}
+   }else if(light.isRectAreaLight)counts.rectArea++;
+   else if(light.isHemisphereLight)counts.hemisphere++;
+   else if(light.isLightProbe)counts.probe++;
+  });
+ }finally{if(model)model.visible=visible!;}
+ return JSON.stringify([camera.layers.mask,mapped,shadowType,counts]);
+}
+
 // Three selects the shader variant from the presence of instanceColor. A pool
 // can be empty at spawn and receive its first colored instance well into a ride.
 export function prepareColoredDetailPool(mesh:InstancedMesh){
@@ -31,6 +58,20 @@ class IslandWarmupRoot extends Group {
    for(const child of object.children)collect(child);
   }
   collect(scene);
+  return IslandWarmupRoot.split(drawables);
+ }
+ /** A lighted model previously used compile(scene), whose material traversal
+  * includes hidden and other-layer drawables. Preserve that exact coverage
+  * while bounding each submission; targetScene still supplies the live lights. */
+ static allMaterials(scene:Scene){
+  const drawables:Object3D[]=[];
+  scene.traverse(object=>{
+   const drawable=object as Object3D&{isMesh?:boolean;isPoints?:boolean;isLine?:boolean;isSprite?:boolean};
+   if(drawable.isMesh||drawable.isPoints||drawable.isLine||drawable.isSprite)drawables.push(object);
+  });
+  return IslandWarmupRoot.split(drawables);
+ }
+ private static split(drawables:Object3D[]){
   const batches:IslandWarmupRoot[]=[];
   for(let i=0;i<Math.max(1,drawables.length);i+=64)batches.push(new IslandWarmupRoot(drawables.slice(i,i+64)));
   return batches;
@@ -41,7 +82,7 @@ const cancelled=(signal:AbortSignal)=>signal.reason instanceof Error?signal.reas
 /** Submit every required light topology before polling. Keep each distinct GL
  * handle so a later submission cannot replace the material pointer we verify. */
 async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Scene,camera:Camera,policies:boolean[],
- setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,verifyContext:()=>void,model?:Object3D){
+ setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,verifyContext:()=>void,verifyLighting:()=>void,model?:Object3D){
  const check=()=>{checkStartupAbort(signal);verifyContext();};
  check();
  const gl=renderer.getContext?.(),extension=gl?.getExtension?.('KHR_parallel_shader_compile');
@@ -52,7 +93,7 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
   check();setShadows(enabled);
   for(const [i,root] of roots.entries()){
    if(i)await yieldStartupTask();
-   check();
+   check();verifyLighting();
    onStage('submitting island shader batch '+(i+1)+'/'+roots.length+(enabled?' with shadows':' without shadows'));
    const visible=model?.visible;
    if(model)model.visible=true;
@@ -133,7 +174,9 @@ export class SceneWarmup {
   // Even a completed preparation must not certify a lost or replaced context.
   try{verifyContext();}catch(error){return Promise.reject(error);}
   const mappedShadows=this.renderer.shadowMap?.enabled!==false;
-  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');
+  const getLighting=()=>lightingKey(this.scene,this.camera,model,this.renderer.shadowMap?.enabled!==false,this.renderer.shadowMap?.type);
+  const lighting=getLighting(),key=(model?.uuid??'island')+'-'+lighting;
+  const verifyLighting=()=>{if(getLighting()!==lighting)throw Error('Scene lighting changed during graphics preparation. Please try starting again.');};
   if(this.completed.has(key))return Promise.resolve();
   const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;
   const cancel=new AbortController(),abort=()=>cancel.abort(signal?.reason);
@@ -142,7 +185,7 @@ export class SceneWarmup {
   const unsubscribe=epoch?.subscribe(()=>this.invalidateContext(context,changed()));
   const task=this.tail.then(async()=>{
    if(cancel.signal.aborted)throw cancelled(cancel.signal);
-   verifyContext();
+   verifyContext();verifyLighting();
    if(this.completed.has(key))return;
    this.busy(true);
    let stage='painting the preparation screen';
@@ -171,7 +214,7 @@ export class SceneWarmup {
    // Rider-only preparation must not recompile every island material. A model
    // with lights changes the scene light topology and still needs the full scene.
    let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});
-   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];
+   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):addsLights?IslandWarmupRoot.allMaterials(this.scene):[model];
    const shadows:{light:DirectionalLight;enabled:boolean}[]=[];
    this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});
    try{
@@ -190,7 +233,7 @@ export class SceneWarmup {
     const policies=mappedShadows&&varyingShadow?[false,true]:[mappedShadows];
     const setShadows=(enabled:boolean)=>{for(const {light} of shadows)light.castShadow=light.userData.fixedShadowLayout?mappedShadows:enabled;};
     const islandReady=await readyOrCancelled(prepareIslandPrograms(this.renderer,compileRoots,this.scene,this.camera,
-     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,verifyContext,model),cancel.signal);
+     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,verifyContext,verifyLighting,model),cancel.signal);
     verifyContext();
     for(const enabled of islandReady?[]:policies){
      if(cancel.signal.aborted)throw cancelled(cancel.signal);
@@ -200,7 +243,7 @@ export class SceneWarmup {
      const submit=async(root:Object3D,i:number)=>{
       if(i>0)await readyOrCancelled(yieldStartupTask(),cancel.signal);
       if(cancel.signal.aborted)throw cancelled(cancel.signal);
-      verifyContext();
+      verifyContext();verifyLighting();
       stage='compiling shader batch '+(i+1)+'/'+compileRoots.length+(enabled?' with shadows':' without shadows');
       let ready:Promise<unknown>;
       try{if(model)model.visible=true;ready=this.renderer.compileAsync(root,this.camera,this.scene);}
@@ -226,7 +269,7 @@ export class SceneWarmup {
      }
      if(!shadows.length)break;
     }
-    checkDeadline();
+    checkDeadline();verifyLighting();
     this.completed.add(key);
    }finally{
     clearTimeout(timeout);

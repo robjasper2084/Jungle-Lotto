@@ -302,7 +302,11 @@ test('island fallback registers retirement before HDR loading and preserves its 
  const sky=await createIslandSky(scene,f.renderer,()=>{});t.after(()=>sky.dispose());
  const initial=scene.environment,sun=scene.children.find(object=>object.isDirectionalLight),shadowSize=sun.shadow.mapSize.toArray();
  assert(f.nativeDeletes.some(entry=>entry.lost),'loss during HDR loading already retires the sun target');
- f.lose();f.restore();await sky.recoverGraphics(new T.PerspectiveCamera(),0,0);
+ const stages=[];
+ f.lose();f.restore();await sky.recoverGraphics(new T.PerspectiveCamera(),0,0,undefined,async(stage,work)=>{
+  stages.push('begin:'+stage);await work();stages.push('end:'+stage);
+ });
+ assert.deepEqual(stages,['begin:sky-hdr-reflections','end:sky-hdr-reflections','begin:sky-layered-reflections','end:sky-layered-reflections','begin:sky-volumetric-panorama','end:sky-volumetric-panorama']);
  assert.notEqual(scene.environment,initial);assert.deepEqual(scene.environment.image,{width:384,height:512,depth:1});
  assert.equal(scene.userData.dayProbe.islandDayHDR.value,hdr);assert.deepEqual(sun.shadow.mapSize.toArray(),shadowSize);
  sky.dispose();assert.deepEqual(f.invalidDeletes,[]);

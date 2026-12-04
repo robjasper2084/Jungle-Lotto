@@ -8,7 +8,7 @@ import {createRequire} from 'node:module';
 import {resolve,relative} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
-import {assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
+import {assertGraphicsPreparationTrace,assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
 
 const game=resolve(import.meta.dirname,'..'),repo=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:game,encoding:'utf8'}).trim();
 const device=process.env.BELLE_RECOVERY_DEVICE??'desktop';
@@ -22,6 +22,7 @@ const report={version:1,...recoveryEvidenceScope,passed:false,status:'starting',
  host:{platform:process.platform,architecture:process.arch},source:null,build:null,gpu:null,
  limitations:['Phone is a native desktop browser with a phone viewport, not a physical iPad.',
   'Submitted-frame counters describe successful game render submissions, not GPU presentation or FPS.',
+  'Preparation traces record CPU owner boundaries only; they do not establish GPU completion, memory use, or successful recovery.',
   'The forced loss is separate from the unresolved cause of spontaneous MacArthur Bridge/Jefferson interruptions.',
   'Before/after screenshots are retained for review; dynamic sky and water are not asserted pixel-identical by this script.'],
  errors:[],console:[],failedRequests:[],navigations:[],consumedCompiled:[],contextEvents:[],cycles:[],screenshots:[],elapsedWallMs:null};
@@ -160,7 +161,7 @@ try{
   const canvas=document.querySelector('#game'),gl=canvas.getContext('webgl2'),extension=gl.getExtension('WEBGL_lose_context');
   if(!extension)throw Error('WEBGL_lose_context is unavailable; no recovery proof can be generated');
   const evidence=window.__graphicsEvidence={canvas,extension,events:[]};
-  for(const type of ['webglcontextlost','webglcontextrestored'])canvas.addEventListener(type,event=>evidence.events.push({type:event.type,trusted:event.isTrusted,atMs:performance.now()}));
+  for(const type of ['webglcontextlost','webglcontextrestored'])canvas.addEventListener(type,event=>evidence.events.push({type:event.type,trusted:event.isTrusted,atMs:performance.now(),statusMessage:typeof event.statusMessage==='string'?event.statusMessage.slice(0,500):null}));
  });
  for(let index=0;index<2;index++){
   check();report.status='cycle-'+(index+1);
@@ -194,6 +195,8 @@ try{
  const prior=await snapshot();
  await page.waitForFunction(frame=>{const s=window.__belleGraphicsRecovery();return s.active&&!s.paused&&s.submittedFrames>frame+2;},prior.submittedFrames,{timeout:15_000});
  report.finalState=await snapshot();
+ assertGraphicsPreparationTrace(report.finalState.preparationTrace);
+ assert(report.finalState.preparationTrace.totalEvents>0,'Missing resource-owner preparation receipts');
  await Promise.all([...pendingResponses]);assertSource();
  assert.deepEqual(report.errors,[],'Browser/application errors were retained');assert.deepEqual(report.failedRequests,[],'Failed requests were retained');
  assert(report.consumedCompiled.some(file=>file.file==='index.html'),'Browser index identity was not recorded');

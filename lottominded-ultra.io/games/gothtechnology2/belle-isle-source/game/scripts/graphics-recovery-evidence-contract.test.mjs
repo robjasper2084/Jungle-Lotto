@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
+import {assertGraphicsPreparationTrace,assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
+import {createGraphicsPreparationTrace} from '../src/belle/graphicsPreparationTrace.ts';
 
 function cycle(){
  const snapshot={state:{phase:'ready',generation:0,losses:0,recoveries:0},identity:{scene:'scene-a',hero:'hero-a',vehicle:'onewheel'},
@@ -53,4 +54,37 @@ test('a failed in-flight cycle retains baseline, held state and native events wi
  const beforeFinal=JSON.stringify(partial);retainRecoveryObservation(report,undefined,{state:null,events:[]});
  assert.equal(JSON.stringify(partial),beforeFinal);
  assert.deepEqual(report.contextObservations[0].events,events,'A later unavailable document cannot erase recorded native events');
+});
+
+test('partial resource-owner traces remain diagnostic and survive a later unavailable document',async()=>{
+ let time=10;const trace=createGraphicsPreparationTrace(true,()=>time++);
+ await trace.run('textures',2,()=>57);
+ await assert.rejects(trace.run('sky',2,()=>{throw Error('context interrupted');}),/context interrupted/);
+ const preparationTrace=trace.read();assert.doesNotThrow(()=>assertGraphicsPreparationTrace(preparationTrace));
+ const c=cycle();delete c.after;
+ const report={navigations:[{}]},state={state:{phase:'lost',losses:2,recoveries:0},preparationTrace};
+ const events=[{type:'webglcontextlost',trusted:true,atMs:14,statusMessage:'GPU reset'}];
+ retainRecoveryObservation(report,c,{state,document:'document-a',canvasSame:true,events,elapsedMs:100});
+ assert.deepEqual(report.preparationTrace,preparationTrace);assert.deepEqual(c.lastState.preparationTrace,preparationTrace);
+ assert.equal(c.contextEvents[0].statusMessage,'GPU reset');assert.throws(()=>assertRecoveryCycle(c));
+ retainRecoveryObservation(report,undefined,{state:null,events:[]});
+ assert.deepEqual(report.preparationTrace,preparationTrace,'An unavailable final page cannot erase the last owner trail');
+ assert.deepEqual(JSON.parse(JSON.stringify(report)).preparationTrace,preparationTrace);
+});
+
+test('preparation receipt validation accepts bounded open work and rejects missing or misleading history',async()=>{
+ let time=0;const trace=createGraphicsPreparationTrace(true,()=>time++);
+ for(let i=0;i<70;i++)await trace.run('owner',i,()=>{});
+ const pending=trace.run('pending',70,()=>new Promise(()=>{}));void pending;
+ const snapshot=trace.read();assert.doesNotThrow(()=>assertGraphicsPreparationTrace(snapshot));
+ assert.equal(snapshot.totalEvents,141);assert.equal(snapshot.droppedEvents,13);assert.equal(snapshot.events.at(-1).phase,'begin');
+ const changes=[
+  t=>t.enabled=false,t=>t.limit=256,t=>t.totalEvents++,t=>t.droppedEvents=0,t=>t.truncated=false,
+  t=>t.events.pop(),t=>t.events[0].sequence=1,t=>t.events[0].atMs=-1,t=>t.events[1].atMs=0,
+  t=>t.events[0].stage='',t=>t.events[0].generation=-1,t=>t.events[0].phase='ready',
+  t=>t.events[2].stage='wrong owner',t=>t.events[2].generation=999,t=>t.events[2].phase='begin',
+ ];
+ for(const mutate of changes){const copy=structuredClone(snapshot);mutate(copy);assert.throws(()=>assertGraphicsPreparationTrace(copy),mutate.toString());}
+ assert.deepEqual(recoveryEvidenceScope.originalPerformanceRequirements,{seconds:90,p95Ms:50,maximumAllowedIntervalMs:250});
+ assert.equal(recoveryEvidenceScope.releasePerformanceVerified,false);
 });
