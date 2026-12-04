@@ -1,6 +1,6 @@
 import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {makeSmallBridgePlan,SmallBridgeCollision} from './smallBridges.ts';
-import {FlightSolids,bridgeRay} from './flightCollision.ts';
+import {FlightSolids,bridgeRay,type RockSupportCenter} from './flightCollision.ts';
 import {livingstone,livingstoneWidthAt} from './livingstoneDimensions.ts';
 import {waterfrontRails,pierDeck} from './waterfrontPlan.ts';
 
@@ -76,6 +76,16 @@ export class ParkTerrain implements TerrainSampler{
   }
   return false;
  }
+ /** Only exact, reachable support triangles may authorize these centers. This
+  * is an actor-specific query; the ordinary rider collision path is unchanged. */
+ private boulderBlockedWithSupport(x:number,z:number,margin:number,supportRocks:readonly RockSupportCenter[]){
+  const ix=Math.floor(x/32),iz=Math.floor(z/32),pad=Math.ceil((Math.max(0,margin)+2.5)/32);
+  for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++)for(const b of this.boulderCells.get(i+','+j)||[]){
+   if(supportRocks.some(p=>p.x===b.x&&p.z===b.z))continue;
+   if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;
+  }
+  return false;
+ }
  private polygonBounds=new WeakMap<Point[],PolygonQuery>();
  private deckSegments:{a:Point;b:Point;radius:number;bounds:Bounds}[]=[];
  contains(x:number,z:number,p:Point[]){
@@ -111,6 +121,9 @@ export class ParkTerrain implements TerrainSampler{
   return Object.assign(clear,{raycast});
  }
  obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
+ obstructedWithRockSupport(x:number,z:number,margin:number,supportRocks:readonly RockSupportCenter[]){
+  return this.boulderBlockedWithSupport(x,z,margin,supportRocks)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||this.boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin);
+ }
  private readonly connectedMainland:boolean;
  constructor(map:ParkMap,connectedMainland=false){this.map=map;this.connectedMainland=connectedMainland;this.activityCollision=new FacilityCollision({...map,facilities:activityFacilities()});this.lagoonRails=[...lagoonBridges(map),...waterfrontRails];this.facilities=new FacilityCollision(map);this.beaches=makeBeachProfiles(map);this.monuments=monumentSolids(map.monuments||[]);this.smallBridges=new SmallBridgeCollision(makeSmallBridgePlan(map,(x,z)=>this.height(x,z)));this.decks=map.roads.filter(r=>r.bridge||r.points.some(p=>map.water.some(w=>inside(p[0],p[1],w.points)&&!w.holes.some(h=>inside(p[0],p[1],h))))); for(const r of this.decks)for(let i=1;i<r.points.length;i++)this.deckSegments.push({a:r.points[i-1],b:r.points[i],radius:r.width*.5,bounds:bounds([r.points[i-1],r.points[i]],r.width*.5)}); const districtBuildings=new Set(connectedMainland?districtCollisionBuildings:[]);for(const b of [...map.buildings,...districtBuildings]){if(map.facilities?.sites.some(s=>s.id===b.id&&s.kind==='shelter')&&!ENCLOSED_SHELTERS.has(b.id))continue;if(b.id===YACHT.id||map.dossin?.ids.includes(b.id)||b.id===map.conservatory?.id||b.id===map.aquarium?.id)continue;if(b.id==='107208288'){
   this.monuments.push({x:livingstone.x,z:livingstone.z,radius:1.88*livingstoneWidthAt(2),height:.87});
@@ -124,15 +137,18 @@ export class ParkTerrain implements TerrainSampler{
  raycastObstacle(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4){return this.obstacleRay(o,d,max,half,false);}
  // Camera clearance ignores the water travel boundary, but retains physical walls and rails.
  raycastCamera(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.16){return this.obstacleRay(o,d,max,half,true);}
+ /** Exact support geometry is checked by the actor before excluding its broad
+  * rock cylinder. Buildings, gates, trees and every other rock remain solid. */
+ raycastWithRockSupport(o:ObstacleVector,d:ObstacleVector,max:number,half:number,supportRocks:readonly RockSupportCenter[]){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,supportRocks);}
  raycastFlight(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1.35){return this.obstacleRay(o,d,max,half,true);}
- private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments){
+ private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]){
   // Conservative swept bounds only reject buildings the ray cannot reach. Keep
   // the existing slab/polygon tests and their order, including appended towers.
   const endX=o.x+d.x*max,endZ=o.z+d.z*max;
   const roundoff=8*Number.EPSILON*Math.max(1,Math.abs(o.x),Math.abs(o.z),Math.abs(endX),Math.abs(endZ),Math.abs(half));
   const bounded=max>=0&&half>=0&&Number.isFinite(max)&&Number.isFinite(roundoff);
   const minX=Math.min(o.x,endX)-roundoff,maxX=Math.max(o.x,endX)+roundoff,minZ=Math.min(o.z,endZ)-roundoff,maxZ=Math.max(o.z,endZ)+roundoff;
-  let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonRails,o,d,max,half)??max+1);for(const b of boxes){if(bounded&&(maxX<b.minX-half||minX>b.maxX+half||maxZ<b.minZ-half||minZ>b.maxZ+half))continue;const base=b.base??2;if(Math.min(o.y,o.y+d.y*max)>base+b.height+.2||Math.max(o.y,o.y+d.y*max)<base)continue;let t0=0,t1=max;for(const [p,v,lo,hi]of [[o.x,d.x,b.minX-half,b.maxX+half],[o.z,d.z,b.minZ-half,b.maxZ+half],[o.y,d.y,base,base+b.height]]){if(Math.abs(v)<1e-7){if(p<lo||p>hi){t0=max+1;break;}}else{const a=(lo-p)/v,c=(hi-p)/v;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));}}if(t0<=t1&&t0<hit){if(!b.points)hit=t0;else{const end=Math.min(t1,max),steps=Math.max(1,Math.ceil((end-t0)/.15));for(let i=0;i<=steps;i++){const t=t0+(end-t0)*i/steps,x=o.x+d.x*t,z=o.z+d.z*t;if(inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=half)){hit=t;break;}}}}}
+  let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonRails,o,d,max,half)??max+1);for(const b of boxes){if(bounded&&(maxX<b.minX-half||minX>b.maxX+half||maxZ<b.minZ-half||minZ>b.maxZ+half))continue;const base=b.base??2;if(Math.min(o.y,o.y+d.y*max)>base+b.height+.2||Math.max(o.y,o.y+d.y*max)<base)continue;let t0=0,t1=max;for(const [p,v,lo,hi]of [[o.x,d.x,b.minX-half,b.maxX+half],[o.z,d.z,b.minZ-half,b.maxZ+half],[o.y,d.y,base,base+b.height]]){if(Math.abs(v)<1e-7){if(p<lo||p>hi){t0=max+1;break;}}else{const a=(lo-p)/v,c=(hi-p)/v;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));}}if(t0<=t1&&t0<hit){if(!b.points)hit=t0;else{const end=Math.min(t1,max),steps=Math.max(1,Math.ceil((end-t0)/.15));for(let i=0;i<=steps;i++){const t=t0+(end-t0)*i/steps,x=o.x+d.x*t,z=o.z+d.z*t;if(inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=half)){hit=t;break;}}}}}
 
  for(const m of this.monuments){const t=rayMonument(o,d,max,m,half);if(t!==null&&t<hit)hit=t;}
  if(this.map.conservatory){const t=greenhouseRay(this.map.conservatory,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}

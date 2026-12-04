@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/staged-landmark-integrated-collision-source.json' with {type:'json'};
+import {wildlifeOriginalIntegratedSource,historicalMaterialRulesSource} from './wildlifeSourceProjection.test-support.ts';
 
 export const historicalReplayInputs: Readonly<Record<string, string>> = fixture.historicalReplayInputs;
 const changedInputs: Readonly<Partial<Record<string, {
@@ -16,6 +17,7 @@ export function collisionSourceBlob(bytes: Buffer) {
 /** Recover the reviewed historical input from the exact integrated source.
  * These edits are used only by historical fixture tests. */
 export function historicalCollisionSource(file: string, integrated: Buffer) {
+  integrated=historicalMaterialRulesSource(file,wildlifeOriginalIntegratedSource(file,integrated));
   const change = changedInputs[file];
   if (!change) return integrated;
   const label = file === 'src/belle/world.ts' ? 'Exact reviewed world integration' : 'Exact reviewed integrated collision source';

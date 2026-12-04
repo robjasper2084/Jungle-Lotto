@@ -8,7 +8,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {WebGLRenderList} from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import {waterfrontMaterialReadiness} from './waterfrontMaterialReadiness.ts';
 import {historicalWorldAuthoritySource,originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
-import {historicalCollisionSource} from './stagedLandmarkCollisionSource.test-support.ts';
+import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCollisionSource.test-support.ts';
+import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -180,4 +181,77 @@ test('source conservation rejects changes to the world, staged foliage option, r
   assert.throws(()=>historicalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world/);
  }
  assert.throws(()=>originalWorldAuthoritySource(world,Buffer.concat([helper,Buffer.from('\n')])),/Exact reviewed readiness helper/);
+});
+
+
+test('wildlife source projection retains both prior integrated and archived authority digests',async()=>{
+ const world=await readFile(new URL('./world.ts',import.meta.url)),rules=await readFile(new URL('./realisticMaterialRules.ts',import.meta.url));
+ const original=wildlifeOriginalIntegratedSource('src/belle/world.ts',world);
+ assert.equal(collisionSourceBlob(original),'0c85e9069a4d098640af7ad2f0bd49b87d3b6c85');
+ assert.deepEqual(wildlifeOriginalIntegratedSource('src/belle/world.ts',original),original);
+ assert.equal(collisionSourceBlob(historicalCollisionSource('src/belle/world.ts',original)),'d5c61693b4c4cd4be9e7d580f2942b5a958338f1');
+ assert.equal(collisionSourceBlob(historicalCollisionSource('src/belle/world.ts',world)),'d5c61693b4c4cd4be9e7d580f2942b5a958338f1');
+ const originalRules=wildlifeOriginalIntegratedSource('src/belle/realisticMaterialRules.ts',rules);
+ assert.equal(collisionSourceBlob(originalRules),'47068285e0826fbd22be49a2fa088dc26e3da37e');
+ assert.deepEqual(wildlifeOriginalIntegratedSource('src/belle/realisticMaterialRules.ts',originalRules),originalRules);
+ const archivedRules=historicalCollisionSource('src/belle/realisticMaterialRules.ts',originalRules);
+ assert.equal(collisionSourceBlob(archivedRules),'c85cc79587896033eadebe8a16479590726cdf86');
+ assert.deepEqual(historicalCollisionSource('src/belle/realisticMaterialRules.ts',rules),archivedRules);
+ assert.deepEqual(historicalCollisionSource('src/belle/realisticMaterialRules.ts',archivedRules),archivedRules);
+});
+
+test('wildlife projection rejects undeclared changes in every added world integration region and fur rule',async()=>{
+ const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url)),source=world.toString();
+ for(const [from,to] of [
+  ["from './islandWildlife.ts'","from './other-wildlife.ts'"],
+  ["from './nativeFish.ts'","from './other-fish.ts'"],
+  ["from './displayedWater.ts'","from './other-water.ts'"],
+  ["VITE_BELLE_WILDLIFE_PREVIEW==='1'","VITE_BELLE_WILDLIFE_PREVIEW!=='0'"],
+  ['{shoreline:wildlifePreview}','{shoreline:true}'],
+  ['addNativeFish(scene,data,terrain,water.beachShelf)','addNativeFish(scene,data,terrain,otherShelf)'],
+  ['addIslandWildlife(scene,data,terrain,nature.treeSites)','addIslandWildlife(scene,data,terrain,[])'],
+  ['nativeFish?.setQuality(q);wildlife?.setQuality(q);','nativeFish?.setQuality(q);'],
+  ['present?.chasing?present:null','present'],
+  ['threats:wildlifeThreats','threats:[]'],
+  ['wildlife?.getTargets()??[]','[]'],
+  ['updateWildlife(time,x,z,camera,running);',''],
+  ['shoreline:water.beachStats','shoreline:null'],
+  ['fauna:wildlife?.stats','fauna:null'],
+ ]){
+  const changed=source.replace(from,to);assert.notEqual(changed,source,'Wildlife negative control must mutate '+from);
+  assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world wildlife integration/);
+ }
+ const rules=await readFile(new URL('./realisticMaterialRules.ts',import.meta.url)),changed=rules.toString().replace('|deer fur','|deer');assert.notEqual(changed,rules.toString());
+ assert.throws(()=>historicalCollisionSource('src/belle/realisticMaterialRules.ts',Buffer.from(changed)),/Exact reviewed wildlife source/);
+ const priorRules=wildlifeOriginalIntegratedSource('src/belle/realisticMaterialRules.ts',rules).toString(),changedPrior=priorRules.replace('DYC navy hull','DYC unreviewed hull');assert.notEqual(changedPrior,priorRules);
+ assert.throws(()=>historicalCollisionSource('src/belle/realisticMaterialRules.ts',Buffer.from(changedPrior)),/Exact reviewed wildlife source/);
+});
+
+test('exact rock support projection preserves each previous collider authority and rejects undeclared edits',async()=>{
+ const inputs=[
+  ['src/belle/geology.ts','132aea2f4fd09b5a0be4a1a6fa15e35e13482edd','b9a9f71c5c39afd492d4d62863f29ac74e54b2a8',[
+   ["from './rockContacts.ts'","from './unreviewedContacts.ts'"],
+   ['new Float32Array(dummy.matrix.elements)','new Float64Array(dummy.matrix.elements)'],
+   ["contacts.setProfile(allowReview&&quality==='high'&&review?'review':'fallback')","contacts.setProfile('review')"],
+   ['radius:b.radius*.78','radius:b.radius*.01'],
+  ]],
+  ['src/belle/terrain.ts','46894b4075d9a0877c150d60811e29fbb78ba4d4','41726e77171ac9e866510b169927e935d6dfefaf',[
+   ['if(supportRocks.some(p=>p.x===b.x&&p.z===b.z))continue;','if(true)continue;'],
+   ['return this.boulderBlockedWithSupport(x,z,margin,supportRocks)||','return false||'],
+   ['this.flightSolids.ray(o,d,max,half,supportRocks)','this.flightSolids.ray(o,d,max,half,[])'],
+   ['this.boulderBlocked(x,z,margin)||','false||'],
+  ]],
+  ['src/belle/flightCollision.ts','48d617995b7e7ce20c912989eb6ed019414b06c9','48d617995b7e7ce20c912989eb6ed019414b06c9',[
+   ["s.kind==='rock'&&supportRocks?.some(p=>p.x===s.x&&p.z===s.z)",'supportRocks?.length'],
+   ['const r=s.radius+half','const r=half'],
+  ]],
+ ];
+ for(const [file,previous,archived,mutations]of inputs){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),prior=wildlifeOriginalIntegratedSource(file,raw);
+  assert.equal(collisionSourceBlob(prior),previous);assert.deepEqual(wildlifeOriginalIntegratedSource(file,prior),prior);
+  assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),archived);
+  assert.equal(collisionSourceBlob(historicalCollisionSource(file,prior)),archived);
+  const source=raw.toString();
+  for(const [from,to]of mutations){const changed=source.replace(from,to);assert.notEqual(changed,source,'Rock negative control must mutate '+file+' '+from);assert.throws(()=>historicalCollisionSource(file,Buffer.from(changed)),/Exact reviewed wildlife source/);}
+ }
 });

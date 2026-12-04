@@ -16,10 +16,12 @@ import {inside,type ParkMap,type Point,type ParkTerrain} from './terrain.ts';
 import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
+import {createBeachShelf} from './shorelineDepth.ts';
+import {addBeachWater} from './shorelineWater.ts';
 export function waterLevel(map:ParkMap,x:number,z:number){return map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))?1.05:0;}
 type Vehicle={x:number;y:number;z:number;speed:number;rpm:number}|null;
 /** Geographic water surfaces with a bounded near-field mesh and vehicle displacement. */
-export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,terrain:ParkTerrain,polygon:(p:Point[],y:number,holes?:Point[][])=>T.BufferGeometry){
+export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,terrain:ParkTerrain,polygon:(p:Point[],y:number,holes?:Point[][])=>T.BufferGeometry,options:{shoreline?:boolean}={}){
  const displayed=registerDisplayedWater(scene,map,terrain),waterEye=new T.Vector3();
  const fountainNight={value:0},fountain=scottLayout(map),fountainLighting=createFountainLighting();const reflectionTint={value:new T.Color(1,1,1)},skyLight={value:1};
  const bridge=map.bridge,bridgeLength=bridge?.length??0;
@@ -137,6 +139,9 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  // multiscale normal/reflection shaders at low-end software render rates.
  // High/Automatic retain the original reactive surfaces and water effects.
  const farShader=material('far'),nearShader=material('near');
+ const beachShelf=options.shoreline?createBeachShelf(map,(x,z)=>displayed.datum(x,z)===0&&displayed.isWater(x,z)):undefined;
+ const beachWater=beachShelf?addBeachWater(scene,beachShelf,()=>{const m=material('near');installWaterWeather(scene,m,'river');return m;}):undefined;
+ beachWater?.patchMaterial(farShader);beachWater?.patchMaterial(nearShader);
  const calmWater=new T.MeshBasicMaterial({color:0x355f6b,depthWrite:true});
  maskDistrictGround([farShader,nearShader,calmWater]);
  installWaterWeather(scene,farShader,'river');installWaterWeather(scene,nearShader,'river');installWaterWeather(scene,calmWater,'calm');
@@ -163,10 +168,10 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  shore(map.island,0,false);shore(map.mainland,0,false);for(const i of map.outerIslets||[])shore(i.points,0,false);for(const w of map.water){if(isKoi(w))continue;shore(w.points,1.05,true);for(const h of w.holes)shore(h,1.05,false);}
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);
  const foam=new T.Mesh(geo,new T.ShaderMaterial({uniforms:{time,skyLight},transparent:true,depthWrite:false,side:T.DoubleSide,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float skyLight;uniform float time;varying vec2 vUv;void main(){float wave=sin(vUv.x*.63-time*.8)*.15+sin(vUv.x*1.77+time*.4)*.08;float band=exp(-pow((vUv.y-(.25+.13*sin(time*.9+vUv.x*.09)+wave))/.16,2.));float flecks=smoothstep(-.3,.7,sin(vUv.x*8.+sin(vUv.y*22.+time))*sin(vUv.x*3.1-vUv.y*15.-time));float alpha=band*flecks*.42*(1.-smoothstep(.7,1.,vUv.y));gl_FragColor=vec4(vec3(.64,.75,.72)*skyLight,alpha);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));foam.name='Moving shoreline foam';scene.add(foam);
- return {shallowStats:shallow.stats,setShipWakes(wakes:ShipWake[]){for(let i=0;i<4;i++){const w=wakes[i];if(w){shipWake.value[i].set(w.x,w.z,w.dx,w.dz);shipShape.value[i].set(w.length,w.width,w.power,0);}else shipShape.value[i].set(0,0,0,0);}},setFountainNight(n:number){fountainNight.value=n;},setLighting(tint:T.Color,light:number,sun?:T.Vector3,glint=0){reflectionTint.value.copy(tint);skyLight.value=light;
+ return {shallowStats:shallow.stats,beachStats:beachWater?.stats,beachShelf,setShipWakes(wakes:ShipWake[]){for(let i=0;i<4;i++){const w=wakes[i];if(w){shipWake.value[i].set(w.x,w.z,w.dx,w.dz);shipShape.value[i].set(w.length,w.width,w.power,0);}else shipShape.value[i].set(0,0,0,0);}},setFountainNight(n:number){fountainNight.value=n;},setLighting(tint:T.Color,light:number,sun?:T.Vector3,glint=0){reflectionTint.value.copy(tint);skyLight.value=light;
   if(sun&&sun.lengthSq()>.000001)riverSunDirection.value.copy(sun).normalize();
   riverSunGlint.value=Number.isFinite(glint)?T.MathUtils.clamp(glint,0,1)*(REFERENCE_STYLE?.35:1):0;
- },setVehicle(p:Vehicle){active=p;},setQuality(q:string){displayed.setQuality(q);const lightweight=q==='smooth';near.visible=true;foam.visible=!lightweight;shallow.setQuality(q);
+ },setVehicle(p:Vehicle){active=p;},setQuality(q:string){displayed.setQuality(q);const lightweight=q==='smooth';near.visible=true;foam.visible=!lightweight;shallow.setQuality(q);beachWater?.setQuality(q);
    // Keep the same alpha shader. In Smooth the opaque pass writes alpha one
    // and depth with blending disabled, so no new lagoon program is needed.
    lagoon.blending=lightweight?T.NoBlending:T.NormalBlending;
@@ -176,7 +181,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
    near.geometry.setIndex(lightweight?flatIndex:waveIndex);
    near.material=lightweight?calmWater:nearShader;
    far.material=lightweight?calmWater:farShader;
-  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot();camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??t,weather?.running??true,weather?.reducedMotion??false);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);shallow.update(waterEye.x,waterEye.z,t);
+  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot();camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??t,weather?.running??true,weather?.reducedMotion??false);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);shallow.update(waterEye.x,waterEye.z,t);beachWater?.update(camera);
    if(active&&!terrain.land(active.x,active.z)){const level=waterLevel(map,active.x,active.z),power=active.rpm*Math.max(0,1-Math.max(0,active.y-level)/7);vehicle.value.set(active.x,active.z,power,level);if(power>.05&&t-lastRipple>.32){ripples.value[cursor].set(active.x,active.z,t,power);cursor=(cursor+1)%12;lastRipple=t;}}else vehicle.value.z=0;
    // Match the five-second lifetime in the shader, including on a clock reset.
    activeRipples.value=ripples.value.some(r=>r.w!==0&&t-r.z<5);
