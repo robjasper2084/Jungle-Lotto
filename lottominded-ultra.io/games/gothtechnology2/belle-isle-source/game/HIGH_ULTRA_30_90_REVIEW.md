@@ -72,7 +72,7 @@ The downloaded [artifact 15562324634](https://github.com/robjasper2084/Jungle-Lo
 - Saved-settings checks: all nine cases passed, including numeric 90 and rejection of unsupported values such as 120 and the string `"90"`.
 - `git diff --check`: passed. Independent review found no missing ordinary-ride cap plumbing.
 
-These initial results cover source and logic. The follow-up production-build and complete-regression results are recorded below. No live game render, image diff, native GPU benchmark or physical iPad execution has been performed for this candidate.
+These initial results cover source and logic. At that review stage, no live game render, image diff, native GPU benchmark or physical iPad execution had been performed for the candidate. Subsequent build, regression and native CI observations are recorded below.
 
 ### Cadence limits
 
@@ -135,11 +135,49 @@ The new `scripts/frame-target-browser.mjs` driver:
 
 `frame-target-build.mjs` binds the source commit/tree, actual workflow SHA, original-script identities, complete built-file inventory and generated timing provenance. It rejects dirty or untracked inputs, a preexisting build at input capture, changed assets and generated changes beyond `buildMs`. Its receipt is kept outside the served build. The old sustained-trace receipt helper has a different historical harness pin; that contract is left untouched rather than repurposed for this lane.
 
-The new evidence and receipt modules have **18 focused unit tests**, including negative controls for stale timestamps, wrong/string-valued caps, quality reductions, synthetic events, source/build drift, asset changes, forged timing evidence and retention of long stalls. They are registered in the existing npm test chain without altering the frozen runner. Independent review corrections preserve failed focus observations, the pre-reload observer receipt and the reloaded document's source identity.
+At commit `a8ae4af156b61f5c6efb5c8d037fbe86ff18dd01`, the new evidence and receipt modules had **18 focused unit tests**, including negative controls for stale timestamps, wrong/string-valued caps, quality reductions, synthetic events, source/build drift, asset changes, forged timing evidence and retention of long stalls. They are registered in the existing npm test chain without altering the frozen runner. Independent review corrections preserve failed focus observations, the pre-reload observer receipt and the reloaded document's source identity.
 
-The complete follow-up `npm test` run passes **2,515 cases, zero failures, with the same four existing skips** (2,519 total). Syntax checks pass for all new scripts, the workflow YAML parses successfully, and explicit byte comparisons confirm the original workflows, native drivers, frozen runner, historical receipt contract and runtime loop are unchanged.
+The complete Linux `npm test` run for that integration change passed **2,515 cases, zero failures, with the same four existing skips** (2,519 total). Syntax checks passed for all new scripts, the workflow YAML parsed successfully, and explicit byte comparisons confirmed the original workflows, native drivers, frozen runner, historical receipt contract and runtime loop were unchanged. These are historical local results; they do not supersede the subsequent macOS failures below.
 
 The native entry point correctly refuses this Linux workspace before browser execution and writes a failed preflight receipt. Actual native execution remains pending. Every integration report explicitly keeps native performance, pixel equivalence, physical-device and release acceptance false, even when settings/lifecycle integration succeeds.
+
+## macOS verification repair and native CI results
+
+The first CI results for head `a8ae4af156b61f5c6efb5c8d037fbe86ff18dd01` test synthetic merge `9119b728d3b1ab95d9abba464fd9bf228c0dca9d` (tree `c1e2b9564d8dcc8cdc68d067ae95debabf3e9a55`) against main `aba4a8e5ea682a257b1ac651a766985fdc09a663`.
+
+### Receipt-path failure and narrow repair
+
+The [four-zone desktop job](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181232/job/144632197549), [three-stop desktop job](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181810/job/144632200780) and [Poly Haven capture job](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181306/job/144689002337) failed in the new receipt unit tests before their native captures. On macOS, fixture paths use `/var/folders/...`, while Git reports the same repository under `/private/var/folders/...`. `timingSource()` compared these paths without resolving their directory aliases. Six of its seven existing cases consequently failed while constructing valid input provenance. The preceding test stage passed 2,152 cases with four existing skips; the next stage passed 221 and failed six. Those failures are retained as failures, and no desktop capture acceptance is inferred from these jobs.
+
+The repair canonicalizes both the Git root and timing-file path before computing the repository-relative name. It rejects empty, absolute and parent-escaping results before reading the pinned Git object. Head/tree/workflow binding, original harness hashes, timing-byte equality, permitted generated changes and every built-file hash remain required.
+
+Two regression cases reproduce and bound the repair:
+
+- A directory symlink outside the fixture repository exercises the alias mismatch on Linux. It records and seals a build through the alias, requires the correct committed timing path, then verifies the same receipt through both the alias and physical path.
+- A clean, committed timing-file symlink pointing outside the repository is rejected by the explicit containment guard, even when its target has identical bytes.
+
+The receipt suite produced **seven passes and two failures before the repair**, then **nine passes after it**. The combined receipt, evidence, actual Wintergarden branch and frozen native-contact identity suites pass **40 cases with zero failures or skips**. Syntax and whitespace checks pass; independent review found no weakening of the existing checks. This narrow helper repair does not change rendering or rerun the full application suite locally. The earlier 2,515-pass Linux result belongs to the previous tree. Native macOS confirmation requires the new CI result.
+
+### Original Wintergarden native playtest
+
+The unchanged [original Wintergarden playtest](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181269/job/144632188627) passed on the above merge. Both reports identify `ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)` and contain no errors. Guide travel, on-foot entry, the lobby kiosk, keyboard dismissal, the glass elevator, upper-level walking and repeated exit/reentry completed; the phone-viewport case also completed touch walking.
+
+| Observation | Desktop, 1440 × 900 | Phone viewport, 390 × 844 |
+| --- | ---: | ---: |
+| Submitted-frame intervals | 180 | 180 |
+| Median interval | 16.7 ms | 17.3 ms |
+| p95 interval | 33.5 ms | 33.8 ms |
+| Maximum interval | 50.0 ms | 50.1 ms |
+
+The [downloaded artifact](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181269/artifacts/15792648718) is 389,775 bytes, SHA-256 `9f8e0660c696ccdd53862d0b4edacca61127633426a660a228f56771ae6e7ef8`; all six ZIP members pass CRC verification. The original driver remains Git blob `119ac85ab3ab947add07d5fc13e632aa127466ff`.
+
+The fresh-context Automatic/cap60 setting is inferred from the exact source and driver; these small reports do not directly record the active quality or cap. This is a short integration observation, not the 90-second performance gate, a High 30/60/90 result, an exact-pixel comparison or a physical-iPad result. The separate [frame-target integration](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181424) and native portions of the [sustained profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181452) were still queued when inspected.
+
+### Separate Jefferson visibility-evidence blocker
+
+The [Jefferson candidate phone job](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181396/job/144694565107) failed after its route and native frame/GPU-fence check. The exact assertion was `proxyVisible: null` where the gallery requires `false` for `detroit-38139`; no PNG capture passed. The observer in `detroitAssets.ts` derives this field from permanent exclusion-set membership and does not observe the actual original proxy tile. This establishes missing visibility evidence, not observed visibility or invisibility. A repair needs to read the actual mesh or BatchedMesh instance flag and parent visibility. The strict assertion, runtime rendering and original failed artifact remain unchanged by the receipt-path repair.
+
+The [Jefferson artifact](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47212181396/artifacts/15808496219) is 16,203 bytes, SHA-256 `b9f44ed5bd2b2359c75ad6d3349f1fd578a2b92263e6fb4e5139752b44747045`. It records hosted Metal, a 390 × 844 viewport and Smooth quality. Its 281,976 ms elapsed time is below its existing deadline; the failure is the visibility assertion. It supplies no High, physical-phone or performance acceptance.
 
 ## Acceptance for the full optimization goal
 

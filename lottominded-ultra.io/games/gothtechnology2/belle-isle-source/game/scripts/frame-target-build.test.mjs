@@ -48,6 +48,31 @@ test('fresh default build verifies source, original scripts, every served file, 
  restore();assert.equal(await verifyFrameTargetBuildReceipt(game,receipt),receipt);
 }));
 
+test('a directory alias preserves committed timing identity through build and verification',async()=>fixture(async({root,game,build,restore})=>{
+ const aliases=await mkdtemp(resolve(tmpdir(),'belle-frame-target-alias-'));
+ try{
+  await symlink(root,resolve(aliases,'checkout'),'dir');
+  const aliasGame=resolve(aliases,'checkout/app/game');
+  const input=await writeFrameTargetBuildInputs(aliasGame);await build();
+  const receipt=await writeFrameTargetBuildReceipt(aliasGame);restore();
+  assert.equal(input.timingBefore.file,'app/research/street-detail-stats.json');
+  assert.equal(receipt.generatedTiming.file,input.timingBefore.file);
+  assert.equal(await verifyFrameTargetBuildReceipt(aliasGame,receipt),receipt);
+  assert.equal(await verifyFrameTargetBuildReceipt(game,receipt),receipt);
+ }finally{await rm(aliases,{recursive:true,force:true});}
+}));
+
+test('a tracked timing symlink outside the repository is rejected before recording provenance',async()=>fixture(async({game,timing,git})=>{
+ const external=await mkdtemp(resolve(tmpdir(),'belle-frame-target-external-'));
+ try{
+  const outside=resolve(external,'street-detail-stats.json');
+  await writeFile(outside,await readFile(timing));await rm(timing);await symlink(outside,timing);
+  git(['add','.']);git(['-c','user.name=Frame target fixture','-c','user.email=frame-target@example.invalid','commit','-qm','External timing symlink','--no-gpg-sign']);
+  process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
+  await assert.rejects(writeFrameTargetBuildInputs(game),/Generated timing source must remain inside the repository/);
+ }finally{await rm(external,{recursive:true,force:true});}
+}));
+
 test('a stale build cannot receive fresh input provenance',async()=>fixture(async({game,build,restore})=>{
  await build();restore();
  await assert.rejects(writeFrameTargetBuildInputs(game),/preexisting dist\/index.html/);
