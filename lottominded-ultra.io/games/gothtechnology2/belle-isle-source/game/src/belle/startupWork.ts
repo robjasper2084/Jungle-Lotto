@@ -34,19 +34,45 @@ export function startupResource<T>(promise:Promise<T>,timeoutMs:number,label:str
  });
 }
 
-const uploaded=new WeakMap<object,WeakMap<Texture,number>>();
-export type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>;
-/** Uploads cached textures only once per renderer/version, in short UI-friendly batches.
- * Never touches framebuffer textures; those are owned by their render-target passes. */
+export type StartupContextEpoch={readonly generation:number;subscribe:(listener:()=>void)=>()=>void};
+const contextEpochs=new WeakMap<object,StartupContextEpoch>();
+export function startupContextEpoch(canvas:TextureInitializer['domElement']):StartupContextEpoch|undefined{
+ if(!canvas)return;
+ const existing=contextEpochs.get(canvas);if(existing)return existing;
+ let generation=0;const listeners=new Set<()=>void>();
+ const state:StartupContextEpoch={get generation(){return generation;},subscribe(listener){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
+ const invalidate=()=>{generation++;for(const listener of [...listeners])listener();};
+ // One observer pair per canvas. Temporary preparation subscriptions are removed on settlement.
+ canvas.addEventListener('webglcontextlost',invalidate);
+ canvas.addEventListener('webglcontextrestored',invalidate);
+ contextEpochs.set(canvas,state);return state;
+}
+type TextureUploadCache={epoch:StartupContextEpoch|undefined;generation:number|undefined;versions:WeakMap<Texture,number>};
+const uploaded=new WeakMap<object,TextureUploadCache>();
+export type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'|'domElement'|'getContext'>>;
+/** Uploads cached textures only once per renderer/context generation/version, in short UI-friendly batches.
+ * Never touches framebuffer textures; those are owned by their render-target passes.
+ * A batch interrupted by context loss/restoration cannot certify stale GPU resources. */
 export async function warmTextureList(renderer:TextureInitializer,textures:Iterable<Texture>,signal?:AbortSignal,yieldTask=yieldStartupTask){
  if(!renderer.initTexture)return 0;
- let versions=uploaded.get(renderer);if(!versions){versions=new WeakMap();uploaded.set(renderer,versions);}
+ checkStartupAbort(signal);
+ const epoch=startupContextEpoch(renderer.domElement),generation=epoch?.generation;
+ const previous=uploaded.get(renderer);
+ const cache=previous&&previous.epoch===epoch&&previous.generation===generation?previous:{epoch,generation,versions:new WeakMap<Texture,number>()};
+ if(cache!==previous)uploaded.set(renderer,cache);
+ const checkContext=()=>{
+  if(renderer.getContext?.()?.isContextLost?.()){
+   uploaded.delete(renderer);throw Error('WebGL context lost during texture preparation');
+  }
+  if(epoch?.generation!==generation||uploaded.get(renderer)!==cache)throw Error('WebGL context changed during texture preparation');
+ };
+ checkContext();
  let count=0,batch=0,begin=performance.now();
  for(const texture of new Set(textures)){
   checkStartupAbort(signal);
-  if(texture.isRenderTargetTexture||!texture.image||versions.get(texture)===texture.version)continue;
-  renderer.initTexture(texture);versions.set(texture,texture.version);count++;batch++;
-  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);batch=0;begin=performance.now();}
+  if(texture.isRenderTargetTexture||!texture.image||cache.versions.get(texture)===texture.version)continue;
+  renderer.initTexture(texture);checkContext();cache.versions.set(texture,texture.version);count++;batch++;
+  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);checkContext();batch=0;begin=performance.now();}
  }
  return count;
 }
