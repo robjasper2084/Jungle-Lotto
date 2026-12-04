@@ -164,6 +164,7 @@ jobs:
           done
           node --input-type=module -e 'import {readFileSync} from "node:fs"; import assert from "node:assert/strict"; const manifest=JSON.parse(readFileSync("dist/asset-manifest.json","utf8")); for(const file of ["boulder-automatic.glb","moss-1-automatic.glb","moss-2-automatic.glb"]) assert(manifest.includes("belle/polyhaven-review/"+file),file);'
       - name: Install browser
+        id: rock_browser
         working-directory: lottominded-ultra.io/games/gothtechnology2
         run: |
           npm ci
@@ -193,7 +194,7 @@ jobs:
           BELLE_PROFILE_SECONDS: '90'
         run: node scripts/sustained-ride-profile.mjs
       - name: Verify preview build on native phone viewport (unchanged full 90-second harness)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.rock_browser.outcome == 'success' }}
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/
         env:
           BELLE_PROFILE_DEVICE: phone

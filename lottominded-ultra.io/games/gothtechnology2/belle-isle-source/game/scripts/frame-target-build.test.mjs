@@ -48,6 +48,19 @@ test('fresh default build verifies source, original scripts, every served file, 
  restore();assert.equal(await verifyFrameTargetBuildReceipt(game,receipt),receipt);
 }));
 
+test('source timing resolves through an aliased checkout path',async()=>fixture(async({root,game,build,restore})=>{
+ const alias=resolve(game,'output/checkout-alias');
+ await mkdir(resolve(game,'output'),{recursive:true});
+ await symlink(root,alias,'junction');
+ const aliasGame=resolve(alias,'app/game');
+ await writeFrameTargetBuildInputs(aliasGame);
+ await build();
+ const receipt=await writeFrameTargetBuildReceipt(aliasGame);
+ assert.equal(receipt.generatedTiming.file,'app/research/street-detail-stats.json');
+ restore();
+ await verifyFrameTargetBuildReceipt(aliasGame,receipt);
+}));
+
 test('a stale build cannot receive fresh input provenance',async()=>fixture(async({game,build,restore})=>{
  await build();restore();
  await assert.rejects(writeFrameTargetBuildInputs(game),/preexisting dist\/index.html/);

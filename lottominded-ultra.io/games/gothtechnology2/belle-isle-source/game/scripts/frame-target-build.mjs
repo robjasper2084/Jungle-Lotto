@@ -1,8 +1,9 @@
 /** Source and served-build identity for the additive frame-target integration lane. */
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {realpathSync} from 'node:fs';
 import {lstat,readFile,writeFile,mkdir} from 'node:fs/promises';
-import {dirname,relative,resolve} from 'node:path';
+import {dirname,isAbsolute,relative,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {sourcePin,generatedTimingReceipt,buildInventory,sha256,gitBlob,RECEIPT as LEGACY_RECEIPT} from './sustained-trace-contract.mjs';
 
@@ -34,8 +35,11 @@ async function originals(game){
  return rows;
 }
 function timingSource(game,head){
- const root=git(game,['rev-parse','--show-toplevel']).toString().trim();
- const file=relative(root,resolve(game,'../research/street-detail-stats.json')).split('\\').join('/');
+ // Git and the caller can spell the same checkout differently (such as /var and /private/var).
+ const root=realpathSync(git(game,['rev-parse','--show-toplevel']).toString().trim());
+ const timingFile=resolve(realpathSync(game),'../research/street-detail-stats.json');
+ const file=relative(root,timingFile).split('\\').join('/');
+ assert.ok(file&&!isAbsolute(file)&&file!=='..'&&!file.startsWith('../'),'Generated timing source must be inside the checkout');
  const bytes=git(game,['show',head+':'+file]);
  return {root,file,bytes};
 }
