@@ -8,6 +8,7 @@ import type {ParkTerrain} from './terrain.ts';
 test('Beach shelf, fish and blending retire outside a beach approach',()=>{
  const scene=new T.Scene(),river=new T.MeshPhysicalMaterial();
  const terrain={land:(x:number)=>x<0,beaches:[{minX:-4,maxX:0,minZ:-20,maxZ:20,waterside:[{a:[0,-20],b:[0,20]}]}]} as unknown as ParkTerrain;
+ const original=river.onBeforeCompile,key=river.customProgramCacheKey;
  const step=swimShelf(scene,terrain,river,()=>0);
  step(new T.Vector3(8,2,0),0,true);
  const bed=scene.getObjectByName('Beach sand shelf') as T.Mesh;
@@ -17,6 +18,7 @@ test('Beach shelf, fish and blending retire outside a beach approach',()=>{
  assert.equal(bed.geometry.boundingBox!.min.y,-5.5);
  assert(bed.geometry.boundingBox!.max.y>-.32);
  step(new T.Vector3(1000,2,0),1,true);
+ assert.equal(river.onBeforeCompile,original);assert.equal(river.customProgramCacheKey,key);
  assert(!river.transparent&&!bed.visible&&schools.every(o=>!o.visible));
 });
 test('Freshwater species have animated, bounded instances and distinct group sizes',()=>{
