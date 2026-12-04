@@ -4,13 +4,14 @@ import {
 } from 'three';
 import {waitForGpuPreparation} from './gpuPreparation.ts';
 import {captureStartupContext,checkStartupAbort,checkStartupContext} from './startupWork.ts';
+import {warmLaunchResources} from './warmLaunchResources.ts';
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
 export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,signal?:AbortSignal,
- prepareStage=(_stage:string,work:()=>void|Promise<void>)=>work()){
+ prepareStage=(_stage:string,work:()=>void|Promise<void>)=>work(),{prepareLaunchResources=false}:{prepareLaunchResources?:boolean}={}){
  const stamp=captureStartupContext(renderer),check=()=>{checkStartupAbort(signal);checkStartupContext(renderer,stamp,'shadow preparation');};
  const checkReportedPrograms=()=>{
   // Three reports a failed first-use depth program without throwing. Retiring
@@ -32,7 +33,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
  let launchShadowUpdate:boolean|undefined;
- function drawPass(target?:WebGLRenderTarget){
+ function drawPass(target?:WebGLRenderTarget,preparingLaunch=false){
   check();
   const previousTarget=renderer.getRenderTarget(),cube=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
   const previousScissor=launchView?renderer.getScissor(new Vector4()):undefined;
@@ -63,10 +64,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     launchShadowUpdate=renderer.shadowMap.needsUpdate;
    }else{
     // A render target uses different color output state from the screen.
-    // Keep the original launch/scissor inputs; only pass scheduling changes.
+    // Resource batches use that same output path behind the loading overlay.
+    // The final launch retains its original full/scissored view.
     renderer.setRenderTarget(null);
-    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
-    renderer.setScissorTest(!fullLaunchDraw);renderer.render(scene,launchView!);
+    const fullView=fullLaunchDraw&&!preparingLaunch;
+    if(!fullView)renderer.setScissor(0,0,1,1);
+    renderer.setScissorTest(!fullView);renderer.render(scene,launchView!);
    }
    check();checkReportedPrograms();
   }finally{
@@ -93,6 +96,9 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   await prepareStage('depth-retirement',()=>waitForGpuPreparation(renderer,{signal,stage:'shadow depth preparation'}));check();
  }
  if(launchView){
+  if(prepareLaunchResources){
+   await warmLaunchResources(renderer,scene,launchView,()=>drawPass(undefined,true),{signal,prepareStage});check();
+  }
   await prepareStage('launch-draw',()=>drawPass());check();
   await prepareStage('launch-retirement',()=>waitForGpuPreparation(renderer,{signal,stage:'launch view preparation'}));check();
  }

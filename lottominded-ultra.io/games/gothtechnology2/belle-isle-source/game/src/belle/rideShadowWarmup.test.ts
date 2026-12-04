@@ -205,3 +205,34 @@ for(const autoUpdate of [false,true])test('splitting preparation preserves the c
  assert.equal(f.renderer.shadowMap.needsUpdate,true,'The real view must still refresh after temporary preparation');
  f.restored();
 });
+
+for(const autoUpdate of [false,true])test('restored resource batches precede the unchanged full launch and preserve shadow policy '+autoUpdate,async t=>{
+ const f=twoPassFixture();t.after(()=>f.dispose());
+ for(let id=1;id<100;id++)f.ready.add(id);
+ f.renderer.shadowMap.autoUpdate=autoUpdate;
+ const material=new MeshBasicMaterial(),geometry=new BoxGeometry();
+ t.after(()=>{material.dispose();geometry.dispose();});
+ const meshes=Array.from({length:25},(_,i)=>{
+  const mesh=new Mesh(geometry,material);mesh.name='launch resource '+i;mesh.frustumCulled=false;f.scene.add(mesh);return mesh;
+ });
+ const originalLayers=meshes.map(mesh=>mesh.layers),render=f.renderer.render.bind(f.renderer);
+ const screen:{scissored:boolean;selected:string[];autoUpdate:boolean;requested:boolean}[]=[];
+ f.renderer.render=(scene,camera)=>{
+  if(f.renderer.getRenderTarget()!==null){render(scene,camera);f.renderer.shadowMap.needsUpdate=false;return;}
+  // Match the native ordering: the full scene hook chain runs before
+  // projection decides which drawable resources are uploaded/submitted.
+  Reflect.apply(f.scene.onBeforeRender,f.scene,[f.renderer,f.scene,camera,null]);
+  try{
+   screen.push({scissored:f.renderer.getScissorTest(),selected:meshes.filter(mesh=>mesh.layers.test(camera.layers)).map(mesh=>mesh.name),autoUpdate:f.renderer.shadowMap.autoUpdate,requested:f.renderer.shadowMap.needsUpdate});
+   render(scene,camera);
+  }finally{Reflect.apply(f.scene.onAfterRender,f.scene,[f.renderer,f.scene,camera]);}
+ };
+ await warmRideShadows(f.renderer,f.scene,f.rider,433,773,f.view,true,undefined,undefined,{prepareLaunchResources:true});
+ const last=screen.at(-1)!;assert.equal(last.scissored,false);assert.equal(last.selected.length,25);
+ assert.equal(last.autoUpdate,autoUpdate);assert.equal(last.requested,false,'The consumed depth request must survive the resource batches');
+ const batches=screen.slice(0,-1);assert.ok(batches.length>=2);
+ assert(batches.every(row=>row.scissored&&row.selected.length<=24&&!row.autoUpdate&&!row.requested));
+ assert.equal(new Set(batches.flatMap(row=>row.selected)).size,25);
+ meshes.forEach((mesh,i)=>assert.equal(mesh.layers,originalLayers[i]));
+ assert.equal(f.renderer.shadowMap.autoUpdate,autoUpdate);assert.equal(f.renderer.shadowMap.needsUpdate,true);f.restored();
+});

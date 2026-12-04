@@ -356,17 +356,20 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;resetFrameClock=true;clear();
   try{
    check();
+   const trafficModel=await world.prepareTrafficLighting(cancel.signal);check();
    await world.prepareBerthLighting(async(group,ownedSignal)=>{
     // An optional asset can become available on a later vehicle selection.
     // Its island-wide layout must be ready even when the selected model has
     // no lights and normally compiles only its own materials.
     await sceneWarmup.prepare(group,ownedSignal);
+    if(trafficModel)await sceneWarmup.prepare(trafficModel,ownedSignal);
     if(model)await sceneWarmup.prepare(model,ownedSignal);
    },{signal:cancel.signal});
    check();
    // The current layout may have no visible berth, or a craft hidden while
    // it is being piloted. Restore that exact live layout before handoff.
    await sceneWarmup.prepare(model,cancel.signal);check();
+   if(trafficModel){await sceneWarmup.prepare(trafficModel,cancel.signal);check();}
   }finally{
    unsubscribe?.();signal?.removeEventListener('abort',abort);
    if(!--berthLightingPreparations)scenePreparing=berthPreparationPrevious||sceneWarmupBusy;
@@ -1154,7 +1157,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     renderer.shadowMap.needsUpdate=true;
     // A water review owns the full viewport. Warm hidden island programs in a
     // one-pixel scissor and leave the active water owner's image prepared last.
-    await prepareStage('restored-shadow-draw',()=>warmRideShadows(renderer,scene,hero.root,core.current.x,core.current.z,camera,!seabreacherReview?.active,signal,prepareStage));check();
+    await prepareStage('restored-shadow-draw',()=>warmRideShadows(renderer,scene,hero.root,core.current.x,core.current.z,camera,!seabreacherReview?.active,signal,prepareStage,{prepareLaunchResources:true}));check();
     await prepareStage('weather',()=>weather?.prepare(renderer,camera));check();
     const {recoverWaterRenderers}=await prepareStage('submerged-water-module',()=>import('./zWater.mjs'));check();
     await prepareStage('submerged-water-renderers',()=>recoverWaterRenderers(renderer,signal));check();

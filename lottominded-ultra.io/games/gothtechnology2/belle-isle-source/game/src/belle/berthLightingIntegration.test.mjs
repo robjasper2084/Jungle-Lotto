@@ -26,7 +26,7 @@ const code=`
  export function fixture(initialPreparing=false){
   let scenePreparing=initialPreparing,resetFrameClock=false,clears=0,lost=false;
   const clear=()=>{clears++;};
-  const hooks={asset:async()=>{},compile:async()=>{}};
+  const hooks={asset:async()=>{},traffic:async()=>undefined,compile:async()=>{}};
   const canvas=new EventTarget(),records=[],installed=[],scene=new T.Scene(),camera=new T.PerspectiveCamera();
   const renderer={domElement:canvas,shadowMap:{enabled:false,type:1},info:{programs:[]},
    getContext:()=>gl,compileAsync(root,view,target){
@@ -49,7 +49,7 @@ const code=`
    const result={group,crafts,update(){throw Error('Preparation must not advance berth animation');}};installed.push(result);return result;
   }
   ${dockFactory.getText(dock).replace(/^export\s+/,'')}
-  const docks=dockWorld(scene,{}),world={prepareBerthLighting:docks.prepareLighting};
+  const docks=dockWorld(scene,{}),world={prepareBerthLighting:docks.prepareLighting,prepareTrafficLighting:signal=>hooks.traffic(signal)};
   ${holder.getText(main)}
   ${warmup.getText(main)}
   ${helper.getText(main)}
@@ -129,4 +129,27 @@ test('an outer recovery hold survives successful preparation and shader failure 
  await assert.rejects(f.prepare(),/fixture native shader rejected/);
  assert.equal(f.state.scenePreparing,true);assert.equal(f.state.holders,0);assert.equal(f.visibleLights(),0);
  f.setOuterPreparing(false);assert.equal(f.state.scenePreparing,false);
+});
+
+test('traffic becoming available after initial preparation warms both real light layouts despite cached island work',async t=>{
+ browser(t);const f=fixture();await f.prepare();
+ const traffic=f.vehicle;traffic.children[0].name='retained traffic shell';
+ f.hooks.traffic=async()=>traffic;
+ const baseline=f.records.length;await f.prepare();
+ const prepared=f.records.slice(baseline).filter(row=>row.drawables.includes('retained traffic shell'));
+ assert(prepared.some(row=>row.lights===0),'The live no-berth shell program must be prepared');
+ assert(prepared.some(row=>row.lights===4),'The real four-spotlight berth layout must also prepare the shell');
+ assert.equal(traffic.visible,false);assert.equal(f.visibleLights(),0);assert.equal(f.state.scenePreparing,false);
+});
+
+test('traffic asset preparation is inside the same input and context cancellation hold',async t=>{
+ browser(t);const f=fixture(),asset=deferred();
+ f.hooks.traffic=signal=>new Promise((resolve,reject)=>{
+  const abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});
+  asset.promise.then(value=>{signal.removeEventListener('abort',abort);resolve(value);},reject);
+ });
+ const pending=assert.rejects(f.prepare(),/context changed/);await flush();
+ assert.equal(f.state.scenePreparing,true);assert.equal(f.installed.length,0);assert.equal(f.records.length,0);
+ f.lose();await pending;assert.equal(f.state.scenePreparing,false);assert.equal(f.state.holders,0);
+ asset.resolve(f.vehicle);await flush();assert.equal(f.installed.length,0);assert.equal(f.records.length,0);
 });
