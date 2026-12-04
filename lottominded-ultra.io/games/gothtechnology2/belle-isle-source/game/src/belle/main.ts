@@ -37,6 +37,7 @@ import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
 import {installSharedGeometryBuffers} from './sharedGeometryBuffers.ts';
+import {SharedGeometryValidationProbe} from './sharedGeometryValidationDiagnostics.ts';
 import {readAntiAliasingMode,enableHardwareAntialiasing} from './antiAliasingPolicy.ts';
 import {prepareWaterfrontMap} from './waterfrontPlan.ts';
 import {southDeck,southPier} from './southPier.ts';
@@ -829,7 +830,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  status('Warming up island lighting');await sceneWarmup.prepare();
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
- const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true});geometryBuffers.prepare();
+ const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
+ const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true,validationProbe:sharedValidation});geometryBuffers.prepare();
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice=startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   status('Preparing handheld camera shaders');
   await photo?.prepareCarriedCamera(renderer,camera);
@@ -873,7 +875,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  });
  const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
- const rideProfile=new URLSearchParams(location.search).has('profile')?new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(new URLSearchParams(location.search).get('profile')),loopProbe,loopCoverage:()=>loopBinding?.coverage(),gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}):null;
+ const rideProfile=new URLSearchParams(location.search).has('profile')?new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(new URLSearchParams(location.search).get('profile')),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}):null;
  // The browser map has an explicit geographic origin. Fail closed if its projection changes.
  const locationMapMatches=Array.isArray(data.origin)&&data.origin.length===2&&data.origin.every((v,i)=>Number.isFinite(v)&&Math.abs(v-REAL_LOCATION_ORIGIN[i])<1e-8)&&(data as ParkMap&{axes?:string}).axes===REAL_LOCATION_AXES;
  const locationMapPoints=[...data.island,...data.mainland,...(data.outerIslets??[]).flatMap(i=>i.points)];

@@ -19,6 +19,7 @@ const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const save=(file,value)=>writeFile(resolve(output,file),JSON.stringify(value,null,2)+'\n');
 const errorText=error=>String(error?.stack??error);
 const report={schema:1,diagnosticOnly:true,releaseAcceptance:false,status:'starting',motion,viewport,
+ requestedObservers:['shared-geometry-validation-v1'],
  scope:'Fresh full-world native Chrome Metal, 2560×1440 High/cap60, 90 seconds of ordinary foreground W input. Manual renderer hooks, CPU sampling and tracing add overhead.',
  source:null,sourceVerified:false,browserSourceVerified:false,primary:null,renderer:null,profile:null,pageEvidence:null,
  traceComplete:null,trace:null,cpu:null,limits:WILDLIFE_TRACE_LIMITS,browserScripts:[],errors:[],unsupported:[],collection:null};

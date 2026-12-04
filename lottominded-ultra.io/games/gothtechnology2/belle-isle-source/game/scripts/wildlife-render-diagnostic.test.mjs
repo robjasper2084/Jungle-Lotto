@@ -11,6 +11,7 @@ import {createRideProfileBuildReader,parseRideProfileBuildMarker} from '../src/b
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {gzipSync} from 'node:zlib';
 import {collectWildlifeTraceStream} from './wildlife-trace-transfer.mjs';
+import {SharedGeometryValidationProbe} from '../src/belle/sharedGeometryValidationDiagnostics.ts';
 
 // Synthetic fixtures test evidence validation only. They are never exported
 // as native observations or substituted into either browser harness.
@@ -185,6 +186,28 @@ test('a fully collected diagnostic never approves performance or changes the pri
  r.profile.metrics.frameMs.p95=1;r.profile.over250ms=0;
  assert.equal(wildlifeDiagnosticCollection(r).releaseAcceptance,false);
 });
+test('requested validation attribution requires complete bounded observations without rewriting older reports',()=>{
+ const older=collected();assert.equal(wildlifeDiagnosticCollection(older).collectionComplete,true);
+ assert.equal('sharedGeometryValidation' in wildlifeDiagnosticCollection(older).checks,false);
+ const report=collected();report.requestedObservers=['shared-geometry-validation-v1'];
+ assert.equal(wildlifeDiagnosticCollection(report).checks.sharedGeometryValidation,false);
+ let time=0;const probe=new SharedGeometryValidationProbe({active:true},()=>++time,1);probe.startCapture();
+ for(let i=0;i<2;i++){
+  const token=probe.beginAttempt({},i?'shadow':'color');
+  probe.validate(token,()=>{probe.range(token,'first',()=>({start:0,count:6}));return null;});
+  probe.range(token,'second',()=>({start:i,count:6}));probe.finishAttempt(token,false);
+ }
+ const valid=probe.stopCapture();assert.equal(valid.truncatedEntries,1);assert.equal(valid.shadow.differentRanges,1);
+ report.profile.sharedGeometryValidation=valid;assert.equal(wildlifeDiagnosticCollection(report).collectionComplete,true);
+ for(const change of [x=>{x.running=true;},x=>{x.complete=false;},x=>{x.captureStarted=false;},x=>{x.observerErrors++;},
+  x=>{x.droppedAttempts++;},x=>{x.invalidObservations++;},x=>{x.lateCompletions++;},x=>{x.color.validation.wallMs=NaN;},
+  x=>{x.color.validation.calls++;},x=>{x.color.validationPasses++;},x=>{x.shadow.equalRanges++;},x=>{x.color.validation.invalidDurations++;},
+  x=>{x.truncatedEntries++;},x=>{x.entries.push(x.entries[0]);},x=>{x.entries[0].entryId=0;}]){
+  report.profile.sharedGeometryValidation=structuredClone(valid);change(report.profile.sharedGeometryValidation);
+  const result=wildlifeDiagnosticCollection(report);assert.equal(result.collectionComplete,false);assert(result.missing.includes('sharedGeometryValidation'));
+  assert.equal(result.releaseAcceptance,false);assert.equal(report.primary.passed,false);
+ }
+});
 test('quality, raw-data loss, missing process activity and primary-report integrity fail closed',()=>{
  for(const [field,mutate] of [
   ['fullHigh',r=>{r.profile.settings={...r.profile.settings,quality:'smooth'};}],
@@ -244,6 +267,7 @@ test('supplemental runner and CI preserve native High, original failure and boun
  assert.match(runner,/streamCompression:'gzip'/);assert.match(runner,/collectWildlifeTraceStream/);
  assert.match(runner,/wildlifeManualProfileBuildMatches\(report\.profile\.buildAtStart,report\.source\)/);
  assert.match(runner,/wildlifeManualProfileBuildMatches\(report\.profile\.build,report\.source\)/);
+ assert.match(runner,/requestedObservers:\['shared-geometry-validation-v1'\]/);
  assert.match(runner,/response\.status\(\)>=400/);assert.doesNotMatch(runner,/page\.route|route\.fulfill/);
  assert.doesNotMatch(runner,/requestAnimationFrame|setAnimationLoop|perfProbe=1|selectOption\(['"]smooth/);
  assert.match(workflow,/failure\(\) && steps\.wildlife\.outcome == 'failure'/);

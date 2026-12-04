@@ -135,6 +135,28 @@ export async function summarizeWildlifeTrace(file,pageEvidence,cpu){
  return {receipt:{...first,passes:2,unchangedBetweenPasses:true},summary:accumulator.finish()};
 }
 
+export function wildlifeSharedValidationComplete(value){
+ const count=x=>Number.isSafeInteger(x)&&x>=0;
+ const span=x=>!!x&&count(x.calls)&&finite(x.wallMs)&&x.wallMs>=0&&finite(x.maxWallMs)&&x.maxWallMs>=0&&
+  x.maxWallMs<=x.wallMs&&x.invalidDurations===0&&count(x.throws)&&x.throws<=x.calls;
+ const phase=x=>!!x&&['attempts','directThrows','validationPasses','validationFailures','validationPassedWithoutSecondRange',
+  'pairedRanges','equalRanges','differentRanges','invalidFirstRanges','invalidSecondRanges'].every(k=>count(x[k]))&&
+  ['validation','firstRange','secondRange'].every(k=>span(x[k]))&&x.ambiguousRangeAttempts===0&&x.interruptedAttempts===0&&
+  x.validation.calls===x.attempts&&x.validationPasses+x.validationFailures===x.attempts&&x.directThrows<=x.attempts&&
+  x.validationPassedWithoutSecondRange<=x.validationPasses&&x.firstRange.calls<=x.attempts&&x.secondRange.calls<=x.attempts&&
+  x.pairedRanges===x.equalRanges+x.differentRanges&&x.pairedRanges<=Math.min(x.firstRange.calls,x.secondRange.calls)&&
+  x.invalidFirstRanges<=x.firstRange.calls&&x.invalidSecondRanges<=x.secondRange.calls&&
+  !!x.failureReasons&&Object.values(x.failureReasons).every(count)&&Object.values(x.failureReasons).reduce((sum,n)=>sum+n,0)===x.validationFailures;
+ if(!value||value.version!==1||value.diagnosticOnly!==true||value.captureStarted!==true||value.running!==false||value.complete!==true||
+  !['observerErrors','invalidObservations','droppedAttempts','lateCompletions'].every(k=>value[k]===0)||
+  !count(value.entryLimit)||value.entryLimit>4096||value.pendingLimit!==32||!count(value.uniqueEntries)||!count(value.truncatedEntries)||
+  !Array.isArray(value.entries)||value.entries.length>value.entryLimit||value.uniqueEntries!==value.entries.length+value.truncatedEntries||
+  !phase(value.color)||!phase(value.shadow)||value.color.attempts+value.shadow.attempts===0)return false;
+ const ids=new Set();
+ return value.entries.every(row=>count(row.entryId)&&row.entryId>0&&row.entryId<=value.uniqueEntries&&!ids.has(row.entryId)&&
+  (ids.add(row.entryId),phase(row.color)&&phase(row.shadow)));
+}
+
 export function wildlifeDiagnosticCollection(report){
  const profile=report.profile,quality=value=>value?.quality==='high'&&value?.effectiveQuality==='high'&&value?.cap===60&&value?.pixelRatio===1&&value?.adaptiveScale===1&&value?.diagnosticReduction===false&&value?.world?.performanceDiagnostic===false;
  const checks={source:report.sourceVerified===true,browserSource:report.browserSourceVerified===true,
@@ -146,6 +168,10 @@ export function wildlifeDiagnosticCollection(report){
   fullHigh:quality(profile?.settingsAtStart)&&quality(profile?.settings),
   manualReport:profile?.stopReason==='manual'&&profile?.activeSeconds>=89&&profile?.frames>=8&&profile?.frames===profile?.sampledFrames&&profile?.invalidSamples===0&&profile?.invalidMetricSamples===0,
   instrumentedReport:profile?.renderDiagnostics?.profiledCallbacks>0&&profile?.submissionDiagnostics?.profiledCallbacks>0&&profile?.loopDiagnostics?.status==='available',
+  // Earlier frozen reports did not request this observer. New captures fail
+  // closed if their requested validation attribution is absent or incomplete.
+  ...(report.requestedObservers?.includes('shared-geometry-validation-v1')?
+   {sharedGeometryValidation:wildlifeSharedValidationComplete(profile?.sharedGeometryValidation)}:{}),
   trustedForeground:report.pageEvidence?.input?.wDown>0&&report.pageEvidence?.input?.wUp===1&&report.pageEvidence?.input?.untrustedMovement===0&&report.pageEvidence?.input?.windowBlurs===0&&report.pageEvidence?.input?.hiddenTransitions===0,
   ninetySeconds:report.trace?.summary?.nativeRide?.durationMs>=WILDLIFE_TRACE_LIMITS.durationMs,
   rawTrace:report.traceComplete?.dataLossOccurred===false&&report.traceComplete?.streamCompression==='gzip'&&

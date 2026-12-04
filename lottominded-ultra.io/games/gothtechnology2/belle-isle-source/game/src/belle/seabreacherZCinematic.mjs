@@ -113,6 +113,13 @@ function cockpitGlass(cockpit,normal){
  const m=new T.MeshPhysicalMaterial({color:0xc6dbdb,metalness:0,roughness:.075,transmission:.96,thickness:.045,ior:Z_OPTICS.glassIOR,normalMap:normal,normalScale:new T.Vector2(.025,.025),side:T.DoubleSide});
  const pane=new T.Mesh(g,m);pane.position.set(0,.04,-1.08);pane.name='Z cockpit screen-space refractive glazing';cockpit.root.add(pane);return pane;
 }
+function visibleInScene(object,scene,hiddenShell=null){
+ for(let o=object;o;o=o.parent){
+  if(o.visible===false&&o!==hiddenShell)return false;
+  if(o===scene)return true;
+ }
+ return false;
+}
 export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,originalSurface=null,vessel=null,cockpit=null}){
  const uniforms={zTime:{value:0},zVessel:{value:new T.Vector2()},zForward:{value:new T.Vector2(0,1)},zWake:{value:0},zSun:{value:sun.position.clone().sub(sun.target.position).normalize()},zAbsorption:{value:new T.Vector3(...Z_OPTICS.absorption)}};
  const sediment=tile('sediment'),normals=tile('normal'),ripples=tile('normal'),swells=tile('normal'),glassNormal=tile('normal'),glow=glowTile();
@@ -147,7 +154,12 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
   });
   for(const l of lamps){
    const sprite=new T.Sprite(new T.SpriteMaterial({map:glow,color:0x94dce7,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.65,toneMapped:false}));
-   sprite.scale.set(.85,.85,1);const light=new T.PointLight(0x9fe2ec,0,10,2);l.mesh.add(sprite,light);l.sprite=sprite;l.light=light;
+   sprite.scale.set(.85,.85,1);const light=new T.PointLight(0x9fe2ec,0,10,2);
+   // The cockpit hides the exterior shell. Its lamps must still illuminate the
+   // water, without showing hull geometry inside the first-person camera.
+   const anchor=new T.Group();anchor.name='Z observation optics '+l.mesh.name;anchor.visible=false;
+   anchor.matrixAutoUpdate=anchor.matrixWorldAutoUpdate=false;anchor.add(sprite,light);scene.add(anchor);
+   l.anchor=anchor;l.sprite=sprite;l.light=light;
   }
  }
  const oldSun={castShadow:sun.castShadow,position:sun.position.clone(),target:sun.target.position.clone(),targetParent:sun.target.parent,mapSize:sun.shadow.mapSize.clone(),autoUpdate:sun.shadow.autoUpdate,bias:sun.shadow.bias,normalBias:sun.shadow.normalBias,cam:{left:sun.shadow.camera.left,right:sun.shadow.camera.right,top:sun.shadow.camera.top,bottom:sun.shadow.camera.bottom,near:sun.shadow.camera.near,far:sun.shadow.camera.far},map:sun.shadow.map};
@@ -166,7 +178,15 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
   const optics=waterOptics(-camera.position.y),under=Math.max(0,Math.min(1,(.22-camera.position.y)/.44));
   scene.background.copy(sky).lerp(colorScratch.copy(shallow).lerp(deep,optics.blend),under);fog.color.copy(scene.background);fog.density=mix(.009,optics.fogDensity,under);scene.fog=fog;
   if(particles)particles.visible=under>.5;
-  for(const l of lamps){const strength=snapshot?.light==='survey'?1:snapshot?.light==='dim'?.22:0;l.sprite.visible=under>.5&&strength>0;l.sprite.material.opacity=.65*strength;l.light.intensity=under>.5?6*strength:0;}
+  const cockpitVisible=!!(pane&&pane.material.visible&&camera.layers.test(pane.layers)&&visibleInScene(pane,scene));
+  const hiddenShell=cockpitVisible?vessel?.root:null,strength=snapshot?.light==='survey'?1:snapshot?.light==='dim'?.22:0;
+  for(const l of lamps){
+   // Copy the complete world matrix, including pitched/nonuniform parent scale
+   // and shear; decomposing it or applying the scene transform again changes it.
+   l.mesh.updateWorldMatrix(true,false);l.anchor.matrixWorld.copy(l.mesh.matrixWorld);l.anchor.updateMatrixWorld(true);
+   l.anchor.visible=visibleInScene(l.mesh,scene,hiddenShell);
+   l.sprite.visible=under>.5&&strength>0;l.sprite.material.opacity=.65*strength;l.light.intensity=under>.5?6*strength:0;
+  }
   const center=p?shadowCenter.set(p.x,-Math.min(8,p.depth+3),p.z):shadowCenter.set((bounds.minX+bounds.maxX)/2,-Math.min(6,bounds.minimumDepth),(bounds.minZ+bounds.maxZ)/2);
   sun.target.position.copy(center);sun.position.copy(center).addScaledVector(uniforms.zSun.value,55);sun.target.updateMatrixWorld();
   if(!aniso){aniso=filterLimit(renderer.capabilities.getMaxAnisotropy());for(const tex of textures.slice(0,5)){tex.anisotropy=aniso;tex.needsUpdate=true;}shadowSize=Math.min(Z_OPTICS.shadowSize,renderer.capabilities.maxTextureSize);sun.shadow.mapSize.set(shadowSize,shadowSize);}
@@ -198,7 +218,9 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
     if(particles)particles.material.uniforms.zPixelScale.value=native.y/1080;
     renderer.render(scene,camera);drawCalls=renderer.info.render.calls;triangles=renderer.info.render.triangles;
    }
-   return {mode:force4k?'cinematic-4k':'cinematic-native',width:plan?.width??native.x,height:plan?.height??native.y,displayWidth:native.x,displayHeight:native.y,anisotropy:aniso,shadowSize:sun.shadow.map?.width??0,requestedShadowSize:shadowSize,drawCalls,triangles,depth:optics.depth,transmittance:optics.transmittance,wake:uniforms.zWake.value,particles:particles?.geometry.attributes.position.count??0,waterIOR:Z_OPTICS.surfaceIOR,glassIOR:Z_OPTICS.glassIOR,screenSpaceTransmission:true,cockpitGlassVisible:!!(pane&&cockpit.root.visible),activeLampGlows:lamps.filter(l=>l.sprite.visible).length,causticTime:time};
+   // Eligibility counts describe scene traversal, not frustum/occlusion or pixels.
+   const visible=o=>visibleInScene(o,scene)&&camera.layers.test(o.layers);
+   return {mode:force4k?'cinematic-4k':'cinematic-native',width:plan?.width??native.x,height:plan?.height??native.y,displayWidth:native.x,displayHeight:native.y,anisotropy:aniso,shadowSize:sun.shadow.map?.width??0,requestedShadowSize:shadowSize,drawCalls,triangles,depth:optics.depth,transmittance:optics.transmittance,wake:uniforms.zWake.value,particles:particles?.geometry.attributes.position.count??0,waterIOR:Z_OPTICS.surfaceIOR,glassIOR:Z_OPTICS.glassIOR,screenSpaceTransmission:true,cockpitGlassVisible:!!(pane&&pane.material.visible&&visible(pane)),activeLampGlows:lamps.filter(l=>l.sprite.material.visible&&l.sprite.material.opacity>0&&visible(l.sprite)).length,activeLampLights:lamps.filter(l=>l.light.intensity>0&&visible(l.light)).length,lampVisibilityScope:'scene-ancestor-camera-layer (not pixel visibility)',causticTime:time};
   }finally{
    if(renderer.getRenderTarget()!==previousTarget)renderer.setRenderTarget(previousTarget);
    renderer.setViewport(previousViewport);renderer.setScissor(previousScissor);renderer.setScissorTest(previousScissorTest);
@@ -211,7 +233,7 @@ export function createSeabreacherCinematic({scene,camera,sun,beds,bounds,origina
   for(const f of restores.reverse())f();
   for(const m of materials)m.dispose();
   for(const o of [surface,particles,pane])if(o){o.removeFromParent();o.geometry.dispose();o.material.dispose();}
-  for(const l of lamps){l.sprite.removeFromParent();l.sprite.material.dispose();l.light.removeFromParent();}
+  for(const l of lamps){l.anchor.removeFromParent();l.sprite.removeFromParent();l.sprite.material.dispose();l.light.removeFromParent();}
   for(const t of textures)t.dispose();
   target4k?.dispose();if(blit){blit.geometry.dispose();blit.material.dispose();}
   if(sun.shadow.map!==oldSun.map){sun.shadow.map?.dispose();sun.shadow.map=oldSun.map;}

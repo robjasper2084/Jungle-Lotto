@@ -73,18 +73,19 @@ test('GPU-complete observation retains the original frame threshold, default pol
  assert.equal(receipt.elapsedMs,receipt.fenceWaitMs+receipt.paintWaitMs);assert(receipt.counter.elapsedMs>=0&&receipt.totalMs>=receipt.counter.elapsedMs);
 });
 
-function captureFixture({before=true,after=true,postError=null,writeError=null,imageError=null,qualified=false,size={width:2560,height:1440}}={}){
+function captureFixture({before=true,after=true,postError=null,writeError=null,imageError=null,qualified=false,size={width:2560,height:1440},inspectionStates=null}={}){
  const body=source.slice(source.indexOf('async function capture('),source.indexOf('async function qualifyNativePng('));
  assert.match(body,/^async function capture\(/);
  const report={captureAttempts:[],screenshots:[],nativePngQualification:{qualified}},events=[],states=[{flying:before},{flying:after}],bytes=Buffer.from('original acquired PNG bytes');
  const acquire=async(_page,options)=>{events.push({kind:'acquire',options});if(imageError)throw Object.assign(imageError,{buffer:bytes,receipt:{mode:options.mode,failed:true}});return {buffer:bytes,receipt:{mode:options.mode}};};
  const write=async(path,buffer)=>{events.push({kind:'write',path,buffer});if(writeError)throw writeError;return {sha256:createHash('sha256').update(buffer).digest('hex'),writeMs:1};};
  const snapshot=async()=>{events.push({kind:'snapshot'});if(states.length===1&&postError)throw postError;return states.shift();};
+ const inspection=inspectionStates?{read:async()=>{events.push({kind:'inspection'});return inspectionStates.shift();},assert:value=>assert.equal(value.lights,2,'Effective lamp lights changed')}:undefined;
  const capture=new Function('report','gpuFence','snapshot','page','viewport','resolve','output','assert','performance','captureNativePng','writeNativePng',body+'\nreturn capture;')(
   report,async()=>({completed:true,paintOpportunities:2,buffer:size}),snapshot,
   {locator:()=>({evaluate:async()=>{events.push({kind:'render'});return {drawCalls:'333'};}})},
   {width:2560,height:1440},(...parts)=>parts.join('/'),'fixture-output',assert,performance,acquire,write);
- return {report,events,bytes,capture:()=>capture('live-flight',s=>s.flying,size)};
+ return {report,events,bytes,capture:()=>capture('live-flight',s=>s.flying,size,inspection)};
 }
 
 test('actual capture retains a failed live-pose attempt and writes original bytes after the post-state',async()=>{
@@ -122,6 +123,26 @@ test('fast capture requires qualification for the exact 1440p size; 4K and unqua
  }
 });
 
+test('optional rendered-state inspection brackets the acquired PNG and rejects a changed lamp hierarchy',async()=>{
+ for(const [before,after,passed] of [[2,2,true],[0,2,false],[2,0,false]]){
+  const f=captureFixture({inspectionStates:[{lights:before},{lights:after}]});
+  if(passed)await f.capture();else await assert.rejects(f.capture(),/Effective lamp lights changed/);
+  const receipt=f.report.captureAttempts[0];assert.equal(receipt.passed,passed);assert.equal(f.report.screenshots.length,passed?1:0);
+  assert.equal(receipt.inspection.before.lights,before);assert.equal(receipt.inspection.after?.lights,before===2?after:undefined);
+  assert.deepEqual(f.events.map(row=>row.kind),before===2?['snapshot','inspection','acquire','snapshot','inspection',...(after===2?['render']:[]),'write']:['snapshot','inspection']);
+  if(!passed)assert.match(receipt.inspectionError,/Effective lamp lights changed/);
+ }
+});
+
+test('buffer-bearing failures retain exactly one post-state and rendered-state inspection before writing',async()=>{
+ const f=captureFixture({imageError:Error('wrong PNG dimensions'),postError:Error('post observation failed'),inspectionStates:[{lights:2},{lights:0}]});
+ await assert.rejects(f.capture(),/wrong PNG dimensions/);
+ const receipt=f.report.captureAttempts[0];assert.equal(receipt.passed,false);assert.equal(f.report.screenshots.length,0);
+ assert.match(receipt.postError,/post observation failed/);assert.match(receipt.inspectionError,/Effective lamp lights changed/);assert.equal(receipt.inspection.after.lights,0);
+ assert.deepEqual(f.events.map(row=>row.kind),['snapshot','inspection','acquire','snapshot','inspection','write']);
+ assert.strictEqual(f.events.at(-1).buffer,f.bytes);
+});
+
 function qualificationFixture({firstPassed=true,proof={qualify:true},proofError=null,restoreError=null}={}){
  const body=source.slice(source.indexOf('async function qualifyNativePng('),source.indexOf('async function visit('));
  const bytes=Buffer.from('unchanged first screenshot'),events=[];
@@ -136,6 +157,43 @@ function qualificationFixture({firstPassed=true,proof={qualify:true},proofError=
   {version:async()=>'native-test-browser'},{context:()=>context},runProof,async()=>{events.push(['game-focused']);if(restoreError)throw restoreError;},async()=>({quality:'high',cap:60}),async()=>({buffer:{width:2560,height:1440}}));
  return {report,events,qualify};
 }
+
+test('native startup uses an explicit multi-page context with unchanged capture settings',async()=>{
+ const bootstrap=source.slice(source.indexOf(' browser=await chromium.launch('),source.indexOf(' // Boot the same High/60'));
+ const start=new Function('chromium','viewport','motion','return (async()=>{let browser,page;'+bootstrap+';return {browser,page};})();');
+ for(const motion of ['reduce','no-preference']){
+  const events=[],pages=[];let context;
+  const makeContext=owned=>({newPage:async()=>{
+   if(owned&&pages.length)throw Error('Please use browser.newContext()');
+   const page={context:()=>context,setDefaultTimeout:value=>events.push(['timeout',value]),closed:false,close:async()=>{page.closed=true;}};
+   pages.push(page);return page;
+  }});
+  const browser={newPage:async()=>{context=makeContext(true);return context.newPage();},
+   newContext:async options=>{events.push(['context',options]);context=makeContext(false);return context;}};
+  // Reproduce the actual rejected convenience-context contract, then execute
+  // the shipped startup block. No browser rasterization is claimed by this test.
+  const old=await browser.newPage();await assert.rejects(old.context().newPage(),/browser.newContext/);pages.length=0;
+  const actual=await start({launch:async options=>{events.push(['launch',options]);return browser;}},{width:2560,height:1440},motion);
+  const calibration=await actual.page.context().newPage();assert.strictEqual(calibration.context(),actual.page.context());
+  assert.equal(pages.length,2);await calibration.close();assert.equal(actual.page.closed,false);
+  assert.deepEqual(events,[['launch',{channel:'chrome',headless:false,args:['--enable-gpu','--use-gl=angle','--use-angle=metal']}],
+   ['context',{viewport:{width:2560,height:1440},deviceScaleFactor:1,reducedMotion:motion}],['timeout',180000]]);
+ }
+});
+
+test('4K lamp inspection rejects local-glow-only evidence and retains all original optics requirements',async()=>{
+ const body=source.slice(source.indexOf('function native4kLampInspection('),source.indexOf('async function visit('));
+ const actual={mode:'cinematic-4k',width:3840,height:2160,displayWidth:3840,displayHeight:2160,screenSpaceTransmission:true,cockpitGlassVisible:true,
+  anisotropy:16,shadowSize:2048,activeLampGlows:2,activeLampLights:2,lampVisibilityScope:'scene-ancestor-camera-layer (not pixel visibility)'};
+ const page={locator:selector=>{assert.equal(selector,'#seabreacher-review');return {getAttribute:async name=>{assert.equal(name,'data-cinematic-receipt');return JSON.stringify(actual);}};}};
+ const create=new Function('page','report','assert',body+'\nreturn native4kLampInspection;')(page,{renderer:{maxAnisotropy:16}},assert),on=create(2),off=create(0);
+ const read=await on.read();assert.deepEqual(read,actual);on.assert(read);assert.throws(()=>off.assert(read));
+ off.assert({...read,activeLampGlows:0,activeLampLights:0});
+ for(const changed of [{activeLampLights:0},{activeLampGlows:0},{lampVisibilityScope:'local-visible'},{cockpitGlassVisible:false},
+  {width:2560},{displayWidth:2560},{height:1440},{displayHeight:1440},{anisotropy:8},{shadowSize:1024},{screenSpaceTransmission:false},{mode:'cinematic-native'}]){
+  assert.throws(()=>on.assert({...read,...changed}));
+ }
+});
 
 test('same-browser PNG qualification preserves the frozen failed primary result and restores focus before enabling fast capture',async()=>{
  const f=qualificationFixture(),before=structuredClone(f.report.performance);await f.qualify();

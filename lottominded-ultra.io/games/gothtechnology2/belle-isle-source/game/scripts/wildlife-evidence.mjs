@@ -108,18 +108,24 @@ async function gpuFence(){
  }));
  return {...fence,counter:{attribute,initial:first,samples:counterSamples,elapsedMs:counterElapsedMs},totalMs:performance.now()-startedAtMs};
 }
-async function capture(name,requiredState,expectedSize=viewport){
+async function capture(name,requiredState,expectedSize=viewport,inspection){
  // Qualification is limited to the actual 1440p browser and fixture. A 4K
  // inspection keeps the original screenshot path until separately proved.
  const mode=report.nativePngQualification?.qualified===true&&expectedSize.width===viewport.width&&expectedSize.height===viewport.height?'cdp-fast':'playwright';
  const receipt={name:name+'.png',passed:false,startedAtMs:performance.now(),finishedAtMs:null,fence:null,state:null,after:null,render:null,
-  png:null,write:null,timings:{},error:null,postError:null,writeError:null};
- let buffer=null,failure=null,postAttempted=false;
+  png:null,write:null,timings:{},inspection:inspection?{before:null,after:null}:null,inspectionError:null,error:null,postError:null,writeError:null};
+ let buffer=null,failure=null,postAttempted=false,postInspectionAttempted=false;
  const observeAfter=async()=>{
   postAttempted=true;const began=performance.now();
   try{return receipt.after=await snapshot();}
   catch(error){receipt.postError=String(error?.stack??error);throw error;}
   finally{receipt.timings.postSnapshotMs=performance.now()-began;}
+ };
+ const observeInspection=async phase=>{
+  if(phase==='after')postInspectionAttempted=true;const began=performance.now();
+  try{const value=await inspection.read();receipt.inspection[phase]=value;inspection.assert(value);}
+  catch(error){receipt.inspectionError=String(error?.stack??error);throw error;}
+  finally{receipt.timings[phase+'InspectionMs']=performance.now()-began;}
  };
  // A PNG can exist even when its live pose expires during capture. Preserve
  // that attempt's exact pre/post evidence, but never count it as a valid shot.
@@ -134,10 +140,12 @@ async function capture(name,requiredState,expectedSize=viewport){
   const state=receipt.state=await snapshot();
   receipt.timings.preSnapshotMs=performance.now()-began;
   if(requiredState)assert(requiredState(state),'Requested pose changed before GPU-complete capture '+name);
+  if(inspection)await observeInspection('before');
   const image=await captureNativePng(page,{...expectedSize,mode});buffer=image.buffer;receipt.png=image.receipt;
   // The screenshot bytes are already acquired. Observe the live pose before
   // file I/O; persist those same bytes even if this check subsequently fails.
   const after=await observeAfter();
+  if(inspection)await observeInspection('after');
   began=performance.now();
   receipt.render=await page.locator('#profile').evaluate(e=>({...e.dataset}));
   receipt.timings.renderReceiptMs=performance.now()-began;
@@ -146,6 +154,7 @@ async function capture(name,requiredState,expectedSize=viewport){
  // A malformed PNG or failed CDP detach can still carry acquired bytes. Keep
  // its failed verdict and observe that moment once before persisting them.
  if(buffer&&!postAttempted){try{await observeAfter();}catch{/* Original acquisition failure remains primary. */}}
+ if(buffer&&inspection&&!postInspectionAttempted){try{await observeInspection('after');}catch{/* Preserve the first failure and the independently retained inspection error. */}}
  if(buffer){
   try{receipt.write=await writeNativePng(resolve(output,receipt.name),buffer);}
   catch(error){receipt.writeError=String(error?.stack??error);failure??=error;}
@@ -194,6 +203,20 @@ async function qualifyNativePng(){
   }catch(error){receipt.status='restore-failed';receipt.qualified=false;receipt.selectedMode='playwright';receipt.restoreError=String(error?.stack??error);throw error;}
   finally{receipt.finishedAtMs=performance.now();}
  }
+}
+function native4kLampInspection(expected){
+ return {
+  read:async()=>JSON.parse(await page.locator('#seabreacher-review').getAttribute('data-cinematic-receipt')),
+  assert(receipt){
+   assert.equal(receipt?.mode,'cinematic-4k');
+   assert.equal(receipt.width,3840);assert.equal(receipt.height,2160);assert.equal(receipt.displayWidth,3840);assert.equal(receipt.displayHeight,2160);
+   assert.equal(receipt.screenSpaceTransmission,true);assert.equal(receipt.cockpitGlassVisible,true);
+   assert.equal(receipt.anisotropy,Math.min(16,report.renderer.maxAnisotropy));assert(receipt.shadowSize>=2048);
+   assert.equal(receipt.activeLampGlows,expected,'Unexpected effective observation-glow count');
+   assert.equal(receipt.activeLampLights,expected,'Unexpected effective observation-light count');
+   assert.equal(receipt.lampVisibilityScope,'scene-ancestor-camera-layer (not pixel visibility)');
+  },
+ };
 }
 async function visit(id){
  await menu();await page.locator('#map-open').click();
@@ -354,7 +377,10 @@ try{
  assert.equal(report.build.wildlifePreview,true,'Build receipt must identify the wildlife staging flag');
  report.sourceVerified=true;
  browser=await chromium.launch({channel:'chrome',headless:false,args:['--enable-gpu','--use-gl=angle','--use-angle=metal']});
- page=await browser.newPage({viewport,deviceScaleFactor:1,reducedMotion:motion});
+ // An explicit context permits the later same-context calibration page.
+ // browser.newPage() owns a single-page context and rejects that second page.
+ const context=await browser.newContext({viewport,deviceScaleFactor:1,reducedMotion:motion});
+ page=await context.newPage();
  page.setDefaultTimeout(180000);
  // Boot the same High/60 setting verified through Settings below, avoiding an
  // unrelated quality transition during the measurement window.
@@ -610,7 +636,22 @@ try{
    assert.equal(receipt.screenSpaceTransmission,true);assert.equal(receipt.cockpitGlassVisible,true);
    assert.equal(receipt.anisotropy,Math.min(16,report.renderer.maxAnisotropy),'Underwater terrain must use the full supported anisotropy limit up to 16x');assert(receipt.shadowSize>=2048);
    const captured=await capture('19-seabreacher-native-4k-cockpit',s=>s.seabreacher?.cinematic==='cinematic-4k',native4k);
-   return {receipt,captured};
+   // Retain the original lights-off inspection, then use only the shipped
+   // Observe control to inspect the same live cockpit with lamps on and off.
+   // Effective scene eligibility is recorded separately from visible pixels.
+   const observe=page.locator('#z-observe'),lamps=[];
+   await expect(observe).toHaveAttribute('aria-pressed','false');
+   for(const enabled of [true,false]){
+    await observe.click();await expect(observe).toHaveAttribute('aria-pressed',String(enabled));
+    const requested=s=>s.seabreacher?.cinematic==='cinematic-4k'&&(enabled?['survey','dim'].includes(s.seabreacher?.snapshot.light):s.seabreacher?.snapshot.light==='off');
+    await waitState('Actual observation lamp controller switches '+(enabled?'on':'off'),requested);
+    const inspection=native4kLampInspection(enabled?2:0);
+    await expect.poll(async()=>{
+     const actual=await inspection.read();return actual?.activeLampGlows===(enabled?2:0)&&actual?.activeLampLights===(enabled?2:0);
+    },{timeout:45000,intervals:[80,120,200,250],message:'Cinematic frame observes the requested effective lamp state'}).toBe(true);
+    lamps.push(await capture(enabled?'22-seabreacher-native-4k-cockpit-lamps-on':'23-seabreacher-native-4k-cockpit-lamps-off',requested,native4k,inspection));
+   }
+   return {receipt,captured,lamps};
   }finally{
    await page.setViewportSize(viewport);
    await page.locator('#z-exit').click();await expect(page.locator('#seabreacher-review')).toHaveCount(0);
