@@ -4,6 +4,8 @@ import {liveZ} from './zLive.mjs';
 import {waterRenderer} from './zWater.mjs';
 // Opt-in in-game training scene. Reuses the host renderer; no second WebGL context.
 import * as T from 'three';
+import {swimFish} from './swimFish.ts';
+import {waterBurst} from './waterBurst.mjs';
 import {surfaced} from './zFloat.mjs';
 import {HydroZ, tourFlight} from './zHydro.mjs';
 import {createSeabreacherZVisual,createSeabreacherZHabitatVisual} from './seabreacherZVisual.mjs';
@@ -43,6 +45,10 @@ export function openSeabreacherReview(hooks){
  scene.add(camera);const cockpit=createZCockpit(camera);
  scene.background=new T.Color(0x91bcc7);scene.fog=new T.FogExp2(0x315e64,.032);
  scene.add(new T.HemisphereLight(0xb0e4ed,0x4a594d,1.05));const sun=new T.DirectionalLight(0xfff0da,3.35);sun.position.set(-15,35,-4);scene.add(sun);
+ const burst=waterBurst(scene),schools=swimFish(scene);
+ const fishSites=[{x:2,z:-7,y:-4,kind:2,seed:3},{x:-2,z:13,y:-3,kind:1,seed:1},
+    {x:3,z:20,y:-6,kind:3,seed:5},{x:-3,z:5,y:-9,kind:0,seed:6}];
+ schools(0,fishSites);
  const basin=addBasin(scene),red=liveZ(),silver=createSeabreacherZVisual();
  let vessel=red??silver,live=!!red,hatch=false,tour=-1,look=0;
  scene.add(vessel.root);const fish=addFish(scene);
@@ -57,7 +63,7 @@ export function openSeabreacherReview(hooks){
  const pressed=new Set(),pointers=new Map(),dialog=document.createElement('dialog'),style=document.createElement('style');
  style.textContent='#seabreacher-review::backdrop{background:transparent} #seabreacher-review button:focus-visible{outline:2px solid #b4ffee;outline-offset:2px}';
  dialog.id='seabreacher-review';dialog.setAttribute('aria-labelledby','seabreacher-title');dialog.style.cssText='position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(730px,calc(100vw - 18px));max-height:48dvh;overflow:auto;box-sizing:border-box;background:#081f26ed;color:#def8f3;border:1px solid #508f94;border-radius:12px;padding:10px;font:13px system-ui;';
- dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEABREACHER Z · DIVE LAB</strong><span style="color:#a7d9d2">Fictional training basin</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-emergency">Emergency surface</button><button id="z-reset">Reset simulation</button></div>';
+ dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEABREACHER Z · DIVE LAB</strong><span style="color:#a7d9d2">Training basin · Below 4 m, hold full forward + rise (W + E) to leap</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-emergency">Emergency surface</button><button id="z-reset">Reset simulation</button></div>';
  const angles=document.createElement('button');
  angles.id='side';angles.textContent=portrait?'Chase':'Side view';
  angles.onclick=()=>{observing=false;if(first)toggleView();portrait=!portrait;angles.textContent=portrait?'Chase':'Side view'};
@@ -143,8 +149,9 @@ export function openSeabreacherReview(hooks){
   door.disabled=!safe;door.textContent=hatch?'Close canopy':'Open canopy';
   if(vessel.open||hatch)input={...input,dive:0,throttle:0,trim:0,steer:0,dock:false};
   const s=surfaced(sim.advance(duration,input,env),sim,duration,t+duration);
+  burst(s.pose,duration,(!prior.alt&&s.alt)||(s.mode==='impact'&&prior.mode!=='impact'),s.alt,s.pitch);
   dialog.wave={heave:s.heave,roll:s.roll,pitch:s.pitch,impact:s.slamLevel};
-  dock=releaseDock=false;t+=duration;if(!reduced)fish(t);
+  dock=releaseDock=false;t+=duration;if(!reduced){fish(t);schools(t,fishSites)}
   dialog.controlInput={steer:input.steer,dive:input.dive,trim:input.trim,throttle:input.throttle};
   if(visiting||first||s.emergency||s.collision||input.throttle||input.steer||input.dive||tour>=0)observing=false;
   shoal.disabled=visiting||!!s.emergency;
@@ -175,7 +182,7 @@ export function openSeabreacherReview(hooks){
   optics??=waterRenderer(renderer,scene,sun,dialog,true);
   optics.frame(camera,t,vessel.root,s,first&&!visiting&&!vessel.open);
   if(lastHud<0||t-lastHud>=.12){lastHud=t;Object.assign(dialog.dataset,{depth:String(p.depth),mode:s.mode,docked:s.docked??'',tiles:skinsReady(),view:observing?'fish':visiting?'station':first?'cockpit':'chase',emergency:s.emergency??'',speed:String(s.speed),frames:String(Number(dialog.dataset.frames??0)+1)});const range=Math.hypot(p.x-B.dock.x,p.z-B.dock.z,p.depth-B.dock.depth);
-   output.textContent='Depth '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m · Speed '+Math.abs(s.speed).toFixed(1)+' m/s · Ballast '+Math.round(s.foreBallast*100)+' / '+Math.round(s.aftBallast*100)+'% · Battery '+Math.round(s.battery*100)+'% · O₂ '+Math.round(s.oxygen*100)+'% · CO₂ '+Math.round(s.co2*100)+'% · Station '+range.toFixed(1)+' m · Heading '+Math.round(h*180/Math.PI)+'°';
+   output.textContent=(s.alt?'Air '+s.alt.toFixed(1)+' m · ':'')+'Depth '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m · Speed '+Math.abs(s.speed).toFixed(1)+' m/s · Ballast '+Math.round(s.foreBallast*100)+' / '+Math.round(s.aftBallast*100)+'% · Battery '+Math.round(s.battery*100)+'% · O₂ '+Math.round(s.oxygen*100)+'% · CO₂ '+Math.round(s.co2*100)+'% · Station '+range.toFixed(1)+' m · Heading '+Math.round(h*180/Math.PI)+'°';
    const message=visiting?'Observation station · W/S walk, A/D turn · Return to Z':s.emergency?'Emergency '+s.emergency+' · '+s.mode+(s.mode==='emergency-hold'?' · Obstructed path — reset simulation to recover':''):s.docked?'Station standoff secured':s.collision?'Clearance boundary — turn away':s.mode+' · '+(s.fishDetected?'Fish nearby · passive observation':'Station target: X 8 / Z 14 / 8 m depth / 0°');
    if(status.textContent!==message)status.textContent=message;
   }

@@ -47,10 +47,14 @@ export class SurfaceFloat{
  }
 }
 export function surfaced(s,sim,dt,time,height){
+ if(s.alt>0){
+  sim.float?.reset();s.heave=s.alt;s.verticalSpeed=-s.up;
+  s.slamLevel=0;s.dragScale=0;return s;
+ }
  const f=(sim.float??=new SurfaceFloat()).step(s.pose,s.speed,dt,time,height);
  if(!s.emergency&&!s.collision&&!s.docked)sim.speed=s.speed=clamp(f.speed,-4,4);
  s.heave=f.heave;s.verticalSpeed-=f.velocity;
- s.pitch=clamp(s.pitch+f.pitch,-.219,.219);
+ s.pitch=clamp(s.pitch+f.pitch,-1.3,1.3);
  s.roll=clamp((s.roll||0)+f.roll,-.13,.13);
  s.slamLevel=f.slamLevel;s.dragScale=f.dragScale;
  return s;

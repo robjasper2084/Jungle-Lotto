@@ -1,3 +1,4 @@
+import {shorelineFooting} from './companionRocks.ts';
 import * as T from 'three';
 import {placementQuery} from './placementQuery.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -157,6 +158,8 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  plan.stones.push(...fieldstones);
  const stoneGeometry=shoreStoneGeometry(),nearStone=shoreStoneGeometry('near'),distantStone=shoreStoneGeometry('distant');
  indexBreakers(scene,plan.impacts,nearStone);
+ const footing=shorelineFooting(plan.stones,stoneGeometry,nearStone);
+ terrain.shoreRockTop=footing.top;
  const stoneBounds=shoreStoneBound(stoneGeometry).union(shoreStoneBound(nearStone)).union(shoreStoneBound(distantStone));
  const stones=createShoreDetailPool(scene,stoneGeometry,shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
   near:nearStone,distant:distantStone,viewBound:stoneBounds
@@ -168,7 +171,7 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  const woodMat=new T.MeshStandardMaterial({name:'Aged driftwood on wooded shores',color:0xffffff,roughness:1,flatShading:true});
  const logs=createShoreDetailPool(scene,wood,woodMat,plan.driftwood,'rocks','Natural riverbank driftwood');
  return {rocks:plan.stones.length,plants:plan.plants.length,driftwood:plan.driftwood.length,stats:{rocks:stones.stats,plants:plants.stats,driftwood:logs.stats,get maxDraws(){return stones.stats.maxDraws+2;}},
-  setQuality(quality:string){stones.setQuality(quality);plants.setQuality(quality);logs.setQuality(quality);},
+  setQuality(quality:string){footing.quality(quality);stones.setQuality(quality);plants.setQuality(quality);logs.setQuality(quality);},
   update(x:number,z:number){stones.update(x,z);plants.update(x,z);logs.update(x,z);}
  };
 }

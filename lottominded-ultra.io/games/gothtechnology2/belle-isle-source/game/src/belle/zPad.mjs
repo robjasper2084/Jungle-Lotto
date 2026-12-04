@@ -136,7 +136,7 @@ export function addPad(d,style,hooks){
   if(band==null)band=Math.floor(depth/3);
   if(depth>=3*(band+1)||depth<band*3-.13){band=Math.floor(depth/3);pulse(14,now)}
   if(now-stamp<70)return;stamp=now;
-  if(firstHelp){firstHelp=false;say('Training basin · Hold Dive or Rise for powered depth control',4600)}
+  if(firstHelp){firstHelp=false;say('Dive 4 m · Hold full Thrust + Rise (W + E) to leap',4600)}
   if(now>until)info.textContent='';
   gas.disabled=!!(s.emergency||s.docked);cam.disabled=walk;
   const phase=reverse?'REVERSE':pressed?'FULL':latched?'COAST':'THRUST';
@@ -145,9 +145,9 @@ export function addPad(d,style,hooks){
   const a=mode();if(a!==lastAction){lastAction=a;context.innerHTML=svg(a==='Return'?'Release':a)+a}
   const v=Math.abs(s.speed);
   speed.querySelector('b').textContent=(s.speed<0?'−':'')+v.toFixed(1);
-  speed.querySelector('strong').textContent=tour&&alert==='CLEAR'?'TOUR':latched&&alert==='CLEAR'?'CRUISE':alert;
+  speed.querySelector('strong').textContent=s.alt?'AIR '+s.alt.toFixed(1)+' m':s.mode==='impact'?'SPLASH':tour&&alert==='CLEAR'?'TOUR':latched&&alert==='CLEAR'?'CRUISE':alert;
   speed.querySelector('i').style.transform='scaleX('+Math.min(v/4,1)+')';
-  speed.classList.toggle('warn',!['CLEAR','DOCKED'].includes(alert));
+  speed.classList.toggle('warn',!s.alt&&!['CLEAR','DOCKED'].includes(alert));
   power.dataset.fast=String(v>=3&&s.battery>.15);power.querySelector('span').textContent=Math.round(100*s.battery)+'%';
   const n=navigator.onLine?'net':'offline';if(n!==lastSource){lastSource=n;power.querySelector('i').innerHTML=svg(n);power.title=n==='net'?'Device network available':'Offline';power.setAttribute('aria-label',power.title)}
   gauge.setAttribute('aria-valuenow',depth.toFixed(1));

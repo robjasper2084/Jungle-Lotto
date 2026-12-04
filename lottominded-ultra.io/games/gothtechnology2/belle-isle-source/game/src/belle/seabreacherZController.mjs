@@ -54,7 +54,7 @@ class SeabreacherZController{
    this.stopMotion?.();this.targetDepth=0;this.speed=0;this.distress=true;this.foreBallast=0;this.aftBallast=0;this.light='off';
    if(!s.surfaceClear){this.mode='emergency-hold';this.verticalSpeed=0;return;}
   }else if(this.freeMotion){
-   this.distress=false;motion=this.freeMotion(dt,input);
+   this.distress=false;motion=this.freeMotion(dt,input,env);
   }else{
    this.distress=false;
    const dive=clamp(input.dive,-1,1);

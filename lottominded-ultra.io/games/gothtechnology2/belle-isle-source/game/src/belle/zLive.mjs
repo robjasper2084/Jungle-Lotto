@@ -1,3 +1,4 @@
+import {waterSheet} from './zSheet.mjs';
 import {skin} from './zSkins.mjs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -47,7 +48,9 @@ export function liveZ(){
  rig.traverse(o=>{if(o.name.startsWith('Rocker'))switches.push(o);if(o.name.startsWith('Button'))thumbs.push(o)});
  switches.sort((a,b)=>b.position.x-a.position.x);
  let last=-1,spin=0,open=0;
+ const sheet=waterSheet([...materials.values()].filter(m=>/Rosso|Race enamel/i.test(m.name)));
  function apply(s,y,dt=0,t=0,first=false,hatchOpen=false,input={}){
+  sheet(s,t);
   const p=s.pose,v=s.speed;
   root.position.set(p.x,y-p.depth,p.z);root.rotation.y=p.heading;
   rig.rotation.x=-s.pitch;rig.rotation.z=s.roll||0;

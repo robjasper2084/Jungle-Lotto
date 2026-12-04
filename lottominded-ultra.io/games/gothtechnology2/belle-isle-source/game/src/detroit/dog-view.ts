@@ -2,6 +2,10 @@ import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import type {DogCompanion} from './companion.ts';
+import {DogFooting} from './dog-footing.ts';
+
+export type WaterFooting={paddle:number;wet:number;rock:boolean;floor:(x:number,z:number)=>number;reduced?:boolean;
+  last?:{x:number;y:number;z:number;heading:number};alpha?:number};
 
 export class DogView {
   root=new T.Group();model:T.Object3D;mixer:T.AnimationMixer;
@@ -12,6 +16,29 @@ export class DogView {
   private supportPoint=new T.Vector3();private supportMatrix=new T.Matrix4();private groundInverse=new T.Matrix4();
   private supportAge=1;private supportSit=-1;private supportLie=-1;private supportLift=0;
   gait='idle';
+  private footing?:DogFooting;
+  private wetCoats:{m:T.MeshStandardMaterial;color:T.Color;rough:number}[]=[];
+  private lastWet=0;
+  private paddling=0;
+  private swimPhase=0;
+  private setWet(wet:number){
+    if(this.lastWet===wet)return;
+    // The cabin dog shares the source. Never darken the shared materials.
+    if(!this.wetCoats.length)this.model.traverse(o=>{
+      const mesh=o as T.Mesh;if(!mesh.isMesh)return;
+      const copy=(src:T.Material)=>{
+        if(!(src instanceof T.MeshStandardMaterial))return src;
+        const m=src.clone();m.onBeforeCompile=src.onBeforeCompile;m.customProgramCacheKey=src.customProgramCacheKey;
+        this.wetCoats.push({m,color:m.color.clone(),rough:m.roughness});return m;
+      };
+      mesh.material=Array.isArray(mesh.material)?mesh.material.map(copy):copy(mesh.material);
+    });
+    for(const {m,color,rough} of this.wetCoats){
+      m.color.copy(color).multiplyScalar(1-.32*wet);
+      m.roughness=T.MathUtils.lerp(rough,.31,wet);
+    }
+    this.lastWet=wet;
+  }
   constructor(asset:GLTF,coat:'fawn'|'chestnut'='fawn'){
     this.model=clone(asset.scene);this.root.name='Digital Static Boerboel companion';
     this.root.add(this.ground);this.ground.add(this.model);
@@ -27,10 +54,24 @@ export class DogView {
     for(const kind of ['head','jaw']){const node=this.model.getObjectByName(kind);if(node)this.accents.push({node,base:node.quaternion.clone(),kind});}
     this.model.traverse(o=>{const mesh=o as T.SkinnedMesh;if(!mesh.isSkinnedMesh)return;const p=mesh.geometry.getAttribute('position');this.supports.push({mesh,indices:Array.from({length:p.count},(_,i)=>i).filter(i=>p.getY(i)<.7)});});
   }
-  update(dog:DogCompanion,dt:number){
+  update(dog:DogCompanion,dt:number,surface?:WaterFooting){
+    this.footing?.restore();
+    this.setWet(surface?.wet??0);
+    this.paddling+=((surface?.paddle??0)-this.paddling)*(1-Math.exp(-dt*14));
+    this.swimPhase=(this.swimPhase+dt*(1.04+.22*dog.speed))%1;
+    const oldY=this.root.position.y,near=Math.hypot(dog.x-this.root.position.x,dog.z-this.root.position.z)<1;
     this.root.position.set(dog.x,dog.y+.018,dog.z);this.root.rotation.y=dog.heading;
-    this.ground.rotation.set(dog.groundPitch,0,dog.groundRoll);
-    const move=T.MathUtils.smoothstep(dog.speed,.05,.55),run=T.MathUtils.smoothstep(dog.speed,2.2,4.5);
+    const last=surface?.last;
+    if(last&&Math.hypot(dog.x-last.x,dog.z-last.z)<2){
+      const weight=1-(surface?.alpha??1),angle=last.heading-dog.heading;
+      this.root.position.x+=(last.x-dog.x)*weight;this.root.position.z+=(last.z-dog.z)*weight;
+      this.root.position.y+=(last.y-dog.y)*weight;
+      this.root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*weight;
+    }
+    if(!surface?.reduced)this.root.position.y+=this.paddling*.018*Math.sin(this.swimPhase*4*Math.PI);
+    if(surface&&near)this.root.position.y=T.MathUtils.clamp(this.root.position.y,oldY-6*dt,oldY+8*dt);
+    this.ground.rotation.set(T.MathUtils.lerp(dog.groundPitch,-.14,this.paddling),0,dog.groundRoll*(1-this.paddling));
+    const move=T.MathUtils.smoothstep(dog.speed,.05,.55)*(1-this.paddling),run=T.MathUtils.smoothstep(dog.speed,2.2,4.5);
     const goals=[1-move,move*(1-run),move*run],blend=1-Math.exp(-dt*9);
     const pose=dog as DogCompanion&{sit?:number;lie?:number;excitement?:number;barking?:number;lookYaw?:number},lie=this.lying?Math.max(0,Math.min(1,pose.lie??0)):0,sit=this.seated?Math.max(0,Math.min(1-lie,pose.sit??0)):0;
     this.seated?.setEffectiveWeight(sit);this.lying?.setEffectiveWeight(lie);
@@ -62,5 +103,10 @@ export class DogView {
       this.supportSit=sit;this.supportLie=lie;this.supportAge=0;
     }
     if(sit+lie>.001)this.ground.position.y=this.supportLift;else this.supportLift=0;
+    if(surface&&(surface.rock||this.paddling>.002)){
+      this.footing??=new DogFooting(this.model);
+      this.footing.update(this.root,this.ground.rotation.x,this.ground.rotation.z,this.paddling,this.swimPhase,surface.floor);
+    }
+    if(this.paddling>.5)this.gait='swim';
   }
 }

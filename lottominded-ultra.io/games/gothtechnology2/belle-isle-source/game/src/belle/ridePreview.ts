@@ -39,7 +39,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  if(!context)throw new Error('Ride preview unavailable: a WebGL2 context could not be created.');
  const renderer=ownedRenderer=new T.WebGLRenderer({canvas,context,...attributes});
  renderer.setPixelRatio(1);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
- const labels=Array.from(row.querySelectorAll<HTMLLabelElement>('label'));
+ const labels=Array.from(row.querySelectorAll<HTMLLabelElement>('label')).filter(card=>!card.dataset?.marine);
  const slots=labels.map(label=>label.querySelector<HTMLElement>('.ride-preview-slot')!);
  const scenes=labels.map(()=>new T.Scene()),models:T.Group[]=[];
  const readySources=new Map<number,T.Object3D>(),requested=new Set<number>([0]);

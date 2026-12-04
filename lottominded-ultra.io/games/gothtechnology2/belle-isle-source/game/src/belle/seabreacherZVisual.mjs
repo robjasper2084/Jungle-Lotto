@@ -1,3 +1,4 @@
+import {waterSheet} from './zSheet.mjs';
 // Original procedural review geometry for a fictional game vehicle, not an engineered pressure vessel.
 import * as T from 'three';
 const mat=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.55,metalness:.35,...extra});
@@ -44,7 +45,9 @@ export function createSeabreacherZVisual(){
   for(const z of [-.65,.65])add(struts,'Landing support',legGeo,metal,[side*.45,-.52,z]);
   add(struts,'Landing skid',skidGeo,rubber,[side*.45,-.75,0]);
  }
- return {root,apply(snapshot,waterHeight){
+ const sheet=waterSheet([hullMat]);
+ return {root,apply(snapshot,waterHeight,dt=0,t=0){
+  if(snapshot)sheet(snapshot,t);
   const p=snapshot?.pose;
   if(!p||![p.x,p.z,p.depth,p.heading,waterHeight].every(Number.isFinite)||p.depth<0){root.visible=false;return false;}
   root.visible=true;root.position.set(p.x,waterHeight-p.depth,p.z);root.rotation.y=p.heading;

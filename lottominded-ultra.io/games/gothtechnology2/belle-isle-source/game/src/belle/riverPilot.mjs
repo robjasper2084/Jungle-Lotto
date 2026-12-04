@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {waterBurst} from './waterBurst.mjs';
 import {HydroZ} from './zHydro.mjs';
 import {surfaced} from './zFloat.mjs';
 import {createBoatPad} from './racePad.mjs';
@@ -7,7 +8,19 @@ import {detailCraft} from './zDetail.mjs';
 import {liveZ} from './zLive.mjs';
 import {createZCockpit} from './seabreacherZInteriors.mjs';
 import {getDisplayedWater} from './displayedWater.ts';
-import {afloat} from './riverClearance.mjs';
+export function afloat(terrain,p,q){
+ const r=3;
+ if(p.depth!==0||q.depth!==0||terrain.land(q.x,q.z,0))return false;
+ for(let k=0;k<8;k++){
+  const a=k*Math.PI/4;
+  if(terrain.land(q.x+Math.sin(a)*r,q.z+Math.cos(a)*r,0))return false;
+ }
+ const dist=Math.hypot(q.x-p.x,q.z-p.z),d=dist>1e-8?
+  {x:(q.x-p.x)/dist,y:0,z:(q.z-p.z)/dist}:{x:Math.sin(q.heading),y:0,z:Math.cos(q.heading)};
+ for(const y of [.42,1.35])if(terrain.raycastFlight({x:p.x,y,z:p.z},d,dist+.01,r)!==null)return false;
+ return true;
+}
+
 export function launchPoint(terrain,berth,kind){
  // Find the first open berth exit, never spawn on a pier or submerged.
  for(const dist of [0,4,9,14,19,25,35,50,67]){
@@ -28,9 +41,23 @@ export function riverPilot(host,p,home,exit){
  #river-pilot #r-dial{top:15px;bottom:auto}`;
  let active=true,first=!!host.first,clock=host.time(0);
  const keys=new Set(),toggle=()=>first=!first;
- let lab,loading=false;
+ const burst=waterBurst(scene);
+ let lab,loading=false,leap=false,note='',noteUntil=0;
+ // The charted river supports surface travel only. Preflight the full
+ // above-water arc, then retain the regular per-step horizontal sweep.
+ function clearArc(){
+  const d={x:Math.sin(p.heading),z:Math.cos(p.heading),y:0};
+  const dist=h.speed*1.7+1;
+  for(const y of [1,3,5,6.5]){
+   const o={x:p.x,z:p.z,y};
+   if(terrain.raycastFlight(o,d,dist,3)!=null||world.trafficRay(o,d,dist,3)!=null)return false;
+  }
+  for(let i=1;i<=Math.ceil(dist);i++)
+   if(!afloat(terrain,p,{...p,x:p.x+i*d.x,z:p.z+i*d.z}))return false;
+  return true;
+ }
  async function dive(){
-  if(lab||loading||!active)return;
+  if(h.alt||lab||loading||!active)return;
   loading=true;reset();h.speed=h.drive=h.helm=0;
   const b=pad.d.querySelector('[data-cmd=basin]');b.textContent='Loading…';
   try{
@@ -47,13 +74,18 @@ export function riverPilot(host,p,home,exit){
   }finally{loading=false}
  }
  const pad=createBoatPad({kind:'river',dive,camera:toggle,action:()=>dispose(),allowed:()=>active});
- pad.d.hidden=false;pad.board.textContent=home.menu?'Rides':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
+ pad.d.hidden=false;pad.board.textContent=home.swimmer?'Swim':home.menu?'Island':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
  dialog.oncancel=e=>{e.preventDefault();dispose()};
- const reset=()=>{keys.clear();pad.reset()};
+ const jump=document.createElement('button');jump.textContent='Leap · E';
+ jump.title='Surface leap at 3 m/s or faster in open water';
+ jump.style.cssText='position:absolute;left:50%;top:94px;transform:translateX(-50%);background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:18px;padding:10px 18px;min-height:42px;font:bold 14px system-ui;pointer-events:auto';
+ dialog.append(jump);jump.onclick=()=>{leap=true};
+ const reset=()=>{leap=false;keys.clear();pad.reset()};
  const listener=new AbortController();
  window.addEventListener('blur',reset,{signal:listener.signal});
  window.addEventListener('keydown',e=>{
   if(lab||loading||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.code==='KeyE'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)leap=true;return}
   if(e.code==='KeyQ'&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();void dive();return}
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyV','KeyF'].includes(e.code))return;
   e.preventDefault();e.stopImmediatePropagation();keys.add(e.code);
@@ -62,7 +94,7 @@ export function riverPilot(host,p,home,exit){
  window.addEventListener('keyup',e=>keys.delete(e.code),{signal:listener.signal});
  dialog.showModal();
  function dispose(){
-  if(!active)return;active=false;lab?.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
+  if(!active)return;active=false;burst.dispose();lab?.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
   scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit()
  }
  const down=(...k)=>Number(k.some(i=>keys.has(i)));
@@ -73,11 +105,18 @@ export function riverPilot(host,p,home,exit){
   clock=host.time(dt);
   const command=pad.read({throttle:down('KeyW','ArrowUp')-down('KeyS','ArrowDown'),
    steer:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),brake:!!down('Space')});
+  const airborne=h.alt>0;
+  if(leap&&!airborne&&!h.recovery){
+   note=h.speed<3?'Reach 7 mph':clearArc()?'':'Find open water';
+   noteUntil=clock+2;
+   if(!note){h.alt=.001;h.up=8.1}
+  }
+  leap=false;
   let hit=false;
   for(let n=0,steps=Math.ceil(dt*60);n<steps;n++){
    const t=dt/steps;h.depthLimit=0;
    const {heading}=h.freeMotion(t,{throttle:command.brake?0:command.throttle,steer:-command.steer});
-   if(command.brake)h.speed*=Math.exp(-3*t);
+   if(command.brake&&!h.alt)h.speed*=Math.exp(-3*t);
    const sign=Math.sign(h.speed)||1,d={x:sign*Math.sin(heading),z:sign*Math.cos(heading),y:0},dist=Math.abs(h.speed)*t;
    const next={...p,x:p.x+d.x*dist,z:p.z+d.z*dist,heading};
    if(Math.max(Math.abs(next.x),Math.abs(next.z))>7397||!afloat(terrain,p,next)||world.trafficRay({...p,y:1},d,dist+.01,3)!=null){
@@ -87,6 +126,8 @@ export function riverPilot(host,p,home,exit){
   water?.forView(clock,p.x,p.z);
   const s=surfaced(h.snapshot(),h,dt,clock,(x,z)=>water?.height(x,z)||0);
   const x=Math.sin(p.heading),z=Math.cos(p.heading);
+  burst(p,dt,airborne!==!!s.alt,s.alt,s.pitch);
+  jump.textContent=s.alt?'Air · '+s.alt.toFixed(1)+' m':h.recovery?'Splash':note&&clock<noteUntil?note:'Leap · E';
   v.apply(s,s.heave,dt,clock,first,false,{steer:-command.steer,throttle:command.throttle});trim?.update();
   if(!red)v.root.visible=!first;dash.update(s,!red&&first);
   cam.up.set(0,1,0);cam.aspect=r.domElement.clientWidth/r.domElement.clientHeight;
@@ -101,11 +142,11 @@ export function riverPilot(host,p,home,exit){
    if(contact!=null)cam.position.copy(aim).addScaledVector(d,Math.max(.25,contact-.2));cam.fov=58;
   }
   cam.lookAt(aim);cam.updateProjectionMatrix();cam.updateMatrixWorld();
-  world.boatWake({x:p.x,z:p.z,dx:x,dz:z,width:1.7,length:9,power:Math.abs(h.speed)*.18});
+  world.boatWake(s.alt?null:{x:p.x,z:p.z,dx:x,dz:z,width:1.7,length:9,power:Math.abs(h.speed)*.18});
   scene.userData.waterHelm?.set(p.x,p.z,first?x:0,first?z:0);
   world.update(clock,p.x,p.z,cam);r.render(scene,cam);
-  dialog.wave={y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first};
-  pad.paint({speed:h.speed,max:4,title:hit?'CONTACT':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit,
+  dialog.wave={alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first};
+  pad.paint({speed:h.speed,max:4,title:hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit,
     info:(red?'No. 21':'Silver sub')+' · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier',first});
  }};
 }

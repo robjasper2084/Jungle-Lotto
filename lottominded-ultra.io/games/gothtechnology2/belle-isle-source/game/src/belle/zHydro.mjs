@@ -10,20 +10,48 @@ export function tourFlight(t){
  return {throttle:t<3.3||t>=34?0:t>=16&&t<20?.62:.86,
    dive:t>=4&&t<16?1:t>=20?-1:0,steer:t>=3.3?-.81+.046*Math.sin(2*t):0,trim:0};
 }
+function clearLanding(env,p,dist){
+ if(!env)return false;
+ const q={...p,depth:0};
+ for(let i=0;i<=8;i++){
+  q.x=p.x+Math.sin(p.heading)*dist*i/8;
+  q.z=p.z+Math.cos(p.heading)*dist*i/8;
+  const column=env.sample(q.x,q.z);
+  if(!column?.wet||!column.surfaceClear||!(column.bottomDepth>=limits.bedClearance))return false;
+ }
+ return env.sweep(p,q)===true;
+}
 export class HydroZ extends SeabreacherZController {
  stopMotion(){
-  this.float?.reset();
+  this.float?.reset(); this.alt=this.up=this.recovery=this.runup=0;
   this.roll=this.yawRate=this.plane=this.helm=this.cavTimer=this.cavitation=this.drive=0;
  }
  snapshot(){
   const {roll,yawRate,plane,helm,cavTimer,cavitation,drive}=this;
-  return {...super.snapshot(),roll,yawRate,plane,helm,cavTimer,cavitation,drive};
+  const s=super.snapshot();
+  if(this.alt>0)s.mode=this.up>0&&this.alt<.72?'breaching':'airborne';
+  else if(this.recovery>0)s.mode='impact';
+  return {...s,alt:this.alt,up:this.up,roll,yawRate,plane,helm,cavTimer,cavitation,drive};
  }
- freeMotion(dt,input){
+ freeMotion(dt,input,env){
   const {depth,heading}=this.pose;
+  if(this.alt>0){
+   this.alt+=this.up*dt-.5*gravity*dt*dt;
+   this.up-=gravity*dt;
+   this.pitch=Math.atan2(this.up,Math.max(1,this.speed))-.04;
+   this.verticalSpeed=0;
+   if(this.alt<=0){
+    const steep=Math.abs(Math.sin(this.pitch));
+    this.speed*=1-.36*steep**2;
+    this.verticalSpeed=Math.min(this.depthLimit/dt, -this.up*(1-.76*steep));
+    this.alt=this.up=0;this.recovery=.5;
+   }
+   return {heading};
+  }
+  this.recovery=Math.max(0,this.recovery-dt);
   const wet=clamp(depth/.72,0,1), inertia=mass+340*wet;
   const v=Math.abs(this.speed), q=pressure(v);
-  this.drive=follow(this.drive,axis(input.throttle),dt,.09);
+  this.drive=follow(this.drive,axis(input.throttle)*(1-this.recovery),dt,.09);
   this.helm=follow(this.helm,axis(input.steer),dt,.105);
   // High jet load can stall the foils briefly. Cooldown prevents chatter.
   this.cavTimer=Math.max(0,this.cavTimer-dt);
@@ -60,7 +88,21 @@ export class HydroZ extends SeabreacherZController {
   const damping=2.0+.74*Math.abs(this.verticalSpeed);
   const ceiling=(depth>0&&!(axis(input.throttle)>0&&this.drive>.04&&this.pitch>.012&&flow>.25))?
     Math.min(depth,.18):0;
-  const maxV=limits.maxVerticalSpeed;
+  // Predict crossing of the flat basin surface in downward-positive coordinates.
+  // Full power plus sustained rise arms the arcade assist. Partial power stays precise.
+  const rising=depth>0&&pitchDemand<-.85&&this.drive>.94&&flow>3&&!this.recovery;
+  this.runup=rising?Math.max(depth,this.runup):0;
+  if(this.runup>=2.5 && depth<=2.5){
+   const v=Math.min(8.25,Math.max(.8,-this.verticalSpeed)+15*dt);
+   this.verticalSpeed=-v;
+   this.pitch=Math.atan2(v,flow);
+   this.targetDepth=Math.max(0,depth-v*dt);
+   if(v>=8 && depth<=v*dt && clearLanding(env,this.pose,flow*2*v/gravity+.4)){
+    this.alt=Math.max(.0001,v*dt-depth);this.up=v;this.runup=0;
+   }
+   return {heading};
+  }
+  const maxV=limits.maxVerticalSpeed+this.recovery*4;
   this.verticalSpeed=clamp(this.verticalSpeed+dt*(sink-damping*this.verticalSpeed),
     Math.max(-maxV,(ceiling-depth)/dt),Math.min(maxV,(this.depthLimit-depth)/dt));
   this.targetDepth=clamp(depth+this.verticalSpeed*dt,0,this.depthLimit);
