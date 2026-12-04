@@ -159,12 +159,37 @@ test('restoration wait resolves after subsequent synchronous renderer reset list
  assert.equal(getEventListeners(f.canvas,'webglcontextrestored').length,1);
  f.canvas.removeEventListener('webglcontextrestored',resetHandler);
 });
+test('startup restoration wait survives native listener microtask checkpoints without certifying an old epoch',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const microtasks=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+ const f=fixture();f.lose();let resolved=false,rendererReset=false,resolvedAfterReset=false;
+ let prepared:ReturnType<typeof captureStartupContext>|undefined;
+ const waiting=waitForStartupContext(f.typed).then(()=>{resolved=true;resolvedAfterReset=rendererReset;prepared=captureStartupContext(f.typed);});
+ t.mock.timers.tick(0);await microtasks();assert.equal(resolved,false);
+ f.canvas.addEventListener('webglcontextrestored',()=>{rendererReset=true;});
+ captureStartupContext(f.typed);
+ f.setLost(false);
+ for(const listener of getEventListeners(f.canvas,'webglcontextrestored')){
+  listener.call(f.canvas,new Event('webglcontextrestored'));await microtasks();
+  assert.equal(resolved,false,'Startup readiness must wait until every native listener has finished');
+ }
+ t.mock.timers.tick(0);await waiting;
+ assert.equal(resolvedAfterReset,true);assert.equal(prepared!.generation,1);checkStartupContext(f.typed,prepared!);
+});
 
-test('restoration wait does not resolve when a second loss occurs before its microtask',async()=>{
+test('restoration wait does not resolve when a second loss occurs before its readiness task',async()=>{
  const f=fixture();f.lose();let resolved=false;
  const waiting=waitForStartupContext(f.typed).then(()=>{resolved=true;});
  f.restore();f.lose();await tick();assert.equal(resolved,false);
  f.restore();await waiting;assert.equal(resolved,true);
+});
+test('cancelling a restored startup waiter removes its queued readiness task',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});const f=fixture();f.lose();
+ const cancel=new AbortController(),reason=Error('Owner cancelled before readiness');let resolved=false;
+ const waiting=waitForStartupContext(f.typed,{signal:cancel.signal}).then(()=>{resolved=true;});
+ const rejected=assert.rejects(waiting,error=>error===reason);
+ f.restore();cancel.abort(reason);await rejected;t.mock.timers.tick(0);await tick();
+ assert.equal(resolved,false);assert.equal(getEventListeners(f.canvas,'webglcontextrestored').length,0);assert.equal(getEventListeners(cancel.signal,'abort').length,0);
 });
 
 test('restoration timeout and cancellation remove temporary listeners',async t=>{

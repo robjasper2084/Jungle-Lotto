@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope} from './graphics-recovery-evidence-contract.mjs';
+import {assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
 
 function cycle(){
  const snapshot={state:{phase:'ready',generation:0,losses:0,recoveries:0},identity:{scene:'scene-a',hero:'hero-a',vehicle:'onewheel'},
@@ -35,4 +35,22 @@ test('recovery proof rejects state replacement, visual downgrade, stale resource
   c=>c.contextEvents.pop(),c=>c.contextEvents[0].trusted=false,
  ];
  for(const change of cases){const c=cycle();change(c);assert.throws(()=>assertRecoveryCycle(c),change.toString());}
+});
+test('a failed in-flight cycle retains baseline, held state and native events without satisfying success gates',()=>{
+ const complete=cycle(),{after,...partial}=complete;
+ partial.eventStartIndex=2;partial.stage='failed';partial.failureStage='restore-requested';partial.failure='Timeout waiting for ready';
+ const report={navigations:[{}],cycles:[partial],contextEvents:[]};
+ const state={...after,state:{phase:'failed',generation:1,losses:1,recoveries:0,message:'WebGL context changed during graphics restoration'}};
+ const events=[...complete.contextEvents,...complete.contextEvents.map(event=>({...event,atMs:100}))];
+ retainRecoveryObservation(report,partial,{state,document:'document-a',canvasSame:true,events,elapsedMs:90000});
+ assert.deepEqual(report.contextEvents,events);assert.deepEqual(partial.contextEvents,events.slice(2));
+ assert.equal(report.lastState,state);assert.equal(partial.lastState,state);assert.equal(partial.navigationsAfter,1);
+ assert.equal(partial.before,complete.before);assert.equal(partial.lost,complete.lost);assert.equal(partial.held,complete.held);
+ assert.equal(partial.failure,'Timeout waiting for ready');assert.equal(partial.failureStage,'restore-requested');
+ assert.equal(partial.after,undefined);assert.equal(partial.result,undefined);assert.throws(()=>assertRecoveryCycle(partial));
+ const saved=JSON.parse(JSON.stringify(report));assert.equal(saved.cycles[0].lastState.state.recoveries,0);assert.equal(saved.cycles[0].contextEvents.length,2);
+ // Final observation outside an active cycle must not overwrite a completed cycle.
+ const beforeFinal=JSON.stringify(partial);retainRecoveryObservation(report,undefined,{state:null,events:[]});
+ assert.equal(JSON.stringify(partial),beforeFinal);
+ assert.deepEqual(report.contextObservations[0].events,events,'A later unavailable document cannot erase recorded native events');
 });

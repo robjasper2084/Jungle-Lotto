@@ -8,7 +8,7 @@ import {createRequire} from 'node:module';
 import {resolve,relative} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {assertGeneratedTimingChange} from './staged-landmark-comparison-contract.mjs';
-import {assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope} from './graphics-recovery-evidence-contract.mjs';
+import {assertNativeRecoveryGpu,assertRecoveryCycle,recoveryEvidenceScope,retainRecoveryObservation} from './graphics-recovery-evidence-contract.mjs';
 
 const game=resolve(import.meta.dirname,'..'),repo=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:game,encoding:'utf8'}).trim();
 const device=process.env.BELLE_RECOVERY_DEVICE??'desktop';
@@ -27,7 +27,7 @@ const report={version:1,...recoveryEvidenceScope,passed:false,status:'starting',
  errors:[],console:[],failedRequests:[],navigations:[],consumedCompiled:[],contextEvents:[],cycles:[],screenshots:[],elapsedWallMs:null};
 await mkdir(output,{recursive:true});
 const save=()=>writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
-let browser,page,server,timer,stopped=false;
+let browser,page,server,timer,activeCycle,stopped=false;
 const pendingResponses=new Set();
 const check=()=>{if(stopped||Date.now()-started>=limitMs)throw Error('Graphics recovery evidence exceeded its 32-minute deadline');};
 async function compiledFiles(directory,base=directory,files=[]){
@@ -71,6 +71,15 @@ async function build(){
  report.build.marker=marker;await save();return dist;
 }
 async function snapshot(){check();return page.evaluate(()=>window.__belleGraphicsRecovery());}
+async function retainProgress(){
+ const observation=await page.evaluate(startedAtMs=>{
+  const evidence=window.__graphicsEvidence;
+  return{state:window.__belleGraphicsRecovery?.()??null,document:window.__graphicsEvidenceDocument??null,
+   canvasSame:evidence?document.querySelector('#game')===evidence.canvas:null,events:evidence?.events??[],
+   elapsedMs:startedAtMs===null?null:performance.now()-startedAtMs};
+ },activeCycle?.startedAtMs??null);
+ retainRecoveryObservation(report,activeCycle,observation);await save();
+}
 async function stablePausedSnapshot(){
  const deadline=Date.now()+60_000;let previous,count=0,lastFrame=-1;
  while(Date.now()<deadline){
@@ -150,28 +159,31 @@ try{
  });
  for(let index=0;index<2;index++){
   check();report.status='cycle-'+(index+1);
+  const cycle=activeCycle={index:index+1,stage:'waiting-for-baseline',eventStartIndex:report.contextEvents.length};
+  report.cycles.push(cycle);await save();
   const before=await stablePausedSnapshot();
+  cycle.before=before;cycle.stage='baseline';await retainProgress();
   assert.equal(before.quality,'high');assert.equal(before.effectiveQuality,'high');assert.equal(before.cap,cap);
   await screenshot('cycle-'+(index+1)+'-before');
   const navigationsBefore=report.navigations.length;
   const start=await page.evaluate(()=>{
    const proof=window.__graphicsEvidence;return{document:window.__graphicsEvidenceDocument,eventCount:proof.events.length,atMs:performance.now()};
   });
+  Object.assign(cycle,{documentBefore:start.document,navigationsBefore,eventStartIndex:start.eventCount,startedAtMs:start.atMs,stage:'loss-requested'});
+  await save();
   await page.evaluate(()=>window.__graphicsEvidence.extension.loseContext());
   await page.waitForFunction(()=>window.__belleGraphicsRecovery().state.phase==='lost',undefined,{timeout:5000});
-  const lost=await snapshot();await page.waitForTimeout(200);const held=await snapshot();
+  cycle.lost=await snapshot();cycle.stage='lost';await retainProgress();
+  await page.waitForTimeout(200);cycle.held=await snapshot();cycle.stage='held-lost';await retainProgress();
   await screenshot('cycle-'+(index+1)+'-lost');
+  cycle.stage='restore-requested';await save();
   await page.evaluate(()=>window.__graphicsEvidence.extension.restoreContext());
   await page.waitForFunction(recoveries=>{
    const s=window.__belleGraphicsRecovery();return s.state.phase==='ready'&&s.state.recoveries===recoveries+1;
   },before.state.recoveries,{timeout:90_000,polling:100});
-  const after=await stablePausedSnapshot();await screenshot('cycle-'+(index+1)+'-after');
-  const end=await page.evaluate(start=>({document:window.__graphicsEvidenceDocument,canvasSame:document.querySelector('#game')===window.__graphicsEvidence.canvas,
-   events:window.__graphicsEvidence.events.slice(start.eventCount),elapsedMs:performance.now()-start.atMs}),start);
-  const cycle={index:index+1,before,lost,held,after,documentBefore:start.document,documentAfter:end.document,canvasSame:end.canvasSame,
-   navigationsBefore,navigationsAfter:report.navigations.length,contextEvents:end.events,elapsedMs:end.elapsedMs};
-  report.cycles.push(cycle);report.contextEvents.push(...end.events);await save();
-  cycle.result=assertRecoveryCycle(cycle);await save();
+  cycle.stage='ready';await retainProgress();
+  cycle.after=await stablePausedSnapshot();await retainProgress();await screenshot('cycle-'+(index+1)+'-after');
+  cycle.result=assertRecoveryCycle(cycle);cycle.stage='verified';await save();activeCycle=undefined;
  }
  await page.locator('#pause').click();
  const prior=await snapshot();
@@ -183,10 +195,14 @@ try{
  assert(report.consumedCompiled.some(file=>file.file.endsWith('.js')),'Browser module identity was not recorded');
  assert.equal(report.cycles.length,2);assert.equal(report.cycles.every(cycle=>cycle.result?.passed===true),true);
  report.passed=true;report.status='supplemental-recovery-passed';
-}catch(error){report.errors.push(errorText(error));report.status='failed';process.exitCode=1;}
+}catch(error){
+ report.errors.push(errorText(error));report.status='failed';process.exitCode=1;
+ if(activeCycle){activeCycle.failureStage=activeCycle.stage;activeCycle.stage='failed';activeCycle.failure=errorText(error);}
+ await save();
+}
 finally{
  clearTimeout(timer);
- if(page)try{report.lastState=await page.evaluate(()=>window.__belleGraphicsRecovery?.()??null);}catch{}
+ if(page)try{await retainProgress();}catch(error){report.errors.push('Final diagnostic capture: '+errorText(error));}
  await browser?.close().catch(error=>{report.errors.push(errorText(error));});
  await Promise.all([...pendingResponses]);
  if(server)await new Promise(resolve=>server.close(resolve));

@@ -853,25 +853,25 @@
     },
     "src/belle/startupWork.ts": {
       "historicBlob": "5659cf6b176d624275255bbb8fa1acd78032dd91",
-      "integratedBlob": "478a0283493c1372270ea8742c7707819879e32e",
+      "integratedBlob": "7e79d6d938813708d8d7dba44171c29eff6131ba",
       "edits": [
         {
           "offset": 2594,
-          "length": 4536,
+          "length": 4788,
           "historicText": "const uploaded=new WeakMap<object,WeakMap<Texture,number>>();\nexport type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>;\n/** Uploads cached textures only once per renderer/version, in short UI-friendly batches.\n * Never touches framebuffer textures; those are owned by their render-target passes. */\n"
         },
         {
-          "offset": 7308,
+          "offset": 7560,
           "length": 730,
           "historicText": " let versions=uploaded.get(renderer);if(!versions){versions=new WeakMap();uploaded.set(renderer,versions);}\n"
         },
         {
-          "offset": 8126,
+          "offset": 8378,
           "length": 396,
           "historicText": "  checkStartupAbort(signal);\n  if(texture.isRenderTargetTexture||!texture.image||versions.get(texture)===texture.version)continue;\n  renderer.initTexture(texture);versions.set(texture,texture.version);count++;batch++;\n  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);batch=0;begin=performance.now();}\n"
         },
         {
-          "offset": 8525,
+          "offset": 8777,
           "length": 43,
           "historicText": ""
         }

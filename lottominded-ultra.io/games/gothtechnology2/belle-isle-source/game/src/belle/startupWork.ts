@@ -69,16 +69,18 @@ export function checkStartupContext(renderer:StartupContextRenderer,stamp:Startu
 }
 export type StartupContextWaitOptions={signal?:AbortSignal;timeoutMs?:number};
 /** A restored event precedes Three's reset when the guard was installed first.
- * Always resolve on a microtask after all synchronous restoration listeners. */
+ * Browsers can checkpoint microtasks between native listeners, so readiness
+ * must wait for a real task after the entire restoration dispatch. */
 export function waitForStartupContext(renderer:Pick<WebGLRenderer,'getContext'|'domElement'>,{signal,timeoutMs=12000}:StartupContextWaitOptions={}):Promise<void>{
  if(!Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>120000)return Promise.reject(Error('Invalid graphics restoration deadline'));
  return new Promise<void>((resolve,reject)=>{
   const canvas=renderer.domElement;let settled=false;
-  let timer:ReturnType<typeof setTimeout>|undefined;
-  const cleanup=()=>{clearTimeout(timer);canvas.removeEventListener('webglcontextrestored',restored);signal?.removeEventListener('abort',abort);};
+  let timer:ReturnType<typeof setTimeout>|undefined,readyTask:ReturnType<typeof setTimeout>|undefined;
+  const cleanup=()=>{clearTimeout(timer);clearTimeout(readyTask);readyTask=undefined;canvas.removeEventListener('webglcontextrestored',restored);signal?.removeEventListener('abort',abort);};
   const fail=(error:unknown)=>{if(settled)return;settled=true;cleanup();reject(error);};
   const abort=()=>fail(abortError(signal));
-  const restored=()=>queueMicrotask(()=>{
+  const check=()=>{
+   readyTask=undefined;
    if(settled)return;
    try{
     checkStartupAbort(signal);
@@ -86,7 +88,8 @@ export function waitForStartupContext(renderer:Pick<WebGLRenderer,'getContext'|'
     if(renderer.getContext().isContextLost())return;
     settled=true;cleanup();resolve();
    }catch(error){fail(error);}
-  });
+  };
+  const restored=()=>{if(!settled&&readyTask===undefined)readyTask=setTimeout(check,0);};
   canvas.addEventListener('webglcontextrestored',restored);
   signal?.addEventListener('abort',abort,{once:true});
   timer=setTimeout(()=>fail(new Error('Graphics did not return before the restoration deadline')),timeoutMs);

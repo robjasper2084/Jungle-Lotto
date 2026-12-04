@@ -71,11 +71,18 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const gate=new GpuFrameGate(gl);
  const deadline=performance.now()+3000;
  try{
-  gate.submitted();
-  while(!gate.ready()&&performance.now()<deadline){
-   check();await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+  check();gate.submitted();
+  while(true){
+   // Loss and restoration can both occur while the frame callback is pending.
+   // A healthy GL object alone does not make its old fence safe to query.
+   check();if(gate.ready()||performance.now()>=deadline)break;
+   await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   }
   check();
- }finally{gate.clear();}
+ }finally{
+  try{checkStartupContext(renderer,stamp,'shadow preparation');}
+  catch{gate.forgetLostContext();}
+  gate.clear();
+ }
 }
 

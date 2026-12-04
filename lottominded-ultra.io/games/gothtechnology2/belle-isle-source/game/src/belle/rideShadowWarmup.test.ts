@@ -5,6 +5,7 @@ import {
  type WebGLRenderer
 } from 'three';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {StartupContextError} from './startupWork.ts';
 
 test('ride warmup submits a bounded depth draw and restores the live renderer',async()=>{
  const scene=new Scene();
@@ -70,5 +71,39 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  };
  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw);
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
+ assert.deepEqual(scissor.toArray(),[7,8,900,600]);
+});
+
+for(const interruption of ['restored','lost','aborted'] as const)test(`shadow warmup never polls invalid ownership after an awaited frame: ${interruption}`,async t=>{
+ const previousRaf=Object.getOwnPropertyDescriptor(globalThis,'requestAnimationFrame');
+ let nextFrame:FrameRequestCallback|undefined;
+ Object.defineProperty(globalThis,'requestAnimationFrame',{configurable:true,value:(callback:FrameRequestCallback)=>{nextFrame=callback;return 1;}});
+ t.after(()=>{if(previousRaf)Object.defineProperty(globalThis,'requestAnimationFrame',previousRaf);else Reflect.deleteProperty(globalThis,'requestAnimationFrame');});
+ const canvas=new EventTarget(),scene=new Scene(),rider=new Group(),view=new PerspectiveCamera();
+ const signal=new AbortController(),reason=Error('Shadow owner cancelled');
+ rider.visible=false;scene.add(rider);
+ let lost=false,ready=false,polls=0,deletions=0,submissions=0,draws=0,scissorTest=false;
+ const scissor=new Vector4(7,8,900,600),fence={};
+ const gl={isContextLost:()=>lost,fenceSync(){submissions++;return fence;},
+  clientWaitSync(value:unknown){assert.equal(value,fence);polls++;return ready?1:2;},
+  ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,flush(){},deleteSync(value:unknown){assert.equal(value,fence);deletions++;}};
+ const renderer={domElement:canvas,shadowMap:{enabled:false},renderBufferDirect(){},getContext:()=>gl,
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(value:Vector4)=>value.copy(scissor),getScissorTest:()=>scissorTest,
+  setScissor:(x:Vector4|number,y:number,w:number,h:number)=>{if(x instanceof Vector4)scissor.copy(x);else scissor.set(x,y,w,h);},
+  setScissorTest:(value:boolean)=>{scissorTest=value;},setRenderTarget:(target:unknown)=>assert.equal(target,null),
+  render(active:Scene,camera:PerspectiveCamera){assert.equal(active,scene);assert.equal(camera,view);draws++;}};
+ const work=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,signal.signal);
+ const rejected=assert.rejects(work,error=>interruption==='aborted'?error===reason:error instanceof StartupContextError);
+ assert.ok(nextFrame);assert.equal(polls,1);assert.equal(submissions,1);
+ if(interruption==='aborted')signal.abort(reason);
+ else{
+  lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));
+  if(interruption==='restored'){lost=false;canvas.dispatchEvent(new Event('webglcontextrestored'));}
+ }
+ ready=true;nextFrame(1);await rejected;
+ assert.equal(polls,1,'Ownership must be checked before touching the old native fence');
+ assert.equal(deletions,interruption==='aborted'?1:0,'Only a still-current context may delete its fence');
+ assert.equal(draws,1);assert.equal(rider.visible,false);assert.equal(scissorTest,false);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });

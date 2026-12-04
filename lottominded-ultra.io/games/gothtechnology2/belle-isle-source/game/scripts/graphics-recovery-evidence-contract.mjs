@@ -13,6 +13,16 @@ export function assertNativeRecoveryGpu(platform,gpu){
  assert(platform==='darwin'?/Metal/i.test(gpu.renderer):/D3D11|Direct3D11/i.test(gpu.renderer),'The actual game GPU does not match the required native backend');
 }
 
+/** Retain partial receipts too. Recording an observation never certifies it;
+ * assertRecoveryCycle remains the only successful-cycle gate below. */
+export function retainRecoveryObservation(report,cycle,observation){
+ (report.contextObservations??=[]).push({cycle:cycle?.index??null,...observation});
+ report.lastState=observation.state;report.contextEvents=observation.events;
+ if(!cycle)return;
+ Object.assign(cycle,{lastState:observation.state,documentAfter:observation.document,canvasSame:observation.canvasSame,
+  navigationsAfter:report.navigations.length,contextEvents:observation.events.slice(cycle.eventStartIndex??0),elapsedMs:observation.elapsedMs});
+}
+
 export function assertRecoveryCycle(cycle){
  const {before,lost,held,after,documentBefore,documentAfter,navigationsBefore,navigationsAfter,canvasSame}=cycle;
  assert.equal(before?.state.phase,'ready');assert.equal(before.active,true);assert.equal(before.paused,true);

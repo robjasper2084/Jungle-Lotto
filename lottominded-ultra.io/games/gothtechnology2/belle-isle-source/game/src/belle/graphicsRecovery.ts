@@ -13,7 +13,7 @@ export interface GraphicsRecoveryEvent {phase:GraphicsPhase;generation:number;at
 export class GraphicsRecovery {
  private phase:GraphicsPhase='ready';private generation=0;private losses=0;private recoveries=0;
  private restored=false;private terminal=false;private hooks?:GraphicsRecoveryHooks;
- private work?:AbortController;private timer?:ReturnType<typeof setTimeout>;
+ private work?:AbortController;private timer?:ReturnType<typeof setTimeout>;private attemptTask?:ReturnType<typeof setTimeout>;
  private events:GraphicsRecoveryEvent[]=[];private failure='';
  private tail:Promise<void>=Promise.resolve();
  private canvas:EventTarget;private changed:(state:ReturnType<GraphicsRecovery['snapshot']>)=>void;
@@ -30,7 +30,14 @@ export class GraphicsRecovery {
   this.events.push({phase,generation:this.generation,atMs:performance.now(),...(message?{message}:{})});
   this.changed(this.snapshot());
  }
- private cancel(){clearTimeout(this.timer);this.timer=undefined;this.work?.abort(new DOMException('Graphics generation changed','AbortError'));this.work=undefined;}
+ private cancel(){clearTimeout(this.timer);this.timer=undefined;clearTimeout(this.attemptTask);this.attemptTask=undefined;this.work?.abort(new DOMException('Graphics generation changed','AbortError'));this.work=undefined;}
+ private scheduleAttempt(){
+  if(this.attemptTask!==undefined||this.phase==='disposed'||this.terminal)return;
+  const generation=this.generation;
+  // Native event dispatch may checkpoint microtasks between listeners. A task
+  // boundary lets Three and the context epoch finish before GPU work starts.
+  this.attemptTask=setTimeout(()=>{this.attemptTask=undefined;if(this.generation===generation)this.attempt();},0);
+ }
  private onLost=(event:Event)=>{event.preventDefault();this.lost();};
  private onUnavailable=()=>{
   if(this.phase==='disposed')return;
@@ -40,7 +47,7 @@ export class GraphicsRecovery {
  private onRestored=()=>{
   if(this.phase==='ready'||this.phase==='disposed'||this.terminal)return;
   this.restored=true;clearTimeout(this.timer);this.timer=undefined;
-  queueMicrotask(()=>this.attempt());
+  this.scheduleAttempt();
  };
  lost(){
   if(this.phase==='disposed'||this.terminal||(this.phase!=='ready'&&!this.restored))return;
@@ -54,14 +61,14 @@ export class GraphicsRecovery {
  connect(hooks:GraphicsRecoveryHooks){
   if(this.phase==='disposed')throw Error('Graphics recovery is disposed');
   this.hooks=hooks;
-  if(this.phase!=='ready'){hooks.suspend();queueMicrotask(()=>this.attempt());}
+  if(this.phase!=='ready'){hooks.suspend();this.scheduleAttempt();}
  }
  visibilityChanged(){
   if(this.hidden()){
    if(this.phase==='restoring'){this.cancel();this.publish('lost','Graphics recovery is paused while this tab is hidden.');}
-  }else queueMicrotask(()=>this.attempt());
+  }else this.scheduleAttempt();
  }
- retry(){if(this.phase==='failed'&&!this.terminal)queueMicrotask(()=>this.attempt());}
+ retry(){if(this.phase==='failed'&&!this.terminal)this.scheduleAttempt();}
  private attempt(){
   if(!this.hooks||!this.restored||this.hidden()||this.terminal||this.phase==='ready'||this.phase==='restoring'||this.phase==='disposed')return;
   if(this.hooks.context().isContextLost())return;

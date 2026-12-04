@@ -3,8 +3,14 @@ import assert from 'node:assert/strict';
 import {getEventListeners} from 'node:events';
 import {guardGraphics} from './graphicsGuard.ts';
 
-const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
+const realTimeout=setTimeout;
+const flush=()=>new Promise<void>(resolve=>realTimeout(resolve,0));
 function deferred(){let resolve!:()=>void;const promise=new Promise<void>(done=>{resolve=done;});return{promise,resolve};}
+function withoutSignalAny(t:TestContext){
+ const descriptor=Object.getOwnPropertyDescriptor(AbortSignal,'any');
+ Object.defineProperty(AbortSignal,'any',{configurable:true,writable:true,value:undefined});
+ t.after(()=>{if(descriptor)Object.defineProperty(AbortSignal,'any',descriptor);else Reflect.deleteProperty(AbortSignal,'any');});
+}
 
 // A stateful DOM facade keeps these ownership/action tests independent of a
 // browser. Native focus trapping, layout and WebGL remain browser checks.
@@ -151,6 +157,7 @@ test('hiding a queued acquire cancels its queue slot and only queues again in th
  assert.equal(f.manager.held,1);f.guard.ready();await flush();assert.equal(f.manager.held,0);
 });
 test('abort between the lock grant and acquire continuation rejects and releases the held lock',async t=>{
+ withoutSignalAny(t);
  const f=fixture(t),abort=new AbortController(),pending=f.guard.acquire(abort.signal);
  const rejected=assert.rejects(pending,/cancelled after grant/);await flush();
  const lock=f.manager.grant(()=>abort.abort(Error('cancelled after grant')));await rejected;await flush();
@@ -176,4 +183,34 @@ test('held startup ownership expires once without reloading or blocking later re
 test('a pre-aborted acquire never queues GPU work',async t=>{
  const f=fixture(t),abort=new AbortController();abort.abort(Error('already cancelled'));
  await assert.rejects(f.guard.acquire(abort.signal),/already cancelled/);assert.equal(f.manager.requests.length,0);
+});
+test('without signal combinators, disposal rejects an external-signal hidden waiter and cleans both owners',async t=>{
+ withoutSignalAny(t);
+ const f=fixture(t,{hidden:true}),external=new AbortController(),pending=f.guard.acquire(external.signal);
+ const rejected=assert.rejects(pending,{name:'AbortError',message:'Graphics guard disposed'});await flush();
+ assert.equal(getEventListeners(external.signal,'abort').length,1);assert.equal(getEventListeners(f.document,'visibilitychange').length,2);
+ f.guard.dispose();await rejected;
+ assert.equal(external.signal.aborted,false);assert.equal(f.manager.requests.length,0);
+ assert.equal(getEventListeners(external.signal,'abort').length,0);assert.equal(getEventListeners(f.document,'visibilitychange').length,0);
+});
+test('without signal combinators, caller abort releases already-granted ownership and removes its listeners',async t=>{
+ withoutSignalAny(t);
+ const f=fixture(t),external=new AbortController(),pending=f.guard.acquire(external.signal);await flush();
+ const held=f.manager.grant();await pending;assert.equal(f.manager.held,1);
+ external.abort(Error('caller cancelled after acquire'));await flush();
+ assert.equal(held.released,true);assert.equal(f.manager.held,0);assert.equal(getEventListeners(external.signal,'abort').length,0);
+});
+test('without signal combinators, disposal preserves its reason while an external-signal lock is queued',async t=>{
+ withoutSignalAny(t);
+ const f=fixture(t),external=new AbortController(),pending=f.guard.acquire(external.signal);
+ const rejected=assert.rejects(pending,{name:'AbortError',message:'Graphics guard disposed'});await flush();assert.equal(f.manager.pending,1);
+ f.guard.dispose();await rejected;assert.equal(f.manager.pending,0);assert.equal(external.signal.aborted,false);
+ assert.equal(getEventListeners(external.signal,'abort').length,0);
+});
+test('disposal between visible waits cannot enqueue new startup ownership',async t=>{
+ withoutSignalAny(t);
+ const f=fixture(t),external=new AbortController(),pending=f.guard.acquire(external.signal);
+ const rejected=assert.rejects(pending,{name:'AbortError',message:'Graphics guard disposed'});
+ queueMicrotask(()=>f.guard.dispose());await rejected;
+ assert.equal(f.manager.requests.length,0);assert.equal(getEventListeners(external.signal,'abort').length,0);
 });

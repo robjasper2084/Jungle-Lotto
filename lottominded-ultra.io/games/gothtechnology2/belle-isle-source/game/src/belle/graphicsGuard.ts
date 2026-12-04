@@ -51,27 +51,31 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
  canvas.dataset.graphicsState='ready';
  const visible=()=>{if(document.hidden){ready();queued?.abort();}recovery.visibilityChanged();};
  document.addEventListener('visibilitychange',visible);
+ const cancellationReason=(signal?:AbortSignal)=>(signal?.aborted?signal.reason:lifetime.signal.reason)??new Error('Graphics startup cancelled');
+ // Listen directly to both owners without requiring newer signal combinators.
  function waitVisible(signal?:AbortSignal){
-  if(signal?.aborted)return Promise.reject(signal.reason);
+  if(signal?.aborted||lifetime.signal.aborted)return Promise.reject(cancellationReason(signal));
   if(!document.hidden)return Promise.resolve();
   return new Promise<void>((resolve,reject)=>{
-   const clean=()=>{document.removeEventListener('visibilitychange',show);signal?.removeEventListener('abort',abort);};
-   const abort=()=>{clean();reject(signal?.reason);};
+   const clean=()=>{document.removeEventListener('visibilitychange',show);signal?.removeEventListener('abort',abort);lifetime.signal.removeEventListener('abort',abort);};
+   const abort=()=>{clean();reject(cancellationReason(signal));};
    const show=()=>{if(!document.hidden){clean();resolve();}};
    document.addEventListener('visibilitychange',show);signal?.addEventListener('abort',abort,{once:true});
+   if(signal!==lifetime.signal)lifetime.signal.addEventListener('abort',abort,{once:true});
   });
  }
  // Bound queued and held locks. A hidden tab must not retain GPU startup
  // ownership or begin a queued allocation burst while another game opens.
  async function acquire(signal?:AbortSignal){
-  signal=signal?AbortSignal.any([signal,lifetime.signal]):lifetime.signal;
+  signal??=lifetime.signal;
   await waitVisible(signal);
-  if(disposed||signal.aborted)throw signal.reason??new Error('Graphics startup cancelled');
+  if(disposed||signal.aborted)throw cancellationReason(signal);
   if(!navigator.locks)return;
   status('Waiting for the graphics device');
   for(;;){
-   if(disposed||signal?.aborted)throw signal?.reason??new Error('Graphics startup cancelled');
+   if(disposed||signal.aborted)throw cancellationReason(signal);
    await waitVisible(signal);
+   if(disposed||signal.aborted)throw cancellationReason(signal);
    const cancel=new AbortController();queued=cancel;
    const abort=()=>cancel.abort(signal?.reason);signal?.addEventListener('abort',abort,{once:true});
    let acquired=false,queueExpired=false;
@@ -84,17 +88,17 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
       const releaseOnAbort=()=>ready();
       unlock=()=>{clearTimeout(heldTimer);signal?.removeEventListener('abort',releaseOnAbort);release();};
       signal?.addEventListener('abort',releaseOnAbort,{once:true});
-      if(document.hidden||signal?.aborted)ready();
+      if(disposed||document.hidden||signal?.aborted)ready();
       resume();
      })).catch(reject);
     });
-   }catch(error){if(queueExpired||signal?.aborted||!document.hidden)throw error;}
+   }catch(error){if(queueExpired||disposed||signal?.aborted||!document.hidden)throw error;}
    finally{clearTimeout(timeout);if(queued===cancel)queued=undefined;signal?.removeEventListener('abort',abort);}
-   if(disposed||signal.aborted){ready();throw signal.reason??new Error('Graphics startup cancelled');}
+   if(disposed||signal.aborted){ready();throw cancellationReason(signal);}
    if(acquired&&!document.hidden)return;
   }
  }
- const dispose=()=>{disposed=true;lifetime.abort(new DOMException('Graphics guard disposed','AbortError'));recovery.dispose();queued?.abort();ready();document.removeEventListener('visibilitychange',visible);dialog?.close();dialog?.remove();};
+ const dispose=()=>{disposed=true;lifetime.abort(new DOMException('Graphics guard disposed','AbortError'));recovery.dispose();queued?.abort(lifetime.signal.reason);ready();document.removeEventListener('visibilitychange',visible);dialog?.close();dialog?.remove();};
  window.addEventListener('pagehide',event=>{if(!event.persisted)dispose();});
  return {acquire,ready,check:(gl:WebGLRenderingContext|WebGL2RenderingContext)=>recovery.check(gl),
   connect:(hooks:GraphicsRecoveryHooks)=>recovery.connect(hooks),startupFailed:(error:unknown)=>recovery.startupFailed(error),
