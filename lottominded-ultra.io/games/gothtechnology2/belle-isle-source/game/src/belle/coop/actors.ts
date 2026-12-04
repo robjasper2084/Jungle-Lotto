@@ -106,7 +106,7 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
    return;
   }
   const groundPose=core.renderPose;contact.update({x:groundPose.x,y:groundPose.y,z:groundPose.z,heading:groundPose.headingY,vehicle:hover&&simulation.mounted[manifest.seat]?'hoverbike':'onewheel'});
-  if(vehicleModel){const mounted=simulation.mounted[manifest.seat],flight=simulation.hovers[manifest.seat]!;view.root.visible=!mounted;vehicleModel.root.visible=true;vehicleModel.rider.visible=mounted;vehicleModel.update(flight.pose,seconds,mounted,flight.throttleDemand,flight.boostEnergy,true,simulation.braking(manifest.seat));return;}
+  if(vehicleModel){const mounted=simulation.mounted[manifest.seat],flight=simulation.hovers[manifest.seat]!;view.root.visible=!mounted;vehicleModel.root.visible=true;vehicleModel.rider.visible=mounted;vehicleModel.update(flight.pose,seconds,mounted||!!vehicleModel.jetson,flight.throttleDemand,flight.boostEnergy,true,simulation.braking(manifest.seat),vehicleModel.jetson?{open:!mounted,floor:(x,z)=>flight.floor(x,z)}:undefined);return;}
   if(!hover)return;
   const flight=simulation.hovers[manifest.seat]!,p=flight.pose;
   controls?.update(seconds,flight.drive);

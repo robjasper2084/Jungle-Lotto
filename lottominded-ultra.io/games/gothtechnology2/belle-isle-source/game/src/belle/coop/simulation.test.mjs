@@ -6,6 +6,19 @@ const ground=()=>({sampleGround(x,z,out){Object.assign(out,{height:2,surface:'pa
 const manifest=(a={},b={})=>{const p=defaultPair();return[assignPlayer(0,{...p[0],vehicleId:'euc',...a}),assignPlayer(1,{...p[1],riderId:'DS_Hoodie_Woman_01',vehicleId:'euc',...b})];};
 const sim=(a={},b={})=>new PairSimulation(ground(),manifest(a,b),{x:10,y:2,z:10,heading:0});
 
+test('both Jetson pilots reserve the enlarged hull through parking, recovery and remount',()=>{
+ const s=sim({vehicleId:'jetson'},{vehicleId:'jetson:maverick'});
+ assert.equal(s.radius(0),2.8);assert.equal(s.radius(1),2.8);
+ const parked=s.hovers[0].pose;
+ const distance=p=>Math.hypot(p.x-parked.x,p.z-parked.z);
+ assert(distance(s.initial[1])>=6.4-1e-6);
+ s.advance(1/120,[command({interact:true}),command()]);
+ assert(!s.mounted[0]);assert(distance(s.actors[0].current)>3.3);
+ assert(distance(s.recover(1,parked))>=6.4-1e-6);
+ s.advance(1/120,[command({interact:true}),command()]);
+ assert(s.mounted[0]);
+});
+
 test('both Cadillac variants can drive independently, park, and remount',()=>{
  const s=sim({vehicleId:'cadillac'},{vehicleId:'hydraulic-cadillac'});
  assert(s.cars.every(Boolean));

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {loadStartupBytes} from './startupAssets.ts';
 import type {GardenPlan,GardenPlant} from './gardenPlan.ts';
 import {gardenBotany} from './gardenBotany.ts';
 import {OUDOLF_COLORS,type GardenForm} from './oudolf.ts';
@@ -7,8 +8,8 @@ import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 /** Small opaque meshes, shared by every plant; no alpha overdraw, animation,
  * individual scene objects or new image downloads. Tile culling bounds cost. */
 export async function addGardens(scene:T.Scene){
- const response=await fetch('./belle/nature/gardens.json?v=oudolf-20261103');if(!response.ok)throw new Error('Garden planting '+response.status);
- const plan:GardenPlan=await response.json(),leaves:number[]=[],petals:number[]=[];
+ const bytes=await loadStartupBytes('./belle/nature/gardens.json?v=oudolf-20261103');
+ const plan:GardenPlan=JSON.parse(new TextDecoder().decode(bytes)),leaves:number[]=[],petals:number[]=[];
  const tri=(p:number[],a:number[],b:number[],c:number[])=>p.push(...a,...b,...c);
  // Low basal foliage joins neighbouring clumps into a planted border rather
  // than leaving long isolated stems standing directly in the lawn.
