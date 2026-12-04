@@ -22,7 +22,7 @@ import {MaritimeHullAppearance} from './maritimeAppearance.ts';
 import {loadBoatSkins,saveBoatSkins,resolveBoatSkin} from './boatSkinPreferences.ts';
 import {installBoatSkinSettings} from './boatSkinSettings.ts';
 import {parseSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
-type Hooks={allowed:()=>boolean;enter:()=>void;exit:()=>void;night:()=>number;prepareMaterial?:Parameters<typeof applyRealisticMaterials>[2]};
+type Hooks={pad?:ReturnType<typeof createBoatPad>;allowed:()=>boolean;enter:()=>void;exit:()=>void;night:()=>number;prepareMaterial?:Parameters<typeof applyRealisticMaterials>[2]};
 function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<typeof applyRealisticMaterials>[2]){
  const required=(name:string)=>{const node=group.getObjectByName(name);if(!node)throw Error('Boat asset is missing '+name);return node;};
  const eye=required('Driver_Eye'),hip=required('Driver_Hip'),wheel=required('Helm_Wheel'),panel=required('Cockpit_Display');if(!(panel instanceof T.Mesh))throw Error('Boat instrument panel must be a mesh');
@@ -84,12 +84,12 @@ export class BoatRide{
    const berth=CLUB_BERTHS[kind],c=Math.cos(berth.heading),s=Math.sin(berth.heading),line=this.mooringLines.get(kind)!,position=line.geometry.getAttribute('position');
    line.userData.attachments=[0,2].map(i=>{const dx=position.getX(i)-berth.x,dz=position.getZ(i)-berth.z;return new T.Vector3(c*dx-s*dz,.9,s*dx+c*dz);});
   }
-  this.pad=createBoatPad({allowed:()=>this.riding&&this.hooks.allowed(),camera:()=>document.getElementById('view')?.click(),action:()=>this.exit()});
+  this.pad=hooks.pad??createBoatPad({allowed:()=>this.riding&&this.hooks.allowed(),camera:()=>document.getElementById('view')?.click(),action:()=>this.exit()});
   this.spray=new BoatSpray(scene);this.trail=new BoatWake(scene);
   this.hud.id='boat-hud';this.hud.hidden=true;this.hud.innerHTML='<strong id="boat-name"></strong><p>W / S throttle · A / D steer · Space brake assist · V cockpit</p><div class="boat-buttons"><button data-boat="KeyA" aria-label="Steer boat left">←</button><button data-boat="KeyW">Throttle</button><button data-boat="KeyS">Reverse assist</button><button data-boat="KeyD" aria-label="Steer boat right">→</button><button data-boat="Space">Brake</button><button id="boat-exit">Return to shore · F</button></div>';this.telemetry.id='boat-telemetry';this.telemetry.setAttribute('aria-label','Live boat telemetry');this.hud.prepend(this.info,this.telemetry);document.body.append(this.hud);
   this.hud.querySelectorAll<HTMLButtonElement>('[data-boat]').forEach(b=>{b.onpointerdown=e=>{if(!this.hooks.allowed())return;e.preventDefault();b.setPointerCapture(e.pointerId);this.keys.add(b.dataset.boat!);};const up=()=>this.keys.delete(b.dataset.boat!);b.onpointerup=b.onpointercancel=b.onlostpointercapture=up;b.onkeydown=e=>{if(['Space','Enter'].includes(e.code)){e.preventDefault();e.stopPropagation();if(this.hooks.allowed())this.keys.add(b.dataset.boat!);}};b.onkeyup=e=>{e.stopPropagation();up();};b.onblur=up;});this.hud.querySelector<HTMLButtonElement>('#boat-exit')!.onclick=()=>this.exit();
   for(const kind of ['hydroplane','offshore'] as const){const button=document.createElement('button');button.id=kind==='hydroplane'?'boat-enter':'speedboat-enter';button.textContent=BOAT_PROFILES[kind].name+' · Boat Club dock';button.onclick=()=>{document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());this.board(kind);};document.querySelector('header nav')!.append(button);}
-  this.laps=installLaps(scene,this,this.pad);
+  if(!hooks.pad)this.laps=installLaps(scene,this,this.pad);
   this.skinSettings=installBoatSkinSettings(this.skins,(kind,livery,finish)=>{
    if(!this.sharedSkins&&this.skins.set(kind,{livery,finish})){this.applySkin(kind);try{saveBoatSkins(localStorage,this.skins);}catch{}}
    this.skinSettings?.refresh(!!this.sharedSkins);
