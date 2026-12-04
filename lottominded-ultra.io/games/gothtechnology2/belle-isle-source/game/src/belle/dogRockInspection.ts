@@ -10,7 +10,9 @@ export function dogRockInspection(terrain:ParkTerrain){
  const heading=candidate.heading,forward={x:Math.sin(heading),z:Math.cos(heading)},side={x:Math.cos(heading),z:-Math.sin(heading)},start=candidate.start;
  const x=start.x-side.x*1.35-forward.x*.15,z=start.z-side.z*1.35-forward.z*.15;
  const end={x:x+forward.x*6,z:z+forward.z*6};
- const recall={x:2*candidate.x-start.x,z:2*candidate.z-start.z,heading};
+ // The High artwork's rear shoulder needs another metre for the whole
+ // calibrated paw envelope to leave the visible stone before recall stops.
+ const exit=profile==='review'?1:0,recall={x:2*candidate.x-start.x+forward.x*exit,z:2*candidate.z-start.z+forward.z*exit,heading};
  for(const point of [{x,z},recall])if(!terrain.land(point.x,point.z)||terrain.obstructed(point.x,point.z,.6)||terrain.raycastCamera({x:point.x,y:terrain.height(point.x,point.z)+.1,z:point.z},{x:0,y:1,z:0},1.8,.6)!==null)return null;
  for(let i=0;i<=30;i++){const px=x+(end.x-x)*i/30,pz=z+(end.z-z)*i/30;if(!terrain.land(px,pz)||terrain.obstructed(px,pz,.6))return null;}
  return Object.freeze({x,z,heading,recall:Object.freeze(recall),rockId:rock.id,rock:Object.freeze({x:candidate.x,z:candidate.z,height:rock.y}),walkDistance:6,walkTo:Object.freeze(end),contactProfile:profile,requiredQuality:null,instructions:'Enable the Boerboel, visit this rock, and choose Stay. Visit the far side of the rock, then choose Come. Your dog crosses the actual visible stone and returns to ground.'});

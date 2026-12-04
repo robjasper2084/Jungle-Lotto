@@ -3,6 +3,7 @@ import type {BufferGeometry,Matrix4} from 'three';
 export type RockVector=Readonly<{x:number;y:number;z:number}>;
 export type RockContact=Readonly<{x:number;y:number;z:number;normal:RockVector;id:string;collider:Readonly<{x:number;z:number}>;traction:number}>;
 export type RockRayContact=RockContact&Readonly<{distance:number}>;
+export type RockFootprintClearance=Readonly<{lift:number;contact:RockContact}>;
 export type RockContactInstance=Readonly<{id:string;geometry:BufferGeometry;matrix:Matrix4;collider:Readonly<{x:number;z:number}>}>;
 type Bounds={minX:number;minY:number;minZ:number;maxX:number;maxY:number;maxZ:number};
 type Triangle={ax:number;ay:number;az:number;bx:number;by:number;bz:number;cx:number;cy:number;cz:number;nx:number;ny:number;nz:number};
@@ -56,6 +57,19 @@ function intersection(t:Triangle,o:RockVector,d:RockVector,max:number){
  if(v < -EPS||u+v>1+EPS)return null;
  const distance=(e2x*qx+e2y*qy+e2z*qz)*inv;return distance>=-EPS&&distance<=max+EPS?Math.max(0,distance):null;
 }
+function clipPolygon(points:RockVector[],signedDistance:(point:RockVector)=>number):RockVector[]{
+ const clipped:RockVector[]=[];if(!points.length)return clipped;
+ let a=points[points.length-1],da=signedDistance(a);
+ for(const b of points){
+  const db=signedDistance(b),insideA=da>=-EPS,insideB=db>=-EPS;
+  if(insideA!==insideB){
+   const amount=Math.max(0,Math.min(1,da/(da-db)));
+   clipped.push({x:a.x+(b.x-a.x)*amount,y:a.y+(b.y-a.y)*amount,z:a.z+(b.z-a.z)*amount});
+  }
+  if(insideB)clipped.push(b);a=b;da=db;
+ }
+ return clipped;
+}
 
 /** Exact immutable copies of the near rock triangles and instance transforms.
  * The 8 m spatial index is physics-owned: neither visibility nor pool prefixes
@@ -66,7 +80,7 @@ function intersection(t:Triangle,o:RockVector,d:RockVector,max:number){
  */
 export class RockContactSurface {
  private profiles=new Map<string,Profile>();private active='fallback';private disposed=false;
- private queries=0;private candidateTests=0;private triangleTests=0;
+ private queries=0;private footprintQueries=0;private candidateTests=0;private triangleTests=0;
  constructor(instances:readonly RockContactInstance[]){this.profiles.set('fallback',profile(instances));}
  addProfile(name:string,instances:readonly RockContactInstance[]){if(this.disposed||this.profiles.has(name))throw Error('Duplicate/disposed rock contact profile');this.profiles.set(name,profile(instances));}
  setProfile(name:string){if(this.disposed||!this.profiles.has(name))return false;this.active=name;return true;}
@@ -86,6 +100,50 @@ export class RockContactSurface {
    }
   }
   return hit;
+ }
+ /** Maximum signed vertical separation over a continuous, calibrated sole
+  * plane. The caller supplies an ordered convex coplanar polygon; either
+  * winding is accepted. A ridge inside that polygon is tested even if every
+  * point ray at its corners misses it. Negative separation is retained so a
+  * consumer can apply its existing sole clearance without changing physics.
+  * Input bounds keep the broad phase local and independent of render culling.
+  */
+ footprintClearance(points:readonly RockVector[],originY:number,maxDrop:number):RockFootprintClearance|null{
+  if(this.disposed||points.length<3||points.length>32||!points.every(valid)||![originY,maxDrop].every(Number.isFinite)||maxDrop<0)return null;
+  const first=points[0],bounds=emptyBounds();for(const p of points)include(bounds,p.x,p.y,p.z);
+  if(bounds.maxX-bounds.minX>4||bounds.maxZ-bounds.minZ>4)return null;
+  let area=0,nx=0,ny=0,nz=0;
+  for(let i=1;i<points.length-1;i++){
+   const a=points[i],b=points[i+1],ux=a.x-first.x,uy=a.y-first.y,uz=a.z-first.z,vx=b.x-first.x,vy=b.y-first.y,vz=b.z-first.z;
+   area+=ux*vz-uz*vx;
+   if(Math.abs(ny)<EPS){nx=uy*vz-uz*vy;ny=uz*vx-ux*vz;nz=ux*vy-uy*vx;}
+  }
+  const length=Math.hypot(nx,ny,nz);if(Math.abs(area)<EPS||length<EPS||Math.abs(ny)/length<.0001)return null;
+  for(const p of points)if(Math.abs(nx*(p.x-first.x)+ny*(p.y-first.y)+nz*(p.z-first.z))/length>1e-5)return null;
+  const winding=Math.sign(area),edges=points.map((a,i)=>{const b=points[(i+1)%points.length];return{a,dx:b.x-a.x,dz:b.z-a.z};});
+  // Reject concave/self-crossing input instead of silently expanding support.
+  for(const edge of edges)for(const p of points)if(winding*(edge.dx*(p.z-edge.a.z)-edge.dz*(p.x-edge.a.x))<-EPS)return null;
+  const planeY=(x:number,z:number)=>first.y-(nx*(x-first.x)+nz*(z-first.z))/ny;
+  const profile=this.profiles.get(this.active)!;this.queries++;this.footprintQueries++;
+  const tested=new Set<number>();let best=-Infinity,result:RockFootprintClearance|null=null;
+  for(let x=Math.floor(bounds.minX/CELL);x<=Math.floor(bounds.maxX/CELL);x++)for(let z=Math.floor(bounds.minZ/CELL);z<=Math.floor(bounds.maxZ/CELL);z++){
+   for(const id of profile.cells.get(key(x,z))??[]){
+    if(tested.has(id))continue;tested.add(id);this.candidateTests++;const rock=profile.rocks[id],b=rock.bounds;
+    if(b.maxX<bounds.minX||b.minX>bounds.maxX||b.maxZ<bounds.minZ||b.minZ>bounds.maxZ||b.maxY<originY-maxDrop||b.minY>originY)continue;
+    for(const triangle of rock.triangles){
+     if(triangle.ny<=EPS)continue;this.triangleTests++;
+     if(Math.max(triangle.ax,triangle.bx,triangle.cx)<bounds.minX||Math.min(triangle.ax,triangle.bx,triangle.cx)>bounds.maxX||Math.max(triangle.az,triangle.bz,triangle.cz)<bounds.minZ||Math.min(triangle.az,triangle.bz,triangle.cz)>bounds.maxZ||Math.max(triangle.ay,triangle.by,triangle.cy)<originY-maxDrop||Math.min(triangle.ay,triangle.by,triangle.cy)>originY)continue;
+     let polygon:RockVector[]=[{x:triangle.ax,y:triangle.ay,z:triangle.az},{x:triangle.bx,y:triangle.by,z:triangle.bz},{x:triangle.cx,y:triangle.cy,z:triangle.cz}];
+     for(const edge of edges){polygon=clipPolygon(polygon,p=>winding*(edge.dx*(p.z-edge.a.z)-edge.dz*(p.x-edge.a.x)));if(!polygon.length)break;}
+     if(!polygon.length)continue;
+     polygon=clipPolygon(polygon,p=>originY-p.y);polygon=clipPolygon(polygon,p=>p.y-(originY-maxDrop));
+     // Both surfaces are affine on each clipped triangle. Their maximum
+     // separation is at an intersection vertex, including an interior peak.
+     for(const p of polygon){const lift=p.y-planeY(p.x,p.z);if(lift>best){best=lift;result={lift,contact:{x:p.x,y:p.y,z:p.z,normal:{x:triangle.nx,y:triangle.ny,z:triangle.nz},id:rock.id,collider:rock.collider,traction:TRACTION}};}}
+    }
+   }
+  }
+  return result;
  }
  raycast(origin:RockVector,direction:RockVector,maxDistance:number):RockRayContact|null{
   if(this.disposed||!valid(origin)||!valid(direction)||!Number.isFinite(maxDistance)||maxDistance<0)return null;
@@ -111,7 +169,7 @@ export class RockContactSurface {
   }
   return hit;
  }
- snapshot(){const p=this.profiles.get(this.active);return Object.freeze({profile:this.active,rocks:p?.rocks.length??0,triangles:p?.triangles??0,cells:p?.cells.size??0,queries:this.queries,candidateTests:this.candidateTests,triangleTests:this.triangleTests});}
+ snapshot(){const p=this.profiles.get(this.active);return Object.freeze({profile:this.active,rocks:p?.rocks.length??0,triangles:p?.triangles??0,cells:p?.cells.size??0,queries:this.queries,footprintQueries:this.footprintQueries,candidateTests:this.candidateTests,triangleTests:this.triangleTests});}
  dispose(){this.disposed=true;this.profiles.clear();}
 }
 const surfaces=new WeakMap<object,RockContactSurface>();

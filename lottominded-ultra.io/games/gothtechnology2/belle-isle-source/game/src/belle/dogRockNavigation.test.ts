@@ -11,6 +11,8 @@ import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {FlightSolids} from './flightCollision.ts';
 import {RockContactSurface,registerRockContactSurface} from './rockContacts.ts';
 import {addGeology} from './geology.ts';
+import {fitRockReviewGeometry} from './polyhavenRockReview.ts';
+import {REVIEW_ROCK_FILES} from './polyhavenRockReviewFiles.ts';
 import {createDogGroundContacts,DOG_ROCK_LIMITS} from './dogGroundContacts.ts';
 import {dogRockInspection} from './dogRockInspection.ts';
 import {DogBehavior,dogDirectSteering,moveDogNavigation} from './dogBehavior.ts';
@@ -113,4 +115,48 @@ test('the moving Follow route keeps the shipped skinned paw soles outside the ac
  }
  assert(rockFeet>8,'Paw support is demonstrated on the actual mapped stone');assert(worst<.008,`Skin penetration ${worst}m: ${worstDetail}`);
  assert(view.pawSnapshot()!.feet.every(foot=>foot.planted&&foot.support==='ground'&&Math.abs(foot.error)<.003),'Every foot returns to actual ground: '+JSON.stringify(view.pawSnapshot()));geology.dispose();
+});
+
+test('High artwork supports the ordinary Stay–Guide–Come route with actual skin clearance at every frame and returns all paws to ground',async t=>{
+ const loader=new GLTFLoader();loader.register(()=>({name:'CPU_ONLY_ROCK_TEXTURES',loadTexture:()=>Promise.resolve(new T.Texture())}));
+ const review=[];
+ for(const file of REVIEW_ROCK_FILES){
+  const source=await loader.parseAsync(Uint8Array.from(readFileSync(new URL('../../public/belle/polyhaven-review/'+file,import.meta.url))).buffer,'');source.scene.updateMatrixWorld(true);
+  let mesh:T.Mesh|undefined;source.scene.traverse(object=>{if((object as T.Mesh).isMesh)mesh=object as T.Mesh;});assert(mesh);
+  const geometry=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);review.push({geometry:fitRockReviewGeometry(geometry),material:new T.MeshStandardMaterial()});geometry.dispose();
+ }
+ const terrain=new ParkTerrain(map),geology=addGeology(new T.Scene(),map,terrain,review);geology.setQuality('high');geology.update(map.spawn.x,map.spawn.z,true);
+ const trees=JSON.parse(readFileSync(new URL('../../public/belle/nature/placements.json',import.meta.url),'utf8')).trees as {x:number;z:number;y?:number;scale?:number}[];
+ for(const tree of trees){const y=tree.y??terrain.height(tree.x,tree.z);terrain.flightSolids.add({x:tree.x,z:tree.z,bottom:y,top:y+20,radius:.28*(tree.scale??1),kind:'tree'});}
+ const env=createDogGroundContacts(terrain),visit=dogRockInspection(terrain);assert(visit);assert.equal(visit.contactProfile,'review');assert.equal(visit.rockId,'boulder:31');
+ const source=await asset(),runs=[...[20,30,60,120].map(hz=>({hz,hold:0})),...[1,2.17,4.8].flatMap(hold=>[20,60].map(hz=>({hz,hold})))];
+ let measuredPeak=0,measuredClip=0;
+ for(const {hz,hold}of runs){
+  const ground={height:0,normal:{x:0,y:1,z:0},surface:'pavement' as const,offCourse:false};
+  const d=new ElmwoodCompanion({sampleGround(x,z,out){terrain.sampleGround(x,z,ground);out.height=ground.height;Object.assign(out.normal,ground.normal);out.offCourse=ground.offCourse;out.surface='pavement';return out;},raycast:(...args)=>terrain.raycast(...args),raycastObstacle:(origin,direction,distance,width)=>terrain.raycastObstacle(origin,direction,distance,width)});
+  const rider={x:visit.x,y:terrain.height(visit.x,visit.z),z:visit.z,headingY:visit.heading,speed:0};d.reset(rider);
+  const behavior=new DogBehavior(),view=new DogView(source);view.setPawSurface(env.paw);behavior.observePlayer(rider);behavior.issue('stay',d);
+  const held={x:d.x,z:d.z,heading:d.heading};
+  for(let i=0;i<Math.ceil(hold*hz);i++){behavior.tick(1/hz);behavior.enforce(d,1/hz);view.update(d,1/hz);}assert.deepEqual({x:d.x,z:d.z,heading:d.heading},held);
+  Object.assign(rider,{x:visit.recall.x,z:visit.recall.z});rider.y=terrain.height(rider.x,rider.z);behavior.observePlayer(rider);behavior.enforce(d,0);assert.deepEqual({x:d.x,z:d.z,heading:d.heading},held);behavior.issue('come',d);
+  const vertices:{mesh:T.SkinnedMesh;index:number;name:string}[]=[];
+  view.model.traverse(object=>{const mesh=object as T.SkinnedMesh;if(!mesh.isSkinnedMesh)return;const p=mesh.geometry.getAttribute('position'),ids=mesh.geometry.getAttribute('skinIndex'),weights=mesh.geometry.getAttribute('skinWeight');
+   for(let i=0;i<p.count;i++){if(p.getY(i)>.025||i%5)continue;for(let k=0;k<4;k++)if(weights.getComponent(i,k)>.99&&mesh.skeleton.bones[ids.getComponent(i,k)].name.includes('_paw_'))vertices.push({mesh,index:i,name:mesh.skeleton.bones[ids.getComponent(i,k)].name});}
+  });assert(vertices.length>200);
+  let goal:DogWaterPoint|null=null,worst=0,worstDetail='',rise=0,rockFrames=0,rockFeet=0,groundFrames=0,largestStep=0,peakQueries=0;const point=new T.Vector3();
+  for(let i=0;i<12*hz;i++){
+   if(behavior.tick(1/hz)&&!dogIsClambering(d)){const desired=behavior.desired(rider);goal=desired?dogDirectSteering(env,d,desired):null;}
+   const before={x:d.x,y:d.y,z:d.z};moveDogNavigation(d,goal,1/hz,env,4.4);behavior.enforce(d,1/hz);view.update(d,1/hz);largestStep=Math.max(largestStep,Math.hypot(d.x-before.x,d.y-before.y,d.z-before.z));
+   view.root.updateMatrixWorld(true);view.model.traverse(object=>{const mesh=object as T.SkinnedMesh;if(mesh.isSkinnedMesh)mesh.skeleton.update();});
+   const paws=view.pawSnapshot()!;peakQueries=Math.max(peakQueries,paws.queries);rockFeet+=paws.feet.filter(foot=>foot.planted&&foot.support===visit.rockId).length;
+   for(const {mesh,index,name}of vertices){point.fromBufferAttribute(mesh.geometry.getAttribute('position'),index);mesh.applyBoneTransform(index,point);point.applyMatrix4(mesh.matrixWorld);const hit=geology.contacts.sample(point.x,point.z,5,5),floor=Math.max(terrain.height(point.x,point.z),hit?.y??-Infinity),clip=floor-point.y;if(clip>worst){worst=clip;worstDetail=JSON.stringify({hz,hold,frame:i,name,foot:point.toArray(),floor});}}
+   const contact=env.sample(d.x,d.z,d.y);if(contact?.tag==='Rock-Surface'&&(d as ElmwoodCompanion&SwimmingDog).rockSupport===visit.rockId){rockFrames++;rise=Math.max(rise,d.y-rider.y);}
+   if(rockFrames&&contact?.tag==='Ground'&&!contact.support&&paws.feet.every(foot=>foot.planted&&foot.support==='ground'&&Math.abs(foot.error)<.003))groundFrames++;
+  }
+  assert(rise>.15&&rockFrames>hz*.5&&rockFeet>8,'Visible, physically supported High rock crossing');assert(largestStep<.28,'Every step is swept; no pose teleport');
+  assert(worst<.008,`Actual High skin penetration ${worst} m: ${worstDetail}`);assert(peakQueries<=68,`Bounded real contact queries: ${peakQueries}`);
+  assert(groundFrames>hz&&view.pawSnapshot()!.feet.every(foot=>foot.planted&&foot.support==='ground'&&Math.abs(foot.error)<.003),'Four grounded paws after the visible exit');
+  measuredPeak=Math.max(measuredPeak,peakQueries);measuredClip=Math.max(measuredClip,worst);
+ }
+ t.diagnostic(`High 20/30/60/120 Hz plus six Stay phases: peak ${measuredPeak} queries, worst skin penetration ${measuredClip} m`);geology.dispose();for(const item of review){item.geometry.dispose();item.material.dispose();}
 });

@@ -4,7 +4,7 @@ import type {DogWaterSample,DogWaterPoint,SwimmingDog,DogClamberPlan} from './do
 
 export const DOG_ROCK_LIMITS=Object.freeze({step:.28,minNormalY:Math.cos(55*Math.PI/180),traction:1.45,pawReach:.52,clamberRise:.46,clamberDrop:.70,clamberReach:.66});
 export type DogPawContact=Readonly<{x:number;y:number;z:number;normal:RockVector;traction:number;id:string}>;
-export type DogPawSurface=(x:number,z:number,originY:number,maxDrop:number)=>DogPawContact|null;
+export type DogPawSurface=((x:number,z:number,originY:number,maxDrop:number)=>DogPawContact|null)&{footprintClearance?:(points:readonly RockVector[],originY:number,maxDrop:number)=>{lift:number;contact:DogPawContact}|null};
 const up=Object.freeze({x:0,y:1,z:0});
 
 /** Optional actor support is derived from the visible rock triangles. The
@@ -54,6 +54,7 @@ export function createDogGroundContacts(terrain:ParkTerrain,radius=.28){
   const d=.12,dx=(terrain.height(x+d,z,originY)-terrain.height(x-d,z,originY))/(2*d),dz=(terrain.height(x,z+d,originY)-terrain.height(x,z-d,originY))/(2*d),length=Math.hypot(dx,1,dz);
   return{x,y:base,z,normal:{x:-dx/length,y:1/length,z:-dz/length},traction:1,id:'ground'};
  };
+ paw.footprintClearance=(points,originY,maxDrop)=>getRockContactSurface(terrain)?.footprintClearance(points,originY,maxDrop)??null;
  function clear(from:RockVector,to:RockVector,bodyRadius:number){
   const first=sample(from.x,from.z,from.y),last=sample(to.x,to.z,to.y),supports:RockContact[]=[];
   for(const contact of [first?.support,last?.support])if(contact&&!supports.some(s=>s.id===contact.id))supports.push(contact);

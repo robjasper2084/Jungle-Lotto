@@ -44,6 +44,8 @@ export class DogView {
     const move=T.MathUtils.smoothstep(dog.speed,.05,.55),run=T.MathUtils.smoothstep(dog.speed,2.2,4.5);
     const pose=dog as DogCompanion&{sit?:number;lie?:number;excitement?:number;barking?:number;lookYaw?:number;swimBlend?:number;paddlePhase?:number;waterMode?:string;reducedMotion?:boolean;clamberBlend?:number};
     const swim=T.MathUtils.clamp(pose.swimBlend??0,0,1),goals=[1-move*(1-swim),move*(1-run)*(1-swim),move*run*(1-swim)],blend=1-Math.exp(-dt*9);
+    const supportPose=swim<.08&&(pose.sit??0)+(pose.lie??0)<.12?this.pawIK?.bodyPose(dog.x,dog.y,dog.z,dog.heading):null;
+    if(supportPose)this.ground.rotation.set(supportPose.pitch,0,supportPose.roll);
     const lie=this.lying?Math.max(0,Math.min(1,pose.lie??0))*(1-swim):0,sit=this.seated?Math.max(0,Math.min(1-lie,pose.sit??0))*(1-swim):0;
     this.seated?.setEffectiveWeight(sit);this.lying?.setEffectiveWeight(lie);
     for(let i=0;i<3;i++){this.weights[i]+=(goals[i]-this.weights[i])*blend;this.actions[i].setEffectiveWeight(this.weights[i]*(1-sit-lie));}

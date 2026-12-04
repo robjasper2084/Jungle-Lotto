@@ -47,6 +47,37 @@ test('support queries enforce origin/drop bounds, reject undersides, and retain 
  geometry.dispose();surface.dispose();
 });
 
+test('continuous sole clearance finds an interior rock ridge missed by corner and grid rays',()=>{
+ const base=[[-.08,-.08],[-.08,.08],[.08,.08],[.08,-.08]],peak=[.027,.18,.013],positions:number[]=[];
+ for(let i=0;i<base.length;i++){const a=base[i],b=base[(i+1)%base.length];positions.push(a[0],0,a[1],b[0],0,b[1],...peak);}
+ const geometry=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(positions,3)),surface=new RockContactSurface([instance(geometry)]);
+ const footprint=[{x:-.1,y:.15,z:-.1},{x:.1,y:.15,z:-.1},{x:.1,y:.15,z:.1},{x:-.1,y:.15,z:.1}];
+ for(const x of [-.1,0,.1])for(const z of [-.1,0,.1])assert((surface.sample(x,z,1,2)?.y??0)<.15,'Even a 3×3 point grid misses the narrow ridge');
+ const before=surface.snapshot(),hit=surface.footprintClearance(footprint,1,2)!;assert(hit);close(hit.lift,.03);close(hit.contact.x,peak[0]);close(hit.contact.y,peak[1]);close(hit.contact.z,peak[2]);assert(hit.contact.normal.y>0);assert.equal(hit.contact.id,'rock:0');
+ const after=surface.snapshot();assert.equal(after.queries-before.queries,1);assert.equal(after.footprintQueries-before.footprintQueries,1);assert.equal(after.candidateTests-before.candidateTests,1);
+ const separated=surface.footprintClearance(footprint.map(p=>({...p,y:.3})),1,2)!;close(separated.lift,-.12);
+ assert.equal(surface.footprintClearance(footprint,2,1),null,'No contact is invented outside the vertical query range');
+ surface.dispose();geometry.dispose();
+});
+
+test('continuous clearance clips exact triangles to a tilted sole at world scale and rejects invalid footprints',()=>{
+ const local=[[-1,-1],[-1,1],[1,-1]],positions=local.flatMap(([x,z])=>[x,.2+.3*x-.1*z,z]);
+ // Two large upward triangles cover the sole; their original vertices all
+ // lie outside it, so the maximum must be found at a clipped intersection.
+ positions.push(-1,.2+.3*(-1)-.1*1,1,1,.2+.3*1-.1*1,1,1,.2+.3*1-.1*(-1),-1);
+ const geometry=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(positions,3)),matrix=new T.Matrix4().makeTranslation(2500,2,292);
+ const surface=new RockContactSurface([instance(geometry,matrix),instance(geometry,new T.Matrix4().makeTranslation(9000,2,9000),'distant')]);
+ const footprint=[[-.2,-.1],[.2,-.1],[.2,.1],[-.2,.1]].map(([x,z])=>({x:2500+x,y:2.1+.1*x+.05*z,z:292+z}));
+ for(const points of [footprint,[...footprint].reverse()]){
+  const before=surface.snapshot(),hit=surface.footprintClearance(points,5,5)!;assert(hit);close(hit.lift,.155);close(hit.contact.x,2500.2);close(hit.contact.z,291.9);close(hit.contact.y,2.27);assert.deepEqual(hit.contact.collider,{x:2500,z:292});
+  assert.equal(surface.snapshot().candidateTests-before.candidateTests,1,'The distant mesh is excluded by the shared spatial index');
+ }
+ assert.equal(surface.footprintClearance(footprint.map((p,i)=>i===2?{...p,y:p.y+.02}:p),5,5),null,'A nonplanar sole must be calibrated by its caller');
+ assert.equal(surface.footprintClearance([footprint[0],footprint[2],footprint[1],footprint[3]],5,5),null,'A self-crossing polygon never grants extra support');
+ assert.equal(surface.footprintClearance([{x:NaN,y:0,z:0},...footprint],5,5),null);
+ assert.equal(surface.footprintClearance(footprint,5,-1),null);surface.dispose();assert.equal(surface.footprintClearance(footprint,5,5),null);geometry.dispose();
+});
+
 test('rock snapshots own their triangles and spatial broad phase excludes distant geometry',()=>{
  const geometry=new T.BoxGeometry(2,2,2),instances=Array.from({length:900},(_,i)=>instance(geometry,new T.Matrix4().makeTranslation((i%30)*24,1,Math.floor(i/30)*24),'rock:'+i));
  const surface=new RockContactSurface(instances),before=surface.snapshot();

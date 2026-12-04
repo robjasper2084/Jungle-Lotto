@@ -385,7 +385,8 @@ try{
    return !s.dog.locked&&s.dog.rockSupport===route.rockId&&s.dog.rockTraction===1.45&&
     s.dog.position.y>held.dog.position.y+.15&&s.dog.pawIK?.feet.some(foot=>foot.support===route.rockId);
   },60000);
-  assert(climbing.dog.pawIK.chains===4&&climbing.dog.pawIK.queries<=24,'Paw contact work must retain its bounded four-chain budget');
+  assert.equal(climbing.dog.pawIK.queryLimit,68,'The published contact budget must include torso and continuous-sole queries');
+  assert(climbing.dog.pawIK.chains===4&&climbing.dog.pawIK.queries<=68,'Complex rock contact must retain its bounded four-chain correction budget');
   const contact=await capture('20-dog-high-detail-rock-contact',s=>s.dog.rockSupport===route.rockId&&s.dog.position.y>held.dog.position.y+.1);
   const exited=await waitState('Recall returns all four paws to validated dry ground',s=>{
    samples.push(s);
