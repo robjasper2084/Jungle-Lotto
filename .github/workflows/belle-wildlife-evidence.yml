@@ -64,6 +64,10 @@ jobs:
           if(commit!==process.env.GITHUB_SHA)throw Error('Unexpected checkout revision');
           const indexSha256=createHash('sha256').update(readFileSync('dist/index.html')).digest('hex');
           writeFileSync('dist/belle-wildlife-build.json',JSON.stringify({commit,indexSha256,wildlifePreview:process.env.VITE_BELLE_WILDLIFE_PREVIEW==='1'})+'\n');
+          // The real manual RideProfile reader fetches this same-origin marker.
+          // Attribute it to the exact checkout and index built above.
+          writeFileSync('dist/__belle_test_build.json',JSON.stringify({version:1,repository:'robjasper2084/Jungle-Lotto',commit,
+            buildId:'wildlife-native-'+commit,builtAt:new Date().toISOString(),indexSha256,profileQuery:'manual'})+'\n');
           NODE
       - name: Install native Chrome test runtime
         working-directory: lottominded-ultra.io/games/gothtechnology2

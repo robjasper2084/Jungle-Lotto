@@ -8,7 +8,7 @@ import {resolve,relative} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {cdp} from './sustained-trace-observer.mjs';
 import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_CATEGORIES,WILDLIFE_TRACE_LIMITS,
- installWildlifeTraceMarkers,summarizeWildlifeTrace,wildlifeDiagnosticCollection} from './wildlife-render-diagnostic-support.mjs';
+ installWildlifeTraceMarkers,summarizeWildlifeTrace,wildlifeDiagnosticCollection,validateWildlifeManualMarker,wildlifeManualProfileBuildMatches} from './wildlife-render-diagnostic-support.mjs';
 
 const game=resolve(import.meta.dirname,'..'),dist=resolve(game,'dist');
 const motion=process.env.BELLE_WILDLIFE_MOTION==='reduce'?'reduce':'no-preference';
@@ -73,13 +73,16 @@ try{
  const build=JSON.parse(await readFile(resolve(dist,'belle-wildlife-build.json'),'utf8'));
  const indexSha256=digest(await readFile(resolve(dist,'index.html')));
  assert.equal(build.commit,checkout);assert.equal(build.indexSha256,indexSha256);assert.equal(build.wildlifePreview,true);
+ const manualBuildBytes=await readFile(resolve(dist,'__belle_test_build.json'));
+ const manualBuild=validateWildlifeManualMarker(JSON.parse(manualBuildBytes),{commit:checkout,indexSha256});
+ assert(manualBuild,'Manual build marker does not identify this exact checkout/index');
  const primaryPath=resolve(game,'output/wildlife-evidence',motion,'report.json');
  primaryBytes=await readFile(primaryPath);const primary=JSON.parse(primaryBytes);
  assert.equal(primary.sourceHead,checkout,'Primary report belongs to another source');
  assert.equal(primary.passed,false,'Supplemental trace runs only after a primary failure');
  report.primary={file:relative(output,primaryPath),sha256:digest(primaryBytes),passed:false,
   p95:primary.performance?.profile?.metrics?.frameMs?.p95??null,over250ms:primary.performance?.profile?.over250ms??null};
- report.source={commit:checkout,tree,indexSha256,build};report.sourceVerified=true;
+ report.source={commit:checkout,tree,indexSha256,build,manualBuild,manualBuildSha256:digest(manualBuildBytes)};report.sourceVerified=true;
  const require=createRequire(resolve(game,'../../package.json'));
  const {chromium,expect:rawExpect}=require('@playwright/test'),expect=rawExpect.configure({timeout:90000});
  server=createCoopStaticServer(dist);await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -92,12 +95,12 @@ try{
  page.on('response',response=>{
   const url=new URL(response.url());if(url.hostname!=='127.0.0.1')return;
   if(response.status()>=400)fail(Error('HTTP '+response.status()+' '+url.pathname));
-  if(url.pathname!=='/'&&!url.pathname.endsWith('.js'))return;
+  if(url.pathname!=='/'&&url.pathname!=='/__belle_test_build.json'&&!url.pathname.endsWith('.js'))return;
   const task=(async()=>{
    const name=url.pathname==='/'?'index.html':decodeURIComponent(url.pathname).slice(1),path=resolve(dist,name);
    assert(!relative(dist,path).startsWith('..'),'Unexpected source response path');
    const bytes=await response.body(),expected=await readFile(path);assert.equal(digest(bytes),digest(expected),'Browser-consumed source differs from the exact build: '+name);
-   const hash=digest(bytes),savedAs='browser-source/'+hash+(name.endsWith('.js')?'.js':'.html');
+   const hash=digest(bytes),savedAs='browser-source/'+hash+(name.endsWith('.js')?'.js':name.endsWith('.json')?'.json':'.html');
    await mkdir(resolve(output,'browser-source'),{recursive:true});await writeFile(resolve(output,savedAs),bytes);
    report.browserScripts.push({file:name,savedAs,bytes:bytes.length,sha256:hash});
   })().catch(error=>responseErrors.push(errorText(error)));responseTasks.add(task);task.finally(()=>responseTasks.delete(task));
@@ -147,11 +150,14 @@ try{
  await settings();if(!await panel.evaluate(node=>node.open))await panel.locator('summary').click();
  await panel.getByRole('button',{name:'Stop and show report',exact:true}).click();
  report.profile=JSON.parse(await panel.locator('textarea').inputValue());await save('manual-ride-profile.json',report.profile);
+ assert(wildlifeManualProfileBuildMatches(report.profile.buildAtStart,report.source),'Manual profile start provenance differs from the actual build marker');
+ assert(wildlifeManualProfileBuildMatches(report.profile.build,report.source),'Manual profile finish provenance differs from the actual build marker');
  report.metricsAfter=await optional(gameSession,'Performance.getMetrics');report.processesAfter=await optional(browserSession,'SystemInfo.getProcessInfo');
  report.metricScope='CDP counters bracket the manual capture and its menu/focus prelude/postlude. Only mapped native W markers define the 90-second input window; counters are not GPU execution time.';
  await endObservations();
  await Promise.allSettled([...responseTasks]);
- report.browserSourceVerified=report.browserScripts.some(x=>x.file==='index.html'&&x.sha256===indexSha256)&&report.browserScripts.some(x=>x.file.endsWith('.js'))&&responseErrors.length===0;
+ report.browserSourceVerified=report.browserScripts.some(x=>x.file==='index.html'&&x.sha256===indexSha256)&&report.browserScripts.some(x=>x.file.endsWith('.js'))&&
+  report.browserScripts.some(x=>x.file==='__belle_test_build.json'&&x.sha256===report.source.manualBuildSha256)&&responseErrors.length===0;
 }catch(error){fail(error);}
 finally{
  await endObservations();

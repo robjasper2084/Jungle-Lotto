@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {readFile,mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';
+import {writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_LIMITS,createWildlifeTraceAccumulator,summarizeWildlifeTrace,wildlifeDiagnosticCollection} from './wildlife-render-diagnostic-support.mjs';
+import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_LIMITS,createWildlifeTraceAccumulator,summarizeWildlifeTrace,wildlifeDiagnosticCollection,validateWildlifeManualMarker,wildlifeManualProfileBuildMatches} from './wildlife-render-diagnostic-support.mjs';
+import {createRideProfileBuildReader,parseRideProfileBuildMarker} from '../src/belle/rideProfileBuild.ts';
+import {createCoopStaticServer} from './coop-static-server.mjs';
 
 // Synthetic fixtures test evidence validation only. They are never exported
 // as native observations or substituted into either browser harness.
@@ -59,8 +64,11 @@ test('streamed trace validates and hashes all original bytes across both passes'
 
 function collected(){
  const settings={quality:'high',effectiveQuality:'high',cap:60,pixelRatio:1,adaptiveScale:1,diagnosticReduction:false,world:{performanceDiagnostic:false}};
- return {sourceVerified:true,browserSourceVerified:true,primary:{passed:false,unchanged:true},renderer:{renderer:'ANGLE Metal Renderer: Apple',width:2560,height:1440},errors:[],
-  profile:{viewport:[2560,1440,1],settingsAtStart:settings,settings,stopReason:'manual',activeSeconds:90,frames:900,sampledFrames:900,invalidSamples:0,invalidMetricSamples:0,
+ const source={commit:'a'.repeat(40),indexSha256:'b'.repeat(64)};
+ source.manualBuild={version:1,repository:'robjasper2084/Jungle-Lotto',...source,buildId:'wildlife-native-'+source.commit,builtAt:'2026-12-04T12:00:00.000Z',profileQuery:'manual'};
+ const build={status:'available',source:'same-origin build marker',marker:source.manualBuild};
+ return {source,sourceVerified:true,browserSourceVerified:true,primary:{passed:false,unchanged:true},renderer:{renderer:'ANGLE Metal Renderer: Apple',width:2560,height:1440},errors:[],
+  profile:{buildAtStart:structuredClone(build),build:structuredClone(build),viewport:[2560,1440,1],settingsAtStart:settings,settings,stopReason:'manual',activeSeconds:90,frames:900,sampledFrames:900,invalidSamples:0,invalidMetricSamples:0,
    renderDiagnostics:{profiledCallbacks:900},submissionDiagnostics:{profiledCallbacks:900},loopDiagnostics:{status:'available'},metrics:{frameMs:{p95:150}},over250ms:4},
   pageEvidence:{input:{wDown:201,wUp:1,untrustedMovement:0,windowBlurs:0,hiddenTransitions:0}},
   traceComplete:{dataLossOccurred:false},trace:{receipt:{completeDocument:true,unchangedBetweenPasses:true},summary:summary(fixture())}};
@@ -79,7 +87,45 @@ test('quality, raw-data loss, missing process activity and primary-report integr
   ['gpuProcessActivity',r=>{r.trace.summary.activity.gpu.events=0;}],
   ['primaryFailurePreserved',r=>{r.primary.unchanged=false;}],
   ['instrumentedReport',r=>{r.profile.loopDiagnostics.status='unavailable';}],
+  ['manualBuildAtStart',r=>{r.profile.buildAtStart.status='unavailable';}],
+  ['manualBuildAtFinish',r=>{r.profile.build.marker.indexSha256='c'.repeat(64);}],
  ]){const r=collected();mutate(r);const v=wildlifeDiagnosticCollection(r);assert.equal(v.collectionComplete,false);assert(v.missing.includes(field));assert.equal(v.releaseAcceptance,false);}
+});
+test('workflow manual marker is served unchanged and accepted by the actual game provenance reader',async()=>{
+ const workflow=await readFile(new URL('../../../../../../.github/workflows/belle-wildlife-evidence.yml',import.meta.url),'utf8');
+ const statement=workflow.match(/writeFileSync\('dist\/__belle_test_build\.json',[\s\S]*?;/)?.[0];
+ assert(statement,'The real workflow must create the manual reader endpoint');
+ const dir=await mkdtemp(join(tmpdir(),'wildlife-manual-build-'));let server;
+ try{
+  await mkdir(join(dir,'dist'));const index=Buffer.from('<!doctype html><title>Provenance fixture</title>');
+  await writeFile(join(dir,'dist/index.html'),index);
+  const source={commit:'a'.repeat(40),indexSha256:createHash('sha256').update(index).digest('hex')};
+  // Execute the actual workflow write, substituting only the temporary output
+  // directory and fixture checkout/index identity. No marker reimplementation.
+  new Function('writeFileSync','commit','indexSha256',statement)((name,bytes)=>writeFileSync(join(dir,name),bytes),source.commit,source.indexSha256);
+  const markerBytes=await readFile(join(dir,'dist/__belle_test_build.json'));
+  const marker=JSON.parse(markerBytes);assert.deepEqual(parseRideProfileBuildMarker(marker),marker);
+  assert.deepEqual(validateWildlifeManualMarker(marker,source),marker);source.manualBuild=marker;
+  server=createCoopStaticServer(join(dir,'dist'));await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+  const base='http://127.0.0.1:'+server.address().port,requests=[];
+  const fetcher=(url,options)=>{requests.push(url);return fetch(base+url,options);};
+  const read=createRideProfileBuildReader('manual',fetcher);
+  for(let i=0;i<100&&read().status==='pending';i++)await delay(10);
+  assert.deepEqual(requests,['/__belle_test_build.json']);assert.equal(read().status,'available');
+  assert.deepEqual(read().marker,marker);assert.equal(wildlifeManualProfileBuildMatches(read(),source),true);
+  const received=await fetch(base+'/__belle_test_build.json');assert.equal(received.status,200);
+  assert.deepEqual(Buffer.from(await received.arrayBuffer()),markerBytes);
+  for(const field of ['version','repository','commit','buildId','builtAt','indexSha256','profileQuery']){
+   const missing={...marker};delete missing[field];assert.equal(validateWildlifeManualMarker(missing,source),null,field);
+  }
+  for(const changed of [{commit:'c'.repeat(40)},{indexSha256:'d'.repeat(64)},{builtAt:'2026-12-03T12:00:00.000Z'}])
+   assert.equal(wildlifeManualProfileBuildMatches({...read(),marker:{...marker,...changed}},source),false);
+  await rm(join(dir,'dist/__belle_test_build.json'));
+  const absent=createRideProfileBuildReader('manual',fetcher);
+  for(let i=0;i<100&&absent().status==='pending';i++)await delay(10);
+  assert.equal(absent().status,'unavailable');assert.equal(wildlifeManualProfileBuildMatches(absent(),source),false);
+  assert.equal((await fetch(base+'/__belle_test_build.json')).status,404,'Missing markers retain real404s');
+ }finally{if(server)await new Promise(ok=>server.close(ok));await rm(dir,{recursive:true,force:true});}
 });
 test('supplemental runner and CI preserve native High, original failure and bounded capture contracts',async()=>{
  const runner=await readFile(new URL('./wildlife-render-diagnostic.mjs',import.meta.url),'utf8');
@@ -87,6 +133,9 @@ test('supplemental runner and CI preserve native High, original failure and boun
  assert.match(runner,/profile=manual&wildlife-evidence=1/);assert.match(runner,/headless:false/);assert.match(runner,/--use-angle=metal/);
  assert.match(runner,/assert\.equal\(primary\.passed,false/);assert.match(runner,/browser-trace\.partial\.json/);
  assert.match(runner,/maxBytes/);assert.match(runner,/readMs/);assert.match(runner,/flushMs/);
+ assert.match(runner,/wildlifeManualProfileBuildMatches\(report\.profile\.buildAtStart,report\.source\)/);
+ assert.match(runner,/wildlifeManualProfileBuildMatches\(report\.profile\.build,report\.source\)/);
+ assert.match(runner,/response\.status\(\)>=400/);assert.doesNotMatch(runner,/page\.route|route\.fulfill/);
  assert.doesNotMatch(runner,/requestAnimationFrame|setAnimationLoop|perfProbe=1|selectOption\(['"]smooth/);
  assert.match(workflow,/failure\(\) && steps\.wildlife\.outcome == 'failure'/);
  assert.match(workflow,/id: wildlife\s+timeout-minutes: 35/);assert.doesNotMatch(workflow,/continue-on-error/);

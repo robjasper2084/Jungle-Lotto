@@ -10,6 +10,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {installWildlifeInputObserver} from './wildlife-evidence-observer.mjs';
+import {planPreserveApproach,preserveChaseAccess,wildlifeNavigationInput} from './wildlife-evidence-navigation.mjs';
 
 const game=resolve(import.meta.dirname,'..'),repository=resolve(game,'../../../../..');
 const require=createRequire(resolve(game,'../../package.json'));
@@ -161,6 +162,46 @@ async function hold(key,until,timeout=25000){
   }
   throw Error('Trusted '+key+' movement did not reach the requested state in '+timeout+' ms. Last snapshot: '+JSON.stringify(last));
  }finally{await page.keyboard.up(key);}
+}
+async function walkPreserveWaypoint(waypoint,deadline,{faceOnly=false}={}){
+ await focused();
+ const before=await snapshot(),segmentStart={...before.player},began=performance.now(),samples=[];
+ let key=null,last=before;
+ try{
+  while(performance.now()<deadline){
+   last=await snapshot();
+   const b=last.deer.bounds,p=last.player;
+   assert(b&&!(p.x>b.minX&&p.x<b.maxX&&p.z>b.minZ&&p.z<b.maxZ),'Ordinary inspection movement must stay outside the closed preserve');
+   const intent=wildlifeNavigationInput(p,segmentStart,waypoint,{faceOnly});
+   samples.push({elapsedMs:performance.now()-began,player:{...p},key:intent.key});
+   if(intent.done)return {waypoint,faceOnly,before:before.player,after:{...p},samples};
+   if(key!==intent.key){if(key)await page.keyboard.up(key);key=intent.key;}
+   if(key)await page.keyboard.down(key);
+   await page.waitForTimeout(150);
+  }
+  throw Error('Ordinary preserve approach exceeded its deadline: '+JSON.stringify({waypoint,faceOnly,last:last.player}));
+ }finally{if(key)await page.keyboard.up(key);}
+}
+async function preparePreserveChase(){
+ // A two-metre navigation grid cannot approach every grazing position from
+ // the south gate. Walk around the exterior and let the herd graze naturally
+ // beyond its alert radius before asking the dog to approach a reachable side.
+ const deadline=performance.now()+360000,travel=[];
+ await dogCommand('come');
+ const initial=planPreserveApproach(await snapshot());
+ for(const point of initial.waypoints)travel.push(await walkPreserveWaypoint(point,deadline));
+ for(let attempt=0;attempt<3;attempt++){
+  const remaining=deadline-performance.now();assert(remaining>0,'Preserve inspection observation deadline exceeded');
+  const ready=await waitState('Natural grazing brings a deer within reach of an exterior worker navigation cell',
+   s=>preserveChaseAccess(s,initial.side).ready,Math.min(180000,remaining));
+  const aligned=planPreserveApproach(ready,initial.side);
+  for(const point of aligned.waypoints)travel.push(await walkPreserveWaypoint(point,deadline));
+  const access=preserveChaseAccess(await snapshot(),initial.side);
+  travel.push(await walkPreserveWaypoint(access.lookAt,deadline,{faceOnly:true}));
+  const beforeChase=await snapshot();
+  if(preserveChaseAccess(beforeChase,initial.side).ready)return {initial,aligned,travel,beforeChase};
+ }
+ throw Error('The grazing herd moved beyond the accessible side before Chase could begin');
 }
 async function stage(name,work){
  const receipt={name,passed:false};report.functional.push(receipt);
@@ -319,7 +360,7 @@ try{
   await capture('08-preserve-alert',s=>s.deer.visible>0&&s.deer.states?.alert>0);
   // The gate stays closed. Keep the player outside the seven-metre startle
   // radius and let the commanded dog find its own reachable fence approach.
-  const beforeChase=await snapshot();
+  const approach=await preparePreserveChase(),{beforeChase}=approach;
   assert(beforeChase.gateClosed,'The preserve gate must remain closed');
   assert(beforeChase.deer.animals.every(deer=>distance(deer,beforeChase.player)>beforeChase.deer.awareness.flee),'Player must remain outside the flee radius before the dog approaches');
   await dogCommand('chase');
@@ -335,7 +376,7 @@ try{
   // teleport or counter reset can manufacture containment.
   const samples=[];const started=performance.now();
   while(performance.now()-started<10000){samples.push(await snapshot());await page.waitForTimeout(250);}
-  return {grazing,alert,beforeChase,fleeing,containmentSamples:samples};
+  return {grazing,alert,approach,beforeChase,fleeing,containmentSamples:samples};
  });
  await stage('dog-held-commands-and-recall',async()=>{
   await visit('wildlife-preserve-visit');await dogCommand('sit');
