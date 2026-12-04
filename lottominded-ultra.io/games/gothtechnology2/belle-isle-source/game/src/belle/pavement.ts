@@ -27,7 +27,7 @@ export function createPavementGeometry(buffer:ArrayBuffer,part:PavementPart,stri
 }
 
 export async function addPavement(scene:T.Scene,materials:Record<string,T.Material>,roadContact:RoadContactSurface){
- const [meta,buffer]=await Promise.all([fetch('./belle/pavement.json').then(r=>{if(!r.ok)throw Error('Pavement '+r.status);return r.json();}),loadStartupBytes('./belle/pavement.bin')]);
+ const [meta,buffer]=await Promise.all([loadStartupBytes('./belle/pavement.json').then(bytes=>JSON.parse(new TextDecoder().decode(bytes))),loadStartupBytes('./belle/pavement.bin')]);
  for(const part of meta.groups){
   if(!part.vertices)continue;
   const g=createPavementGeometry(buffer,part,meta.stride);
