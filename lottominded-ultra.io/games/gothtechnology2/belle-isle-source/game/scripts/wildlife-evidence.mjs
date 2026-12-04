@@ -11,6 +11,9 @@ import {resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {installWildlifeInputObserver} from './wildlife-evidence-observer.mjs';
 import {planPreserveApproach,preserveChaseAccess,wildlifeNavigationInput} from './wildlife-evidence-navigation.mjs';
+import {createBirdPhaseReceipt,observeFreshBirdPhase} from './wildlife-evidence-phases.mjs';
+import {captureNativePng,writeNativePng} from './wildlife-native-png.mjs';
+import {runNativePngProof} from './wildlife-native-png-proof.mjs';
 
 const game=resolve(import.meta.dirname,'..'),repository=resolve(game,'../../../../..');
 const require=createRequire(resolve(game,'../../package.json'));
@@ -26,7 +29,7 @@ const requiredStages=['original-90-second-frame-budget','shoreline-fish-and-wate
 const report={schema:1,sourceHead:null,checkout:null,build:null,viewport,motion,quality:'high',cap:60,
  scope:'Full-world native Chrome Metal, 1440p High. Supplemental wildlife lane; original release and physical iPad gates remain separate.',
  physicalDeviceVerified:false,visualApproved:false,releasePerformanceVerified:false,
- sourceVerified:false,renderer:null,settings:null,performance:null,functional:[],screenshots:[],captureAttempts:[],
+ sourceVerified:false,renderer:null,settings:null,performance:null,functional:[],screenshots:[],captureAttempts:[],birdPhaseObservations:[],nativePngQualification:null,
  errors:[],failedRequests:[],passed:false};
 await mkdir(output,{recursive:true});
 const server=createCoopStaticServer(resolve(game,'dist'));
@@ -73,12 +76,18 @@ async function waitState(label,predicate,timeout=45000){
  return observed;
 }
 async function gpuFence(){
+ const startedAtMs=performance.now(),counterSamples=[];
  const review=page.locator('#seabreacher-review'),inReview=await review.isVisible();
  const counter=inReview?review:page.locator('#profile'),attribute=inReview?'data-frames':'data-active-frames';
  const first=Number(await counter.getAttribute(attribute));
  assert(Number.isFinite(first),'Missing actual game rendered-frame counter');
- await expect.poll(()=>counter.getAttribute(attribute).then(Number)).toBeGreaterThan(first+2);
- return page.locator('#game').evaluate(canvas=>new Promise((ok,reject)=>{
+ const pollStartedAtMs=performance.now();
+ await expect.poll(async()=>{
+  const value=Number(await counter.getAttribute(attribute));
+  counterSamples.push({elapsedMs:performance.now()-pollStartedAtMs,value});return value;
+ }).toBeGreaterThan(first+2);
+ const counterElapsedMs=performance.now()-pollStartedAtMs;
+ const fence=await page.locator('#game').evaluate(canvas=>new Promise((ok,reject)=>{
   const gl=canvas.getContext('webgl2');
   if(!gl||gl.isContextLost())return reject(Error('Game WebGL2 context unavailable'));
   const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),began=performance.now();
@@ -88,32 +97,103 @@ async function gpuFence(){
    const status=gl.clientWaitSync(sync,0,0);
    if(status===gl.ALREADY_SIGNALED||status===gl.CONDITION_SATISFIED){
     gl.deleteSync(sync);
-    const buffer={width:gl.drawingBufferWidth,height:gl.drawingBufferHeight};
-    return requestAnimationFrame(()=>requestAnimationFrame(()=>ok({completed:true,paintOpportunities:2,buffer,elapsedMs:performance.now()-began})));
+    const buffer={width:gl.drawingBufferWidth,height:gl.drawingBufferHeight},fenceWaitMs=performance.now()-began;
+    return requestAnimationFrame(()=>requestAnimationFrame(()=>{
+     const elapsedMs=performance.now()-began;ok({completed:true,paintOpportunities:2,buffer,elapsedMs,fenceWaitMs,paintWaitMs:elapsedMs-fenceWaitMs});
+    }));
    }
    if(status===gl.WAIT_FAILED||performance.now()-began>60000){gl.deleteSync(sync);return reject(Error('GPU fence failed or exceeded 60 seconds'));}
    requestAnimationFrame(poll);
   };poll();
  }));
+ return {...fence,counter:{attribute,initial:first,samples:counterSamples,elapsedMs:counterElapsedMs},totalMs:performance.now()-startedAtMs};
 }
 async function capture(name,requiredState,expectedSize=viewport){
- const receipt={name:name+'.png',passed:false,startedAtMs:performance.now(),finishedAtMs:null,fence:null,state:null,after:null,render:null,error:null};
+ // Qualification is limited to the actual 1440p browser and fixture. A 4K
+ // inspection keeps the original screenshot path until separately proved.
+ const mode=report.nativePngQualification?.qualified===true&&expectedSize.width===viewport.width&&expectedSize.height===viewport.height?'cdp-fast':'playwright';
+ const receipt={name:name+'.png',passed:false,startedAtMs:performance.now(),finishedAtMs:null,fence:null,state:null,after:null,render:null,
+  png:null,write:null,timings:{},error:null,postError:null,writeError:null};
+ let buffer=null,failure=null,postAttempted=false;
+ const observeAfter=async()=>{
+  postAttempted=true;const began=performance.now();
+  try{return receipt.after=await snapshot();}
+  catch(error){receipt.postError=String(error?.stack??error);throw error;}
+  finally{receipt.timings.postSnapshotMs=performance.now()-began;}
+ };
  // A PNG can exist even when its live pose expires during capture. Preserve
  // that attempt's exact pre/post evidence, but never count it as a valid shot.
  report.captureAttempts.push(receipt);
  try{
+  let began=performance.now();
   const fence=receipt.fence=await gpuFence();
+  receipt.timings.fenceAndFrameWaitMs=performance.now()-began;
   assert.equal(fence.buffer.width,expectedSize.width,'Evidence must retain the requested native drawing-buffer width');
   assert.equal(fence.buffer.height,expectedSize.height,'Evidence must retain the requested native drawing-buffer height');
+  began=performance.now();
   const state=receipt.state=await snapshot();
+  receipt.timings.preSnapshotMs=performance.now()-began;
   if(requiredState)assert(requiredState(state),'Requested pose changed before GPU-complete capture '+name);
-  await page.screenshot({path:resolve(output,receipt.name),timeout:180000});
-  const after=receipt.after=await snapshot();
+  const image=await captureNativePng(page,{...expectedSize,mode});buffer=image.buffer;receipt.png=image.receipt;
+  // The screenshot bytes are already acquired. Observe the live pose before
+  // file I/O; persist those same bytes even if this check subsequently fails.
+  const after=await observeAfter();
+  began=performance.now();
   receipt.render=await page.locator('#profile').evaluate(e=>({...e.dataset}));
+  receipt.timings.renderReceiptMs=performance.now()-began;
   if(requiredState)assert(requiredState(after),'Requested pose changed while capturing '+name);
-  receipt.passed=true;report.screenshots.push(receipt);return receipt;
- }catch(error){receipt.error=String(error?.stack??error);throw error;}
- finally{receipt.finishedAtMs=performance.now();}
+ }catch(error){failure=error;buffer??=error?.buffer??null;receipt.png??=error?.receipt??null;}
+ // A malformed PNG or failed CDP detach can still carry acquired bytes. Keep
+ // its failed verdict and observe that moment once before persisting them.
+ if(buffer&&!postAttempted){try{await observeAfter();}catch{/* Original acquisition failure remains primary. */}}
+ if(buffer){
+  try{receipt.write=await writeNativePng(resolve(output,receipt.name),buffer);}
+  catch(error){receipt.writeError=String(error?.stack??error);failure??=error;}
+ }
+ receipt.finishedAtMs=performance.now();
+ if(failure){receipt.error=String(failure?.stack??failure);throw failure;}
+ receipt.passed=true;report.screenshots.push(receipt);return receipt;
+}
+async function qualifyNativePng(){
+ const receipt={version:1,scope:'Same-browser static PNG acquisition only; not game frame time or dynamic-pose parity.',
+  sourceHead:report.sourceHead,motion,viewport:{...viewport,dpr:1},status:'pending',qualified:false,selectedMode:'playwright',
+  startedAtMs:performance.now(),finishedAtMs:null,browserVersion:null,input:null,proof:null,restored:null,error:null};
+ report.nativePngQualification=receipt;
+ let calibration=null;
+ const primaryHash=()=>createHash('sha256').update(JSON.stringify(report.performance)).digest('hex');
+ receipt.primaryOutcomeSha256Before=primaryHash();
+ try{
+  assert(report.performance?.input?.wUp>0&&report.performance?.profile?.stopReason==='trusted-W-keyup',
+   'PNG qualification requires the completed original trusted-input window');
+  assert(report.sourceVerified&&/Metal/i.test(report.renderer?.renderer??'')&&!/SwiftShader|llvmpipe|software/i.test(report.renderer?.renderer??''),
+   'PNG qualification requires this verified native Metal game browser');
+  const first=report.captureAttempts.find(attempt=>attempt.name==='01-full-world-after-90-seconds.png');
+  assert(first?.passed&&first.png?.mode==='playwright'&&first.write,
+   'PNG qualification requires the first completed original baseline capture; no replacement fixture is permitted');
+  const input=await readFile(resolve(output,first.name));
+  receipt.input={name:first.name,bytes:input.length,sha256:createHash('sha256').update(input).digest('hex')};
+  assert.equal(receipt.input.sha256,first.write.sha256,'Retained calibration source differs from the captured baseline PNG');
+  receipt.browserVersion=await browser.version();
+  calibration=await page.context().newPage();
+  assert.equal(calibration.context(),page.context(),'PNG calibration must use the current game browser context');
+  await calibration.setViewportSize(viewport);await calibration.bringToFront();
+  receipt.proof=await runNativePngProof(calibration,{input,...viewport,outputDirectory:resolve(output,'native-png-proof')});
+  receipt.status=receipt.proof.qualify===true?'qualified':'rejected';
+ }catch(error){receipt.status='unavailable';receipt.error=String(error?.stack??error);}
+ finally{
+  try{
+   if(calibration)await calibration.close();
+   await focused();
+   receipt.restored=await snapshot();
+   const fence=await gpuFence();
+   assert.equal(fence.buffer.width,viewport.width);assert.equal(fence.buffer.height,viewport.height);
+   receipt.restoredFence=fence;
+   receipt.primaryOutcomeSha256After=primaryHash();
+   assert.equal(receipt.primaryOutcomeSha256After,receipt.primaryOutcomeSha256Before,'PNG qualification changed the primary outcome');
+   receipt.qualified=receipt.status==='qualified';receipt.selectedMode=receipt.qualified?'cdp-fast':'playwright';
+  }catch(error){receipt.status='restore-failed';receipt.qualified=false;receipt.selectedMode='playwright';receipt.restoreError=String(error?.stack??error);throw error;}
+  finally{receipt.finishedAtMs=performance.now();}
+ }
 }
 async function visit(id){
  await menu();await page.locator('#map-open').click();
@@ -323,6 +403,9 @@ try{
 
  // A known performance failure must not suppress the functional evidence.
  await stage('original-90-second-frame-budget',sustained);
+ // This encoding comparison runs only after primary sampling and its first
+ // baseline screenshot. All later captures retain their original live guards.
+ await qualifyNativePng();
  await stage('shoreline-fish-and-water-depth',async()=>{
   await visit('wildlife-shore-visit');
   // The beach entry faces one shiner school. Turn normally along the shelf to
@@ -351,9 +434,14 @@ try{
  });
  await stage('native-bird-perch-and-flight',async()=>{
   await visit('wildlife-bird-visit');
-  const perch=await waitState('Visible perched native bird',s=>s.birds.perched>0&&s.birds.visible>0,45000);
-  await capture('05-native-bird-perch',s=>s.birds.perched>0&&s.birds.visible>0);
-  const flight=await waitState('Native bird follows a flight path',s=>s.birds.flying>0&&s.birds.visible>0,45000);
+  // Acquire the beginning of an observed natural phase, rather than a perch
+  // already about to end during the unchanged GPU-complete capture path.
+  // Each phase retains one original 45-second deadline and no capture retry.
+  const perchObservation=createBirdPhaseReceipt('perch');report.birdPhaseObservations.push(perchObservation);
+  const perch=await observeFreshBirdPhase(perchObservation,{waitState});
+  const perchCapture=await capture('05-native-bird-perch',s=>s.birds.perched>0&&s.birds.visible>0);
+  const flightObservation=createBirdPhaseReceipt('flight');report.birdPhaseObservations.push(flightObservation);
+  const flight=await observeFreshBirdPhase(flightObservation,{waitState,seed:perchCapture.after});
   await capture('06-native-bird-flight',s=>s.birds.flying>0&&s.birds.visible>0);
   return {perch,flight};
  });
