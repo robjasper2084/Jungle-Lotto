@@ -41,7 +41,36 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const manifest:Manifest=await json('manifest.json'),plan:NaturePlan=await json('placements.json');if(REFERENCE_STYLE)plan.trees=plan.trees.filter(p=>!inSunsetGarden(p.x,p.z));
  // Created once; exact source positions and original encounter order remain.
  plan.trees=plan.trees.filter(keepOriginalTree);
- if(terrain)await addSurveyVegetation(scene,terrain);
+ if(terrain){
+  await addSurveyVegetation(scene,terrain);
+  // Riparian canopy on the Detroit bank. Reuse seasonal trunks, crown LODs
+  // and the encounter index. Never place trunks in streets or on the bridge.
+  const bank=terrain.map.mainland,avoid=new Set<string>();
+  const cell=(x:number,z:number)=>Math.floor(x/8)+','+Math.floor(z/8);
+  for(const road of terrain.map.roads)for(let i=1;i<road.points.length;i++){
+   const [x,z]=road.points[i-1],dx=road.points[i][0]-x,dz=road.points[i][1]-z;
+   if(Math.hypot(x,z)>2100||x>240)continue;
+   const count=Math.ceil(Math.hypot(dx,dz)/6);
+   for(let j=0;j<count;j++)avoid.add(cell(x+dx*j/count,z+dz*j/count));
+  }
+  const blocked=(x:number,z:number)=>{
+   for(const i of [-1,0,1])for(const j of [-1,0,1])if(avoid.has(cell(x+8*i,z+8*j)))return true;
+   return false;
+  };
+  for(const p of plan.trees)avoid.add(cell(p.x,p.z));
+  for(let i=1;i<bank.length;i++){
+   const [x,z]=bank[i-1],dx=bank[i][0]-x,dz=bank[i][1]-z,L=Math.hypot(dx,dz);
+   if(L>250||Math.hypot(x-94,z-161)>1720)continue;
+   for(let d=3;d<L;d+=6){
+    const t=.5+.5*Math.sin(i*284.3+d*13.62);
+    for(const sign of [-1,1]){
+     const side=sign*(9+43*t*t),a=x+(dx*d+dz*side)/L,b=z+(dz*d-dx*side)/L;
+     if(!terrain.contains(a,b,bank)||Math.hypot(a-95,b-160)<68||blocked(a,b)||terrain.obstructed(a,b,5)||!terrain.land(a,b))continue;
+     plan.trees.push({id:t>.32?'maple':'willow',x:a,y:terrain.height(a,b),z:b,scale:.72+.56*t,yaw:d+.5*i,tint:.85+.17*t});
+    }
+   }
+  }
+ }
  const boundsCounts=new URLSearchParams(location.search).has('profile')?{requests:0,transforms:0}:undefined;
  const replacedInPreview=(p:Plant)=>previewReplacementSites?.has(p.x.toFixed(3)+','+p.z.toFixed(3))===true;
  const treeIndex=new NatureSpatialIndex(plan.trees.filter(p=>!replacedByCherry(p)&&!replacedInPreview(p)));
@@ -171,7 +200,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   cherry.scene.visible=Math.hypot(x-cherryTreeSite.x,z-cherryTreeSite.z)<900;
   const cards=treeCardRange(month.value,splitDetail,referenceTrees,!!diagnostic,tabletFlight);
   const horizon=quality==='smooth'?850:1300;
-  const cardHorizon=splitDetail?Infinity:horizon;
+  const cardHorizon=splitDetail?Infinity:Math.hypot(x-264,z-467)<780?Math.max(horizon,2100):horizon;
   if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES&&lastCards===cards)return;
   if(renderProbe?.active)renderProbe.refresh();
   lastCards=cards;

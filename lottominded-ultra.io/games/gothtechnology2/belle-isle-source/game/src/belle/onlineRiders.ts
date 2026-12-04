@@ -51,6 +51,10 @@ export class OnlineRiders{
      Object.assign(ride.sim.pose,{x:p.x,y:p.y,z:p.z,heading:p.headingY,speed:p.speed,pitch:p.groundPitch,roll:p.groundRoll,steering:sample.cadillac?.steering??0});
      ride.sim.gear=sample.cadillac?.gear??'D';ride.sim.braking=sample.brake??false;
      ride.present(Math.min(.1,(now-r.last)/1000),0,false,undefined,0,sample.cadillac?.suspension);
+     if(sample.cadillac?.road){
+      ride.remoteLights(sample.cadillac.road);
+      ride.road?.audio(true,sample.cadillac.road.siren??0,distance);
+     }
      if(sample.cadillac?.panels)ride.presentNetworkPanels(sample.cadillac.panels);
     }
     r.last=now;continue;

@@ -1,3 +1,4 @@
+import {skin as coatFish} from './zSkins.mjs';
 import * as T from 'three';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
 import {FISH} from './fishingPlan.ts';
@@ -40,7 +41,7 @@ export function caughtFish(){
    c.lerp(mark,bars*flank);colors.push(c.r,c.g,c.b);if(i<64&&j<32){const k=i*33+j;indices.push(k,k+1,k+33,k+1,k+34,k+33);}
   }}
   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(verts,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);geometry.computeVertexNormals();
-  const skin=new T.MeshStandardMaterial({name:'Freshwater fish scales',color:0xffffff,vertexColors:true,roughness:.32,metalness:.16});fish.add(new T.Mesh(geometry,skin));
+  const skin=new T.MeshStandardMaterial({name:'Freshwater fish scales',color:0xffffff,vertexColors:true,roughness:.32,metalness:.16});coatFish(skin,'Perch','x');fish.add(new T.Mesh(geometry,skin));
   const finMat=new T.MeshStandardMaterial({name:'Fish translucent fin membrane',color:index===0?0xc58338:index===2?0x70794e:0x8e9167,transparent:true,opacity:.72,roughness:.48,side:T.DoubleSide,depthWrite:false});
   const rays=new T.LineBasicMaterial({color:index===0?0x85632b:0x515d45,transparent:true,opacity:.7});
   const fin=(points:number[][],origin:number[])=>{const g=new T.BufferGeometry().setFromPoints(points.map(p=>new T.Vector3(...p as [number,number,number])));const idx=[];for(let i=1;i<points.length-1;i++)idx.push(0,i,i+1);g.setIndex(idx);g.computeVertexNormals();fish.add(new T.Mesh(g,finMat));const lines:T.Vector3[]=[];for(const p of points.slice(1))lines.push(new T.Vector3(...origin as [number,number,number]),new T.Vector3(...p as [number,number,number]));fish.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),rays));};

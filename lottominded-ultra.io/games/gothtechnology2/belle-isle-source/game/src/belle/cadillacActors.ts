@@ -5,6 +5,7 @@ import type {CarController} from './carController.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 export async function cadillacOccupants(variant:CadillacVariant){
+ if(variant!=='cadillac'&&variant!=='hydraulic-cadillac')return;
  const [hero,dog]=await Promise.all([variant==='cadillac'?cadillacHeroModel():cadillacMascotDriverModel(),boerboelModel()]);
  return {hero:hero.scene,dog,heroClips:hero.animations};
 }

@@ -1,3 +1,4 @@
+import {skin} from './zSkins.mjs';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
 import {addScottDetails} from './fountainDetail.ts';
 import * as T from 'three';
@@ -21,6 +22,7 @@ function koiGeometry(){
 export function addKoi(scene:T.Scene){
  const group=new T.Group();group.name='Conservatory koi · twelve swimming fish';group.position.set(1336,0,1143);scene.add(group);
  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:0,side:T.DoubleSide});
+ skin(material,'Perch');
  const bodies=new T.InstancedMesh(koiGeometry(),material,KOI_COUNT);
  const tailGeometry=new T.BufferGeometry();tailGeometry.setAttribute('position',new T.Float32BufferAttribute([0,0,0,-.15,.015,-.23,0,0,-.18,0,0,0,0,0,-.18,.15,.015,-.23],3));tailGeometry.setAttribute('uv',new T.Float32BufferAttribute([0,0,0,1,.5,1,0,0,.5,1,1,1],2));tailGeometry.computeVertexNormals();
  const tails=new T.InstancedMesh(colored(tailGeometry,0xd89d60),material,KOI_COUNT);bodies.frustumCulled=tails.frustumCulled=false;group.add(bodies,tails);

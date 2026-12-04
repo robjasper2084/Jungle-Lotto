@@ -88,6 +88,9 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
    const index=next.index;requested.add(index);pending=true;slots[index].setAttribute('data-status','Loading 3D preview');
    const controller=index===2||index===3?new AbortController():undefined;preparation=controller;
    const load=async()=>{
+    const road=labels[index].dataset?.road;
+    if(road){const m=await import('./roadCars.mjs');await m.loadCar(road);return m.car(road).root.children[0];}
+    if(labels[index].dataset?.marine)return (await import('./fleetChoice.mjs')).preview(labels[index].dataset.marine!);
     if(index===1)return loadBike();
     if(index===4)return cadillacModel();
     if(index===5)return cadillacModel('hydraulic-cadillac');
@@ -114,7 +117,9 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
    for(const {index,bounds,clip} of visible){
     const source=readySources.get(index);if(source){readySources.delete(index);try{add(source,index);}catch{failed(index);}}
     const x=Math.round(bounds.left-rect.left),y=Math.round(h-(bounds.bottom-rect.top)),sw=Math.round(bounds.width),sh=Math.round(bounds.height);
-    if(sw<1||sh<1)continue;camera.aspect=sw/sh;camera.updateProjectionMatrix();if(models[index])models[index].rotation.y=(index===0?-.55:.7)+Math.sin(angle)*.45;
+    if(sw<1||sh<1)continue;camera.aspect=sw/sh;
+    const marine=!!(labels[index].dataset?.marine||labels[index].dataset?.road);camera.zoom=marine?Math.min(2.35,1.34*sw/sh):1;camera.lookAt(0,marine?.38:.85,0);
+    camera.updateProjectionMatrix();if(models[index])models[index].rotation.y=(marine?-.62:index===0?-.55:.7)+Math.sin(angle)*.45;
     renderer.setViewport(x,y,sw,sh);
     renderer.setScissor(Math.round(clip.left-rect.left),Math.round(h-(clip.bottom-rect.top)),Math.round(clip.right-clip.left),Math.round(clip.bottom-clip.top));
     renderer.render(scenes[index],camera);

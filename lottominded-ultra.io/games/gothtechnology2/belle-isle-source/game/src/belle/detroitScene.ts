@@ -100,9 +100,14 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
     s.vertexShader='varying vec3 wallPosition;varying vec3 wallNormal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwallPosition=position;wallNormal=normal;');
     s.fragmentShader='varying vec3 wallPosition;varying vec3 wallNormal;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       if(abs(wallNormal.y)<.5){float along=dot(wallPosition.xz,vec2(-wallNormal.z,wallNormal.x));
-      vec2 cell=fract(vec2(along/3.3,(wallPosition.y-2.)/3.2));
+      vec2 grid=vec2(along/3.3,(wallPosition.y-2.)/3.2),cell=fract(grid);
+      float w=max(fwidth(grid.x),fwidth(grid.y));
+      float block=.5+.5*sin(dot(wallPosition.xz,vec2(.022,.009)));
+      diffuseColor.rgb*=mix(vec3(.65,.77,.85),vec3(1.,.83,.72),block);
       float pane=step(.21,cell.x)*step(cell.x,.8)*step(.34,cell.y)*step(cell.y,.82);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.17,.185),pane);
+      pane=mix(pane,.31,smoothstep(.15,.55,w));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.085,.12),pane);
+      diffuseColor.rgb*=.95+(.16*cos(grid.x*1.47)+.12*sin(grid.y*1.88))*(1.-smoothstep(.9,1.9,w));
       }else{diffuseColor.rgb*=.64;}`);
   };
   const fallback=new FixedSceneryGroup();scene.add(cacheStaticLocalTransform(fallback));

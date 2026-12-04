@@ -66,7 +66,19 @@ export function addServiceBuildings(scene:T.Scene,map:ParkMap,night={value:0}){
   siteBounds.max.y=Math.max(5.5,2+b.height);siteBounds.expandByScalar(2);
   const approach=b.points.some(p=>Math.hypot(p[0]-map.spawn.x,p[1]-map.spawn.z)<500);
   const detailed=beachIds.has(b.id)||!!facility||approach,edges=b.points.slice(1).map((q,i)=>{const p=b.points[i],dx=q[0]-p[0],dz=q[1]-p[1],length=Math.hypot(dx,dz),x=(p[0]+q[0])/2,z=(p[1]+q[1])/2;let nx=dz/length,nz=-dx/length;if(inside(x+nx*.1,z+nz*.1,b.points)){nx=-nx;nz=-nz;}return{p,q,x,z,dx,dz,length,nx,nz,yaw:-Math.atan2(dz,dx)};}).filter(e=>e.length>.1);
-  const entrance=detailed?edges.filter(e=>e.length>5).sort((a,b)=>{const near=(e:typeof a)=>Math.min(...map.roads.filter(r=>r.foot).flatMap(r=>r.points.slice(1).map((p,i)=>segment(e.x,e.z,r.points[i],p).d)));return near(a)-near(b);})[0]:undefined;
+  // Select the closest entrance once per candidate, preserving tie order.
+  let entrance:typeof edges[number]|undefined,bestDistance=Infinity;
+  if(detailed)for(const edge of edges){
+   if(edge.length<=5)continue;
+   entrance??=edge;
+   for(const r of map.roads)if(r.foot)for(let i=1;i<r.points.length;i++){
+    const p=r.points[i-1],q=r.points[i];
+    if(edge.x<Math.min(p[0],q[0])-bestDistance||edge.x>Math.max(p[0],q[0])+bestDistance||
+       edge.z<Math.min(p[1],q[1])-bestDistance||edge.z>Math.max(p[1],q[1])+bestDistance)continue;
+    const d=segment(edge.x,edge.z,p,q).d;
+    if(d<bestDistance){bestDistance=d;entrance=edge;}
+   }
+  }
   for(const e of edges){
    const g=new T.PlaneGeometry(e.length,b.height),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*e.length,uv.getY(i)*b.height);
    // Plane front points +Z; select its facing from the mapped polygon interior.

@@ -6,6 +6,7 @@ import type {WeatherSnapshot} from '../weatherState.ts';
 import {WingmanLink,type WingmanRider} from '../wingman.ts';
 import {CorleoController} from '../vehicles/corleoController.ts';
 import {CORLEO_RADIUS} from '../vehicles/corleoFit.ts';
+import {roadStart,roadId} from '../carNames.mjs';
 import {CAR,CarController,type CarGround,type CarPose} from '../carController.ts';
 import type {ParkTerrain} from '../terrain.ts';
 import {RideCore} from '../../../runtime/ride-core/src/ridecore.ts';
@@ -83,7 +84,8 @@ export class PairSimulation{
   const ground:Ground=(x,z)=>({height:terrain.height(x,z),land:terrain.land(x,z),blocked:this.spawnBlocked(x,z,radius,airborne)});
   const radii=manifests.map((_,i)=>this.radius(i));
   const fits=(p:Spawn,i:number)=>this.carFits(i,p);
-  try{this.initial=findPairSpawns(anchor,ground,radii,fits);}
+  const lanes=manifests.map((_,i)=>{const p=roadStart(i);return {...p,y:terrain.height(p.x,p.z)}});
+  try{this.initial=manifests.some(m=>roadId(m.vehicleId))&&lanes.every((p,i)=>terrain.bridge?.(p.x,p.z).active&&fits(p,i))?lanes:findPairSpawns(anchor,ground,radii,fits);}
   catch(error){
    // A flight or shore arrival can leave the crew beside water or a narrow path.
    // Use the regular park start with the same footprint and clearance checks.

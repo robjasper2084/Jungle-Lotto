@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {placementQuery} from './placementQuery.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,ParkTerrain,type Point} from './terrain.ts';
 import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
@@ -8,6 +9,7 @@ import {limitGroundDrawRange,type GroundRange} from './groundDrawRange.ts';
 import {roadIndex} from './streetPlan.ts';
 import {bankGrassGeometry,createShoreDetailPool,type ShoreInstance} from './shoreDetail.ts';
 import {shorePatch,shoreStyle,stoneCharacter,stoneHSL,type ShoreZone} from './shorePhotoPolicy.ts';
+import {indexBreakers,type BreakRock} from './breakers.ts';
 import interiorHabitat from './interiorHabitat.json' with {type:'json'};
 import {riverBankFrames,riverBankHeight} from './riverBank.ts';
 import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkins} from './shoreStone.ts';
@@ -15,13 +17,15 @@ import {shoreStoneBound,shoreStoneGeometry,shoreStoneMaterial,type ShoreRockSkin
 /** Bank dressing follows the mapped slope and leaves beaches and bridge openings clear. */
 export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
  const walls:{x:number;z:number;length:number;heading:number}[]=[],stones:ShoreInstance[]=[],plants:ShoreInstance[]=[],driftwood:ShoreInstance[]=[];
+ const impacts:BreakRock[]=[];
+ const blocked=placementQuery(terrain);
  const occupied=roadIndex(data.roads),beaches=data.areas.filter(a=>a.kind==='beach'),woods=data.areas.filter(a=>a.kind==='wood'||a.kind==='forest'),tint=new T.Color();
  const sandy=(x:number,z:number)=>beaches.some(a=>inside(x,z,a.points)||a.points.slice(1).some((p,i)=>segment(x,z,a.points[i],p).d<9));
  let seed=174;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};
  let armorSeed=93617;
  const armorRandom=()=>{armorSeed=(Math.imul(armorSeed,1664525)+1013904223)>>>0;return armorSeed/4294967296;};
  const clearForStone=(x:number,z:number,r:number)=>!sandy(x,z)&&!terrain.bridge(x,z).active&&
-  !occupied(x,z,'',r+.35)&&!terrain.obstructed(x,z,r)&&!clubQuay(x,z,r)&&!clubPierDeck(x,z,r)&&!pierDeck(x,z,r)&&!yachtDeck(x,z,r);
+  !occupied(x,z,'',r+.35)&&!blocked(x,z,r)&&!clubQuay(x,z,r)&&!clubPierDeck(x,z,r)&&!pierDeck(x,z,r)&&!yachtDeck(x,z,r);
  const banks=[{points:data.shoreline,land:data.mainland,frames:null},...[data.island,...(data.outerIslets??[]).map(i=>i.points)].map(land=>{
   const frames=riverBankFrames(land);
   return {points:frames.length?[...frames.map(frame=>frame.point),frames[0].point]:[],land,frames};
@@ -54,6 +58,7 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
     const y=(closed?riverBankHeight(offset,T.MathUtils.lerp(topA,topB,rockT)):-.22)-sy*.14;
     const [h,s,l]=stoneHSL(stoneCharacter(random(),y<.65),random());
     stones.push({x:rx,z:rz,y,yaw:random()*Math.PI*2,sx:size*(.98+random()*.50),sy,sz:size*(.74+random()*.45),color:tint.setHSL(h,s,l).getHex()});
+    if(offset>2.25)impacts.push({stone:stones[stones.length-1],nx:normalX,nz:normalZ});
    }
    if(from&&to&&zone!=='swim-beach'&&zone!=='formal-edge'){
     // Larger interlocking blocks brace the slope. Smaller pieces fill its crest,
@@ -78,13 +83,14 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
       const [h,s,l]=stoneHSL(stoneCharacter(armorRandom(),y<.65),armorRandom());
       stones.push({x:rx,y,z:rz,yaw:Math.atan2(-tz,tx)+(armorRandom()-.5)*Math.PI,
        sx:radius*(1.08+.43*armorRandom()),sy,sz:radius*(.72+.30*armorRandom()),color:tint.setHSL(h,s,l).getHex()});
+      if(offset>2.25)impacts.push({stone:stones[stones.length-1],nx:nx*outward,nz:nz*outward});
      }
     }
    }
    if(closed&&style.driftwoodChance>0&&random()<style.driftwoodChance){
     const along=(random()-.5)*3.5,inland=1.2+random()*2.4;
     const px=x-nx*inland*outward+tx*along,pz=z-nz*inland*outward+tz*along;
-    if(!sandy(px,pz)&&terrain.land(px,pz)&&!terrain.bridge(px,pz).active&&!occupied(px,pz,'',2.4)&&!terrain.obstructed(px,pz,.4)){
+    if(!sandy(px,pz)&&terrain.land(px,pz)&&!terrain.bridge(px,pz).active&&!occupied(px,pz,'',2.4)&&!blocked(px,pz,.4)){
      driftwood.push({x:px,y:terrain.height(px,pz)+.09,z:pz,yaw:random()*Math.PI*2,sx:.65+random()*1.4,sy:.85+random()*.6,sz:.75+random()*.45,color:tint.setHSL(.085,.14,.25+random()*.16).getHex()});
     }
    }
@@ -94,13 +100,13 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
    const clump=2+Math.floor(random()*4);
    for(let k=0;k<clump;k++){
     const along=(random()-.5)*3.5,inland=.16+random()*1.05,px=x-nx*inland*outward+tx*along,pz=z-nz*inland*outward+tz*along;
-    if(sandy(px,pz)||!terrain.land(px,pz)||occupied(px,pz,'',1.2)||terrain.obstructed(px,pz,.5))continue;
+    if(sandy(px,pz)||!terrain.land(px,pz)||occupied(px,pz,'',1.2)||blocked(px,pz,.5))continue;
     const width=.7+random()*.65;
     plants.push({x:px,y:terrain.height(px,pz)+.012,z:pz,yaw:random()*Math.PI*2,sx:width,sy:.24+random()*.38,sz:width,color:tint.setHSL(.17+random()*.04,.25,.24+random()*.13).getHex()});
    }
   }
  }
- return {walls,stones,plants,driftwood};
+ return {walls,stones,plants,driftwood,impacts};
 }
 
 /** Shoreline surfaces share the controller's mapped bank and ramp heights. */
@@ -116,7 +122,7 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
   const mesh=new T.Mesh(g,grass);mesh.name='Graded bridge approach';mesh.receiveShadow=true;scene.add(mesh);
  }
- const foam=addShoreWash(scene,data,terrain);
+
  const plan=planShoreClutter(data,terrain),walls=plan.walls.map(w=>{
   const geometry=new T.BoxGeometry(.48,2.2,w.length);geometry.rotateY(w.heading);geometry.translate(w.x,.9,w.z);return geometry;
  });
@@ -150,6 +156,7 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  terrain.registerBoulders(fieldstones.filter(s=>s.sx>.55).map(s=>({x:s.x,z:s.z,bottom:s.y-s.sy*.2,top:s.y+s.sy*.64,radius:s.sx*.82})));
  plan.stones.push(...fieldstones);
  const stoneGeometry=shoreStoneGeometry(),nearStone=shoreStoneGeometry('near'),distantStone=shoreStoneGeometry('distant');
+ indexBreakers(scene,plan.impacts,nearStone);
  const stoneBounds=shoreStoneBound(stoneGeometry).union(shoreStoneBound(nearStone)).union(shoreStoneBound(distantStone));
  const stones=createShoreDetailPool(scene,stoneGeometry,shoreStoneMaterial(skins),plan.stones,'rocks','Shoreline riprap',{
   near:nearStone,distant:distantStone,viewBound:stoneBounds
@@ -160,15 +167,8 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  const wood=mergeGeometries([log,branch])!;log.dispose();branch.dispose();
  const woodMat=new T.MeshStandardMaterial({name:'Aged driftwood on wooded shores',color:0xffffff,roughness:1,flatShading:true});
  const logs=createShoreDetailPool(scene,wood,woodMat,plan.driftwood,'rocks','Natural riverbank driftwood');
- return {animate:foam.animate,rocks:plan.stones.length,plants:plan.plants.length,driftwood:plan.driftwood.length,stats:{rocks:stones.stats,plants:plants.stats,driftwood:logs.stats,get maxDraws(){return stones.stats.maxDraws+2;}},
+ return {rocks:plan.stones.length,plants:plan.plants.length,driftwood:plan.driftwood.length,stats:{rocks:stones.stats,plants:plants.stats,driftwood:logs.stats,get maxDraws(){return stones.stats.maxDraws+2;}},
   setQuality(quality:string){stones.setQuality(quality);plants.setQuality(quality);logs.setQuality(quality);},
   update(x:number,z:number){stones.update(x,z);plants.update(x,z);logs.update(x,z);}
  };
 }
-
-function addShoreWash(scene:T.Scene,data:ParkMap,terrain:ParkTerrain){
- const foamPositions:number[]=[],foamUV:number[]=[],foamIndex:number[]=[];let shoreLength=0;
- for(let i=1;i<data.island.length;i++){const a=data.island[i-1],b=data.island[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(length<.1)continue;const nx=(b[1]-a[1])/length,nz=-(b[0]-a[0])/length,n=Math.ceil(length/7);for(let j=0;j<n;j++){const t=(j+.5)/n,x=T.MathUtils.lerp(a[0],b[0],t),z=T.MathUtils.lerp(a[1],b[1],t),outward=inside(x+nx,z+nz,data.island)?-1:1;{const alongX=(b[0]-a[0])/length,alongZ=(b[1]-a[1])/length,half=length/n*.52,base=foamPositions.length/3;for(const [along,offset,u,v]of[[-half,3.55,shoreLength,0],[half,3.55,shoreLength+half*2,0],[-half,5.1,shoreLength,1],[half,5.1,shoreLength+half*2,1]]){foamPositions.push(x+alongX*along+nx*offset*outward,.065,z+alongZ*along+nz*offset*outward);foamUV.push(u,v);}foamIndex.push(base,base+2,base+1,base+1,base+2,base+3);shoreLength+=half*2;}
-}}
- const foamTime={value:0},foamLight={value:1},foamGeometry=new T.BufferGeometry();foamGeometry.setAttribute('position',new T.Float32BufferAttribute(foamPositions,3));foamGeometry.setAttribute('uv',new T.Float32BufferAttribute(foamUV,2));foamGeometry.setIndex(foamIndex);const foam=new T.Mesh(foamGeometry,new T.ShaderMaterial({uniforms:{time:foamTime,light:foamLight},transparent:true,depthWrite:false,side:T.DoubleSide,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v;uniform float time,light;void main(){float wave=sin(v.x*.57-time*.8)+sin(v.x*1.31+time*.35)*.25;float edge=1.-smoothstep(.06,.24,abs(v.y-(.45+.2*sin(time*.7+v.x*.12))));float speck=fract(sin(dot(floor(v*vec2(15.,70.)),vec2(12.98,78.23)))*43758.5);float a=edge*smoothstep(-.4,.7,wave)*mix(.15,.48,speck)*sin(v.y*3.14159);gl_FragColor=vec4(vec3(.72,.84,.79)*light,a);}'}));foam.name='Moving shoreline wash';scene.add(foam);
-return{animate(time:number,light:number){foamTime.value=time;foamLight.value=.25+.75*light;}};}
