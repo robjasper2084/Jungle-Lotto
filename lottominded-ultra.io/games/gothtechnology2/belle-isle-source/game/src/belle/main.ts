@@ -744,7 +744,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const swimVisit=bank&&scenicCard('Belle Isle · Swimming beach',
   'Walk forward into the river. In deeper water press Space or tap Dive to dive and surface. Call the Seabreacher Z from open water.',
   bank.x+10*bank.dx,bank.z+10*bank.dz,'Visit swimming beach',{...bank,pitch:.13});
- const meadowVisit=scenicCard('Nature Center · Deer meadow','Watch six white-tailed deer, including an ivory buck and fawn, from the meadow gate.',3078,13.5,'Visit deer meadow',{x:3078,z:9.45,pitch:.175});
+ // Preview owns a different preserve; its existing Guide button below also
+ // handles ?visit=meadow, so travel never targets the inactive production herd.
+ let meadowVisit=WILDLIFE_PREVIEW?undefined:scenicCard('Nature Center · Deer meadow','Watch six white-tailed deer, including an ivory buck and fawn, from the meadow gate.',3078,13.5,'Visit deer meadow',{x:3078,z:9.45,pitch:.175});
  const casinoViews=planCasinoWayViews(data,terrain);
   if(terrain.land(wintergardenArrival.x,wintergardenArrival.z)&&!terrain.obstructed(wintergardenArrival.x,wintergardenArrival.z,1.2)){
    const card=document.createElement('article');card.className='landmark';card.dataset.kind='attraction';
@@ -771,6 +773,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   const card=document.createElement('article'),title=document.createElement('h3'),note=document.createElement('p');title.textContent='Island wildlife';note.textContent='Watch native fish at the beach and white-tailed deer in the authored Nature Center preserve. Enable your Boerboel in Settings to swim from a shallow beach entry.';card.append(title,note);
   for(const [id,label,view] of [['wildlife-shore-visit','Visit wildlife shoreline',companion.swimInspection()],['wildlife-preserve-visit','Visit Nature Center deer preserve',world.wildlifeInspection],['wildlife-bird-visit','Watch native birds',world.wildlifeBirdInspection]] as const){
    if(!view)continue;const button=document.createElement('button');button.id=id;button.textContent=label;button.style.minHeight='44px';
+   if(id==='wildlife-preserve-visit')meadowVisit=button;
    button.onclick=()=>{if(!terrain.land(view.x,view.z)||terrain.obstructed(view.x,view.z,.6))return;jump(view.x,view.z,view.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(false);cameraPitch=id==='wildlife-shore-visit'?.24:id==='wildlife-bird-visit'?-.10:.05;el<HTMLDialogElement>('guide').close();if(!active)start.click();};card.append(button);
   }
   const rockNote=document.createElement('p');rockNote.textContent='Visit the shoreline rock with your dog. Choose Stay, visit the far side, then choose Come to recall your dog over the stone.';card.append(rockNote);
