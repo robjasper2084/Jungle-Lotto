@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {Scene} from 'three';
+import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
 import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
@@ -37,6 +39,22 @@ test('parking bays exclude narrow roads, and shift cars into the paved curbside'
  const q=bays[0].path.p[15],shifted=parkingPose({...q},bays[0],1,{});
  assert.equal(shifted.parked,true);
  assert.ok(Math.hypot(shifted.x-q.x,shifted.z-q.z)>=2.7);
+});
+test('reserved parking areas batch asphalt and bay markings without cycle tracks',()=>{
+ const scene=new Scene();
+ const bays=parkingBays([road('Casino Way',10)],ground);
+ assert.ok(bays.length>0);
+ const parking=makeParkingBayScene(scene,ground);
+ parking.ensure(bays[0]);
+ assert.equal(parking.count,1);
+ assert.equal(parking.group.children.length,2,'one asphalt draw and one marking draw');
+ const draw=parking.group.children[0];
+ assert.ok(draw.geometry.index.count>0);
+ assert.ok(draw.geometry.attributes.position.count>2);
+ parking.ensure(bays[0]);
+ assert.equal(parking.group.children.length,2,'duplicate reservation must not duplicate draws');
+ parking.dispose();
+ assert.equal(scene.children.length,0);
 });
 test('two Cadillacs join Chrysler traffic and automatically enter/leave parking',()=>{
  const routes=[road('Casino Way',0),road('Strand Drive',250)];
