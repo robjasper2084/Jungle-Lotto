@@ -155,6 +155,37 @@ try{
  if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' uncaught browser/asset errors.');
  record('36-second desktop observation retained all ten cars without WebGL context loss',
   {sampleCount:report.samples.length,motionObserved:visibleMovement});
+
+ // The bridge-start camera is >1 km from the island fleet: initialization
+ // alone cannot prove any NPC car is instantiated or visibly rendered. Use
+ // the normal Guide's Travel to path control to visit a genuine island road.
+ // This retains the player's normal camera, terrain and High-quality graphics.
+ await page.locator('#map-open').click({timeout:60000});
+ await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
+ const fountain=page.locator('#landmarks .landmark').filter({
+  has:page.locator('h3', {hasText:'James Scott Memorial Fountain'})
+ });
+ await fountain.getByRole('button',{name:'Travel to path'}).click({timeout:60000});
+ await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
+ await page.waitForFunction(()=>{
+  const fleet=window.carTrafficStatus?.();
+  return fleet?.visible>0&&fleet.cars.some(c=>
+   c.kind.startsWith('chrysler')&&c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null);
+ },null,{timeout:150000});
+ const island=await evidence();
+ assert.equal(island.quality,'high');
+ assert.equal(island.fleet.total,10);
+ assert.equal(island.fleet.islandOnly,true);
+ assert.equal(island.rendering.contextLost,false);
+ const near=island.fleet.cars.filter(c=>c.kind.startsWith('chrysler')&&
+  c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null);
+ record('Real Chrysler NPC geometry is loaded near the player on Belle Isle',
+  {landmark:'James Scott Memorial Fountain',nearChryslers:near.map(c=>({
+   kind:c.kind,distanceM:Math.round(c.distance),lod:c.lod,
+   state:c.mode
+  })),visibleFleetCount:island.fleet.visible});
+ await shot('desktop-island-chrysler-high');
+ if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' browser or asset errors after Guide travel.');
  report.passed=true;
 }catch(err){
  report.errors.push('assertion: '+(err?.stack??String(err)));
