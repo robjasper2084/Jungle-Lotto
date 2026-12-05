@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {installLandmarkComparisonObserver} from './landmark-comparison-observer.mjs';
-import {assertObservedCamera} from './staged-landmark-comparison-contract.mjs';
+import {assertObservedCamera,assertCapture,verifyCapturePng,views,sha256} from './staged-landmark-comparison-contract.mjs';
 
 const identity=()=>[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 function node(id,name,type='Group'){
@@ -375,4 +377,123 @@ test('failed loop registration propagates the original error and cannot claim ac
  assert.throws(()=>f.renderer.setAnimationLoop(()=>{}),e=>e===failure);
  const r=f.api.watchdogSnapshot();assert.equal(r.loop.registrations,1);assert.equal(r.loop.registrationFailures,1);
  assert.equal(r.loop.active,null);assert.equal(r.loop.generation,0);assert.equal(r.loop.starts,0);
+});
+
+// Execute the actual nested driver functions, including the native V route and
+// waiter predicate. Only browser transport and GPU/PNG boundaries are controlled;
+// every camera/history/ledger receipt comes from the original observer above.
+const comparisonSource=await readFile(process.env.BELLE_COMPARISON_DRIVER_SOURCE||new URL('./staged-landmark-native-comparison.mjs',import.meta.url),'utf8');
+function comparisonDefinition(begin,end){
+ const start=comparisonSource.indexOf(begin),finish=comparisonSource.indexOf(end,start);
+ assert(start>=0&&finish>start&&comparisonSource.indexOf(begin,start+begin.length)<0,'The actual comparison driver definition must be unique');
+ return comparisonSource.slice(start,finish);
+}
+const waiterDefinitions=comparisonDefinition(' const snapshot=async()=>',' async function guide(');
+const captureDefinition=comparisonDefinition(' async function capture(id){',' async function exercise(){');
+const flushDriver=()=>new Promise(yes=>setImmediate(yes));
+
+function comparisonDriver(onPaint=()=>{}){
+ const f=fixture({historyLimit:8}),waits=new Set(),pngStarted=new Error('Native PNG boundary reached'),cancelled=new Error('Driver fixture cancelled');
+ const state={firstPerson:true,focused:false,keys:[],polls:[],painted:0,pngCalls:0,lastSnapshot:null,phase:null};
+ let stopped=false;
+ f.draw();const boundary=f.api.arm();for(let i=0;i<6;i++)f.draw();
+ f.context.window=f.context;
+ const evaluate=(fn,arg)=>{
+  f.context.comparisonArgument=arg;
+  return vm.runInContext('('+fn.toString()+')(comparisonArgument)',f.context);
+ };
+ function poll(){
+  for(const wait of [...waits])try{if(evaluate(wait.fn,wait.arg)){waits.delete(wait);wait.yes();}}
+  catch(error){waits.delete(wait);wait.no(error);}
+ }
+ const page={
+  evaluate:async(fn,arg)=>{const result=evaluate(fn,arg);if(result?.latest)state.lastSnapshot=result;return result;},
+  waitForFunction:(fn,arg,options)=>{
+   state.polls.push({arg,...options});
+   return new Promise((yes,no)=>{waits.add({fn,arg,yes,no});poll();});
+  },
+  bringToFront:async()=>{},
+  keyboard:{
+   down:async key=>{assert.equal(key,'v');state.keys.push({type:'keydown',key});state.firstPerson=!state.firstPerson;},
+   up:async key=>{state.keys.push({type:'keyup',key});},
+  },
+  locator:selector=>({
+   selector,getAttribute:async name=>{assert.equal(selector,'#view');assert.equal(name,'aria-pressed');return String(state.firstPerson);},
+   click:async()=>{assert.equal(selector,'#game');state.focused=true;},
+  }),
+ };
+ const viewport={width:1280,height:800},report={captures:[]},ownedKeys=new Set();
+ const context={page,ownedKeys,viewport,assert,assertObservedCamera,assertCapture,verifyCapturePng,views,sha256,resolve,
+  check:()=>{if(stopped)throw cancelled;},
+  expect:locator=>({
+   toHaveAttribute:async(name,value)=>assert.equal(await locator.getAttribute(name),value),
+   toBeFocused:async()=>assert.equal(state.focused,true),
+  }),
+  phase:async value=>{state.phase=value;},
+  painted:async()=>{state.painted++;onPaint(f);return{gpuFence:true,paintOpportunities:2,renderer:'Metal fixture',...viewport};},
+  settings:async()=>({fixture:true}),
+  captureCadillacViewportPng:()=>{state.pngCalls++;throw pngStarted;},
+  bounded:value=>value,client:{},out:'unused-native-png-boundary',report,mode:'default',layout:'desktop',
+ };
+ const driver=vm.runInNewContext(waiterDefinitions+captureDefinition+'\n({settle,view,capture})',context);
+ return{...f,state,boundary,ownedKeys,pngStarted,
+  start(method,...args){
+   const run={settled:false,value:undefined,error:undefined};
+   run.promise=driver[method](...args).then(value=>{run.settled=true;run.value=value;return value;},error=>{run.settled=true;run.error=error;throw error;});
+   run.promise.catch(()=>{});return run;
+  },
+  async advance(count=1){for(let i=0;i<count;i++){f.draw();poll();await flushDriver();}},
+  close(){stopped=true;for(const wait of waits)wait.no(cancelled);waits.clear();},
+ };
+}
+
+test('actual comparison native V waiter rejects six old passes and requires six new complete passes',async t=>{
+ const h=comparisonDriver();t.after(()=>h.close());const floor=h.api.frame(),run=h.start('view',false);
+ await flushDriver();
+ assert.deepEqual(h.state.keys,[{type:'keydown',key:'v'},{type:'keyup',key:'v'}]);assert.equal(h.ownedKeys.size,0);
+ assert.equal(h.state.firstPerson,false);assert.equal(h.api.frame(),floor);
+ assert.equal(run.settled,false,'The pending native V action must not settle on six pre-input passes');
+ h.behavior.x=42;await h.advance(5);
+ assert.equal(run.settled,false,'Five post-input complete passes are insufficient');
+ assert.throws(()=>assertObservedCamera(h.api.snapshot()),/six complete passes/);
+ await h.advance();await run.promise;
+ const receipt=h.state.lastSnapshot;
+ assert.equal(receipt.latest.sequence,floor+6);assert.equal(receipt.history.slice(-6)[0].sequence,floor+1);
+ assert.doesNotThrow(()=>assertObservedCamera(receipt));assert.deepEqual(receipt.captureWindow,h.boundary);
+ assert(h.state.polls.every(p=>p.polling===100&&p.timeout===90_000),'Native observation cadence and timeout must remain unchanged');
+});
+
+test('actual comparison capture rejects a camera transition during painted before starting PNG',async t=>{
+ const h=comparisonDriver(f=>{f.behavior.x=42;for(let i=0;i<5;i++)f.draw();});t.after(()=>h.close());
+ const run=h.start('capture','conservatory-exterior');await flushDriver();await h.advance(6);
+ await assert.rejects(run.promise,/six complete passes/);
+ assert.equal(h.state.painted,1);assert.equal(h.state.pngCalls,0,'An unchecked replacement receipt must never start native PNG capture');
+ assert.equal(h.state.lastSnapshot.history.slice(-6)[0].camera.position[0],10.123456789);
+ assert.equal(h.state.lastSnapshot.latest.camera.position[0],42);
+});
+
+test('actual comparison capture retains fatal island and native-ledger failures before PNG',async t=>{
+ for(const kind of ['island','offscreen']){
+  const h=comparisonDriver(f=>{
+   if(kind==='island'){f.behavior.noColor=true;f.draw();f.behavior.noColor=false;}
+   else{f.target({id:99});f.behavior.frameStep=2;f.draw();f.behavior.frameStep=1;f.target(null);}
+   for(let i=0;i<12;i++)f.draw();
+  });t.after(()=>h.close());
+  const run=h.start('capture','conservatory-exterior');await flushDriver();await h.advance(6);
+  await assert.rejects(run.promise,/not ready/);assert.equal(h.state.pngCalls,0,kind);
+  const receipt=h.state.lastSnapshot;
+  assert(receipt.history.slice(-6).every(row=>row.valid),'Later valid passes cannot erase the fatal failure');
+  if(kind==='island')assert.equal(receipt.captureInvalidPasses,1);
+  else assert.equal(receipt.captureNativeLedgerFailures,1);
+  assert.deepEqual(receipt.captureWindow,h.boundary);
+ }
+});
+
+test('actual comparison capture reaches PNG only with a checked post-painted receipt',async t=>{
+ const h=comparisonDriver(f=>{for(let i=0;i<3;i++)f.draw();});t.after(()=>h.close());
+ const run=h.start('capture','conservatory-exterior');await flushDriver();await h.advance(6);
+ await assert.rejects(run.promise,error=>error===h.pngStarted);
+ assert.equal(h.state.painted,1);assert.equal(h.state.pngCalls,1);
+ assert.equal(h.state.lastSnapshot.latest.sequence,16);assert.doesNotThrow(()=>assertObservedCamera(h.state.lastSnapshot));
+ assert.deepEqual(h.state.lastSnapshot.captureWindow,h.boundary);
 });
