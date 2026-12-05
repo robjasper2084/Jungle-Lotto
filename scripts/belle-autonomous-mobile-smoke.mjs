@@ -245,14 +245,19 @@ try{
    observations:report.samples.length,frames:report.samples.at(-1)?.frame});
  await shot('mobile-traffic-after-throttle');
 
- // Switch using the actual touch menu. The autonomous Jetson is independent
- // of this player-controlled Jetson; this phase validates mobile camera UI.
+ // Switch using the actual touch menu. Restore full startup speed while
+ // preparing the large Jetson GLB, then reapply the mobile CPU throttle for
+ // actual camera/touch interactions. The prior 28s traffic sample stayed
+ // throttled throughout.
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
+ report.hardware.unthrottledJetsonAssetPreparation=true;
  await page.locator('#tools-toggle').tap();
  const menu=page.locator('#main-menu-return');
  await menu.scrollIntoViewIfNeeded();
  await menu.tap();
  await expect(page.locator('#welcome')).toBeVisible({timeout:120000});
  await startRide('jetson');
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:3});
  await page.waitForFunction(()=>document.querySelector('#ridehud')?.hidden===false,
   null,{timeout:180000});
  const view=page.locator('#view');
