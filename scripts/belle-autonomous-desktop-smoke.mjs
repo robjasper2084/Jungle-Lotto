@@ -64,6 +64,47 @@ const evidence=async()=>page.evaluate(()=>({
  body:document.body.className
 }));
 const delay=ms=>new Promise(ok=>setTimeout(ok,ms));
+// Aim using the game's EXISTING canvas pointer controls and the opt-in,
+// read-only GDS camera. Never teleport NPCs or set internal camera transforms.
+const frameGameEntity=async (getTarget,label)=>{
+ const viewButton=page.locator('#view');
+ if((await viewButton.getAttribute('aria-pressed'))!=='true')
+  await viewButton.click({timeout:30000}); // First-person view can look up.
+ const history=[];
+ for(let attempt=0;attempt<7;attempt++){
+  const target=await getTarget();
+  assert.ok(target&&Number.isFinite(target.x)&&Number.isFinite(target.y)&&Number.isFinite(target.z),
+   label+' must retain an authored world position');
+  const sample=await page.evaluate(({x,y,z})=>{
+   const camera=window.__gdsCamera?.();
+   if(!camera?.position||!camera?.direction||camera.scene!=='exterior')
+    return {unavailable:'Read-only gameplay camera not available'};
+   const px=x-camera.position[0],py=y-camera.position[1],pz=z-camera.position[2];
+   const hd=Math.hypot(px,pz),d=camera.direction;
+   const wantedYaw=Math.atan2(px,pz),actualYaw=Math.atan2(d[0],d[2]);
+   const yaw=Math.atan2(Math.sin(wantedYaw-actualYaw),Math.cos(wantedYaw-actualYaw));
+   const elevation=Math.atan2(py,hd)-Math.atan2(d[1],Math.hypot(d[0],d[2]));
+   return {yaw,elevation,distanceM:Math.hypot(px,py,pz),
+    cameraPosition:camera.position,cameraDirection:camera.direction};
+  },target);
+  if(sample.unavailable)throw Error(label+': '+sample.unavailable);
+  history.push({attempt,...sample,target});
+  if(Math.abs(sample.yaw)<.12&&Math.abs(sample.elevation)<.12){
+   return {label,framed:true,attempts:attempt+1,final:sample,target,history};
+  }
+  const dx=Math.max(-520,Math.min(520,-sample.yaw/.003));
+  const dy=Math.max(-210,Math.min(210,-sample.elevation/.002));
+  const startX=viewport.width/2,startY=viewport.height*.63;
+  await page.mouse.move(startX,startY);
+  await page.mouse.down();
+  await page.mouse.move(startX+dx,startY+dy,{steps:16});
+  await page.mouse.up();
+  await delay(700);
+ }
+ const final=history.at(-1);
+ throw new Error(label+' was loaded but not camera-framed through native mouse look: '+
+  JSON.stringify({yaw:final?.yaw,elevation:final?.elevation,distanceM:final?.distanceM}));
+};
 try{
  // A PR workflow SHA can identify a synthetic merge commit. Fail closed if
  // this actual checkout differs from the source claimed in our evidence.
@@ -88,7 +129,7 @@ try{
    report.errors.push('request: '+r.failure()?.errorText+' '+r.url());
  });
  page.on('response',r=>{if(r.status()>=400)report.errors.push('HTTP '+r.status()+' '+r.url());});
- await page.goto(origin+'/?check=1',{waitUntil:'domcontentloaded',timeout:30000});
+ await page.goto(origin+'/?check=1&gds-capture=1',{waitUntil:'domcontentloaded',timeout:30000});
  await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),
   null,{timeout:180000});
  await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
@@ -204,6 +245,18 @@ try{
    id:c.id,kind:c.kind,distanceM:Math.round(c.distance),lod:c.lod,
    state:c.mode
   })),visibleFleetCount:island.fleet.visible});
+ // Model-loaded and a draw call are NOT screenshot proof. Frame a nearby
+ // live Chrysler with real player mouse-look before retaining pixel evidence.
+ const chrysler=near.sort((a,b)=>a.distance-b.distance)[0];
+ const framedChrysler=await frameGameEntity(async()=>{
+  const current=(await evidence()).fleet.cars.find(c=>c.id===chrysler.id);
+  return current?{x:current.x,y:3.4,z:current.z}:null;
+ },'Chrysler 300');
+ report.visualFraming={chrysler:framedChrysler};
+ record('A genuine Chrysler NPC is centered by ordinary gameplay camera controls',
+  {id:chrysler.id,lod:chrysler.lod,distance:framedChrysler.final.distanceM,
+   yawErrorRad:framedChrysler.final.yaw,pitchErrorRad:framedChrysler.final.elevation});
+ await delay(700);
  await shot('desktop-island-chrysler-high');
 
  // A valid route is not proof of a rendered aircraft. Wait for the single
@@ -220,6 +273,17 @@ try{
  record('Actual authored Jetson ONE is loaded and visible on the coastline patrol',
   {landmark:'James Scott Memorial Fountain',routeLengthM:patrol.jetson.routeLength,
    loaded:patrol.jetson.oneAircraft,visible:patrol.jetson.visible});
+ // The authored aerial model must also enter the actual gameplay camera,
+ // not merely set sceneObject.visible=true out of the screen.
+ const framedJetson=await frameGameEntity(async()=>{
+  const status=(await evidence()).jetson;
+  return status?.pose??null;
+ },'Autonomous Jetson ONE');
+ report.visualFraming.jetson=framedJetson;
+ record('Actual Jetson ONE patrol is camera-framed using native mouse look',
+  {distance:framedJetson.final.distanceM,
+   yawErrorRad:framedJetson.final.yaw,pitchErrorRad:framedJetson.final.elevation});
+ await delay(700);
  await shot('desktop-island-jetson-patrol-high');
  if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' browser or asset errors after Guide travel.');
  report.passed=true;
