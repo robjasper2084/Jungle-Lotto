@@ -3,6 +3,24 @@ import {sample} from './carRoutes.mjs';
 // Parallel curbside bays are derived from wide, mapped, paved roads; never
 // fabricate a parking space on a footpath, bridge or narrow island lane.
 const PARKING_ROADS=new Set(['Casino Way','Strand Drive','Lakeside Drive','Sunset Drive']);
+export const ISLAND_CHRYSLERS=8;
+export const ISLAND_CADILLACS=2;
+export const ISLAND_TRAFFIC_TOTAL=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
+// Keep the mainland, Jefferson approach and MacArthur Bridge out of
+// the ambient island fleet, including route endpoints and intermediate turns.
+export function insideIsland(x,z,outline){
+ if(!Array.isArray(outline)||outline.length<3)return false;
+ let inside=false;
+ for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+  const a=outline[i],b=outline[j];
+  if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
+}
+export function islandTrafficPaths(paths,outline){
+ return paths.filter(path=>path.length>=160&&path.p?.length>2&&
+  path.p.every(p=>insideIsland(p.x,p.z,outline)));
+}
 const priority=[{kind:'cadillac',x:515.56,z:1359.85},{kind:'hydraulic-cadillac',x:1332.88,z:1173.99}];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -68,7 +86,7 @@ export function seedAutonomousFleet(paths,vehicles,terrain){
   }
   // A missing valid parking bay must not prevent both Cadillacs from driving.
   // Such a car remains on-road; it will not fake a parked/trunk-open state.
-  for(const path of paths.filter(p=>p.length>160&&p.p.some(q=>q.x>0&&q.z>100)).sort((a,b)=>b.length-a.length)){
+  for(const path of paths.filter(p=>p.length>=160).sort((a,b)=>b.length-a.length)){
    const s=path.length*(target.kind==='cadillac'?.26:.58),pose=sample(path,s,{});
    if(vehicles.every(v=>distance(v.pose,pose)>13)){
     vehicles.push({kind:target.kind,path,s,pose,speed:0,spin:0,done:new Set(),mode:'driving',featured:true});
@@ -76,16 +94,38 @@ export function seedAutonomousFleet(paths,vehicles,terrain){
    }
   }
  }
- // Small, staggered proportion of the Chrysler 300s take real curbside breaks.
- // A bay has a single reservation for the entire simulation, not per frame.
- let normalStops=0;
- for(const v of vehicles){
-  if(v.featured||normalStops>=7)continue;
-  const bay=bays.find(b=>!used.some(s=>distance(b,s)<17)&&b.path===v.path&&b.s-v.s>38);
-  if(bay&&normalStops%2===0){v.parkBay=bay;used.push(bay);}
-  if(bay)normalStops++;
- }
  return {bays,featured:vehicles.filter(v=>v.featured).length,scheduled:vehicles.filter(v=>v.parkBay).length};
+}
+const anchors=[[320,1170],[850,1290],[1400,950],[1900,820],[2350,430],[2800,650],[3250,390],[3700,130]];
+export function seedIslandChryslers(paths,vehicles,count=ISLAND_CHRYSLERS){
+ for(let n=0;n<count;n++){
+  const target=anchors[n%anchors.length];
+  let selected;
+  for(const path of paths){
+   for(let part=1;part<=13;part++){
+    const s=path.length*part/14,p=sample(path,s,{});
+    if(vehicles.some(v=>distance(v.pose,p)<23))continue;
+    const samePath=vehicles.filter(v=>v.path===path).length;
+    const score=Math.hypot(p.x-target[0],p.z-target[1])+samePath*240+Math.max(0,260-path.length)*.6;
+    if(!selected||score<selected.score)selected={path,s,pose:{...p},score};
+   }
+  }
+  if(!selected)break;
+  vehicles.push({kind:Object.keys({chrysler:1,'chrysler-blue':1,'chrysler-red':1,'chrysler-gold':1,'chrysler-black':1})[n%5],
+   path:selected.path,s:selected.s,pose:selected.pose,speed:0,spin:0,done:new Set(),mode:'driving'});
+ }
+ return vehicles.filter(v=>!v.featured).length;
+}
+export function scheduleIslandParking(vehicles,bays,max=4){
+ const reservations=vehicles.filter(v=>v.parkBay).map(v=>v.parkBay);
+ let scheduled=0;
+ for(const v of vehicles){
+  if(v.featured||scheduled>=max)continue;
+  const bay=bays.find(b=>b.path===v.path&&b.s-v.s>42&&
+   reservations.every(s=>distance(b,s)>18));
+  if(bay){v.parkBay=bay;reservations.push(bay);scheduled++;}
+ }
+ return scheduled;
 }
 export function trafficQueue(v,vehicles){
  let behind=0;
