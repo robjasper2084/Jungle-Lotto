@@ -63,7 +63,11 @@ export async function launchFrameTargetNativeBrowser(chromium,options,receipt={}
      try{await bounded(exited,5000,'Chrome did not exit');}
      catch{child.kill('SIGKILL');await bounded(exited,5000,'Chrome did not exit after SIGKILL');}
     }
-   }finally{await runtime.rm(profile,{recursive:true,force:true});}
+   }finally{
+    // Retry transient profile-removal errors such as the native phone ENOTEMPTY.
+    // Exhaustion still rejects close() and fails the integration lane.
+    await runtime.rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+   }
   })();return closing;
  }
  try{

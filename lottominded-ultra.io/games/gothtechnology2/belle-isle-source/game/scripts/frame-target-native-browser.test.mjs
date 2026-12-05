@@ -98,6 +98,31 @@ test('startup exit retains native diagnostics and removes the unused profile',as
  assert.equal(f.calls.length,0);assert.equal(f.removed.length,1);assert.deepEqual(f.signals,[]);
 });
 
+test('profile removal waits for the owned Chrome exit and enables bounded transient-error retries',async()=>{
+ const f=processFixture(fixture(),child=>child.stderr.write('DevTools listening on '+endpoint+'\n')),receipt={};
+ f.child.kill=signal=>{f.signals.push(signal);return true;};
+ f.io.rm=async(path,options)=>{
+  assert.deepEqual(receipt.exit,{code:null,signal:'SIGTERM'});
+  assert.deepEqual(options,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+  f.removed.push(path);
+ };
+ const connected=await launchFrameTargetNativeBrowser(f.chromium,phone,receipt,f.io),closing=connected.close();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(f.signals,['SIGTERM']);assert.equal(f.removed.length,0);
+ f.child.signalCode='SIGTERM';f.child.emit('exit',null,'SIGTERM');
+ await closing;assert.deepEqual(f.removed,['/tmp/belle-frame-target-test-profile']);
+});
+
+test('exhausted profile removal remains a failure across repeated close calls',async()=>{
+ const f=processFixture(fixture(),child=>child.stderr.write('DevTools listening on '+endpoint+'\n')),receipt={};
+ const failure=Object.assign(Error('Profile directory remained nonempty'),{code:'ENOTEMPTY'});let removals=0;
+ f.io.rm=async()=>{removals++;throw failure;};
+ const connected=await launchFrameTargetNativeBrowser(f.chromium,phone,receipt,f.io);
+ await assert.rejects(connected.close(),error=>error===failure);
+ await assert.rejects(connected.close(),error=>error===failure);
+ assert.equal(removals,1);assert.equal(f.closed(),1);assert.deepEqual(f.signals,['SIGTERM']);
+});
+
 test('connection failure terminates only the spawned Chrome and preserves the original error',async()=>{
  const f=processFixture(fixture(),child=>child.stderr.write('DevTools listening on '+endpoint+'\n')),receipt={};
  f.chromium.connectOverCDP=async()=>{throw Error('CDP rejected connection');};
