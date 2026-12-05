@@ -3,7 +3,7 @@ import {SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT} from './skyProbe.ts';
 
 /** Shared linear radiance: water traces its reflection direction into this sky. */
 export const skyRadiance={texture:{value:null as T.Texture|null},ready:{value:0}};
-type SkyFrame={sun:T.Vector3;zenith:T.Color;horizon:T.Color;warm:T.Color;sunColor:T.Color;coverage:number;density:number;stretch:number;scale:number;time:number;night:number};
+type SkyFrame={sun:T.Vector3;zenith:T.Color;horizon:T.Color;warm:T.Color;sunColor:T.Color;coverage:number;density:number;stretch:number;scale:number;time:number;night:number;windOffset?:T.Vector2};
 function volumeNoise(){
  const n=64,data=new Uint8Array(n*n*n*4);
  const hash=(x:number,y:number,z:number)=>{let a=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1442695041);a=Math.imul(a^(a>>>13),1274126177);return((a^(a>>>16))>>>0)/4294967295;};
@@ -18,10 +18,12 @@ in vec2 vUv;out vec4 outputColor;
 uniform sampler3D volumeNoise;
 uniform vec3 sun,zenith,horizon,warm,sunColor;
 uniform float coverage,density,stretch,cloudScale,cloudTime,night;
+uniform vec2 cloudWindOffset;
 const float PI=3.14159265359,EARTH=6371000.,BASE=950.,TOP=2650.;
 float height(vec3 p){return length(p+vec3(0.,EARTH,0.))-EARTH;}
 float cloud(vec3 p,bool detail){
  float h=(height(p)-BASE)/(TOP-BASE);if(h<0.||h>1.)return 0.;
+ if(any(notEqual(cloudWindOffset,vec2(0.))))p.xz+=cloudWindOffset;
  vec3 q=(p+vec3(cloudTime*9.,0.,cloudTime*3.))*vec3(.00012/sqrt(stretch),.00021,.00012)*cloudScale;
  vec4 n=texture(volumeNoise,q+vec3(.17,.61,.39));
  float threshold=.73-coverage*.43+pow(h,2.)*.16;
@@ -78,7 +80,7 @@ void main(){
  * This is volumetric ray marching on WebGL2, not hardware triangle/RTX tracing.
  */
 export class VolumetricSky {
- private uniforms={volumeNoise:{value:volumeNoise()},sun:{value:new T.Vector3()},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},sunColor:{value:new T.Color()},coverage:{value:.65},density:{value:1},stretch:{value:1},cloudScale:{value:1},cloudTime:{value:0},night:{value:0}};
+ private uniforms={volumeNoise:{value:volumeNoise()},sun:{value:new T.Vector3()},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},sunColor:{value:new T.Color()},coverage:{value:.65},density:{value:1},stretch:{value:1},cloudScale:{value:1},cloudTime:{value:0},cloudWindOffset:{value:new T.Vector2()},night:{value:0}};
  private scene=new T.Scene();private camera=new T.OrthographicCamera();
  private readonly targets:T.WebGLRenderTarget[];
  private readonly hemisphereRows:number;
@@ -100,7 +102,7 @@ export class VolumetricSky {
   if(++this.frame%2)return;
   // A deliberately changed preset restarts the unfinished batch, not the visible sky.
   if(this.lastSun.distanceTo(frame.sun)>.16||Math.abs(this.lastCoverage-frame.coverage)>.2)this.row=0;
-  if(this.row===0){this.uniforms.sun.value.copy(frame.sun);for(const key of ['zenith','horizon','warm','sunColor'] as const)this.uniforms[key].value.copy(frame[key]);for(const key of ['coverage','density','stretch','night'] as const)this.uniforms[key].value=frame[key];this.uniforms.cloudScale.value=frame.scale;this.uniforms.cloudTime.value=frame.time;this.lastSun.copy(frame.sun);this.lastCoverage=frame.coverage;}
+  if(this.row===0){this.uniforms.sun.value.copy(frame.sun);for(const key of ['zenith','horizon','warm','sunColor'] as const)this.uniforms[key].value.copy(frame[key]);for(const key of ['coverage','density','stretch','night'] as const)this.uniforms[key].value=frame[key];this.uniforms.cloudScale.value=frame.scale;this.uniforms.cloudTime.value=frame.time;if(frame.windOffset)this.uniforms.cloudWindOffset.value.copy(frame.windOffset);else this.uniforms.cloudWindOffset.value.set(0,0);this.lastSun.copy(frame.sun);this.lastCoverage=frame.coverage;}
   const r=this.renderer,target=r.getRenderTarget(),scissorTest=r.getScissorTest(),auto=r.autoClear,xr=r.xr.enabled;r.getViewport(this.viewport);r.getScissor(this.scissor);r.xr.enabled=false;r.autoClear=false;
   try{
    const panorama=this.targets[this.back];
