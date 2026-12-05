@@ -23,6 +23,7 @@ import {DRIVE_GEARS,gearLabel,type DriveGear} from './hoverTransmission.ts';
 import {CockpitLcd} from './cockpitLcd.ts';
 import {HoverAudio} from './hoverAudio.ts';
 import {HoverController,flightAxis,type FlightObstacle} from './hoverController.ts';
+import {verticalFlightPreview,flightDensity} from './verticalFlightController.ts';
 import {hoverV3Preview,hoverProfileForVehicle,previewWeatherWind} from './hoverThrustProfile.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {JarvsAvionics} from './jarvsAvionics.ts';
@@ -36,12 +37,13 @@ import {CorleoController} from './vehicles/corleoController.ts';
 import type {RideChoice} from './rideChoice.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 type Pose={x:number;y:number;z:number;headingY:number};
-type Hooks={pose:()=>Pose;blocked:()=>boolean;entered:()=>void;exited:(p:{x:number;y:number;z:number;heading:number})=>void;touch:()=>boolean;compactDashboard?:boolean;nightAmount?:()=>number;obstacle?:FlightObstacle;vehicleLocked?:()=>boolean;restartTrial?:()=>void;prepareScene?:(model:T.Object3D,signal?:AbortSignal)=>Promise<void>};
+type Hooks={pose:()=>Pose;blocked:()=>boolean;entered:()=>void;exited:(p:{x:number;y:number;z:number;heading:number})=>void;touch:()=>boolean;compactDashboard?:boolean;nightAmount?:()=>number;obstacle?:FlightObstacle;vehicleLocked?:()=>boolean;verticalAllowed?:()=>boolean;restartTrial?:()=>void;prepareScene?:(model:T.Object3D,signal?:AbortSignal)=>Promise<void>};
 const keyCodes=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyE','KeyQ','Space','ShiftLeft','ShiftRight','KeyG','KeyJ','KeyF','KeyL','KeyH','KeyK','KeyR','KeyC','BracketLeft','BracketRight','KeyX','Minus','Equal'];
 export class HoverRide {
  tabletFlightView=false;
  sim:HoverController;
  private readonly thrustPreview=hoverV3Preview(window.location.search);
+ private readonly verticalPreview=verticalFlightPreview(window.location.search);
  private authored?:VehicleModel;
  private jetsonExiting=false;
  private jetsonFloor=(x:number,z:number)=>this.sim.floor(x,z);
@@ -344,6 +346,7 @@ installHoverPresentation(this.hud);
   this.mode.textContent=this.sim.landed?'LANDED':this.sim.clearance<.3?'LANDING':this.sim.boostActive?'BOOST':locked?'CRUISE':'IN FLIGHT';
   if(this.vehicle==='corleo'){this.mode.textContent=p.corleoAction??'IDLE';this.hud.dataset.corleoAction=p.corleoAction??'IDLE';this.hud.dataset.corleoTime=String(p.corleoTime??0);this.hud.querySelector('[data-hover="crawl"]')?.setAttribute('aria-pressed',String((this.sim as CorleoController).crawl));}
   if(this.thrustPreview)this.hud.dataset.flightPhysics=this.sim.activeThrustProfile;
+  if(this.verticalPreview){this.hud.dataset.flightCeiling=String(this.sim.flightCeiling);this.hud.dataset.verticalSpeed=String(p.lift);this.hud.dataset.airDensity=String(flightDensity(Math.max(0,p.y-this.sim.floor(p.x,p.z))));}
   Object.assign(this.hud.dataset,{vehicle:this.vehicle,pilot:this.selected?.pilot??'sentinel',x:String(p.x),y:String(p.y),z:String(p.z),heading:String(p.heading),speed:String(p.speed)});
   const trialVehicleLocked=!!this.hooks.vehicleLocked?.();
   this.hud.querySelector<HTMLButtonElement>('[data-hover="takeoff"]')!.disabled=trialVehicleLocked;
@@ -368,6 +371,7 @@ installHoverPresentation(this.hud);
   const steer=T.MathUtils.clamp(Number(has('ArrowRight'))-Number(has('ArrowLeft'))+horizontal,-1,1);
   const lift=Number(has('KeyE'))-Number(has('KeyQ'));
   const reducedMotion=this.motionPreference.matches||this.motionCheckbox?.checked===true;
+  this.sim.setVerticalExploration(this.verticalPreview&&this.hooks.verticalAllowed?.()===true&&!this.hooks.vehicleLocked?.());
   const mode=this.sim.activeThrustProfile;
   const throttle=Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y;
   const jetson=this.authored?.jetson;
