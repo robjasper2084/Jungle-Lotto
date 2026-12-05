@@ -301,6 +301,61 @@ try{
    jetsonPatrol:jetson.jetson});
  await shot('mobile-jetson-touch-look');
 
+ // Move through the player's actual touch Guide to a known island-side
+ // landmark. Bridge-start checks alone cannot prove NPC models or active
+ // Chrysler LOD choices because the ten island cars are far out of range.
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
+ await page.locator('#tools-toggle').tap();
+ await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});
+ const guideControl=page.locator('#map-open');
+ await guideControl.scrollIntoViewIfNeeded({timeout:60000});
+ await guideControl.tap({timeout:60000});
+ await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
+ const islandCard=page.locator('#landmarks .landmark').filter({
+  has:page.locator('h3',{hasText:'James Scott Memorial Fountain'})
+ });
+ await islandCard.scrollIntoViewIfNeeded({timeout:60000});
+ await islandCard.getByRole('button',{name:'Travel to path'}).tap({timeout:60000});
+ await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
+ // Travel closes the Guide, but the parent Ride menu is still modal in the
+ // current game. Close it with the real UI to resume physics/render updates.
+ if(await page.locator('#ride-menu').evaluate(menu=>menu.open)){
+  await page.locator('#ride-menu [data-close="ride-menu"]').tap({timeout:30000});
+ }
+ await expect(page.locator('#ride-menu')).not.toHaveAttribute('open','',{timeout:30000});
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:3});
+ await page.waitForFunction(()=>{
+  const cars=window.carTrafficStatus?.()?.cars??[];
+  return cars.some(c=>c.kind.startsWith('chrysler')&&c.modelReady&&
+   c.distance!==null&&c.distance<300&&c.lod!==null);
+ },null,{timeout:180000});
+ const islandView=await snapshot();
+ validateFleet(islandView);
+ const visibleChryslers=islandView.fleet.cars.filter(c=>
+  c.kind.startsWith('chrysler')&&c.modelReady&&c.distance!==null&&
+  c.distance<300&&c.lod!==null);
+ assert.ok(visibleChryslers.length>0,'Real Chrysler geometry must be visible at the island destination');
+ report.samples.push({phase:'island-touch-guide',fleet:islandView.fleet,
+  jetson:islandView.jetson,render:islandView.render,frame:islandView.frame,
+  budget:await getBudget()});
+ pass('Touch Guide reaches island and reveals real Chrysler 300 models and LOD choices',
+  {landmark:'James Scott Memorial Fountain',
+   chryslers:visibleChryslers.map(c=>({id:c.id,distanceM:c.distance,lod:c.lod})),
+   parkingGeometryBytes:islandView.fleet.parkingGeometryBytes});
+ await shot('mobile-island-chrysler-high');
+ // The sole authored Jetson is requested lazily when near its coastline
+ // spline. A route-only result is not proof of a rendered patrol aircraft.
+ try{
+  await page.waitForFunction(()=>window.autonomousJetsonStatus?.()?.oneAircraft===true,
+   null,{timeout:120000});
+  const patrol=await snapshot();
+  pass('Authored Jetson patrol model loaded near the island coast',
+   {loaded:patrol.jetson.oneAircraft,visible:patrol.jetson.visible});
+  await shot('mobile-island-jetson-patrol');
+ }catch(error){
+  report.warnings.push('The autonomous Jetson model was not observed loaded near the fountain in this bounded mobile-emulated pass: '+String(error));
+ }
+
  const allEvents=(await snapshot()).trustedEvents??[];
  report.touchEvents=allEvents;
  assert.ok(allEvents.some(e=>e.target==='trunk'&&e.trusted&&e.pointerType==='touch'),
