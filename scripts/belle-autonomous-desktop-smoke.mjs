@@ -168,6 +168,10 @@ try{
  // This retains the player's normal camera, terrain and High-quality graphics.
  const skipFirstRide=page.getByRole('button',{name:'Skip',exact:true});
  if(await skipFirstRide.isVisible())await skipFirstRide.click({timeout:30000});
+ // Detroit guide lives inside the Ride Menu dialog, not in the visible
+ // in-ride header. Drive the actual Menu and Guide buttons by trusted clicks.
+ await page.locator('#tools-toggle').click({timeout:60000});
+ await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});
  await page.locator('#map-open').click({timeout:60000});
  await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
  const fountain=page.locator('#landmarks .landmark').filter({
@@ -175,6 +179,11 @@ try{
  });
  await fountain.getByRole('button',{name:'Travel to path'}).click({timeout:60000});
  await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
+ // Guide closes itself after travel; close the underlying Ride Menu so
+ // active world updates resume and the camera can follow the autonomous fleet.
+ if(await page.locator('#ride-menu').evaluate(el=>el.open))
+  await page.locator('#ride-menu [data-close="ride-menu"]').click({timeout:30000});
+ await expect(page.locator('#ride-menu')).not.toHaveAttribute('open','',{timeout:30000});
  await page.waitForFunction(()=>{
   const fleet=window.carTrafficStatus?.();
   return fleet?.visible>0&&fleet.cars.some(c=>
