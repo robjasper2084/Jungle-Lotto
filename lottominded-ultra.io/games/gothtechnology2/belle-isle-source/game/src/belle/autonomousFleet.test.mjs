@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {Scene} from 'three';
 import {performance} from 'node:perf_hooks';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
@@ -9,6 +11,23 @@ import {AutonomousJetsonPatrol} from './autonomousJetsonPatrol.ts';
 import {traffic} from './roadFlow.mjs';
 import {routes as buildRoadRoutes} from './carRoutes.mjs';
 import islandMap from '../../public/belle/map.json' with {type:'json'};
+
+test('approved wildlife and collision world source is byte-exact while actors remain integrated',()=>{
+ const world=readFileSync('src/belle/world.ts');
+ const gitBlob=createHash('sha1').update('blob '+world.length+'\\0').update(world).digest('hex');
+ assert.equal(gitBlob,'17a528e1bafc7180e0bd7d14f1b4548e2a41b9f4',
+  'the original reviewed world authority must remain exactly unchanged');
+ const main=readFileSync('src/belle/main.ts','utf8');
+ const ambient=readFileSync('src/belle/installAutonomousIslandActors.ts','utf8');
+ assert.match(main,/installAutonomousIslandActors\\(world,scene,terrain,data\\)/,
+  'the live game must install the Jetson and unicyclist outside the reviewed world source');
+ assert.match(ambient,/new AutonomousUnicyclist\\(scene,terrain,map\\)/);
+ assert.match(ambient,/new AutonomousJetsonPatrol\\(scene,terrain,map\\)/);
+ assert.match(ambient,/originalUpdate\\.apply\\(world,args\\)/,
+  'all original world update work must run before ambient actor presentation');
+ assert.match(ambient,/unicyclist\\.update\\(time,x,z,advance/);
+ assert.match(ambient,/jetsonPatrol\\.update\\(time,x,z,advance\\)/);
+});
 
 const island=[[-200,-100],[400,-100],[400,450],[-200,450]];
 const ground={map:{island},height:()=>2,land:()=>true,obstructed:()=>false};
