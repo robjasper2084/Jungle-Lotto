@@ -8,6 +8,7 @@ import {resolve,relative} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {cdp} from './sustained-trace-observer.mjs';
 import {collectWildlifeTraceStream} from './wildlife-trace-transfer.mjs';
+import {createWildlifeAllocationSampler,wildlifeAllocationCollection} from './wildlife-allocation-diagnostic.mjs';
 import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_CATEGORIES,WILDLIFE_TRACE_LIMITS,
  installWildlifeTraceMarkers,summarizeWildlifeTrace,wildlifeDiagnosticCollection,validateWildlifeManualMarker,wildlifeManualProfileBuildMatches} from './wildlife-render-diagnostic-support.mjs';
 
@@ -20,16 +21,20 @@ const save=(file,value)=>writeFile(resolve(output,file),JSON.stringify(value,nul
 const errorText=error=>String(error?.stack??error);
 const report={schema:1,diagnosticOnly:true,releaseAcceptance:false,status:'starting',motion,viewport,
  requestedObservers:['shared-geometry-validation-v1'],
- scope:'Fresh full-world native Chrome Metal, 2560×1440 High/cap60, 90 seconds of ordinary foreground W input. Manual renderer hooks, CPU sampling and tracing add overhead.',
+ scope:'Fresh full-world native Chrome Metal, 2560×1440 High/cap60, 90 seconds of ordinary foreground W input. Manual renderer hooks, CPU and allocation sampling, and tracing add overhead.',
  source:null,sourceVerified:false,browserSourceVerified:false,primary:null,renderer:null,profile:null,pageEvidence:null,
- traceComplete:null,trace:null,cpu:null,limits:WILDLIFE_TRACE_LIMITS,browserScripts:[],errors:[],unsupported:[],collection:null};
+ traceComplete:null,trace:null,cpu:null,allocation:null,limits:WILDLIFE_TRACE_LIMITS,browserScripts:[],errors:[],unsupported:[],collection:null};
+report.requestedObservers.push('allocation-sampling-v1');
 await mkdir(output,{recursive:true});
 const fail=error=>report.errors.push(errorText(error));
 const optional=async(session,method,params)=>{try{return await cdp(session,method,params);}catch(error){report.unsupported.push({method,error:errorText(error)});return null;}};
-let server,browser,page,browserSession,gameSession,cpuRecording=false,traceRecording=false,primaryBytes;
+let server,browser,page,browserSession,gameSession,allocationSampler,cpuRecording=false,traceRecording=false,primaryBytes;
 const responseTasks=new Set(),responseErrors=[];
 
 async function endObservations(){
+ // A missing/failed allocation export must never prevent the existing CPU
+ // profile and native trace from being stopped, retained and validated.
+ if(allocationSampler)try{await allocationSampler.stop();}catch(error){fail(error);}
  if(cpuRecording){
   cpuRecording=false;
   try{const result=await cdp(gameSession,'Profiler.stop');const bytes=Buffer.from(JSON.stringify(result.profile)+'\n');
@@ -99,7 +104,7 @@ try{
    const bytes=await response.body(),expected=await readFile(path);assert.equal(digest(bytes),digest(expected),'Browser-consumed source differs from the exact build: '+name);
    const hash=digest(bytes),savedAs='browser-source/'+hash+(name.endsWith('.js')?'.js':name.endsWith('.json')?'.json':'.html');
    await mkdir(resolve(output,'browser-source'),{recursive:true});await writeFile(resolve(output,savedAs),bytes);
-   report.browserScripts.push({file:name,savedAs,bytes:bytes.length,sha256:hash});
+   report.browserScripts.push({file:name,url:response.url(),savedAs,bytes:bytes.length,sha256:hash});
   })().catch(error=>responseErrors.push(errorText(error)));responseTasks.add(task);task.finally(()=>responseTasks.delete(task));
  });
  await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=manual&wildlife-evidence=1',{waitUntil:'domcontentloaded'});
@@ -125,6 +130,9 @@ try{
  await expect.poll(()=>page.evaluate(()=>!!window.__belleWildlifeEvidence?.()?.dog?.loaded)).toBe(true);
  await settings();const panel=page.locator('#ride-profile');if(!await panel.evaluate(node=>node.open))await panel.locator('summary').click();
  browserSession=await browser.newBrowserCDPSession();gameSession=await page.context().newCDPSession(page);
+ allocationSampler=createWildlifeAllocationSampler({send:(method,params)=>gameSession.send(method,params),
+  writeProfile:(file,bytes)=>writeFile(resolve(output,file),bytes),readProfile:file=>readFile(resolve(output,file))});
+ report.allocation=allocationSampler.receipt;
  report.browser=await optional(browserSession,'Browser.getVersion');report.processesBefore=await optional(browserSession,'SystemInfo.getProcessInfo');
  const available=await optional(browserSession,'Tracing.getCategories');report.categories={requested:WILDLIFE_TRACE_CATEGORIES,available:available?.categories??null,enumerationAdvisory:true};
  report.target=await cdp(gameSession,'Target.getTargetInfo');assert.equal(report.target.targetInfo.type,'page');assert.equal(report.target.targetInfo.url,page.url());
@@ -137,20 +145,23 @@ try{
  await panel.getByRole('button',{name:'Start 10-minute capture',exact:true}).click();
  await page.locator('[data-close="settings"]').click();await page.bringToFront();await page.locator('#game').focus();
  assert(await page.evaluate(()=>document.visibilityState==='visible'&&document.hasFocus()&&document.activeElement?.id==='game'),'Game input surface is not foreground focused');
+ await allocationSampler.start();
  await page.keyboard.down('w');const began=performance.now();let reassertions=0;
  try{while(performance.now()-began<WILDLIFE_TRACE_LIMITS.durationMs){await page.waitForTimeout(450);await page.keyboard.down('w');reassertions++;}}
  finally{await page.keyboard.up('w');}
- report.hold={wallMs:performance.now()-began,reassertions};report.pageEvidence=await page.evaluate(()=>window.__belleWildlifeTrace());
- // End the manual capture through its real UI immediately. Trace/profile
- // exports happen after the capture stops, so export latency cannot inflate
- // its foreground window. Native markers isolate W input from this postlude.
+ report.hold={wallMs:performance.now()-began,reassertions};
+ await allocationSampler.stop();
+ report.pageEvidence=await page.evaluate(()=>window.__belleWildlifeTrace());
+ // Stop sampling before menu/report serialization can allocate. The manual
+ // capture can include allocation-export postlude latency; its diagnostic
+ // timing is not primary acceptance. Native W markers isolate actual input.
  await settings();if(!await panel.evaluate(node=>node.open))await panel.locator('summary').click();
  await panel.getByRole('button',{name:'Stop and show report',exact:true}).click();
  report.profile=JSON.parse(await panel.locator('textarea').inputValue());await save('manual-ride-profile.json',report.profile);
  assert(wildlifeManualProfileBuildMatches(report.profile.buildAtStart,report.source),'Manual profile start provenance differs from the actual build marker');
  assert(wildlifeManualProfileBuildMatches(report.profile.build,report.source),'Manual profile finish provenance differs from the actual build marker');
  report.metricsAfter=await optional(gameSession,'Performance.getMetrics');report.processesAfter=await optional(browserSession,'SystemInfo.getProcessInfo');
- report.metricScope='CDP counters bracket the manual capture and its menu/focus prelude/postlude. Only mapped native W markers define the 90-second input window; counters are not GPU execution time.';
+ report.metricScope='CDP counters bracket the manual capture, allocation sampling/export, and menu/focus prelude/postlude. Only mapped native W markers define the 90-second input window; counters are not GPU execution time.';
  await endObservations();
  await Promise.allSettled([...responseTasks]);
  report.browserSourceVerified=report.browserScripts.some(x=>x.file==='index.html'&&x.sha256===indexSha256)&&report.browserScripts.some(x=>x.file.endsWith('.js'))&&
@@ -161,6 +172,9 @@ finally{
  await browser?.close().catch(fail);if(server)await new Promise(ok=>server.close(ok));
  await Promise.allSettled([...responseTasks]);
  report.errors.push(...responseErrors);if(responseErrors.length)report.browserSourceVerified=false;
+ if(allocationSampler)try{await allocationSampler.qualifySources({pageUrl:report.target?.targetInfo?.url,
+  source:report.source,browserSourceVerified:report.browserSourceVerified,browserScripts:report.browserScripts,
+  readSource:file=>readFile(resolve(output,file))});}catch(error){fail(error);}
  try{
   if(report.cpu&&report.traceTransfer?.complete){
    report.trace=await summarizeWildlifeTrace(resolve(output,report.traceTransfer.decoded.file),report.pageEvidence,JSON.parse(await readFile(resolve(output,'renderer.cpuprofile'),'utf8')));
@@ -169,9 +183,10 @@ finally{
   }
  }catch(error){if(error.traceReceipt)report.traceValidation=error.traceReceipt;fail(error);}
  if(primaryBytes)try{assert.equal(digest(await readFile(resolve(game,'output/wildlife-evidence',motion,'report.json'))),digest(primaryBytes),'Primary failure report was modified during supplemental collection');report.primary.unchanged=true;}catch(error){fail(error);}
- report.collection=wildlifeDiagnosticCollection(report);report.status=report.collection.collectionComplete?'collected':'incomplete';
+ report.collection=wildlifeAllocationCollection(wildlifeDiagnosticCollection(report),report.allocation);report.status=report.collection.collectionComplete?'collected':'incomplete';
  await save('report.json',report);
  console.log(JSON.stringify({diagnosticOnly:true,releaseAcceptance:false,status:report.status,source:report.source?.commit,
-  motion,missing:report.collection.missing,primary:report.primary,instrumentedP95:report.profile?.metrics?.frameMs?.p95??null,errors:report.errors}));
+  motion,missing:report.collection.missing,primary:report.primary,instrumentedP95:report.profile?.metrics?.frameMs?.p95??null,
+  allocation:{status:report.allocation?.status??'not-started',sha256:report.allocation?.raw?.sha256??null,errors:report.allocation?.errors??[]},errors:report.errors}));
  if(!report.collection.collectionComplete)process.exitCode=1;
 }

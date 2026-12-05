@@ -24,6 +24,7 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
   const width=Math.max(...pts.map(p=>p[0]))-minX+BEACH_SHELF_EXTENT+4;
   const height=Math.max(...pts.map(p=>p[1]))-minZ+BEACH_SHELF_EXTENT+4;
   const nx=Math.min(384,Math.ceil(width/1.5)),nz=Math.min(384,Math.ceil(height/1.5));
+  const filterRadius=Math.hypot(width/nx,height/nz);
   const data=new Uint8Array(nx*nz*4);
   for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
    const x=minX+(ix+.5)*width/nx,z=minZ+(iz+.5)*height/nz,sample=shelf.sample(x,z),k=(iz*nx+ix)*4;
@@ -32,7 +33,11 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
    const distance=Math.min(...profile.waterside.map(e=>segmentDistance(x,z,e.a,e.b)));
    data[k]=Math.round(beachShelfDepth(distance)/6*255);
    data[k+1]=sample?.beachId===profile.id?255:0;
-   data[k+2]=Math.round(Math.min(BEACH_SHELF_EXTENT,distance)/BEACH_SHELF_EXTENT*255);data[k+3]=255;
+   data[k+2]=Math.round(Math.min(BEACH_SHELF_EXTENT,distance)/BEACH_SHELF_EXTENT*255);
+   // Alpha was unused. Mask confirmed dry sand without changing RGB depth,
+   // shelf coverage, geometry, waves or contact sampling. The retained coast
+   // band covers the full diagonal reach of a linear-filter footprint.
+   data[k+3]=shelf.drySand(x,z,filterRadius)?0:255;
   }
   const texture=new T.DataTexture(data,nx,nz,T.RGBAFormat,T.UnsignedByteType);
   texture.minFilter=texture.magFilter=T.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
@@ -58,10 +63,10 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
   return {id:profile.id,texture,bounds:new T.Vector4(minX,minZ,width,height),grid:{minX,minZ,width,height,columns,rows},active:{value:1},water,bed,material,sediment};
  });
  const declarations=patches.map((_,i)=>`uniform sampler2D beachMap${i};uniform vec4 beachBounds${i};uniform float beachActive${i};`).join('\n');
- const query=`vec3 beachDepthAt(vec2 p){vec3 result=vec3(6.,0.,36.);${patches.map((_,i)=>`
+ const query=`vec4 beachDepthAt(vec2 p){vec4 result=vec4(6.,0.,36.,1.);${patches.map((_,i)=>`
   vec2 uv${i}=(p-beachBounds${i}.xy)/beachBounds${i}.zw;
   if(beachActive${i}>.5&&all(greaterThanEqual(uv${i},vec2(0.)))&&all(lessThanEqual(uv${i},vec2(1.)))){
-   vec3 s=texture2D(beachMap${i},uv${i}).rgb;if(s.g>.5)result=vec3(s.r*6.,1.,s.b*36.);
+   vec4 s=texture2D(beachMap${i},uv${i});result.a=min(result.a,s.a);if(s.g>.5)result.xyz=vec3(s.r*6.,1.,s.b*36.);
   }`).join('')}return result;}`;
  function uniforms(shader:Parameters<T.Material['onBeforeCompile']>[0]){
   patches.forEach((p,i)=>{shader.uniforms['beachMap'+i]={value:p.texture};shader.uniforms['beachBounds'+i]={value:p.bounds};shader.uniforms['beachActive'+i]=p.active;});
@@ -77,7 +82,7 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
     shader.fragmentShader='varying vec3 beachBedWorld;\n'+shader.fragmentShader;
    }
    shader.fragmentShader=declarations+'\n'+query+'\n'+shader.fragmentShader;
-   shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>\nvec3 beachDepth=beachDepthAt(${world}.xz);\nif(beachDepth.y${kind==='opaque'?'>':'<'} .5)discard;`);
+   shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>\nvec4 beachDepth=beachDepthAt(${world}.xz);\nif(beachDepth.y${kind==='opaque'?'>':'<'} .5${kind==='opaque'?'||beachDepth.a<.5':''})discard;`);
    if(kind==='water')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float shoreBlend=1.-smoothstep(26.,36.,beachDepth.z);
     float viewCos=clamp(abs(normalize(cameraPosition-riverWorld).y),.15,1.);
@@ -90,7 +95,7 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
     float grain=.91+.055*sin(beachBedWorld.x*6.3+sin(beachBedWorld.z*3.1))+.035*sin(beachBedWorld.z*13.1);
     diffuseColor.rgb*=grain*exp(-vec3(.19,.085,.035)*beachDepth.x);`);
   };
-  material.customProgramCacheKey=()=>key+'-beach-depth-v1-'+kind+'-'+patches.length;material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+'-beach-depth-v2-'+kind+'-'+patches.length;material.needsUpdate=true;
  }
  for(const p of patches){patchMaterial(p.material,'water');patchMaterial(p.sediment,'bed');}
  const stats={patches:patches.length,visible:0,triangles:patches.reduce((n,p)=>n+p.water.geometry.index!.count/3*2,0),textureBytes:patches.reduce((n,p)=>n+(p.texture.image.data as Uint8Array).byteLength,0),mode:'authored beach shelf; not surveyed bathymetry'};
