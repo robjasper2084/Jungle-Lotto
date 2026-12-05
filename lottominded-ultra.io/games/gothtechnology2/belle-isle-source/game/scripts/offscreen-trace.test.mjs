@@ -358,7 +358,7 @@ async function observerFixture(t,{deferExport=false,startupFailure=false,cpuStar
   isClosed(){return sourceClosed;} context(){return context;} async addInitScript(callback,args){
    assert.equal(typeof callback,'function');
    if(callback.name==='installPageMarkers')assert.deepEqual(args,{prefix:MARKER_PREFIX});
-   else{assert.equal(callback.name,'installOffscreenPassObserver');assert.deepEqual(args,{timelineMarks:true,mainAssociations:true});}
+   else{assert.equal(callback.name,'installOffscreenPassObserver');assert.deepEqual(args,{timelineMarks:true,mainAssociations:true,gpuTimer:true,gpuTimerStride:8});}
   }
   async evaluate(callback){
    assert.equal(sourceClosed,false);const text=callback.toString();
