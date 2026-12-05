@@ -56,7 +56,8 @@ test('release gate rejects unverified and diagnostic-only claims',()=>{
     collision:{originalSweepsPassed:true,unchangedContacts:true},
     physicalIpad:{model:'iPad Pro 11-inch M1',quality:'high',activeSeconds:90,contextLosses:0,fullScene:true}
   };
-  assert.equal(assessLosslessRelease(proof).approved,true);
+  assert.equal(assessLosslessRelease(proof).approved,false);
+  assert.equal(assessLosslessRelease(proof).candidateEvidenceComplete,true);
   assert.equal(assessLosslessRelease({...proof,instrumentedDiagnosticOnly:true}).approved,false);
   assert.equal(assessLosslessRelease({...proof,nativeDesktop:{...proof.nativeDesktop,over250Ms:1}}).approved,false);
   assert.equal(assessLosslessRelease({...proof,parity:{...proof.parity,ultra:{...proof.parity.ultra,pixelExact:false}}}).approved,false);
