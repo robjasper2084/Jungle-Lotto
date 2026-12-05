@@ -97,3 +97,21 @@ test('live weather overrides are transient and restore updated manual preference
  assert.equal(w.getSettings().mode,'fog');assert.equal(w.getSettings().windSpeed,5);assert.equal(w.getSettings().thunder,true);
  w.dispose();
 });
+
+test('live falling snow uses the existing precipitation draw, preserves liquid rain state and restores manual weather',()=>{
+ const scene=new T.Scene(),w=installWorldWeather(scene,terrain());
+ w.configure({mode:'clear',rain:0,humidity:.35,windSpeed:0,particles:false});
+ w.setLiveConditions({mode:'clear',rain:0,humidity:.35},.6);w.update(.1,live);w.prepareView(camera(),'high');
+ let d=w.getDiagnostics();assert.equal(d.snow.active,432);assert.equal(d.rain.active,0);assert.equal(d.precipitation.active,432);assert.equal(d.precipitation.draws,1);assert.equal(d.draws,1);assert.equal(w.getSnapshot().rain,0);assert.equal(w.getSnapshot().wetness,0);
+ const pool=scene.getObjectByName('Localized weather rain') as T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;
+ assert.equal(pool.material.uniforms.weatherRainCount.value,0);assert.equal(pool.material.uniforms.weatherSnowStrength.value,.6);assert.equal(scene.children.length,3);
+ w.setLiveConditions({mode:'rain',rain:.6},.6);w.update(.1,live);w.prepareView(camera(),'high');d=w.getDiagnostics();
+ assert.equal(d.precipitation.active,720);assert.equal(d.rain.active,360);assert.equal(d.snow.active,360);assert.equal(pool.material.uniforms.weatherRainCount.value,360);
+ w.prepareView(camera(170,250,80),'smooth');d=w.getDiagnostics();assert.ok(d.precipitation.active<=180);assert.ok(d.snow.active>0);
+ w.update(.1,{...live,reducedMotion:true});w.prepareView(camera());assert.equal(w.getDiagnostics().precipitation.active,0);
+ w.setLiveConditions(null);w.update(.1,live);w.prepareView(camera());assert.equal(w.getDiagnostics().snow.active,0);assert.equal(w.getSettings().mode,'clear');w.dispose();
+});
+test('overhead shelter suppresses live snow without allocating any new pool',()=>{
+ const scene=new T.Scene(),w=installWorldWeather(scene,terrain(true));w.setLiveConditions({mode:'clear'},1);w.update(.1,live);w.prepareView(camera());
+ assert.equal(w.getDiagnostics().precipitation.active,0);assert.equal(w.getDiagnostics().snow.active,0);assert.equal(scene.children.length,3);w.dispose();
+});

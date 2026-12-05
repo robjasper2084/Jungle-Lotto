@@ -159,7 +159,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   observedWeather=enabled?weatherFeed.sample():null;weatherWasEnabled=enabled;
   if(!enabled)snowCoverage=0;
   else if(running&&!document.hidden&&observedWeather)snowCoverage=advanceSnowCover(snowCoverage,dt,observedWeather.temperatureC,observedWeather.snow);
-  if(observedWeather!==appliedWeather){getWorldWeather(scene)?.setLiveConditions(observedWeather?observationWeather(observedWeather):null);observedWind=observedWeather?{speed:observedWeather.windSpeed,fromDegrees:observedWeather.windFromDegrees}:null;appliedWeather=observedWeather;}
+  if(observedWeather!==appliedWeather){getWorldWeather(scene)?.setLiveConditions(observedWeather?observationWeather(observedWeather):null,observedWeather?.snowIntensity??0);observedWind=observedWeather?{speed:observedWeather.windSpeed,fromDegrees:observedWeather.windFromDegrees}:null;appliedWeather=observedWeather;}
   const t=1-Math.exp(-Math.max(0,Math.min(.1,dt))/12),cover=observedWeather?.cloudCover,visibility=observedWeather?.visibilityMetres;
   if(cover!=null){if(cloudWeight===0)cloudCover=cover;else cloudCover+=(cover-cloudCover)*t;}
   if(visibility!=null){const haze=Math.min(.002,Math.sqrt(-Math.log(.02))/Math.max(250,visibility));if(visibilityWeight===0)visibilityHaze=haze;else visibilityHaze+=(haze-visibilityHaze)*t;}

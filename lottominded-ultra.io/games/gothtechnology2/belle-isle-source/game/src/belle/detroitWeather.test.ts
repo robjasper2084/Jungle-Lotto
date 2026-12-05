@@ -8,3 +8,12 @@ test('stale, future and malformed data are rejected; unknown units remain unknow
 test('snow is reported separately, not fabricated as rain or measured accumulation',()=>{const o=parseDetroitObservation(fixture({textDescription:'Snow',rawMessage:'KDET 051300Z 00000KT 1SM SN OVC005 M03/M04 A3000'}),now)!;assert.equal(o.snow,true);assert.equal(o.rain,0);assert.equal(observationWeather(o).mode,'clear');});
 test('feed throttles and rejects stale cached observations without losing manual fallback',async()=>{let count=0,t=now;const fetcher=async()=>{count++;return new Response(JSON.stringify(fixture()),{status:200});};const feed=new DetroitWeatherFeed(fetcher,()=>t);feed.update(true);feed.update(true);await new Promise(resolve=>setTimeout(resolve,10));assert.equal(count,1);assert.ok(feed.sample());t+=WEATHER_POLL_MS-1;feed.update(true);assert.equal(count,1);t=now+WEATHER_MAX_AGE_MS+1;assert.equal(feed.sample(),null);feed.dispose();});
 test('late completion after cancellation cannot install observations',async()=>{let resolve!:(r:Response)=>void;const feed=new DetroitWeatherFeed(()=>new Promise(r=>{resolve=r;}),()=>now);feed.update(true);feed.update(false);resolve(new Response(JSON.stringify(fixture()),{status:200}));await new Promise(r=>setTimeout(r,10));assert.equal(feed.sample(),null);feed.dispose();});
+
+test('reported snow intensity is independent of rain and excludes blowing-only snow',()=>{
+ const snowy=parseDetroitObservation(fixture({textDescription:'Light snow',rawMessage:'KDET 051300Z 00000KT 2SM -SN OVC005 M03/M04 A3000'}),now)!;
+ assert.equal(snowy.snowIntensity,.25);assert.equal(snowy.snow,true);assert.equal(snowy.rain,0);
+ const mixed=parseDetroitObservation(fixture({textDescription:'Heavy rain and snow',rawMessage:'KDET 051300Z 00000KT 1SM +RASN OVC005 01/00 A3000'}),now)!;
+ assert.equal(mixed.snowIntensity,.9);assert.equal(mixed.rain,.9);
+ const blowing=parseDetroitObservation(fixture({textDescription:'Blowing snow',rawMessage:'KDET 051300Z 27020KT 2SM BLSN OVC005 M03/M04 A3000'}),now)!;
+ assert.equal(blowing.snow,false);assert.equal(blowing.snowIntensity,0);
+});
