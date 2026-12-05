@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {Scene} from 'three';
+import {performance} from 'node:perf_hooks';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
@@ -132,8 +133,16 @@ test('batched startup parking is byte-for-byte identical to sequential parking m
    assert.equal(left.receiveShadow,right.receiveShadow);
    assert.equal(left.material.type,right.material.type);
    assert.equal(left.material.color.getHex(),right.material.color.getHex());
-   assert.equal(left.material.polygonOffset,right.material.polygonOffset);
-   assert.equal(left.material.polygonOffsetFactor,right.material.polygonOffsetFactor);
+   for(const prop of ['side','transparent','opacity','alphaTest','depthTest','depthWrite',
+    'blending','toneMapped','polygonOffset','polygonOffsetFactor','polygonOffsetUnits',
+    'roughness','metalness','wireframe','visible','colorWrite']){
+    assert.equal(left.material[prop],right.material[prop],prop+' rendering must match exactly');
+   }
+   assert.deepEqual(left.matrix.elements,right.matrix.elements,'local object matrix is unchanged');
+   assert.deepEqual(left.position.toArray(),right.position.toArray(),'mesh position is unchanged');
+   assert.deepEqual(left.quaternion.toArray(),right.quaternion.toArray(),'mesh rotation is unchanged');
+   assert.deepEqual(left.scale.toArray(),right.scale.toArray(),'mesh scale is unchanged');
+   assert.deepEqual(a.group.matrix.elements,b.group.matrix.elements,'parking root matrix is unchanged');
    assert.equal(left.geometry.drawRange.start,right.geometry.drawRange.start);
    assert.equal(left.geometry.drawRange.count,right.geometry.drawRange.count);
    for(const name of ['position','normal']){
@@ -170,6 +179,42 @@ test('batched startup parking is byte-for-byte identical to sequential parking m
   assert.equal(sequentialScene.children.length,0);
   assert.equal(batchedScene.children.length,0);
  }
+});
+
+test('measured startup batch geometry work beats identical sequential output',()=>{
+ const roads=[road('Casino Way',-80),road('Strand Drive',0),road('Vista Avenue',80),road('Loiter Way',160)];
+ const reservations=parkingBays(roads,ground).slice(0,4);
+ assert.equal(reservations.length,4);
+ const result={sequential:[],batched:[]};
+ function measure(mode){
+  const scene=new Scene(),instance=makeParkingBayScene(scene,ground);
+  const started=performance.now();
+  if(mode==='batched')instance.ensureMany(reservations);
+  else for(const bay of reservations)instance.ensure(bay);
+  const elapsed=performance.now()-started;
+  assert.equal(instance.count,reservations.length);
+  assert.equal(instance.group.children.length,2);
+  assert.equal(instance.rebuildCount,mode==='batched'?1:4);
+  instance.dispose();
+  return elapsed;
+ }
+ for(let i=0;i<20;i++){measure('sequential');measure('batched');}
+ for(let i=0;i<75;i++){
+  // Alternate order on successive rounds to balance JIT and GC effects.
+  for(const mode of i%2?['batched','sequential']:['sequential','batched'])
+   result[mode].push(measure(mode));
+ }
+ const median=values=>[...values].sort((a,b)=>a-b)[Math.floor(values.length/2)];
+ const sequential=median(result.sequential),batched=median(result.batched);
+ const improvement=1-batched/sequential;
+ console.log('LOSSLESS_PARKING_STARTUP_BENCH='+JSON.stringify({
+  reservations:reservations.length,samplesPerMode:75,
+  sequentialMedianMs:Math.round(sequential*1000)/1000,
+  batchedMedianMs:Math.round(batched*1000)/1000,
+  timeImprovementPercent:Math.round(improvement*1000)/10,
+  rebuildsBefore:4,rebuildsAfter:1,drawMeshesBefore:2,drawMeshesAfter:2
+ }));
+ assert.ok(improvement>=.15,'reject negligible optimization: measured median startup build must improve by >=15%');
 });
 
 test('two Cadillacs join Chrysler traffic and automatically enter/leave parking',()=>{
