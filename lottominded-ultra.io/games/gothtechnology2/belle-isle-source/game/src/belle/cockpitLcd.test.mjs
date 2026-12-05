@@ -34,7 +34,7 @@ class Context{
  strokeRect(...args){this.record('strokeRect',args);}
  fillText(...args){this.record('fillText',args);}
 }
-const input=(overrides={})=>({speed:10,height:3,heading:1,landed:false,landing:false,boost:false,collision:false,lights:true,gear:'auto',clutch:0,throttle:.4,brake:0,jarvs:{status:'SCANNING',signalLock:true,radarMeters:25,terrainRise:1,memoryCells:3,threat:.25,advice:'Keep scanning',suggestedLift:0,assistEnabled:false},...overrides});
+const input=(overrides={})=>({speed:10,height:3,heading:1,landed:false,landing:false,boost:false,collision:false,lights:true,gear:'auto',clutch:0,throttle:.4,brake:0,jasper:{status:'SCANNING',signalLock:true,radarMeters:25,terrainRise:1,memoryCells:3,threat:.25,advice:'Keep scanning',suggestedLift:0,assistEnabled:false},...overrides});
 
 async function fixture({fontsAvailable=true,contextProbe=true,radio=true}={}){
  const context=new Context(),canvas=new Element('canvas'),fonts=new Target();canvas.width=512;canvas.height=384;canvas.getContext=()=>context;
@@ -63,23 +63,23 @@ test('identical paints preserve initial start/left alignment and omit only dupli
  const d=f.lcd.diagnostics;assert.equal(d.updateCalls,3);assert.equal(d.completedPaints,3);assert.equal(d.textureUpdateRequests,2);assert.equal(d.reusedUpdates,1);assert.equal(d.reuseSupported,true);
 });
 
-test('each visible telemetry or JARVS change still notifies and draws the changed value',async()=>{
+test('each visible telemetry or JASPER change still notifies and draws the changed value',async()=>{
  const cases=[
   ['speed',value=>value.speed=20],['height',value=>value.height=5],['heading',value=>value.heading=2],
   ['warning',value=>value.collision=true],['mode',value=>value.landed=true],['lights',value=>value.lights=false],
   ['gear',value=>value.gear=2],['brake',value=>value.brake=1],['clutch',value=>value.clutch=1],
   ['boost',value=>value.boost=true],['throttle fraction',value=>value.throttle=.4000000001],
-  ['JARVS status',value=>value.jarvs.status='CRITICAL'],['JARVS risk fraction',value=>value.jarvs.threat=.2500000001],
-  ['radar',value=>value.jarvs.radarMeters=3],['terrain',value=>value.jarvs.terrainRise=4],
-  ['memory',value=>value.jarvs.memoryCells=8],['advice',value=>value.jarvs.advice='Brake now'],
-  ['assist',value=>{value.jarvs.assistEnabled=true;value.jarvs.suggestedLift=1;}],
+  ['JASPER status',value=>value.jasper.status='CRITICAL'],['JASPER risk fraction',value=>value.jasper.threat=.2500000001],
+  ['radar',value=>value.jasper.radarMeters=3],['terrain',value=>value.jasper.terrainRise=4],
+  ['memory',value=>value.jasper.memoryCells=8],['advice',value=>value.jasper.advice='Brake now'],
+  ['assist',value=>{value.jasper.assistEnabled=true;value.jasper.suggestedLift=1;}],
  ];
  for(const [name,change] of cases){const f=await fixture(),value=input(),before=f.prime(value);change(value);const after=f.paint(value);assert.equal(after.notifications,1,name);assert.notDeepEqual(after.commands,before.commands,name);}
 });
 
 test('already formatted equal telemetry can reuse without introducing new quantization',async()=>{
  const f=await fixture(),value=input(),before=f.prime(value);
- value.speed+=.000001;value.height+=.000001;value.heading+=.000001;value.jarvs.radarMeters+=.000001;
+ value.speed+=.000001;value.height+=.000001;value.heading+=.000001;value.jasper.radarMeters+=.000001;
  const same=f.paint(value);assert.deepEqual(same.commands,before.commands);assert.equal(same.notifications,0);
  value.throttle+=.0000001;const exact=f.paint(value);assert.equal(exact.notifications,1);assert.notDeepEqual(exact.commands,same.commands);
  assert(exact.commands.some(c=>c.operation==='fillRect'&&c.args[0]===24&&c.args[1]===231&&Object.is(c.args[2],150*value.throttle)));
@@ -99,7 +99,7 @@ test('radio page keys use visible title and playing state while page switches re
  f.radioState.title='A'.repeat(32)+' hidden suffix';const changed=f.paint(value);assert.equal(changed.notifications,1);
  f.radioState.title='A'.repeat(32)+' different suffix';f.radioState.volume=.1;f.radioState.count=40;const same=f.paint(value);assert.equal(same.notifications,0);assert.deepEqual(same.commands,changed.commands);
  f.radioState.playing=true;assert.equal(f.paint(value).notifications,1);
- const newer=input({jarvs:{...value.jarvs,radarMeters:4,advice:'Latest hidden advice'}});assert.equal(f.paint(newer).notifications,0,'hidden JARVS content does not alter the radio image');
+ const newer=input({jasper:{...value.jasper,radarMeters:4,advice:'Latest hidden advice'}});assert.equal(f.paint(newer).notifications,0,'hidden JASPER content does not alter the radio image');
  const oldSnapshots=f.snapshots(),oldVersion=f.texture.version;f.context.commands=[];f.click(6);
  assert.equal(f.texture.version,oldVersion+1);assert.equal(f.snapshots(),oldSnapshots+1);
  assert(f.context.commands.some(c=>c.operation==='fillText'&&c.args[0]==='Latest hidden advice'));
@@ -111,7 +111,7 @@ test('radio title changes on the hidden page do not notify, but play/pause and t
  const f=await fixture(),value=input(),before=f.prime(value);
  f.radioState.title='New soundtrack';assert.equal(f.paint(value).notifications,0);
  f.radioState.playing=true;const playing=f.paint(value);assert.equal(playing.notifications,1);assert.notDeepEqual(playing.commands,before.commands);
- f.click(6);f.paint(value);value.jarvs.status='CAUTION';const status=f.paint(value);assert.equal(status.notifications,1);assert(status.commands.some(c=>c.operation==='fillText'&&c.args[0]==='JARVS CAUTION'));
+ f.click(6);f.paint(value);value.jasper.status='CAUTION';const status=f.paint(value);assert.equal(status.notifications,1);assert(status.commands.some(c=>c.operation==='fillText'&&c.args[0]==='JASPER CAUTION'));
  f.radioState.title='';const fallback=f.paint(value);assert.equal(fallback.notifications,1);assert(fallback.commands.some(c=>c.operation==='fillText'&&c.args[0]==='Add your soundtrack'));
 });
 
@@ -173,6 +173,6 @@ test('diagnostics are fresh frozen snapshots and controls remain immediately acc
  const f=await fixture(),before=f.lcd.diagnostics,value=input();assert(Object.isFrozen(before));assert.notEqual(before,f.lcd.diagnostics);assert.throws(()=>{before.updateCalls=999;},TypeError);
  f.paint(value);const after=f.lcd.diagnostics;assert.equal(before.updateCalls,0);assert.equal(after.updateCalls,1);assert.equal(after.source,'hoverbike-lcd');
  for(let i=0;i<6;i++)f.click(i);assert.deepEqual(f.commands,['previous','toggle','next','quieter','louder','library']);
- assert.equal(f.document.body.children[0].attributes['aria-label'],'Cockpit radio and JARVS controls');
+ assert.equal(f.document.body.children[0].attributes['aria-label'],'Cockpit radio and JASPER controls');
  f.lcd.setInteraction({},true);assert.equal(f.document.body.children[0].hidden,false);f.lcd.setVisible(false);assert.equal(f.lcd.root.visible,false);f.lcd.setInteraction({},false);assert.equal(f.document.body.children[0].hidden,true);
 });
