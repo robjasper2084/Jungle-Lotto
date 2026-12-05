@@ -37,7 +37,10 @@ and the original exact-source native desktop/phone gates, with live mode both of
 and on. Test the Detroit clock at daylight-saving boundaries, offline and stale
 weather, cloud transitions, camera matched dawn/noon/sunset/night, and manual/room
 control. Capture 90-second high-quality rides (desktop p95 <=50 ms; zero stalls
-over 250 ms) and physical iPad Pro M1 high-quality 30 FPS target. Do not reduce
+over 250 ms), including high-quality phone emulation at the 30 FPS target.
+The owner explicitly waived the separate physical iPad Pro M1 gate for this
+release on December 5, 2026. No physical-device pass or certification is claimed.
+Do not reduce
 graphics, geometry, shadows, reflections, vegetation, collisions or thresholds.
 Actual results, screenshots and GPU timing are required before enabling by
 default, merging or deploying to production.
@@ -61,4 +64,12 @@ lighting. The new candidate requires fresh exact-head verification.
 
 ## Exact-source evidence
 
-The dedicated `belle-live-earth-evidence.yml` workflow runs High-quality desktop and phone-emulated Chrome on Metal. Its four matched MacArthur screenshots use the real renderer, a fixed Detroit clock and explicitly controlled NWS-schema weather data. It checks the actual rendered solar vector, season, weather, quality, focus and camera pose; each PNG has a SHA-256 receipt. A separate real-time Jetson ONE flight uses live station data, actual takeoff and lift controls, an aerial capture and a trusted-input 90-second profile. Failures and partial captures are retained. The original native and matched-gallery acceptance workflows are not modified or replaced. Phone emulation is not a physical iPad result. A physical iPad Pro M1 run and its exported ride profile remain required.
+The dedicated `belle-live-earth-evidence.yml` workflow runs High-quality desktop and phone-emulated Chrome on Metal. Its four matched MacArthur screenshots use the real renderer, a fixed Detroit clock and explicitly controlled NWS-schema weather data. It checks the actual rendered solar vector, season, weather, quality, focus and camera pose; each PNG has a SHA-256 receipt. A separate real-time Jetson ONE flight uses live station data, actual takeoff and lift controls, an aerial capture and a trusted-input 90-second profile. Failures and partial captures are retained. The original native and matched-gallery acceptance workflows are not modified or replaced. Phone emulation is not a physical iPad result. The owner waived the physical iPad gate for this release only; desktop and mobile emulation, all original tests, screenshots and performance thresholds remain required.
+
+## Node 24 compatibility repair
+
+The earlier 19eeac9 candidate failed the maritime-weather suite because the new
+WorldWeather constructor declared a TypeScript parameter property unsupported by
+Node 24 strip-only mode. The field is now explicitly declared and initialized
+in the constructor. This preserves its original behavior and the existing test
+suite; exact-head validation is still required.

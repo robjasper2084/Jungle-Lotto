@@ -68,8 +68,9 @@ export class WorldWeather{
  private airborne={value:0};
  private snowRate={value:0};
  private common={liveSnow:this.snowRate,weatherOrigin:{value:this.origin},weatherWind:{value:this.wind},weatherTime:{value:0},weatherNight:{value:0},weatherFog:{value:0},belleWeatherRain:this.uniforms.belleWeatherRain};
- constructor(scene:T.Scene,terrain:ParkTerrain,readonly liveEarthSurface=false){
-  this.scene=scene;this.terrain=terrain;
+ readonly liveEarthSurface:boolean;
+ constructor(scene:T.Scene,terrain:ParkTerrain,liveEarthSurface=false){
+  this.scene=scene;this.terrain=terrain;this.liveEarthSurface=liveEarthSurface;
   let saved:Partial<WeatherSettings>|null=null;try{if(typeof localStorage!=='undefined')saved=JSON.parse(localStorage.getItem(WEATHER_STORAGE_KEY)||'null');}catch{/* Defaults are usable without storage. */}
   this.state=new WeatherState(saved);this.manual=this.state.getSettings();this.frame=this.state.getSnapshot();
   this.rain=new T.Mesh(poolGeometry(720),new T.ShaderMaterial({uniforms:this.common,vertexShader:rainVertex,fragmentShader:rainFragment,transparent:true,depthWrite:false,side:T.DoubleSide}));
