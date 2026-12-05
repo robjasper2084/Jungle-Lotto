@@ -7,6 +7,30 @@ import {observeSharedValidation,type SharedGeometryValidationProbe} from './shar
 interface RideProfileContext {build?:()=>unknown;gpuPacing?:()=>unknown;submissionCoverage?:()=>unknown;resetRenderDiagnostics?:()=>void;loopProbe?:ManualLoopProbe;loopCoverage?:()=>unknown;sharedValidation?:SharedGeometryValidationProbe;shortRideSeconds?:number;}
 const snapshot=(value:unknown)=>value===undefined?null:JSON.parse(JSON.stringify(value));
 const missingBuild={status:'unavailable',reason:'no build marker reader configured'};
+const panelStyle='margin:12px 0;padding:12px;max-width:100%;background:#0b242de8;color:#fff;font:12px system-ui';
+
+/** Ordinary play exposes a small entry; recording is allocated only on request. */
+export function installRideProfileLauncher(create:()=>RideProfile){
+ const settings=document.getElementById('settings');if(!settings)return;
+ const launcher=document.createElement('section'),title=document.createElement('h3'),help=document.createElement('p'),button=document.createElement('button');
+ launcher.id='ride-profile-launcher';launcher.style.cssText=panelStyle;launcher.setAttribute('aria-labelledby','ride-profile-launcher-title');
+ title.id='ride-profile-launcher-title';title.textContent='Ride profile';title.style.margin='0 0 8px';
+ help.textContent='Record a performance report for this ride. Start recording, close Settings and ride, then return here to stop and save.';
+ button.type='button';button.style.minHeight='44px';button.textContent='Start ride recording';
+ launcher.append(title);launcher.append(help);launcher.append(button);
+ const heading=settings.querySelector('h2');if(heading)heading.insertAdjacentElement('afterend',launcher);else settings.append(launcher);
+ button.onclick=()=>{
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+   const profile=create();profile.start();profile.revealInPlaceOf(launcher);
+  }catch(error){
+   button.disabled=false;help.textContent='Recording could not start. Try again.';help.setAttribute('role','alert');
+   console.warn('Ride profile activation failed',error);
+  }
+ };
+}
+
 export class RideProfile {
  private running=false;private stats=new RideProfileStats();private interruptions=0;
  private panel=document.createElement('details'); private label=document.createElement('summary');
@@ -16,7 +40,7 @@ export class RideProfile {
  private settingsAtStart:unknown=null;private buildAtStart:unknown=null;private pacingAtStart:unknown=null;private submissionCoverageAtStart:unknown=null;private loopCoverageAtStart:unknown=null;
  constructor(private settings:()=>unknown,private context:RideProfileContext={}){
   // Keep optional diagnostics in Settings, never above the riding/touch controls.
-  this.panel.id='ride-profile';this.panel.style.cssText='margin:12px 0;padding:12px;max-width:100%;background:#0b242de8;color:#fff;font:12px system-ui';
+  this.panel.id='ride-profile';this.panel.style.cssText=panelStyle;
   this.label.textContent='Ride profile · ready';this.label.style.cssText='min-height:44px;cursor:pointer';this.panel.append(this.label);
   this.button.type='button';this.button.style.minHeight='44px';this.button.textContent=this.context.shortRideSeconds?'Start Cadillac ride capture':'Start 10-minute capture';this.button.onclick=()=>this.running?this.finish():this.start();this.panel.append(this.button);
   this.output.readOnly=true;this.output.setAttribute('aria-label','Ride profile report');this.output.style.cssText='display:block;box-sizing:border-box;width:100%;max-width:100%;height:160px';this.output.hidden=true;this.panel.append(this.output);document.getElementById('settings')?.append(this.panel);
@@ -33,6 +57,7 @@ export class RideProfile {
   },true);
  }
  get enabled(){return this.running;}
+ revealInPlaceOf(launcher:HTMLElement){launcher.replaceWith(this.panel);this.panel.open=true;this.label.focus({preventScroll:true});}
  get shortStatus(){if(!this.context.shortRideSeconds)return '';return this.running?'Ride capture '+Math.floor(this.stats.activeSeconds)+' / '+this.context.shortRideSeconds+' s':this.started?'Report ready in Settings':'';}
  breakFrameAssociation(){this.stats.breakCallback();this.context.resetRenderDiagnostics?.();observeLoop(this.context.loopProbe,probe=>probe.breakAssociation());observeSharedValidation(this.context.sharedValidation,probe=>probe.breakAssociation());}
  start(){this.context.resetRenderDiagnostics?.();this.running=true;this.stats=new RideProfileStats();observeLoop(this.context.loopProbe,probe=>probe.startCapture());observeSharedValidation(this.context.sharedValidation,probe=>probe.startCapture());this.interruptions=0;this.stamp=0;this.started=new Date().toISOString();this.settingsAtStart=snapshot(this.settings());this.buildAtStart=snapshot(this.context.build?.()??missingBuild);this.pacingAtStart=snapshot(this.context.gpuPacing?.());this.submissionCoverageAtStart=snapshot(this.context.submissionCoverage?.());this.loopCoverageAtStart=snapshot(this.context.loopCoverage?.());this.output.hidden=true;this.download.hidden=true;this.button.textContent='Stop and show report';this.panel.open=false;}
