@@ -160,6 +160,8 @@ try{
  // alone cannot prove any NPC car is instantiated or visibly rendered. Use
  // the normal Guide's Travel to path control to visit a genuine island road.
  // This retains the player's normal camera, terrain and High-quality graphics.
+ const skipFirstRide=page.getByRole('button',{name:'Skip',exact:true});
+ if(await skipFirstRide.isVisible())await skipFirstRide.click({timeout:30000});
  await page.locator('#map-open').click({timeout:60000});
  await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
  const fountain=page.locator('#landmarks .landmark').filter({
