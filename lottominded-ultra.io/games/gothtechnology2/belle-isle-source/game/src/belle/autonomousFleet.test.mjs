@@ -59,7 +59,15 @@ test('coastline Jetson has smooth distance-based flight around the real island',
  }
  assert.ok(smallest>8&&largest<=course.speed+0.1,
   'arc-length pacing prevents frame-to-frame speed surges');
- assert.ok(outside/points<.01,'the aircraft must remain at the island coastline');
+ assert.equal(outside,0,'all sampled Jetson positions must stay inside Belle Isle');
+ for(let i=0;i<course.nodes.length;i++){
+  const a=course.nodes[i],b=course.nodes[(i+1)%course.nodes.length];
+  assert.ok(insideIsland(a.x,a.z,islandMap.island),'patrol spline point must be inland');
+  for(const fraction of [.25,.5,.75]){
+   const x=a.x+(b.x-a.x)*fraction,z=a.z+(b.z-a.z)*fraction;
+   assert.ok(insideIsland(x,z,islandMap.island),'patrol segment must stay inland');
+  }
+ }
  const first=patrolPose(course,0,ground),last=patrolPose(course,duration,ground);
  assert.ok(Math.hypot(first.x-last.x,first.z-last.z)<.001,'loop must close without teleporting');
 });
