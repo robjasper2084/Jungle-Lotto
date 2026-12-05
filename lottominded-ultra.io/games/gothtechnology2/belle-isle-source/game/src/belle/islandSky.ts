@@ -21,6 +21,7 @@ import {riverSkyGL,dayClouds} from './riverDay.mjs';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {advanceHour,normalizeSky,skyKeyBlend,sunDirection,smooth,islandHazeDensity,SKY_KEYS,type SkySettings} from './skyModel.ts';
 import {DetroitLiveClock} from './detroitLiveSky.ts';
+import {sampleLiveAtmosphere,type LiveAtmosphereProfile} from './liveAtmosphereProfile.ts';
 import {SharedSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
 
 // Lightweight cloud field remains available as an explicitly selected fallback.
@@ -180,7 +181,9 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // Natural atmospheric colors; the anime materials elsewhere keep their own finish.
  const referenceColors={zenith:new T.Color('#397fb5'),horizon:new T.Color('#9dbdd1'),warm:new T.Color('#eed3ae'),cloudColor:new T.Color('#e5edf3'),sunColor:new T.Color('#fff1dc')};
  const nightUniform={value:0},skyLife=new SkyLife(scene);
- function dressSkyline(root:T.Object3D){dressDetroitSkyline(root,nightUniform);}
+ const liveProfile:LiveAtmosphereProfile={daylight:0,night:0,solarIntensity:0,lunarIntensity:0,hazeDensity:0};
+ const liveHorizon={enabled:{value:0},color:{value:new T.Color()}};
+ function dressSkyline(root:T.Object3D){dressDetroitSkyline(root,nightUniform,liveHorizon);}
  function configure(next:Partial<SkySettings>){if(next.hour!==undefined||next.cycle!==undefined||next.dayMinutes!==undefined)liveTime=false;goldLight=false;settings=normalizeSky({...settings,hour,...next});hour=settings.hour;try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}}
  function setArtStyle(next:ArtStyleId,applyTime=true){artStyle=normalizeArtStyle(next);if(applyTime)configure(artStyleSkyPreset(artStyle));try{localStorage.setItem(ART_STYLE_KEY,artStyle);}catch{/* local-only */}}
  function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);if(!liveTime||sharedEnvironment.active)hour=advanceHour(hour,seconds,settings,running);if(running&&!reduced)cloudClock+=Math.min(Math.max(seconds,0),.1);}
@@ -188,9 +191,11 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  function update(camera:T.Camera,x:number,z:number){
   const live=titlePreview?null:liveSample(),shared=sharedEnvironment.frame(live?.paletteHour??hour,cloudClock,settings.clouds),look=titlePreview?startupSkyLook(previewIndex):goldLight&&!sharedEnvironment.active?startupSkyLook(0):null,visualHour=look?.hour??shared.hour;
   const visualCloudClock=look?cloudClock:shared.cloudClock;
-  camera.getWorldPosition(eye);sky.position.copy(eye);const shape=look?.clouds??shared.shape,blend=skyKeyBlend(visualHour),direction=look?startupSun(look):live?.direction??sunDirection(visualHour),day=smooth(-.08,.20,direction[1]),night=1-smooth(-.22,.04,direction[1]);
+  camera.getWorldPosition(eye);sky.position.copy(eye);const shape=look?.clouds??shared.shape,blend=skyKeyBlend(visualHour),direction=look?startupSun(look):live?.direction??sunDirection(visualHour);
   const weather=getWorldWeather(scene),weatherFrame=weather?.getSnapshot();
   if(!look&&weatherFrame&&weatherFrame.rain>0){const amount=weatherFrame.rain,storm=weatherFrame.mode==='storm';shape.coverage=Math.max(shape.coverage,.72+amount*.25);shape.density=Math.max(shape.density,.8+amount*.2);shape.overcast=Math.max(shape.overcast,(storm?.55:.25)+amount*.35);}
+  const lunar=moonDirection(visualHour),profile=live?sampleLiveAtmosphere(direction[1],lunar[1],shape.overcast,liveProfile):null;
+  const day=profile?.daylight??smooth(-.08,.20,direction[1]),night=profile?.night??(1-smooth(-.22,.04,direction[1]));
   for(const [uniform,palette] of [['zenith','top'],['horizon','horizon'],['warm','warm'],['cloudColor','cloud'],['sunColor','sun']] as const){if(look)uniforms[uniform].value.copy(previewColors[STARTUP_SKIES.indexOf(look)][palette]);else uniforms[uniform].value.copy(paletteColors.get(blend.a)![palette]).lerp(paletteColors.get(blend.b)![palette],blend.t);}
   const photoLook=sunsetPhotoGrade(direction[1],shape.overcast,night);
   if(!look){
@@ -203,11 +208,12 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   const chosenLook=ART_DIRECTIONS[artStyle];
   ART_ROAD_WETNESS.value=chosenLook.roadWetness;
   if(!look&&chosenLook.mix>0){const p=artColors[artStyle];for(const [key,color] of [['zenith','zenith'],['horizon','horizon'],['warm','warm'],['cloudColor','cloud'],['sunColor','sun']] as const)uniforms[key].value.lerp(p[color],chosenLook.mix);}
-  const lunar=moonDirection(visualHour),meteor=meteorFrame(skyClock,night,reduceMotion);uniforms.moonDirection.value.fromArray(lunar);uniforms.meteorHead.value.fromArray(meteor.head);uniforms.meteorTail.value.fromArray(meteor.tail);uniforms.meteorOpacity.value=meteor.opacity;
+  const meteor=meteorFrame(skyClock,night,reduceMotion);uniforms.moonDirection.value.fromArray(lunar);uniforms.meteorHead.value.fromArray(meteor.head);uniforms.meteorTail.value.fromArray(meteor.tail);uniforms.meteorOpacity.value=meteor.opacity;
   uniforms.sunDirection.value.fromArray(direction);uniforms.daylight.value=day;uniforms.night.value=night;uniforms.coverage.value=shape.coverage;uniforms.density.value=shape.density;uniforms.stretch.value=shape.stretch;uniforms.cloudScale.value=shape.scale;uniforms.overcast.value=shape.overcast;uniforms.cloudTime.value=visualCloudClock;
   const dim=1-shape.overcast*.58;uniforms.zenith.value.lerp(tempColor.set('#6e7d8b'),shape.overcast*.3*day);uniforms.warm.value.multiplyScalar(1-shape.overcast*.23);
   hemi.color.set('#c0cad7').lerp(tempColor.copy(uniforms.horizon.value).lerp(daylightAmbient,.55),day);hemi.groundColor.set('#727b83').lerp(tempColor.set('#665d4a'),day);hemi.intensity=skyFillIntensity(day,shape.overcast)*(1-photoLook.warmth*.20)*chosenLook.ambientScale;
   key.color.copy(uniforms.sunColor.value);key.intensity=.10+2.3*day*dim*smooth(-.01,.20,uniforms.sunDirection.value.y);lightDirection.copy(uniforms.sunDirection.value);if(lightDirection.y<0){lightDirection.fromArray(lunar);key.color.set('#c9dcf3');key.intensity=.72*night*(1-shape.overcast*.45);}
+  if(profile)key.intensity=direction[1]>=0?profile.solarIntensity:profile.lunarIntensity;
   const cloudLighting=look||!sharedEnvironment.active
    ?cloudLightFactor(cloudClock,shape.coverage,shape.overcast,day,reduceMotion)
    :cloudLightFactor(visualCloudClock,shape.coverage,shape.overcast,day,reduceMotion);
@@ -238,7 +244,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // on their color-only path when the tablet is reusing the previous map.
  if(tabletFlight)renderer.shadowMap.needsUpdate=pacedShadow&&key.shadow.needsUpdate;
  key.shadow.intensity=shadowActive?1:0;key.shadow.autoUpdate=shadowActive&&!tabletFlight;
-  scene.environmentIntensity=(1-.25*photoDay)*(.28+day*.31)*dim*(1-photoLook.warmth*.09)*chosenLook.environmentScale;fogColor.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.10*(1-day));(scene.fog as T.FogExp2).color.copy(fogColor).lerp(referenceFog,photoLook.haze*.09).lerp(artColors[artStyle].fog,chosenLook.fogMix);(scene.fog as T.FogExp2).density=islandHazeDensity(shape.overcast,night)*chosenLook.hazeScale+(look?0:sharedEnvironment.circuitCloudDensity*.0006);
+  scene.environmentIntensity=(1-.25*photoDay)*(.28+day*.31)*dim*(1-photoLook.warmth*.09)*chosenLook.environmentScale;fogColor.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.10*(1-day));(scene.fog as T.FogExp2).color.copy(fogColor).lerp(referenceFog,photoLook.haze*.09).lerp(artColors[artStyle].fog,chosenLook.fogMix);(scene.fog as T.FogExp2).density=(profile?.hazeDensity??islandHazeDensity(shape.overcast,night))*chosenLook.hazeScale+(look?0:sharedEnvironment.circuitCloudDensity*.0006);
   if(weather){
    weather.prepareView(camera,quality);const conditions=weather.getSnapshot(),storm=conditions.rain*(conditions.mode==='storm'?.46:.22);
    (scene.fog as T.FogExp2).density=Math.max((scene.fog as T.FogExp2).density,conditions.fogDensity);
@@ -247,6 +253,12 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    // One broad, low-amplitude pulse. Reduced motion supplies exactly zero.
    key.intensity+=conditions.lightning*.35;hemi.intensity+=conditions.lightning*.45;
    uniforms.zenith.value.addScalar(conditions.lightning*.06);uniforms.horizon.value.addScalar(conditions.lightning*.04);
+  }
+  liveHorizon.enabled.value=live?1:0;
+  if(live){
+   // Match final weather-adjusted horizon; retain the selected art direction.
+   (scene.fog as T.FogExp2).color.copy(uniforms.horizon.value).lerp(artColors[artStyle].fog,chosenLook.fogMix);
+   liveHorizon.color.value.copy((scene.fog as T.FogExp2).color);
   }
   nightUniform.value=night;reflectionTint.copy(uniforms.horizon.value).lerp(uniforms.warm.value,.40*(1-smooth(.1,.65,uniforms.sunDirection.value.y))).multiplyScalar(1.8);reflectionTint.lerp(tempColor.setRGB(1,1,1),day*.25);reflectionTint.multiplyScalar(1/Math.max(.1,reflectionTint.r,reflectionTint.g,reflectionTint.b));
   // Smooth is the low-GPU tier: do not submit costly 64-step traced cloud
