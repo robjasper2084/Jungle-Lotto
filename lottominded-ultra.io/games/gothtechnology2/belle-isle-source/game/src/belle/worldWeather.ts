@@ -4,6 +4,7 @@ import {WeatherAudio} from './weatherAudio.ts';
 import {getWorldWeather,registerWorldWeather,unregisterWorldWeather} from './weatherRegistry.ts';
 export {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
 import {WeatherState,WEATHER_STORAGE_KEY,WEATHER_FIELD_GLSL,WEATHER_WIND_GLSL,type WeatherQuality,type WeatherSample,type WeatherSettings,type WeatherSnapshot,type WeatherUpdate} from './weatherState.ts';
+import {normalizeWeather} from './weatherState.ts';
 
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
 export function installWorldWeather(scene:T.Scene,terrain:ParkTerrain):WorldWeather{
@@ -55,7 +56,7 @@ function poolGeometry(capacity:number){const plane=new T.PlaneGeometry(1,1),geom
 
 export class WorldWeather{
  private scene:T.Scene;private terrain:ParkTerrain;
- private state:WeatherState;private frame:WeatherSnapshot;private disposed=false;private quality:WeatherQuality='automatic';private xr=false;
+ private state:WeatherState;private manualWeather:WeatherSettings;private liveConditions:Partial<WeatherSettings>|null=null;private frame:WeatherSnapshot;private disposed=false;private quality:WeatherQuality='automatic';private xr=false;
  private rain:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;private air:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;private bolt:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;
  private origin=new T.Vector3();private forward=new T.Vector3(0,0,-1);private airOrigin=new T.Vector3();private wind=new T.Vector2();private lastBolt=0;private prepared=false;
  private rainSubmitted=-1;private airSubmitted=-1;private boltSubmitted=-1;private coverageChecks=0;private lastExposure={x:Infinity,y:Infinity,z:Infinity,time:-Infinity,value:1};
@@ -67,7 +68,7 @@ export class WorldWeather{
  constructor(scene:T.Scene,terrain:ParkTerrain){
   this.scene=scene;this.terrain=terrain;
   let saved:Partial<WeatherSettings>|null=null;try{if(typeof localStorage!=='undefined')saved=JSON.parse(localStorage.getItem(WEATHER_STORAGE_KEY)||'null');}catch{/* Defaults are usable without storage. */}
-  this.state=new WeatherState(saved);this.frame=this.state.getSnapshot();
+  this.state=new WeatherState(saved);this.manualWeather=this.state.getSettings();this.frame=this.state.getSnapshot();
   this.rain=new T.Mesh(poolGeometry(720),new T.ShaderMaterial({uniforms:this.common,vertexShader:rainVertex,fragmentShader:rainFragment,transparent:true,depthWrite:false,side:T.DoubleSide}));
   this.air=new T.Mesh(poolGeometry(64),new T.ShaderMaterial({uniforms:{...this.common,weatherOrigin:{value:this.airOrigin},weatherAirborne:this.airborne},vertexShader:airVertex,fragmentShader:airFragment,depthWrite:true,side:T.DoubleSide}));
   const boltGeometry=new T.BufferGeometry();boltGeometry.setAttribute('position',new T.BufferAttribute(new Float32Array(13*4*3),3).setUsage(T.DynamicDrawUsage));
@@ -80,7 +81,10 @@ export class WorldWeather{
   this.syncUniforms();
  }
  private pagehide=(event:PageTransitionEvent)=>{if(!event.persisted)this.dispose();};
- configure(next:Partial<WeatherSettings>){if(this.disposed)return;this.state.configure(next);this.frame=this.state.getSnapshot();this.syncUniforms();try{if(typeof localStorage!=='undefined')localStorage.setItem(WEATHER_STORAGE_KEY,JSON.stringify(this.state.getSettings()));}catch{/* Local preferences are optional. */}}
+ configure(next:Partial<WeatherSettings>){if(this.disposed)return;this.manualWeather=normalizeWeather({...this.manualWeather,...next});this.applyConditions();try{if(typeof localStorage!=='undefined')localStorage.setItem(WEATHER_STORAGE_KEY,JSON.stringify(this.manualWeather));}catch{/* Local preferences are optional. */}}
+ /** Transient station observations never overwrite manual settings or preferences. */
+ setLiveConditions(next:Partial<WeatherSettings>|null){if(this.disposed)return;this.liveConditions=next;this.applyConditions();}
+ private applyConditions(){this.state.configure({...this.manualWeather,...this.liveConditions});this.frame=this.state.getSnapshot();this.syncUniforms();}
  getSettings(){return this.state.getSettings();}
  getSnapshot():WeatherSnapshot{return {...this.frame};}
  createAudio(context:AudioContext,noise:AudioBuffer){return new WeatherAudio(context,noise);}
