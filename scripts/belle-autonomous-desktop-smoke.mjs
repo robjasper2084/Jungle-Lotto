@@ -181,6 +181,12 @@ try{
  });
  await fountain.getByRole('button',{name:'Travel to path'}).click({timeout:60000});
  await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
+ // Guide travel closes its own dialog, not necessarily the Ride menu behind
+ // it. Close the surviving menu through its normal visible Close control so
+ // the native game update loop resumes before measuring car/Jetson movement.
+ if(await page.locator('#ride-menu').evaluate(menu=>menu.open))
+  await page.locator('#ride-menu [data-close="ride-menu"]').click({timeout:30000});
+ await expect(page.locator('#ride-menu')).not.toHaveAttribute('open','',{timeout:30000});
  await page.waitForFunction(()=>{
   const fleet=window.carTrafficStatus?.();
   return fleet?.visible>0&&fleet.cars.some(c=>
