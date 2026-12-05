@@ -10,6 +10,7 @@ export class AutonomousJetsonPatrol{
  private loading=false;
  private retryAfter=0;
  private clock=0;
+ private started=false;
  private lastTime:number|undefined;
  private destroyed=false;
  constructor(private readonly scene:T.Scene,private readonly terrain:ParkTerrain,map:ParkMap){
@@ -34,6 +35,17 @@ export class AutonomousJetsonPatrol{
  }
  update(time:number,x:number,z:number,running:boolean){
   if(!this.course||this.destroyed)return;
+  if(!this.started&&running){
+   // Start the ambient circuit near the first active player instead of
+   // silently patrolling the opposite shore for the entire first lap.
+   let index=0,best=Infinity;
+   for(let i=0;i<this.course.nodes.length;i++){
+    const p=this.course.nodes[i],distance=(p.x-x)**2+(p.z-z)**2;
+    if(distance<best){best=distance;index=i;}
+   }
+   this.clock=this.course.lengths[index]/this.course.speed;
+   this.started=true;
+  }
   if(this.lastTime===undefined)this.lastTime=time;
   const dt=Math.max(0,Math.min(.12,time-this.lastTime));
   this.lastTime=time;
