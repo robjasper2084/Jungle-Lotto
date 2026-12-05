@@ -1,0 +1,114 @@
+name: Belle Isle native wildlife and 1440p evidence
+
+on:
+  push:
+    branches: [upgrade-redesign]
+    paths:
+      - '.github/workflows/belle-wildlife-evidence.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/detroit/dog-view.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/runtime/ride-core/src/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-evidence*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-native-png*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-render-diagnostic*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wildlife-trace-transfer*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-wildlife-${{ github.ref }}
+  # Shared upgrade commits may arrive during a native capture. Finish its
+  # scheduled samples; the newest queued revision will run afterward.
+  cancel-in-progress: false
+
+jobs:
+  native-wildlife:
+    runs-on: macos-15
+    # Primary step limits stay unchanged; reserve a bounded supplemental trace
+    # after failure without allowing that trace to replace the failed verdict.
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        motion: [no-preference, reduce]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check test and build exact full-detail candidate
+        timeout-minutes: 30
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+          VITE_BELLE_WILDLIFE_PREVIEW: '1'
+        run: |
+          npm ci
+          npm run check
+          npm test
+          node --check scripts/wildlife-evidence.mjs
+          node --check scripts/wildlife-native-png.mjs
+          node --check scripts/wildlife-native-png-proof.mjs
+          node --check scripts/wildlife-render-diagnostic.mjs
+          npm run build
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          const commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+          if(commit!==process.env.GITHUB_SHA)throw Error('Unexpected checkout revision');
+          const indexSha256=createHash('sha256').update(readFileSync('dist/index.html')).digest('hex');
+          writeFileSync('dist/belle-wildlife-build.json',JSON.stringify({commit,indexSha256,wildlifePreview:process.env.VITE_BELLE_WILDLIFE_PREVIEW==='1'})+'\n');
+          // The real manual RideProfile reader fetches this same-origin marker.
+          // Attribute it to the exact checkout and index built above.
+          writeFileSync('dist/__belle_test_build.json',JSON.stringify({version:1,repository:'robjasper2084/Jungle-Lotto',commit,
+            buildId:'wildlife-native-'+commit,builtAt:new Date().toISOString(),indexSha256,profileQuery:'manual'})+'\n');
+          NODE
+      - name: Install native Chrome test runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Exercise shipped wildlife UI and unchanged 90-second frame thresholds
+        id: wildlife
+        timeout-minutes: 35
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_WILDLIFE_SHA: ${{ github.sha }}
+          BELLE_WILDLIFE_MOTION: ${{ matrix.motion }}
+        run: node scripts/wildlife-evidence.mjs
+      - name: Collect supplemental full-quality native trace after primary failure
+        if: ${{ failure() && steps.wildlife.outcome == 'failure' }}
+        timeout-minutes: 12
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_WILDLIFE_SHA: ${{ github.sha }}
+          BELLE_WILDLIFE_MOTION: ${{ matrix.motion }}
+        run: node scripts/wildlife-render-diagnostic.mjs
+      - name: Retain authentic screenshots and failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-wildlife-native-1440p-${{ matrix.motion }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/wildlife-evidence/${{ matrix.motion }}
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Retain supplemental CPU and native browser trace separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-wildlife-render-diagnostic-1440p-${{ matrix.motion }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/wildlife-render-diagnostic/${{ matrix.motion }}
+          if-no-files-found: ignore
+          retention-days: 14

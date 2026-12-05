@@ -67,6 +67,11 @@ export function projectFewTurnTest(source){
 
 export function projectRecoveryRunner(source){
  return project(source,[
+  // The LAN-preview UUID regression adds one build entry and its compiled
+  // test. Remove only these exact registrations for the historical hash;
+  // every original test, deadline and collision assertion stays protected.
+  ["entryPoints:['src/belle/secureRandomUuid.test.ts',", "entryPoints:["],
+  ["'--test','.test/secureRandomUuid.test.mjs',", "'--test',"],
   ["'src/belle/openDialogState.test.ts','src/belle/staticLocalTransform.test.ts','src/belle/staticSceneryTransforms.test.ts',", "'src/belle/openDialogState.test.ts',"],
   ["'src/belle/sharedGeometryBuffers.test.mjs','src/belle/shadowMatrixCache.test.mjs',",
    "'src/belle/sharedGeometryBuffers.test.mjs',"],

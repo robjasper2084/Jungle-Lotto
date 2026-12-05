@@ -131,10 +131,24 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
  get('reset-mobile').addEventListener('click',()=>{
   stickMode.value='joystick';stickMode.dispatchEvent(new Event('change'));
  });
+ const lightBar=document.createElement('div');
+ lightBar.style.cssText='pointer-events:auto;display:flex;gap:3px;margin-top:4px;flex-wrap:wrap;max-width:min(65vw,420px)';
+ get('ride-mode').parentElement!.append(lightBar);
+ const switches=[['◀','BracketLeft','Left indicator'],['△','Backslash','Hazards'],['▶','BracketRight','Right indicator'],['Lights','KeyB','Police lights'],['Wail','KeyN','Wail siren'],['Yelp','KeyY','Yelp siren']].map(([name,key,title])=>{
+  const b=document.createElement('button');b.textContent=name;b.title=title+' · '+key.replace('Key','')+' · Tap again to turn off';b.setAttribute('aria-label',title);
+  b.style.cssText='min-width:38px;height:38px;border:1px solid #a4c2db55;border-radius:12px;background:#0b2031df;font-size:13px';
+  b.onclick=()=>{if(!blocked())current()?.road?.action(key);b.blur()};lightBar.append(b);return b;
+ });
  function refresh(){
   const ride=current(),active=ride?.riding?ride:undefined;
   if(owner!==active){clear();show(false);}
   owner=active;
+  const display=active?.road?'flex':'none';if(lightBar.style.display!==display)lightBar.style.display=display;
+  if(active?.road){
+   for(let i=3;i<6;i++)if(switches[i].hidden!==(active.variant!=='patrol'))switches[i].hidden=active.variant!=='patrol';
+   const lamps=active.road.lamps;
+   switches.forEach((b,i)=>{const on=i>3?active.road!.siren===i-3:i===3?lamps.w>0:lamps.x===[1,2,-1][i];if(b.getAttribute('aria-pressed')===String(on))return;b.style.color=on?'#ffc060':'#fff';b.setAttribute('aria-pressed',String(on))});
+  }
   const alternate=!!active&&stickMode.value!=='joystick';
   document.body.classList.toggle('cadillac-alternate-steering',alternate);
   touchDrive.hidden=!alternate;wheel.hidden=stickMode.value!=='wheel';arrows.hidden=stickMode.value!=='buttons';

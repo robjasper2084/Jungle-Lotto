@@ -7,7 +7,7 @@ const packedPaths = new Set(paths.map(path => './' + path));
 
 function packedUrl(path: string) {
   const [pathname, search] = path.split('?');
-  if (!import.meta.env.PROD || !packedPaths.has(pathname)) return undefined;
+  if (!import.meta.env?.PROD || !packedPaths.has(pathname)) return undefined;
   return pathname + '.gz' + (search === undefined ? '' : '?' + search);
 }
 

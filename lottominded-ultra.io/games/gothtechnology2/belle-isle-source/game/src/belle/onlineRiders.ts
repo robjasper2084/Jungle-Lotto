@@ -51,6 +51,10 @@ export class OnlineRiders{
      Object.assign(ride.sim.pose,{x:p.x,y:p.y,z:p.z,heading:p.headingY,speed:p.speed,pitch:p.groundPitch,roll:p.groundRoll,steering:sample.cadillac?.steering??0});
      ride.sim.gear=sample.cadillac?.gear??'D';ride.sim.braking=sample.brake??false;
      ride.present(Math.min(.1,(now-r.last)/1000),0,false,undefined,0,sample.cadillac?.suspension);
+     if(sample.cadillac?.road){
+      ride.remoteLights(sample.cadillac.road);
+      ride.road?.audio(true,sample.cadillac.road.siren??0,distance);
+     }
      if(sample.cadillac?.panels)ride.presentNetworkPanels(sample.cadillac.panels);
     }
     r.last=now;continue;
@@ -58,7 +62,7 @@ export class OnlineRiders{
    if(choice){
     r.view.root.visible=false;if(r.hover)r.hover.visible=false;
     if(!r.model&&!r.loading&&now>=(r.retryAt??0)){r.loading=true;const remote=r,generation=r.generation;void createVehicleModel(choice).then(async model=>{if(remote.closed||remote.generation!==generation){model.dispose();return;}try{await this.prepare(model.root);}catch(error){model.dispose();throw error;}if(remote.closed||remote.generation!==generation){model.dispose();return;}remote.model=model;remote.loading=false;this.scene.add(model.root);}).catch(error=>{if(remote.closed||remote.generation!==generation)return;remote.loading=false;remote.retryAt=performance.now()+10000;console.error('Remote vehicle failed to load',error);});}
-    if(r.model){r.model.root.visible=true;r.model.update({x:p.x,y:p.y,z:p.z,heading:p.headingY,pitch:p.groundPitch,roll:p.groundRoll,speed:p.speed,lift:0,corleoAction:sample.corleoAction,corleoTime:sample.corleoTime,corleoPhase:sample.corleoPhase,rpm:choice.vehicle==='jetson'?Math.min(1,Math.max(0,(p.y-this.terrain.height(p.x,p.z))/.8)):0},Math.min(.1,(now-r.last)/1000),true,Math.min(1,Math.abs(p.speed)/21),sample.energy??1,sample.lights??true,sample.brake??false);}r.last=now;continue;
+    if(r.model){r.model.root.visible=true;r.model.update({x:p.x,y:p.y,z:p.z,heading:p.headingY,pitch:p.groundPitch,roll:p.groundRoll,speed:p.speed,lift:0,corleoAction:sample.corleoAction,corleoTime:sample.corleoTime,corleoPhase:sample.corleoPhase,rpm:choice.vehicle==='jetson'?Math.min(1,Math.max(0,(p.y-this.terrain.height(p.x,p.z)-.18)/.8)):0},Math.min(.1,(now-r.last)/1000),true,Math.min(1,Math.abs(p.speed)/21),sample.energy??1,sample.lights??true,sample.brake??false,choice.vehicle==='jetson'?{floor:(x,z)=>this.terrain.height(x,z)}:undefined);}r.last=now;continue;
    }
    if(sample.mode==='hover'){
     if(!this.hoverAsset&&!this.hoverLoading)this.hoverLoading=new GLTFLoader().loadAsync('./belle/vehicles/hero-hoverbike.glb').then(asset=>{this.hoverAsset=asset;}).catch(()=>{});

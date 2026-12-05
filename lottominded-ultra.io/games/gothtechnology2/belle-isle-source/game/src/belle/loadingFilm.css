@@ -1,0 +1,42 @@
+#welcome.startup.bridge-cover:after{
+ background:linear-gradient(90deg,#07141aab,transparent 70%),linear-gradient(0deg,#06141ccc,transparent 38%),var(--belle-cover,none) center/cover #0c2430;
+}
+#welcome.bridge-cover .cinema-loading-art{visibility:hidden}
+dialog.graphics-recovery[open]{
+ position:fixed;inset:0;margin:0;max-width:none;max-height:none;width:100%;height:100%;
+ display:grid;align-items:center;padding:7vw;box-sizing:border-box;border:0;
+ background:linear-gradient(90deg,#07141af5,#07141a44),var(--belle-cover,none) center/cover #0c2430;color:white
+}
+.graphics-recovery section{max-width:460px}
+.graphics-recovery h2{font:clamp(31px,5vw,60px)/1.1 Georgia;margin:.4em 0}
+.graphics-recovery p{line-height:1.5}
+.graphics-recovery small{color:#ffe19c;letter-spacing:.2em}
+.graphics-recovery button{background:#ebc37b;color:#061420;padding:14px 22px}
+#welcome.startup .loading-film{
+ position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;
+ visibility:visible;pointer-events:none;opacity:0;background:#07141a;transition:none;
+}
+#welcome.startup.film-visible .loading-film:not(.film-out){opacity:1}
+#welcome.startup.film-visible:after{opacity:0}
+#welcome.startup.film-visible[data-state=loading]:before{
+ background:linear-gradient(0deg,#07151dec,#081826a3 19%,transparent 48%,transparent 73%,#0817258f);
+}
+#welcome .loading-take{display:none}
+#welcome.film-visible[data-state=loading] .loading-take{
+ display:block;position:absolute;left:4.5vw;bottom:151px;max-width:90%;
+ font:clamp(27px,4.1vw,63px)/1.07 Georgia,serif;letter-spacing:-.038em;
+ text-shadow:0 2px 12px #061421b3;pointer-events:none;
+}
+#welcome .loading-take:before{
+ content:'BELLE ISLE   /   DETROIT';display:block;font:700 10px Arial,sans-serif;letter-spacing:.27em;
+ color:#ffda97;margin-bottom:10px;
+}
+#welcome.film-visible[data-state=loading] .cinema-title,
+#welcome.film-visible[data-state=loading] .cinema-loading-art,
+#welcome.film-visible[data-state=loading] .cinema-location{visibility:hidden}
+@media(max-height:500px){#welcome.film-visible[data-state=loading] .loading-take{bottom:84px;font-size:28px}}
+.entry-dissolve #welcome.startup[data-state=leaving]:after{opacity:0}
+.entry-frame{position:fixed;inset:0;z-index:28;width:100%;height:100%;pointer-events:none;opacity:1;transition:opacity .46s ease}
+.entry-out{opacity:0}
+.entry-dissolve.entering-ride #game{animation:none}
+@media(prefers-reduced-motion:reduce){.entry-frame{display:none}}

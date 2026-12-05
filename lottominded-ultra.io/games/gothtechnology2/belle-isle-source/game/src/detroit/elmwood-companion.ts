@@ -2,7 +2,7 @@ import {DogCompanion,type CompanionRider} from './companion.ts';
 import type {TerrainSampler} from '../simulation/world.ts';
 import {createGroundSample} from '../simulation/world.ts';
 export type DogCommand='follow'|'sit'|'down'|'stay'|'come'|'chase'|'bark';
-export type DogTarget={id:string;kind:'goose'|'duck'|'person';x:number;z:number;radius:number;water?:boolean};
+export type DogTarget={id:string;kind:'goose'|'duck'|'person'|'bird'|'deer';x:number;z:number;radius:number;water?:boolean;aim?:{x:number;z:number}};
 export function parseDogCommand(text:string):{command:DogCommand;target?:'birds'|'people'}|undefined{
   const words=text.toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/);
   if(words.includes('bark')||words.includes('speak'))return {command:'bark',target:words.some(w=>['people','person','walkers'].includes(w))?'people':undefined};
@@ -27,8 +27,8 @@ export class ElmwoodCompanion extends DogCompanion {
     if(command==='sit'||command==='stay'||command==='down'){this.speed=0;this.note=(command==='down'?'Lying down':command==='sit'?'Sitting':'Staying')+' · say come to follow';}
     else if(command==='chase'){
       const t=targets.filter(t=>!t.water&&(kind==='people'?t.kind==='person':t.kind!=='person')).sort((a,b)=>Math.hypot(a.x-this.x,a.z-this.z)-Math.hypot(b.x-this.x,b.z-this.z))[0];
-      if(t&&Math.hypot(t.x-this.x,t.z-this.z)<45){this.selected=t.id;this.note='Chasing '+(kind==='people'?'a walker':'birds');}
-      else{this.command='follow';this.note='No nearby '+(kind==='people'?'walkers':'birds')+' on land';}
+      if(t&&Math.hypot(t.x-this.x,t.z-this.z)<45){this.selected=t.id;this.note='Chasing '+(kind==='people'?'a walker':t.kind==='deer'?'deer':'birds');}
+      else{this.command='follow';this.note='No nearby '+(kind==='people'?'walkers':'wildlife');}
     }else this.note=command==='come'?'Coming back':'Following';
   }
   private clearTo(x:number,z:number){const dx=x-this.x,dz=z-this.z,len=Math.hypot(dx,dz);if(len<.01)return true;const hit=this.map.raycastObstacle?.({x:this.x,y:this.y+.48,z:this.z},{x:dx/len,y:0,z:dz/len},len+.3,.32);return hit==null||hit>len+.2;}
@@ -47,13 +47,13 @@ export class ElmwoodCompanion extends DogCompanion {
     return r;
   }
   override update(r:CompanionRider,dt:number,targets:readonly DogTarget[]=[]){
-    dt=Math.min(Math.max(dt,0),.06);if(!dt)return;
+    dt=Math.min(Math.max(dt,0),1/15);if(!dt)return;
     this.barking=Math.max(0,this.barking-dt);this.excitement+=((this.barking>0||this.command==='chase'||Math.abs(r.speed)>1?.9:.16)-this.excitement)*(1-Math.exp(-dt*3));
     const watch=targets.find(t=>t.id===this.lookTarget),headAngle=watch&&this.barking>0?Math.atan2(watch.x-this.x,watch.z-this.z)-this.heading:0;this.lookYaw+=(Math.max(-.65,Math.min(.65,Math.atan2(Math.sin(headAngle),Math.cos(headAngle))))-this.lookYaw)*(1-Math.exp(-dt*6));
     const last=this.trail.at(-1);if(!last||Math.hypot(r.x-last.x,r.z-last.z)>1.5){this.trail.push({x:r.x,z:r.z});if(this.trail.length>60)this.trail.shift();}
     const x=this.x,z=this.z;let goal=r;
     this.idleTime=this.command==='follow'&&Math.abs(r.speed)<.15?this.idleTime+dt:0;
-    const wandering=this.idleTime>=11;this.speedLimit=wandering?1.05:Infinity;
+    const wandering=this.idleTime>=11&&this.maxSpeed>3;this.speedLimit=wandering?1.05:Infinity;
     if(!wandering){this.wanderTarget=undefined;this.wanderClock=0;}
     else{
       this.wanderClock-=dt;
@@ -69,18 +69,25 @@ export class ElmwoodCompanion extends DogCompanion {
       if(this.wanderTarget)goal={x:this.wanderTarget.x-1.35*this.side,z:this.wanderTarget.z-.15,headingY:0,speed:0};
       this.note='Exploring nearby';
     }
+    this.intercept=undefined;
     if(this.command==='chase'){
       this.chaseTime+=dt;const target=targets.find(t=>t.id===this.selected);
       if(!target||target.water||this.chaseTime>15||Math.hypot(this.x-r.x,this.z-r.z)>35){this.command='follow';this.note='Returning to rider';}
-      else{const dx=target.x-this.x,dz=target.z-this.z,d=Math.hypot(dx,dz)||1;goal={x:target.x-dx/d*1.55-1.35*this.side,z:target.z-dz/d*1.55-.15,headingY:0,speed:2.8};}
+      else{
+        const dx=target.x-this.x,dz=target.z-this.z,d=Math.hypot(dx,dz)||1;
+        const aim=target.aim??{x:target.x-dx/d*1.55,z:target.z-dz/d*1.55};
+        this.intercept=target.aim;
+        if(!target.aim)goal={x:aim.x-1.35*this.side,z:aim.z-.15,headingY:0,speed:2.8};
+      }
     }
-    if(this.command==='sit'||this.command==='stay'||this.command==='down')this.speed=0;else super.update(this.navigate(goal,dt),dt);
+    if(this.command==='sit'||this.command==='stay'||this.command==='down')this.speed=0;
+    else super.update(this.intercept?goal:this.navigate(goal,dt),dt);
     // Swept contacts prevent crossing through birds or walkers on a long frame.
-    for(const target of targets){const radius=.50+target.radius,old=Math.hypot(x-target.x,z-target.z),next=Math.hypot(this.x-target.x,this.z-target.z);
+    if(!['sit','stay','down'].includes(this.command))for(const target of targets){const radius=.50+target.radius,old=Math.hypot(x-target.x,z-target.z),next=Math.hypot(this.x-target.x,this.z-target.z);
       if(sweptDistance(x,z,this.x,this.z,target)<radius&&next<old){this.x=x;this.z=z;this.speed=0;}
       const d=Math.hypot(this.x-target.x,this.z-target.z);
       if(d<radius){const nx=(this.x-target.x)/(d||1),nz=(this.z-target.z)/(d||1),px=target.x+(d?nx:1)*radius,pz=target.z+nz*radius,g=this.map.sampleGround(px,pz,this.sample);
-        if(!g.offCourse&&Math.abs(g.height-this.y)<.4){this.x=px;this.z=pz;this.y=g.height;}}
+        if(!g.offCourse&&Math.abs(g.height-this.y)<.4&&this.clearTo(px,pz)){this.x=px;this.z=pz;this.y=g.height;}}
     }
     const distance=Math.hypot(this.x-r.x,this.z-r.z);
     this.stopped=Math.abs(r.speed)<.15&&this.speed<.18?this.stopped+dt:0;

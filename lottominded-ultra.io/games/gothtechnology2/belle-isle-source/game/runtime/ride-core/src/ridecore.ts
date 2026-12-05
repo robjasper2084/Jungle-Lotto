@@ -1,4 +1,4 @@
-import {RideController,NEUTRAL_ACTIONS,createPose,copyPose,lerpPose,type RideActions,type RidePose} from './controller.ts';
+import {RideController,NEUTRAL_ACTIONS,createPose,copyPose,lerpPose,type RideActions,type RidePose,type OnFootLocomotion} from './controller.ts';
 import type {TerrainSampler,Vec3} from './terrain.ts';
 import {HUMAN_PROFILE,type RiderProfile} from './profiles.ts';
 
@@ -32,6 +32,12 @@ export class RideCore {
   }
   /** Input focus/session loss must not replay a queued edge or stored drive command. */
   clearPendingActions(){this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.down={hop:false,reset:false,trick:0,dismount:false,recover:false};this.controller.clearControlResponse();}
+  /** Called only by a host's validated on-foot locomotion controller. This
+   * updates every public pose together; writing current alone is not a handoff. */
+  acceptOnFootLocomotion(next:OnFootLocomotion){
+    if(!this.controller.acceptOnFootLocomotion(next))return false;
+    this.accumulator=0;this.clearPendingActions();this.capture();copyPose(this.current,this.previous);copyPose(this.current,this.renderPose);return true;
+  }
   /** Seconds since last frame; call with held inputs. Edge actions survive sub-step frames. */
   advance(seconds:number,input:Partial<RideActions>={}){
     if(!Number.isFinite(seconds)||seconds<0)throw new RangeError('Frame time must be finite and non-negative');

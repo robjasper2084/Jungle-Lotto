@@ -46,9 +46,10 @@ function frameClockFixture(){
  const visit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='breakMeasurementInterval')boundary=node;ts.forEachChild(node,visit);};
  visit(ast);assert.ok(boundary?.initializer,'Missing actual measurement boundary');
  let wallNow=132,associationsBroken=0;
- const interiorFrames:number[]=[];
- const context={locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
-  wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},renderer:{},lastInteriorFrame:0,
+ const interiorFrames:number[]=[];const reviewFrames:number[]=[];
+ const context={recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+  wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
+  seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
@@ -58,8 +59,24 @@ function frameClockFixture(){
  const js=ts.transpileModule(`({boundary:${boundary.initializer.getText(ast)},frame(now:number){${prefix}\nreturn {elapsed,dt,eligibleFrame};}})`,
   {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
- return {context,run,interiorFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
+ return {context,run,interiorFrames,reviewFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
+
+test('Z pilot honors reduced motion, suspends regular riding and reanchors on return',()=>{
+ const f=frameClockFixture(),frames:number[]=[];
+ const pilot={active:true,frame(_renderer:unknown,dt:number,reduced:boolean){
+  assert.equal(reduced,true);frames.push(dt);
+ }};
+ Object.assign(f.context,{seabreacherReview:pilot});
+ f.run.frame(125);f.run.frame(130);
+ assert.deepEqual(frames,[.025]);assert.equal(f.context.clock,0);
+ f.context.renderFocused=false;f.run.frame(900);
+ f.context.renderFocused=true;f.run.frame(920);
+ assert.deepEqual(frames,[.025,.02]);
+ pilot.active=false;f.context.resetFrameClock=true;
+ const outside=f.run.frame(960)!;
+ assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
+});
 
 test('Wintergarden frames respect focus and the frame cap and suspend the outdoor clock',()=>{
  const f=frameClockFixture();
@@ -77,6 +94,58 @@ test('Wintergarden frames respect focus and the frame cap and suspend the outdoo
  f.context.wintergarden.active=false;f.context.resetFrameClock=true;
  const outside=f.run.frame(355)!;
  assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
+});
+
+test('Seabreacher review frames preserve focus, frame cap and ordinary riding clock boundary',()=>{
+ const f=frameClockFixture();
+ f.context.seabreacherReview.active=true;
+ f.run.frame(125);f.run.frame(130);
+ assert.deepEqual(f.reviewFrames,[.025]);
+ assert.equal(f.context.clock,0);
+ assert.equal(f.context.lastMeasurementEligible,false);
+ f.context.renderFocused=false;f.run.frame(300);
+ assert.equal(f.context.previous,300);assert.equal(f.reviewFrames.length,1);
+ f.context.renderFocused=true;f.run.frame(320);
+ assert.deepEqual(f.reviewFrames,[.025,.02]);
+ f.context.seabreacherReview.active=false;f.context.resetFrameClock=true;
+ const outside=f.run.frame(355)!;
+ assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
+});
+
+test('an asynchronous Seabreacher launch suspends the island from the click through module readiness',()=>{
+ const f=frameClockFixture();f.context.seabreacherLoading=true;
+ for(const now of [125,500,1500,3000])assert.equal(f.run.frame(now),undefined);
+ assert.equal(f.context.clock,0);assert.equal(f.context.previous,3000);
+ assert.equal(f.context.lastMeasurementEligible,false);assert.equal(f.associationsBroken,4);
+ assert.equal(f.interiorFrames.length,0);assert.equal(f.reviewFrames.length,0);
+ // A cancelled or failed import returns to the island without replaying the
+ // suspended elapsed time. A successful import uses the review branch above.
+ f.context.seabreacherLoading=false;f.context.resetFrameClock=true;
+ const resumed=f.run.frame(3100)!;assert.equal(resumed.dt,0);assert.equal(resumed.eligibleFrame,false);
+ assert.equal(f.run.frame(3120)!.dt,.02);
+});
+
+test('both actual Seabreacher launch handlers pause before awaiting a module and release on failure or cancellation',async()=>{
+ for(const moduleName of ['openSeabreacherReview','openSeabreacherGeographicReview'])for(const outcome of ['open','cancel','fail']){
+  let handler:ts.ArrowFunction|undefined;
+  const find=(node:ts.Node)=>{
+   if(ts.isBinaryExpression(node)&&node.left.getText(ast).endsWith('.onclick')&&ts.isArrowFunction(node.right)&&node.right.getText(ast).includes('const {'+moduleName+'}=await '))handler=node.right;
+   ts.forEachChild(node,find);
+  };find(ast);assert(handler,'Actual '+moduleName+' click handler');
+  const events:string[]=[];let finish!:(value:unknown)=>void,reject!:(reason:unknown)=>void,allowed=true;
+  const pending=new Promise((yes,no)=>{finish=yes;reject=no;});
+  const state={SEABREACHER_PREVIEW:true,seabreacherLoading:false,seabreacherReview:undefined as unknown,entry:{disabled:false,textContent:''},geographic:{disabled:false,textContent:''},
+   el:()=>({close(){events.push('menu-close');}}),allowed:()=>allowed,clear(){events.push('clear');},release(){events.push('release');},resetFrameClock:false,
+   realLocation:undefined,snap:false,canvas:{focus(){}},console:{error(){events.push('error');}},loadReview(){events.push('load');return pending;}};
+  const script=handler.getText(ast).replace(/await (?:import\('[^']+'\)|loadSeabreacherReview\(\))/,'await loadReview()');
+  const click=vm.runInNewContext(ts.transpileModule('('+script+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,state) as ()=>Promise<void>;
+  const running=click();assert(state.seabreacherLoading);assert(state.resetFrameClock);
+  assert(events.indexOf('clear')>=0&&events.indexOf('clear')<events.indexOf('load'),'Click-time state is held before network latency');
+  if(outcome==='fail')reject(Error('Fixture module unavailable'));
+  else{allowed=outcome!=='cancel';finish({[moduleName]:()=>{events.push('open');assert(state.seabreacherLoading);return{active:true};}});}
+  await running;assert.equal(state.seabreacherLoading,false);assert.equal(state.entry.disabled,false);assert.equal(state.geographic.disabled,false);
+  assert.equal(events.includes('open'),outcome==='open');assert.equal(events.includes('error'),outcome==='fail');assert.equal(events.at(-1),'clear');
+ }
 });
 
 test('a later modal or focus boundary reanchors on RAF time for GPS and ordinary riding',()=>{
@@ -279,4 +348,36 @@ test('camera capture is withheld while following and restored synchronously on s
  assert.ok(restore>0&&restore<source.indexOf('locationFollowing=following;'));
  assert.match(source,/camera\.quaternion\.copy\(locationSavedView\.quaternion\)/);
  assert.match(source,/camera\.fov=locationSavedView\.fov/);
+});
+
+test('wildlife evidence stops reading coordinates during GPS follow and for the rest of that session',()=>{
+ let hook:ts.Expression|undefined;
+ const visit=(node:ts.Node)=>{
+  if(ts.isCallExpression(node)&&node.expression.getText(ast)==='Object.defineProperty'&&
+   ts.isStringLiteral(node.arguments[1])&&node.arguments[1].text==='__belleWildlifeEvidence'){
+   const fields=node.arguments[2];assert.ok(ts.isObjectLiteralExpression(fields));
+   const value=fields.properties.find(p=>ts.isPropertyAssignment(p)&&p.name.getText(ast)==='value');
+   assert.ok(value&&ts.isPropertyAssignment(value));hook=value.initializer;
+  }
+  ts.forEachChild(node,visit);
+ };visit(ast);assert.ok(hook);
+ let coordinateReads=0;
+ const context={locationFollowing:false,wildlifeLocationPrivate:false,reduced:false,graphics:{value:'high'},cap:60,
+  core:{get current(){coordinateReads++;return{x:10,y:2,z:20,headingY:0};}},
+  heroWater:{snapshot(){coordinateReads++;return{position:{x:10,y:2,z:20}};}},
+  heroOptics:undefined,seabreacherReview:undefined,
+  companion:{snapshot(){coordinateReads++;return{position:{x:12,y:2,z:21}};}},
+  world:{wildlifeEvidence(){coordinateReads++;return{deer:[]};}},
+  renderer:{info:{render:{calls:1,triangles:100}}},canvas:{width:2560,height:1440}};
+ const script=ts.transpileModule('('+hook.getText(ast)+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+ const read=vm.runInNewContext(script,context) as ()=>Record<string,unknown>;
+ assert.equal(read().enabled,true);assert.ok(coordinateReads>0);
+ for(const [following,history] of [[true,false],[true,true],[false,true]]){
+  context.locationFollowing=following;context.wildlifeLocationPrivate=history;coordinateReads=0;
+  const result=read();assert.deepEqual(Object.keys(result),['unavailable']);
+  assert.equal(coordinateReads,0,'Withheld evidence must not call any position provider');
+ }
+ const sticky=source.indexOf('if(locationFollowing)wildlifeLocationPrivate=true;');
+ assert.ok(sticky>0&&sticky<source.indexOf('companion.update(companionPose'),'Privacy is sticky before GPS affects the companion');
+ assert.equal((source.match(/wildlifeLocationPrivate=false/g)||[]).length,1,'Only a reload resets the evidence privacy guard');
 });

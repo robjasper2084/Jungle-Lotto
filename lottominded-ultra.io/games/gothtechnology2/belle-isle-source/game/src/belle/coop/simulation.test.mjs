@@ -6,6 +6,19 @@ const ground=()=>({sampleGround(x,z,out){Object.assign(out,{height:2,surface:'pa
 const manifest=(a={},b={})=>{const p=defaultPair();return[assignPlayer(0,{...p[0],vehicleId:'euc',...a}),assignPlayer(1,{...p[1],riderId:'DS_Hoodie_Woman_01',vehicleId:'euc',...b})];};
 const sim=(a={},b={})=>new PairSimulation(ground(),manifest(a,b),{x:10,y:2,z:10,heading:0});
 
+test('both Jetson pilots reserve the enlarged hull through parking, recovery and remount',()=>{
+ const s=sim({vehicleId:'jetson'},{vehicleId:'jetson:maverick'});
+ assert.equal(s.radius(0),2.8);assert.equal(s.radius(1),2.8);
+ const parked=s.hovers[0].pose;
+ const distance=p=>Math.hypot(p.x-parked.x,p.z-parked.z);
+ assert(distance(s.initial[1])>=6.4-1e-6);
+ s.advance(1/120,[command({interact:true}),command()]);
+ assert(!s.mounted[0]);assert(distance(s.actors[0].current)>3.3);
+ assert(distance(s.recover(1,parked))>=6.4-1e-6);
+ s.advance(1/120,[command({interact:true}),command()]);
+ assert(s.mounted[0]);
+});
+
 test('both Cadillac variants can drive independently, park, and remount',()=>{
  const s=sim({vehicleId:'cadillac'},{vehicleId:'hydraulic-cadillac'});
  assert(s.cars.every(Boolean));
@@ -68,6 +81,22 @@ test('the selected city versus speed profile is applied to the motor, not only i
  for(const s of [city,speed])s.actors[1].reset({position:{x:500,y:2,z:500},headingY:0});
  for(let i=0;i<180;i++){city.advance(1/120,[command({throttle:1,steer:-.1}),command()]);speed.advance(1/120,[command({throttle:1,steer:-.1}),command()]);}
  assert(speed.actors[0].current.speed>city.actors[0].current.speed+.2);
+});
+test('Speed 22 reaches 70 mph on level pavement while the other wheels keep their limits',()=>{
+ const limit=70*.44704;
+ for(const [vehicleId,kph] of [['euc',21.8*3.6],['euc:city',34.923],['euc:tour',59.546],['euc:trail',80.467]]){
+  const s=sim({vehicleId},{vehicleId:'euc:speed'});
+  const [other,fast]=s.actors,gas=command({throttle:1});
+  for(let i=0;i<15*120;i++){
+   s.advance(1/120,[gas,gas]);
+   assert(fast.current.speed<=limit+1e-9);
+   assert(other.current.speed<=kph/3.6+1e-9);
+  }
+  assert(Math.abs(fast.current.speed-limit)<.001);
+  assert.equal(other.controller.regulatedSpeed,false);
+  for(let i=0;i<5*120;i++)s.advance(1/120,[command(),command({brake:true})]);
+  assert(Math.abs(fast.current.speed)<.15);
+ }
 });
 test('pause freezes both complete simulation clocks and clears queued actions',()=>{
  const s=sim();s.advance(.25,[command({throttle:1}),command({throttle:-1})]);const before=s.actors.map(a=>a.snapshot());

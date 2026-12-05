@@ -1,0 +1,55 @@
+name: Belle Isle public Pages live verification
+
+on:
+  workflow_run:
+    workflows: ['Deploy GitHub Pages']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-public-live-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  live-smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact published source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: lottominded-ultra.io/games/gothtechnology2/package-lock.json
+      - name: Verify public game manifest and exact served HTML/JS/CSS bytes
+        timeout-minutes: 12
+        env:
+          BELLE_LIVE_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: node scripts/belle-release-pages.mjs verify https://robjasper2084.github.io/Jungle-Lotto/ "$BELLE_LIVE_SOURCE_SHA"
+      - name: Install Chrome browser
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install --with-deps chrome
+      - name: Browser-test actual published desktop and mobile Belle Isle game
+        timeout-minutes: 25
+        env:
+          BELLE_LIVE_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          BELLE_LIVE_OUTPUT: ${{ runner.temp }}/belle-public-live
+        run: node scripts/belle-public-live-smoke.mjs
+      - name: Preserve live screenshots and failure report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-public-live-${{ github.event.workflow_run.head_sha || github.sha }}
+          path: ${{ runner.temp }}/belle-public-live
+          if-no-files-found: warn
+          retention-days: 14

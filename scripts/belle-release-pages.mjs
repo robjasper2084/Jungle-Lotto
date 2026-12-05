@@ -102,7 +102,7 @@ export function emittedWeatherMaritimePresent(html,entry,sources,base='https://b
   'wave+=belleRainRipple(riverWorld.xz,length(cameraPosition-riverWorld));',
   'weatherWaterOptical=max(fogDensity,belleWeatherFog)',
   'combinedRoadWetness=max(clamp(belleArtRoadWetness',
-  'Localized weather rain','Windborne leaf particles','Distant weather lightning',
+  'Localized weather rain','Windborne mist particles','Distant weather lightning',
  ].every(operation=>js.includes(operation));
  const maritime=emittedExport(modules,'getMaritimeDiagnostics')&&/\.\s*getMaritimeDiagnostics\b/.test(code)&&observerRegistration(modules,'__belleMaritime')&&/\.forView\s*\(/.test(code)&&/\.normalX\s*=/.test(code)&&[
   'roughnessFactor=clamp(mix(roughnessFactor,marineWetRough,marineWet)',

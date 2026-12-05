@@ -16,8 +16,8 @@ test('weather registry is scene-local, installation is idempotent, and disposal 
 });
 test('render pools obey quality caps, use one clock across views and hide for reduced motion',()=>{
  const scene=new T.Scene(),weather=installWorldWeather(scene,terrain());weather.configure({mode:'rain',rain:1,particles:true});weather.update(.1,live);
- const c=camera();weather.prepareView(c,'high');const high=weather.getDiagnostics();assert.equal(high.rain.active,720);assert.equal(high.air.active,64);assert.equal(high.draws,2);
- const time=weather.getSnapshot().visualTime;weather.prepareView(camera(2200,5,500),'smooth');assert.equal(weather.getSnapshot().visualTime,time);assert(weather.getDiagnostics().rain.active<=180);assert.equal(weather.getDiagnostics().air.active,18);
+ const c=camera();weather.prepareView(c,'high');const high=weather.getDiagnostics();assert.equal(high.rain.active,720);assert.equal(high.air.active,32);assert.equal(high.air.leaves,0);assert.equal(high.air.aerosols,32);assert.equal(high.draws,2);
+ const time=weather.getSnapshot().visualTime;weather.prepareView(camera(2200,5,500),'smooth');assert.equal(weather.getSnapshot().visualTime,time);assert(weather.getDiagnostics().rain.active<=180);assert.equal(weather.getDiagnostics().air.active,9);
  weather.update(.1,{...live,reducedMotion:true});weather.prepareView(c);assert.equal(weather.getDiagnostics().draws,0);assert.equal(weather.getSnapshot().visualTime,time);weather.dispose();
 });
 test('overhead shelter suppresses near precipitation and airborne particles',()=>{

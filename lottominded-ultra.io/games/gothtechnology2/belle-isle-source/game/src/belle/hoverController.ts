@@ -1,4 +1,5 @@
 import {HoverTransmission} from './hoverTransmission.ts';
+import {JETSON_EXIT_DISTANCE,JETSON_PAD_POSITIONS,JETSON_RADIUS,JETSON_SCALE,JETSON_TOP} from './vehicles/jetsonFootprint.ts';
 import {LEGACY_FLIGHT_CEILING,verticalFlight,flightDensity} from './verticalFlightController.ts';
 import {THRUST_PROFILES,thrustAcceleration,groundWindScale,levelToward,thrustCameraVibration,type HoverThrustMode,type HoverThrustProfile} from './hoverThrustProfile.ts';
 import {inside} from './terrain.ts';
@@ -77,10 +78,13 @@ export class HoverController {
   private verticalSpeed=0;
   private lastSafe:{x:number;z:number;heading:number};
   readonly terrain:ParkTerrain;readonly thrustProfile:HoverThrustMode;private obstacle?:FlightObstacle;
-  constructor(terrain:ParkTerrain,spawn:{x:number;z:number;heading:number},obstacle?:FlightObstacle,thrustProfile:HoverThrustMode='legacy'){
+  readonly jetsonHull:boolean;
+  constructor(terrain:ParkTerrain,spawn:{x:number;z:number;heading:number},obstacle?:FlightObstacle,thrustProfile:HoverThrustMode='legacy',jetsonHull=thrustProfile==='jetson'){
+    this.jetsonHull=jetsonHull;
     this.obstacle=obstacle;this.thrustProfile=thrustProfile;
     this.terrain=terrain;this.lastSafe={...spawn};
     this.pose={...spawn,y:this.floor(spawn.x,spawn.z)+.18,speed:0,pitch:0,roll:0,lift:0,rpm:0};
+    if(jetsonHull)this.restOnPads();
   }
   floor(x:number,z:number){const b=this.terrain.bridge?.(x,z),under=b?.active&&!!this.pose&&this.pose.y<this.terrain.height(x,z)-.5;const reference=under?0:undefined;return this.terrain.land(x,z,reference)?this.terrain.height(x,z,reference):this.terrain.map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))?1.05:0;}
   launch(){if(!this.flying||this.clearance<=.3)this.takeoffAge=0;this.flying=true;this.clearance=Math.max(1.4,this.clearance);this.landed=false;}
@@ -91,6 +95,7 @@ export class HoverController {
  stop(){this.thrustClock=0;this.terrainReference=undefined;this.drive.clear();this.cancelCruise();this.clearMotionInput();this.throttleDemand=0;this.pose.speed=0;this.vx=this.vz=this.windX=this.windZ=0;this.verticalSpeed=0;this.boostActive=false;this.wingmanBoost=0;}
   reset(x=this.lastSafe.x,z=this.lastSafe.z,heading=this.lastSafe.heading){
     this.pose={x,z,heading,y:this.floor(x,z)+.18,speed:0,pitch:0,roll:0,lift:0,rpm:0};
+    if(this.jetsonHull)this.restOnPads();
   this.clearance=.18;this.takeoffAge=0;this.flying=false;this.landed=true;this.extendedAltitudeEngaged=false;this.stop();
   }
   /** Start a flight course at its authored height, with no inherited momentum. */
@@ -113,11 +118,40 @@ export class HoverController {
     return this.pose;
   }
   /** Four skid contacts keep the chassis clear without inheriting flight banking. */
-  private support(){
-    const p=this.pose,s=Math.sin(p.heading),c=Math.cos(p.heading);
+  private support(p:Pick<HoverPose,'x'|'z'|'heading'>=this.pose){
+    const s=Math.sin(p.heading),c=Math.cos(p.heading);
     const sample=(x:number,z:number)=>this.floor(p.x+c*x+s*z,p.z-s*x+c*z);
+    if(this.jetsonHull){
+      const w=JETSON_PAD_POSITIONS[1][0]*JETSON_SCALE,f=JETSON_PAD_POSITIONS[0][1]*JETSON_SCALE,r=JETSON_PAD_POSITIONS[2][1]*JETSON_SCALE;
+      const fl=sample(-w,f),fr=sample(w,f),rl=sample(-w,r),rr=sample(w,r);
+      const pitch=clamp(-Math.atan2((fl+fr-rl-rr)*.5,f-r),-.12,.12);
+      const roll=clamp(Math.atan2((fr+rr-fl-rl)*.5,2*w),-.12,.12);
+      // Lift the tilted plane only as far as necessary to clear the highest contact.
+      const dx=w*Math.sin(roll)*Math.cos(pitch),dz=Math.sin(pitch);
+      const height=Math.max(this.floor(p.x,p.z),fl+dx+f*dz,fr-dx+f*dz,rl+dx+r*dz,rr-dx+r*dz);
+      return {height,pitch,roll};
+    }
     const fl=sample(-.67,.95),fr=sample(.67,.95),rl=sample(-.67,-.95),rr=sample(.67,-.95);
     return {height:Math.max(this.floor(p.x,p.z),fl,fr,rl,rr),pitch:clamp(-Math.atan2((fl+fr-rl-rr)*.5,1.9),-.12,.12),roll:clamp(Math.atan2((fr+rr-fl-rl)*.5,1.34),-.12,.12)};
+  }
+  private restOnPads(){
+    const {height,pitch,roll}=this.support();
+    Object.assign(this.pose,{y:height+.18,pitch,roll});
+  }
+  canPlaceJetson(p:Pick<HoverPose,'x'|'z'|'heading'>){
+    const {x,z,heading}=p;
+    if(!this.terrain.land(x,z)||this.terrain.obstructed(x,z,JETSON_RADIUS))return false;
+    const s=Math.sin(heading),c=Math.cos(heading),y=this.terrain.height(x,z);
+    // Avoid placing the wide guards over adjacent slips on a narrow marina pier.
+    for(let i=0;i<8;i++){
+      const a=heading+i*Math.PI/4;
+      if(!this.terrain.land(x+Math.sin(a)*JETSON_RADIUS,z+Math.cos(a)*JETSON_RADIUS))return false;
+    }
+    for(const [u,v] of JETSON_PAD_POSITIONS){
+      const px=x+JETSON_SCALE*(c*u+s*v),pz=z+JETSON_SCALE*(c*v-s*u);
+      if(!this.terrain.land(px,pz)||Math.abs(this.terrain.height(px,pz)-y)>.22)return false;
+    }
+    return this.verticalRay(true,{x,y:y+.12,z},{x:0,y:1,z:0},JETSON_TOP+1.4,JETSON_RADIUS)===null;
   }
   private liftAcceleration(dt:number,input:HoverInput,supportHeight:number,profile?:HoverThrustProfile){
     const p=this.pose;
@@ -144,11 +178,9 @@ export class HoverController {
     const damping=groundFollow*7.8+(1-groundFollow)*2*profile.altitudeRate*profile.altitudeDamping;
     return (height-p.y)*stiffness-(this.verticalSpeed-terrainRise*groundFollow)*damping;
   }
-  /** The original terrain query remains first; only the opt-in solo mode adds
-   * the existing dynamic vessel/peer query. No new per-substep closure. */
-  private verticalRay(expanded:boolean,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){
+  private verticalRay(includePeers:boolean,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){
     const terrainHit=this.terrain.raycastFlight(o,d,max,half);
-    if(!expanded)return terrainHit;
+    if(!includePeers)return terrainHit;
     const obstacleHit=this.obstacle?.(o,d,max,half)??null;
     return terrainHit===null?obstacleHit:obstacleHit===null?terrainHit:Math.min(terrainHit,obstacleHit);
   }
@@ -177,8 +209,17 @@ export class HoverController {
     }
     const density=extended?flightDensity(agl):1;
     const dy=this.verticalSpeed*dt;
-    if(dy>0&&this.verticalRay(expanded,{x:p.x,y:p.y+1.95,z:p.z},{x:0,y:1,z:0},dy+.08,.85)!==null){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}
-    else if(dy<0){const hit=this.verticalRay(expanded,{x:p.x,y:p.y+.16,z:p.z},{x:0,y:-1,z:0},-dy+.16,.85);if(hit!==null&&hit<-dy+.16){this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));p.y+=.16-hit+.02;this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();}else p.y=Math.max(support.height+.15,p.y+dy);}else p.y=Math.max(support.height+.15,p.y+dy);
+    const hull=this.jetsonHull,radius=hull?JETSON_RADIUS:1.02,verticalRadius=hull?radius:.85;
+    const top=hull?JETSON_TOP:1.95,bottom=hull?.18:0;
+    if(dy>0&&this.verticalRay(hull||expanded,{x:p.x,y:p.y+top,z:p.z},{x:0,y:1,z:0},dy+.08,verticalRadius)!==null){
+      this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();
+    }else if(dy<0){
+      const range=-dy+.16+bottom;
+      const hit=this.verticalRay(hull||expanded,{x:p.x,y:p.y+.16,z:p.z},{x:0,y:-1,z:0},range,verticalRadius);
+      if(hit!==null&&hit<range){
+        this.impactSpeed=Math.max(this.impactSpeed,Math.abs(this.verticalSpeed));p.y+=.16-hit+bottom+.02;this.verticalSpeed=0;this.clearance=Math.max(.18,p.y-support.height);this.collision=true;this.cancelCruise();
+      }else p.y=Math.max(support.height+.15,p.y+dy);
+    }else p.y=Math.max(support.height+.15,p.y+dy);
     const moving=this.flying&&this.clearance>.3;
     this.wingmanBoost=moving&&p.speed>=WINGMAN.minimumSpeed&&!input.brake&&!this.collision&&requestedForward>.08&&this.drive.gear!==0&&this.drive.clutch<=.05&&Number.isFinite(input.wingmanBoost)?clamp(input.wingmanBoost!,0,1):0;
     // Safety actions use the immediate command, never a lingering filtered demand.
@@ -283,13 +324,15 @@ export class HoverController {
     if(distance>0){
       const direction={x:dx/distance,y:0,z:dz/distance};
       // Check both chassis and rider height; radius includes all fan guards.
-      for(const h of [.22,.95,1.85]){
-        const hit=this.terrain.raycastFlight({x:p.x,y:p.y+h,z:p.z},direction,distance+1.3,1.02);
-        if(hit!==null||this.obstacle?.({x:p.x,y:p.y+h,z:p.z},direction,distance+1.3,1.02)!=null){blocked=true;break;}
+      const reach=distance+1.3;
+      for(const h of hull?[-.10,.65,1.35,JETSON_TOP]:[.22,.95,1.85]){
+        const origin={x:p.x,y:p.y+h,z:p.z};
+        const hit=this.terrain.raycastFlight(origin,direction,reach,radius);
+        if(hit!==null||this.obstacle?.(origin,direction,reach,radius)!=null){blocked=true;break;}
       }
     }
     if(blocked){this.impactSpeed=Math.max(this.impactSpeed,Math.hypot(this.vx,this.vz));this.vx=this.vz=this.windX=this.windZ=0;this.clearDriveInput();this.collision=true;this.cancelCruise();this.throttleDemand=this.wingmanBoost=0;}else{p.x+=dx;p.z+=dz;}
-    if(this.hazardClock<=0){this.hazardClock=.18;this.hazard=!blocked&&distance>.001&&this.terrain.raycastFlight({x:p.x,y:p.y+.95,z:p.z},{x:dx/distance,y:0,z:dz/distance},Math.min(18,Math.hypot(this.vx,this.vz)*.65+2),1.02)!==null;}
+    if(this.hazardClock<=0){this.hazardClock=.18;this.hazard=!blocked&&distance>.001&&this.terrain.raycastFlight({x:p.x,y:p.y+.95,z:p.z},{x:dx/distance,y:0,z:dz/distance},Math.min(18,Math.hypot(this.vx,this.vz)*.65+2),radius)!==null;}
     p.heading=heading;p.speed=Math.hypot(this.vx,this.vz)*((this.vx*sin+this.vz*cos)<-.05?-1:1);
     // Keep the complete craft above the support surface at ramps and bridge transitions.
     const contact=this.support();p.y=Math.max(p.y,contact.height+.15);
@@ -313,8 +356,18 @@ export class HoverController {
   exitPoint(){
     if(!this.landed||Math.abs(this.pose.speed)>.1||!this.terrain.land(this.pose.x,this.pose.z))return null;
     const p=this.pose;
+    // The hinged canopy reaches 2.75 m above the origin when fully open.
+    if(this.jetsonHull&&this.verticalRay(true,{x:p.x,y:p.y+1.6,z:p.z},{x:0,y:1,z:0},1.3,1.65)!==null)return null;
     for(const side of [1,-1]){
-      const x=p.x+Math.cos(p.heading)*side*2,z=p.z-Math.sin(p.heading)*side*2;
+      const distance=this.jetsonHull?JETSON_EXIT_DISTANCE:2;
+      const d={x:Math.cos(p.heading)*side,y:0,z:-Math.sin(p.heading)*side};
+      const x=p.x+d.x*distance,z=p.z+d.z*distance;
+      if(this.jetsonHull){
+        const y=this.terrain.height(x,z);
+        if(Math.abs(y-(p.y-.18))>.5)continue;
+        if(this.verticalRay(true,{x,y:y+.1,z},{x:0,y:1,z:0},1.9,.5)!==null)continue;
+        if(this.verticalRay(true,{x:p.x,y:p.y+.75,z:p.z},d,distance,.45)!==null)continue;
+      }
       if(this.terrain.land(x,z)&&!this.terrain.obstructed(x,z,.5))return{x,y:this.terrain.height(x,z),z,heading:p.heading};
     }
     return null;
