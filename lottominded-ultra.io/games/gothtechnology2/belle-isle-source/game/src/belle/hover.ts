@@ -25,7 +25,8 @@ import {HoverAudio} from './hoverAudio.ts';
 import {HoverController,flightAxis,type FlightObstacle} from './hoverController.ts';
 import {hoverV3Preview,hoverProfileForVehicle,previewWeatherWind} from './hoverThrustProfile.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
-import {JarvsAvionics} from './jarvsAvionics.ts';
+import {JasperAvionics} from './jasperAvionics.ts';
+import {readJasperPreference,writeJasperPreference} from './jasperPreferences.ts';
 import {segment,type ParkTerrain} from './terrain.ts';
 import './hover.css';
 import {HoverLighting,LED_COLORS} from './hoverLighting.ts';
@@ -98,8 +99,8 @@ export class HoverRide {
  private lastUI=0;
  private lastCockpitRefresh=0;
  private sound=new HoverAudio();
- private readonly jarvs:JarvsAvionics;
- private jarvsDisplay!:HTMLElement;
+ private readonly jasper:JasperAvionics;
+ private jasperDisplay!:HTMLElement;
  private enterButton:HTMLButtonElement;
  private hud:HTMLElement;
  private notice:HTMLElement;
@@ -111,7 +112,7 @@ export class HoverRide {
   this.sim=new HoverController(terrain,terrain.map.spawn,hooks.obstacle,hoverProfileForVehicle('hoverbike',this.thrustPreview));
   // Reuses existing world geometry and traffic raycasts, sampled at most 4Hz.
   // No AI model, extra camera, network call, or startup work is introduced.
-  this.jarvs=new JarvsAvionics({
+  this.jasper=new JasperAvionics({
    floor:(x,z)=>this.sim.floor(x,z),
    obstacle:(origin,direction,distance)=>{
     const terrainHit=this.terrain.raycastFlight(origin,direction,distance,1.02);
@@ -120,18 +121,23 @@ export class HoverRide {
     return trafficHit===null||trafficHit===undefined?terrainHit:Math.min(terrainHit,trafficHit);
    }
   });
+  this.jasper.assistEnabled=readJasperPreference(localStorage,'assist',false);
   this.enterButton=document.createElement('button');this.enterButton.id='hover-enter';this.enterButton.textContent='Ride hoverbike · B';
   document.querySelector('header nav')!.prepend(this.enterButton);this.enterButton.onclick=()=>{if(this.riding)this.exit();else void this.mount(scene);};
   this.hud=document.createElement('section');this.hud.id='hover-hud';this.hud.hidden=true;this.hud.setAttribute('aria-label','Hoverbike controls');
   this.hud.innerHTML='<div class="hover-title"><span>SWOOP / 2084</span><strong>HOVERBIKE</strong></div><div class="hover-instruments"><div><b id="hover-speed">0</b><span>MPH</span></div><div><b id="hover-altitude">0.2</b><span>METRES AGL</span></div><output id="hover-mode">LANDED</output><output id="hover-drive" aria-label="Drive gear">AUTO</output><div class="hover-energy"><label for="hover-energy">FAN ENERGY</label><meter id="hover-energy" min="0" max="1" value="1"></meter><span id="hover-energy-text">100%</span></div></div><p id="hover-notice" role="status">Take off to ride.</p><div class="hover-actions"><button data-hold="ShiftLeft" id="hover-boost" aria-label="Hold for speed boost (Shift)" aria-pressed="false">BOOST · Shift</button><button data-hover="takeoff">Take off · G</button><button data-hover="lights" aria-pressed="true">Headlights · L</button><button data-hover="sound" aria-pressed="false">Sound off</button><button data-hover="reset">Recover · R</button><button data-hover="exit">Get off · F</button></div><div class="hover-cruise" role="group" aria-label="Cruise speed lock"><button data-hover="cruise" id="hover-cruise" aria-pressed="false" title="Lock current speed; brake to cancel">Lock speed · X</button><div id="hover-cruise-adjust" hidden><button data-hover="cruise-down" aria-label="Decrease cruise speed by 5 mph">−</button><output id="hover-cruise-target" aria-live="polite">Cruise off</output><button data-hover="cruise-up" aria-label="Increase cruise speed by 5 mph">+</button></div></div><details class="hover-lighting"><summary>Flight & lighting</summary><div><label>Drive gear<select id="hover-drive-gear"><option value="auto">Automatic</option><option value="0">Neutral</option><option value="1">1 · Precision</option><option value="2">2 · Cruise</option><option value="3">3 · Sport</option></select></label><p class="hover-drive-help">Hold clutch C to shift with [ / ]. Neutral cuts drive; hover stays active.</p><button data-hold="KeyC" aria-label="Hold clutch">Clutch · C</button><label>LED color<input type="color" id="hover-led-color" value="#79dfff"></label><label>LED effect<select id="hover-led-mode"><option value="solid">Solid color</option><option value="cycle">Slow color cycle</option><option value="off">LEDs off</option></select></label><button data-hover="color">Next color · K</button><button data-hover="beam" aria-pressed="false">High beam · H</button></div></details><p class="hover-help">W / S speed · A / D steer · E / Q up / down · Space brake · X lock speed · − / = adjust · Shift boost · V camera · drag to look</p><div class="hover-touch" aria-label="Hoverbike touch controls"><div id="hover-flight-stick" aria-label="Flight joystick" role="group"><span>MOVE</span><i></i></div><div class="hover-steer"><button data-hold="ArrowLeft" aria-label="Turn left">←</button><button data-hold="ArrowRight" aria-label="Turn right">→</button></div><div class="hover-lift"><button data-hold="KeyE" aria-label="Ascend">↑ UP</button><button data-hold="KeyQ" aria-label="Descend">↓ DOWN</button></div><div class="hover-pedals"><button data-hold="Space">BRAKE</button><button data-hold="KeyS">REVERSE</button><button data-hold="KeyW" class="hover-throttle">THROTTLE</button></div></div>';
   document.body.append(this.hud);
-  this.jarvsDisplay=document.createElement('aside');
-  this.jarvsDisplay.id='jarvs-avionics';
-  this.jarvsDisplay.setAttribute('aria-label','JARVS flight avionics');
-  this.jarvsDisplay.innerHTML='<strong>JARVS</strong><output id="jarvs-readiness" aria-label="JARVS readiness">STANDBY</output><output id="jarvs-radar" aria-label="Forward hazard scan">RADAR STANDBY</output><span id="jarvs-advice">Standing by</span><small id="jarvs-context">SENSORS OFF</small>';
-  this.hud.querySelector('.hover-instruments')!.after(this.jarvsDisplay);
+  this.jasperDisplay=document.createElement('aside');
+  this.jasperDisplay.id='jasper-avionics';
+  this.jasperDisplay.setAttribute('aria-label','JASPER flight avionics');
+  this.jasperDisplay.innerHTML='<strong>JASPER</strong><output id="jasper-readiness" aria-label="JASPER readiness">STANDBY</output><output id="jasper-radar" aria-label="Forward hazard scan">RADAR STANDBY</output><span id="jasper-advice">Standing by</span><small id="jasper-context">SENSORS OFF</small>';
+  this.hud.querySelector('.hover-instruments')!.after(this.jasperDisplay);
   this.notice=this.hud.querySelector('#hover-notice')!;this.speed=this.hud.querySelector('#hover-speed')!;this.altitude=this.hud.querySelector('#hover-altitude')!;this.mode=this.hud.querySelector('#hover-mode')!;this.touchPad=this.hud.querySelector('.hover-touch')!;
     this.soundButton();const voiceLabel=document.createElement('label'),voiceToggle=document.createElement('input');voiceLabel.textContent='Spoken hazard warnings';voiceToggle.type='checkbox';voiceToggle.checked=this.sound.voiceEnabled;voiceToggle.onchange=()=>this.sound.setVoice(voiceToggle.checked);voiceLabel.append(voiceToggle);this.hud.querySelector('.hover-lighting>div')!.append(voiceLabel);
+  const assistLabel=document.createElement('label'),assistToggle=document.createElement('input');
+  assistLabel.textContent='Jasper flight assist';assistToggle.type='checkbox';assistToggle.checked=this.jasper.assistEnabled;
+  assistToggle.onchange=()=>{this.jasper.assistEnabled=assistToggle.checked;writeJasperPreference(localStorage,'assist',assistToggle.checked);};
+  assistLabel.append(assistToggle);this.hud.querySelector('.hover-lighting>div')!.append(assistLabel);
 installHoverPresentation(this.hud);
   this.sportSteering.type='button';
   this.sportSteering.textContent='Sport steering';
@@ -271,7 +277,7 @@ installHoverPresentation(this.hud);
  /** prepare() loads assets first; this synchronous placement cannot outlive a cancelled start. */
  beginTrial(p:{x:number;y:number;z:number;heading:number}){
   if(!this.model||this.selected)return false;
-  ++this.mountGeneration;this.clear();this.jarvs.reset();
+  ++this.mountGeneration;this.clear();this.jasper.reset();
   if(!this.sim.startFlight(p))return false;
   this.sim.setRaceThrustLock(true);
   this.savedDriveGear??=this.sim.drive.gear;this.sim.drive.gear='auto';this.driveSelect.value='auto';this.resetRider();
@@ -302,7 +308,7 @@ installHoverPresentation(this.hud);
   else this.say('Drive · '+gearLabel(gear));this.driveSelect.value=String(this.sim.drive.gear);this.refresh();
  }
  private shiftGear(direction:number){const i=DRIVE_GEARS.indexOf(this.sim.drive.gear);this.selectGear(DRIVE_GEARS[Math.max(0,Math.min(DRIVE_GEARS.length-1,i+direction))]);}
- private toggleFlight(){if(this.jetsonExiting||this.hooks.vehicleLocked?.()||this.vehicle==='corleo')return;void this.sound.unlock();if(this.sim.flying&&this.sim.clearance>.3){this.sim.land();this.say('Landing… wait for the skids to settle.');}else{this.sim.launch();this.say('Lift fans online. Ready to ride.');}}
+ private toggleFlight(){if(this.jetsonExiting||this.hooks.vehicleLocked?.()||this.vehicle==='corleo')return;void this.sound.unlock();if(this.sim.flying&&this.sim.clearance>.3){this.sim.land();this.sound.acknowledge('landing');this.say('Landing… wait for the skids to settle.');}else{this.sim.launch();this.sound.acknowledge('takeoff');this.say('Lift fans online. Ready to ride.');}}
  private toggleCruise(){const was=this.sim.cruiseSpeed!==null;this.sim.toggleCruise();this.say(this.sim.cruiseSpeed!==null?'Speed locked at '+speedMph(this.sim.cruiseSpeed)+' mph. Brake to cancel.':was?'Cruise off.':'Take off and ride above 5 mph to lock speed.');this.refresh();}
  private toggleLights(){this.lightOn=!this.lightOn;this.hud.querySelector('[data-hover="lights"]')!.setAttribute('aria-pressed',String(this.lightOn));}
  private saveLighting(){try{localStorage.setItem('belle-hover-lighting',JSON.stringify({color:this.ledColor,mode:this.ledMode}));}catch{}}
@@ -321,19 +327,19 @@ installHoverPresentation(this.hud);
   }
   this.leaveForTravel();this.hooks.exited(point);
  }
- leaveForTravel(){this.jetsonExiting=false;++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jarvs.reset();this.hud.hidden=true;if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
+ leaveForTravel(){this.jetsonExiting=false;++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jasper.reset();this.hud.hidden=true;if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
  private say(message:string){this.notice.textContent=message;this.messageUntil=performance.now()+4500;}
  private refresh(refreshCockpit=true){
   this.sportSteering.hidden=this.sim.activeThrustProfile!=='jetson';
   this.sportSteering.setAttribute('aria-pressed',String(this.sim.jetsonSportSteering));
-  const p=this.sim.pose,jarvs=this.jarvs.snapshot;
-  this.jarvsDisplay.dataset.status=jarvs.status;
-  this.jarvsDisplay.dataset.intensity=jarvs.intensity;
-  this.jarvsDisplay.querySelector('#jarvs-readiness')!.textContent=jarvs.status;
-  this.jarvsDisplay.querySelector('#jarvs-radar')!.textContent=jarvs.radarMeters===null?'RADAR CLEAR':'RADAR '+Math.round(jarvs.radarMeters)+'m';
-  this.jarvsDisplay.querySelector('#jarvs-advice')!.textContent=jarvs.advice;
-  this.jarvsDisplay.querySelector('#jarvs-context')!.textContent=jarvs.signalLock?'SIGNAL LOCK · '+jarvs.memoryCells+' ROUTE CELLS':'SENSORS STANDBY';
-  if(refreshCockpit)this.cockpit?.update({speed:p.speed,height:p.y-this.sim.floor(p.x,p.z),heading:p.heading,landed:this.sim.landed,landing:this.sim.clearance<.3,boost:this.sim.boostActive,collision:this.sim.collision,lights:this.lightOn,cruiseSpeed:this.sim.cruiseSpeed,gear:this.sim.drive.gear,clutch:this.sim.drive.clutch,throttle:this.sim.drive.throttle,brake:this.sim.drive.brake,jarvs:{...jarvs,assistEnabled:this.jarvs.assistEnabled}});
+  const p=this.sim.pose,jasper=this.jasper.snapshot;
+  this.jasperDisplay.dataset.status=jasper.status;
+  this.jasperDisplay.dataset.intensity=jasper.intensity;
+  this.jasperDisplay.querySelector('#jasper-readiness')!.textContent=jasper.status;
+  this.jasperDisplay.querySelector('#jasper-radar')!.textContent=jasper.radarMeters===null?'RADAR CLEAR':'RADAR '+Math.round(jasper.radarMeters)+'m';
+  this.jasperDisplay.querySelector('#jasper-advice')!.textContent=jasper.advice;
+  this.jasperDisplay.querySelector('#jasper-context')!.textContent=jasper.signalLock?'SIGNAL LOCK · '+jasper.memoryCells+' ROUTE CELLS':'SENSORS STANDBY';
+  if(refreshCockpit)this.cockpit?.update({speed:p.speed,height:p.y-this.sim.floor(p.x,p.z),heading:p.heading,landed:this.sim.landed,landing:this.sim.clearance<.3,boost:this.sim.boostActive,collision:this.sim.collision,lights:this.lightOn,cruiseSpeed:this.sim.cruiseSpeed,gear:this.sim.drive.gear,clutch:this.sim.drive.clutch,throttle:this.sim.drive.throttle,brake:this.sim.drive.brake,jasper:{...jasper,assistEnabled:this.jasper.assistEnabled}});
   this.hud.querySelector<HTMLMeterElement>('#hover-energy')!.value=this.sim.boostEnergy;this.hud.querySelector('#hover-energy-text')!.textContent=Math.round(this.sim.boostEnergy*100)+'%';this.hud.querySelector('#hover-boost')!.setAttribute('aria-pressed',String(this.sim.boostActive));
   this.speed.textContent=String(speedMph(p.speed));
   const locked=this.sim.cruiseSpeed!==null,lockButton=this.hud.querySelector<HTMLButtonElement>('#hover-cruise')!;
@@ -378,7 +384,7 @@ installHoverPresentation(this.hud);
   }
   if(this.sim instanceof CorleoController&&this.sim.dismountReady){const point=this.sim.exitPoint();if(point){this.leaveForTravel();this.hooks.exited(point);return;}}
   const p=this.sim.pose;
-  const avionics=this.jarvs.update({now:performance.now(),x:p.x,y:p.y,z:p.z,heading:p.heading,speed:p.speed,
+  const avionics=this.jasper.update({now:performance.now(),x:p.x,y:p.y,z:p.z,heading:p.heading,speed:p.speed,
    clearance:this.sim.clearance,flying:this.sim.flying,landed:this.sim.landed,collision:this.sim.collision,hazard:this.sim.hazard,
    mode:this.sim.mode,blocked:!running||this.hooks.blocked(),racing:!!this.hooks.vehicleLocked?.()});
   if(running&&avionics.announcement)this.sound.announce(avionics.announcement.text,avionics.announcement.priority);

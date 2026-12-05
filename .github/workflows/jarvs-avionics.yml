@@ -1,4 +1,4 @@
-name: JARVS avionics isolated verification
+name: Jasper avionics isolated verification
 
 on:
   push:
@@ -31,8 +31,8 @@ jobs:
           cache-dependency-path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
       - name: Install pinned Belle Isle dependencies
         run: npm ci
-      - name: JARVS deterministic sensor and bounded-memory tests
-        run: node --experimental-strip-types --test src/belle/jarvsAvionics.test.ts
+      - name: Jasper deterministic sensor and bounded-memory tests
+        run: node --experimental-strip-types --test src/belle/jasperAvionics.test.ts
       - name: Strict TypeScript check
         run: npm run check
       - name: All registered Belle Isle regressions
