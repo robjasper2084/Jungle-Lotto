@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {createReadStream} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {mkdir,writeFile,stat} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
@@ -18,7 +19,8 @@ const {chromium,expect}=require('@playwright/test');
 const viewport={width:1440,height:900};
 const report={
  scope:'Actual compiled Belle Isle game in native desktop Chrome. Software SwiftShader, not native GPU speed certification.',
- head:process.env.GITHUB_SHA??null,
+ head:process.env.BELLE_AUTONOMOUS_SOURCE_SHA??process.env.GITHUB_SHA??null,
+ workflowSha:process.env.GITHUB_SHA??null,
  started:new Date().toISOString(),viewport,deviceScaleFactor:1,requestedQuality:'high',
  passed:false,assertions:[],samples:[],screenshots:[],errors:[],warnings:[]
 };
@@ -63,6 +65,12 @@ const evidence=async()=>page.evaluate(()=>({
 }));
 const delay=ms=>new Promise(ok=>setTimeout(ok,ms));
 try{
+ // A PR workflow SHA can identify a synthetic merge commit. Fail closed if
+ // this actual checkout differs from the source claimed in our evidence.
+ if(process.env.BELLE_AUTONOMOUS_SOURCE_SHA){
+  report.checkoutHead=execFileSync('git',['rev-parse','HEAD'],{cwd:repo,encoding:'utf8'}).trim();
+  assert.equal(report.checkoutHead,report.head,'Compiled browser evidence must match the exact PR head');
+ }
  browser=await chromium.launch({channel:'chrome',
   headless:process.env.BELLE_AUTONOMOUS_DESKTOP_HEADED!=='1',
   args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--gpu-watchdog-timeout-seconds=60']});

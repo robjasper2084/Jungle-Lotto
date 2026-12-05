@@ -24,12 +24,21 @@ concurrency:
   # A later PR push queues separately instead of aborting the active run.
   cancel-in-progress: false
 
+env:
+  # This is the actual checked-out source SHA, not the PR synthetic merge SHA.
+  BELLE_AUTONOMOUS_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
 jobs:
   fleet-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Confirm exact PR source checkout
+        run: test "$(git rev-parse HEAD)" = "$BELLE_AUTONOMOUS_SOURCE_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -81,7 +90,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: belle-autonomous-desktop-${{ github.sha }}
+          name: belle-autonomous-desktop-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/belle-autonomous-desktop
           if-no-files-found: warn
           retention-days: 14

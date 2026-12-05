@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import {createReadStream} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {stat,mkdir,writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
@@ -19,7 +20,8 @@ const viewport={width:393,height:852},dpr=2;
 const report={
  kind:'mobile-emulation',scope:'Actual compiled Belle Isle game, touch-enabled headless desktop Chrome with SwiftShader',
  limitation:'Not physical iPhone 15 Pro or native iPad. JS heap and event-loop samples are proxies, not battery, thermal, GPU-memory or sustainable hardware FPS measurements.',
- head:process.env.GITHUB_SHA??null,started:new Date().toISOString(),
+ head:process.env.BELLE_AUTONOMOUS_SOURCE_SHA??process.env.GITHUB_SHA??null,
+ workflowSha:process.env.GITHUB_SHA??null,started:new Date().toISOString(),
  viewport,deviceScaleFactor:dpr,
  hardware:{mobileViewport:true,hasTouch:true,softwareWebGL:true,cpuThrottleRate:3,
   network:{latencyMs:75,downlinkMbps:16,uplinkMbps:3},startupUnthrottled:true},
@@ -57,6 +59,10 @@ const shot=async name=>{
 const getBudget=async()=>{
  const metrics=await cdp.send('Performance.getMetrics');
  const items=Object.fromEntries(metrics.metrics.map(x=>[x.name,x.value]));
+ // Do not accidentally turn an absent CDP heap counter into a 0 MiB pass.
+ if(!Number.isFinite(items.JSHeapUsedSize)||items.JSHeapUsedSize<=0||
+    !Number.isFinite(items.JSHeapTotalSize)||items.JSHeapTotalSize<items.JSHeapUsedSize)
+  throw new Error('V8 heap measurement unavailable; mobile memory gate cannot pass');
  return {jsHeapUsedMiB:Math.round((items.JSHeapUsedSize??0)/1048576*100)/100,
   jsHeapTotalMiB:Math.round((items.JSHeapTotalSize??0)/1048576*100)/100,
   nodes:items.Nodes??null,layoutCount:items.LayoutCount??null,taskDurationSec:items.TaskDuration??null};
@@ -129,6 +135,12 @@ const startRide=async vehicle=>{
   'Real game must enter riding state with native touch.');
 };
 try{
+ // A PR workflow SHA can identify a synthetic merge commit. Fail closed if
+ // this actual checkout differs from the source claimed in our evidence.
+ if(process.env.BELLE_AUTONOMOUS_SOURCE_SHA){
+  report.checkoutHead=execFileSync('git',['rev-parse','HEAD'],{cwd:repo,encoding:'utf8'}).trim();
+  assert.equal(report.checkoutHead,report.head,'Compiled browser evidence must match the exact PR head');
+ }
  browser=await chromium.launch({channel:'chrome',headless:true,
   args:['--use-angle=swiftshader','--enable-unsafe-swiftshader',
    '--enable-precise-memory-info','--gpu-watchdog-timeout-seconds=60']});
