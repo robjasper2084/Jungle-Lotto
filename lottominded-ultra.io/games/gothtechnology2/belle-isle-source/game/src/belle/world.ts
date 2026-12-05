@@ -238,6 +238,10 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  }
  const roadTraffic=streets(scene,data,terrain,districts.roads,streetPlan,jeffersonSignals.plan.junctions);
  const jetsonPatrol=new AutonomousJetsonPatrol(scene,terrain,data);
+ // Read-only inspection of the production patrol used by isolated native
+ // desktop validation; no debug controls are installed in ordinary gameplay.
+ if(new URLSearchParams(location.search).has('check'))
+  (window as Window&{autonomousJetsonStatus?:()=>unknown}).autonomousJetsonStatus=()=>jetsonPatrol.diagnostics;
  let herd:ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>|undefined;
  let preparingHerd=false;
  function updateReleasedWildlife(time:number,x:number,z:number){
