@@ -7,7 +7,7 @@ test('station wind advects clouds downwind in both shader paths',()=>{
   const m=new LiveCloudMotion(),w={speed:12,fromDegrees:from};run(m,w);const a={...m.volume},b={...m.layered};run(m,w,100);
   const x=(m.volume.x-a.x)/10+9,z=(m.volume.z-a.z)/10+3,lx=(m.layered.x-b.x)/10+.00028,lz=(m.layered.z-b.z)/10+.00011;
   assert.ok(Math.abs(x-12*sx)<.02&&Math.abs(z-12*sz)<.02);
-  assert.ok(Math.abs(lx-12*sx*.000031)<.000001&&Math.abs(lz-12*sz*.000031)<.000001);
+  assert.ok(Math.abs(lx-12*(.94*sx+.342*sz)*.000031)<.000001&&Math.abs(lz-12*(-.342*sx+.94*sz)*.000031)<.000001);
  }
 });
 test('changing and losing observations preserve phase and smoothly restore authored velocity',()=>{

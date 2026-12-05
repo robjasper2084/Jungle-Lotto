@@ -23,8 +23,8 @@ const float PI=3.14159265359,EARTH=6371000.,BASE=950.,TOP=2650.;
 float height(vec3 p){return length(p+vec3(0.,EARTH,0.))-EARTH;}
 float cloud(vec3 p,bool detail){
  float h=(height(p)-BASE)/(TOP-BASE);if(h<0.||h>1.)return 0.;
- if(any(notEqual(cloudWindOffset,vec2(0.))))p.xz+=cloudWindOffset;
- vec3 q=(p+vec3(cloudTime*9.,0.,cloudTime*3.))*vec3(.00012/sqrt(stretch),.00021,.00012)*cloudScale;
+ // Fold the uniform-only correction into the existing ray sample offset.
+ vec3 q=(p+vec3(cloudTime*9.+cloudWindOffset.x,0.,cloudTime*3.+cloudWindOffset.y))*vec3(.00012/sqrt(stretch),.00021,.00012)*cloudScale;
  vec4 n=texture(volumeNoise,q+vec3(.17,.61,.39));
  float threshold=.73-coverage*.43+pow(h,2.)*.16;
  float shape=max(0.,n.r-threshold)*3.5;
