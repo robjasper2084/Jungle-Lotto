@@ -42,7 +42,7 @@ export function traffic(paths,terrain,map=terrain?.map){
   if(v.mode==='parked'&&t-v.parkedAt>(v.kind==='cadillac'?17:v.featured?12:8)){
    v.mode='predepart';v.predepartAt=t;
   }
-  if(v.mode==='predepart'&&t-v.predepartAt>2.2&&clearMerge(v,actors)){
+  if(v.mode==='predepart'&&t-v.predepartAt>2.2&&(!v.actor||v.kind!=='cadillac'||v.trunkStowed)&&clearMerge(v,actors)){
    v.mode='departing';v.pose.parked=false;v.brake=false;
    v.stuckTime=0;return false;
   }
@@ -144,7 +144,7 @@ export function traffic(paths,terrain,map=terrain?.map){
  }
  return {vehicles,step,fleet,diagnostics:()=>({
   total:vehicles.length,target:ISLAND_TRAFFIC_TOTAL,cadillacs:vehicles.filter(v=>v.featured).length,
-  chryslers:vehicles.filter(v=>!v.featured).length,islandOnly:true,
+  chryslers:vehicles.filter(v=>!v.featured).length,islandOnly:vehicles.every(v=>islandTrafficPaths([v.path],map?.island).length===1),
   parked:vehicles.filter(v=>v.mode==='parked'||v.mode==='predepart').length,
   queued:vehicles.filter(v=>v.stuckTime>4).length
  })};
