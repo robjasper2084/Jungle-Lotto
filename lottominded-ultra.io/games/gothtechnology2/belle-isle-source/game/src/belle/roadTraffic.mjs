@@ -14,7 +14,15 @@ export function streets(scene,map,terrain,city,street,junctions){
  const check=new URLSearchParams(location.search).has('check');
  if(check)window.carTrafficStatus=()=>({
   ...sim?.diagnostics(),visible:views.size,
-  roads:[...new Set(sim?.vehicles.map(v=>v.pose.road))],modelsLoaded:sim?.vehicles.filter(v=>v.actor).length??0
+  roads:[...new Set(sim?.vehicles.map(v=>v.pose.road))],
+  modelsLoaded:sim?.vehicles.filter(v=>v.actor).length??0,
+  parkingBays:sim?.fleet?.bays.length??0,
+  parkingDraws:parking?.group.children.length??0,
+  cars:sim?.vehicles.map(v=>({
+   kind:v.kind,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,
+   parked:v.mode==='parked'||v.mode==='predepart',
+   trunkProgress:v.actor?.ride.accessSnapshot?.()?.trunk?.progress??null
+  }))??[]
  });
  let sim,ready=false,then=0,dt=0,loading=false;
  let parking;
