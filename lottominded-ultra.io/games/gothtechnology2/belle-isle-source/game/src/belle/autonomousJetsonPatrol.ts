@@ -1,0 +1,86 @@
+import type * as T from 'three';
+import type {ParkMap,ParkTerrain} from './terrain.ts';
+import type {VehicleModel} from './vehicles/models.ts';
+import type {HoverPose} from './hoverController.ts';
+import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
+
+export class AutonomousJetsonPatrol{
+ private readonly course;
+ private aircraft?:VehicleModel;
+ private loading=false;
+ private retryAfter=0;
+ private clock=0;
+ private started=false;
+ private lastTime:number|undefined;
+ private lastPose?:{x:number;y:number;z:number};
+ private destroyed=false;
+ private readonly scene:T.Scene;
+ private readonly terrain:ParkTerrain;
+ constructor(scene:T.Scene,terrain:ParkTerrain,map:ParkMap){
+  // Keep constructor field initialization compatible with Node's TypeScript
+  // strip-only loader used by the actual PR test runner.
+  this.scene=scene;
+  this.terrain=terrain;
+  // map.shoreline is the mainland riverbank, not the island boundary.
+  this.course=buildCoastlinePatrol(map.island);
+ }
+ private async prepare(now:number){
+  if(this.loading||this.aircraft||!this.course||this.destroyed||now<this.retryAfter)return;
+  this.loading=true;
+  try{
+   // Dynamically import the verified, high-detail Jetson and pilot only when
+   // the coastline patrol gets close enough to be visible to the player.
+   const {createVehicleModel}=await import('./vehicles/models.ts');
+   const model=await createVehicleModel({vehicle:'jetson',pilot:'professional',livery:'industrial'},
+    {preview:true,compactDashboard:true});
+   if(this.destroyed){model.dispose();return;}
+   this.aircraft=model;model.root.name='Autonomous Jetson ONE · Belle Isle coastline patrol';
+   model.firstPerson(false);model.root.visible=false;this.scene.add(model.root);
+  }catch(error){
+   this.retryAfter=now+45;
+   console.warn('Autonomous Jetson patrol unavailable',error);
+  }finally{this.loading=false;}
+ }
+ update(time:number,x:number,z:number,running:boolean){
+  if(!this.course||this.destroyed)return;
+  if(!this.started&&running){
+   // Start the ambient circuit near the first active player instead of
+   // silently patrolling the opposite shore for the entire first lap.
+   let index=0,best=Infinity;
+   for(let i=0;i<this.course.nodes.length;i++){
+    const p=this.course.nodes[i],distance=(p.x-x)**2+(p.z-z)**2;
+    if(distance<best){best=distance;index=i;}
+   }
+   this.clock=this.course.lengths[index]/this.course.speed;
+   this.started=true;
+  }
+  if(this.lastTime===undefined)this.lastTime=time;
+  const dt=Math.max(0,Math.min(.12,time-this.lastTime));
+  this.lastTime=time;
+  if(running)this.clock+=dt;
+  const pose=patrolPose(this.course,this.clock,this.terrain) as HoverPose;
+  this.lastPose={x:pose.x,y:pose.y,z:pose.z};
+  const distance=Math.hypot(pose.x-x,pose.z-z);
+  if(!running||distance>850){
+   if(this.aircraft)this.aircraft.root.visible=false;
+   return;
+  }
+  if(!this.aircraft){
+   if(distance<680)void this.prepare(time);
+   return;
+  }
+  this.aircraft.root.visible=true;
+  this.aircraft.update(pose,dt,running,.62,1,true,false,
+   {open:false,throttle:.62,steer:0,reduced:false,floor:(px,pz)=>this.terrain.height(px,pz)});
+ }
+ get diagnostics(){
+  return {enabled:!!this.course,oneAircraft:!!this.aircraft,loading:this.loading,
+   routeLength:this.course?.length??0,speed:this.course?.speed??0,visible:this.aircraft?.root.visible??false,
+   // Read-only position for existing opt-in ?check camera-framing evidence.
+   // No physical movement, shaders or authored model content is changed.
+   pose:this.lastPose??null};
+ }
+ dispose(){
+  this.destroyed=true;this.aircraft?.dispose();this.aircraft=undefined;
+ }
+}
