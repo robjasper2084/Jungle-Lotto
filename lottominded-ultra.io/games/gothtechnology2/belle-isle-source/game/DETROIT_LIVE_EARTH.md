@@ -50,3 +50,11 @@ registers new tests as a separate package command. No historical hash, deadline,
 assertion or evidence gate is changed. The live UI is installed only for a sky
 controller supporting live mode; fixed reference reviews retain their authored
 lighting. The new candidate requires fresh exact-head verification.
+
+## Observed weather and seasonal rendering candidate
+
+- Full weather is loaded before scene/material creation on the explicit `?liveEarth=1` URL (no default-build change to the runtime weather path). The ordinary in-game Live Earth clock toggle still works; the settings link reloads with full weather.
+- KDET wind speed and FROM bearing, visibility, humidity, temperature, present precipitation and previous-hour liquid amount are decoded with explicit units and null handling. The last-hour amount is never assumed to be current rain. Existing controller caps and collision/landing rules stay authoritative for Jetson and hoverbike. 
+- Session observations override the effective weather without overwriting the user's saved manual preferences. Missing/stale reports restore the manual settings. The existing weather fog shader receives bounded observed visibility, including over the river; this is approximate station-based visibility, not a live image.
+- The Detroit local calendar drives the existing month-dependent vegetation and returns to the manual month outside live mode. Winter snowfall reuses the existing precipitation pool. Estimated session-local snow cover accumulates during cold snowfall and melts above freezing on selected existing land materials. It is not measured snow depth, and does not modify collision, traction, road geometry or water. Mixed precipitation is visually approximated. Reduced motion still suppresses precipitation particle movement.
+- Weather station availability/CORS, visual snow, full-scene shader compatibility, actual flight and native device performance still need evidence. No production deployment is authorized.

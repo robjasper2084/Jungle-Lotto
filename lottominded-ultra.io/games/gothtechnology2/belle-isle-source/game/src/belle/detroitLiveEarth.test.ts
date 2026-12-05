@@ -60,3 +60,8 @@ test('cloud changes and missing-report fallback ease through the same bounded pa
  cloudTransition(current,fallback,.1);assert(current.coverage<before&&current.coverage>fallback.coverage);
  const snapshot={...current};cloudTransition(current,fallback,NaN);assert.deepEqual(current,snapshot);
 });
+
+test('Detroit calendar month uses local time even across UTC month boundaries',()=>{
+ assert.equal(at('2026-12-01T02:00:00Z').month,11);
+ assert.equal(at('2026-12-01T06:00:00Z').month,12);
+});

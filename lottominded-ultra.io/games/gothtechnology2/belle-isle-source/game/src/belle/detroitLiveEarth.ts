@@ -1,4 +1,5 @@
 import type {CloudType} from './skyModel.ts';
+import {parseObservedWeather,type ObservedWeather} from './detroitObservedWeather.ts';
 
 /** Fixed game-world coordinates; independent of player location and device timezone.
  * NOAA fractional-year solar approximation, east +X, up +Y, south +Z.
@@ -6,6 +7,7 @@ import type {CloudType} from './skyModel.ts';
 export const DETROIT_TIME_ZONE='America/Detroit';
 export const DETROIT_OBSERVATION_URL='https://api.weather.gov/stations/KDET/observations/latest';
 const lat=42.345*Math.PI/180,lon=-82.98,rad=Math.PI/180;
+const monthFormat=new Intl.DateTimeFormat('en-US',{timeZone:DETROIT_TIME_ZONE,month:'numeric'});
 const hourFormat=new Intl.DateTimeFormat('en-GB',{timeZone:DETROIT_TIME_ZONE,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const wrap=(n:number,period:number)=>((n%period)+period)%period;
 /** Convert a real solar elevation into the legacy authored light phase used
@@ -51,7 +53,7 @@ export function detroitSkyAt(timestamp:number){
  const half=Math.acos(Math.max(-1,Math.min(1,-Math.tan(lat)*Math.tan(dec))))/rad/15;
  const rise=12-half,set=12+half;
  const paletteHour=solarHour<rise?6*solarHour/rise:solarHour<12?6+6*(solarHour-rise)/half:solarHour<set?12+6.15*(solarHour-12)/half:18.15+5.85*(solarHour-set)/(24-set);
- return {timestamp,hour,clock:clock.slice(0,5),direction,paletteHour,lightingHour:authoredLightingHour(direction),moon:lunarAt(timestamp,direction)};
+ return {timestamp,hour,month:Number(monthFormat.format(d)),clock:clock.slice(0,5),direction,paletteHour,lightingHour:authoredLightingHour(direction),moon:lunarAt(timestamp,direction)};
 }
 export class DetroitLiveClock{
  private second=-Infinity;
@@ -71,12 +73,12 @@ export function cloudTransition(current:{coverage:number;density:number;stretch:
  return current;
 }
 export const WEATHER_POLL_MS=10*60*1000,WEATHER_MAX_AGE_MS=90*60*1000;
-type Report=Readonly<{observedAt:number;clock:string;description:string;clouds:CloudType|null}>;
+type Report=Readonly<{observedAt:number;clock:string;description:string;clouds:CloudType|null;weather:ObservedWeather}>;
 export function observationFresh(report:Pick<Report,'observedAt'>,now:number){
  const age=now-report.observedAt;return Number.isFinite(age)&&age>=-5*60*1000&&age<=WEATHER_MAX_AGE_MS;
 }
 const object=(x:unknown):Record<string,unknown>|null=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:null;
-/** Cloud categories only: no fabricated radar, rain amount, visibility or snow. */
+/** Station reports, with null for missing or unsupported observations. */
 export function parseDetroitObservation(payload:unknown,now:number):Report|null{
  const properties=object(object(payload)?.properties);if(!properties||typeof properties.timestamp!=='string')return null;
  const observedAt=Date.parse(properties.timestamp);if(!observationFresh({observedAt},now))return null;
@@ -84,7 +86,7 @@ export function parseDetroitObservation(payload:unknown,now:number):Report|null{
  const amounts=layers.map(layer=>object(layer)?.amount);
  const clouds:CloudType|null=amounts.some(x=>x==='OVC'||x==='VV')?'overcast':amounts.includes('BKN')?'layered':amounts.includes('SCT')?'scattered':amounts.includes('FEW')?'wispy':amounts.some(x=>x==='CLR'||x==='SKC'||x==='NSC'||x==='NCD')?'clear':null;
  const description=typeof properties.textDescription==='string'?properties.textDescription.trim().slice(0,100):'Weather description unavailable';
- return {observedAt,clock:hourFormat.format(new Date(observedAt)).slice(0,5),description:description||'Weather description unavailable',clouds};
+ return {observedAt,clock:hourFormat.format(new Date(observedAt)).slice(0,5),description:description||'Weather description unavailable',clouds,weather:parseObservedWeather(properties)};
 }
 /** Single bounded request, never awaited by game startup or frame submission. */
 export class DetroitCloudObservations{
@@ -95,7 +97,7 @@ export class DetroitCloudObservations{
  fresh(now:number){return this.report&&observationFresh(this.report,now)?this.report:null;}
  status(now:number){
   const r=this.fresh(now);
-  return r?'NWS KDET · '+r.description+' · observed '+r.clock+' Detroit'+(r.clouds?' · cloud estimate':' · cloud data missing')
+  return r?'NWS KDET · '+r.description+' · observed '+r.clock+' Detroit'+(r.clouds?' · cloud estimate':' · cloud data missing')+(r.weather.windSpeed===null?'':' · wind '+r.weather.windSpeed.toFixed(1)+' m/s'+(r.weather.windFrom===null?'':' from '+Math.round(r.weather.windFrom)+'°'))+(r.weather.visibility===null?'':' · visibility '+(r.weather.visibility/1000).toFixed(1)+' km')+(r.weather.precipitation==='unknown'?'':' · '+r.weather.precipitation)
    :this.request?'Fetching Detroit cloud observations…':this.attempted?'Detroit observation unavailable or stale · cinematic clouds retained':'Detroit weather not requested yet';
  }
  poll(now:number){

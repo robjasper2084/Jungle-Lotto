@@ -1,7 +1,7 @@
 import {installCinematicPresentation} from './cinematicPresentation.ts';
 import {normalizeArtStyle,type ArtStyleId} from './artDirection.ts';
 import {clockLabel,type SkySettings,type CloudType} from './skyModel.ts';
-export function connectSkySettings(sky:{settings:SkySettings;hour:number;artStyle?:ArtStyleId;liveEarthSelected?:boolean;liveEarthAllowed?:boolean;liveEarthActive?:boolean;liveEarthClock?:string;liveEarthStatus?:string;setLiveEarth?(enabled:boolean):void;configure(next:Partial<SkySettings>):void;setArtStyle?(next:ArtStyleId,applyTime?:boolean):void}){
+export function connectSkySettings(sky:{settings:SkySettings;hour:number;artStyle?:ArtStyleId;liveEarthSelected?:boolean;liveEarthAllowed?:boolean;liveEarthFullWeather?:boolean;liveEarthActive?:boolean;liveEarthClock?:string;liveEarthStatus?:string;setLiveEarth?(enabled:boolean):void;configure(next:Partial<SkySettings>):void;setArtStyle?(next:ArtStyleId,applyTime?:boolean):void}){
  const input=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const hour=input<HTMLInputElement>('sky-hour'),label=input<HTMLOutputElement>('sky-clock'),cycle=input<HTMLInputElement>('sky-cycle'),speed=input<HTMLSelectElement>('sky-speed'),clouds=input<HTMLSelectElement>('sky-clouds'),preset=input<HTMLSelectElement>('sky-preset'),visualStyle=document.getElementById('art-style') as HTMLSelectElement|null;
  let refreshLive=()=>{};
@@ -10,9 +10,10 @@ export function connectSkySettings(sky:{settings:SkySettings;hour:number;artStyl
   const liveLabel=document.createElement('label'),liveToggle=document.createElement('input'),liveNote=document.createElement('p'),liveHud=document.createElement('small');
   liveToggle.type='checkbox';liveToggle.id='detroit-live-earth';liveLabel.className='check-row';liveLabel.append(liveToggle,' Detroit Live Earth · real time');
   liveNote.id='detroit-live-earth-status';liveToggle.setAttribute('aria-describedby',liveNote.id);livePanel.append(liveLabel,liveNote);
+  const fullWeather=document.createElement('a');const reload=new URL(location.href);reload.searchParams.set('liveEarth','1');fullWeather.href=reload.href;fullWeather.textContent='Open Live Earth with full weather';fullWeather.hidden=true;livePanel.append(fullWeather);
   liveHud.id='detroit-live-earth-clock';liveHud.hidden=true;liveHud.style.cssText='font-variant-numeric:tabular-nums;white-space:nowrap';
   document.querySelector('.sky-settings')?.append(livePanel);document.querySelector('.location-chip')?.append(liveHud);
-  refreshLive=()=>{liveToggle.checked=!!sky.liveEarthSelected;liveToggle.disabled=cycle.disabled||sky.liveEarthAllowed===false;const status=sky.liveEarthStatus??'';if(liveNote.textContent!==status)liveNote.textContent=status;liveHud.hidden=!sky.liveEarthActive;const liveText=sky.liveEarthActive?'DETROIT · '+sky.liveEarthClock:'';if(liveHud.textContent!==liveText)liveHud.textContent=liveText;};
+  refreshLive=()=>{liveToggle.checked=!!sky.liveEarthSelected;liveToggle.disabled=cycle.disabled||sky.liveEarthAllowed===false;const status=sky.liveEarthStatus??'';if(liveNote.textContent!==status)liveNote.textContent=status;fullWeather.hidden=sky.liveEarthAllowed===false||!!sky.liveEarthFullWeather||cycle.disabled;liveHud.hidden=!sky.liveEarthActive;const liveText=sky.liveEarthActive?'DETROIT · '+sky.liveEarthClock:'';if(liveHud.textContent!==liveText)liveHud.textContent=liveText;};
   liveToggle.onchange=()=>{if(liveToggle.disabled)return;sky.setLiveEarth?.(liveToggle.checked);refresh();};
  }
  const initial=sky.settings;cycle.checked=initial.cycle;speed.value=String(initial.dayMinutes);clouds.value=initial.clouds;

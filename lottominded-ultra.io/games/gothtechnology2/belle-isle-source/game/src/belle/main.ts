@@ -282,7 +282,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // The ordinary build never imports its model/placement modules.
  const ecologyModule=import.meta.env.VITE_JEFFERSON_ECOLOGY_PREVIEW==='1'?await import('./jeffersonEcology.ts'):undefined;
  const weatherModule=ecologyModule?await import('./worldWeather.ts'):undefined;
- const weather=weatherModule?.installWorldWeather(scene,terrain);
+ const liveEarthWeather=!SUNSET_REFERENCE&&!new URLSearchParams(location.search).has('gds-photo')&&new URLSearchParams(location.search).get('liveEarth')==='1';
+ const liveWeatherModule=liveEarthWeather&&!weatherModule?await import('./worldWeather.ts'):undefined;
+ const weather=weatherModule?.installWorldWeather(scene,terrain,liveEarthWeather)??liveWeatherModule?.installWorldWeather(scene,terrain,true);
  const maritimeDiagnostics=weather?(await import('./maritimePresentation.ts')).getMaritimeDiagnostics:undefined;
  const weatherControls=weather?(await import('./weatherSettings.ts')).connectWeatherSettings(weather,()=>natureAudio.unlock()):undefined;
  if(weather){
