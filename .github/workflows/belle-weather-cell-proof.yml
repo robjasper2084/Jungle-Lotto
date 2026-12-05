@@ -1,0 +1,49 @@
+name: Belle Isle exact weather scalar proof (focused only)
+
+on:
+  push:
+    branches: [verify/318-weather-cell-lossless-20261205]
+    paths:
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/weatherState.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/weatherCellWeight.test.mjs'
+      - '.github/workflows/belle-weather-cell-proof.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  scalar-equivalence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/weatherState.ts
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/weatherCellWeight.test.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Record exact source and test identity
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD^{tree}
+          git hash-object 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/weatherState.ts'
+          git hash-object 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/weatherCellWeight.test.mjs'
+      - name: Run focused numeric equivalence (not native release acceptance)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/weather-cell-proof
+          node --test 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/weatherCellWeight.test.mjs' | tee artifacts/weather-cell-proof/test.log
+      - name: Retain focused results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-weather-scalar-proof
+          path: artifacts/weather-cell-proof/
+          if-no-files-found: warn
+          retention-days: 14

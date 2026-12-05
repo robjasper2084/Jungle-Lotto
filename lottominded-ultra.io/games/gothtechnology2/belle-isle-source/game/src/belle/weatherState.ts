@@ -27,7 +27,14 @@ export function normalizeWeather(value:Partial<WeatherSettings>|null|undefined):
 export function weatherCellWeight(x:number,z:number):number{
  if(!Number.isFinite(x)||!Number.isFinite(z))return 0;
  let amount=0;
- for(const cell of WEATHER_CELLS){const t=weatherUnit(1-Math.hypot(x-cell.x,z-cell.z)/cell.radius);amount=Math.max(amount,t*t*(3-2*t));}
+ for(const cell of WEATHER_CELLS){
+  const dx=x-cell.x,dz=z-cell.z;
+  // Outside this conservatively padded square the original clamped cell
+  // weight is exactly zero. Keep hypot and its arithmetic at every boundary.
+  const limit=cell.radius+1;
+  if(Math.abs(dx)>limit||Math.abs(dz)>limit)continue;
+  const t=weatherUnit(1-Math.hypot(dx,dz)/cell.radius);amount=Math.max(amount,t*t*(3-2*t));
+ }
  return .2+.8*amount;
 }
 export function sampleWeather(frame:WeatherSnapshot,x:number,y:number,z:number,out:WeatherSample={rain:0,exposure:1,wetness:0,windX:0,windZ:0,fogDensity:0,night:0}):WeatherSample{
