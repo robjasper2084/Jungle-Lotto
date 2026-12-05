@@ -1,8 +1,9 @@
 import {sample} from './carRoutes.mjs';
 
-// Parallel curbside bays are derived from wide, mapped, paved roads; never
-// fabricate a parking space on a footpath, bridge or narrow island lane.
-const PARKING_ROADS=new Set(['Casino Way','Strand Drive','Lakeside Drive','Sunset Drive']);
+// Existing main perimeter lanes carry bicycle tracks. Use terrain-validated,
+// explicitly paved pull-off bays on non-cycle island roads instead of putting
+// stationary cars in a moving lane or the mapped bicycle corridor.
+const PARKING_ROADS=new Set(['Casino Way','Strand Drive','Lakeside Drive','Sunset Drive','Riverbank Road','Fountain Drive','Picnic Way','Loiter Way','Muse Road','Vista Avenue','Central Avenue','Conservatory Drive']);
 export const ISLAND_CHRYSLERS=8;
 export const ISLAND_CADILLACS=2;
 export const ISLAND_TRAFFIC_TOTAL=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
@@ -47,13 +48,20 @@ export function parkingBays(paths,terrain){
   // Sparse, precomputed tests avoid doing terrain collision scans per frame.
   for(let i=11;i<points.length-11;i+=7){
    const q=points[i],road=q.e?.r;
-   if(!road||!PARKING_ROADS.has(road.name)||road.width<11.65||road.foot||road.bridge||road.cycleTrack)continue;
+   if(!road||!PARKING_ROADS.has(road.name)||road.width<8.3||road.foot||road.bridge||road.cycleTrack)continue;
    if(q.s<37||path.length-q.s<37)continue;
    if(path.events.some(e=>Math.abs(e.at-q.s)<29))continue;
-   if(q.dx*points[i-7].dx+q.dz*points[i-7].dz<.985||q.dx*points[i+7].dx+q.dz*points[i+7].dz<.985)continue;
-   const laneOffset=Math.min(road.width*.25,1.85);
-   const shift=Math.min(4.25,road.width*.5-1.18-laneOffset);
-   if(shift<2.70||!footprintClear(terrain,q,shift))continue;
+   if(q.dx*points[i-7].dx+q.dz*points[i-7].dz<.975||q.dx*points[i+7].dx+q.dz*points[i+7].dz<.975)continue;
+   // The bay center is outside the road edge; its entire approach gets a
+   // dedicated paved pull-off, not a green shoulder or a cycle-lane bay.
+   const shift=Math.max(5.35,road.width*.5+1.25);
+   if(!footprintClear(terrain,q,shift))continue;
+   let approachClear=true;
+   for(const back of [27,19,11,4]){
+    const earlier=points.findLast(p=>p.s<=q.s-back);
+    if(!earlier||!footprintClear(terrain,earlier,shift*parkEase((30-back)/30))){approachClear=false;break;}
+   }
+   if(!approachClear)continue;
    if(bays.some(b=>b.path===path&&Math.abs(b.s-q.s)<15))continue;
    bays.push({id:road.id+'/'+Math.round(q.s/6),road:road.name,path,s:q.s,shift,
     x:q.x-q.dz*shift,z:q.z+q.dx*shift,dx:q.dx,dz:q.dz});
