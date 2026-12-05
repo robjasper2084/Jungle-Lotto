@@ -1,0 +1,45 @@
+name: Belle Isle facility depth shader fixture (diagnostic only)
+
+on:
+  push:
+    branches: [verify/318-facility-depth-proof-20261205]
+    paths:
+      - 'scripts/belle-facility-depth-proof.mjs'
+      - '.github/workflows/belle-facility-depth-proof.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  depth-fixture:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check diagnostic syntax
+        run: node --check scripts/belle-facility-depth-proof.mjs
+      - name: Install exact game Three dependency
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm ci
+      - name: Install existing browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Compare actual Metal depth variant and shadow output
+        run: node scripts/belle-facility-depth-proof.mjs
+        timeout-minutes: 8
+      - name: Preserve diagnostic results including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-facility-depth-diagnostic
+          path: artifacts/facility-depth-proof/
+          if-no-files-found: warn
+          retention-days: 14
