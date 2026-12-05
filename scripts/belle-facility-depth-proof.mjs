@@ -34,6 +34,7 @@ try{
  }
  server=createServer((req,res)=>{
   if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><meta charset="utf-8"><title>Facility depth diagnostic</title>');return;}
+  if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return;}
   if(files[req.url]){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(files[req.url]);return;}
   res.writeHead(404);res.end();
  });
@@ -72,7 +73,7 @@ try{
    const ordinary=batch(T.FrontSide,-4),hidden=batch(T.DoubleSide,0);
    const target=new T.WebGLRenderTarget(width,height);
    const draw=renderer.renderBufferDirect,link=gl.linkProgram.bind(gl);
-   let phase='warm',links=0;
+   let phase='prime-light-layout',links=0;
    const depthDraws=[];
    const snapshot=()=>({visible:hidden.visible,frustumCulled:hidden.frustumCulled,perObjectFrustumCulled:hidden.perObjectFrustumCulled,tiles:[hidden.getVisibleAt(0),hidden.getVisibleAt(1)],side:hidden.material.side,castShadow:hidden.castShadow,receiveShadow:hidden.receiveShadow,matrix:[0,1].map(i=>{const m=new T.Matrix4();hidden.getMatrixAt(i,m);return m.toArray();}),bounds:hidden.boundingSphere.toJSON?hidden.boundingSphere.toJSON():{center:hidden.boundingSphere.center.toArray(),radius:hidden.boundingSphere.radius}});
    const geometryIdentity=async()=>({position:await hash(hidden.geometry.attributes.position.array),index:await hash(hidden.geometry.index.array)});
@@ -94,6 +95,15 @@ try{
      if(depth)depthDraws.push({phase,object:object===hidden?'hidden':object===ordinary?'ordinary':'other',side:material.side,linkCalls:links-countBefore,key:renderer.properties.get(material).currentProgram?.cacheKey??null,writesRestored:material.colorWrite===colorWrite&&material.depthWrite===depthWrite,drawCount:object.isBatchedMesh?object._multiDrawCount:null});
     };
     renderer.setRenderTarget(target);
+    // Three r185 builds shadow programs before setting up the main view's lights.
+    // Prime that exact topology with an ordinary color render, while the native
+    // shadow scheduler is idle. The first failed fixture linked the no-light
+    // warm variant, not the eventual gameplay depth program. Keep the negative
+    // controls, original write checks, and full live readback unchanged.
+    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
+    renderer.render(scene,camera);
+    renderer.shadowMap.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
+    phase='warm';
     try{
      if(mode!=='baseline'){hidden.visible=true;hidden.frustumCulled=false;hidden.perObjectFrustumCulled=false;hidden.setVisibleAt(0,true);}
      renderer.render(scene,camera);
