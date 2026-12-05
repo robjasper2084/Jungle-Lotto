@@ -1,0 +1,183 @@
+name: Hydrofest iPad stall attribution (diagnostic only)
+
+on:
+  push:
+    branches:
+      - 'diagnostic/hydrofest-stall-attribution-20261203'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hydrofest-stall-attribution-${{ github.ref }}
+  cancel-in-progress: false
+
+# This isolated branch observes the unchanged candidate. It cannot satisfy the
+# original native review or physical-device acceptance, even when capture passes.
+jobs:
+  native-ipad-attribution:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/hydrofest-stall-attribution-20261203'
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    env:
+      HYDROFEST_DEVICE: ipad
+      HYDROFEST_FLEET: bundled
+      HYDROFEST_SOURCE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitignore
+            /.github/workflows/belle-hydrofest-stall-attribution.yml
+            /.github/workflows/belle-hydrofest-native-preview.yml
+            /lottominded-ultra.io/.gitignore
+            /lottominded-ultra.io/games/gothtechnology2/.gitignore
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/.gitignore
+            /lottominded-ultra.io/games/gothtechnology2/package.json
+            /lottominded-ultra.io/games/gothtechnology2/package-lock.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/vite.config.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/hydrofest-preview.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofest*.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydrofestPreview.css
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/skylineMaterials.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/bridgeMaterialFinish.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSurface.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurRailFinish.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpandrels.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/habitatPolicy.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/sunsetCanopy.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dev-assets/hydrofest/scene-assets.zip.*
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dev-assets/hydrofest/scene-assets-manifest.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/hydroplaneDynamics.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/polyhavenRockReviewFiles.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-browser-review.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-stall-trace.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/hydrofest-trace-*.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sustained-trace-observer.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sustained-trace-contract.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sustained-trace-stream.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/preview-media-server.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/pages-district-models.mjs
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/docs/hydrofest-stall-attribution.md
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/favicon.svg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify exact candidate equivalence and retain the complete diff receipt
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          import {resolve} from 'node:path';
+
+          const candidate='2da1f72fb0ead50435063ca45eef404cbd33286d';
+          const candidateTree='f9ea1b4dde334f46b8a115051c871be23ed6d9a2';
+          const game='lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game';
+          const tooling='lottominded-ultra.io/games/gothtechnology2';
+          const workflow='.github/workflows/belle-hydrofest-stall-attribution.yml';
+          const originalWorkflow='.github/workflows/belle-hydrofest-native-preview.yml';
+          const originalHarness=game+'/scripts/hydrofest-browser-review.mjs';
+          const diagnosticScripts=['hydrofest-stall-trace.mjs','hydrofest-trace-observer.mjs','hydrofest-trace-contract.mjs','hydrofest-trace-sources.mjs'].map(file=>game+'/scripts/'+file);
+          const diagnosticTests=['hydrofest-trace-observer.test.mjs','hydrofest-trace-contract.test.mjs','hydrofest-trace-sources.test.mjs'].map(file=>game+'/scripts/'+file);
+          const documentation=game+'/docs/hydrofest-stall-attribution.md';
+          const sharedTrace=['sustained-trace-observer.mjs','sustained-trace-contract.mjs','sustained-trace-stream.mjs'].map(file=>game+'/scripts/'+file);
+          const dependencies=[tooling+'/package.json',tooling+'/package-lock.json',game+'/package.json',game+'/package-lock.json'];
+          const allowed=new Set([...diagnosticScripts,...diagnosticTests,documentation,workflow]);
+          const categories={diagnosticScripts:[],diagnosticTests:[],diagnosticDocumentation:[],diagnosticWorkflow:[],application:[],assets:[],dependencies:[],originalHarness:[],sharedTrace:[],originalNativeWorkflow:[],other:[]};
+          const category=file=>diagnosticScripts.includes(file)?'diagnosticScripts':diagnosticTests.includes(file)?'diagnosticTests':file===documentation?'diagnosticDocumentation':file===workflow?'diagnosticWorkflow':dependencies.includes(file)?'dependencies':file===originalHarness?'originalHarness':sharedTrace.includes(file)?'sharedTrace':file===originalWorkflow?'originalNativeWorkflow':file.startsWith(game+'/dev-assets/')||file.startsWith(game+'/public/')?'assets':file.startsWith(game+'/')?'application':'other';
+          const git=args=>execFileSync('git',args,{encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024,stdio:['ignore','pipe','pipe']});
+          const line=args=>git(args).trim();
+          const output=resolve(game,'output/hydrofest-stall-trace');
+          mkdirSync(output,{recursive:true});
+          const receipt={version:1,diagnosticOnly:true,releaseAcceptance:false,passed:false,
+            expectedSource:process.env.HYDROFEST_SOURCE_SHA,expectedRef:'refs/heads/diagnostic/hydrofest-stall-attribution-20261203',
+            candidate:{head:candidate,expectedTree:candidateTree},source:null,allowedAdditions:[...allowed].sort(),
+            diff:{scope:'Entire committed repository, including paths outside sparse checkout',renameDetection:false,files:[],categories},
+            protectedObjects:[],equivalence:null,errors:[]};
+          try{
+            assert.equal(process.env.GITHUB_EVENT_NAME,'push','Only the isolated diagnostic push is supported');
+            assert.equal(process.env.GITHUB_REF,receipt.expectedRef,'Wrong diagnostic branch');
+            assert.match(process.env.HYDROFEST_SOURCE_SHA||'',/^[a-f0-9]{40}$/,'Missing exact workflow source SHA');
+            const head=line(['rev-parse','HEAD']);
+            receipt.source={head,tree:line(['rev-parse','HEAD^{tree}'])};
+            assert.equal(head,process.env.HYDROFEST_SOURCE_SHA,'Checkout differs from github.sha');
+            assert.equal(head,process.env.GITHUB_SHA,'Workflow and requested source differ');
+            // Fetch the immutable candidate object, never a moving branch or PR merge ref.
+            git(['fetch','--no-tags','--depth=1','origin',candidate]);
+            assert.equal(line(['cat-file','-t',candidate]),'commit','Candidate is not a commit');
+            receipt.candidate.tree=line(['rev-parse',candidate+'^{tree}']);
+            assert.equal(receipt.candidate.tree,candidateTree,'Candidate tree identity differs');
+            const fields=git(['diff','--no-ext-diff','--no-renames','--name-status','-z',candidate,head,'--']).split('\0');
+            assert.equal(fields.pop(),'','Malformed complete diff');
+            assert.equal(fields.length%2,0,'Malformed status/path pairs');
+            for(let index=0;index<fields.length;index+=2){
+              const change={status:fields[index],file:fields[index+1]};
+              receipt.diff.files.push(change);categories[category(change.file)].push(change);
+            }
+            const forbidden=receipt.diff.files.filter(change=>!allowed.has(change.file)||change.status!=='A');
+            assert.deepEqual(forbidden,[],'Candidate contains a change outside the exact diagnostic additions');
+            assert.deepEqual(receipt.diff.files.map(change=>change.file).sort(),[...allowed].sort(),'Diagnostic source is incomplete');
+            for(const file of allowed){
+              assert.match(line(['ls-tree',head,'--',file]),/^100644 blob [a-f0-9]{40}\t/,'Diagnostic addition is not a regular source file: '+file);
+            }
+            // Object equality records app/assets/config/dependencies as well as the
+            // original harness, original workflow and all reused trace modules.
+            for(const file of [game+'/src',game+'/dev-assets',game+'/public',game+'/hydrofest-preview.html',game+'/vite.config.ts',...dependencies,originalHarness,originalWorkflow,...sharedTrace]){
+              const before=line(['rev-parse',candidate+':'+file]),after=line(['rev-parse',head+':'+file]);
+              receipt.protectedObjects.push({file,candidateObject:before,diagnosticObject:after,unchanged:before===after});
+              assert.equal(after,before,'Protected candidate object changed: '+file);
+            }
+            assert.equal(line(['rev-parse',head+':'+originalHarness]),'19c638180f2e9159f44a8d0688bc4d7ad03d90c2','Original harness pin differs');
+            receipt.workingTreeStatus=git(['status','--porcelain=v1','--untracked-files=all']);
+            assert.equal(receipt.workingTreeStatus,'','Checkout contains uncommitted inputs');
+            receipt.equivalence={entireRepositoryUnchangedExceptListedDiagnosticAdditions:true,applicationUnchanged:true,
+              assetsUnchanged:true,dependencyManifestsAndLocksUnchanged:true,originalHarnessUnchanged:true,
+              originalNativeWorkflowUnchanged:true,sharedTraceModulesUnchanged:true,graphicsAndFrameTimeLimitsUnchanged:true};
+            receipt.passed=true;
+          }catch(error){
+            receipt.errors.push(error.stack||String(error));process.exitCode=1;
+          }finally{
+            writeFileSync(resolve(output,'equivalence-receipt.json'),JSON.stringify(receipt,null,2)+'\n');
+          }
+          console.log(JSON.stringify({passed:receipt.passed,candidate:receipt.candidate,source:receipt.source,
+            changeCounts:Object.fromEntries(Object.entries(categories).map(([key,rows])=>[key,rows.length])),errors:receipt.errors},null,2));
+          NODE
+      - name: Install the original browser tooling and native Chrome
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install chrome
+      - name: Install the original preview dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm ci
+      - name: Verify all focused trace, source-binding and observer contracts
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap scripts/hydrofest-trace-contract.test.mjs scripts/hydrofest-trace-sources.test.mjs scripts/hydrofest-trace-observer.test.mjs | tee output/hydrofest-stall-trace/contract-tests.tap
+      - name: Observe the unchanged iPad preview through measurement and race completion
+        timeout-minutes: 25
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/hydrofest-stall-trace.mjs
+      - name: Retain raw trace and original evidence even when the harness fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydrofest-ipad-stall-attribution-NOT-release-acceptance-${{ github.sha }}
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/hydrofest-stall-trace/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/hydrofest-browser/
+          if-no-files-found: error
+          retention-days: 14

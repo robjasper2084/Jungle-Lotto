@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mkdir,open,readFile,writeFile} from 'node:fs/promises';
-import {resolve,relative,sep} from 'node:path';
+import {resolve,relative,sep,basename} from 'node:path';
 import {observeMethod,cdp} from './sustained-trace-observer.mjs';
 import {HARNESS_BLOB,MARKER_PREFIX,isMeasurementCall,summarizeHydroTrace} from './hydrofest-trace-contract.mjs';
 import {isHydroScriptResponse,bindHydroSource} from './hydrofest-trace-sources.mjs';
@@ -21,6 +21,32 @@ export async function withinDeadline(promise,milliseconds,label){
  finally{clearTimeout(timer);}
 }
 
+/** Observe the native promise span, including rejection, without replacing the
+ * receiver, arguments, returned bytes or thrown object. Page markers are a
+ * separate enclosing bracket; neither clock is a hardware capture timestamp. */
+export function observeHydroOperation(owner,key,{shouldObserve=()=>true,before,after,onError=()=>{}}={}){
+ const original=owner[key],descriptor=Object.getOwnPropertyDescriptor(owner,key);
+ const failed=error=>{try{onError(error);}catch{}};
+ const observe=async(action,...args)=>{try{await action?.(...args);}catch(error){failed(error);}};
+ const wrapped=async function(...args){
+  let selected=false;try{selected=shouldObserve(args,this);}catch(error){failed(error);}
+  if(!selected)return Reflect.apply(original,this,args);
+  const receipt={hostStartNs:null,hostEndNs:null,outcome:null};
+  await observe(before,receipt,args,this);
+  receipt.hostStartNs=process.hrtime.bigint().toString();
+  let result,error,rejected=false;
+  try{result=await Reflect.apply(original,this,args);}catch(value){error=value;rejected=true;}
+  receipt.hostEndNs=process.hrtime.bigint().toString();receipt.outcome=rejected?'rejected':'fulfilled';
+  if(rejected)receipt.error=text(error);
+  await observe(after,receipt,args,this);
+  if(rejected)throw error;return result;
+ };
+ Object.defineProperty(owner,key,{configurable:true,writable:true,value:wrapped});
+ return ()=>{if(owner[key]!==wrapped)return;if(descriptor)Object.defineProperty(owner,key,descriptor);else delete owner[key];};
+}
+
+export const isHydroClassificationCall=fn=>typeof fn==='function'&&Function.prototype.toString.call(fn)==="()=>window.__hydrofestPreviewDiagnostics().state==='closed'";
+
 export function nativeHydroLane(platform,device){
  assert.ok(['darwin','win32','linux'].includes(platform),'Unsupported native host');
  assert.ok(['desktop','ipad','phone'].includes(device),'Unknown Hydrofest device lane');
@@ -35,11 +61,16 @@ export function nativeHydroLane(platform,device){
 export function installHydroFrameProbe({prefix,maxFrames=100000}){
  if(Object.hasOwn(window,'__hydrofestNativeTraceProbe'))throw Error('Duplicate Hydrofest trace probe');
  const timestamps=[],markers=[],errors=[];let active=true,id=null,droppedFrames=0;
- const mark=label=>{const name=prefix+label;performance.mark(name);markers.push({label,atMs:performance.getEntriesByName(name,'mark').at(-1).startTime});};
+ const state=()=>{
+  try{const value=window.__hydrofestPreviewDiagnostics?.();return value?{clockMs:value.clockMs,state:value.state,paused:value.paused,reason:value.reason,
+   boats:value.boats.map(boat=>({id:boat.id,status:boat.status,retired:boat.retired}))}:null;
+  }catch(error){errors.push(String(error));return null;}
+ };
+ const mark=label=>{const name=prefix+label;performance.mark(name);const row={label,atMs:performance.getEntriesByName(name,'mark').at(-1).startTime,state:state()};markers.push(row);return row;};
  const record=now=>{if(!active)return;if(timestamps.length<maxFrames)timestamps.push(now);else droppedFrames++;id=requestAnimationFrame(record);};
  mark('measurement-before');id=requestAnimationFrame(record);
- Object.defineProperty(window,'__hydrofestNativeTraceProbe',{value:Object.freeze({stop(){
-  if(active){active=false;cancelAnimationFrame(id);mark('measurement-after');}
+ Object.defineProperty(window,'__hydrofestNativeTraceProbe',{value:Object.freeze({mark,endMeasurement(){return mark('measurement-after');},stop(){
+  if(active){active=false;cancelAnimationFrame(id);mark('capture-after');}
   return {url:location.href,timeOriginMs:performance.timeOrigin,markers:markers.map(row=>({...row})),timestamps:[...timestamps],errors:[...errors],droppedFrames};
  }}),configurable:false});
 }
@@ -70,7 +101,7 @@ export async function hydroSourcePin(game){
 
 export async function installHydroTrace(chromium,{game,output,source,lane,port}){
  await mkdir(output,{recursive:true});
- const evidence={version:1,diagnosticOnly:true,releaseAcceptance:false,source,lane,errors:[],unsupported:[],launches:[],pages:[],
+ const evidence={version:2,diagnosticOnly:true,releaseAcceptance:false,source,lane,errors:[],unsupported:[],launches:[],pages:[],operations:[],
   categories:{requested:[...categories],available:null,enumerationAdvisory:true},responses:[],scripts:[],measurement:null,pageEvidence:null};
  const fail=error=>evidence.errors.push(text(error));
  const restores=[],tasks=new Set(),parsed=new Map(),served=new Map(),originalSources=new Map();
@@ -131,7 +162,7 @@ export async function installHydroTrace(chromium,{game,output,source,lane,port})
   finishing=(async()=>{
    try{
     if(gamePage&&!gamePage.isClosed()){
-     if(!evidence.pageEvidence)evidence.pageEvidence=await rawEvaluate(()=>window.__hydrofestNativeTraceProbe?.stop()??null);
+     if(!evidence.pageEvidence)evidence.pageEvidence=await withinDeadline(rawEvaluate(()=>window.__hydrofestNativeTraceProbe?.stop()??null),15000,'Final passive RAF evidence');
      evidence.targetAtEnd=await cdp(pageSession,'Target.getTargetInfo');
      evidence.metricClockEnd=await cdp(pageSession,'Performance.getMetrics');
     }
@@ -210,16 +241,31 @@ export async function installHydroTrace(chromium,{game,output,source,lane,port})
    await cdp(pageSession,'Debugger.enable');await cdp(pageSession,'Performance.enable',{timeDomain:'timeTicks'});
    await cdp(pageSession,'Profiler.enable');await cdp(pageSession,'Profiler.setSamplingInterval',{interval:1000});
    await cdp(pageSession,'Profiler.start');cpuRecording=true;
+   const observeOperation=(key,kind,selected)=>observeHydroOperation(page,key,{onError:fail,
+    shouldObserve:args=>evidence.measurement?.completed===true&&selected(args),
+    before:async(receipt,args)=>{
+     const id=evidence.operations.length;Object.assign(receipt,{id,kind,name:kind==='screenshot'?basename(args[0]?.path||'unnamed'):'six-boat-classification',
+      beforeLabel:'operation-'+id+'-before',afterLabel:null});
+     if(kind==='screenshot')receipt.options={path:args[0]?.path??null,fullPage:args[0]?.fullPage??false};
+     else receipt.timeoutMs=args[2]?.timeout??null;
+     evidence.operations.push(receipt);
+     receipt.before=await withinDeadline(rawEvaluate(label=>window.__hydrofestNativeTraceProbe.mark(label),receipt.beforeLabel),15000,'Operation before marker');
+    },after:async receipt=>{
+     receipt.afterLabel='operation-'+receipt.id+(receipt.outcome==='rejected'?'-error':'-after');
+     receipt.after=await withinDeadline(rawEvaluate(label=>window.__hydrofestNativeTraceProbe.mark(label),receipt.afterLabel),15000,'Operation completion marker');
+    }});
+   restores.push(observeOperation('screenshot','screenshot',()=>true));
+   restores.push(observeOperation('waitForFunction','classification',args=>isHydroClassificationCall(args[0])));
    restores.push(observeMethod(page,'goto',{onError:fail,after:async(_result,args)=>{
     const url=new URL(args[0]);assert.ok(inOrigin(url.href)&&url.pathname==='/hydrofest-preview.html'&&url.searchParams.get('hydrofestDiagnostics')==='1','Unexpected preview URL');
     evidence.targetAtStart=await cdp(pageSession,'Target.getTargetInfo');evidence.metricClockStart=await cdp(pageSession,'Performance.getMetrics');
    }}));
    restores.push(observeMethod(page,'evaluate',{onError:fail,before:async args=>{
     if(!isMeasurementCall(args[0]))return;assert.equal(evidence.measurement,null,'Original measurement ran more than once');
-    evidence.measurement={calls:1,completed:false};await rawEvaluate(installHydroFrameProbe,{prefix:MARKER_PREFIX});
+    evidence.measurement={calls:1,completed:false};await withinDeadline(rawEvaluate(installHydroFrameProbe,{prefix:MARKER_PREFIX}),15000,'Passive RAF probe installation');
    },after:async(result,args)=>{
     if(!isMeasurementCall(args[0]))return;evidence.measurement.result=structuredClone(result);evidence.measurement.completed=true;
-    evidence.pageEvidence=await rawEvaluate(()=>window.__hydrofestNativeTraceProbe.stop());
+    evidence.measurement.endMarker=await withinDeadline(rawEvaluate(()=>window.__hydrofestNativeTraceProbe.endMeasurement()),15000,'Measurement completion marker');
    }}));
   }}));
  }}));
@@ -237,7 +283,7 @@ export async function installHydroTrace(chromium,{game,output,source,lane,port})
   }catch(error){fail(error);}
   try{
    assert.ok(traceFile&&cpu&&evidence.pageEvidence&&evidence.measurement?.completed,'Measurement or raw trace is missing');
-   const result=await summarizeHydroTrace(traceFile,cpu,evidence.pageEvidence,evidence.measurement.result);evidence.traceValidation=result.receipt;evidence.summary=result.summary;
+   const result=await summarizeHydroTrace(traceFile,cpu,evidence.pageEvidence,evidence.measurement.result,evidence.operations);evidence.traceValidation=result.receipt;evidence.summary=result.summary;
   }catch(error){if(error.traceReceipt)evidence.traceValidation=error.traceReceipt;fail(error);}
   try{assert.deepEqual(await hydroSourcePin(game),source,'Source changed during diagnostic');}catch(error){fail(error);}
   const errors=[...evidence.errors,...(evidence.summary?.errors??[])];
@@ -250,6 +296,7 @@ export async function installHydroTrace(chromium,{game,output,source,lane,port})
   evidence.verdict={diagnosticOnly:true,releaseAcceptance:false,collectionComplete:errors.length===0,attributionReady:errors.length===0,
    originalHarnessPassed:report?.passed??null,originalP95Ms:report?.p95Ms??null,originalStallsAbove250Ms:report?.stallsAbove250Ms??null,errors,
    limitations:['CPU sampling, debugger observation and the independent RAF observer add overhead; this run cannot qualify release performance.',
+    'Post-window screenshot and classification marks enclose observed Playwright promise spans; temporal overlap is not screenshot causation or hardware readback timing.',
     'Browser/GPU process activity is retained, but it is not proof of hardware GPU execution timing or the cause of a delay.',
     'Original source files, raw traces, signed CPU time deltas and adverse frame samples are never replaced by summary data.']};
   evidence.status='finished';await save(resolve(output,'trace-evidence.json'),evidence);
