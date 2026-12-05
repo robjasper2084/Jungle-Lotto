@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {observeModalMeasurementBoundaries} from './modalMeasurementBoundary.ts';
 import {RideProfileStats} from './rideProfileStats.ts';
 
@@ -63,4 +64,38 @@ test('each later modal batch invalidates the next interval and disposal releases
  f.dispose();f.dispose();assert.equal(f.disconnected(),1);
  f.mutationAt(200,[mutation(dialog)]);assert.equal(f.boundaries(),2);
  f.render(412);assert.equal(f.stats.report().over250ms,1);
+});
+
+test('the shipped loop treats a synthetic clock-reset render as a boundary and retains the following stall',()=>{
+ const source=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const start=source.indexOf('if(scenePreparing||(document.hidden&&!vr?.active))');
+ const stop=source.indexOf('world.sky.observeFrame',start);
+ assert(start>=0&&stop>start,'Actual foreground loop boundary must be present');
+ const sample=source.match(/if\(!resetMeasurementFrame\)rideProfile\?\.sample\([^;]+;/)?.[0];
+ assert(sample,'The actual profile call must honor the explicit reset boundary');
+ // Execute the shipped reset/scheduling and sampling statements against the
+ // real accumulator. No replacement frame-acceptance logic belongs here.
+ const render=new Function('s','with(s){'+source.slice(start,stop)+sample+'}');
+ const stats=new RideProfileStats();
+ const state={scenePreparing:false,document:{hidden:false},vr:null,resetFrameClock:false,
+  previous:0,lastMeasurementEligible:true,active:true,paused:false,renderFocused:true,
+  hasOpenDialog:()=>false,sceneFrameCap:()=>60,rideFrameSlot:(now:number)=>now,
+  cap:60,lastRender:0,clock:0,now:16,
+  rideProfile:{breakFrameAssociation(){stats.breakCallback();},sample(dt:number,_times:number[],draws:number,triangles:number,textures:number,geometries:number,x:number,z:number,speed:number,place:string,eligible:boolean){stats.sample({dt,times:[1,1,1,4,1],draws,triangles,textures,geometries,x,z,speed,place,eligible,hidden:false});}},
+  simEnd:0,presentationEnd:0,worldEnd:0,renderEnd:0,
+  renderer:{info:{render:{calls:10,triangles:100},memory:{textures:3,geometries:4}}},
+  manualPose:{x:0,z:0,speed:2},profilePlace:'Bridge',blocked:()=>false,locationFollowing:false,
+  renderProbe:undefined,submissionFrame:undefined,
+ };
+ render(state);assert.equal(stats.report().frames,1);
+ state.now=10000;state.resetFrameClock=true;render(state);
+ let report=stats.report();assert.equal(report.frames,1);assert.equal(report.invalidSamples,0);
+ assert.equal(state.resetFrameClock,false);assert.equal(state.previous,10000);
+ state.now=10016;render(state);
+ state.now=10616;render(state);
+ report=stats.report();assert.equal(report.frames,3);assert.equal(report.sampledFrames,3);
+ assert.equal(report.over250ms,1);assert.equal(report.maxFrameMs,600);
+ assert(Math.abs(report.activeSeconds-.632)<1e-9);
+ // Invalid real intervals are still rejected and counted by RideProfileStats.
+ state.now=NaN;render(state);assert.equal(stats.report().invalidSamples,1);
 });

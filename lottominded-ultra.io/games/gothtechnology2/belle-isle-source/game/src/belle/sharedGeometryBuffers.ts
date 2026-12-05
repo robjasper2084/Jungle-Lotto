@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {observeSharedValidation,observeSharedValidationAction,type SharedGeometryValidationProbe,type SharedGeometryValidationReport,type SharedValidationToken} from './sharedGeometryValidationDiagnostics.ts';
 
 /** Immutable display storage for the pinned Three r185 renderer. Each source
  * remains a separate object and native draw. Only its geometry storage is shared
@@ -47,12 +48,16 @@ export type SharedGeometryBufferOptions = Readonly<{
   maxEntries?:number;
   maxPages?:number;
   maxDiagnosticEntries?:number;
+  /** Explicit manual diagnostic only; the ordinary direct function is kept
+   * when absent. This observes existing checks and never authorizes a skip. */
+  validationProbe?:SharedGeometryValidationProbe;
 }>;
 export type SharedGeometryBufferEntry = Readonly<{
   sourceId:number; sourceGeometryId:number; materialId:number; sharedGeometryId:number;
   vertexOffset:number; indexOffset:number; sourceVertexCount:number; sourceIndexCount:number;
   indexed:boolean; status:'ready'|'fallback'|'disposed'; fallbackReason:string|null;
   colorCalls:number; shadowCalls:number;
+  validationEntryId?:number|null;
 }>;
 export type SharedGeometryBufferStats = Readonly<{
   version:1; supported:boolean; active:boolean; disabledReason:string|null;
@@ -67,6 +72,7 @@ export type SharedGeometryBufferStats = Readonly<{
   pages:readonly Readonly<{geometryId:number; vertices:number; indices:number; bytes:number; entries:number}>[];
   rejected:Readonly<Record<string,number>>;
   notes:readonly string[];
+  validationDiagnostics?:SharedGeometryValidationReport;
 }>;
 export type SharedGeometryBufferHandle = Readonly<{
   prepare:(root?:T.Object3D)=>SharedGeometryBufferStats;
@@ -176,6 +182,8 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
   const existing=owners.get(scene);
   if (existing?.renderer===renderer) return existing.handle;
   const entries:Entry[]=[],pages:Page[]=[],seen=new WeakSet<T.Object3D>(),byObject=new WeakMap<T.Object3D,Entry>(),scopes:Scope[]=[];
+  const validationProbe=options.validationProbe;
+  const validationScopes:{shadow:boolean;token:SharedValidationToken|null}[]=[];
   const rejected:Record<string,number>={};
   const limits={vertices:bounded(options.maxPageVertices,65534,0xfffffffe),pageBytes:bounded(options.maxPageBytes,8*1024*1024,64*1024*1024),totalBytes:bounded(options.maxTotalBytes,64*1024*1024,256*1024*1024),entries:bounded(options.maxEntries,4096,16384),pages:bounded(options.maxPages,128,512),rows:bounded(options.maxDiagnosticEntries,256,4096)};
   const counts={consideredEntries:0,rejectedEntries:0,renderCalls:0,pooledRenders:0,pooledCalls:0,colorCalls:0,shadowCalls:0,fallbacks:0,nestedRenders:0,contextLosses:0,contextRestores:0,observerErrors:0,preparationAttempts:0,preparationRenders:0,preparationFrames:0,preparationFailures:0,preparationDeferrals:0};
@@ -200,7 +208,9 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
     const compile=method(material,'onBeforeCompile');
     return knownCompile(compile) || (typeof compile==='function' && options.approvedMaterialCallbacks?.get(material)===compile);
   }
-  function validate(entry:Entry):string|null {
+  // The guard body is shared verbatim by ordinary and diagnostic validators.
+  // Selecting its range function happens once at installation, never per check.
+  function createValidator(rangeOf:typeof sourceRange) {return function validate(entry:Entry):string|null {
     const {object,source,material}=entry;
     if (Object.getPrototypeOf(object)!==T.Mesh.prototype || !callbacksNative(object)) return 'object-callback-changed';
     if (object.geometry!==source || object.material!==material) return 'source-identity-changed';
@@ -215,8 +225,22 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
     if (!entry.objectSphere && source.boundingSphere!==null && !sphereEqual(source.boundingSphere,entry.bounds)) return 'source-bounds-changed';
     if (!entry.objectSphere && source.boundingSphere===null && method(source,'computeBoundingSphere')!==nativeComputeSphere) return 'custom-source-bounds';
     for (const key of ['geometry','onBeforeRender','onBeforeShadow','raycast'] as const) if (!sameDescriptor(Object.getOwnPropertyDescriptor(object,key),entry.descriptors[key])) return 'object-descriptor-changed';
-    return sourceRange(entry)?null:'unsupported-draw-range';
-  }
+    return rangeOf(entry)?null:'unsupported-draw-range';
+  };}
+  const validate=createValidator(sourceRange);
+  const observedValidate=validationProbe?createValidator(entry=>{
+    const token=validationScopes.at(-1)?.token;
+    return token?observeSharedValidationAction(validationProbe,action=>validationProbe.range(token,'first',action),()=>sourceRange(entry)):sourceRange(entry);
+  }):validate;
+  const validateForDraw=validationProbe?(entry:Entry)=>{
+    const observation=validationScopes.at(-1);if(!observation)return validate(entry);
+    const token=observation.token=observeSharedValidation(validationProbe,probe=>probe.beginAttempt(entry,observation.shadow?'shadow':'color'))??null;
+    return token?observeSharedValidationAction(validationProbe,action=>validationProbe.validate(token,action),()=>observedValidate(entry)):validate(entry);
+  }:validate;
+  const rangeForDraw=validationProbe?(entry:Entry)=>{
+    const token=validationScopes.at(-1)?.token;
+    return token?observeSharedValidationAction(validationProbe,action=>validationProbe.range(token,'second',action),()=>sourceRange(entry)):sourceRange(entry);
+  }:sourceRange;
   function inspect(object:T.Object3D,hazardGeometry:WeakSet<object>,hazardAttributes:WeakSet<object>):Entry|null {
     if (Object.getPrototypeOf(object)!==T.Mesh.prototype) {reject('not-plain-mesh');return null;}
     const mesh=object as MeshBounds,source=mesh.geometry,material=mesh.material;
@@ -397,10 +421,10 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
     // depth/distance calls. Color calls must still target the default buffer
     // here: a preceding object's callback may have changed the root state.
     let reason:string|null;
-    try {reason=validate(entry);} catch {reason='validation-error';counts.observerErrors++;}
+    try {reason=validateForDraw(entry);} catch {reason='validation-error';counts.observerErrors++;}
     if(reason){invalidate(entry,reason);return Reflect.apply(originalDirect,this,args);}
     if(group!==null||geometry!==entry.source||!actualMaterialAllowed(material,entry,shadow))return Reflect.apply(originalDirect,this,args);
-    const range=sourceRange(entry);
+    const range=rangeForDraw(entry);
     if(!range){invalidate(entry,'unsupported-draw-range');return Reflect.apply(originalDirect,this,args);}
     const page=entry.page.geometry,start=page.drawRange.start,count=page.drawRange.count;
     page.setDrawRange(range.start,range.count);directDepth++;
@@ -410,6 +434,16 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
     try {return Reflect.apply(originalDirect,this,[camera,drawScene,page,material,object,group]);}
     finally {page.setDrawRange(start,count);directDepth--;if(!directDepth&&!scopes.length&&disposeRequested)finishDispose();}
   };
+  // No observer wrapper, clock read, token, or per-draw observation branch is
+  // installed in ordinary mode. The manual wrapper preserves this and args.
+  const installedDirect=validationProbe?function(this:T.WebGLRenderer,...args:Parameters<T.WebGLRenderer['renderBufferDirect']>){
+    if(!observeSharedValidation(validationProbe,probe=>probe.active))return Reflect.apply(direct,this,args);
+    const observation={shadow:args[1]===null,token:null as SharedValidationToken|null};validationScopes.push(observation);
+    let threw=false;
+    try{return Reflect.apply(direct,this,args);}
+    catch(error){threw=true;throw error;}
+    finally{try{if(observation.token)observeSharedValidation(validationProbe,probe=>probe.finishAttempt(observation.token!,threw));}finally{validationScopes.pop();}}
+  }:direct;
   const before=function(this:T.Scene,...args:Parameters<T.Scene['onBeforeRender']>) {
     const result=Reflect.apply(originalBefore,this,args);
     const scope=scopes.at(-1),camera=args[2];
@@ -461,8 +495,8 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
     queuePreparation();
   };
   function read():SharedGeometryBufferStats {
-    const rows=entries.slice(0,limits.rows).map(e=>({sourceId:e.object.id,sourceGeometryId:e.source.id,materialId:(e.material as T.Material&{id:number}).id,sharedGeometryId:e.page.geometry.id,vertexOffset:e.vertexOffset,indexOffset:e.indexOffset,sourceVertexCount:e.vertexCount,sourceIndexCount:e.indexCount,indexed:!!e.index,status:e.status,fallbackReason:e.reason,colorCalls:e.colorCalls,shadowCalls:e.shadowCalls}));
-    return {version:1,supported,active:supported&&!disposed&&!disposeRequested&&!disabledReason,disabledReason:disposed||disposeRequested?'disposed':disabledReason,...counts,preparationReady:preparationReady(),preparationQueued:queuedGeneration===generation,preparedEntries:entries.length,activeEntries:disposed||disposeRequested||disabledReason?0:entries.filter(e=>e.status==='ready').length,scopedEntries:directDepth,pageCount:pages.length,poolBytes,truncatedEntries:Math.max(0,entries.length-rows.length),truncatedPages:0,entries:rows,pages:pages.map(p=>({geometryId:p.geometry.id,vertices:p.vertices,indices:p.indices,bytes:p.bytes,entries:p.entries.length})),rejected:{...rejected},notes:['Calls count eligible native renderBufferDirect substitutions, including calls that throw; they are not independently observed GL draws, uploads, GPU work or completions.','Prepared pages are immutable copies. Draw-time source identity/version/layout changes fall back; unsupported late assets remain native until an explicit prepare boundary.','Original object geometry, descriptors, bounds, order, material, matrices and callback arguments remain native at all times. Offscreen, ArrayCamera, XR and nested render scopes use original geometry.','Only the owned page range is scoped to one direct invocation and restored in finally. scopedEntries counts currently active direct range scopes.','Public invisible-material preparation registers page vertex attributes and disposal; native index upload occurs at the first actual pooled draw. Preparation render/frame counters are separate and native frame increments are never rewritten.','rendererOutput is the caller-audited lifetime constructor contract, not discovered runtime output state. Preparation runs only at explicit outside-animation boundaries or in one deferred microtask; unavailable pages stay native.']};
+    const rows=entries.slice(0,limits.rows).map(e=>({sourceId:e.object.id,sourceGeometryId:e.source.id,materialId:(e.material as T.Material&{id:number}).id,sharedGeometryId:e.page.geometry.id,vertexOffset:e.vertexOffset,indexOffset:e.indexOffset,sourceVertexCount:e.vertexCount,sourceIndexCount:e.indexCount,indexed:!!e.index,status:e.status,fallbackReason:e.reason,colorCalls:e.colorCalls,shadowCalls:e.shadowCalls,...(validationProbe?{validationEntryId:validationProbe.entryId(e)}:{})}));
+    return {version:1,supported,active:supported&&!disposed&&!disposeRequested&&!disabledReason,disabledReason:disposed||disposeRequested?'disposed':disabledReason,...counts,preparationReady:preparationReady(),preparationQueued:queuedGeneration===generation,preparedEntries:entries.length,activeEntries:disposed||disposeRequested||disabledReason?0:entries.filter(e=>e.status==='ready').length,scopedEntries:directDepth,pageCount:pages.length,poolBytes,truncatedEntries:Math.max(0,entries.length-rows.length),truncatedPages:0,entries:rows,pages:pages.map(p=>({geometryId:p.geometry.id,vertices:p.vertices,indices:p.indices,bytes:p.bytes,entries:p.entries.length})),rejected:{...rejected},...(validationProbe?{validationDiagnostics:validationProbe.read()}:{}),notes:['Calls count eligible native renderBufferDirect substitutions, including calls that throw; they are not independently observed GL draws, uploads, GPU work or completions.','Prepared pages are immutable copies. Draw-time source identity/version/layout changes fall back; unsupported late assets remain native until an explicit prepare boundary.','Original object geometry, descriptors, bounds, order, material, matrices and callback arguments remain native at all times. Offscreen, ArrayCamera, XR and nested render scopes use original geometry.','Only the owned page range is scoped to one direct invocation and restored in finally. scopedEntries counts currently active direct range scopes.','Public invisible-material preparation registers page vertex attributes and disposal; native index upload occurs at the first actual pooled draw. Preparation render/frame counters are separate and native frame increments are never rewritten.','rendererOutput is the caller-audited lifetime constructor contract, not discovered runtime output state. Preparation runs only at explicit outside-animation boundaries or in one deferred microtask; unavailable pages stay native.']};
   }
   function dispose() {
     if(disposed||disposeRequested)return;disposeRequested=true;
@@ -471,7 +505,7 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
   function finishDispose() {
     if(disposed)return;disposed=true;queuedGeneration=null;generation++;readyGeneration=-1;
     if(method(renderer,'render')===render)put(renderer,'render',renderDescriptor);
-    if(method(renderer,'renderBufferDirect')===direct)put(renderer,'renderBufferDirect',directDescriptor);
+    if(method(renderer,'renderBufferDirect')===installedDirect)put(renderer,'renderBufferDirect',directDescriptor);
     if(method(scene,'onBeforeRender')===before)put(scene,'onBeforeRender',beforeDescriptor);
     if(method(scene,'onAfterRender')===after)put(scene,'onAfterRender',afterDescriptor);
     renderer.domElement?.removeEventListener('webglcontextlost',onLost);renderer.domElement?.removeEventListener('webglcontextrestored',onRestored);
@@ -482,7 +516,7 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
   const handle:SharedGeometryBufferHandle={prepare,read,dispose};
   if(supported) {
     Object.defineProperty(renderer,'render',dataDescriptor(render,renderDescriptor));
-    Object.defineProperty(renderer,'renderBufferDirect',dataDescriptor(direct,directDescriptor));
+    Object.defineProperty(renderer,'renderBufferDirect',dataDescriptor(installedDirect,directDescriptor));
     Object.defineProperty(scene,'onBeforeRender',dataDescriptor(before,beforeDescriptor));
     Object.defineProperty(scene,'onAfterRender',dataDescriptor(after,afterDescriptor));
     renderer.domElement.addEventListener('webglcontextlost',onLost);renderer.domElement.addEventListener('webglcontextrestored',onRestored);

@@ -5,6 +5,7 @@ import {roadIndex} from './streetPlan.ts';
 import {selectGeology,type GeologyTier} from './geologyLod.ts';
 import {uploadInstancePrefix} from './instanceUpload.ts';
 import type {RockReviewPrototype} from './polyhavenRockReview.ts';
+import {RockContactSurface,registerRockContactSurface,type RockContactInstance} from './rockContacts.ts';
 
 export type Boulder={x:number;z:number;y:number;radius:number;height:number;yaw:number;shape:number;hue:number};
 export const MAX_BOULDERS=90;
@@ -96,6 +97,17 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
  }
  // Physics remains at full fidelity even for hidden/distant graphics.
  terrain.registerBoulders(boulders.map(b=>({x:b.x,z:b.z,bottom:b.y,top:b.y+b.height*.98,radius:b.radius*.78})));
+ // Optional actor support uses the same near triangles and Float32 instance
+ // matrices uploaded below. Conservative legacy cylinders remain unchanged.
+ const contactInstances=(imported:boolean):RockContactInstance[]=>boulders.map((b,index)=>{
+  dummy.position.set(b.x,b.y+b.height*.32,b.z);dummy.rotation.set(0,b.yaw,0);
+  dummy.scale.set(b.radius,b.height,b.radius);dummy.updateMatrix();
+  const matrix=new T.Matrix4().fromArray(new Float32Array(dummy.matrix.elements));
+  return {id:'boulder:'+index,collider:{x:b.x,z:b.z},matrix,geometry:imported&&review?.[b.shape]?.geometry||pools[b.shape*2].fallbackGeometry};
+ });
+ const contacts=new RockContactSurface(contactInstances(false)),releaseContacts=registerRockContactSurface(terrain,contacts);
+ if(review)contacts.addProfile('review',contactInstances(true));
+
  function applyArtwork(pool:(typeof pools)[number],imported?:RockReviewPrototype){
   if(pool.reviewActive===!!imported)return;
   // Surface dressing can replace a fallback while the pool is using it.
@@ -111,6 +123,7 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
  function update(x:number,z:number,allowReview=true){
   if(allowReview===lastAllowReview&&Math.hypot(x-lastX,z-lastZ)<6)return;
   lastX=x;lastZ=z;lastAllowReview=allowReview;
+  contacts.setProfile(allowReview&&quality==='high'&&review?'review':'fallback');
   const selected=selectGeology(boulders,x,z,quality);
   stats.visibleNear=selected.near.length;stats.visibleFar=selected.far.length;stats.activeDrawCalls=0;stats.reviewActiveNear=0;stats.reviewActiveTriangles=0;
   for(const pool of pools){
@@ -141,8 +154,14 @@ export function addGeology(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,review?
   }
   if(review&&typeof document!=='undefined')document.documentElement.dataset.polyhavenRockVisible=String(stats.reviewActiveNear);
  }
- return {stats,boulders,update,setQuality(value:string){
+ return {stats,boulders,contacts,update,dispose(){
+  releaseContacts();
+  const geometries=new Set(pools.map(p=>p.fallbackGeometry)),materials=new Set(pools.map(p=>p.fallbackMaterial));
+  for(const pool of pools)scene.remove(pool.mesh);
+  for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
+ },setQuality(value:string){
   quality=value==='high'||value==='smooth'?value:'automatic';lastX=Infinity;
+  if(quality!=='high')contacts.setProfile('fallback');
   if(quality!=='high')for(const pool of pools){
    if(!pool.reviewActive)continue;
    applyArtwork(pool);

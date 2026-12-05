@@ -16,7 +16,7 @@ function dispose(root){
  root.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
  for(const g of geometries)g.dispose();for(const m of materials)m.dispose();root.removeFromParent();
 }
-export function createSeabreacherZVisual(){
+export function createSeabreacherZVisual(options={}){
  const root=new T.Group();root.name='Seabreacher Z Deep Explorer';root.visible=false;
  const body=new T.Group();body.name='Dolphin chassis';root.add(body);
  const hullMat=mat(0x738c9b,{roughness:.27,metalness:.65}),lower=mat(0x243c48),metal=mat(0x9baab0),rubber=mat(0x162029,{roughness:.9});
@@ -45,12 +45,15 @@ export function createSeabreacherZVisual(){
   for(const z of [-.65,.65])add(struts,'Landing support',legGeo,metal,[side*.45,-.52,z]);
   add(struts,'Landing skid',skidGeo,rubber,[side*.45,-.75,0]);
  }
- const sheet=waterSheet([hullMat]);
+ // Production uses its draining hull shader; experimental cinematic review
+ // owns its material effects and opts out before any shader wrapping occurs.
+ const sheet=options.hullSheet===false?null:waterSheet([hullMat]);
  return {root,apply(snapshot,waterHeight,dt=0,t=0){
-  if(snapshot)sheet(snapshot,t);
+  if(snapshot)sheet?.(snapshot,t);
   const p=snapshot?.pose;
   if(!p||![p.x,p.z,p.depth,p.heading,waterHeight].every(Number.isFinite)||p.depth<0){root.visible=false;return false;}
-  root.visible=true;root.position.set(p.x,waterHeight-p.depth,p.z);root.rotation.y=p.heading;
+  const motion=snapshot.porpoising,worldY=motion?.state==='Airborne'&&Number.isFinite(motion.worldHeight)?motion.worldHeight:waterHeight-p.depth;
+  root.visible=true;root.position.set(p.x,worldY,p.z);root.rotation.y=p.heading;
   body.rotation.x=Number.isFinite(snapshot.pitch)?-snapshot.pitch:0;
   body.rotation.z=snapshot.roll||0;
   for(const side of [-1,1]){
@@ -70,4 +73,37 @@ export function createSeabreacherZHabitatVisual(){
  add(root,'Dock tunnel',new T.CylinderGeometry(.42,.42,.65,24).rotateX(Math.PI/2),metal,[0,.72,2.08]);
  add(root,'Dock alignment collar',new T.TorusGeometry(.28,.06,10,24),metal,[0,.72,2.42]);
  return {root,dispose:()=>dispose(root)};
+}
+
+/** Two fixed instance pools; all splash/sheet motion comes from real controller
+ * event receipts. No per-frame geometry, timers, network assets or new lights. */
+export function createSeabreacherBreachEffects(scene){
+ const root=new T.Group();root.name='Seabreacher pooled breach water';scene.add(root);
+ const dropMaterial=new T.MeshBasicMaterial({color:0xc1e9ed,transparent:true,opacity:.6,depthWrite:false});
+ const sheetMaterial=new T.MeshBasicMaterial({color:0xa9d6e0,transparent:true,opacity:.3,depthWrite:false,side:T.DoubleSide});
+ const drops=new T.InstancedMesh(new T.SphereGeometry(1,7,4),dropMaterial,96),sheets=new T.InstancedMesh(new T.PlaneGeometry(1,1),sheetMaterial,12);
+ drops.name='Pooled breach splash droplets';sheets.name='Pooled hull water sheeting';drops.instanceMatrix.setUsage(T.DynamicDrawUsage);sheets.instanceMatrix.setUsage(T.DynamicDrawUsage);drops.count=sheets.count=0;root.add(drops,sheets);
+ const dummy=new T.Object3D();let event=null,lastSequence=0,lastClock=0,eventsSeen=0,disposed=false;
+ const stats={visibleDroplets:0,visibleSheets:0,poolCapacity:108,drawCalls:0,lastEvent:null,eventsSeen:0};
+ return {root,update(snapshot,reduced=false){
+  if(disposed)return;const motion=snapshot?.porpoising,clock=motion?.clock??0;
+  if(clock<lastClock){event=null;lastSequence=0;eventsSeen=0;}lastClock=clock;
+  if(motion?.event&&motion.event.sequence!==lastSequence){event={...motion.event};lastSequence=event.sequence;eventsSeen++;}
+  const age=event?clock-event.time:Infinity,lifetime=event?.kind==='impact'?1.35:1.1,live=age>=0&&age<lifetime;
+  drops.count=live?(reduced?12:event.kind==='impact'?88:64):0;sheets.count=live&&event.kind==='exit'&&age<.9?(reduced?2:10):0;
+  const t=reduced?.08:Math.max(0,age),heading=event?.heading??0,forwardX=Math.sin(heading),forwardZ=Math.cos(heading);
+  for(let i=0;i<drops.count;i++){
+   const a=i*2.39996323,r=.22+(i%7)*.11,spread=event.kind==='impact'?2.8:1.8,up=2.1+(i%5)*.23+event.speed*.065;
+   const x=event.x+Math.cos(a)*(r+spread*t)+forwardX*t*.7,z=event.z+Math.sin(a)*(r+spread*t)+forwardZ*t*.7,y=event.y+.06+up*t-4.905*t*t;
+   dummy.position.set(x,y,z);dummy.rotation.set(a*.13,a,0);const size=.025+(i%4)*.013;dummy.scale.set(size,size*(1.8+Math.max(0,up-9.81*t)*.1),size);dummy.updateMatrix();drops.setMatrixAt(i,dummy.matrix);
+  }
+  for(let i=0;i<sheets.count;i++){
+   const side=i%2?1:-1,along=-1.5+Math.floor(i/2)*.65,p=snapshot.pose,y=Number.isFinite(motion.worldHeight)?motion.worldHeight:0;
+   dummy.position.set(p.x+Math.cos(heading)*side*.5+forwardX*along,y+.27-t*.5,p.z-Math.sin(heading)*side*.5+forwardZ*along);
+   dummy.rotation.set(0,heading+side*.18,side*.16);dummy.scale.set(.14,.22+t*.7,1);dummy.updateMatrix();sheets.setMatrixAt(i,dummy.matrix);
+  }
+  dropMaterial.opacity=live?.64*(1-age/lifetime):0;sheetMaterial.opacity=sheets.count?.34*(1-age/.9):0;
+  for(const mesh of [drops,sheets]){mesh.visible=mesh.count>0;if(mesh.count){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}}
+  Object.assign(stats,{visibleDroplets:drops.count,visibleSheets:sheets.count,drawCalls:Number(drops.visible)+Number(sheets.visible),lastEvent:event?.kind??null,eventsSeen});
+ },snapshot(){return {...stats};},dispose(){if(disposed)return;disposed=true;drops.dispose();sheets.dispose();dispose(root);}};
 }

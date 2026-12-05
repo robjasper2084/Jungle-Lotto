@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - '.github/workflows/belle-wintergarden.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/frameBudget.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/wintergarden*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/wintergarden-browser.mjs'
   workflow_dispatch:

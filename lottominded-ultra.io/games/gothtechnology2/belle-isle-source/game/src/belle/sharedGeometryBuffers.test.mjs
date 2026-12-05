@@ -13,6 +13,7 @@ import {WebGLObjects} from 'three/src/renderers/webgl/WebGLObjects.js';
 import {WebGLInfo} from 'three/src/renderers/webgl/WebGLInfo.js';
 import {installGpuFramePacing,gpuFramePacingDiagnostics} from './gpuFramePacing.ts';
 import {installSharedGeometryBuffers,registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
+import {SharedGeometryValidationProbe} from './sharedGeometryValidationDiagnostics.ts';
 
 class Canvas extends EventTarget {
   listeners=new Map();
@@ -89,6 +90,7 @@ function fixture({adapt=true,count=3,indexed=true,options={},shadows=true,setup}
       function draw(object,g,mat,phase){
         if(phase==='shadow')Reflect.apply(object.onBeforeShadow,object,[renderer,object,c,c,g,mat,null]);
         else {Reflect.apply(object.onBeforeRender,object,[renderer,root,c,g,mat,null]);Reflect.apply(mat.onBeforeRender,mat,[renderer,root,c,g,object,null]);}
+        f.beforeDirect?.({object,geometry:g,material:mat,phase});
         renderer.renderBufferDirect(c,phase==='shadow'?null:root,g,mat,object,null);
         if(phase==='shadow')Reflect.apply(object.onAfterShadow,object,[renderer,object,c,c,g,mat,null]);
         else Reflect.apply(object.onAfterRender,object,[renderer,root,c,g,mat,null]);
@@ -104,13 +106,144 @@ function fixture({adapt=true,count=3,indexed=true,options={},shadows=true,setup}
       return returnValue;
     } finally {depth--;contexts.pop();}
   }};
-  const f={scene,cam,canvas,meshes,material,renderer,rows,calls,directCalls,clears,returnValue,directReturn,handle:null,tap:null,updateObject:null,draw(){rows.length=0;const result=renderer.render(scene,cam);assert.equal(result,returnValue);return rows.slice();}};
+  const f={scene,cam,canvas,meshes,material,renderer,rows,calls,directCalls,clears,returnValue,directReturn,handle:null,tap:null,beforeDirect:null,updateObject:null,draw(){rows.length=0;const result=renderer.render(scene,cam);assert.equal(result,returnValue);return rows.slice();}};
   setup?.(f);
   if(adapt){f.handle=installSharedGeometryBuffers(renderer,scene,{rendererOutput,...options});f.handle.prepare();}
   return f;
 }
 function sourceDescriptors(mesh){return Object.fromEntries(['geometry','boundingSphere','onBeforeRender','onBeforeShadow','raycast'].map(k=>[k,Object.getOwnPropertyDescriptor(mesh,k)]));}
 function assertRestored(f,originals){for(let i=0;i<originals.length;i++)assert.deepEqual(sourceDescriptors(f.meshes[i]),originals[i]);assert.equal(f.handle.read().scopedEntries,0);}
+
+test('manual guard observation preserves native draw output and performs no clock work outside its existing capture gate',()=>{
+  const gate={active:false};let clockCalls=0;const probe=new SharedGeometryValidationProbe(gate,()=>clockCalls++);
+  const setup=f=>{f.renderer.getContext=()=>{throw new Error('unexpected GL state read');};};
+  const ordinary=fixture({setup}),observed=fixture({setup,options:{validationProbe:probe}}),originals=observed.meshes.map(sourceDescriptors);
+  assert.equal(ordinary.handle.read().validationDiagnostics,undefined);assert.equal(probe.read().captureStarted,false);
+  assert.deepEqual(observed.draw(),ordinary.draw());assert.equal(clockCalls,0);
+  gate.active=true;assert.deepEqual(observed.draw(),ordinary.draw());assert.equal(clockCalls,0);
+  probe.startCapture();gate.active=false;assert.deepEqual(observed.draw(),ordinary.draw());assert.equal(clockCalls,0);
+  gate.active=true;observed.directCalls.length=ordinary.directCalls.length=0;
+  assert.deepEqual(observed.draw(),ordinary.draw());assertRestored(observed,originals);
+  assert.equal(clockCalls,36);const report=probe.stopCapture();assert.equal(report.complete,true);
+  assert.equal(report.color.attempts,3);assert.equal(report.shadow.attempts,3);assert.equal(report.color.equalRanges,3);assert.equal(report.shadow.equalRanges,3);
+  assert.equal(report.entries.length,3);assert.ok(observed.handle.read().entries.every(row=>Number.isSafeInteger(row.validationEntryId)));
+  const contract=f=>f.directCalls.map(call=>({receiver:call.receiver===f.renderer,phase:call.args[1]===null?'shadow':'color',sourceObject:call.args[4].name,material:call.args[3].type,group:call.args[5],camera:call.args[0]===f.cam}));
+  assert.deepEqual(contract(observed),contract(ordinary));assert.deepEqual(observed.draw(),ordinary.draw());assert.equal(clockCalls,36);
+  for(const name of ['pooledCalls','pooledRenders','colorCalls','shadowCalls','fallbacks','observerErrors','preparationFailures','scopedEntries'])assert.equal(observed.handle.read()[name],ordinary.handle.read()[name],name);
+});
+
+for(const changedCount of [3,-.5])test(`observer retains the live material mutation boundary between source-range checks (count=${changedCount})`,()=>{
+  function run(observe){
+    const events=[],gate={active:true},probe=observe?new SharedGeometryValidationProbe(gate,()=>0):undefined;
+    const f=fixture({options:{validationProbe:probe}}),source=f.meshes[0].geometry,range={start:0,count:6};
+    source.drawRange=new Proxy(range,{
+      getOwnPropertyDescriptor(target,key){events.push(['descriptor',String(key),target[key]]);return Reflect.getOwnPropertyDescriptor(target,key);},
+      get(target,key,receiver){events.push(['read',String(key),target[key]]);return Reflect.get(target,key,receiver);}
+    });
+    f.beforeDirect=({object,material,phase})=>{
+      if(object!==f.meshes[0]||phase!=='shadow')return;
+      Object.defineProperty(material,'wireframe',{configurable:true,enumerable:true,get(){
+        events.push(['material','wireframe']);range.count=changedCount;
+        Object.defineProperty(material,'wireframe',{configurable:true,enumerable:true,writable:true,value:false});return false;
+      }});
+    };
+    f.tap=({object,geometry,phase})=>events.push(['draw',object.name,phase,geometry===object.geometry?'source':'page']);
+    probe?.startCapture();const rows=f.draw(),report=probe?.stopCapture();
+    return {events,rows,report,stats:f.handle.read()};
+  }
+  const ordinary=run(false),observed=run(true);
+  assert.deepEqual(observed.events,ordinary.events);assert.deepEqual(observed.rows,ordinary.rows);
+  assert.deepEqual(observed.events.slice(0,5),[['descriptor','start',0],['descriptor','count',6],['material','wireframe'],['descriptor','start',0],['descriptor','count',changedCount]]);
+  assert.equal(observed.report.complete,true);assert.equal(observed.report.shadow.firstRange.calls,3);assert.equal(observed.report.shadow.secondRange.calls,3);
+  assert.equal(observed.stats.fallbacks,ordinary.stats.fallbacks);assert.equal(observed.stats.pooledCalls,ordinary.stats.pooledCalls);
+  if(changedCount===3){assert.equal(observed.report.shadow.differentRanges,1);assert.equal(observed.stats.fallbacks,0);}
+  else {assert.equal(observed.report.shadow.invalidSecondRanges,1);assert.equal(observed.report.shadow.validationFailures,0);assert.equal(observed.stats.fallbacks,1);assert.equal(observed.stats.entries[0].fallbackReason,'unsupported-draw-range');}
+});
+
+test('validator exceptions retain the original fallback and source getter call order',()=>{
+  function run(observe){
+    const events=[],probe=observe?new SharedGeometryValidationProbe({active:true},()=>0):undefined;
+    const f=fixture({options:{validationProbe:probe}}),error=new Error('live descriptor changed');
+    Object.defineProperty(f.meshes[0],'customDepthMaterial',{configurable:true,get(){events.push('customDepthMaterial');throw error;}});
+    f.tap=({object,geometry,phase})=>events.push([object.name,phase,geometry===object.geometry?'source':'page']);
+    probe?.startCapture();const rows=f.draw(),report=probe?.stopCapture();return{events,rows,report,stats:f.handle.read()};
+  }
+  const ordinary=run(false),observed=run(true);assert.deepEqual(observed.events,ordinary.events);assert.deepEqual(observed.rows,ordinary.rows);
+  assert.equal(observed.stats.observerErrors,ordinary.stats.observerErrors);assert.equal(observed.stats.fallbacks,1);assert.equal(observed.report.complete,true);
+  assert.equal(observed.report.shadow.validation.throws,1);assert.equal(observed.report.shadow.failureReasons['validation-error'],1);assert.equal(observed.report.shadow.firstRange.calls,2);
+});
+
+test('observation preserves a direct draw exception, page restoration and single invocation even when the clock fails',()=>{
+  for(const clockFails of [false,true]){
+    const error=new Error('native draw failed'),probe=new SharedGeometryValidationProbe({active:true},()=>{if(clockFails)throw new Error('clock failed');return 0;});
+    const f=fixture({options:{validationProbe:probe}}),originals=f.meshes.map(sourceDescriptors);let directCalls=0,page,range;
+    f.tap=({geometry})=>{directCalls++;page=geometry;range={...geometry.drawRange};throw error;};probe.startCapture();
+    assert.throws(()=>f.draw(),value=>value===error);assert.equal(directCalls,1);assertRestored(f,originals);
+    assert.equal(range.count,6);assert.deepEqual(page.drawRange,{start:0,count:0});
+    const report=probe.stopCapture();assert.equal(report.shadow.attempts,1);assert.equal(report.shadow.directThrows,1);assert.equal(report.shadow.pairedRanges,1);
+    assert.equal(report.complete,!clockFails);assert.equal(f.handle.read().fallbacks,0);
+  }
+});
+
+test('a native second-range exception keeps its original call order and thrown object',()=>{
+  function run(observe){
+    const events=[],error=new Error('range changed during live material check'),probe=observe?new SharedGeometryValidationProbe({active:true},()=>0):undefined;
+    const f=fixture({options:{validationProbe:probe}});let changed=false;
+    f.meshes[0].geometry.drawRange=new Proxy({start:0,count:6},{getOwnPropertyDescriptor(target,key){events.push(['descriptor',String(key)]);if(changed)throw error;return Reflect.getOwnPropertyDescriptor(target,key);}});
+    f.beforeDirect=({object,material,phase})=>{if(object===f.meshes[0]&&phase==='shadow')Object.defineProperty(material,'wireframe',{configurable:true,get(){events.push(['material']);changed=true;return false;}});};
+    probe?.startCapture();assert.throws(()=>f.draw(),value=>value===error);return{events,report:probe?.stopCapture(),stats:f.handle.read(),directCalls:f.directCalls.length};
+  }
+  const ordinary=run(false),observed=run(true);assert.deepEqual(observed.events,ordinary.events);assert.equal(observed.directCalls,ordinary.directCalls);assert.equal(observed.directCalls,0);
+  assert.equal(observed.stats.fallbacks,ordinary.stats.fallbacks);assert.equal(observed.stats.observerErrors,ordinary.stats.observerErrors);
+  assert.equal(observed.report.complete,true);assert.equal(observed.report.shadow.validationPasses,1);assert.equal(observed.report.shadow.secondRange.throws,1);assert.equal(observed.report.shadow.directThrows,1);
+});
+
+const observerFaults={
+  'active read':probe=>Object.defineProperty(probe,'active',{get(){throw new Error('observer active failure');}}),
+  'begin before action':probe=>{probe.beginAttempt=()=>{throw new Error('observer begin failure');};},
+  'validation before action':probe=>{probe.validate=()=>{throw new Error('observer validation failure');};},
+  'validation after action':probe=>{const original=probe.validate.bind(probe);probe.validate=(...args)=>{original(...args);throw new Error('observer validation failure');};},
+  'validation wrong result':probe=>{const original=probe.validate.bind(probe);probe.validate=(...args)=>{original(...args);return 'material-changed';};},
+  'validation missing action':probe=>{probe.validate=()=>null;},
+  'validation duplicated action':probe=>{const original=probe.validate.bind(probe);probe.validate=(token,action)=>original(token,()=>{const result=action();action();return result;});},
+  'first range before action':probe=>{const original=probe.range.bind(probe);probe.range=(token,which,action)=>{if(which==='first')throw new Error('observer range failure');return original(token,which,action);};},
+  'first range after action':probe=>{const original=probe.range.bind(probe);probe.range=(...args)=>{const value=original(...args);if(args[1]==='first')throw new Error('observer range failure');return value;};},
+  'second range before action':probe=>{const original=probe.range.bind(probe);probe.range=(token,which,action)=>{if(which==='second')throw new Error('observer range failure');return original(token,which,action);};},
+  'second range after action':probe=>{const original=probe.range.bind(probe);probe.range=(...args)=>{const value=original(...args);if(args[1]==='second')throw new Error('observer range failure');return value;};},
+  'finish before aggregation':probe=>{probe.finishAttempt=()=>{throw new Error('observer finish failure');};},
+  'finish after aggregation':probe=>{const original=probe.finishAttempt.bind(probe);probe.finishAttempt=(...args)=>{original(...args);throw new Error('observer finish failure');};}
+};
+for(const [name,fault]of Object.entries(observerFaults))test(`observer ${name} fault cannot change or duplicate native checks and draws`,()=>{
+  function run(observe){
+    const events=[],probe=observe?new SharedGeometryValidationProbe({active:true},()=>0):undefined;
+    const f=fixture({options:{validationProbe:probe}});
+    f.meshes[0].geometry.drawRange=new Proxy({start:0,count:6},{getOwnPropertyDescriptor(target,key){events.push(['descriptor',String(key)]);return Reflect.getOwnPropertyDescriptor(target,key);}});
+    f.tap=({object,geometry,phase})=>events.push(['draw',object.name,phase,geometry===object.geometry?'source':'page']);
+    if(probe){probe.startCapture();fault(probe);}const rows=f.draw(),report=probe?.stopCapture();
+    return{events,rows,report,stats:f.handle.read()};
+  }
+  const ordinary=run(false),observed=run(true);assert.deepEqual(observed.events,ordinary.events);assert.deepEqual(observed.rows,ordinary.rows);
+  assert.equal(observed.stats.pooledCalls,ordinary.stats.pooledCalls);assert.equal(observed.stats.fallbacks,0);assert.equal(observed.stats.observerErrors,0);
+  assert.equal(observed.report.complete,false);assert.ok(observed.report.observerErrors>0);
+});
+
+test('a finishing observer exception cannot replace a native direct exception or repeat the draw',()=>{
+  const probe=new SharedGeometryValidationProbe({active:true},()=>0),f=fixture({options:{validationProbe:probe}}),error=new Error('native direct error');let draws=0;
+  f.tap=()=>{draws++;throw error;};probe.finishAttempt=()=>{throw new Error('observer finish error');};probe.startCapture();
+  assert.throws(()=>f.draw(),value=>value===error);assert.equal(draws,1);assert.equal(f.handle.read().scopedEntries,0);
+  const report=probe.stopCapture();assert.equal(report.complete,false);assert.equal(report.observerErrors,1);
+});
+
+test('nested native rendering and restoration guards do not become extra observed draw helpers',async()=>{
+  const probe=new SharedGeometryValidationProbe({active:true},()=>0),ordinary=fixture(),observed=fixture({options:{validationProbe:probe}});
+  for(const f of [ordinary,observed]){let nested=false;f.tap=({level})=>{if(level===0&&!nested){nested=true;f.renderer.render(f.scene,f.cam);}};}
+  probe.startCapture();assert.deepEqual(observed.draw(),ordinary.draw());
+  let report=probe.read();assert.equal(report.color.attempts,3);assert.equal(report.shadow.attempts,3);assert.equal(report.color.firstRange.calls,3);assert.equal(report.shadow.firstRange.calls,3);
+  observed.canvas.dispatchEvent(new Event('webglcontextlost'));observed.canvas.dispatchEvent(new Event('webglcontextrestored'));
+  report=probe.read();assert.equal(report.color.attempts,3);assert.equal(report.shadow.attempts,3);assert.equal(report.shadow.firstRange.calls,3);
+  await flushPreparation();observed.draw();report=probe.stopCapture();
+  assert.equal(report.complete,true);assert.equal(report.color.attempts,6);assert.equal(report.shadow.attempts,6);assert.equal(report.color.equalRanges,6);assert.equal(report.shadow.equalRanges,6);
+});
 
 test('source assumptions are pinned to the reviewed Three 0.185.1 collection, bounds and draw paths',()=>{
   const root=resolve(dirname(createRequire(import.meta.url).resolve('three')),'..');
