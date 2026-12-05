@@ -1,0 +1,94 @@
+name: Belle Isle offscreen desktop timeline (diagnostic only)
+
+on:
+  push:
+    branches:
+      - upgrade-redesign-belle-offscreen-trace-20261204
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-offscreen-native-trace-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BELLE_OFFSCREEN_TRACE_EXPECTED_HEAD: ${{ github.sha }}
+
+# This isolated branch lane records the original full scene and original driver.
+# Its only added query flags are renderTrace=1 and water-check=1; no scene reduction.
+# Never change GITHUB_SHA, the historical trace workflow, or sustained gates.
+# Trace overhead cannot approve release performance or physical-device acceptance.
+jobs:
+  build:
+    if: github.ref == 'refs/heads/upgrade-redesign-belle-offscreen-trace-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Bind the exact current source, unchanged driver, and default build
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci
+          node --test scripts/offscreen-trace.test.mjs scripts/offscreen-pass-observer.test.mjs scripts/sustained-submission.test.mjs
+          node scripts/offscreen-trace-preload.mjs --write-build-inputs
+          npm run build
+          node scripts/offscreen-trace-preload.mjs --write-build-receipt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-offscreen-trace-game-${{ github.sha }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+  trace:
+    needs: build
+    name: Native desktop full scene offscreen timeline
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/renderSubmissionDiagnostics.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-offscreen-trace-game-${{ github.sha }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install the original native Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Observe the unchanged ninety-second desktop full-scene driver
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: node --import ./scripts/offscreen-trace-preload.mjs scripts/sustained-ride-profile.mjs
+      - name: Retain raw timeline, CPU samples, source receipts, and original failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-offscreen-native-trace-NOT-release-full-desktop-${{ github.sha }}
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/offscreen-trace/full/desktop/
+          if-no-files-found: error
+          retention-days: 14
