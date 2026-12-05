@@ -85,3 +85,15 @@ test('browser visibility, focus and open dialogs pause the actual controller wit
   modal=false;weather.update(.1,live);assert.equal(weather.getSnapshot().simulationTime,time+.1);weather.dispose();
  }finally{if(prior)Object.defineProperty(globalThis,'document',prior);else Reflect.deleteProperty(globalThis,'document');}
 });
+
+test('live weather overrides are transient and restore updated manual preferences',()=>{
+ const w=installWorldWeather(new T.Scene(),terrain());
+ w.configure({mode:'fog',windSpeed:3,particles:false});
+ w.setLiveConditions({mode:'rain',rain:.25,windSpeed:10});
+ assert.equal(w.getSettings().mode,'rain');assert.equal(w.getSettings().windSpeed,10);assert.equal(w.getSettings().particles,false);
+ w.configure({windSpeed:5,thunder:true});
+ assert.equal(w.getSettings().windSpeed,10);assert.equal(w.getSettings().thunder,true);
+ w.setLiveConditions(null);
+ assert.equal(w.getSettings().mode,'fog');assert.equal(w.getSettings().windSpeed,5);assert.equal(w.getSettings().thunder,true);
+ w.dispose();
+});
