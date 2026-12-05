@@ -147,14 +147,20 @@ try{
   assert.equal(snapshot.rendering?.contextLost,false,'GPU context must not become lost.');
  }
  await shot('desktop-after-36s-high');
- const visibleMovement=first.fleet.cars.some(before=>report.samples.some(s=>
-  s.fleet?.cars?.some(after=>after.kind===before.kind&&
-    Math.hypot(before.x-after.x,before.z-after.z)>0.5)));
- report.motionObserved=visibleMovement;
- if(!visibleMovement)report.warnings.push('No ambient position changed by >0.5m in the sampled wall time; native motion acceptance remains open.');
+ // Multiple Chryslers share the same kind. Compare immutable fleet indices
+ // instead of kinds so one stationary car cannot borrow another car's motion.
+ report.vehicleMotion=first.fleet.cars.map(before=>{
+  const distances=report.samples.flatMap(s=>s.fleet?.cars??[])
+   .filter(after=>after.id===before.id)
+   .map(after=>Math.hypot(before.x-after.x,before.z-after.z));
+  return {id:before.id,kind:before.kind,maxObservedTravelM:Math.max(0,...distances)};
+ });
+ report.motionObserved=report.vehicleMotion.some(car=>car.maxObservedTravelM>.5);
+ if(!report.motionObserved)
+  report.warnings.push('No individually identified ambient car advanced >0.5m in sampled wall time; software-renderer motion proof remains open.');
  if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' uncaught browser/asset errors.');
  record('36-second desktop observation retained all ten cars without WebGL context loss',
-  {sampleCount:report.samples.length,motionObserved:visibleMovement});
+  {sampleCount:report.samples.length,motionObserved:report.motionObserved,vehicleMotion:report.vehicleMotion});
 
  // The bridge-start camera is >1 km from the island fleet: initialization
  // alone cannot prove any NPC car is instantiated or visibly rendered. Use
@@ -183,10 +189,26 @@ try{
   c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null);
  record('Real Chrysler NPC geometry is loaded near the player on Belle Isle',
   {landmark:'James Scott Memorial Fountain',nearChryslers:near.map(c=>({
-   kind:c.kind,distanceM:Math.round(c.distance),lod:c.lod,
+   id:c.id,kind:c.kind,distanceM:Math.round(c.distance),lod:c.lod,
    state:c.mode
   })),visibleFleetCount:island.fleet.visible});
  await shot('desktop-island-chrysler-high');
+
+ // A valid route is not proof of a rendered aircraft. Wait for the single
+ // high-detail authored Jetson GLB to be loaded and visible on Belle Isle.
+ await page.waitForFunction(()=>{
+  const state=window.autonomousJetsonStatus?.();
+  return state?.enabled&&state.oneAircraft&&state.visible;
+ },null,{timeout:150000});
+ const patrol=await evidence();
+ assert.equal(patrol.jetson.oneAircraft,true);
+ assert.equal(patrol.jetson.visible,true);
+ assert.equal(patrol.rendering.contextLost,false);
+ assert.equal(patrol.quality,'high');
+ record('Actual authored Jetson ONE is loaded and visible on the coastline patrol',
+  {landmark:'James Scott Memorial Fountain',routeLengthM:patrol.jetson.routeLength,
+   loaded:patrol.jetson.oneAircraft,visible:patrol.jetson.visible});
+ await shot('desktop-island-jetson-patrol-high');
  if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' browser or asset errors after Guide travel.');
  report.passed=true;
 }catch(err){
