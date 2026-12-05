@@ -117,6 +117,15 @@ const validateFleet=state=>{
    'Actual Chrysler LOD must match distance-based source thresholds');
  }
 };
+const dismissFirstRideOverlay=async()=>{
+ // Screenshot proof must show rendered vehicles rather than an onboarding
+ // card. Dismiss this through the visible player touch UI, not game internals.
+ const skip=page.getByRole('button',{name:'Skip',exact:true});
+ if(await skip.isVisible()){
+  await skip.tap({timeout:30000});
+  await expect(skip).toBeHidden({timeout:30000});
+ }
+};
 const startRide=async vehicle=>{
  const picker=page.locator('.cinema-ride-picker');
  if(!(await picker.evaluate(el=>el.open)))
@@ -200,6 +209,7 @@ try{
 
  // Test the real gray Cadillac's user-access trunk control with trusted taps.
  await startRide('cadillac');
+ await dismissFirstRideOverlay();
  await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===10,
   null,{timeout:180000});
  const initial=await snapshot();
@@ -271,6 +281,7 @@ try{
  await menu.tap();
  await expect(page.locator('#welcome')).toBeVisible({timeout:120000});
  await startRide('jetson');
+ await dismissFirstRideOverlay();
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:3});
  await page.waitForFunction(()=>document.querySelector('#ridehud')?.hidden===false,
   null,{timeout:180000});
