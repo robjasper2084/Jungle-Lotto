@@ -4,9 +4,9 @@
  */
 export const DETROIT_SKY_LOCATION=Object.freeze({latitude:42.3450366,longitude:-82.97,timeZone:'America/Detroit'});
 const RAD=Math.PI/180;
-const format=new Intl.DateTimeFormat('en-US',{timeZone:DETROIT_SKY_LOCATION.timeZone,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const format=new Intl.DateTimeFormat('en-US',{timeZone:DETROIT_SKY_LOCATION.timeZone,month:'numeric',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const mix=(a:number,b:number,t:number)=>a+(b-a)*Math.max(0,Math.min(1,t));
-export type DetroitSkySample=Readonly<{civilHour:number;label:string;paletteHour:number;direction:[number,number,number];elevationDegrees:number}>;
+export type DetroitSkySample=Readonly<{civilHour:number;month:number;label:string;paletteHour:number;direction:[number,number,number];elevationDegrees:number}>;
 export function detroitSkyAt(epochMs:number):DetroitSkySample{
  if(!Number.isFinite(epochMs))throw new RangeError('Invalid sky timestamp');
  const date=new Date(epochMs);if(!Number.isFinite(date.getTime()))throw new RangeError('Invalid sky timestamp');
@@ -30,7 +30,7 @@ export function detroitSkyAt(epochMs:number):DetroitSkySample{
  const sunriseAngle=Math.acos(Math.max(-1,Math.min(1,-Math.tan(lat)*Math.tan(dec))));
  const daylightPhase=1-Math.abs(angle)/Math.max(.001,sunriseAngle);
  const paletteHour=elevationDegrees>=0?mix(morning?6.1:18.15,12,daylightPhase):elevationDegrees>=-6?mix(morning?6.1:18.15,morning?5:19.6,-elevationDegrees/6):mix(morning?5:19.6,morning?0:24,(-elevationDegrees-6)/12);
- return {civilHour,label:String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' Detroit',paletteHour,direction:[east,up,-north],elevationDegrees};
+ return {civilHour,month:part('month'),label:String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' Detroit',paletteHour,direction:[east,up,-north],elevationDegrees};
 }
 /** At most one astronomical calculation per UTC second, including after tab resume. */
 export class DetroitLiveClock{
