@@ -22,8 +22,8 @@ export function streets(scene,map,terrain,city,street,junctions){
    const g=mesh.geometry;
    return total+Object.values(g.attributes).reduce((n,a)=>n+(a.array?.byteLength??0),0)+(g.index?.array?.byteLength??0);
   },0)??0,
-  cars:sim?.vehicles.map(v=>({
-   kind:v.kind,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,
+  cars:sim?.vehicles.map((v,id)=>({
+   id,kind:v.kind,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,
    distance:Number.isFinite(v.d)?v.d:null,
    lod:v.renderLod??null,modelReady:!!(v.actor||v.model),
    trunkOpened:!!v.trunkOpened,trunkStowed:!!v.trunkStowed,
