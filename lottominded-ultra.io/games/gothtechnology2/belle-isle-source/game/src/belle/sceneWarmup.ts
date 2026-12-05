@@ -86,7 +86,7 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
  const check=()=>{checkStartupAbort(signal);verifyContext();};
  check();
  const gl=renderer.getContext?.(),extension=gl?.getExtension?.('KHR_parallel_shader_compile');
- if(!gl||!extension||!renderer.compile||!renderer.info?.programs)return false;
+ if(!gl||!renderer.compile||!renderer.info?.programs)return false;
  const existing=new Set(renderer.info.programs.map(entry=>entry.program));
  const pending=new Map<WebGLProgram,(typeof renderer.info.programs)[number]>();
  for(const enabled of policies){
@@ -113,7 +113,11 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
   let sliceStart=performance.now();
   for(const [handle,entry] of pending){
    check();
-   const complete=gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR);check();if(!complete)break;
+   // Without KHR, LINK_STATUS can block. Keep that query in this cancellable,
+   // generation-checked owner: Three compileAsync otherwise schedules a timer
+   // that can read an empty material cache after restoration. One synchronous
+   // query cannot be preempted; the existing deadline still rejects overruns.
+   if(extension){const complete=gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR);check();if(!complete)break;}
    const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);check();
    if(!linked){const detail=gl.getProgramInfoLog(handle);check();throw Error('Island shader link failed: '+detail);}
    if(!existing.has(handle))onNewLink();

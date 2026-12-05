@@ -707,7 +707,7 @@
     },
     "src/belle/sceneWarmup.ts": {
       "historicBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
-      "integratedBlob": "a5e371d7305d95cecd555f3b86acccb350668ed5",
+      "integratedBlob": "2b2f232a1b922a8464f6a8b79a2121bbeb169969",
       "edits": [
         {
           "offset": 150,
@@ -740,137 +740,142 @@
           "historicText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
         },
         {
-          "offset": 5490,
+          "offset": 5223,
+          "length": 67,
+          "historicText": " if(!gl||!extension||!renderer.compile||!renderer.info?.programs)return false;\n"
+        },
+        {
+          "offset": 5478,
           "length": 31,
           "historicText": "  setShadows(enabled);\n"
         },
         {
-          "offset": 5597,
+          "offset": 5585,
           "length": 29,
           "historicText": "   checkStartupAbort(signal);\n"
         },
         {
-          "offset": 5896,
+          "offset": 5884,
           "length": 12,
           "historicText": ""
         },
         {
-          "offset": 6006,
+          "offset": 5994,
           "length": 55,
           "historicText": "  gl.flush();await yieldStartupTask();\n"
         },
         {
-          "offset": 6133,
+          "offset": 6121,
           "length": 11,
           "historicText": "  checkStartupAbort(signal);\n  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');\n"
         },
         {
-          "offset": 6385,
-          "length": 309,
+          "offset": 6373,
+          "length": 640,
           "historicText": "   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;\n   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n"
         },
         {
-          "offset": 6812,
+          "offset": 7131,
           "length": 32,
           "historicText": "   entry.getUniforms();\n"
         },
         {
-          "offset": 6871,
+          "offset": 7190,
           "length": 103,
           "historicText": "   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}\n"
         },
         {
-          "offset": 7051,
+          "offset": 7370,
           "length": 22,
           "historicText": " checkStartupAbort(signal);return true;\n"
         },
         {
-          "offset": 7784,
+          "offset": 8103,
           "length": 33,
           "historicText": ""
         },
         {
-          "offset": 8442,
+          "offset": 8761,
           "length": 335,
           "historicText": ""
         },
         {
-          "offset": 9208,
+          "offset": 9527,
           "length": 117,
           "historicText": ""
         },
         {
-          "offset": 9385,
+          "offset": 9704,
           "length": 76,
           "historicText": "  gl.flush();\n"
         },
         {
-          "offset": 9574,
+          "offset": 9893,
           "length": 844,
           "historicText": ""
         },
         {
-          "offset": 10482,
+          "offset": 10801,
           "length": 364,
           "historicText": "  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');\n"
         },
         {
-          "offset": 11168,
+          "offset": 11487,
           "length": 117,
           "historicText": ""
         },
         {
-          "offset": 11384,
+          "offset": 11703,
           "length": 37,
           "historicText": ""
         },
         {
-          "offset": 12433,
+          "offset": 12752,
           "length": 21,
           "historicText": ""
         },
         {
-          "offset": 12892,
+          "offset": 13211,
           "length": 140,
           "historicText": "   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];\n"
         },
         {
-          "offset": 14392,
+          "offset": 14711,
           "length": 164,
           "historicText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
         },
         {
-          "offset": 14669,
+          "offset": 14988,
           "length": 42,
           "historicText": "     setShadows(enabled);\n"
         },
         {
-          "offset": 15054,
+          "offset": 15373,
           "length": 40,
           "historicText": ""
         },
         {
-          "offset": 15545,
+          "offset": 15864,
           "length": 190,
           "historicText": "      this.renderer.getContext?.().flush();\n      await readyOrCancelled(ready,cancel.signal);\n"
         },
         {
-          "offset": 16148,
+          "offset": 16467,
           "length": 62,
           "historicText": "       checkDeadline();program.getUniforms();\n"
         },
         {
-          "offset": 16410,
+          "offset": 16729,
           "length": 38,
           "historicText": "    checkDeadline();\n"
         },
         {
-          "offset": 16650,
+          "offset": 16969,
           "length": 113,
           "historicText": "  }).finally(()=>{signal?.removeEventListener('abort',abort);});\n"
         },
         {
-          "offset": 16998,
+          "offset": 17317,
           "length": 818,
           "historicText": ""
         }

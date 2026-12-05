@@ -250,7 +250,7 @@ for(const parallel of [true,false]){
   };
   const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>({
    getExtension:()=>parallel?{COMPLETION_STATUS_KHR:1}:null,LINK_STATUS:2,isContextLost:()=>false,flush(){},getProgramParameter:()=>true,
-  }),compile:submit,compileAsync:async(root:Object3D,view:PerspectiveCamera,target:Scene)=>{submit(root,view,target);return scene;}};
+  }),compile:submit,compileAsync(){throw Error('Native program readiness must remain owned even without KHR');}};
   await new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{}).prepare(bike);
   assert.equal(submissions,6);
   for(const policy of [false,true]){
@@ -262,10 +262,10 @@ for(const parallel of [true,false]){
  });
 }
 
-test('cancelling between full-scene model batches prevents every remaining native submission',async()=>{
+for(const parallel of [true,false])test('cancelling between full-scene model batches prevents every remaining native submission, parallel='+parallel,async()=>{
  const {scene,camera,sun,bike}=fixture();bike.add(...Array.from({length:130},()=>new Mesh()));
  const cancel=new AbortController(),programs:{program:object;getUniforms():void}[]=[];let calls=0;
- const renderer={info:{programs},getContext:()=>({getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,isContextLost:()=>false,flush(){},getProgramParameter:()=>true}),
+ const renderer={info:{programs},getContext:()=>({getExtension:()=>parallel?{COMPLETION_STATUS_KHR:1}:null,LINK_STATUS:2,isContextLost:()=>false,flush(){},getProgramParameter:()=>true}),
   compile(){calls++;setTimeout(()=>cancel.abort(),0);},compileAsync(){throw Error('unexpected fallback');}};
  await assert.rejects(new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{}).prepare(bike,cancel.signal),{name:'AbortError'});
  assert.equal(calls,1);assert.equal(bike.visible,false);assert.equal(sun.castShadow,true);
