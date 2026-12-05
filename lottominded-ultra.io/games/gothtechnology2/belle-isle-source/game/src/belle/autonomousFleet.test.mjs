@@ -3,7 +3,8 @@ import {Scene} from 'three';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
-import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
+import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,insideIsland,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
+import {AutonomousJetsonPatrol} from './autonomousJetsonPatrol.ts';
 import {traffic} from './roadFlow.mjs';
 import {routes as buildRoadRoutes} from './carRoutes.mjs';
 import islandMap from '../../public/belle/map.json' with {type:'json'};
@@ -31,6 +32,36 @@ test('coastline aerial circuit is closed, deterministic, and stays above terrain
  assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<.01);
  assert.ok(a.y>=65);assert.ok(b.y>=65);
  assert.ok(route.nodes.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)));
+});
+test('real Jetson patrol uses Belle Isle, never the separate mainland shoreline',()=>{
+ const scene=new Scene(),patrol=new AutonomousJetsonPatrol(scene,ground,islandMap);
+ const info=patrol.diagnostics;
+ assert.equal(info.enabled,true);
+ assert.ok(info.routeLength>8000&&info.routeLength<15000,
+  'actual island circuit, not the longer mainland shoreline');
+ patrol.dispose();
+});
+test('coastline Jetson has smooth distance-based flight around the real island',()=>{
+ const course=buildCoastlinePatrol(islandMap.island);
+ assert.ok(course&&course.length>8000);
+ const duration=course.length/course.speed;
+ let previous,smallest=Infinity,largest=0,outside=0,points=0;
+ for(let t=0;t<=Math.floor(duration);t++){
+  const pose=patrolPose(course,t,ground);
+  assert.ok(Number.isFinite(pose.x)&&Number.isFinite(pose.z));
+  assert.ok(pose.y>=60,'keep a generous altitude clear of coastal obstacles');
+  if(previous){
+   const move=Math.hypot(pose.x-previous.x,pose.z-previous.z);
+   smallest=Math.min(smallest,move);largest=Math.max(largest,move);
+  }
+  if(!insideIsland(pose.x,pose.z,islandMap.island))outside++;
+  previous=pose;points++;
+ }
+ assert.ok(smallest>8&&largest<=course.speed+0.1,
+  'arc-length pacing prevents frame-to-frame speed surges');
+ assert.ok(outside/points<.01,'the aircraft must remain at the island coastline');
+ const first=patrolPose(course,0,ground),last=patrolPose(course,duration,ground);
+ assert.ok(Math.hypot(first.x-last.x,first.z-last.z)<.001,'loop must close without teleporting');
 });
 test('parking bays exclude narrow roads, and shift cars into the paved curbside',()=>{
  const bays=parkingBays([road('Casino Way',10),road('Portage Way',50)],ground);
