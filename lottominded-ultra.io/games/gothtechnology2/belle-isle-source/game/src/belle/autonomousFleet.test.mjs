@@ -111,6 +111,67 @@ test('reserved parking areas batch asphalt and bay markings without cycle tracks
  parking.dispose();
  assert.equal(scene.children.length,0);
 });
+test('batched startup parking is byte-for-byte identical to sequential parking meshes',()=>{
+ const maps=[
+  road('Casino Way',-80),road('Strand Drive',0),
+  road('Vista Avenue',80),road('Loiter Way',160)
+ ];
+ const bays=parkingBays(maps,ground);
+ assert.ok(bays.length>=5,'multiple real reserved-style bays required');
+ const reserved=bays.slice(0,4),extra=bays[4];
+ const sequentialScene=new Scene(),batchedScene=new Scene();
+ const sequential=makeParkingBayScene(sequentialScene,ground);
+ const batched=makeParkingBayScene(batchedScene,ground);
+ const sameBytes=(a,b)=>{
+  assert.equal(a.group.children.length,2);
+  assert.equal(b.group.children.length,2);
+  for(let i=0;i<2;i++){
+   const left=a.group.children[i],right=b.group.children[i];
+   assert.equal(left.name,right.name);
+   assert.equal(left.castShadow,right.castShadow);
+   assert.equal(left.receiveShadow,right.receiveShadow);
+   assert.equal(left.material.type,right.material.type);
+   assert.equal(left.material.color.getHex(),right.material.color.getHex());
+   assert.equal(left.material.polygonOffset,right.material.polygonOffset);
+   assert.equal(left.material.polygonOffsetFactor,right.material.polygonOffsetFactor);
+   assert.equal(left.geometry.drawRange.start,right.geometry.drawRange.start);
+   assert.equal(left.geometry.drawRange.count,right.geometry.drawRange.count);
+   for(const name of ['position','normal']){
+    const l=left.geometry.getAttribute(name),r=right.geometry.getAttribute(name);
+    assert.equal(l.itemSize,r.itemSize);
+    assert.equal(l.count,r.count);
+    const bytes=value=>Buffer.from(value.array.buffer,value.array.byteOffset,value.array.byteLength);
+    assert.ok(bytes(l).equals(bytes(r)),name+' must have exactly identical IEEE-754 vertex bytes');
+   }
+   const li=left.geometry.index,ri=right.geometry.index;
+   assert.equal(li.count,ri.count);
+   assert.ok(Buffer.from(li.array.buffer,li.array.byteOffset,li.array.byteLength)
+    .equals(Buffer.from(ri.array.buffer,ri.array.byteOffset,ri.array.byteLength)),
+    'index order and triangle winding must be byte-identical');
+  }
+ };
+ try{
+  for(const bay of reserved)sequential.ensure(bay);
+  batched.ensureMany([...reserved,reserved[0],null,undefined]);
+  assert.equal(sequential.count,4);
+  assert.equal(batched.count,4);
+  assert.equal(sequential.rebuildCount,4);
+  assert.equal(batched.rebuildCount,1,'startup batches known bays into one pair of mesh builds');
+  sameBytes(sequential,batched);
+  // A dynamic reservation later must retain original ensure() behavior.
+  sequential.ensure(extra);batched.ensure(extra);
+  assert.equal(sequential.rebuildCount,5);
+  assert.equal(batched.rebuildCount,2);
+  sameBytes(sequential,batched);
+  batched.ensureMany([extra,reserved[1]]);
+  assert.equal(batched.rebuildCount,2,'duplicate reservations must not upload or rebuild');
+ }finally{
+  sequential.dispose();batched.dispose();
+  assert.equal(sequentialScene.children.length,0);
+  assert.equal(batchedScene.children.length,0);
+ }
+});
+
 test('two Cadillacs join Chrysler traffic and automatically enter/leave parking',()=>{
  const routes=[road('Casino Way',0),road('Strand Drive',250)];
  const mainland=road('East Jefferson Avenue',700);
