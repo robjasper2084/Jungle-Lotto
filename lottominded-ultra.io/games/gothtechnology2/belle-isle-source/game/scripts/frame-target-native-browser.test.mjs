@@ -125,3 +125,60 @@ test('configuration drift fails closed, including an OS-clamped headed window',(
   const value=desktop();mutate(value);assert.throws(()=>assertFrameTargetEnvironment(value,desktopRequest));
  }
 });
+
+// Plain protocol-return fixtures exercise evidence/error ownership only. They
+// are not a browser, do not render, and supply no native focus or timing result.
+function nonBrowserCdpFixture({height=980,disconnectError}={}){
+ const {nativeWindow,...environment}=desktop();
+ environment.availableScreen={width:1920,height:1080,left:0,top:25};
+ const bounds={left:10,top:30,width:1440,height,windowState:'normal'};
+ const noop=async()=>{};
+ const page={url:()=> 'about:blank',evaluate:async()=>structuredClone(environment),
+  setViewportSize:noop,emulateMedia:noop,setContent:noop,waitForFunction:noop};
+ const session={send:async method=>method==='Browser.getWindowForTarget'?{windowId:7}:
+  method==='Browser.getWindowBounds'?{bounds:structuredClone(bounds)}:{}};
+ const context={pages:()=>[page],newCDPSession:async()=>session};
+ const browser={contexts:()=>[context],version:()=> 'non-browser evidence fixture',close:async()=>{if(disconnectError)throw disconnectError;}};
+ return {chromium:{connectOverCDP:async()=>browser},bounds,environment};
+}
+
+test('failed preflight retains raw observations and the original failure through cleanup AggregateError',async()=>fixture('ready',async({options,clean})=>{
+ const observations=[],disconnectError=new Error('fixture disconnect failure');
+ const fake=nonBrowserCdpFixture({height:979,disconnectError});
+ await assert.rejects(launchFrameTargetNativeBrowser(fake.chromium,{...options,viewport:desktopRequest.viewport,observations}),error=>{
+  assert(error instanceof AggregateError);
+  assert.equal(error.errors[0].code,'ERR_ASSERTION');
+  assert.match(error.errors[0].message,/smaller than the capture viewport/);
+  assert(error.errors[1] instanceof AggregateError);assert.equal(error.errors[1].errors[0],disconnectError);
+  return true;
+ });
+ // The same caller-owned trace can be serialized after launch never returns.
+ const retained=JSON.parse(JSON.stringify(observations));
+ const initial=retained.find(row=>row.stage==='preflight-initial');
+ assert.deepEqual(initial.environment.viewport,{width:1440,height:900});
+ assert.deepEqual(initial.environment.outer,{width:1440,height:980});
+ assert.deepEqual(initial.environment.availableScreen,fake.environment.availableScreen);
+ assert.deepEqual(initial.nativeWindow,fake.bounds);
+ assert.deepEqual(initial.rawInsets,{width:0,height:80});
+ assert.deepEqual(initial.requestedBounds,{width:1440,height:980});
+ const failed=retained.find(row=>row.stage==='preflight');
+ assert.equal(failed.environment.nativeWindow.height,979);assert.equal(failed.environment.nativeInsets.height,80);
+ assert.match(failed.failure.message,/smaller than the capture viewport/);
+ assert.match(retained.find(row=>row.stage==='launch-failure').failure.message,/smaller than the capture viewport/);
+ assert.equal(retained.find(row=>row.stage==='cleanup-failure').failure.message,'fixture disconnect failure');
+ await clean();
+}));
+
+test('later reload assertion retains its stage and raw dimensions while owned cleanup still completes',async()=>fixture('ready',async({options,clean})=>{
+ const observations=[],fake=nonBrowserCdpFixture();
+ const native=await launchFrameTargetNativeBrowser(fake.chromium,{...options,viewport:desktopRequest.viewport,observations});
+ try{
+  fake.bounds.height=970;
+  await assert.rejects(native.observeEnvironment('reload'),/smaller than the capture viewport/);
+  const failed=JSON.parse(JSON.stringify(observations)).find(row=>row.stage==='reload');
+  assert.equal(failed.nativeWindow.height,970);assert.equal(failed.environment.nativeWindow.height,970);
+  assert.match(failed.failure.message,/smaller than the capture viewport/);
+  assert.equal(observations.find(row=>row.stage==='preflight').nativeWindow.height,980,'later failure overwrote initial evidence');
+ }finally{await native.close();}
+ await clean();
+}));

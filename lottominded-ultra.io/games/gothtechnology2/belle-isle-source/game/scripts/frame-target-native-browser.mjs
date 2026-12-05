@@ -14,6 +14,10 @@ async function bounded(promise,ms,message){
  let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]);}
  finally{clearTimeout(timer);}
 }
+function failureDetails(error){
+ return {name:error?.name??'Error',message:error?.message??String(error),stack:error?.stack??null,
+  ...(error instanceof AggregateError?{errors:Array.from(error.errors,failureDetails)}:{})};
+}
 
 /** The injectable executable/profile root allow lifecycle tests with real child
  * processes; they do not substitute a renderer or simulate browser evidence. */
@@ -91,14 +95,18 @@ export function assertFrameTargetEnvironment(observed,{viewport,phone,inset={wid
  return observed;
 }
 
-export async function launchFrameTargetNativeBrowser(chromium,{viewport,phone=false,...launchOptions}){
+export async function launchFrameTargetNativeBrowser(chromium,{viewport,phone=false,observations=[],...launchOptions}){
+ assert(Array.isArray(observations),'Browser observations must be a caller-owned array');
+ const record=(stage,details={})=>{const row={stage,...structuredClone(details)};observations.push(row);return row;};
  const owned=await startFrameTargetChrome(launchOptions);
  let browser,closing;
  const remaining=()=>Math.max(1,owned.deadline-Date.now());
  const close=()=>closing??=(async()=>{
   const errors=[];
-  try{if(browser)await bounded(browser.close(),SHUTDOWN_TIMEOUT,'Playwright CDP disconnect timed out');}catch(error){errors.push(error);}
-  try{await owned.close();}catch(error){errors.push(error);}
+  try{if(browser)await bounded(browser.close(),SHUTDOWN_TIMEOUT,'Playwright CDP disconnect timed out');}
+  catch(error){errors.push(error);record('cleanup-failure',{operation:'CDP disconnect',failure:failureDetails(error)});}
+  try{await owned.close();}
+  catch(error){errors.push(error);record('cleanup-failure',{operation:'Owned Chrome cleanup',failure:failureDetails(error)});}
   if(errors.length)throw new AggregateError(errors,'Native browser cleanup failed');
  })();
  try{
@@ -107,33 +115,53 @@ export async function launchFrameTargetNativeBrowser(chromium,{viewport,phone=fa
   const setup=(async()=>{
    const page=context.pages()[0]??await context.newPage();
    const session=await context.newCDPSession(page);
+   const readEnvironment=()=>page.evaluate(()=>({viewport:{width:innerWidth,height:innerHeight},screen:{width:screen.width,height:screen.height},
+    availableScreen:{width:screen.availWidth,height:screen.availHeight,left:screen.availLeft,top:screen.availTop},
+    deviceScaleFactor:devicePixelRatio,touch:navigator.maxTouchPoints>0,coarsePointer:matchMedia('(pointer:coarse)').matches,
+    reducedMotion:matchMedia('(prefers-reduced-motion:reduce)').matches,lightColorScheme:matchMedia('(prefers-color-scheme:light)').matches,
+    forcedColors:matchMedia('(forced-colors:active)').matches,moreContrast:matchMedia('(prefers-contrast:more)').matches,
+    outer:{width:outerWidth,height:outerHeight}}));
    // noDefaults does not initialize Playwright's window-size handling. Size the
    // real headed window before applying the original viewport/device emulation.
-   const inset=await page.evaluate(()=>({width:Math.max(0,outerWidth-innerWidth),height:Math.max(0,outerHeight-innerHeight)}));
+   // Publish each receipt before the next operation can fail. Dimensions are
+   // browser CSS/DIP observations, not a claim about physical display pixels.
+   const initial=record('preflight-initial',{browserVersion:browser.version(),url:page.url()});
+   initial.environment=await readEnvironment();
+   const rawInsets={width:initial.environment.outer.width-initial.environment.viewport.width,height:initial.environment.outer.height-initial.environment.viewport.height};
+   const inset={width:Math.max(0,rawInsets.width),height:Math.max(0,rawInsets.height)};
+   const requestedBounds={width:viewport.width+inset.width,height:viewport.height+inset.height};
+   Object.assign(initial,{rawInsets,inset,requestedBounds});
    const {windowId}=await session.send('Browser.getWindowForTarget');
+   initial.nativeWindow=(await session.send('Browser.getWindowBounds',{windowId})).bounds;
+   const snapshot=async stage=>{
+    const row=record(stage,{url:page.url()});
+    try{row.environment=await readEnvironment();row.nativeWindow=(await session.send('Browser.getWindowBounds',{windowId})).bounds;return row;}
+    catch(error){row.failure=failureDetails(error);throw error;}
+   };
    await session.send('Browser.setWindowBounds',{windowId,bounds:{windowState:'normal'}});
+   await snapshot('preflight-after-normal');
    await session.send('Browser.setWindowBounds',{windowId,bounds:{width:viewport.width+inset.width,height:viewport.height+inset.height}});
+   await snapshot('preflight-after-resize');
    await page.setViewportSize(viewport);
+   await snapshot('preflight-after-viewport');
    await page.emulateMedia({colorScheme:'light',reducedMotion:phone?'reduce':'no-preference',forcedColors:'none',contrast:'no-preference'});
    await session.send('Emulation.setTouchEmulationEnabled',{enabled:phone,maxTouchPoints:1});
    // Apply this last: Playwright's default context has no isMobile/DPR options.
    await session.send('Emulation.setDeviceMetricsOverride',{...viewport,screenWidth:viewport.width,screenHeight:viewport.height,
     deviceScaleFactor:1,mobile:phone,screenOrientation:viewport.width>viewport.height?{type:'landscapePrimary',angle:phone?90:0}:{type:'portraitPrimary',angle:0}});
+   await snapshot('preflight-after-metrics');
    // An empty mobile document otherwise has a 980px layout viewport. Use the
    // game's viewport contract for this pre-navigation configuration observation.
    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">',{timeout:remaining()});
    await page.waitForFunction(expected=>innerWidth===expected.width&&innerHeight===expected.height,viewport,{timeout:remaining()});
-   const observeEnvironment=async()=>{
-    const observed=await page.evaluate(()=>({viewport:{width:innerWidth,height:innerHeight},screen:{width:screen.width,height:screen.height},
-     deviceScaleFactor:devicePixelRatio,touch:navigator.maxTouchPoints>0,coarsePointer:matchMedia('(pointer:coarse)').matches,
-     reducedMotion:matchMedia('(prefers-reduced-motion:reduce)').matches,lightColorScheme:matchMedia('(prefers-color-scheme:light)').matches,
-     forcedColors:matchMedia('(forced-colors:active)').matches,moreContrast:matchMedia('(prefers-contrast:more)').matches,
-     outer:{width:outerWidth,height:outerHeight}}));
+   const observeEnvironment=async(stage='preflight')=>{
+    const row=await snapshot(stage),observed=row.environment;
     // Mobile emulation also overrides JS outerWidth/outerHeight; only CDP's
     // browser-window bounds describe the native headed window and its chrome.
-    const {bounds}=await session.send('Browser.getWindowBounds',{windowId});
+    const bounds=row.nativeWindow;
     observed.nativeWindow={width:bounds.width,height:bounds.height};observed.nativeInsets=inset;
-    return assertFrameTargetEnvironment(observed,{viewport,phone,inset});
+    try{return assertFrameTargetEnvironment(observed,{viewport,phone,inset});}
+    catch(error){row.failure=failureDetails(error);throw error;}
    };
    const environment=await observeEnvironment();
    // Keep the session attached: its device/touch overrides must survive reloads.
@@ -141,6 +169,7 @@ export async function launchFrameTargetNativeBrowser(chromium,{viewport,phone=fa
   })();
   return await bounded(setup,remaining(),'Native Chrome configuration exceeded the 30-second startup deadline');
  }catch(error){
+  record('launch-failure',{failure:failureDetails(error)});
   try{await close();}catch(cleanup){throw new AggregateError([error,cleanup],'Native browser setup and cleanup failed');}
   throw error;
  }

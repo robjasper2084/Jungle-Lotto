@@ -18,7 +18,7 @@ const viewport=phone?{width:390,height:844}:{width:1440,height:900};
 const output=resolve(game,'output/frame-targets',device,new Date().toISOString().replaceAll(/[:.]/g,'-'));
 const report={version:1,device:phone?'phone viewport on Mac':'desktop Mac',viewport,deviceScaleFactor:1,
  requestedQuality:'high',scheduledCaps:[90,30,60],integrationPassed:false,nativePerformanceAccepted:false,
- visualEquivalenceAccepted:false,physicalDeviceResult:false,releaseAccepted:false,errors:[],modules:[],failedRequests:[],cases:[],
+  visualEquivalenceAccepted:false,physicalDeviceResult:false,releaseAccepted:false,errors:[],modules:[],failedRequests:[],cases:[],browserObservations:[],
  limitations:['Observed submit timestamps do not measure GPU completion or presented FPS.',
   'A 90 target on a 60 Hz runner does not establish 90 FPS.',
   'The exact first-resume simulation delta is covered by the deterministic branch test, not this native observer.',
@@ -112,7 +112,7 @@ try{
  const {chromium}=createRequire(resolve(game,'../../package.json'))('@playwright/test');
  server=createCoopStaticServer(resolve(game,'dist'));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  origin='http://127.0.0.1:'+server.address().port;
- nativeBrowser=await launchFrameTargetNativeBrowser(chromium,{viewport,phone});
+ nativeBrowser=await launchFrameTargetNativeBrowser(chromium,{viewport,phone,observations:report.browserObservations});
  ({browser,context,page}=nativeBrowser);report.browser=browser.version();report.browserEnvironment=nativeBrowser.environment;
  page.setDefaultTimeout(60000);
  await page.addInitScript(installFrameTargetObserver);
@@ -143,7 +143,7 @@ try{
  const response=await page.goto(url,{waitUntil:'domcontentloaded'});assert(response);
  report.initialHTML={status:response.status(),sha256:hash(await response.body())};assert.equal(report.initialHTML.status,200);
  assert.equal(report.initialHTML.sha256,files.get('index.html').sha256,'Browser HTML differs from the recorded build');
- report.browserEnvironmentAfterNavigation=await nativeBrowser.observeEnvironment();
+ report.browserEnvironmentAfterNavigation=await nativeBrowser.observeEnvironment('initial-load');
  await page.bringToFront();await page.locator('#welcome[data-state="ready"]').waitFor({timeout:180000});
  report.renderer=await galleryRenderer(page);
  await page.locator('#welcome-settings').click();await page.locator('#quality').selectOption('high');
@@ -157,7 +157,7 @@ try{
  const reloaded=await page.reload({waitUntil:'domcontentloaded'});assert(reloaded);
  report.reloadedHTML={status:reloaded.status(),sha256:hash(await reloaded.body())};assert.equal(report.reloadedHTML.status,200);
  assert.equal(report.reloadedHTML.sha256,files.get('index.html').sha256,'Reloaded HTML differs from the recorded build');
- report.browserEnvironmentAfterReload=await nativeBrowser.observeEnvironment();
+ report.browserEnvironmentAfterReload=await nativeBrowser.observeEnvironment('reload');
  await page.locator('#welcome[data-state="ready"]').waitFor({timeout:180000});
  stage='restored-settings';
  report.restored=await graphics();assertGraphicsState(report.restored,90,{runtime:false});
