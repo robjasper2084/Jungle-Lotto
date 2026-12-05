@@ -1,18 +1,10 @@
 import {sample} from './carRoutes.mjs';
 import {jeffersonSignalPhase} from './jeffersonSignalPlan.ts';
-import {carNames} from './carNames.mjs';
+import {planIslandFleet,createTrafficFleetManager} from './roadFleetManager.mjs';
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
-const ids=Object.keys(carNames);
+
 export function traffic(paths){
- const vehicles=[];
- const clear=p=>vehicles.every(v=>distance(p,v.pose)>9);
- for(const path of paths){
-  const n=Math.ceil(path.length/240);
-  for(let i=0;i<n;i++){
-   const s=(i+.32)*path.length/n,p=sample(path,s);
-   if(clear(p))vehicles.push({path,s,pose:p,speed:0,spin:0,done:new Set(),kind:ids[vehicles.length%ids.length]})
-  }
- }
+ const vehicles=planIslandFleet(paths);
  // Keep the narrow-phase test and sequential movement. A neighbor list has a
  // 20 m safety margin beyond the 44 m query. Refresh before either endpoint
  // can move 10 m on either axis, including loop and spawn teleports.
@@ -28,10 +20,12 @@ export function traffic(paths){
   }
  }
  for(const v of vehicles)relist(v);
- const locks=new Map();
+ const locks=new Map(),manager=createTrafficFleetManager(vehicles);
  function step(dt,t,actors=[]){
-  for(const [key,{v,end}]of locks)if(v.s>end||v.s<end-60)locks.delete(key);
+  manager.update(t,actors);
+  for(const [key,{v,end}]of locks)if(v.state!=='driving'||v.s>end||v.s<end-60)locks.delete(key);
   for(const v of vehicles){
+   if(v.state!=='driving')continue;
    const {path,pose:p,s}=v;
    let limit=p.limit,room=path.length-s;v.turn=0;
    while(v.event<path.events.length&&path.events[v.event].at+4<s)v.event++;
@@ -61,7 +55,7 @@ export function traffic(paths){
     const along=p.dx*x+p.dz*z,lateral=Math.abs(x*p.dz-z*p.dx);
     if(along>0&&lateral<(isPlayer?2.15:1.95))room=Math.min(room,Math.max(0,along-(isPlayer?6.5:6.1)));
    }
-   for(const b of v.near)yieldTo(b.pose,false);
+   for(const b of v.near)if(b.state==='driving')yieldTo(b.pose,false);
    for(const q of actors)yieldTo(q,true);
    const prev=v.speed;
    limit=Math.min(limit,Math.sqrt(Math.max(0,room)*5.4));
@@ -81,5 +75,5 @@ export function traffic(paths){
    }
   }
  }
- return {vehicles,step}
+ return {vehicles,step,stats:manager.stats}
 }
