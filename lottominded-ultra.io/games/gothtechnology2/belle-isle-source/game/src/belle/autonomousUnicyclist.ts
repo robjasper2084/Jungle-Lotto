@@ -1,46 +1,52 @@
 import * as T from 'three';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {buildUnicycleGraph,createUnicycleExplorer} from './unicycleWayfinding.mjs';
 
 const EUC_ASSET='./exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb';
+const RIDER_ASSET='./exports/glb/DS_Hoodie_Woman_01/DS_Hoodie_Woman_01_LOD1.glb';
 const clamp=T.MathUtils.clamp;
 
-// Authored unicycle wheel (GLB) plus an inexpensive, intentionally distinct
-// woman rider proxy. Replace only the rider meshes when a verified female rig
-// is supplied; never substitute or alter the source EUC wheel/axle hierarchy.
-function createFemaleRider(){
- const root=new T.Group();root.name='Female unicyclist · Cycling_Balance';
+// Reuse Swoop Detroit's authored, rigged female avatar wearing the supplied
+// I Love Detroit heart/skyline hoodie, sleeve patch and 313. This is the
+// identical source mesh/texture rather than a substitute painted garment.
+function createFemaleRider(source:T.Group){
+ const root=new T.Group();
+ root.name='DS_Hoodie_Woman_01 · I Love Detroit · Cycling_Balance';
  root.userData.animationState='Cycling_Balance';
- const gear=new T.MeshStandardMaterial({color:0x3f6477,roughness:.88,metalness:.02});
- const trousers=new T.MeshStandardMaterial({color:0x1c2932,roughness:.93});
- const skin=new T.MeshStandardMaterial({color:0x98644b,roughness:.93});
- const helmet=new T.MeshStandardMaterial({color:0xe1b95d,roughness:.52,metalness:.07});
- const hair=new T.MeshStandardMaterial({color:0x221614,roughness:.96});
- const boot=new T.MeshStandardMaterial({color:0x22282d,roughness:.9});
- const parts=[];
- const segment=(name,radius,length,material,x,y,z)=>{
-  const mesh=new T.Mesh(new T.CapsuleGeometry(radius,Math.max(.01,length-radius*2),4,8),material);
-  mesh.name=name;mesh.position.set(x,y,z);mesh.castShadow=false;root.add(mesh);parts.push(mesh);
-  return mesh;
+ // The rider's shoes rest on the authored electric unicycle's pedal height.
+ root.position.y=.28;
+ source.name='Swoop Detroit DS_Hoodie_Woman_01 · original outfit';
+ root.add(source);
+ let meshCount=0;
+ source.traverse(node=>{if(node instanceof T.Mesh){meshCount++;node.castShadow=true;node.receiveShadow=true;}});
+ const leftLeg=source.getObjectByName('LeftUpLeg');
+ const rightLeg=source.getObjectByName('RightUpLeg');
+ const leftArm=source.getObjectByName('LeftArm');
+ const rightArm=source.getObjectByName('RightArm');
+ const spine=source.getObjectByName('Spine');
+ const base={
+  leftLeg:leftLeg?.rotation.x??0,rightLeg:rightLeg?.rotation.x??0,
+  leftArm:leftArm?.rotation.z??0,rightArm:rightArm?.rotation.z??0,
+  spine:spine?.rotation.z??0,
  };
- const torso=segment('Cyclist jacket',.21,.70,gear,0,1.18,0);
- torso.scale.set(.82,1,.68);
- segment('Cyclist pelvis',.20,.27,trousers,0,.86,0).scale.set(.9,.65,.8);
- const leftLeg=segment('Cycling_Balance left leg',.098,.58,trousers,-.15,.62,.01);
- const rightLeg=segment('Cycling_Balance right leg',.098,.58,trousers,.15,.62,.01);
- segment('Cyclist left shoe',.09,.20,boot,-.15,.35,.16).rotation.x=Math.PI/2;
- segment('Cyclist right shoe',.09,.20,boot,.15,.35,.16).rotation.x=Math.PI/2;
- const leftArm=segment('Cycling_Balance left arm',.075,.56,gear,-.26,1.21,.05);
- const rightArm=segment('Cycling_Balance right arm',.075,.56,gear,.26,1.21,.05);
- segment('Cyclist neck',.08,.13,skin,0,1.61,0);
- segment('Cyclist face',.14,.26,skin,0,1.77,.02);
- segment('Bike helmet',.155,.15,helmet,0,1.92,0);
- segment('Low-profile helmet strap',.026,.22,helmet,.12,1.77,.025);
- segment('Ponytail hair',.078,.36,hair,0,1.66,-.16).rotation.x=.38;
- const uniform=new T.Group();uniform.name='Female rider IK anchor';
- uniform.add(...parts);root.add(uniform);
- return {root,leftLeg,rightLeg,leftArm,rightArm,materials:[gear,trousers,skin,helmet,hair,boot],
-  dispose(){root.traverse(child=>{if(child instanceof T.Mesh)child.geometry.dispose();});for(const material of [gear,trousers,skin,helmet,hair,boot])material.dispose();}
+ return {root,leftLeg,rightLeg,leftArm,rightArm,spine,base,meshCount,
+  dispose(){
+   const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();
+   source.traverse(node=>{
+    if(!(node instanceof T.Mesh))return;
+    geometries.add(node.geometry);
+    for(const m of Array.isArray(node.material)?node.material:[node.material]){
+     materials.add(m);
+     const map=m as T.MeshStandardMaterial;
+     for(const tex of [map.map,map.emissiveMap,map.normalMap,map.roughnessMap,map.metalnessMap,map.aoMap])
+      if(tex)textures.add(tex);
+    }
+   });
+   for(const geometry of geometries)geometry.dispose();
+   for(const material of materials)material.dispose();
+   for(const texture of textures)texture.dispose();
+  },
  };
 }
 
@@ -84,12 +90,13 @@ export class AutonomousUnicyclist{
   this.isLoading=true;
   try{
    const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
-   const asset=await new GLTFLoader().loadAsync(EUC_ASSET);
+   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+   const [asset,hoodie]=await Promise.all([loader.loadAsync(EUC_ASSET),loader.loadAsync(RIDER_ASSET)]);
    if(this.isDisposed)return;
    this.wheel=asset.scene;this.wheel.name='Authored DS_EUC_01_LOD1';
    this.wheel.traverse(object=>{if(object instanceof T.Mesh){object.castShadow=false;object.receiveShadow=true;}});
    this.wheelPivot=asset.scene.getObjectByName('Wheel_Pivot')??undefined;
-   this.rider=createFemaleRider();
+   this.rider=createFemaleRider(hoodie.scene);
    this.group.add(this.wheel,this.rider.root);
    this.isLoaded=true;
   }catch(error){
@@ -131,24 +138,26 @@ export class AutonomousUnicyclist{
    const intensity=clamp(pose.speed/5,0,1);
    this.rider.root.rotation.z=pose.lean;
    this.rider.root.rotation.x=-.045*intensity;
-   this.rider.leftLeg.rotation.x=Math.sin(time*pose.speed/Math.max(.5,.255))*.025*intensity;
-   this.rider.rightLeg.rotation.x=-this.rider.leftLeg.rotation.x;
-   this.rider.leftArm.rotation.z=.09*intensity+pose.lean*.45;
-   this.rider.rightArm.rotation.z=-.09*intensity+pose.lean*.45;
+   const pedal=Math.sin(time*pose.speed/Math.max(.5,.255))*.025*intensity;
+   if(this.rider.leftLeg)this.rider.leftLeg.rotation.x=this.rider.base.leftLeg+pedal;
+   if(this.rider.rightLeg)this.rider.rightLeg.rotation.x=this.rider.base.rightLeg-pedal;
+   if(this.rider.leftArm)this.rider.leftArm.rotation.z=this.rider.base.leftArm+.09*intensity+pose.lean*.45;
+   if(this.rider.rightArm)this.rider.rightArm.rotation.z=this.rider.base.rightArm-.09*intensity+pose.lean*.45;
+   if(this.rider.spine)this.rider.spine.rotation.z=this.rider.base.spine+pose.lean*.12;
    if(this.wheelPivot)this.wheelPivot.rotation.x+=Math.min(.25,pose.speed*elapsed/.255);
   }
-  this.drawCalls=near&&this.isLoaded?55:2;
+  this.drawCalls=near&&this.isLoaded?this.rider!.meshCount+37:2;
  }
  get diagnostics(){return {...this.explorer.diagnostics,
   renderLod:this.modelNear?'near':'reduced',drawCallBudget:this.drawCalls,
   assetLoaded:this.isLoaded,loadError:this.loadError??null,
-  model:'DS_EUC_01_LOD1.glb',rider:'Cycling_Balance procedural female rider proxy',
+  model:'DS_EUC_01_LOD1.glb',rider:'DS_Hoodie_Woman_01 · original I Love Detroit hoodie',
   collisionLayer:this.actor.layer,activeCarTrigger:this.actor.active};
  }
  dispose(){
   this.isDisposed=true;this.actor.active=false;
   if(this.scene.userData.unicyclistTrafficActor===this.actor)delete this.scene.userData.unicyclistTrafficActor;
-  this.rider?.dispose();this.silhouetteWheel.geometry.dispose();
+  this.rider?.dispose();
   for(const child of this.fallback.children)if(child instanceof T.Mesh)child.geometry.dispose();
   this.silhouetteMaterial.dispose();
   this.group.removeFromParent();this.rider=undefined;

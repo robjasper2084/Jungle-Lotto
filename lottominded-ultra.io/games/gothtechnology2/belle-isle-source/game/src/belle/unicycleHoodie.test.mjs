@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+const rider=new URL('../../public/exports/glb/DS_Hoodie_Woman_01/DS_Hoodie_Woman_01_LOD1.glb',import.meta.url);
+const texture=new URL('../../public/shared-textures/3eb32749f2744030d25fb9f4226623ea7d6363b343195a16e6deb614d43ce109.webp',import.meta.url);
+const implementation=new URL('./autonomousUnicyclist.ts',import.meta.url);
+test('the unicyclist reuses the actual Swoop Detroit female Detroit-hoodie avatar',()=>{
+ assert(existsSync(rider),'the authored rider model is packaged with Belle Isle');
+ assert(existsSync(texture),'its original hoodie artwork must be available at the resolved URL');
+ const data=readFileSync(rider);
+ assert.equal(data.toString('utf8',0,4),'glTF');
+ const jsonLen=data.readUInt32LE(12);
+ const gltf=JSON.parse(data.toString('utf8',20,20+jsonLen));
+ const root=gltf.nodes.find(n=>n.name==='DS_Hoodie_Woman_01');
+ assert(root,'must be the original woman character, not a procedural replacement');
+ assert.match(root.extras?.garment??'',/Detroit heart skyline hoodie.*313/i);
+ assert(gltf.skins?.length>0,'preserve original rider skeleton for Cycling_Balance');
+ assert(gltf.nodes.some(n=>n.name==='LeftUpLeg'));
+ const expected='../../../shared-textures/3eb32749f2744030d25fb9f4226623ea7d6363b343195a16e6deb614d43ce109.webp';
+ assert(gltf.images.some(image=>image.uri===expected),'preserve the source hoodie image pointer');
+ const src=readFileSync(implementation,'utf8');
+ assert.match(src,/createFemaleRider\(hoodie.scene\)/);
+ assert.match(src,/setMeshoptDecoder\(MeshoptDecoder\)/);
+ assert.doesNotMatch(src,/function createFemaleRider\(\)/);
+});
