@@ -1,4 +1,3 @@
-import {station} from './carNames.mjs';
 import {routes} from './carRoutes.mjs';
 import {traffic} from './roadFlow.mjs';
 import {car,loadCar} from './roadCars.mjs';
@@ -35,10 +34,11 @@ export function streets(scene,map,terrain,city,street,junctions){
    v.actorRetryAt=time+30;
   }).finally(()=>{v.actorLoading=false;});
  }
- function paintCadillac(v,p,night,time){
+ function paintCadillac(v,p,night,time,visible=true){
   if(!v.actor){if(v.d<700)prepareCadillac(v,time);return;}
   const ride=v.actor.ride,parked=v.mode==='parked'||v.mode==='predepart';
-  ride.model.visible=true;views.add(ride.model);
+  ride.model.visible=visible;
+  if(visible)views.add(ride.model);
   ride.riding=true;ride.sim.engine=!parked;ride.sim.gear=parked?'P':'D';
   ride.sim.braking=v.brake;
   ride.sim.pose={
@@ -56,6 +56,8 @@ export function streets(scene,map,terrain,city,street,junctions){
   }
   if(v.mode==='driving')v.trunkOpened=false;
   ride.present(1/30,night,matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const after=ride.accessSnapshot()?.trunk;
+  v.trunkStowed=!after?.open&&(after?.progress??0)<.015;
  }
  return (time,eye,x,z,night,first)=>{
   for(const view of views)view.visible=false;
@@ -67,7 +69,7 @@ export function streets(scene,map,terrain,city,street,junctions){
     sim=traffic(routes(map,city,street,junctions,(x,z)=>{
      const bridge=terrain.bridge(x,z);
      return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
-    }),terrain);
+    }),terrain,map);
     ready=true;scene.userData.carCount=sim.vehicles.length;
    }).catch(console.error);
   }
@@ -85,7 +87,11 @@ export function streets(scene,map,terrain,city,street,junctions){
    if(v.d<820)list.push(v);
   }
   list.sort((a,b)=>a.d-b.d);
-  for(const v of list.slice(0,38)){
+  // Keep the gray Cadillac's hinge closing even when the car is outside
+  // the player's view; it must not depart with an open trunk.
+  for(const v of sim.vehicles)if(isCadillac(v)&&v.actor&&v.d>=820)
+   paintCadillac(v,v.pose,night,time,false);
+  for(const v of list.slice(0,10)){
    const p=v.pose;
    if(isCadillac(v)){paintCadillac(v,p,night,time);continue;}
    if(!v.model){v.model=car(v.kind);scene.add(v.model.root);}
