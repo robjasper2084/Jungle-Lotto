@@ -42,3 +42,9 @@ test('winter palette remains continuous through solar noon',()=>{
   previous=next;
  }
 });
+test('seasonal month follows Detroit midnight instead of UTC',()=>{
+ assert.equal(detroitSkyAt(Date.parse('2027-01-01T04:59:59Z')).month,12);
+ assert.equal(detroitSkyAt(Date.parse('2027-01-01T05:00:00Z')).month,1);
+ assert.equal(detroitSkyAt(Date.parse('2026-07-01T03:59:59Z')).month,6);
+ assert.equal(detroitSkyAt(Date.parse('2026-07-01T04:00:00Z')).month,7);
+});
