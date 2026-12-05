@@ -57,6 +57,14 @@ export function sampleDisplayedRiver(x:number,z:number,frame:DisplayedWaterFrame
  * every world view then consumes that same clock, quality and grid. The old
  * camera/time behavior remains available for standalone warmups and tools. */
 export class DisplayedWaterSurface{
+ private riverPatches=new Set<(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample)=>boolean>();
+ /** Optional rendered shoreline meshes have their own fixed grid. Contacts
+  * sample those same triangles; ordinary scenes retain the original field. */
+ registerRiverPatch(sample:(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample)=>boolean){this.riverPatches.add(sample);return()=>this.riverPatches.delete(sample);}
+ sampleRiver(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample=newWaterSample()){
+  for(const patch of this.riverPatches)if(patch(x,z,frame,out))return out;
+  return sampleDisplayedRiver(x,z,frame,out);
+ }
  private regions:{points:ParkMap['water'][number]['points'];holes:ParkMap['water'][number]['holes'];minX:number;maxX:number;minZ:number;maxZ:number}[];
  private frame:DisplayedWaterFrame=Object.freeze({sequence:0,time:0,centreX:0,centreZ:0,flat:false,running:true,reducedMotion:false});
  adaptive=false;
@@ -91,7 +99,7 @@ export class DisplayedWaterSurface{
  }
  sample(x:number,z:number,out:WaterSample=newWaterSample()){
   if(this.datum(x,z)){out.height=out.datum=INLAND_WATER_DATUM;out.inland=true;out.dx=out.dz=out.normalX=out.normalZ=0;out.normalY=1;return out;}
-  return sampleDisplayedRiver(x,z,this.frame,out);
+  return this.sampleRiver(x,z,this.frame,out);
  }
  height(x:number,z:number){return this.sample(x,z,this.scratch).height;}
 }
@@ -141,7 +149,7 @@ export function fixedWaterPose(surface:DisplayedWaterSurface,x:number,z:number,h
  const scratch=newWaterSample();
  function probe(px:number,pz:number){
   const datum=surface.datum(px,pz);
-  return (frame:DisplayedWaterFrame)=>datum||sampleDisplayedRiver(px,pz,frame,scratch).height;
+  return (frame:DisplayedWaterFrame)=>datum||surface.sampleRiver(px,pz,frame,scratch).height;
  }
  const datum=surface.datum(x,z),centre=probe(x,z),bow=probe(x+s*fore,z+c*fore),stern=probe(x-s*fore,z-c*fore);
  const positive=probe(x+c*side,z-s*side),negative=probe(x-c*side,z+s*side);

@@ -1,14 +1,17 @@
 import type {ParkMap} from './terrain.ts';
 export type Vec={x:number;y:number;z:number};
 export type Solid={x:number;z:number;bottom:number;top:number;radius:number;kind:'tree'|'lamp'|'sign'|'rock'};
+export type RockSupportCenter=Readonly<{x:number;z:number}>;
 /** Static scenery broad phase: one local cell query instead of every tree per physics step. */
 export class FlightSolids {
  private cells=new Map<string,Solid[]>();
  add(s:Solid){const k=Math.floor(s.x/32)+','+Math.floor(s.z/32);const a=this.cells.get(k)||[];a.push(s);this.cells.set(k,a);}
- ray(o:Vec,d:Vec,max:number,half:number,walkRocks=false){let hit=max+1;
+ ray(o:Vec,d:Vec,max:number,half:number,supportRocks?:readonly RockSupportCenter[]|boolean){let hit=max+1;
+  const walkRocks=supportRocks===true;if(typeof supportRocks==='boolean')supportRocks=undefined;
   const end={x:o.x+d.x*max,z:o.z+d.z*max};
   for(let x=Math.floor((Math.min(o.x,end.x)-half-3)/32);x<=Math.floor((Math.max(o.x,end.x)+half+3)/32);x++)for(let z=Math.floor((Math.min(o.z,end.z)-half-3)/32);z<=Math.floor((Math.max(o.z,end.z)+half+3)/32);z++)for(const s of this.cells.get(x+','+z)||[]){
    if(walkRocks&&s.kind==='rock')continue;
+   if(s.kind==='rock'&&supportRocks?.some(p=>p.x===s.x&&p.z===s.z))continue;
    const r=s.radius+half,ox=o.x-s.x,oz=o.z-s.z,a=d.x*d.x+d.z*d.z,b=2*(ox*d.x+oz*d.z),c=ox*ox+oz*oz-r*r;
    let lo=0,hi=max;if(a<1e-10){if(c>0)continue;}else{const disc=b*b-4*a*c;if(disc<0)continue;lo=Math.max(0,(-b-Math.sqrt(disc))/(2*a));hi=Math.min(max,(-b+Math.sqrt(disc))/(2*a));}
    if(Math.abs(d.y)<1e-8){if(o.y<s.bottom||o.y>s.top)continue;}else{const a=(s.bottom-o.y)/d.y,b=(s.top-o.y)/d.y;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}

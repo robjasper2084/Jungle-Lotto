@@ -30,6 +30,9 @@ export function createPose(){return {
   handLX:0,handLY:0,handLZ:0,handRX:0,handRY:0,handRZ:0,wristL:0,wristR:0,
 };}
 export type RidePose=ReturnType<typeof createPose>;
+/** Host-owned, already swept on-foot displacement. Never deserialize this from
+ * a player command; external locomotion must retain its own collision authority. */
+export type OnFootLocomotion={x:number;y:number;z:number;headingY:number;speed:number;velocityX:number;velocityZ:number;seconds:number;grounded:boolean};
 export function copyPose(from:RidePose,to:RidePose){Object.assign(to,from);}
 export function lerpPose(a:RidePose,b:RidePose,t:number,out:RidePose){const f=clamp(t,0,1);for(const key of Object.keys(a) as (keyof RidePose)[])out[key]=a[key]+(b[key]-a[key])*f;interpolateFoot(a,b,f,out);out.crashKind=b.crashKind;}
 type Spawn={position:Vec3;headingY:number};
@@ -123,6 +126,21 @@ export class RideController {
   }
   /** Host-validated clear ground for the next recovery; ordinary reset keeps its original spawn. */
   setRecoveryPoint(spawn:Spawn){this.safe={position:{...spawn.position},headingY:spawn.headingY};}
+  /** Additive water/terrain locomotion handoff. The parked wheel, saved recovery
+   * point, progression counters and mounted controller remain authoritative. */
+  acceptOnFootLocomotion(next:OnFootLocomotion){
+    const p=this.pose;
+    if(this.walking.mode!==2||p.footMode!==2||p.footBlend<.99||this.crashed||this.combatFallAge>=0||this.recoveryAge>=0)return false;
+    if(![next.x,next.y,next.z,next.headingY,next.speed,next.velocityX,next.velocityZ,next.seconds].every(Number.isFinite)||typeof next.grounded!=='boolean'||next.seconds<=0||next.seconds>.1)return false;
+    if(Math.max(Math.abs(next.x),Math.abs(next.z))>100000||Math.abs(next.y)>2000||Math.abs(next.headingY)>Math.PI*1e4||Math.abs(next.speed)>8||Math.hypot(next.velocityX,next.velocityZ)>8)return false;
+    if(Math.hypot(next.x-p.x,next.z-p.z)>8*next.seconds+.002||Math.abs(next.y-p.y)>5*next.seconds+.002)return false;
+    const distance=Math.hypot(next.x-p.x,next.z-p.z);
+    Object.assign(p,{x:next.x,y:next.y,z:next.z,headingY:angle(next.headingY),speed:next.speed,velocityX:next.velocityX,velocityZ:next.velocityZ,airHeight:0,airBlend:0,footJump:0,footCrouch:0,footProne:0,footVault:0,footLean:0,rollAngle:0,groundPitch:0,groundRoll:0,stopFoot:0});
+    Object.assign(this.walking,{mode:2,vy:0,carryX:0,carryZ:0,turn:0,vaultAge:-1,msjInputX:next.velocityX,msjInputZ:next.velocityZ,msjVelocityX:next.velocityX,msjVelocityZ:next.velocityZ});
+    this.walking.time+=next.seconds;this.walking.phase+=distance/1.8;p.footTime=this.walking.time;p.footCycle=this.walking.phase;p.footPhase=this.walking.phase%1;
+    this.vx=next.velocityX;this.vz=next.velocityZ;this.velocityY=this.acceleration=0;this.grounded=next.grounded;this.touchedDown=false;this.clearControlResponse();
+    return true;
+  }
   private finishRecovery(){const counts={...this.counts},distance=this.distance,origin=this.spawn;this.reset(this.safe);this.spawn=origin;this.counts=counts;this.distance=distance;}
   private recover(){if(this.recoveryAge>=0)return;if(this.crashed){this.recoveryRest={...this.pose};this.recoveryAge=0;}else this.finishRecovery();}
   step(dt:number,input:RideActions){
