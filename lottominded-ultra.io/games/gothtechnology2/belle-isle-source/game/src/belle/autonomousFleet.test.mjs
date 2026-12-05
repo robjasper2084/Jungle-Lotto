@@ -78,6 +78,12 @@ test('parking bays exclude narrow roads, and shift cars into the paved curbside'
  const q=bays[0].path.p[15],shifted=parkingPose({...q},bays[0],1,{});
  assert.equal(shifted.parked,true);
  assert.ok(Math.hypot(shifted.x-q.x,shifted.z-q.z)>=2.7);
+ const approaching=parkingPose({...q},bays[0],.5,{},1);
+ const departing=parkingPose({...q},bays[0],.5,{},-1);
+ assert.ok(approaching.dx<-.04,'approach nose points toward the curb, not straight down the road');
+ assert.ok(departing.dx>.04,'departure nose points back toward the moving lane');
+ assert.ok(Math.abs(approaching.dz-departing.dz)<1e-10);
+ assert.ok(Math.abs(shifted.dx-q.dx)<1e-10,'a finished parking maneuver ends aligned in its bay');
 });
 test('parking pull-offs never occupy mapped park paths or bicycle lanes',()=>{
  const track=road('Casino Way',10);
@@ -119,13 +125,18 @@ test('two Cadillacs join Chrysler traffic and automatically enter/leave parking'
   new Set(['cadillac','hydraulic-cadillac']));
  assert.ok(fleet.vehicles.some(v=>v.kind.startsWith('chrysler')));
  const seen=new Set();
+ let observedParkingSteer=false;
  for(let n=0;n<1800;n++){
   fleet.step(1/30,n/30,[],[{x:-5000,z:-5000}]);
   for(const v of fleet.vehicles){
    assert.ok(Number.isFinite(v.pose.x)&&Number.isFinite(v.pose.z));
-   if(v.featured)seen.add(v.mode);
+   if(v.featured){
+    seen.add(v.mode);
+    if(v.mode==='approach'&&Math.abs(v.pose.dx)>.04)observedParkingSteer=true;
+   }
   }
  }
+ assert.ok(observedParkingSteer,'Cadillacs visibly steer into parking rather than sliding sideways');
  assert.ok(seen.has('parked'),'at least one featured car completes a parking maneuver');
  assert.ok(seen.has('predepart'),'the car prepares to close up before rejoining traffic');
 });
