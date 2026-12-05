@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import ts from 'typescript';
 import {TrialStartPresentation} from './trialStartPresentation.ts';
 
 function fixture(){
@@ -63,6 +65,73 @@ test('missing frames and a never-ready GPU fail at the bounded 45-second prepara
   if(draw)f.draw();f.advance(45000);await assert.rejects(p,/45 seconds/);assert.equal(f.controller.snapshot.holding,false);
   assert.equal(f.callbacks.size,0);assert.equal(f.paints.size,0);f.controller.dispose();}
 });
+
+async function trialFailureFixture(controller,preparation,staleSnapshot){
+ // Execute the real failure/interrupt methods without constructing the island,
+ // loading CSS/assets, or replacing the actual presentation controller.
+ const source=await readFile(new URL('./islandTrials.ts',import.meta.url),'utf8');
+ const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+ const exports={},events=[],body={dataset:{trialVehicle:'onewheel'},classList:{remove:value=>events.push('remove '+value)}};
+ // Imports are used by construction and other methods; none is invoked by
+ // failedStart/interrupt. A prototype receiver supplies only their real inputs.
+ vm.runInNewContext(compiled,{exports,require:()=>({}),document:{body}},{filename:'islandTrials.ts'});
+ const trials=Object.create(exports.IslandTrials.prototype),course={id:'deadline-course',vehicle:'onewheel'};
+ const terminal=controller.snapshot;
+ let current=course,hidden=false,receipt=JSON.stringify(staleSnapshot);
+ const dataset={offCourse:'true'};
+ Object.defineProperty(dataset,'startPresentation',{get:()=>receipt,set:value=>{
+  assert.equal(current,course,'terminal evidence is saved before the course is cleared');
+  assert.equal(hidden,false,'terminal evidence is saved before the HUD is hidden');
+  receipt=value;events.push('snapshot');
+ }});
+ const hud={dataset};
+ Object.defineProperty(hud,'hidden',{get:()=>hidden,set:value=>{
+  assert.deepEqual(JSON.parse(receipt),terminal,'hiding the HUD cannot leave stale presentation evidence');
+  hidden=value;events.push('hide');
+ }});
+ Object.defineProperty(trials,'current',{get:()=>current,set:value=>{
+  assert.deepEqual(JSON.parse(receipt),terminal,'clearing the course cannot leave stale presentation evidence');
+  current=value;events.push('clear current');
+ }});
+ Object.assign(trials,{startPresentation:controller,preparation,generation:1,preparing:true,run:undefined,
+  audio:{silence:()=>events.push('silence')},board:{open:false},results:{open:false},wingmanHeld:new Set(),
+  hooks:{clear:()=>events.push('clear input'),leave:()=>events.push('leave')},ghostView:{clear:()=>events.push('clear ghosts')},
+  hud,world:{visible:true},clearRoute:()=>events.push('clear route'),boardFeedback:{hidden:true,textContent:''},
+  open:vehicle=>{assert.equal(vehicle,'onewheel');trials.board.open=true;events.push('open board');},
+  canvas:{focus:()=>assert.fail('a failed active trial keeps the existing board focus path')},
+  toast:()=>assert.fail('the open course board receives the existing failure message')});
+ return{trials,events,body};
+}
+
+for(const phase of ['no submission','pending fence','pending paint'])test('the failed trial HUD preserves terminal presentation evidence: '+phase,async()=>{
+ const f=fixture(),preparation=new AbortController();f.advance(100);
+ if(phase==='pending fence')f.setStatus(f.gl.TIMEOUT_EXPIRED);
+ const pending=f.controller.prepare(preparation.signal),rejection=assert.rejects(pending,/Starting-line presentation exceeded 45 seconds/);
+ const stale=f.controller.snapshot;
+ if(phase!=='no submission'){f.draw();f.draw();}
+ if(phase==='pending paint')f.paint();
+ f.advance(45000);await rejection;
+ const terminal=f.controller.snapshot;
+ assert.equal(terminal.state,'failed');assert.equal(terminal.holding,false);assert.equal(terminal.readyAtMs,0);
+ assert.equal(terminal.submittedAtMs,phase==='no submission'?0:100);
+ assert.equal(terminal.gpuReadyAtMs,phase==='pending paint'?100:0);
+ assert.equal(terminal.heldFrames,phase==='no submission'?0:1);
+ const calls={...f.calls},{trials,events,body}=await trialFailureFixture(f.controller,preparation,stale);
+ trials.failedStart('onewheel');
+ assert.deepEqual(JSON.parse(trials.hud.dataset.startPresentation),terminal);
+ assert.deepEqual(f.controller.snapshot,terminal,'interrupt cleanup preserves the terminal phase timestamps');
+ assert.deepEqual(f.calls,calls,'recording terminal evidence cannot render, flush or query the GPU');
+ assert.equal(f.callbacks.size,0);assert.equal(f.paints.size,0);
+ assert.equal(events.filter(event=>event==='snapshot').length,1);
+ assert(events.indexOf('snapshot')<events.indexOf('clear current'));assert(events.indexOf('snapshot')<events.indexOf('hide'));
+ assert.equal(trials.current,undefined);assert.equal(trials.run,undefined);assert.equal(trials.preparing,false);
+ assert.equal(trials.hud.hidden,true);assert.equal(trials.world.visible,false);assert.equal(body.dataset.trialVehicle,undefined);
+ assert.equal(events.filter(event=>event==='clear input').length,1);assert.equal(events.filter(event=>event==='leave').length,1);
+ assert.equal(trials.board.open,true);assert.equal(trials.boardFeedback.hidden,false);
+ assert.equal(trials.boardFeedback.textContent,'Your ride could not get ready. Choose the course to try again.');
+ f.controller.dispose();
+});
+
 test('context loss, a failed fence and a renderer exception cannot become readiness',async()=>{
  for(const kind of ['lost','fence','draw']){const f=fixture();f.draw();const p=f.controller.prepare(new AbortController().signal);p.catch(()=>{});
   if(kind==='lost')f.setLost(true);if(kind==='fence')f.setStatus(f.gl.WAIT_FAILED);if(kind==='draw')f.setError(Error('draw failed'));

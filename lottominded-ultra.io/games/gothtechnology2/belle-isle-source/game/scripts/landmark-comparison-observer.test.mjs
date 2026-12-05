@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import vm from 'node:vm';
 import {installLandmarkComparisonObserver} from './landmark-comparison-observer.mjs';
+import {assertObservedCamera} from './staged-landmark-comparison-contract.mjs';
 
 const identity=()=>[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 function node(id,name,type='Group'){
@@ -34,7 +35,9 @@ function fixture(options={},behavior={}){
  function nativeRender(...args){
   trace.push({kind:'render',receiver:this,args});
   if(behavior.renderError)throw behavior.renderError;
-  renderer.info.render.frame++;Object.assign(renderer.info.render,{calls:0,triangles:0,lines:0,points:0});
+  const entryTarget=target;
+  renderer.info.render.frame+=behavior.frameStep??1;Object.assign(renderer.info.render,{calls:0,triangles:0,lines:0,points:0});
+  behavior.onRender?.(args);
   // Native Three updates the input camera inside render, after observer entry.
   const c=args[1];c.matrixWorld.elements[12]=behavior.x??10.123456789;c.matrixWorldInverse.elements[12]=-c.matrixWorld.elements[12];
   if(behavior.arrayCamera)c.isArrayCamera=true;
@@ -45,7 +48,7 @@ function fixture(options={},behavior={}){
    if(behavior.extraTarget)target=otherTarget;
    const second=behavior.bypassSecond?nativeDirect:renderer.renderBufferDirect;
    directResults.push(second.call(renderer,behavior.extraCamera?otherCamera:c,args[0],{id:63,calls:2,triangles:10},color,conservatory,null));
-   target=null;
+   target=entryTarget;
   }
   if(behavior.changeAfter)c.matrixWorld.elements[12]+=.00001;
   if(behavior.leaveTarget)target=otherTarget;
@@ -121,6 +124,23 @@ test('native render and direct exceptions preserve their original identity and a
  }
 });
 
+test('held serialized render wrapper delegates once despite throwing public-hook metadata accessors',()=>{
+ for(const method of ['render','renderBufferDirect'])for(const nativeThrows of [false,true]){
+  const result={native:'unchanged result'},nativeError=Error('original renderer error'),metadataError=Error('observer hook metadata error');
+  const f=fixture({}, {noColor:true,renderReturn:result,...(nativeThrows?{renderError:nativeError}:{})});
+  const held=f.renderer.render,descriptor=Object.getOwnPropertyDescriptor(f.renderer,method);let metadataReads=0;
+  Object.defineProperty(f.renderer,method,{configurable:true,get(){metadataReads++;throw metadataError;}});
+  if(nativeThrows)assert.throws(()=>held.call(f.renderer,f.scene,f.inputCamera),error=>error===nativeError);
+  else assert.equal(held.call(f.renderer,f.scene,f.inputCamera),result);
+  Object.defineProperty(f.renderer,method,descriptor);
+  assert.equal(metadataReads,1);assert.equal(f.trace.filter(row=>row.kind==='render').length,1);
+  assert.equal(f.trace[0].receiver,f.renderer);assert.equal(f.trace[0].args[0],f.scene);assert.equal(f.trace[0].args[1],f.inputCamera);
+  const receipt=f.api.snapshot();assert.equal(receipt.ready,false);
+  assert(receipt.errors.some(row=>row.where==='begin render observation'&&row.message.includes(metadataError.message)));
+  assert(receipt.firstNativeLedgerFailures[0].issues.includes('begin-observation-error'));
+ }
+});
+
 test('missing landmark names, ambiguous island scenes, stale native frames and truncated inventories fail closed',()=>{
  const missing=fixture();missing.conservatory.name='Different building';missing.draw();assert.equal(missing.api.ready(),false);assert.equal(missing.api.frame(),0);
  const truncated=fixture({maxInventoryNodes:3});truncated.draw();assert.equal(truncated.api.ready(),false);assert(truncated.api.snapshot().errors.length>0);
@@ -160,6 +180,108 @@ test('later forwarding renderer wrappers preserve observed coverage without assu
  f.renderer.renderBufferDirect=function(...args){directs++;return Reflect.apply(beforeDirect,this,args);};
  f.draw();assert.equal(renders,1);assert.equal(directs,3);assert.equal(f.api.ready(),true);
  assert.deepEqual(f.api.snapshot().latest.counters,f.api.snapshot().latest.nativeEndTotals);
+});
+
+test('serialized observer validates interleaved offscreen completions at the boundary and every island history row',()=>{
+ const result={native:'return'},f=fixture({}, {renderReturn:result}),target={id:400};
+ f.draw();f.target(target);assert.equal(f.draw(),result);f.target(null);f.draw();
+ const boundary=f.api.arm();assert.equal(boundary.nativeLedger.completedOffscreenPasses,1);
+ for(let i=0;i<6;i++){
+  f.target(target);assert.equal(f.draw(),result);if(i%2)assert.equal(f.draw(),result);
+  f.target(null);assert.equal(f.draw(),result);
+ }
+ const receipt=f.api.snapshot();assert.equal(receipt.ready,true);assert.doesNotThrow(()=>assertObservedCamera(receipt));
+ assert.equal(receipt.nativeLedger.offscreenAttempts,10);assert.equal(receipt.nativeLedger.completedOffscreenPasses,10);
+ assert.equal(receipt.nativeLedger.invalidOffscreenPasses,0);assert.equal(receipt.nativeLedger.invalidNativePasses,0);
+ assert.equal(f.trace.filter(row=>row.kind==='render').length,18);assert.equal(f.renderer.info.render.frame,18);
+ for(const row of receipt.history.slice(-6)){
+  assert.equal(row.rendererFrameAfter-row.rendererFrameBefore,1);
+  assert.equal(row.rendererFrameAfter-boundary.afterRendererFrame,row.sequence-boundary.afterSequence+
+   row.nativeLedger.completedOffscreenPasses-boundary.nativeLedger.completedOffscreenPasses);
+ }
+ boundary.nativeLedger.completedOffscreenPasses=999;receipt.latest.nativeLedger.completedOffscreenPasses=999;
+ assert.equal(f.api.snapshot().captureWindow.nativeLedger.completedOffscreenPasses,1);
+ assert.equal(f.api.snapshot().latest.nativeLedger.completedOffscreenPasses,10);
+});
+
+test('offscreen entry counts cannot validate skipped, extra, reset, failed or changed native passes',()=>{
+ const cases=[
+  ['missing frame',f=>{f.behavior.frameStep=0;}],
+  ['extra frame',f=>{f.behavior.frameStep=2;}],
+  ['reset frame',f=>{f.behavior.frameStep=-1;}],
+  ['original exception',f=>{f.behavior.renderError=Error('native offscreen failure');}],
+  ['changed target',f=>{f.behavior.leaveTarget=true;}],
+  ['disabled counters',f=>{f.renderer.info.autoReset=false;}],
+  ['changed hook',f=>{f.behavior.onRender=()=>{f.renderer.renderBufferDirect=f.nativeDirect;};}],
+  ['wrong receiver',()=>{}],
+ ];
+ for(const [name,change] of cases){
+  const f=fixture(),target={id:401};f.draw();f.api.arm();const direct=f.renderer.renderBufferDirect;
+  f.target(target);change(f);const nativeError=f.behavior.renderError;
+  const invoke=()=>name==='wrong receiver'?f.renderer.render.call({},f.scene,f.inputCamera):f.draw();
+  if(nativeError)assert.throws(invoke,error=>error===nativeError);else invoke();
+  Object.assign(f.behavior,{frameStep:1,renderError:null,leaveTarget:false,onRender:null});
+  f.renderer.info.autoReset=true;f.renderer.renderBufferDirect=direct;f.target(null);
+  for(let i=0;i<10;i++)f.draw();
+  const receipt=f.api.snapshot();assert.equal(receipt.ready,false,name);
+  assert.equal(receipt.nativeLedger.offscreenAttempts,1,name);assert.equal(receipt.nativeLedger.completedOffscreenPasses,0,name);
+  assert.equal(receipt.nativeLedger.invalidOffscreenPasses,1,name);assert.equal(receipt.captureNativeLedgerFailures,1,name);
+  assert.equal(receipt.firstCaptureNativeLedgerFailures.length,1,name);
+  assert(receipt.firstCaptureNativeLedgerFailures[0].issues.length>0,name);
+  assert.equal(receipt.latest.valid,true,'Later valid islands cannot erase '+name);
+  assert.throws(()=>assertObservedCamera(receipt),/not ready/,name);
+ }
+});
+
+test('extra and skipped offscreen calls cannot cancel into a valid aggregate frame count',()=>{
+ const f=fixture(),target={id:402};f.draw();const boundary=f.api.arm();
+ f.target(target);f.behavior.frameStep=2;f.draw();f.behavior.frameStep=0;f.draw();
+ f.behavior.frameStep=1;f.target(null);f.draw();const receipt=f.api.snapshot();
+ assert.equal(receipt.latest.rendererFrameAfter-boundary.afterRendererFrame,
+  receipt.latest.sequence-boundary.afterSequence+receipt.ignoredOffscreenRenders);
+ assert.equal(receipt.nativeLedger.completedOffscreenPasses,0);assert.equal(receipt.nativeLedger.invalidOffscreenPasses,2);
+ assert.equal(receipt.captureNativeLedgerFailures,2);assert.equal(receipt.ready,false);
+});
+
+test('unobserved calls and counter resets between wrapped renders permanently invalidate the capture ledger',()=>{
+ for(const bypass of [f=>f.nativeRender.call(f.renderer,f.scene,f.inputCamera),f=>{f.renderer.info.render.frame++;},f=>{f.renderer.info.render.frame=0;}]){
+  const f=fixture();f.draw();f.api.arm();bypass(f);f.draw();
+  assert(f.api.snapshot().firstCaptureNativeLedgerFailures[0].issues.includes('unaccounted-native-frame-progression'));
+  for(let i=0;i<10;i++)f.draw();const receipt=f.api.snapshot();
+  assert.equal(receipt.latest.valid,true);assert.equal(receipt.ready,false);assert.equal(receipt.captureNativeLedgerFailures,1);
+ }
+});
+
+test('nested offscreen and island renders cannot be credited as independent completed offscreen passes',()=>{
+ for(const nestedIsland of [false,true]){
+  const f=fixture(),target={id:403};f.draw();f.api.arm();f.target(target);
+  f.behavior.onRender=()=>{f.behavior.onRender=null;if(nestedIsland)f.target(null);f.draw();f.target(target);};
+  f.draw();f.target(null);f.draw();const receipt=f.api.snapshot();
+  assert.equal(f.trace.filter(row=>row.kind==='render').length,4,'Original invocations are forwarded once');
+  assert.equal(receipt.nativeLedger.completedOffscreenPasses,0);assert.equal(receipt.captureNativeLedgerFailures,2);
+  assert(receipt.firstCaptureNativeLedgerFailures.every(row=>row.issues.includes('nested-render')));
+  assert.equal(receipt.ready,false);
+ }
+});
+
+test('other-scene renders after arming remain forbidden even when native progress is complete',()=>{
+ const f=fixture();f.draw();f.api.arm();
+ f.renderer.render({...node(404,'Auxiliary scene','Scene'),isScene:true},f.otherCamera);
+ for(let i=0;i<6;i++)f.draw();const receipt=f.api.snapshot();
+ assert.equal(receipt.nativeLedger.otherScenePasses,1);assert.equal(receipt.nativeLedger.invalidNativePasses,0);
+ assert.equal(receipt.latest.valid,true);assert.equal(receipt.ready,false);
+});
+
+test('preparation ledger failures stay recorded without being miscredited after the one-shot boundary',()=>{
+ const f=fixture(),target={id:405};f.target(target);f.behavior.frameStep=0;f.draw();
+ f.behavior.frameStep=1;f.target(null);f.draw();assert.equal(f.api.ready(),false);assert.equal(f.api.canArm(),true);
+ const boundary=f.api.arm();assert.equal(boundary.nativeLedger.invalidNativePasses,1);
+ for(let i=0;i<6;i++)f.draw();const receipt=f.api.snapshot();
+ assert.equal(receipt.ready,true);assert.equal(receipt.captureNativeLedgerFailures,0);
+ assert.equal(receipt.firstNativeLedgerFailures.length,1);assert.equal(receipt.firstNativeLedgerFailures[0].observationPhase,'preparation');
+ assert.deepEqual(receipt.firstCaptureNativeLedgerFailures,[]);assert.doesNotThrow(()=>assertObservedCamera(receipt));
+ receipt.firstNativeLedgerFailures[0].issues.length=0;
+ assert(f.api.snapshot().firstNativeLedgerFailures[0].issues.length>0);
 });
 
 test('the actual GLTFLoader underscore names select the same retained island without rewriting inventory',()=>{

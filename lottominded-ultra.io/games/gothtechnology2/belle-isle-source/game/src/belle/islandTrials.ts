@@ -540,6 +540,7 @@ export class IslandTrials {
     this.circuit?.cancel(); this.circuit = undefined; this.hooks.online?.()?.stopCircuitPeers();
     this.wingmanHeld.clear(); this.hooks.assistance?.(0, {x: 0, z: 0}, null, 0); this.raceEnvironment = undefined;
     this.preparation?.abort(); this.startPresentation.release(); this.preparation = undefined; this.generation++;
+    this.hud.dataset.startPresentation = JSON.stringify(this.startPresentation.snapshot);
     this.current = undefined; this.run = undefined; this.preparing = false; this.skipNext = false; this.lastRunning = false; this.completed = false;
     this.ghostRecorder = undefined; this.recordedGhost = this.paceGhost = null; this.ghostView.clear();
     this.hud.hidden = true; this.world.visible = false; this.clearRoute(); this.hudAtlas = undefined;
