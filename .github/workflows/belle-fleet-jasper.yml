@@ -35,7 +35,7 @@ jobs:
           node --check src/belle/roadTraffic.mjs
           node --check src/belle/roadFlow.mjs
           node --test src/belle/roadFleetManager.test.mjs
-          node --experimental-strip-types --test src/belle/jasperAvionics.test.ts src/belle/jasperPreferences.test.ts src/belle/cockpitTelemetry.test.ts
+          node --experimental-strip-types --test src/belle/jasperAvionics.test.ts src/belle/jasperPreferences.test.ts src/belle/cockpitTelemetry.test.ts src/belle/cadillacRide.test.ts
           node --test src/belle/cockpitLcd.test.mjs src/belle/cadillacAccess.test.mjs src/belle/cadillacTrunk.test.mjs
       - name: Reject old advisor names in active UI and voice
         run: |
