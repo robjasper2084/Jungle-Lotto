@@ -159,10 +159,10 @@ export function riverPilot(host,p,home,exit){
    }
    // Recheck the lagged camera against terrain; the spring itself must not
    // interpolate the camera through shoreline structures.
-   const ray=cam.position.clone().sub(chaseAim),length=ray.length();
-   if(length>.01){
-    ray.multiplyScalar(1/length);
-    const obstruction=terrain.raycastFlight(chaseAim,ray,length,.15);
+   const ray=cam.position.clone().sub(chaseAim),rayLength=ray.length();
+   if(rayLength>.01){
+    ray.multiplyScalar(1/rayLength);
+    const obstruction=terrain.raycastFlight(chaseAim,ray,rayLength,.15);
     if(obstruction!=null)cam.position.copy(chaseAim).addScaledVector(ray,Math.max(.25,obstruction-.2));
    }
    cam.fov=58;
