@@ -26,6 +26,8 @@ const report={
  hardware:{mobileViewport:true,hasTouch:true,softwareWebGL:true,cpuThrottleRate:3,
   network:{latencyMs:75,downlinkMbps:16,uplinkMbps:3},startupUnthrottled:true},
  qualityRequested:'high',fpsTarget:30,
+ // Functional emulation is independent from native Metal/iPad acceptance.
+ performanceVerified:false,physicalDeviceVerified:false,
  passed:false,checks:[],samples:[],screenshots:[],errors:[],warnings:[],touchEvents:[]
 };
 await mkdir(out,{recursive:true});
@@ -249,6 +251,10 @@ try{
  pass('Mobile trunk closes before switching rides');
  await shot('mobile-cadillac-trunk-closed');
 
+ // Exclude startup, ride selection and touch-driven trunk animation from
+ // the traffic-only animation cadence. This measures RAF completions under
+ // the actual sustained 3x CPU throttle, not real GPU FPS on a mobile chip.
+ const trafficFrameStart=(await snapshot()).frame;
  const started=Date.now();
  for(let i=0;i<7;i++){
   await delay(4000);
@@ -259,6 +265,24 @@ try{
    render:state.render,frame:state.frame,budget});
  }
  const afterBudget=await getBudget();
+ const lastTrafficFrame=report.samples.at(-1)?.frame;
+ const trafficElapsedSeconds=(Date.now()-started)/1000;
+ const trafficRafFrames=(lastTrafficFrame?.total??0)-(trafficFrameStart?.total??0);
+ const trafficLongIntervals=(lastTrafficFrame?.over250??0)-(trafficFrameStart?.over250??0);
+ report.trafficFrameWindow={
+  phase:'active-cadillac-traffic-under-3x-cpu-throttle',
+  elapsedSeconds:Math.round(trafficElapsedSeconds*100)/100,
+  rafFrames:trafficRafFrames,
+  observedRafHz:Math.round(trafficRafFrames/Math.max(.001,trafficElapsedSeconds)*100)/100,
+  intervalsOver250Ms:trafficLongIntervals,
+  rendering:'SwiftShader software WebGL',qualifiedNativePerformance:false,
+ };
+ assert.ok(trafficRafFrames>0&&Number.isFinite(report.trafficFrameWindow.observedRafHz),
+  'Throttled traffic must produce actual animation frames before functional success');
+ if(report.trafficFrameWindow.observedRafHz<25||trafficLongIntervals>0)
+  report.warnings.push('Throttled software-rendered traffic ran at '+
+   report.trafficFrameWindow.observedRafHz+' RAF/s with '+trafficLongIntervals+
+   ' intervals >250ms; mobile rendering smoothness is not approved.');
  const maxHeap=Math.max(beforeBudget.jsHeapUsedMiB,afterBudget.jsHeapUsedMiB,
   ...report.samples.map(s=>s.budget.jsHeapUsedMiB));
  report.jsHeapPeakMiB=maxHeap;
@@ -266,7 +290,8 @@ try{
  assert.ok(maxHeap<768,'Emulated mobile WebGL JS heap exceeded conservative 768 MiB diagnostic cap');
  pass('Throttled 28-second mobile observation retained ten vehicles and a live WebGL context',
   {peakJsHeapMiB:maxHeap,heapGrowthMiB:report.heapGrowthMiB,
-   observations:report.samples.length,frames:report.samples.at(-1)?.frame});
+   observations:report.samples.length,frames:report.samples.at(-1)?.frame,
+   activeTrafficWindow:report.trafficFrameWindow});
  await shot('mobile-traffic-after-throttle');
 
  // Switch using the actual touch menu. Restore full startup speed while
@@ -389,6 +414,7 @@ try{
  await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify({passed:report.passed,checks:report.checks,
   screenshots:report.screenshots,heapPeakMiB:report.jsHeapPeakMiB,
+  activeTrafficWindow:report.trafficFrameWindow,performanceVerified:report.performanceVerified,
   errors:report.errors,warnings:report.warnings},null,2));
  await cdp?.detach().catch(()=>{});
  await context?.close().catch(()=>{});
