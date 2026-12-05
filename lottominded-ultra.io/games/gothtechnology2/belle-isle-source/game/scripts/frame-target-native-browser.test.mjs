@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
 import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {startFrameTargetChrome,launchFrameTargetNativeBrowser,assertFrameTargetEnvironment} from './frame-target-native-browser.mjs';
+import {startFrameTargetChrome,launchFrameTargetNativeBrowser,assertFrameTargetEnvironment,parseFrameTargetProcessGroup,stopFrameTargetProcessGroup} from './frame-target-native-browser.mjs';
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(check,message){
@@ -13,6 +13,15 @@ async function until(check,message){
  assert.fail(message);
 }
 function running(pid){try{process.kill(pid,0);return true;}catch(error){if(error.code==='ESRCH')return false;throw error;}}
+function live(pid){
+ const listing=execFileSync('/bin/ps',['-A','-o','pid=,stat='],{encoding:'utf8',timeout:1000});
+ const row=listing.trim().split(/\r?\n/).map(line=>line.trim().split(/\s+/)).find(fields=>Number(fields[0])===pid);
+ return !!row&&!/^Z[+<>AELNSsVWXl]*$/.test(row[1]);
+}
+function liveGroup(pgid){
+ const listing=execFileSync('/bin/ps',['-A','-o','pid=,ppid=,pgid=,uid=,stat='],{encoding:'utf8',timeout:1000,maxBuffer:1024*1024});
+ return parseFrameTargetProcessGroup(listing,pgid).members.some(row=>!/^Z[+<>AELNSsVWXl]*$/.test(row.state));
+}
 async function fixture(mode,run){
  const root=await mkdtemp(join(tmpdir(),'frame-native-lifecycle-test-'));
  const executablePath=join(root,'child.cjs'),record=join(root,'child.json');
@@ -26,7 +35,13 @@ async function fixture(mode,run){
   'fs.writeFileSync('+JSON.stringify(record)+',JSON.stringify({pid:process.pid,args:process.argv.slice(2),profile}));',
   mode==='exit'?"console.error('fixture startup failure');process.exit(23);":'',
   mode==='stubborn'?"process.on('SIGTERM',()=>{});":'',
-  mode==='timeout'?'':"fs.writeFileSync(path.join(profile,'DevToolsActivePort'),'32123\\n/devtools/browser/lifecycle-fixture\\n');",
+  mode==='descendant'?[
+   "const descendant=require('node:child_process').spawn(process.execPath,['-e',"+
+    JSON.stringify("process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],'ready');setInterval(()=>{},1000);")+','+JSON.stringify(record+'.ready')+"],{stdio:'ignore'});",
+   'fs.writeFileSync('+JSON.stringify(record)+',JSON.stringify({pid:process.pid,args:process.argv.slice(2),profile,descendant:descendant.pid}));',
+   'const ready=setInterval(()=>{if(fs.existsSync('+JSON.stringify(record+'.ready')+")){clearInterval(ready);fs.writeFileSync(path.join(profile,'DevToolsActivePort'),'32123\\n/devtools/browser/lifecycle-fixture\\n');}},10);"
+  ].join('\n'):'',
+  ['timeout','descendant'].includes(mode)?'':"fs.writeFileSync(path.join(profile,'DevToolsActivePort'),'32123\\n/devtools/browser/lifecycle-fixture\\n');",
   mode==='later-exit'?'setTimeout(()=>process.exit(0),500);':'',
   'setInterval(()=>{},1000);'
  ].join('\n'),{mode:0o700});
@@ -37,11 +52,16 @@ async function fixture(mode,run){
   assert.equal(await readFile(join(root,'keep.txt'),'utf8'),'unrelated profile-root file');
   const child=await readRecord().catch(error=>{if(error.code==='ENOENT')return null;throw error;});
   if(child)await until(()=>!running(child.pid),'owned child process leaked');
+  if(child?.descendant)await until(()=>!live(child.descendant),'owned descendant process remained live');
  };
  try{await run({root,record,options,readRecord,clean});}
  finally{
   const child=await readRecord().catch(()=>null);
-  if(child)try{process.kill(-child.pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;}
+  if(child&&liveGroup(child.pid)){
+   try{process.kill(-child.pid,'SIGKILL');}
+   catch(error){if(error.code!=='ESRCH'&&(error.code!=='EPERM'||liveGroup(child.pid)))throw error;}
+   await until(()=>!liveGroup(child.pid),'test fixture could not stop its owned group');
+  }
   await rm(root,{recursive:true,force:true});
  }
 }
@@ -72,6 +92,101 @@ test('startup deadline terminates a real waiting process and removes its profile
 
 test('cleanup escalates when the owned process ignores SIGTERM',async()=>fixture('stubborn',async({options,clean})=>{
  const owned=await startFrameTargetChrome(options);await owned.close();await clean();
+}));
+
+test('leader exit does not hide a live descendant and cleanup preserves another detached group',async()=>fixture('descendant',async(first)=>fixture('ready',async(other)=>{
+ const observations=[],sentry=await startFrameTargetChrome(other.options);
+ try{
+  const owned=await startFrameTargetChrome({...first.options,record:(stage,row)=>observations.push({stage,...row})});
+  const child=await first.readRecord();assert(live(child.descendant));
+  await owned.close();await first.clean();
+  assert(observations.some(row=>row.stage==='process-group-observation'&&row.leaderExited&&row.members.some(member=>member.pid===child.descendant&&!/^Z[+<>AELNSsVWXl]*$/.test(member.state))),'fixture did not exercise the leader/descendant exit race');
+  assert(observations.some(row=>row.stage==='process-group-signal'&&row.signal==='SIGKILL'&&row.sent));
+  assert(observations.some(row=>row.stage==='process-group-stopped'&&row.leaderExited));
+  assert(running(sentry.pid),'unrelated detached process was signaled');
+  assert.match(await readFile(join(sentry.profile,'DevToolsActivePort'),'utf8'),/lifecycle-fixture/);
+ }finally{await sentry.close();}
+ await other.clean();
+})));
+
+test('process inventory parses macOS/Linux states and rejects empty, partial or ambiguous listings',()=>{
+ const snapshot=parseFrameTargetProcessGroup(' 41 1 41 501 Z+\n 42 1 41 501 SE\n 60 1 60 501 S\n',41);
+ assert.equal(snapshot.leader.state,'Z+');assert.deepEqual(snapshot.members.map(row=>row.pid),[41,42]);
+ for(const output of ['', '41 1 41 501', '41 1 unknown 501 S', '41 1 41 501 S\n41 1 41 501 Z', '41 1 41 501 S\ntruncated']){
+  assert.throws(()=>parseFrameTargetProcessGroup(output,41));
+ }
+});
+
+// These syscall-return fixtures exercise cleanup policy only, not native Chrome.
+const groupMember=(state='S',uid=501)=>({pid:42,ppid:1,pgid:41,uid,state});
+test('a confirmed exited leader and zombie-only group need no further signal',async()=>{
+ const records=[];
+ await stopFrameTargetProcessGroup({pid:41,uid:501,leaderExited:()=>true,
+  inspect:async()=>({leader:null,members:[groupMember('Z+')] }),
+  signal:()=>assert.fail('a dead-only group was signaled'),record:(stage,row)=>records.push({stage,...row})});
+ assert.equal(records.at(-1).stage,'process-group-stopped');
+});
+
+test('same-UID leader PID reuse is rejected, while a stale pre-exit snapshot is refreshed',async()=>{
+ const leader={pid:41,ppid:1,pgid:41,uid:501,state:'S'},replacement={leader,members:[leader]};
+ await assert.rejects(stopFrameTargetProcessGroup({pid:41,uid:501,leaderExited:()=>true,inspect:async()=>replacement,
+  signal:()=>assert.fail('a replacement process was signaled')}),/reused the exited Chrome leader PID/);
+ let exited=false,reads=0;const records=[];
+ await stopFrameTargetProcessGroup({pid:41,uid:501,leaderExited:()=>exited,
+  inspect:async()=>{reads++;if(reads===1){exited=true;return replacement;}return {leader:null,members:[]};},
+  signal:()=>assert.fail('a stale process identity was signaled'),record:(stage,row)=>records.push({stage,...row})});
+ assert.equal(reads,2);assert(records.some(row=>row.stage==='process-group-stale-observation'));
+ assert.equal(records.at(-1).stage,'process-group-stopped');
+});
+
+test('SIGKILL EPERM stays in evidence and resolves only after verified terminal inventory',async()=>{
+ const records=[],denied=Object.assign(Error('kill EPERM'),{code:'EPERM',errno:-1,syscall:'kill'});let killed=false;
+ await stopFrameTargetProcessGroup({pid:41,uid:501,leaderExited:()=>true,
+  inspect:async()=>({leader:null,members:[groupMember(killed?'Z':'S')]}),
+  signal:(pid,name)=>{assert.equal(pid,41);if(name==='SIGKILL'){killed=true;throw denied;}},
+  record:(stage,row)=>records.push({stage,...row})});
+ assert(killed);const attempted=records.find(row=>row.stage==='process-group-signal'&&row.signal==='SIGKILL');
+ assert.equal(attempted.failure.code,'EPERM');assert.equal(attempted.failure.syscall,'kill');
+ assert.equal(records.at(-1).reconciledSignalErrors[0].code,'EPERM');
+});
+
+test('live denied, unknown-state, unreadable and foreign-owner groups fail closed',async()=>{
+ const denied=Object.assign(Error('kill EPERM'),{code:'EPERM'});
+ await assert.rejects(stopFrameTargetProcessGroup({pid:41,uid:501,leaderExited:()=>true,
+  inspect:async()=>({leader:null,members:[groupMember('Zunknown')]}),signal:()=>{throw denied;}}),error=>{
+  assert(error instanceof AggregateError);assert(error.errors.includes(denied));return true;
+ });
+ for(const inspect of [
+  async()=>{throw Error('unreadable process inventory');},
+  async()=>({leader:null,members:[groupMember('S',0)]})
+ ]){
+  await assert.rejects(stopFrameTargetProcessGroup({pid:41,uid:501,leaderExited:()=>true,inspect,
+   signal:()=>assert.fail('an unverified group was signaled')}),/unreadable|different UID/);
+ }
+});
+
+test('failed inventory retains the profile and lets the harness exit without waiting on a live child',async()=>fixture('ready',async({root,options,readRecord})=>{
+ const workerPath=join(root,'failed-cleanup-worker.mjs'),receipt=join(root,'failed-cleanup.json');
+ await writeFile(workerPath,[
+  'import {writeFile} from "node:fs/promises";',
+  'import {startFrameTargetChrome} from '+JSON.stringify(new URL('./frame-target-native-browser.mjs',import.meta.url).href)+';',
+  'const observations=[];',
+  'const owned=await startFrameTargetChrome({...'+JSON.stringify(options)+',record:(stage,row)=>observations.push({stage,...row}),inspectProcessGroup:async()=>{throw Error("deliberately unreadable process inventory");}});',
+  'try{await owned.close();throw Error("unexpected cleanup success");}catch(error){',
+  'await writeFile('+JSON.stringify(receipt)+',JSON.stringify({profile:owned.profile,observations,message:error.message}));process.exitCode=1;}'
+ ].join('\n'));
+ const worker=spawn(process.execPath,[workerPath],{stdio:['ignore','ignore','pipe']});
+ let stderr='';worker.stderr.on('data',data=>{stderr+=data;});
+ const ended=new Promise((resolve,reject)=>{worker.once('error',reject);worker.once('exit',(code,signal)=>resolve({code,signal}));});
+ try{
+  await until(()=>worker.exitCode!==null||worker.signalCode!==null,'failed cleanup kept its harness alive: '+stderr);
+  assert.deepEqual(await ended,{code:1,signal:null});
+  const data=JSON.parse(await readFile(receipt,'utf8')),child=await readRecord();
+  assert.equal(data.profile,child.profile);assert(running(child.pid),'unreadable inventory signaled an unverified process');
+  assert.match(await readFile(join(child.profile,'DevToolsActivePort'),'utf8'),/lifecycle-fixture/);
+  assert(data.observations.some(row=>row.stage==='process-profile-retained'&&row.verifiedStopped===false));
+  assert(!data.observations.some(row=>row.stage==='process-profile-removed'));
+ }finally{if(worker.exitCode===null&&worker.signalCode===null){worker.kill('SIGKILL');await ended;}}
 }));
 
 test('an unexpected browser-process exit automatically cleans its profile',async()=>fixture('later-exit',async({root,options,clean})=>{

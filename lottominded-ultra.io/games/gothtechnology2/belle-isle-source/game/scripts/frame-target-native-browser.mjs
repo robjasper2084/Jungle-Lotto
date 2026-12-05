@@ -1,14 +1,17 @@
 /** Native focus/visibility require an externally launched Chrome default context.
  * Playwright-created contexts enable focus emulation, even in headed Chrome. */
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFile,execFileSync,spawn} from 'node:child_process';
 import {rmSync} from 'node:fs';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {promisify} from 'node:util';
 
 export const FRAME_TARGET_CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const STARTUP_TIMEOUT=30000,SHUTDOWN_TIMEOUT=1000;
+const execFileAsync=promisify(execFile),PROCESS_FIELDS=['-A','-o','pid=,ppid=,pgid=,uid=,stat='];
+const processOptions=timeout=>({encoding:'utf8',timeout:Math.max(1,timeout),killSignal:'SIGKILL',maxBuffer:1024*1024});
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function bounded(promise,ms,message){
  let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]);}
@@ -16,23 +19,111 @@ async function bounded(promise,ms,message){
 }
 function failureDetails(error){
  return {name:error?.name??'Error',message:error?.message??String(error),stack:error?.stack??null,
+  code:error?.code??null,errno:error?.errno??null,syscall:error?.syscall??null,
   ...(error instanceof AggregateError?{errors:Array.from(error.errors,failureDetails)}:{})};
+}
+
+/** Both macOS and Linux ps support these numeric fields. Parse the complete -A
+ * listing before filtering: failed/partial inventory must never mean empty. */
+export function parseFrameTargetProcessGroup(output,pgid){
+ assert(Number.isSafeInteger(pgid)&&pgid>0,'Invalid owned process group');
+ assert(typeof output==='string'&&output.trim(),'Empty process inventory');
+ const processes=output.trim().split(/\r?\n/).map(line=>{
+  const fields=line.trim().split(/\s+/);
+  assert(fields.length===5&&fields.slice(0,4).every(value=>/^\d+$/.test(value)),'Malformed process inventory');
+  const [pid,ppid,group,uid]=fields.slice(0,4).map(Number);
+  assert([pid,ppid,group,uid].every(Number.isSafeInteger),'Invalid numeric process inventory');
+  return {pid,ppid,pgid:group,uid,state:fields[4]};
+ });
+ assert(new Set(processes.map(row=>row.pid)).size===processes.length,'Duplicate process inventory');
+ return {leader:processes.find(row=>row.pid===pgid)??null,members:processes.filter(row=>row.pgid===pgid)};
+}
+// ps may append documented BSD/Linux flags. Unknown state text stays live.
+const isLive=row=>!/^Z[+<>AELNSsVWXl]*$/.test(row.state);
+const stopped=snapshot=>!snapshot.members.some(isLive)&&(!snapshot.leader||!isLive(snapshot.leader));
+function assertOwnedGroup(snapshot,pid,uid,leaderHasExited){
+ if(snapshot.leader&&isLive(snapshot.leader)){
+  assert(!leaderHasExited,'A live process reused the exited Chrome leader PID');
+  assert(snapshot.leader.pgid===pid&&snapshot.leader.uid===uid,'Owned Chrome leader changed process-group identity');
+ }
+ assert(snapshot.members.filter(isLive).every(row=>row.uid===uid),'Owned Chrome group contains a live process with a different UID');
+}
+async function readProcessGroup(pid,timeout){
+ const {stdout}=await execFileAsync('/bin/ps',PROCESS_FIELDS,processOptions(timeout));
+ return parseFrameTargetProcessGroup(stdout,pid);
+}
+
+/** Injectable syscall/inventory functions cover failure policy without claiming
+ * to simulate a browser. The real launcher always uses the native defaults. */
+export async function stopFrameTargetProcessGroup({pid,uid,leaderExited,record=()=>{},inspect=readProcessGroup,signal=(group,name)=>process.kill(-group,name)}){
+ const signalErrors=[];
+ for(const name of ['SIGTERM','SIGKILL']){
+  const deadline=Date.now()+SHUTDOWN_TIMEOUT;
+  const observe=async()=>{
+   const row={signal:name,pgid:pid,leaderExited:leaderExited()};
+   try{
+    const exitedBeforeRead=row.leaderExited;
+    const snapshot=await inspect(pid,Math.max(1,deadline-Date.now()));
+    Object.assign(row,snapshot,{leaderExited:leaderExited()});record('process-group-observation',row);
+    if(!exitedBeforeRead&&row.leaderExited&&snapshot.leader&&isLive(snapshot.leader)){
+     // ps may have sampled just before the child exit callback. Do not signal
+     // that stale identity or mistake it for PID reuse without a fresh read.
+     record('process-group-stale-observation',{pgid:pid,reason:'Leader exited while process inventory was being read'});
+     return deadline-Date.now()>50?observe():null;
+    }
+    assertOwnedGroup(snapshot,pid,uid,row.leaderExited);
+    return snapshot;
+   }catch(error){record('process-group-inventory-failure',{...row,failure:failureDetails(error)});throw error;}
+  };
+  let snapshot=await observe();
+  const verified=()=>{
+   if(!snapshot||!leaderExited()||!stopped(snapshot))return false;
+   record('process-group-stopped',{pgid:pid,leaderExited:true,...snapshot,reconciledSignalErrors:signalErrors.map(failureDetails)});
+   return true;
+  };
+  if(verified())return;
+  if(snapshot?.members.some(isLive)){
+   try{signal(pid,name);record('process-group-signal',{pgid:pid,signal:name,sent:true});}
+   catch(error){
+    record('process-group-signal',{pgid:pid,signal:name,sent:false,failure:failureDetails(error)});
+    if(error.code!=='ESRCH'&&error.code!=='EPERM')throw error;
+    signalErrors.push(error);
+   }
+  }
+  while(deadline-Date.now()>50){
+   await delay(50);
+   if(deadline-Date.now()<=50)break;
+   snapshot=await observe();
+   if(verified())return;
+  }
+ }
+ throw new AggregateError([...signalErrors,Error('Owned Chrome leader or live process-group members remained after bounded cleanup')],'Native Chrome process group did not stop');
 }
 
 /** The injectable executable/profile root allow lifecycle tests with real child
  * processes; they do not substitute a renderer or simulate browser evidence. */
-export async function startFrameTargetChrome({executablePath=FRAME_TARGET_CHROME,profileRoot=tmpdir(),startupTimeoutMs=STARTUP_TIMEOUT}={}){
+export async function startFrameTargetChrome({executablePath=FRAME_TARGET_CHROME,profileRoot=tmpdir(),startupTimeoutMs=STARTUP_TIMEOUT,record=()=>{},inspectProcessGroup=readProcessGroup}={}){
  assert(Number.isInteger(startupTimeoutMs)&&startupTimeoutMs>0&&startupTimeoutMs<=STARTUP_TIMEOUT,'Chrome startup must be bounded to at most 30 seconds');
  const profile=await mkdtemp(join(profileRoot,'belle-frame-target-chrome-')),deadline=Date.now()+startupTimeoutMs;
- let child,exited=false,launchError,exitDescription='',stderr='',closing,resolveExit;
- const childExit=new Promise(resolve=>{resolveExit=resolve;});
- const kill=signal=>{
-  if(!child?.pid)return;
-  try{process.kill(-child.pid,signal);}catch(error){if(error.code!=='ESRCH')throw error;}
- };
+ let child,exited=false,launchError,exitDescription='',stderr='',closing,verifiedStopped=false;
+ const uid=process.getuid();
  const onExit=()=>{
-  try{kill('SIGKILL');}catch{}
-  try{rmSync(profile,{recursive:true,force:true});}catch{}
+  // Never retry a failed asynchronous cleanup against a potentially reused PGID,
+  // or erase the retained profile when that cleanup could not verify a stop.
+  if(closing||verifiedStopped)return;
+  try{
+   if(!child?.pid){rmSync(profile,{recursive:true,force:true});return;}
+   const deadline=Date.now()+SHUTDOWN_TIMEOUT;
+   const inspect=()=>parseFrameTargetProcessGroup(execFileSync('/bin/ps',PROCESS_FIELDS,processOptions(deadline-Date.now())),child.pid);
+   let snapshot=inspect();assertOwnedGroup(snapshot,child.pid,uid,exited);
+   if(snapshot.members.some(isLive)){
+    // A live identified leader still binds this fresh fallback to our process.
+    assert(!exited&&snapshot.leader&&isLive(snapshot.leader),'Cannot verify exit-fallback process-group ownership');
+    try{process.kill(-child.pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH'&&error.code!=='EPERM')throw error;}
+   }
+   while(!stopped(snapshot)&&Date.now()<deadline)snapshot=inspect();
+   if(stopped(snapshot))rmSync(profile,{recursive:true,force:true});
+  }catch{/* Preserve the profile whenever synchronous stop verification fails. */}
  };
  const signalHandlers=new Map([['SIGINT',130],['SIGTERM',143],['SIGHUP',129]].map(([signal,code])=>[signal,()=>{
   void close().catch(error=>console.error('Native Chrome cleanup failed:',error)).finally(()=>process.exit(code));
@@ -42,13 +133,18 @@ export async function startFrameTargetChrome({executablePath=FRAME_TARGET_CHROME
   return closing??=(async()=>{
    const errors=[];
    try{
-    kill('SIGTERM');
-    if(child?.pid&&!exited)await bounded(childExit,SHUTDOWN_TIMEOUT,'Chrome did not stop after SIGTERM').catch(()=>{});
-    // Also reap helpers left in the owned process group after its leader exits.
-    kill('SIGKILL');
-    if(child?.pid&&!exited)await bounded(childExit,SHUTDOWN_TIMEOUT,'Chrome did not stop after SIGKILL');
+    if(child?.pid)await stopFrameTargetProcessGroup({pid:child.pid,uid,leaderExited:()=>exited,record,inspect:inspectProcessGroup});
+    verifiedStopped=true;
    }catch(error){errors.push(error);}
-   try{await rm(profile,{recursive:true,force:true});}catch(error){errors.push(error);}
+   if(verifiedStopped){
+    try{await rm(profile,{recursive:true,force:true});record('process-profile-removed',{profile,pgid:child?.pid??null,verifiedStopped:true});}
+    catch(error){errors.push(error);}
+   }else{
+    record('process-profile-retained',{profile,pgid:child?.pid??null,verifiedStopped:false});
+    // The failure must still reach the report/exit status if the OS would not
+    // let us stop a child. Never let its process or stderr handle hang CI.
+    child?.unref();child?.stderr?.destroy();
+   }
    if(errors.length)throw new AggregateError(errors,'Native Chrome cleanup failed');
    removeHandlers();
   })();
@@ -60,8 +156,8 @@ export async function startFrameTargetChrome({executablePath=FRAME_TARGET_CHROME
    '--no-first-run','--no-default-browser-check','--enable-gpu','--use-gl=angle','--use-angle=metal','--new-window','about:blank'
   ],{detached:true,stdio:['ignore','ignore','pipe']});
   child.stderr.on('data',data=>{stderr=(stderr+data.toString()).slice(-4096);});
-  child.once('error',error=>{launchError=error;exited=true;resolveExit();void close().catch(()=>{});});
-  child.once('exit',(code,signal)=>{exited=true;exitDescription=signal||String(code);resolveExit();void close().catch(()=>{});});
+  child.once('error',error=>{launchError=error;exited=true;record('process-leader-error',{pid:child.pid??null,failure:failureDetails(error)});void close().catch(()=>{});});
+  child.once('exit',(code,signal)=>{exited=true;exitDescription=signal||String(code);record('process-leader-exit',{pid:child.pid,code,signal});void close().catch(()=>{});});
   while(Date.now()<deadline){
    if(launchError)throw launchError;
    if(exited)throw Error('Native Chrome exited before debugging was ready ('+exitDescription+'): '+stderr);
@@ -98,7 +194,7 @@ export function assertFrameTargetEnvironment(observed,{viewport,phone,inset={wid
 export async function launchFrameTargetNativeBrowser(chromium,{viewport,phone=false,observations=[],...launchOptions}){
  assert(Array.isArray(observations),'Browser observations must be a caller-owned array');
  const record=(stage,details={})=>{const row={stage,...structuredClone(details)};observations.push(row);return row;};
- const owned=await startFrameTargetChrome(launchOptions);
+ const owned=await startFrameTargetChrome({...launchOptions,record});
  let browser,closing;
  const remaining=()=>Math.max(1,owned.deadline-Date.now());
  const close=()=>closing??=(async()=>{
