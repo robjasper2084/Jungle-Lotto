@@ -168,6 +168,12 @@ try{
  // This retains the player's normal camera, terrain and High-quality graphics.
  const skipFirstRide=page.getByRole('button',{name:'Skip',exact:true});
  if(await skipFirstRide.isVisible())await skipFirstRide.click({timeout:30000});
+ // The Detroit guide button is inside the normally closed Ride menu.
+ // Reach it through the same visible player UI, without force-clicking or
+ // directly dispatching an internal game method.
+ await page.locator('#tools-toggle').click({timeout:60000});
+ await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});
+ await expect(page.locator('#map-open')).toBeVisible();
  await page.locator('#map-open').click({timeout:60000});
  await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
  const fountain=page.locator('#landmarks .landmark').filter({
