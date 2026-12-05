@@ -113,7 +113,7 @@ export function riverPilot(host,p,home,exit){
    steer:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),brake:!!down('Space')});
   const airborne=h.alt>0;
   const autoLeap=!leap&&command.trim<=-.92&&command.throttle>=.95&&
-   h.speed>=5.5&&h.pitch>.12;
+   h.speed>=5.5&&h.pitch>.045;
   if((leap||autoLeap)&&!airborne&&!h.recovery){
    note=h.speed<3?'Reach 7 mph':clearArc()?'':'Find open water';
    noteUntil=clock+2;
@@ -156,6 +156,14 @@ export function riverPilot(host,p,home,exit){
    }else{
     springFollow(cam.position,desired,chaseVelocity,dt,.19,24);
     springFollow(chaseAim,aim,aimVelocity,dt,.15,24);
+   }
+   // Recheck the lagged camera against terrain; the spring itself must not
+   // interpolate the camera through shoreline structures.
+   const ray=cam.position.clone().sub(chaseAim),length=ray.length();
+   if(length>.01){
+    ray.multiplyScalar(1/length);
+    const obstruction=terrain.raycastFlight(chaseAim,ray,length,.15);
+    if(obstruction!=null)cam.position.copy(chaseAim).addScaledVector(ray,Math.max(.25,obstruction-.2));
    }
    cam.fov=58;
   }
