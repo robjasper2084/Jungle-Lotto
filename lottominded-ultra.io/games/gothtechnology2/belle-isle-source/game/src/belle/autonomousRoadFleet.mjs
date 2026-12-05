@@ -107,9 +107,17 @@ export function parkingBays(paths,terrain){
  }
  return bays;
 }
-export function parkingPose(base,bay,portion,out={}){
- const amount=bay.shift*parkEase(portion);
- Object.assign(out,base,{x:base.x-base.dz*amount,z:base.z+base.dx*amount,parked:portion>=.999});
+export function parkingPose(base,bay,portion,out={},direction=0){
+ const t=clamp(portion,0,1),amount=bay.shift*parkEase(t);
+ // During a 30 m approach/departure, tangent direction follows the curved
+ // pull-off instead of sliding the car sideways with a road-aligned bonnet.
+ // The eased path has zero lateral velocity at each end, so parking
+ // straightens naturally and the original road heading is restored on exit.
+ const lateralRate=direction*bay.shift*6*t*(1-t)/30;
+ const dx=base.dx-base.dz*lateralRate,dz=base.dz+base.dx*lateralRate;
+ const length=Math.hypot(dx,dz)||1;
+ Object.assign(out,base,{x:base.x-base.dz*amount,z:base.z+base.dx*amount,
+  dx:dx/length,dz:dz/length,parked:t>=.999});
  return out;
 }
 function findStart(path,bay,occupied){
