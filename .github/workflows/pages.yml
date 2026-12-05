@@ -131,7 +131,7 @@ jobs:
         run: node --test scripts/belle-pages.test.mjs scripts/prune-riding-bundles.test.mjs scripts/share-cinematic-media.test.mjs scripts/share-game-clips.test.mjs scripts/gothtechnology-pages.test.mjs scripts/game-pages.test.mjs scripts/share-ride-vehicles.test.mjs scripts/share-riding-media.test.mjs scripts/optimize-pages-images.test.mjs scripts/lossless-riding-textures.test.mjs scripts/share-unity-stage.test.mjs scripts/share-city-data.test.mjs
       - name: Build lean Pages artifact
         run: |
-          node --test scripts/share-published-ride-textures.test.mjs scripts/share-belle-assets.test.mjs
+          node --test scripts/share-published-ride-textures.test.mjs scripts/share-belle-assets.test.mjs scripts/share-refined-audio-pages.test.mjs
           node scripts/build-pages-artifact.mjs
       - name: Bind emitted Belle Isle bundles to the release manifest
         run: |
