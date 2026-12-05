@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/belle-frame-targets.yml'
+      - '.github/scripts/belle-frame-target-display.swift'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/tools/**'
       - 'lottominded-ultra.io/games/gothtechnology2/package*.json'
@@ -38,6 +39,22 @@ jobs:
           git restore --source=HEAD -- ../research/street-detail-stats.json
           npm --prefix ../.. ci
           (cd ../.. && npx playwright install chrome)
+      - name: Provision a real native desktop for capture
+        timeout-minutes: 2
+        env:
+          FRAME_TARGET_DEVICE: ${{ matrix.device }}
+          FRAME_TARGET_DISPLAY_REPORT: output/frame-targets/${{ matrix.device }}/display.json
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$FRAME_TARGET_DISPLAY_REPORT")"
+          node -e 'require("node:fs").writeFileSync(process.env.FRAME_TARGET_DISPLAY_REPORT, JSON.stringify({version:1,status:"starting",phase:"swift-launch",device:process.env.FRAME_TARGET_DEVICE},null,2)+"\n")'
+          if swift "$GITHUB_WORKSPACE/.github/scripts/belle-frame-target-display.swift" "$FRAME_TARGET_DISPLAY_REPORT" 2>&1 | tee "$(dirname "$FRAME_TARGET_DISPLAY_REPORT")/display.log"; then
+            node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.FRAME_TARGET_DISPLAY_REPORT)); if(r.status!=="ready")throw Error("Display provisioning did not produce a ready receipt")'
+          else
+            display_status=$?
+            FRAME_TARGET_DISPLAY_EXIT="$display_status" node -e 'const fs=require("node:fs"),p=process.env.FRAME_TARGET_DISPLAY_REPORT,r=JSON.parse(fs.readFileSync(p)); r.status="failed";r.swiftExitCode=Number(process.env.FRAME_TARGET_DISPLAY_EXIT);r.failure??="Swift display provisioning failed; see display.log";fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n")'
+            exit "$display_status"
+          fi
       - name: Verify High settings and real browser lifecycle
         env:
           ENV_GALLERY_REQUIRE_METAL: '1'
