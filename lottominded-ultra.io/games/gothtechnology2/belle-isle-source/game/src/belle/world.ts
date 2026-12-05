@@ -230,7 +230,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   void task.then(()=>{yachtTask=undefined;},()=>{yachtTask=undefined;});
   return task;
  }
- const roadTraffic=streets(scene,data,terrain,districts.roads,streetPlan,jeffersonSignals.plan.junctions);
+ const roadTraffic=streets(scene,data,terrain,districts.roads,streetPlan,jeffersonSignals.plan.junctions,root=>islandSky.prepareObject(root));
  let herd:ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>|undefined;
  let preparingHerd=false;
  function wildlife(time:number,x:number,z:number){

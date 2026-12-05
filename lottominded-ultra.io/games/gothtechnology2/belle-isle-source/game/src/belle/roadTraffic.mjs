@@ -3,7 +3,7 @@ import {routes} from './carRoutes.mjs';
 import {traffic} from './roadFlow.mjs';
 import {car,loadCar} from './roadCars.mjs';
 import {checkStartupAbort,startupResource} from './startupWork.ts';
-export function streets(scene,map,terrain,city,street,junctions){
+export function streets(scene,map,terrain,city,street,junctions,prepareObject=()=>{}){
  const toggle=document.getElementById('car-traffic');
  if(toggle){
   toggle.value=localStorage.getItem('belle-car-traffic')||'on';
@@ -12,7 +12,7 @@ export function streets(scene,map,terrain,city,street,junctions){
  const check=new URLSearchParams(location.search).has('check');
  if(check)window.carTrafficStatus=()=>({count:sim?.vehicles.length,visible:views.size,roads:[...new Set(sim?.vehicles.map(v=>v.pose.road))]});
  let sim,ready=false,then=0,dt=0,pendingLoad,retryAfter=0;
- const views=new Set(),players=new Map();
+ const views=new Set(),players=new Map(),finalizedModels=new WeakSet();
  const ensureReady=()=>{
   if(ready)return Promise.resolve();
   if(pendingLoad)return pendingLoad;
@@ -29,6 +29,10 @@ export function streets(scene,map,terrain,city,street,junctions){
  };
  const ensureModel=v=>{
   if(!v.model){v.model=car(v.kind);v.model.root.visible=false;scene.add(v.model.root);}
+  // Scene dressing normally queues a microtask, but this caller can draw the
+  // newly created car in the same update. Finish only this completed model now.
+  // A failed callback leaves it hidden and retryable without rebuilding it.
+  if(!finalizedModels.has(v.model.root)){prepareObject(v.model.root);finalizedModels.add(v.model.root);}
   return v.model;
  };
  const update=(time,eye,x,z,night,first)=>{

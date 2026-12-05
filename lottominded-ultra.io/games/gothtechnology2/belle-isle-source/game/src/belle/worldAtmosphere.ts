@@ -34,6 +34,13 @@ export class WorldAtmosphere {
   if(this.disposed||this.originals.has(material))return;
   this.patch(material);this.originals.set(material,restore);
  }
+ /** Finalize only an explicitly completed model before its first synchronous
+  * draw. Other scene additions keep their original deferred dressing order. */
+ prepareObject(root:T.Object3D){
+  if(this.disposed)return;
+  root.traverse(object=>this.patchObject(object));
+  this.pending.delete(root);
+ }
  flush(){if(this.disposed)return;for(const root of this.pending)root.traverse(object=>this.patchObject(object));this.pending.clear();}
  private patchObject(object:T.Object3D){
   const mesh=object as T.Mesh;if(!mesh.isMesh)return;

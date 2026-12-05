@@ -12,24 +12,39 @@ import ts from 'typescript';
 const sourceName=fileURLToPath(new URL('./roadTraffic.mjs',import.meta.url));
 const source=ts.createSourceFile(sourceName,fs.readFileSync(sourceName,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
 const controller=source.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='streets');assert(controller);
+const carsName=fileURLToPath(new URL('./roadCars.mjs',import.meta.url));
+const cars=ts.createSourceFile(carsName,fs.readFileSync(carsName,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
+const shellParts=cars.statements.filter(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='shell'||
+ ts.isVariableStatement(node)&&node.declarationList.declarations.some(d=>['vertex','fragment','coat'].includes(d.name.getText(cars))));
+assert.equal(shellParts.length,4);
 const code=`
  import * as T from 'three';
  import {checkStartupAbort,startupResource} from './startupWork.ts';
- export function fixture(count=40){
+ import {WorldAtmosphere} from './worldAtmosphere.ts';
+ ${shellParts.map(node=>node.getText(cars)).join('\n')}
+ export function fixture(count=40,finalize=false){
   let enabled='on',loads=0,simulations=0,steps=0,models=0;
-  const hooks={load:async()=>{}};
+  const hooks={load:async()=>{},prepare:()=>{}};
   const localStorage={getItem:()=>enabled,setItem:(_key,value)=>{enabled=value;}};
   const document={getElementById:()=>null},location={search:''},window={};
   const scene=new T.Scene(),eye=new T.Vector3(0,2,0);
+  const owner=finalize?new WorldAtmosphere(scene,new T.Texture()):undefined,finalizations=[];
   const vehicles=Array.from({length:count},(_,i)=>({kind:'chrysler',pose:{x:i*12,y:2,z:10,pitch:0,dx:0,dz:1},s:0,spin:0,speed:0,steer:0,turn:0}));
   const loadCar=()=>{loads++;return hooks.load();};
   const routes=()=>[];
   const traffic=()=>{simulations++;return {vehicles,step(){steps++;}};};
-  const car=()=>{models++;const root=new T.Group();root.add(new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial()));return {root,motion:new T.Vector4(),update(){}};};
+  const car=()=>{
+   models++;const root=new T.Group(),motion=new T.Vector4();
+   const uniforms={motion:{value:motion},axle:{value:new T.Vector4(.389,1.655,-1.528,1)},lamps:{value:new T.Vector4()},
+    paint:{value:new T.Color(0xe7dfd1)},trim:{value:new T.Color(0xc2c9d2)},sheet:{value:new T.Texture()},parked:{value:0},openDoor:{value:0}};
+   root.add(new T.Mesh(new T.BoxGeometry(),shell(uniforms,false)));
+   return {root,motion,update(){}};
+  };
   const terrain={bridge:()=>({side:100,t:-2}),height:()=>2};
   ${controller.getText(source).replace(/^export\s+/,'')}
-  const update=streets(scene,{},terrain,[],{},[]);
-  return {hooks,scene,vehicles,eye,update,setEnabled(value){enabled=value;},
+  const prepare=root=>{finalizations.push({root,parent:root.parent,visible:root.visible});hooks.prepare(root);owner.prepareObject(root);};
+  const update=streets(scene,{},terrain,[],{},[],finalize?prepare:undefined);
+  return {hooks,scene,vehicles,eye,update,owner,finalizations,setEnabled(value){enabled=value;},
    get state(){return {loads,simulations,steps,models,visible:scene.children.filter(object=>object.visible).length};}};
  }
 `;
@@ -108,4 +123,31 @@ test('empty routes and already aborted preparation do not create placeholder veh
  const f=fixture(),cancel=new AbortController();cancel.abort();
  await assert.rejects(f.update.prepareShaderModel(cancel.signal),{name:'AbortError'});
  assert.equal(f.state.loads,0);assert.equal(f.state.models,0);
+});
+
+test('the first synchronous traffic draw already has the same finalized shell key as the asynchronous warm model',async t=>{
+ const f=fixture(3,true);t.after(()=>f.owner.dispose());
+ const warm=await f.update.prepareShaderModel(),warmMaterial=warm.children[0].material;
+ const key=warmMaterial.customProgramCacheKey();
+ assert.match(key,/splitDoor/);assert.match(key,/rollWheel/);assert.match(key,/\|belle-pbr-v1\|belle-height-fog-clouds-v2$/);assert.equal(warmMaterial.version,1);
+ f.update(0,f.eye,0,0,0,true);
+ // Capture in the same task, exactly where the ordinary world render occurs.
+ // The old controller only acquired this key after its childadded microtask.
+ const firstDraw=f.vehicles.map(v=>({root:v.model.root,material:v.model.root.children[0].material,key:v.model.root.children[0].material.customProgramCacheKey(),version:v.model.root.children[0].material.version}));
+ assert(firstDraw.every(row=>row.root.visible));assert.deepEqual(firstDraw.map(row=>row.key),[key,key,key]);assert.deepEqual(firstDraw.map(row=>row.version),[1,1,1]);
+ assert.equal(new Set(firstDraw.map(row=>row.material)).size,3,'Material bindings remain independent for each real vehicle');
+ assert.equal(f.finalizations.length,3);assert(f.finalizations.every(row=>row.parent===f.scene&&row.visible===false));
+ await Promise.resolve();
+ for(const row of firstDraw){assert.equal(row.material.customProgramCacheKey(),row.key);assert.equal(row.material.version,row.version);}
+ f.update(0,f.eye,0,0,0,true);assert.equal(f.finalizations.length,3);assert.equal(await f.update.prepareShaderModel(),warm);assert.equal(f.finalizations.length,3);
+});
+
+test('failed traffic finalization retains a hidden model and retries before it can be shown',async t=>{
+ const f=fixture(1,true);t.after(()=>f.owner.dispose());const failure=Error('model finalization failed');let attempts=0;
+ f.hooks.prepare=()=>{if(++attempts===1)throw failure;};
+ await assert.rejects(f.update.prepareShaderModel(),error=>error===failure);
+ const root=f.vehicles[0].model.root;assert.equal(root.visible,false);assert.equal(root.parent,f.scene);assert.equal(f.state.models,1);
+ assert.equal(await f.update.prepareShaderModel(),root);assert.equal(attempts,2);assert.equal(root.visible,false);assert.equal(f.state.models,1);
+ const key=root.children[0].material.customProgramCacheKey();assert.match(key,/\|belle-pbr-v1\|belle-height-fog-clouds-v2$/);
+ f.update(0,f.eye,0,0,0,true);assert.equal(root.visible,true);assert.equal(attempts,2);assert.equal(root.children[0].material.customProgramCacheKey(),key);
 });
