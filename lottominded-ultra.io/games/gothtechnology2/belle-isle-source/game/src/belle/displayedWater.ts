@@ -28,11 +28,13 @@ export function displayedRiverVertex(x:number,z:number,frame:DisplayedWaterFrame
 // View changes and clock rewinds invalidate all entries in constant time.
 const heights=new Float64Array(4096),ids=new Int32Array(1024),versions=new Uint32Array(1024);
 let version=0,lastX=NaN,lastZ=NaN,lastT=NaN,lastSize=NaN;
-export function sampleDisplayedRiver(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample=newWaterSample()){
- out.datum=0;out.inland=false;
+// Height-only callers use the same corner cache, cell selection and exact
+// triangle interpolation, without calculating a discarded surface normal.
+function evaluateDisplayedRiver(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample|null):number{
+ if(out){out.datum=0;out.inland=false;}
  const half=200*(frame.scale??1),cell=WATER_CELL*(frame.scale??1);
  if(frame.flat||Math.max(Math.abs(x-frame.centreX),Math.abs(z-frame.centreZ))>=half){
-  out.height=out.dx=out.dz=out.normalX=out.normalZ=0;out.normalY=1;return out;
+  if(out){out.height=out.dx=out.dz=out.normalX=out.normalZ=0;out.normalY=1;}return 0;
  }
  const originX=frame.centreX-half,originZ=frame.centreZ-half;
  const gx=(x-originX)/cell,gz=(z-originZ)/cell,ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz;
@@ -47,10 +49,14 @@ export function sampleDisplayedRiver(x:number,z:number,frame:DisplayedWaterFrame
   heights[k+2]=displayedRiverVertex(bx,bz+cell,frame);heights[k+3]=displayedRiverVertex(bx+cell,bz+cell,frame);
   ids[slot]=id;versions[slot]=version;
  }
- const h00=heights[k],h10=heights[k+1],h01=heights[k+2];
- if(u+v<=1){out.height=h00+(h10-h00)*u+(h01-h00)*v;out.dx=(h10-h00)/cell;out.dz=(h01-h00)/cell;}
- else{const h11=heights[k+3];out.height=h11+(h01-h11)*(1-u)+(h10-h11)*(1-v);out.dx=(h11-h01)/cell;out.dz=(h11-h10)/cell;}
- const length=Math.hypot(out.dx,1,out.dz);out.normalX=-out.dx/length;out.normalY=1/length;out.normalZ=-out.dz/length;return out;
+ const h00=heights[k],h10=heights[k+1],h01=heights[k+2];let height:number;
+ if(u+v<=1){height=h00+(h10-h00)*u+(h01-h00)*v;if(out){out.height=height;out.dx=(h10-h00)/cell;out.dz=(h01-h00)/cell;}}
+ else{const h11=heights[k+3];height=h11+(h01-h11)*(1-u)+(h10-h11)*(1-v);if(out){out.height=height;out.dx=(h11-h01)/cell;out.dz=(h11-h10)/cell;}}
+ if(out){const length=Math.hypot(out.dx,1,out.dz);out.normalX=-out.dx/length;out.normalY=1/length;out.normalZ=-out.dz/length;}
+ return height;
+}
+export function sampleDisplayedRiver(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample=newWaterSample()){
+ evaluateDisplayedRiver(x,z,frame,out);return out;
 }
 
 /** One scene owns one displayed field. Main locks a frame before simulation;
@@ -93,8 +99,14 @@ export class DisplayedWaterSurface{
   if(this.datum(x,z)){out.height=out.datum=INLAND_WATER_DATUM;out.inland=true;out.dx=out.dz=out.normalX=out.normalZ=0;out.normalY=1;return out;}
   return sampleDisplayedRiver(x,z,this.frame,out);
  }
- height(x:number,z:number){return this.sample(x,z,this.scratch).height;}
+ height(x:number,z:number){
+  // Preserve custom sample overrides and their existing scratch/output contract.
+  const sample=this.sample;
+  if(sample!==nativeWaterSample)return Reflect.apply(sample,this,[x,z,this.scratch]).height;
+  return this.datum(x,z)?INLAND_WATER_DATUM:evaluateDisplayedRiver(x,z,this.frame,null);
+ }
 }
+const nativeWaterSample=DisplayedWaterSurface.prototype.sample;
 
 const surfaces=new WeakMap<T.Scene,DisplayedWaterSurface>(),eye=new T.Vector3();
 const viewContacts=new WeakMap<T.Scene,Set<()=>void>>();
@@ -138,10 +150,9 @@ export function sampleWaterPose(surface:DisplayedWaterSurface,x:number,z:number,
  * Only the river vertices underneath them change with each displayed frame. */
 export function fixedWaterPose(surface:DisplayedWaterSurface,x:number,z:number,heading:number,length:number,beam:number){
  const s=Math.sin(heading),c=Math.cos(heading),fore=Math.max(.05,length*.4),side=Math.max(.05,beam*.4);
- const scratch=newWaterSample();
  function probe(px:number,pz:number){
   const datum=surface.datum(px,pz);
-  return (frame:DisplayedWaterFrame)=>datum||sampleDisplayedRiver(px,pz,frame,scratch).height;
+  return (frame:DisplayedWaterFrame)=>datum||evaluateDisplayedRiver(px,pz,frame,null);
  }
  const datum=surface.datum(x,z),centre=probe(x,z),bow=probe(x+s*fore,z+c*fore),stern=probe(x-s*fore,z-c*fore);
  const positive=probe(x+c*side,z-s*side),negative=probe(x-c*side,z+s*side);

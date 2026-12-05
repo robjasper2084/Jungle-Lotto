@@ -2,7 +2,7 @@ name: Jefferson native ecology isolated verification
 
 on:
   push:
-    branches: [upgrade-redesign-jefferson-ecology-20261130]
+    branches: [verify/318-water-height-lossless-20261205]
     paths:
       - '.github/workflows/belle-jefferson-ecology.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/scripts/jefferson-ecology-review.mjs'
@@ -25,7 +25,7 @@ permissions:
 # Keep failures from each revision available; no automatic rerun or deployment.
 jobs:
   build:
-    if: github.ref == 'refs/heads/upgrade-redesign-jefferson-ecology-20261130'
+    if: github.ref == 'refs/heads/verify/318-water-height-lossless-20261205'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
@@ -53,6 +53,7 @@ jobs:
           npm run check:canal-ecology
           npm run check
           npm test
+          node --test src/belle/displayedWaterHeight.test.mjs
           node --check ../../scripts/jefferson-ecology-review.mjs
           node --check ../../scripts/maritime-weather-review.mjs
           node --test ../../scripts/maritime-weather-evidence.test.mjs
