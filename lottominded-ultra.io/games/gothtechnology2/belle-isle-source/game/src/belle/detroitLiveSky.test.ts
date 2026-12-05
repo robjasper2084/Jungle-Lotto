@@ -33,3 +33,12 @@ test('cache reuses samples within a second and recovers after pause or clock rol
  assert.equal(clock.sample(t).label,'07:31 Detroit');
  assert.throws(()=>detroitSkyAt(NaN),RangeError);
 });
+test('winter palette remains continuous through solar noon',()=>{
+ const start=Date.parse('2026-12-21T16:00:00Z');
+ let previous=detroitSkyAt(start).paletteHour;
+ for(let i=1;i<=180;i++){
+  const next=detroitSkyAt(start+i*60000).paletteHour;
+  assert.ok(Math.abs(next-previous)<.1);
+  previous=next;
+ }
+});
