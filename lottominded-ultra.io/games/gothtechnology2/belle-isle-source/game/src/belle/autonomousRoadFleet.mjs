@@ -93,14 +93,16 @@ export function parkingBays(paths,terrain){
    let approachClear=true;
    for(const back of [27,19,11,4]){
     const earlier=points.findLast(p=>p.s<=q.s-back);
-    if(!earlier||!footprintClear(terrain,earlier,shift*parkEase((30-back)/30))){approachClear=false;break;}
+    const approachShift=shift*parkEase((30-back)/30);
+    if(!earlier||!footprintClear(terrain,earlier,approachShift)||
+       !pedestrianClear(pedestrians,earlier,approachShift)){approachClear=false;break;}
    }
    if(!approachClear)continue;
    if(bays.some(b=>b.path===path&&Math.abs(b.s-q.s)<15))continue;
    bays.push({id:road.id+'/'+Math.round(q.s/6),road:road.name,path,s:q.s,shift,
     x:q.x-q.dz*shift,z:q.z+q.dx*shift,dx:q.dx,dz:q.dz});
    usedSpans.add(Math.floor(q.s/90));
-   if(usedSpans.size>=12)break;
+   if(usedSpans.size>=5)break;
   }
  }
  return bays;
