@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {atmosphereShader,windVertex,weatherAtmosphereShader} from './atmosphereShaders.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
+import {roofSnowShader,roofSnowProgramKey,supportsRoofSnow} from './roofSnow.ts';
 import {mapleColorWindVertex,mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
 import {physicalLighting} from './physicalLighting.ts';
 import {presentationBudget} from './presentationPolicy.ts';
@@ -16,7 +17,7 @@ export class WorldAtmosphere {
  private windMeshes=new WeakSet<T.Object3D>();private winds:Wind[]=[];
  private owned:{mesh:T.Mesh;original:T.Material|T.Material[];materials:T.Material[];depth:T.Material|undefined;distance:T.Material|undefined;depthOwned:T.Material;distanceOwned:T.Material}[]=[];
  readonly uniforms:{belleCloudNoise:T.IUniform<T.Texture>;belleSunDirection:T.IUniform<T.Vector3>;belleCloudTime:T.IUniform<number>;belleCloudCoverage:T.IUniform<number>;belleCloudStrength:T.IUniform<number>;belleAirStrength:T.IUniform<number>};
- constructor(scene:T.Scene,noise:T.Texture){
+ constructor(scene:T.Scene,noise:T.Texture,private readonly snowCoverage?:{value:number}){
   this.scene=scene;
   this.uniforms={belleCloudNoise:{value:noise},belleSunDirection:{value:new T.Vector3(0,1,0)},belleCloudTime:{value:0},belleCloudCoverage:{value:0},belleCloudStrength:{value:0},belleAirStrength:{value:0}};
   scene.addEventListener('childadded',this.added);this.enqueue(scene);
@@ -81,7 +82,8 @@ export class WorldAtmosphere {
  }
  private patch(material:T.Material,wind?:Wind){
   if(this.originals.has(material)||!(material as T.MeshStandardMaterial).isMeshStandardMaterial)return;
-  const compile=material.onBeforeCompile,key=material.customProgramCacheKey,identity=key.call(material),inherited=!wind&&hasAtmosphereProgram(compile,this);this.originals.set(material,{compile,key});
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey,identity=key.call(material),inherited=!wind&&hasAtmosphereProgram(compile,this);
+  const snow=this.snowCoverage&&supportsRoofSnow(material.name)?this.snowCoverage:undefined;this.originals.set(material,{compile,key});
   material.onBeforeCompile=(shader,renderer)=>{
    compile.call(material,shader,renderer);
    if(wind?.crownPhase){
@@ -95,11 +97,12 @@ export class WorldAtmosphere {
     const result=atmosphereShader(shader.vertexShader,shader.fragmentShader,T.ShaderChunk.lights_fragment_begin,shader.numPointLightShadows===0&&shader.numPointLights>1);
     shader.vertexShader=result.vertex;shader.fragmentShader=result.fragment;
    }
+   if(snow){shader.fragmentShader=roofSnowShader(shader.fragmentShader);shader.uniforms.belleRoofSnowCoverage=snow;}
    const weather=getWorldWeather(this.scene);if(weather){Object.assign(shader.uniforms,weather.uniforms);shader.fragmentShader=weatherAtmosphereShader(shader.fragmentShader);}
   };
   registerSharedGeometryShader(material,compile);
   registerAtmosphereProgram(material,this,!!wind,compile);
-  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':'');return getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;};material.needsUpdate=true;
+  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':'');return roofSnowProgramKey(getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base,!!snow);};material.needsUpdate=true;
  }
  update(time:number,direction:T.Vector3,coverage:number,day:number,overcast:number,quality:string,reduced:boolean,xr:boolean){
   this.flush();const budget=presentationBudget(quality,xr);

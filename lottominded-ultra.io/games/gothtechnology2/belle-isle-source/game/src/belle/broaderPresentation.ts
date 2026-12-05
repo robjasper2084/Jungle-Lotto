@@ -8,9 +8,9 @@ import {SkyAircraft} from './skyAircraft.ts';
 /** Lifecycle owner for Belle-only render enhancements. Physics never enters here. */
 export class BroaderPresentation {
  private renderer:T.WebGLRenderer;private clock=0;private liveClock=0;private reduced=false;private running=false;private disposed=false;
- private terrain:CinematicTerrain;private atmosphere:WorldAtmosphere;private reflections:SkyReflections;private aircraft:SkyAircraft;private restoreRider:()=>void;
+ private snowCoverage={value:0};private terrain:CinematicTerrain;private atmosphere:WorldAtmosphere;private reflections:SkyReflections;private aircraft:SkyAircraft;private restoreRider:()=>void;
  constructor(scene:T.Scene,renderer:T.WebGLRenderer,sky:T.ShaderMaterial,noise:T.Texture){
-  this.renderer=renderer;this.terrain=new CinematicTerrain(scene);this.atmosphere=new WorldAtmosphere(scene,noise);this.reflections=new SkyReflections(scene,renderer,sky);this.aircraft=new SkyAircraft(scene);
+  this.renderer=renderer;this.terrain=new CinematicTerrain(scene,this.snowCoverage);this.atmosphere=new WorldAtmosphere(scene,noise,this.snowCoverage);this.reflections=new SkyReflections(scene,renderer,sky);this.aircraft=new SkyAircraft(scene);
   this.restoreRider=installRiderPresentation((target,pose)=>articulateEuc(target,pose,this.clock,this.reduced));
   window.addEventListener('pagehide',this.hide);
  }
@@ -27,6 +27,7 @@ export class BroaderPresentation {
   this.aircraft.update(this.clock,day,!preview&&!this.reduced&&budget.aircraft);
   if(!externalReflections)this.reflections.update(this.liveClock,hour,coverage,quality,!preview&&this.running);
  }
+ setSnowCoverage(value:number){this.snowCoverage.value=Math.max(0,Math.min(1,Number.isFinite(value)?value:0));}
  prepareMaterial(...args:Parameters<WorldAtmosphere['prepareMaterial']>){this.atmosphere.prepareMaterial(...args);}
  prepareReflections(hour:number,coverage:number,quality:string){this.reflections.prepare(this.liveClock,hour,coverage,quality);}
  protectStartup(){this.reflections.protect();}
