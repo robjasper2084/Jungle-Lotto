@@ -14,7 +14,8 @@ export class AutonomousJetsonPatrol{
  private lastTime:number|undefined;
  private destroyed=false;
  constructor(private readonly scene:T.Scene,private readonly terrain:ParkTerrain,map:ParkMap){
-  this.course=buildCoastlinePatrol(map.shoreline);
+  // map.shoreline is the mainland riverbank, not the island boundary.
+  this.course=buildCoastlinePatrol(map.island);
  }
  private async prepare(now:number){
   if(this.loading||this.aircraft||!this.course||this.destroyed||now<this.retryAfter)return;
