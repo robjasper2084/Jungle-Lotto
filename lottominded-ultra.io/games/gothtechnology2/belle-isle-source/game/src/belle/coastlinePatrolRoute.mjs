@@ -61,6 +61,50 @@ export function buildCoastlinePatrol(island){
    nodes.push({x:curve(a.x,b.x,c.x,d.x,t),z:curve(a.z,b.z,c.z,d.z,t)});
   }
  }
+ // A smooth spline can overshoot just beyond a concave island shoreline
+ // even when all of its control points are inland. Correct that bend with
+ // a broad, small inward displacement rather than clamping individual points,
+ // which would create a visible speed dip or sharp flight-direction change.
+ const nearestBoundary=p=>{
+  let best={x:0,z:0,d:Infinity};
+  for(let i=0;i<poly.length;i++){
+   const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1];
+   const length2=dx*dx+dz*dz;
+   const u=length2?clamp(((p.x-a[0])*dx+(p.z-a[1])*dz)/length2,0,1):0;
+   const x=a[0]+dx*u,z=a[1]+dz*u,d=dist(p,{x,z});
+   if(d<best.d)best={x,z,d};
+  }
+  return best;
+ };
+ let valid=false;
+ for(let attempt=0;attempt<12;attempt++){
+  let breach;
+  for(let i=0;i<nodes.length&&!breach;i++){
+   const a=nodes[i],b=nodes[(i+1)%nodes.length];
+   if(!inside(a.x,a.z,poly)){breach={index:i,p:a};break;}
+   for(const t of [.25,.5,.75]){
+    const p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+    if(!inside(p.x,p.z,poly)){breach={index:i,p};break;}
+   }
+  }
+  if(!breach){valid=true;break;}
+  const bound=nearestBoundary(breach.p),anchor=anchors[Math.floor(breach.index/subdivisions)%anchors.length];
+  const toward=bound.d>1e-8?{x:bound.x-breach.p.x,z:bound.z-breach.p.z}:
+   {x:anchor.x-breach.p.x,z:anchor.z-breach.p.z};
+  const norm=Math.hypot(toward.x,toward.z);
+  if(norm<1e-8)break;
+  const amount=bound.d+5;
+  for(let i=0;i<nodes.length;i++){
+   const d=Math.min(Math.abs(i-breach.index),nodes.length-Math.abs(i-breach.index));
+   if(d>21)continue;
+   const blend=Math.exp(-.5*(d/4)**2)*amount/norm;
+   nodes[i].x+=toward.x*blend;
+   nodes[i].z+=toward.z*blend;
+  }
+ }
+ // No off-island fallback or infinite repair cycle. An invalid or newly
+ // modified island boundary disables autonomous flight safely.
+ if(!valid)return null;
  const lengths=[0];let length=0;
  for(let i=0;i<nodes.length;i++){
   length+=dist(nodes[i],nodes[(i+1)%nodes.length]);
