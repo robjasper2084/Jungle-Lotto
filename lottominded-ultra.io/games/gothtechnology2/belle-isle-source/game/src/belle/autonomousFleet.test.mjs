@@ -46,7 +46,7 @@ test('parking pull-offs never occupy mapped park paths or bicycle lanes',()=>{
  assert.equal(parkingBays([track],ground).length,0,'cycle-track road cannot host a bay');
  const separate=road('Casino Way',10);
  const nearFootpath={...ground,map:{...ground.map,roads:[
-  {name:'Park path',foot:true,width:3.6,points:[[1.75,0],[1.75,380]]}
+  {name:'Park path',foot:true,width:3.6,points:[[4.65,0],[4.65,380]]}
  ]}};
  assert.equal(parkingBays([separate],nearFootpath).length,0,'walking corridor must remain unobstructed');
 });
