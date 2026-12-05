@@ -112,14 +112,16 @@ export function traffic(paths,terrain,map=terrain?.map){
    const ds=Math.max(0,Math.min(room,v.speed*dt));
    v.spin+=ds;v.s+=ds;
    const next=sample(path,v.s,v.next,v);
-   v.steer=ds>0?Math.atan2((next.dx*p.dz-next.dz*p.dx)*3.05,ds):0;
    let portion=0;
    if(bay&&v.mode==='approach')portion=1-Math.max(0,(bay.s-v.s)/30);
    if(bay&&v.mode==='departing'){
     portion=1-Math.min(1,Math.max(0,(v.s-bay.s)/30));
     if(portion<=0){v.mode='driving';v.parkBay=undefined;}
    }
-   if(bay&&portion>0)parkingPose(next,bay,portion,next);
+   if(bay&&portion>0)parkingPose(next,bay,portion,next,v.mode==='departing'?-1:1);
+   // Use the actual curved pull-off tangent for tire and steering-wheel
+   // animation, including the counter-steer when returning to the lane.
+   v.steer=ds>0?Math.atan2((next.dx*p.dz-next.dz*p.dx)*3.05,ds):0;
    v.pose=next;v.next=p;
    if(v.mode==='approach'&&bay&&bay.s-v.s<.085&&v.speed<.7){
     v.s=bay.s;v.mode='parked';v.parkedAt=t;v.speed=0;v.brake=true;
