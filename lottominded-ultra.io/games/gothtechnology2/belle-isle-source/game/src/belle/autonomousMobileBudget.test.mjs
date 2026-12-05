@@ -39,6 +39,9 @@ test('160s island traffic: ten cars, safe parking phases, bounded static parking
  const lag=monitorEventLoopDelay({resolution:10});lag.enable();
  const seen=new Map(),counts=new Set(),routed=new Set();
  let maxStepMs=0,last=performance.now(),minSeparation=Infinity,collisionProximity=0;
+ const stopped=new Map(),longestStopSeconds=new Map();
+ const initialTravel=new Map(sim.vehicles.map(v=>[v,v.spin]));
+
  for(let step=0;step<4800;step++){
   const before=performance.now();
   sim.step(1/30,step/30,[],[{x:-5000,z:-5000}]);
@@ -50,6 +53,12 @@ test('160s island traffic: ten cars, safe parking phases, bounded static parking
     'car position must remain finite for every simulation frame');
    const transitions=seen.get(v.kind)??new Set();transitions.add(v.mode);seen.set(v.kind,transitions);
    routed.add(v.pose.road);
+   if(v.mode!=='parked'&&v.mode!=='predepart'&&v.speed<.15){
+    const elapsed=(stopped.get(v)??0)+1/30;
+    stopped.set(v,elapsed);
+    longestStopSeconds.set(v,Math.max(longestStopSeconds.get(v)??0,elapsed));
+   }else stopped.set(v,0);
+
    // Full polygon containment checks are intentionally sampled and independent
    // from the route's path-classification cache.
    if(step%30===0)assert.ok(insideIsland(v.pose.x,v.pose.z,map.island),
@@ -84,12 +93,20 @@ test('160s island traffic: ten cars, safe parking phases, bounded static parking
   parkingDraws,parkingVertices:parking.group.children.reduce((n,m)=>n+m.geometry.attributes.position.count,0),
   parkingGeometryBytes:geometryBytes,
   uniqueVehicleCounts:[...counts],collisionProximity,minSeparationM:Math.round(minSeparation*100)/100,
+  maxMovingLaneStopSeconds:Math.round(Math.max(0,...longestStopSeconds.values())*10)/10,
+  minimumVehicleTravelMeters:Math.round(Math.min(...sim.vehicles.map(v=>v.spin-(initialTravel.get(v)??0)))),
+
   modes:Object.fromEntries([...seen].map(([kind,states])=>[kind,[...states]])),
   roadsVisited:[...routed].length,
   note:'Node host CPU, V8 heap and event-loop proxy; not thermal, battery, physical iPhone, or GPU memory evidence.'};
  console.log('AUTONOMOUS_MOBILE_BUDGET='+JSON.stringify(report));
  assert.deepEqual([...counts],[10]);
  assert.equal(collisionProximity,0,'ambient cars must not overlap closer than 1.5m');
+ assert.ok(Math.max(0,...longestStopSeconds.values())<20,
+  'no autonomous car may stay clogged in the moving lane for 20 seconds');
+ assert.ok(sim.vehicles.every(v=>v.spin-(initialTravel.get(v)??0)>150),
+  'all ten autonomous cars must continue traveling, not become permanently stationary');
+
  assert.ok(seen.get('cadillac')?.has('parked'),'gray Cadillac must autonomously park');
  assert.ok(seen.get('cadillac')?.has('predepart'),'gray Cadillac must prepare to leave');
  assert.ok(seen.get('hydraulic-cadillac')?.has('parked'),'second Cadillac must park');
