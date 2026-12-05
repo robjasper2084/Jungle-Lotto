@@ -1,6 +1,7 @@
 import {routes} from './carRoutes.mjs';
 import {traffic} from './roadFlow.mjs';
 import {car,loadCar} from './roadCars.mjs';
+import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {CadillacRide,cadillacModel,cloneCadillacModel} from './cadillacRide.ts';
 
 const isCadillac=v=>v.kind==='cadillac'||v.kind==='hydraulic-cadillac';
@@ -16,6 +17,7 @@ export function streets(scene,map,terrain,city,street,junctions){
   roads:[...new Set(sim?.vehicles.map(v=>v.pose.road))],modelsLoaded:sim?.vehicles.filter(v=>v.actor).length??0
  });
  let sim,ready=false,then=0,dt=0,loading=false;
+ let parking;
  const views=new Set(),players=new Map();
  function prepareCadillac(v,time){
   if(v.actor||v.actorLoading||(v.actorRetryAt??0)>time)return;
@@ -70,6 +72,8 @@ export function streets(scene,map,terrain,city,street,junctions){
      const bridge=terrain.bridge(x,z);
      return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
     }),terrain,map);
+    parking=makeParkingBayScene(scene,terrain);
+    for(const v of sim.vehicles)if(v.parkBay)parking.ensure(v.parkBay);
     ready=true;scene.userData.carCount=sim.vehicles.length;
    }).catch(console.error);
   }
@@ -83,6 +87,7 @@ export function streets(scene,map,terrain,city,street,junctions){
   }
   const list=[];
   for(const v of sim.vehicles){
+   if(v.parkBay)parking?.ensure(v.parkBay);
    v.d=Math.hypot(eye.x-v.pose.x,eye.z-v.pose.z,eye.y-v.pose.y);
    if(v.d<820)list.push(v);
   }
