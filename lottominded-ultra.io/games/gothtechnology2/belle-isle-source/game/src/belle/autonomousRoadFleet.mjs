@@ -23,6 +23,7 @@ export function islandTrafficPaths(paths,outline){
 }
 const priority=[{kind:'cadillac',x:515.56,z:1359.85},{kind:'hydraulic-cadillac',x:1332.88,z:1173.99}];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const CHRYSLER_STYLES=['chrysler','chrysler-blue','chrysler-red','chrysler-gold','chrysler-black'];
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export const parkEase=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 
@@ -33,6 +34,7 @@ function footprintClear(terrain,p,shift){
  if(!Number.isFinite(y))return false;
  for(const forward of [-3.2,-1.6,0,1.6,3.2])for(const side of [-1.25,0,1.25]){
   const px=x+p.dx*forward-p.dz*side,pz=z+p.dz*forward+p.dx*side;
+  if(terrain.map?.island&&!insideIsland(px,pz,terrain.map.island))return false;
   if(!terrain.land(px,pz,y)||terrain.obstructed(px,pz,.12)||Math.abs(terrain.height(px,pz,y)-y)>.48)return false;
  }
  return true;
@@ -111,7 +113,7 @@ export function seedIslandChryslers(paths,vehicles,count=ISLAND_CHRYSLERS){
    }
   }
   if(!selected)break;
-  vehicles.push({kind:Object.keys({chrysler:1,'chrysler-blue':1,'chrysler-red':1,'chrysler-gold':1,'chrysler-black':1})[n%5],
+  vehicles.push({kind:CHRYSLER_STYLES[n%CHRYSLER_STYLES.length],
    path:selected.path,s:selected.s,pose:selected.pose,speed:0,spin:0,done:new Set(),mode:'driving'});
  }
  return vehicles.filter(v=>!v.featured).length;
