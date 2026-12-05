@@ -12,6 +12,7 @@ export class AutonomousJetsonPatrol{
  private clock=0;
  private started=false;
  private lastTime:number|undefined;
+ private lastPose?:{x:number;y:number;z:number};
  private destroyed=false;
  private readonly scene:T.Scene;
  private readonly terrain:ParkTerrain;
@@ -58,6 +59,7 @@ export class AutonomousJetsonPatrol{
   this.lastTime=time;
   if(running)this.clock+=dt;
   const pose=patrolPose(this.course,this.clock,this.terrain) as HoverPose;
+  this.lastPose={x:pose.x,y:pose.y,z:pose.z};
   const distance=Math.hypot(pose.x-x,pose.z-z);
   if(!running||distance>850){
    if(this.aircraft)this.aircraft.root.visible=false;
@@ -73,7 +75,10 @@ export class AutonomousJetsonPatrol{
  }
  get diagnostics(){
   return {enabled:!!this.course,oneAircraft:!!this.aircraft,loading:this.loading,
-   routeLength:this.course?.length??0,speed:this.course?.speed??0,visible:this.aircraft?.root.visible??false};
+   routeLength:this.course?.length??0,speed:this.course?.speed??0,visible:this.aircraft?.root.visible??false,
+   // Read-only position for existing opt-in ?check camera-framing evidence.
+   // No physical movement, shaders or authored model content is changed.
+   pose:this.lastPose??null};
  }
  dispose(){
   this.destroyed=true;this.aircraft?.dispose();this.aircraft=undefined;
