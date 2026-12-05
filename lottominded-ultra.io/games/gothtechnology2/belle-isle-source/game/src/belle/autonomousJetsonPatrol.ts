@@ -13,7 +13,13 @@ export class AutonomousJetsonPatrol{
  private started=false;
  private lastTime:number|undefined;
  private destroyed=false;
- constructor(private readonly scene:T.Scene,private readonly terrain:ParkTerrain,map:ParkMap){
+ private readonly scene:T.Scene;
+ private readonly terrain:ParkTerrain;
+ constructor(scene:T.Scene,terrain:ParkTerrain,map:ParkMap){
+  // Keep constructor field initialization compatible with Node's TypeScript
+  // strip-only loader used by the actual PR test runner.
+  this.scene=scene;
+  this.terrain=terrain;
   // map.shoreline is the mainland riverbank, not the island boundary.
   this.course=buildCoastlinePatrol(map.island);
  }
