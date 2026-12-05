@@ -1,22 +1,22 @@
 import {sample} from './carRoutes.mjs';
 import {jeffersonSignalPhase} from './jeffersonSignalPlan.ts';
-import {carNames} from './carNames.mjs';
-import {parkingPose,seedAutonomousFleet,trafficQueue} from './autonomousRoadFleet.mjs';
+
+import {parkingPose,seedAutonomousFleet,seedIslandChryslers,scheduleIslandParking,islandTrafficPaths,ISLAND_TRAFFIC_TOTAL,trafficQueue} from './autonomousRoadFleet.mjs';
 
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
-const ids=Object.keys(carNames);
+
 const cruiseGap=(v,other)=>v.featured||other.featured?9.2:7.8;
-export function traffic(paths,terrain){
+export function traffic(paths,terrain,map=terrain?.map){
+ // A continuous route must be fully contained within Belle Isle's mapped
+ // shoreline. No commuter traffic from the bridge or mainland is spawned.
+ const islandPaths=islandTrafficPaths(paths,map?.island);
  const vehicles=[];
- const clear=p=>vehicles.every(v=>distance(p,v.pose)>10);
- for(const path of paths){
-  const n=Math.ceil(path.length/240);
-  for(let i=0;i<n;i++){
-   const s=(i+.32)*path.length/n,p=sample(path,s);
-   if(clear(p))vehicles.push({path,s,pose:p,speed:0,spin:0,done:new Set(),kind:ids[vehicles.length%ids.length],mode:'driving'})
-  }
+ const fleet=seedAutonomousFleet(islandPaths,vehicles,terrain);
+ seedIslandChryslers(islandPaths,vehicles);
+ fleet.scheduled=vehicles.filter(v=>v.parkBay).length+scheduleIslandParking(vehicles,fleet.bays);
+ if(vehicles.length!==ISLAND_TRAFFIC_TOTAL){
+  console.warn('Belle Isle traffic fleet incomplete; refusing off-island substitutes',vehicles.length);
  }
- const fleet=seedAutonomousFleet(paths,vehicles,terrain);
  // Update the spatial neighbor list only after a 10 m displacement.
  // Curbside cars stay in the list, but cars in the moving lane may pass them.
  for(const v of vehicles){v.near=[];v.next={};v.event=0;v.stuckTime=0}
@@ -143,7 +143,8 @@ export function traffic(paths,terrain){
   }
  }
  return {vehicles,step,fleet,diagnostics:()=>({
-  total:vehicles.length,cadillacs:vehicles.filter(v=>v.featured).length,
+  total:vehicles.length,target:ISLAND_TRAFFIC_TOTAL,cadillacs:vehicles.filter(v=>v.featured).length,
+  chryslers:vehicles.filter(v=>!v.featured).length,islandOnly:true,
   parked:vehicles.filter(v=>v.mode==='parked'||v.mode==='predepart').length,
   queued:vehicles.filter(v=>v.stuckTime>4).length
  })};
