@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
+import {parkingBays,parkingPose,seedAutonomousFleet} from './autonomousRoadFleet.mjs';
+import {traffic} from './roadFlow.mjs';
+
+const ground={height:()=>2,land:()=>true,obstructed:()=>false};
+function road(name,x){
+ const r={id:name,width:14,name,foot:false,bridge:false};
+ const e={r};
+ const p=Array.from({length:37},(_,i)=>({x,z:i*10,y:2.055,dx:0,dz:1,pitch:0,s:i*10,limit:9,e}));
+ return {p,length:360,events:[],loop:false};
+}
+function square(){
+ const out=[];
+ for(let i=0;i<40;i++)out.push([-500+i*25,-500]);
+ for(let i=0;i<40;i++)out.push([500,-500+i*25]);
+ for(let i=0;i<40;i++)out.push([500-i*25,500]);
+ for(let i=0;i<40;i++)out.push([-500,500-i*25]);
+ return out;
+}
+test('coastline aerial circuit is closed, deterministic, and stays above terrain',()=>{
+ const route=buildCoastlinePatrol(square());
+ assert.ok(route&&route.nodes.length>8);
+ const a=patrolPose(route,0,ground),b=patrolPose(route,route.length/route.speed,ground);
+ assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<.01);
+ assert.ok(a.y>=65);assert.ok(b.y>=65);
+ assert.ok(route.nodes.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)));
+});
+test('parking bays exclude narrow roads, and shift cars into the paved curbside',()=>{
+ const bays=parkingBays([road('Casino Way',10),road('Portage Way',50)],ground);
+ assert.ok(bays.length>0);
+ assert.ok(bays.every(b=>b.road==='Casino Way'));
+ const q=bays[0].path.p[15],shifted=parkingPose({...q},bays[0],1,{});
+ assert.equal(shifted.parked,true);
+ assert.ok(Math.hypot(shifted.x-q.x,shifted.z-q.z)>=2.7);
+});
+test('two Cadillacs join Chrysler traffic and automatically enter/leave parking',()=>{
+ const routes=[road('Casino Way',0),road('Strand Drive',250)];
+ const fleet=traffic(routes,ground);
+ assert.equal(fleet.vehicles.filter(v=>v.featured).length,2);
+ assert.deepEqual(new Set(fleet.vehicles.filter(v=>v.featured).map(v=>v.kind)),
+  new Set(['cadillac','hydraulic-cadillac']));
+ assert.ok(fleet.vehicles.some(v=>v.kind.startsWith('chrysler')));
+ const seen=new Set();
+ for(let n=0;n<1800;n++){
+  fleet.step(1/30,n/30,[],[{x:-5000,z:-5000}]);
+  for(const v of fleet.vehicles){
+   assert.ok(Number.isFinite(v.pose.x)&&Number.isFinite(v.pose.z));
+   if(v.featured)seen.add(v.mode);
+  }
+ }
+ assert.ok(seen.has('parked'),'at least one featured car completes a parking maneuver');
+ assert.ok(seen.has('predepart'),'the car prepares to close up before rejoining traffic');
+});
+test('new Cadillac seeds have a safe initial gap',()=>{
+ const vehicles=[];
+ const result=seedAutonomousFleet([road('Casino Way',0),road('Strand Drive',250)],vehicles,ground);
+ assert.equal(result.featured,2);
+ assert.ok(Math.hypot(vehicles[0].pose.x-vehicles[1].pose.x,
+  vehicles[0].pose.z-vehicles[1].pose.z)>12);
+});
