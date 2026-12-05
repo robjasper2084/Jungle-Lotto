@@ -112,7 +112,9 @@ const validateFleet=state=>{
  }
 };
 const startRide=async vehicle=>{
- await page.locator('.cinema-ride-picker > summary').tap();
+ const picker=page.locator('.cinema-ride-picker');
+ if(!(await picker.evaluate(el=>el.open)))
+  await picker.locator('summary').tap();
  const ride=page.locator('.ride-options label').filter({has:page.locator('input[value="'+vehicle+'"]')});
  await ride.scrollIntoViewIfNeeded({timeout:60000});
  await ride.tap({timeout:60000});
