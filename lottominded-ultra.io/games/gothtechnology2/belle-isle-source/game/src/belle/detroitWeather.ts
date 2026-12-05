@@ -42,6 +42,6 @@ export class DetroitWeatherFeed{
   void this.load(DETROIT_OBSERVATION_URL,{headers:{Accept:'application/geo+json'},signal:request.signal,cache:'no-store',credentials:'omit'}).then(response=>{if(!response.ok)throw Error('Weather request failed');return response.json();}).then(value=>{if(this.request!==request||request.signal.aborted)return;const sample=parseDetroitObservation(value,this.clock());if(sample&&(!this.last||sample.observedAt>=this.last.observedAt)){this.last=sample;this.failed=false;}else this.failed=true;}).catch(()=>{if(this.request===request)this.failed=true;}).finally(()=>{clearTimeout(timeout);if(this.request===request)this.request=null;});
  }
  sample(now=this.clock()){return this.last&&now-this.last.observedAt<=WEATHER_MAX_AGE_MS&&this.last.observedAt<=now+60000?this.last:null;}
- status(now=this.clock()){const sample=this.sample(now);return sample?(this.failed?'Cached observation':'Station observation')+' · '+new Date(sample.observedAt).toISOString().slice(11,16)+' UTC'+(sample.snow?' · Snow reported (snow rendering pending)':''):this.request?'Loading Detroit weather…':'Live observation unavailable · manual weather';}
+ status(now=this.clock()){const sample=this.sample(now);return sample?(this.failed?'Cached observation':'Station observation')+' · '+new Date(sample.observedAt).toISOString().slice(11,16)+' UTC'+(sample.snow?' · Snow reported (lawn cover is simulated; snowflakes pending)':''):this.request?'Loading Detroit weather…':'Live observation unavailable · manual weather';}
  dispose(){this.update(false);this.last=null;}
 }
