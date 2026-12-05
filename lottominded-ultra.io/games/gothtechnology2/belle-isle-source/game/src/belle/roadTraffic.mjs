@@ -18,8 +18,15 @@ export function streets(scene,map,terrain,city,street,junctions){
   modelsLoaded:sim?.vehicles.filter(v=>v.actor).length??0,
   parkingBays:sim?.fleet?.bays.length??0,
   parkingDraws:parking?.group.children.length??0,
+  parkingGeometryBytes:parking?.group.children.reduce((total,mesh)=>{
+   const g=mesh.geometry;
+   return total+Object.values(g.attributes).reduce((n,a)=>n+(a.array?.byteLength??0),0)+(g.index?.array?.byteLength??0);
+  },0)??0,
   cars:sim?.vehicles.map(v=>({
    kind:v.kind,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,
+   distance:Number.isFinite(v.d)?v.d:null,
+   lod:v.renderLod??null,modelReady:!!(v.actor||v.model),
+   trunkOpened:!!v.trunkOpened,trunkStowed:!!v.trunkStowed,
    parked:v.mode==='parked'||v.mode==='predepart',
    trunkProgress:v.actor?.ride.accessSnapshot?.()?.trunk?.progress??null
   }))??[]
@@ -123,8 +130,9 @@ export function streets(scene,map,terrain,city,street,junctions){
    m.root.position.set(p.x,v.ground,p.z);
    m.root.rotation.set(p.pitch,Math.atan2(p.dx,p.dz),0,'YXZ');
    m.motion.x=v.spin/(v.kind==='patrol'?.356:.389);
+   v.renderLod=v.d<35?0:v.d<105?1:2;
    m.update({speed:v.speed,steering:v.steer,turn:v.turn,clock:time,parked:v.mode==='parked'||v.mode==='predepart'},
-    0,night,v.brake,v.mode==='parked'?'P':'D',0,false,v.d<35?0:v.d<105?1:2);
+    0,night,v.brake,v.mode==='parked'?'P':'D',0,false,v.renderLod);
   }
  }
 }
