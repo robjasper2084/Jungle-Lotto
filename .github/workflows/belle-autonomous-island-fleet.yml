@@ -1,0 +1,41 @@
+name: Belle Isle autonomous island fleet
+
+on:
+  pull_request:
+    paths:
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/autonomous*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadFlow.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/roadTraffic.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/coastlinePatrolRoute*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
+      - '.github/workflows/belle-autonomous-island-fleet.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-autonomous-fleet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fleet-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+      - name: Restore game dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm ci
+      - name: Typecheck all gameplay integrations
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm run check
+      - name: Verify exactly ten island road cars, parking, trunk and coastline route
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm run test:autonomous-fleet
