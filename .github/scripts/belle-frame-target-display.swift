@@ -55,7 +55,7 @@ MainActor.assumeIsolated {
     }
     let reportURL = URL(fileURLWithPath: CommandLine.arguments[1])
     let environment = ProcessInfo.processInfo.environment
-    let minimumWidth = 1920, minimumHeight = 1080
+    let minimumWidth = 1600, minimumHeight = 1200
     var report: [String: Any] = [
         "version": 1, "status": "starting", "phase": "enumerate",
         "device": environment["FRAME_TARGET_DEVICE"] ?? "unknown",
@@ -99,7 +99,7 @@ MainActor.assumeIsolated {
             return a.ioDisplayModeID < b.ioDisplayModeID
         }
         guard let selected = ranked.first else {
-            throw DisplayFailure(message: "No advertised desktop-usable mode provides at least 1920x1080 logical points")
+            throw DisplayFailure(message: "No advertised desktop-usable mode provides at least \(minimumWidth)x\(minimumHeight) logical points")
         }
         report["selected"] = modeReceipt(selected)
         report["phase"] = "configure"
