@@ -167,5 +167,5 @@ finally{
  await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
  await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
 }
-console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,liveApi:report.liveApi?.fresh,errors:report.errors,passed:report.passed},null,2));
+console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,errors:report.errors,passed:report.passed},null,2));
 if(!report.passed)process.exitCode=1;

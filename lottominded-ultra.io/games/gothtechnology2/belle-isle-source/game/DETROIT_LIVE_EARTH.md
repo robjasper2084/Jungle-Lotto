@@ -73,3 +73,29 @@ WorldWeather constructor declared a TypeScript parameter property unsupported by
 Node 24 strip-only mode. The field is now explicitly declared and initialized
 in the constructor. This preserves its original behavior and the existing test
 suite; exact-head validation is still required.
+
+## December 5 optimization candidate
+
+Baseline `2dd57bedb0d0d1dd9f7860241aff6b0a46731558`, native Live Earth workflow
+47551044599: desktop p95 81.1 ms, seven >250 ms intervals, max 10666.7 ms;
+phone-emulated p95 79.1 ms, five >250 ms intervals, max 2332.7 ms. The largest
+intervals cluster around MacArthur (421–423, 626–629). Render-submit CPU maxima
+are 10657.3 ms and 2333.7 ms respectively. Simulation p95 was 4.4/6.6 ms;
+world/activity p95 5.2/12 ms. These are CPU and interval observations, not
+per-operation GPU attribution; aggressive traffic throttling is not justified.
+The candidate adds two existing full-quality warmup calls at the measured
+bridge stations, using the elevated chase view and active live sky before the
+Jetson ride starts on native Metal. No acceptance interval is excluded. Existing
+startup rendering, original collision authority, shadow resolution, geometry,
+textures, audio, and runtime quality settings are retained. Recheck startup
+cost and the actual 90-second flight; no measured improvement is claimed yet.
+
+Pages workflow 47551044353 failed at 1029.1 MiB. Four exact committed rider/dog
+image payloads total 8,321,887 bytes (7.936 MiB), SHA-256 calculated from the
+actual fetched binaries, not presumed from filenames. The existing asset URL
+resolver and fail-closed Pages pin verification now cover those images, without
+rewriting the GLBs, altering pixels, or deleting source assets. Projected savings
+are about 7.9 MiB and projected artifact size about 1021.2 MiB before other build
+variations. Actual build size, released remote image availability, startup cost,
+and real-game browser checks must pass before merge. Physical iPad remains
+waived by the owner for this release only.
