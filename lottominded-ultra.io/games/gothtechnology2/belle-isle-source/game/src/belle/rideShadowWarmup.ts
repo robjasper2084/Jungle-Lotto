@@ -40,16 +40,33 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   const scissorTest=launchView?renderer.getScissorTest():false;
   const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
   const lightPosition=light?.position.clone(),lightTarget=light?.target.position.clone();
-  if(light){
-   const offset=new Vector3(x-light.target.position.x,0,z-light.target.position.z);
-   light.position.add(offset);light.target.position.add(offset);
-   light.shadow.autoUpdate=true;
-   // The bounded depth pass consumes the manual shadow request. Retain that
-   // result for launch even though restoring the live view marks it dirty.
-   renderer.shadowMap.needsUpdate=target?true:launchShadowUpdate??true;
-  }
-  rider.visible=true;
+  const culling:{object:Object3D;descriptor:PropertyDescriptor|undefined}[]=[];
+  let failed=false,failure:unknown;
+  const cleanup=(work:()=>void)=>{try{work();}catch(error){if(!failed){failed=true;failure=error;}}};
   try{
+   if(light){
+    const offset=new Vector3(x-light.target.position.x,0,z-light.target.position.z);
+    light.position.add(offset);light.target.position.add(offset);
+    light.shadow.autoUpdate=true;
+    // The bounded depth pass consumes the manual shadow request. Retain that
+    // result for launch even though restoring the live view marks it dirty.
+    renderer.shadowMap.needsUpdate=target?true:launchShadowUpdate??true;
+   }
+   rider.visible=true;
+   // Crossing views move the camera, not the actor. Include its existing rigid
+   // drawables as well as uncullable skinned meshes in the real light layout.
+   // Hidden materials include wheel batching's authored originals: leave them
+   // alone so native projection does not upload their unused geometry.
+   rider.traverseVisible(object=>{
+    const drawable=object as Object3D&{isMesh?:boolean;isLine?:boolean;isPoints?:boolean;isSprite?:boolean;material?:{visible:boolean}|{visible:boolean}[]};
+    if(!(drawable.isMesh||drawable.isLine||drawable.isPoints||drawable.isSprite))return;
+    const material=drawable.material;
+    if(!(Array.isArray(material)?material.some(value=>value?.visible):material?.visible))return;
+    const descriptor=Object.getOwnPropertyDescriptor(object,'frustumCulled');
+    culling.push({object,descriptor});
+    Object.defineProperty(object,'frustumCulled',descriptor&&'value' in descriptor?{...descriptor,value:false}:
+     {value:false,writable:true,enumerable:descriptor?.enumerable??true,configurable:descriptor?.configurable??true});
+   });
    if(target){
     renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
      // Three r185 passes a null scene for a depth draw. Submit only the first
@@ -72,17 +89,23 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     renderer.setScissorTest(!fullView);renderer.render(scene,launchView!);
    }
    check();checkReportedPrograms();
-  }finally{
-   // Never retain a private wrapper, target, or altered light/model pose while
-   // awaiting the GPU. The outer loading boundary owns normal scene rendering.
-   renderer.renderBufferDirect=draw;rider.visible=visible;
-   if(light){
+  }catch(error){failed=true;failure=error;}
+  finally{
+   // Restore the captured objects even if a render hook reparents them. Do not
+   // leave culling or renderer mutations in place across any GPU wait.
+   for(const {object,descriptor} of culling)cleanup(()=>{
+    if(descriptor)Object.defineProperty(object,'frustumCulled',descriptor);
+    else if(!Reflect.deleteProperty(object,'frustumCulled'))throw new Error('Could not restore actor frustum culling');
+   });
+   cleanup(()=>{renderer.renderBufferDirect=draw;});cleanup(()=>{rider.visible=visible;});
+   if(light)cleanup(()=>{
     light.position.copy(lightPosition!);light.target.position.copy(lightTarget!);light.shadow.autoUpdate=autoUpdate!;
     renderer.shadowMap.needsUpdate=true;
-   }
-   renderer.setRenderTarget(previousTarget,cube,mip);
-   if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
+   });
+   cleanup(()=>renderer.setRenderTarget(previousTarget,cube,mip));
+   if(previousScissor)cleanup(()=>{renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);});
   }
+  if(failed)throw failure;
  }
  if(light){
   await prepareStage('depth-draw',()=>{

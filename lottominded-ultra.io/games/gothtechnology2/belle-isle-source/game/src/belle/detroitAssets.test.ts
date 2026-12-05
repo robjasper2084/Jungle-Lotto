@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
 import * as T from 'three';
 import {districtBatchVisible,updateDistrictPack} from './detroitAssets.ts';
 import {districtTileBatch} from './detroitScene.ts';
+import {createDistrictProxyVisibility} from './districtProxyVisibility.ts';
+import {JEFFERSON_BUILDING_PLACEMENTS} from './jeffersonPlacements.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 
 test('district multi-draw retains native tile geometry, pavement samples and visibility thresholds',()=>{
@@ -69,4 +73,93 @@ test('assigned building visibility follows its shared cell and detachable pack',
  assert.equal(districtBatchVisible(scene,batch),false);
  scene.add(stage);batch.count=0;
  assert.equal(districtBatchVisible(scene,batch),false);
+});
+
+function proxyFixture(multiDraw:boolean){
+ const scene=new T.Scene(),fallback=new T.Group(),material=new T.MeshStandardMaterial();scene.add(fallback);
+ const visibility=createDistrictProxyVisibility(scene),build=districtTileBatch(fallback,material,'assigned fallback',multiDraw,240);
+ for(const [id,x] of [['assigned-a',10],['same-tile',20],['assigned-b',490]] as const)
+  build.add([x,5],new T.BoxGeometry(3,5,2).translate(x,3,5),id);
+ const registered:{ids:readonly string[];object:T.Mesh;instanceId?:number}[]=[];
+ const update=build.finish(undefined,(ids,object,instanceId)=>{registered.push({ids,object,instanceId});visibility.register(ids,object,instanceId);});
+ return {scene,fallback,visibility,registered,update,dispose(){fallback.traverse(object=>{if(object instanceof T.Mesh){object.geometry.dispose();if(object instanceof T.BatchedMesh)object.dispose();}});material.dispose();}};
+}
+
+for(const multi of [false,true])test('assigned proxy receipt follows the actual '+(multi?'BatchedMesh instance':'Mesh')+' and its unchanged tile range',t=>{
+ const f=proxyFixture(multi);t.after(()=>f.dispose());
+ assert.deepEqual(f.registered.map(row=>row.ids),[['assigned-a','same-tile'],['assigned-b']]);
+ assert.equal(f.visibility.read('assigned-a'),true);assert.equal(f.visibility.read('missing'),null);
+ for(const x of [120,524.99,525,600,1200]){
+  f.update(x,120);
+  assert.equal(f.visibility.read('assigned-a'),Math.abs(x-120)>=405);
+  assert.equal(f.visibility.read('same-tile'),f.visibility.read('assigned-a'));
+  assert.equal(f.visibility.read('assigned-b'),Math.abs(x-600)>=405);
+ }
+ f.update(2000,120);f.fallback.visible=false;assert.equal(f.visibility.read('assigned-a'),false);
+ f.fallback.visible=true;f.fallback.removeFromParent();assert.equal(f.visibility.read('assigned-a'),false);
+ f.scene.add(f.fallback);assert.equal(f.visibility.read('assigned-a'),true);
+ const target=f.registered[0];target.object.visible=false;assert.equal(f.visibility.read('assigned-a'),false);
+ target.object.visible=true;
+ (target.object.material as T.Material).visible=false;assert.equal(f.visibility.read('assigned-a'),false);
+ assert.equal(f.visibility.read('not-the-registered-target'),null);
+});
+
+test('missing, ambiguous, replaced and invalid proxy identities cannot certify hidden targets',t=>{
+ const f=proxyFixture(false);t.after(()=>f.dispose());const first=f.registered[0];
+ assert.equal(f.visibility.read('unknown'),null);
+ f.visibility.register(['assigned-a'],f.registered[1].object);
+ assert.equal(f.visibility.read('assigned-a'),null,'A conflicting registration must not borrow another target tile');
+ const oldGeometry=first.object.geometry,replacement=new T.BoxGeometry();first.object.geometry=replacement;
+ assert.equal(f.visibility.read('same-tile'),null);first.object.geometry=oldGeometry;replacement.dispose();
+ const missing=createDistrictProxyVisibility(f.scene);missing.register(['bad-instance'],first.object,0);
+ assert.equal(missing.read('bad-instance'),null,'Ordinary meshes cannot stand in for a numbered batch instance');
+});
+
+test('a deleted or rebound batch instance remains unknown even beneath a hidden ancestor',t=>{
+ const f=proxyFixture(true);t.after(()=>f.dispose());const first=f.registered[0],batch=first.object as T.BatchedMesh;
+ batch.setGeometryIdAt(first.instanceId!,batch.getGeometryIdAt(f.registered[1].instanceId!));
+ assert.equal(f.visibility.read('assigned-a'),null,'The registered geometry identity must still belong to that instance');
+ batch.deleteInstance(f.registered[1].instanceId!);f.fallback.visible=false;
+ assert.equal(f.visibility.read('assigned-b'),null,'Hidden ancestry cannot turn an invalid instance into a false receipt');
+ const wrong=createDistrictProxyVisibility(f.scene);wrong.register(['out-of-range'],batch,9999);
+ assert.equal(wrong.read('out-of-range'),null);
+});
+
+/** Vite substitutes this exact build flag. Keep the module implementation and
+ * real dependencies; replace only import.meta's build environment for the two
+ * adapter variants, then erase types exactly as the Node test runner does. */
+async function assetVariant(enabled:boolean){
+ let source=stripTypeScriptTypes(readFileSync(new URL('./detroitAssets.ts',import.meta.url),'utf8'));
+ assert.equal((source.match(/import\.meta/g)??[]).length,1);
+ source=source.replace('import.meta',JSON.stringify({env:{VITE_JEFFERSON_ASSET_SKINS:enabled?'1':'0'}}));
+ source=source.replace(/from\s+['"]([^'"]+)['"]/g,(_match,specifier:string)=>
+  'from '+JSON.stringify(specifier.startsWith('.')?new URL(specifier,import.meta.url).href:import.meta.resolve(specifier)));
+ return import('data:text/javascript;base64,'+Buffer.from(source).toString('base64')) as Promise<typeof import('./detroitAssets.ts')>;
+}
+
+for(const enabled of [true,false])test('actual '+(enabled?'candidate':'disabled baseline')+' snapshot reports registered proxy visibility, not exclusions or asset readiness',async t=>{
+ const adapter=await assetVariant(enabled),scene=new T.Scene(),fallback=new T.Group();scene.add(fallback);
+ const visibility=createDistrictProxyVisibility(scene),material=new T.MeshBasicMaterial();
+ const target=JEFFERSON_BUILDING_PLACEMENTS[0].buildingId,other=JEFFERSON_BUILDING_PLACEMENTS[1].buildingId;
+ const build=districtTileBatch(fallback,material,'real target fallback',true,240);
+ build.add([10,5],new T.BoxGeometry().translate(10,0,5),target);
+ const update=build.finish(undefined,visibility.register);
+ t.after(()=>{const batch=fallback.children[0] as T.BatchedMesh;batch.geometry.dispose();batch.dispose();material.dispose();});
+ let requests=0;t.mock.method(globalThis,'fetch',async()=>{requests++;throw Error('No asset request is expected from a receipt read');});
+ const fits=[{id:target,x:10,z:5,yaw:0,w:10,d:10,h:10}];
+ const terrain={height:()=>2} as unknown as Parameters<typeof adapter.streamDetroitArt>[2];
+ // Deliberately exclude both IDs: that legacy set cannot supply proxy proof.
+ adapter.streamDetroitArt(scene,{} as T.WebGLRenderer,terrain,fits,update,new Map(),new Set([target,other]),visibility.read);
+ const snapshot=()=>adapter.jeffersonAssetSnapshot(scene) as {enabled:boolean;buildings:string;fittedBuildings:{id:string;proxyVisible:boolean|null;visibleBatches:number}[]};
+ const row=(id:string)=>snapshot().fittedBuildings.find(value=>value.id===id)!;
+ assert.equal(snapshot().enabled,enabled);assert.equal(snapshot().buildings,enabled?'waiting':'disabled');
+ assert.equal(row(target).proxyVisible,true);assert.equal(row(target).visibleBatches,0,'Receipt reads do not pretend asset publication');
+ assert.equal(row(other).proxyVisible,null,'An excluded but unregistered ID remains unknown');
+ update(120,120);assert.equal(row(target).proxyVisible,false);
+ update(2000,120);assert.equal(row(target).proxyVisible,true);
+ assert.equal(requests,0);assert.equal(snapshot().buildings,enabled?'waiting':'disabled');
+ const unknownScene=new T.Scene();
+ adapter.streamDetroitArt(unknownScene,{} as T.WebGLRenderer,terrain,fits,()=>{},new Map(),new Set([target]));
+ const unknown=adapter.jeffersonAssetSnapshot(unknownScene) as ReturnType<typeof snapshot>;
+ assert.equal(unknown.fittedBuildings.find(value=>value.id===target)!.proxyVisible,null,'A missing reader must fail closed');
 });

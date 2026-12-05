@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {
- BoxGeometry,DirectionalLight,Group,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
- type WebGLRenderer
+ BoxGeometry,DirectionalLight,Float32BufferAttribute,Frustum,Group,Matrix4,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Scene,SpotLight,Vector4,VSMShadowMap,WebGLCoordinateSystem,WebGLRenderTarget,
+ type BufferGeometry,type Camera,type Material,type Object3D,type WebGLRenderer
 } from 'three';
+import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
+import {WebGLGeometries} from 'three/src/renderers/webgl/WebGLGeometries.js';
+import {WebGLInfo} from 'three/src/renderers/webgl/WebGLInfo.js';
+import {WebGLObjects} from 'three/src/renderers/webgl/WebGLObjects.js';
+import type {WebGLBindingStates} from 'three/src/renderers/webgl/WebGLBindingStates.js';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {StartupContextError} from './startupWork.ts';
 
@@ -235,4 +241,150 @@ for(const autoUpdate of [false,true])test('restored resource batches precede the
  assert.equal(new Set(batches.flatMap(row=>row.selected)).size,25);
  meshes.forEach((mesh,i)=>assert.equal(mesh.layers,originalLayers[i]));
  assert.equal(f.renderer.shadowMap.autoUpdate,autoUpdate);assert.equal(f.renderer.shadowMap.needsUpdate,true);f.restored();
+});
+
+// Execute the installed r185 projection and shadow-caster functions themselves,
+// with their real bounds and upload modules. The GL sink records submissions;
+// this fixture does not claim pixels, native pipeline readiness, or GPU timing.
+function threeFunction(module:string,name:string,next:string){
+ const source=readFileSync(new URL(import.meta.resolve(module)),'utf8');
+ const begin=source.indexOf('function '+name+'('),end=source.indexOf('function '+next+'(',begin);
+ assert(begin>=0&&end>begin,'Expected installed Three function boundaries');
+ return source.slice(begin,end).trim();
+}
+const projectSource=threeFunction('three/src/renderers/WebGLRenderer.js','projectObject','renderScene');
+const shadowSource=threeFunction('three/src/renderers/webgl/WebGLShadowMap.js','renderObject','onMaterialDispose');
+function actorProjectionFixture(count=1,shadows=false){
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(60,1.6,.08,22000),canvas=new EventTarget();
+ rider.visible=false;scene.add(rider);view.position.set(1000,3.1,995.2);view.lookAt(1000,1.4,1000);view.updateMatrixWorld();
+ const lamp=new DirectionalLight();lamp.castShadow=true;lamp.position.set(4,6,9);lamp.target.position.set(3,0,5);
+ lamp.shadow.autoUpdate=false;scene.add(lamp,lamp.target);
+ for(let i=0;i<5;i++)scene.add(new SpotLight());
+ const meshes=Array.from({length:count},(_,i)=>{
+  const mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());mesh.name='rigid actor '+i;mesh.castShadow=true;rider.add(mesh);return mesh;
+ });
+ const depth=new MeshDepthMaterial(),scissor=new Vector4(7,8,900,600);
+ let target:WebGLRenderTarget|null=null,scissorTest=false,lost=false,generation=0,serial=0;
+ const frames:{projected:Object3D[];drawn:{object:Object3D;kind:string;count:number}[];lights:Object3D[];scissored:boolean}[]=[];
+ const uploads:{array:ArrayBufferView;frame:number}[]=[],fences:number[]=[];
+ let onFence=()=>{},onDraw=(_object:Object3D,_kind:string)=>{};
+ const gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,FLOAT:3,UNSIGNED_SHORT:4,UNSIGNED_INT:5,INT:6,UNSIGNED_BYTE:7,
+  SYNC_GPU_COMMANDS_COMPLETE:8,ALREADY_SIGNALED:9,CONDITION_SATISFIED:10,TIMEOUT_EXPIRED:11,
+  createBuffer:()=>({}),bindBuffer(){},bufferData(_target:number,array:ArrayBufferView){uploads.push({array,frame:frames.length-1});},bufferSubData(){},deleteBuffer(){},
+  isContextLost:()=>lost,fenceSync(){onFence();fences.push(++serial);return {generation};},flush(){},
+  clientWaitSync(fence:{generation:number}){assert.equal(fence.generation,generation);return 9;},deleteSync(fence:{generation:number}){assert.equal(fence.generation,generation);}};
+ const context=gl as unknown as WebGL2RenderingContext,info=new WebGLInfo(context),attributes=new WebGLAttributes(context);
+ const bindings={releaseStatesOfGeometry(){},releaseStatesOfObject(){}} as unknown as WebGLBindingStates;
+ const geometries=Reflect.construct(WebGLGeometries,[context,attributes,info,bindings]) as WebGLGeometries;
+ const nativeObjects=new WebGLObjects(context,geometries,attributes,bindings,info);info.programs=[];
+ const objects={update(object:Mesh){frames.at(-1)!.projected.push(object);return nativeObjects.update(object);}};
+ const renderer={domElement:canvas,info,xr:{isPresenting:false},shadowMap:{enabled:shadows,autoUpdate:false,needsUpdate:false},
+  getContext:()=>context,getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  setRenderTarget(value:WebGLRenderTarget|null){target=value;},
+  getScissor:(value:Vector4)=>value.copy(scissor),getScissorTest:()=>scissorTest,
+  setScissor(x:Vector4|number,y:number,w:number,h:number){if(x instanceof Vector4)scissor.copy(x);else scissor.set(x,y,w,h);},
+  setScissorTest(value:boolean){scissorTest=value;},
+  renderBufferDirect(_camera:Camera,drawScene:Scene|null,buffer:BufferGeometry,_material:Material,object:Object3D){
+   if(buffer.index)attributes.update(buffer.index,gl.ELEMENT_ARRAY_BUFFER);
+   const kind=drawScene===null?'depth':'color';frames.at(-1)!.drawn.push({object,kind,count:buffer.drawRange.count});onDraw(object,kind);
+  },
+  render(root:Scene,camera:Camera){
+   const frame={projected:[] as Object3D[],drawn:[] as {object:Object3D;kind:string;count:number}[],lights:[] as Object3D[],scissored:scissorTest};frames.push(frame);
+   root.updateMatrixWorld();camera.updateMatrixWorld();
+   Reflect.apply(root.onBeforeRender,root,[renderer,root,camera,null]);
+   const projection=new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+   const frustum=new Frustum().setFromProjectionMatrix(projection,WebGLCoordinateSystem,camera.reversedDepth);
+   const items:{object:Mesh;geometry:BufferGeometry;material:Material;group:unknown}[]=[];
+   const list={push(object:Mesh,geometry:BufferGeometry,material:Material,_order:number,_z:number,group:unknown){items.push({object,geometry,material,group});}};
+   const lights={pushLight(light:Object3D){frame.lights.push(light);},pushShadow(){},pushLightProbeGrid(){}};
+   const project=new Function('objects','_frustum','currentRenderList','currentRenderState','_vector4','_projScreenMatrix','return ('+projectSource+');')(objects,frustum,list,lights,new Vector4(),projection);
+   project(root,camera,0,false);info.render.frame++;
+   if(renderer.shadowMap.enabled&&(renderer.shadowMap.autoUpdate||renderer.shadowMap.needsUpdate)){
+    lamp.shadow.updateMatrices(lamp);
+    const shadow=new Function('objects','_frustum','renderer','getDepthMaterial','VSMShadowMap','return ('+shadowSource+');')(objects,lamp.shadow.getFrustum(),renderer,()=>depth,VSMShadowMap);
+    shadow(root,camera,lamp.shadow.camera,lamp,1);renderer.shadowMap.needsUpdate=false;
+   }
+   for(const {object,geometry,material,group} of items){
+    Reflect.apply(object.onBeforeRender,object,[renderer,root,camera,geometry,material,group]);
+    Reflect.apply(material.onBeforeRender,material,[renderer,root,camera,geometry,object,group]);
+    renderer.renderBufferDirect(camera,root,geometry,material,object);
+    Reflect.apply(object.onAfterRender,object,[renderer,root,camera,geometry,material,group]);
+   }
+   Reflect.apply(root.onAfterRender,root,[renderer,root,camera]);
+  }};
+ return {scene,rider,view,lamp,meshes,renderer:renderer as unknown as WebGLRenderer,frames,uploads,attributes,fences,
+  onFence(callback:()=>void){onFence=callback;},onDraw(callback:typeof onDraw){onDraw=callback;},
+  replaceContext(){lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));lost=false;generation++;canvas.dispatchEvent(new Event('webglcontextrestored'));},
+  dispose(){depth.dispose();meshes.forEach(mesh=>{mesh.geometry.dispose();mesh.material.dispose();});}};
+}
+
+for(const fullLaunchDraw of [false,true])test('remote actor preparation reaches native projection, depth and '+(fullLaunchDraw?'full':'scissored')+' color draws',async t=>{
+ const f=actorProjectionFixture(1,true);t.after(()=>f.dispose());const mesh=f.meshes[0],layers=mesh.layers,pose=mesh.matrixWorld.clone();
+ f.rider.visible=true;f.renderer.render(f.scene,f.view);f.rider.visible=false;
+ assert.equal(f.frames[0].projected.length,0,'The untouched actor is actually outside the remote view');
+ assert.equal(f.uploads.length,0);const descriptor=Object.getOwnPropertyDescriptor(mesh,'frustumCulled');
+ f.onFence(()=>{assert.deepEqual(Object.getOwnPropertyDescriptor(mesh,'frustumCulled'),descriptor);assert.equal(f.rider.visible,false);assert.equal(mesh.layers,layers);});
+ await warmRideShadows(f.renderer,f.scene,f.rider,1000,1000,f.view,fullLaunchDraw);
+ const depth=f.frames[1],color=f.frames[2];
+ assert.deepEqual(depth.drawn.map(row=>[row.object,row.kind,row.count]),[[mesh,'depth',3]]);
+ assert.deepEqual(color.drawn.map(row=>[row.object,row.kind,row.count]),[[mesh,'color',Infinity]]);
+ assert.equal(color.scissored,!fullLaunchDraw);assert.equal(color.lights.filter(object=>(object as SpotLight).isSpotLight).length,5);
+ assert(f.attributes.get(mesh.geometry.attributes.position));assert(f.attributes.get(mesh.geometry.index!));
+ assert.deepEqual(mesh.matrixWorld,pose);assert.equal(mesh.layers,layers);assert.equal(mesh.frustumCulled,true);assert.equal(f.rider.visible,false);
+ assert.deepEqual(f.renderer.getScissor(new Vector4()).toArray(),[7,8,900,600]);assert.equal(f.renderer.getScissorTest(),false);
+});
+
+test('actor unculling preserves hidden ancestors/materials, camera layers and mixed property descriptors',async t=>{
+ const f=actorProjectionFixture(5);t.after(()=>f.dispose());const [rigid,already,hidden,unpainted,other]=f.meshes;
+ already.frustumCulled=false;const hiddenRoot=new Group();hiddenRoot.visible=false;f.rider.add(hiddenRoot);hiddenRoot.add(hidden);
+ unpainted.material.visible=false;other.layers.set(2);
+ const descriptor={get:()=>true,enumerable:false,configurable:true};Object.defineProperty(rigid,'frustumCulled',descriptor);
+ const before=f.meshes.map(mesh=>Object.getOwnPropertyDescriptor(mesh,'frustumCulled')),originalLayers=f.meshes.map(mesh=>mesh.layers);
+ f.onFence(()=>f.meshes.forEach((mesh,i)=>{assert.deepEqual(Object.getOwnPropertyDescriptor(mesh,'frustumCulled'),before[i]);assert.equal(mesh.layers,originalLayers[i]);}));
+ await warmRideShadows(f.renderer,f.scene,f.rider,1000,1000,f.view,true);
+ assert.deepEqual(f.frames[0].drawn.map(row=>row.object),[rigid,already]);
+ for(const mesh of [hidden,unpainted,other])assert.equal(f.attributes.get(mesh.geometry.attributes.position),undefined);
+ assert.equal(hiddenRoot.visible,false);assert.equal(unpainted.material.visible,false);assert.equal(other.layers.mask,4);
+ assert.equal(rigid.frustumCulled,true);assert.equal(already.frustumCulled,false);
+});
+
+test('captured actor flags restore after hook reparenting and leave later children unchanged',async t=>{
+ const f=actorProjectionFixture();t.after(()=>f.dispose());const mesh=f.meshes[0],late=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+ t.after(()=>{late.geometry.dispose();late.material.dispose();});
+ const inherited=Object.create(Object.getPrototypeOf(mesh));Object.defineProperty(inherited,'frustumCulled',{value:true,writable:true,configurable:true});
+ Object.setPrototypeOf(mesh,inherited);Reflect.deleteProperty(mesh,'frustumCulled');
+ mesh.onBeforeRender=()=>{assert.equal(mesh.frustumCulled,false);f.scene.add(mesh);f.rider.add(late);};
+ await warmRideShadows(f.renderer,f.scene,f.rider,1000,1000,f.view);
+ assert.equal(mesh.parent,f.scene);assert.equal(Object.hasOwn(mesh,'frustumCulled'),false);assert.equal(mesh.frustumCulled,true);
+ assert.equal(late.frustumCulled,true);assert.equal(f.attributes.get(late.geometry.attributes.position),undefined);
+});
+
+for(const interruption of ['throw','abort','restore'] as const)test('actor descriptors restore before failure escapes a synchronous draw: '+interruption,async t=>{
+ const f=actorProjectionFixture(2);t.after(()=>f.dispose());const cancel=new AbortController(),reason=Error('actor draw interrupted');
+ const descriptors=f.meshes.map(mesh=>Object.getOwnPropertyDescriptor(mesh,'frustumCulled'));f.meshes[1].frustumCulled=false;descriptors[1]=Object.getOwnPropertyDescriptor(f.meshes[1],'frustumCulled');
+ f.onDraw(()=>{
+  if(interruption==='throw')throw reason;
+  if(interruption==='abort')cancel.abort(reason);else f.replaceContext();
+ });
+ await assert.rejects(warmRideShadows(f.renderer,f.scene,f.rider,1000,1000,f.view,true,cancel.signal),error=>interruption==='restore'?error instanceof StartupContextError:error===reason);
+ f.meshes.forEach((mesh,i)=>assert.deepEqual(Object.getOwnPropertyDescriptor(mesh,'frustumCulled'),descriptors[i]));
+ assert.equal(f.rider.visible,false);assert.equal(f.renderer.getRenderTarget(),null);assert.equal(f.renderer.getScissorTest(),false);
+ assert.deepEqual(f.renderer.getScissor(new Vector4()).toArray(),[7,8,900,600]);assert.equal(f.fences.length,1,'No retirement fence after a failed draw');
+});
+
+test('unculled rigid actors still obey restored-resource layer admission and batch limits',async t=>{
+ const f=actorProjectionFixture(29);t.after(()=>f.dispose());const layers=f.meshes.map(mesh=>mesh.layers),flags=f.meshes.map(mesh=>Object.getOwnPropertyDescriptor(mesh,'frustumCulled'));
+ // Either whole object fits, but both cannot share the existing 8 MiB batch.
+ for(const mesh of f.meshes.slice(0,2))mesh.geometry.setAttribute('preparationStorage',new Float32BufferAttribute(new Float32Array(5*1024*1024/4),1));
+ const stages:string[]=[];
+ f.onFence(()=>{f.meshes.forEach((mesh,i)=>{assert.equal(mesh.layers,layers[i]);assert.deepEqual(Object.getOwnPropertyDescriptor(mesh,'frustumCulled'),flags[i]);});assert.equal(f.rider.visible,false);});
+ await warmRideShadows(f.renderer,f.scene,f.rider,1000,1000,f.view,true,undefined,(stage,work)=>{stages.push(stage);return work();},{prepareLaunchResources:true});
+ assert.deepEqual(f.frames.map(frame=>frame.drawn.length),[24,5,0,29]);
+ assert.deepEqual(f.frames.map(frame=>frame.scissored),[true,true,true,false]);
+ assert(f.frames[0].drawn.some(row=>row.object===f.meshes[0]));assert(!f.frames[0].drawn.some(row=>row.object===f.meshes[1]));
+ assert(f.frames[1].drawn.some(row=>row.object===f.meshes[1]));
+ assert.equal(new Set(f.frames.slice(0,3).flatMap(frame=>frame.drawn.map(row=>row.object))).size,29);
+ assert(f.uploads.every(row=>row.frame<2),'Only selected objects upload; the final draw reuses their buffers');
+ assert(stages.some(stage=>stage.includes('retire n24 ')));assert(stages.some(stage=>stage.includes('retire n5 ')));
+ assert(stages.filter(stage=>stage.includes('retire n')).every(stage=>Number(stage.match(/ b(\d+) /)?.[1])<=8*1024*1024));
 });

@@ -6,8 +6,9 @@ import {WebGLGeometries} from 'three/src/renderers/webgl/WebGLGeometries.js';
 import {WebGLInfo} from 'three/src/renderers/webgl/WebGLInfo.js';
 import {WebGLObjects} from 'three/src/renderers/webgl/WebGLObjects.js';
 import type {WebGLBindingStates} from 'three/src/renderers/webgl/WebGLBindingStates.js';
-import {warmLaunchResources} from './warmLaunchResources.ts';
+import {matchesLaunchSourceLayers,warmLaunchResources} from './warmLaunchResources.ts';
 import {batchStaticArchitecture} from './staticArchitectureBatch.ts';
+import {batchWheelDisplay} from './wheelDisplay.ts';
 import {StartupContextError} from './startupWork.ts';
 
 const flushMicrotasks=async()=>{for(let i=0;i<16;i++)await Promise.resolve();};
@@ -84,6 +85,25 @@ function fixture(count=0){
   restore(){lost=false;generation++;canvas.dispatchEvent(new Event('webglcontextrestored'));}};
 }
 
+function wheelFixture(count:number,remote=true){
+ const f=fixture(),actor=new T.Group(),vehicle=new T.Group(),pivot=new T.Group(),material=new T.MeshStandardMaterial();
+ vehicle.name='EUC_ROOT';pivot.name='Body_Suspension';f.scene.add(actor);actor.add(vehicle);vehicle.add(pivot);
+ if(remote)pivot.position.x=1000;
+ const originals=Array.from({length:count},(_,i)=>{
+  const part=new T.Mesh(new T.BoxGeometry(.2,.2,.2),material);part.name='bolt-'+i;part.position.x=i*.01;part.castShadow=true;
+  pivot.add(part);return part;
+ });
+ batchWheelDisplay(vehicle,actor,[]);
+ const batch=pivot.children.find(object=>object.userData.presentationOnly) as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+ assert(batch);assert.equal(batch instanceof T.BatchedMesh,false);
+ // Remote launch preparation unculls the visible merged presentation mesh;
+ // the authored hidden-material originals retain their native frustum policy.
+ batch.frustumCulled=false;
+ const drawCount=()=>Math.min(batch.geometry.drawRange.count,batch.geometry.index!.count-batch.geometry.drawRange.start);
+ const dispose=()=>{actor.removeFromParent();for(const part of originals)part.geometry.dispose();material.dispose();};
+ return {...f,actor,pivot,originals,batch,drawCount,dispose};
+}
+
 test('bounded projection reaches the actual Three upload path only for admitted drawables and restores exact ownership before fences',async()=>{
  const f=fixture(29),layers=f.meshes.map(mesh=>mesh.layers),before=f.scene.onBeforeRender,after=f.scene.onAfterRender,render=f.renderer.render;
  const stageNames:string[]=[];
@@ -147,6 +167,101 @@ test('the real static architecture view owner chooses its batch before admission
  assert.equal(palette.root.visible,false);assert(f.meshes.every(mesh=>mesh.visible));
  assert(f.meshes.every(mesh=>f.attributes.get(mesh.geometry.attributes.position)===undefined));
  palette.dispose();
+});
+
+test('real wheel batch submits its authored indices while gated hidden originals stay outside native projection and uploads',async()=>{
+ const f=wheelFixture(3),layers=f.originals.map(part=>part.layers),before=f.batch.onBeforeRender,drawCounts:number[]=[];
+ try{
+  f.onDraw(object=>{
+   assert.equal(object,f.batch);assert.equal(f.batch.onBeforeRender,before);
+   assert(f.originals.every(part=>part.layers.mask===0&&matchesLaunchSourceLayers(part,f.camera.layers)));
+   drawCounts.push(f.drawCount());
+  });
+  f.onFence(()=>{
+   f.originals.forEach((part,i)=>{
+    assert.equal(part.layers,layers[i]);
+    // Replacing, rather than mutating, the Layers reference detects a stale
+    // source record after a completed draw, before the retirement wait.
+    part.layers=new T.Layers();part.layers.set(2);
+    assert.equal(matchesLaunchSourceLayers(part,f.camera.layers),false);part.layers=layers[i];
+   });
+  });
+  const receipt=await warmLaunchResources(f.renderer,f.scene,f.camera,f.draw);
+  assert.deepEqual(drawCounts,[108]);assert.deepEqual(receipt.batches.map(batch=>batch.selected),[1,0]);
+  assert.deepEqual(f.frames.map(frame=>frame.projected),[[f.batch],[]]);
+  assert(receipt.batches.every(batch=>batch.selected<=24&&batch.estimatedBytes<=8*1024*1024&&!batch.oversized));
+  assert(f.attributes.get(f.batch.geometry.attributes.position));assert(f.attributes.get(f.batch.geometry.index!));
+  for(const part of f.originals){
+   assert.equal(part.material.visible,false);assert.equal(part.frustumCulled,true);
+   assert.equal(f.attributes.get(part.geometry.attributes.position),undefined);assert.equal(f.attributes.get(part.geometry.index!),undefined);
+  }
+ }finally{f.dispose();}
+});
+
+test('real wheel source eligibility survives the 24-drawable boundary without admitting other source geometry',async()=>{
+ const f=wheelFixture(26,false),drawCounts:number[]=[];
+ try{
+  f.onDraw(object=>{assert.equal(object,f.batch);drawCounts.push(f.drawCount());});
+  const receipt=await warmLaunchResources(f.renderer,f.scene,f.camera,f.draw);
+  assert.deepEqual(receipt.batches.map(batch=>batch.selected),[24,3,0]);
+  assert.deepEqual(f.frames.map(frame=>frame.projected),[f.originals.slice(0,24),[...f.originals.slice(24),f.batch],[]]);
+  assert.deepEqual(drawCounts,[26*36]);assert(receipt.batches.every(batch=>batch.estimatedBytes<=8*1024*1024&&!batch.oversized));
+  const secondUploads=f.buffers.filter(row=>row.frame===1).map(row=>row.array);
+  for(const part of f.originals.slice(0,24))assert(!secondUploads.includes(part.geometry.attributes.position.array));
+  assert(secondUploads.includes(f.batch.geometry.attributes.position.array));assert(secondUploads.includes(f.batch.geometry.index!.array));
+ }finally{f.dispose();}
+});
+
+test('wheel source layer, visibility and parent checks retain their ordinary meaning after preparation',async()=>{
+ const f=wheelFixture(4),counts:number[]=[],moved=new T.Group();f.actor.add(moved);
+ try{
+  f.originals[1].layers.set(2);f.originals[2].visible=false;moved.add(f.originals[3]);
+  f.onDraw(object=>{assert.equal(object,f.batch);counts.push(f.drawCount());});
+  await warmLaunchResources(f.renderer,f.scene,f.camera,f.draw);
+  assert.deepEqual(counts,[36]);
+  f.originals[0].layers.set(3);f.originals[1].layers.set(0);f.originals[2].visible=true;f.pivot.add(f.originals[3]);
+  f.draw();assert.deepEqual(counts,[36,108]);
+  f.originals[2].castShadow=false;
+  Reflect.apply(f.batch.onBeforeShadow,f.batch,[f.renderer,f.batch,f.camera,f.camera,f.batch.geometry,f.batch.material,null]);
+  assert.equal(f.drawCount(),72);
+  f.draw();assert.deepEqual(counts,[36,108,108]);
+ }finally{f.dispose();}
+});
+
+test('all source-layer records clear when layer restoration throws, while the primary failure and remaining cleanup survive',async()=>{
+ for(const mode of ['restore','primary','undefined'] as const){
+  const f=fixture(3),layers=f.meshes.map(mesh=>mesh.layers),descriptor=Object.getOwnPropertyDescriptor(f.meshes[1],'layers')!;
+  const restoreFailure=mode==='undefined'?undefined:Error('layer restoration failed'),primary=Error('native draw failed');
+  const before=f.scene.onBeforeRender,after=f.scene.onAfterRender,render=f.renderer.render;let balanced=0;
+  f.scene.onAfterRender=function(...args){balanced++;after.apply(this,args);};const ownedAfter=f.scene.onAfterRender;
+  f.onDraw(()=>{
+   const gate=f.meshes[1].layers;assert.equal(gate.mask,0);assert(matchesLaunchSourceLayers(f.meshes[1],f.camera.layers));
+   Object.defineProperty(f.meshes[1],'layers',{configurable:true,get:()=>gate,set:()=>{throw restoreFailure;}});
+   if(mode==='primary')throw primary;
+  });
+  try{
+   await assert.rejects(warmLaunchResources(f.renderer,f.scene,f.camera,f.draw,{maxDrawables:1}),error=>error===(mode==='primary'?primary:restoreFailure));
+   assert.equal(f.fences.length,0);assert.equal(balanced,1);assert.equal(f.scene.onBeforeRender,before);assert.equal(f.scene.onAfterRender,ownedAfter);assert.equal(f.renderer.render,render);
+   assert.equal(f.meshes[0].layers,layers[0]);assert.equal(f.meshes[2].layers,layers[2]);
+   assert.equal(f.meshes[1].layers.mask,0);assert.equal(matchesLaunchSourceLayers(f.meshes[1],f.camera.layers),false);
+   f.meshes[2].layers=new T.Layers();f.meshes[2].layers.set(2);
+   assert.equal(matchesLaunchSourceLayers(f.meshes[2],f.camera.layers),false);
+   assert.equal(f.renderer.shadowMap.autoUpdate,true);assert.equal(f.renderer.shadowMap.needsUpdate,true);
+  }finally{Object.defineProperty(f.meshes[1],'layers',descriptor);f.meshes[2].layers=layers[2];}
+ }
+});
+
+test('a failed gate assignment retires its source record and every earlier gate before rejecting',async()=>{
+ const f=fixture(3),layers=f.meshes.map(mesh=>mesh.layers),descriptor=Object.getOwnPropertyDescriptor(f.meshes[2],'layers')!,reason=Error('gate assignment failed');
+ Object.defineProperty(f.meshes[2],'layers',{configurable:true,get:()=>layers[2],set:()=>{throw reason;}});
+ try{
+  await assert.rejects(warmLaunchResources(f.renderer,f.scene,f.camera,f.draw,{maxDrawables:1}),error=>error===reason);
+  assert.equal(f.fences.length,0);assert.equal(f.meshes[1].layers,layers[1]);
+  for(const mesh of f.meshes.slice(1)){
+   Object.defineProperty(mesh,'layers',{...descriptor,value:new T.Layers()});mesh.layers.set(2);
+   assert.equal(matchesLaunchSourceLayers(mesh,f.camera.layers),false);
+  }
+ }finally{f.meshes.forEach((mesh,i)=>Object.defineProperty(mesh,'layers',{...descriptor,value:layers[i]}));}
 });
 
 test('real selected object and material hooks keep their receiver, arguments, groups and draw ranges',async()=>{

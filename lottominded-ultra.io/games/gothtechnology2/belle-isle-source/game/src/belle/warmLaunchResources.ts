@@ -10,6 +10,11 @@ export type LaunchResourceOptions={signal?:AbortSignal;prepareStage?:PrepareStag
 export type LaunchResourceBatch={index:number;selected:number;estimatedBytes:number;oversized:boolean;firstObject:string};
 export type LaunchPreparationReceipt={batches:LaunchResourceBatch[];selected:number;estimatedBytes:number};
 type Drawable=Object3D&{isMesh?:boolean;isLine?:boolean;isPoints?:boolean;isSprite?:boolean;geometry:BufferGeometry};
+const gatedSourceLayers=new WeakMap<Object3D,Layers>();
+/** Merged presentation owners read authored source eligibility, while the native
+ * projection still sees the temporary gate. Records exist only during a draw. */
+export const matchesLaunchSourceLayers=(object:Object3D,layers:Layers)=>
+ (gatedSourceLayers.get(object)??object.layers).test(layers);
 const drawable=(object:Object3D):object is Drawable=>{
  const value=object as Drawable;return !!(value.isMesh||value.isLine||value.isPoints||value.isSprite);
 };
@@ -92,7 +97,16 @@ export async function warmLaunchResources(renderer:WebGLRenderer,scene:Scene,cam
    let inside=false,renders=0,beforeEntered=false,beforeComplete=false,afterEntered=false,failed=false;
    let failure:unknown;
    const cleanup=(work:()=>void)=>{try{work();}catch(error){if(!failed){failed=true;failure=error;}}};
-   const restoreLayers=()=>{for(const entry of gated)entry.object.layers=entry.layers;gated.length=0;};
+   const restoreLayers=()=>{
+    let restoreFailed=false,restoreFailure:unknown;
+    for(const entry of gated){
+     try{entry.object.layers=entry.layers;}
+     catch(error){if(!restoreFailed){restoreFailed=true;restoreFailure=error;}}
+     finally{gatedSourceLayers.delete(entry.object);}
+    }
+    gated.length=0;
+    if(restoreFailed)throw restoreFailure;
+   };
    const restoreShadows=()=>{
     shadow.autoUpdate=autoUpdate;shadow.needsUpdate=needsUpdate;
     // Restoration can replace Three's shadow owner while inheriting a temporary
@@ -138,7 +152,7 @@ export async function warmLaunchResources(renderer:WebGLRenderer,scene:Scene,cam
      scene.traverse(object=>{
       if(!drawable(object)||admitted.has(object))return;
       const layers=new Layers();layers.mask=0;
-      gated.push({object,layers:object.layers});object.layers=layers;
+      gated.push({object,layers:object.layers});gatedSourceLayers.set(object,object.layers);object.layers=layers;
      });
     };
     scene.onAfterRender=function(...args){

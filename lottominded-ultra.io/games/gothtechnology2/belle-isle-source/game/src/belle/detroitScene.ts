@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {districtTileDraw} from './districtTileDraw.ts';
+import {createDistrictProxyVisibility,type DistrictProxyTileObserver} from './districtProxyVisibility.ts';
 import {JEFFERSON_BUILDING_IDS} from './jeffersonBuildings.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {fitStreetBuilding,streamDetroitArt} from './detroitAssets.ts';
@@ -14,25 +15,28 @@ type Road=(points:Point[],width:number,height:(x:number,z:number)=>number)=>T.Bu
 // Batch by neighbourhood so distant streets and buildings can be frustum culled.
 export function districtTileBatch(scene:T.Object3D,mat:T.Material,name:string,multiDraw:boolean,size=320){
   const cells=new Map<string,T.BufferGeometry[]>();
+  const buildingIds=new Map<string,string[]>();
   return {
-    add(p:Point,g:T.BufferGeometry){
+    add(p:Point,g:T.BufferGeometry,buildingId?:string){
       const key=Math.floor(p[0]/size)+','+Math.floor(p[1]/size);
       const list=cells.get(key)??[];list.push(g);cells.set(key,list);
+      if(buildingId!==undefined){const ids=buildingIds.get(key)??[];ids.push(buildingId);buildingIds.set(key,ids);}
     },
-    finish(onGeometry?:(geometry:T.BufferGeometry)=>void){
+    finish(onGeometry?:(geometry:T.BufferGeometry)=>void,observeTile?:DistrictProxyTileObserver){
       const tiles=[...cells].map(([key,geometries])=>{
         const g=mergeGeometries(geometries);
         if(!g)throw Error('Could not batch '+name);
         const [cx,cz]=key.split(',').map(v=>(Number(v)+.5)*size);
         onGeometry?.(g);
         for(const part of geometries)part.dispose();
-        return {g,cx,cz};
+        return {g,cx,cz,buildingIds:buildingIds.get(key)??[]};
       });
       if(!tiles.length)return ()=>{};
       if(!multiDraw){
-        const meshes=tiles.map(({g,cx,cz})=>{
+        const meshes=tiles.map(({g,cx,cz,buildingIds})=>{
           const mesh=new T.Mesh(g,mat);
           mesh.name=name;mesh.receiveShadow=true;scene.add(cacheStaticLocalTransform(mesh));
+          observeTile?.(buildingIds,mesh);
           return {mesh,cx,cz};
         });
         return (x:number,z:number)=>{
@@ -41,6 +45,7 @@ export function districtTileBatch(scene:T.Object3D,mat:T.Material,name:string,mu
       }
       const {mesh,ids}=districtTileDraw(name,mat,tiles.map(t=>({geometry:t.g})));
       scene.add(mesh);
+      tiles.forEach((tile,i)=>observeTile?.(tile.buildingIds,mesh,ids[i]));
       for(const tile of tiles)tile.g.dispose();
       return (x:number,z:number)=>{
         tiles.forEach(({cx,cz},i)=>mesh.setVisibleAt(ids[i],Math.hypot(x-cx,z-cz)>=405));
@@ -113,6 +118,7 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
   const fallback=new FixedSceneryGroup();scene.add(cacheStaticLocalTransform(fallback));
   const fits:NonNullable<ReturnType<typeof fitStreetBuilding>>[]=[];
   const proxies=new Map<string,T.Mesh>();
+  const streetProxyVisibility=createDistrictProxyVisibility(scene);
   const blocks=batches(scene,facade,'Detroit mapped buildings');
   const simple=batches(fallback,facade,'Detroit street model proxies',240);
   for(const b of districts.buildings){
@@ -129,9 +135,9 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
     const asset=b.id==='313128810'?'elmwood-gatehouse':b.id==='313128826'?'elmwood-chapel':undefined;
     if(asset){const proxy=new T.Mesh(h,facade);scene.add(proxy);proxies.set(asset,proxy);continue;}
     const fit=b.holes?.length?undefined:fitStreetBuilding(b);
-    if(fit){fits.push(fit);simple.add([fit.x,fit.z],h);}else blocks.add(b.points[0],h);
+    if(fit){fits.push(fit);simple.add([fit.x,fit.z],h,b.id);}else blocks.add(b.points[0],h);
   }
-  blocks.finish();const updateStreetProxies=simple.finish();
+  blocks.finish();const updateStreetProxies=simple.finish(undefined,streetProxyVisibility.register);
   const dummy=new T.Object3D();
   function scatter(points:number[][],geometry:T.BufferGeometry,color:number,offset:number,name:string){
     const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color,roughness:.95}),points.length);
@@ -146,5 +152,5 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
     const pond=new T.Mesh(poly(ring,y+.06),new T.MeshStandardMaterial({color:0x416c6c,roughness:.36}));
     pond.name='Elmwood Pond';scene.add(pond);
   }
-  return streamDetroitArt(scene,renderer,terrain,fits,updateStreetProxies,proxies,JEFFERSON_BUILDING_IDS);
+  return streamDetroitArt(scene,renderer,terrain,fits,updateStreetProxies,proxies,JEFFERSON_BUILDING_IDS,streetProxyVisibility.read);
 }

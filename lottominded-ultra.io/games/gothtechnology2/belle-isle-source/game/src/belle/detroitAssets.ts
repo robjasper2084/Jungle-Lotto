@@ -90,7 +90,7 @@ export function districtBatchVisible(scene:T.Scene,batch:T.InstancedMesh):boolea
 export function streetVariantFits(fits:readonly Fit[],variant:number,excluded:ReadonlySet<string>=new Set()):Fit[]{
  return fits.filter((p,n)=>n%4===variant&&!excluded.has(p.id));
 }
-export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set()){
+export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,fits:Fit[],updateStreetProxies:(x:number,z:number)=>void,architecturalProxies:Map<string,T.Mesh>,excluded:ReadonlySet<string>=new Set(),readStreetProxy:(buildingId:string)=>boolean|null=()=>null){
  const packs:{stage:T.Group;tiles:ReturnType<typeof instances>}[]=[];
  const jeffersonLoader=createJeffersonLoader(loader);
  const jeffersonEnabled=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_JEFFERSON_ASSET_SKINS!=='0';
@@ -105,7 +105,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   fittedBuildings:JEFFERSON_BUILDING_PLACEMENTS.map(p=>{
    const fit=fits.find(f=>f.id===p.buildingId),building=districts.buildings.find(b=>b.id===p.buildingId);
     return {id:p.buildingId,prototype:p.prototype,fit:fit?{...fit}:undefined,baseY:building?terrain.height(...building.points[0]):null,
-     proxyVisible:excluded.has(p.buildingId)?false:null,visibleBatches:visible.filter(batch=>batch.buildingIds.includes(p.buildingId)).length};
+     proxyVisible:readStreetProxy(p.buildingId),visibleBatches:visible.filter(batch=>batch.buildingIds.includes(p.buildingId)).length};
    }),propsVisible:propTiles.filter(p=>p.object.visible).map(p=>p.object.name)};
  });
  const started=new Set<string>(),retry=new Map<string,number>();
