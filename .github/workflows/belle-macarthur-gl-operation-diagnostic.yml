@@ -93,17 +93,37 @@ jobs:
           const b=Buffer.from(original);
           const gitBlob=createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
           if(gitBlob!==process.env.BELLE_ORIGINAL_DRIVER_BLOB)throw Error('Pinned native driver changed');
-          const before='/?profile=1',after='/?profile=manual';
-          if(original.split(before).length!==2)throw Error('Only one native profile URL is permitted');
-          const observed=original.replace(before,after);
-          if(observed.replace(after,before)!==original)throw Error('Diagnostic must change only profile query');
+          const replacements=[
+            ['/?profile=1','/?profile=manual'],
+            [' // Local RideProfile finishes on real W-keyup; keyboard input and GPU frames are unmodified.',
+             ' // After trusted W-keyup, stop this opt-in manual-only recording with the original Settings UI.'],
+            [" if(!await panel.evaluate(node=>node.open))await panel.locator('summary').click();\n await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();",
+             " if(!await panel.evaluate(node=>node.open))await panel.locator('summary').click();\n await panel.getByRole('button',{name:'Stop and show report',exact:true}).click();\n await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();"],
+            ["if(report.profile.stopReason!=='trusted-W-keyup')",
+             "if(report.profile.stopReason!=='manual')"]
+          ];
+          let observed=original;
+          for(const [before,after] of replacements){
+            if(observed.split(before).length!==2)throw Error('Expected unique diagnostic-only driver marker: '+before);
+            observed=observed.replace(before,after);
+          }
+          let restored=observed;
+          for(const [before,after] of [...replacements].reverse()){
+            if(restored.split(after).length!==2)throw Error('Generated driver cannot reverse exact patch: '+after);
+            restored=restored.replace(after,before);
+          }
+          if(restored!==original)throw Error('Diagnostic driver changed anything beyond the pinned substitutions');
           const directory='output/macarthur-gl-operation';
           await mkdir(directory,{recursive:true});
           await writeFile('scripts/sustained-ride-manual-bridge.mjs',observed);
           await writeFile(directory+'/source-receipt.json',JSON.stringify({
             diagnosticOnly:true,productionChanges:false,releaseAcceptance:false,
             source:process.env.BELLE_ORIGINAL_SOURCE_SHA,unmodifiedDriverBlob:gitBlob,
-            onlyChange:'/?profile=1 to /?profile=manual (opt-in existing render hooks)',
+            onlyChanges:[
+              '/?profile=1 to /?profile=manual (existing opt-in render hooks)',
+              'Stop recording using the original visible Settings button after real W-keyup',
+              'Require stopReason=manual instead of trusted-W-keyup in diagnostic-only driver'
+            ],
             derivedDriverSha256:createHash('sha256').update(observed).digest('hex')
           },null,2)+'\n');
           NODE
