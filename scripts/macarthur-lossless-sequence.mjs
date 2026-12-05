@@ -120,7 +120,8 @@ export function assessLosslessRelease(proof){
     !finite(ipad.activeSeconds)||ipad.activeSeconds<90||ipad.contextLosses!==0||
     ipad.fullScene!==true)failed.push('physical M1 iPad Pro 11-inch High 90s no-context-loss');
   if(proof.instrumentedDiagnosticOnly===true)failed.push('instrumented measurement cannot qualify release');
-  return {approved:failed.length===0,failed};
+  return {approved:false,candidateEvidenceComplete:failed.length===0,failed,
+    note:'Checklist inputs are unverified claims. Only independent source-aligned native, image, collision and physical-device receipts can authorize release.'};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
