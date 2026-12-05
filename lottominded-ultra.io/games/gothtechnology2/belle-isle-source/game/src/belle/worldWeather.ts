@@ -86,7 +86,8 @@ export class WorldWeather{
  private pagehide=(event:PageTransitionEvent)=>{if(!event.persisted)this.dispose();};
  configure(next:Partial<WeatherSettings>){if(this.disposed)return;this.manual=normalizeWeather({...this.manual,...next});this.applyEffective();try{if(typeof localStorage!=='undefined')localStorage.setItem(WEATHER_STORAGE_KEY,JSON.stringify(this.manual));}catch{/* Local preferences are optional. */}}
  private applyEffective(){this.state.configure({...this.manual,...(this.observed?observationSettings(this.observed):{})});this.frame=this.state.getSnapshot();this.syncUniforms();}
- setLiveObservation(next:ObservedWeather|null){if(this.disposed||this.observed===next)return;this.observed=next;if(!next)this.snowCover=0;this.applyEffective();}
+ setLiveObservation(next:ObservedWeather|null){if(this.disposed||this.observed===next)return;this.observed=next;this.applyEffective();}
+ clearLiveObservation(){if(this.disposed||(!this.observed&&this.snowCover===0))return;this.observed=null;this.snowCover=0;this.applyEffective();}
  getSettings(){return this.state.getSettings();}
  getSnapshot():WeatherSnapshot{return {...this.frame};}
  createAudio(context:AudioContext,noise:AudioBuffer){return new WeatherAudio(context,noise);}

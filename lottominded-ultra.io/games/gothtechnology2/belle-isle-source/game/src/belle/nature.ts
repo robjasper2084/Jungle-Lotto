@@ -271,7 +271,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  function update(x:number,z:number,night=0,golden=0){
   const liveMonth=scene.userData.detroitLiveMonth;const nextMonth=Number.isInteger(liveMonth)&&liveMonth>=1&&liveMonth<=12?liveMonth:manualMonth;
   if(month.value!==nextMonth){month.value=nextMonth;monthSelect.value=String(nextMonth);}
-  monthSelect.disabled=nextMonth===liveMonth;
+  const lockSeason=nextMonth===liveMonth;if(monthSelect.disabled!==lockSeason)monthSelect.disabled=lockSeason;
   if(lastMonth!==month.value){lastMonth=month.value;lastX=Infinity;for(const season of seasons)season.update();
    for(const pool of pools)for(const mesh of pool.meshes)if(mesh.userData.seasonalLeaf)mesh.castShadow=month.value>=4&&month.value<=10;
    const look=seasonLook(month.value);cherry.scene.traverse(o=>{if(o instanceof T.Mesh){const name=(o.material as T.Material).name;o.visible=/blossom/i.test(name)?month.value>=3&&month.value<=5:/leaf/i.test(name)?look.density>.25:true;}});
