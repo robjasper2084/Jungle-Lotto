@@ -11,6 +11,7 @@ import {historicalWorldAuthoritySource,originalWorldAuthoritySource} from './wat
 import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCollisionSource.test-support.ts';
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
+import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -266,7 +267,9 @@ const mergedParentPins=[
 test('the exact merged collision and world bytes recover both parents and the same unchanged historical authority',async()=>{
  for(const [file,mergedPin,branchPin,mainPin,historicalPin]of mergedParentPins){
   const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
-  assert.equal(collisionSourceBlob(raw),mergedPin,file+' exact reviewed merge');
+  // Only the exact known additive autonomous world may be projected back to
+  // the previously pinned merged source; unrelated edits remain disallowed.
+  assert.equal(collisionSourceBlob(reviewedAutonomousWorldSource(file,raw)),mergedPin,file+' exact reviewed merge');
   const historical=historicalCollisionSource(file,raw);
   assert.equal(collisionSourceBlob(historical),historicalPin);
   for(const [parent,pin]of [['branch',branchPin],['main',mainPin]]){
@@ -304,5 +307,30 @@ test('merged source qualification rejects undeclared changes in both companion p
    assert.throws(()=>wildlifeOriginalIntegratedSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
    assert.throws(()=>historicalCollisionSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
   }
+ }
+});
+
+test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
+ const world=await readFile(new URL('./world.ts',import.meta.url));
+ assert.equal(collisionSourceBlob(world),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
+ const restored=reviewedAutonomousWorldSource('src/belle/world.ts',world);
+ assert.equal(collisionSourceBlob(restored),AUTONOMOUS_WORLD_PREVIOUS_BLOB);
+ assert.notDeepEqual(restored,world,'Autonomous additions remain active in the game');
+ assert.deepEqual(reviewedAutonomousWorldSource('src/belle/world.ts',restored),restored,
+  'Previously reviewed world remains unchanged');
+ for(const [from,to] of [
+  ['AutonomousUnicyclist','UnauthorizedUnicyclist'],
+  ["from './autonomousJetsonPatrol.ts'","from './fakePatrol.ts'"],
+  ['roadFleetVehicles??[]','[]'],
+  ["has('check')","has('ignore-safety')"],
+  ['updateWildlife(time,x,z,camera,running);',''],
+  ['mirrorBridge(camera,skyLight.sun,quality.effective);',''],
+  ['renderer.shadowMap.needsUpdate=true','renderer.shadowMap.needsUpdate=false'],
+ ]){
+  const changed=world.toString().replace(from,to);
+  assert.notEqual(changed,world.toString(),'Mutation must be meaningful: '+from);
+  const candidate=Buffer.from(changed);
+  assert.notEqual(collisionSourceBlob(candidate),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
+  assert.throws(()=>mergedParentSource('src/belle/world.ts',candidate,'main'),/Exact reviewed merged source/);
  }
 });
