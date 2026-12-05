@@ -90,8 +90,24 @@ test('startup deadline terminates a real waiting process and removes its profile
  await assert.rejects(startFrameTargetChrome({...options,startupTimeoutMs:30001}),/at most 30 seconds/);
 }));
 
-test('cleanup escalates when the owned process ignores SIGTERM',async()=>fixture('stubborn',async({options,clean})=>{
- const owned=await startFrameTargetChrome(options);await owned.close();await clean();
+test('slow initial inventory does not consume signal grace or shrink later census budgets',async()=>fixture('stubborn',async({options,clean})=>{
+ const records=[],budgets=[];
+ const owned=await startFrameTargetChrome({...options,record:(stage,row)=>records.push({stage,...row}),
+  inspectProcessGroup:async(pgid,timeout)=>{
+   budgets.push(timeout);if(budgets.length===1)await delay(750);
+   return parseFrameTargetProcessGroup(execFileSync('/bin/ps',['-A','-o','pid=,ppid=,pgid=,uid=,stat='],
+    {encoding:'utf8',timeout,maxBuffer:1024*1024}),pgid);
+  }});
+ await owned.close();await clean();
+ assert(budgets.length>2);assert(budgets.every(timeout=>timeout===1000),'a census inherited the remaining shutdown grace');
+ const term=records.find(row=>row.stage==='process-group-signal'&&row.signal==='SIGTERM');
+ const kill=records.find(row=>row.stage==='process-group-signal'&&row.signal==='SIGKILL');
+ assert(term.sent&&kill.sent);assert(kill.atMs-term.atMs>=1000,'initial inventory consumed the TERM grace');
+ const grace=records.find(row=>row.stage==='process-group-grace'&&row.signal==='SIGTERM');
+ assert(grace.startedAtMs>=term.atMs);assert.equal(grace.durationMs,1000);
+ assert(Math.abs(grace.deadlineAtMs-grace.startedAtMs-grace.durationMs)<1e-6);
+ const first=records.find(row=>row.stage==='process-group-observation');
+ assert(first.census.elapsedMs>=700);assert.equal(first.census.timeoutMs,1000);assert.equal(first.census.completed,true);
 }));
 
 test('leader exit does not hide a live descendant and cleanup preserves another detached group',async()=>fixture('descendant',async(first)=>fixture('ready',async(other)=>{
@@ -171,7 +187,7 @@ test('failed inventory retains the profile and lets the harness exit without wai
   'import {writeFile} from "node:fs/promises";',
   'import {startFrameTargetChrome} from '+JSON.stringify(new URL('./frame-target-native-browser.mjs',import.meta.url).href)+';',
   'const observations=[];',
-  'const owned=await startFrameTargetChrome({...'+JSON.stringify(options)+',record:(stage,row)=>observations.push({stage,...row}),inspectProcessGroup:async()=>{throw Error("deliberately unreadable process inventory");}});',
+  'const owned=await startFrameTargetChrome({...'+JSON.stringify(options)+',record:(stage,row)=>observations.push({stage,...row}),inspectProcessGroup:async()=>{throw Object.assign(Error("deliberately unreadable process inventory"),{signal:"SIGKILL",killed:true,cmd:"/bin/ps -A -o pid=,ppid=,pgid=,uid=,stat=",stdout:"",stderr:"fixture command termination"});}});',
   'try{await owned.close();throw Error("unexpected cleanup success");}catch(error){',
   'await writeFile('+JSON.stringify(receipt)+',JSON.stringify({profile:owned.profile,observations,message:error.message}));process.exitCode=1;}'
  ].join('\n'));
@@ -186,6 +202,13 @@ test('failed inventory retains the profile and lets the harness exit without wai
   assert.match(await readFile(join(child.profile,'DevToolsActivePort'),'utf8'),/lifecycle-fixture/);
   assert(data.observations.some(row=>row.stage==='process-profile-retained'&&row.verifiedStopped===false));
   assert(!data.observations.some(row=>row.stage==='process-profile-removed'));
+  const failed=data.observations.find(row=>row.stage==='process-group-inventory-failure');
+  assert.equal(failed.failure.signal,'SIGKILL');assert.equal(failed.failure.killed,true);
+  assert.equal(failed.failure.cmd,'/bin/ps -A -o pid=,ppid=,pgid=,uid=,stat=');
+  assert.equal(failed.failure.stdoutBytes,0);assert.equal(failed.failure.stderrBytes,27);
+  assert.equal(failed.failure.stderrTail,'fixture command termination');
+  assert.equal(failed.census.timeoutMs,1000);assert.equal(failed.census.maxBufferBytes,1024*1024);
+  assert.equal(failed.census.completed,false);assert(Number.isFinite(failed.census.elapsedMs)&&failed.census.elapsedMs>=0);
  }finally{if(worker.exitCode===null&&worker.signalCode===null){worker.kill('SIGKILL');await ended;}}
 }));
 

@@ -9,17 +9,23 @@ import {join} from 'node:path';
 import {promisify} from 'node:util';
 
 export const FRAME_TARGET_CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const STARTUP_TIMEOUT=30000,SHUTDOWN_TIMEOUT=1000;
+const STARTUP_TIMEOUT=30000,SHUTDOWN_TIMEOUT=1000,PROCESS_INVENTORY_TIMEOUT=1000,PROCESS_MAX_BUFFER=1024*1024;
 const execFileAsync=promisify(execFile),PROCESS_FIELDS=['-A','-o','pid=,ppid=,pgid=,uid=,stat='];
-const processOptions=timeout=>({encoding:'utf8',timeout:Math.max(1,timeout),killSignal:'SIGKILL',maxBuffer:1024*1024});
+const processOptions=()=>({encoding:'utf8',timeout:PROCESS_INVENTORY_TIMEOUT,killSignal:'SIGKILL',maxBuffer:PROCESS_MAX_BUFFER});
+const censusReceipt=()=>({command:'/bin/ps',args:[...PROCESS_FIELDS],timeoutMs:PROCESS_INVENTORY_TIMEOUT,maxBufferBytes:PROCESS_MAX_BUFFER,startedAtMs:performance.now()});
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function bounded(promise,ms,message){
  let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]);}
  finally{clearTimeout(timer);}
 }
 function failureDetails(error){
+ const stdout=error?.stdout==null?null:String(error.stdout),stderr=error?.stderr==null?null:String(error.stderr);
  return {name:error?.name??'Error',message:error?.message??String(error),stack:error?.stack??null,
   code:error?.code??null,errno:error?.errno??null,syscall:error?.syscall??null,
+  signal:error?.signal??null,killed:typeof error?.killed==='boolean'?error.killed:null,
+  cmd:typeof error?.cmd==='string'?error.cmd.slice(0,4096):null,
+  stdoutBytes:stdout===null?null:Buffer.byteLength(stdout),stderrBytes:stderr===null?null:Buffer.byteLength(stderr),
+  stderrTail:stderr===null?null:stderr.slice(-4096),
   ...(error instanceof AggregateError?{errors:Array.from(error.errors,failureDetails)}:{})};
 }
 
@@ -48,32 +54,41 @@ function assertOwnedGroup(snapshot,pid,uid,leaderHasExited){
  }
  assert(snapshot.members.filter(isLive).every(row=>row.uid===uid),'Owned Chrome group contains a live process with a different UID');
 }
-async function readProcessGroup(pid,timeout){
- const {stdout}=await execFileAsync('/bin/ps',PROCESS_FIELDS,processOptions(timeout));
+async function readProcessGroup(pid){
+ const {stdout}=await execFileAsync('/bin/ps',PROCESS_FIELDS,processOptions());
  return parseFrameTargetProcessGroup(stdout,pid);
 }
 
 /** Injectable syscall/inventory functions cover failure policy without claiming
  * to simulate a browser. The real launcher always uses the native defaults. */
 export async function stopFrameTargetProcessGroup({pid,uid,leaderExited,record=()=>{},inspect=readProcessGroup,signal=(group,name)=>process.kill(-group,name)}){
- const signalErrors=[];
+ const signalErrors=[];let leaderExitRefreshUsed=false;
  for(const name of ['SIGTERM','SIGKILL']){
-  const deadline=Date.now()+SHUTDOWN_TIMEOUT;
+  let deadline=null;
   const observe=async()=>{
-   const row={signal:name,pgid:pid,leaderExited:leaderExited()};
+   const row={signal:name,pgid:pid,leaderExited:leaderExited(),census:censusReceipt(),
+    graceRemainingMs:deadline===null?null:Math.max(0,deadline-performance.now())};
    try{
     const exitedBeforeRead=row.leaderExited;
-    const snapshot=await inspect(pid,Math.max(1,deadline-Date.now()));
+    const snapshot=await inspect(pid,PROCESS_INVENTORY_TIMEOUT);
+    Object.assign(row.census,{completed:true,elapsedMs:performance.now()-row.census.startedAtMs});
     Object.assign(row,snapshot,{leaderExited:leaderExited()});record('process-group-observation',row);
     if(!exitedBeforeRead&&row.leaderExited&&snapshot.leader&&isLive(snapshot.leader)){
      // ps may have sampled just before the child exit callback. Do not signal
      // that stale identity or mistake it for PID reuse without a fresh read.
+     assert(!leaderExitRefreshUsed,'Repeated leader-exit transition exceeded the single inventory refresh');
+     leaderExitRefreshUsed=true;
      record('process-group-stale-observation',{pgid:pid,reason:'Leader exited while process inventory was being read'});
-     return deadline-Date.now()>50?observe():null;
+     // One refresh across the entire cleanup may finish this in-flight
+     // observation after grace expires. It never retries a failed census.
+     return observe();
     }
     assertOwnedGroup(snapshot,pid,uid,row.leaderExited);
     return snapshot;
-   }catch(error){record('process-group-inventory-failure',{...row,failure:failureDetails(error)});throw error;}
+   }catch(error){
+    Object.assign(row.census,{completed:row.census.completed??false,elapsedMs:performance.now()-row.census.startedAtMs});
+    record('process-group-inventory-failure',{...row,failure:failureDetails(error)});throw error;
+   }
   };
   let snapshot=await observe();
   const verified=()=>{
@@ -83,16 +98,20 @@ export async function stopFrameTargetProcessGroup({pid,uid,leaderExited,record=(
   };
   if(verified())return;
   if(snapshot?.members.some(isLive)){
-   try{signal(pid,name);record('process-group-signal',{pgid:pid,signal:name,sent:true});}
+   try{signal(pid,name);record('process-group-signal',{pgid:pid,signal:name,sent:true,atMs:performance.now()});}
    catch(error){
-    record('process-group-signal',{pgid:pid,signal:name,sent:false,failure:failureDetails(error)});
+    record('process-group-signal',{pgid:pid,signal:name,sent:false,atMs:performance.now(),failure:failureDetails(error)});
     if(error.code!=='ESRCH'&&error.code!=='EPERM')throw error;
     signalErrors.push(error);
    }
   }
-  while(deadline-Date.now()>50){
-   await delay(50);
-   if(deadline-Date.now()<=50)break;
+  // Inventory work must not consume the process's grace or receive a shrinking
+  // command timeout. Each in-flight census keeps its separate bounded budget.
+  const startedAtMs=performance.now();deadline=startedAtMs+SHUTDOWN_TIMEOUT;
+  record('process-group-grace',{pgid:pid,signal:name,startedAtMs,deadlineAtMs:deadline,durationMs:SHUTDOWN_TIMEOUT});
+  while(performance.now()<deadline){
+   await delay(Math.min(50,Math.max(0,deadline-performance.now())));
+   if(performance.now()>=deadline)break;
    snapshot=await observe();
    if(verified())return;
   }
@@ -113,15 +132,30 @@ export async function startFrameTargetChrome({executablePath=FRAME_TARGET_CHROME
   if(closing||verifiedStopped)return;
   try{
    if(!child?.pid){rmSync(profile,{recursive:true,force:true});return;}
-   const deadline=Date.now()+SHUTDOWN_TIMEOUT;
-   const inspect=()=>parseFrameTargetProcessGroup(execFileSync('/bin/ps',PROCESS_FIELDS,processOptions(deadline-Date.now())),child.pid);
+   const inspect=()=>{
+    const census=censusReceipt();
+    try{
+     const snapshot=parseFrameTargetProcessGroup(execFileSync('/bin/ps',PROCESS_FIELDS,processOptions()),child.pid);
+     Object.assign(census,{completed:true,elapsedMs:performance.now()-census.startedAtMs});
+     record('process-group-exit-observation',{pgid:child.pid,...snapshot,census});return snapshot;
+    }catch(error){
+     Object.assign(census,{completed:false,elapsedMs:performance.now()-census.startedAtMs});
+     record('process-group-exit-inventory-failure',{pgid:child.pid,census,failure:failureDetails(error)});throw error;
+    }
+   };
    let snapshot=inspect();assertOwnedGroup(snapshot,child.pid,uid,exited);
    if(snapshot.members.some(isLive)){
     // A live identified leader still binds this fresh fallback to our process.
     assert(!exited&&snapshot.leader&&isLive(snapshot.leader),'Cannot verify exit-fallback process-group ownership');
-    try{process.kill(-child.pid,'SIGKILL');}catch(error){if(error.code!=='ESRCH'&&error.code!=='EPERM')throw error;}
+    try{process.kill(-child.pid,'SIGKILL');record('process-group-exit-signal',{pgid:child.pid,signal:'SIGKILL',sent:true,atMs:performance.now()});}
+    catch(error){
+     record('process-group-exit-signal',{pgid:child.pid,signal:'SIGKILL',sent:false,atMs:performance.now(),failure:failureDetails(error)});
+     if(error.code!=='ESRCH'&&error.code!=='EPERM')throw error;
+    }
    }
-   while(!stopped(snapshot)&&Date.now()<deadline)snapshot=inspect();
+   const startedAtMs=performance.now(),deadline=startedAtMs+SHUTDOWN_TIMEOUT;
+   record('process-group-exit-grace',{pgid:child.pid,startedAtMs,deadlineAtMs:deadline,durationMs:SHUTDOWN_TIMEOUT});
+   while(!stopped(snapshot)&&performance.now()<deadline)snapshot=inspect();
    if(stopped(snapshot))rmSync(profile,{recursive:true,force:true});
   }catch{/* Preserve the profile whenever synchronous stop verification fails. */}
  };
