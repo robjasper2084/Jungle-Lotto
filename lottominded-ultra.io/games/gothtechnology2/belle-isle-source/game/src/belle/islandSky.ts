@@ -1,5 +1,5 @@
 import {REFERENCE_STYLE,SUNSET_REFERENCE} from './sunsetReferencePolicy.ts';
-import {DetroitLiveClock,DetroitCloudObservations} from './detroitLiveEarth.ts';
+import {DetroitLiveClock,DetroitCloudObservations,cloudTransition} from './detroitLiveEarth.ts';
 import {ART_STYLE_IDS,ART_DIRECTIONS,ART_STYLE_KEY,ART_ROAD_WETNESS,normalizeArtStyle,artStyleSkyPreset,type ArtStyleId} from './artDirection.ts';
 import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
@@ -35,7 +35,7 @@ const fragment=`
 uniform vec3 zenith,horizon,warm,cloudColor,sunColor,sunDirection,moonDirection,meteorHead,meteorTail;
 uniform sampler2D cloudNoise,volumeRadiance;
 uniform float volumeReady;
-uniform float cloudTime,coverage,density,stretch,cloudScale,overcast,daylight,night,meteorOpacity,startupRipples,startupSunset;
+uniform float cloudTime,coverage,density,stretch,cloudScale,overcast,daylight,night,meteorOpacity,startupRipples,startupSunset,liveLunar,lunarIllumination;
 varying vec3 skyDirection;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){
@@ -112,8 +112,10 @@ void main(){
   float maria=smoothstep(.41,.59,terrain);
   float crater=texture2D(cloudNoise,m*.87+vec2(.62,.13)).g;
   float sphere=sqrt(max(0.,1.-dot(m,m))),phase=smoothstep(-.34,.15,m.x*.28+sphere*.86);
+  if(liveLunar>.5){vec3 surface=moonRight*m.x+moonUp*m.y-moonDirection*sphere;phase=smoothstep(-.025,.025,dot(surface,sunDirection));}
   vec3 lunar=vec3(.82,.81,.76)*mix(.43,1.,maria)*(.87+.20*crater)*(.65+.35*sphere)*phase;
   float halo=pow(max(0.,moonDot),420.)*.025+pow(max(0.,moonDot),3500.)*.035;
+  if(liveLunar>.5){moon*=smoothstep(-.005,.025,moonDirection.y);halo*=lunarIllumination*smoothstep(-.005,.025,moonDirection.y);}
   color+=(lunar*moon*1.55+vec3(.49,.55,.64)*halo)*night*(1.-cover);
   if(meteorOpacity>.001){
    vec3 segment=meteorHead-meteorTail;float t=clamp(dot(d-meteorTail,segment)/max(dot(segment,segment),.000001),0.,1.);
@@ -137,14 +139,16 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  let skyFrame=0,lastVolumeFrame=-1;let titlePreview=false,previewIndex=0;let hour=settings.hour,cloudClock=0,skyClock=0,reduceMotion=false,shadowQuality=true,quality='automatic';
  const sharedEnvironment=new SharedSkyEnvironment();
  const liveClock=new DetroitLiveClock(),liveWeather=new DetroitCloudObservations();
- let liveSelected=new URLSearchParams(location.search).get('liveEarth')==='1'&&!goldLight&&!SUNSET_REFERENCE;
- let liveCloud:CloudShape|undefined;
+ const liveQuery=new URLSearchParams(location.search),liveAllowed=!SUNSET_REFERENCE&&!liveQuery.has('gds-photo');
+ let liveSelected=liveAllowed&&liveQuery.get('liveEarth')==='1'&&!goldLight;
+ let liveCloud:CloudShape|undefined,liveCloudTarget:CloudShape|undefined,liveCloudTime=-Infinity,liveCloudMode:SkySettings['clouds']|undefined;
  const liveAvailable=()=>liveSelected&&!goldLight&&!sharedEnvironment.active;
  const liveActive=()=>liveAvailable()&&!titlePreview;
- const setLiveEarth=(enabled:boolean)=>{liveSelected=enabled;if(enabled)goldLight=false;else{liveWeather.cancel();liveCloud=undefined;}};
- const liveStatus=()=>liveSelected?(sharedEnvironment.active?'Room sky takes precedence':titlePreview?'Live Detroit sky begins when exploring':liveWeather.status(Date.now())):'Cinematic time and weather';
+ const clearLiveCloud=()=>{liveCloud=undefined;liveCloudTarget=undefined;liveCloudTime=-Infinity;liveCloudMode=undefined;};
+ const setLiveEarth=(enabled:boolean)=>{liveSelected=enabled&&liveAllowed;if(liveSelected)goldLight=false;else{liveWeather.cancel();clearLiveCloud();}};
+ const liveStatus=()=>!liveAllowed?'Live Earth is disabled for the fixed reference review':liveSelected?(sharedEnvironment.active?'Room sky takes precedence':titlePreview?'Live Detroit sky begins when exploring':liveWeather.status(Date.now())):'Cinematic time and weather';
  const dayProbe=scene.userData.dayProbe={islandDayHDR:{value:null as T.DataTexture|null},islandPhoto:{value:0}};
- const uniforms={...dayProbe,cloudDetail:{value:null as T.Texture|null},cloudDetailReady:{value:0},volumeRadiance:skyRadiance.texture,volumeReady:skyRadiance.ready,startupRipples:{value:0},startupSunset:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},cloudColor:{value:new T.Color()},sunColor:{value:new T.Color()},sunDirection:{value:new T.Vector3()},moonDirection:{value:new T.Vector3()},meteorHead:{value:new T.Vector3()},meteorTail:{value:new T.Vector3()},meteorOpacity:{value:0},cloudNoise:{value:cloudTexture()},cloudTime:{value:0},coverage:{value:0},density:{value:0},stretch:{value:1},cloudScale:{value:1},overcast:{value:0},daylight:{value:1},night:{value:0}};
+ const uniforms={...dayProbe,cloudDetail:{value:null as T.Texture|null},cloudDetailReady:{value:0},volumeRadiance:skyRadiance.texture,volumeReady:skyRadiance.ready,startupRipples:{value:0},startupSunset:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},cloudColor:{value:new T.Color()},sunColor:{value:new T.Color()},sunDirection:{value:new T.Vector3()},moonDirection:{value:new T.Vector3()},liveLunar:{value:0},lunarIllumination:{value:1},meteorHead:{value:new T.Vector3()},meteorTail:{value:new T.Vector3()},meteorOpacity:{value:0},cloudNoise:{value:cloudTexture()},cloudTime:{value:0},coverage:{value:0},density:{value:0},stretch:{value:1},cloudScale:{value:1},overcast:{value:0},daylight:{value:1},night:{value:0}};
  const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,depthFunc:T.LessEqualDepth,vertexShader:'varying vec3 skyDirection;void main(){skyDirection=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:'uniform sampler2D cloudDetail;uniform float cloudDetailReady;\n'+riverSkyGL+livingSkyFragment(fragment).replace('gl_FragColor=vec4(max(color',dayClouds+'gl_FragColor=vec4(max(color')}));sky.material.toneMapped=true;sky.name='Belle Isle changing sky';sky.scale.setScalar(9000);sky.frustumCulled=false;sky.renderOrder=islandRenderOrder.sky;scene.add(sky);scene.background=null;
 
  const hemi=new T.HemisphereLight(0xd5e8f8,0x63513a,1.3),key=new T.DirectionalLight(0xffdfb0,2.1);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:.1,far:450});key.shadow.bias=-.0003;key.shadow.normalBias=.035;scene.add(hemi,key,key.target);scene.fog=new T.FogExp2(0xb8c4c9,.00007);
@@ -189,13 +193,11 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);hour=advanceHour(hour,seconds,settings,running);
   if(liveActive()&&!document.hidden){
    const now=Date.now(),sample=liveClock.sample(now);liveWeather.poll(now);
-   const observed=liveWeather.fresh(now)?.clouds;
-   if(observed){
-    const target=cloudShape(observed,sample.paletteHour);liveCloud??=cloudShape(settings.clouds,sample.paletteHour);
-    const blend=1-Math.exp(-Math.max(0,Math.min(.1,seconds))/8);
-    for(const k of Object.keys(target) as (keyof CloudShape)[])liveCloud[k]+=(target[k]-liveCloud[k])*blend;
-   }else liveCloud=undefined;
-  }else if(!liveAvailable()){liveWeather.cancel();liveCloud=undefined;}
+   const observed=liveWeather.fresh(now)?.clouds??settings.clouds;
+   if(!liveCloudTarget||liveCloudMode!==observed||liveCloudTime!==sample.timestamp){liveCloudTarget=cloudShape(observed,sample.paletteHour);liveCloudTime=sample.timestamp;liveCloudMode=observed;}
+   liveCloud??=cloudShape(settings.clouds,sample.paletteHour);
+   cloudTransition(liveCloud,liveCloudTarget,seconds);
+  }else if(!liveAvailable()){liveWeather.cancel();clearLiveCloud();}
   if(running&&!reduced)cloudClock+=Math.min(Math.max(seconds,0),.1);}
  function synchronizeEnvironment(environment:SkyEnvironment|null){sharedEnvironment.synchronize(environment);lastVolumeFrame=-1;}
  function update(camera:T.Camera,x:number,z:number){
@@ -216,11 +218,14 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   const chosenLook=ART_DIRECTIONS[artStyle];
   ART_ROAD_WETNESS.value=chosenLook.roadWetness;
   if(!look&&chosenLook.mix>0){const p=artColors[artStyle];for(const [key,color] of [['zenith','zenith'],['horizon','horizon'],['warm','warm'],['cloudColor','cloud'],['sunColor','sun']] as const)uniforms[key].value.lerp(p[color],chosenLook.mix);}
-  const lunar=moonDirection(visualHour),meteor=meteorFrame(skyClock,night,reduceMotion);uniforms.moonDirection.value.fromArray(lunar);uniforms.meteorHead.value.fromArray(meteor.head);uniforms.meteorTail.value.fromArray(meteor.tail);uniforms.meteorOpacity.value=meteor.opacity;
+  const lunar=live?.moon.direction??moonDirection(visualHour),meteor=meteorFrame(skyClock,night,reduceMotion);uniforms.liveLunar.value=live?1:0;uniforms.lunarIllumination.value=live?.moon.illumination??1;uniforms.moonDirection.value.fromArray(lunar);uniforms.meteorHead.value.fromArray(meteor.head);uniforms.meteorTail.value.fromArray(meteor.tail);uniforms.meteorOpacity.value=meteor.opacity;
   uniforms.sunDirection.value.fromArray(direction);uniforms.daylight.value=day;uniforms.night.value=night;uniforms.coverage.value=shape.coverage;uniforms.density.value=shape.density;uniforms.stretch.value=shape.stretch;uniforms.cloudScale.value=shape.scale;uniforms.overcast.value=shape.overcast;uniforms.cloudTime.value=visualCloudClock;
   const dim=1-shape.overcast*.58;uniforms.zenith.value.lerp(tempColor.set('#6e7d8b'),shape.overcast*.3*day);uniforms.warm.value.multiplyScalar(1-shape.overcast*.23);
   hemi.color.set('#c0cad7').lerp(tempColor.copy(uniforms.horizon.value).lerp(daylightAmbient,.55),day);hemi.groundColor.set('#727b83').lerp(tempColor.set('#665d4a'),day);hemi.intensity=skyFillIntensity(day,shape.overcast)*(1-photoLook.warmth*.20)*chosenLook.ambientScale;
   key.color.copy(uniforms.sunColor.value);key.intensity=.10+2.3*day*dim*smooth(-.01,.20,uniforms.sunDirection.value.y);lightDirection.copy(uniforms.sunDirection.value);if(lightDirection.y<0){lightDirection.fromArray(lunar);key.color.set('#c9dcf3');key.intensity=.72*night*(1-shape.overcast*.45);}
+  // For live mode, fade the one existing directional source to zero at the
+  // horizon before handing off to a visible, illuminated moon. No new light.
+  if(live){key.intensity*=direction[1]>=0?smooth(0,.045,direction[1]):smooth(0,.12,-direction[1])*smooth(0,.14,lunar[1])*live.moon.illumination;}
   const cloudLighting=look||!sharedEnvironment.active
    ?cloudLightFactor(cloudClock,shape.coverage,shape.overcast,day,reduceMotion)
    :cloudLightFactor(visualCloudClock,shape.coverage,shape.overcast,day,reduceMotion);
@@ -283,5 +288,5 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   finally{titlePreview=preview;update(camera,x,z);}
 
  }
- return {setLiveEarth,get liveEarthSelected(){return liveSelected;},get liveEarthActive(){return liveActive();},get liveEarthStatus(){return liveStatus();},get liveEarthClock(){return liveClock.sample().clock;},synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:sharedEnvironment.hour(hour);},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);hour=settings.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){liveWeather.cancel();volume.dispose();broader.dispose();},get settings(){return {...settings,hour};},get hour(){return liveActive()?liveClock.sample().hour:sharedEnvironment.hour(hour);}};
+ return {setLiveEarth,get liveEarthSelected(){return liveSelected;},get liveEarthAllowed(){return liveAllowed;},get liveEarthActive(){return liveActive();},get liveEarthStatus(){return liveStatus();},get liveEarthClock(){return liveClock.sample().clock;},synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:liveActive()?liveClock.sample().lightingHour:sharedEnvironment.hour(hour);},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);hour=settings.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){liveWeather.cancel();volume.dispose();broader.dispose();},get settings(){return {...settings,hour};},get hour(){return liveActive()?liveClock.sample().hour:sharedEnvironment.hour(hour);}};
 }
