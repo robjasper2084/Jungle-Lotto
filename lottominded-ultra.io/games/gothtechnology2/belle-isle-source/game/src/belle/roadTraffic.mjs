@@ -72,7 +72,9 @@ export function streets(scene,map,terrain,city,street,junctions){
  return (time,eye,x,z,night,first)=>{
   for(const view of views)view.visible=false;
   views.clear();
-  if(localStorage.getItem('belle-car-traffic')==='off')return;
+  const fleetEnabled=localStorage.getItem('belle-car-traffic')!=='off';
+  scene.userData.roadFleetEnabled=fleetEnabled;
+  if(!fleetEnabled)return;
   if(!loading){
    loading=true;
    loadCar('chrysler').then(()=>{
@@ -83,13 +85,18 @@ export function streets(scene,map,terrain,city,street,junctions){
     parking=makeParkingBayScene(scene,terrain);
     for(const v of sim.vehicles)if(v.parkBay)parking.ensure(v.parkBay);
     ready=true;scene.userData.carCount=sim.vehicles.length;
+    scene.userData.roadFleetVehicles=sim.vehicles;
    }).catch(console.error);
   }
   if(!ready)return;
   players.set(first?0:1,{x,z,y:terrain.height(x,z,eye.y),time});
   if(time!==then){
    dt+=Math.max(0,Math.min(time-then,.15));then=time;
-   const obs=scene.userData.roadUsers??Array.from(players.values()).filter(p=>time-p.time<.5);
+   const baseObs=scene.userData.roadUsers??Array.from(players.values()).filter(p=>time-p.time<.5);
+   const rider=scene.userData.unicyclistTrafficActor;
+   // Distinct mobility layer: retain the existing car physics, but allow its
+   // conservative forward-proximity guard to see the road-sharing unicyclist.
+   const obs=rider?.active?[...baseObs,rider]:baseObs;
    const watchers=[{x:eye.x,z:eye.z},...Array.from(players.values()).filter(p=>time-p.time<.5)];
    while(dt>=1/30){sim.step(1/30,time-dt,obs,watchers);dt-=1/30;}
   }
