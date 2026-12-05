@@ -114,7 +114,9 @@ export class HydroZ extends SeabreacherZController {
   // only a driven, bow-up approach can cross the final meniscus.
   const stroke=-flow*Math.sin(this.pitch);
   const sink=stroke*1.85+(lift*this.plane-upForce)/inertia-this.planing*flow*.19*(1-wet);
-  const damping=2.0+.74*Math.abs(this.verticalSpeed);
+  // Transient landing compression: absorb downward motion before allowing
+  // the foil controller to recover, instead of bouncing at the waterline.
+  const damping=2.0+.74*Math.abs(this.verticalSpeed)+9*this.recovery;
   const ceiling=(depth>0&&!(axis(input.throttle)>0&&this.drive>.04&&this.pitch>.012&&flow>.25))?
     Math.min(depth,.18):0;
   // Predict crossing of the flat basin surface in downward-positive coordinates.
