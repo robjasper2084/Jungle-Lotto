@@ -3,6 +3,8 @@ import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
 import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
 import {traffic} from './roadFlow.mjs';
+import {routes as buildRoadRoutes} from './carRoutes.mjs';
+import islandMap from '../../public/belle/map.json' with {type:'json'};
 
 const island=[[-200,-100],[400,-100],[400,450],[-200,450]];
 const ground={map:{island},height:()=>2,land:()=>true,obstructed:()=>false};
@@ -71,4 +73,21 @@ test('new Cadillac seeds have a safe initial gap',()=>{
  assert.equal(result.featured,2);
  assert.ok(Math.hypot(vehicles[0].pose.x-vehicles[1].pose.x,
   vehicles[0].pose.z-vehicles[1].pose.z)>12);
+});
+
+test('actual Belle Isle road map supports ten island-only ambient cars with two parking Cadillacs',()=>{
+ const mapGround={...ground,map:islandMap};
+ const routed=buildRoadRoutes(islandMap,[],{signs:[],crossings:[]},[],()=>2);
+ const sim=traffic(routed,mapGround,islandMap);
+ assert.equal(sim.vehicles.length,10,'exactly two Cadillacs and eight Chrysler 300s');
+ assert.equal(sim.diagnostics().islandOnly,true);
+ assert.equal(sim.diagnostics().chryslers,8);
+ const featured=sim.vehicles.filter(v=>v.featured);
+ assert.equal(featured.length,2);
+ assert.equal(featured.filter(v=>v.parkBay).length,2,
+  'mapped wide paved roads should supply separate valid Cadillac parking bays');
+ for(const v of sim.vehicles){
+  assert.ok(islandTrafficPaths([v.path],islandMap.island).includes(v.path));
+  assert.ok(!/Jefferson|Grand Boulevard/.test(v.pose.road),'not on mainland');
+ }
 });
