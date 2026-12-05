@@ -11,18 +11,18 @@ import type {WeatherSample} from './weatherState.ts';
 export type ShipWake={x:number;z:number;dx:number;dz:number;length:number;width:number;power:number};
 /** Fixed fleet: no repeated allocations, model loads, or route searches during play. */
 export function createRiverTraffic(scene:T.Scene,map:ParkMap){
- const fleet=makeRiverTraffic(map),root=new T.Group();root.name='Detroit River traffic';scene.add(root);
+ const fleet=scene.userData.fleetRoom?[]:makeRiverTraffic(map),root=new T.Group();root.name='Detroit River traffic';scene.add(root);
  const surface=getDisplayedWater(scene)??registerDisplayedWater(scene,map);
- const time={value:0},light={value:1},riverTime={value:0},riverCentre={value:new T.Vector2()},riverFlat={value:0};let previous:number|undefined,clock=0;
+ const time={value:0},light={value:1},riverTime={value:0},riverCentre={value:new T.Vector2()},riverGridScale={value:1},riverFlat={value:0};let previous:number|undefined,clock=0;
  const entries=fleet.map(v=>{
   const model=vesselModel(v.kind,v.length,v.width,!!getWorldWeather(scene));model.group.name=v.id;root.add(model.group);
   const pose:VesselPose={x:0,z:0,heading:0,speed:0,visible:false,fade:0};
   const wake:ShipWake={x:0,z:0,dx:0,dz:1,length:v.kind==='fishing'?18:Math.min(240,v.length*1.5),width:v.width,power:v.anchored?0:Math.min(1,v.speed/4)};
   const alpha={value:0},breadth=v.width+Math.max(12,wake.length*.5);
-  const origin={value:new T.Vector4()},grid=new WaterWakeGrid(wake.length,breadth);
-  const material=new T.ShaderMaterial({uniforms:{time,light,alpha,riverTime,riverCentre,riverFlat,origin,trail:{value:wake.length},breadth:{value:breadth},hullWidth:{value:v.width}},transparent:true,depthWrite:false,side:T.DoubleSide,
-   vertexShader:`uniform float riverTime,riverFlat,trail,breadth;uniform vec2 riverCentre;uniform vec4 origin;varying vec2 vUv;
-void main(){vec3 p=position;vec2 wp=p.xz;float edge=1.-smoothstep(165.,195.,max(abs(wp.x-riverCentre.x),abs(wp.y-riverCentre.y)));
+  const origin={value:new T.Vector4()},grid=new WaterWakeGrid(wake.length,breadth,surface.adaptive);
+  const material=new T.ShaderMaterial({uniforms:{time,light,alpha,riverTime,riverCentre,riverFlat,riverGridScale,origin,trail:{value:wake.length},breadth:{value:breadth},hullWidth:{value:v.width}},transparent:true,depthWrite:false,side:T.DoubleSide,
+   vertexShader:`uniform float riverTime,riverFlat,riverGridScale,trail,breadth;uniform vec2 riverCentre;uniform vec4 origin;varying vec2 vUv;
+void main(){vec3 p=position;vec2 wp=p.xz;float edge=1.-smoothstep(165.,195.,max(abs(wp.x-riverCentre.x),abs(wp.y-riverCentre.y))/riverGridScale);
 p.y+=(${riverWaveGLSL})*edge*(1.-riverFlat);vec2 offset=wp-origin.xy;
 vUv=vec2(dot(offset,vec2(origin.w,-origin.z))/breadth+.5,-dot(offset,origin.zw)/trail);
 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
@@ -47,7 +47,7 @@ if(foam<.004)discard;gl_FragColor=vec4(vec3(.67,.79,.77)*light,foam);
  return {stats:{vessels:fleet.length,industrial:fleet.filter(v=>v.kind==='freighter'||v.kind==='tanker').length,excursion:1,fishing:fleet.filter(v=>v.kind==='fishing').length,anchored:fleet.filter(v=>v.anchored).length},
   raycast(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1){let nearest:number|null=null;for(const e of entries){if(e.pose.fade<.01)continue;rayOrigin.set(o.x,o.y,o.z).applyMatrix4(e.inverse);rayDirection.set(d.x,d.y,d.z).transformDirection(e.inverse);const b=e.model.localBounds;let enter=0,exit=max;for(const axis of ['x','y','z'] as const){const p=rayOrigin[axis],v=rayDirection[axis],lo=b.min[axis]-half,hi=b.max[axis]+half;if(Math.abs(v)<1e-8){if(p<lo||p>hi){enter=max+1;break;}}else{const a=(lo-p)/v,c=(hi-p)/v;enter=Math.max(enter,Math.min(a,c));exit=Math.min(exit,Math.max(a,c));}}if(enter<=exit&&enter<=max&&(nearest===null||enter<nearest))nearest=enter;}return nearest;},
   update(t:number,x:number,z:number,night:number,skyLight:number,running=true){const weather=getWorldWeather(scene),weatherFrame=weather?.getSnapshot();running=running&&(weatherFrame?.running??true);if(previous!==undefined&&running)clock+=Math.max(0,Math.min(.1,t-previous));previous=t;
-   const frame=surface.forView(t,x,z,weatherFrame?.visualTime??clock,running,weatherFrame?.reducedMotion??false),presentation=weatherFrame??{...DRY_MARITIME_FRAME,visualTime:frame.time,running,night};time.value=riverTime.value=frame.time;riverCentre.value.set(frame.centreX,frame.centreZ);riverFlat.value=Number(frame.flat);light.value=Math.max(.13,skyLight);selected.length=0;
+   const frame=surface.forView(t,x,z,weatherFrame?.visualTime??clock,running,weatherFrame?.reducedMotion??false),presentation=weatherFrame??{...DRY_MARITIME_FRAME,visualTime:frame.time,running,night};time.value=riverTime.value=frame.time;riverCentre.value.set(frame.centreX,frame.centreZ);riverGridScale.value=frame.scale??1;riverFlat.value=Number(frame.flat);light.value=Math.max(.13,skyLight);selected.length=0;
    for(const e of entries){const {v,pose,model,wake,foam}=e;vesselPose(v,clock,x,z,pose);model.group.visible=pose.visible;model.fade.value=pose.fade;model.lamps.visible=night>.1&&pose.fade>.15;
     const contact=sampleWaterPose(surface,pose.x,pose.z,pose.heading,v.length,v.width,e.contact);
     model.group.position.set(pose.x,contact.height,pose.z);model.group.rotation.set(contact.pitch,pose.heading,contact.roll,'YXZ');model.group.updateMatrixWorld(true);e.inverse.copy(model.group.matrixWorld).invert();

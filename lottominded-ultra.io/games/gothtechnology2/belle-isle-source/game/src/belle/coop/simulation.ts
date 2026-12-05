@@ -1,17 +1,19 @@
 import {DRIVE_GEARS} from '../hoverTransmission.ts';
+import {isJetson,JETSON_EXIT_DISTANCE,JETSON_RADIUS,JETSON_TOP} from '../vehicles/jetsonFootprint.ts';
 import {HoverController,type FlightObstacle} from '../hoverController.ts';
 import {hoverProfileForVehicle,previewWeatherWind} from '../hoverThrustProfile.ts';
 import type {WeatherSnapshot} from '../weatherState.ts';
 import {WingmanLink,type WingmanRider} from '../wingman.ts';
 import {CorleoController} from '../vehicles/corleoController.ts';
 import {CORLEO_RADIUS} from '../vehicles/corleoFit.ts';
+import {roadStart,roadId} from '../carNames.mjs';
 import {CAR,CarController,type CarGround,type CarPose} from '../carController.ts';
 import type {ParkTerrain} from '../terrain.ts';
 import {RideCore} from '../../../runtime/ride-core/src/ridecore.ts';
 import type {RidePose} from '../../../runtime/ride-core/src/controller.ts';
 import {HUMAN_PROFILE,MASCOT_PROFILE,type RiderProfile} from '../../../runtime/ride-core/src/profiles.ts';
 import type {TerrainSampler,Vec3,ObstacleHit,NavigationObstacle} from '../../../runtime/ride-core/src/terrain.ts';
-import {eucProfile,eucHandling} from '../../../../../swoop-source/src/detroit/electricVehicles.ts';
+import {setWheelProfile} from '../wheelProfile.ts';
 import {findPairSpawns,type PlayerManifest,type InputFrame,type Spawn,type Ground,type Seat} from './coop.ts';
 
 export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;raycastFlight?:FlightObstacle;bridge?:CarGround['bridge'];map?:{spawn?:Omit<Spawn,'y'>}};
@@ -22,10 +24,10 @@ const clamp=(v:number)=>Number.isFinite(v)?Math.max(-1,Math.min(1,v)):0;
 export function riderProfile(id:string):RiderProfile{return {...(id.startsWith('DS_Mascot_')?MASCOT_PROFILE:HUMAN_PROFILE),id};}
 /** A swept sphere is deliberately conservative around the other player's body.
  * Static world geometry is still queried by the existing terrain implementation. */
-export function peerRay(origin:Vec3,direction:Vec3,maxDistance:number,peer:Vec3,radius:number):number|null{
+export function peerRay(origin:Vec3,direction:Vec3,maxDistance:number,peer:Vec3,radius:number,top=2.15):number|null{
  if(![origin.x,origin.y,origin.z,direction.x,direction.y,direction.z,maxDistance,peer.x,peer.y,peer.z,radius].every(Number.isFinite)||maxDistance<0||radius<=0)return null;
  // Do not collide with a rider on another floor or well above a flying/jumping player.
- if(origin.y<peer.y-.5||origin.y>peer.y+2.15)return null;
+ if(origin.y<peer.y-.5||origin.y>peer.y+top)return null;
  const x=origin.x-peer.x,z=origin.z-peer.z,a=direction.x*direction.x+direction.z*direction.z;
  if(a<1e-10)return null;
  const b=x*direction.x+z*direction.z,c=x*x+z*z-radius*radius;
@@ -65,7 +67,7 @@ export class PairSimulation{
   switch(this.manifests[seat].controller){
    case 'CarController':return Math.hypot(CAR.halfLength,CAR.halfWidth);
    case 'CorleoController':return CORLEO_RADIUS;
-   case 'HoverController':return 1.4;
+   case 'HoverController':return isJetson(this.manifests[seat].vehicleId)?JETSON_RADIUS:1.4;
    default:return COOP_RADIUS;
   }
  }
@@ -82,7 +84,8 @@ export class PairSimulation{
   const ground:Ground=(x,z)=>({height:terrain.height(x,z),land:terrain.land(x,z),blocked:this.spawnBlocked(x,z,radius,airborne)});
   const radii=manifests.map((_,i)=>this.radius(i));
   const fits=(p:Spawn,i:number)=>this.carFits(i,p);
-  try{this.initial=findPairSpawns(anchor,ground,radii,fits);}
+  const lanes=manifests.map((_,i)=>{const p=roadStart(i);return {...p,y:terrain.height(p.x,p.z)}});
+  try{this.initial=manifests.some(m=>roadId(m.vehicleId))&&lanes.every((p,i)=>terrain.bridge?.(p.x,p.z).active&&fits(p,i))?lanes:findPairSpawns(anchor,ground,radii,fits);}
   catch(error){
    // A flight or shore arrival can leave the crew beside water or a narrow path.
    // Use the regular park start with the same footprint and clearance checks.
@@ -96,13 +99,13 @@ export class PairSimulation{
   this.hovers=manifests.map((m,i)=>{
    if(m.controller!=='HoverController'&&m.controller!=='CorleoController')return undefined;
    const obstacle:FlightObstacle=(o,d,max,half)=>this.peerHit(i,o,d,max,half);
-   return m.controller==='CorleoController'?new CorleoController(terrain as ParkTerrain,this.initial[i],obstacle):new HoverController(terrain as ParkTerrain,this.initial[i],obstacle,hoverProfileForVehicle(m.vehicleId,thrustPreview));
+   return m.controller==='CorleoController'?new CorleoController(terrain as ParkTerrain,this.initial[i],obstacle):new HoverController(terrain as ParkTerrain,this.initial[i],obstacle,hoverProfileForVehicle(m.vehicleId,thrustPreview),isJetson(m.vehicleId));
   });
   for(const hover of this.hovers){hover?.setMode('classic');if(hover instanceof CorleoController)hover.beginMount();}
   this.actors=manifests.map((m,i)=>{
    const s=this.initial[i],core=new RideCore(this.grounds[i],{profile:riderProfile(m.riderId),spawn:{position:{x:s.x,y:s.y,z:s.z},headingY:s.heading}});
    this.placeCar(i,s);
-   const handling=eucProfile(m.vehicleId);if(handling)core.controller.setHandling(eucHandling(handling));
+   setWheelProfile(core,m.vehicleId);
    // Recreate the balance springs after installing the selected handling coefficients.
    core.reset({position:{x:s.x,y:s.y,z:s.z},headingY:s.heading});return core;
   });
@@ -115,17 +118,27 @@ export class PairSimulation{
  }
  private forEachPeer(seat:number,visit:(p:Vec3,radius:number,id:string)=>void){
   this.snapshots.forEach((p,i)=>{
-   if(i===seat)return;
+   if(i===seat){
+    if(this.hovers?.[i]?.jetsonHull&&!this.mounted[i])visit(this.hovers[i]!.pose,JETSON_RADIUS,'own-parked-jetson');
+    return;
+   }
    const car=this.cars[i];
    const id='coop-p'+(i+1);
    if(car&&!this.mounted[i]){visit(p,COOP_RADIUS,id);visit(car.pose,this.radius(i),id+'-parked');}
+   else if(this.hovers?.[i]?.jetsonHull&&!this.mounted[i]){visit(p,COOP_RADIUS,id);visit(this.hovers[i]!.pose,JETSON_RADIUS,id+'-parked');}
    else visit(p,this.radius(i),id);
   });
  }
  private peerHit(seat:number,o:Vec3,d:Vec3,max:number,width:number,out?:ObstacleHit){
   let nearest:number|null=null;
   this.forEachPeer(seat,(p,radius)=>{
-   const hit=peerRay(o,d,max,p,radius+width);
+   const top=radius===JETSON_RADIUS?JETSON_TOP:2.15;
+   let hit=peerRay(o,d,max,p,radius+width,top);
+   // Vertical flight and exit tests also need the peer cylinder's top and base.
+   if(this.hovers?.[seat]?.jetsonHull&&d.y!==0&&d.x===0&&d.z===0&&Math.hypot(o.x-p.x,o.z-p.z)<radius+width){
+    const a=(p.y-.18-o.y)/d.y,b=(p.y+top-o.y)/d.y;
+    if(Math.max(a,b)>=0&&Math.min(a,b)<=max)hit=Math.max(0,Math.min(a,b));
+   }
    if(hit!==null&&(nearest===null||hit<nearest)){
     nearest=hit;
     if(out)Object.assign(out,{distance:hit,halfExtentX:radius,halfExtentZ:radius});
@@ -174,7 +187,14 @@ export class PairSimulation{
   this.wingman.reset();
   const core=this.actors[seat],own=core.current;
   const anchor=near??{x:own.x,y:own.y,z:own.z,heading:own.headingY};
-  const ground:Ground=(x,z)=>({height:this.terrain.height(x,z),land:this.terrain.land(x,z),blocked:this.spawnBlocked(x,z,this.radius(seat),this.manifests[seat].controller==='HoverController')||this.actors.some((a,i)=>i!==seat&&Math.hypot(x-a.current.x,z-a.current.z)<this.radius(seat)+this.radius(i)+.8)});
+  const nearPeer=(x:number,z:number)=>this.actors.some((a,i)=>{
+   if(i===seat)return false;
+   const clearance=this.radius(seat)+.8;
+   const parked=!this.mounted[i]&&this.hovers[i]?.jetsonHull?this.hovers[i]!.pose:undefined;
+   return Math.hypot(x-a.current.x,z-a.current.z)<clearance+(parked?COOP_RADIUS:this.radius(i))
+    || (!!parked&&Math.hypot(x-parked.x,z-parked.z)<clearance+JETSON_RADIUS);
+  });
+  const ground:Ground=(x,z)=>({height:this.terrain.height(x,z),land:this.terrain.land(x,z),blocked:this.spawnBlocked(x,z,this.radius(seat),this.manifests[seat].controller==='HoverController')||nearPeer(x,z)});
   let safe:Spawn;
   const fits=(p:Spawn)=>this.carFits(seat,p);
   try{safe=findPairSpawns(anchor,ground,[this.radius(seat)],fits)[0];}
@@ -242,7 +262,7 @@ export class PairSimulation{
      input.hop=input.recover=input.interact=false;continue;
     }
     input.shift=0; // Never queue an on-foot gear press for the next mount.
-    if(hover&&input.interact&&hover.landed&&this.atVehicle(seat,hover.pose,3)){this.mounted[seat]=true;core.reset({position:{x:hover.pose.x,y:hover.pose.y,z:hover.pose.z},headingY:hover.pose.heading});if(hover instanceof CorleoController)hover.beginMount();input.interact=false;continue;}
+    if(hover&&input.interact&&hover.landed&&this.atVehicle(seat,hover.pose,hover.jetsonHull?JETSON_EXIT_DISTANCE+.45:3)){this.mounted[seat]=true;core.reset({position:{x:hover.pose.x,y:hover.pose.y,z:hover.pose.z},headingY:hover.pose.heading});if(hover instanceof CorleoController)hover.beginMount();input.interact=false;continue;}
     const braking=input.brake?(Math.abs(core.current.speed)>.15?-Math.sign(core.current.speed):0):input.throttle;
     core.advance(STEP,{throttle:braking,steer:input.steer,hop:input.hop,hopHeld:input.hop,dismount:hover||car?false:input.interact});
     input.hop=input.recover=input.interact=false;

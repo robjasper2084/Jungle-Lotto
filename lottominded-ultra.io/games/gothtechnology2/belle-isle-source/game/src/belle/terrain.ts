@@ -69,6 +69,24 @@ export class ParkTerrain implements TerrainSampler{
    this.flightSolids.add({...b,kind:'rock'});
   }
  }
+ /** Rounded upper envelope of the registered mineral colliders. Only the dog
+  * walks here. Scenery LOD and visibility cannot remove its footing. */
+ shoreRockTop?:(x:number,z:number)=>number;
+ rockTop(x:number,z:number){
+  const surface=this.shoreRockTop?.(x,z);
+  if(surface!==undefined&&Number.isFinite(surface))return surface;
+  let top=-Infinity;
+  for(let i=Math.floor((x-3)/32);i<=Math.floor((x+3)/32);i++)
+   for(let j=Math.floor((z-3)/32);j<=Math.floor((z+3)/32);j++){
+    const cell=this.boulderCells.get(i+','+j);
+    if(!cell)continue;
+    for(const b of cell){
+     const q=((x-b.x)**2+(z-b.z)**2)/(1.14*b.radius)**2;
+     if(q<1)top=Math.max(top,b.bottom+(b.top-b.bottom)*Math.sqrt(1-q));
+    }
+   }
+  return top;
+ }
  private boulderBlocked(x:number,z:number,margin=0){
   const ix=Math.floor(x/32),iz=Math.floor(z/32),pad=Math.ceil((Math.max(0,margin)+2.5)/32);
   for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++){
@@ -141,7 +159,8 @@ export class ParkTerrain implements TerrainSampler{
   * rock cylinder. Buildings, gates, trees and every other rock remain solid. */
  raycastWithRockSupport(o:ObstacleVector,d:ObstacleVector,max:number,half:number,supportRocks:readonly RockSupportCenter[]){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,supportRocks);}
  raycastFlight(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1.35){return this.obstacleRay(o,d,max,half,true);}
- private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]){
+ raycastCompanion(o:ObstacleVector,d:ObstacleVector,max:number,half=.24){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,true);}
+ private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]|boolean){
   // Conservative swept bounds only reject buildings the ray cannot reach. Keep
   // the existing slab/polygon tests and their order, including appended towers.
   const endX=o.x+d.x*max,endZ=o.z+d.z*max;

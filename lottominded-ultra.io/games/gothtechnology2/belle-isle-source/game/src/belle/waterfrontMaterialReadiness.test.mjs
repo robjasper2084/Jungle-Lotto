@@ -10,6 +10,7 @@ import {waterfrontMaterialReadiness} from './waterfrontMaterialReadiness.ts';
 import {historicalWorldAuthoritySource,originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
 import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCollisionSource.test-support.ts';
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
+import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -207,7 +208,7 @@ test('wildlife projection rejects undeclared changes in every added world integr
   ["from './nativeFish.ts'","from './other-fish.ts'"],
   ["from './displayedWater.ts'","from './other-water.ts'"],
   ["VITE_BELLE_WILDLIFE_PREVIEW==='1'","VITE_BELLE_WILDLIFE_PREVIEW!=='0'"],
-  ['{shoreline:wildlifePreview}','{shoreline:true}'],
+  ['{shoreline:true}','{shoreline:false}'],
   ['addNativeFish(scene,data,terrain,water.beachShelf)','addNativeFish(scene,data,terrain,otherShelf)'],
   ['addIslandWildlife(scene,data,terrain,nature.treeSites)','addIslandWildlife(scene,data,terrain,[])'],
   ['nativeFish?.setQuality(q);wildlife?.setQuality(q);','nativeFish?.setQuality(q);'],
@@ -253,5 +254,55 @@ test('exact rock support projection preserves each previous collider authority a
   assert.equal(collisionSourceBlob(historicalCollisionSource(file,prior)),archived);
   const source=raw.toString();
   for(const [from,to]of mutations){const changed=source.replace(from,to);assert.notEqual(changed,source,'Rock negative control must mutate '+file+' '+from);assert.throws(()=>historicalCollisionSource(file,Buffer.from(changed)),/Exact reviewed wildlife source/);}
+ }
+});
+
+const mergedParentPins=[
+ ['src/belle/flightCollision.ts','cdb6976473be63a7f9ac029ea388b6c4e7778d4d','6e55b8ff1ca3f76e6bb1fd744517bfa85e1878ce','36c3ec476412fb88e3924163c3c396712146221a','48d617995b7e7ce20c912989eb6ed019414b06c9'],
+ ['src/belle/terrain.ts','a9e34bcec9fd80bc8681871989df80401efb8d49','553a83fdb1e42fb98c2b21a8a8e34e8708bc84d2','59db8396ae2e6b6997b5b99b1a513eec096c5bff','41726e77171ac9e866510b169927e935d6dfefaf'],
+ ['src/belle/world.ts','17a528e1bafc7180e0bd7d14f1b4548e2a41b9f4','b599e78984f1863b07bfbc34638be6fd71dfc555','779b1b05b8be8229639d1f6013ff8f93d346154a','d5c61693b4c4cd4be9e7d580f2942b5a958338f1'],
+];
+
+test('the exact merged collision and world bytes recover both parents and the same unchanged historical authority',async()=>{
+ for(const [file,mergedPin,branchPin,mainPin,historicalPin]of mergedParentPins){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  assert.equal(collisionSourceBlob(raw),mergedPin,file+' exact reviewed merge');
+  const historical=historicalCollisionSource(file,raw);
+  assert.equal(collisionSourceBlob(historical),historicalPin);
+  for(const [parent,pin]of [['branch',branchPin],['main',mainPin]]){
+   const source=mergedParentSource(file,raw,parent);
+   assert.equal(collisionSourceBlob(source),pin,file+' exact '+parent+' source');
+   assert.deepEqual(historicalCollisionSource(file,source),historical,file+' identical historical bytes through '+parent);
+  }
+  assert.deepEqual(raw,saved,'Source reconstruction cannot mutate '+file);
+ }
+});
+
+test('merged source qualification rejects undeclared changes in both companion policies and both world paths',async()=>{
+ const mutations={
+  'src/belle/flightCollision.ts':[
+   ['supportRocks===true','supportRocks===false'],
+   ["if(walkRocks&&s.kind==='rock')continue;","if(walkRocks)continue;"],
+  ],
+  'src/belle/terrain.ts':[
+   ['this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,true)','this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,false)'],
+   ['this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,supportRocks)','this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,[])'],
+  ],
+  'src/belle/world.ts':[
+   ['wildlifePreview?createPreviewWater','true?createPreviewWater'],
+   ['createWater(scene,renderer,data,terrain,poly,true)','createWater(scene,renderer,data,terrain,poly,false)'],
+   ['mirrorBridge(camera,skyLight.sun,quality.effective);',''],
+   ['updateReleasedWildlife(time,x,z);',''],
+  ],
+ };
+ for(const [file]of mergedParentPins){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),source=raw.toString();
+  const changed=[Buffer.concat([raw,Buffer.from('\n')])];
+  for(const [from,to]of mutations[file]){const text=source.replace(from,to);assert.notEqual(text,source,'Merged negative control must mutate '+file+' '+from);changed.push(Buffer.from(text));}
+  for(const bytes of changed){
+   for(const parent of ['branch','main'])assert.throws(()=>mergedParentSource(file,bytes,parent),/Exact reviewed merged source/);
+   assert.throws(()=>wildlifeOriginalIntegratedSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
+   assert.throws(()=>historicalCollisionSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
+  }
  }
 });

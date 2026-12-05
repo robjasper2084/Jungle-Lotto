@@ -6,7 +6,8 @@ import {createRequire} from 'node:module';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
-import {galleryNeedsMetal,galleryRenderer,launchGalleryBrowser} from './gallery-renderer.mjs';
+import {galleryNeedsMetal,galleryRenderer} from './gallery-renderer.mjs';
+import {launchFrameTargetNativeBrowser} from './frame-target-native-browser.mjs';
 import {FRAME_TARGET_RECEIPT,verifyFrameTargetBuildReceipt} from './frame-target-build.mjs';
 import {installFrameTargetObserver,assertGraphicsState,assertFreshInterior,summarizeFrames,assertFocusRoundTrip} from './frame-target-evidence.mjs';
 
@@ -23,7 +24,7 @@ const report={version:1,device:phone?'phone viewport on Mac':'desktop Mac',viewp
   'The exact first-resume simulation delta is covered by the deterministic branch test, not this native observer.',
   'Phone viewport emulation does not establish physical iPad performance.']};
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-let browser,context,page,server,receipt,origin,stage='preflight',navigation=0;
+let browser,page,nativeBrowser,server,receipt,origin,stage='preflight',navigation=0;
 const pending=new Set(),requestStarts=new WeakMap();
 async function bounded(promise,ms,message){
  let timeout;try{return await Promise.race([promise,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error(message)),ms);})]);}
@@ -78,8 +79,9 @@ async function collect(cap){
 }
 async function foregroundRoundTrip(evidence){
  const fromEvent=await page.evaluate(()=>window.__belleFrameTargetEvidence.read().events.length);
- const other=await context.newPage();
+ let other;
  try{
+  other=await nativeBrowser.newPage();
   await other.goto('about:blank');await other.bringToFront();
   await page.waitForFunction(()=>document.hidden&&!document.hasFocus(),null,{polling:50,timeout:15000});
   evidence.beforeHidden=await snapshot();
@@ -93,10 +95,14 @@ async function foregroundRoundTrip(evidence){
   await page.waitForFunction(old=>!document.hidden&&document.hasFocus()&&window.__gdsCamera().lastInteriorFrame>old,evidence.afterHidden.camera.lastInteriorFrame,{timeout:15000});
   evidence.resumed=await snapshot();evidence.events=await page.evaluate(from=>window.__belleFrameTargetEvidence.read().events.slice(from),fromEvent);
   evidence.result=assertFocusRoundTrip(evidence);
- }catch(error){evidence.failure=error.stack||String(error);throw error;}
+ }catch(error){
+  evidence.failure=error.stack||String(error);
+  evidence.failureState=await bounded(snapshot(),2000,'Failure snapshot unavailable').catch(error=>({unavailable:String(error)}));
+  throw error;
+ }
  finally{
   evidence.events=await page.evaluate(from=>window.__belleFrameTargetEvidence.read().events.slice(from),fromEvent).catch(error=>{evidence.observerFailure=String(error);return evidence.events??[];});
-  await other.close();await page.bringToFront();
+  await other?.close();await page.bringToFront();
  }
 }
 try{
@@ -111,9 +117,9 @@ try{
  const {chromium}=createRequire(resolve(game,'../../package.json'))('@playwright/test');
  server=createCoopStaticServer(resolve(game,'dist'));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  origin='http://127.0.0.1:'+server.address().port;
- browser=await launchGalleryBrowser(chromium,'chrome');report.browser=browser.version();
- context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:phone,hasTouch:phone,reducedMotion:phone?'reduce':'no-preference'});
- page=await context.newPage();page.setDefaultTimeout(60000);
+ report.browserSetup={};
+ nativeBrowser=await launchFrameTargetNativeBrowser(chromium,{viewport,phone},report.browserSetup);
+ ({browser,page}=nativeBrowser);report.browser=browser.version();page.setDefaultTimeout(60000);
  await page.addInitScript(installFrameTargetObserver);
  page.on('pageerror',error=>report.errors.push(error.message));
  page.on('request',request=>requestStarts.set(request,{stage,navigation}));
@@ -192,7 +198,8 @@ try{
  if(report.observer?.errors?.length)report.errors.push(...report.observer.errors.map(error=>'Camera observation: '+JSON.stringify(error)));
  if(report.integrationPassed&&(!report.observer||report.observer.unavailable)){report.errors.push('Final observer evidence unavailable');}
  if(report.errors.length){report.integrationPassed=false;process.exitCode=1;}
+ await nativeBrowser?.close().catch(error=>{report.errors.push('Browser cleanup: '+String(error));report.integrationPassed=false;process.exitCode=1;});
  await mkdir(output,{recursive:true});await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify({output,source:report.source,cases:report.cases.map(row=>({cap:row.cap,completed:row.completed})),integrationPassed:report.integrationPassed,nativePerformanceAccepted:false,failure:report.failure,errors:report.errors}));
- await browser?.close();server?.closeAllConnections();server?.close();
+ server?.closeAllConnections();server?.close();
 }

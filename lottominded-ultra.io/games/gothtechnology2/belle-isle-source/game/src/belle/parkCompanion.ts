@@ -18,6 +18,7 @@ import {dogWaterFollowAnchor} from './dogFollowAnchor.ts';
 import {cancelDogClamber,dogIsClambering} from './dogRockLocomotion.ts';
 import {dogRockInspection} from './dogRockInspection.ts';
 import {DogBehaviorClock} from './dogBehaviorClock.ts';
+import {LiveParkCompanion} from './liveParkCompanion.ts';
 let sharedBoerboel:Promise<Awaited<ReturnType<GLTFLoader['loadAsync']>>>|undefined;
 /** The cabin and ground companion share asset data, while each owns its skeleton. */
 export function boerboelModel(){
@@ -26,15 +27,19 @@ export function boerboelModel(){
  }).catch(error=>{sharedBoerboel=undefined;throw error;});
 }
 export class ParkCompanion {
- readonly dog:ElmwoodCompanion;private view?:DogView;private enabled=false;private loading?:Promise<void>;private audio=new DogBarkAudio();private anchor:CompanionAnchor;private inVehicle=false;
- private tray=document.createElement('details');private summary=document.createElement('summary');private toggle=document.createElement('input');private status=document.createElement('p');private current='';
+ readonly dog:ElmwoodCompanion;private view?:DogView;private enabled=false;private loading?:Promise<void>;private audio!:DogBarkAudio;private anchor!:CompanionAnchor;private inVehicle=false;
+ private tray!:HTMLDetailsElement;private summary!:HTMLElement;private toggle!:HTMLInputElement;private status!:HTMLParagraphElement;private current='';
+ private live?:LiveParkCompanion;
  private swim?:DogSwimming;private swimNavigation?:ReturnType<typeof createDogSwimmingNavigation>;private coat?:ReturnType<typeof installDogWetCoat>;
  private swimButton?:HTMLButtonElement;private shoreButton?:HTMLButtonElement;private entryAge=0;private entryAvailable=false;
  private behavior?:DogBehavior;private chaseNavigation?:DogChaseNavigation;private chasePlanner?:ReturnType<typeof createDogChasePlanner>;
  private targetProvider:()=>readonly DogChaseTarget[]=()=>[];private steering:DogWaterPoint|null=null;private navRevision=-1;private acceptedRequest=-1;
- private decisionClock=new DogBehaviorClock();
+ private decisionClock!:DogBehaviorClock;
  private commandListener=(event:Event)=>{const command=readPetCommand((event as CustomEvent<unknown>).detail);if(command)this.order(command);};
  constructor(private scene:T.Scene,private terrain:ParkTerrain,enableSwimming=false){
+  if(!enableSwimming){this.live=new LiveParkCompanion(scene,terrain,boerboelModel);this.dog=this.live.dog;return;}
+  this.audio=new DogBarkAudio();this.decisionClock=new DogBehaviorClock();
+  this.tray=document.createElement('details');this.summary=document.createElement('summary');this.toggle=document.createElement('input');this.status=document.createElement('p');
   const ground={height:0,normal:{x:0,y:1,z:0},surface:'pavement' as const,offCourse:false};
   this.dog=new ElmwoodCompanion({sampleGround:(x,z,out)=>{terrain.sampleGround(x,z,ground);out.height=ground.height;Object.assign(out.normal,ground.normal);out.offCourse=ground.offCourse;out.surface='pavement';return out;},raycast:(...args)=>terrain.raycast(...args),raycastObstacle:(origin,direction,distance,width)=>terrain.raycastObstacle(origin,direction,distance,width)});
   this.anchor={...terrain.map.spawn,headingY:terrain.map.spawn.heading,speed:0};
@@ -93,7 +98,7 @@ export class ParkCompanion {
  }
  /** The root world supplies simulation positions; events never supply targets. */
  setTargets(provider:()=>readonly DogChaseTarget[]){this.targetProvider=provider;}
- pauseClock(){this.decisionClock.pause();}
+ pauseClock(){if(!this.live)this.decisionClock.pause();}
  private decide(){
   const b=this.behavior!,navigation=this.chaseNavigation!,env=this.swimNavigation!.environment;
   if(b.locked){this.steering=null;return;}
@@ -121,7 +126,8 @@ export class ParkCompanion {
   if(dogIsClambering(this.dog))return;
   const desired=b.desired(this.anchor);this.steering=desired?dogDirectSteering(env,this.dog,desired):null;
  }
- update(rider:CompanionAnchor&{y:number},dt:number,active:boolean,running:boolean,vehiclePassenger=false){
+ update(rider:CompanionAnchor&{y:number},dt:number,active:boolean,running:boolean,vehiclePassenger=false,swimmer=false){
+  if(this.live){this.live.update(rider,dt,active,running,vehiclePassenger,swimmer);return;}
   // This is the same authoritative pose consumed by main's GPS-follow mode.
   // There is no additional location request or coordinate supplied by a command.
   this.behavior?.observePlayer(rider);
@@ -158,13 +164,14 @@ export class ParkCompanion {
   this.view.update(this.dog,elapsed);this.report(waiting);this.tray.dataset.gait=this.view.gait;
  }
  relocate(rider?:CompanionAnchor&{y:number}){
+  if(this.live)return;
   if(rider){this.behavior?.observePlayer(rider);if(this.terrain.land(rider.x,rider.z)&&!this.terrain.obstructed(rider.x,rider.z,.28))this.anchor={x:rider.x,z:rider.z,headingY:rider.headingY,speed:rider.speed};else return;}
   if(this.enabled&&!this.behavior?.locked){this.behavior?.reset();if(this.behavior)this.chasePlanner?.cancel(this.behavior.generation);this.swim?.reset();cancelDogClamber(this.dog);this.dog.reset(this.anchor);const dog=this.dog as SwimmingDog;dog.rockSupport=null;dog.rockNormal=null;dog.rockTraction=1;this.swim?.update(this.dog,0);this.view?.resetPaws();this.steering=null;}
  }
- get presence(){if(!this.enabled||!this.view?.root.visible)return null;return Object.assign(this.dog,{chasing:this.behavior?.chasing??false,targetId:this.behavior?.targetId??null});}
+ get presence(){if(this.live)return null;if(!this.enabled||!this.view?.root.visible)return null;return Object.assign(this.dog,{chasing:this.behavior?.chasing??false,targetId:this.behavior?.targetId??null});}
  /** Read-only acceptance evidence. No setters or camera/simulation shortcuts. */
- snapshot(){const dog=this.dog as ElmwoodCompanion&SwimmingDog;return Object.freeze({enabled:this.enabled,loaded:!!this.view,mode:this.swim?.mode??'land',position:Object.freeze({x:dog.x,y:dog.y,z:dog.z}),heading:dog.heading,wetness:dog.wetness??0,paddlePhase:dog.paddlePhase??0,routeState:this.swim?.trip??'idle',blocked:this.swim?.blocked??false,entryAllowed:this.entryAvailable,entryCount:this.swimNavigation?.entries.length??0,gait:this.view?.gait??'idle',behavior:this.behavior?.mode??this.dog.command,locked:this.behavior?.locked??false,lock:this.behavior?.lock??null,chasing:this.behavior?.chasing??false,targetId:this.behavior?.targetId??null,behaviorTicks:this.behavior?.behaviorTicks??0,chaseRequests:this.behavior?.chaseRequests??0,workerStatus:this.chasePlanner?.status??'idle',worker:this.chasePlanner?.snapshot()??null,navigationCells:this.chaseNavigation?.sampledCells??0,navigationSamplesLastTick:this.chaseNavigation?.lastSamples??0,recallCoordinate:this.behavior?.recallCoordinate??null,pawIK:this.view?.pawSnapshot()??null,rockSupport:dog.rockSupport??null,rockNormal:dog.rockNormal?Object.freeze({...dog.rockNormal}):null,rockTraction:dog.rockTraction??1,clambering:dogIsClambering(dog),clamberPhase:dog.clamberPhase??0});}
+ snapshot(){if(this.live)return null;const dog=this.dog as ElmwoodCompanion&SwimmingDog;return Object.freeze({enabled:this.enabled,loaded:!!this.view,mode:this.swim?.mode??'land',position:Object.freeze({x:dog.x,y:dog.y,z:dog.z}),heading:dog.heading,wetness:dog.wetness??0,paddlePhase:dog.paddlePhase??0,routeState:this.swim?.trip??'idle',blocked:this.swim?.blocked??false,entryAllowed:this.entryAvailable,entryCount:this.swimNavigation?.entries.length??0,gait:this.view?.gait??'idle',behavior:this.behavior?.mode??this.dog.command,locked:this.behavior?.locked??false,lock:this.behavior?.lock??null,chasing:this.behavior?.chasing??false,targetId:this.behavior?.targetId??null,behaviorTicks:this.behavior?.behaviorTicks??0,chaseRequests:this.behavior?.chaseRequests??0,workerStatus:this.chasePlanner?.status??'idle',worker:this.chasePlanner?.snapshot()??null,navigationCells:this.chaseNavigation?.sampledCells??0,navigationSamplesLastTick:this.chaseNavigation?.lastSamples??0,recallCoordinate:this.behavior?.recallCoordinate??null,pawIK:this.view?.pawSnapshot()??null,rockSupport:dog.rockSupport??null,rockNormal:dog.rockNormal?Object.freeze({...dog.rockNormal}):null,rockTraction:dog.rockTraction??1,clambering:dogIsClambering(dog),clamberPhase:dog.clamberPhase??0});}
  swimInspection(){const entry=this.swimNavigation?.entries.slice().sort((a,b)=>Math.hypot(a.x-1949,a.z-184)-Math.hypot(b.x-1949,b.z-184))[0];if(!entry)return null;const p=dogEntryPoint(entry,-DOG_WATER_LIMITS.entryInset);return Object.freeze({...p,heading:Math.atan2(entry.nx,entry.nz),beachId:entry.id.split(':')[0]});}
  rockInspection(){return this.swimNavigation?dogRockInspection(this.terrain):null;}
- dispose(){window.removeEventListener('belle:pet-command',this.commandListener);this.chasePlanner?.dispose();this.audio.stop();this.coat?.dispose();this.view?.mixer.stopAllAction();if(this.view){this.view.mixer.uncacheRoot(this.view.model);this.view.root.removeFromParent();}this.tray.remove();this.status.closest('fieldset')?.remove();}
+ dispose(){if(this.live){this.live.dispose();return;}window.removeEventListener('belle:pet-command',this.commandListener);this.chasePlanner?.dispose();this.audio.stop();this.coat?.dispose();this.view?.mixer.stopAllAction();if(this.view){this.view.mixer.uncacheRoot(this.view.model);this.view.root.removeFromParent();}this.tray.remove();this.status.closest('fieldset')?.remove();}
 }

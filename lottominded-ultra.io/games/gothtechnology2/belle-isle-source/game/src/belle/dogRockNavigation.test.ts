@@ -50,7 +50,7 @@ type CameraPose={x:number;y:number;z:number;headingY:number;speed:number};
 function ordinaryRockCamera(terrain:ParkTerrain,pose:CameraPose,cameraYaw:number,aspect=16/9,reduced=false){
  const camera=new T.PerspectiveCamera(60,aspect,.08,22000),target=new T.Vector3(),desired=new T.Vector3();
  cameraScript.runInNewContext({camera,terrain,pose:{...pose,footBlend:1},cameraYaw,cameraPitch:.22,data:map,forward:new T.Vector3(),target,desired,
-  aquariumInside,aquariumRay,dossinInside,dossinRay,yachtInside,yachtRay,greenhouseInside,first:false,swimmingView:false,slide:null,heroWater:null,reduced,dt:1/60,clock:0,paused:false,hasOpenDialog:()=>false,snap:true,
+  aquariumInside,aquariumRay,dossinInside,dossinRay,yachtInside,yachtRay,greenhouseInside,first:false,swimmingView:false,slide:null,heroWater:null,swimmer:null,reduced,dt:1/60,clock:0,paused:false,hasOpenDialog:()=>false,snap:true,
   hero:{root:{visible:true},rider:{visible:true}},world:{update(){}}});
  camera.updateMatrixWorld(true);return{camera,target,desired};
 }

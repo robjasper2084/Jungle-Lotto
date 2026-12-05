@@ -116,7 +116,7 @@ async function constructBoats(prepared:boolean,edit?:(assets:{offshore:T.Object3
  // actual rig/IK remains active; its unknown authored shader must stay queued.
  scene.add(rider.scene);applyRealisticMaterials(rider.scene,'actor');animeRider(rider.scene);await Promise.resolve();
  const riderMaterials=new Map(materials(rider.scene).map(material=>[material,{compile:material.onBeforeCompile,key:material.customProgramCacheKey}]));
- const ride=new BoatRide(scene,terrain,rider.scene,{allowed:()=>true,enter(){},exit(){},night:()=>.4,...(prepared?{prepareMaterial:preparedMaterials.prepare}:{})},assets);
+ const ride=new BoatRide(scene,terrain,rider.scene,{pad:{d:document.createElement('div'),read:input=>input,reset(){},dispose(){},paint(){}},allowed:()=>true,enter(){},exit(){},night:()=>.4,...(prepared?{prepareMaterial:preparedMaterials.prepare}:{})},assets);
  for(const [material,old]of originals){assert.equal(material.uuid,old.uuid);assert.equal(material.onBeforeCompile,old.compile);assert.equal(material.customProgramCacheKey,old.key);}
  for(const [mesh,old]of geometries){assert.equal(mesh.geometry,old.geometry);assert.equal(mesh.geometry.index,old.index);for(const [name,attribute]of Object.entries(old.attributes))assert.equal(mesh.geometry.attributes[name],attribute);}
  for(const [material,old]of riderMaterials){assert.equal(material.onBeforeCompile,old.compile);assert.equal(material.customProgramCacheKey,old.key);assert(!preparedMaterials.restores.has(material));}

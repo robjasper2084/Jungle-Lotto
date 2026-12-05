@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/wildlife-source-projection.json' with {type:'json'};
+import {isReviewedMergedSource,mergedParentSource} from './mergedSourceProjection.test-support.ts';
 
 type Projection={baseBlob:string;integratedBlob:string;edits:{offset:number;length:number;baseText:string}[]};
 const inputs:Readonly<Partial<Record<string,Projection>>>=fixture.inputs;
@@ -23,6 +24,7 @@ function recover(file:string,integrated:Buffer,projection:Projection,label:strin
  return original;
 }
 export function wildlifeOriginalIntegratedSource(file:string,integrated:Buffer){
+ if(isReviewedMergedSource(file,integrated))integrated=mergedParentSource(file,integrated,'branch');
  const projection=inputs[file];if(!projection)return integrated;
  // Already archived inputs remain valid; no unpinned intermediate is accepted.
  if(file===priorMaterialRules.file&&blob(integrated)===priorMaterialRules.baseBlob)return integrated;

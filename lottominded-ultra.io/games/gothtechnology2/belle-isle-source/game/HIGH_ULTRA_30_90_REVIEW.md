@@ -1,10 +1,88 @@
 # Belle Isle: High/Ultra fidelity and 30–90 FPS
 
-Review date: December 3, 2026. Source baseline: `a0e31ebbf946690201587eb3167c080befa593e1` in `robjasper2084/Jungle-Lotto`.
+Latest follow-up: December 5, 2026. Native evidence and integration status are recorded first below.
 
-Scope: this report describes the frame-target, pacing and fidelity-verification work. During publication, the shared branch also received separate wildlife, water-traversal and Seabreacher features in `db90ff436b2e4bee6f85b89ee1d88ff4e6787bf9`. Those features and their tests are preserved. This observer repair does not claim that separate feature work is a lossless rendering optimization; its before/after baseline for final integration is that concurrent commit.
+Original review: December 3, 2026. Source baseline: `a0e31ebbf946690201587eb3167c080befa593e1` in `robjasper2084/Jungle-Lotto`.
 
-## Status and delivered change
+Original observer-repair scope: the frame-target, pacing and fidelity-verification work. During that earlier publication, the shared branch also received separate wildlife, water-traversal and Seabreacher features in `db90ff436b2e4bee6f85b89ee1d88ff4e6787bf9`. Those features and their tests are preserved. This observer repair does not claim that separate feature work is a lossless rendering optimization; its before/after baseline for that earlier integration was that concurrent commit.
+
+## December 5 integration and native results
+
+The follow-up integrates production main `2118a2a77cd2c889f2aaac9a7f9df135f851c599` into the existing draft upgrade branch, while preserving the concurrent branch through `395e909adc4e04556eb8b5a5674466b5b47157cd`. It also repairs the new frame-target lane's browser setup and failure reporting. It does not change the original native acceptance scripts, deadlines or performance thresholds. The PR remains a draft; main and production deployment are outside this change.
+
+The earlier sections below retain the decisions and evidence leading to this update. Each historical result belongs to its cited source revision. In particular, source preservation for a narrow observer or pacing change does not certify that all separate feature work merged into this branch is pixel-identical to the earlier environment.
+
+### Recovered native results
+
+The previously queued PR runs for head `0942431fa2b493418deee1934962d7813629407e` finished against synthetic merge `6765b20154e34e67c4772a54b79dbf292e165b2c`, tree `d4ccbe2bd45f6d82cd1c40a7e8e246f5d8545d61`. The merge parents are main `0e97c2aba6b1d6c0f64f09c79235d092cbd06bb4` and that PR head. These results do not qualify the later merged source in this follow-up.
+
+| Native lane | Observed result | Qualification |
+| --- | --- | --- |
+| [Jefferson gallery](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47270777440) | Both builds and all four desktop/phone × baseline/candidate jobs passed. There are 36 valid PNG captures, nine per job. All candidate target-proxy observations are confirmed false; the other distant target remains true. | Confirms the observer repair on the tested source. Desktop uses High, phone uses Smooth; both cap 60, DPR 1, reduced motion and fixed High Noon. Baseline/candidate vary the asset-skin flag on the same source, so this is not a strict prior-build/new-build pixel comparison. Pairing and appearance acceptance remain incomplete. |
+| [Original sustained riding, full desktop](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47270777353) | High, cap 60, DPR 1, scale 1: p95 **66.3 ms**, max 167.3 ms, zero intervals over 250 ms. There are 3,531 samples over 89.9823 active seconds and 39.241 observed average FPS. | **Failed** the unchanged desktop p95 ≤50 ms gate. A measured average above 30 FPS is not a guaranteed 30-FPS floor. |
+| Original sustained riding, full phone viewport | Smooth, cap 60, DPR 1, scale 1: p95 **32.3 ms**, max 66.6 ms, zero intervals over 250 ms. There are 5,081 samples over 89.9833 active seconds. | Passed that lane's gate. This is a hosted Mac phone viewport, not High or a physical phone/iPad. |
+| Original sustained riding, reduced-scene diagnostic | High/cap 60 desktop: p95 83.3 ms, max 298.2 ms, one interval over 250 ms; Smooth/cap 60 phone: p95 33.3 ms, max 117.2 ms. | Desktop failed. The diagnostic deliberately reduces the scene and is not a fidelity-preserving acceptance lane. It is distinct from the reduced-motion setting. |
+| [Original Wintergarden](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47270777345/job/144832552443) | Passed entry, kiosk, elevator, upper walk, exits/reentry and phone touch. The 180-interval desktop sample has p95 33.9 ms/max 50.1 ms; phone has p95 33.2 ms/max 61.7 ms. | Short integration observations. The report does not establish selected High/Ultra 90, a 90-second performance result or physical-device qualification. |
+| [New frame-target integration](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47270777374) | Both lanes saved 30/60/90, restored 90 after reload, applied High 90 and entered the interior. Both then timed out while waiting for the first real background transition. | **Failed lifecycle integration.** The native 30/60 lifecycle cases were not reached. The first retained submit-timestamp gaps remain in the report: 302.2 ms desktop and 433.1 ms phone. No FPS or visual acceptance follows from the short preceding windows. |
+
+The original sustained runs have no dropped samples or runtime/request errors in the full-scene lanes, but `releasePerformanceVerified` remains false. Their ordinary build markers are unavailable and submission-instrumentation fields are null; the reports do not establish operation-level causality. All these native jobs used hosted ANGLE/Metal on Apple Paravirtual hardware, not a user's physical iPad.
+
+Downloaded archives were checked for byte length, SHA-256 and ZIP CRC; report hashes and gallery image dimensions were independently verified. The frame-target build receipts contain 252-file inventories and matching browser-consumed module hashes. This also confirms the earlier macOS directory-alias receipt repair reached native execution successfully; it does not erase the subsequent lifecycle failure.
+
+The later shared head `8737abfb3ad47cb5a4188ee6d58f6e960e9ade30` also has a [failed native wildlife run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/47445072899). Its no-preference 1440p High primary sample has p95 117.5 ms and one interval over 250 ms. Supplemental diagnostics preserved the original primary report hash. The diagnostic observed 261,800 matching pairs of geometry-range reads, but live validation occurs between those reads. Matching observations do not prove that the validation or a read may safely be removed. No cache, guard removal or speculative rendering rewrite is introduced from that evidence. The diagnostic report/profile hashes and all 12 hash-named consumed-source files were independently checked.
+
+### Frame-target browser repair
+
+Pinned Playwright 1.61.1 enables focus emulation for ordinary contexts. Its documented `connectOverCDP({noDefaults:true})` avoids default overrides only for the browser's default context. The prior failed reports contained no focus/visibility events and no failure-time snapshot, so they do not prove the sole cause of the timeout. They also provide no basis for weakening the original `document.hidden && !document.hasFocus()` condition.
+
+The additive frame-target lane now launches an isolated, headed system Chrome with its own temporary profile, the existing Metal arguments and a loopback debugging endpoint. It connects through that public no-defaults API and uses only the default context. The original viewport, DPR 1, phone touch/mobile metrics and motion preference are applied explicitly and retained through reload. No synthetic focus/visibility events, document-property overrides or private Playwright hooks are used.
+
+The AND condition, 15-second transition deadline, 500 ms background observation, 181 distinct-frame requirement, raw stall retention and original acceptance flags remain unchanged. A timeout now retains its actual focus/visibility snapshot and observed events. Setup failures retain the original error, bounded browser stderr and any cleanup failure. The dedicated child/profile are cleaned up with bounded shutdown.
+
+The 32 focused helper/evidence/build tests pass, including rejection of visible-but-blurred and hidden-but-focused transitions. A Linux browser reproduction was unavailable: the Chromium wrapper has no installed executable and the normal Playwright download returned HTTP 403. No alternative browser result or native success is claimed. The repaired setup still needs its own macOS run.
+
+Primary references: [Playwright connectOverCDP and noDefaults](https://playwright.dev/docs/api/class-browsertype#browser-type-connect-over-cdp-option-no-defaults), [Chrome DevTools focus emulation](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/#method-setFocusEmulationEnabled).
+
+### Integration safeguards
+
+The PR had 16 merge conflicts after production and the shared upgrade branch advanced independently. The resolution retains both sets of features with one active controller per mode. Default play uses the released water, swimming, companion and Seabreacher paths; the opt-in wildlife preview retains its existing water, companion and review paths. Original production/preview factory bytes were preserved where the implementations can remain separate. Shared dependencies still require native visual verification.
+
+The production water factory and production Seabreacher review/interior modules are byte-identical to main 2118; the preview water factory is byte-identical to branch 8737. The controller merge preserves production free-motion/stop behavior and preview porpoising. Independent replay compared 23,232 per-step CPU states against the two parents, including 24/30/60/120 Hz, waves, breaches and resets. This is simulation parity, not rendered-pixel parity. Mode tests also ensure the production hull shader addition is absent from the original preview path.
+
+The merged companion uses the original production footing solver or preview paw-contact solver as appropriate; it does not allocate or advance both owners. Selective support-ray exclusions do not discard unrelated trees, walls or rocks. Existing query bounds, contact checks and historical rejected routes remain intact.
+
+The first combined test run passed 2,304 cases and failed 20 exact historical-source checks. These failures were retained and investigated. The resolution adds a test-only receipt that reconstructs all three reviewed merged inputs (`flightCollision.ts`, `terrain.ts`, `world.ts`) to both actual parent versions and then to the same original historical authority. The main 2118 integration receipt, the original branch wildlife receipt and expected collision outputs remain unchanged. The prior branch collision entries are copied exactly into the supplementary receipt; the integration-receipt file itself follows main through the merge. Unknown source bytes still fail. Independent start/middle/end byte mutations in all three files were rejected by both parent projections and both existing routing helpers. The 155-case set containing every formerly failing suite now passes, along with 17 final source/readiness tests and TypeScript.
+
+During final validation, the shared branch added 395e909's ordinary Settings ride recorder. Its exact three-file delta was preserved; the recorder implementation and its tests remain byte-identical to that commit. The earlier full-suite run was interrupted so the final verification could run against the combined source. The launcher is allocated without starting a capture; recording begins only after the user's button press, and existing query-enabled capture behavior remains covered.
+
+### Final local verification
+
+| Check on the combined 395e909 + 2118a2a source | Result |
+| --- | --- |
+| Complete `npm test` chain | **2,988 passed, zero failed/cancelled, four existing skips**, across 2,992 registered test executions and nine command processes. |
+| `npm run check` | Passed. |
+| Default production build | Passed: 287 output files, 311,954,133 bytes; zero unresolved asset warnings. |
+| Full-detail preview build | Passed: 300 output files, 317,443,086 bytes; zero unresolved asset warnings. |
+| Source stability | All 1,021 captured application/configuration files remained byte-identical across both builds and the final complete test run. |
+| Source/gate review and `git diff --check` | Passed. No unresolved merge markers or index entries. Original native drivers, frozen runner, workflow deadlines and measurement thresholds remain intact. |
+
+The full-detail build uses `BELLE_PAGES_DISTRICT_ASSETS=1` plus the Poly Haven rock, Jefferson ecology, living-island, spatial-audio, staged-architecture and wildlife preview flags. Both builds retain the existing geometry-packaging roundtrip check: 59,618,460 input bytes to 30,417,032 packed bytes over 654 views, with `losslessRoundtrip:true`. That check establishes the geometry codec's roundtrip, not framebuffer equivalence.
+
+The test totals count the registered executions, including suites retained in both parents' command groups; they are not a count of unique test definitions. The four skips remain the existing Windows-specific case and three opt-in CPU benchmarks. The final run includes the earlier failing historical replay suites and the concurrent 395e909 recorder tests. No failed native check was reclassified as a skip or a local pass.
+
+Existing configuration/import-attribute/chunk-size warnings remain visible. Generated timing and packaging bookkeeping were restored to their merged-index bytes. No generated hashed bundle was edited directly; the production bundles already present in main are retained unchanged through the merge. The published Git tree is checked against the locally verified tree before the branch reference is updated.
+
+These local results establish compilation, packaging and tested integration behavior. Native lifecycle execution on the repaired setup, a new sustained High performance pass, pixel equivalence and physical-device qualification remain outstanding.
+
+### Acceptance still outstanding
+
+The nominal budgets remain 33.333… ms at 30 FPS, 16.666… ms at 60 and 11.111… ms at 90. The original 90-second, desktop p95 ≤50 ms and zero intervals above 250 ms gates are preserved; that p95 gate is weaker than a sustained 60/90-FPS guarantee. The reported desktop High result fails even that existing gate. The next native results must bind to the newly published source and retain actual requested/effective quality, framebuffer dimensions, motion preference and all failed samples.
+
+No separate Ultra preset, GPU mesh-shader backend, virtual-texture system, TSR, baked replacement lighting or new occlusion system is added. Strict pixel equivalence, sustained 30–90 FPS, physical-iPad High qualification and production approval remain unverified.
+
+---
+
+## Original status and delivered change
 
 The requested performance range is **30–90 FPS**, while preserving the selected visual result. The nominal frame budgets are 33.333… ms at 30 FPS, 16.666… ms at 60 FPS, and 11.111… ms at 90 FPS. These are targets, not measurements of this candidate.
 

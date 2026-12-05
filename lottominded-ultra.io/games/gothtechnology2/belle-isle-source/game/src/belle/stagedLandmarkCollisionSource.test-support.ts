@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/staged-landmark-integrated-collision-source.json' with {type:'json'};
 import {wildlifeOriginalIntegratedSource,historicalMaterialRulesSource} from './wildlifeSourceProjection.test-support.ts';
+import {isReviewedMergedSource,mergedParentSource,previousBranchCollisionSource} from './mergedSourceProjection.test-support.ts';
 
 export const historicalReplayInputs: Readonly<Record<string, string>> = fixture.historicalReplayInputs;
 const changedInputs: Readonly<Partial<Record<string, {
@@ -17,8 +18,16 @@ export function collisionSourceBlob(bytes: Buffer) {
 /** Recover the reviewed historical input from the exact integrated source.
  * These edits are used only by historical fixture tests. */
 export function historicalCollisionSource(file: string, integrated: Buffer) {
-  integrated=historicalMaterialRulesSource(file,wildlifeOriginalIntegratedSource(file,integrated));
   const change = changedInputs[file];
+  if(isReviewedMergedSource(file,integrated))integrated=mergedParentSource(file,integrated,'main');
+  if(!change||collisionSourceBlob(integrated)!==change.integratedBlob){
+    integrated=historicalMaterialRulesSource(file,wildlifeOriginalIntegratedSource(file,integrated));
+    const previous=previousBranchCollisionSource(file,integrated);
+    if(previous){assert.equal(collisionSourceBlob(previous),change?.historicBlob,'Both parent projections retain the same archived collision source '+file);return previous;}
+    // The branch's FlightSolids input already is this unchanged historical
+    // blob. Accept only that exact result, never an unqualified source shape.
+    if(file==='src/belle/flightCollision.ts'&&change&&collisionSourceBlob(integrated)===change.historicBlob)return integrated;
+  }
   if (!change) return integrated;
   const label = file === 'src/belle/world.ts' ? 'Exact reviewed world integration' : 'Exact reviewed integrated collision source';
   assert.equal(collisionSourceBlob(integrated), change.integratedBlob, label+' '+file);

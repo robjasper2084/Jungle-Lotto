@@ -32,26 +32,26 @@ void main(){float d=length(rainWorld-cameraPosition);float alpha=(1.-abs(rainUv.
  #include <colorspace_fragment>
 }`;
 const airVertex=`
-attribute vec4 weatherSeed;attribute float weatherKind;uniform vec3 weatherOrigin;uniform vec2 weatherWind;uniform float weatherTime,weatherAirborne;
-varying vec2 leafUv;varying float leafShade,airKind;
+attribute vec4 weatherSeed;uniform vec3 weatherOrigin;uniform vec2 weatherWind;uniform float weatherTime,weatherAirborne;
+varying vec2 mistUv;
 ${WEATHER_WIND_GLSL}
-void main(){leafUv=uv;leafShade=weatherSeed.w;airKind=max(weatherKind,weatherAirborne);
+void main(){mistUv=uv;
  vec2 localWind=weatherWindAtHeight(weatherOrigin.y);float speed=length(localWind);vec2 direction=localWind/max(speed,.01);
  vec2 offset=fract(weatherSeed.xz+direction*weatherTime*(.006+weatherSeed.w*.004))*28.-14.;
  vec3 p=vec3(weatherOrigin.x+offset.x,weatherOrigin.y+mix(weatherSeed.y*2.1+.2,weatherSeed.y*8.-3.,weatherAirborne)+sin(weatherTime*.8+weatherSeed.w*19.)*.12,weatherOrigin.z+offset.y);
  float a=weatherSeed.w*6.283+weatherTime*(.35+speed*.04);vec2 local=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy;
  vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
- p+=right*local.x*mix(.055,.018,airKind)+up*local.y*mix(.105,.018,airKind);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+ p+=right*local.x*.018+up*local.y*.018;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
-const airFragment=`varying vec2 leafUv;varying float leafShade,airKind;uniform float weatherNight;
-void main(){vec2 q=leafUv*2.-1.;if(mix(abs(q.x)+q.y*q.y,dot(q,q),airKind)>1.)discard;
- vec3 color=mix(mix(vec3(.26,.34,.15),vec3(.46,.33,.17),leafShade),vec3(.65,.69,.68),airKind);color*=1.-weatherNight*.58;
+const airFragment=`varying vec2 mistUv;uniform float weatherNight;
+void main(){vec2 q=mistUv*2.-1.;if(dot(q,q)>1.)discard;
+ vec3 color=vec3(.65,.69,.68);color*=1.-weatherNight*.58;
  gl_FragColor=vec4(color,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
 function seeds(count:number){const values=new Float32Array(count*4);let state=84377;for(let i=0;i<values.length;i++){state=(Math.imul(state,1664525)+1013904223)>>>0;values[i]=(state+.5)/4294967296;}return values;}
-function poolGeometry(capacity:number){const plane=new T.PlaneGeometry(1,1),geometry=new T.InstancedBufferGeometry();geometry.index=plane.index;for(const[name,attribute]of Object.entries(plane.attributes))geometry.setAttribute(name,attribute);geometry.setAttribute('weatherSeed',new T.InstancedBufferAttribute(seeds(capacity),4));geometry.setAttribute('weatherKind',new T.InstancedBufferAttribute(Float32Array.from({length:capacity},(_,i)=>i%2),1));geometry.instanceCount=0;return geometry;}
+function poolGeometry(capacity:number){const plane=new T.PlaneGeometry(1,1),geometry=new T.InstancedBufferGeometry();geometry.index=plane.index;for(const[name,attribute]of Object.entries(plane.attributes))geometry.setAttribute(name,attribute);geometry.setAttribute('weatherSeed',new T.InstancedBufferAttribute(seeds(capacity),4));geometry.instanceCount=0;return geometry;}
 
 export class WorldWeather{
  private scene:T.Scene;private terrain:ParkTerrain;
@@ -73,7 +73,7 @@ export class WorldWeather{
   const boltGeometry=new T.BufferGeometry();boltGeometry.setAttribute('position',new T.BufferAttribute(new Float32Array(13*4*3),3).setUsage(T.DynamicDrawUsage));
   const boltIndices:number[]=[];for(let segment=0;segment<12;segment++)for(let side=0;side<4;side++){const a=segment*4+side,b=segment*4+(side+1)%4;boltIndices.push(a,b,a+4,b,b+4,a+4);}boltGeometry.setIndex(boltIndices);
   this.bolt=new T.Mesh(boltGeometry,new T.MeshBasicMaterial({color:0xc6d7e9,transparent:true,opacity:0,depthWrite:false,toneMapped:true,side:T.DoubleSide}));
-  for(const [mesh,name]of [[this.rain,'Localized weather rain'],[this.air,'Windborne leaf particles'],[this.bolt,'Distant weather lightning']] as const){mesh.name=name;mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=20;scene.add(mesh);}
+  for(const [mesh,name]of [[this.rain,'Localized weather rain'],[this.air,'Windborne mist particles'],[this.bolt,'Distant weather lightning']] as const){mesh.name=name;mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=20;scene.add(mesh);}
   this.rain.onBeforeRender=(_r,_s,camera)=>{camera.getWorldPosition(this.origin);this.rainSubmitted=this.frame.sequence;};
   this.air.onBeforeRender=()=>{this.airSubmitted=this.frame.sequence;};this.bolt.onBeforeRender=()=>{this.boltSubmitted=this.frame.sequence;};
   if(typeof window!=='undefined')window.addEventListener('pagehide',this.pagehide);
@@ -119,7 +119,7 @@ export class WorldWeather{
   const ground=this.lastAirGround;if(Math.hypot(this.origin.x-ground.x,this.origin.z-ground.z)>5){ground.x=this.origin.x;ground.z=this.origin.z;ground.y=this.terrain.height?.(ground.x,ground.z)??0;}
   const onLand=typeof this.terrain.land!=='function'||this.terrain.land(this.origin.x,this.origin.z,0);
   this.airborne.value=this.origin.y-ground.y>=9||!onLand?1:0;this.airOrigin.set(this.origin.x,this.airborne.value?this.origin.y:ground.y,this.origin.z);
-  const airCount=active&&settings.particles&&exposure>0&&(onLand||this.airborne.value>0)&&settings.windSpeed>.25?(this.quality==='smooth'?18:64):0;
+  const airCount=active&&settings.particles&&exposure>0&&(onLand||this.airborne.value>0)&&settings.windSpeed>.25?(this.quality==='smooth'?18:64)*(this.airborne.value?1:0.5):0;
   this.air.geometry.instanceCount=airCount;this.air.visible=airCount>0;
   this.bolt.visible=active&&this.frame.lightning>.002;this.bolt.material.opacity=this.frame.lightning*.8;
   if(this.frame.lightningEventId!==this.lastBolt){
@@ -138,7 +138,7 @@ export class WorldWeather{
   catch(error){this.prepared=false;throw error;}
   finally{effects.clear();}
  }
- getDiagnostics(){const f=this.frame,r=this.rain.visible?this.rain.geometry.instanceCount:0,a=this.air.visible?this.air.geometry.instanceCount:0,b=this.bolt.visible?12:0;return{sequence:f.sequence,quality:this.quality,rain:{capacity:720,active:r,draws:r?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},air:{capacity:64,active:a,leaves:this.airborne.value?0:Math.ceil(a/2),aerosols:this.airborne.value?a:Math.floor(a/2),altitude:this.origin.y,draws:a?1:0,maxDraws:1,submitted:this.airSubmitted===f.sequence},lightning:{capacity:12,active:b,triangles:b?96:0,draws:b?1:0,maxDraws:1,submitted:this.boltSubmitted===f.sequence},draws:Number(r>0)+Number(a>0)+Number(b>0),maxDraws:3,triangles:(r+a)*2+(b?96:0),waterMaterials:this.waterHooks.size,coverageChecks:this.coverageChecks,reflectionTargets:0,prepared:this.prepared,disposed:this.disposed};}
+ getDiagnostics(){const f=this.frame,r=this.rain.visible?this.rain.geometry.instanceCount:0,a=this.air.visible?this.air.geometry.instanceCount:0,b=this.bolt.visible?12:0;return{sequence:f.sequence,quality:this.quality,rain:{capacity:720,active:r,draws:r?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},air:{capacity:64,active:a,leaves:0,aerosols:a,altitude:this.origin.y,draws:a?1:0,maxDraws:1,submitted:this.airSubmitted===f.sequence},lightning:{capacity:12,active:b,triangles:b?96:0,draws:b?1:0,maxDraws:1,submitted:this.boltSubmitted===f.sequence},draws:Number(r>0)+Number(a>0)+Number(b>0),maxDraws:3,triangles:(r+a)*2+(b?96:0),waterMaterials:this.waterHooks.size,coverageChecks:this.coverageChecks,reflectionTargets:0,prepared:this.prepared,disposed:this.disposed};}
  installWater(material:T.Material,kind:'river'|'lagoon'|'calm'){
   if(this.disposed||this.waterHooks.has(material))return;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey,identity=key.call(material),owner=this;

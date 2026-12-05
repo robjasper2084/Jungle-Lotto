@@ -13,6 +13,7 @@ function usable(s){return s?.wet===true&&Number.isFinite(s.bottomDepth)&&s.botto
 class SeabreacherZController{
  constructor(x=0,z=0,heading=0,options={}){this.porpoising=options?.porpoising===true?new SeabreacherPorpoising():null;this.reset(x,z,heading);}
  reset(x=0,z=0,heading=0){
+  this.stopMotion?.();
   this.pose={x:Number.isFinite(x)?x:0,z:Number.isFinite(z)?z:0,depth:0,heading:wrapAngle(Number.isFinite(heading)?heading:0)};
   this.speed=0;this.verticalSpeed=0;this.pitch=0;this.targetDepth=0;this.foreBallast=0;this.aftBallast=0;
   this.battery=1;this.oxygen=1;this.co2=0;this.hullIntegrity=1;this.emergency=null;this.docked=null;
@@ -34,7 +35,7 @@ class SeabreacherZController{
   if(!usable(s)||typeof env?.sweep!=='function'){
    if(this.porpoising?.aerial){this.emergency??='environment-unverified';this.distress=true;this.depthLimit=0;this.light='off';this.porpoising.step(this,dt,input,env);return;}
    this.porpoising?.hold(this,dt);
-   this.emergency??='environment-unverified';this.distress=true;this.mode='emergency-hold';this.speed=0;this.verticalSpeed=0;this.targetDepth=p.depth;this.depthLimit=0;this.light='off';return;
+   this.stopMotion?.();this.emergency??='environment-unverified';this.distress=true;this.mode='emergency-hold';this.speed=0;this.verticalSpeed=0;this.targetDepth=p.depth;this.depthLimit=0;this.light='off';return;
   }
   this.depthLimit=Math.min(CONFIG.maxDepth,Math.max(0,s.bottomDepth-CONFIG.bedClearance));
   if(p.depth>this.depthLimit+1e-6)this.emergency??='depth-limit';
@@ -52,9 +53,12 @@ class SeabreacherZController{
   if(this.emergency||input.releaseDock===true)this.docked=null;
   if(this.docked){this.porpoising?.hold(this,dt);this.speed=0;this.verticalSpeed=0;this.mode='docked';return;}
   if(this.porpoising?.step(this,dt,input,env))return;
+  let motion;
   if(this.emergency){
-   this.targetDepth=0;this.speed=0;this.distress=true;this.foreBallast=0;this.aftBallast=0;this.light='off';
+   this.stopMotion?.();this.targetDepth=0;this.speed=0;this.distress=true;this.foreBallast=0;this.aftBallast=0;this.light='off';
    if(!s.surfaceClear){this.mode='emergency-hold';this.verticalSpeed=0;return;}
+  }else if(this.freeMotion){
+   this.distress=false;motion=this.freeMotion(dt,input,env);
   }else{
    this.distress=false;
    const dive=clamp(input.dive,-1,1);
@@ -66,19 +70,19 @@ class SeabreacherZController{
    this.foreBallast=approach(this.foreBallast,clamp(ballast+trim,0,1),dt*.7);
    this.aftBallast=approach(this.aftBallast,clamp(ballast-trim,0,1),dt*.7);
   }
-  this.pitch=approach(this.pitch,(this.aftBallast-this.foreBallast)*.5,dt*.35);
+  if(!motion)this.pitch=approach(this.pitch,(this.aftBallast-this.foreBallast)*.5,dt*.35);
   const wantedV=clamp((this.targetDepth-p.depth)*2,-CONFIG.maxVerticalSpeed,CONFIG.maxVerticalSpeed);
-  this.verticalSpeed=approach(this.verticalSpeed,wantedV,dt*2);
-  const heading=wrapAngle(p.heading+(this.emergency?0:clamp(input.steer,-1,1)*dt*.65));
+  if(!motion)this.verticalSpeed=approach(this.verticalSpeed,wantedV,dt*2);
+  const heading=motion?.heading??wrapAngle(p.heading+(this.emergency?0:clamp(input.steer,-1,1)*dt*.65));
   let q={x:p.x+Math.sin(heading)*this.speed*dt,z:p.z+Math.cos(heading)*this.speed*dt,depth:Math.max(0,p.depth+this.verticalSpeed*dt),heading};
-  if(Math.abs(this.targetDepth-q.depth)<.008&&Math.abs(wantedV)<.025){q.depth=this.targetDepth;this.verticalSpeed=0;}
+  if(!motion&&Math.abs(this.targetDepth-q.depth)<.008&&Math.abs(wantedV)<.025){q.depth=this.targetDepth;this.verticalSpeed=0;}
   const dest=env.sample(q.x,q.z);
   const limit=usable(dest)?Math.min(CONFIG.maxDepth,Math.max(0,dest.bottomDepth-CONFIG.bedClearance)):-1;
   const shallowing=q.depth<=p.depth&&this.emergency&&q.x===p.x&&q.z===p.z;
   const depthAllowed=limit>=0&&(q.depth<=limit+1e-6||shallowing);
   const surfaceAllowed=q.depth>=p.depth||s.surfaceClear===true;
   if(!depthAllowed||!surfaceAllowed||env.sweep({...p},{...q})!==true){
-   this.collision=true;this.speed=0;this.verticalSpeed=0;
+   this.stopMotion?.();this.collision=true;this.speed=0;this.verticalSpeed=0;
    if(this.emergency){this.mode='emergency-hold';return;}
    this.targetDepth=p.depth;q={...p};
   }
@@ -88,7 +92,7 @@ class SeabreacherZController{
    if(d&&typeof d.id==='string'&&d.id.length>0&&Number.isFinite(d.x)&&Number.isFinite(d.z)&&Number.isFinite(d.depth)&&Number.isFinite(d.heading)&&Math.hypot(d.x-p.x,d.z-p.z,d.depth-p.depth)<=.6&&Math.abs(wrapAngle(d.heading-p.heading))<=.2){
     const to={x:d.x,z:d.z,depth:d.depth,heading:wrapAngle(d.heading)},ds=env.sample(d.x,d.z);
     if(usable(ds)&&to.depth>=0&&to.depth<=Math.min(CONFIG.maxDepth,ds.bottomDepth-CONFIG.bedClearance)&&env.sweep({...p},{...to})===true){
-     Object.assign(p,to);this.docked=d.id;this.targetDepth=p.depth;this.speed=0;this.verticalSpeed=0;this.mode='docked';return;
+     this.stopMotion?.();if(!this.porpoising)this.pitch=0;Object.assign(p,to);this.docked=d.id;this.targetDepth=p.depth;this.speed=0;this.verticalSpeed=0;this.mode='docked';return;
     }
    }
   }

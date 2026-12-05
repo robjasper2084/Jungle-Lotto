@@ -1,3 +1,4 @@
+import {waterSheet} from './zSheet.mjs';
 // Original procedural review geometry for a fictional game vehicle, not an engineered pressure vessel.
 import * as T from 'three';
 const mat=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.55,metalness:.35,...extra});
@@ -15,7 +16,7 @@ function dispose(root){
  root.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
  for(const g of geometries)g.dispose();for(const m of materials)m.dispose();root.removeFromParent();
 }
-export function createSeabreacherZVisual(){
+export function createSeabreacherZVisual(options={}){
  const root=new T.Group();root.name='Seabreacher Z Deep Explorer';root.visible=false;
  const body=new T.Group();body.name='Dolphin chassis';root.add(body);
  const hullMat=mat(0x738c9b,{roughness:.27,metalness:.65}),lower=mat(0x243c48),metal=mat(0x9baab0),rubber=mat(0x162029,{roughness:.9});
@@ -44,12 +45,21 @@ export function createSeabreacherZVisual(){
   for(const z of [-.65,.65])add(struts,'Landing support',legGeo,metal,[side*.45,-.52,z]);
   add(struts,'Landing skid',skidGeo,rubber,[side*.45,-.75,0]);
  }
- return {root,apply(snapshot,waterHeight){
+ // Production uses its draining hull shader; experimental cinematic review
+ // owns its material effects and opts out before any shader wrapping occurs.
+ const sheet=options.hullSheet===false?null:waterSheet([hullMat]);
+ return {root,apply(snapshot,waterHeight,dt=0,t=0){
+  if(snapshot)sheet?.(snapshot,t);
   const p=snapshot?.pose;
   if(!p||![p.x,p.z,p.depth,p.heading,waterHeight].every(Number.isFinite)||p.depth<0){root.visible=false;return false;}
   const motion=snapshot.porpoising,worldY=motion?.state==='Airborne'&&Number.isFinite(motion.worldHeight)?motion.worldHeight:waterHeight-p.depth;
   root.visible=true;root.position.set(p.x,worldY,p.z);root.rotation.y=p.heading;
   body.rotation.x=Number.isFinite(snapshot.pitch)?-snapshot.pitch:0;
+  body.rotation.z=snapshot.roll||0;
+  for(const side of [-1,1]){
+   body.getObjectByName('Pectoral hydrofoil '+side).rotation.x=.21*(snapshot.plane||0)+side*.13*(snapshot.helm||0);
+   body.getObjectByName('Tail elevator '+side).rotation.x=-.16*(snapshot.plane||0);
+  }
   lamp.emissiveIntensity=snapshot.light==='dim'?.12:snapshot.light==='survey'?.55:0;
   struts.visible=typeof snapshot.docked==='string'&&snapshot.docked.length>0;return true;
  },dispose:()=>dispose(root)};

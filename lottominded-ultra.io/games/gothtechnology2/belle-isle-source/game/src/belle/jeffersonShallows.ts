@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {districts} from './detroitGround.ts';
 import {segment,type ParkTerrain,type Point} from './terrain.ts';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
+import {wetDetail} from './islandOptics.mjs';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {riverWaveGLSL} from './riverWaves.ts';
@@ -97,6 +98,7 @@ export function installJeffersonShallows(scene:T.Scene,terrain:Terrain,sites:rea
    shader.fragmentShader='varying float shoalBedHeight;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.16,.19),smoothstep(-1.15,.15,shoalBedHeight));');
   };
   bedMaterial.customProgramCacheKey=()=>'-jefferson-closed-shoal-bed-v2';
+  wetDetail(scene,bedMaterial,'shoal');
   bed=new T.Mesh(diskGeometry(plan.accepted,true),bedMaterial);bed.name='Jefferson underwater shoal beds';bed.receiveShadow=true;bed.castShadow=false;scene.add(bed);
   patch=new T.Mesh(diskGeometry(plan.accepted,false));(patch.material as T.Material).dispose();patch.name='Jefferson transparent water shoals';patch.castShadow=false;patch.receiveShadow=near.receiveShadow;scene.add(patch);
   stats.windows=plan.accepted.length;stats.maxDraws=2;stats.visibility='local-transparent-shoals';
@@ -127,7 +129,7 @@ export function installJeffersonShallows(scene:T.Scene,terrain:Terrain,sites:rea
    shader.vertexShader=vertexHeader+shader.vertexShader.replace('#include <project_vertex>',worldPosition);
    if(shader.uniforms.riverTime&&shader.uniforms.riverCentre){
     shader.vertexShader=shader.vertexShader.replace('void main() {',`float jeffersonGridWave(vec2 wp){float edge=1.-smoothstep(165.,195.,max(abs(wp.x-riverCentre.x),abs(wp.y-riverCentre.y)));return (${riverWaveGLSL})*edge;}\nvoid main() {`);
-    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',matchedWave+'\n#include <project_vertex>');
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',(shader.uniforms.heightBI?'transformed.y=surfaceBI((modelMatrix*vec4(position,1.)).xz);':matchedWave)+'\n#include <project_vertex>');
    }
    shader.fragmentShader=header+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     float shoalEdge=1.,shoalRimOcclusion=0.;

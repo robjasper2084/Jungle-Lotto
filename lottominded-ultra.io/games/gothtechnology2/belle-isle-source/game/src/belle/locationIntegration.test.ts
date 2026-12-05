@@ -47,7 +47,7 @@ function frameClockFixture(){
  visit(ast);assert.ok(boundary?.initializer,'Missing actual measurement boundary');
  let wallNow=132,associationsBroken=0;
  const interiorFrames:number[]=[];const reviewFrames:number[]=[];
- const context={locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+ const context={recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
@@ -61,6 +61,22 @@ function frameClockFixture(){
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
  return {context,run,interiorFrames,reviewFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
+
+test('Z pilot honors reduced motion, suspends regular riding and reanchors on return',()=>{
+ const f=frameClockFixture(),frames:number[]=[];
+ const pilot={active:true,frame(_renderer:unknown,dt:number,reduced:boolean){
+  assert.equal(reduced,true);frames.push(dt);
+ }};
+ Object.assign(f.context,{seabreacherReview:pilot});
+ f.run.frame(125);f.run.frame(130);
+ assert.deepEqual(frames,[.025]);assert.equal(f.context.clock,0);
+ f.context.renderFocused=false;f.run.frame(900);
+ f.context.renderFocused=true;f.run.frame(920);
+ assert.deepEqual(frames,[.025,.02]);
+ pilot.active=false;f.context.resetFrameClock=true;
+ const outside=f.run.frame(960)!;
+ assert.equal(outside.dt,0);assert.equal(outside.eligibleFrame,false);
+});
 
 test('Wintergarden frames respect focus and the frame cap and suspend the outdoor clock',()=>{
  const f=frameClockFixture();
@@ -113,15 +129,15 @@ test('both actual Seabreacher launch handlers pause before awaiting a module and
  for(const moduleName of ['openSeabreacherReview','openSeabreacherGeographicReview'])for(const outcome of ['open','cancel','fail']){
   let handler:ts.ArrowFunction|undefined;
   const find=(node:ts.Node)=>{
-   if(ts.isBinaryExpression(node)&&node.left.getText(ast).endsWith('.onclick')&&ts.isArrowFunction(node.right)&&node.right.getText(ast).includes('const {'+moduleName+'}=await import('))handler=node.right;
+   if(ts.isBinaryExpression(node)&&node.left.getText(ast).endsWith('.onclick')&&ts.isArrowFunction(node.right)&&node.right.getText(ast).includes('const {'+moduleName+'}=await '))handler=node.right;
    ts.forEachChild(node,find);
   };find(ast);assert(handler,'Actual '+moduleName+' click handler');
   const events:string[]=[];let finish!:(value:unknown)=>void,reject!:(reason:unknown)=>void,allowed=true;
   const pending=new Promise((yes,no)=>{finish=yes;reject=no;});
-  const state={seabreacherLoading:false,seabreacherReview:undefined as unknown,entry:{disabled:false,textContent:''},geographic:{disabled:false,textContent:''},
+  const state={SEABREACHER_PREVIEW:true,seabreacherLoading:false,seabreacherReview:undefined as unknown,entry:{disabled:false,textContent:''},geographic:{disabled:false,textContent:''},
    el:()=>({close(){events.push('menu-close');}}),allowed:()=>allowed,clear(){events.push('clear');},release(){events.push('release');},resetFrameClock:false,
    realLocation:undefined,snap:false,canvas:{focus(){}},console:{error(){events.push('error');}},loadReview(){events.push('load');return pending;}};
-  const script=handler.getText(ast).replace(/await import\('[^']+'\)/,'await loadReview()');
+  const script=handler.getText(ast).replace(/await (?:import\('[^']+'\)|loadSeabreacherReview\(\))/,'await loadReview()');
   const click=vm.runInNewContext(ts.transpileModule('('+script+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,state) as ()=>Promise<void>;
   const running=click();assert(state.seabreacherLoading);assert(state.resetFrameClock);
   assert(events.indexOf('clear')>=0&&events.indexOf('clear')<events.indexOf('load'),'Click-time state is held before network latency');

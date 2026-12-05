@@ -107,7 +107,7 @@ export function openSeabreacherGeographicReview(hooks){
  get('z-geo-exit').onclick=()=>dialog.close();get('z-geo-left').onclick=()=>angle-=.25;get('z-geo-right').onclick=()=>angle+=.25;
  get('z-geo-near').onclick=()=>distance=Math.max(35,distance*.8);get('z-geo-far').onclick=()=>distance=Math.min(1100,distance*1.25);
  inspect.onclick=()=>{if(!inspection||running)return;underwater=!underwater;inspect.textContent=underwater?'Survey overview':'Inspect underwater';};
- pilotButton.onclick=()=>{if(!pilot||running)return;underwater=false;inspect.textContent='Inspect underwater';inspect.disabled=true;visual=createSeabreacherZVisual();scene.add(visual.root);running=true;controls.hidden=false;pilotButton.disabled=true;nextUI=0;};
+ pilotButton.onclick=()=>{if(!pilot||running)return;underwater=false;inspect.textContent='Inspect underwater';inspect.disabled=true;visual=createSeabreacherZVisual({hullSheet:false});scene.add(visual.root);running=true;controls.hidden=false;pilotButton.disabled=true;nextUI=0;};
  get('z-geo-emergency').onclick=()=>{emergency=true;keys.clear();};get('z-geo-stop').onclick=stopPilot;
  const dispose=()=>{if(disposed)return;disposed=true;clearReview();cinematic.dispose();window.removeEventListener('keydown',down,true);window.removeEventListener('keyup',up,true);window.removeEventListener('blur',signal);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',pagehide);if(dialog.open)dialog.close();dialog.remove();removeChrome();scene.clear();hooks.closed();};
  const pagehide=e=>{if(e.persisted)signal();else dispose();};dialog.addEventListener('close',dispose,{once:true});document.body.append(dialog);

@@ -31,7 +31,7 @@ jobs:
       - name: Build and bind the actual source
         run: |
           npm ci
-          node --test scripts/frame-target-evidence.test.mjs scripts/frame-target-build.test.mjs
+          node --test scripts/frame-target-evidence.test.mjs scripts/frame-target-build.test.mjs scripts/frame-target-native-browser.test.mjs
           node scripts/frame-target-build.mjs --write-build-inputs
           npm run build
           node scripts/frame-target-build.mjs --write-build-receipt
