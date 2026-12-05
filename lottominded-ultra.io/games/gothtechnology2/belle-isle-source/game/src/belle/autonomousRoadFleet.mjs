@@ -40,8 +40,28 @@ function footprintClear(terrain,p,shift){
  }
  return true;
 }
+function pedestrianClear(lanes,q,shift){
+ // Reserve the final 11 m stall clear of official footpaths, named park
+ // paths, and dedicated cycleways, including their finite segment width.
+ if(!lanes.length)return true;
+ const x=q.x-q.dz*shift,z=q.z+q.dx*shift;
+ for(const forward of [-5.8,-2.9,0,2.9,5.8]){
+  const px=x+q.dx*forward,pz=z+q.dz*forward;
+  for(const [ax,az,bx,bz,margin]of lanes){
+   if(Math.min(ax,bx)>px+margin||Math.max(ax,bx)<px-margin||
+      Math.min(az,bz)>pz+margin||Math.max(az,bz)<pz-margin)continue;
+   const dx=bx-ax,dz=bz-az,len=dx*dx+dz*dz;
+   const t=len?clamp(((px-ax)*dx+(pz-az)*dz)/len,0,1):0;
+   if(Math.hypot(px-ax-t*dx,pz-az-t*dz)<margin)return false;
+  }
+ }
+ return true;
+}
 export function parkingBays(paths,terrain){
  const bays=[];
+ const pedestrians=(terrain?.map?.roads??[]).filter(r=>r.foot||r.name==='Park path'||r.highway==='cycleway')
+  .flatMap(r=>r.points.slice(1).map((p,i)=>[...r.points[i],...p,
+   Math.max(2.45,(r.width??2.6)*.5+2.2)]));
  for(const path of paths){
   if(path.length<125||!path.p?.length)continue;
   const points=path.p;
@@ -55,7 +75,7 @@ export function parkingBays(paths,terrain){
    // The bay center is outside the road edge; its entire approach gets a
    // dedicated paved pull-off, not a green shoulder or a cycle-lane bay.
    const shift=Math.max(5.35,road.width*.5+1.25);
-   if(!footprintClear(terrain,q,shift))continue;
+   if(!footprintClear(terrain,q,shift)||!pedestrianClear(pedestrians,q,shift))continue;
    let approachClear=true;
    for(const back of [27,19,11,4]){
     const earlier=points.findLast(p=>p.s<=q.s-back);
