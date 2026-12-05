@@ -25,8 +25,11 @@ export function detroitSkyAt(epochMs:number):DetroitSkySample{
  const elevationDegrees=Math.asin(Math.max(-1,Math.min(1,up)))/RAD;
  const morning=angle<=0;
  // Remap the artistic palette to solar elevation instead of assuming 6am/6pm
- // sunrise/sunset all year. A real low winter sun keeps a lower-angle look.
- const paletteHour=elevationDegrees>=0?mix(morning?6.1:18.15,12,elevationDegrees/65):elevationDegrees>=-6?mix(morning?6.1:18.15,morning?5:19.6,-elevationDegrees/6):mix(morning?5:19.6,morning?0:24,(-elevationDegrees-6)/12);
+ // sunrise/sunset all year. Normalize the daylight arc around solar noon
+ // so the palette cannot jump between morning and evening at the winter apex.
+ const sunriseAngle=Math.acos(Math.max(-1,Math.min(1,-Math.tan(lat)*Math.tan(dec))));
+ const daylightPhase=1-Math.abs(angle)/Math.max(.001,sunriseAngle);
+ const paletteHour=elevationDegrees>=0?mix(morning?6.1:18.15,12,daylightPhase):elevationDegrees>=-6?mix(morning?6.1:18.15,morning?5:19.6,-elevationDegrees/6):mix(morning?5:19.6,morning?0:24,(-elevationDegrees-6)/12);
  return {civilHour,label:String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' Detroit',paletteHour,direction:[east,up,-north],elevationDegrees};
 }
 /** At most one astronomical calculation per UTC second, including after tab resume. */
