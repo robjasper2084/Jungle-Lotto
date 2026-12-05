@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
-import {parkingBays,parkingPose,seedAutonomousFleet} from './autonomousRoadFleet.mjs';
+import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
 import {traffic} from './roadFlow.mjs';
 
-const ground={height:()=>2,land:()=>true,obstructed:()=>false};
+const island=[[-200,-100],[400,-100],[400,450],[-200,450]];
+const ground={map:{island},height:()=>2,land:()=>true,obstructed:()=>false};
 function road(name,x){
  const r={id:name,width:14,name,foot:false,bridge:false};
  const e={r};
@@ -37,7 +38,13 @@ test('parking bays exclude narrow roads, and shift cars into the paved curbside'
 });
 test('two Cadillacs join Chrysler traffic and automatically enter/leave parking',()=>{
  const routes=[road('Casino Way',0),road('Strand Drive',250)];
- const fleet=traffic(routes,ground);
+ const mainland=road('East Jefferson Avenue',700);
+ const fleet=traffic([...routes,mainland],ground,ground.map);
+ assert.equal(fleet.vehicles.length,ISLAND_TRAFFIC_TOTAL);
+ assert.equal(fleet.diagnostics().chryslers,8);
+ assert.equal(fleet.diagnostics().cadillacs,2);
+ assert.equal(fleet.diagnostics().islandOnly,true);
+ assert.ok(fleet.vehicles.every(v=>v.path!==mainland));
  assert.equal(fleet.vehicles.filter(v=>v.featured).length,2);
  assert.deepEqual(new Set(fleet.vehicles.filter(v=>v.featured).map(v=>v.kind)),
   new Set(['cadillac','hydraulic-cadillac']));
@@ -52,6 +59,11 @@ test('two Cadillacs join Chrysler traffic and automatically enter/leave parking'
  }
  assert.ok(seen.has('parked'),'at least one featured car completes a parking maneuver');
  assert.ok(seen.has('predepart'),'the car prepares to close up before rejoining traffic');
+});
+test('mainland and bridge approaches never produce ambient island traffic',()=>{
+ const offIsland=road('East Jefferson Avenue',700),onIsland=road('Casino Way',10);
+ assert.deepEqual(islandTrafficPaths([offIsland,onIsland],island),[onIsland]);
+ assert.deepEqual(islandTrafficPaths([offIsland],island),[]);
 });
 test('new Cadillac seeds have a safe initial gap',()=>{
  const vehicles=[];
