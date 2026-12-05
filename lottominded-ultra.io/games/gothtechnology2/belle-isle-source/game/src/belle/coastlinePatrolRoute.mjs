@@ -128,7 +128,7 @@ export function patrolPose(course,seconds,terrain){
  const heading=Math.atan2(after.x-before.x,after.z-before.z);
  const ground=terrain.height(p.x,p.z);
  const bob=2.3*Math.sin(seconds*.17)+1.2*Math.sin(seconds*.31);
- return {x:p.x,z:p.z,y:Math.max(65,ground+54)+bob,
+ return {x:p.x,z:p.z,y:Math.max(70,ground+59)+bob,
   heading,speed:course.speed,pitch:.018*Math.sin(seconds*.27),
   roll:.045*Math.sin(seconds*.12),lift:1,rpm:.73};
 }
