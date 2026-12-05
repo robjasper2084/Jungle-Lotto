@@ -40,14 +40,15 @@ function footprintClear(terrain,p,shift){
  }
  return true;
 }
+const pedestrianCell=(x,z)=>Math.floor(x/64)+'/'+Math.floor(z/64);
 function pedestrianClear(lanes,q,shift){
  // Reserve the final 11 m stall clear of official footpaths, named park
  // paths, and dedicated cycleways, including their finite segment width.
- if(!lanes.length)return true;
+ if(!lanes.size)return true;
  const x=q.x-q.dz*shift,z=q.z+q.dx*shift;
  for(const forward of [-5.8,-2.9,0,2.9,5.8]){
   const px=x+q.dx*forward,pz=z+q.dz*forward;
-  for(const [ax,az,bx,bz,margin]of lanes){
+  for(const [ax,az,bx,bz,margin]of lanes.get(pedestrianCell(px,pz))??[]){
    if(Math.min(ax,bx)>px+margin||Math.max(ax,bx)<px-margin||
       Math.min(az,bz)>pz+margin||Math.max(az,bz)<pz-margin)continue;
    const dx=bx-ax,dz=bz-az,len=dx*dx+dz*dz;
@@ -59,17 +60,30 @@ function pedestrianClear(lanes,q,shift){
 }
 export function parkingBays(paths,terrain){
  const bays=[];
- const pedestrians=(terrain?.map?.roads??[]).filter(r=>r.foot||r.name==='Park path'||r.highway==='cycleway')
-  .flatMap(r=>r.points.slice(1).map((p,i)=>[...r.points[i],...p,
-   Math.max(2.45,(r.width??2.6)*.5+2.2)]));
+ // Index protected paths into 64 m cells once; do not scan the island's
+ // hundreds of footways for every prospective parking bay.
+ const pedestrians=new Map();
+ for(const road of terrain?.map?.roads??[]){
+  if(!road.foot&&road.name!=='Park path'&&road.highway!=='cycleway')continue;
+  const radius=Math.max(2.45,(road.width??2.6)*.5+2.2);
+  for(let i=1;i<road.points.length;i++){
+   const [ax,az]=road.points[i-1],[bx,bz]=road.points[i];
+   const seg=[ax,az,bx,bz,radius];
+   for(let cx=Math.floor((Math.min(ax,bx)-radius)/64);cx<=Math.floor((Math.max(ax,bx)+radius)/64);cx++)
+    for(let cz=Math.floor((Math.min(az,bz)-radius)/64);cz<=Math.floor((Math.max(az,bz)+radius)/64);cz++){
+     const key=cx+'/'+cz,list=pedestrians.get(key)??[];list.push(seg);pedestrians.set(key,list);
+    }
+  }
+ }
  for(const path of paths){
   if(path.length<125||!path.p?.length)continue;
-  const points=path.p;
-  // Sparse, precomputed tests avoid doing terrain collision scans per frame.
-  for(let i=11;i<points.length-11;i+=7){
+  const points=path.p,usedSpans=new Set();
+  // Evaluate sparsely over the entire route, retaining geographically distinct
+  // bays while limiting startup terrain casts on slower iPads.
+  for(let i=11;i<points.length-11;i+=9){
    const q=points[i],road=q.e?.r;
    if(!road||!PARKING_ROADS.has(road.name)||road.width<8.3||road.foot||road.bridge||road.cycleTrack)continue;
-   if(q.s<37||path.length-q.s<37)continue;
+   if(q.s<37||path.length-q.s<37||usedSpans.has(Math.floor(q.s/90)))continue;
    if(path.events.some(e=>Math.abs(e.at-q.s)<29))continue;
    if(q.dx*points[i-7].dx+q.dz*points[i-7].dz<.975||q.dx*points[i+7].dx+q.dz*points[i+7].dz<.975)continue;
    // The bay center is outside the road edge; its entire approach gets a
@@ -85,6 +99,8 @@ export function parkingBays(paths,terrain){
    if(bays.some(b=>b.path===path&&Math.abs(b.s-q.s)<15))continue;
    bays.push({id:road.id+'/'+Math.round(q.s/6),road:road.name,path,s:q.s,shift,
     x:q.x-q.dz*shift,z:q.z+q.dx*shift,dx:q.dx,dz:q.dz});
+   usedSpans.add(Math.floor(q.s/90));
+   if(usedSpans.size>=12)break;
   }
  }
  return bays;
