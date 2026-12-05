@@ -420,7 +420,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       world.update(clock,x,z,view,false,false);
      }
      await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,undefined,
-      (name,work)=>graphicsPreparationTrace.run(stage+'-'+name,stamp.generation!,work));
+      (name,work)=>graphicsPreparationTrace.run(stage+'-'+name,stamp.generation!,work),{prepareLaunchResources:warmCrossing});
     });
    };
    const warmApproach=warmCrossing&&appleMetal;
