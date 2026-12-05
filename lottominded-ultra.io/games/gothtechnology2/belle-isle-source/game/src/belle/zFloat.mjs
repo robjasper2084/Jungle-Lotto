@@ -52,10 +52,15 @@ export function surfaced(s,sim,dt,time,height){
   s.slamLevel=0;s.dragScale=0;return s;
  }
  const f=(sim.float??=new SurfaceFloat()).step(s.pose,s.speed,dt,time,height);
- if(!s.emergency&&!s.collision&&!s.docked)sim.speed=s.speed=clamp(f.speed,-4,4);
+ if(!s.emergency&&!s.collision&&!s.docked){
+  const limit=Math.max(4,sim.surfaceSpeedLimit||4);
+  sim.speed=s.speed=clamp(f.speed,-limit,limit);
+ }
  s.heave=f.heave;s.verticalSpeed-=f.velocity;
  s.pitch=clamp(s.pitch+f.pitch,-1.3,1.3);
- s.roll=clamp((s.roll||0)+f.roll,-.13,.13);
+ // Keep the dynamic bank from the carving controller; the wave solver adds
+ // its small roll perturbation rather than flattening it to seven degrees.
+ s.roll=clamp((s.roll||0)+f.roll,-.52,.52);
  s.slamLevel=f.slamLevel;s.dragScale=f.dragScale;
  return s;
 }
