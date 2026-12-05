@@ -146,19 +146,19 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // Session-only opt-in. Authored presets and shared multiplayer sky keep ownership.
  const liveClock=new DetroitLiveClock(),moonClock=new DetroitMoonClock(),weatherFeed=new DetroitWeatherFeed();let liveTime=false,liveWeatherRequested=false;
  let observedWeather:DetroitObservation|null=null,appliedWeather:DetroitObservation|null=null;
- let weatherWeight=0,cloudCover=0,visibilityHaze=0;
+ let cloudWeight=0,visibilityWeight=0,cloudCover=0,visibilityHaze=0,weatherWasEnabled=false;
  const setLiveWeather=(enabled:boolean)=>{liveWeatherRequested=enabled;};
  function updateLiveWeather(dt:number){
   const enabled=liveWeatherRequested&&liveTime&&!sharedEnvironment.active&&!goldLight&&!titlePreview;
-  weatherFeed.update(enabled&&!document.hidden);
-  observedWeather=enabled?weatherFeed.sample():null;
-  const weather=getWorldWeather(scene);
-  if(observedWeather!==appliedWeather){weather?.setLiveConditions(observedWeather?observationWeather(observedWeather):null);appliedWeather=observedWeather;}
-  const t=1-Math.exp(-Math.max(0,Math.min(.1,dt))/12);
-  weatherWeight+=(Number(!!observedWeather)-weatherWeight)*t;
-  if(observedWeather?.cloudCover!=null)cloudCover+=(observedWeather.cloudCover-cloudCover)*t;
-  const haze=observedWeather?.visibilityMetres!=null?Math.min(.002,Math.sqrt(-Math.log(.02))/Math.max(250,observedWeather.visibilityMetres)):0;
-  visibilityHaze+=(haze-visibilityHaze)*t;
+  if(!enabled&&!weatherWasEnabled&&cloudWeight===0&&visibilityWeight===0)return;
+  weatherFeed.update(enabled&&!document.hidden,enabled?Date.now():0);
+  observedWeather=enabled?weatherFeed.sample():null;weatherWasEnabled=enabled;
+  if(observedWeather!==appliedWeather){getWorldWeather(scene)?.setLiveConditions(observedWeather?observationWeather(observedWeather):null);appliedWeather=observedWeather;}
+  const t=1-Math.exp(-Math.max(0,Math.min(.1,dt))/12),cover=observedWeather?.cloudCover,visibility=observedWeather?.visibilityMetres;
+  if(cover!=null){if(cloudWeight===0)cloudCover=cover;else cloudCover+=(cover-cloudCover)*t;}
+  if(visibility!=null){const haze=Math.min(.002,Math.sqrt(-Math.log(.02))/Math.max(250,visibility));if(visibilityWeight===0)visibilityHaze=haze;else visibilityHaze+=(haze-visibilityHaze)*t;}
+  cloudWeight+=(Number(cover!=null)-cloudWeight)*t;visibilityWeight+=(Number(visibility!=null)-visibilityWeight)*t;
+  if(cover==null&&cloudWeight<.0001)cloudWeight=0;if(visibility==null&&visibilityWeight<.0001)visibilityWeight=0;
  }
  const liveSample=()=>liveTime&&!sharedEnvironment.active&&!goldLight?liveClock.sample():null;
  function setLiveTime(enabled:boolean){if(sharedEnvironment.active)return;liveTime=enabled;if(enabled)goldLight=false;lastVolumeFrame=-1;}
@@ -214,7 +214,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   const visualCloudClock=look?cloudClock:shared.cloudClock;
   camera.getWorldPosition(eye);sky.position.copy(eye);const shape=look?.clouds??shared.shape,blend=skyKeyBlend(visualHour),direction=look?startupSun(look):live?.direction??sunDirection(visualHour);
   const weather=getWorldWeather(scene),weatherFrame=weather?.getSnapshot();
-  if(live&&observedWeather?.cloudCover!=null){const weight=weatherWeight;shape.coverage+=(.08+.83*cloudCover-shape.coverage)*weight;shape.overcast+=(Math.pow(cloudCover,2)*.87-shape.overcast)*weight;}
+  if(live&&cloudWeight>0){const weight=cloudWeight;shape.coverage+=(.08+.83*cloudCover-shape.coverage)*weight;shape.overcast+=(Math.pow(cloudCover,2)*.87-shape.overcast)*weight;}
   if(!look&&weatherFrame&&weatherFrame.rain>0){const amount=weatherFrame.rain,storm=weatherFrame.mode==='storm';shape.coverage=Math.max(shape.coverage,.72+amount*.25);shape.density=Math.max(shape.density,.8+amount*.2);shape.overcast=Math.max(shape.overcast,(storm?.55:.25)+amount*.35);}
   const moon=live?moonClock.sample():null,lunar=moon?.direction??moonDirection(visualHour),profile=live?sampleLiveAtmosphere(direction[1],lunar[1],shape.overcast,liveProfile):null;
   const day=profile?.daylight??smooth(-.08,.20,direction[1]),night=profile?.night??(1-smooth(-.22,.04,direction[1]));
@@ -278,7 +278,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   }
   liveHorizon.enabled.value=live?1:0;
   if(live){
-   if(observedWeather){const fog=scene.fog as T.FogExp2;fog.density+=(Math.max(fog.density,visibilityHaze)-fog.density)*weatherWeight;}
+   if(visibilityWeight>0){const fog=scene.fog as T.FogExp2;fog.density+=(Math.max(fog.density,visibilityHaze)-fog.density)*visibilityWeight;}
    // Match final weather-adjusted horizon; retain the selected art direction.
    (scene.fog as T.FogExp2).color.copy(uniforms.horizon.value).lerp(artColors[artStyle].fog,chosenLook.fogMix);
    liveHorizon.color.value.copy((scene.fog as T.FogExp2).color);
