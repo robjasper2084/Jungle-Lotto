@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {startupPool,startupResource,warmTextureList} from './startupWork.ts';
+import {startupPool,startupResource,warmTextureList,type TextureInitializer} from './startupWork.ts';
 import {retrySurfaceTexture} from './surfaceRetry.ts';
 import {surfaceKind,type Surface} from './realisticMaterialRules.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
@@ -45,6 +45,14 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer){
   finally{clearTimeout(deadline);}
  })();
  ready=task;void task.catch(()=>{if(ready===task)ready=undefined;});return task;
+}
+/** These maps live inside onBeforeCompile closures, so scene traversal cannot
+ * discover them. Reuse their decoded images during context recovery, under the
+ * loading overlay, without replaying requests or changing material bindings. */
+export function warmRealisticMaterialTextures(renderer:TextureInitializer,signal?:AbortSignal){
+ const textures=[...maps.values()].flatMap(({color,detail})=>[color,detail]);
+ if(waterNormal)textures.push(waterNormal);
+ return warmTextureList(renderer,textures,signal);
 }
 /** Photographic detail is projected in model space, so it does not slide while riding.
  * Existing albedo/alpha maps, articulated pivots, skins and custom shaders are retained.

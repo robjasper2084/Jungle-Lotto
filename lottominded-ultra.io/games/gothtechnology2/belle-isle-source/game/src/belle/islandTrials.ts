@@ -1,3 +1,4 @@
+import {secureRandomUuid} from './secureRandomUuid.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {referenceGate,referenceRoute} from './referenceRace.ts';
 import {TrialStartPresentation} from './trialStartPresentation.ts';
@@ -361,7 +362,7 @@ export class IslandTrials {
     if (!online.isHost) { this.toast('The room host chooses the course. Ask them to invite you as wingman.'); return; }
     const partner = online.members.find(p => p.id === this.partnerSelect.value && p.id !== online.self && p.circuit === 1), host = online.members.find(p => p.id === online.self);
     if (!partner || !host) { this.toast('Join a room with a second rider using this game version, then choose a wingman.'); return; }
-    const plan = createCircuitPlan(crypto.randomUUID(), online.self, base.id, course, [{id: host.id, name: host.name}, {id: partner.id, name: partner.name}]);
+    const plan = createCircuitPlan(secureRandomUuid(), online.self, base.id, course, [{id: host.id, name: host.name}, {id: partner.id, name: partner.name}]);
     const race = this.networkRace(plan, course); if (!race) return;
     online.sendCircuit(plan); this.lastOffer = performance.now(); void this.begin(course, race);
   }
@@ -539,6 +540,7 @@ export class IslandTrials {
     this.circuit?.cancel(); this.circuit = undefined; this.hooks.online?.()?.stopCircuitPeers();
     this.wingmanHeld.clear(); this.hooks.assistance?.(0, {x: 0, z: 0}, null, 0); this.raceEnvironment = undefined;
     this.preparation?.abort(); this.startPresentation.release(); this.preparation = undefined; this.generation++;
+    this.hud.dataset.startPresentation = JSON.stringify(this.startPresentation.snapshot);
     this.current = undefined; this.run = undefined; this.preparing = false; this.skipNext = false; this.lastRunning = false; this.completed = false;
     this.ghostRecorder = undefined; this.recordedGhost = this.paceGhost = null; this.ghostView.clear();
     this.hud.hidden = true; this.world.visible = false; this.clearRoute(); this.hudAtlas = undefined;

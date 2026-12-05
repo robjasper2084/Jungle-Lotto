@@ -14,13 +14,20 @@ async function settings(){await menu();await tap('#settings-open');await expect(
 async function painted(){const n=Number(await page.locator('#profile').getAttribute('data-active-frames'));await page.waitForFunction(n=>Number(document.querySelector('#profile')?.dataset.activeFrames)>n,n,{timeout:120000});await page.evaluate(()=>new Promise((yes,no)=>{const gl=document.querySelector('#game').getContext('webgl2');if(!gl||gl.isContextLost())return no(Error('WebGL lost'));const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();const start=performance.now();function poll(){const state=gl.clientWaitSync(fence,0,0);if(state===gl.ALREADY_SIGNALED||state===gl.CONDITION_SATISFIED){gl.deleteSync(fence);requestAnimationFrame(()=>requestAnimationFrame(yes));}else if(state===gl.WAIT_FAILED||performance.now()-start>60000){gl.deleteSync(fence);no(Error('GPU frame not completed'));}else requestAnimationFrame(poll);}poll();}));}
 async function capture(name){await painted();await page.screenshot({path:resolve(out,name+'.png'),timeout:120000});}
 const speed=async()=>Number(await page.locator('#boat-hud').getAttribute('data-speed'));
+// The existing helm pad replaced the legacy button row. Its hidden HUD still
+// carries telemetry; visibility, hit targets and input must use the real pad.
+async function visibleHelm(){
+ await expect(page.locator('#r-pad')).toBeVisible();
+ for(const id of ['#r-gas','#r-camera','#r-board'])await expect(page.locator(id)).toBeVisible();
+ await expect(page.locator('#r-gas')).toBeEnabled();
+}
 try{
  const url=new URL(process.env.BELLE_GAME_URL||'http://127.0.0.1:'+server.address().port+'/');url.searchParams.set('profile','1');await page.goto(url.href,{waitUntil:'domcontentloaded'});await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
  if(await page.locator('#startup-motion').getAttribute('aria-pressed')!=='true')await tap('#startup-motion');
  await tap('.cinema-ride-picker > summary');await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();await page.getByRole('button',{name:'Use this ride',exact:true}).click();await tap('#start');
  await settings();await page.locator('#quality').selectOption(process.env.BOAT_QUALITY||'smooth');await page.locator('#fps').selectOption('30');await tap('[data-close="settings"]');
  for(const [kind,selector]of [['hydroplane','#boat-enter'],['offshore','#speedboat-enter']]){
-  console.log('Boarding',kind);await menu();await tap(selector);await expect(page.locator('body')).toHaveAttribute('data-boat-kind',kind);await expect(page.locator('#boat-hud')).toBeVisible();
+  console.log('Boarding',kind);await menu();await tap(selector);await expect(page.locator('body')).toHaveAttribute('data-boat-kind',kind);await visibleHelm();
   if(await page.locator('#boat-hud').getAttribute('data-view')==='cockpit')await page.keyboard.press('v');await capture(kind+'-chase');
   // Software WebGL may deliver fewer than two frames per second. The simulation
   // deliberately caps each frame's physics time, so allow bounded wall-clock
@@ -29,11 +36,12 @@ try{
   assert(Number(await page.locator('#boat-hud').getAttribute('data-power'))>0);await page.keyboard.down('Space');await expect.poll(speed).toBeLessThan(.2);await page.keyboard.up('Space');
   await page.keyboard.press('v');await expect(page.locator('#boat-hud')).toHaveAttribute('data-view','cockpit');await capture(kind+'-cockpit');
   await tap('#pause');await expect(page.locator('#pause')).toHaveText('Resume');await expect.poll(speed).toBe(0);const stopped=await speed();await page.keyboard.down('w');await page.waitForTimeout(600);await page.keyboard.up('w');assert.equal(await speed(),stopped);await tap('#pause');
-  await tap('#boat-exit');await expect(page.locator('body')).not.toHaveClass(/on-boat/);report.checks.push({kind,throttle:true,steering:true,brake:true,cockpit:true,pause:true,shoreReturn:true});
+  await tap('#r-board');await expect(page.locator('body')).not.toHaveClass(/on-boat/);report.checks.push({kind,throttle:true,steering:true,brake:true,cockpit:true,pause:true,shoreReturn:true});
  }
  await page.setViewportSize({width:390,height:844});await settings();await page.locator('#touch').check();await tap('[data-close="settings"]');await menu();await tap('#boat-enter');
- const boxes=await page.locator('#boat-hud button').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return{label:e.textContent,width:r.width,height:r.height,inBounds:r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,hit:e===hit||e.contains(hit)};}));for(const b of boxes)assert(b.width>=44&&b.height>=44&&b.inBounds&&b.hit,JSON.stringify(b));
- const client=await context.newCDPSession(page),touch=createNativeTouchSequence((m,p)=>client.send(m,p)),r=await page.locator('[data-boat="KeyW"]').boundingBox();await touch.dispatch('touchStart',[{id:1,x:r.x+r.width/2,y:r.y+r.height/2,radiusX:2,radiusY:2,force:1}]);await expect.poll(speed).toBeGreaterThan(.5);await touch.dispatch('touchEnd',[]);await page.keyboard.down('Space');await expect.poll(speed).toBeLessThan(.2);await page.keyboard.up('Space');await capture('hydroplane-phone');await tap('#boat-exit');report.checks.push({phoneTargets:boxes,touchThrottle:true,reducedMotion:process.env.BOAT_MOTION||'reduce'});
+ await visibleHelm();
+ const boxes=await page.locator('#r-pad button:visible').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return{id:e.id,label:e.textContent,width:r.width,height:r.height,inBounds:r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,hit:e===hit||e.contains(hit)};}));for(const id of ['r-gas','r-camera','r-board'])assert(boxes.some(b=>b.id===id),'Missing visible helm target '+id);for(const b of boxes)assert(b.width>=44&&b.height>=44&&b.inBounds&&b.hit,JSON.stringify(b));
+ const client=await context.newCDPSession(page),touch=createNativeTouchSequence((m,p)=>client.send(m,p)),r=await page.locator('#r-gas').boundingBox();assert(r,'Visible throttle target is required');await touch.dispatch('touchStart',[{id:1,x:r.x+r.width/2,y:r.y+r.height/2,radiusX:2,radiusY:2,force:1}]);await expect.poll(speed).toBeGreaterThan(.5);await touch.dispatch('touchEnd',[]);await page.keyboard.down('Space');await expect.poll(speed).toBeLessThan(.2);await page.keyboard.up('Space');await capture('hydroplane-phone');await tap('#r-board');report.checks.push({phoneTargets:boxes,touchThrottle:true,reducedMotion:process.env.BOAT_MOTION||'reduce'});
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.requests,[]);report.passed=true;
 }catch(e){report.errors.push(e.stack||String(e));try{await page.screenshot({path:resolve(out,'failure.png'),timeout:30000});}catch{}}
 finally{await browser.close();await new Promise(r=>server.close(r));await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(!report.passed)process.exitCode=1;}

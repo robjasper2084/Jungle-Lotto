@@ -37,6 +37,7 @@ export function addPad(d,style,hooks){
  const gauge=get('z-depth'),speed=get('z-speed'),power=get('z-power'),info=get('z-toast'),context=get('z-context'),cam=get('z-camera');
  const ac=new AbortController(),signal=ac.signal;
  const listen=(target,name,fn)=>target.addEventListener(name,fn,{signal});
+ const allowed=()=>hooks.allowed?.()!==false;
  const say=(text,ms=3500)=>{info.textContent=text;until=performance.now()+ms};
  let left=null,right=null,origin,radius,at,gasY,reverse=false,latched=false,axis={x:0,y:0},pressed=false,until=0,current,first,visiting;
  let lastAlert='',band,stamp=-100,lastSource='',vibrateAfter=0,lastAction,firstHelp=true;
@@ -47,7 +48,7 @@ export function addPad(d,style,hooks){
  function coast(){
   const id=right;right=null;reverse=false;pressed=false;latched=false;release(gas,id);
  }
- const prefs=helmOptions(hud,zone,ring,{kind:'basin',manual:hooks.manual,enabled:()=>tools.hidden&&!current?.emergency,clear:()=>{reset();hooks.neutral();hooks.manual()}});
+ const prefs=helmOptions(hud,zone,ring,{kind:'basin',manual:hooks.manual,enabled:()=>allowed()&&tools.hidden&&!current?.emergency,clear:()=>{reset();hooks.neutral();hooks.manual()}});
  if(hooks.river){
   const back=document.createElement('button');back.type='button';back.textContent='River';back.onclick=()=>get('z-exit').click();prefs.bar.append(back);
  }
@@ -58,17 +59,17 @@ export function addPad(d,style,hooks){
   menu.querySelector('span').textContent=show?'Close':'Dive lab';
   if(!show)menu.focus({preventScroll:true});
  }
- menu.onclick=()=>drawer(tools.hidden);
+ menu.onclick=()=>{if(allowed())drawer(tools.hidden)};
  listen(d,'cancel',e=>{if(!tools.hidden){e.preventDefault();drawer(false)}});
  listen(tools,'click',e=>{if(!tools.hidden&&e.target.closest('#tour,#side,#fish-cam,#hf-skins,#z-swap,#door,#z-visit,#z-view,#z-emergency,#z-reset'))drawer(false)});
  listen(window,'resize',reset);
  function move(e){
-  if(left!==e.pointerId)return;
+  if(!allowed()||left!==e.pointerId)return;
   axis=stick(e.clientX-origin.x,e.clientY-origin.y,radius/Number(prefs.values.gain));
   ring.querySelector('b').style.transform='translate3d('+axis.x*radius+'px,'+axis.y*radius+'px,0)';
  }
  listen(zone,'pointerdown',e=>{
-  if(prefs.values.mode==='buttons'||e.button!==0||left!==null||!tools.hidden||current?.emergency)return;
+  if(!allowed()||prefs.values.mode==='buttons'||e.button!==0||left!==null||!tools.hidden||current?.emergency)return;
   e.preventDefault();hooks.manual();left=e.pointerId;zone.setPointerCapture(left);
   const rect=zone.getBoundingClientRect(),half=ring.offsetWidth/2;
   radius=half*.65;origin=prefs.origin(e.clientX,e.clientY);
@@ -80,7 +81,7 @@ export function addPad(d,style,hooks){
  listen(zone,'pointermove',move);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(zone,type,e=>{if(left===e.pointerId)neutral()});
  listen(gas,'pointerdown',e=>{
-  if(right!==null||e.button!==0||gas.disabled||!tools.hidden)return;
+  if(!allowed()||right!==null||e.button!==0||gas.disabled||!tools.hidden)return;
   e.preventDefault();hooks.manual();right=e.pointerId;gas.setPointerCapture(right);at=e.timeStamp;gasY=e.clientY;pressed=!latched;latched=false;
  });
  listen(gas,'pointermove',e=>{
@@ -89,16 +90,16 @@ export function addPad(d,style,hooks){
  listen(gas,'pointerup',e=>{
   if(right!==e.pointerId)return;
   const r=gas.getBoundingClientRect(),within=Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)<r.width*.6;
-  latched=prefs.values.power==='tap'&&!reverse&&pressed&&within&&e.timeStamp-at<330;
+  latched=allowed()&&prefs.values.power==='tap'&&!reverse&&pressed&&within&&e.timeStamp-at<330;
   reverse=false;pressed=false;right=null;release(gas,e.pointerId);
  });
  for(const type of ['pointercancel','lostpointercapture'])listen(gas,type,e=>{if(right===e.pointerId)coast()});
- gas.onclick=e=>{if(e.detail===0&&!e.pointerType){hooks.manual();latched=!latched}};
- get('pad-rescue').onclick=()=>{drawer(false);get('z-emergency').click()};
- cam.onclick=()=>{hooks.manual();hooks.camera()};
+ gas.onclick=e=>{if(allowed()&&e.detail===0&&!e.pointerType){hooks.manual();latched=!latched}};
+ get('pad-rescue').onclick=()=>{if(!allowed())return;drawer(false);get('z-emergency').click()};
+ cam.onclick=()=>{if(!allowed())return;hooks.manual();hooks.camera()};
  function mode(){return visiting?'Return':current.emergency?'Reset':proximity(current,hooks.env).action}
  context.onclick=()=>{
-  if(!current)return;hooks.manual();
+  if(!allowed()||!current)return;hooks.manual();
   const a=mode(),p=current.pose,env=hooks.env;
   if(a==='Reset'){get('z-reset').click();return}
   if(a==='Return'){get('z-visit').click();return}
@@ -111,6 +112,7 @@ export function addPad(d,style,hooks){
   say('Bed '+(env.sample(p.x,p.z).bottomDepth-p.depth).toFixed(1)+' m below · station '+distance.toFixed(1)+' m '+(turn>0?'left ':'right ')+Math.round(Math.abs(turn)*180/Math.PI)+'°');
  };
  function input(i){
+  if(!allowed())return i;
   if(i.throttle||i.emergency||i.deadMan)coast();
   const a=prefs.axis(axis);
   if(left!==null||a.x||a.y){i.steer=-a.x;i.dive=-a.y;i.trim=-a.y*.86}
@@ -154,5 +156,5 @@ export function addPad(d,style,hooks){
   const pin=gauge.querySelector('output');pin.textContent=depth.toFixed(1)+' m';pin.style.top=Math.min(100,depth/12*100)+'%';
   ring.children[0].textContent=walk?'WALK':'DIVE';ring.children[1].textContent=walk?'BACK':'RISE';
  }
- return {reset,input,update,tools,dispose(){reset();prefs.dispose();ac.abort()},walk:()=>({forward:-prefs.axis(axis).y,turn:-prefs.axis(axis).x})};
+ return {reset,input,update,tools,dispose(){reset();prefs.dispose();ac.abort()},walk:()=>allowed()?({forward:-prefs.axis(axis).y,turn:-prefs.axis(axis).x}):({forward:0,turn:0})};
 }

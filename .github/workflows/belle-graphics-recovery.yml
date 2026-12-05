@@ -1,0 +1,84 @@
+name: Belle Isle supplemental native graphics recovery
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-graphics-recovery.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/package.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-graphics-recovery-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BELLE_RECOVERY_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  native-recovery:
+    name: Native recovery (${{ matrix.device }} viewport)
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+    env:
+      BELLE_RECOVERY_DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Record and verify the exact candidate before installing dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          mkdir -p "output/graphics-recovery/$BELLE_RECOVERY_DEVICE"
+          git rev-parse HEAD > "output/graphics-recovery/$BELLE_RECOVERY_DEVICE/checkout-sha.txt"
+          test "$(git rev-parse HEAD)" = "$BELLE_RECOVERY_EXPECTED_HEAD"
+      - name: Install the game build dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: npm ci
+      - name: Install the existing native Chrome and Playwright harness
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome || { sleep 5; npx playwright install chrome; }
+      - name: Verify recovery dialog DOM, mode CSS, and keyboard focus
+        timeout-minutes: 4
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_UI_BROWSER_CHANNEL: chrome
+        run: node scripts/graphics-recovery-ui.mjs
+      - name: Build exact source and verify two native context recoveries
+        timeout-minutes: 34
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+        run: |
+          node --check scripts/graphics-recovery-evidence.mjs
+          node --test scripts/graphics-recovery-evidence-contract.test.mjs
+          node scripts/graphics-recovery-evidence.mjs
+      # This supplemental lane leaves the original ninety-second sustained
+      # drivers, performance thresholds, and physical-device acceptance intact.
+      - name: Preserve recovery state, source hashes, screenshots, and failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-graphics-recovery-${{ matrix.device }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/graphics-recovery/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14

@@ -81,6 +81,24 @@ test('fresh preparation restores the exact completed surface callback and key on
  const callback=object.material.onBeforeCompile,key=object.material.customProgramCacheKey;owner.prepareMaterial(object.material,restore);assert.equal(object.material.onBeforeCompile,callback);assert.equal(object.material.customProgramCacheKey,key);
 });
 
+test('completed-object preparation finalizes only its subtree and leaves unrelated deferred dressing in order',async()=>{
+ const scene=new T.Scene(),owner=new WorldAtmosphere(scene,new T.Texture());await Promise.resolve();
+ const completed=new T.Group(),body=mesh(),unrelated=mesh('riding cloth');unrelated.name='Hero_Dreadlocks';completed.add(body);completed.visible=false;
+ const original={compile:body.material.onBeforeCompile,key:body.material.customProgramCacheKey,geometry:body.geometry,material:body.material,layers:body.layers};
+ const otherCompile=unrelated.material.onBeforeCompile,otherKey=unrelated.material.customProgramCacheKey();
+ scene.add(completed,unrelated);owner.prepareObject(completed);
+ const finalCompile=body.material.onBeforeCompile,finalKey=body.material.customProgramCacheKey(),version=body.material.version;
+ assert.match(finalKey,/\|belle-pbr-v1\|belle-height-fog-clouds-v2$/);assert.equal(version,1);
+ assert.equal(completed.visible,false);assert.equal(body.geometry,original.geometry);assert.equal(body.material,original.material);assert.equal(body.layers,original.layers);
+ assert.equal(unrelated.material.onBeforeCompile,otherCompile);assert.equal(unrelated.material.customProgramCacheKey(),otherKey);assert.equal(unrelated.customDepthMaterial,undefined);assert.equal(owner.stats.windMeshes,0);
+ owner.prepareObject(completed);assert.equal(body.material.onBeforeCompile,finalCompile);assert.equal(body.material.version,version);
+ await Promise.resolve();
+ assert.equal(body.material.onBeforeCompile,finalCompile);assert.equal(body.material.customProgramCacheKey(),finalKey);assert.equal(body.material.version,version);
+ assert(unrelated.customDepthMaterial);assert(unrelated.customDistanceMaterial);assert.equal(owner.stats.windMeshes,1);
+ owner.dispose();assert.equal(body.material.onBeforeCompile,original.compile);assert.equal(body.material.customProgramCacheKey,original.key);
+ const disposedVersion=body.material.version;owner.prepareObject(completed);assert.equal(body.material.onBeforeCompile,original.compile);assert.equal(body.material.version,disposedVersion);
+});
+
 for(const changeLights of [false,true])test('compiled prepared clone follows a new atmosphere owner'+(changeLights?' after light-state change':''),async()=>{
  const a=new T.Scene(),b=new T.Scene(),ownerA=new WorldAtmosphere(a,new T.Texture()),ownerB=new WorldAtmosphere(b,new T.Texture()),object=mesh(),cache=nativeMaterialCache();
  try{

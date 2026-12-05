@@ -47,18 +47,26 @@ export function createWintergarden(skins:string,onExit:()=>void){
  const exitButton=find<HTMLButtonElement>('[data-exit]');
  const closeInfo=find<HTMLButtonElement>('[data-close-info]');
  const floors=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-floor]'));
+ const touchButtons=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-key]'));
  const held=new Set<string>();
  const touches=new Map<number,string>();
  const movement=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
  let pos={x:ENTRY.x,z:ENTRY.z},yaw=ENTRY.yaw,pitch=.06;
  let level=0,cabinLevel=0,liftY=0,targetLevel=0,liftMoving=false;
  let pointer:number|undefined,lastX=0,lastY=0,dragDistance=0;
+ let inputSuspended=false;
  let lastWidth=0,lastHeight=0;
  const pointerRay=new Raycaster(),pointerNdc=new Vector2();
  const clampPitch=()=>{pitch=Math.max(-1.13,Math.min(1.18,pitch));};
  function clear(){
+  const lookPointer=pointer,touchPointers=[...touches.keys()];
   held.clear();touches.clear();pointer=undefined;
+  if(lookPointer!==undefined&&dialog.hasPointerCapture(lookPointer))dialog.releasePointerCapture(lookPointer);
+  for(const button of touchButtons)for(const id of touchPointers)if(button.hasPointerCapture(id))button.releasePointerCapture(id);
  }
+ // Recovery owns the pause. Only transient input is discarded here; the
+ // visitor, camera and elevator remain exactly where that pause began.
+ function setInputSuspended(value:boolean){inputSuspended=value;clear();}
  const byKiosk=()=>level===0&&Math.hypot(pos.x-KIOSK.x,pos.z-KIOSK.z)<3.6;
  const byRiver=()=>pos.z>12&&Math.abs(pos.x)>4;
  const byExit=()=>level===0&&pos.z>12&&Math.abs(pos.x)<4;
@@ -120,14 +128,14 @@ export function createWintergarden(skins:string,onExit:()=>void){
    exitButton.focus({preventScroll:true});
   }
  }
- exitButton.onclick=leave;
- kioskButton.onclick=()=>setDirectory(true);
- riverButton.onclick=faceRiver;
- closeInfo.onclick=()=>setDirectory(false);
- floors.forEach((button,i)=>button.onclick=()=>travel(i));
- dialog.addEventListener('cancel',event=>{event.preventDefault();if(!directory.hidden)setDirectory(false);else leave();});
+ exitButton.onclick=()=>{if(!inputSuspended)leave();};
+ kioskButton.onclick=()=>{if(!inputSuspended)setDirectory(true);};
+ riverButton.onclick=()=>{if(!inputSuspended)faceRiver();};
+ closeInfo.onclick=()=>{if(!inputSuspended)setDirectory(false);};
+ floors.forEach((button,i)=>button.onclick=()=>{if(!inputSuspended)travel(i);});
+ dialog.addEventListener('cancel',event=>{if(inputSuspended)return;event.preventDefault();if(!directory.hidden)setDirectory(false);else leave();});
  window.addEventListener('keydown',event=>{
-  if(!dialog.open||(event.code!=='KeyE'&&!movement.has(event.code)))return;
+  if(inputSuspended||!dialog.open||(event.code!=='KeyE'&&!movement.has(event.code)))return;
   event.stopImmediatePropagation();
   if(!directory.hidden){
    if(event.code==='KeyE'&&!event.repeat){event.preventDefault();setDirectory(false);}
@@ -139,12 +147,12 @@ export function createWintergarden(skins:string,onExit:()=>void){
  window.addEventListener('keyup',event=>held.delete(event.code));
  window.addEventListener('blur',clear);document.addEventListener('visibilitychange',clear);
  dialog.addEventListener('pointerdown',event=>{
-  if(event.target!==dialog||event.button!==0||pointer!==undefined||!directory.hidden||liftMoving)return;
+  if(inputSuspended||event.target!==dialog||event.button!==0||pointer!==undefined||!directory.hidden||liftMoving)return;
   pointer=event.pointerId;lastX=event.clientX;lastY=event.clientY;dragDistance=0;
   dialog.setPointerCapture(event.pointerId);
  });
  dialog.addEventListener('pointermove',event=>{
-  if(pointer!==event.pointerId)return;
+  if(inputSuspended||pointer!==event.pointerId)return;
   const dx=event.clientX-lastX,dy=event.clientY-lastY;
   dragDistance+=Math.hypot(dx,dy);
   yaw-=dx*.0045;
@@ -153,6 +161,7 @@ export function createWintergarden(skins:string,onExit:()=>void){
  });
  function endLook(event:PointerEvent){if(pointer===event.pointerId)pointer=undefined;}
  dialog.addEventListener('pointerup',event=>{
+  if(inputSuspended)return;
   if(pointer===event.pointerId&&dragDistance<6&&byKiosk()){
    const bounds=dialog.getBoundingClientRect();
    pointerNdc.set(2*(event.clientX-bounds.left)/bounds.width-1,1-2*(event.clientY-bounds.top)/bounds.height);
@@ -163,15 +172,15 @@ export function createWintergarden(skins:string,onExit:()=>void){
  });
  dialog.addEventListener('pointercancel',endLook);
  dialog.addEventListener('lostpointercapture',endLook);
- dialog.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(button=>{
+ touchButtons.forEach(button=>{
   const key=button.dataset.key!;
   button.onpointerdown=event=>{
-   if(event.button!==0)return;
+   if(inputSuspended||event.button!==0)return;
    touches.set(event.pointerId,key);button.setPointerCapture(event.pointerId);
   };
   const release=(event:PointerEvent)=>{touches.delete(event.pointerId);};
   button.onpointerup=release;button.onpointercancel=release;button.onlostpointercapture=release;
-  button.onclick=event=>{if(event.detail===0&&!liftMoving&&directory.hidden)walk(.15,new Set([key]));};
+  button.onclick=event=>{if(!inputSuspended&&event.detail===0&&!liftMoving&&directory.hidden)walk(.15,new Set([key]));};
  });
 
  function enter(){
@@ -206,5 +215,5 @@ export function createWintergarden(skins:string,onExit:()=>void){
   if(arrived)floors.find(button=>!button.disabled)?.focus({preventScroll:true});
   renderer.render(scene,camera);
  }
- return {get active(){return dialog.open;},camera,enter,frame};
+ return {get active(){return dialog.open;},camera,enter,frame,setInputSuspended};
 }
