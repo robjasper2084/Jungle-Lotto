@@ -20,7 +20,9 @@ permissions:
 
 concurrency:
   group: belle-autonomous-fleet-${{ github.ref }}
-  cancel-in-progress: true
+  # Retain complete scheduled mobile/desktop evidence for each exact SHA.
+  # A later PR push queues separately instead of aborting the active run.
+  cancel-in-progress: false
 
 jobs:
   fleet-contract:
