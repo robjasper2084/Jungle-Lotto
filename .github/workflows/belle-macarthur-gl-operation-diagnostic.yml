@@ -1,0 +1,190 @@
+name: Belle Isle MacArthur native GL operation attribution (DIAGNOSTIC ONLY)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/belle-macarthur-gl-operation-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-macarthur-gl-operation-diagnostic
+  cancel-in-progress: false
+
+env:
+  BELLE_ORIGINAL_SOURCE_SHA: 2bdcbeffb0488c16b660a7da6508d5aff3175884
+  BELLE_ORIGINAL_DRIVER_BLOB: 98b3746fbee0366667bc25499fbb77503eccb33f
+
+jobs:
+  build-unchanged-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exactly the failing full-scene source, not this diagnostic PR
+        uses: actions/checkout@v4
+        with:
+          ref: 2bdcbeffb0488c16b660a7da6508d5aff3175884
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify source and unmodified native driver identity
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$BELLE_ORIGINAL_SOURCE_SHA"
+          node --input-type=module <<'NODE'
+          import {readFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const b=await readFile('scripts/sustained-ride-profile.mjs');
+          const blob=createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+          if(blob!==process.env.BELLE_ORIGINAL_DRIVER_BLOB)throw Error('Native driver identity mismatch: '+blob);
+          console.log('Pinned unmodified native driver',blob);
+          NODE
+      - name: Build real source without reducing visuals, collisions or quality
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macarthur-original-full-game-dist
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  native-command-attribution:
+    needs: build-unchanged-game
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Checkout only the same original driver and runtime package manifests
+        uses: actions/checkout@v4
+        with:
+          ref: 2bdcbeffb0488c16b660a7da6508d5aff3175884
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: macarthur-original-full-game-dist
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install original Chrome native Metal runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Create separate, exact-one-substitution manual probe driver
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$BELLE_ORIGINAL_SOURCE_SHA"
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile,mkdir} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const original=await readFile('scripts/sustained-ride-profile.mjs','utf8');
+          const b=Buffer.from(original);
+          const gitBlob=createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
+          if(gitBlob!==process.env.BELLE_ORIGINAL_DRIVER_BLOB)throw Error('Pinned native driver changed');
+          const before='/?profile=1',after='/?profile=manual';
+          if(original.split(before).length!==2)throw Error('Only one native profile URL is permitted');
+          const observed=original.replace(before,after);
+          if(observed.replace(after,before)!==original)throw Error('Diagnostic must change only profile query');
+          const directory='output/macarthur-gl-operation';
+          await mkdir(directory,{recursive:true});
+          await writeFile('scripts/sustained-ride-manual-bridge.mjs',observed);
+          await writeFile(directory+'/source-receipt.json',JSON.stringify({
+            diagnosticOnly:true,productionChanges:false,releaseAcceptance:false,
+            source:process.env.BELLE_ORIGINAL_SOURCE_SHA,unmodifiedDriverBlob:gitBlob,
+            onlyChange:'/?profile=1 to /?profile=manual (opt-in existing render hooks)',
+            derivedDriverSha256:createHash('sha256').update(observed).digest('hex')
+          },null,2)+'\n');
+          NODE
+          node --check scripts/sustained-ride-manual-bridge.mjs
+      - name: Run actual 90-second High Metal ride without hiding failed frames
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          set +e
+          GITHUB_SHA="$BELLE_ORIGINAL_SOURCE_SHA" BELLE_PROFILE_DEVICE=desktop BELLE_PROFILE_MODE=full BELLE_PROFILE_SECONDS=90 node scripts/sustained-ride-manual-bridge.mjs
+          driver_status=$?
+          set -e
+          printf '{"originalInstrumentedDriverExit":%s,"diagnosticOnly":true,"releaseAcceptance":false}\n' "$driver_status" > output/macarthur-gl-operation/driver-exit.json
+          echo "Original instrumented driver exit: $driver_status (retained; not a release pass)"
+      - name: Audit located GL operations, prior callback and completeness
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile} from 'node:fs/promises';
+          const dir='output/macarthur-gl-operation';
+          const source=process.env.BELLE_ORIGINAL_SOURCE_SHA;
+          const r=JSON.parse(await readFile('output/sustained-profile/full/desktop/report.json','utf8'));
+          const p=r.profile??{},cover=p.submissionInstrumentation?.atFinish??null;
+          const required=['renderer.renderBufferDirect','scene.updateMatrixWorld','gl.drawElements','gl.bufferData','gl.texImage2D','gl.compileShader','gl.linkProgram','gl.useProgram'];
+          const installed=new Set((cover?.hooks??[]).filter(v=>v.status==='installed').map(v=>v.name));
+          const missing=required.filter(name=>!installed.has(name));
+          const location=s=>Number.isFinite(s?.x)&&Number.isFinite(s?.z)&&
+            Math.abs(s.x-394)<=55&&Math.abs(s.z-712)<=90;
+          const topOperations=s=>s?.operations?Object.entries(s.operations)
+            .map(([name,v])=>({name,cpuMs:v.cpuMs,maxCallCpuMs:v.maxCpuMs,calls:v.calls,
+              outsideDirectCpuMs:v.outsideDirectCpuMs}))
+            .sort((a,b)=>b.cpuMs-a.cpuMs):null;
+          const located=(p.slowFrames??[]).filter(location).sort((a,b)=>b.frameMs-a.frameMs);
+          const rows=located.map(row=>({
+            place:row.place,x:row.x,z:row.z,frameMs:row.frameMs,
+            currentRenderMs:row.renderMs,
+            currentOperations:topOperations(row.submission),
+            currentTopDirectDraws:row.submission?.topDirectDraws??null,
+            previousEligibleCallback:row.previousEligibleCallback?{
+              sample:row.previousEligibleCallback.sample,
+              renderMs:row.previousEligibleCallback.renderMs,
+              operations:topOperations(row.previousEligibleCallback.submission),
+              topDirectDraws:row.previousEligibleCallback.submission?.topDirectDraws??null}:null
+          }));
+          const loopRows=(p.loopDiagnostics?.slowIntervals??[]).filter(location)
+            .sort((a,b)=>b.frameMs-a.frameMs).slice(0,25);
+          const topRender=(p.renderDiagnostics?.topRenderWork??[]).filter(location).slice(0,25);
+          const verdict=missing.length||!rows.some(x=>x.frameMs>250)?'INCOMPLETE_OR_NOT_REPRODUCED':'OBSERVATIONS_AVAILABLE_NOT_CAUSAL_CERTIFICATION';
+          const summary={
+            source,actualGpu:r.actualGpu,mode:r.mode,device:r.device,renderer:r.renderBackend,
+            diagnosticOnly:true,releaseAcceptance:false,originalDriverPassed:r.passed,
+            originalUnmodifiedAcceptanceVerified:false,
+            requestedHigh:p.settingsAtStart?.quality==='high',
+            noSceneReduction:p.settingsAtStart?.diagnosticReduction===false,
+            sourceIdentityMatches:r.sourceHead===source,
+            frameMetrics:p.metrics?.frameMs,renderSubmitCpu:p.metrics?.renderSubmitCpuMs,
+            observedBridgeStalls:rows,loopIntervalCorrelations:loopRows,
+            topRenderWorkAtBridge:topRender,aggregateOperations:p.submissionDiagnostics?.operations??null,
+            coverage:cover,missingRequiredHooks:missing,verdict,
+            notes:[
+              'Current callback CPU timings and the preceding accepted callback are separate evidence.',
+              'GL scopes overlap directDraw; never add inclusive times to infer total or GPU duration.',
+              'A long rAF gap can follow a prior blocked GL call or browser/GPU scheduler work.',
+              'No app code, graphics level, geometry, vegetation, shadows, reflections, collision or original gate changed.'
+            ]
+          };
+          await writeFile(dir+'/attribution-summary.json',JSON.stringify(summary,null,2)+'\n');
+          console.log('MacArthur operation evidence:',verdict,'located stalls',rows.length,
+            'above 250ms',rows.filter(x=>x.frameMs>250).length,'missing hooks',missing);
+          if(!summary.requestedHigh||!summary.noSceneReduction||!summary.sourceIdentityMatches)
+            throw Error('Exact source or full High quality provenance failed');
+          if(missing.length)throw Error('Missing native WebGL operation coverage: '+missing.join(', '));
+          if(!rows.some(x=>x.frameMs>250))throw Error('Bridge >250ms stall not reproduced: do not claim attribution');
+          NODE
+      - name: Retain source receipts, unfiltered failed profile, and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macarthur-original-source-operation-attribution-NOT-RELEASE
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/macarthur-gl-operation/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop/
+          if-no-files-found: warn
+          retention-days: 14
