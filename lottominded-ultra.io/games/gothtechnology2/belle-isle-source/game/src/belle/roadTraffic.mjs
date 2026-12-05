@@ -2,6 +2,9 @@ import {station} from './carNames.mjs';
 import {routes} from './carRoutes.mjs';
 import {traffic} from './roadFlow.mjs';
 import {car,loadCar} from './roadCars.mjs';
+import {CadillacRide,cadillacModel,cloneCadillacModel} from './cadillacRide.ts';
+
+const isCadillac=v=>v.kind==='cadillac'||v.kind==='hydraulic-cadillac';
 export function streets(scene,map,terrain,city,street,junctions){
  const toggle=document.getElementById('car-traffic');
  if(toggle){
@@ -9,12 +12,53 @@ export function streets(scene,map,terrain,city,street,junctions){
   toggle.onchange=()=>localStorage.setItem('belle-car-traffic',toggle.value);
  }
  const check=new URLSearchParams(location.search).has('check');
- if(check)window.carTrafficStatus=()=>({count:sim?.vehicles.length,visible:views.size,roads:[...new Set(sim?.vehicles.map(v=>v.pose.road))]});
+ if(check)window.carTrafficStatus=()=>({
+  ...sim?.diagnostics(),visible:views.size,
+  roads:[...new Set(sim?.vehicles.map(v=>v.pose.road))],modelsLoaded:sim?.vehicles.filter(v=>v.actor).length??0
+ });
  let sim,ready=false,then=0,dt=0,loading=false;
  const views=new Set(),players=new Map();
+ function prepareCadillac(v,time){
+  if(v.actor||v.actorLoading||(v.actorRetryAt??0)>time)return;
+  v.actorLoading=true;
+  void cadillacModel(v.kind).then(source=>{
+   const owned=cloneCadillacModel(source);
+   try{
+    const actor=new CadillacRide(owned.model,terrain,undefined,v.kind);
+    actor.model.name=v.kind==='cadillac'?'Ambient gray Cadillac':'Ambient hydraulic Cadillac';
+    actor.model.visible=false;actor.riding=true;
+    scene.add(actor.model);
+    v.actor={ride:actor,dispose(){actor.dispose();owned.dispose();actor.model.removeFromParent();}};
+   }catch(error){owned.dispose();throw error;}
+  }).catch(error=>{
+   console.warn('Autonomous Cadillac model not ready',error);
+   v.actorRetryAt=time+30;
+  }).finally(()=>{v.actorLoading=false;});
+ }
+ function paintCadillac(v,p,night,time){
+  if(!v.actor){if(v.d<700)prepareCadillac(v,time);return;}
+  const ride=v.actor.ride,parked=v.mode==='parked'||v.mode==='predepart';
+  ride.model.visible=true;views.add(ride.model);
+  ride.riding=true;ride.sim.engine=!parked;ride.sim.gear=parked?'P':'D';
+  ride.sim.braking=v.brake;
+  ride.sim.pose={
+   x:p.x,y:terrain.height(p.x,p.z),z:p.z,heading:Math.atan2(p.dx,p.dz),
+   speed:v.speed,steering:v.steer??0,pitch:p.pitch??0,roll:0,distance:v.spin
+  };
+  // The swept hinge clearance guard is the same one as in the playable car.
+  // Open only after a complete parking maneuver, then close before merging.
+  const trunk=ride.accessSnapshot()?.trunk;
+  if(v.kind==='cadillac'&&v.mode==='parked'&&!v.trunkOpened&&time-(v.parkedAt??time)>.9){
+   if(ride.toggleTrunk().accepted)v.trunkOpened=true;
+  }
+  if(v.kind==='cadillac'&&v.mode==='predepart'&&trunk?.open){
+   if(ride.toggleTrunk().accepted)v.trunkOpened=false;
+  }
+  if(v.mode==='driving')v.trunkOpened=false;
+  ride.present(1/30,night,matchMedia('(prefers-reduced-motion: reduce)').matches);
+ }
  return (time,eye,x,z,night,first)=>{
-
-  for(const c of views)c.visible=false;
+  for(const view of views)view.visible=false;
   views.clear();
   if(localStorage.getItem('belle-car-traffic')==='off')return;
   if(!loading){
@@ -22,34 +66,39 @@ export function streets(scene,map,terrain,city,street,junctions){
    loadCar('chrysler').then(()=>{
     sim=traffic(routes(map,city,street,junctions,(x,z)=>{
      const bridge=terrain.bridge(x,z);
-     return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055
-    }));
+     return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
+    }),terrain);
     ready=true;scene.userData.carCount=sim.vehicles.length;
-   }).catch(console.error)
+   }).catch(console.error);
   }
   if(!ready)return;
   players.set(first?0:1,{x,z,y:terrain.height(x,z,eye.y),time});
   if(time!==then){
    dt+=Math.max(0,Math.min(time-then,.15));then=time;
    const obs=scene.userData.roadUsers??Array.from(players.values()).filter(p=>time-p.time<.5);
-   while(dt>=1/30){sim.step(1/30,time-dt,obs);dt-=1/30}
+   const watchers=[{x:eye.x,z:eye.z},...Array.from(players.values()).filter(p=>time-p.time<.5)];
+   while(dt>=1/30){sim.step(1/30,time-dt,obs,watchers);dt-=1/30;}
   }
   const list=[];
   for(const v of sim.vehicles){
    v.d=Math.hypot(eye.x-v.pose.x,eye.z-v.pose.z,eye.y-v.pose.y);
-   if(v.d<820)list.push(v)
+   if(v.d<820)list.push(v);
   }
   list.sort((a,b)=>a.d-b.d);
   for(const v of list.slice(0,38)){
-   if(!v.model){v.model=car(v.kind);scene.add(v.model.root)}
-   const m=v.model,p=v.pose;
+   const p=v.pose;
+   if(isCadillac(v)){paintCadillac(v,p,night,time);continue;}
+   if(!v.model){v.model=car(v.kind);scene.add(v.model.root);}
+   const m=v.model;
    views.add(m.root);m.root.visible=true;
    if(!v.ground||Math.abs(v.last-v.s)>2){
-    v.ground=terrain.height(p.x,p.z)+.055;v.last=v.s
+    v.ground=terrain.height(p.x,p.z)+.055;v.last=v.s;
    }
-   m.root.position.set(p.x,v.ground,p.z);m.root.rotation.set(p.pitch,Math.atan2(p.dx,p.dz),0,'YXZ');
+   m.root.position.set(p.x,v.ground,p.z);
+   m.root.rotation.set(p.pitch,Math.atan2(p.dx,p.dz),0,'YXZ');
    m.motion.x=v.spin/(v.kind==='patrol'?.356:.389);
-   m.update({speed:v.speed,steering:v.steer,turn:v.turn,clock:time},0,night,v.brake,'D',0,false,v.d<35?0:v.d<105?1:2)
+   m.update({speed:v.speed,steering:v.steer,turn:v.turn,clock:time,parked:v.mode==='parked'||v.mode==='predepart'},
+    0,night,v.brake,v.mode==='parked'?'P':'D',0,false,v.d<35?0:v.d<105?1:2);
   }
  }
 }
