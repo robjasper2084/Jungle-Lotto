@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {JarvsAvionics,type JarvsInput} from './jarvsAvionics.ts';
+import {JasperAvionics,type JasperInput} from './jasperAvionics.ts';
 
-const flight=(now=10000,extra:Partial<JarvsInput>={}):JarvsInput=>({
+const flight=(now=10000,extra:Partial<JasperInput>={}):JasperInput=>({
  now,x:0,y:12,z:0,heading:0,speed:9,clearance:4,
  flying:true,landed:false,collision:false,hazard:false,
  mode:'drone',blocked:false,racing:false,...extra,
 });
 
-test('JARVS is an optional read-only advisor until the rider enables assist',()=>{
- const a=new JarvsAvionics({floor:(_x,z)=>z>=10?5:0});
+test('JASPER is an optional read-only advisor until the rider enables assist',()=>{
+ const a=new JasperAvionics({floor:(_x,z)=>z>=10?5:0});
  const s=a.update(flight());
  assert.equal(s.signalLock,true);assert.equal(s.status,'CAUTION');
  assert.equal(s.suggestedLift,0);assert.equal(a.assistLift(0,'drone',false),0);
@@ -17,7 +17,7 @@ test('JARVS is an optional read-only advisor until the rider enables assist',()=
 });
 
 test('optional assist may increase altitude only for unattended Drone flight outside races',()=>{
- const a=new JarvsAvionics({floor:(_x,z)=>z>=10?5:0});
+ const a=new JasperAvionics({floor:(_x,z)=>z>=10?5:0});
  a.assistEnabled=true;
  const s=a.update(flight());
  assert(s.suggestedLift>0&&s.suggestedLift<=.38);
@@ -32,7 +32,7 @@ test('optional assist may increase altitude only for unattended Drone flight out
 
 test('nearby obstacles and collisions emit bounded prioritized speech without false path claims',()=>{
  let hit:number|null=4;
- const a=new JarvsAvionics({floor:()=>0,obstacle:()=>hit});
+ const a=new JasperAvionics({floor:()=>0,obstacle:()=>hit});
  const first=a.update(flight(10000));
  assert.equal(first.status,'CAUTION');assert.equal(first.radarMeters,4);
  assert.equal(first.announcement?.priority,'warning');
@@ -50,7 +50,7 @@ test('nearby obstacles and collisions emit bounded prioritized speech without fa
 
 test('route memory is bounded to 64 current-session cells and sampling to four times a second',()=>{
  let floors=0,casts=0;
- const a=new JarvsAvionics({floor:()=>{floors++;return 0;},obstacle:()=>{casts++;return null;}});
+ const a=new JasperAvionics({floor:()=>{floors++;return 0;},obstacle:()=>{casts++;return null;}});
  a.update(flight());
  assert.equal(floors,2);assert.equal(casts,1);
  a.update(flight(10100));
@@ -62,7 +62,7 @@ test('route memory is bounded to 64 current-session cells and sampling to four t
 });
 
 test('race, focus loss, invalid data, and sensor exceptions fail to safe standby/advisory',()=>{
- const a=new JarvsAvionics({floor:()=>{throw Error('missing terrain');}});
+ const a=new JasperAvionics({floor:()=>{throw Error('missing terrain');}});
  assert.equal(a.update(flight()).status,'CAUTION');
  assert.equal(a.update(flight(10300,{racing:true})).status,'STANDBY');
  assert.equal(a.update(flight(10600,{blocked:true})).signalLock,false);
