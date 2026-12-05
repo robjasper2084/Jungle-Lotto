@@ -9,7 +9,8 @@ import {createLocationPerformancePanel} from './locationPerformance.ts';
 import {observeModalMeasurementBoundaries} from './modalMeasurementBoundary.ts';
 import {createOpenDialogState} from './openDialogState.ts';
 import './rideMedia.css';
-import {captureStartupContext,checkStartupAbort,checkStartupContext,StartupContextError,yieldStartupTask,warmObjectTextures,type StartupContextStamp} from './startupWork.ts';
+import {captureStartupContext,checkStartupAbort,checkStartupContext,StartupContextError,yieldStartupTask,type StartupContextStamp} from './startupWork.ts';
+import {prepareRemoteModel} from './remoteModelPreparation.ts';
 import {createGraphicsPreparationTrace} from './graphicsPreparationTrace.ts';
 import {recoverWaveFields} from './waveField.ts';
 import {prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
@@ -480,7 +481,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // boot soles. Prepare it once while the loading screen owns the frame.
  status('Fitting your rider');await yieldStartupTask();prepareOnFootRider(hero);
  batchWheelDisplay(hero.vehicle,hero.root,wheel.animations);
- const remoteRiders=new OnlineRiders(scene,terrain,rider,wheel,async model=>{await warmObjectTextures(renderer,model);await renderer.compileAsync(model,camera,scene);});
+ const remoteRiders=new OnlineRiders(scene,terrain,rider,wheel,model=>prepareRemoteModel(renderer,model,camera,scene));
  let savedSoloSky:typeof world.sky.settings|undefined;
  let sharedEnvironment:SkyEnvironment|null=null;
  const roomEnvironment=()=>{
