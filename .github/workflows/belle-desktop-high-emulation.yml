@@ -1,0 +1,114 @@
+name: Belle Isle High desktop emulation (preliminary only)
+
+on:
+  push:
+    branches: [verify/desktop-high-combined-lossless-20261205]
+    paths:
+      - '.github/workflows/belle-desktop-high-emulation.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/**'
+
+permissions:
+  contents: read
+
+# Existing native acceptance workflows remain untouched. This software-capable
+# Linux lane is preliminary; a pass never certifies Metal or an iPad.
+jobs:
+  desktop-high:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify exact source and preserve original driver
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = 98b3746fbee0366667bc25499fbb77503eccb33f
+          git rev-parse HEAD^{tree}
+          git hash-object src/belle/displayedWater.ts src/belle/weatherState.ts
+      - name: Check and seal full ecology maritime weather build
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+        run: |
+          npm ci
+          npm run check:ecology
+          npm run check:canal-ecology
+          npm run check
+          npm test
+          node --test src/belle/displayedWaterHeight.test.mjs src/belle/weatherCellWeight.test.mjs
+          node --check ../../scripts/jefferson-ecology-review.mjs
+          node --check ../../scripts/maritime-weather-review.mjs
+          node --test ../../scripts/maritime-weather-evidence.test.mjs
+          node --check scripts/jefferson-gallery.mjs
+          node --check scripts/sustained-ride-profile.mjs
+          npm run build
+          node scripts/jefferson-gallery.mjs --write-build-receipt
+      - name: Verify sealed full build
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          mkdir -p belle-isle-source/game/output/sustained-profile/full/desktop
+          node scripts/jefferson-ecology-review.mjs --verify-build > belle-isle-source/game/output/sustained-profile/full/desktop/sealed-build-identity.json
+      - name: Install existing Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install --with-deps chrome
+      - name: Original full 90-second desktop ride (High, 1440 x 900)
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        timeout-minutes: 28
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: node scripts/sustained-ride-profile.mjs
+      - name: Independently classify actual recorded frame budget
+        if: always()
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+          const output='output/sustained-profile/full/desktop';
+          mkdirSync(output,{recursive:true});
+          const result={emulationOnly:true,releaseAcceptance:false,source:process.env.GITHUB_SHA,passed:false,reasons:[]};
+          const check=(condition,message)=>{if(!condition)result.reasons.push(message);};
+          try{
+           const r=JSON.parse(readFileSync(output+'/report.json','utf8')),p=r.profile;
+           result.backend=r.renderBackend;result.renderer=r.actualGpu?.renderer??null;
+           result.originalPassed=r.passed;result.p95=p?.metrics?.frameMs?.p95??null;
+           result.max=p?.maxFrameMs??null;result.stalls=p?.over250ms??null;
+           result.activeSeconds=p?.activeSeconds??null;result.viewport=r.viewport;
+           result.settingsAtStart=p?.settingsAtStart?{quality:p.settingsAtStart.quality,effectiveQuality:p.settingsAtStart.effectiveQuality,cap:p.settingsAtStart.cap,pixelRatio:p.settingsAtStart.pixelRatio,adaptiveScale:p.settingsAtStart.adaptiveScale}:null;
+           check(r.sourceHead===result.source,'Exact source mismatch');
+           check(r.device==='desktop'&&r.mode==='full'&&r.requestedSeconds===90&&r.viewport?.width===1440&&r.viewport?.height===900,'Original full desktop workload missing');
+           check(p?.settingsAtStart?.quality==='high'&&p?.settingsAtStart?.effectiveQuality==='high'&&p?.settings?.quality==='high'&&p?.settings?.effectiveQuality==='high','High quality not retained');
+           check(p?.settingsAtStart?.cap===60&&p?.settings?.cap===60,'Original FPS cap changed');
+           check(p?.settingsAtStart?.world?.performanceDiagnostic===false&&p?.settings?.world?.performanceDiagnostic===false,'Reduced scene detected');
+           check(p?.stopReason==='trusted-W-keyup'&&r.input?.keydowns>=1&&r.input?.keyups>=1&&!r.input?.heartbeatError,'Trusted input incomplete');
+           check(Number.isFinite(result.activeSeconds)&&result.activeSeconds>=90,'Ninety eligible seconds not established');
+           check(Number.isFinite(result.p95)&&result.p95<=50,'p95 exceeds 50 ms or unavailable');
+           check(result.stalls===0,'Intervals above 250 ms remain or unavailable');
+           check(r.passed===true,'Original driver did not pass');
+          }catch(error){result.reasons.push(String(error));}
+          result.passed=result.reasons.length===0;
+          writeFileSync(output+'/emulation-verdict.json',JSON.stringify(result,null,2)+'\n');
+          console.log(JSON.stringify(result,null,2));
+          if(!result.passed)process.exitCode=1;
+          JS
+      - name: Preserve complete original report and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-high-desktop-emulation-NOT-native-release
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/jefferson-build-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
