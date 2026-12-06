@@ -399,13 +399,6 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
     }
    }
-   if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
-    // A species can first enter the near draw pool on the first view refresh.
-    // Cross that refresh under the welcome screen, then restore the launch view.
-    const distance=NATURE_VIEW_REFRESH_METRES+1;
-    const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
-    await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
-   }
    if(aerialCrossing&&appleMetal){
     // Exact-source Live Earth profiles recorded first-use render stalls at
     // (421,627) and (560,833) in both native lanes. The ground-rider prewarm
@@ -418,6 +411,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const sx=Math.sin(launchHeading),sz=Math.cos(launchHeading);
     world.sky.preview(false);
     try{
+     // The animation loop is stopped by scenePreparing. Apply the actual
+     // live calendar, cloud and weather state before selecting draw pools.
+     // Zero delta keeps the flight and simulation clocks untouched.
+     world.sky.tick(0,false,reduced);
      for(const [stationX,stationZ] of [[421.1377644985776,626.6181308331069],[560.037084031143,832.8586452189986]]){
       const stationY=Math.max(25,terrain.height(stationX,stationZ)+18);
       flightView.position.set(stationX-5.4*sx,stationY+3.65,stationZ-5.4*sz);
@@ -427,8 +424,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      }
     }finally{
      world.sky.preview(true);
+     world.sky.tick(0,false,reduced);
      await prepareView(x,y,z,headingY,true,false);
     }
+   }
+   if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
+    // A species can first enter the near draw pool on the first view refresh.
+    // Cross that refresh under the welcome screen, then restore the launch view.
+    const distance=NATURE_VIEW_REFRESH_METRES+1;
+    const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
+    await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
    }
    await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
   }
