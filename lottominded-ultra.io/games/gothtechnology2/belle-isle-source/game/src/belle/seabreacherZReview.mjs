@@ -60,7 +60,7 @@ export function openSeabreacherReview(hooks){
   if(env.sweep(sim.pose,start)){sim.pose=start;sim.targetDepth=8}
  }
  let visiting=false,walk={x:0,z:0,heading:0};
- let t=0,disposed=false,first=false,observe=false,emergency=false,deadMan=false,dock=false,releaseDock=false,lastHud=-1;
+ let t=0,disposed=false,inputSuspended=false,first=false,observe=false,emergency=false,deadMan=false,dock=false,releaseDock=false,lastHud=-1;
  const pressed=new Set(),pointers=new Map(),dialog=document.createElement('dialog'),style=document.createElement('style');
  style.textContent='#seabreacher-review::backdrop{background:transparent} #seabreacher-review button:focus-visible{outline:2px solid #b4ffee;outline-offset:2px}';
  dialog.id='seabreacher-review';dialog.setAttribute('aria-labelledby','seabreacher-title');dialog.style.cssText='position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(730px,calc(100vw - 18px));max-height:48dvh;overflow:auto;box-sizing:border-box;background:#081f26ed;color:#def8f3;border:1px solid #508f94;border-radius:12px;padding:10px;font:13px system-ui;';
@@ -93,20 +93,28 @@ export function openSeabreacherReview(hooks){
  const codes=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyL','KeyF','KeyV']);
  let pad;
  const signal=()=>{pad?.reset();tour=-1;hatch=false;if(sim.snapshot().pose.depth>.05)deadMan=true;pressed.clear();pointers.clear();};
+ function setInputSuspended(suspended){
+  inputSuspended=Boolean(suspended);pad?.reset();pressed.clear();
+  for(const [id,code] of pointers){
+   const button=dialog.querySelector('[data-hold="'+code+'"]');
+   if(button?.hasPointerCapture(id))button.releasePointerCapture(id);
+  }
+  pointers.clear();dock=releaseDock=false;
+ }
  const toggleObserve=()=>{observe=!observe;ob.setAttribute('aria-pressed',String(observe));};
  const toggleView=()=>{if(visiting)return;observing=false;first=!first;view.setAttribute('aria-pressed',String(first));view.textContent=first?'Chase V':'Cockpit V';};
  const leaveStation=()=>{visiting=false;pressed.clear();pointers.clear();visit.textContent='Enter station';};
  const requestDock=()=>{if(visiting){leaveStation();return;}if(sim.snapshot().docked)releaseDock=true;else dock=true;};
  visit.onclick=()=>{if(visiting){leaveStation();return;}if(!stationEntryAllowed(sim.snapshot()))return;pressed.clear();pointers.clear();walk={x:0,z:0,heading:0};visiting=true;visit.textContent='Return to Z';};
- function keydown(e){if(dialog.querySelector(".helm-panel[open]")||!dialog.open||!codes.has(e.code)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();
+ function keydown(e){if(inputSuspended||dialog.querySelector(".helm-panel[open]")||!dialog.open||!codes.has(e.code)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();
   if(e.code==='KeyL'){if(!e.repeat)toggleObserve();return;}if(e.code==='KeyV'){if(!e.repeat)toggleView();return;}if(e.code==='KeyF'){if(!e.repeat)requestDock();return;}pressed.add(e.code);}
  function keyup(e){pressed.delete(e.code);}
  function hidden(){if(document.hidden)signal();}
  for(const b of dialog.querySelectorAll('[data-hold]')){
   const code=b.dataset.hold;
-  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,code);};
+  b.onpointerdown=e=>{if(inputSuspended)return;e.preventDefault();b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,code);};
   const up=e=>pointers.delete(e.pointerId);b.onpointerup=b.onpointercancel=b.onlostpointercapture=up;
-  b.onkeydown=e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();pressed.add(code);}};
+  b.onkeydown=e=>{if(!inputSuspended&&(e.code==='Space'||e.code==='Enter')){e.preventDefault();pressed.add(code);}};
   b.onkeyup=e=>{if(e.code==='Space'||e.code==='Enter')pressed.delete(code);};b.onblur=()=>pressed.delete(code);
  }
  dialog.querySelector('#z-exit').onclick=()=>dialog.close();
@@ -114,8 +122,8 @@ export function openSeabreacherReview(hooks){
  dialog.querySelector('#z-emergency').onclick=()=>{emergency=true;pad.reset();pressed.clear();pointers.clear();};
  dialog.querySelector('#z-reset').onclick=()=>{signal();observing=false;leaveStation();sim.reset(0,-14,0);emergency=deadMan=dock=releaseDock=false;observe=false;ob.setAttribute('aria-pressed','false');lastHud=-1;};
  pad=addPad(dialog,style,{
-  env,river:hooks.river,neutral:()=>{pressed.clear();pointers.clear()},
-  manual:()=>{observing=false;tour=-1;look=0;up.textContent='Look up';portrait=false;angles.textContent='Side view'},
+  env,river:hooks.river,allowed:()=>!inputSuspended,neutral:()=>{pressed.clear();pointers.clear()},
+  manual:()=>{if(inputSuspended)return;observing=false;tour=-1;look=0;up.textContent='Look up';portrait=false;angles.textContent='Side view'},
   camera:toggleView
  });
  if(hooks.silver&&live)switchPilot();
@@ -131,7 +139,7 @@ export function openSeabreacherReview(hooks){
  const chaseVelocity=new T.Vector3(),focusVelocity=new T.Vector3();
  let chasing=false;
  function frame(renderer,dt,reduced){
-  if(disposed||!dialog.open||dialog.querySelector(".helm-panel[open]"))return;
+  if(disposed||inputSuspended||!dialog.open||dialog.querySelector(".helm-panel[open]"))return;
   const duration=Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0));
   let input={throttle:visiting?0:Number(held('KeyW','ArrowUp'))-Number(held('KeyS','ArrowDown')),steer:visiting?0:Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft')),dive:visiting?0:Number(held('KeyQ'))-Number(held('KeyE')),trim:visiting?0:Number(held('KeyZ'))-Number(held('KeyX')),observe,dock,releaseDock,emergency,deadMan};
   if(!visiting)input=pad.input(input);
@@ -205,5 +213,5 @@ export function openSeabreacherReview(hooks){
  return {demo(){
    if(tour>=0){tour=-1;hatch=false;look=0;return}
    dialog.querySelector('#z-reset').click();if(red&&!live)switchPilot();toggleObserve();tour=0;
-  },get active(){return !disposed&&dialog.open;},frame,dispose};
+  },get active(){return !disposed&&dialog.open;},frame,dispose,setInputSuspended};
 }

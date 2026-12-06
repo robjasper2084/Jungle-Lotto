@@ -56,9 +56,9 @@ function frameClockFixture(){
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
   graphics:{value:'high'},frameBudget:undefined,online:undefined,reduced:true};
  const sandbox=vm.createContext(context);
- const js=ts.transpileModule(`({boundary:${boundary.initializer.getText(ast)},frame(now:number){${prefix}\nreturn {elapsed,dt,eligibleFrame};}})`,
+ const js=ts.transpileModule(`({boundary:${boundary.initializer.getText(ast)},frame(now:number){${prefix}\nreturn {elapsed,dt,eligibleFrame,resetMeasurementFrame};}})`,
   {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
- const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
+ const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean;resetMeasurementFrame:boolean}|undefined};
  return {context,run,interiorFrames,reviewFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
 
@@ -380,4 +380,28 @@ test('wildlife evidence stops reading coordinates during GPS follow and for the 
  const sticky=source.indexOf('if(locationFollowing)wildlifeLocationPrivate=true;');
  assert.ok(sticky>0&&sticky<source.indexOf('companion.update(companionPose'),'Privacy is sticky before GPS affects the companion');
  assert.equal((source.match(/wildlifeLocationPrivate=false/g)||[]).length,1,'Only a reload resets the evidence privacy guard');
+});
+
+test('graphics interruption freezes the actual frame prefix without erasing a later eligible stall',()=>{
+ const f=frameClockFixture();
+ f.context.graphicsGuard.check=()=>false;
+ f.context.resetFrameClock=true;f.context.lastMeasurementEligible=false;
+ assert.equal(f.run.frame(10000),undefined);assert.equal(f.context.clock,0);assert.equal(f.context.previous,100);
+ f.context.graphicsGuard.check=()=>true;
+ const resumed=f.run.frame(20000)!;
+ assert.equal(resumed.dt,0);assert.equal(resumed.eligibleFrame,false);assert.equal(resumed.resetMeasurementFrame,true);
+ const normal=f.run.frame(20020)!;assert.equal(normal.elapsed,.02);assert.equal(normal.eligibleFrame,true);assert.equal(normal.resetMeasurementFrame,false);
+ const stall=f.run.frame(20553)!;assert.equal(stall.elapsed,.533);assert.equal(stall.dt,.05);assert.equal(stall.eligibleFrame,true);assert.equal(stall.resetMeasurementFrame,false);
+ const sample=call('rideProfile?.sample');
+ assert(ts.isIfStatement(sample.parent.parent));assert.equal(sample.parent.parent.expression.getText(ast),'!resetMeasurementFrame');
+});
+
+for(const mode of ['wintergarden','seabreacherReview'] as const)test('graphics interruption respects the hidden '+mode+' reset and original cadence',()=>{
+ const f=frameClockFixture();f.context[mode].active=true;const frames=mode==='wintergarden'?f.interiorFrames:f.reviewFrames;
+ f.context.graphicsGuard.check=()=>false;f.context.resetFrameClock=true;f.context.lastMeasurementEligible=false;
+ f.run.frame(500);assert.equal(frames.length,0);assert.equal(f.context.previous,100);
+ f.context.graphicsGuard.check=()=>true;f.context.document.hidden=true;f.run.frame(60000);
+ assert.equal(f.context.resetFrameClock,true);assert.equal(frames.length,0);
+ f.context.document.hidden=false;f.run.frame(60020);assert.deepEqual(frames,[0]);assert.equal(f.context.resetFrameClock,false);
+ f.run.frame(60040);assert.deepEqual(frames,[0,.02]);assert.equal(f.context.clock,0);
 });

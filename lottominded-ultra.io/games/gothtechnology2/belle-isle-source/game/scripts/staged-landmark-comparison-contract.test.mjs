@@ -19,7 +19,9 @@ function camera(uuid='camera'){
  }
  return result;
 }
-const boundary=()=>({kind:'one-shot-native-pass-boundary',atMs:50,afterSequence:2,afterRendererFrame:2,preparationInvalidPasses:0});
+const nativeLedger=(completed=0)=>({version:1,offscreenAttempts:completed,completedOffscreenPasses:completed,
+ invalidOffscreenPasses:0,invalidNativePasses:0,otherScenePasses:0});
+const boundary=()=>({kind:'one-shot-native-pass-boundary',atMs:50,afterSequence:2,afterRendererFrame:2,preparationInvalidPasses:0,nativeLedger:nativeLedger()});
 function observed(mode='default',sequence=8){
  const nodes=retainedNames.map((name,i)=>({name:name.replaceAll(' ','_'),id:100+i,worldVisible:true}));
  if(mode==='default')for(const name of legacyExteriorNames)nodes.push({name:name.replaceAll(' ','_'),worldVisible:true});
@@ -28,9 +30,10 @@ function observed(mode='default',sequence=8){
   for(let level=0;level<3;level++)nodes.push({name:site.id+'_STAGED_LOD'+level,parentId:id,worldVisible:level===0});
  }
  const count={calls:12,triangles:2471,lines:0,points:0},zero={calls:0,triangles:0,lines:0,points:0},cam=camera(mode+'-camera');
- const latest={valid:true,sequence,rendererFrameBefore:sequence-1,rendererFrameAfter:sequence,observationPhase:'capture',issues:[],scene:{uuid:mode+'-scene'},camera:cam,postCamera:copy(cam),
+ const latest={valid:true,sequence,rendererFrameBefore:sequence-1,rendererFrameAfter:sequence,nativeLedger:nativeLedger(),observationPhase:'capture',issues:[],scene:{uuid:mode+'-scene'},camera:cam,postCamera:copy(cam),
   colorDirectInvocations:5,colorSubmitted:count,shadowSubmitted:zero,otherSubmitted:zero,counters:copy(count),nativeEndTotals:copy(count)};
  return{ready:true,fresh:true,invalidPasses:0,captureInvalidPasses:0,captureWindow:boundary(),firstInvalidPasses:[],firstCaptureInvalidPasses:[],
+  nativeLedger:nativeLedger(),captureNativeLedgerFailures:0,firstNativeLedgerFailures:[],firstCaptureNativeLedgerFailures:[],ignoredOffscreenRenders:0,ignoredOtherSceneRenders:0,
   coverage:{renderer:true,render:true,direct:true,currentRenderHook:true,currentDirectHook:true},errors:[],inventory:{overflow:false,nodes},latest,
   history:Array.from({length:6},(_,index)=>({...copy(latest),sequence:sequence-5+index,rendererFrameBefore:sequence-6+index,rendererFrameAfter:sequence-5+index}))};
 }
@@ -341,4 +344,77 @@ test('Dec 1 phone counter epochs are independent; exact native progression is re
   o=>{o.history[1].rendererFrameBefore++;o.history[1].rendererFrameAfter++;},
   o=>{o.history[2].rendererFrameAfter=Number.NaN;},
  ]){const o=archived(85,29);corrupt(o);assert.throws(()=>assertObservedCamera(o),/native.*(frame|progression)/i);}
+});
+
+function interleavedObservation(){
+ const observation=observed();
+ observation.captureWindow.afterRendererFrame=100;observation.captureWindow.nativeLedger=nativeLedger(7);
+ for(const pass of [observation.latest,...observation.history]){
+  const delta=pass.sequence-observation.captureWindow.afterSequence;
+  pass.nativeLedger=nativeLedger(7+delta*2);
+  pass.rendererFrameAfter=100+delta*3;pass.rendererFrameBefore=pass.rendererFrameAfter-1;
+ }
+ observation.nativeLedger=copy(observation.latest.nativeLedger);
+ observation.ignoredOffscreenRenders=observation.nativeLedger.offscreenAttempts;
+ return observation;
+}
+
+test('only validated completed offscreen increments explain native progress at every retained island pass',()=>{
+ const observation=interleavedObservation(),before=copy(observation);
+ assert.doesNotThrow(()=>assertObservedCamera(observation));assert.deepEqual(observation,before);
+ assert.equal(observation.latest.rendererFrameAfter-observation.captureWindow.afterRendererFrame,18);
+ assert.equal(observation.latest.sequence-observation.captureWindow.afterSequence,6);
+ assert.equal(observation.latest.nativeLedger.completedOffscreenPasses-observation.captureWindow.nativeLedger.completedOffscreenPasses,12);
+});
+
+test('entry-only historical counters cannot substitute for newly captured validated completion receipts',()=>{
+ const observation=interleavedObservation();
+ for(const pass of [observation.latest,...observation.history])delete pass.nativeLedger;
+ delete observation.captureWindow.nativeLedger;delete observation.nativeLedger;
+ assert(observation.ignoredOffscreenRenders>0);
+ assert.throws(()=>assertObservedCamera(observation),/Missing validated native pass ledger/);
+});
+
+test('native ledger mutation cannot hide missing, extra, reset, rejected or other-scene passes',()=>{
+ const mutations=[
+  o=>{delete o.captureWindow.nativeLedger;},o=>{delete o.nativeLedger;},
+  o=>{delete o.latest.nativeLedger;},o=>{delete o.history[0].nativeLedger;},
+  o=>{delete o.captureNativeLedgerFailures;},o=>{o.captureNativeLedgerFailures=1;},
+  o=>{o.captureWindow.nativeLedger.version=2;},o=>{o.nativeLedger.offscreenAttempts=.5;},
+  o=>{o.nativeLedger.offscreenAttempts++;},o=>{o.nativeLedger.completedOffscreenPasses++;},
+  o=>{o.ignoredOffscreenRenders++;},o=>{o.ignoredOtherSceneRenders++;},
+  o=>{o.latest.nativeLedger.completedOffscreenPasses--;o.latest.nativeLedger.offscreenAttempts--;},
+  o=>{o.captureWindow.nativeLedger.completedOffscreenPasses++;o.captureWindow.nativeLedger.offscreenAttempts++;},
+  o=>{o.latest.rendererFrameBefore++;o.latest.rendererFrameAfter++;},
+  o=>{o.latest.rendererFrameBefore--;o.latest.rendererFrameAfter--;},
+  o=>{o.history[0].rendererFrameBefore++;o.history[0].rendererFrameAfter++;},
+  o=>{o.history[2].nativeLedger.otherScenePasses++;},
+  o=>{o.history[2].nativeLedger.invalidNativePasses++;},
+  o=>{o.history[2].nativeLedger.invalidOffscreenPasses++;o.history[2].nativeLedger.offscreenAttempts++;o.history[2].nativeLedger.invalidNativePasses++;},
+  o=>{o.nativeLedger.invalidNativePasses++;},
+  o=>{o.firstCaptureNativeLedgerFailures.push({issues:['failed native pass']});},
+  o=>{delete o.firstNativeLedgerFailures;},o=>{delete o.firstCaptureNativeLedgerFailures;},
+  o=>{
+   const row=o.history[2];row.nativeLedger=nativeLedger(o.history[1].nativeLedger.completedOffscreenPasses-1);
+   row.rendererFrameAfter=o.captureWindow.afterRendererFrame+row.sequence-o.captureWindow.afterSequence+
+    row.nativeLedger.completedOffscreenPasses-o.captureWindow.nativeLedger.completedOffscreenPasses;
+   row.rendererFrameBefore=row.rendererFrameAfter-1;
+  },
+ ];
+ for(const mutate of mutations){const observation=interleavedObservation();mutate(observation);assert.throws(()=>assertObservedCamera(observation),undefined,mutate.toString());}
+});
+
+test('preserved preparation ledger failures require actual bounded receipts and cannot be relabeled from capture',()=>{
+ const observation=interleavedObservation();
+ for(const ledger of [observation.nativeLedger,observation.captureWindow.nativeLedger,observation.latest.nativeLedger,...observation.history.map(row=>row.nativeLedger)]){
+  ledger.invalidNativePasses=1;ledger.invalidOffscreenPasses=1;ledger.offscreenAttempts++;
+ }
+ observation.ignoredOffscreenRenders++;
+ observation.firstNativeLedgerFailures=[{kind:'offscreen',rendererFrameBefore:0,rendererFrameAfter:0,
+  observationPhase:'preparation',atMs:25,issues:['unexpected-native-frame-progression']}];
+ assert.doesNotThrow(()=>assertObservedCamera(observation));
+ for(const mutate of [
+  o=>{o.firstNativeLedgerFailures=[];},o=>{o.firstNativeLedgerFailures[0].observationPhase='capture';},
+  o=>{o.firstNativeLedgerFailures[0].atMs=51;},o=>{o.firstNativeLedgerFailures[0].issues=[];},
+ ]){const changed=copy(observation);mutate(changed);assert.throws(()=>assertObservedCamera(changed));}
 });

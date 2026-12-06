@@ -1,4 +1,5 @@
 import type {Scene, WebGLRenderer} from 'three';
+import {captureStartupContext,checkStartupContext,type StartupContextStamp} from './startupWork.ts';
 
 type Timing = {
   now(): number;
@@ -23,6 +24,7 @@ type Pending = {
   poll?: ReturnType<typeof setTimeout>;
   paint?: number;
   gl?: WebGL2RenderingContext;
+  context?: StartupContextStamp;
   fence?: WebGLSync;
   submitted: boolean;
 };
@@ -48,6 +50,11 @@ export class TrialStartPresentation {
   private height = 0;
   private disposed = false;
   private evidence = {state: 'idle', submittedAtMs: 0, gpuReadyAtMs: 0, readyAtMs: 0, heldFrames: 0};
+  private contextChanged = () => {
+    if(this.pending)this.pending.fence=undefined;
+    this.fail(Error('Starting-line WebGL context changed'));
+    this.evidence.state = 'interrupted';
+  };
 
   constructor(scene: Scene, countdown: () => boolean, timing: Timing = browserTiming) {
     this.scene = scene; this.countdown = countdown; this.timing = timing;
@@ -87,9 +94,11 @@ export class TrialStartPresentation {
     if (!pending || pending.submitted) return;
     const gl = renderer.getContext() as WebGL2RenderingContext;
     if (gl.isContextLost()) { this.fail(Error('Starting-line WebGL context lost')); return; }
+    pending.context = captureStartupContext(renderer);
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!fence) { this.fail(Error('Starting-line GPU fence unavailable')); return; }
     pending.gl = gl; pending.fence = fence; pending.submitted = true;
+    if (!this.contextCurrent(pending)) return;
     this.width = renderer.domElement.width; this.height = renderer.domElement.height;
     this.held = true; this.evidence.submittedAtMs = this.timing.now();
     gl.flush();
@@ -98,6 +107,8 @@ export class TrialStartPresentation {
 
   private attach(renderer: WebGLRenderer) {
     this.renderer = renderer; this.originalRender = renderer.render;
+    renderer.domElement.addEventListener('webglcontextlost',this.contextChanged);
+    renderer.domElement.addEventListener('webglcontextrestored',this.contextChanged);
     const original = renderer.render;
     this.wrappedRender = (scene, camera) => {
       const sameSurface = scene === this.scene && renderer.getRenderTarget() === null && !renderer.xr.isPresenting;
@@ -118,9 +129,10 @@ export class TrialStartPresentation {
 
   private poll(pending: Pending) {
     if (this.pending !== pending) return;
+    if (!this.contextCurrent(pending)) return;
     const gl = pending.gl!, fence = pending.fence!;
-    if (gl.isContextLost()) { this.fail(Error('Starting-line WebGL context lost')); return; }
     const result = gl.clientWaitSync(fence, 0, 0);
+    if (!this.contextCurrent(pending)) return;
     if (result === gl.WAIT_FAILED) { this.fail(Error('Starting-line GPU fence failed')); return; }
     if (result === gl.TIMEOUT_EXPIRED) {
       pending.poll = this.timing.later(() => this.poll(pending), 16); return;
@@ -133,9 +145,9 @@ export class TrialStartPresentation {
     // Give the compositor two opportunities to present the finished frame and
     // newly laid-out touch controls. This never manufactures an input event.
     pending.paint = this.timing.paint(() => {
-      if (this.pending !== pending) return;
+      if (this.pending !== pending || !this.contextCurrent(pending)) return;
       pending.paint = this.timing.paint(() => {
-        if (this.pending !== pending) return;
+        if (this.pending !== pending || !this.contextCurrent(pending)) return;
         this.cleanup(pending); this.pending = undefined;
         this.evidence.state = 'ready'; this.evidence.readyAtMs = this.timing.now();
         pending.resolve();
@@ -143,11 +155,25 @@ export class TrialStartPresentation {
     });
   }
 
+  private contextCurrent(pending: Pending) {
+    try {
+      checkStartupContext(this.renderer!,pending.context!,'starting-line presentation');
+      return true;
+    } catch (error) { this.fail(error); return false; }
+  }
+
   private cleanup(pending: Pending) {
     if (pending.timer !== undefined) this.timing.cancelLater(pending.timer);
     if (pending.poll !== undefined) this.timing.cancelLater(pending.poll);
     if (pending.paint !== undefined) this.timing.cancelPaint(pending.paint);
-    if (pending.fence) { pending.gl?.deleteSync(pending.fence); pending.fence = undefined; }
+    if (pending.fence) {
+      // Invalidated syncs belong to the retired context. Only a cancellation
+      // within the same healthy context may explicitly delete its fence.
+      let current=false;
+      try {checkStartupContext(this.renderer!,pending.context!,'starting-line presentation');current=true;} catch {}
+      const fence=pending.fence;pending.fence=undefined;
+      if(current)pending.gl?.deleteSync(fence);
+    }
     pending.signal.removeEventListener('abort', pending.abort);
   }
 
@@ -164,6 +190,8 @@ export class TrialStartPresentation {
   dispose() {
     if (this.disposed) return;
     this.release(); this.disposed = true;
+    this.renderer?.domElement.removeEventListener('webglcontextlost',this.contextChanged);
+    this.renderer?.domElement.removeEventListener('webglcontextrestored',this.contextChanged);
     if (this.scene.onAfterRender === this.after) this.scene.onAfterRender = this.previousAfter;
     if (this.renderer && this.renderer.render === this.wrappedRender && this.originalRender) this.renderer.render = this.originalRender;
   }

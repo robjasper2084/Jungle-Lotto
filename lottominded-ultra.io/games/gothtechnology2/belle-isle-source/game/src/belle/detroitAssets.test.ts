@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+import {JEFFERSON_BUILDING_PLACEMENTS} from './jeffersonPlacements.ts';
 import {districtBatchVisible,jeffersonAssetSnapshot,streamDetroitArt,updateDistrictPack} from './detroitAssets.ts';
 import {districtTileBatch} from './detroitScene.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
@@ -232,4 +235,52 @@ test('assigned building visibility follows its shared cell and detachable pack',
  assert.equal(districtBatchVisible(scene,batch),false);
  scene.add(stage);batch.count=0;
  assert.equal(districtBatchVisible(scene,batch),false);
+});
+
+for(const multi of [false,true])test('proxy recovery receipts keep material visibility and ambiguous registration fail-closed '+multi,()=>{
+ const {observer,handles}=observedProxies(multi),object=handles.get('0,0')!.object;
+ assert.equal(observer.read('a'),true);
+ const material=object.material as T.Material;material.visible=false;
+ assert.equal(observer.read('a'),false);assert.equal(observer.read('b'),false);
+ material.visible=true;assert.equal(observer.read('a'),true);
+ observer.register('a','2,0');assert.equal(observer.read('a'),null);assert.equal(observer.read('b'),true);
+});
+
+/** Vite substitutes this exact build flag. Keep the module implementation and
+ * real dependencies; replace only import.meta's build environment for the two
+ * adapter variants, then erase types exactly as the Node test runner does. */
+async function assetVariant(enabled:boolean){
+ let source=stripTypeScriptTypes(readFileSync(new URL('./detroitAssets.ts',import.meta.url),'utf8'));
+ assert.equal((source.match(/import\.meta/g)??[]).length,1);
+ source=source.replace('import.meta',JSON.stringify({env:{VITE_JEFFERSON_ASSET_SKINS:enabled?'1':'0'}}));
+ source=source.replace(/from\s+['"]([^'"]+)['"]/g,(_match,specifier:string)=>
+  'from '+JSON.stringify(specifier.startsWith('.')?new URL(specifier,import.meta.url).href:import.meta.resolve(specifier)));
+ return import('data:text/javascript;base64,'+Buffer.from(source).toString('base64')) as Promise<typeof import('./detroitAssets.ts')>;
+}
+
+for(const enabled of [true,false])test('actual '+(enabled?'candidate':'disabled baseline')+' snapshot reports registered proxy visibility, not exclusions or asset readiness',async t=>{
+ const adapter=await assetVariant(enabled),scene=new T.Scene(),fallback=new T.Group();scene.add(fallback);
+ const target=JEFFERSON_BUILDING_PLACEMENTS[0].buildingId,other=JEFFERSON_BUILDING_PLACEMENTS[1].buildingId;
+ const visibility=createDistrictProxyObserver(scene,new Set([target,other])),material=new T.MeshBasicMaterial();
+ const build=districtTileBatch(fallback,material,'real target fallback',true,240);
+ visibility.register(target,build.add([10,5],new T.BoxGeometry().translate(10,0,5)));
+ const update=build.finish(undefined,visibility.observeTile);
+ t.after(()=>{const batch=fallback.children[0] as T.BatchedMesh;batch.geometry.dispose();batch.dispose();material.dispose();});
+ let requests=0;t.mock.method(globalThis,'fetch',async()=>{requests++;throw Error('No asset request is expected from a receipt read');});
+ const fits=[{id:target,x:10,z:5,yaw:0,w:10,d:10,h:10}];
+ const terrain={height:()=>2} as unknown as Parameters<typeof adapter.streamDetroitArt>[2];
+ // Deliberately exclude both IDs: that legacy set cannot supply proxy proof.
+ adapter.streamDetroitArt(scene,{} as T.WebGLRenderer,terrain,fits,update,new Map(),new Set([target,other]),visibility.read);
+ const snapshot=()=>adapter.jeffersonAssetSnapshot(scene) as {enabled:boolean;buildings:string;fittedBuildings:{id:string;proxyVisible:boolean|null;visibleBatches:number}[]};
+ const row=(id:string)=>snapshot().fittedBuildings.find(value=>value.id===id)!;
+ assert.equal(snapshot().enabled,enabled);assert.equal(snapshot().buildings,enabled?'waiting':'disabled');
+ assert.equal(row(target).proxyVisible,true);assert.equal(row(target).visibleBatches,0,'Receipt reads do not pretend asset publication');
+ assert.equal(row(other).proxyVisible,null,'An excluded but unregistered ID remains unknown');
+ update(120,120);assert.equal(row(target).proxyVisible,false);
+ update(2000,120);assert.equal(row(target).proxyVisible,true);
+ assert.equal(requests,0);assert.equal(snapshot().buildings,enabled?'waiting':'disabled');
+ const unknownScene=new T.Scene();
+ adapter.streamDetroitArt(unknownScene,{} as T.WebGLRenderer,terrain,fits,()=>{},new Map(),new Set([target]));
+ const unknown=adapter.jeffersonAssetSnapshot(unknownScene) as ReturnType<typeof snapshot>;
+ assert.equal(unknown.fittedBuildings.find(value=>value.id===target)!.proxyVisible,null,'A missing reader must fail closed');
 });
