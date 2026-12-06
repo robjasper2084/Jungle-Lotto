@@ -3,12 +3,13 @@ import {
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
+import {finishWarmShadowPrograms,type PendingShadowProgram} from './shadowProgramReadiness.ts';
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,primeDepthProgramStatus=false){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  if(gl.isContextLost())return;
  const light=renderer.shadowMap.enabled
@@ -22,6 +23,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const previousScissor=launchView?renderer.getScissor(new Vector4()):undefined;
  const scissorTest=launchView?renderer.getScissorTest():false;
  const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
+ // Collect only programs first created by genuine shadow-depth draw calls.
+ // Do not touch runtime materials or add any extra shadow pass.
+ const newDepthPrograms:PendingShadowProgram[]=[];
+ const seenDepthPrograms=new Set<WebGLProgram>();
  const offset=light?new Vector3(x-light.target.position.x,0,z-light.target.position.z):undefined;
  if(light&&offset){
   light.position.add(offset);light.target.position.add(offset);
@@ -36,8 +41,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     if(drawScene!==null)return;
     const {start,count}=geometry.drawRange;
     geometry.setDrawRange(start,Math.min(count,3));
+    const previousProgramCount=primeDepthProgramStatus?(renderer.info.programs?.length??0):0;
     try{draw.call(this,view,drawScene,geometry,material,object,group);}
-    finally{geometry.setDrawRange(start,count);}
+    finally{
+     if(primeDepthProgramStatus)for(const entry of (renderer.info.programs??[]).slice(previousProgramCount)){
+      if(!seenDepthPrograms.has(entry.program)){
+       seenDepthPrograms.add(entry.program);newDepthPrograms.push(entry);
+      }
+     }
+     geometry.setDrawRange(start,count);
+    }
    };
    renderer.setRenderTarget(target);
    renderer.render(scene,camera);
@@ -62,6 +75,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
   target?.dispose();
  }
+ // Native Metal's first shadow-depth draw can defer program-link status and
+ // uniform reflection until the rider reaches MacArthur. Move those original
+ // queries into the initial loading lock only for newly compiled depth shaders.
+ if(primeDepthProgramStatus&&newDepthPrograms.length)
+  await finishWarmShadowPrograms(gl,newDepthPrograms);
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
