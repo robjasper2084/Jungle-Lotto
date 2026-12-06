@@ -57,5 +57,25 @@ try{
  await tap('#z-geo-exit');await expect(geo).toHaveCount(0);report.checks.push('geographic review entry/exit; no pack means no pilot');
  url.searchParams.delete('seabreacher-review');await page.goto(url.href,{waitUntil:'domcontentloaded'});await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');await expect(page.locator('#seabreacher-review-enter')).toHaveCount(0);await expect(page.locator('#seabreacher-geographic-enter')).toHaveCount(0);report.checks.push('no review entry without opt-in');
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.requests,[]);report.passed=true;
-}catch(e){report.errors.push(e.stack||String(e));if(page)try{await page.screenshot({path:resolve(out,'failure.png'),timeout:30000});}catch{}}
+}catch(e){
+ report.errors.push(e.stack||String(e));
+ if(page){
+  // Read only after retaining the original assertion failure; never accept an
+  // incomplete startup as success or alter the 120-second wait and UI sequence.
+  try{
+   report.startupDiagnostic=await Promise.race([
+    page.evaluate(()=>{
+     const trace=window.__belleShadowWarmupTrace;
+     const profile=window.__belleStartupProfile;
+     return {welcome:document.getElementById('welcome')?.dataset.state??null,
+      status:document.getElementById('loading')?.textContent??null,
+      shadow:typeof trace==='function'?trace():null,
+      startup:typeof profile==='function'?profile():null};
+    }),
+    new Promise(resolve=>setTimeout(()=>resolve({unavailable:'Diagnostic snapshot exceeded 8-second bound'}),8000)),
+   ]);
+  }catch(error){report.startupDiagnostic={error:String(error)};}
+  try{await page.screenshot({path:resolve(out,'failure.png'),timeout:30000});}catch{}
+ }
+}
 finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(!report.passed)process.exitCode=1;}
