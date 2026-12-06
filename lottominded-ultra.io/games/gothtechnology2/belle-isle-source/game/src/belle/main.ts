@@ -381,6 +381,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      const stationX=a[0]+dx*fraction,stationZ=a[1]+dz*fraction;
      await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true,fullScreen);
     }
+    if(graphics.value==='high'){
+     // An exact-source native Metal trace located a first-use shadow/depth
+     // program-status stall near X394.4/Z712.4. Warm this missing transition
+     // viewpoint while the original loading scene is still covering the game.
+     // Keep full-screen High shaders, authored geometry and all shadow passes.
+     await prepareView(394.4,terrain.height(394.4,712.4),712.4,heading,true,true);
+    }
     // The first moving tree selection adds the nearby birch trunk and crown.
     // Submit them while the selector covers the screen, then restore spawn.
     const approachX=x+12*Math.sin(core.current.headingY),approachZ=z+12*Math.cos(core.current.headingY);
