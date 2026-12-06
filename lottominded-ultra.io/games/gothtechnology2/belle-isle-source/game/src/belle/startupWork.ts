@@ -34,20 +34,93 @@ export function startupResource<T>(promise:Promise<T>,timeoutMs:number,label:str
  });
 }
 
-const uploaded=new WeakMap<object,WeakMap<Texture,number>>();
-export type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>;
-/** Uploads cached textures only once per renderer/version, in short UI-friendly batches.
- * Never touches framebuffer textures; those are owned by their render-target passes. */
+export type StartupContextRenderer=Partial<Pick<WebGLRenderer,'domElement'|'getContext'>>;
+export type StartupContextEpoch={readonly generation:number;subscribe:(listener:()=>void)=>()=>void};
+export type StartupContextStamp={readonly canvas:StartupContextRenderer['domElement'];readonly context:ReturnType<WebGLRenderer['getContext']>|undefined;readonly epoch:StartupContextEpoch|undefined;readonly generation:number|undefined};
+const contextEpochs=new WeakMap<object,StartupContextEpoch>();
+export function startupContextEpoch(canvas:StartupContextRenderer['domElement']):StartupContextEpoch|undefined{
+ if(!canvas)return;
+ const existing=contextEpochs.get(canvas);if(existing)return existing;
+ let generation=0;const listeners=new Set<()=>void>();
+ const state:StartupContextEpoch={get generation(){return generation;},subscribe(listener){listeners.add(listener);return ()=>{listeners.delete(listener);};}};
+ const invalidate=()=>{generation++;for(const listener of [...listeners])listener();};
+ // The canvas owns one observer pair. Short-lived preparation subscribers
+ // are removed when their work settles; they never retain a renderer.
+ canvas.addEventListener('webglcontextlost',invalidate);
+ canvas.addEventListener('webglcontextrestored',invalidate);
+ contextEpochs.set(canvas,state);return state;
+}
+export class StartupContextError extends Error{
+ readonly reason:'lost'|'changed';
+ constructor(reason:'lost'|'changed',stage='graphics preparation'){super('WebGL context '+reason+' during '+stage);this.name='StartupContextError';this.reason=reason;}
+}
+export function isStartupContextError(error:unknown):error is StartupContextError{return error instanceof StartupContextError;}
+export function captureStartupContext(renderer:StartupContextRenderer):StartupContextStamp{
+ const canvas=renderer.domElement,epoch=startupContextEpoch(canvas);
+ return Object.freeze({canvas,context:renderer.getContext?.(),epoch,generation:epoch?.generation});
+}
+/** Check ownership before using a native handle and again before publishing
+ * readiness. Canvas-free structural compilers still retain their lost check. */
+export function checkStartupContext(renderer:StartupContextRenderer,stamp:StartupContextStamp,stage='graphics preparation'){
+ if(renderer.domElement!==stamp.canvas||stamp.epoch?.generation!==stamp.generation)throw new StartupContextError('changed',stage);
+ const context=renderer.getContext?.();
+ if(stamp.canvas&&context!==stamp.context)throw new StartupContextError('changed',stage);
+ if(context?.isContextLost?.())throw new StartupContextError('lost',stage);
+}
+export type StartupContextWaitOptions={signal?:AbortSignal;timeoutMs?:number};
+/** A restored event precedes Three's reset when the guard was installed first.
+ * Browsers can checkpoint microtasks between native listeners, so readiness
+ * must wait for a real task after the entire restoration dispatch. */
+export function waitForStartupContext(renderer:Pick<WebGLRenderer,'getContext'|'domElement'>,{signal,timeoutMs=12000}:StartupContextWaitOptions={}):Promise<void>{
+ if(!Number.isFinite(timeoutMs)||timeoutMs<=0||timeoutMs>120000)return Promise.reject(Error('Invalid graphics restoration deadline'));
+ return new Promise<void>((resolve,reject)=>{
+  const canvas=renderer.domElement;let settled=false;
+  let timer:ReturnType<typeof setTimeout>|undefined,readyTask:ReturnType<typeof setTimeout>|undefined;
+  const cleanup=()=>{clearTimeout(timer);clearTimeout(readyTask);readyTask=undefined;canvas.removeEventListener('webglcontextrestored',restored);signal?.removeEventListener('abort',abort);};
+  const fail=(error:unknown)=>{if(settled)return;settled=true;cleanup();reject(error);};
+  const abort=()=>fail(abortError(signal));
+  const check=()=>{
+   readyTask=undefined;
+   if(settled)return;
+   try{
+    checkStartupAbort(signal);
+    if(renderer.domElement!==canvas)throw new StartupContextError('changed');
+    if(renderer.getContext().isContextLost())return;
+    settled=true;cleanup();resolve();
+   }catch(error){fail(error);}
+  };
+  const restored=()=>{if(!settled&&readyTask===undefined)readyTask=setTimeout(check,0);};
+  canvas.addEventListener('webglcontextrestored',restored);
+  signal?.addEventListener('abort',abort,{once:true});
+  timer=setTimeout(()=>fail(new Error('Graphics did not return before the restoration deadline')),timeoutMs);
+  if(signal?.aborted)abort();else restored();
+ });
+}
+type TextureUploadCache={stamp:StartupContextStamp;versions:WeakMap<Texture,number>};
+const uploaded=new WeakMap<object,TextureUploadCache>();
+export type TextureInitializer=StartupContextRenderer&Partial<Pick<WebGLRenderer,'initTexture'>>;
+/** Uploads cached textures once per renderer/context generation/version, in
+ * short UI-friendly batches. Render targets are reconstructed by their owners. */
 export async function warmTextureList(renderer:TextureInitializer,textures:Iterable<Texture>,signal?:AbortSignal,yieldTask=yieldStartupTask){
  if(!renderer.initTexture)return 0;
- let versions=uploaded.get(renderer);if(!versions){versions=new WeakMap();uploaded.set(renderer,versions);}
+ checkStartupAbort(signal);
+ const stamp=captureStartupContext(renderer),previous=uploaded.get(renderer);
+ const same=previous&&previous.stamp.canvas===stamp.canvas&&previous.stamp.epoch===stamp.epoch&&previous.stamp.generation===stamp.generation&&(!stamp.canvas||previous.stamp.context===stamp.context);
+ const cache=same?previous:{stamp,versions:new WeakMap<Texture,number>()};
+ if(cache!==previous)uploaded.set(renderer,cache);
+ const checkContext=()=>{
+  try{checkStartupContext(renderer,stamp,'texture preparation');if(uploaded.get(renderer)!==cache)throw new StartupContextError('changed','texture preparation');}
+  catch(error){if(uploaded.get(renderer)===cache)uploaded.delete(renderer);throw error;}
+ };
+ checkContext();
  let count=0,batch=0,begin=performance.now();
  for(const texture of new Set(textures)){
-  checkStartupAbort(signal);
-  if(texture.isRenderTargetTexture||!texture.image||versions.get(texture)===texture.version)continue;
-  renderer.initTexture(texture);versions.set(texture,texture.version);count++;batch++;
-  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);batch=0;begin=performance.now();}
+  checkStartupAbort(signal);checkContext();
+  if(texture.isRenderTargetTexture||!texture.image||cache.versions.get(texture)===texture.version)continue;
+  renderer.initTexture(texture);checkContext();cache.versions.set(texture,texture.version);count++;batch++;
+  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);checkContext();batch=0;begin=performance.now();}
  }
+ checkStartupAbort(signal);checkContext();
  return count;
 }
 /** Material maps and ShaderMaterial uniform textures. Realistic surface maps that

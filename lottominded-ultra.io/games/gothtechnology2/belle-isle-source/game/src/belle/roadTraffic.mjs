@@ -3,9 +3,10 @@ import {traffic} from './roadFlow.mjs';
 import {car,loadCar} from './roadCars.mjs';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {CadillacRide,cadillacModel,cloneCadillacModel} from './cadillacRide.ts';
+import {checkStartupAbort,startupResource} from './startupWork.ts';
 
 const isCadillac=v=>v.kind==='cadillac'||v.kind==='hydraulic-cadillac';
-export function streets(scene,map,terrain,city,street,junctions){
+export function streets(scene,map,terrain,city,street,junctions,prepareObject=()=>{}){
  const toggle=document.getElementById('car-traffic');
  if(toggle){
   toggle.value=localStorage.getItem('belle-car-traffic')||'on';
@@ -31,9 +32,41 @@ export function streets(scene,map,terrain,city,street,junctions){
    trunkProgress:v.actor?.ride.accessSnapshot?.()?.trunk?.progress??null
   }))??[]
  });
- let sim,ready=false,then=0,dt=0,loading=false;
+ let sim,ready=false,then=0,dt=0,pendingLoad,retryAfter=0;
  let parking;
- const views=new Set(),players=new Map();
+ const views=new Set(),players=new Map(),finalizedModels=new WeakSet();
+ // Both ordinary updates and loading-time shader preparation own one transfer.
+ // Preserve the current fleet/terrain arguments, parking geometry and receipts.
+ const ensureReady=()=>{
+  if(ready)return Promise.resolve();
+  if(pendingLoad)return pendingLoad;
+  pendingLoad=Promise.resolve().then(()=>loadCar('chrysler')).then(()=>{
+   const next=traffic(routes(map,city,street,junctions,(x,z)=>{
+    const bridge=terrain.bridge(x,z);
+    return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
+   }),terrain,map);
+   const nextParking=makeParkingBayScene(scene,terrain);
+   try{for(const v of next.vehicles)if(v.parkBay)nextParking.ensure(v.parkBay);}
+   catch(error){nextParking.dispose();throw error;}
+   sim=next;parking=nextParking;
+   scene.userData.carCount=sim.vehicles.length;
+   scene.userData.roadFleetVehicles=sim.vehicles;ready=true;
+  }).catch(error=>{
+   retryAfter=performance.now()+15000;console.error(error);throw error;
+  }).finally(()=>{pendingLoad=undefined;});
+  return pendingLoad;
+ };
+ // Only the original Chrysler-shell path is prewarmed here. Cadillacs have
+ // a distinct asynchronous owner, controller and cleanup path; do not create
+ // a second actor or change its parking/hinge state to warm a shader.
+ const ensureModel=v=>{
+  if(isCadillac(v))throw Error('Cadillac requires its original actor owner');
+  if(!v.model){v.model=car(v.kind);v.model.root.visible=false;scene.add(v.model.root);}
+  if(!finalizedModels.has(v.model.root)){
+   prepareObject(v.model.root);finalizedModels.add(v.model.root);
+  }
+  return v.model;
+ };
  function prepareCadillac(v,time){
   if(v.actor||v.actorLoading||(v.actorRetryAt??0)>time)return;
   v.actorLoading=true;
@@ -76,26 +109,16 @@ export function streets(scene,map,terrain,city,street,junctions){
   const after=ride.accessSnapshot()?.trunk;
   v.trunkStowed=!after?.open&&(after?.progress??0)<.015;
  }
- return (time,eye,x,z,night,first)=>{
+ const update=(time,eye,x,z,night,first)=>{
   for(const view of views)view.visible=false;
   views.clear();
   const fleetEnabled=localStorage.getItem('belle-car-traffic')!=='off';
   scene.userData.roadFleetEnabled=fleetEnabled;
   if(!fleetEnabled)return;
-  if(!loading){
-   loading=true;
-   loadCar('chrysler').then(()=>{
-    sim=traffic(routes(map,city,street,junctions,(x,z)=>{
-     const bridge=terrain.bridge(x,z);
-     return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
-    }),terrain,map);
-    parking=makeParkingBayScene(scene,terrain);
-    for(const v of sim.vehicles)if(v.parkBay)parking.ensure(v.parkBay);
-    ready=true;scene.userData.carCount=sim.vehicles.length;
-    scene.userData.roadFleetVehicles=sim.vehicles;
-   }).catch(console.error);
+  if(!ready){
+   if(!pendingLoad&&performance.now()>=retryAfter)void ensureReady().catch(()=>{});
+   return;
   }
-  if(!ready)return;
   players.set(first?0:1,{x,z,y:terrain.height(x,z,eye.y),time});
   if(time!==then){
    dt+=Math.max(0,Math.min(time-then,.15));then=time;
@@ -121,8 +144,7 @@ export function streets(scene,map,terrain,city,street,junctions){
   for(const v of list.slice(0,10)){
    const p=v.pose;
    if(isCadillac(v)){paintCadillac(v,p,night,time);continue;}
-   if(!v.model){v.model=car(v.kind);scene.add(v.model.root);}
-   const m=v.model;
+   const m=ensureModel(v);
    views.add(m.root);m.root.visible=true;
    if(!v.ground||Math.abs(v.last-v.s)>2){
     v.ground=terrain.height(p.x,p.z)+.055;v.last=v.s;
@@ -134,5 +156,18 @@ export function streets(scene,map,terrain,city,street,junctions){
    m.update({speed:v.speed,steering:v.steer,turn:v.turn,clock:time,parked:v.mode==='parked'||v.mode==='predepart'},
     0,night,v.brake,v.mode==='parked'?'P':'D',0,false,v.renderLod);
   }
- }
+ };
+ // The shader compiler can prepare one actual hidden non-Cadillac shell while
+ // the launch owner holds the scene. Never step, relocate, or expose a car.
+ update.prepareShaderModel=async signal=>{
+  checkStartupAbort(signal);
+  if(localStorage.getItem('belle-car-traffic')==='off')return;
+  try{await startupResource(ensureReady(),15000,'Road traffic preparation',()=>{},signal);}
+  catch(error){checkStartupAbort(signal);return;}
+  checkStartupAbort(signal);
+  if(localStorage.getItem('belle-car-traffic')==='off')return;
+  const vehicle=sim.vehicles.find(v=>!isCadillac(v));
+  if(vehicle)return ensureModel(vehicle).root;
+ };
+ return update;
 }

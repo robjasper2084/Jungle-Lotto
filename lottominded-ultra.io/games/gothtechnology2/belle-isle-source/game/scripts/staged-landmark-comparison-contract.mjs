@@ -33,6 +33,14 @@ const matrices=['matrixWorld','matrixWorldInverse','projectionMatrix','projectio
 const cameraInputs=[['viewMatrix',16],['projectionMatrix',16],['cameraPosition',3]];
 const finiteArray=(value,length)=>Array.isArray(value)&&value.length===length&&value.every(Number.isFinite);
 const counterKeys=['calls','triangles','lines','points'];
+const nativeLedgerKeys=['offscreenAttempts','completedOffscreenPasses','invalidOffscreenPasses','invalidNativePasses','otherScenePasses'];
+
+function assertNativeLedger(value){
+ assert.equal(value?.version,1,'Missing validated native pass ledger');
+ for(const key of nativeLedgerKeys)assert(Number.isSafeInteger(value[key])&&value[key]>=0,'Invalid native pass ledger counter: '+key);
+ assert.equal(value.offscreenAttempts,value.completedOffscreenPasses+value.invalidOffscreenPasses,'Offscreen attempts lack completed or rejected native receipts');
+ assert(value.invalidNativePasses>=value.invalidOffscreenPasses,'Invalid offscreen passes are missing from the native failure count');
+}
 
 function matchesCameraBits(values,bits){
  const actual=new Uint32Array(new Float32Array(values).buffer);
@@ -49,13 +57,31 @@ export function assertObservedCamera(observation){
  assert.equal(window?.kind,'one-shot-native-pass-boundary','Missing the one-shot capture boundary');
  assert(Number.isFinite(window.atMs)&&window.atMs>=0&&Number.isSafeInteger(window.afterSequence)&&window.afterSequence>0,'Invalid capture boundary');
  assert(Number.isSafeInteger(window.afterRendererFrame)&&window.afterRendererFrame>=0,'Invalid native frame boundary');
- // Independent startup epochs are not comparable. Bind both counters to the
- // retained one-shot boundary. Do not accept any unexplained extra, skipped,
- // reset or incomplete native pass in the capture window.
+ assertNativeLedger(window.nativeLedger);assertNativeLedger(observation.nativeLedger);
+ assert.equal(observation.captureNativeLedgerFailures,0,'The capture window contains an invalid native pass');
+ assert(Array.isArray(observation.firstNativeLedgerFailures)&&observation.firstNativeLedgerFailures.length===Math.min(observation.nativeLedger.invalidNativePasses,8),'First native ledger failure receipts were lost');
+ assert.deepEqual(observation.firstCaptureNativeLedgerFailures,[],'A capture-window native ledger failure was retained');
+ for(const failure of observation.firstNativeLedgerFailures){
+  assert.equal(failure.observationPhase,'preparation');
+  assert(Number.isFinite(failure.atMs)&&failure.atMs<=window.atMs&&Array.isArray(failure.issues)&&failure.issues.length>0,'A native ledger failure lacks preserved preparation evidence');
+ }
+ const assertLedgerProgress=ledger=>{
+  assertNativeLedger(ledger);
+  for(const key of nativeLedgerKeys)assert(ledger[key]>=window.nativeLedger[key],'Native pass ledger reset after the one-shot boundary');
+  for(const key of ['invalidOffscreenPasses','invalidNativePasses','otherScenePasses'])assert.equal(ledger[key],window.nativeLedger[key],'Unexpected or invalid native pass after the one-shot boundary: '+key);
+ };
+ assertLedgerProgress(observation.nativeLedger);
+ assert.equal(observation.ignoredOffscreenRenders,observation.nativeLedger.offscreenAttempts,'Ignored offscreen attempts disagree with the validated native ledger');
+ assert.equal(observation.ignoredOtherSceneRenders,observation.nativeLedger.otherScenePasses,'Other-scene renders disagree with the validated native ledger');
+ // Native frames count completed offscreen renders as well as island renders.
+ // Only independently validated +1 offscreen completions may explain the gap;
+ // entry-only counters, resets, missing passes and auxiliary scenes cannot.
  const assertNativeProgress=pass=>{
   assert(Number.isSafeInteger(pass?.sequence)&&pass.sequence>window.afterSequence,'Invalid post-boundary observer sequence');
   assert(Number.isSafeInteger(pass.rendererFrameBefore)&&pass.rendererFrameBefore>=0&&Number.isSafeInteger(pass.rendererFrameAfter)&&pass.rendererFrameAfter===pass.rendererFrameBefore+1,'Invalid native per-pass frame progression');
-  assert.equal(pass.rendererFrameAfter-window.afterRendererFrame,pass.sequence-window.afterSequence,'Native frame progression differs from the one-shot boundary');
+  assertLedgerProgress(pass.nativeLedger);
+  const offscreen=pass.nativeLedger.completedOffscreenPasses-window.nativeLedger.completedOffscreenPasses;
+  assert.equal(pass.rendererFrameAfter-window.afterRendererFrame,pass.sequence-window.afterSequence+offscreen,'Native frame progression differs from the validated island/offscreen ledger');
  };
  assert(Number.isSafeInteger(window.preparationInvalidPasses)&&window.preparationInvalidPasses>=0,'Missing preserved preparation count');
  assert.equal(observation.captureInvalidPasses,0,'The observer missed or invalidated a capture-window island pass');
@@ -73,6 +99,7 @@ export function assertObservedCamera(observation){
  const row=observation.latest;
  assert(row?.valid&&Number.isSafeInteger(row.sequence)&&row.sequence>0,'The actual onscreen pass is invalid');
  assertNativeProgress(row);
+ assert.deepEqual(observation.nativeLedger,row.nativeLedger,'The native ledger advanced beyond the fresh island receipt');
  assert.deepEqual(row.issues,[],'The actual onscreen pass has incomplete coverage');
  assert(row.colorDirectInvocations>0&&row.colorSubmitted?.calls>0,'No real color submission was observed');
  for(const key of counterKeys){
@@ -102,10 +129,12 @@ export function assertObservedCamera(observation){
  const tail=observation.history?.slice(-6);
  assert(tail?.length===6,'Six complete post-boundary passes are required');
  assert.equal(tail.at(-1).sequence,row.sequence,'The settling history is not current');
+ assert.deepEqual(tail.at(-1).nativeLedger,row.nativeLedger,'The current settling ledger differs from the latest island receipt');
  for(const [index,pass] of tail.entries()){
   assert(pass.valid===true&&pass.observationPhase==='capture'&&pass.sequence>window.afterSequence,'A settling pass predates the capture boundary or is invalid');
   assert.equal(pass.sequence,tail[0].sequence+index,'The settling history has a missing pass');
   assertNativeProgress(pass);
+  if(index)for(const key of nativeLedgerKeys)assert(pass.nativeLedger[key]>=tail[index-1].nativeLedger[key],'Native pass ledger decreased inside the settling history');
   assert.deepEqual(pass.issues,[]);assert.equal(pass.scene.uuid,row.scene.uuid);assert.equal(pass.camera.uuid,row.camera.uuid);
   for(const [key] of cameraInputs)assert.deepEqual(pass.camera.gpu[key+'Bits'],row.camera.gpu[key+'Bits'],'The camera did not settle for six complete passes');
  }

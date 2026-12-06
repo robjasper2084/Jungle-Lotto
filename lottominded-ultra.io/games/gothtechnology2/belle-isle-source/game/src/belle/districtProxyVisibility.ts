@@ -27,8 +27,8 @@ function nativeInstance(object:T.BatchedMesh,instanceId:number):NativeInstance|n
  * No distance/publication inference, GPU queries, rendering callbacks or cached
  * visibility decisions. */
 export function createDistrictProxyObserver(scene:T.Scene,reviewIds:ReadonlySet<string>){
- const keys=new Map<string,string>(),tiles=new Map<string,Tile>();
- const register=(buildingId:string,key:string)=>{if(reviewIds.has(buildingId))keys.set(buildingId,key);};
+ const keys=new Map<string,string|null>(),tiles=new Map<string,Tile>();
+ const register=(buildingId:string,key:string)=>{if(reviewIds.has(buildingId))keys.set(buildingId,keys.has(buildingId)?null:key);};
  const observeTile:ObserveDistrictProxyTile=(key,object,instanceId)=>{
   if(![...keys.values()].includes(key))return;
   tiles.delete(key);
@@ -41,9 +41,10 @@ export function createDistrictProxyObserver(scene:T.Scene,reviewIds:ReadonlySet<
   tiles.set(key,{object,geometry:object.geometry,instanceId,geometryId,nativeInstance:instance??undefined});
  };
  const read=(buildingId:string):boolean|null=>{
-  const key=keys.get(buildingId),tile=key===undefined?undefined:tiles.get(key);
+  const key=keys.get(buildingId),tile=key==null?undefined:tiles.get(key);
   if(!tile||tile.object.geometry!==tile.geometry)return null;
   const {object,instanceId,geometryId}=tile;
+  let instanceVisible=true;
   if(object instanceof T.BatchedMesh){
    const instance=nativeInstance(object,instanceId!),captured=tile.nativeInstance;
    if(!instance||!captured||instance.instances!==captured.instances||instance.record!==captured.record)return null;
@@ -53,13 +54,15 @@ export function createDistrictProxyObserver(scene:T.Scene,reviewIds:ReadonlySet<
     if(object.getGeometryIdAt(instanceId!)!==geometryId)return null;
     const visible=object.getVisibleAt(instanceId!);
     if(typeof visible!=='boolean')return null;
-    if(!visible)return false;
+    instanceVisible=visible;
    }catch{return null;}
   }
+  const materials=Array.isArray(object.material)?object.material:[object.material];
+  if(!materials.length||materials.some(material=>!material?.isMaterial||typeof material.visible!=='boolean'))return null;
   for(let parent:T.Object3D|null=object;parent;parent=parent.parent){
    if(typeof parent.visible!=='boolean')return null;
    if(!parent.visible)return false;
-   if(parent===scene)return true;
+   if(parent===scene)return instanceVisible&&materials.some(material=>material.visible);
   }
   return false;
  };
