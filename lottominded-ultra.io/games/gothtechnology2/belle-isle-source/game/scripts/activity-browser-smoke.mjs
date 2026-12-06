@@ -58,6 +58,23 @@ async function runCase(configuration) {
   let screenshotFailed = false;
   let caseTimedOut = false;
   const tap = locator => configuration.mobile ? locator.tap() : locator.click();
+  // The Detroit Guide uses showModal(), not a document navigation. On the
+  // software-rendered desktop the ordinary Playwright click delivered its
+  // pointer event but then waited 90s for an unrelated scheduled navigation.
+  // Keep actionability checks and emit a genuine pointer click, without any
+  // navigation auto-wait. Never invoke the DOM handler or change game state.
+  const openGuide = async () => {
+    const menu = page.locator('#ride-menu');
+    const trigger = page.locator('#map-open');
+    await expect(menu).toBeVisible({timeout: 90_000});
+    await trigger.click({trial: true, timeout: 90_000});
+    const bounds = await trigger.boundingBox();
+    assert.ok(bounds && bounds.width > 0 && bounds.height > 0, 'Detroit Guide button needs visible pointer bounds');
+    log(`${configuration.name}: open Detroit Guide using real pointer input`);
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await expect(page.locator('#guide')).toBeVisible({timeout: 90_000});
+    await expect(page.locator('#guide')).toHaveJSProperty('open', true);
+  };
   const screenshot = async name => {
     const filename = `${configuration.name}-${name}.png`;
     log(`${configuration.name}: capture ${name} at ${page.viewportSize().width}×${page.viewportSize().height}`);
@@ -290,8 +307,7 @@ async function runCase(configuration) {
       if (configuration.name === 'desktop') {
         entry.photoCompletion = {status: 'not verified', reason: 'A single ordinary guide/viewpoint capture is attempted; no full route simulation.'};
         await tap(page.locator('#tools-toggle'));
-        await (configuration.mobile ? page.locator('#map-open').tap({noWaitAfter: true}) : page.locator('#map-open').click({noWaitAfter: true}));
-        await expect(page.locator('#guide')).toBeVisible({timeout: 90_000});
+        await openGuide();
         // Real built-scene screenshot for side-by-side review against the
         // Conservancy/DNR shoreline photographs. No external image is shipped.
         await page.locator('#guide-search').fill('Belle Isle Beach');
@@ -306,8 +322,7 @@ async function runCase(configuration) {
         Object.assign(entry.metrics.beachAudit, {source: 'Actual built-game shoreline arrival and camera; manual photo comparison required',
           reference: 'https://www.belleisleconservancy.org/explore',capture: 'belle-isle-beach-waterline'});
         await tap(page.locator('#tools-toggle'));
-        await (configuration.mobile ? page.locator('#map-open').tap({noWaitAfter: true}) : page.locator('#map-open').click({noWaitAfter: true}));
-        await expect(page.locator('#guide')).toBeVisible({timeout: 90_000});
+        await openGuide();
         await page.locator('#guide-search').fill('James Scott Memorial Fountain');
         const landmark = page.locator('#landmarks .landmark').filter({has: page.getByRole('heading', {name: 'James Scott Memorial Fountain', exact: true})});
         await tap(landmark.getByRole('button', {name: 'Travel to path', exact: true}));
