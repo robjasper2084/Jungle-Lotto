@@ -45,8 +45,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     try{draw.call(this,view,drawScene,geometry,material,object,group);}
     finally{
      if(primeDepthProgramStatus)for(const entry of (renderer.info.programs??[]).slice(previousProgramCount)){
-      if(!seenDepthPrograms.has(entry.program)){
-       seenDepthPrograms.add(entry.program);newDepthPrograms.push(entry);
+      // Three r185 types the native GL handle as unknown; the depth program
+      // observer forwards that existing handle without constructing one.
+      const depthProgram=entry as unknown as PendingShadowProgram;
+      if(!seenDepthPrograms.has(depthProgram.program)){
+       seenDepthPrograms.add(depthProgram.program);newDepthPrograms.push(depthProgram);
       }
      }
      geometry.setDrawRange(start,count);
