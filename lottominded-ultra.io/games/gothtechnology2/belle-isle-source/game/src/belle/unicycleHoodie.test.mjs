@@ -23,3 +23,11 @@ test('the unicyclist reuses the actual Swoop Detroit female Detroit-hoodie avata
  assert.match(src,/setMeshoptDecoder\(MeshoptDecoder\)/);
  assert.doesNotMatch(src,/function createFemaleRider\(\)/);
 });
+
+test('the authored hoodie rider is an explicit compiled-game runtime asset',()=>{
+ const config=readFileSync(new URL('../../vite.config.ts',import.meta.url),'utf8');
+ const list=config.match(/^const assets=\[(.*)\];$/m);
+ assert.ok(list,'the production copier must retain its explicit runtime asset list');
+ assert.ok(/['"]exports\/glb\/DS_Hoodie_Woman_01\/DS_Hoodie_Woman_01_LOD1\.glb['"]/.test(list[1]),
+  'include the exact authored GLB in the production copier, not only the development server');
+});
