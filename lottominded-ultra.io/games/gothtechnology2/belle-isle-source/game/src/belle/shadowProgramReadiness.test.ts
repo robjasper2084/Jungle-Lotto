@@ -41,3 +41,42 @@ test('never silently accepts unfinished programs after deadline',async()=>{
   await assert.rejects(finishWarmShadowPrograms(gl as never,programs(),{clock:()=>now,sleep:async()=>{now+=3},deadlineMs:5}),/timed out/);
   await assert.rejects(finishWarmShadowPrograms(gl as never,programs(),{deadlineMs:0}),/Invalid/);
 });
+
+test('rejects a late successful synchronous link before reflection',async()=>{
+  const gl=fakeGL();let now=0,reflections=0;
+  const original=gl.getProgramParameter.bind(gl);
+  gl.getProgramParameter=(p,mode)=>{const result=original(p,mode);now=11;return result;};
+  const entries=programs().map(p=>({...p,getUniforms(){reflections++;}}));
+  await assert.rejects(finishWarmShadowPrograms(gl as never,entries,{clock:()=>now,deadlineMs:10}),/timed out/);
+  assert.equal(reflections,0);
+});
+test('rejects a final uniform reflection that reaches the deadline',async()=>{
+  const gl=fakeGL();let now=0;
+  const entries=programs().map(p=>({...p,getUniforms(){now=10;}}));
+  await assert.rejects(finishWarmShadowPrograms(gl as never,entries,{clock:()=>now,deadlineMs:10}),/timed out/);
+});
+test('rejects context lost during final reflection',async()=>{
+  const options={lost:false};const gl=fakeGL(options);
+  const entries=programs().map(p=>({...p,getUniforms(){options.lost=true;}}));
+  await assert.rejects(finishWarmShadowPrograms(gl as never,entries),/context lost/);
+});
+test('rejects late parallel completion before synchronous link query',async()=>{
+  const gl=fakeGL({parallel:true});let now=0;
+  const original=gl.getProgramParameter.bind(gl);
+  gl.getProgramParameter=(p,mode)=>{const result=original(p,mode);now=11;return result;};
+  await assert.rejects(finishWarmShadowPrograms(gl as never,programs(),{clock:()=>now,deadlineMs:10}),/timed out/);
+  assert.deepEqual(gl.statusCalls,[37297]);
+});
+test('does not query again after polling sleep consumes the deadline',async()=>{
+  const gl=fakeGL({parallel:true,cycles:1});let now=0;
+  await assert.rejects(finishWarmShadowPrograms(gl as never,programs(),{clock:()=>now,sleep:async()=>{now=10;gl.complete++;},deadlineMs:10}),/timed out/);
+  assert.deepEqual(gl.statusCalls,[37297]);
+});
+test('does not reflect another program after context loss during link',async()=>{
+  const options={lost:false};const gl=fakeGL(options);let reflections=0;
+  const original=gl.getProgramParameter.bind(gl);
+  gl.getProgramParameter=(p,mode)=>{const result=original(p,mode);options.lost=true;return result;};
+  const entries=programs(2).map(p=>({...p,getUniforms(){reflections++;}}));
+  await assert.rejects(finishWarmShadowPrograms(gl as never,entries),/context lost/);
+  assert.equal(reflections,0);assert.deepEqual(gl.statusCalls,[35714]);
+});
