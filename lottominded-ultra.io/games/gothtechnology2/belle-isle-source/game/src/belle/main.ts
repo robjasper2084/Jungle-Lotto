@@ -343,13 +343,25 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  },configurable:false});
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
+ // Opt-in diagnostics only. Preserve every existing shadow warmup operation,
+ // shader, draw, full-screen view, and deadline; never enable for normal play.
+ const shadowTrace=new URLSearchParams(location.search).get('seabreacher-review')==='1'
+  ?[] as Array<{phase:string;atMs:number;x?:number;z?:number;fullLaunchDraw?:boolean;selectDrawPools?:boolean;message?:string}>:null;
+ const recordShadow=(phase:string,details:Record<string,string|number|boolean>={})=>{
+  if(shadowTrace&&shadowTrace.length<96)shadowTrace.push({phase,atMs:performance.now(),...details});
+ };
+ if(shadowTrace)Object.defineProperty(window,'__belleShadowWarmupTrace',{
+  value:()=>shadowTrace.map(event=>({...event})),configurable:true
+ });
  let clock=0;
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
+  recordShadow('begin',{x,z,warmCrossing,primeGameplay});
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
+    recordShadow('view-begin',{x,z,selectDrawPools,fullLaunchDraw});
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -358,12 +370,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
+    // Instrument before selection so the original world/update -> warmup call
+    // sequence stays byte-for-byte recognizable to the production regression.
+    recordShadow('view-selected',{x,z,selectDrawPools,fullLaunchDraw});
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    recordShadow('view-complete',{x,z,fullLaunchDraw});
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
@@ -405,8 +421,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
    }
    await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
-  }
-  finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+   recordShadow('complete');
+  }catch(error){
+   recordShadow('error',{message:String(error)});
+   throw error;
+  }finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
