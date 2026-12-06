@@ -363,7 +363,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,warmCrossing&&appleMetal);
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
