@@ -8,8 +8,9 @@ import {promisify} from 'node:util';
 import {createHash} from 'node:crypto';
 import {buildInventory,gitBlob,generatedTimingReceipt,RECEIPT} from './sustained-trace-contract.mjs';
 import {cdp as send} from './sustained-trace-observer.mjs';
+import {TRACE_CATEGORIES,TRACE_FLUSH_MS,stopNativeTrace,trustedRideReceipt} from './macarthur-native-trace-export.mjs';
 import {collectWildlifeTraceStream} from './wildlife-trace-transfer.mjs';
-import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_CATEGORIES,WILDLIFE_TRACE_LIMITS,installWildlifeTraceMarkers,summarizeWildlifeTrace} from './wildlife-render-diagnostic-support.mjs';
+import {WILDLIFE_TRACE_PREFIX,WILDLIFE_TRACE_LIMITS,installWildlifeTraceMarkers,summarizeWildlifeTrace} from './wildlife-render-diagnostic-support.mjs';
 const game=resolve(import.meta.dirname,'..');
 const PIN='2bdcbeffb0488c16b660a7da6508d5aff3175884',TREE='06e50888dbb7ea47d9f948f37ca2bede0356888d';
 const DRIVER='98b3746fbee0366667bc25499fbb77503eccb33f';
@@ -86,6 +87,9 @@ async function derive(){
  pinned();const original=await driver(),build=JSON.parse(await readFile(resolve(dist,RECEIPT)));
  assert.equal(build.base,PIN);assert.equal(build.tree,TREE);assert.equal(build.driverBlob,DRIVER);
  assert.equal(build.patch.patchSha256,sha(JSON.stringify(build.patch.files)));
+ assert.equal(build.patch.patchSha256,'909e578ec8630ffea2470ac1817cac52f248ffe797bd98af26d70b41c4d0cb1b','Previous tested patch required');
+ assert.equal(build.marker.indexSha256,'23c48cdf6734af855687be2d3abda6684f93e879c8fdb5840287a36540748a42');
+ assert.equal(sha(JSON.stringify(build.files)),'f84af26419dc9a50d81f030f539313c47f29e554ca1f1fcda07bb7b7beac8a1f','Previous full inventory required');
  assert.deepEqual(await buildInventory(dist),build.files,'Build inventory changed during handoff');
  let s=original;for(const [before,after] of changes)s=exact(s,before,after);
  let reverse=s;for(const [before,after] of [...changes].reverse())reverse=exact(reverse,after,before);assert.equal(reverse,original);
@@ -131,7 +135,8 @@ export async function setupMacArthurPhoneProbe(browser,page){
     e.before=await page.evaluate(()=>({wallMs:Date.now(),timeOrigin:performance.timeOrigin,nowMs:performance.now(),draws:window.__macarthurDiagnosticDraws?.()}));
     await snapshot();timer=setInterval(()=>{if(e.memorySamples.length<120)void snapshot().catch(error=>fail('host sampler',error));},2000);
     try{await send(pageCDP,'Profiler.enable');await send(pageCDP,'Profiler.setSamplingInterval',{interval:1000});await send(pageCDP,'Profiler.start');cpu=true;}catch(error){fail('Profiler.start',error);}
-    try{await send(browserCDP,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'gzip',traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:WILDLIFE_TRACE_LIMITS.bufferKb,includedCategories:WILDLIFE_TRACE_CATEGORIES}});trace=true;}catch(error){fail('Tracing.start',error);}
+    e.traceConfiguration={categories:[...TRACE_CATEGORIES],bufferKb:WILDLIFE_TRACE_LIMITS.bufferKb,flushMs:TRACE_FLUSH_MS,scope:'Narrowed native scheduler/GPU trace; V8 CPU samples collected separately'};
+    try{await send(browserCDP,'Tracing.start',{transferMode:'ReturnAsStream',streamFormat:'json',streamCompression:'gzip',traceConfig:{recordMode:'recordUntilFull',traceBufferSizeInKb:WILDLIFE_TRACE_LIMITS.bufferKb,includedCategories:[...TRACE_CATEGORIES]}});trace=true;}catch(error){fail('Tracing.start',error);}
    }catch(error){fail('start',error);}
   },
   finish(){
@@ -141,9 +146,8 @@ export async function setupMacArthurPhoneProbe(browser,page){
     try{if(!page.isClosed())e.after=await page.evaluate(()=>({wallMs:Date.now(),timeOrigin:performance.timeOrigin,nowMs:performance.now(),draws:window.__macarthurDiagnosticDraws?.(),markers:window.__belleWildlifeTrace?.(),resources:window.__macarthurResourceEvidence?.()}));}catch(error){fail('page evidence',error);}
     if(cpu)try{const p=(await send(pageCDP,'Profiler.stop')).profile;await out('renderer.cpuprofile',p);e.cpu={samples:p.samples?.length??0,sha256:sha(await readFile(resolve(dir,'renderer.cpuprofile')))};}catch(error){fail('Profiler.stop',error);}
     if(trace)try{
-     let done,timeout;const completion=new Promise((ok,reject)=>{done=ok;timeout=setTimeout(()=>reject(Error('Native trace flush timeout')),WILDLIFE_TRACE_LIMITS.flushMs);});
-     browserCDP.once('Tracing.tracingComplete',done);
-     try{await send(browserCDP,'Tracing.end');e.traceComplete=await completion;}finally{clearTimeout(timeout);browserCDP.off('Tracing.tracingComplete',done);}
+     e.traceStop={};
+     e.traceComplete=await stopNativeTrace(browserCDP,send,e.traceStop);
      const handle=e.traceComplete.stream;assert(handle,'Missing stream');
      if(e.traceComplete.streamCompression!=='gzip'){await send(browserCDP,'IO.close',{handle});throw Error('Missing requested gzip trace');}
      e.traceTransfer=await collectWildlifeTraceStream({output:dir,limits:WILDLIFE_TRACE_LIMITS,read:({size,timeoutMs})=>send(browserCDP,'IO.read',{handle,size},timeoutMs),close:()=>send(browserCDP,'IO.close',{handle})});
@@ -169,9 +173,9 @@ async function verify(){
   marker:p.buildAtStart?.status==='available'&&p.buildAtStart?.marker?.patchSha256===e.marker.patchSha256&&p.build?.marker?.patchSha256===e.marker.patchSha256,
   actualShadowPolicy:p.settingsAtStart?.shadowMappingSupported===on&&p.settings?.shadowMappingSupported===on&&Number.isFinite(delta)&&(on?delta>0:delta===0),
   completeOperations:c?.status==='complete'&&e.before?.draws?.dropped===0&&e.after?.draws?.dropped===0,
-  actualInput:p.stopReason==='manual'&&r.input?.keydowns>=1&&r.input?.keyups>=1&&p.droppedFrameSamples===0&&p.hiddenSeconds===0&&e.trace?.summary?.nativeRide?.durationMs>=90000,
+  actualInput:p.stopReason==='manual'&&r.input?.keydowns>=1&&r.input?.keyups>=1&&p.droppedFrameSamples===0&&p.hiddenSeconds===0&&p.visibilityInterruptions===0&&trustedRideReceipt(e.after?.markers),
   crossedBridge:p.places?.some?.(x=>x==='MacArthur Bridge'||x?.place==='MacArthur Bridge')||rows.length>0,
-  completeNativeTrace:e.traceTransfer?.complete===true&&e.traceComplete?.dataLossOccurred!==true&&e.trace?.summary?.errors?.length===0&&e.trace?.summary?.activity?.gpu?.durationEvents>0&&e.scripts.length>0,
+  completeNativeTrace:e.traceTransfer?.complete===true&&e.traceComplete?.dataLossOccurred!==true&&e.trace?.summary?.errors?.length===0&&e.trace?.summary?.activity?.gpu?.durationEvents>0&&e.trace?.summary?.nativeRide?.durationMs>=90000&&e.scripts.length>0,
   hostSamples:e.memorySamples.length>=30&&e.memorySamples.every(s=>!s.vm.error&&!s.swap.error&&!s.ps.error),
   noObserverErrors:e.errors.length===0};
  const summary={diagnosticOnly:true,releaseAcceptance:false,policy:e.shadowPolicy,checks,collectionComplete:Object.values(checks).every(Boolean),actualDepthDrawDelta:delta,

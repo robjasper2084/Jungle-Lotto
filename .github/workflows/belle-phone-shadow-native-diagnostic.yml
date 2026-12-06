@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: belle-phone-shadow-native-diagnostic
@@ -18,43 +19,31 @@ env:
   BELLE_PINNED_DIAGNOSTIC_BASE: 2bdcbeffb0488c16b660a7da6508d5aff3175884
 
 jobs:
-  build-one-diagnostic-bundle:
+  validate-collector:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 2bdcbeffb0488c16b660a7da6508d5aff3175884
-          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: diagnostic-tools
           sparse-checkout-cone-mode: false
-          sparse-checkout: /scripts/macarthur-phone-shadow-diagnostic.mjs
+          sparse-checkout: |
+            /scripts/macarthur-phone-shadow-diagnostic.mjs
+            /scripts/macarthur-native-trace-export.mjs
+            /scripts/macarthur-native-trace-export.test.mjs
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Build one source-qualified disposable diagnostic bundle
-        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+      - name: Test changed observer before native capture
+        working-directory: diagnostic-tools
         run: |
-          cp "$GITHUB_WORKSPACE/diagnostic-tools/scripts/macarthur-phone-shadow-diagnostic.mjs" scripts/
-          npm ci
-          npm run check
-          node scripts/macarthur-phone-shadow-diagnostic.mjs prepare
-          npm run check
-          npm run build
-          node scripts/macarthur-phone-shadow-diagnostic.mjs receipt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macarthur-phone-shadow-diagnostic-dist
-          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
-          if-no-files-found: error
-          retention-days: 7
+          node --check scripts/macarthur-phone-shadow-diagnostic.mjs
+          node --test scripts/macarthur-native-trace-export.test.mjs
 
   native-phone-pair:
-    needs: build-one-diagnostic-bundle
+    needs: validate-collector
     runs-on: macos-15
     timeout-minutes: 40
     strategy:
@@ -82,7 +71,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: diagnostic-tools
           sparse-checkout-cone-mode: false
-          sparse-checkout: /scripts/macarthur-phone-shadow-diagnostic.mjs
+          sparse-checkout: |
+            /scripts/macarthur-phone-shadow-diagnostic.mjs
+            /scripts/macarthur-native-trace-export.mjs
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -90,6 +81,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: macarthur-phone-shadow-diagnostic-dist
+          run-id: 47580726423
+          github-token: ${{ github.token }}
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
       - name: Install original native Chrome runtime
         working-directory: lottominded-ultra.io/games/gothtechnology2
@@ -99,7 +92,7 @@ jobs:
       - name: Derive and verify diagnostic-only driver
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         run: |
-          cp "$GITHUB_WORKSPACE/diagnostic-tools/scripts/macarthur-phone-shadow-diagnostic.mjs" scripts/
+          cp "$GITHUB_WORKSPACE/diagnostic-tools/scripts/macarthur-phone-shadow-diagnostic.mjs" "$GITHUB_WORKSPACE/diagnostic-tools/scripts/macarthur-native-trace-export.mjs" scripts/
           node scripts/macarthur-phone-shadow-diagnostic.mjs derive
           node --check scripts/macarthur-phone-manual-driver.mjs
       - name: Execute full 90-second native phone control or mapped-shadow diagnostic
