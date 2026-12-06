@@ -86,7 +86,7 @@ test('native loading prepares only newly submitted real shadow-depth programs',a
   flush(){},fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,deleteSync(){}
  };
  const fake={
-  info,renderBufferDirect(_camera:unknown,_scene:unknown){info.programs.push(depthProgram);},
+  info,renderBufferDirect(_camera:unknown,_scene:unknown,..._args:unknown[]){info.programs.push(depthProgram);},
   shadowMap:{enabled:true,needsUpdate:false},
   getContext:()=>gl,getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
   setRenderTarget:(v:WebGLRenderTarget|null)=>{target=v;},
