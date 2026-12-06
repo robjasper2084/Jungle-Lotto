@@ -44,3 +44,11 @@ test('loading UI paints before the expensive game bundle and error remains retry
  const ui=read('startup.ts');assert(ui.includes('lastShutter')&&ui.includes('lastProgress'));
  assert(ui.includes('setTimeout(finish,260)'));
 });
+
+test('Live Earth aerial warmup applies the actual calendar before full-quality draw pool preparation and restores preview',()=>{
+ const main=read('main.ts');
+ const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ const aerial=prepare.slice(prepare.indexOf('if(aerialCrossing&&appleMetal){'),prepare.indexOf('if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){'));
+ assert.match(aerial,/world\.sky\.preview\(false\);\s*try\{[\s\S]*?world\.sky\.tick\(0,false,reduced\);[\s\S]*?world\.update\(clock,stationX,stationZ,flightView,false,false\);\s*await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true\);/);
+ assert.match(aerial,/finally\{\s*world\.sky\.preview\(true\);\s*world\.sky\.tick\(0,false,reduced\);\s*await prepareView\(x,y,z,headingY,true,false\);/);
+});

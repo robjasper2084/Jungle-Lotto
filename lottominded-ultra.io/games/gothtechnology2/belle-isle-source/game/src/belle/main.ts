@@ -282,7 +282,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // The ordinary build never imports its model/placement modules.
  const ecologyModule=import.meta.env.VITE_JEFFERSON_ECOLOGY_PREVIEW==='1'?await import('./jeffersonEcology.ts'):undefined;
  const weatherModule=ecologyModule?await import('./worldWeather.ts'):undefined;
- const weather=weatherModule?.installWorldWeather(scene,terrain);
+ const liveEarthWeather=!SUNSET_REFERENCE&&!new URLSearchParams(location.search).has('gds-photo')&&new URLSearchParams(location.search).get('liveEarth')==='1';
+ const liveWeatherModule=liveEarthWeather&&!weatherModule?await import('./worldWeather.ts'):undefined;
+ const weather=weatherModule?.installWorldWeather(scene,terrain,liveEarthWeather)??liveWeatherModule?.installWorldWeather(scene,terrain,true);
  const maritimeDiagnostics=weather?(await import('./maritimePresentation.ts')).getMaritimeDiagnostics:undefined;
  const weatherControls=weather?(await import('./weatherSettings.ts')).connectWeatherSettings(weather,()=>natureAudio.unlock()):undefined;
  if(weather){
@@ -344,7 +346,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
   try{
@@ -395,6 +397,35 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     for(const fraction of [.12,.24,.40,.57,.75,.93]){
      const stationX=x+approachX*fraction,stationZ=z+approachZ*fraction;
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
+    }
+   }
+   if(aerialCrossing&&appleMetal){
+    // Exact-source Live Earth profiles recorded first-use render stalls at
+    // (421,627) and (560,833) in both native lanes. The ground-rider prewarm
+    // does not exercise the elevated Jetson chase view. Prepare the same
+    // complete view under the existing launch lock; never move the player,
+    // reduce the draw pools, bypass shader validation, or change ride timing.
+    // This is a candidate for deferred GPU work, not a proven root cause.
+    const launchHeading=Math.atan2(421.1377644985776-data.spawn.x,626.6181308331069-data.spawn.z);
+    const flightView=new T.PerspectiveCamera(63,camera.aspect,.08,22000);
+    const sx=Math.sin(launchHeading),sz=Math.cos(launchHeading);
+    world.sky.preview(false);
+    try{
+     // The animation loop is stopped by scenePreparing. Apply the actual
+     // live calendar, cloud and weather state before selecting draw pools.
+     // Zero delta keeps the flight and simulation clocks untouched.
+     world.sky.tick(0,false,reduced);
+     for(const [stationX,stationZ] of [[421.1377644985776,626.6181308331069],[560.037084031143,832.8586452189986]]){
+      const stationY=Math.max(25,terrain.height(stationX,stationZ)+18);
+      flightView.position.set(stationX-5.4*sx,stationY+3.65,stationZ-5.4*sz);
+      flightView.lookAt(stationX,stationY+1.15,stationZ);
+      world.update(clock,stationX,stationZ,flightView,false,false);
+      await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true);
+     }
+    }finally{
+     world.sky.preview(true);
+     world.sky.tick(0,false,reduced);
+     await prepareView(x,y,z,headingY,true,false);
     }
    }
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
@@ -490,7 +521,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const pictureView=bridgePictureView(data);
  destinations.push({id:BRIDGE_PICTURE_VIEW_ID,name:BRIDGE_PICTURE_VIEW_NAME,x:pictureView.x,z:pictureView.z,kind:'attraction',viewDistance:0,description:'Real island-side MacArthur Bridge view for comparing the four cinematic styles, using the original playable roadway.'});let destination:ParkMap['landmarks'][number]|undefined;const routepoints=guidePoints(data.roads,terrain);let snap=true;const vrPlaces:{label:string;go:()=>void}[]=[];
  function jump(x:number,z:number,headingY:number,keepCadillac=false){realLocation?.stopFollow('Avatar follow stopped for game travel.');heroWater?.reset();golf?.stop();trials?.interrupt();activities?.relocated();fishing?.stop();slide?.cancel();photo?.close();if(!keepCadillac)cadillac?.leave();hover?.leaveForTravel();boat?.leave();clear();core.reset({position:{x,y:terrain.height(x,z),z},headingY});if(WILDLIFE_PREVIEW)companion.relocate(core.current);cameraYaw=0;cameraPitch=.1;snap=true;vr?.relocated();}
- hover=new HoverRide(scene,terrain,{compactDashboard:ipad,nightAmount:()=>world.sky.nightAmount.value,prepareScene:async(model,signal)=>{await sceneWarmup.prepare(model,signal);if(!active&&!signal?.aborted)await prepareRideShadows(model,core.current.x,core.current.z);},obstacle:(origin,direction,distance,radius)=>{const traffic=world.trafficRay(origin,direction,distance,radius),peer=trials?.peerObstacle(origin,direction,distance,radius)??null;return traffic===null?peer:peer===null?traffic:Math.min(traffic,peer);},vehicleLocked:()=>!!trials?.active,restartTrial:()=>trials?.restart(),pose:()=>core.current,blocked:()=>!!cadillac?.riding||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!boat?.riding,touch:()=>touch.checked,entered:()=>{realLocation?.stopFollow('Avatar follow stopped for a vehicle.');clear();release();cameraYaw=0;cameraPitch=.1;snap=true;zone.hidden=true;canvas.focus();},exited:p=>{clear();core.reset({position:{x:p.x,y:p.y,z:p.z},headingY:p.heading});core.advance(1/60,{dismount:true});cameraYaw=0;snap=true;zone.hidden=!touch.checked;canvas.focus();}},headlamp);
+ hover=new HoverRide(scene,terrain,{compactDashboard:ipad,nightAmount:()=>world.sky.nightAmount.value,prepareScene:async(model,signal)=>{await sceneWarmup.prepare(model,signal);if(!active&&!signal?.aborted)await prepareRideShadows(model,core.current.x,core.current.z,{aerialCrossing:liveEarthWeather&&hover?.vehicle==='jetson'});},obstacle:(origin,direction,distance,radius)=>{const traffic=world.trafficRay(origin,direction,distance,radius),peer=trials?.peerObstacle(origin,direction,distance,radius)??null;return traffic===null?peer:peer===null?traffic:Math.min(traffic,peer);},vehicleLocked:()=>!!trials?.active,restartTrial:()=>trials?.restart(),pose:()=>core.current,blocked:()=>!!cadillac?.riding||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!boat?.riding,touch:()=>touch.checked,entered:()=>{realLocation?.stopFollow('Avatar follow stopped for a vehicle.');clear();release();cameraYaw=0;cameraPitch=.1;snap=true;zone.hidden=true;canvas.focus();},exited:p=>{clear();core.reset({position:{x:p.x,y:p.y,z:p.z},headingY:p.heading});core.advance(1/60,{dismount:true});cameraYaw=0;snap=true;zone.hidden=!touch.checked;canvas.focus();}},headlamp);
   startup.bindVehicles(wheel.scene,async()=>{const vehicle=await hover!.preparePreview(scene);if(!vehicle)throw new Error('Hoverbike preview unavailable');return vehicle;});
  const home=document.createElement('button');home.type='button';home.id='main-menu-return';home.textContent='Main menu';document.querySelector('#ride-menu nav')!.append(home);
  home.onclick=()=>{realLocation?.stop();photo?.close();trials?.interrupt();activities?.interrupt('Returned to the main menu. Saved records are kept.');coop?.stop();race?.stop();fishing?.stop();golf?.stop();slide?.cancel();cadillac?.leave();hover?.leaveForTravel();boat?.leave();void online?.leave();clear();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());active=false;paused=false;world.sky.preview(!SUNSET_REFERENCE);el('ridehud').hidden=true;el('navigation').hidden=true;zone.hidden=true;startup.show();};
