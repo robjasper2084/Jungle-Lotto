@@ -370,12 +370,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
+    // Instrument before selection so the original world/update -> warmup call
+    // sequence stays byte-for-byte recognizable to the production regression.
+    recordShadow('view-selected',{x,z,selectDrawPools,fullLaunchDraw});
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
     }
-    recordShadow('renderer-start',{x,z,selectDrawPools,fullLaunchDraw});
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
     recordShadow('view-complete',{x,z,fullLaunchDraw});
    };
