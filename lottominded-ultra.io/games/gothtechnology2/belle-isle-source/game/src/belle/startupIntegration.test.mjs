@@ -44,3 +44,17 @@ test('loading UI paints before the expensive game bundle and error remains retry
  const ui=read('startup.ts');assert(ui.includes('lastShutter')&&ui.includes('lastProgress'));
  assert(ui.includes('setTimeout(finish,260)'));
 });
+
+test('Jetson bridge warmup submits the selected elevated full-quality views before gameplay and restores spawn',()=>{
+ const main=read('main.ts');
+ const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ const aerial=prepare.slice(prepare.indexOf('if(aerialCrossing&&appleMetal&&!SUNSET_REFERENCE){'),prepare.indexOf('if(primeGameplay&&aaDevice.coarsePointer'));
+ assert.match(aerial,/new T\.PerspectiveCamera\(fp\?72:63,camera\.aspect,\.08,22000\)/);
+ assert.match(aerial,/for\(const offset of \[-28,0,14,32,190,250\]\)/);
+ assert.match(aerial,/world\.sky\.preview\(false\);\s*try\{[\s\S]*?world\.sky\.tick\(0,false,reduced\);/);
+ assert.match(aerial,/world\.update\(clock,stationX,stationZ,flightView,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true\);[\s\S]*?stations\.push/);
+ assert.match(aerial,/finally\{\s*world\.sky\.preview\(!SUNSET_REFERENCE\);\s*world\.sky\.tick\(0,false,reduced\);[\s\S]*?await prepareView\(x,y,z,headingY,true,false\);/);
+ assert.doesNotMatch(aerial,/core\.(?:reset|advance)|\.sim\.|setQuality\(|setBudget\(|setPixelRatio\(/);
+ assert.match(main,/if\(!active&&!signal\?\.aborted\)await prepareRideShadows\(model,core\.current\.x,core\.current\.z,\{aerialCrossing:hover\?\.vehicle==='jetson'\}\)/);
+ assert.match(main,/world:world\.stats,jetsonBridgeWarmup,batchIndirectUpdates/);
+});
