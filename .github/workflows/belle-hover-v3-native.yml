@@ -96,6 +96,56 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Supplemental diagnostic only. Original uninstrumented flight and V2 gates remain intact.
+  bridge-render-trace:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        vehicle: [jetson]
+        device: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: hover-v3-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install native Chrome
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Observe native Jetson submission operations for the same 90-second route
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BELLE_PROFILE_HOVER_V3: ${{ matrix.vehicle }}
+          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+          BELLE_PROFILE_MODE: 'full'
+          BELLE_PROFILE_SECONDS: '90'
+          BELLE_PROFILE_RENDER_TRACE: '1'
+        run: node scripts/sustained-ride-profile.mjs
+      - name: Preserve instrumented results separately, including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hover-v3-render-trace-${{ matrix.vehicle }}-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/hover-v3-render-trace/${{ matrix.vehicle }}/${{ matrix.device }}
+          if-no-files-found: error
+          retention-days: 14
+
   # Keep every existing V3 lane intact. V2 has its own exact build and matrix.
   vertical-exploration:
     uses: ./.github/workflows/belle-flight-v2-native.yml

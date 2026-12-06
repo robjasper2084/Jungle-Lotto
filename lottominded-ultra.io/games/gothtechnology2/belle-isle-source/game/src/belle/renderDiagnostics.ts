@@ -36,9 +36,14 @@ export class NatureRenderProbe {
  marked(kind:'capture'|'compaction',bytes:number){if(!this.active)return;if(!Number.isSafeInteger(bytes)||bytes<0){this.frame.invalidObservations++;return;}if(kind==='capture'){this.frame.captureAttributeMarks++;this.frame.captureBytesMarked+=bytes;}else{this.frame.compactionAttributeMarks++;this.frame.compactionBytesMarked+=bytes;}}
  finishFrame():NatureRenderFrame|undefined{if(!this.active)return;this.active=false;return {...this.frame};}
 }
-export function createNatureRenderProbe(search:string,clock?:()=>number){
+export function createNatureRenderProbe(search:string,clock?:()=>number,localNativeTrace=false){
  const query=new URLSearchParams(search);
- return query.get('profile')==='manual'&&query.get('renderTrace')!=='0'?new NatureRenderProbe(clock):undefined;
+ const manual=query.get('profile')==='manual'&&query.get('renderTrace')!=='0';
+ // Keep the normal profile=1 browser acceptance uninstrumented. Only an
+ // explicitly requested local supplemental trace uses the manual observers
+ // together with the original trusted W-keyup measurement boundary.
+ const nativeTrace=localNativeTrace&&query.getAll('profile').length===1&&query.get('profile')==='1'&&query.getAll('renderTrace').length===1&&query.get('renderTrace')==='1';
+ return manual||nativeTrace?new NatureRenderProbe(clock):undefined;
 }
 
 export interface RenderWorkRow {sample:number;place:string;x:number;z:number;renderMs:number;draws:number;triangles:number;nature:NatureRenderFrame;submission?:RenderSubmissionFrame|null}
