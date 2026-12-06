@@ -1,4 +1,4 @@
-name: Belle Isle PR 374 current-source Metal attribution (DIAGNOSTIC ONLY)
+name: Belle Isle PR 374 shader variant and deferred publication trace (DIAGNOSTIC ONLY)
 
 on:
   push:
@@ -40,12 +40,64 @@ jobs:
           if(blob!==process.env.BELLE_ORIGINAL_DRIVER_BLOB)throw Error('Native driver identity mismatch: '+blob);
           console.log('Pinned unmodified native driver',blob);
           NODE
-      - name: Build real source without reducing visuals, collisions or quality
+      - name: Build pinned source with exact reversible test-only shader observations
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         run: |
           npm ci
           npm run check
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile,mkdir} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const hash=s=>createHash('sha256').update(s).digest('hex');
+          const records=[];
+          async function patch(file,edits){
+           const original=await readFile(file,'utf8');let result=original;
+           for(const [before,after] of edits){
+            if(result.split(before).length!==2)throw Error('Unexpected source anchor in '+file+': '+before);
+            result=result.replace(before,after);
+           }
+           let restored=result;
+           for(const [before,after] of [...edits].reverse()){
+            if(restored.split(after).length!==2)throw Error('Cannot reverse exact instrumentation: '+file);
+            restored=restored.replace(after,before);
+           }
+           if(restored!==original)throw Error('Unaccounted instrumentation change: '+file);
+           await writeFile(file,result);
+           records.push({file,originalSha256:hash(original),instrumentedSha256:hash(result),edits:edits.length});
+          }
+          const pkg=JSON.parse(await readFile('node_modules/three/package.json','utf8'));
+          if(pkg.version!=='0.185.1')throw Error('Three version changed');
+          const key='const programCacheKey = programCache.getProgramCacheKey( parameters );';
+          const acquire='program = programCache.acquireProgram( parameters, programCacheKey );';
+          await patch('node_modules/three/build/three.module.js',[
+           [key,key+'\n\t\t\tglobalThis.__belleShaderVariants?.select( parameters, programCacheKey, material, object, materialProperties, scene );'],
+           [acquire,acquire+'\n\t\t\t\tglobalThis.__belleShaderVariants?.acquired( program, programCacheKey );']
+          ]);
+          const frame='const presentationEnd=performance.now();hero.rider.visible=!vr?.active;';
+          const ready='if(!prepared){prepared=true;startup.ready(destinations.length);graphicsGuard.ready();';
+          await patch('src/belle/main.ts',[
+           [frame,'(globalThis as any).__belleShaderVariants?.position(manualPose.x,manualPose.z,active,clock);'+frame],
+           [ready,ready+'(globalThis as any).__belleShaderVariants?.asset("startup","ready");']
+          ]);
+          await patch('src/belle/autonomousUnicyclist.ts',[
+           ['this.isLoading=true;','this.isLoading=true;(globalThis as any).__belleShaderVariants?.asset("unicyclist","decode-start");'],
+           ['if(this.isDisposed)return;\n   this.wheel=asset.scene;','if(this.isDisposed)return;\n   (globalThis as any).__belleShaderVariants?.asset("unicyclist","decoded");\n   this.wheel=asset.scene;'],
+           ['this.isLoaded=true;','this.isLoaded=true;(globalThis as any).__belleShaderVariants?.asset("unicyclist","published");']
+          ]);
+          await patch('src/belle/autonomousJetsonPatrol.ts',[
+           ['this.loading=true;','this.loading=true;(globalThis as any).__belleShaderVariants?.asset("jetson","decode-start");'],
+           ['this.aircraft=model;','(globalThis as any).__belleShaderVariants?.asset("jetson","decoded");this.aircraft=model;'],
+           ['this.scene.add(model.root);','this.scene.add(model.root);(globalThis as any).__belleShaderVariants?.asset("jetson","published");']
+          ]);
+          await patch('src/belle/worldAtmosphere.ts',[
+           ['material.needsUpdate=true;\n }\n update(time:', 'material.needsUpdate=true;(globalThis as any).__belleShaderVariants?.materialChange(material);\n }\n update(time:']
+          ]);
+          await mkdir('output/shader-variant-build',{recursive:true});
+          await writeFile('output/shader-variant-build/receipt.json',JSON.stringify({source:process.env.BELLE_ORIGINAL_SOURCE_SHA,three:pkg.version,diagnosticOnly:true,productionChanges:false,records},null,2)+'\n');
+          console.log('Prepared exact, reversible test-only probes',JSON.stringify(records));
+          NODE
           npm run build
+          cp output/shader-variant-build/receipt.json dist/shader-variant-build-receipt.json
       - uses: actions/upload-artifact@v4
         with:
           name: macarthur-original-full-game-dist
@@ -130,6 +182,23 @@ jobs:
             derivedDriverSha256:createHash('sha256').update(observed).digest('hex')
           },null,2)+'\n');
           NODE
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile} from 'node:fs/promises';
+          const file='scripts/sustained-ride-manual-bridge.mjs';
+          let source=await readFile(file,'utf8');
+          const original=source;
+          const init="function installShaderVariantProbe(){\n const keys=new Map(),objects=new Map(),handles=new WeakMap(),events=[],slow=[],assets=[],changes=[];\n let location={x:null,z:null,active:false,clock:null},latest=null,seq=0,discarded=0,keyBytes=0;\n const limits={keys:4096,keyBytes:24*1024*1024,events:40000,slow:4096,assets:4096,changes:12000};\n function push(array,row,max){if(array.length>=max){discarded++;return;}array.push(row);}\n function state(){return {at:performance.now(),...location};}\n function keyRow(key,params){\n  let row=keys.get(key);if(row)return row.id;\n  if(keys.size>=limits.keys||keyBytes+key.length*2>limits.keyBytes){discarded++;return -1;}\n  keyBytes+=key.length*2;\n  const values={};\n  for(const [name,value] of Object.entries(params)){\n   if(name==='vertexShader'||name==='fragmentShader'||name==='uniforms')continue;\n   if(value===null||['number','boolean','string'].includes(typeof value))values[name]=value;\n   else if(name==='defines'&&value&&typeof value==='object')values[name]=Object.fromEntries(Object.entries(value).filter(([,v])=>v===null||['number','boolean','string'].includes(typeof v)));\n  }\n  row={id:keys.size+1,key,parameters:values};\n  keys.set(key,row);return row.id;\n }\n function label(o){return {id:o?.id??null,name:o?.name??'',type:o?.type??''};}\n const api={\n  position(x,z,active,clock){location={x,z,active,clock};},\n  asset(kind,phase){push(assets,{...state(),kind,phase},limits.assets);},\n  materialChange(material){push(changes,{...state(),material:label(material),version:material.version},limits.changes);},\n  select(params,key,material,object,props,scene){\n   const id=keyRow(key,params),slot=object.id+':'+material.id;\n   const prior=objects.get(slot),miss=!props.programs?.has(key);\n   const env=scene.environment, image=env?.image;\n   const previous=props.currentProgram?.cacheKey;\n   const row={...state(),sequence:++seq,key:id,previousObjectKey:prior??null,previousMaterialKey:previous===undefined?null:keys.get(previous)?.id??null,cacheMiss:miss,object:label(object),parent:label(object.parent),material:label(material),materialVersion:material.version,environment:{id:env?.id??null,mapping:env?.mapping??null,width:image?.width??null,height:image?.height??null}};\n   latest=row;\n   if(prior!==id||miss){\n    push(events,row,limits.events);\n    objects.set(slot,id);\n   }\n  },\n  acquired(program,key){const handle=program?.program;if(handle&&typeof handle==='object')handles.set(handle,keys.get(key)?.id??-1);},\n  read(){return {schema:1,diagnosticOnly:true,limits,discarded,keyBytes,keys:[...keys.values()],events,slow,assets,materialChanges:changes};}\n };\n Object.defineProperty(window,'__belleShaderVariants',{value:api,configurable:false});\n const proto=WebGL2RenderingContext.prototype;\n for(const name of ['getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog','getActiveUniform','getActiveAttrib','getUniformLocation','getAttribLocation']){\n  const original=proto[name];\n  if(typeof original!=='function')continue;\n  proto[name]=function(...args){\n   const start=performance.now();\n   try{return Reflect.apply(original,this,args);}\n   finally{\n    const ms=performance.now()-start;\n    if(ms>=8)push(slow,{...state(),ms,call:name,argument:typeof args[1]==='number'||typeof args[1]==='string'?args[1]:null,programKey:handles.get(args[0])??null,selection:latest},limits.slow);\n   }\n  };\n }\n}";
+          const edits=[
+           [" const sourcePageError=err=>report.errors.push(err.message);"," await page.addInitScript("+init+");\n const sourcePageError=err=>report.errors.push(err.message);"],
+           [" report.profile=JSON.parse(await panel.locator('textarea').inputValue());"," report.profile=JSON.parse(await panel.locator('textarea').inputValue());\n await writeFile(resolve(output,'shader-variant-evidence.json'),JSON.stringify(await page.evaluate(()=>window.__belleShaderVariants?.read()),null,2)+'\\n');"],
+           [" report.elapsedWallMs=Date.now()-begin;"," if(page&&!page.isClosed()){try{await writeFile(resolve(output,'shader-variant-final.json'),JSON.stringify(await page.evaluate(()=>window.__belleShaderVariants?.read()),null,2)+'\\n');}catch(error){report.probeErrors.push('Variant final snapshot: '+String(error));}}\n report.elapsedWallMs=Date.now()-begin;"]
+          ];
+          for(const [a,b] of edits){if(source.split(a).length!==2)throw Error('Unexpected probe driver anchor: '+a);source=source.replace(a,b);}
+          let restored=source;
+          for(const [a,b] of [...edits].reverse()){if(restored.split(b).length!==2)throw Error('Cannot reverse probe driver');restored=restored.replace(b,a);}
+          if(restored!==original)throw Error('Unaccounted probe driver change');
+          await writeFile(file,source);
+          NODE
           node --check scripts/sustained-ride-manual-bridge.mjs
       - name: Run actual original-tier 90-second Metal ride without hiding failed frames
         timeout-minutes: 28
@@ -205,11 +274,38 @@ jobs:
           if(missing.length)throw Error('Missing native WebGL operation coverage: '+missing.join(', '));
           if(!rows.some(x=>x.frameMs>250))throw Error('Bridge >250ms stall not reproduced: do not claim attribution');
           NODE
+      - name: Audit shader key changes and publication ordering
+        if: always()
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          cp dist/shader-variant-build-receipt.json output/macarthur-gl-operation/
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile} from 'node:fs/promises';
+          const device=process.env.BELLE_PROFILE_DEVICE;
+          const root='output/sustained-profile/full/'+device;
+          const dir='output/macarthur-gl-operation';
+          const data=JSON.parse(await readFile(root+'/shader-variant-evidence.json','utf8'));
+          const profile=JSON.parse(await readFile(root+'/report.json','utf8'));
+          const keys=new Map(data.keys.map(k=>[k.id,k]));
+          const nearby=e=>e.active&&Number.isFinite(e.x)&&Math.abs(e.x-394)<=90&&Math.abs(e.z-712)<=160;
+          const changes=(a,b)=>{
+           const p=keys.get(a)?.parameters,q=keys.get(b)?.parameters;
+           if(!p||!q)return null;
+           return Object.fromEntries([...new Set([...Object.keys(p),...Object.keys(q)])].filter(k=>JSON.stringify(p[k])!==JSON.stringify(q[k])).map(k=>[k,[p[k]??null,q[k]??null]]));
+          };
+          const selected=data.events.filter(nearby).map(e=>({...e,parameterChanges:changes(e.previousObjectKey??e.previousMaterialKey,e.key)}));
+          const slow=data.slow.filter(nearby).sort((a,b)=>b.ms-a.ms).map(e=>({...e,parameterChanges:changes(e.selection?.previousObjectKey??e.selection?.previousMaterialKey,e.programKey??e.selection?.key)}));
+          const result={source:process.env.BELLE_ORIGINAL_SOURCE_SHA,device,diagnosticOnly:true,releaseAcceptance:false,originalDriverPassed:profile.passed,actualGpu:profile.actualGpu,discarded:data.discarded,keyCount:data.keys.length,eventCount:data.events.length,nearbySelections:selected,nearbySlowCalls:slow,assetEvents:data.assets,materialChangeCount:data.materialChanges.length,limitations:['Observed program lookup/cache-key changes and CPU wall time, not GPU completion or proof that every change causes a stall.','Instrumentation adds overhead; compare uninstrumented original acceptance separately.']};
+          await writeFile(dir+'/shader-variant-summary.json',JSON.stringify(result,null,2)+'\n');
+          console.log('Shader key evidence:',JSON.stringify({device,keyCount:result.keyCount,eventCount:result.eventCount,discarded:data.discarded,slow:slow.slice(0,8),assetEvents:result.assetEvents}));
+          if(data.discarded||!data.keys.length||!data.events.length||!data.assets.some(e=>e.kind==='startup'&&e.phase==='ready'))throw Error('Incomplete shader-key evidence');
+          if(!slow.length)throw Error('No slow status query reproduced near bridge; attribution inconclusive');
+          NODE
       - name: Retain source receipts, unfiltered failed profile, and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macarthur-pr374-operation-attribution-${{ matrix.device }}-NOT-RELEASE
+          name: macarthur-pr374-shader-variant-${{ matrix.device }}-NOT-RELEASE
           path: |
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/macarthur-gl-operation/
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/${{ matrix.device }}/
