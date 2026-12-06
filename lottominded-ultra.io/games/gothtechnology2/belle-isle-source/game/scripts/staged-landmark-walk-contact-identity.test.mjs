@@ -197,6 +197,10 @@ test('only the declared evidence reader and verifier selection change in the act
   ",'scripts/staged-landmark-walk-contact-identity.test.mjs'",
   ",'scripts/staged-landmark-exterior-stop-planning.test.mjs'",
   ",'src/belle/hoverThrustProfile.test.ts'",
+  // These are the two newly registered shadow warmup tests. Project them
+  // out individually; keep the historical runner's frozen SHA-256 unchanged.
+  ",'src/belle/rideShadowWarmup.test.ts'",
+  ",'src/belle/shadowProgramReadiness.test.ts'",
  ];
  let originalRunner=projectRecoveryRunner(runner);
  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
