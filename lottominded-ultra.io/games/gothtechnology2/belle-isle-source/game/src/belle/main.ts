@@ -229,7 +229,6 @@ import {jeffersonDestinations} from './jeffersonBuildings.ts';
 import {selectJeffersonTravelView,jeffersonStreetDestinations} from './jeffersonTravel.ts';
 import {nearWintergardenDoor,WINTERGARDEN_DOOR,WINTERGARDEN_NAME,wintergardenArrival,wintergardenExteriorCollision} from './wintergardenLayout.ts';
 import {createWintergardenExterior} from './wintergardenExterior.ts';
-import {installAutonomousIslandActors} from './installAutonomousIslandActors.ts';
 import type {createWintergarden} from './wintergarden.ts';
 import './wintergarden.css';
 async function boot(){const response=await fetch('./belle/map.json');if(!response.ok)throw Error('Map unavailable');const data=await response.json() as ParkMap;alignScottMap(data);const recordArea=rememberArea(data);prepareCoastGuardMap(data);prepareWaterfrontMap(data);if(SUNSET_REFERENCE)data.spawn=referenceSpawn(data);const beachPlace=createBeachLocator(data.areas);for(const p of activityLandmarks())if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);for(const p of playgroundLandmarks)if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);status('Preparing terrain and canal crossings');await yieldStartupTask();const terrain=new ParkTerrain(data,true);await yieldStartupTask();const natureAudio=new NatureAudio(fountains(data),text=>el('nature-audio-status').textContent=text,[data.island,...data.water.map(w=>w.points)]);const natureToggle=el<HTMLInputElement>('nature-sound'),natureVolume=el<HTMLInputElement>('nature-volume'),birdVolume=el<HTMLInputElement>('bird-volume');natureToggle.checked=natureAudio.enabled;natureVolume.value=String(natureAudio.volume);birdVolume.value=String(natureAudio.birdVolume);const audioSettings=()=>natureAudio.configure(natureToggle.checked,Number(natureVolume.value),Number(birdVolume.value));natureToggle.onchange=audioSettings;natureVolume.oninput=audioSettings;birdVolume.oninput=audioSettings;el('nature-preview').onclick=()=>natureAudio.preview();const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.08,22000);
@@ -313,9 +312,6 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  if(spatialField&&new URLSearchParams(location.search).has('gds-capture'))Object.defineProperty(window,'__belleSpatialAudio',{value:()=>natureAudio.getSpatialDiagnostics(),configurable:true});
  if(spatialField)window.addEventListener('pagehide',event=>{if(event.persisted)return;natureAudio.setSpatialListener(undefined);removeSpatialOutput?.();Reflect.deleteProperty(window,'__belleSpatialAudio');});
  world.update=withDisplayedWaterView(scene,world,()=>!!coop?.active||!!race?.active).update;
- // Preserve exact reviewed world source; compose ambient actors as a distinct
- // update layer after the water-view wrapper and before optional ecology.
- installAutonomousIslandActors(world,scene,terrain,data);
  const jeffersonEcology=ecologyModule?await ecologyModule.addJeffersonEcology(scene,terrain):undefined;
  const jeffersonEcologyViews=Object.freeze(jeffersonEcology?.views??[]);
  if(jeffersonEcology){

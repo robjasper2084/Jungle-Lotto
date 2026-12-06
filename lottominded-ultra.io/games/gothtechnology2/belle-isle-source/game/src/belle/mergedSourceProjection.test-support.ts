@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/staged-landmark-merged-source-projection.json' with {type:'json'};
+import {reviewedAutonomousWorldSource} from './autonomousWorldSourceProjection.test-support.ts';
 
 type Parent='branch'|'main';
 type Edit={offset:number;length:number;parentText:string};
@@ -24,12 +25,12 @@ function restore(file:string,bytes:Buffer,input:string,output:string,edits:reado
 }
 
 export function isReviewedMergedSource(file:string,bytes:Buffer){
- const input=inputs[file];return !!input&&blob(bytes)===input.mergedBlob;
+ const input=inputs[file];return !!input&&blob(reviewedAutonomousWorldSource(file,bytes))===input.mergedBlob;
 }
 
 export function mergedParentSource(file:string,bytes:Buffer,parent:Parent){
  const input=inputs[file];assert(input,'No reviewed merged source '+file);
- const target=input[parent];return restore(file,bytes,input.mergedBlob,target.parentBlob,target.edits);
+ const target=input[parent];return restore(file,reviewedAutonomousWorldSource(file,bytes),input.mergedBlob,target.parentBlob,target.edits);
 }
 
 /** Preserve the branch's prior exact intermediate inputs alongside the newer
