@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import {bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
 test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');assert(main.indexOf('world.sky.prepareReflections(')<main.indexOf('await sceneWarmup.prepare();'));assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
@@ -43,4 +44,23 @@ test('loading UI paints before the expensive game bundle and error remains retry
  assert.doesNotMatch(css,/\bstroke-dashoffset\s*:|\.island-trace(?:-sweep)?\s*\{[^}]*\bfilter\s*:/);
  const ui=read('startup.ts');assert(ui.includes('lastShutter')&&ui.includes('lastProgress'));
  assert(ui.includes('setTimeout(finish,260)'));
+});
+
+test('mapped late-bridge preparation is bounded, uses gameplay lighting and restores spawn before input',()=>{
+ const a=[94.62,161.41],b=[433.59,773.67],plan=bridgeGameplayWarmupPlan(a,b,[0,0],26);
+ assert.equal(plan.length,4);
+ const expected=[[349,630],[394,712],[399,721],[438,791]];
+ for(const [i,station] of plan.entries()){
+  assert(Math.hypot(station.x-expected[i][0],station.z-expected[i][1])<2,'mapped station '+i);
+  assert.equal(station.heading,Math.atan2(b[0]-a[0],b[1]-a[1]));
+ }
+ assert.throws(()=>bridgeGameplayWarmupPlan(a,a,[0,0],26),/Invalid bridge/);
+ const far=bridgeGameplayWarmupPlan(a,b,[10000,-10000],26);
+ const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+ for(const station of far)assert(Math.abs((station.x-a[0])*dz/length-(station.z-a[1])*dx/length)<=6.500001);
+ const main=read('main.ts'),prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ assert.match(prepare,/if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);/);
+ assert.match(prepare,/if\(primeGameplay&&appleMetal\)\{[\s\S]+?for\(const station of bridgeGameplayWarmupPlan\(data\.bridge\.a,data\.bridge\.b,\[x,z\],data\.bridge\.width\)\)\{\s*await prepareView\(station\.x,terrain\.height\(station\.x,station\.z\),station\.z,station\.heading,true,true\);/);
+ assert(prepare.indexOf('bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)')<prepare.lastIndexOf('await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal)'));
+ assert.match(prepare,/finally\{scenePreparing=wasPreparing;resetFrameClock=true;\}/);
 });

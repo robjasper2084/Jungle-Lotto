@@ -17,6 +17,7 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {rememberArea} from './loadingDirector.ts';
@@ -361,6 +362,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
+     // Select the displayed-water field for gameplay preparation views,
+     // without advancing the simulation or changing the chosen quality.
+     if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
@@ -395,6 +399,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     for(const fraction of [.12,.24,.40,.57,.75,.93]){
      const stationX=x+approachX*fraction,stationZ=z+approachZ*fraction;
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
+    }
+   }
+   if(primeGameplay&&appleMetal){
+    // The title flyover primes different lighting and visible pools.
+    // Exercise the late spans and island landing with selected gameplay
+    // lighting, full screen rasterization and original shadow policy
+    // before returning to the spawn view and releasing player input.
+    for(const station of bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)){
+     await prepareView(station.x,terrain.height(station.x,station.z),station.z,station.heading,true,true);
     }
    }
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
