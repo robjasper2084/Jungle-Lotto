@@ -29,6 +29,8 @@ jobs:
           npm ci
           npm run check
           npm test
+          test "$(git hash-object scripts/sustained-ride-profile-original.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node --check scripts/sustained-ride-profile-original.mjs
           node --check scripts/sustained-ride-profile.mjs
           npm run build
       - uses: actions/upload-artifact@v4
@@ -72,7 +74,55 @@ jobs:
           BELLE_PROFILE_DEVICE: ${{ matrix.device }}
           BELLE_PROFILE_MODE: ${{ matrix.mode }}
           BELLE_PROFILE_SECONDS: '90'
-        run: node scripts/sustained-ride-profile.mjs
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$BELLE_PROFILE_MODE" = full ]; then
+            test "$(git hash-object scripts/sustained-ride-profile-original.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+            node scripts/sustained-ride-profile-original.mjs
+          else
+            node scripts/sustained-ride-profile.mjs
+          fi
+      - name: Verify original full ride acceptance without altering the driver
+        if: always() && matrix.mode == 'full'
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const device=process.env.BELLE_PROFILE_DEVICE;
+          const r=JSON.parse(readFileSync(`output/sustained-profile/full/${device}/report.json`,'utf8'));
+          const p=r.profile;
+          assert.equal(r.sourceHead,process.env.GITHUB_SHA);
+          assert.equal(r.device,device);
+          assert.equal(r.mode,'full');
+          assert.equal(r.requestedSeconds,90);
+          assert.equal(r.renderBackend,'angle-metal');
+          assert.match(r.actualGpu.renderer,/Metal/i);
+          assert.doesNotMatch(r.actualGpu.renderer,/SwiftShader|llvmpipe|software rasterizer/i);
+          assert.equal(r.passed,true);
+          assert.equal(r.baselinePassed,true);
+          assert.equal(r.gpsRegression.passed,true);
+          assert.equal(r.frameQualityAccepted,true);
+          assert.equal(p.stopReason,'trusted-W-keyup');
+          assert(Number.isFinite(p.activeSeconds)&&p.activeSeconds>=90,'Original full 90 active seconds required');
+          assert.equal(p.droppedFrameSamples,0);
+          assert.equal(p.hiddenSeconds,0);
+          assert.equal(p.frames,p.sampledFrames);
+          assert.equal(p.over250ms,0);
+          assert(Number.isFinite(p.metrics.frameMs.p95)&&p.metrics.frameMs.p95<=50,'Original p95 budget exceeded');
+          assert.deepEqual(p.viewport,device==='phone'?[390,844,1]:[1440,900,1]);
+          for(const settings of [p.settingsAtStart,p.settings]){
+            assert.equal(settings.quality,device==='phone'?'smooth':'high');
+            assert.equal(settings.effectiveQuality,settings.quality);
+            assert.equal(settings.world.performanceDiagnostic,false);
+          }
+          assert.equal(r.errors.length,0);
+          assert.equal(r.failedRequests.length,0);
+          assert.equal(r.probeErrors.length,0);
+          console.log(JSON.stringify({originalDriver:true,device,activeSeconds:p.activeSeconds,p95:p.metrics.frameMs.p95,preferredDesktop40msMet:device==='desktop'?p.metrics.frameMs.p95<=40:null,stallsOver250:p.over250ms,bridgeEnabledQualified:false,physicalDeviceCertified:false}));
+          NODE
       - name: Archive actual full or diagnostic evidence separately
         if: always()
         uses: actions/upload-artifact@v4

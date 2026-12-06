@@ -72,3 +72,32 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
+
+test('native loading prepares only newly submitted real shadow-depth programs',async()=>{
+ const scene=new Scene(),rider=new Group(),lamp=new DirectionalLight();
+ scene.add(rider,lamp,lamp.target);lamp.castShadow=true;
+ const geometry=new BoxGeometry(),material=new MeshDepthMaterial();
+ let target:WebGLRenderTarget|null=null,reflections=0,links=0;
+ const info={programs:[] as {program:WebGLProgram;getUniforms():unknown}[]};
+ const depthProgram={program:{} as WebGLProgram,getUniforms(){reflections++;}};
+ const gl={
+  LINK_STATUS:35714,isContextLost:()=>false,getExtension:()=>null,
+  getProgramParameter:(_p:WebGLProgram,mode:number)=>{assert.equal(mode,35714);links++;return true;},
+  flush(){},fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,deleteSync(){}
+ };
+ const fake={
+  info,renderBufferDirect(_camera:unknown,_scene:unknown,..._args:unknown[]){info.programs.push(depthProgram);},
+  shadowMap:{enabled:true,needsUpdate:false},
+  getContext:()=>gl,getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  setRenderTarget:(v:WebGLRenderTarget|null)=>{target=v;},
+  render(_scene:Scene,camera:unknown){
+   assert.ok(target);assert.equal(_scene,scene);
+   this.renderBufferDirect(camera,null,geometry,material,new Mesh(geometry,material),null);
+  }
+ };
+ try{
+  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,394,712,undefined,false,true);
+  assert.equal(reflections,1);assert.equal(links,1);
+  assert.equal(target,null);assert.equal(geometry.drawRange.count,Infinity);
+ }finally{geometry.dispose();material.dispose();}
+});
