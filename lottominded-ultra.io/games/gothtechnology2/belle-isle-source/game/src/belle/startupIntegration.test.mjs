@@ -44,3 +44,12 @@ test('loading UI paints before the expensive game bundle and error remains retry
  const ui=read('startup.ts');assert(ui.includes('lastShutter')&&ui.includes('lastProgress'));
  assert(ui.includes('setTimeout(finish,260)'));
 });
+
+test('measured native MacArthur High shadow warmup retains all original stations and full quality',()=>{
+ const main=read('main.ts');
+ const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ assert.match(prepare,/if\(graphics.value==='high'\)\{[\s\S]*?await prepareView\(394\.4,terrain\.height\(394\.4,712\.4\),712\.4,heading,true,true\);/);
+ assert.match(prepare,/for\(const \{fraction,fullScreen\} of stations\)\{[\s\S]*?await prepareView\(stationX,terrain\.height\(stationX,stationZ\),stationZ,heading,true,fullScreen\);/);
+ assert.match(prepare,/await prepareView\(x,y,z,headingY,primeGameplay\|\|warmApproach,primeGameplay&&appleMetal\)/);
+ assert.match(prepare,/const warmApproach=warmCrossing&&appleMetal/);
+});
