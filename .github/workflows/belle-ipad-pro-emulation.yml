@@ -1,0 +1,151 @@
+name: Belle Isle iPad Pro 11-inch emulation (isolated)
+on:
+  push:
+    branches: [codex/belle-ipad-pro-emulation-be5c1a2]
+permissions:
+  contents: read
+jobs:
+  ipad:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    env:
+      BELLE_IPAD_SOURCE_SHA: 'be5c1a251f84a456838d0be5a9b6398d47ec19e7'
+      BELLE_PAGES_DISTRICT_ASSETS: '1'
+      VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+      VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+      VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+      VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+      VITE_STAGED_BELLE_ARCHITECTURE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'be5c1a251f84a456838d0be5a9b6398d47ec19e7'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the exact PR 374 candidate with production feature flags
+        run: |
+          test "$(git rev-parse HEAD)" = "$BELLE_IPAD_SOURCE_SHA"
+          npm ci
+          npm run check
+          npm run build
+          npm --prefix ../.. ci
+          (cd ../.. && npx playwright install chrome)
+      - name: Create test-only tablet adaptation of original 90-second driver
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile,writeFile} from 'node:fs/promises';
+          const original='scripts/sustained-ride-profile.mjs';
+          let source=await readFile(original,'utf8');
+          const changes=[
+            [
+              "const device=process.env.BELLE_PROFILE_DEVICE==='phone'?'phone':'desktop';",
+              "const device='ipad';"
+            ],
+            [
+              "const viewport=device==='phone'?{width:390,height:844}:{width:1440,height:900};",
+              "const viewport={width:1194,height:834};"
+            ],
+            [
+              "const seconds=Math.max(30,Math.min(600,Number(process.env.BELLE_PROFILE_SECONDS)||90));",
+              "const seconds=90;"
+            ],
+            [
+              "const mode=process.env.BELLE_PROFILE_MODE==='diagnostic'?'diagnostic':'full';",
+              "const mode='full';"
+            ],
+            [
+              "sourceHead:process.env.GITHUB_SHA||null",
+              "sourceHead:process.env.BELLE_IPAD_SOURCE_SHA||null"
+            ],
+            [
+              "hardware:'Chrome '+process.platform+' '+process.arch+'; phone viewport is emulated'",
+              "hardware:'Chrome '+process.platform+' '+process.arch+'; iPad Pro 11-inch landscape viewport and multitouch emulated, not iPadOS hardware'"
+            ],
+            [
+              "page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});",
+              "page=await browser.newPage({viewport,deviceScaleFactor:2,isMobile:true,hasTouch:true,reducedMotion:'no-preference',userAgent:'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1'});\n   const touchSession=await page.context().newCDPSession(page);\n   await touchSession.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});"
+            ],
+            [
+              "const quality=device==='phone'?'smooth':'high';",
+              "const quality='high';"
+            ],
+            [
+              "JSON.stringify({quality,cap:60,antiAliasing:'automatic'})",
+              "JSON.stringify({quality,cap:30,antiAliasing:'automatic'})"
+            ],
+            [
+              "await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state));",
+              "await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),null,{timeout:120000});"
+            ],
+            [
+              "report.welcomeReadyMs=Date.now()-navigationStarted;",
+              "report.welcomeReadyMs=Date.now()-navigationStarted;\n report.emulation=await page.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,touchPoints:navigator.maxTouchPoints,coarsePointer:matchMedia('(pointer:coarse)').matches,userAgent:navigator.userAgent,platform:navigator.platform}));\n if(report.emulation.width!==1194||report.emulation.height!==834||report.emulation.dpr!==2||report.emulation.touchPoints<2||!report.emulation.coarsePointer||!/iPad/.test(report.emulation.userAgent))throw Error('iPad emulation configuration did not apply: '+JSON.stringify(report.emulation));\n await page.screenshot({path:resolve(output,'ipad-welcome.png')});"
+            ],
+            [
+              "await page.locator('.cinema-ride-picker > summary').click();",
+              "await page.locator('.cinema-ride-picker > summary').tap();"
+            ],
+            [
+              "else await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();",
+              "else await page.locator('.ride-options label').filter({hasText:'One wheel'}).tap();"
+            ],
+            [
+              "await page.getByRole('button',{name:'Use this ride',exact:true}).click();",
+              "await page.getByRole('button',{name:'Use this ride',exact:true}).tap();"
+            ],
+            [
+              "await page.locator('#start').click();",
+              "await page.locator('#start').tap();"
+            ],
+            [
+              "await expect(page.locator('body')).not.toHaveClass(/at-start/);",
+              "await expect(page.locator('body')).not.toHaveClass(/at-start/,{timeout:120000});"
+            ],
+            [
+              "await expect(page.locator('#quality')).toHaveValue(quality);",
+              "await expect(page.locator('#quality')).toHaveValue(quality);\n await expect(page.locator('#fps')).toHaveValue('30');"
+            ],
+            [
+              "await page.locator('#settings-open').click();",
+              "await page.locator('#settings-open').tap();"
+            ],
+            [
+              "if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();",
+              "if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').tap();"
+            ],
+            [
+              "report.baselinePassed=report.passed;",
+              "report.ipadChecks={originalFrameBudget:report.frameQualityAccepted,fullScene:stats.settingsAtStart?.diagnosticReduction===false&&stats.settings?.diagnosticReduction===false,highQuality:[stats.settingsAtStart,stats.settings].every(s=>s?.quality==='high'&&s?.effectiveQuality==='high'&&s?.adaptiveScale===1&&s?.cap===30),ninetySecondWindow:stats.activeSeconds>=89,completeSamples:stats.frames===stats.sampledFrames&&stats.droppedFrameSamples===0&&stats.invalidSamples===0&&stats.invalidMetricSamples===0,foreground:stats.visibilityInterruptions===0&&stats.hiddenSeconds===0};\n report.passed=report.passed&&Object.values(report.ipadChecks).every(Boolean);\n report.baselinePassed=report.passed;"
+            ],
+            [
+              "if(mode==='full'&&!hoverV3){\n  report.gpsRegression=await checkGpsFullScene",
+              "if(mode==='full'&&!hoverV3&&device!=='ipad'){\n  report.gpsRegression=await checkGpsFullScene"
+            ],
+            [
+              "if(hoverV3&&page)await page.screenshot({path:resolve(output,'failure.png'),timeout:15000}).catch(()=>{});",
+              "if(page)await page.screenshot({path:resolve(output,'failure.png'),timeout:15000}).catch(()=>{});"
+            ]
+          ];
+          for(const [before,after] of changes){if(source.split(before).length!==2)throw Error('Unexpected original source anchor: '+before);source=source.replace(before,after);}
+          await writeFile('scripts/sustained-ride-ipad-emulation.mjs',source);
+          JS
+          node --check scripts/sustained-ride-ipad-emulation.mjs
+      - name: Execute iPad viewport and touch UI with original trusted sustained input
+        run: |
+          mkdir -p output/sustained-profile/full/ipad
+          git rev-parse HEAD > output/sustained-profile/full/ipad/source-commit.txt
+          shasum -a 256 dist/index.html > output/sustained-profile/full/ipad/build-index-sha256.txt
+          node scripts/sustained-ride-ipad-emulation.mjs
+      - name: Retain iPad results even if the acceptance fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-ipad-pro-11-high-30fps-90s
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/ipad/
+          if-no-files-found: warn
+          retention-days: 14
