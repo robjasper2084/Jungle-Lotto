@@ -115,5 +115,11 @@ export class DetroitCloudObservations{
    finally{clearTimeout(timeout);if(this.request===request)this.request=null;}
   })();
  }
- cancel(){if(this.request){this.request.abort();this.request=null;}}
+ cancel(){
+  if(!this.request)return;
+  // Preview restoration can interrupt the launch-time observation. An
+  // aborted request must not consume the next ten-minute polling slot.
+  // Successful or completed requests keep their normal cadence.
+  const request=this.request;this.request=null;this.nextPoll=0;request.abort();
+ }
 }

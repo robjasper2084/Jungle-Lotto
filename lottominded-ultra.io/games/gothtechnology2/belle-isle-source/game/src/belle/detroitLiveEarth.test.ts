@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detroitSkyAt,DetroitLiveClock,parseDetroitObservation,observationFresh,WEATHER_MAX_AGE_MS,cloudTransition} from './detroitLiveEarth.ts';
+import {detroitSkyAt,DetroitLiveClock,DetroitCloudObservations,parseDetroitObservation,observationFresh,WEATHER_MAX_AGE_MS,cloudTransition} from './detroitLiveEarth.ts';
 import {sunDirection,cloudShape} from './skyModel.ts';
 const at=(s:string)=>detroitSkyAt(Date.parse(s));
 test('Detroit civil clock respects winter, summer, spring jump and fall repeat',()=>{
@@ -64,4 +64,26 @@ test('cloud changes and missing-report fallback ease through the same bounded pa
 test('Detroit calendar month uses local time even across UTC month boundaries',()=>{
  assert.equal(at('2026-12-01T02:00:00Z').month,11);
  assert.equal(at('2026-12-01T06:00:00Z').month,12);
+});
+
+test('cancelled launch observation is rearmed on exploration without overlapping current polls',async t=>{
+ const now=Date.now(),timestamp=new Date(now).toISOString();
+ const pending:Array<{signal:AbortSignal|null|undefined;resolve:(response:Response)=>void}>=[];
+ t.mock.method(globalThis,'fetch',(_url:unknown,init?:RequestInit)=>new Promise<Response>(resolve=>{
+  pending.push({signal:init?.signal,resolve});
+ }));
+ const reply=(description:string)=>new Response(JSON.stringify({properties:{timestamp,textDescription:description,cloudLayers:[{amount:'BKN'}]}}),{status:200});
+ const observations=new DetroitCloudObservations();
+ try{
+  observations.poll(now);assert.equal(pending.length,1);
+  observations.cancel();assert.equal(pending[0].signal?.aborted,true);
+  observations.poll(now+1);observations.poll(now+2);assert.equal(pending.length,2);
+  pending[1].resolve(reply('Current observation'));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(observations.fresh(now+2)?.description,'Current observation');
+  pending[0].resolve(reply('Cancelled observation'));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(observations.fresh(now+2)?.description,'Current observation');
+  observations.cancel();observations.poll(now+3);assert.equal(pending.length,2);
+ }finally{observations.cancel();for(const request of pending)request.resolve(reply('Cleanup'));}
 });
