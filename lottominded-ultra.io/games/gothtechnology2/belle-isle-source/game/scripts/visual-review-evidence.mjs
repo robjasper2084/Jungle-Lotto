@@ -93,7 +93,12 @@ export async function prepareBeachWaterline({page, tap, expect, bounded}) {
   };
   const before = await readFrames();
   await tap(page.locator('#tools-toggle'));
-  await tap(page.locator('#map-open'));
+  // The public Guide opener is an in-page UI action, not a navigation.
+  // A browser's navigation wait can hang after a genuine click even when the
+  // button is visible and enabled. Preserve trusted input and the original
+  // 90-second time allowance; require the Guide to become visible instead.
+  await tap(page.locator('#map-open'), {noWaitAfter: true});
+  await expect(page.locator('#guide')).toBeVisible({timeout: 90_000});
   await page.locator('#guide-search').fill('Belle Isle Beach');
   const beach = page.locator('#landmarks .landmark').filter({has:
     page.getByRole('heading', {name: 'Belle Isle Beach', exact: true})});
