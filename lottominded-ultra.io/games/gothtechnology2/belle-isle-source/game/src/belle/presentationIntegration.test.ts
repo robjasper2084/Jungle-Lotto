@@ -45,8 +45,9 @@ test('aircraft uses bounded geometry and hides with its quality/comfort switch',
 });
 test('reflection source is isolated and restores render state even on a failure',()=>{
  const listeners=new Map<string,unknown>(),scene=new T.Scene(),fallback=new T.Texture();scene.environment=fallback;const target=new T.WebGLRenderTarget();let actual:T.WebGLRenderTarget|null=target,restored=false;
+ const context={isContextLost:()=>false};
  const renderer={xr:{enabled:true,isPresenting:false},toneMapping:T.ACESFilmicToneMapping,autoClear:false,
-  domElement:{addEventListener:(n:string,f:unknown)=>listeners.set(n,f),removeEventListener:(n:string)=>listeners.delete(n)},getContext:()=>({isContextLost:()=>false}),getRenderTarget:()=>actual,getActiveCubeFace:()=>2,getActiveMipmapLevel:()=>0,
+  domElement:{addEventListener:(n:string,f:unknown)=>listeners.set(n,f),removeEventListener:(n:string)=>listeners.delete(n)},getContext:()=>context,getRenderTarget:()=>actual,getActiveCubeFace:()=>2,getActiveMipmapLevel:()=>0,
   getViewport:(v:T.Vector4)=>v.set(0,0,640,480),getScissor:(v:T.Vector4)=>v.set(1,2,3,4),getScissorTest:()=>true,getClearColor:(c:T.Color)=>c.set('#123456'),getClearAlpha:()=>.5,
   setRenderTarget:(t:T.WebGLRenderTarget|null)=>{actual=t;restored=t===target;},setViewport:()=>{},setScissor:()=>{},setScissorTest:()=>{},setClearColor:()=>{}} as unknown as T.WebGLRenderer;
  const sky=new T.ShaderMaterial({vertexShader:'void main(){}',fragmentShader:'void main(){}'}),r=new SkyReflections(scene,renderer,sky);
@@ -59,8 +60,9 @@ test('real reflection controller primes once, protects startup and rejects unsta
  let now=0;t.mock.method(performance,'now',()=>now);
  const listeners=new Map<string,unknown>(),scene=new T.Scene(),fallback=new T.Texture();scene.environment=fallback;
  const target=new T.WebGLRenderTarget();let actual:T.WebGLRenderTarget|null=target,restores=0,captures=0,disposed=0;
+ const context={isContextLost:()=>false};
  const renderer={xr:{enabled:true,isPresenting:false},toneMapping:T.ACESFilmicToneMapping,autoClear:false,
-  domElement:{addEventListener:(n:string,f:unknown)=>listeners.set(n,f),removeEventListener:(n:string)=>listeners.delete(n)},getContext:()=>({isContextLost:()=>false}),getRenderTarget:()=>actual,getActiveCubeFace:()=>2,getActiveMipmapLevel:()=>0,
+  domElement:{addEventListener:(n:string,f:unknown)=>listeners.set(n,f),removeEventListener:(n:string)=>listeners.delete(n)},getContext:()=>context,getRenderTarget:()=>actual,getActiveCubeFace:()=>2,getActiveMipmapLevel:()=>0,
   getViewport:(v:T.Vector4)=>v.set(0,0,640,480),getScissor:(v:T.Vector4)=>v.set(1,2,3,4),getScissorTest:()=>true,getClearColor:(c:T.Color)=>c.set('#123456'),getClearAlpha:()=>.5,
   setRenderTarget:(v:T.WebGLRenderTarget|null)=>{actual=v;if(v===target)restores++;},setViewport:()=>{},setScissor:()=>{},setScissorTest:()=>{},setClearColor:()=>{}} as unknown as T.WebGLRenderer;
  const sky=new T.ShaderMaterial({vertexShader:'void main(){}',fragmentShader:'void main(){}'}),r=new SkyReflections(scene,renderer,sky);

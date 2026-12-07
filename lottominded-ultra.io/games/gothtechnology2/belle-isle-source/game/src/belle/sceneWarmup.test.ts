@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BoxGeometry,DataTexture,DirectionalLight,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,PerspectiveCamera,PointLight,Scene,SpotLight,type Texture,type Object3D} from 'three';
+import {AmbientLight,BoxGeometry,DataTexture,DirectionalLight,Group,HemisphereLight,InstancedMesh,LightProbe,Line,Mesh,MeshBasicMaterial,MeshStandardMaterial,PerspectiveCamera,PointLight,Points,RectAreaLight,Scene,SpotLight,Sprite,type Texture,type Object3D,type Material} from 'three';
 import {prepareColoredDetailPool,SceneWarmup} from './sceneWarmup.ts';
 import {warmLandmarkPrograms} from './landmarkPrograms.ts';
 import {WorldAtmosphere} from './worldAtmosphere.ts';
@@ -135,6 +135,76 @@ test('contact-only warmup skips mapped shadows and permits a later mapped warmup
  assert.deepEqual(calls,[false,false,true]);
 });
 
+test('a completed island receipt does not skip the four spotlights entering at a berth visibility boundary',async()=>{
+ const {scene,camera}=fixture(),berth=new Group(),calls:ReturnType<typeof topology>[]=[];
+ berth.visible=false;berth.add(...Array.from({length:4},()=>new SpotLight()));scene.add(berth);
+ const warmup=new SceneWarmup({shadowMap:{enabled:false},compileAsync:async()=>{calls.push(topology(scene));return scene;}} as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare();await warmup.prepare();assert.equal(calls.length,1);
+ berth.visible=true;await warmup.prepare();await warmup.prepare();assert.equal(calls.length,2);
+ assert.deepEqual(calls.map(c=>c.spots),[0,4]);assert.equal(berth.visible,true);
+ berth.visible=false;await warmup.prepare();assert.equal(calls.length,2,'returning to a verified topology reuses that receipt');
+});
+
+test('each hidden berth model prepares its own materials against its four-light layout and restores visibility',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),groups=[new Group(),new Group()],calls:number[]=[];
+ for(const group of groups){group.visible=false;group.add(new Mesh(),...Array.from({length:4},()=>new SpotLight()));scene.add(group);}
+ const warmup=new SceneWarmup({shadowMap:{enabled:false},compileAsync:async(root:Object3D,view:PerspectiveCamera,target:Scene)=>{
+  assert.equal(target,scene);assert.equal(view,camera);const materials:Object3D[]=[];root.traverse(object=>materials.push(object));
+  assert.deepEqual(materials,groups.map(group=>group.children[0]));calls.push(topology(scene).spots);return scene;
+ }} as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare(groups[0]);await warmup.prepare(groups[1]);
+ assert.deepEqual(calls,[4,4]);assert.deepEqual(groups.map(g=>g.visible),[false,false]);
+ await warmup.prepare(groups[0]);await warmup.prepare(groups[1]);assert.equal(calls.length,2);
+});
+
+test('warmup lighting receipts respect invisible ancestors and camera layers, including zero-intensity lights',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),parent=new Group(),spot=new SpotLight(),point=new PointLight();
+ parent.visible=false;parent.add(spot);scene.add(parent,point);point.layers.set(2);
+ let calls=0;const warmup=new SceneWarmup({shadowMap:{enabled:false},compileAsync:async()=>{calls++;return scene;}} as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare();spot.intensity=0;await warmup.prepare();assert.equal(calls,1);
+ parent.visible=true;await warmup.prepare();assert.equal(calls,2,'zero intensity still contributes to Three shader counts');
+ point.layers.set(0);await warmup.prepare();assert.equal(calls,3);
+ camera.layers.set(2);await warmup.prepare();assert.equal(calls,4,'changed camera layers also change drawable selection');
+ camera.layers.set(0);await warmup.prepare();assert.equal(calls,4);
+});
+
+test('program topology distinguishes light types and spotlight shadow/map counts but ignores positions and map identity',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();let calls=0;
+ const warmup=new SceneWarmup({shadowMap:{enabled:false},compileAsync:async()=>{calls++;return scene;}} as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare();scene.add(new AmbientLight());await warmup.prepare();assert.equal(calls,1,'ambient intensity is a uniform, not a topology variant');
+ for(const light of [new PointLight(),new RectAreaLight(),new HemisphereLight(),new LightProbe()]){
+  scene.add(light);await warmup.prepare();scene.remove(light);
+ }
+ const spot=new SpotLight();scene.add(spot);await warmup.prepare();assert.equal(calls,6);
+ spot.position.set(4,8,12);spot.color.set(0xff0000);spot.intensity=0;await warmup.prepare();assert.equal(calls,6);
+ spot.castShadow=true;await warmup.prepare();assert.equal(calls,7);
+ spot.map=new DataTexture();await warmup.prepare();assert.equal(calls,8);
+ spot.map=new DataTexture();await warmup.prepare();assert.equal(calls,8);
+ spot.castShadow=false;await warmup.prepare();assert.equal(calls,9);
+});
+
+test('changing lighting while a queued or compiling request is pending cannot certify the old topology',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),berth=new Group();berth.visible=false;berth.add(new SpotLight());scene.add(berth);
+ let calls=0,finish=()=>{};
+ const warmup=new SceneWarmup({shadowMap:{enabled:false},compileAsync:()=>{calls++;return new Promise<Scene>(resolve=>{finish=()=>resolve(scene);});}} as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ const queued=assert.rejects(warmup.prepare(),/Scene lighting changed/);berth.visible=true;await queued;assert.equal(calls,0);
+ const old=warmup.prepare(),oldFailure=assert.rejects(old,/Scene lighting changed/);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);berth.visible=false;
+ const current=warmup.prepare();assert.notEqual(current,old);finish();await oldFailure;
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,2);finish();await current;
+ berth.visible=true;const unverified=warmup.prepare();await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,3,'abandoned +1 layout was never cached');finish();await unverified;
+});
+
+test('pending layout receipts canonicalize the directional policies currently being warmed',async()=>{
+ const {scene,camera,sun}=fixture();let finish=()=>{},calls=0;
+ const warmup=new SceneWarmup({compileAsync:()=>{calls++;return new Promise<Scene>(resolve=>{finish=()=>resolve(scene);});}},scene,camera,()=>{},async()=>{});
+ const pending=warmup.prepare();await new Promise(resolve=>setImmediate(resolve));assert.equal(sun.castShadow,false);
+ assert.equal(warmup.prepare(),pending,'the temporary unshadowed policy is part of the same warmup');
+ finish();await new Promise(resolve=>setImmediate(resolve));assert.equal(sun.castShadow,true);assert.equal(warmup.prepare(),pending);
+ finish();await pending;assert.equal(calls,2);
+ sun.castShadow=false;await warmup.prepare();assert.equal(calls,2);assert.equal(sun.castShadow,false);
+});
+
 test('island batches link concurrently within one lighting policy and drain before it changes',async()=>{
  const {scene,camera,sun}=fixture();
  scene.add(...Array.from({length:193},()=>new Mesh()));
@@ -147,6 +217,58 @@ test('island batches link concurrently within one lighting policy and drain befo
  }};
  await new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{}).prepare();
  assert(peak>1&&peak<=4);assert.deepEqual(calls,[false,false,false,false,true,true,true,true]);
+});
+
+for(const parallel of [true,false]){
+ test('lighted models batch the exact full-scene material order without adding hidden or other-layer lights, parallel='+parallel,async()=>{
+  const {scene,camera,sun,bike}=fixture(),hidden=new Group(),otherLayer=new Mesh(),multi=new Mesh(new BoxGeometry(),[new MeshBasicMaterial(),new MeshBasicMaterial()]);
+  hidden.visible=false;hidden.add(multi,new SpotLight());otherLayer.layers.set(2);
+  const otherLight=new SpotLight();otherLight.layers.set(2);
+  const actors=Array.from({length:130},()=>new Mesh());bike.add(...actors);
+  const line=new Line(),points=new Points(),sprite=new Sprite();scene.add(hidden,otherLayer,otherLight,line,points,sprite);
+  const originalParents=[...actors,multi,otherLayer,line,points,sprite].map(object=>[object,object.parent] as const);
+  // WebGLRenderer.compile(scene) visits material drawables in full traversal
+  // order, regardless of visibility or material/camera layers.
+  const expected=[...actors,multi,otherLayer,line,points,sprite];
+  const materialsOf=(object:Object3D)=>{const material=(object as Mesh).material;return Array.isArray(material)?material:[material];};
+  const expectedMaterials=expected.flatMap(materialsOf);
+  const byPolicy=new Map<boolean,{objects:Object3D[];materials:Material[];sizes:number[]}>(),programs:{program:object;getUniforms():void}[]=[];
+  let yielded=false,submissions=0;
+  const submit=(root:Object3D,view:PerspectiveCamera,target:Scene)=>{
+   assert.equal(target,scene);assert.equal(view,camera);assert.equal(bike.visible,true);
+   const received:{objects:Object3D[];materials:Material[];sizes:number[]}=byPolicy.get(sun.castShadow)??{objects:[],materials:[],sizes:[]};byPolicy.set(sun.castShadow,received);
+   const objects:Object3D[]=[];root.traverse(object=>objects.push(object));
+   assert(objects.length<=64);received.sizes.push(objects.length);received.objects.push(...objects);
+   for(const object of objects)received.materials.push(...materialsOf(object));
+   const lights:Object3D[]=[];
+   const collect=(object:Object3D)=>{if('isLight' in object&&object.layers.test(camera.layers))lights.push(object);};
+   target.traverseVisible(collect);if(root!==target)root.traverseVisible(collect);
+   assert.equal(lights.length,8);assert.equal(lights.filter(light=>'isSpotLight' in light).length,2);
+   if(submissions++)assert.equal(yielded,true,'later batches cannot all execute synchronously with the first');
+   else setTimeout(()=>{yielded=true;},0);
+   programs.push({program:{},getUniforms(){}});
+  };
+  const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>({
+   getExtension:()=>parallel?{COMPLETION_STATUS_KHR:1}:null,LINK_STATUS:2,isContextLost:()=>false,flush(){},getProgramParameter:()=>true,
+  }),compile:submit,compileAsync(){throw Error('Native program readiness must remain owned even without KHR');}};
+  await new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{}).prepare(bike);
+  assert.equal(submissions,6);
+  for(const policy of [false,true]){
+   assert.deepEqual(byPolicy.get(policy)!.sizes,[64,64,7]);
+   assert.deepEqual(byPolicy.get(policy)!.objects,expected);assert.deepEqual(byPolicy.get(policy)!.materials,expectedMaterials);
+  }
+  assert.equal(bike.visible,false);assert.equal(hidden.visible,false);assert.equal(otherLayer.layers.mask,4);assert.equal(sun.castShadow,true);
+  for(const [object,parent] of originalParents)assert.equal(object.parent,parent);
+ });
+}
+
+for(const parallel of [true,false])test('cancelling between full-scene model batches prevents every remaining native submission, parallel='+parallel,async()=>{
+ const {scene,camera,sun,bike}=fixture();bike.add(...Array.from({length:130},()=>new Mesh()));
+ const cancel=new AbortController(),programs:{program:object;getUniforms():void}[]=[];let calls=0;
+ const renderer={info:{programs},getContext:()=>({getExtension:()=>parallel?{COMPLETION_STATUS_KHR:1}:null,LINK_STATUS:2,isContextLost:()=>false,flush(){},getProgramParameter:()=>true}),
+  compile(){calls++;setTimeout(()=>cancel.abort(),0);},compileAsync(){throw Error('unexpected fallback');}};
+ await assert.rejects(new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{}).prepare(bike,cancel.signal),{name:'AbortError'});
+ assert.equal(calls,1);assert.equal(bike.visible,false);assert.equal(sun.castShadow,true);
 });
 
 test('a fixed directional light needs one mapped topology and polls shared programs only once',async()=>{

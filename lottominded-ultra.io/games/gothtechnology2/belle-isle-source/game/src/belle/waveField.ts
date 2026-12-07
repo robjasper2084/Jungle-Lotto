@@ -2,6 +2,16 @@ import * as T from 'three';
 import {riverWaveGLSL} from './riverWaves.ts';
 import {RIVER_PATCH_SIZE as size,RIVER_PATCH_SEGMENTS as n} from './riverPatch.ts';
 import type {DisplayedWaterFrame} from './displayedWater.ts';
+import {captureStartupContext,checkStartupContext,checkStartupAbort} from './startupWork.ts';
+
+const liveWaveFields=new WeakMap<T.WebGLRenderer,Set<(signal?:AbortSignal)=>void>>();
+export function recoverWaveFields(renderer:T.WebGLRenderer,signal?:AbortSignal){
+ const stamp=captureStartupContext(renderer);
+ for(const recover of liveWaveFields.get(renderer)??[]){
+  checkStartupAbort(signal);checkStartupContext(renderer,stamp,'river height recovery');recover(signal);
+ }
+ checkStartupAbort(signal);checkStartupContext(renderer,stamp,'river height recovery');
+}
 
 // RG8 packs elevation within 4 microns without a float-target extension.
 export const waveReadGL=`
@@ -34,13 +44,36 @@ export function waveField(renderer:T.WebGLRenderer){
   }`
  }));
  pass.name='River displacement pass';pass.frustumCulled=false;
- let previous:DisplayedWaterFrame|undefined;
- return {gridScale,texture:target.texture,update(f:DisplayedWaterFrame){
-  if(f.flat||previous&&previous.scale===f.scale&&previous.time===f.time&&previous.centreX===f.centreX&&previous.centreZ===f.centreZ)return;
+ let previous:DisplayedWaterFrame|undefined,lastFrame:DisplayedWaterFrame|undefined,generation=0,disposed=false;
+ let resourcesRetired=false;
+ const retireResources=()=>{if(resourcesRetired)return;resourcesRetired=true;target.dispose();pass.geometry.dispose();pass.material.dispose();};
+ // The CPU frame may remain unchanged while its GPU height field is lost.
+ // Invalidate without rendering from an event listener; the next owned water
+ // pass repopulates the original target before the river samples it.
+ const invalidate=()=>{generation++;previous=undefined;if(renderer.getContext().isContextLost())retireResources();};
+ renderer.domElement.addEventListener('webglcontextlost',invalidate);
+ renderer.domElement.addEventListener('webglcontextrestored',invalidate);
+ function update(f:DisplayedWaterFrame){
+  if(disposed)return;
+  if(renderer.getContext().isContextLost()){previous=undefined;return;}
+  if(f.flat||previous&&previous.scale===f.scale&&previous.time===f.time&&previous.centreX===f.centreX&&previous.centreZ===f.centreZ){lastFrame=f;return;}
+  const epoch=generation;
   gridScale.value=f.scale??1;time.value=f.time;centre.value.set(f.centreX,f.centreZ);
   const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel(),shadow=renderer.shadowMap.needsUpdate;
   const xr=renderer.xr.enabled;
-  try{renderer.xr.enabled=false;renderer.setRenderTarget(target);renderer.render(pass,camera);previous=f;}
+  try{resourcesRetired=false;renderer.xr.enabled=false;renderer.setRenderTarget(target);renderer.render(pass,camera);previous=epoch===generation&&!renderer.getContext().isContextLost()?f:undefined;if(previous)lastFrame=f;}
   finally{renderer.setRenderTarget(old,face,level);renderer.xr.enabled=xr;renderer.shadowMap.needsUpdate=shadow;}
+ }
+ const recover=(signal?:AbortSignal)=>{
+  if(disposed||!lastFrame)return;
+  const stamp=captureStartupContext(renderer);checkStartupAbort(signal);checkStartupContext(renderer,stamp,'river height owner recovery');
+  previous=undefined;retireResources();update(lastFrame);
+  checkStartupAbort(signal);checkStartupContext(renderer,stamp,'river height owner recovery');
+ };
+ let owners=liveWaveFields.get(renderer);if(!owners){owners=new Set();liveWaveFields.set(renderer,owners);}owners.add(recover);
+ return {gridScale,texture:target.texture,update,dispose(){
+  if(disposed)return;disposed=true;owners.delete(recover);if(!owners.size)liveWaveFields.delete(renderer);
+  renderer.domElement.removeEventListener('webglcontextlost',invalidate);renderer.domElement.removeEventListener('webglcontextrestored',invalidate);
+  retireResources();
  }};
 }
