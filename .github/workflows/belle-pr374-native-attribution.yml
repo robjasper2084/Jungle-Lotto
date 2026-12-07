@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BELLE_ORIGINAL_SOURCE_SHA: be5c1a251f84a456838d0be5a9b6398d47ec19e7
+  BELLE_ORIGINAL_SOURCE_SHA: da43cc20bcd91257f7673f9f69fcee435ff82d8f
   BELLE_ORIGINAL_DRIVER_BLOB: 98b3746fbee0366667bc25499fbb77503eccb33f
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
       - name: Checkout exactly the failing full-scene source, not this diagnostic PR
         uses: actions/checkout@v4
         with:
-          ref: be5c1a251f84a456838d0be5a9b6398d47ec19e7
+          ref: da43cc20bcd91257f7673f9f69fcee435ff82d8f
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -77,7 +77,10 @@ jobs:
           const ready='if(!prepared){prepared=true;startup.ready(destinations.length);graphicsGuard.ready();';
           await patch('src/belle/main.ts',[
            [frame,'(globalThis as any).__belleShaderVariants?.position(manualPose.x,manualPose.z,active,clock);'+frame],
-           [ready,ready+'(globalThis as any).__belleShaderVariants?.asset("startup","ready");']
+           [ready,ready+'(globalThis as any).__belleShaderVariants?.asset("startup","ready");'],
+           ["const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{","const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{(globalThis as any).__belleShaderVariants?.position(x,z,false,clock);(globalThis as any).__belleShaderVariants?.asset('warmup',primeGameplay?'gameplay-begin':'title-begin');"],
+           ["if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z);","if(primeGameplay&&appleMetal){(globalThis as any).__belleShaderVariants?.asset('dock','prepare-begin');await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z);(globalThis as any).__belleShaderVariants?.asset('dock','prepare-complete');}"],
+           ["await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);","await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);(globalThis as any).__belleShaderVariants?.asset('warmup',primeGameplay?'gameplay-end':'title-end');"]
           ]);
           await patch('src/belle/autonomousUnicyclist.ts',[
            ['this.isLoading=true;','this.isLoading=true;(globalThis as any).__belleShaderVariants?.asset("unicyclist","decode-start");'],
@@ -119,7 +122,7 @@ jobs:
       - name: Checkout only the same original driver and runtime package manifests
         uses: actions/checkout@v4
         with:
-          ref: be5c1a251f84a456838d0be5a9b6398d47ec19e7
+          ref: da43cc20bcd91257f7673f9f69fcee435ff82d8f
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -293,6 +296,12 @@ jobs:
            if(!p||!q)return null;
            return Object.fromEntries([...new Set([...Object.keys(p),...Object.keys(q)])].filter(k=>JSON.stringify(p[k])!==JSON.stringify(q[k])).map(k=>[k,[p[k]??null,q[k]??null]]));
           };
+          const warmup=data.events.filter(e=>!e.active&&e.cacheMiss);
+          const warmKeys=new Set(warmup.map(e=>e.key));
+          const warmMaterials=new Set(warmup.map(e=>e.material.id+':'+e.key));
+          const crosscheck=data.events.filter(e=>nearby(e)&&e.cacheMiss).map(e=>({at:e.at,x:e.x,z:e.z,key:e.key,material:e.material,object:e.object,spotlights:e.spotlights?.length,priorWarmupKey:warmKeys.has(e.key),priorWarmupMaterialKey:warmMaterials.has(e.material.id+':'+e.key)}));
+          await writeFile(dir+'/warmup-vs-ride.json',JSON.stringify({source:process.env.BELLE_ORIGINAL_SOURCE_SHA,warmupEvents:warmup,assets:data.assets,crosscheck},null,2)+'\n');
+          console.log('Warmup versus ride cache misses:',JSON.stringify({warmupKeys:warmKeys.size,warmupMaterialKeys:warmMaterials.size,nearbyMisses:crosscheck.length,first:crosscheck.slice(0,25),warmupFiveSpotlightMisses:warmup.filter(e=>e.spotlights?.length===5).length,assets:data.assets.filter(e=>e.kind==='warmup'||e.kind==='dock')}));
           const selected=data.events.filter(nearby).map(e=>({...e,parameterChanges:changes(e.previousObjectKey??e.previousMaterialKey,e.key)}));
           const slow=data.slow.filter(nearby).sort((a,b)=>b.ms-a.ms).map(e=>({...e,parameterChanges:changes(e.selection?.previousObjectKey??e.selection?.previousMaterialKey,e.programKey??e.selection?.key)}));
           const result={source:process.env.BELLE_ORIGINAL_SOURCE_SHA,device,diagnosticOnly:true,releaseAcceptance:false,originalDriverPassed:profile.passed,actualGpu:profile.actualGpu,discarded:data.discarded,keyCount:data.keys.length,eventCount:data.events.length,nearbySelections:selected,nearbySlowCalls:slow,assetEvents:data.assets,materialChangeCount:data.materialChanges.length,limitations:['Observed program lookup/cache-key changes and CPU wall time, not GPU completion or proof that every change causes a stall.','Instrumentation adds overhead; compare uninstrumented original acceptance separately.']};
