@@ -122,7 +122,7 @@ test('prewarms a previously linked depth shader actually selected in the shadow 
   info,properties:{get:(material:unknown)=>{
    assert.equal(material,depth);return {currentProgram:preexisting};
   }},
-  renderBufferDirect(_camera:unknown,drawScene:unknown){
+  renderBufferDirect(_camera:unknown,drawScene:unknown,..._args:unknown[]){
    assert.equal(drawScene,null);depthDraws++;
   },
   shadowMap:{enabled:true,needsUpdate:false},
