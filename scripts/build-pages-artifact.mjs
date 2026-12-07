@@ -135,6 +135,25 @@ async function copyInBatches(files, batchSize = 16) {
   return totalBytes;
 }
 
+function referenceCorpusIncludes(chunks, token) {
+  if (token === "") return true;
+  if (chunks.some((chunk) => chunk.includes(token))) return true;
+  // Files were joined with LF in the original corpus. Only tokens containing
+  // LF can match across file boundaries; retain that exact behavior.
+  if (!token.includes("\n")) return false;
+  if (token === "\n") return chunks.length > 1;
+  const overlap = token.length - 1;
+  let tail = (chunks[0] ?? "").slice(-overlap);
+  for (let index = 1; index < chunks.length; index++) {
+    const chunk = chunks[index];
+    if ((tail + "\n" + chunk.slice(0, overlap)).includes(token)) return true;
+    tail = chunk.length >= overlap
+      ? chunk.slice(-overlap)
+      : (tail + "\n" + chunk).slice(-overlap);
+  }
+  return false;
+}
+
 async function buildReferenceCorpus(files, batchSize = 32) {
   const textFiles = files.filter((file) =>
     referenceTextExtensions.has(extname(file).toLowerCase()),
@@ -149,10 +168,12 @@ async function buildReferenceCorpus(files, batchSize = 32) {
         return readFile(source, "utf8");
       }),
     );
-    chunks.push(...contents);
+    // Normalize each file separately: LF separators break contextual casing.
+    // Never concatenate the entire corpus into a single V8 string.
+    chunks.push(...contents.map((content) => content.toLowerCase()));
   }
 
-  return chunks.join("\n").toLowerCase();
+  return { includes: (token) => referenceCorpusIncludes(chunks, token) };
 }
 
 function mediaReferenceTokens(file) {
