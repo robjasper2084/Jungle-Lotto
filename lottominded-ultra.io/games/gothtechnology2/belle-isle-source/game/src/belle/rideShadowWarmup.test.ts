@@ -101,3 +101,45 @@ test('native loading prepares only newly submitted real shadow-depth programs',a
   assert.equal(target,null);assert.equal(geometry.drawRange.count,Infinity);
  }finally{geometry.dispose();material.dispose();}
 });
+
+test('prewarms a previously linked depth shader actually selected in the shadow pass',async()=>{
+ const scene=new Scene(),rider=new Group(),lamp=new DirectionalLight();
+ lamp.castShadow=true;scene.add(rider,lamp,lamp.target);
+ const geometry=new BoxGeometry(),depth=new MeshDepthMaterial();
+ const used=new Mesh(geometry,depth);
+ const preexisting={program:{} as WebGLProgram,getUniforms(){reflections++;}};
+ let reflections=0,linkQueries=0,depthDraws=0;
+ let target:WebGLRenderTarget|null=null;
+ const info={programs:[preexisting]}; // No new shader appended during warmup.
+ const gl={
+  LINK_STATUS:35714,getExtension:()=>null,isContextLost:()=>false,
+  getProgramParameter:(program:WebGLProgram,mode:number)=>{
+   assert.equal(program,preexisting.program);assert.equal(mode,35714);linkQueries++;return true;
+  },
+  flush(){},fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,deleteSync(){}
+ };
+ const fake={
+  info,properties:{get:(material:unknown)=>{
+   assert.equal(material,depth);return {currentProgram:preexisting};
+  }},
+  renderBufferDirect(_camera:unknown,drawScene:unknown){
+   assert.equal(drawScene,null);depthDraws++;
+  },
+  shadowMap:{enabled:true,needsUpdate:false},
+  getContext:()=>gl,getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},
+  render(_scene:Scene,camera:unknown){
+   assert.equal(_scene,scene);assert(target);
+   this.renderBufferDirect(camera,null,geometry,depth,used,null);
+   this.renderBufferDirect(camera,null,geometry,depth,used,null);
+  }
+ };
+ try{
+  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,394,712,undefined,false,true);
+  assert.equal(depthDraws,2,'Original two shadow submissions remain unchanged');
+  assert.equal(reflections,1,'The existing program is reflected exactly once');
+  assert.equal(linkQueries,1,'Existing GL status is checked before the live ride');
+  assert.equal(info.programs.length,1,'No new shader was created to make the test pass');
+  assert.equal(target,null);assert.equal(geometry.drawRange.count,Infinity);
+ }finally{geometry.dispose();depth.dispose();}
+});
