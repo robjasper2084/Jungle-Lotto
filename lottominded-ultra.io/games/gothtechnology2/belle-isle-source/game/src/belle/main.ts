@@ -385,7 +385,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // five-light gameplay views. No extra view or simulation step.
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    // Complete real depth-program status both at title bridge views AND after
+    // the selected OneWheel's five-light gameplay topology is installed.
+    // All this work happens under the existing preparing lock on native Metal.
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&(warmCrossing||primeGameplay));
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
    };
    const warmApproach=warmCrossing&&appleMetal;
