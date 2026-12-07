@@ -1,5 +1,5 @@
 /** Bounded manual-capture CPU observations. No frame or GPU policy changes. */
-import {copyRenderSubmissionFrame,renderSubmissionOperationNames,type RenderSubmissionFrame} from './renderSubmissionDiagnostics.ts';
+import {copyRenderSubmissionFrame,renderSubmissionOperationNames,programInspectionNames,type RenderSubmissionFrame,type RenderSubmissionOperation} from './renderSubmissionDiagnostics.ts';
 export interface NatureRenderFrame {
  renderPasses:number;selectionCpuMs:number;captureCpuMs:number;cullCpuMs:number;
  selectionRefreshes:number;captureCalls:number;farPoolViewCalls:number;
@@ -62,21 +62,27 @@ export class RenderDiagnosticsSummary {
  report(){return {profiledCallbacks:this.count,invalidDiagnosticSamples:this.invalid,totals:{...this.totals},maxima:{...this.maxima},callbacksWithSelectionRefresh:{...this.refreshed},callbacksWithoutSelectionRefresh:{...this.retained},topRenderWork:this.top.slice().sort((a,b)=>b.renderMs-a.renderMs).map(copyRenderWorkRow),note:RENDER_DIAGNOSTICS_NOTE};}
 }
 
-export const SUBMISSION_DIAGNOSTICS_NOTE='Manual eligible-render-window CPU observations only. Direct draw timing includes nested GL operations; do not sum those inclusive categories. outsideDirectCpuMs identifies operation time observed outside renderer.renderBufferDirect. matrix times the world scene updateMatrixWorld call, not every camera update. GL-call durations can include synchronous driver work and are not GPU execution time. Hook coverage is recorded separately; missing hooks are not zero-cost evidence. No upload byte count is inferred. Top direct draws retain at most three bounded object/material labels per callback. The observer adds CPU work and does not change frame acceptance, FPS, graphics or GPU pacing.';
+export const SUBMISSION_DIAGNOSTICS_NOTE='Manual eligible-render-window CPU observations only. Direct draw timing includes nested GL operations; do not sum those inclusive categories. outsideDirectCpuMs identifies operation time observed outside renderer.renderBufferDirect. matrix times the world scene updateMatrixWorld call, not every camera update. GL-call durations can include synchronous driver work and are not GPU execution time. Hook coverage is recorded separately; missing hooks are not zero-cost evidence. No upload byte count is inferred. programInspection separates the original status/log, uniform and attribute calls while retaining the inclusive historical programStatus total; absence is unavailable rather than zero. Top direct draws retain at most three bounded object/material labels per callback. The observer adds CPU work and does not change frame acceptance, FPS, graphics or GPU pacing.';
 type SubmissionOperationTotals={calls:number;cpuMs:number;maxCallCpuMs:number;maxFrameCpuMs:number;outsideDirectCalls:number;outsideDirectCpuMs:number;maxOutsideDirectFrameCpuMs:number};
 const submissionOperationTotals=():SubmissionOperationTotals=>({calls:0,cpuMs:0,maxCallCpuMs:0,maxFrameCpuMs:0,outsideDirectCalls:0,outsideDirectCpuMs:0,maxOutsideDirectFrameCpuMs:0});
 /** Totals only; located samples share the existing bounded render/slow lists. */
 export class RenderSubmissionSummary {
  private count=0;private invalid=0;
  private operations=Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,submissionOperationTotals()])) as Record<typeof renderSubmissionOperationNames[number],SubmissionOperationTotals>;
+ private inspectionCount=0;
+ private inspection=Object.fromEntries(programInspectionNames.map(name=>[name,submissionOperationTotals()])) as Record<typeof programInspectionNames[number],SubmissionOperationTotals>;
+ private accumulate(total:SubmissionOperationTotals,value:RenderSubmissionOperation){
+   total.calls+=value.calls;total.cpuMs+=value.cpuMs;total.maxCallCpuMs=Math.max(total.maxCallCpuMs,value.maxCpuMs);total.maxFrameCpuMs=Math.max(total.maxFrameCpuMs,value.cpuMs);
+   total.outsideDirectCalls+=value.outsideDirectCalls;total.outsideDirectCpuMs+=value.outsideDirectCpuMs;total.maxOutsideDirectFrameCpuMs=Math.max(total.maxOutsideDirectFrameCpuMs,value.outsideDirectCpuMs);
+ }
  invalidSample(){this.invalid++;}
  add(frame:RenderSubmissionFrame){
   this.count++;
-  for(const name of renderSubmissionOperationNames){
-   const value=frame.operations[name],total=this.operations[name];
-   total.calls+=value.calls;total.cpuMs+=value.cpuMs;total.maxCallCpuMs=Math.max(total.maxCallCpuMs,value.maxCpuMs);total.maxFrameCpuMs=Math.max(total.maxFrameCpuMs,value.cpuMs);
-   total.outsideDirectCalls+=value.outsideDirectCalls;total.outsideDirectCpuMs+=value.outsideDirectCpuMs;total.maxOutsideDirectFrameCpuMs=Math.max(total.maxOutsideDirectFrameCpuMs,value.outsideDirectCpuMs);
+  for(const name of renderSubmissionOperationNames)this.accumulate(this.operations[name],frame.operations[name]);
+  if(frame.programInspection){
+   this.inspectionCount++;
+   for(const name of programInspectionNames)this.accumulate(this.inspection[name],frame.programInspection[name]);
   }
  }
- report(){return {profiledCallbacks:this.count,invalidDiagnosticSamples:this.invalid,operations:Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,{...this.operations[name]}])),note:SUBMISSION_DIAGNOSTICS_NOTE};}
+ report(){return {profiledCallbacks:this.count,invalidDiagnosticSamples:this.invalid,operations:Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,{...this.operations[name]}])),...(this.inspectionCount?{programInspectionProfiledCallbacks:this.inspectionCount,programInspection:Object.fromEntries(programInspectionNames.map(name=>[name,{...this.inspection[name]}]))}:{}),note:SUBMISSION_DIAGNOSTICS_NOTE};}
 }

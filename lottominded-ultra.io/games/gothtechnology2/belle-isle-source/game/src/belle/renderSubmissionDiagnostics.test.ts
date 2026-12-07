@@ -204,3 +204,29 @@ test('snapshots and resets are isolated; malformed values are rejected without r
   assert.equal(copyRenderSubmissionFrame({get operations(){throw Error('bad');}}),null);
   assert.equal(copyRenderSubmissionFrame(null),null);probe.dispose();
 });
+
+test('program status retains its original union while recording separate query, uniform and attribute calls',()=>{
+  let time=0,originalCalls=0;
+  const gl={
+    getProgramParameter(){originalCalls++;time+=2;gl.getActiveUniform();time+=3;return true;},
+    getActiveUniform(){originalCalls++;time+=7;return 'uniform';},
+    getAttribLocation(){originalCalls++;time+=11;return 4;},
+    getUniformLocation(){originalCalls++;time+=13;return null;}
+  };
+  const probe=installRenderSubmissionProbe({getContext:()=>gl},{},()=>time);
+  probe.beginFrame(true);
+  assert.equal(gl.getProgramParameter(),true);assert.equal(gl.getAttribLocation(),4);assert.equal(gl.getUniformLocation(),null);
+  const frame=probe.finishFrame()!;
+  assert.equal(originalCalls,4);
+  assert.equal(frame.operations.programStatus.calls,4);
+  assert.equal(frame.operations.programStatus.cpuMs,36);
+  assert.equal(frame.programInspection?.statusQuery.cpuMs,12);
+  assert.equal(frame.programInspection?.uniformInspection.cpuMs,20);
+  assert.equal(frame.programInspection?.attributeInspection.cpuMs,11);
+  assert.equal(frame.programInspection?.uniformInspection.calls,2);
+  const legacy={...frame};delete legacy.programInspection;
+  assert.equal(copyRenderSubmissionFrame(legacy)?.programInspection,undefined);
+  const malformed=copyRenderSubmissionFrame(frame)!;malformed.programInspection!.statusQuery.cpuMs=NaN;
+  assert.equal(copyRenderSubmissionFrame(malformed),null);
+  probe.dispose();
+});

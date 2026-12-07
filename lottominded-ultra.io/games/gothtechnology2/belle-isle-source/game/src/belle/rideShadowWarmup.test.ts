@@ -4,7 +4,7 @@ import {
  BoxGeometry,DirectionalLight,Group,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
  type WebGLRenderer
 } from 'three';
-import {warmRideShadows} from './rideShadowWarmup.ts';
+import {warmRideShadows,withRideWarmupPose} from './rideShadowWarmup.ts';
 
 test('ride warmup submits a bounded depth draw and restores the live renderer',async()=>{
  const scene=new Scene();
@@ -71,4 +71,35 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw);
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
+});
+
+test('aerial preparation places the original model at the observed coordinates and restores matrices on failure',async()=>{
+ const scene=new Scene(),rider=new Group(),child=new Group();scene.add(rider);rider.add(child);
+ rider.position.set(12,3,17);rider.rotation.set(.15,.8,.12,'YXZ');child.position.set(1,2,3);
+ scene.updateMatrixWorld(true);child.matrixWorldAutoUpdate=false;
+ const pos=rider.position.toArray(),q=rider.quaternion.toArray(),matrix=rider.matrix.toArray(),world=child.matrixWorld.toArray();
+ await assert.rejects(withRideWarmupPose(rider,{x:421.6,y:25,z:627.4,heading:1},async()=>{
+  assert.deepEqual(rider.position.toArray(),[421.6,25,627.4]);
+  assert.notDeepEqual(child.matrixWorld.toArray(),world);throw Error('test failure');
+ }),/test failure/);
+ assert.deepEqual(rider.position.toArray(),pos);assert.deepEqual(rider.quaternion.toArray(),q);
+ assert.deepEqual(rider.matrix.toArray(),matrix);assert.deepEqual(child.matrixWorld.toArray(),world);assert.equal(child.matrixWorldAutoUpdate,false);
+});
+test('strict color warmup verifies the actual reused program and refuses an absent rider draw',async()=>{
+ const scene=new Scene(),rider=new Group(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial()),view=new PerspectiveCamera();
+ scene.add(rider);rider.add(mesh);rider.visible=false;let reflected=0,drawRider=true,linked=true;
+ const handle={},program={program:handle,getUniforms(){reflected++;}};
+ const fake={
+  shadowMap:{enabled:false},renderBufferDirect(..._args:unknown[]){},
+  properties:{get(){return {currentProgram:program};}},
+  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,flush(){},deleteSync(){},LINK_STATUS:2,getExtension:()=>({COMPLETION_STATUS_KHR:1}),getProgramParameter:(p:object,key:number)=>{assert.equal(p,handle);return key===1||linked;}}),
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(target:Vector4)=>target.set(0,0,10,10),getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
+  render(s:Scene,c:PerspectiveCamera){if(drawRider)this.renderBufferDirect(c,s,mesh.geometry,mesh.material,mesh,null);}
+ };
+ const warm=()=>warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true);
+ await warm();assert.equal(reflected,1);assert.equal(rider.visible,false);
+ linked=false;await assert.rejects(warm(),/program was not ready/);assert.equal(rider.visible,false);
+ linked=true;drawRider=false;await assert.rejects(warm(),/did not exercise/);assert.equal(rider.visible,false);
+ mesh.geometry.dispose();mesh.material.dispose();
 });

@@ -4,13 +4,30 @@ import {
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 
+export type RideWarmupPose={x:number;y:number;z:number;heading:number};
+/** Preparation-only transform of the original authored root, not a clone or
+ * physics teleport. Restore even explicitly frozen descendant matrices. */
+export async function withRideWarmupPose<T>(rider:Object3D,pose:RideWarmupPose,work:()=>Promise<T>):Promise<T>{
+ const position=rider.position.clone(),rotation=rider.rotation.clone(),quaternion=rider.quaternion.clone();
+ const states:{object:Object3D;matrix:Object3D['matrix'];world:Object3D['matrixWorld'];auto:boolean;dirty:boolean}[]=[];
+ rider.traverse(object=>states.push({object,matrix:object.matrix.clone(),world:object.matrixWorld.clone(),auto:object.matrixWorldAutoUpdate,dirty:object.matrixWorldNeedsUpdate}));
+ try{
+  for(const {object} of states)object.matrixWorldAutoUpdate=true;
+  rider.position.set(pose.x,pose.y,pose.z);rider.rotation.set(0,pose.heading,0,'YXZ');rider.updateMatrix();rider.updateMatrixWorld(true);
+  return await work();
+ }finally{
+  rider.position.copy(position);rider.rotation.copy(rotation);rider.quaternion.copy(quaternion);
+  for(const state of states){state.object.matrix.copy(state.matrix);state.object.matrixWorld.copy(state.world);state.object.matrixWorldAutoUpdate=state.auto;state.object.matrixWorldNeedsUpdate=state.dirty;}
+ }
+}
+
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,verifyDrawPrograms=false){
  const gl=renderer.getContext() as WebGL2RenderingContext;
- if(gl.isContextLost())return;
+ if(gl.isContextLost()){if(verifyDrawPrograms)throw Error('Ride shader preparation lost its WebGL context');return;}
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
@@ -22,6 +39,17 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const previousScissor=launchView?renderer.getScissor(new Vector4()):undefined;
  const scissorTest=launchView?renderer.getScissorTest():false;
  const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
+ // Observe actual color/depth program handles, including reused programs.
+ // This is limited to the preparation draw, never the gameplay render loop.
+ type Program={program:WebGLProgram;getUniforms():unknown};
+ const programs=new Set<Program>(),riderObjects=new Set<Object3D>();let riderProgram=false;
+ if(verifyDrawPrograms)rider.traverse(object=>riderObjects.add(object));
+ const submit:WebGLRenderer['renderBufferDirect']=function(view,drawScene,geometry,material,object,group){
+  draw.call(renderer,view,drawScene,geometry,material,object,group);
+  if(!verifyDrawPrograms)return;
+  const entry=(renderer.properties.get(material) as {currentProgram?:Program}).currentProgram;
+  if(entry?.program){programs.add(entry);if(riderObjects.has(object)&&drawScene!==null)riderProgram=true;}
+ };
  const offset=light?new Vector3(x-light.target.position.x,0,z-light.target.position.z):undefined;
  if(light&&offset){
   light.position.add(offset);light.target.position.add(offset);
@@ -36,7 +64,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     if(drawScene!==null)return;
     const {start,count}=geometry.drawRange;
     geometry.setDrawRange(start,Math.min(count,3));
-    try{draw.call(this,view,drawScene,geometry,material,object,group);}
+    try{submit.call(this,view,drawScene,geometry,material,object,group);}
     finally{geometry.setDrawRange(start,count);}
    };
    renderer.setRenderTarget(target);
@@ -46,7 +74,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    // A render target uses different color output state from the screen.
    // Scratch views only need to warm shaders and vertex bindings. The actual
    // launch view can also exercise full-viewport rasterization and resolve.
-   renderer.renderBufferDirect=draw;
+   renderer.renderBufferDirect=verifyDrawPrograms?submit:draw;
    renderer.setRenderTarget(null);
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
@@ -70,6 +98,17 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   gate.submitted();
   while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline)
    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+  if(verifyDrawPrograms){
+   if(gl.isContextLost()||gate.pending)throw Error('Ride draw preparation GPU completion was not confirmed');
+   if(!riderProgram||!programs.size)throw Error('Ride draw preparation did not exercise the selected model');
+   const extension=gl.getExtension('KHR_parallel_shader_compile');
+   for(const entry of programs){
+    if(gl.isContextLost()||(extension&&!gl.getProgramParameter(entry.program,extension.COMPLETION_STATUS_KHR))||!gl.getProgramParameter(entry.program,gl.LINK_STATUS))
+     throw Error('Actual ride draw program was not ready');
+    // Three r185 initializes the reflected uniform and attribute caches here.
+    entry.getUniforms();
+   }
+  }
  }finally{gate.clear();}
 }
 
