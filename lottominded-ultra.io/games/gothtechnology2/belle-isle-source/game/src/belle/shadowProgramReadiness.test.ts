@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {finishWarmShadowPrograms,type PendingShadowProgram} from './shadowProgramReadiness.ts';
+import {beginWarmupProgramBatch,finishWarmShadowPrograms,type PendingShadowProgram} from './shadowProgramReadiness.ts';
 
 function fakeGL(options:{parallel?:boolean;cycles?:number;link?:boolean;lost?:boolean}={}){
   const gl={LINK_STATUS:35714,flushCount:0,statusCalls:[] as number[],complete:0,
@@ -79,4 +79,31 @@ test('does not reflect another program after context loss during link',async()=>
   const entries=programs(2).map(p=>({...p,getUniforms(){reflections++;}}));
   await assert.rejects(finishWarmShadowPrograms(gl as never,entries),/context lost/);
   assert.equal(reflections,0);assert.deepEqual(gl.statusCalls,[35714]);
+});
+
+
+test('context loss and restoration invalidate the same context during polling',async()=>{
+ const gl=fakeGL({parallel:true,cycles:1}),canvas=new EventTarget(),entries=programs();
+ const batch=beginWarmupProgramBatch(canvas,gl as never,()=>gl,()=>entries);
+ try{
+  batch.remember(entries[0]);
+  await assert.rejects(batch.finish({sleep:async()=>{canvas.dispatchEvent(new Event('webglcontextlost'));canvas.dispatchEvent(new Event('webglcontextrestored'));gl.complete++;}}),/generation changed/);
+  assert.deepEqual(gl.statusCalls,[37297]);
+ }finally{batch.dispose();}
+});
+test('a disposed program during polling never receives a subsequent status query',async()=>{
+ const gl=fakeGL({parallel:true,cycles:1}),canvas=new EventTarget(),entries=programs();
+ const batch=beginWarmupProgramBatch(canvas,gl as never,()=>gl,()=>entries);
+ try{
+  batch.remember(entries[0]);
+  await assert.rejects(batch.finish({sleep:async()=>{entries.length=0;gl.complete++;}}),/replaced or disposed/);
+  assert.deepEqual(gl.statusCalls,[37297]);
+ }finally{batch.dispose();}
+});
+test('mutated handles cannot reuse a verified program receipt',async()=>{
+ const gl=fakeGL(),canvas=new EventTarget(),entries=programs();
+ const batch=beginWarmupProgramBatch(canvas,gl as never,()=>gl,()=>entries);
+ try{batch.remember(entries[0]);entries[0].program={} as WebGLProgram;
+  await assert.rejects(batch.finish(),/replaced or disposed/);assert.equal(gl.statusCalls.length,0);
+ }finally{batch.dispose();}
 });
