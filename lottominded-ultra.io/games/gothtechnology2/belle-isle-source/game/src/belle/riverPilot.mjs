@@ -40,12 +40,12 @@ export function riverPilot(host,p,home,exit){
  dialog.id='river-pilot';
  css.textContent=`#river-pilot{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
  #river-pilot::backdrop{background:transparent;backdrop-filter:none}
- body:has(#river-pilot) > :not(#game,#river-pilot,#seabreacher-review,style,script){visibility:hidden}
+ body:has(#river-pilot) > :not(#game,#river-pilot,#seabreacher-review,.graphics-recovery,style,script){visibility:hidden}
  #river-pilot #r-dial{top:15px;bottom:auto}`;
- let active=true,first=!!host.first,clock=host.time(0);
- const keys=new Set(),toggle=()=>first=!first;
+ let active=true,inputSuspended=false,first=!!host.first,clock=host.time(0);
+ const keys=new Set(),toggle=()=>{if(!inputSuspended)first=!first};
  const burst=waterBurst(scene);
- let lab,loading=false,leap=false,note='',noteUntil=0;
+ let lab,loading=false,leap=false,note='',noteUntil=0,diveGeneration=0,reopenRiver=false;
  // The charted river supports surface travel only. Preflight the full
  // above-water arc, then retain the regular per-step horizontal sweep.
  function clearArc(){
@@ -60,34 +60,55 @@ export function riverPilot(host,p,home,exit){
   return true;
  }
  async function dive(){
-  if(h.alt||lab||loading||!active)return;
+  if(h.alt||lab||loading||!active||inputSuspended)return;
+  const generation=++diveGeneration;
   loading=true;reset();h.speed=h.drive=h.helm=0;
   const b=pad.d.querySelector('[data-cmd=basin]');b.textContent='Loading…';
   try{
    const {openSeabreacherReview}=await import('./seabreacherZReview.mjs');
-   if(!active)return;
+   if(!active||inputSuspended||generation!==diveGeneration)return;
    dialog.close();
    lab=openSeabreacherReview({river:true,silver:!red,first,closed(){
     lab=undefined;reset();
-    if(active){dialog.showModal();pad.prefs.load();b.focus()}
+    if(active){
+     if(inputSuspended){reopenRiver=true;return}
+     dialog.showModal();pad.prefs.load();b.focus()
+    }
    }});
+   lab.setInputSuspended(inputSuspended);
    b.textContent='↓ Dive basin';
   }catch(err){
-   console.error(err);if(active&&!dialog.open)dialog.showModal();b.textContent='Retry dive';
-  }finally{loading=false}
+   if(!active||inputSuspended||generation!==diveGeneration)return;
+   console.error(err);if(!dialog.open)dialog.showModal();b.textContent='Retry dive';
+  }finally{if(generation===diveGeneration)loading=false}
  }
- const pad=createBoatPad({kind:'river',dive,camera:toggle,action:()=>dispose(),allowed:()=>active});
+ const pad=createBoatPad({kind:'river',dive,camera:toggle,action:()=>{if(!inputSuspended)dispose()},allowed:()=>active&&!inputSuspended});
  pad.d.hidden=false;pad.board.textContent=home.swimmer?'Swim':home.menu?'Island':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
- dialog.oncancel=e=>{e.preventDefault();dispose()};
+ dialog.oncancel=e=>{e.preventDefault();if(!inputSuspended)dispose()};
  const jump=document.createElement('button');jump.textContent='Leap · E';
  jump.title='Leap in clear water, or hold full thrust with bow-up trim for a powered breach';
  jump.style.cssText='position:absolute;left:50%;top:94px;transform:translateX(-50%);background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:18px;padding:10px 18px;min-height:42px;font:bold 14px system-ui;pointer-events:auto';
- dialog.append(jump);jump.onclick=()=>{leap=true};
+ dialog.append(jump);jump.onclick=()=>{if(!inputSuspended)leap=true};
  const reset=()=>{leap=false;keys.clear();pad.reset()};
+ function setInputSuspended(suspended){
+  if(!active)return;
+  inputSuspended=Boolean(suspended);reset();
+  if(inputSuspended&&loading){
+   // Invalidate the pending import even if recovery completes before it settles.
+   ++diveGeneration;loading=false;
+   pad.d.querySelector('[data-cmd=basin]').textContent='↓ Dive basin';
+  }
+  lab?.setInputSuspended(inputSuspended);
+  if(!inputSuspended&&reopenRiver&&!lab){
+   reopenRiver=false;
+   if(!dialog.open)dialog.showModal();
+   pad.prefs.load();pad.d.querySelector('[data-cmd=basin]').focus();
+  }
+ }
  const listener=new AbortController();
  window.addEventListener('blur',reset,{signal:listener.signal});
  window.addEventListener('keydown',e=>{
-  if(lab||loading||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(inputSuspended||lab||loading||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.code==='KeyE'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)leap=true;return}
   if(e.code==='KeyQ'&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();void dive();return}
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyV','KeyF'].includes(e.code))return;
@@ -97,7 +118,7 @@ export function riverPilot(host,p,home,exit){
  window.addEventListener('keyup',e=>keys.delete(e.code),{signal:listener.signal});
  dialog.showModal();
  function dispose(){
-  if(!active)return;active=false;burst.dispose();lab?.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
+  if(!active)return;active=false;++diveGeneration;loading=false;reopenRiver=false;burst.dispose();lab?.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
   scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit()
  }
  const down=(...k)=>Number(k.some(i=>keys.has(i)));
@@ -105,7 +126,8 @@ export function riverPilot(host,p,home,exit){
  const chaseVelocity=new T.Vector3(),aimVelocity=new T.Vector3();
  let following=false;
  const water=getDisplayedWater(scene);
- return {get active(){return active},dispose,frame(r,dt,reduced){
+ return {get active(){return active},dispose,setInputSuspended,frame(r,dt,reduced){
+  if(inputSuspended||!active)return;
   if(lab){lab.frame(r,dt,reduced);return}
   if(loading||pad.prefs.panel.open)return;
   clock=host.time(dt);
