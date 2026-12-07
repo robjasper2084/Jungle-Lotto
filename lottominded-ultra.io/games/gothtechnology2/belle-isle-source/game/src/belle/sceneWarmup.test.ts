@@ -279,3 +279,52 @@ test('preparation flushes pending shaders before waiting on driver completion',a
  await new SceneWarmup(renderer,scene,camera,()=>{},async()=>{},1000).prepare();
  assert.equal(submissions,2);
 });
+
+test('WebKit without parallel compilation verifies reused and both new island programs before unlocking',async()=>{
+ const {scene,sun,camera}=fixture(),busy:boolean[]=[],states:boolean[]=[],checked:number[]=[],reflected:number[]=[];
+ let flushes=0;
+ const entries=[0,1,2].map(id=>({program:{id},getUniforms(){
+  assert.deepEqual(busy,[true]);assert.equal(flushes,2);assert(checked.includes(id));reflected.push(id);
+ }}));
+ const programs=[entries[0]];
+ const renderer={info:{programs},shadowMap:{enabled:true},getContext:()=>({
+  getExtension:()=>null,LINK_STATUS:2,isContextLost:()=>false,flush(){flushes++;},
+  getProgramParameter(handle:{id:number},key:number){assert.equal(key,2);checked.push(handle.id);return true;}
+ }),compile(){states.push(sun.castShadow);programs.push(entries[states.length]);},
+ compileAsync(){throw Error('material-only readiness must not replace link verification');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,b=>busy.push(b),async()=>{});
+ await warmup.prepare();await warmup.prepare();
+ assert.deepEqual(states,[false,true]);assert.deepEqual(checked,[0,1,2]);assert.deepEqual(reflected,[0,1,2]);
+ assert.deepEqual(busy,[true,false]);assert.equal(sun.castShadow,true);
+});
+
+test('WebKit fallback rejects a failed link and never caches partial readiness',async()=>{
+ const {scene,sun,camera}=fixture(),busy:boolean[]=[];let linked=false,reflections=0,submissions=0;
+ const programs=[{program:{},getUniforms(){reflections++;}}];
+ const renderer={info:{programs},getContext:()=>({
+  getExtension:()=>null,LINK_STATUS:2,isContextLost:()=>false,flush(){},
+  getProgramParameter(_handle:object,key:number){assert.equal(key,2);return linked;},
+  getProgramInfoLog:()=> 'fallback link failure'
+ }),compile(){submissions++;},compileAsync(){throw Error('unexpected fallback');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,b=>busy.push(b),async()=>{});
+ await assert.rejects(warmup.prepare(),/Island shader link failed: fallback link failure/);
+ assert.equal(reflections,0);assert.equal(sun.castShadow,true);assert.deepEqual(busy,[true,false]);
+ linked=true;await warmup.prepare();assert.equal(reflections,1);assert.equal(submissions,4);
+ assert.deepEqual(busy,[true,false,true,false]);
+});
+
+test('WebKit fallback refuses stale handles if a context is lost and restored during verification',async()=>{
+ const {scene,sun,camera}=fixture(),busy:boolean[]=[],canvas=new EventTarget();
+ let reflected=0,checks=0;
+ const programs=[{program:{},getUniforms(){reflected++;}}];
+ const renderer={domElement:canvas,info:{programs},getContext:()=>({
+  getExtension:()=>null,LINK_STATUS:2,isContextLost:()=>false,flush(){},
+  getProgramParameter(){
+   checks++;canvas.dispatchEvent(new Event('webglcontextlost'));
+   canvas.dispatchEvent(new Event('webglcontextrestored'));return true;
+  }
+ }),compile(){},compileAsync(){throw Error('unexpected fallback');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,b=>busy.push(b),async()=>{});
+ await assert.rejects(warmup.prepare(),/WebGL context lost during island preparation/);
+ assert.equal(checks,1);assert.equal(reflected,0);assert.equal(sun.castShadow,true);assert.deepEqual(busy,[true,false]);
+});

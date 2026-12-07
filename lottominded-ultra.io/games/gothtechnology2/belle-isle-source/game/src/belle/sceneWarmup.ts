@@ -2,7 +2,7 @@ import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type Inst
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
 
-type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;
+type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;
 type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
 const white=new Color(0xffffff);
 
@@ -40,45 +40,68 @@ const cancelled=(signal:AbortSignal)=>signal.reason instanceof Error?signal.reas
 /** Submit every required light topology before polling. Keep each distinct GL
  * handle so a later submission cannot replace the material pointer we verify. */
 async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Scene,camera:Camera,policies:boolean[],
- setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){
+ setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D){
  const gl=renderer.getContext?.(),extension=gl?.getExtension?.('KHR_parallel_shader_compile');
- if(!gl||!extension||!renderer.compile||!renderer.info?.programs)return false;
+ if(!gl||!renderer.compile||!renderer.info?.programs||typeof gl.getProgramParameter!=='function'||typeof gl.isContextLost!=='function')return false;
+ // Without KHR_parallel_shader_compile, LINK_STATUS can block. Keep that
+ // mandatory verification and Three's reflection inside the loading lock;
+ // compileAsync's material readiness alone is not sufficient on WebKit.
+ let invalidated=false;
+ const invalidate=()=>{invalidated=true;};
+ const canvas=renderer.domElement;
+ canvas?.addEventListener('webglcontextlost',invalidate);
+ canvas?.addEventListener('webglcontextrestored',invalidate);
+ const checkCurrent=()=>{
+  checkDeadline();checkStartupAbort(signal);
+  if(invalidated||gl.isContextLost())throw Error('WebGL context lost during island preparation');
+ };
+ try{
+ checkCurrent();
  const existing=new Set(renderer.info.programs.map(entry=>entry.program));
  const pending=new Map<WebGLProgram,(typeof renderer.info.programs)[number]>();
  for(const enabled of policies){
   setShadows(enabled);
   for(const [i,root] of roots.entries()){
    if(i)await yieldStartupTask();
-   checkStartupAbort(signal);
+   checkCurrent();
    onStage('submitting island shader batch '+(i+1)+'/'+roots.length+(enabled?' with shadows':' without shadows'));
    const visible=model?.visible;
    if(model)model.visible=true;
    try{renderer.compile(root,camera,scene);}
    finally{if(model)model.visible=visible!;}
+   checkCurrent();
   }
   for(const entry of renderer.info.programs)pending.set(entry.program as WebGLProgram,entry);
-  gl.flush();await yieldStartupTask();
+  gl.flush();await yieldStartupTask();checkCurrent();
  }
  const total=pending.size;let lastReported=-1;
  while(pending.size){
-  checkStartupAbort(signal);
-  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');
+  checkCurrent();
   if(pending.size!==lastReported){
    lastReported=pending.size;onStage('waiting for island shaders ('+(total-pending.size)+' of '+total+' programs verified)');
   }
   let sliceStart=performance.now();
   for(const [handle,entry] of pending){
-   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;
-   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
-   if(!existing.has(handle))onNewLink();
-   // Prime Three's reflected uniforms and attributes before the first ride.
+   checkCurrent();
+   if(extension&&!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;
+   const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);
+   checkCurrent();
+   if(!linked)throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
+   // Prime Three's reflected uniforms and attributes before the first ride,
+   // including programs reused from the preview and earlier light variants.
    entry.getUniforms();
+   checkCurrent();
+   if(!existing.has(handle))onNewLink();
    pending.delete(handle);
-   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}
+   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkCurrent();sliceStart=performance.now();}
   }
   if(pending.size)await new Promise(resolve=>setTimeout(resolve,10));
  }
- checkStartupAbort(signal);return true;
+ checkCurrent();return true;
+ }finally{
+  canvas?.removeEventListener('webglcontextlost',invalidate);
+  canvas?.removeEventListener('webglcontextrestored',invalidate);
+ }
 }
 function readyOrCancelled<T>(ready:Promise<T>,signal:AbortSignal){
  return new Promise<T>((resolve,reject)=>{
@@ -162,7 +185,7 @@ export class SceneWarmup {
     const policies=mappedShadows&&varyingShadow?[false,true]:[mappedShadows];
     const setShadows=(enabled:boolean)=>{for(const {light} of shadows)light.castShadow=light.userData.fixedShadowLayout?mappedShadows:enabled;};
     const islandReady=await readyOrCancelled(prepareIslandPrograms(this.renderer,compileRoots,this.scene,this.camera,
-     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);
+     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model),cancel.signal);
     for(const enabled of islandReady?[]:policies){
      if(cancel.signal.aborted)throw cancelled(cancel.signal);
      setShadows(enabled);
