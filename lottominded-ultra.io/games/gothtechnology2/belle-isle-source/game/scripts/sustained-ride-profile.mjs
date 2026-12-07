@@ -13,13 +13,11 @@ const viewport=device==='phone'?{width:390,height:844}:{width:1440,height:900};
 const seconds=Math.max(30,Math.min(600,Number(process.env.BELLE_PROFILE_SECONDS)||90));
 const mode=process.env.BELLE_PROFILE_MODE==='diagnostic'?'diagnostic':'full';
 const hoverV3=process.env.BELLE_PROFILE_HOVER_V3||'';
-const renderTrace=process.env.BELLE_PROFILE_RENDER_TRACE==='1';
 if(hoverV3&&!['hoverbike','jetson'].includes(hoverV3))throw Error('Unknown V3 profile');
 if(hoverV3&&(mode!=='full'||seconds!==90))throw Error('V3 verification requires a full-scene 90-second lane');
-if(renderTrace&&(!hoverV3||mode!=='full'||seconds!==90))throw Error('Supplemental render trace requires an unchanged full-scene native V3 flight');
-const output=hoverV3?resolve(game,renderTrace?'output/hover-v3-render-trace':'output/hover-v3-native',hoverV3,device):resolve(game,'output/sustained-profile',mode,device);
+const output=hoverV3?resolve(game,'output/hover-v3-native',hoverV3,device):resolve(game,'output/sustained-profile',mode,device);
 await mkdir(output,{recursive:true});
-const report={sourceHead:process.env.GITHUB_SHA||null,device,viewport,requestedSeconds:seconds,mode,renderTrace:{enabled:renderTrace,diagnosticOnly:renderTrace,evidence:null},
+const report={sourceHead:process.env.GITHUB_SHA||null,device,viewport,requestedSeconds:seconds,mode,
  renderBackend:null,rendererFallback:null,actualGpu:null,input:null,classification:null,
  hardware:'Chrome '+process.platform+' '+process.arch+'; phone viewport is emulated',
  acceptanceScope:mode==='diagnostic'?'REDUCED SCENE DIAGNOSTIC ONLY; not release quality':'FULL CURRENT GAME; still not device certification',
@@ -34,7 +32,7 @@ try{
   const digest=createHash('sha256').update(await readFile(resolve(game,'dist/index.html'))).digest('hex');
   if(!/^[0-9a-f]{40}$/.test(report.hoverV3.expectedSource||'')||marker.commit!==report.hoverV3.expectedSource||marker.indexSha256!==digest)throw Error('V3 build provenance mismatch');
   report.hoverV3.source=marker;report.sourceHead=marker.commit;
-  report.acceptanceScope=renderTrace?'FULL CURRENT GAME; instrumented CPU render trace ONLY, not release performance or physical device certification':'FULL CURRENT GAME; supplemental V3 flight, not the original one-wheel/GPS gate or physical device certification';
+  report.acceptanceScope='FULL CURRENT GAME; supplemental V3 flight, not the original one-wheel/GPS gate or physical device certification';
   if(process.platform!=='darwin')throw Error('V3 native lanes require macOS Metal Chrome');
  }
  const native=process.platform==='darwin'?'metal':process.platform==='win32'?'d3d11':'gl';
@@ -160,7 +158,7 @@ try{
  page.on('pageerror',sourcePageError);page.on('console',sourceConsoleError);
  page.on('response',sourceResponseError);page.on('requestfailed',sourceRequestError);
  const navigationStarted=Date.now();
- await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1'+(mode==='diagnostic'?'&perfProbe=1':'&locationPerf=1')+(hoverV3?'&hoverPhysics=v3':'')+(renderTrace?'&renderTrace=1':''),{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1'+(mode==='diagnostic'?'&perfProbe=1':'&locationPerf=1')+(hoverV3?'&hoverPhysics=v3':''),{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state));
  await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready',{timeout:1000});
  report.welcomeReadyMs=Date.now()-navigationStarted;
@@ -302,11 +300,6 @@ try{
    originalInputAndMotion:report.baselinePassed};
   report.passed=report.baselinePassed&&Object.values(v.checks).every(Boolean);
   if(!report.passed)report.errors.push('V3 gate failures: '+Object.entries(v.checks).filter(([,ok])=>!ok).map(([name])=>name).join(', '));
-  if(renderTrace){
-   const coverage=stats.submissionInstrumentation?.atFinish;
-   report.renderTrace.evidence={coverage:coverage?.status??'unavailable',renderCallbacks:stats.renderDiagnostics?.profiledCallbacks??0,submissionCallbacks:stats.submissionDiagnostics?.profiledCallbacks??0,locatedStalls:stats.slowFrames?.filter(row=>row.frameMs>250).length??0,associatedStalls:stats.slowFrames?.filter(row=>row.frameMs>250&&row.previousEligibleCallback).length??0,loopStatus:stats.loopDiagnostics?.status??'unavailable'};
-   if(!report.renderTrace.evidence.renderCallbacks||!report.renderTrace.evidence.submissionCallbacks){report.passed=false;report.errors.push('Supplemental render trace unavailable');}
-  }
  }
  if(mode==='full'&&!hoverV3){
   report.gpsRegression=await checkGpsFullScene({page,expect,game,output,device,renderBackend:report.renderBackend,actualGpu:report.actualGpu,openSettings:settings,
@@ -335,7 +328,7 @@ finally{
  if(browser)await browser.close().catch(()=>{});
  await new Promise(ok=>server.close(ok));
 }
-console.log(JSON.stringify({passed:report.passed,mode,device,renderTrace:report.renderTrace,renderBackend:report.renderBackend,renderer:report.actualGpu?.renderer,classification:report.classification,frames:report.profile?.frames,
+console.log(JSON.stringify({passed:report.passed,mode,device,renderBackend:report.renderBackend,renderer:report.actualGpu?.renderer,classification:report.classification,frames:report.profile?.frames,
  movingSeconds:report.profile?.movingSeconds,distanceMetres:report.profile?.distanceMetres,
  p50:report.profile?.metrics?.frameMs?.p50,p95:report.profile?.metrics?.frameMs?.p95,
  p99:report.profile?.metrics?.frameMs?.p99,baselinePassed:report.baselinePassed,
