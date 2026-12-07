@@ -28,3 +28,22 @@ export function stageBridgeWarmupRider(rider:Object3D,x:number,y:number,z:number
  }catch(error){restore();throw error;}
  return restore;
 }
+
+/** The handheld camera lives directly in the scene. Match Photography.update's
+ * authored hand attachment while the staged rider is at the selected view.
+ * Only loading-screen render state changes, and every saved value is restored.
+ */
+export function stageBridgeWarmupCarriedCamera(carried:Object3D,actor:Object3D){
+ const hand=actor.getObjectByName('RightHand')??actor.getObjectByName('Hand_R');
+ if(!hand||!carried.children.length)return;
+ const position=carried.position.clone(),quaternion=carried.quaternion.clone(),visible=carried.visible;
+ const restore=()=>{carried.position.copy(position);carried.quaternion.copy(quaternion);carried.visible=visible;carried.updateMatrixWorld(true);};
+ try{
+  carried.position.copy(hand.getWorldPosition(position.clone()));
+  carried.quaternion.copy(actor.getWorldQuaternion(quaternion.clone()));
+  carried.position.y-=.08;
+  carried.visible=true;
+  carried.updateMatrixWorld(true);
+ }catch(error){restore();throw error;}
+ return restore;
+}

@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {Group,Vector3} from 'three';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
@@ -100,6 +100,29 @@ test('the native gameplay bridge view stages the real render root and restores i
  assert.deepEqual(root.matrixWorld.toArray(),matrix);
  assert.deepEqual(child.matrixWorld.toArray(),childMatrix);
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\);\s*\}finally\{restoreRider\?\.\(\);\}/);
+ assert.match(view,/const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\);\s*\}finally\{try\{restoreCarried\?\.\(\);\}finally\{restoreRider\?\.\(\);\}\}/);
  assert.doesNotMatch(view,/core\.(?:reset|advance)\(/);
+});
+
+test('the real carried camera follows the staged gameplay hand and restores its independent scene transform and visibility',()=>{
+ const root=new Group(),actor=new Group(),hand=new Group(),carried=new Group(),mesh=new Group();
+ root.add(actor);actor.add(hand);hand.name='RightHand';hand.position.set(.32,1.25,.24);actor.rotation.y=.17;
+ carried.add(mesh);mesh.position.set(.02,.03,.04);carried.position.set(9,7,3);carried.rotation.set(.12,.5,-.2);carried.scale.setScalar(.72);carried.visible=false;
+ root.updateMatrixWorld(true);carried.updateMatrixWorld(true);
+ const pos=carried.position.toArray(),quat=carried.quaternion.toArray(),matrix=carried.matrixWorld.toArray(),childMatrix=mesh.matrixWorld.toArray(),scale=carried.scale.toArray();
+ const restoreRider=stageBridgeWarmupRider(root,394,12,712,.51);
+ const expected=hand.getWorldPosition(new Vector3());expected.y-=.08;
+ const restoreCamera=stageBridgeWarmupCarriedCamera(carried,actor);
+ assert(restoreCamera);assert.deepEqual(carried.position.toArray(),expected.toArray());
+ assert(Math.abs(carried.quaternion.dot(actor.getWorldQuaternion(carried.quaternion.clone())))>1-1e-12);
+ assert.equal(carried.visible,true);assert.deepEqual(carried.scale.toArray(),scale);assert.equal(carried.children[0],mesh);
+ restoreCamera();restoreRider();
+ assert.deepEqual(carried.position.toArray(),pos);assert.deepEqual(carried.quaternion.toArray(),quat);
+ assert.deepEqual(carried.matrixWorld.toArray(),matrix);assert.deepEqual(mesh.matrixWorld.toArray(),childMatrix);assert.equal(carried.visible,false);
+ assert.equal(stageBridgeWarmupCarriedCamera(new Group(),actor),undefined);
+ assert.equal(stageBridgeWarmupCarriedCamera(carried,new Group()),undefined);
+ const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
+ assert(view.indexOf('stageBridgeWarmupRider(rider,x,y,z,heading)')<view.indexOf('stageBridgeWarmupCarriedCamera(photo.carried,hero.rider)'));
+ assert(view.indexOf('stageBridgeWarmupCarriedCamera(photo.carried,hero.rider)')<view.indexOf('await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw)'));
+ assert.match(view,/if\(restoreRider&&rider===hero\.root&&photo&&!photo\.active\)restoreCarried=stageBridgeWarmupCarriedCamera\(photo\.carried,hero\.rider\)/);
 });

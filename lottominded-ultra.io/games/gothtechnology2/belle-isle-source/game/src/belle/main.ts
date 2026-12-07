@@ -17,7 +17,7 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {rememberArea} from './loadingDirector.ts';
@@ -363,7 +363,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // actual rider's headlamp, fasteners, grip and helmet decal only saw one
     // spotlight. The camera moved to the bridge while the rider stayed at spawn.
     const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+    let restoreCarried:(()=>void)|undefined;
     try{
+     // The carried camera is a separate scene root, not a child of the staged rider.
+     // Use the real gameplay hand attachment and the loaded camera, not a clone.
+     if(restoreRider&&rider===hero.root&&photo&&!photo.active)restoreCarried=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
@@ -377,7 +381,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      world.update(clock,x,z,view,false,false);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
-    }finally{restoreRider?.();}
+    }finally{try{restoreCarried?.();}finally{restoreRider?.();}}
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
