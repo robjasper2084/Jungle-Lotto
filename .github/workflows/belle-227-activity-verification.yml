@@ -1,0 +1,132 @@
+name: Belle Isle 227 exact-source activity verification (no deploy)
+
+on:
+  push:
+    branches: ['verify/belle-227-activity-14e7eb64']
+    paths: ['.github/workflows/belle-227-activity-verification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  activity-visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      TARGET_SHA: '14e7eb64a4c8e1b1a84175078d72a0953ea1bfee'
+      TARGET_TREE: '63d2571d289726fb6c8562e420af996d4a289b63'
+    steps:
+      - name: Reserve disk space for Pages assembly
+        if: runner.environment == 'github-hosted'
+        run: |
+          # This browser-only job does not use the preinstalled Android or .NET SDKs.
+          # Keep the checkout, build inputs, and test artifacts intact.
+          df -h /
+          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet
+          df -h /
+      - name: Checkout exact production merge
+        uses: actions/checkout@v4
+        with:
+          ref: '14e7eb64a4c8e1b1a84175078d72a0953ea1bfee'
+          persist-credentials: false
+      - name: Verify source identity and record provenance
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$TARGET_TREE"
+          test -z "$(git status --porcelain)"
+          mkdir -p "$RUNNER_TEMP/belle-227-provenance"
+          printf 'checkout=%s\ntree=%s\nworkflow_sha=%s\nrun=%s\noriginal_deployment=46230523278\nscope=local built-game smoke, not live-site or native performance\n' \
+            "$TARGET_SHA" "$TARGET_TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/belle-227-provenance/source.txt"
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            lottominded-ultra.io/games/gothtechnology2/package-lock.json
+            lottominded-ultra.io/games/lottomind-313-fortune-grid/package-lock.json
+            lottominded-ultra.io/games/lottomind-jackpot-maze/source/package-lock.json
+      - name: Validate Belle Isle Explorer
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+      - name: Validate Greater Detroit graphics policy before full Pages build
+        working-directory: lottominded-ultra.io/games/gothtechnology2/greater-detroit-graphics
+        run: |
+          node --experimental-strip-types --test tests/*.test.mjs
+          ../belle-isle-source/game/node_modules/.bin/tsc --noEmit -p tsconfig.json
+      - name: Install GothTechnology dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: npm ci
+      - name: Validate and build GothTechnology storefront
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        env:
+          PUBLIC_COMMERCE_MODE: demo
+          PUBLIC_LAUNCH_APPROVED: 'false'
+        run: |
+          npm run check:store
+          npm run test:store
+          npm run check
+          npm run test:unit
+          npm run build
+      - name: Install browser for storefront regressions
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: npx playwright install --with-deps chromium
+      - name: Verify Belle Isle activity visuals in the real game
+        timeout-minutes: 100
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        env:
+          BELLE_ACTIVITY_BROWSER_HEADED: '1'
+          DEBUG: 'pw:browser'
+        run: GITHUB_SHA="$TARGET_SHA" xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node belle-isle-source/game/scripts/activity-browser-smoke.mjs
+      - name: Validate original activity evidence completeness
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/activity-browser
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync, statSync} from 'node:fs';
+          const report = JSON.parse(readFileSync('result.json', 'utf8'));
+          assert.equal(report.passed, true);
+          assert.equal(report.manualScreenshotReviewRequired, true);
+          const expected = new Set(['desktop','mobile','reduced-motion']);
+          for (const c of report.cases) {
+            assert.ok(expected.delete(c.name));
+            assert.equal(c.source, process.env.TARGET_SHA);
+            assert.equal(String(c.run), process.env.GITHUB_RUN_ID);
+            assert.equal(c.passed, true);
+            assert.deepEqual(c.errors, []);
+            assert.deepEqual(c.failedRequests, []);
+            assert.ok(c.screenshots.length > 0);
+            for (const name of c.screenshots) {
+              assert.match(name, /^[a-z0-9-]+\.png$/);
+              const png = readFileSync(name);
+              assert.ok(png.length > 24 && png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
+            }
+          }
+          assert.equal(expected.size,0);
+          assert.ok(statSync('run.log').size > 0);
+          console.log('Automated smoke evidence complete; manual visual inspection still required.');
+          JS
+      - name: Upload Belle Isle visual review screenshots and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-isle-227-exact-source-activity-visual
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/activity-browser
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload exact source provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-isle-227-exact-source-provenance
+          path: ${{ runner.temp }}/belle-227-provenance/source.txt
+          if-no-files-found: error
+          retention-days: 14
