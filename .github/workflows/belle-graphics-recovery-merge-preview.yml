@@ -1,0 +1,58 @@
+name: Graphics recovery merge-conflict inventory
+on:
+  push:
+    branches:
+      - candidate/graphics-recovery-core-rebase-20261207
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conflict-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Perform real three-way integration preview without committing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/recovery-merge-preview"
+          mkdir -p "$out/conflicts"
+          git config user.name "GitHub Actions merge-preview"
+          git config user.email "actions@users.noreply.github.com"
+          git fetch --no-tags origin refs/pull/363/head:refs/remotes/origin/pr363
+          git merge-base HEAD refs/remotes/origin/pr363 > "$out/merge-base.txt"
+          set +e
+          git merge --no-commit --no-ff refs/remotes/origin/pr363 > "$out/merge-stdout.txt" 2> "$out/merge-stderr.txt"
+          status=$?
+          set -e
+          git status --short > "$out/status.txt"
+          git diff --name-only --diff-filter=U > "$out/unmerged.txt"
+          while IFS= read -r file; do
+            test -n "$file" || continue
+            mkdir -p "$out/conflicts/$(dirname "$file")"
+            cp -- "$file" "$out/conflicts/$file"
+          done < "$out/unmerged.txt"
+          count=$(wc -l < "$out/unmerged.txt" | tr -d ' ')
+          {
+            printf 'candidate=%s\n' "$(git rev-parse HEAD)"
+            printf 'recovery=%s\n' "$(git rev-parse refs/remotes/origin/pr363)"
+            printf 'merge-base=%s\n' "$(cat "$out/merge-base.txt")"
+            printf 'merge-exit=%s\n' "$status"
+            printf 'unmerged=%s\n' "$count"
+            printf 'status: preview only; no source integration committed\n'
+          } | tee "$out/result.txt"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::Recovery integration still needs manual source reconciliation ($count conflicts)."
+          fi
+          test "$status" -eq 0 && test "$count" -eq 0
+      - name: Upload actual conflict markers and receipts even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recovery-merge-conflict-inventory
+          path: ${{ runner.temp }}/recovery-merge-preview
+          if-no-files-found: warn
+          retention-days: 14
