@@ -53,9 +53,9 @@ test('Live Earth aerial warmup applies the actual calendar before full-quality d
  assert.match(aerial,/finally\{\s*world\.sky\.preview\(true\);\s*world\.sky\.tick\(0,false,reduced\);\s*await prepareView\(x,y,z,headingY,true,false\);/);
 });
 
-test('active hover mount uses the collision-qualified pose and verifies real color/depth draws before boarding',()=>{
+test('native Metal active hover mount uses the collision-qualified pose and verifies real color/depth draws before boarding',()=>{
  const main=read('main.ts'),hover=read('hover.ts');
- assert.match(main,/await sceneWarmup\.prepare\(model,signal\);if\(signal\?\.aborted\)return;if\(!active\)[\s\S]*?else if\(mountPose\)await prepareActiveHoverDraw\(model,mountPose,signal\)/);
+ assert.match(main,/await sceneWarmup\.prepare\(model,signal\);if\(signal\?\.aborted\)return;if\(!active\)[\s\S]*?else if\(mountPose&&appleMetal\)await prepareActiveHoverDraw\(model,mountPose,signal\)/);
  assert.match(main,/await withRideWarmupPose\(model,pose,\(\)=>warmRideShadows\(renderer,scene,model,pose.x,pose.z,view,false,true\)\)/);
  assert.match(hover,/const p=signal&&this\.mountAbort\?\.signal===signal\?this\.spawnNear\(this\.hooks\.pose\(\)\):undefined/);
  assert.match(hover,/await this\.prepare\(scene,true,preparation\.signal\);[\s\S]*?this\.riding=true/);
