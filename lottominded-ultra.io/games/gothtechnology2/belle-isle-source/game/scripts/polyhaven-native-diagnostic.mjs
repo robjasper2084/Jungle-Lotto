@@ -37,7 +37,7 @@ async function sourceAndBuild(){
  assert(process.env.POLYHAVEN_REVIEW_DIR&&process.env.GITHUB_RUN_ID,'Missing same-run source-art provenance');
  const artifact=resolve(process.env.POLYHAVEN_REVIEW_DIR),sourceArtifact=JSON.parse(await readFile(resolve(artifact,'source-provenance.json'),'utf8'));
  const root=git(['rev-parse','--show-toplevel']),timing=resolve(game,'../research/street-detail-stats.json'),timingPath=relative(root,timing).split('\\').join('/');
- const beforeTiming=await readFile(timing),harness=await readFile(resolve(game,'scripts/sustained-ride-profile.mjs'));
+ const beforeTiming=await readFile(timing),harness=await readFile(resolve(game,'scripts/sustained-ride-profile-original.mjs'));
  assert.equal(gitBlob(harness),ORIGINAL_HARNESS_BLOB,'Original ninety-second driver changed');
  assert.equal(sourceArtifact.head,head);assert.equal(sourceArtifact.tree,tree);assert.equal(String(sourceArtifact.runId),String(process.env.GITHUB_RUN_ID));
  report.buildInputs={head,tree,expectedHead:process.env.POLYHAVEN_EXPECTED_HEAD,sourceArtifact,harness:{gitBlob:gitBlob(harness),sha256:sha256(harness)}};
@@ -221,7 +221,7 @@ try{
  assert.equal(git(['rev-parse','HEAD']),report.source.head);assert.equal(git(['rev-parse','HEAD^{tree}']),report.source.tree);
  assert.deepEqual(git(['diff','--name-only','HEAD','--']).split('\n').filter(Boolean),report.generatedTrackedChanges,'Tracked source changed during observation');
  assert.equal(sha256(await readFile(resolve(game,'../research/street-detail-stats.json'))),report.generatedTiming.afterSha256,'Generated source timing changed during observation');
- assert.equal(sha256(await readFile(resolve(game,'scripts/sustained-ride-profile.mjs'))),report.source.harness.sha256,'Original acceptance driver changed');
+ assert.equal(sha256(await readFile(resolve(game,'scripts/sustained-ride-profile-original.mjs'))),report.source.harness.sha256,'Original acceptance driver changed');
 }catch(e){report.errors.push(errorText(e));}
 finally{
  if(cpuRecording&&session)try{const raw=(await cdp('Profiler.stop')).profile;await save('renderer-incomplete.cpuprofile',raw);}catch(e){report.errors.push('CPU cleanup: '+errorText(e));}
