@@ -17,7 +17,7 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider} from './bridgeGameplayWarmupPlan.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {rememberArea} from './loadingDirector.ts';
@@ -359,6 +359,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
+    // Native key evidence: the five-spotlight scene was prepared, but the
+    // actual rider's headlamp, fasteners, grip and helmet decal only saw one
+    // spotlight. The camera moved to the bridge while the rider stayed at spawn.
+    const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+    try{
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
@@ -372,6 +377,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      world.update(clock,x,z,view,false,false);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    }finally{restoreRider?.();}
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){

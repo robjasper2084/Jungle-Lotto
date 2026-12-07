@@ -1,3 +1,5 @@
+import type {Object3D} from 'three';
+
 /** Select the late bridge spans and island landing from the authored map.
  * Native ride reports locate repeatable stalls in this region. Preserve the
  * launch lane's lateral offset, bounded to the central half of the deck.
@@ -11,4 +13,18 @@ export function bridgeGameplayWarmupPlan(a:readonly number[],b:readonly number[]
  return [.76,.895,.91,1+18/length].map(fraction=>({
   x:a[0]+dx*fraction+offset*nx,z:a[1]+dz*fraction+offset*nz,heading
  }));
+}
+
+/** The camera alone can leave the real rider hundreds of metres behind it.
+ * Stage only its render root under the loading screen, preserving its pose
+ * and hierarchy. Never move the RideCore, traffic actor or collision state.
+ */
+export function stageBridgeWarmupRider(rider:Object3D,x:number,y:number,z:number,heading:number){
+ const position=rider.position.clone(),quaternion=rider.quaternion.clone();
+ const restore=()=>{rider.position.copy(position);rider.quaternion.copy(quaternion);rider.updateMatrixWorld(true);};
+ try{
+  rider.position.set(x,y,z);rider.rotation.set(0,heading,0);
+  rider.updateMatrixWorld(true);
+ }catch(error){restore();throw error;}
+ return restore;
 }

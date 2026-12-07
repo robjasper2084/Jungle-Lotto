@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import {bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider} from './bridgeGameplayWarmupPlan.ts';
+import {Group,Vector3} from 'three';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
 test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');assert(main.indexOf('world.sky.prepareReflections(')<main.indexOf('await sceneWarmup.prepare();'));assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
@@ -81,4 +82,24 @@ test('native bridge warmup awaits the real berth publication before selecting th
  const plan=bridgeGameplayWarmupPlan([94.62,161.41],[433.59,773.67],[0,0],26);
  const isNear=p=>Math.hypot(p.x-657.085,p.z-737.947)<265;
  assert(!isNear(plan[0]));assert(isNear(plan[1]));assert(isNear(plan[2]));
+});
+
+test('the native gameplay bridge view stages the real render root and restores it without changing child pose or simulation',()=>{
+ const root=new Group(),child=new Group();root.add(child);
+ root.position.set(3,2,4);root.rotation.set(.03,.6,-.07);child.position.set(.5,1,.25);
+ root.updateMatrixWorld(true);
+ const position=root.position.toArray(),quaternion=root.quaternion.toArray(),matrix=root.matrixWorld.toArray(),childMatrix=child.matrixWorld.toArray(),childLocal=child.position.toArray();
+ const restore=stageBridgeWarmupRider(root,394,12,712,.51);
+ assert.deepEqual(root.position.toArray(),[394,12,712]);
+ assert.deepEqual(root.getWorldPosition(new Vector3()).toArray(),[394,12,712]);
+ assert.deepEqual(child.position.toArray(),childLocal);
+ assert.notDeepEqual(child.matrixWorld.toArray(),childMatrix);
+ restore();
+ assert.deepEqual(root.position.toArray(),position);
+ assert.deepEqual(root.quaternion.toArray(),quaternion);
+ assert.deepEqual(root.matrixWorld.toArray(),matrix);
+ assert.deepEqual(child.matrixWorld.toArray(),childMatrix);
+ const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
+ assert.match(view,/const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\);\s*\}finally\{restoreRider\?\.\(\);\}/);
+ assert.doesNotMatch(view,/core\.(?:reset|advance)\(/);
 });
