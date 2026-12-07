@@ -5,6 +5,14 @@ import {launchPoint,riverPilot} from './riverPilot.mjs';
 import {loadZ} from './zLive.mjs';
 import {boatLayout,openMarina,installBerths} from './zMarina.mjs';
 let model,club;
+// Scene-owned readiness for the original dockWorld instance. Keep world.ts's
+// reviewed authority bytes unchanged and never create a second berth fleet.
+const dockPreparations=new WeakMap();
+export async function prepareBridgeDocks(scene,x,z){
+ const prepare=dockPreparations.get(scene);
+ if(!prepare)throw Error('Bridge berth preparation has no registered world');
+ await prepare(x,z);
+}
 async function bytes(name){
  const r=await fetch((name==='Z21-Play.glb'?import.meta.env.VITE_REEL_BASE:'./belle/')+name);if(!r.ok)throw Error('Could not load '+name);
  return new Uint8Array(await r.arrayBuffer());
@@ -75,7 +83,8 @@ export function dockWorld(scene,map){
  }
  // Do not prepare distant berths or alter the existing 265m display rule.
  // Await the actual load before the caller selects and renders a bridge view.
- return Object.assign(update,{prepareAt:async(x,z)=>{
+ dockPreparations.set(scene,async(x,z)=>{
   await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(loadSlot));
- }});
+ });
+ return update;
 }

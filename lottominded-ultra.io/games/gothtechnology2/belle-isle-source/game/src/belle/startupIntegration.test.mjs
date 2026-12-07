@@ -68,8 +68,11 @@ test('mapped late-bridge preparation is bounded, uses gameplay lighting and rest
 test('native bridge warmup awaits the real berth publication before selecting the original light topology',()=>{
  const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs');
  const view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/if\(primeGameplay&&appleMetal\)await world\.prepareBridgeDocks\(x,z\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\)/);
- assert.match(world,/prepareBridgeDocks:\(x:number,z:number\)=>docks\.prepareAt\(x,z\)/);
+ assert.match(view,/if\(primeGameplay&&appleMetal\)await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\)/);
+ assert.match(world,/const docks=\(await import\('\.\/zHost\.mjs'\)\)\.dockWorld\(scene,data\)/);
+ assert.match(host,/const dockPreparations=new WeakMap\(\)/);
+ assert.match(host,/const prepare=dockPreparations\.get\(scene\);\s*if\(!prepare\)throw Error\('Bridge berth preparation has no registered world'\);\s*await prepare\(x,z\)/);
+ assert.match(host,/dockPreparations\.set\(scene,async\(x,z\)=>\{[\s\S]*?\}\);\s*return update;/);
  assert.match(host,/Math\.hypot\(x-q\.loc\.center\[0\],z-q\.loc\.center\[1\]\)<265/);
  assert.match(host,/if\(q\.loading\)return q\.loading/);
  assert.match(host,/const dock=installBerths\(group,q\.loc,map,\(x,z\)=>getDisplayedWater\(scene\)\?\.height\(x,z\)\|\|0\);\s*scene\.add\(group\)/);

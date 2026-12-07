@@ -367,7 +367,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // The native traces identify the Boat Club's four authored Seabreacher
      // spotlights as a 1-to-5 shader-key transition at X394/Z712. Complete the
      // same deferred berth load before rendering this existing gameplay view.
-     if(primeGameplay&&appleMetal)await world.prepareBridgeDocks(x,z);
+     if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
     }
