@@ -23,10 +23,18 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const previousScissor=launchView?renderer.getScissor(new Vector4()):undefined;
  const scissorTest=launchView?renderer.getScissorTest():false;
  const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
- // Collect only programs first created by genuine shadow-depth draw calls.
- // Do not touch runtime materials or add any extra shadow pass.
- const newDepthPrograms:PendingShadowProgram[]=[];
+ // Collect the program actually used by each genuine shadow-depth draw,
+ // including variants created earlier by color/light preparation. The first
+ // candidate captured *newly created* programs only and missed reused handles.
+ // No additional draw pass, shader variant or material is introduced here.
+ const depthPrograms:PendingShadowProgram[]=[];
  const seenDepthPrograms=new Set<WebGLProgram>();
+ const rememberDepthProgram=(candidate:unknown)=>{
+  if(!candidate||typeof candidate!=='object')return;
+  const entry=candidate as Partial<PendingShadowProgram>;
+  if(!entry.program||typeof entry.getUniforms!=='function'||seenDepthPrograms.has(entry.program))return;
+  seenDepthPrograms.add(entry.program);depthPrograms.push(entry as PendingShadowProgram);
+ };
  const offset=light?new Vector3(x-light.target.position.x,0,z-light.target.position.z):undefined;
  if(light&&offset){
   light.position.add(offset);light.target.position.add(offset);
@@ -44,15 +52,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     const previousProgramCount=primeDepthProgramStatus?(renderer.info.programs?.length??0):0;
     try{draw.call(this,view,drawScene,geometry,material,object,group);}
     finally{
-     if(primeDepthProgramStatus)for(const entry of (renderer.info.programs??[]).slice(previousProgramCount)){
-      // Three r185 types the native GL handle as unknown; the depth program
-      // observer forwards that existing handle without constructing one.
-      const depthProgram=entry as unknown as PendingShadowProgram;
-      if(!seenDepthPrograms.has(depthProgram.program)){
-       seenDepthPrograms.add(depthProgram.program);newDepthPrograms.push(depthProgram);
+     try{
+      if(primeDepthProgramStatus){
+       // r185 stores the selected shader on the depth *material*. Query it
+       // only after the original direct draw and never change the selection.
+       const properties=renderer.properties?.get(material) as {currentProgram?:unknown}|undefined;
+       rememberDepthProgram(properties?.currentProgram);
+       for(const entry of (renderer.info.programs??[]).slice(previousProgramCount))
+        rememberDepthProgram(entry);
       }
-     }
-     geometry.setDrawRange(start,count);
+     }finally{geometry.setDrawRange(start,count);}
     }
    };
    renderer.setRenderTarget(target);
@@ -78,11 +87,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
   target?.dispose();
  }
- // Native Metal's first shadow-depth draw can defer program-link status and
- // uniform reflection until the rider reaches MacArthur. Move those original
- // queries into the initial loading lock only for newly compiled depth shaders.
- if(primeDepthProgramStatus&&newDepthPrograms.length)
-  await finishWarmShadowPrograms(gl,newDepthPrograms);
+ // The first ridden depth draw can defer link status/reflection for a shader
+ // created *before* this warmup. Complete the actual selected depth programs
+ // during loading, including already cached variants, before accepting input.
+ if(primeDepthProgramStatus&&depthPrograms.length)
+  await finishWarmShadowPrograms(gl,depthPrograms);
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
