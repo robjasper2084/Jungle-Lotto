@@ -57,7 +57,10 @@ async function runCase(configuration) {
   let page;
   let screenshotFailed = false;
   let caseTimedOut = false;
-  const tap = locator => configuration.mobile ? locator.tap() : locator.click();
+  // Preserve actual mouse/touch input while allowing the Guide opener to
+  // bypass Playwright's separate navigation wait; UI readiness is asserted
+  // explicitly by the caller without relaxing the original action timeout.
+  const tap = (locator, options) => configuration.mobile ? locator.tap(options) : locator.click(options);
   const screenshot = async name => {
     const filename = `${configuration.name}-${name}.png`;
     log(`${configuration.name}: capture ${name} at ${page.viewportSize().width}×${page.viewportSize().height}`);
