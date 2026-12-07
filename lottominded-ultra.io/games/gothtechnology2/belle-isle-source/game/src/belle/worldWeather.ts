@@ -1,11 +1,14 @@
 import * as T from 'three';
 import type {ParkTerrain} from './terrain.ts';
 import {WeatherAudio} from './weatherAudio.ts';
+import {warmLandmarkPrograms} from './landmarkPrograms.ts';
+import {captureStartupContext,checkStartupAbort,checkStartupContext,StartupContextError,type StartupContextStamp} from './startupWork.ts';
 import {getWorldWeather,registerWorldWeather,unregisterWorldWeather} from './weatherRegistry.ts';
 export {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
 import {WeatherState,WEATHER_STORAGE_KEY,WEATHER_FIELD_GLSL,WEATHER_WIND_GLSL,type WeatherQuality,type WeatherSample,type WeatherSettings,type WeatherSnapshot,type WeatherUpdate} from './weatherState.ts';
 
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
+type WeatherPreparation={renderer:T.WebGLRenderer;stamp:StartupContextStamp;cancel:AbortController;promise:Promise<void>;ready:boolean};
 export function installWorldWeather(scene:T.Scene,terrain:ParkTerrain):WorldWeather{
  const installed=getWorldWeather(scene);if(installed)return installed;
  const controller=new WorldWeather(scene,terrain);registerWorldWeather(scene,controller);return controller;
@@ -57,7 +60,7 @@ export class WorldWeather{
  private scene:T.Scene;private terrain:ParkTerrain;
  private state:WeatherState;private frame:WeatherSnapshot;private disposed=false;private quality:WeatherQuality='automatic';private xr=false;
  private rain:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;private air:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>;private bolt:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;
- private origin=new T.Vector3();private forward=new T.Vector3(0,0,-1);private airOrigin=new T.Vector3();private wind=new T.Vector2();private lastBolt=0;private prepared=false;
+ private origin=new T.Vector3();private forward=new T.Vector3(0,0,-1);private airOrigin=new T.Vector3();private wind=new T.Vector2();private lastBolt=0;private preparation?:WeatherPreparation;
  private rainSubmitted=-1;private airSubmitted=-1;private boltSubmitted=-1;private coverageChecks=0;private lastExposure={x:Infinity,y:Infinity,z:Infinity,time:-Infinity,value:1};
  private lastAirGround={x:Infinity,z:Infinity,y:0};
  private waterHooks=new Map<T.Material,{compile:T.Material['onBeforeCompile'];key:T.Material['customProgramCacheKey'];hook:T.Material['onBeforeCompile']}>();
@@ -127,18 +130,35 @@ export class WorldWeather{
    for(let j=0;j<=12;j++)for(let side=0;side<4;side++){const t=j/12,radius=2.2*(1-t)+.25,angle=side*Math.PI/2;array.setXYZ(j*4+side,f.lightningX+Math.sin(j*2.17+this.lastBolt)*9*Math.sin(t*Math.PI)+Math.cos(angle)*radius,f.lightningY*(1-t)+3*t,f.lightningZ+Math.cos(j*1.71+this.lastBolt)*7*Math.sin(t*Math.PI)+Math.sin(angle)*radius);}array.needsUpdate=true;
   }
  }
- /** Compile fixed effect programs before active evidence. No render target or render. */
- async prepare(renderer:T.WebGLRenderer,camera:T.Camera){
-  if(this.prepared||this.disposed)return;this.prepared=true;
+ /** Compile fixed effect programs once per healthy context. No render target or render. */
+ prepare(renderer:T.WebGLRenderer,camera:T.Camera):Promise<void>{
+  if(this.disposed)return Promise.resolve();
+  const stamp=captureStartupContext(renderer);
+  try{checkStartupContext(renderer,stamp,'weather program preparation');}
+  catch(error){return Promise.reject(error);}
+  const previous=this.preparation;
+  if(previous&&previous.renderer===renderer&&previous.stamp.canvas===stamp.canvas&&previous.stamp.epoch===stamp.epoch&&
+     previous.stamp.generation===stamp.generation&&previous.stamp.context===stamp.context)return previous.promise;
+  previous?.cancel.abort(new StartupContextError('changed','weather program preparation'));
+  const cancel=new AbortController(),check=()=>{checkStartupAbort(cancel.signal);checkStartupContext(renderer,stamp,'weather program preparation');};
   const effects=new T.Group();effects.name='Weather program preparation';
   // Compile only the three new owners against the existing scene's lighting.
   // Clones share their materials without reparenting or changing live pools.
   for(const mesh of [this.rain,this.air,this.bolt]){const clone=mesh.clone(false);clone.visible=true;effects.add(clone);}
-  try{await renderer.compileAsync(effects,camera,this.scene);}
-  catch(error){this.prepared=false;throw error;}
-  finally{effects.clear();}
+  let entry:WeatherPreparation;
+  const promise=Promise.resolve().then(async()=>{
+   check();await warmLandmarkPrograms(renderer,effects,camera,this.scene,cancel.signal);check();
+   if(this.preparation===entry)entry.ready=true;
+  }).catch(error=>{if(this.preparation===entry)this.preparation=undefined;throw error;}).finally(()=>{effects.clear();});
+  entry={renderer,stamp,cancel,promise,ready:false};this.preparation=entry;
+  return promise;
  }
- getDiagnostics(){const f=this.frame,r=this.rain.visible?this.rain.geometry.instanceCount:0,a=this.air.visible?this.air.geometry.instanceCount:0,b=this.bolt.visible?12:0;return{sequence:f.sequence,quality:this.quality,rain:{capacity:720,active:r,draws:r?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},air:{capacity:64,active:a,leaves:0,aerosols:a,altitude:this.origin.y,draws:a?1:0,maxDraws:1,submitted:this.airSubmitted===f.sequence},lightning:{capacity:12,active:b,triangles:b?96:0,draws:b?1:0,maxDraws:1,submitted:this.boltSubmitted===f.sequence},draws:Number(r>0)+Number(a>0)+Number(b>0),maxDraws:3,triangles:(r+a)*2+(b?96:0),waterMaterials:this.waterHooks.size,coverageChecks:this.coverageChecks,reflectionTargets:0,prepared:this.prepared,disposed:this.disposed};}
+ private preparationReady(){
+  const entry=this.preparation;if(this.disposed||!entry?.ready)return false;
+  try{checkStartupContext(entry.renderer,entry.stamp,'weather program preparation');return true;}
+  catch{return false;}
+ }
+ getDiagnostics(){const f=this.frame,r=this.rain.visible?this.rain.geometry.instanceCount:0,a=this.air.visible?this.air.geometry.instanceCount:0,b=this.bolt.visible?12:0;return{sequence:f.sequence,quality:this.quality,rain:{capacity:720,active:r,draws:r?1:0,maxDraws:1,submitted:this.rainSubmitted===f.sequence},air:{capacity:64,active:a,leaves:0,aerosols:a,altitude:this.origin.y,draws:a?1:0,maxDraws:1,submitted:this.airSubmitted===f.sequence},lightning:{capacity:12,active:b,triangles:b?96:0,draws:b?1:0,maxDraws:1,submitted:this.boltSubmitted===f.sequence},draws:Number(r>0)+Number(a>0)+Number(b>0),maxDraws:3,triangles:(r+a)*2+(b?96:0),waterMaterials:this.waterHooks.size,coverageChecks:this.coverageChecks,reflectionTargets:0,prepared:this.preparationReady(),disposed:this.disposed};}
  installWater(material:T.Material,kind:'river'|'lagoon'|'calm'){
   if(this.disposed||this.waterHooks.has(material))return;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey,identity=key.call(material),owner=this;
@@ -175,6 +195,7 @@ export class WorldWeather{
  }
  dispose(){
   if(this.disposed)return;this.disposed=true;if(typeof window!=='undefined')window.removeEventListener('pagehide',this.pagehide);
+  this.preparation?.cancel.abort(new DOMException('Weather owner disposed','AbortError'));this.preparation=undefined;
   for(const mesh of[this.rain,this.air,this.bolt]){this.scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();}
   for(const[material,old]of this.waterHooks)if(material.onBeforeCompile===old.hook){material.onBeforeCompile=old.compile;material.customProgramCacheKey=old.key;material.needsUpdate=true;}
   this.waterHooks.clear();unregisterWorldWeather(this.scene,this);

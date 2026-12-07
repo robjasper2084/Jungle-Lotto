@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {matchesLaunchSourceLayers} from './warmLaunchResources.ts';
 
 /** The EUC's bolt, tire and case pieces are rigid within each articulated
  * pivot. Keep the authored originals for contacts, lights and ray queries. */
@@ -55,7 +56,7 @@ export function batchWheelDisplay(vehicle:T.Object3D,actor:T.Object3D,clips:read
     let changed=false;
     for(let i=0;i<parts.length;i++){
      const piece=parts[i],caster=piece.castShadow||(varianceShadows&&piece.receiveShadow);
-     const show=piece.parent===pivot&&piece.visible&&piece.layers.test(camera.layers)&&(!shadows||caster);
+     const show=piece.parent===pivot&&piece.visible&&matchesLaunchSourceLayers(piece,camera.layers)&&(!shadows||caster);
      if(show!==visible[i]){visible[i]=show;changed=true;}
     }
     if(!changed)return;

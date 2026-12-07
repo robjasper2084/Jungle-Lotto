@@ -38,7 +38,11 @@ export class NatureRenderProbe {
 }
 export function createNatureRenderProbe(search:string,clock?:()=>number){
  const query=new URLSearchParams(search);
- return query.get('profile')==='manual'&&query.get('renderTrace')!=='0'?new NatureRenderProbe(clock):undefined;
+ // The additive native diagnostic retains profile=1's trusted-W-keyup
+ // boundary. Ordinary profile=1 and ordinary gameplay still install no hooks.
+ const selected=query.get('profile')==='manual'&&query.get('renderTrace')!=='0'||
+  query.get('profile')==='1'&&query.get('renderTrace')==='1';
+ return selected?new NatureRenderProbe(clock):undefined;
 }
 
 export interface RenderWorkRow {sample:number;place:string;x:number;z:number;renderMs:number;draws:number;triangles:number;nature:NatureRenderFrame;submission?:RenderSubmissionFrame|null}
@@ -68,15 +72,27 @@ const submissionOperationTotals=():SubmissionOperationTotals=>({calls:0,cpuMs:0,
 /** Totals only; located samples share the existing bounded render/slow lists. */
 export class RenderSubmissionSummary {
  private count=0;private invalid=0;
+ private programKeys={linkedDirectDraws:0,linkedDirectCalls:0,capturedRows:0,droppedRows:0,incompleteRows:0,truncatedKeys:0};
  private operations=Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,submissionOperationTotals()])) as Record<typeof renderSubmissionOperationNames[number],SubmissionOperationTotals>;
  invalidSample(){this.invalid++;}
  add(frame:RenderSubmissionFrame){
   this.count++;
+  const keys=this.programKeys;
+  keys.linkedDirectDraws+=frame.linkedDirectDraws;keys.linkedDirectCalls+=frame.linkedDirectCalls;
+  keys.capturedRows+=frame.programLinks.length;keys.droppedRows+=frame.droppedProgramLinks;
+  for(const row of frame.programLinks){
+   if(!row.before.available||!row.after.available||!row.atLink.available||!row.afterDraw.available||row.after.programId===null||row.after.cacheKey===null||!row.completed)keys.incompleteRows++;
+   for(const state of [row.before,row.after])if(state.cacheKey!==null&&state.cacheKeyLength!==state.cacheKey.length)keys.truncatedKeys++;
+  }
   for(const name of renderSubmissionOperationNames){
    const value=frame.operations[name],total=this.operations[name];
    total.calls+=value.calls;total.cpuMs+=value.cpuMs;total.maxCallCpuMs=Math.max(total.maxCallCpuMs,value.maxCpuMs);total.maxFrameCpuMs=Math.max(total.maxFrameCpuMs,value.cpuMs);
    total.outsideDirectCalls+=value.outsideDirectCalls;total.outsideDirectCpuMs+=value.outsideDirectCpuMs;total.maxOutsideDirectFrameCpuMs=Math.max(total.maxOutsideDirectFrameCpuMs,value.outsideDirectCpuMs);
   }
  }
- report(){return {profiledCallbacks:this.count,invalidDiagnosticSamples:this.invalid,operations:Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,{...this.operations[name]}])),note:SUBMISSION_DIAGNOSTICS_NOTE};}
+ report(){const keys=this.programKeys,native=this.operations.programLink;
+  return {profiledCallbacks:this.count,invalidDiagnosticSamples:this.invalid,operations:Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,{...this.operations[name]}])),
+   programKeyEvidence:{...keys,nativeLinksInsideDirect:native.calls-native.outsideDirectCalls,
+    callbackCaptureComplete:this.invalid===0&&keys.linkedDirectCalls===native.calls-native.outsideDirectCalls&&keys.droppedRows===0&&keys.incompleteRows===0&&keys.truncatedKeys===0,
+    scope:'Only linked direct draws. Located rows share the bounded slow-frame/render-work lists; their totals cover all valid eligible callbacks. Uniform array counts may already hold the current light setup; compare raw cache keys for compiled layout. Missing or truncated metadata never changes original timing gates.'},note:SUBMISSION_DIAGNOSTICS_NOTE};}
 }

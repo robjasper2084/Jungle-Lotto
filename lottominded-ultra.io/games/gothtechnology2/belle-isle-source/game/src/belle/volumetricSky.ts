@@ -1,9 +1,11 @@
 import * as T from 'three';
 import {SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT} from './skyProbe.ts';
+import {captureStartupContext,checkStartupContext,checkStartupAbort,yieldStartupTask} from './startupWork.ts';
 
 /** Shared linear radiance: water traces its reflection direction into this sky. */
 export const skyRadiance={texture:{value:null as T.Texture|null},ready:{value:0}};
 type SkyFrame={sun:T.Vector3;zenith:T.Color;horizon:T.Color;warm:T.Color;sunColor:T.Color;coverage:number;density:number;stretch:number;scale:number;time:number;night:number};
+const copySkyFrame=(frame:SkyFrame):SkyFrame=>({...frame,sun:frame.sun.clone(),zenith:frame.zenith.clone(),horizon:frame.horizon.clone(),warm:frame.warm.clone(),sunColor:frame.sunColor.clone()});
 function volumeNoise(){
  const n=64,data=new Uint8Array(n*n*n*4);
  const hash=(x:number,y:number,z:number)=>{let a=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1442695041);a=Math.imul(a^(a>>>13),1274126177);return((a^(a>>>16))>>>0)/4294967295;};
@@ -83,6 +85,9 @@ export class VolumetricSky {
  private readonly targets:T.WebGLRenderTarget[];
  private readonly hemisphereRows:number;
  private frame=0;private row=0;private back=0;private complete=false;private lastSun=new T.Vector3();private lastCoverage=-1;
+ private activeFrame:SkyFrame|undefined;private visibleFrame:SkyFrame|undefined;private probeFrame:SkyFrame|undefined;
+ private interrupted=false;private disposed=false;
+ private resourcesRetired=false;
  private viewport=new T.Vector4();private scissor=new T.Vector4();
  private probeScene=new T.Scene();private probeTarget=new T.WebGLRenderTarget(SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT,{type:T.HalfFloatType,depthBuffer:false});private probeCopy:T.ShaderMaterial;private pmrem:T.PMREMGenerator;private probe?:T.WebGLRenderTarget;private lastProbe=-Infinity;
  enabled=true;
@@ -94,13 +99,32 @@ export class VolumetricSky {
   this.scene.add(new T.Mesh(new T.PlaneGeometry(2,2),material));
   this.probeCopy=new T.ShaderMaterial({uniforms:{source:{value:null as T.Texture|null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D source;varying vec2 vUv;void main(){vec3 c=texture2D(source,vUv).rgb;if(vUv.y<.49)c*=.18;gl_FragColor=vec4(c,1.);}',depthTest:false,depthWrite:false});
   this.probeScene.add(new T.Mesh(new T.PlaneGeometry(2,2),this.probeCopy));this.pmrem=new T.PMREMGenerator(renderer);
+  renderer.domElement.addEventListener('webglcontextlost',this.invalidate);
+  renderer.domElement.addEventListener('webglcontextrestored',this.invalidate);
+ }
+ private invalidate=()=>{this.interrupted=true;skyRadiance.ready.value=0;if(this.renderer.getContext().isContextLost())this.retireResources();};
+ private retireResources(){
+  if(this.resourcesRetired)return;this.resourcesRetired=true;
+  // Keep CPU target identities, captured times and row progress. Only their
+  // lost allocations/listeners are retired before Three replaces its caches.
+  this.probe?.dispose();this.pmrem.dispose();this.probeTarget.dispose();
+  for(const target of this.targets)target.dispose();
+  for(const scene of [this.scene,this.probeScene])scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];for(const material of materials)material.dispose();}});
+  this.uniforms.volumeNoise.value.dispose();
+ }
+ private applyFrame(frame:SkyFrame){
+  this.uniforms.sun.value.copy(frame.sun);
+  for(const key of ['zenith','horizon','warm','sunColor'] as const)this.uniforms[key].value.copy(frame[key]);
+  for(const key of ['coverage','density','stretch','night'] as const)this.uniforms[key].value=frame[key];
+  this.uniforms.cloudScale.value=frame.scale;this.uniforms.cloudTime.value=frame.time;
  }
  update(frame:SkyFrame){
+  if(this.disposed||this.interrupted||this.renderer.getContext().isContextLost())return;
   if(!this.enabled){skyRadiance.ready.value=0;return;}
   if(++this.frame%2)return;
   // A deliberately changed preset restarts the unfinished batch, not the visible sky.
   if(this.lastSun.distanceTo(frame.sun)>.16||Math.abs(this.lastCoverage-frame.coverage)>.2)this.row=0;
-  if(this.row===0){this.uniforms.sun.value.copy(frame.sun);for(const key of ['zenith','horizon','warm','sunColor'] as const)this.uniforms[key].value.copy(frame[key]);for(const key of ['coverage','density','stretch','night'] as const)this.uniforms[key].value=frame[key];this.uniforms.cloudScale.value=frame.scale;this.uniforms.cloudTime.value=frame.time;this.lastSun.copy(frame.sun);this.lastCoverage=frame.coverage;}
+  if(this.row===0){this.applyFrame(frame);this.activeFrame=copySkyFrame(frame);this.lastSun.copy(frame.sun);this.lastCoverage=frame.coverage;}
   const r=this.renderer,target=r.getRenderTarget(),scissorTest=r.getScissorTest(),auto=r.autoClear,xr=r.xr.enabled;r.getViewport(this.viewport);r.getScissor(this.scissor);r.xr.enabled=false;r.autoClear=false;
   try{
    const panorama=this.targets[this.back];
@@ -111,13 +135,77 @@ export class VolumetricSky {
     r.setScissor(0,this.row+offset,panorama.width,1);
     r.render(this.scene,this.camera);
    }
+   if(r.getContext().isContextLost()){this.invalidate();return;}
    if(++this.row===this.hemisphereRows){
+    this.visibleFrame=this.activeFrame;
     this.complete=true;skyRadiance.texture.value=this.targets[this.back].texture;skyRadiance.ready.value=1;this.back=1-this.back;this.row=0;
     // Filter only a small probe, at a bounded cadence; never render the world six times.
-    const now=performance.now();if(now-this.lastProbe>5000){this.probeCopy.uniforms.source.value=skyRadiance.texture.value;r.setRenderTarget(this.probeTarget);r.setViewport(0,0,SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT);r.setScissorTest(false);r.render(this.probeScene,this.camera);this.probeTarget.texture.mapping=T.EquirectangularReflectionMapping;this.probe=this.pmrem.fromEquirectangular(this.probeTarget.texture,this.probe);this.world.environment=this.probe.texture;this.lastProbe=now;}
+    const now=performance.now();if(now-this.lastProbe>5000){this.probeCopy.uniforms.source.value=skyRadiance.texture.value;r.setRenderTarget(this.probeTarget);r.setViewport(0,0,SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT);r.setScissorTest(false);r.render(this.probeScene,this.camera);this.probeTarget.texture.mapping=T.EquirectangularReflectionMapping;this.probe=this.pmrem.fromEquirectangular(this.probeTarget.texture,this.probe);if(r.getContext().isContextLost()){this.invalidate();return;}this.world.environment=this.probe.texture;this.probeFrame=this.visibleFrame;this.lastProbe=now;}
    }
    if(this.complete)skyRadiance.ready.value=1;
   }finally{r.setRenderTarget(target);r.setViewport(this.viewport);r.setScissor(this.scissor);r.setScissorTest(scissorTest);r.autoClear=auto;r.xr.enabled=xr;}
  }
- dispose(){if(this.world.environment===this.probe?.texture)this.world.environment=null;this.probe?.dispose();this.pmrem.dispose();this.probeTarget.dispose();for(const t of this.targets)t.dispose();for(const scene of[this.scene,this.probeScene])scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});skyRadiance.ready.value=0;}
+ ownsEnvironment(texture:T.Texture|null){return !!this.probe&&texture===this.probe.texture;}
+ /** Reproduce the completed front panorama, its separately paced probe, and
+  * every populated row of the unfinished back panorama at their saved times.
+  * The original dimensions, shaders, row ordering and sample count are kept.
+  * Only CPU uniform snapshots are retained during normal play. */
+ async recoverGraphics(publishEnvironment:boolean,signal?:AbortSignal,yieldTask=yieldStartupTask){
+  if(this.disposed)throw Error('Volumetric sky was disposed during graphics recovery');
+  const r=this.renderer,stamp=captureStartupContext(r);
+  const check=()=>{checkStartupAbort(signal);checkStartupContext(r,stamp,'volumetric sky recovery');if(this.disposed)throw Error('Volumetric sky was disposed during graphics recovery');};
+  check();this.interrupted=true;skyRadiance.ready.value=0;
+  const back=this.targets[this.back],front=this.targets[1-this.back];
+  const visible=this.visibleFrame,probeFrame=this.probeFrame,active=this.activeFrame;
+  this.retireResources();this.probe=undefined;this.pmrem=new T.PMREMGenerator(r);this.resourcesRetired=false;
+  const withState=<R>(work:()=>R):R=>{
+   const target=r.getRenderTarget(),face=r.getActiveCubeFace(),mip=r.getActiveMipmapLevel();
+   const viewport=r.getViewport(new T.Vector4()),scissor=r.getScissor(new T.Vector4());
+   const test=r.getScissorTest(),auto=r.autoClear,xr=r.xr.enabled;
+   try{r.xr.enabled=false;r.autoClear=false;return work();}
+   finally{r.setRenderTarget(target,face,mip);r.setViewport(viewport);r.setScissor(scissor);r.setScissorTest(test);r.autoClear=auto;r.xr.enabled=xr;}
+  };
+  const redraw=async(target:T.WebGLRenderTarget,frame:SkyFrame,rows:number)=>{
+   this.applyFrame(frame);
+   for(let row=0;row<rows;){
+    check();const start=performance.now();
+    withState(()=>{
+     r.setRenderTarget(target);r.setViewport(0,0,target.width,target.height);r.setScissorTest(true);
+     let batch=0;
+     do{
+      check();
+      for(const offset of [0,this.hemisphereRows]){r.setScissor(0,row+offset,target.width,1);r.render(this.scene,this.camera);check();}
+      row++;batch++;
+     }while(row<rows&&batch<4&&performance.now()-start<4);
+    });
+    if(row<rows){await yieldTask();check();}
+   }
+  };
+  try{
+   if(this.complete&&visible)await redraw(front,visible,this.hemisphereRows);
+   if(probeFrame){
+    // A probe can be older than the visible front. Reuse the back allocation
+    // as scratch, then restore its unfinished rows below.
+    const source=probeFrame===visible?front:back;
+    if(source===back)await redraw(back,probeFrame,this.hemisphereRows);
+    check();
+    this.probe=withState(()=>{
+     this.probeCopy.uniforms.source.value=source.texture;
+     r.setRenderTarget(this.probeTarget);r.setViewport(0,0,SKY_PROBE_WIDTH,SKY_PROBE_HEIGHT);r.setScissorTest(false);r.render(this.probeScene,this.camera);check();
+     this.probeTarget.texture.mapping=T.EquirectangularReflectionMapping;
+     const next=this.pmrem.fromEquirectangular(this.probeTarget.texture);
+     try{check();return next;}catch(error){
+      let current=true;try{checkStartupContext(r,stamp);}catch{current=r.getContext().isContextLost();}
+      if(current)next.dispose();throw error;
+     }
+    });
+   }
+   if(this.row&&active)await redraw(back,active,this.row);
+   check();
+   if(this.complete&&visible){skyRadiance.texture.value=front.texture;skyRadiance.ready.value=this.enabled?1:0;}
+   if(publishEnvironment&&this.probe)this.world.environment=this.probe.texture;
+   this.interrupted=false;
+  }finally{if(active)this.applyFrame(active);}
+ }
+ dispose(){if(this.disposed)return;this.disposed=true;this.renderer.domElement.removeEventListener('webglcontextlost',this.invalidate);this.renderer.domElement.removeEventListener('webglcontextrestored',this.invalidate);if(this.world.environment===this.probe?.texture)this.world.environment=null;this.retireResources();skyRadiance.ready.value=0;}
 }

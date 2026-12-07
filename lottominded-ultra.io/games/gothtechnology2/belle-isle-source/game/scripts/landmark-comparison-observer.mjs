@@ -9,6 +9,8 @@ export function installLandmarkComparisonObserver(options={}){
  const coverage={renderer:false,render:false,direct:false},errors=[],history=[],scopes=[],firstInvalidPasses=[],firstCaptureInvalidPasses=[];
  let captureWindow=null;
  let renderer,island,latest,attestedRender,attestedDirect,sequence=0,invalidPasses=0,ignoredOffscreenRenders=0,ignoredOtherSceneRenders=0;
+ let completedOffscreenPasses=0,invalidOffscreenPasses=0,invalidNativePasses=0,lastObservedNativeFrame=null;
+ const firstNativeLedgerFailures=[],firstCaptureNativeLedgerFailures=[];
  const copy=value=>structuredClone(value),now=()=>performance.now();
  const own=(value,key)=>{try{const descriptor=value&&Object.getOwnPropertyDescriptor(value,key);return descriptor&&'value'in descriptor?descriptor.value:undefined;}catch{return undefined;}};
  const number=(value,fallback=null)=>typeof value==='number'&&Number.isFinite(value)?value:fallback;
@@ -23,6 +25,28 @@ export function installLandmarkComparisonObserver(options={}){
  const add=(target,delta)=>{for(const key of Object.keys(target))target[key]+=delta[key];};
  const equalArray=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((value,index)=>Object.is(value,b[index]));
  const equalCounts=(a,b)=>Object.keys(a).every(key=>a[key]===b?.[key]);
+ const nativeLedger=()=>({version:1,offscreenAttempts:ignoredOffscreenRenders,completedOffscreenPasses,
+  invalidOffscreenPasses,invalidNativePasses,otherScenePasses:ignoredOtherSceneRenders});
+ const validNativeFrame=value=>Number.isSafeInteger(value)&&value>=0;
+ function finishNativePass(pass){
+  const after=renderer.info.render.frame;pass.rendererFrameAfter=after;
+  if(!validNativeFrame(pass.rendererFrameBefore)||!validNativeFrame(after)||after!==pass.rendererFrameBefore+1)pass.issues.push('unexpected-native-frame-progression');
+  if(pass.threw)pass.issues.push('original-render-threw');
+  if(pass.kind==='offscreen'){
+   if(!pass.target||typeof pass.target!=='object')pass.issues.push('invalid-offscreen-target');
+   if(renderer.getRenderTarget()!==pass.target)pass.issues.push('changed-offscreen-target');
+   if(renderer.info.autoReset!==true)pass.issues.push('native-counter-auto-reset-disabled');
+   if(renderer.render!==pass.publicRender||renderer.renderBufferDirect!==pass.publicDirect)pass.issues.push('changed-offscreen-render-hooks');
+  }
+  lastObservedNativeFrame=after;
+  if(pass.issues.length){
+   invalidNativePasses++;if(pass.kind==='offscreen')invalidOffscreenPasses++;
+   const failure={kind:pass.kind,rendererFrameBefore:pass.rendererFrameBefore,rendererFrameAfter:after,
+    issues:[...new Set(pass.issues)],atMs:now(),observationPhase:captureWindow?'capture':'preparation'};
+   if(firstNativeLedgerFailures.length<8)firstNativeLedgerFailures.push(failure);
+   if(captureWindow&&firstCaptureNativeLedgerFailures.length<8)firstCaptureNativeLedgerFailures.push(failure);
+  }else if(pass.kind==='offscreen')completedOffscreenPasses++;
+ }
  function matrix(value){
   const elements=value?.elements;if(!elements||elements.length!==16)throw Error('A complete camera matrix is required');
   const result=Array.from(elements);if(!result.every(v=>typeof v==='number'&&Number.isFinite(v)))throw Error('Nonfinite camera matrix');return result;
@@ -184,14 +208,22 @@ export function installLandmarkComparisonObserver(options={}){
   if(renderer||value?.domElement!==root.document?.getElementById('game')||typeof value?.render!=='function'||typeof value?.renderBufferDirect!=='function'||typeof value?.getRenderTarget!=='function'||!value.info?.render)return;
   renderer=value;coverage.renderer=true;installWatchdog();
   wrap(renderer,'render',original=>function(...args){
-   let scope;const parent=scopes.at(-1)?.scope;
+   let scope;const parentEntry=scopes.at(-1),parent=parentEntry?.scope;
+   const native={kind:'unclassified',rendererFrameBefore:null,rendererFrameAfter:null,target:null,threw:false,issues:[],
+    publicRender:null,publicDirect:null};
    if(parent)issue(parent,'nested-render');
+   if(parentEntry){native.issues.push('nested-render');parentEntry.native.issues.push('nested-render');}
    try{
-    const target=renderer.getRenderTarget();
-    if(target!==null)ignoredOffscreenRenders++;
+    native.publicRender=renderer.render;native.publicDirect=renderer.renderBufferDirect;
+    native.rendererFrameBefore=renderer.info.render.frame;
+    if(this!==renderer)native.issues.push('different-renderer-receiver');
+    if(lastObservedNativeFrame!==null&&native.rendererFrameBefore!==lastObservedNativeFrame)native.issues.push('unaccounted-native-frame-progression');
+    const target=renderer.getRenderTarget();native.target=target;
+    if(target!==null){native.kind='offscreen';ignoredOffscreenRenders++;}
     else if(selectScene(args[0])){
+     native.kind='island';
      const record={sequence:++sequence,valid:false,startedAtMs:now(),finishedAtMs:null,scene:identity(args[0]),camera:null,postCamera:null,
-      rendererFrameBefore:renderer.info.render.frame,rendererFrameAfter:null,canvas:{id:'game',width:renderer.domElement.width,height:renderer.domElement.height},
+      rendererFrameBefore:renderer.info.render.frame,rendererFrameAfter:null,nativeLedger:null,canvas:{id:'game',width:renderer.domElement.width,height:renderer.domElement.height},
       colorDirectInvocations:0,shadowDirectInvocations:0,otherDirectInvocations:0,colorSubmitted:zero(),shadowSubmitted:zero(),otherSubmitted:zero(),
       counters:zero(),nativeEndTotals:null,issues:[],threw:false};
      scope={record,scene:args[0],camera:args[1],directDepth:0,publicRender:renderer.render,publicDirect:renderer.renderBufferDirect};
@@ -201,15 +233,17 @@ export function installLandmarkComparisonObserver(options={}){
      if(args[1]?.isCamera!==true)issue(scope,'missing-input-camera');
      if(renderer.info.autoReset!==true)issue(scope,'native-counter-auto-reset-disabled');
      if(parent)issue(scope,'nested-island-render');
-    }else ignoredOtherSceneRenders++;
-   }catch(e){error('begin render observation',e);}
-   scopes.push({scope});
+    }else{native.kind='other-scene';ignoredOtherSceneRenders++;}
+   }catch(e){native.issues.push('begin-observation-error');error('begin render observation',e);}
+   scopes.push({scope,native});
    try{return Reflect.apply(original,this,args);}
-   catch(e){if(scope){scope.record.threw=true;issue(scope,'original-render-threw');}throw e;}
+   catch(e){native.threw=true;if(scope){scope.record.threw=true;issue(scope,'original-render-threw');}throw e;}
    finally{
     scopes.pop();
+    try{finishNativePass(native);}catch(e){error('finish native pass ledger',e);}
     if(scope){const row=scope.record;try{
-     row.finishedAtMs=now();row.rendererFrameAfter=renderer.info.render.frame;row.nativeEndTotals=counts();
+     row.finishedAtMs=now();row.rendererFrameAfter=renderer.info.render.frame;row.nativeLedger=nativeLedger();row.nativeEndTotals=counts();
+     if(native.issues.length)issue(scope,'invalid-native-pass-ledger');
      if(row.colorDirectInvocations===0||row.colorSubmitted.calls===0)issue(scope,'missing-color-draw-coverage');
      if(!validCounts(row.counters)||!validCounts(row.nativeEndTotals)||!equalCounts(row.counters,row.nativeEndTotals))issue(scope,'partial-native-draw-coverage');
      if(row.rendererFrameAfter!==row.rendererFrameBefore+1)issue(scope,'unexpected-native-render-count');
@@ -272,8 +306,11 @@ export function installLandmarkComparisonObserver(options={}){
   const currentRenderHook=!!attestedRender&&renderer?.render===attestedRender,currentDirectHook=!!attestedDirect&&renderer?.renderBufferDirect===attestedDirect;
   const currentPassReady=Object.values(coverage).every(Boolean)&&currentRenderHook&&currentDirectHook&&!!latest?.valid&&fresh&&errors.length===0;
   const captureInvalidPasses=captureWindow?invalidPasses-captureWindow.preparationInvalidPasses:null;
-  return{ready:currentPassReady&&(captureWindow?latest.sequence>captureWindow.afterSequence&&captureInvalidPasses===0:invalidPasses===0),
+  const captureNativeLedgerFailures=captureWindow?invalidNativePasses-captureWindow.nativeLedger.invalidNativePasses:null;
+  const captureOtherScenes=captureWindow?ignoredOtherSceneRenders-captureWindow.nativeLedger.otherScenePasses:null;
+  return{ready:currentPassReady&&(captureWindow?latest.sequence>captureWindow.afterSequence&&captureInvalidPasses===0&&captureNativeLedgerFailures===0&&captureOtherScenes===0:invalidPasses===0&&invalidNativePasses===0),
    canArm:!captureWindow&&currentPassReady&&scopes.length===0,captureWindow:captureWindow?copy(captureWindow):null,captureInvalidPasses,
+   captureNativeLedgerFailures,nativeLedger:nativeLedger(),firstNativeLedgerFailures:copy(firstNativeLedgerFailures),firstCaptureNativeLedgerFailures:copy(firstCaptureNativeLedgerFailures),
    fresh,frame:sequence,coverage:{...coverage,currentRenderHook,currentDirectHook},errors:copy(errors),invalidPasses,ignoredOffscreenRenders,ignoredOtherSceneRenders,
    limits:{historyLimit,maxInventoryNodes,maxLandmarkNodes,invalidHistoryLimit:8},scope:'Read-only camera/submission comparison receipts. A completed renderer call is not a GPU fence or presentation proof; the native screenshot workflow supplies that separate evidence.'};
  }
@@ -281,7 +318,7 @@ export function installLandmarkComparisonObserver(options={}){
   if(captureWindow)throw Error('The comparison capture window is one-shot and cannot be reset');
   if(!state().canArm)throw Error('A current complete native island pass with intact hooks is required before arming');
   captureWindow=Object.freeze({kind:'one-shot-native-pass-boundary',atMs:now(),afterSequence:sequence,
-   afterRendererFrame:renderer.info.render.frame,preparationInvalidPasses:invalidPasses});
+   afterRendererFrame:renderer.info.render.frame,preparationInvalidPasses:invalidPasses,nativeLedger:nativeLedger()});
   sampleWatchdog('armed',true);
   return copy(captureWindow);
  }

@@ -1,0 +1,97 @@
+name: Belle Isle native submission attribution (diagnostic only)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-submission-diagnostic.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-submission-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+
+# Observe the same default build and trusted route as the original sustained
+# driver. Its failures and exact raw reports remain failures, even when all
+# diagnostic collection checks succeed. This lane never approves performance.
+# Default checkout retains GITHUB_SHA's merge commit; no source SHA is spoofed.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build exact source and bind every emitted file
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          node --test scripts/sustained-submission.test.mjs src/belle/renderDiagnostics.test.ts src/belle/rideProfileSubmission.test.ts
+          node scripts/sustained-submission-preload.mjs --write-build-inputs
+          npm run build
+          node scripts/sustained-submission-preload.mjs --write-build-receipt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-submission-default-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+  observe:
+    needs: build
+    name: Native submission (${{ matrix.device }}, ${{ matrix.mode }})
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: desktop
+            mode: full
+          - device: phone
+            mode: diagnostic
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/renderSubmissionDiagnostics.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-submission-default-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install the original native Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Observe the original trusted ninety-second ride
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+          BELLE_PROFILE_MODE: ${{ matrix.mode }}
+          BELLE_PROFILE_SECONDS: '90'
+        run: node --import ./scripts/sustained-submission-preload.mjs scripts/sustained-ride-profile.mjs
+      - name: Retain raw failures, named draws, trusted events, and source receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-submission-NOT-release-${{ matrix.mode }}-${{ matrix.device }}
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-submission/${{ matrix.mode }}/${{ matrix.device }}/
+          if-no-files-found: error
+          retention-days: 14
