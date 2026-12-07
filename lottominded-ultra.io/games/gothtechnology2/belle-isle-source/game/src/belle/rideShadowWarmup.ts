@@ -3,6 +3,7 @@ import {
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
+import {VehicleReadinessError,vehicleReadinessError} from './vehicleReadiness.ts';
 
 export type RideWarmupPose={x:number;y:number;z:number;heading:number};
 /** Preparation-only transform of the original authored root, not a clone or
@@ -27,7 +28,7 @@ export async function withRideWarmupPose<T>(rider:Object3D,pose:RideWarmupPose,w
  */
 export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,verifyDrawPrograms=false){
  const gl=renderer.getContext() as WebGL2RenderingContext;
- if(gl.isContextLost()){if(verifyDrawPrograms)throw Error('Ride shader preparation lost its WebGL context');return;}
+ if(gl.isContextLost()){if(verifyDrawPrograms)throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');return;}
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
@@ -94,21 +95,24 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
  const deadline=performance.now()+3000;
+ let readinessStage:'fence'|'program'='fence';
  try{
   gate.submitted();
   while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline)
    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   if(verifyDrawPrograms){
-   if(gl.isContextLost()||gate.pending)throw Error('Ride draw preparation GPU completion was not confirmed');
-   if(!riderProgram||!programs.size)throw Error('Ride draw preparation did not exercise the selected model');
+   if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');
+   if(gate.pending)throw new VehicleReadinessError('GPU_FENCE_TIMEOUT','Ride draw preparation GPU completion was not confirmed');
+   readinessStage='program';
+   if(!riderProgram||!programs.size)throw new VehicleReadinessError('RESOURCE_NOT_READY','Ride draw preparation did not exercise the selected model');
    const extension=gl.getExtension('KHR_parallel_shader_compile');
    for(const entry of programs){
     if(gl.isContextLost()||(extension&&!gl.getProgramParameter(entry.program,extension.COMPLETION_STATUS_KHR))||!gl.getProgramParameter(entry.program,gl.LINK_STATUS))
-     throw Error('Actual ride draw program was not ready');
+     throw new VehicleReadinessError(gl.isContextLost()?'GPU_CONTEXT_LOST':'SHADER_PROGRAM_NOT_READY','Actual ride draw program was not ready');
     // Three r185 initializes the reflected uniform and attribute caches here.
     entry.getUniforms();
    }
   }
- }finally{gate.clear();}
+ }catch(error){if(verifyDrawPrograms)throw vehicleReadinessError(error,readinessStage==='fence'?'GPU_FENCE_FAILED':'SHADER_COMPILATION_FAILED');throw error;}finally{gate.clear();}
 }
 

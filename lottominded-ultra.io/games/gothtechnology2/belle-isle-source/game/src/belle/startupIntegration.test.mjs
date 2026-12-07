@@ -60,3 +60,17 @@ test('native Metal active hover mount uses the collision-qualified pose and veri
  assert.match(hover,/const p=signal&&this\.mountAbort\?\.signal===signal\?this\.spawnNear\(this\.hooks\.pose\(\)\):undefined/);
  assert.match(hover,/await this\.prepare\(scene,true,preparation\.signal\);[\s\S]*?this\.riding=true/);
 });
+
+test('Jetson startup waits for committed vehicle readiness before settings and disarms startup observation before flight',()=>{
+ const main=read('main.ts'),hover=read('hover.ts'),evidence=read('../../scripts/live-earth-evidence.mjs');
+ assert.match(main,/scenePreparing\|\|hover\?\.mountPreparing[\s\S]*?event\.stopImmediatePropagation\(\)/);
+ assert.match(main,/if\(scenePreparing\|\|hover\?\.mountPreparing\|\|\(document\.hidden&&!vr\?\.active\)\)/);
+ assert.match(hover,/this\.hud\.hidden=false;this\.hooks\.entered\(\);[\s\S]*?this\.mountState\('ready','mounted'\)/);
+ assert.match(hover,/new CustomEvent\('VehicleReady'/);
+ assert.match(hover,/this\.mountState\('blocked','mount-commit'/);
+ assert.match(evidence,/if\(vehicle==='jetson'\)\{[\s\S]*?data-mount-state'\),'ready'[\s\S]*?await expect\(hud\)\.toBeVisible\(\);\s*\}\s*await openSettings\(p\)/);
+ assert(evidence.indexOf('window.__liveEarthMountTrace?.stop()')<evidence.indexOf('const start=performance.now();let keyError'));
+ assert.match(evidence,/\?profile=1&liveEarth=1&gds-capture=1/);
+ assert.match(evidence,/page\.waitForTimeout\(90000\)/);
+ assert.match(evidence,/p95<=50&&stats\.over250ms===0/);
+});

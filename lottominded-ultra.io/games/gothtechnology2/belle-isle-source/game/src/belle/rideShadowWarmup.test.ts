@@ -99,7 +99,19 @@ test('strict color warmup verifies the actual reused program and refuses an abse
  };
  const warm=()=>warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true);
  await warm();assert.equal(reflected,1);assert.equal(rider.visible,false);
- linked=false;await assert.rejects(warm(),/program was not ready/);assert.equal(rider.visible,false);
- linked=true;drawRider=false;await assert.rejects(warm(),/did not exercise/);assert.equal(rider.visible,false);
+ linked=false;await assert.rejects(warm(),{name:'ShaderCompilationException',code:'SHADER_PROGRAM_NOT_READY',message:/program was not ready/});assert.equal(rider.visible,false);
+ linked=true;drawRider=false;await assert.rejects(warm(),{name:'ResourceNotReadyException',code:'RESOURCE_NOT_READY',message:/did not exercise/});assert.equal(rider.visible,false);
  mesh.geometry.dispose();mesh.material.dispose();
+});
+
+import {VehicleReadinessError,vehicleFailure,vehicleReadinessError} from './vehicleReadiness.ts';
+test('mount readiness errors retain their underlying code and distinguish resource, shader and GPU timeout',()=>{
+ const gpu=new VehicleReadinessError('GPU_FENCE_TIMEOUT','Fence did not retire');
+ assert.equal(vehicleReadinessError(gpu,'SHADER_COMPILATION_FAILED'),gpu);
+ assert.deepEqual(vehicleFailure(gpu),{code:'GPU_FENCE_TIMEOUT',name:'GpuDriverTimeoutException',message:'Fence did not retire'});
+ assert.equal(vehicleFailure(new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Link incomplete')).name,'ShaderCompilationException');
+ assert.equal(vehicleFailure(vehicleReadinessError(Error('Model missing'),'RESOURCE_NOT_READY')).name,'ResourceNotReadyException');
+ const abort=new DOMException('Aborted','AbortError');
+ assert.equal(vehicleReadinessError(abort,'RESOURCE_NOT_READY'),abort);
+ assert.equal(vehicleFailure(abort).code,'MOUNT_CANCELLED');
 });

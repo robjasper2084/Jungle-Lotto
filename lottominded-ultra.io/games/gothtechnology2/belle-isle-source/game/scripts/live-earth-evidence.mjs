@@ -42,6 +42,33 @@ async function openSettings(p){
  if(!await p.locator('#ride-menu').isVisible())await p.locator('#tools-toggle').click();
  await p.locator('#settings-open').click();await expect(p.locator('#settings')).toBeVisible();
 }
+// Startup-only receipt: every rAF state is represented in run-length spans.
+// Stop and detach before starting the original uninstrumented profile.
+async function installMountTrace(p){
+ await p.addInitScript(()=>{
+  let token=0,frames=0,truncated=false,stopped=false,lastKey='';
+  const spans=[],events=[];
+  const snapshot=()=>{const hud=document.querySelector('#hover-hud');
+   return {state:hud?.dataset.mountState??'unavailable',stage:hud?.dataset.mountStage??null,code:hud?.dataset.mountErrorCode??null,message:hud?.dataset.mountErrorMessage??null,
+    ready:hud?.dataset.mountState==='ready',hudVisible:!!hud&&!hud.hidden,vehicle:hud?.dataset.vehicle??null,
+    atStart:document.body?.classList.contains('at-start')??true,settingsOpen:!!document.querySelector('#settings[open]'),menuOpen:!!document.querySelector('#ride-menu[open]')};};
+  const frame=now=>{
+   if(stopped)return;
+   frames++;const last=snapshot(),key=JSON.stringify(last);
+   if(key!==lastKey){lastKey=key;if(spans.length<256)spans.push({firstFrame:frames,lastFrame:frames,firstMs:now,lastMs:now,...last});else truncated=true;}
+   else if(!truncated&&spans.length){const span=spans[spans.length-1];span.lastFrame=frames;span.lastMs=now;}
+   token=requestAnimationFrame(frame);
+  };
+  const event=e=>{if(events.length<64)events.push({event:e.type,ms:performance.now(),...e.detail});else truncated=true;};
+  const start=e=>{if(e.target instanceof Element&&e.target.closest('#start')&&!token&&!stopped)token=requestAnimationFrame(frame);};
+  document.addEventListener('click',start,true);document.addEventListener('VehicleMountState',event);document.addEventListener('VehicleReady',event);
+  window.__liveEarthMountTrace={stop(){
+   stopped=true;cancelAnimationFrame(token);document.removeEventListener('click',start,true);
+   document.removeEventListener('VehicleMountState',event);document.removeEventListener('VehicleReady',event);
+   return {frames,spans,events,truncated,terminal:snapshot()};
+  }};
+ });
+}
 async function setup(p,vehicle,fixed){
  p.setDefaultTimeout(180000);
  p.on('pageerror',e=>report.errors.push('Page error: '+e.message));
@@ -60,6 +87,13 @@ async function setup(p,vehicle,fixed){
  else await p.locator('.ride-options label').filter({hasText:'One wheel'}).click();
  await p.getByRole('button',{name:'Use this ride',exact:true}).click();
  await p.locator('#start').click();await expect(p.locator('body')).not.toHaveClass(/at-start/);
+ if(vehicle==='jetson'){
+  // The state latch is published by the same transaction as VehicleReady.
+  const hud=p.locator('#hover-hud');
+  await p.waitForFunction(()=>['ready','failed','blocked','cancelled'].includes(document.querySelector('#hover-hud')?.dataset.mountState));
+  assert.equal(await hud.getAttribute('data-mount-state'),'ready','Jetson vehicle preparation did not commit: '+JSON.stringify(await hud.evaluate(e=>({...e.dataset}))));
+  await expect(hud).toBeVisible();
+ }
  await openSettings(p);await expect(p.locator('#quality')).toHaveValue('high');
  await p.locator('#fps').selectOption(String(cap));
  await p.locator('[data-close="settings"]').click();await p.bringToFront();await p.locator('#game').focus();
@@ -124,8 +158,17 @@ try{
  await page.context().close();page=null;
  // Independent real-time flight context. No fixed clock or route interception.
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
- report.flight={renderer:await setup(page,'jetson',false),passed:false,receipt:null};
+ report.flight={renderer:null,passed:false,receipt:null};
  try{
+  const startupConsole=[];
+  const onStartupConsole=msg=>{if(startupConsole.length<48&&['error','warning'].includes(msg.type())&&/Hoverbike load failed|Selected ride preparation failed|ReadinessException|ShaderCompilationException|ResourceNotReadyException|GpuDriverTimeoutException|preparation/i.test(msg.text()))startupConsole.push({type:msg.type(),text:msg.text().slice(0,1600)});};
+  page.on('console',onStartupConsole);
+  try{await installMountTrace(page);report.flight.renderer=await setup(page,'jetson',false);}
+  finally{
+   page.off('console',onStartupConsole);
+   const trace=await page.evaluate(()=>window.__liveEarthMountTrace?.stop()??null).catch(()=>null);
+   report.flight.startupTelemetry={trace,console:startupConsole};
+  }
   await expect(page.locator('#hover-hud')).toBeVisible();
   await expect(page.locator('#hover-hud')).toHaveAttribute('data-vehicle','jetson');
   await page.locator('#hover-hud [data-hover="takeoff"]').click();
@@ -167,5 +210,5 @@ finally{
  await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
  await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
 }
-console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,errors:report.errors,passed:report.passed},null,2));
+console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightFailure:report.flight?.failure,flightStartup:report.flight?.startupTelemetry?{terminal:report.flight.startupTelemetry.trace?.terminal,frames:report.flight.startupTelemetry.trace?.frames,events:report.flight.startupTelemetry.trace?.events,console:report.flight.startupTelemetry.console}:null,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,errors:report.errors,passed:report.passed},null,2));
 if(!report.passed)process.exitCode=1;
