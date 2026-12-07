@@ -64,3 +64,18 @@ test('mapped late-bridge preparation is bounded, uses gameplay lighting and rest
  assert(prepare.indexOf('bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)')<prepare.lastIndexOf('await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal)'));
  assert.match(prepare,/finally\{scenePreparing=wasPreparing;resetFrameClock=true;\}/);
 });
+
+test('native bridge warmup awaits the real berth publication before selecting the original light topology',()=>{
+ const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs');
+ const view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
+ assert.match(view,/if\(primeGameplay&&appleMetal\)await world\.prepareBridgeDocks\(x,z\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\)/);
+ assert.match(world,/prepareBridgeDocks:\(x:number,z:number\)=>docks\.prepareAt\(x,z\)/);
+ assert.match(host,/Math\.hypot\(x-q\.loc\.center\[0\],z-q\.loc\.center\[1\]\)<265/);
+ assert.match(host,/if\(q\.loading\)return q\.loading/);
+ assert.match(host,/const dock=installBerths\(group,q\.loc,map,\(x,z\)=>getDisplayedWater\(scene\)\?\.height\(x,z\)\|\|0\);\s*scene\.add\(group\)/);
+ assert.match(host,/if\(!nearSlot\(q,x,z\)\)/);
+ assert.match(host,/Promise\.all\(slots\.filter\(q=>nearSlot\(q,x,z\)\)\.map\(loadSlot\)\)/);
+ const plan=bridgeGameplayWarmupPlan([94.62,161.41],[433.59,773.67],[0,0],26);
+ const isNear=p=>Math.hypot(p.x-657.085,p.z-737.947)<265;
+ assert(!isNear(plan[0]));assert(isNear(plan[1]));assert(isNear(plan[2]));
+});
