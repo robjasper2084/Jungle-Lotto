@@ -133,3 +133,27 @@ test('a pending dive cannot open a new modal above graphics recovery and can be 
  pilot.setInputSuspended(true);assert.equal(key('KeyW').defaultPrevented,false,'suspension reaches the nested lab');
  pilot.setInputSuspended(false);assert.equal(key('KeyW').defaultPrevented,true,'nested lab accepts fresh input after resume');
 });
+
+
+test('resume before a cancelled dive import settles cannot publish the old modal',async t=>{
+ const doc=dom(t),host={scene:new T.Scene(),terrain:{land:()=>false,raycastFlight:()=>null},world:{boatWake(){},trafficRay:()=>null},time:()=>0};
+ const pilot=riverPilot(host,{kind:'silver',x:0,z:0,heading:0,depth:0},{x:0,z:0},()=>{});doc.cleanup(()=>pilot.dispose());
+ const dialog=doc.getElementById('river-pilot'),button=dialog.querySelector('[data-cmd="basin"]');
+ key('KeyQ');assert.equal(button.textContent,'Loading…');
+ pilot.setInputSuspended(true);pilot.setInputSuspended(false);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(dialog.open,true);assert.equal(doc.getElementById('seabreacher-review'),null);assert.equal(button.textContent,'↓ Dive basin');
+ key('KeyQ');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(dialog.open,false);assert.equal(doc.getElementById('seabreacher-review')?.open,true);
+});
+
+test('queued dive-lab controls cannot reset pose or alter the camera while suspended',t=>{
+ const doc=dom(t),boundary=physicsBoundary(t,'advance'),mode=openSeabreacherReview({preview:true,closed(){}});doc.cleanup(()=>mode.dispose());
+ key('KeyL');key('KeyV');const before=boundary.frame(mode);mode.setInputSuspended(true);
+ for(const id of ['z-reset','z-emergency','z-dock','z-view','z-observe','z-exit','side','fish-cam'])doc.getElementById(id).click();
+ mode.demo();assert.equal(doc.getElementById('seabreacher-review').open,true);
+ mode.setInputSuspended(false);const after=boundary.frame(mode);
+ assert.deepEqual(after.state,before.state);
+ assert.deepEqual(after.input,{throttle:0,steer:0,dive:0,trim:0,observe:true,dock:false,releaseDock:false,emergency:false,deadMan:false});
+ assert.equal(doc.getElementById('z-view').getAttribute('aria-pressed'),'true');
+});
