@@ -67,7 +67,9 @@ async function runCase(configuration) {
     const menu = page.locator('#ride-menu');
     const trigger = page.locator('#map-open');
     await expect(menu).toBeVisible({timeout: 90_000});
-    await trigger.click({trial: true, timeout: 90_000});
+    // The actionability-only trial also entered Playwright's navigation wait.
+    // Skip only that wait; retain actionability and the actual dialog-open checks.
+    await trigger.click({trial: true, noWaitAfter: true, timeout: 90_000});
     const bounds = await trigger.boundingBox();
     assert.ok(bounds && bounds.width > 0 && bounds.height > 0, 'Detroit Guide button needs visible pointer bounds');
     log(`${configuration.name}: open Detroit Guide using real pointer input`);
