@@ -47,3 +47,19 @@ export function stageBridgeWarmupCarriedCamera(carried:Object3D,actor:Object3D){
  }catch(error){restore();throw error;}
  return restore;
 }
+
+/** Use an existing render root only while the loading overlay owns the view.
+ * Keep its authored geometry, materials, animation pose and scene ownership.
+ * Restore transforms and all visibility flags even if a warmup draw throws.
+ */
+export function stageBridgeWarmupActor(root:Object3D,parts:readonly Object3D[],fallback:Object3D,x:number,y:number,z:number,heading:number){
+ const saved=[root,...parts,fallback].map(object=>({object,visible:object.visible}));
+ const restorePose=stageBridgeWarmupRider(root,x,y,z,heading);
+ const restore=()=>{try{for(const {object,visible} of saved)object.visible=visible;}finally{restorePose();}};
+ try{
+  root.visible=true;
+  for(const part of parts)part.visible=true;
+  fallback.visible=false;
+ }catch(error){restore();throw error;}
+ return restore;
+}

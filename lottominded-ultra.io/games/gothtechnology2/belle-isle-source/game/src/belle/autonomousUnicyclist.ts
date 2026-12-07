@@ -2,10 +2,15 @@ import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {buildUnicycleGraph,createUnicycleExplorer} from './unicycleWayfinding.mjs';
+import {stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
 
 const EUC_ASSET='./exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb';
 const RIDER_ASSET='./exports/glb/DS_Hoodie_Woman_01/DS_Hoodie_Woman_01_LOD1.glb';
 const clamp=T.MathUtils.clamp;
+// The actual world owns the single actor. Do not construct a second warmup model.
+const worldUnicyclists=new WeakMap<T.Scene,AutonomousUnicyclist>();
+export function preloadBridgeUnicyclist(scene:T.Scene){return worldUnicyclists.get(scene)?.preloadForBridge()??Promise.resolve();}
+export function stageBridgeUnicyclist(scene:T.Scene,x:number,z:number,heading:number){return worldUnicyclists.get(scene)?.stageForBridge(x,z,heading);}
 
 // Reuse Swoop Detroit's authored, rigged female avatar wearing the supplied
 // I Love Detroit heart/skyline hoodie, sleeve patch and 313. This is the
@@ -60,6 +65,7 @@ export class AutonomousUnicyclist{
  private wheel?:T.Object3D;
  private wheelPivot?:T.Object3D;
  private isLoading=false;
+ private preparation?:Promise<void>;
  private isLoaded=false;
  private isDisposed=false;
  private loadError:string|undefined;
@@ -84,10 +90,31 @@ export class AutonomousUnicyclist{
   this.fallback.visible=false;this.group.add(this.fallback);
   this.scene.add(this.group);
   this.scene.userData.unicyclistTrafficActor=this.actor;
+  worldUnicyclists.set(scene,this);
  }
- private async prepare(){
-  if(this.isLoading||this.isLoaded||this.loadError||this.isDisposed)return;
+ // Share the normal deferred asset load with the existing native OneWheel
+ // loading overlay. Do not advance the explorer or publish a visible actor.
+ preloadForBridge(){return this.explorer.diagnostics.started?Promise.resolve():this.prepare();}
+ stageForBridge(x:number,z:number,heading:number){
+  if(this.isDisposed||this.explorer.diagnostics.started||!this.isLoaded||!this.wheel||!this.rider)return;
+  // Place the render root within the existing camera frustum, ahead and to
+  // one side of the staged player. This is not the NPC's navigation pose.
+  const px=x+5*Math.sin(heading)+1.5*Math.cos(heading),pz=z+5*Math.cos(heading)-1.5*Math.sin(heading);
+  const y=this.terrain.height(px,pz);
+  if(!Number.isFinite(y))return;
+  return stageBridgeWarmupActor(this.group,[this.wheel,this.rider.root],this.fallback,px,y,pz,heading);
+ }
+ private prepare(){
+  if(this.preparation)return this.preparation;
+  if(this.isLoading||this.isLoaded||this.loadError||this.isDisposed)return Promise.resolve();
   this.isLoading=true;
+  const task=this.loadAssets();
+  this.preparation=task;
+  const clear=()=>{if(this.preparation===task)this.preparation=undefined;};
+  void task.then(clear,clear);
+  return task;
+ }
+ private async loadAssets(){
   try{
    const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -97,6 +124,9 @@ export class AutonomousUnicyclist{
    this.wheel.traverse(object=>{if(object instanceof T.Mesh){object.castShadow=false;object.receiveShadow=true;}});
    this.wheelPivot=asset.scene.getObjectByName('Wheel_Pivot')??undefined;
    this.rider=createFemaleRider(hoodie.scene);
+   // The next ordinary proximity update owns visibility, including when
+   // these exact assets have already been prepared behind the ride selector.
+   this.wheel.visible=false;this.rider.root.visible=false;
    this.group.add(this.wheel,this.rider.root);
    this.isLoaded=true;
   }catch(error){
@@ -156,6 +186,7 @@ export class AutonomousUnicyclist{
  }
  dispose(){
   this.isDisposed=true;this.actor.active=false;
+  if(worldUnicyclists.get(this.scene)===this)worldUnicyclists.delete(this.scene);
   if(this.scene.userData.unicyclistTrafficActor===this.actor)delete this.scene.userData.unicyclistTrafficActor;
   this.rider?.dispose();
   for(const child of this.fallback.children)if(child instanceof T.Mesh)child.geometry.dispose();
