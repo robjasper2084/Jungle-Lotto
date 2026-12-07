@@ -316,7 +316,7 @@ async function runCase(configuration) {
         await expect(page.locator('#guide')).not.toBeVisible();
         // Path travel is retained above; capture only after the public shoreline
         // action, actual Beach/on-foot/FPP HUD, fresh frame and GPU completion.
-        entry.metrics.beachAudit = await prepareBeachWaterline({page, tap, expect, bounded});
+        entry.metrics.beachAudit = await prepareBeachWaterline({page, tap, expect, bounded, openGuide});
         await screenshot('belle-isle-beach-waterline');
         await expect(page.locator('#place')).toHaveText('Belle Isle Beach');
         Object.assign(entry.metrics.beachAudit, {source: 'Actual built-game shoreline arrival and camera; manual photo comparison required',
