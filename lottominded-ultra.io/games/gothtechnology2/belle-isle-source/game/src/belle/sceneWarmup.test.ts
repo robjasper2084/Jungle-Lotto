@@ -328,3 +328,16 @@ test('WebKit fallback refuses stale handles if a context is lost and restored du
  await assert.rejects(warmup.prepare(),/WebGL context lost during island preparation/);
  assert.equal(checks,1);assert.equal(reflected,0);assert.equal(sun.castShadow,true);assert.deepEqual(busy,[true,false]);
 });
+
+test('historical shader replay restores the original exact blob without accepting arbitrary source changes',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {collisionSourceBlob,historicalCollisionSource,historicalReplayInputs}=await import('./stagedLandmarkCollisionSource.test-support.ts');
+ const file='src/belle/sceneWarmup.ts';
+ const current=readFileSync(new URL('./sceneWarmup.ts',import.meta.url));
+ assert.equal(collisionSourceBlob(current),'bb3822966e32a275dad530f503e513838f8df328');
+ assert.equal(historicalReplayInputs[file],'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
+ const archived=historicalCollisionSource(file,current);
+ assert.equal(collisionSourceBlob(archived),historicalReplayInputs[file]);
+ assert.deepEqual(historicalCollisionSource(file,archived),archived);
+ assert.throws(()=>historicalCollisionSource(file,Buffer.concat([current,Buffer.from('\n// unreviewed edit')])),/Exact reviewed integrated collision source/);
+});

@@ -1,0 +1,67 @@
+{
+  "file": "src/belle/sceneWarmup.ts",
+  "historicBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
+  "integratedBlob": "bb3822966e32a275dad530f503e513838f8df328",
+  "edits": [
+    {
+      "offset": 251,
+      "length": 150,
+      "historicText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;\n"
+    },
+    {
+      "offset": 2327,
+      "length": 144,
+      "historicText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
+    },
+    {
+      "offset": 2566,
+      "length": 789,
+      "historicText": " if(!gl||!extension||!renderer.compile||!renderer.info?.programs)return false;\n"
+    },
+    {
+      "offset": 3642,
+      "length": 19,
+      "historicText": "   checkStartupAbort(signal);\n"
+    },
+    {
+      "offset": 3931,
+      "length": 19,
+      "historicText": ""
+    },
+    {
+      "offset": 4048,
+      "length": 54,
+      "historicText": "  gl.flush();await yieldStartupTask();\n"
+    },
+    {
+      "offset": 4174,
+      "length": 18,
+      "historicText": "  checkStartupAbort(signal);\n  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');\n"
+    },
+    {
+      "offset": 4433,
+      "length": 430,
+      "historicText": "   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;\n   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n   if(!existing.has(handle))onNewLink();\n   // Prime Three's reflected uniforms and attributes before the first ride.\n"
+    },
+    {
+      "offset": 4887,
+      "length": 60,
+      "historicText": ""
+    },
+    {
+      "offset": 4974,
+      "length": 110,
+      "historicText": "   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}\n"
+    },
+    {
+      "offset": 5161,
+      "length": 171,
+      "historicText": " checkStartupAbort(signal);return true;\n"
+    },
+    {
+      "offset": 10765,
+      "length": 128,
+      "historicText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
+    }
+  ]
+}

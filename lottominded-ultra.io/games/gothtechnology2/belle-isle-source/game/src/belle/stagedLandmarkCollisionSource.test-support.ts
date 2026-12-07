@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/staged-landmark-integrated-collision-source.json' with {type:'json'};
+import shaderProjection from '../../scripts/staged-landmark-shader-source-projection.json' with {type:'json'};
 import {wildlifeOriginalIntegratedSource,historicalMaterialRulesSource} from './wildlifeSourceProjection.test-support.ts';
 import {isReviewedMergedSource,mergedParentSource,previousBranchCollisionSource} from './mergedSourceProjection.test-support.ts';
 
@@ -18,7 +19,10 @@ export function collisionSourceBlob(bytes: Buffer) {
 /** Recover the reviewed historical input from the exact integrated source.
  * These edits are used only by historical fixture tests. */
 export function historicalCollisionSource(file: string, integrated: Buffer) {
-  const change = changedInputs[file];
+  // Historical collision replay must execute the exact archived shader helper,
+  // not the current runtime repair. No original pin or collision check changes.
+  const change = changedInputs[file] ?? (file===shaderProjection.file &&
+    collisionSourceBlob(integrated)!==shaderProjection.historicBlob ? shaderProjection : undefined);
   if(isReviewedMergedSource(file,integrated))integrated=mergedParentSource(file,integrated,'main');
   if(!change||collisionSourceBlob(integrated)!==change.integratedBlob){
     integrated=historicalMaterialRulesSource(file,wildlifeOriginalIntegratedSource(file,integrated));
