@@ -104,7 +104,7 @@ test('strict color warmup verifies the actual reused program and refuses an abse
  mesh.geometry.dispose();mesh.material.dispose();
 });
 
-import {VehicleReadinessError,vehicleFailure,vehicleReadinessError} from './vehicleReadiness.ts';
+import {VehicleReadinessError,vehicleFailure,vehicleReadinessError,vehicleShaderPreparationError} from './vehicleReadiness.ts';
 test('mount readiness errors retain their underlying code and distinguish resource, shader and GPU timeout',()=>{
  const gpu=new VehicleReadinessError('GPU_FENCE_TIMEOUT','Fence did not retire');
  assert.equal(vehicleReadinessError(gpu,'SHADER_COMPILATION_FAILED'),gpu);
@@ -114,4 +114,20 @@ test('mount readiness errors retain their underlying code and distinguish resour
  const abort=new DOMException('Aborted','AbortError');
  assert.equal(vehicleReadinessError(abort,'RESOURCE_NOT_READY'),abort);
  assert.equal(vehicleFailure(abort).code,'MOUNT_CANCELLED');
+});
+
+test('classifies original scene preparation errors without modifying its pinned source',()=>{
+ for(const [message,code] of [
+  ['WebGL context lost during island preparation','GPU_CONTEXT_LOST'],
+  ['Island shader link failed: bad link','SHADER_COMPILATION_FAILED'],
+  ['Graphics preparation took too long while compiling shader batch 2/4. Please try starting again.','SHADER_PREPARATION_TIMEOUT'],
+  ['Graphics preparation took too long while uploading scene textures. Please try starting again.','RESOURCE_TIMEOUT'],
+  ['Unclassified preparation failure','MOUNT_FAILED']
+ ]){
+  const original=Error(message),classified=vehicleShaderPreparationError(original);
+  assert.equal(vehicleFailure(classified).code,code);
+  assert.equal(classified.message,message);assert.equal(classified.cause,original);
+ }
+ const typed=new VehicleReadinessError('GPU_FENCE_TIMEOUT','Fence did not retire');
+ assert.equal(vehicleShaderPreparationError(typed),typed);
 });

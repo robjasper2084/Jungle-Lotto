@@ -35,7 +35,7 @@ import {authoredChoice,authoredName,type AuthoredChoice} from './vehicles/choice
 import {CorleoController} from './vehicles/corleoController.ts';
 import type {RideChoice} from './rideChoice.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
-import {VehicleReadinessError,vehicleReadinessError,vehicleFailure} from './vehicleReadiness.ts';
+import {VehicleReadinessError,vehicleReadinessError,vehicleFailure,vehicleShaderPreparationError} from './vehicleReadiness.ts';
 type Pose={x:number;y:number;z:number;headingY:number};
 type Hooks={pose:()=>Pose;blocked:()=>boolean;entered:()=>void;exited:(p:{x:number;y:number;z:number;heading:number})=>void;touch:()=>boolean;compactDashboard?:boolean;nightAmount?:()=>number;obstacle?:FlightObstacle;vehicleLocked?:()=>boolean;restartTrial?:()=>void;prepareScene?:(model:T.Object3D,signal?:AbortSignal,mountPose?:import('./rideShadowWarmup.ts').RideWarmupPose)=>Promise<void>};
 const keyCodes=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyE','KeyQ','Space','ShiftLeft','ShiftRight','KeyG','KeyJ','KeyF','KeyL','KeyH','KeyK','KeyR','KeyC','BracketLeft','BracketRight','KeyX','Minus','Equal'];
@@ -270,7 +270,7 @@ installHoverPresentation(this.hud);
    const p=signal&&this.mountAbort?.signal===signal?this.spawnNear(this.hooks.pose()):undefined;
    if(signal&&this.mountAbort?.signal===signal)this.mountState('preparing','shader-and-draw-readiness');
    try{await this.hooks.prepareScene?.(this.visualModel,signal,p?{x:p.x,y:this.sim.floor(p.x,p.z)+.18,z:p.z,heading:p.heading}:undefined);}
-   catch(error){throw vehicleReadinessError(error,'SHADER_COMPILATION_FAILED');}
+   catch(error){throw vehicleShaderPreparationError(error);}
   }
  }
  async mount(scene:T.Scene){

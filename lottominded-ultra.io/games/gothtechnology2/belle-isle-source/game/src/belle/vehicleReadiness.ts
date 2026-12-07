@@ -16,3 +16,16 @@ export function vehicleFailure(error:unknown){
  return {code:error instanceof VehicleReadinessError?error.code:error instanceof Error&&error.name==='AbortError'?'MOUNT_CANCELLED':'MOUNT_FAILED',
   name:error instanceof Error?error.name:'Error',message:(error instanceof Error?error.message:String(error)).slice(0,512)};
 }
+
+/** Classify the original pinned scene preparation's errors at its caller. */
+export function vehicleShaderPreparationError(error:unknown):Error{
+ if(error instanceof VehicleReadinessError||(error instanceof Error&&error.name==='AbortError'))return error;
+ const message=error instanceof Error?error.message:String(error);
+ let code:VehicleReadinessCode='MOUNT_FAILED';
+ if(message==='WebGL context lost during island preparation')code='GPU_CONTEXT_LOST';
+ else if(message.startsWith('Island shader link failed: '))code='SHADER_COMPILATION_FAILED';
+ else if(message.startsWith('Graphics preparation took too long while ')){
+  code=/shader|compiling/i.test(message)?'SHADER_PREPARATION_TIMEOUT':'RESOURCE_TIMEOUT';
+ }
+ return vehicleReadinessError(error,code);
+}

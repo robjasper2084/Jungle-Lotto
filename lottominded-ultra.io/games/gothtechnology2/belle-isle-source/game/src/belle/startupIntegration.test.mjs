@@ -64,7 +64,11 @@ test('native Metal active hover mount uses the collision-qualified pose and veri
 test('Jetson startup waits for committed vehicle readiness before settings and disarms startup observation before flight',()=>{
  const main=read('main.ts'),hover=read('hover.ts'),evidence=read('../../scripts/live-earth-evidence.mjs');
  assert.match(main,/scenePreparing\|\|hover\?\.mountPreparing[\s\S]*?event\.stopImmediatePropagation\(\)/);
- assert.match(main,/if\(scenePreparing\|\|hover\?\.mountPreparing\|\|\(document\.hidden&&!vr\?\.active\)\)/);
+ // Keep the original measurement boundary and the existing GPU preparation lock.
+ assert.match(main,/if\(scenePreparing\|\|\(document\.hidden&&!vr\?\.active\)\)/);
+ assert.match(main,/const sceneWarmup=new SceneWarmup\(renderer,scene,camera,value=>\{scenePreparing=value;resetFrameClock=true;if\(value\)clear\(\);\}\)/);
+ assert.match(main,/async function prepareActiveHoverDraw[\s\S]*?scenePreparing=true;resetFrameClock=true;clear\(\)/);
+ assert.match(hover,/catch\(error\)\{throw vehicleShaderPreparationError\(error\);\}/);
  assert.match(hover,/this\.hud\.hidden=false;this\.hooks\.entered\(\);[\s\S]*?this\.mountState\('ready','mounted'\)/);
  assert.match(hover,/new CustomEvent\('VehicleReady'/);
  assert.match(hover,/this\.mountState\('blocked','mount-commit'/);

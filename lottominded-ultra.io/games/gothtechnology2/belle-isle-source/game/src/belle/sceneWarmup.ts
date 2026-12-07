@@ -1,7 +1,6 @@
 import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
-import {VehicleReadinessError} from './vehicleReadiness.ts';
 
 type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;
 type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
@@ -63,14 +62,14 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
  const total=pending.size;let lastReported=-1;
  while(pending.size){
   checkStartupAbort(signal);
-  if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','WebGL context lost during island preparation');
+  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');
   if(pending.size!==lastReported){
    lastReported=pending.size;onStage('waiting for island shaders ('+(total-pending.size)+' of '+total+' programs verified)');
   }
   let sliceStart=performance.now();
   for(const [handle,entry] of pending){
    if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;
-   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw new VehicleReadinessError('SHADER_COMPILATION_FAILED','Island shader link failed: '+gl.getProgramInfoLog(handle));
+   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
    if(!existing.has(handle))onNewLink();
    // Prime Three's reflected uniforms and attributes before the first ride.
    entry.getUniforms();
@@ -122,7 +121,7 @@ export class SceneWarmup {
    let stage='painting the preparation screen';
    const started=performance.now(),hardDeadline=started+Math.min(90_000,2*this.timeoutMs);
    let deadline=Math.min(started+this.timeoutMs,hardDeadline);
-   const expire=()=>cancel.abort(new VehicleReadinessError(/shader|compiling/i.test(stage)?'SHADER_PREPARATION_TIMEOUT':'RESOURCE_TIMEOUT','Graphics preparation took too long while '+stage+'. Please try starting again.'));
+   const expire=()=>cancel.abort(new Error('Graphics preparation took too long while '+stage+'. Please try starting again.'));
    // Keep one timer. A sweep can verify hundreds of programs at once.
    const armTimer=(scheduled:number,delay:number):ReturnType<typeof setTimeout>=>setTimeout(()=>{
     const remaining=deadline-performance.now();
