@@ -1,0 +1,262 @@
+name: Belle Isle PR 387 supplemental moving cockpit and waterfront validation
+on:
+  push:
+    branches: [validation/belle-387-native-20261208]
+    paths:
+      - '.github/workflows/belle-387-native-supplemental.yml'
+      - 'validation/belle-387/**'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: belle-387-native-supplemental
+  cancel-in-progress: false
+env:
+  VALIDATION_SOURCE_SHA: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+  VALIDATION_SOURCE_TREE: 896fe3baaeaa892feecd5f57577f6760e3807a45
+  GAME: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+  Z_SHA: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+  Z_SURVEY_SHA: c4ce8754a6e2870d7c7d00675b4f0807199850f3
+  Z_SURVEY_RUN: '47026311981'
+  Z_SURVEY_ARTIFACT: '15682952279'
+  Z_SURVEY_ZIP_SHA: 727d2205a8204c2f9910c3e0b44baa3e5b629f4afdb4baab9d28c12e2aaefc66
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [classic, survey]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify exact runtime tree and original driver pins
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$VALIDATION_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$VALIDATION_SOURCE_TREE"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          test "$(git hash-object scripts/sustained-flight-v3-profile.mjs)" = 98b3746fbee0366667bc25499fbb77503eccb33f
+      - name: TypeScript and unchanged full suite
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          if [ "${{ matrix.flavor }}" = classic ]; then npm test; else node --test scripts/seabreacher-survey-evidence.test.mjs; fi
+      - name: Build the exact complete runtime with the original lane configuration
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          VALIDATION_FLAVOR: ${{ matrix.flavor }}
+        run: |
+          if [ "$VALIDATION_FLAVOR" = survey ]; then
+            export BELLE_PAGES_DISTRICT_ASSETS=1 VITE_POLYHAVEN_ROCK_PREVIEW=1 VITE_JEFFERSON_ECOLOGY_PREVIEW=1 VITE_BELLE_LIVING_ISLAND_PREVIEW=1 VITE_BELLE_SPATIAL_AUDIO_PREVIEW=1 VITE_STAGED_BELLE_ARCHITECTURE=1
+          fi
+          npm run build
+          git diff --exit-code -- src scripts runtime package.json package-lock.json
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs";import {createHash} from "node:crypto";import {execFileSync} from "node:child_process";const sha=p=>createHash("sha256").update(readFileSync(p)).digest("hex");const r={commit:process.env.VALIDATION_SOURCE_SHA,tree:process.env.VALIDATION_SOURCE_TREE,flavor:process.env.VALIDATION_FLAVOR,indexSha256:sha("dist/index.html"),mapSha256:sha("dist/belle/map.json"),trackedBuildChanges:execFileSync("git",["status","--porcelain","--untracked-files=no"],{encoding:"utf8"})};writeFileSync("dist/validation-source.json",JSON.stringify(r,null,2));for(const n of ["belle-v3-native-source.json","seabreacher-build.json"])writeFileSync("dist/"+n,JSON.stringify({commit:r.commit,indexSha256:r.indexSha256}));console.log(JSON.stringify(r));'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-387-exact-${{ matrix.flavor }}-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+          if-no-files-found: error
+          retention-days: 2
+  flight-cockpit:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 42
+    strategy:
+      fail-fast: false
+      matrix:
+        craft: [hoverbike, jetson]
+        device: [desktop, phone]
+    env:
+      BELLE_PROFILE_SOURCE_SHA: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+      BELLE_PROFILE_HOVER_V3: ${{ matrix.craft }}
+      BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+      BELLE_PROFILE_MODE: full
+      BELLE_PROFILE_SECONDS: '90'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: validation-harness
+          persist-credentials: false
+          sparse-checkout: validation/belle-387
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-387-exact-classic-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Native Chrome setup
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Verify and derive only the supplemental cockpit driver
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$VALIDATION_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$VALIDATION_SOURCE_TREE"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          test "$(git hash-object scripts/sustained-flight-v3-profile.mjs)" = 98b3746fbee0366667bc25499fbb77503eccb33f
+          cp "$GITHUB_WORKSPACE/validation-harness/validation/belle-387/derive-cockpit-flight.mjs" scripts/
+          node --check scripts/derive-cockpit-flight.mjs
+          node scripts/derive-cockpit-flight.mjs
+          node --check scripts/cockpit-flight-validation.generated.mjs
+          mkdir -p "output/hover-v3-cockpit-validation/$BELLE_PROFILE_HOVER_V3/$BELLE_PROFILE_DEVICE"
+          cp scripts/cockpit-flight-validation-derivation.json dist/validation-source.json "output/hover-v3-cockpit-validation/$BELLE_PROFILE_HOVER_V3/$BELLE_PROFILE_DEVICE/"
+      - name: Actual selected cockpit, genuine takeoff and original held 90-second flight
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/cockpit-flight-validation.generated.mjs
+      - name: Preserve all results, camera rows, screenshot and derivation proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cockpit-${{ matrix.craft }}-${{ matrix.device }}-NOT-classic-acceptance
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/hover-v3-cockpit-validation/
+          if-no-files-found: warn
+          retention-days: 14
+  waterfront:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+    env:
+      VALIDATION_DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterfrontLayout.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/coastGuardLayout.json
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: validation-harness
+          persist-credentials: false
+          sparse-checkout: validation/belle-387
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-387-exact-classic-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Native Chrome setup
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: High detail real Guide and held-input waterfront coverage
+        timeout-minutes: 40
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          cp "$GITHUB_WORKSPACE/validation-harness/validation/belle-387/waterfront-travel-validation.mjs" scripts/
+          node --check scripts/waterfront-travel-validation.mjs
+          node scripts/waterfront-travel-validation.mjs
+      - name: Retain every waterfront arrival, movement and failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waterfront-${{ matrix.device }}-representative-not-release-acceptance
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/waterfront-travel-validation/
+          if-no-files-found: warn
+          retention-days: 14
+  underwater:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop, phone]
+    env:
+      Z_DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-387-exact-survey-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Verify exact runtime, original browser scripts and review build receipt
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$VALIDATION_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$VALIDATION_SOURCE_TREE"
+          test "$(git hash-object scripts/seabreacher-browser-review.mjs)" = b1741f8c215eda45c808b987e3bdbe96726ba292
+          test "$(git hash-object scripts/seabreacher-geographic-render-evidence.mjs)" = ebb7219afe3b0da0a3c459efd8ce17ad2e9d5184
+          node --input-type=module -e 'import assert from "node:assert/strict";import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync("dist/validation-source.json"));assert.equal(r.commit,process.env.Z_SHA);assert.equal(r.tree,process.env.VALIDATION_SOURCE_TREE);assert.equal(r.flavor,"survey");'
+      - name: Native Chrome setup
+        id: browser
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Existing unchanged real-input training preview, cockpit, emergency and return
+        timeout-minutes: 18
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/seabreacher-browser-review.mjs
+      - name: Retrieve only the successful hash-bound NOAA artifact
+        if: always() && steps.browser.outcome == 'success'
+        id: survey
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$Z_SURVEY_RUN" --jq .head_sha)" = "$Z_SURVEY_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$Z_SURVEY_RUN" --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT" --jq .workflow_run.id)" = "$Z_SURVEY_RUN"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT" --jq .digest)" = "sha256:$Z_SURVEY_ZIP_SHA"
+          mkdir -p "$RUNNER_TEMP/z-survey"
+          curl --fail --location --connect-timeout 30 --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT/zip" --output "$RUNNER_TEMP/z-survey.zip"
+          printf '%s  %s\n' "$Z_SURVEY_ZIP_SHA" "$RUNNER_TEMP/z-survey.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/z-survey.zip" -d "$RUNNER_TEMP/z-survey"
+          echo "Z_SURVEY_DIR=$RUNNER_TEMP/z-survey" >> "$GITHUB_ENV"
+          Z_SURVEY_DIR="$RUNNER_TEMP/z-survey" node --input-type=module -e 'import {readSurveyArtifact} from "./scripts/seabreacher-survey-evidence.mjs";console.log(JSON.stringify(await readSurveyArtifact(process.env.Z_SURVEY_DIR,"dist/belle/map.json",process.env.Z_SURVEY_SHA),null,2))'
+      - name: Existing unchanged geographic and submerged cinematic 4K review; no pilot unlock
+        if: always() && steps.survey.outcome == 'success' && steps.browser.outcome == 'success'
+        timeout-minutes: 25
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/seabreacher-geographic-render-evidence.mjs
+      - name: Retain both original underwater reports, captures and failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: underwater-${{ matrix.device }}-native-visual-not-release-acceptance
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/seabreacher-review/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/seabreacher-geographic-evidence/
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/validation-source.json
+          if-no-files-found: warn
+          retention-days: 14
