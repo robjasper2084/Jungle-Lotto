@@ -21,13 +21,9 @@ env:
   Z_SURVEY_ARTIFACT: '15682952279'
   Z_SURVEY_ZIP_SHA: 727d2205a8204c2f9910c3e0b44baa3e5b629f4afdb4baab9d28c12e2aaefc66
 jobs:
-  build:
+  build-classic:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        flavor: [classic, survey]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,11 +44,11 @@ jobs:
         run: |
           npm ci
           npm run check
-          if [ "${{ matrix.flavor }}" = classic ]; then npm test; else node --test scripts/seabreacher-survey-evidence.test.mjs; fi
+          if [ "classic" = classic ]; then npm test; else node --test scripts/seabreacher-survey-evidence.test.mjs; fi
       - name: Build the exact complete runtime with the original lane configuration
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
-          VALIDATION_FLAVOR: ${{ matrix.flavor }}
+          VALIDATION_FLAVOR: classic
         run: |
           if [ "$VALIDATION_FLAVOR" = survey ]; then
             export BELLE_PAGES_DISTRICT_ASSETS=1 VITE_POLYHAVEN_ROCK_PREVIEW=1 VITE_JEFFERSON_ECOLOGY_PREVIEW=1 VITE_BELLE_LIVING_ISLAND_PREVIEW=1 VITE_BELLE_SPATIAL_AUDIO_PREVIEW=1 VITE_STAGED_BELLE_ARCHITECTURE=1
@@ -62,12 +58,53 @@ jobs:
           node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs";import {createHash} from "node:crypto";import {execFileSync} from "node:child_process";const sha=p=>createHash("sha256").update(readFileSync(p)).digest("hex");const r={commit:process.env.VALIDATION_SOURCE_SHA,tree:process.env.VALIDATION_SOURCE_TREE,flavor:process.env.VALIDATION_FLAVOR,indexSha256:sha("dist/index.html"),mapSha256:sha("dist/belle/map.json"),trackedBuildChanges:execFileSync("git",["status","--porcelain","--untracked-files=no"],{encoding:"utf8"})};writeFileSync("dist/validation-source.json",JSON.stringify(r,null,2));for(const n of ["belle-v3-native-source.json","seabreacher-build.json"])writeFileSync("dist/"+n,JSON.stringify({commit:r.commit,indexSha256:r.indexSha256}));console.log(JSON.stringify(r));'
       - uses: actions/upload-artifact@v4
         with:
-          name: belle-387-exact-${{ matrix.flavor }}-build
+          name: belle-387-exact-classic-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+          if-no-files-found: error
+          retention-days: 2
+  build-survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a89023405545d1dcd789c1b48a3c12effdfe38d
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify exact runtime tree and original driver pins
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$VALIDATION_SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$VALIDATION_SOURCE_TREE"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          test "$(git hash-object scripts/sustained-flight-v3-profile.mjs)" = 98b3746fbee0366667bc25499fbb77503eccb33f
+      - name: TypeScript and original survey receipt tests
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          if [ "survey" = classic ]; then npm test; else node --test scripts/seabreacher-survey-evidence.test.mjs; fi
+      - name: Build the exact complete runtime with the original lane configuration
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          VALIDATION_FLAVOR: survey
+        run: |
+          if [ "$VALIDATION_FLAVOR" = survey ]; then
+            export BELLE_PAGES_DISTRICT_ASSETS=1 VITE_POLYHAVEN_ROCK_PREVIEW=1 VITE_JEFFERSON_ECOLOGY_PREVIEW=1 VITE_BELLE_LIVING_ISLAND_PREVIEW=1 VITE_BELLE_SPATIAL_AUDIO_PREVIEW=1 VITE_STAGED_BELLE_ARCHITECTURE=1
+          fi
+          npm run build
+          git diff --exit-code -- src scripts runtime package.json package-lock.json
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs";import {createHash} from "node:crypto";import {execFileSync} from "node:child_process";const sha=p=>createHash("sha256").update(readFileSync(p)).digest("hex");const r={commit:process.env.VALIDATION_SOURCE_SHA,tree:process.env.VALIDATION_SOURCE_TREE,flavor:process.env.VALIDATION_FLAVOR,indexSha256:sha("dist/index.html"),mapSha256:sha("dist/belle/map.json"),trackedBuildChanges:execFileSync("git",["status","--porcelain","--untracked-files=no"],{encoding:"utf8"})};writeFileSync("dist/validation-source.json",JSON.stringify(r,null,2));for(const n of ["belle-v3-native-source.json","seabreacher-build.json"])writeFileSync("dist/"+n,JSON.stringify({commit:r.commit,indexSha256:r.indexSha256}));console.log(JSON.stringify(r));'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-387-exact-survey-build
           path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
           if-no-files-found: error
           retention-days: 2
   flight-cockpit:
-    needs: build
+    needs: build-classic
     runs-on: macos-15
     timeout-minutes: 42
     strategy:
@@ -134,7 +171,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   waterfront:
-    needs: build
+    needs: build-classic
     runs-on: macos-15
     timeout-minutes: 55
     strategy:
@@ -188,7 +225,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   underwater:
-    needs: build
+    needs: build-survey
     runs-on: macos-15
     timeout-minutes: 80
     strategy:
