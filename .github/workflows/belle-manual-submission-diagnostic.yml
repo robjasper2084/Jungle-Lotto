@@ -99,6 +99,10 @@ jobs:
           const changes=[
             ["'/?profile=1'","'/?profile=manual'"],
             ["'output/sustained-profile'","'output/manual-submission-diagnostic'"],
+            ["await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();",
+             "await expect(panel.getByRole('button',{name:'Stop and show report',exact:true})).toBeVisible();\n  await panel.getByRole('button',{name:'Stop and show report',exact:true}).click();\n  await expect(panel.getByRole('button',{name:'Start 10-minute capture',exact:true})).toBeVisible();"],
+            ["if(report.profile.stopReason!=='trusted-W-keyup')throw Error('Capture did not end on real trusted keyboard release');",
+             "if(report.profile.stopReason!=='manual'||report.input?.keyups<1||report.input?.keydowns<1||report.input?.heartbeatError)throw Error('Manual diagnostic requires genuine riding input, W-keyup and the visible Stop and show report control');"],
             ["acceptanceScope:mode==='diagnostic'?'REDUCED SCENE DIAGNOSTIC ONLY; not release quality':'FULL CURRENT GAME; still not device certification'",
              "acceptanceScope:'FULL CURRENT GAME; INSTRUMENTED DIAGNOSTIC ONLY; never release acceptance'"]
           ];
@@ -135,7 +139,7 @@ jobs:
           const attributionComplete=report.sourceHead===source.head&&report.mode==='full'&&report.requestedSeconds===90&&
             report.renderBackend==='angle-metal'&&/Metal/i.test(report.actualGpu?.renderer??'')&&
             p?.settings?.quality==='high'&&p?.settings?.effectiveQuality==='high'&&
-            p?.stopReason==='trusted-W-keyup'&&p?.activeSeconds>=90&&
+            p?.stopReason==='manual'&&p?.activeSeconds>=90&&report.input?.keydowns>=1&&report.input?.keyups>=1&&!report.input?.heartbeatError&&
             p?.build?.status==='available'&&p.build.marker?.commit===source.head&&
             hooksPresent(coverage?.atStart)&&hooksPresent(coverage?.atFinish)&&
             p?.submissionDiagnostics?.profiledCallbacks>0&&directDrawRows.length>0;
@@ -144,7 +148,7 @@ jobs:
             originalThresholdPassed:report.frameQualityAccepted,derivedHarnessPassed:report.passed,
             attributionComplete,profiledCallbacks:p?.submissionDiagnostics?.profiledCallbacks??0,
             directDrawRows:directDrawRows.length,coverage,
-            note:'CPU observer overhead is present. Program status still groups introspection operations; direct draws identify candidate materials, not proven GPU causes.'};
+            note:'Manual mode does not auto-stop on W-keyup: real W release is recorded, then the visible Stop and show report control is clicked in Settings. A few eligible frames may follow key release before Settings opens; this is attribution only, never release acceptance. CPU observer overhead is present. Program status still groups introspection operations; direct draws identify candidate materials, not proven GPU causes.'};
           await writeFile(resolve(output,'manual-attribution.json'),JSON.stringify(summary,null,2)+'\n');
           console.log(JSON.stringify({attributionComplete,directDrawRows:directDrawRows.length,childExitCode:result.status,releaseAcceptance:false}));
           if(result.error||result.status!==0||!attributionComplete)process.exitCode=1;
