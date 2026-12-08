@@ -197,7 +197,8 @@ test('Coast Guard and south pier prepare real selected lighting and camera befor
  assert.match(method,/await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z\);/);
  assert.match(method,/world\.update\(clock,x,z,view,false,false\);\s*await warmRideShadows\(renderer,scene,hero\.root,x,z,view,false,true,\{batch,finish:true\}\);/);
  assert.match(method,/if\(ready&&!pending\.signal\.aborted&&guide\.open&&active\)arrive\(\);/);
- assert.match(method,/restoreRider\?\.\(\);batch\?\.dispose\(\)/);
+ assert.match(method,/try\{restoreRider\?\.\(\);[\s\S]*?finally\{try\{batch\?\.dispose\(\);/);
+ assert.match(method,/try\{if\(ready&&!pending\.signal\.aborted&&guide\.open&&active\)arrive\(\);\}finally\{pending\.abort\(\);\}/);
 });
 
 test('normal dive lab uses exact real optics passes under the loading lock with no controller advance',()=>{

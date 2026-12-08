@@ -563,12 +563,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    batch.assertCurrent();if(signal?.aborted)throw signal.reason;
   }finally{
    hero.root.visible=heroVisible;
-   try{batch?.dispose();
-    // Restore the current island view, not the staged aircraft pose.
-    if(!renderer.getContext().isContextLost()){
+   try{
+    // Restore only in the same context generation; never use a stale receipt.
+    let current=false;try{if(batch){batch.assertCurrent();current=true;}}catch{/* Recovery owns the replacement context. */}
+    if(current&&!renderer.getContext().isContextLost()){
      prepareDisplayedWaterFrame(scene,camera,clock);world.update(clock,core.current.x,core.current.z,camera,false,false);
     }
-   }finally{startupMetrics.stage('Selected aircraft preparation ended');scenePreparing=wasPreparing;resetFrameClock=true;}
+   }finally{try{batch?.dispose();}finally{startupMetrics.stage('Selected aircraft preparation ended');scenePreparing=wasPreparing;resetFrameClock=true;}}
   }
  }
  hover=new HoverRide(scene,terrain,{compactDashboard:ipad,nightAmount:()=>world.sky.nightAmount.value,prepareScene:async(model,signal)=>{await sceneWarmup.prepare(model,signal);if(!active&&!signal?.aborted)await prepareRideShadows(model,core.current.x,core.current.z,{primeSelectedRide:true});else if(active&&!signal?.aborted)await prepareActiveAircraftShaders(model,signal);},obstacle:(origin,direction,distance,radius)=>{const traffic=world.trafficRay(origin,direction,distance,radius),peer=trials?.peerObstacle(origin,direction,distance,radius)??null;return traffic===null?peer:peer===null?traffic:Math.min(traffic,peer);},vehicleLocked:()=>!!trials?.active,restartTrial:()=>trials?.restart(),pose:()=>core.current,blocked:()=>!!cadillac?.riding||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!boat?.riding,touch:()=>touch.checked,entered:()=>{realLocation?.stopFollow('Avatar follow stopped for a vehicle.');clear();release();cameraYaw=0;cameraPitch=.1;snap=true;zone.hidden=true;canvas.focus();},exited:p=>{clear();core.reset({position:{x:p.x,y:p.y,z:p.z},headingY:p.heading});core.advance(1/60,{dismount:true});cameraYaw=0;snap=true;zone.hidden=!touch.checked;canvas.focus();}},headlamp);
@@ -925,16 +926,17 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }catch(error){
    if(!pending.signal.aborted){button.textContent='Retry waterfront travel';console.warn('Marine destination preparation failed',error);}
   }finally{
-   try{restoreRider?.();batch?.dispose();
-    if(!renderer.getContext().isContextLost()){
-     prepareDisplayedWaterFrame(scene,camera,clock);world.update(clock,core.current.x,core.current.z,camera,false,false);
+   try{restoreRider?.();
+    if(batch){batch.assertCurrent();
+     if(!renderer.getContext().isContextLost()){
+      prepareDisplayedWaterFrame(scene,camera,clock);world.update(clock,core.current.x,core.current.z,camera,false,false);
+     }
     }
    }catch(error){ready=false;button.textContent='Retry waterfront travel';console.warn('Marine view restoration failed',error);}
-   finally{scenePreparing=wasPreparing;resetFrameClock=true;startupMetrics.stage('Waterfront preparation ended');button.disabled=false;
+   finally{try{batch?.dispose();}finally{scenePreparing=wasPreparing;resetFrameClock=true;startupMetrics.stage('Waterfront preparation ended');button.disabled=false;
     if(button.textContent==='Preparing waterfront view…')button.textContent=oldLabel;
-    if(ready&&!pending.signal.aborted&&guide.open&&active)arrive();
-    pending.abort();
-   }
+    try{if(ready&&!pending.signal.aborted&&guide.open&&active)arrive();}finally{pending.abort();}
+   }}
   }
  }
  async function visitYachtClub(landmark:Landmark,button:HTMLButtonElement){
