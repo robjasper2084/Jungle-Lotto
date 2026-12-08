@@ -70,3 +70,11 @@ test('bridge warmup prepares the same nearby berth models and authored rider bef
  assert.match(actor,/if\(this\.loadTask\)return this\.loadTask/);
  assert.match(main,/warmRideShadows\(renderer,scene,authoredUnicyclistWarmRoot,483,879,view,false,true\)/);
 });
+
+test('automatic recovery is bounded until a replacement renderer presents a real frame',()=>{
+ const main=read('main.ts'),guard=read('graphicsGuard.ts');
+ assert.match(guard,/!creationFailed&&!sessionStorage\.getItem\(pendingKey\)/);
+ assert.match(guard,/webglcontextcreationerror',\(\)=>lost\(true\)/);
+ assert.match(guard,/if\(failed\|\|gl\.isContextLost\(\)\)return;\s*try\{sessionStorage\.removeItem\(pendingKey\)\}/);
+ assert.match(main,/if\(!prepared&&!graphicsGuard\.check\(gameGl\)\)return;\s*if\(!prepared\)\{graphicsGuard\.presented\(gameGl\)/);
+});

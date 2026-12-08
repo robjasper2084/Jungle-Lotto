@@ -1199,7 +1199,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   startup.presented(canvas);
   if(eligibleFrame&&!blocked()&&!locationFollowing)recordArea(now,manualPose.x,manualPose.z,!!boat?.riding);
   if(!prepared&&!graphicsGuard.check(gameGl))return;
-  if(!prepared){prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
+  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
    activities?.refreshAvailability();
    trials?.refreshAvailability();
    coop?.refreshAvailability();

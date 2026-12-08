@@ -11,6 +11,27 @@ export interface RenderSubmissionOperation {
   calls:number; cpuMs:number; maxCpuMs:number;
   outsideDirectCalls:number; outsideDirectCpuMs:number;
 }
+// The historical programStatus aggregate is retained byte-for-byte in shape.
+export const shaderQueryNames=['linkStatus','compileStatus','parallelCompletion','uniformReflection','attributeReflection','otherQueries'] as const;
+export type ShaderQueryName=typeof shaderQueryNames[number];
+type ShaderQueryStats=Record<ShaderQueryName,RenderSubmissionOperation>;
+const queryBits=Object.fromEntries(shaderQueryNames.map((name,i)=>[name,1<<i])) as Record<ShaderQueryName,number>;
+function shaderQuery(method:string,args:unknown[]):ShaderQueryName{
+ // WebGL's numeric enums avoid additional GL access or status queries.
+ if(method==='getProgramParameter'){
+  switch(args[1]){
+   case 0x8b82:return 'linkStatus';
+   case 0x91b1:return 'parallelCompletion';
+   case 0x8b86:case 0x8a36:return 'uniformReflection';
+   case 0x8b89:return 'attributeReflection';
+   default:return 'otherQueries';
+  }
+ }
+ if(method==='getShaderParameter')return args[1]===0x8b81?'compileStatus':args[1]===0x91b1?'parallelCompletion':'otherQueries';
+ if(method==='getAttribLocation'||method==='getActiveAttrib')return 'attributeReflection';
+ if(method==='getUniformLocation'||method==='getActiveUniform'||method==='getUniformBlockIndex'||method==='getActiveUniformBlockParameter'||method==='getUniformIndices'||method==='getActiveUniforms')return 'uniformReflection';
+ return 'otherQueries';
+}
 export interface RenderDirectDrawRow {
   cpuMs:number;
   objectId:number|null; object:string; parentId:number|null; parent:string;
@@ -18,6 +39,7 @@ export interface RenderDirectDrawRow {
 }
 export interface RenderSubmissionFrame {
   operations:Record<RenderSubmissionOperationName,RenderSubmissionOperation>;
+  shaderQueries?:ShaderQueryStats;
   invalidObservations:number;
   topDirectDraws:RenderDirectDrawRow[];
 }
@@ -63,7 +85,7 @@ const glHooks:readonly (readonly [string,RenderSubmissionOperationName])[] = [
     .map(name=>[name,'draw'] as const),
 ];
 type Callable = (this:unknown,...args:unknown[])=>unknown;
-type Token = {epoch:number; operation:RenderSubmissionOperationName; start:number|undefined; faults:number};
+type Token = {epoch:number; operation:RenderSubmissionOperationName; start:number|undefined; faults:number; query?:ShaderQueryName};
 type InstalledHook = {target:object; method:string; own:PropertyDescriptor|undefined; wrapper:Callable; coverage:RenderSubmissionHookCoverage};
 const isObject=(value:unknown):value is object=>value!==null&&(typeof value==='object'||typeof value==='function');
 const operation=():RenderSubmissionOperation=>({calls:0,cpuMs:0,maxCpuMs:0,outsideDirectCalls:0,outsideDirectCpuMs:0});
@@ -91,6 +113,18 @@ export function copyRenderSubmissionFrame(value:unknown):RenderSubmissionFrame|n
       result.operations[name]={calls:item.calls,cpuMs:item.cpuMs,maxCpuMs:item.maxCpuMs,
         outsideDirectCalls:item.outsideDirectCalls,outsideDirectCpuMs:item.outsideDirectCpuMs};
     }
+    // Reports recorded before the split have no detail field. Keep those
+    // records readable without inventing zero-cost shader observations.
+    if(source.shaderQueries!==undefined){
+      const queries={} as ShaderQueryStats;
+      for(const name of shaderQueryNames){
+        const item=source.shaderQueries[name];
+        if(!item||!Number.isSafeInteger(item.calls)||item.calls<0||!Number.isSafeInteger(item.outsideDirectCalls)||item.outsideDirectCalls<0||item.outsideDirectCalls>item.calls)return null;
+        for(const key of ['cpuMs','maxCpuMs','outsideDirectCpuMs'] as const)if(!Number.isFinite(item[key])||item[key]<0)return null;
+        queries[name]={calls:item.calls,cpuMs:item.cpuMs,maxCpuMs:item.maxCpuMs,outsideDirectCalls:item.outsideDirectCalls,outsideDirectCpuMs:item.outsideDirectCpuMs};
+      }
+      result.shaderQueries=queries;
+    }
     for(const row of source.topDirectDraws){
       if(!row||!Number.isFinite(row.cpuMs)||row.cpuMs<0)return null;
       for(const key of ['objectId','parentId','geometryId','materialId'] as const)
@@ -116,6 +150,8 @@ class SubmissionProbe implements RenderSubmissionProbe {
   private frame=createEmptyRenderSubmissionFrame(); private lastClock:number|undefined;
   private depths=Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,0])) as Record<RenderSubmissionOperationName,number>;
   private activeOperations=0;
+  private activeQueries=0;
+  private queryDepths=Object.fromEntries(shaderQueryNames.map(name=>[name,0])) as Record<ShaderQueryName,number>;
   private hooks:InstalledHook[]=[]; private hookCoverage:RenderSubmissionHookCoverage[]=[];
   private context:RenderSubmissionCoverage['context']='missing';
   private clock:()=>number;
@@ -155,26 +191,40 @@ class SubmissionProbe implements RenderSubmissionProbe {
           if(Number.isFinite(outside))stats.outsideDirectCpuMs=outside;else this.invalid();
         }
       }
+      if(Number.isFinite(delta)&&delta>=0&&this.activeQueries){
+        for(let remaining=this.activeQueries;remaining;remaining&=remaining-1){
+          const name=shaderQueryNames[31-Math.clz32(remaining&-remaining)],stats=this.frame.shaderQueries![name],total=stats.cpuMs+delta;
+          if(Number.isFinite(total))stats.cpuMs=total;else this.invalid();
+          if(this.depths.directDraw===0){const outside=stats.outsideDirectCpuMs+delta;if(Number.isFinite(outside))stats.outsideDirectCpuMs=outside;else this.invalid();}
+        }
+      }
     }
     this.lastClock=now;return now;
   }
-  private enter(operation:RenderSubmissionOperationName):Token|undefined {
+  private enter(operation:RenderSubmissionOperationName,query?:ShaderQueryName):Token|undefined {
     const epoch=this.epoch,start=this.checkpoint(epoch);
     if(!this.active||epoch!==this.epoch)return;
     const stats=this.frame.operations[operation];stats.calls++;
     if(operation!=='directDraw'&&this.depths.directDraw===0)stats.outsideDirectCalls++;
     if(this.depths[operation]++===0)this.activeOperations|=operationBits[operation];
-    return {epoch,operation,start,faults:this.faults};
+    if(query){
+      this.frame.shaderQueries??=Object.fromEntries(shaderQueryNames.map(name=>[name,{calls:0,cpuMs:0,maxCpuMs:0,outsideDirectCalls:0,outsideDirectCpuMs:0}])) as ShaderQueryStats;
+      const detail=this.frame.shaderQueries[query];detail.calls++;if(this.depths.directDraw===0)detail.outsideDirectCalls++;
+      if(this.queryDepths[query]++===0)this.activeQueries|=queryBits[query];
+    }
+    return {epoch,operation,start,faults:this.faults,query};
   }
   private leave(token:Token,args:unknown[]){
     if(!this.active||token.epoch!==this.epoch)return;
     const end=this.checkpoint(token.epoch);
     if(!this.active||token.epoch!==this.epoch)return;
     if(--this.depths[token.operation]===0)this.activeOperations&=~operationBits[token.operation];
+    if(token.query&&--this.queryDepths[token.query]===0)this.activeQueries&=~queryBits[token.query];
     if(token.start===undefined||end===undefined||token.faults!==this.faults)return;
     const duration=end-token.start;
     if(!Number.isFinite(duration)||duration<0){this.invalid();return;}
     const stats=this.frame.operations[token.operation];stats.maxCpuMs=Math.max(stats.maxCpuMs,duration);
+    if(token.query){const detail=this.frame.shaderQueries![token.query];detail.maxCpuMs=Math.max(detail.maxCpuMs,duration);}
     if(token.operation==='directDraw')this.recordDraw(duration,args);
   }
   private read(value:unknown,key:string):unknown {
@@ -222,7 +272,7 @@ class SubmissionProbe implements RenderSubmissionProbe {
       const probe=this;
       wrapper=function(this:unknown,...args:unknown[]){
         if(!probe.active||probe.disposed)return Reflect.apply(original,this,args);
-        const token=probe.enter(kind);
+        const token=probe.enter(kind,kind==='programStatus'?shaderQuery(method,args):undefined);
         try{return Reflect.apply(original,this,args);}
         finally{if(token)probe.leave(token,args);}
       };
@@ -252,8 +302,9 @@ class SubmissionProbe implements RenderSubmissionProbe {
   }
   cancelFrame(){
     this.active=false;this.epoch++;this.lastClock=undefined;
-    this.activeOperations=0;
+    this.activeOperations=0;this.activeQueries=0;
     for(const name of renderSubmissionOperationNames)this.depths[name]=0;
+    for(const name of shaderQueryNames)this.queryDepths[name]=0;
   }
   coverage():RenderSubmissionCoverage {
     const hooks=this.hookCoverage.map(value=>{
