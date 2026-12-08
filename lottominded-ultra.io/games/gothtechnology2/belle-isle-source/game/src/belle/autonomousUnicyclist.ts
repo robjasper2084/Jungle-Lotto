@@ -60,6 +60,7 @@ export class AutonomousUnicyclist{
  private wheel?:T.Object3D;
  private wheelPivot?:T.Object3D;
  private isLoading=false;
+ private loadTask?:Promise<void>;
  private isLoaded=false;
  private isDisposed=false;
  private loadError:string|undefined;
@@ -85,10 +86,13 @@ export class AutonomousUnicyclist{
   this.scene.add(this.group);
   this.scene.userData.unicyclistTrafficActor=this.actor;
  }
- private async prepare(){
-  if(this.isLoading||this.isLoaded||this.loadError||this.isDisposed)return;
+ /** Decode the identical authored actor without starting its navigation. */
+ async preload(){await this.prepare();return this.isLoaded&&!this.isDisposed?this.group:undefined;}
+ private prepare():Promise<void>{
+  if(this.loadTask)return this.loadTask;
+  if(this.isLoaded||this.loadError||this.isDisposed)return Promise.resolve();
   this.isLoading=true;
-  try{
+  const task=(async()=>{try{
    const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
    const [asset,hoodie]=await Promise.all([loader.loadAsync(EUC_ASSET),loader.loadAsync(RIDER_ASSET)]);
@@ -98,10 +102,12 @@ export class AutonomousUnicyclist{
    this.wheelPivot=asset.scene.getObjectByName('Wheel_Pivot')??undefined;
    this.rider=createFemaleRider(hoodie.scene);
    this.group.add(this.wheel,this.rider.root);
+   this.group.userData.warmIslandShaders=true;
    this.isLoaded=true;
   }catch(error){
    this.loadError=String(error);console.warn('Belle Isle unicyclist model not available',error);
-  }finally{this.isLoading=false;}
+  }finally{this.isLoading=false;this.loadTask=undefined;}})();
+  this.loadTask=task;return task;
  }
  update(time:number,x:number,z:number,running:boolean,vehicles:readonly {pose:{x:number;z:number};kind?:string}[]=[]){
   if(this.isDisposed)return;

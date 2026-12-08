@@ -3,14 +3,15 @@ import {
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
+import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false){
+ const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext() as WebGL2RenderingContext;
- if(gl.isContextLost())return;
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
@@ -28,7 +29,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   light.shadow.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
  }
  rider.visible=true;
+ const culling:{object:Object3D;value:boolean}[]=[];
  try{
+  // Submit the explicitly selected actor's original mesh/skin bindings even
+  // when its navigation has not yet started. Restore every temporary flag.
+  if(forceAuthoredRoot)rider.traverse(object=>{if((object as Object3D&{isMesh?:boolean}).isMesh){culling.push({object,value:object.frustumCulled});object.frustumCulled=false;}});
   if(target){
    renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
     // Three r185 passes a null scene for a depth draw. Submit only the first
@@ -54,6 +59,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   }
  }finally{
   renderer.renderBufferDirect=draw;rider.visible=visible;
+  for(const {object,value} of culling)object.frustumCulled=value;
   if(light&&offset){
    light.position.sub(offset);light.target.position.sub(offset);light.shadow.autoUpdate=autoUpdate!;
    renderer.shadowMap.needsUpdate=true;
@@ -67,9 +73,15 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const gate=new GpuFrameGate(gl);
  const deadline=performance.now()+3000;
  try{
-  gate.submitted();
-  while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline)
+  assertPreparationEpoch(renderer,epoch);
+  if(!gate.submitted())throw Error('Graphics context lost before warmup submission');
+  let complete=gate.ready();
+  while(!complete&&!gl.isContextLost()&&performance.now()<deadline){
    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+   assertPreparationEpoch(renderer,epoch);complete=gate.ready();
+  }
+  assertPreparationEpoch(renderer,epoch);
+  if(!complete)throw Error('Graphics warmup GPU completion timed out');
  }finally{gate.clear();}
 }
 

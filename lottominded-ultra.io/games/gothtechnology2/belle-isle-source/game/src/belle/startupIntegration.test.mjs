@@ -58,3 +58,15 @@ test('Jetson bridge warmup submits the selected elevated full-quality views befo
  assert.match(main,/if\(!active&&!signal\?\.aborted\)await prepareRideShadows\(model,core\.current\.x,core\.current\.z,\{aerialCrossing:hover\?\.vehicle==='jetson'\}\)/);
  assert.match(main,/world:world\.stats,jetsonBridgeWarmup,batchIndirectUpdates/);
 });
+
+test('bridge warmup prepares the same nearby berth models and authored rider before the first visible draw',()=>{
+ const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs'),actor=read('autonomousUnicyclist.ts');
+ assert(main.indexOf('await world.preloadUnicyclist()')<main.indexOf('await sceneWarmup.prepare();'));
+ assert.match(main,/for\(const \[sx,sz\] of \[\[223,406\],\[399,708\],\[472,871\],\[483,879\]\]\)/);
+ assert.match(main,/await world\.prepareNearbyBerths\(x,z,view\);\s*world\.update\(clock,x,z,view,false,false\)/);
+ assert.match(world,/await warmObjectTextures\(renderer,root\);\s*await warmLandmarkPrograms\(renderer,root,view,scene\)/);
+ assert(host.indexOf('await prepare(group,view)')<host.indexOf('scene.add(group)'));
+ assert.match(host,/Math\.hypot\(x-q\.loc\.center\[0\],z-q\.loc\.center\[1\]\)<265/);
+ assert.match(actor,/if\(this\.loadTask\)return this\.loadTask/);
+ assert.match(main,/warmRideShadows\(renderer,scene,authoredUnicyclistWarmRoot,483,879,view,false,true\)/);
+});

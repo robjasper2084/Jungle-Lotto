@@ -37,21 +37,35 @@ export async function review(map,host){
   return {get active(){return current.active},dispose(){current.dispose()},frame(...args){current.frame(...args)}}
  }
 }
-export function dockWorld(scene,map){
+export function dockWorld(scene,map,prepare=async()=>{}){
  const slots=[layout,boatLayout()].map((loc,index)=>({loc,index}));
- return (x,z,time)=>{
+ const inRange=(q,x,z)=>Math.hypot(x-q.loc.center[0],z-q.loc.center[1])<265;
+ // Prepare the same actual berth group before publication; coalesce loads.
+ function ensure(q,view){
+  if(q.group)return Promise.resolve();
+  if(q.loading)return q.loading;
+  q.tried=true;
+  const task=(async()=>{
+   let dock,group;
+   try{
+    await ready();
+    group=new T.Group();dock=installBerths(group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);
+    await prepare(group,view);
+    group.visible=!!q.near;scene.add(group);
+    q.group=group;q.dock=dock;
+   }catch(error){group?.removeFromParent();dock?.dispose();throw error;}
+   finally{q.loading=undefined;}
+  })();
+  q.loading=task;return task;
+ }
+ const update=(x,z,time,view)=>{
   for(const q of slots){
-   const near=Math.hypot(x-q.loc.center[0],z-q.loc.center[1])<265;
+   const near=q.near=inRange(q,x,z);
    if(!near){
     if(q.group){q.group.visible=false;delete document.documentElement.dataset['berth'+q.index]}
     q.tried=false;continue;
    }
-   if(!q.group&&!q.tried&&!q.loading){
-    q.tried=q.loading=true;
-    ready().then(()=>{
-     q.group=new T.Group();q.dock=installBerths(q.group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);scene.add(q.group);
-    }).catch(e=>{q.group=null;console.error(e)}).finally(()=>q.loading=false);
-   }
+   if(!q.group&&!q.tried&&!q.loading)void ensure(q,view).catch(e=>console.error(e));
    if(q.group){
     q.group.visible=true;
     const t=time??performance.now()*.001;
@@ -61,5 +75,7 @@ export function dockWorld(scene,map){
      document.documentElement.dataset['berth'+q.index]='moored'}
    }
   }
- }
+ };
+ update.prepareNear=async(x,z,view)=>{for(const q of slots)if(inRange(q,x,z))await ensure(q,view);};
+ return update;
 }

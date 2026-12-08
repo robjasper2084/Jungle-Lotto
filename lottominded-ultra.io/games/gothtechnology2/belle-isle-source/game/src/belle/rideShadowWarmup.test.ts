@@ -72,3 +72,15 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
+
+test('explicit authored actor preparation restores culling and visibility even when a draw fails',async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+ rider.add(mesh);rider.visible=false;scene.add(rider);mesh.frustumCulled=true;
+ const scissor=new Vector4(2,3,10,10);let scissorTest=false;const failure=Error('draw failed');
+ const fake={shadowMap:{enabled:false},getContext:()=>({isContextLost:()=>false}),renderBufferDirect(){},
+ getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>scissorTest,setScissor:(x:Vector4|number)=>{if(x instanceof Vector4)scissor.copy(x);},setScissorTest:(v:boolean)=>{scissorTest=v;},
+ render(){assert.equal(mesh.frustumCulled,false);assert.equal(rider.visible,true);throw failure;}};
+ await assert.rejects(warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true),error=>error===failure);
+ assert.equal(mesh.frustumCulled,true);assert.equal(rider.visible,false);assert.equal(scissorTest,false);
+ mesh.geometry.dispose();mesh.material.dispose();
+});

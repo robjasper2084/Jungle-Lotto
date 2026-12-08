@@ -344,6 +344,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
+ let authoredUnicyclistWarmRoot:T.Object3D|undefined;
  let jetsonBridgeWarmup:{quality:string;view:string;elapsedMs:number;stations:{x:number;z:number;wallMs:number}[]}|null=null;
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false}={}){
   const wasPreparing=scenePreparing;
@@ -362,6 +363,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
+     await world.prepareNearbyBerths(x,z,view);
      world.update(clock,x,z,view,false,false);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
@@ -388,6 +390,20 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
    }
    const {y,headingY}=core.current;
+   if(warmCrossing&&(appleMetal||appleTouchGpu)&&!SUNSET_REFERENCE){
+    const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    world.sky.preview(false);
+    try{
+     world.sky.tick(0,false,reduced);
+     for(const [sx,sz] of [[223,406],[399,708],[472,871],[483,879]]){
+      await prepareView(sx,terrain.height(sx,sz),sz,heading,true,true);
+     }
+     if(authoredUnicyclistWarmRoot)await warmRideShadows(renderer,scene,authoredUnicyclistWarmRoot,483,879,view,false,true);
+    }finally{
+     world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
+     if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
+    }
+   }
    if(aerialCrossing&&appleMetal&&!SUNSET_REFERENCE){
     // The elevated approach and overlook expose different draw pools from
     // the ground warmup. Native V3 reports place first-use stalls along this
@@ -415,6 +431,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        flightView.position.set(stationX-5.4*sx,stationY+3.65,stationZ-5.4*sz);
        flightView.lookAt(stationX,stationY+1.15,stationZ);
       }
+      await world.prepareNearbyBerths(stationX,stationZ,flightView);
       world.update(clock,stationX,stationZ,flightView,false,false);
       const submitted=performance.now();
       await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true);
@@ -975,6 +992,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ctx.clearRect(0,0,420,420);ctx.drawImage(mapLayer,0,0);
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
+ if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}
  status('Warming up island lighting');await sceneWarmup.prepare();
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
