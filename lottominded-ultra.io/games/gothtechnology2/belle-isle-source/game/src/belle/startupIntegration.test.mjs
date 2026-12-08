@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import {flightRoutePreparationPlan} from './flightRoutePreparation.ts';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
 test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');const reflection=main.indexOf('await world.sky.prepareReflections('),shader=main.indexOf('await withPreparedAutonomousUnicyclist(scene,initialWarmupPose.x,initialWarmupPose.y,initialWarmupPose.z,initialWarmupPose.headingY,()=>sceneWarmup.prepare());');assert(reflection>=0&&shader>reflection,'await reflection priming before the actual island shader preparation');assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
@@ -47,4 +48,40 @@ test('loading UI paints before the expensive game bundle and error remains retry
  assert.doesNotMatch(css,/\bstroke-dashoffset\s*:|\.island-trace(?:-sweep)?\s*\{[^}]*\bfilter\s*:/);
  const ui=read('startup.ts');assert(ui.includes('lastShutter')&&ui.includes('lastProgress'));
  assert(ui.includes('setTimeout(finish,260)'));
+});
+
+test('selected native Metal and physical Apple GPU aircraft warm gameplay route before startup handoff',()=>{
+ const main=read('main.ts'),hover=read('hover.ts'),dock=read('zHost.mjs'),shadow=read('rideShadowWarmup.ts');
+ const launch=main.slice(main.indexOf('start.onclick=async()=>'),main.indexOf('let savedFirst=false'));
+ assert.match(launch,/const flight=\(choice\.vehicle==='hoverbike'\|\|choice\.vehicle==='jetson'\)&&\(appleMetal\|\|appleTouchGpu\)/);
+ assert.match(launch,/if\(flight\)world\.sky\.preview\(false\);\s*primeSelectedFlight=flight;\s*try\{await hover!\.prepare\(scene,true\);\}/);
+ assert.match(launch,/catch\(error\)\{if\(flight\)world\.sky\.preview\(!SUNSET_REFERENCE\);throw error;\}\s*finally\{primeSelectedFlight=false;\}/);
+ const route=main.slice(main.indexOf('async function prepareSelectedFlightRoute'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ assert.match(route,/flightRoutePreparationPlan\(data\.bridge,pose\)/);
+ assert.match(route,/await waitForRideModel\(Promise\.all\(stations\.map\(station=>prepareBridgeDocks\(scene,station\.x,station\.z\)\)\),20000,signal\)/);
+ assert.match(route,/await warmObjectTextures\(renderer,scene,signal\)/);
+ assert.match(route,/await hover!\.withStartupFlightView\(rider,view,station\.x,y,station\.z,station\.heading/);
+ assert.match(route,/prepareDisplayedWaterFrame\(scene,view,clock\);[\s\S]*?world\.update\(clock,station\.x,station\.z,view,false,false\);/);
+ assert.match(route,/try\{await warmRideShadows\(renderer,scene,rider,station\.x,station\.z,view,true,true\);\}/);
+ assert.match(route,/view\.userData\.tabletFlightView=tabletFlight;scene\.userData\.tabletFlightView=tabletFlight/);
+ assert.match(route,/webglcontextlost/);assert.match(route,/webglcontextrestored/);
+ assert.match(route,/finally\{[\s\S]*?scenePreparing=wasPreparing;resetFrameClock=true;/);
+ const view=hover.slice(hover.indexOf('async withStartupFlightView'),hover.indexOf('async mount(scene'));
+ assert.match(view,/model!==this\.visualModel\|\|this\.riding/);
+ assert.match(view,/finally\{\s*model\.position\.copy\(position\);model\.rotation\.copy\(rotation\);model\.visible=visible;model\.updateMatrixWorld\(true\);/);
+ assert.doesNotMatch(view,/this\.sim\.(reset|step|advance)\(/);
+ assert.match(dock,/if\(q\.loading\)return q\.loading/);
+ assert.match(dock,/dockPreparations\.set\(scene,async\(x,z\)=>\{/);
+ assert.match(shadow,/if\(requireCompletion&&\(gate\.completed!==1\|\|gl\.isContextLost\(\)\|\|performance\.now\(\)>deadline\)\)throw Error/);
+});
+
+test('flight route preparation targets the production stall clusters without duplicating a remote island load',()=>{
+ const bridge={a:[0,0],b:[440,790]};
+ const stations=flightRoutePreparationPlan(bridge,{x:0,z:0});
+ assert.equal(stations.length,5);
+ assert.deepEqual(stations.slice(1).map(s=>[s.x,s.z]),[[398.2663703470715,715.0722811412377],[440.4800711500331,791.256959171575],[438.0032641166871,884.9422550392809],[485.22451520209955,872.3949372291809]]);
+ assert.ok(stations.every(s=>Number.isFinite(s.heading)&&s.clearance===1.4));
+ assert.deepEqual(flightRoutePreparationPlan(bridge,{x:3500,z:0}),[]);
+ assert.deepEqual(flightRoutePreparationPlan({a:[0,0],b:[0,0]},{x:0,z:0}),[]);
+ assert.equal(flightRoutePreparationPlan(bridge,{x:485,z:875}).length,5);
 });

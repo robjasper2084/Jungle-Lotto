@@ -68,7 +68,13 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
    assert.deepEqual(scissor.toArray(),fullLaunchDraw?[7,8,900,600]:[0,0,1,1]);drawn=true;
   }
  };
- await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw);
+ await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw,true);
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
+});
+
+test('a lost context cannot certify a flight preparation draw',async()=>{
+ const scene=new Scene(),rider=new Group();
+ const fake={getContext:()=>({isContextLost:()=>true})};
+ await assert.rejects(warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,new PerspectiveCamera(),true,true),/context lost/i);
 });

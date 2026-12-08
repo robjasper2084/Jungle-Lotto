@@ -5,6 +5,14 @@ import {launchPoint,riverPilot} from './riverPilot.mjs';
 import {loadZ} from './zLive.mjs';
 import {boatLayout,openMarina,installBerths} from './zMarina.mjs';
 let model,club;
+// Scene-owned readiness for the original dockWorld instance. Keep world.ts's
+// reviewed authority bytes unchanged and never create a second berth fleet.
+const dockPreparations=new WeakMap();
+export async function prepareBridgeDocks(scene,x,z){
+ const prepare=dockPreparations.get(scene);
+ if(!prepare)throw Error('Bridge berth preparation has no registered world');
+ await prepare(x,z);
+}
 async function bytes(name){
  const r=await fetch((name==='Z21-Play.glb'?import.meta.env.VITE_REEL_BASE:'./belle/')+name);if(!r.ok)throw Error('Could not load '+name);
  return new Uint8Array(await r.arrayBuffer());
@@ -39,19 +47,30 @@ export async function review(map,host){
 }
 export function dockWorld(scene,map){
  const slots=[layout,boatLayout()].map((loc,index)=>({loc,index}));
- return (x,z,time)=>{
+ const nearSlot=(q,x,z)=>Math.hypot(x-q.loc.center[0],z-q.loc.center[1])<265;
+ function loadSlot(q){
+  if(q.group)return Promise.resolve();
+  if(q.loading)return q.loading;
+  q.tried=true;
+  // Keep the same authored craft and four spotlights. Share the in-flight
+  // construction with the loading-screen bridge views instead of racing it.
+  const task=ready().then(()=>{
+   const group=new T.Group();
+   const dock=installBerths(group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);
+   scene.add(group);q.dock=dock;q.group=group;
+  });
+  q.loading=task;
+  const clear=()=>{if(q.loading===task)q.loading=undefined;};
+  void task.then(clear,clear);
+  return task;
+ }
+ const update=(x,z,time)=>{
   for(const q of slots){
-   const near=Math.hypot(x-q.loc.center[0],z-q.loc.center[1])<265;
-   if(!near){
+   if(!nearSlot(q,x,z)){
     if(q.group){q.group.visible=false;delete document.documentElement.dataset['berth'+q.index]}
     q.tried=false;continue;
    }
-   if(!q.group&&!q.tried&&!q.loading){
-    q.tried=q.loading=true;
-    ready().then(()=>{
-     q.group=new T.Group();q.dock=installBerths(q.group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);scene.add(q.group);
-    }).catch(e=>{q.group=null;console.error(e)}).finally(()=>q.loading=false);
-   }
+   if(!q.group&&!q.tried&&!q.loading)void loadSlot(q).catch(e=>{q.group=null;console.error(e)});
    if(q.group){
     q.group.visible=true;
     const t=time??performance.now()*.001;
@@ -62,4 +81,10 @@ export function dockWorld(scene,map){
    }
   }
  }
+ // Do not prepare distant berths or alter the existing 265m display rule.
+ // Await the actual load before the caller selects and renders a bridge view.
+ dockPreparations.set(scene,async(x,z)=>{
+  await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(loadSlot));
+ });
+ return update;
 }
