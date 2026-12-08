@@ -42,14 +42,33 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
  // Observe actual color/depth program handles, including reused programs.
  // This is limited to the preparation draw, never the gameplay render loop.
- type Program={program:WebGLProgram;getUniforms():unknown};
+ type Program={program:WebGLProgram;getUniforms():unknown;id?:number;cacheKey?:string};
+ type GrassVariant={programId:number|null;cacheKeyTail:string|null;instanceColor:boolean;instances:number;
+  receiveShadow:boolean;castShadow:boolean;side:number;completion:boolean|null;linked:boolean|null};
  const programs=new Set<Program>(),riderObjects=new Set<Object3D>();let riderProgram=false;
+ // The existing full native launch views already submit the original pool.
+ // Inspect only that real color draw; never synthesize a grass material or
+ // change its instance count, visibility, weather, geometry or shader code.
+ const observeGrass=verifyDrawPrograms||(fullLaunchDraw&&typeof renderer.properties?.get==='function');
+ const grassVariants=new Map<WebGLProgram,GrassVariant>();
+ let grassDraws=0,missingGrassProgram=false;
+ const strict=()=>verifyDrawPrograms||grassDraws>0;
+ const grassEvidence=()=>JSON.stringify({draws:grassDraws,missingProgram:missingGrassProgram,variants:[...grassVariants.values()]});
  if(verifyDrawPrograms)rider.traverse(object=>riderObjects.add(object));
  const submit:WebGLRenderer['renderBufferDirect']=function(view,drawScene,geometry,material,object,group){
   draw.call(renderer,view,drawScene,geometry,material,object,group);
-  if(!verifyDrawPrograms)return;
+  const instance=object as Object3D&{isInstancedMesh?:boolean;count?:number;instanceColor?:unknown};
+  const grass=observeGrass&&drawScene!==null&&material.name==='Shore bank grass'&&instance.isInstancedMesh===true&&(instance.count??0)>0;
+  if(!verifyDrawPrograms&&!grass)return;
   const entry=(renderer.properties.get(material) as {currentProgram?:Program}).currentProgram;
   if(entry?.program){programs.add(entry);if(riderObjects.has(object)&&drawScene!==null)riderProgram=true;}
+  if(grass){
+   grassDraws++;
+   if(!entry?.program){missingGrassProgram=true;return;}
+   if(!grassVariants.has(entry.program))grassVariants.set(entry.program,{programId:entry.id??null,
+    cacheKeyTail:typeof entry.cacheKey==='string'?entry.cacheKey.slice(-160):null,instanceColor:!!instance.instanceColor,
+    instances:instance.count!,receiveShadow:object.receiveShadow,castShadow:object.castShadow,side:material.side,completion:null,linked:null});
+  }
  };
  const offset=light?new Vector3(x-light.target.position.x,0,z-light.target.position.z):undefined;
  if(light&&offset){
@@ -57,15 +76,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   light.shadow.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
  }
  rider.visible=true;
- // A diagnostic-only checkpoint between the initial depth pass and the
- // launch draw. The original final fence still decides readiness. Do not
- // flush or wait here: preserve submission order and the existing deadline.
- let depthCheckpoint:WebGLSync|null=null;
- const depthStatus=()=>{
-  if(!depthCheckpoint)return 'unavailable';
+ // Checkpoint before binding the scratch target, then after the initial
+ // depth pass. Both are diagnostic-only: the original final fence still
+ // decides readiness. No extra flush, wait loop or deadline extension.
+ let precedingCheckpoint:WebGLSync|null=null,depthCheckpoint:WebGLSync|null=null;
+ const checkpoint=()=>{try{return gl.isContextLost()?null:gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);}catch{return null;}};
+ const checkpointStatus=(sync:WebGLSync|null)=>{
+  if(!sync)return 'unavailable';
   try{
    if(gl.isContextLost())return 'context-lost';
-   const status=gl.clientWaitSync(depthCheckpoint,0,0);
+   const status=gl.clientWaitSync(sync,0,0);
    return status===gl.ALREADY_SIGNALED||status===gl.CONDITION_SATISFIED?'retired':status===gl.TIMEOUT_EXPIRED?'pending':'unknown';
   }catch{return 'unknown';}
  };
@@ -81,21 +101,22 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     try{submit.call(this,view,drawScene,geometry,material,object,group);}
     finally{geometry.setDrawRange(start,count);}
    };
+   if(observeGrass&&launchView)precedingCheckpoint=checkpoint();
    renderer.setRenderTarget(target);
    renderer.render(scene,camera);
-   if(verifyDrawPrograms&&launchView&&!gl.isContextLost()){
-    try{depthCheckpoint=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);}catch{/* diagnostic unavailable; final readiness is unchanged */}
-   }
+   if(observeGrass&&launchView)depthCheckpoint=checkpoint();
   }
+  if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context before the launch draw');
   if(launchView){
    // A render target uses different color output state from the screen.
    // Scratch views only need to warm shaders and vertex bindings. The actual
    // launch view can also exercise full-viewport rasterization and resolve.
-   renderer.renderBufferDirect=verifyDrawPrograms?submit:draw;
+   renderer.renderBufferDirect=observeGrass?submit:draw;
    renderer.setRenderTarget(null);
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
    renderer.render(scene,launchView);
+   if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context during the launch draw');
   }
  }finally{
   renderer.renderBufferDirect=draw;rider.visible=visible;
@@ -103,8 +124,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    light.position.sub(offset);light.target.position.sub(offset);light.shadow.autoUpdate=autoUpdate!;
    renderer.shadowMap.needsUpdate=true;
   }
-  renderer.setRenderTarget(previousTarget,cube,mip);
-  if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
+  // The game guard owns recovery of a dead canvas; do not bind more GL
+  // targets into a lost context. CPU-side model and light state is restored.
+  if(!observeGrass||!gl.isContextLost()){
+   renderer.setRenderTarget(previousTarget,cube,mip);
+   if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
+  }
   target?.dispose();
  }
  // A driver can return from the warmup with uploads still queued. Let the
@@ -116,22 +141,34 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   gate.submitted();
   while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline)
    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-  if(verifyDrawPrograms){
+  if(strict()){
    if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');
-   if(gate.pending)throw new VehicleReadinessError('GPU_FENCE_TIMEOUT',`Ride draw preparation GPU completion was not confirmed; initial depth checkpoint=${depthStatus()}`);
+   if(gate.pending)throw new VehicleReadinessError('GPU_FENCE_TIMEOUT',`Ride draw preparation GPU completion was not confirmed; initial depth checkpoint=${checkpointStatus(depthCheckpoint)}; preceding commands checkpoint=${checkpointStatus(precedingCheckpoint)}; shore grass=${grassEvidence()}`);
    readinessStage='program';
-   if(!riderProgram||!programs.size)throw new VehicleReadinessError('RESOURCE_NOT_READY','Ride draw preparation did not exercise the selected model');
+   if(verifyDrawPrograms&&(!riderProgram||!programs.size))throw new VehicleReadinessError('RESOURCE_NOT_READY','Ride draw preparation did not exercise the selected model');
+   if(missingGrassProgram)throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Actual Shore bank grass draw had no program handle; '+grassEvidence());
    const extension=gl.getExtension('KHR_parallel_shader_compile');
    for(const entry of programs){
-    if(gl.isContextLost()||(extension&&!gl.getProgramParameter(entry.program,extension.COMPLETION_STATUS_KHR))||!gl.getProgramParameter(entry.program,gl.LINK_STATUS))
-     throw new VehicleReadinessError(gl.isContextLost()?'GPU_CONTEXT_LOST':'SHADER_PROGRAM_NOT_READY','Actual ride draw program was not ready');
+    const grass=grassVariants.get(entry.program);
+    if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Actual ride draw program was not ready');
+    const complete=extension?!!gl.getProgramParameter(entry.program,extension.COMPLETION_STATUS_KHR):null;
+    if(grass)grass.completion=complete;
+    if(complete===false)throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Actual ride draw program was not ready'+(grass?'; Shore bank grass '+grassEvidence():''));
+    if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Actual ride draw program was not ready');
+    const linked=!!gl.getProgramParameter(entry.program,gl.LINK_STATUS);
+    if(grass)grass.linked=linked;
+    if(!linked)throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Actual ride draw program was not ready'+(grass?'; Shore bank grass '+grassEvidence():''));
     // Three r185 initializes the reflected uniform and attribute caches here.
     entry.getUniforms();
    }
+   if(grassDraws)console.info('[Belle shore grass preparation] '+grassEvidence());
   }
- }catch(error){if(verifyDrawPrograms)throw vehicleReadinessError(error,readinessStage==='fence'?'GPU_FENCE_FAILED':'SHADER_COMPILATION_FAILED');throw error;}finally{gate.clear();}
+ }catch(error){if(strict())throw vehicleReadinessError(error,readinessStage==='fence'?'GPU_FENCE_FAILED':'SHADER_COMPILATION_FAILED');throw error;}finally{if(gl.isContextLost())gate.forgetLostContext();else gate.clear();}
  }finally{
-  if(depthCheckpoint&&!gl.isContextLost())gl.deleteSync(depthCheckpoint);
+  if(!gl.isContextLost()){
+   if(depthCheckpoint)gl.deleteSync(depthCheckpoint);
+   if(precedingCheckpoint)gl.deleteSync(precedingCheckpoint);
+  }
  }
 }
 

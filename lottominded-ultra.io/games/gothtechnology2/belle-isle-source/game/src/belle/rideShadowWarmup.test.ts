@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
- BoxGeometry,DirectionalLight,Group,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
+ BoxGeometry,Color,DirectionalLight,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
  type WebGLRenderer
 } from 'three';
 import {warmRideShadows,withRideWarmupPose} from './rideShadowWarmup.ts';
@@ -134,21 +134,63 @@ test('classifies original scene preparation errors without modifying its pinned 
 
 // The diagnostic must not grant readiness when only the earlier commands
 // finish. The final fence remains mandatory, with no extra flush or wait.
-for(const earlierRetired of [true,false])test(`strict warmup reports an ${earlierRetired?'retired':'pending'} depth checkpoint on final fence timeout`,async t=>{
+for(const [precedingRetired,earlierRetired] of [[false,false],[true,false],[true,true]])test(`strict warmup reports preceding ${precedingRetired?'retired':'pending'} and depth ${earlierRetired?'retired':'pending'} checkpoints on final fence timeout`,async t=>{
  const scene=new Scene(),rider=new Group(),lamp=new DirectionalLight(),view=new PerspectiveCamera();
  const mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial()),depth=new MeshDepthMaterial();
  rider.add(mesh);scene.add(rider,lamp,lamp.target);lamp.castShadow=true;rider.visible=false;
  let created=0,flushed=0;const deleted:number[]=[],polls:number[]=[];let renderTarget:WebGLRenderTarget|null=null;
  const gl={isContextLost:()=>false,SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,TIMEOUT_EXPIRED:4,
   fenceSync:()=>++created,flush(){flushed++;},deleteSync:(id:number)=>deleted.push(id),
-  clientWaitSync:(id:number,flags:number,timeout:number)=>{assert.equal(flags,0);assert.equal(timeout,0);polls.push(id);return id===1&&earlierRetired?2:4;}};
+  clientWaitSync:(id:number,flags:number,timeout:number)=>{assert.equal(flags,0);assert.equal(timeout,0);polls.push(id);return (id===1&&precedingRetired)||(id===2&&earlierRetired)?2:4;}};
  const fake={shadowMap:{enabled:true,needsUpdate:false},renderBufferDirect(..._args:unknown[]){},properties:{get:()=>({})},
   getContext:()=>gl,getRenderTarget:()=>renderTarget,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
   setRenderTarget:(value:WebGLRenderTarget|null)=>{renderTarget=value;},getScissor:(v:Vector4)=>v.set(0,0,10,10),getScissorTest:()=>false,setScissor(){},setScissorTest(){},
   render(s:Scene,c:PerspectiveCamera){if(renderTarget)this.renderBufferDirect(c,null,mesh.geometry,depth,mesh,null);else this.renderBufferDirect(c,s,mesh.geometry,mesh.material,mesh,null);}};
  let calls=0;t.mock.method(performance,'now',()=>calls++===0?0:3001);
  try{
-  await assert.rejects(warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true),{code:'GPU_FENCE_TIMEOUT',message:new RegExp('initial depth checkpoint='+(earlierRetired?'retired':'pending'))});
-  assert.equal(created,2);assert.equal(flushed,1);assert.deepEqual(polls,[2,1]);assert.deepEqual(deleted,[2,1]);assert.equal(rider.visible,false);assert.equal(renderTarget,null);
+  await assert.rejects(warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true),{code:'GPU_FENCE_TIMEOUT',message:new RegExp('initial depth checkpoint='+(earlierRetired?'retired':'pending')+'; preceding commands checkpoint='+(precedingRetired?'retired':'pending'))});
+  assert.equal(created,3);assert.equal(flushed,1);assert.deepEqual(polls,[3,2,1]);assert.deepEqual(deleted,[3,2,1]);assert.equal(rider.visible,false);assert.equal(renderTarget,null);
  }finally{mesh.geometry.dispose();mesh.material.dispose();depth.dispose();}
+});
+
+test('full launch checks the actual instanced shore grass program before releasing preparation',async t=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera();
+ const material=new MeshStandardMaterial({name:'Shore bank grass'}),geometry=new BoxGeometry();
+ const grass=new InstancedMesh(geometry,material,2);grass.setColorAt(0,new Color(0xffffff));grass.count=1;scene.add(rider,grass);
+ const handle={},program={program:handle,id:17,cacheKey:'real-shore-distance-settle-v1',getUniforms(){reflected++;}};
+ let reflected=0,linked=true,completed=true,hasProgram=true;const calls:number[]=[];
+ const messages:string[]=[];t.mock.method(console,'info',(message:string)=>{messages.push(message);});
+ const fake={shadowMap:{enabled:false},renderBufferDirect(..._args:unknown[]){},
+  properties:{get:()=>hasProgram?{currentProgram:program}:{}},
+  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,flush(){},deleteSync(){},
+   LINK_STATUS:3,getExtension:()=>({COMPLETION_STATUS_KHR:4}),getProgramParameter:(p:object,k:number)=>{assert.equal(p,handle);calls.push(k);return k===4?completed:linked;}}),
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v.set(0,0,10,10),getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
+  render(s:Scene,c:PerspectiveCamera){this.renderBufferDirect(c,s,geometry,material,grass,null);}};
+ const warm=()=>warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,true,false);
+ try{
+  await warm();assert.deepEqual(calls,[4,3]);assert.equal(reflected,1);assert.equal(grass.count,1);
+  assert.match(messages[0],/"programId":17/);assert.match(messages[0],/"instanceColor":true/);assert.match(messages[0],/"linked":true/);
+  calls.length=0;completed=false;
+  await assert.rejects(warm(),{code:'SHADER_PROGRAM_NOT_READY',message:/Shore bank grass/});assert.deepEqual(calls,[4]);
+  completed=true;linked=false;await assert.rejects(warm(),{code:'SHADER_PROGRAM_NOT_READY',message:/Shore bank grass/});
+  linked=true;hasProgram=false;await assert.rejects(warm(),{code:'SHADER_PROGRAM_NOT_READY',message:/no program handle/});
+  // An empty original pool is not proof of any shader, nor a fabricated draw.
+  grass.count=0;calls.length=0;await warm();assert.deepEqual(calls,[]);assert.equal(messages.length,1);
+ }finally{grass.dispose();geometry.dispose();material.dispose();}
+});
+
+test('loss during the depth draw stops launch rendering and new GL target binds',async()=>{
+ const scene=new Scene(),rider=new Group(),lamp=new DirectionalLight(),view=new PerspectiveCamera();
+ lamp.castShadow=true;scene.add(rider,lamp,lamp.target);rider.visible=false;
+ let lost=false,rendered=0,created=0,bound=0,deleted=0;
+ const draw=()=>{};
+ const fake={shadowMap:{enabled:true,needsUpdate:false},renderBufferDirect:draw,
+  getContext:()=>({isContextLost:()=>lost,fenceSync:()=>++created,deleteSync:()=>{deleted++;}}),
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v.set(0,0,10,10),getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  setRenderTarget(){assert.equal(lost,false);bound++;},render(){rendered++;lost=true;}};
+ await assert.rejects(warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true),{code:'GPU_CONTEXT_LOST'});
+ assert.equal(rendered,1);assert.equal(created,1);assert.equal(bound,1);assert.equal(deleted,0);
+ assert.equal(rider.visible,false);assert.equal(fake.renderBufferDirect,draw);
 });
