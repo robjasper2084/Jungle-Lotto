@@ -157,12 +157,12 @@ test('full launch checks the actual instanced shore grass program before releasi
  const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera();
  const material=new MeshStandardMaterial({name:'Shore bank grass'}),geometry=new BoxGeometry();
  const grass=new InstancedMesh(geometry,material,2);grass.setColorAt(0,new Color(0xffffff));grass.count=1;scene.add(rider,grass);
- const handle={},program={program:handle,id:17,cacheKey:'real-shore-distance-settle-v1',getUniforms(){reflected++;}};
- let reflected=0,linked=true,completed=true,hasProgram=true;const calls:number[]=[];
+ const handle={},program={program:handle,id:17,cacheKey:'real-shore-distance-settle-v1',getUniforms(){reflected++;if(loseAfterReflection)lost=true;}};
+ let reflected=0,linked=true,completed=true,hasProgram=true,lost=false,loseAfterReflection=false;const calls:number[]=[];
  const messages:string[]=[];t.mock.method(console,'info',(message:string)=>{messages.push(message);});
  const fake={shadowMap:{enabled:false},renderBufferDirect(..._args:unknown[]){},
   properties:{get:()=>hasProgram?{currentProgram:program}:{}},
-  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,flush(){},deleteSync(){},
+  getContext:()=>({isContextLost:()=>lost,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,flush(){},deleteSync(){},
    LINK_STATUS:3,getExtension:()=>({COMPLETION_STATUS_KHR:4}),getProgramParameter:(p:object,k:number)=>{assert.equal(p,handle);calls.push(k);return k===4?completed:linked;}}),
   getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
   getScissor:(v:Vector4)=>v.set(0,0,10,10),getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
@@ -177,6 +177,8 @@ test('full launch checks the actual instanced shore grass program before releasi
   linked=true;hasProgram=false;await assert.rejects(warm(),{code:'SHADER_PROGRAM_NOT_READY',message:/no program handle/});
   // An empty original pool is not proof of any shader, nor a fabricated draw.
   grass.count=0;calls.length=0;await warm();assert.deepEqual(calls,[]);assert.equal(messages.length,1);
+  grass.count=1;hasProgram=true;loseAfterReflection=true;
+  await assert.rejects(warm(),{code:'GPU_CONTEXT_LOST',message:/reflection lost/});assert.equal(messages.length,1);
  }finally{grass.dispose();geometry.dispose();material.dispose();}
 });
 

@@ -129,7 +129,13 @@ async function saveImage(p,id){
 try{
  browser=await launchGalleryBrowser(chromium,'chromium');
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
- report.renderer=await setup(page,'wheel',true);
+ // Retain initial fixed-phase preparation failures as well as the separate
+ // Jetson mount evidence. No extra browser run or change to acceptance.
+ const phaseStartup={console:[],warmupGpuTrace:[]};report.phaseStartup=phaseStartup;
+ const phaseConsole=msg=>{const value=msg.text();if(msg.type()==='info'&&value.startsWith('[Belle warmup GPU trace] ')&&phaseStartup.warmupGpuTrace.length<32)phaseStartup.warmupGpuTrace.push(value.slice(0,12000));if(['error','warning'].includes(msg.type())&&phaseStartup.console.length<48)phaseStartup.console.push({type:msg.type(),text:value.slice(0,4000)});};
+ page.on('console',phaseConsole);
+ try{report.renderer=await setup(page,'wheel',true);}
+ finally{page.off('console',phaseConsole);}
  if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();
  await page.locator('#map-open').click();
  const card=page.locator('#landmarks .landmark').filter({has:page.locator('h3').filter({hasText:/MacArthur Bridge overlook/i})}).first();
@@ -164,14 +170,14 @@ try{
  page.on('response',response=>{if(response.url()===weatherURL&&weatherNetwork.length<24)weatherNetwork.push({event:'response',status:response.status(),at:Date.now()});});
  page.on('requestfailed',request=>{if(request.url()===weatherURL&&weatherNetwork.length<24)weatherNetwork.push({event:'requestfailed',reason:request.failure()?.errorText??null,at:Date.now()});});
  try{
-  const startupConsole=[],shoreGrassPreparation=[];
-  const onStartupConsole=msg=>{if(msg.type()==='info'&&msg.text().startsWith('[Belle shore grass preparation] ')&&shoreGrassPreparation.length<24)shoreGrassPreparation.push(msg.text().slice(0,2200));if(startupConsole.length<48&&['error','warning'].includes(msg.type())&&/Hoverbike load failed|Selected ride preparation failed|ReadinessException|ShaderCompilationException|ResourceNotReadyException|GpuDriverTimeoutException|preparation/i.test(msg.text()))startupConsole.push({type:msg.type(),text:msg.text().slice(0,1600)});};
+  const startupConsole=[],shoreGrassPreparation=[],warmupGpuTrace=[];
+  const onStartupConsole=msg=>{if(msg.type()==='info'&&msg.text().startsWith('[Belle warmup GPU trace] ')&&warmupGpuTrace.length<32)warmupGpuTrace.push(msg.text().slice(0,12000));if(msg.type()==='info'&&msg.text().startsWith('[Belle shore grass preparation] ')&&shoreGrassPreparation.length<24)shoreGrassPreparation.push(msg.text().slice(0,2200));if(startupConsole.length<48&&['error','warning'].includes(msg.type())&&/Hoverbike load failed|Selected ride preparation failed|ReadinessException|ShaderCompilationException|ResourceNotReadyException|GpuDriverTimeoutException|preparation/i.test(msg.text()))startupConsole.push({type:msg.type(),text:msg.text().slice(0,1600)});};
   page.on('console',onStartupConsole);
   try{await installMountTrace(page);report.flight.renderer=await setup(page,'jetson',false);}
   finally{
    page.off('console',onStartupConsole);
    const trace=await page.evaluate(()=>window.__liveEarthMountTrace?.stop()??null).catch(()=>null);
-   report.flight.startupTelemetry={trace,console:startupConsole,shoreGrassPreparation};
+   report.flight.startupTelemetry={trace,console:startupConsole,shoreGrassPreparation,warmupGpuTrace};
   }
   await expect(page.locator('#hover-hud')).toBeVisible();
   await expect(page.locator('#hover-hud')).toHaveAttribute('data-vehicle','jetson');
@@ -215,5 +221,5 @@ finally{
  await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
  await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
 }
-console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightFailure:report.flight?.failure,flightStartup:report.flight?.startupTelemetry?{terminal:report.flight.startupTelemetry.trace?.terminal,frames:report.flight.startupTelemetry.trace?.frames,events:report.flight.startupTelemetry.trace?.events,console:report.flight.startupTelemetry.console,shoreGrassPreparation:report.flight.startupTelemetry.shoreGrassPreparation}:null,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,liveApiDiagnostic:report.liveApi?.diagnostic,liveApiNetwork:report.liveApiNetwork,errors:report.errors,passed:report.passed},null,2));
+console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightFailure:report.flight?.failure,phaseStartup:report.phaseStartup?{console:report.phaseStartup.console,warmupTraceCount:report.phaseStartup.warmupGpuTrace.length}:null,flightStartup:report.flight?.startupTelemetry?{terminal:report.flight.startupTelemetry.trace?.terminal,frames:report.flight.startupTelemetry.trace?.frames,events:report.flight.startupTelemetry.trace?.events,console:report.flight.startupTelemetry.console,shoreGrassPreparation:report.flight.startupTelemetry.shoreGrassPreparation,warmupTraceCount:report.flight.startupTelemetry.warmupGpuTrace.length}:null,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,liveApiDiagnostic:report.liveApi?.diagnostic,liveApiNetwork:report.liveApiNetwork,errors:report.errors,passed:report.passed},null,2));
 if(!report.passed)process.exitCode=1;

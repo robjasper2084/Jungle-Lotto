@@ -3,6 +3,7 @@ import {
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
+import {createWarmupSubmissionTrace} from './warmupSubmissionTrace.ts';
 import {VehicleReadinessError,vehicleReadinessError} from './vehicleReadiness.ts';
 
 export type RideWarmupPose={x:number;y:number;z:number;heading:number};
@@ -28,7 +29,7 @@ export async function withRideWarmupPose<T>(rider:Object3D,pose:RideWarmupPose,w
  */
 export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,verifyDrawPrograms=false){
  const gl=renderer.getContext() as WebGL2RenderingContext;
- if(gl.isContextLost()){if(verifyDrawPrograms)throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');return;}
+ if(gl.isContextLost()){if(verifyDrawPrograms||fullLaunchDraw)throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');return;}
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
@@ -56,9 +57,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const grassEvidence=()=>JSON.stringify({draws:grassDraws,missingProgram:missingGrassProgram,variants:[...grassVariants.values()]});
  if(verifyDrawPrograms)rider.traverse(object=>riderObjects.add(object));
  const submit:WebGLRenderer['renderBufferDirect']=function(view,drawScene,geometry,material,object,group){
-  draw.call(renderer,view,drawScene,geometry,material,object,group);
   const instance=object as Object3D&{isInstancedMesh?:boolean;count?:number;instanceColor?:unknown};
   const grass=observeGrass&&drawScene!==null&&material.name==='Shore bank grass'&&instance.isInstancedMesh===true&&(instance.count??0)>0;
+  if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context before direct draw');
+  const work=()=>draw.call(renderer,view,drawScene,geometry,material,object,group);
+  if(grass&&trace)trace.grassDraw(work);else work();
   if(!verifyDrawPrograms&&!grass)return;
   const entry=(renderer.properties.get(material) as {currentProgram?:Program}).currentProgram;
   if(entry?.program){programs.add(entry);if(riderObjects.has(object)&&drawScene!==null)riderProgram=true;}
@@ -76,6 +79,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   light.shadow.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
  }
  rider.visible=true;
+ // Only strict preparation, never the ordinary gameplay loop. A real WebGL2
+ // context supports framebuffer binding; minimal test doubles need not.
+ const trace=observeGrass&&typeof gl.bindFramebuffer==='function'?createWarmupSubmissionTrace(gl):undefined;
+ const phase=<T>(name:string,work:()=>T,checkpoint=false)=>trace?trace.phase(name,work,checkpoint):work();
  // Checkpoint before binding the scratch target, then after the initial
  // depth pass. Both are diagnostic-only: the original final fence still
  // decides readiness. No extra flush, wait loop or deadline extension.
@@ -112,10 +119,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    // Scratch views only need to warm shaders and vertex bindings. The actual
    // launch view can also exercise full-viewport rasterization and resolve.
    renderer.renderBufferDirect=observeGrass?submit:draw;
-   renderer.setRenderTarget(null);
-   if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
-   renderer.setScissorTest(!fullLaunchDraw);
-   renderer.render(scene,launchView);
+   phase('launch-target-bind',()=>{
+    renderer.setRenderTarget(null);
+    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
+    renderer.setScissorTest(!fullLaunchDraw);
+   },true);
+   phase('launch-render',()=>renderer.render(scene,launchView),true);
    if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context during the launch draw');
   }
  }finally{
@@ -127,10 +136,13 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   // The game guard owns recovery of a dead canvas; do not bind more GL
   // targets into a lost context. CPU-side model and light state is restored.
   if(!observeGrass||!gl.isContextLost()){
-   renderer.setRenderTarget(previousTarget,cube,mip);
-   if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
+   phase('restore-target',()=>{
+    renderer.setRenderTarget(previousTarget,cube,mip);
+    if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
+   },true);
   }
-  target?.dispose();
+  if(target)phase('scratch-disposal',()=>target.dispose(),true);
+  trace?.detach();
  }
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
@@ -160,11 +172,18 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     if(!linked)throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Actual ride draw program was not ready'+(grass?'; Shore bank grass '+grassEvidence():''));
     // Three r185 initializes the reflected uniform and attribute caches here.
     entry.getUniforms();
+    if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader reflection lost its WebGL context');
    }
    if(grassDraws)console.info('[Belle shore grass preparation] '+grassEvidence());
   }
  }catch(error){if(strict())throw vehicleReadinessError(error,readinessStage==='fence'?'GPU_FENCE_FAILED':'SHADER_COMPILATION_FAILED');throw error;}finally{if(gl.isContextLost())gate.forgetLostContext();else gate.clear();}
  }finally{
+  trace?.detach();
+  if(trace){
+   try{console.info('[Belle warmup GPU trace] '+JSON.stringify({x,z,fullLaunchDraw,strict:strict(),...trace.report()}));}
+   catch{/* evidence collection cannot grant or revoke readiness */}
+   finally{trace.release();}
+  }
   if(!gl.isContextLost()){
    if(depthCheckpoint)gl.deleteSync(depthCheckpoint);
    if(precedingCheckpoint)gl.deleteSync(precedingCheckpoint);

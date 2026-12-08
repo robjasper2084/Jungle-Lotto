@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createWarmupSubmissionTrace} from './warmupSubmissionTrace.ts';
+test('records existing grass calls, explicit blit and restoration in order without flushing',()=>{
+ let clock=0,created=0;const events:string[]=[],deleted:number[]=[];
+ const gl={SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,TIMEOUT_EXPIRED:3,isContextLost:()=>false,
+  fenceSync(){events.push('fence:'+ ++created);return created;},clientWaitSync(id:number,flags:number,timeout:number){assert.equal(flags,0);assert.equal(timeout,0);return id<=2?2:3;},deleteSync(id:number){deleted.push(id);},
+  flush(){assert.fail('extra flush');},finish(){assert.fail('extra finish');},
+  drawArraysInstanced(...args:number[]){assert.equal(this,gl);assert.deepEqual(args,[4,0,21,146]);clock+=5;events.push('grass');},
+  bufferSubData(){clock+=3;events.push('upload');},
+  blitFramebuffer(){clock+=2;events.push('blit');},bindFramebuffer(){clock+=1;events.push('bind');}};
+ const original=gl.drawArraysInstanced,trace=createWarmupSubmissionTrace(gl as unknown as WebGL2RenderingContext,()=>clock);
+ trace.phase('launch-render',()=>{gl.bufferSubData();trace.grassDraw(()=>{gl.bufferSubData();gl.drawArraysInstanced(4,0,21,146);});gl.blitFramebuffer();gl.blitFramebuffer();},true);
+ trace.phase('restore-target',()=>gl.bindFramebuffer(),true);trace.detach();
+ assert.equal(gl.drawArraysInstanced,original);
+ const r=trace.report();assert.deepEqual(events,['upload','upload','grass','fence:1','blit','fence:2','blit','fence:3','bind','fence:4']);
+ assert.deepEqual(r.grass.operations.bufferSubData,{calls:1,cpuMs:3,maxCpuMs:3});assert.equal(r.grass.directCpuMs,8);
+ assert.equal(r.framebuffers['launch-render:blitFramebuffer'].calls,2);assert.equal(r.phases['restore-target'].cpuMs,1);
+ assert.deepEqual(r.checkpoints.map(x=>x.status),['retired','retired','pending','pending']);trace.release();assert.deepEqual(deleted,[1,2,3,4]);
+});
+test('original exceptions propagate, missing hooks remain unknown and lost contexts are not polled or deleted',()=>{
+ let lost=false,clock=0;const original=()=>{lost=true;throw Error('native loss');};
+ const gl={isContextLost:()=>lost,fenceSync:()=>({}),clientWaitSync:()=>assert.fail('poll lost context'),deleteSync:()=>assert.fail('delete lost context'),drawArrays:original};
+ const trace=createWarmupSubmissionTrace(gl as unknown as WebGL2RenderingContext,()=>++clock);
+ try{assert.throws(()=>trace.phase('launch-render',()=>trace.grassDraw(()=>gl.drawArrays()),true),/native loss/);}finally{trace.detach();}
+ assert.equal(gl.drawArrays,original);assert.equal(trace.report().coverage.blitFramebuffer,'missing');assert.equal(trace.report().checkpoints[0].status,'unavailable');trace.release();
+});
