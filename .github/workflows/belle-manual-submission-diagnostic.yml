@@ -1,0 +1,159 @@
+name: Belle Isle native manual submission attribution (diagnostic only)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-manual-submission-diagnostic.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-manual-submission-${{ github.ref }}
+  cancel-in-progress: true
+
+# Additive High-quality manual observer; never a release performance gate.
+# Keep the original sustained harness and its byte-pinned trace contract intact.
+jobs:
+  build:
+    if: github.event.pull_request.number == 367
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the pinned default scene with a complete file receipt
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          node --test scripts/sustained-trace.test.mjs
+          node scripts/sustained-trace-preload.mjs --write-build-inputs
+          npm run build
+          # Serve the manual observer's real build marker only in this diagnostic artifact.
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {sha256,sourcePin} from './scripts/sustained-trace-contract.mjs';
+          const source=sourcePin(process.cwd());
+          assert.equal(source.head,process.env.GITHUB_SHA);
+          const marker={version:1,repository:process.env.GITHUB_REPOSITORY,pullRequest:367,
+            commit:source.head,buildId:'manual-submission-'+source.head,builtAt:new Date().toISOString(),
+            indexSha256:sha256(await readFile('dist/index.html')),profileQuery:'manual'};
+          await writeFile('dist/__belle_test_build.json',JSON.stringify(marker,null,2)+'\n',{flag:'wx'});
+          NODE
+          node scripts/sustained-trace-preload.mjs --write-build-receipt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manual-submission-default-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+  attribute:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: manual-submission-default-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install original native Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Capture full High scene with existing manual observer
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile,mkdir,unlink} from 'node:fs/promises';
+          import {resolve} from 'node:path';
+          import {spawnSync} from 'node:child_process';
+          import {randomUUID} from 'node:crypto';
+          import {RECEIPT,ORIGINAL_HARNESS_BLOB,gitBlob,sha256,verifyBuildReceipt} from './scripts/sustained-trace-contract.mjs';
+          const game=process.cwd(),output=resolve(game,'output/manual-submission-diagnostic/full/desktop');
+          await mkdir(output,{recursive:true});
+          const original=await readFile('scripts/sustained-ride-profile.mjs');
+          assert.equal(gitBlob(original),ORIGINAL_HARNESS_BLOB);
+          assert.equal(process.platform,'darwin');
+          const receipt=JSON.parse(await readFile('dist/'+RECEIPT,'utf8'));
+          const source=await verifyBuildReceipt(game,receipt);
+          const changes=[
+            ["'/?profile=1'","'/?profile=manual'"],
+            ["'output/sustained-profile'","'output/manual-submission-diagnostic'"],
+            ["acceptanceScope:mode==='diagnostic'?'REDUCED SCENE DIAGNOSTIC ONLY; not release quality':'FULL CURRENT GAME; still not device certification'",
+             "acceptanceScope:'FULL CURRENT GAME; INSTRUMENTED DIAGNOSTIC ONLY; never release acceptance'"]
+          ];
+          let harness=original.toString('utf8');
+          for(const [from,to] of changes){
+            assert.equal(harness.split(from).length,2,'Expected exactly one original token: '+from);
+            harness=harness.replace(from,to);
+          }
+          const restored=changes.slice().reverse().reduce((value,[from,to])=>{
+            assert.equal(value.split(to).length,2,'Expected one diagnostic replacement');
+            return value.replace(to,from);
+          },harness);
+          assert.deepEqual(Buffer.from(restored),original);
+          assert.ok(harness.includes('stats.metrics?.frameMs?.p95<=50&&stats.over250ms===0'));
+          assert.ok(harness.includes('if(!report.passed)process.exitCode=1;'));
+          await writeFile(resolve(output,'manual-harness-receipt.json'),JSON.stringify({
+            diagnosticOnly:true,releaseAcceptance:false,head:source.head,tree:source.tree,
+            originalGitBlob:gitBlob(original),originalSha256:sha256(original),
+            derivedSha256:sha256(Buffer.from(harness)),changes,
+            buildReceiptSha256:sha256(await readFile('dist/'+RECEIPT))
+          },null,2)+'\n');
+          const temporary=resolve(game,'scripts/.manual-submission-'+randomUUID()+'.mjs');
+          let result;
+          await writeFile(temporary,harness,{flag:'wx'});
+          try{result=spawnSync(process.execPath,[temporary],{stdio:'inherit',env:process.env});}
+          finally{await unlink(temporary);}
+          assert.deepEqual(await readFile('scripts/sustained-ride-profile.mjs'),original);
+          const report=JSON.parse(await readFile(resolve(output,'report.json'),'utf8'));
+          const p=report.profile,coverage=p?.submissionInstrumentation;
+          const rows=p?.renderDiagnostics?.topRenderWork??[];
+          const directDrawRows=rows.flatMap(row=>row.submission?.topDirectDraws??[]);
+          const requiredHooks=['renderer.renderBufferDirect','gl.getProgramParameter','gl.getProgramInfoLog','gl.getUniformLocation','gl.getAttribLocation'];
+          const hooksPresent=at=>requiredHooks.every(name=>at?.hooks?.some(hook=>hook.name===name&&hook.status==='installed'));
+          const attributionComplete=report.sourceHead===source.head&&report.mode==='full'&&report.requestedSeconds===90&&
+            report.renderBackend==='angle-metal'&&/Metal/i.test(report.actualGpu?.renderer??'')&&
+            p?.settings?.quality==='high'&&p?.settings?.effectiveQuality==='high'&&
+            p?.stopReason==='trusted-W-keyup'&&p?.activeSeconds>=90&&
+            p?.build?.status==='available'&&p.build.marker?.commit===source.head&&
+            hooksPresent(coverage?.atStart)&&hooksPresent(coverage?.atFinish)&&
+            p?.submissionDiagnostics?.profiledCallbacks>0&&directDrawRows.length>0;
+          const summary={diagnosticOnly:true,releaseAcceptance:false,sourceHead:source.head,
+            childExitCode:result.status,childSignal:result.signal,childError:result.error?.message??null,
+            originalThresholdPassed:report.frameQualityAccepted,derivedHarnessPassed:report.passed,
+            attributionComplete,profiledCallbacks:p?.submissionDiagnostics?.profiledCallbacks??0,
+            directDrawRows:directDrawRows.length,coverage,
+            note:'CPU observer overhead is present. Program status still groups introspection operations; direct draws identify candidate materials, not proven GPU causes.'};
+          await writeFile(resolve(output,'manual-attribution.json'),JSON.stringify(summary,null,2)+'\n');
+          console.log(JSON.stringify({attributionComplete,directDrawRows:directDrawRows.length,childExitCode:result.status,releaseAcceptance:false}));
+          if(result.error||result.status!==0||!attributionComplete)process.exitCode=1;
+          NODE
+      - name: Retain report, real screenshot and exact-source diagnostic receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-native-manual-submission-NOT-release-acceptance
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/manual-submission-diagnostic/
+          if-no-files-found: error
+          retention-days: 14
