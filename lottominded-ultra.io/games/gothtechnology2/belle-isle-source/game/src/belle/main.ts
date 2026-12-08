@@ -17,6 +17,7 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {withPreparedAutonomousUnicyclist} from './autonomousUnicyclist.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {rememberArea} from './loadingDirector.ts';
@@ -363,7 +364,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    const draw=()=>warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    // Deferred actors are deliberately not advanced by world.update above.
+    // Prepare the original unicyclist in the same actual color/depth views.
+    if(warmCrossing||primeGameplay)await withPreparedAutonomousUnicyclist(scene,x,y,z,heading,draw);
+    else await draw();
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
@@ -934,7 +939,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ctx.clearRect(0,0,420,420);ctx.drawImage(mapLayer,0,0);
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
- status('Warming up island lighting');await sceneWarmup.prepare();
+ status('Warming up island lighting');
+ const initialWarmupPose=core.current;
+ await withPreparedAutonomousUnicyclist(scene,initialWarmupPose.x,initialWarmupPose.y,initialWarmupPose.z,initialWarmupPose.headingY,()=>sceneWarmup.prepare());
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;

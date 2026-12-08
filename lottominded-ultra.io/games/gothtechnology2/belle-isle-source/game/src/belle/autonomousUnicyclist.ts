@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
+import {withUnicyclistPreparationPose} from './autonomousUnicyclistWarmup.ts';
 import {buildUnicycleGraph,createUnicycleExplorer} from './unicycleWayfinding.mjs';
 
 const EUC_ASSET='./exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb';
@@ -50,6 +51,14 @@ function createFemaleRider(source:T.Group){
  };
 }
 
+// Keep the integrated world source and its historical replay authority unchanged.
+const actorsByScene=new WeakMap<T.Scene,AutonomousUnicyclist>();
+export async function withPreparedAutonomousUnicyclist(scene:T.Scene,x:number,y:number,z:number,heading:number,prepare:()=>Promise<void>){
+ const actor=actorsByScene.get(scene);
+ if(actor)await actor.withPreparationView(x,y,z,heading,prepare);
+ else await prepare();
+}
+
 export class AutonomousUnicyclist{
  private readonly graph;
  private readonly explorer;
@@ -84,6 +93,7 @@ export class AutonomousUnicyclist{
   this.fallback.visible=false;this.group.add(this.fallback);
   this.scene.add(this.group);
   this.scene.userData.unicyclistTrafficActor=this.actor;
+  actorsByScene.set(this.scene,this);
  }
  private async prepare(){
   if(this.isLoading||this.isLoaded||this.loadError||this.isDisposed)return;
@@ -98,10 +108,24 @@ export class AutonomousUnicyclist{
    this.wheelPivot=asset.scene.getObjectByName('Wheel_Pivot')??undefined;
    this.rider=createFemaleRider(hoodie.scene);
    this.group.add(this.wheel,this.rider.root);
+   // Startup preparation must not expose an actor at the origin before its
+   // normal navigation start. The ordinary update owns gameplay visibility.
+   if(!this.explorer.diagnostics.started){this.wheel.visible=false;this.rider.root.visible=false;}
    this.isLoaded=true;
   }catch(error){
    this.loadError=String(error);console.warn('Belle Isle unicyclist model not available',error);
   }finally{this.isLoading=false;}
+ }
+ /** Load the authored assets under the existing startup lock and expose their
+  * actual drawables to a preparation camera. Do not start or advance navigation,
+  * change collision state, replace materials, or leave a temporary pose behind. */
+ async withPreparationView(x:number,y:number,z:number,heading:number,prepare:()=>Promise<void>){
+  await this.prepare();
+  const wheel=this.wheel,rider=this.rider?.root;
+  if(!this.isLoaded||this.isDisposed||!wheel||!rider){await prepare();return;}
+  const aheadX=x+8*Math.sin(heading),aheadZ=z+8*Math.cos(heading);
+  await withUnicyclistPreparationPose(this.group,this.fallback,wheel,rider,
+   {x:aheadX,y:this.terrain.height(aheadX,aheadZ,y),z:aheadZ,heading},prepare);
  }
  update(time:number,x:number,z:number,running:boolean,vehicles:readonly {pose:{x:number;z:number};kind?:string}[]=[]){
   if(this.isDisposed)return;
@@ -156,6 +180,7 @@ export class AutonomousUnicyclist{
  }
  dispose(){
   this.isDisposed=true;this.actor.active=false;
+  if(actorsByScene.get(this.scene)===this)actorsByScene.delete(this.scene);
   if(this.scene.userData.unicyclistTrafficActor===this.actor)delete this.scene.userData.unicyclistTrafficActor;
   this.rider?.dispose();
   for(const child of this.fallback.children)if(child instanceof T.Mesh)child.geometry.dispose();
