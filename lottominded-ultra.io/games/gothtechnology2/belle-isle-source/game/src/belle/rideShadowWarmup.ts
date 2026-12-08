@@ -116,6 +116,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    assertCurrent();
   }
   assertCurrent();
+  if(primeDepthProgramStatus&&gate.pending)throw Error('Shader warmup GPU fence timed out');
  }finally{gate.clear();}
  }finally{contextGuard?.dispose();}
 }

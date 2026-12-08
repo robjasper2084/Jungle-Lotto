@@ -189,3 +189,25 @@ test('requested active aircraft mount prepares real selected view before boardin
  assert.doesNotMatch(method,/this\.sim\.(reset|advance|launch)\(/);
  assert.match(hover,/await this\.prepare\(scene,true,preparation\.signal\);[\s\S]*?this\.sim\.reset\(p\.x,p\.z,p\.heading\)/);
 });
+
+test('Coast Guard and south pier prepare real selected lighting and camera before committing guide travel',()=>{
+ const main=read('main.ts'),method=main.slice(main.indexOf('async function visitPreparedMarineView'),main.indexOf('async function visitYachtClub'));
+ assert.match(main,/if\(lm\.id===coastGuardLayout\.id\)\{[\s\S]*?void visitPreparedMarineView\(lm,travel,p\[0\],p\[1\]/);
+ assert.match(main,/if\(lm\.id===southPier\.id\)\{const \[a,b\]=southDeck;void visitPreparedMarineView/);
+ assert.match(method,/await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z\);/);
+ assert.match(method,/world\.update\(clock,x,z,view,false,false\);\s*await warmRideShadows\(renderer,scene,hero\.root,x,z,view,false,true,\{batch,finish:true\}\);/);
+ assert.match(method,/if\(ready&&!pending\.signal\.aborted&&guide\.open&&active\)arrive\(\);/);
+ assert.match(method,/restoreRider\?\.\(\);batch\?\.dispose\(\)/);
+});
+
+test('normal dive lab uses exact real optics passes under the loading lock with no controller advance',()=>{
+ const main=read('main.ts'),lab=read('seabreacherZReview.mjs'),river=read('riverPilot.mjs');
+ const preparation=lab.slice(lab.indexOf('async function prepare(renderer,reduced)'),lab.indexOf('function frame(renderer,dt,reduced)'));
+ assert.match(preparation,/const initial=\{\.\.\.sim\.snapshot\(\),heave:0,slamLevel:0\}/);
+ assert.match(preparation,/env\.sweep\(initial\.pose,submerged\.pose\)/);
+ assert.match(preparation,/await present\(renderer,snapshot,neutral,0,reduced,draw=>prepareActualRenderPasses\(renderer,draw,assertActive\)\)/);
+ assert.doesNotMatch(preparation,/sim\.(advance|reset)\(/);
+ assert.match(lab,/return submit\(\(\)=>optics\.frame\(camera,t,vessel\.root,s,first&&!visiting&&!vessel\.open\)\)/);
+ assert.match(main,/if\(appleShaderReadiness&&opened\.prepare\)\{[\s\S]*?await opened\.prepare\(renderer,reduced\)/);
+ assert.match(river,/await opened\.prepare\(renderHost\.renderer,renderHost\.reduced\)/);
+});
