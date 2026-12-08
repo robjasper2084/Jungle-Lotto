@@ -3,7 +3,7 @@
 export const renderSubmissionOperationNames = [
   'matrix', 'directDraw', 'bufferData', 'bufferSubData', 'textureUpload',
   'programCompile', 'programLink', 'programStatus', 'programUse', 'draw',
-  'multisampleStorage', 'framebufferBlit',
+  'multisampleStorage', 'framebufferBlit', 'uniformReflection', 'attributeReflection',
 ] as const;
 export type RenderSubmissionOperationName = typeof renderSubmissionOperationNames[number];
 const operationBits=Object.fromEntries(renderSubmissionOperationNames.map((name,index)=>[name,1<<index])) as Record<RenderSubmissionOperationName,number>;
@@ -46,7 +46,7 @@ const notes = [
   'directDraw includes its nested GL work. outsideDirectCpuMs counts only portions with no active directDraw scope; outsideDirectCalls classifies call entry. Both outside fields are zero for directDraw itself.',
   'matrix wraps only the supplied world scene updateMatrixWorld; separate camera and other-object matrix updates are not intercepted.',
   'Only the listed core-context methods are intercepted. Extension calls, including WEBGL_multi_draw, are not intercepted. Missing or failed hooks make coverage partial.',
-  'Program status includes status/log and uniform/attribute introspection calls. Texture operations include allocation, copy and mipmap calls. Calls and durations are observations of the original invocations.',
+  'Program status measures status/log calls only; uniformReflection and attributeReflection separately measure the original uniform and vertex attribute queries. Earlier report versions grouped these operations. Texture operations include allocation, copy and mipmap calls. Calls and durations are observations of the original invocations.',
   'multisampleStorage observes explicit renderbufferStorageMultisample allocation calls. framebufferBlit observes explicit blitFramebuffer calls (including possible MSAA resolves, not exclusively resolves). Browser-internal default framebuffer allocations and resolves and extension methods are not observable here. CPU durations are not GPU time.',
 ];
 const glHooks:readonly (readonly [string,RenderSubmissionOperationName])[] = [
@@ -57,10 +57,11 @@ const glHooks:readonly (readonly [string,RenderSubmissionOperationName])[] = [
     'texStorage2D','texStorage3D','copyTexImage2D','copyTexSubImage2D','copyTexSubImage3D','generateMipmap']
     .map(name=>[name,'textureUpload'] as const),
   ['compileShader','programCompile'], ['linkProgram','programLink'],
-  ...['getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog',
-    'getUniformLocation','getAttribLocation','getActiveUniform','getActiveAttrib',
-    'getUniformBlockIndex','getActiveUniformBlockParameter','getUniformIndices','getActiveUniforms']
+  ...['getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog']
     .map(name=>[name,'programStatus'] as const),
+  ...['getUniformLocation','getActiveUniform','getUniformBlockIndex','getActiveUniformBlockParameter','getUniformIndices','getActiveUniforms']
+    .map(name=>[name,'uniformReflection'] as const),
+  ...['getAttribLocation','getActiveAttrib'].map(name=>[name,'attributeReflection'] as const),
   ['useProgram','programUse'],
   ...['drawArrays','drawElements','drawRangeElements','drawArraysInstanced','drawElementsInstanced']
     .map(name=>[name,'draw'] as const),

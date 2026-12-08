@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {registerMaritimeRoot} from './maritimeWarmup.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BOAT_CLUB,CLUB_PIERS,clubWorld} from './boatClubPlan.ts';
 import type {ParkTerrain} from './terrain.ts';
@@ -80,7 +81,7 @@ export function addBoatClub(scene:T.Scene,terrain:ParkTerrain,night:{value:numbe
  lamp.onBeforeCompile=shader=>{shader.uniforms.clubNight=night;shader.fragmentShader='uniform float clubNight;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance=vec3(1.,.67,.3)*clubNight*2.;');};lamp.customProgramCacheKey=()=>'boat-club-lamps-v1';
  for(const u of [-23,23])for(const v of [14,30]){box(u,1.5,v,.08,1.4,.08,metal);box(u,2.15,v,.22,.25,.22,lamp);}
  for(const [m,gs]of groups){const g=mergeGeometries(gs)!;gs.forEach(v=>v.dispose());g.computeBoundingSphere();const mesh=new T.Mesh(g,m);mesh.name=BOAT_CLUB.id+'_BoatClub_'+m.name;mesh.castShadow=m!==lamp;mesh.receiveShadow=true;root.add(mesh);}
- scene.add(root);
+ scene.add(root);registerMaritimeRoot(scene,root,'boat-club');
  const tower=[[-12.6,4.85],[-7.4,4.85],[-7.4,10.75],[-12.6,10.75],[-12.6,4.85]].map(([u,v])=>{const p=clubWorld(u,v);return[p.x,p.z] as [number,number];});
  terrain.boxes.push({minX:Math.min(...tower.map(p=>p[0])),maxX:Math.max(...tower.map(p=>p[0])),minZ:Math.min(...tower.map(p=>p[1])),maxZ:Math.max(...tower.map(p=>p[1])),height:17.4,points:tower});
  return root;

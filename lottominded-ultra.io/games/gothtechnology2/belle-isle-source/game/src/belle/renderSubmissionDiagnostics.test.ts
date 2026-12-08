@@ -215,3 +215,14 @@ test('multisample allocation and explicit framebuffer blits have separate CPU re
  assert.equal(frame.operations.framebufferBlit.calls,1);assert.equal(frame.operations.framebufferBlit.cpuMs,11);
  assert.deepEqual(calls,[['storage',gl,...allocation],['blit',gl,...blit]]);assert.equal(frame.invalidObservations,0);probe.dispose();
 });
+
+test('shader status and uniform and attribute queries retain independent CPU receipts',()=>{
+ let time=0;
+ const gl={getProgramParameter(){time+=3;return true;},getShaderInfoLog(){time+=2;return '';},getUniformLocation(){time+=7;return null;},getActiveUniform(){time+=11;return null;},getAttribLocation(){time+=13;return 4;},getActiveAttrib(){time+=17;return null;}};
+ const probe=installRenderSubmissionProbe({getContext:()=>gl},{},()=>time);
+ probe.beginFrame(true);assert.equal(gl.getProgramParameter(),true);gl.getShaderInfoLog();gl.getUniformLocation();gl.getActiveUniform();assert.equal(gl.getAttribLocation(),4);gl.getActiveAttrib();
+ const frame=probe.finishFrame()!;
+ assert.equal(frame.operations.programStatus.cpuMs,5);assert.equal(frame.operations.uniformReflection.cpuMs,18);assert.equal(frame.operations.attributeReflection.cpuMs,30);
+ for(const name of ['programStatus','uniformReflection','attributeReflection'] as const)assert.equal(frame.operations[name].calls,2);
+ assert.equal(frame.invalidObservations,0);probe.dispose();
+});

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {registerMaritimeRoot} from './maritimeWarmup.ts';
 import layout from './yachtClubLayout.json';
 import {getDisplayedWater} from './displayedWater.ts';
 import {launchPoint,riverPilot} from './riverPilot.mjs';
@@ -57,7 +58,7 @@ export function dockWorld(scene,map){
   const task=ready().then(()=>{
    const group=new T.Group();
    const dock=installBerths(group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);
-   scene.add(group);q.dock=dock;q.group=group;
+   scene.add(group);registerMaritimeRoot(scene,group,'seabreacher-berths');q.dock=dock;q.group=group;
   });
   q.loading=task;
   const clear=()=>{if(q.loading===task)q.loading=undefined;};

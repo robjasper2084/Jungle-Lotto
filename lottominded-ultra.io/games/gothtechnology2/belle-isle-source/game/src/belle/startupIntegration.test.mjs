@@ -85,3 +85,14 @@ test('flight route preparation targets the production stall clusters without dup
  assert.deepEqual(flightRoutePreparationPlan({a:[0,0],b:[0,0]},{x:0,z:0}),[]);
  assert.equal(flightRoutePreparationPlan(bridge,{x:485,z:875}).length,5);
 });
+
+test('native flight prepares registered existing maritime roots and completes the original full-screen fence at each selected view',()=>{
+ const main=read('main.ts'),route=main.slice(main.indexOf('async function prepareSelectedFlightRoute'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ assert.match(read('zHost.mjs'),/registerMaritimeRoot\(scene,group,'seabreacher-berths'\)/);
+ assert.match(read('boatRide.ts'),/registerMaritimeRoot\(scene,value.group,kind==='offshore'\?'speedboat':'hydroplane'\)/);
+ assert.match(read('coastGuard.ts'),/registerMaritimeRoot\(scene,root,'coast-guard'\)/);
+ assert.match(read('boatClubScene.ts'),/registerMaritimeRoot\(scene,root,'boat-club'\)/);
+ assert.match(route,/482\.8539504631966,z:878\.7352390953757/);
+ assert.match(route,/world\.update\(clock,station.x,station.z,view,false,false\);[\s\S]*?const receipt=await warmMaritime\(view\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,station.x,station.z,view,true,true\);[\s\S]*?gpuCompleted:true/);
+ assert.match(main,/flightMaritimePreparation:flightMaritimePreparation.map/);
+});

@@ -18,6 +18,7 @@ import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {flightRoutePreparationPlan} from './flightRoutePreparation.ts';
+import {createMaritimeProgramWarmup,type MaritimePreparationReceipt} from './maritimeWarmup.ts';
 import {waitForRideModel} from './rideModelWait.ts';
 import {withPreparedAutonomousUnicyclist} from './autonomousUnicyclist.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -347,6 +348,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let primeSelectedFlight=false;
+ let flightMaritimePreparation:(MaritimePreparationReceipt&{station:string;x:number;z:number;gpuCompleted:true})[]=[];
  let clock=0;
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
   const wasPreparing=scenePreparing;
@@ -444,7 +446,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await waitForRideModel(Promise.all(stations.map(station=>prepareBridgeDocks(scene,station.x,station.z))),20000,signal);
     check();await warmObjectTextures(renderer,scene,signal);check();
    }
-   for(const station of [...stations,{x:pose.x,z:pose.z,heading:pose.headingY,clearance:.18,reason:'launch'}]){
+   // Add one actual camera-facing Boat Club view at the latest measured
+   // 6.367-second submission position. No player pose or world model is replaced.
+   const maritimeView={x:482.8539504631966,z:878.7352390953757,heading:Math.atan2(657.085-482.8539504631966,737.947-878.7352390953757),clearance:1.4,reason:'Floral Clock maritime-facing view'};
+   const warmMaritime=createMaritimeProgramWarmup(renderer,scene,()=>new T.Group(),check);
+   flightMaritimePreparation=[];
+   for(const station of [...stations,...(stations.length?[maritimeView]:[]),{x:pose.x,z:pose.z,heading:pose.headingY,clearance:.18,reason:'launch'}]){
     check();
     const y=terrain.height(station.x,station.z)+station.clearance;
     await hover!.withStartupFlightView(rider,view,station.x,y,station.z,station.heading,startup.choice.camera==='fpp',async()=>{
@@ -455,8 +462,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await withPreparedAutonomousUnicyclist(scene,station.x,y,station.z,station.heading,async()=>{
       // The color pass uses the same original material/geometry selection as
       // gameplay. Do not force a pooled path on tablet High native views.
+      const receipt=await warmMaritime(view);
       try{await warmRideShadows(renderer,scene,rider,station.x,station.z,view,true,true);}
       catch(error){throw new Error('Flight GPU preparation did not complete at '+station.reason,{cause:error});}
+      check();flightMaritimePreparation.push({...receipt,station:station.reason,x:station.x,z:station.z,gpuCompleted:true});
      });
      check();
     });
@@ -1058,7 +1067,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const submissionProbe=renderProbe||aaProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
  let rideProfile:RideProfile|null=null;
- const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,antiAliasing:{...captureAntiAliasing(renderer.getContext() as WebGL2RenderingContext,appliedAaMode,requestedMsaa,{ipad,primaryCoarseAtStartup:aaDevice.coarsePointer,primaryCoarse:matchMedia('(pointer:coarse)').matches,anyCoarse:matchMedia('(any-pointer:coarse)').matches,maxTouchPoints:navigator.maxTouchPoints}),waterOptics:heroOptics?.snapshot()??null},shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
+ const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,antiAliasing:{...captureAntiAliasing(renderer.getContext() as WebGL2RenderingContext,appliedAaMode,requestedMsaa,{ipad,primaryCoarseAtStartup:aaDevice.coarsePointer,primaryCoarse:matchMedia('(pointer:coarse)').matches,anyCoarse:matchMedia('(any-pointer:coarse)').matches,maxTouchPoints:navigator.maxTouchPoints}),waterOptics:heroOptics?.snapshot()??null},flightMaritimePreparation:flightMaritimePreparation.map(receipt=>({...receipt})),shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
  const profileQuery=new URLSearchParams(location.search);
  if(profileQuery.has('profile'))getRideProfile(profileQuery.get('profile'));
  else installRideProfileLauncher(()=>getRideProfile('manual'));
