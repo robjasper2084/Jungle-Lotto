@@ -8,7 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-export const originalDriverBlob='98b3746fbee0366667bc25499fbb77503eccb33f';
+export const originalDriverBlob='c722b5810a7693e5ece72ed00b4401e7cde7267a';
 const replacements=[
  [
   "const device=process.env.BELLE_PROFILE_DEVICE==='phone'?'phone':'desktop';",
