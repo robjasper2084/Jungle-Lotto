@@ -46,7 +46,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   if(seenDepthPrograms.has(entry.program))return;
   seenDepthPrograms.add(entry.program);depthPrograms.push(entry as PendingShadowProgram);
  };
- const observeDraw:WebGLRenderer['renderBufferDirect']=function(view,drawScene,geometry,material,object,group){
+ const observeDraw:WebGLRenderer['renderBufferDirect']=function(this:WebGLRenderer,view,drawScene,geometry,material,object,group){
   assertCurrent();
   const previousProgramCount=renderer.info.programs?.length??0;
   draw.call(this,view,drawScene,geometry,material,object,group);
