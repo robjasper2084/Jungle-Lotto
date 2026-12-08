@@ -69,16 +69,17 @@ test('mapped late-bridge preparation is bounded, uses gameplay lighting and rest
 test('native bridge warmup awaits the real berth publication before selecting the original light topology',()=>{
  const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs');
  const view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/if\(primeGameplay&&appleMetal\)await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z\);\s*programBatch\?\.assertCurrent\(\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&\(warmCrossing\|\|primeGameplay\),programBatch\?\{batch:programBatch,finish:finishBatch\}:undefined\)/);
+ assert.match(view,/if\(primeGameplay&&appleMetal\)await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z,async root=>\{\s*programBatch\?\.assertCurrent\(\);\s*await warmObjectTextures\(renderer,root\);\s*programBatch\?\.assertCurrent\(\);\s*\}\);\s*programBatch\?\.assertCurrent\(\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&\(warmCrossing\|\|primeGameplay\),programBatch\?\{batch:programBatch,finish:finishBatch\}:undefined\)/);
  assert.match(world,/const docks=\(await import\('\.\/zHost\.mjs'\)\)\.dockWorld\(scene,data\)/);
  assert.match(host,/const dockPreparations=new WeakMap\(\)/);
- assert.match(host,/const prepare=dockPreparations\.get\(scene\);\s*if\(!prepare\)throw Error\('Bridge berth preparation has no registered world'\);\s*await prepare\(x,z\)/);
- assert.match(host,/dockPreparations\.set\(scene,async\(x,z\)=>\{[\s\S]*?\}\);\s*return update;/);
+ assert.match(host,/const prepare=dockPreparations\.get\(scene\);\s*if\(!prepare\)throw Error\('Bridge berth preparation has no registered world'\);\s*await prepare\(x,z,prepareTextureRoot\)/);
+ assert.match(host,/dockPreparations\.set\(scene,async\(x,z,prepareTextureRoot\)=>\{[\s\S]*?\}\);\s*return update;/);
  assert.match(host,/Math\.hypot\(x-q\.loc\.center\[0\],z-q\.loc\.center\[1\]\)<265/);
  assert.match(host,/if\(q\.loading\)return q\.loading/);
  assert.match(host,/const dock=installBerths\(group,q\.loc,map,\(x,z\)=>getDisplayedWater\(scene\)\?\.height\(x,z\)\|\|0\);\s*scene\.add\(group\)/);
  assert.match(host,/if\(!nearSlot\(q,x,z\)\)/);
  assert.match(host,/Promise\.all\(slots\.filter\(q=>nearSlot\(q,x,z\)\)\.map\(loadSlot\)\)/);
+ assert.match(host,/if\(prepareTextureRoot\)for\(const q of slots\.filter\(q=>nearSlot\(q,x,z\)\)\)\{\s*if\(!q\.group\|\|q\.group\.parent!==scene\)throw Error\('Bridge berth texture root unavailable'\);\s*await prepareTextureRoot\(q\.group\);/);
  const plan=bridgeGameplayWarmupPlan([94.62,161.41],[433.59,773.67],[0,0],26);
  const isNear=p=>Math.hypot(p.x-657.085,p.z-737.947)<265;
  assert(!isNear(plan[0]));assert(isNear(plan[1]));assert(isNear(plan[2]));
@@ -158,7 +159,7 @@ test('native Metal depth prewarm includes selected five-light gameplay before in
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  const expected='await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&(warmCrossing||primeGameplay),programBatch?{batch:programBatch,finish:finishBatch}:undefined)';
  assert.equal(prepare.split(expected).length-1,1);
- assert(prepare.indexOf("if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z)")<prepare.indexOf(expected));
+ assert(prepare.indexOf("if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,async root=>{")<prepare.indexOf(expected));
  assert(prepare.indexOf('stageBridgeUnicyclist(scene,x,z,heading)')<prepare.indexOf(expected));
  assert.match(main,/await prepareRideShadows\(hero\.root,pose\.x,pose\.z,\{primeGameplay:true\}\);[\s\S]*?startup\.leave\(/);
 });
@@ -170,4 +171,32 @@ test('native color and depth readiness owns a separate context-safe transaction 
  assert.match(prepare,/programBatch=beginWarmupProgramBatch\(renderer\.domElement,gl,\(\)=>renderer\.getContext\(\),\(\)=>renderer\.info\.programs\?\?\[\]\)/);
  assert.match(prepare,/await prepareView\(x,y,z,headingY,primeGameplay\|\|warmApproach,primeGameplay&&appleMetal,true\);\s*programBatch\?\.assertCurrent\(\);/);
  assert.match(prepare,/try\{programBatch\?\.dispose\(\);if\(primePrograms\)startupMetrics\.stage\(preparationLabel\+' ended'\);\}\s*finally\{scenePreparing=wasPreparing;resetFrameClock=true;\}/);
+});
+
+test('deferred bridge berth texture preparation awaits the actual scene-owned roots without changing the display rule',async()=>{
+ const source=read('zHost.mjs');
+ const apiSource=source.slice(source.indexOf('const dockPreparations='),source.indexOf('async function bytes('));
+ const worldSource=source.slice(source.indexOf('export function dockWorld(')).trim();
+ assert(apiSource.includes('export async function prepareBridgeDocks('));
+ const scene={children:[],add(group){group.parent=this;this.children.push(group);}};
+ class Group{constructor(){this.parent=null;this.visible=true;}}
+ const layout={center:[0,0]},other={center:[1000,1000]};
+ let loads=0,uploads=0;const receipts=[];
+ const create=Function('T','layout','boatLayout','ready','installBerths','getDisplayedWater',
+  apiSource.replace('export async function','async function')+'\n'+worldSource.replace('export function','function')+'\nreturn {dockWorld,prepareBridgeDocks};');
+ const api=create({Group},layout,()=>other,async()=>{loads++;},()=>({}),()=>undefined);
+ api.dockWorld(scene,{});
+ const warm=async group=>{assert.equal(group.parent,scene);assert(scene.children.includes(group));await Promise.resolve();receipts.push(group);uploads++;};
+ await api.prepareBridgeDocks(scene,0,0,warm);
+ assert.equal(loads,1);assert.equal(scene.children.length,1);assert.equal(uploads,1);assert.equal(receipts[0],scene.children[0]);
+ await api.prepareBridgeDocks(scene,1,1,warm);
+ assert.equal(loads,1);assert.equal(scene.children.length,1);assert.equal(receipts[1],receipts[0]);
+ await api.prepareBridgeDocks(scene,500,500,warm);
+ assert.equal(uploads,2);assert.equal(loads,1);
+ await assert.rejects(api.prepareBridgeDocks(scene,1000,1000,async()=>{throw Error('upload rejected');}),/upload rejected/);
+ assert.equal(scene.children.length,2);
+ await api.prepareBridgeDocks(scene,1000,1000,warm);
+ assert.equal(loads,2);assert.equal(receipts.at(-1),scene.children[1]);
+ scene.children[1].parent=null;
+ await assert.rejects(api.prepareBridgeDocks(scene,1000,1000,warm),/texture root unavailable/);
 });
