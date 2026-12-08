@@ -2,7 +2,7 @@
  * Game metres, relative to the existing skid support, not real aviation.
  * Keep the original 36 m envelope unless explicitly enabled for solo flight. */
 export const LEGACY_FLIGHT_CEILING=36;
-export const EXPLORATION_FLIGHT_CEILING=800;
+export const EXPLORATION_FLIGHT_CEILING=399;
 export const MAX_ASCENT_SPEED=11;
 export const MAX_DESCENT_SPEED=11;
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -47,5 +47,5 @@ export const verticalFlight=new VerticalFlightController();
  * thresholds or request a new pack. At most one extra load may be in flight. */
 export function verticalPrefetchRadius(cameraY:number){
  if(!Number.isFinite(cameraY)||cameraY<=60)return 0;
- return 350+Math.min(600,(cameraY-60)*.8);
+ return 350+(Math.min(cameraY,EXPLORATION_FLIGHT_CEILING)-60)*.8;
 }

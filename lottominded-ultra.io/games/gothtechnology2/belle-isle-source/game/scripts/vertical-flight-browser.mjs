@@ -13,9 +13,12 @@ const device=process.env.ENV_GALLERY_DEVICE||'desktop',vehicle=process.env.FLIGH
 assert(['desktop','phone'].includes(device));assert(['hoverbike','jetson'].includes(vehicle));
 assert.equal(process.platform,'darwin','Native Metal is mandatory');
 assert.equal(process.env.ENV_GALLERY_REQUIRE_METAL,'1');
+// Independent acceptance target: do not derive it from potentially incorrect HUD telemetry.
+const EXPECTED_CEILING_AGL=399;
+const NEAR_CEILING_AGL=EXPECTED_CEILING_AGL-.5,MAX_OBSERVED_AGL=EXPECTED_CEILING_AGL+1.5;
 const viewport=device==='phone'?{width:390,height:844}:{width:1440,height:900},quality=device==='phone'?'smooth':'high';
 const out=resolve(game,'output/flight-v2-native',vehicle,device);await mkdir(out,{recursive:true});
-const report={head:process.env.FLIGHT_V2_SHA||null,device,vehicle,viewport,quality,renderer:null,passed:false,profile:null,input:null,checks:{},errors:[],failedRequests:[],before:null,after:null,ceiling:null,landing:null,holdWallMs:null,scope:'Full scene; genuine E/Q/G/W input; phone viewport emulation, not physical iPad verification'};
+const report={head:process.env.FLIGHT_V2_SHA||null,device,vehicle,viewport,quality,expectedCeilingAgl:EXPECTED_CEILING_AGL,renderer:null,passed:false,profile:null,input:null,checks:{},errors:[],failedRequests:[],before:null,after:null,ceiling:null,landing:null,holdWallMs:null,scope:'Full scene; genuine E/Q/G/W input; phone viewport emulation, not physical iPad verification'};
 const save=()=>writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2)+'\n');
 const server=createCoopStaticServer(resolve(game,'dist'));let browser,page;
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -49,7 +52,7 @@ try{
  await expect(page.locator('body')).not.toHaveClass(/at-start/);
  const hud=page.locator('#hover-hud'),read=()=>hud.evaluate(e=>({...e.dataset,altitude:Number(document.querySelector('#hover-altitude')?.textContent),mode:document.querySelector('#hover-mode')?.textContent}));
  const altitude=async()=>Number((await read()).altitude);
- await expect(hud).toBeVisible();await expect(hud).toHaveAttribute('data-vehicle',vehicle);await expect(hud).toHaveAttribute('data-flight-physics',vehicle);await expect(hud).toHaveAttribute('data-flight-ceiling','800');
+ await expect(hud).toBeVisible();await expect(hud).toHaveAttribute('data-vehicle',vehicle);await expect(hud).toHaveAttribute('data-flight-physics',vehicle);await expect(hud).toHaveAttribute('data-flight-ceiling',String(EXPECTED_CEILING_AGL));
  await hud.locator('[data-hover="takeoff"]').click();await expect(page.locator('#hover-mode')).toHaveText('IN FLIGHT');
  await page.locator('#game').focus();await page.keyboard.down('e');
  try{await expect.poll(altitude,{timeout:30000}).toBeGreaterThan(18);}finally{await page.keyboard.up('e');}
@@ -80,7 +83,7 @@ try{
  const phase=value=>page.evaluate(v=>window.__flightV2TracePhase(v),value);
  const saveTrace=async()=>{report.motionTrace=await page.evaluate(()=>window.__flightV2TraceRead());await save();};
  const traceRows=name=>report.motionTrace.rows.filter(row=>row.phase===name);
- const validRow=row=>[row.at,row.observedAt,row.x,row.y,row.z,row.altitude,row.verticalSpeed,row.density,row.ceiling].every(Number.isFinite)&&row.ceiling===800&&!row.hidden&&row.focused&&row.altitude>=.1&&row.altitude<=801.5&&Math.abs(row.verticalSpeed)<=11.05;
+ const validRow=row=>[row.at,row.observedAt,row.x,row.y,row.z,row.altitude,row.verticalSpeed,row.density,row.ceiling].every(Number.isFinite)&&row.ceiling===EXPECTED_CEILING_AGL&&!row.hidden&&row.focused&&row.altitude>=.1&&row.altitude<=MAX_OBSERVED_AGL&&Math.abs(row.verticalSpeed)<=11.05;
  const span=rows=>rows.length>1?rows.at(-1).at-rows[0].at:0;
  const continuous=rows=>rows.length>=2&&rows.every((row,index)=>{
   if(!validRow(row))return false;
@@ -111,14 +114,14 @@ try{
  report.checks={
   nativeMetal:/Metal/i.test(report.renderer||'')&&!/SwiftShader|llvmpipe|software rasterizer/i.test(report.renderer||''),
   exactVehicle:b.vehicle===vehicle&&a.vehicle===vehicle&&s.settingsAtStart?.vehicle===vehicle&&s.settings?.vehicle===vehicle,
-  extendedProfile:b.flightCeiling==='800'&&a.flightCeiling==='800'&&b.flightPhysics===vehicle&&a.flightPhysics===vehicle,
+  extendedProfile:b.flightCeiling===String(EXPECTED_CEILING_AGL)&&a.flightCeiling===String(EXPECTED_CEILING_AGL)&&b.flightPhysics===vehicle&&a.flightPhysics===vehicle,
   fullScene:s.settingsAtStart?.diagnosticReduction===false&&s.settings?.diagnosticReduction===false,
   sameQuality:s.settingsAtStart?.quality===quality&&s.settings?.quality===quality,
   nativeInput:s.stopReason==='trusted-W-keyup'&&i.ePresses>0&&i.eReleases===1&&i.wRelease===1&&!i.heartbeatError&&Number.isFinite(i.eDown)&&Number.isFinite(i.eUp)&&i.eUp-i.eDown>=90000&&report.holdWallMs>=90000,
   uninterrupted:i.blurs===0&&i.hidden===0&&s.visibilityInterruptions===0&&s.hiddenSeconds===0,
   activeWindow:s.activeSeconds>=89,
   completeSamples:s.frames===s.sampledFrames&&s.droppedFrameSamples===0&&s.invalidSamples===0&&s.invalidMetricSamples===0,
-  actualAscent:Number.isFinite(a.altitude)&&a.altitude-b.altitude>=300&&a.altitude<=801.5&&Number(a.airDensity)<1,
+  actualAscent:Number.isFinite(a.altitude)&&a.altitude-b.altitude>=300&&a.altitude<=MAX_OBSERVED_AGL&&Number(a.airDensity)<1,
   originalFrameBudget:Number.isFinite(s.metrics?.frameMs?.p95)&&s.metrics.frameMs.p95<=50&&s.over250ms===0,
   ascentMotionTrace:!report.motionTrace.overflow&&continuous(traceRows('ascent'))&&span(traceRows('ascent'))>=89000
  };
@@ -126,21 +129,21 @@ try{
  // Use native E until near the ceiling, then require stable actual telemetry.
  await phase('ceiling-approach');
  await page.keyboard.down('e');
- try{await expect.poll(altitude,{timeout:180000}).toBeGreaterThanOrEqual(799.5);}finally{await page.keyboard.up('e');}
+ try{await expect.poll(altitude,{timeout:180000}).toBeGreaterThanOrEqual(NEAR_CEILING_AGL);}finally{await page.keyboard.up('e');}
  const peak=await read();
- await expect.poll(async()=>{const state=await read();return state.altitude>=799.5&&state.altitude<=801.5&&Math.abs(Number(state.verticalSpeed))<.25;},{timeout:30000}).toBe(true);
- await phase('hover');await page.waitForTimeout(10000);const held=await read();await phase('idle');await saveTrace();
+ await expect.poll(async()=>{const state=await read();return state.altitude>=NEAR_CEILING_AGL&&state.altitude<=MAX_OBSERVED_AGL&&Math.abs(Number(state.verticalSpeed))<.25;},{timeout:30000}).toBe(true);
+ await phase('hover');await page.waitForTimeout(10500);const held=await read();await phase('idle');await saveTrace();
  const holdRows=traceRows('hover');
  const drift=holdRows.length?Math.max(...holdRows.map(row=>Math.hypot(row.x-holdRows[0].x,row.z-holdRows[0].z))):null;
  report.ceiling={peak,held,samples:holdRows.length,observedMs:span(holdRows),minAltitude:holdRows.length?Math.min(...holdRows.map(row=>row.altitude)):null,maxAltitude:holdRows.length?Math.max(...holdRows.map(row=>row.altitude)):null,maxVerticalSpeed:holdRows.length?Math.max(...holdRows.map(row=>Math.abs(row.verticalSpeed))):null,horizontalDriftMetres:drift};
  const approachRows=traceRows('ceiling-approach');
- report.checks.ceilingApproach=approachRows.length>=2?continuous(approachRows):report.after.altitude>=799.5&&report.checks.ascentMotionTrace&&approachRows.every(validRow);
- report.checks.ceilingHold=held.altitude>=799.5&&held.altitude<=801.5&&Math.abs(Number(held.verticalSpeed))<.25&&continuous(holdRows)&&holdRows.length>=30&&span(holdRows)>=9500&&holdRows.every(row=>row.altitude>=799.5&&Math.abs(row.verticalSpeed)<.25&&row.mode==='IN FLIGHT');
+ report.checks.ceilingApproach=approachRows.length>=2?continuous(approachRows):report.after.altitude>=NEAR_CEILING_AGL&&report.checks.ascentMotionTrace&&approachRows.every(validRow);
+ report.checks.ceilingHold=held.altitude>=NEAR_CEILING_AGL&&held.altitude<=MAX_OBSERVED_AGL&&Math.abs(Number(held.verticalSpeed))<.25&&continuous(holdRows)&&holdRows.length>=30&&span(holdRows)>=10000&&holdRows.every(row=>row.altitude>=NEAR_CEILING_AGL&&Math.abs(row.verticalSpeed)<.25&&row.mode==='IN FLIGHT');
  await page.screenshot({path:resolve(out,'ceiling-hold.png'),timeout:120000});await save();
  await phase('landing');await page.keyboard.press('g');await expect(page.locator('#hover-mode')).toHaveText('LANDED',{timeout:180000});
  report.landing=await read();await phase('idle');await saveTrace();
  const landingRows=traceRows('landing');
- report.checks.landing=report.landing.altitude>=.1&&report.landing.altitude<.4&&Math.abs(Number(report.landing.verticalSpeed))<.25&&continuous(landingRows)&&landingRows[0]?.altitude>=799&&landingRows.at(-1)?.altitude<.4&&landingRows.some(row=>row.altitude>=300&&row.altitude<=500)&&landingRows.some(row=>row.altitude>=10&&row.altitude<=30);
+ report.checks.landing=report.landing.altitude>=.1&&report.landing.altitude<.4&&Math.abs(Number(report.landing.verticalSpeed))<.25&&continuous(landingRows)&&landingRows[0]?.altitude>=EXPECTED_CEILING_AGL-1&&landingRows.at(-1)?.altitude<.4&&landingRows.some(row=>row.altitude>=150&&row.altitude<=250)&&landingRows.some(row=>row.altitude>=10&&row.altitude<=30);
  report.checks.completeMotionTrace=!report.motionTrace.overflow;
  await page.evaluate(()=>window.__flightV2TraceStop());
  await page.screenshot({path:resolve(out,'landed.png'),timeout:120000});
