@@ -179,3 +179,13 @@ test('the iPad capability extends preparation only and existing aircraft startup
  assert.match(main,/const primePrograms=appleShaderReadiness&&\(warmCrossing\|\|primeGameplay\|\|primeSelectedRide\);/);
  assert.match(main,/installGpuFramePacing\(renderer,\{mode:appleMetal\|\|\(ipad&&appleTouchGpu\)\?'browser':'fence'\}\)/);
 });
+
+test('requested active aircraft mount prepares real selected view before boarding and never advances its simulation',()=>{
+ const main=read('main.ts'),hover=read('hover.ts');
+ assert.match(main,/else if\(active&&!signal\?\.aborted\)await prepareActiveAircraftShaders\(model,signal\)/);
+ const method=hover.slice(hover.indexOf('async prepareShaderViews'),hover.indexOf('async mount(scene:T.Scene)'));
+ assert.match(method,/await withAircraftWarmupPose\(model,pose/);
+ assert.match(method,/authored\?\(out=>authored\.eye\(out\)\):undefined/);
+ assert.doesNotMatch(method,/this\.sim\.(reset|advance|launch)\(/);
+ assert.match(hover,/await this\.prepare\(scene,true,preparation\.signal\);[\s\S]*?this\.sim\.reset\(p\.x,p\.z,p\.heading\)/);
+});

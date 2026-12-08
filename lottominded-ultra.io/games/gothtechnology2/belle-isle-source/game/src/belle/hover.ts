@@ -12,6 +12,7 @@ import {hoverHelpText} from './visualPolishPolicy.ts';
 import {attachMichiganPlate} from './michiganPlate.ts';
 import {speedMph} from './speedUnits.ts';
 import {HoverFirstPerson} from './hoverFirstPerson.ts';
+import {aircraftWarmupCamera,withAircraftWarmupPose,type AircraftWarmupPose} from './aircraftShaderWarmup.ts';
 
 
 import {applyRealisticMaterials} from './realisticMaterials.ts';
@@ -253,6 +254,33 @@ installHoverPresentation(this.hud);
   if(!this.authored)await waitForRideModel(this.load(scene),20000,signal);
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
   if(forRide&&this.visualModel)await this.hooks.prepareScene?.(this.visualModel,signal);
+ }
+ /** Prepare the actual selected Hoverbike or Jetson render roots at the
+  * original minimum takeoff clearance. No sim.reset/advance/launch, no
+  * extra vehicle, and no changes to the player's world pose. */
+ async prepareShaderViews(template:T.PerspectiveCamera,draw:(view:T.PerspectiveCamera,pose:AircraftWarmupPose,last:boolean)=>Promise<void>,signal?:AbortSignal){
+  const model=this.visualModel,authored=this.authored;
+  if(!model||this.riding||this.vehicle==='corleo')throw Error('Aircraft is not available for preflight shader preparation');
+  const assertCurrent=()=>{
+   if(signal?.aborted)throw signal.reason??new DOMException('Aircraft preparation cancelled','AbortError');
+   if(this.visualModel!==model||this.authored!==authored||model.parent!==this.scene||this.riding)throw Error('Aircraft changed during shader preparation');
+  };
+  assertCurrent();
+  const site=this.spawnNear(this.hooks.pose());
+  const pose={x:site.x,y:this.sim.floor(site.x,site.z)+1.4,z:site.z,heading:site.heading};
+  const view=template.clone();
+  for(const first of [false,true]){
+   assertCurrent();
+   await withAircraftWarmupPose(model,pose,()=>{
+    if(authored){if(!authored.stageFirstPerson)throw Error('Aircraft cockpit presentation cannot be restored');return authored.stageFirstPerson(first);}
+    this.cockpit?.setVisible(true);this.cockpitHidden.forEach(o=>o.visible=!first);
+    if(this.fpvArms)this.fpvArms.visible=false;this.fittedArms?.setVisible(first);
+   },async()=>{
+    aircraftWarmupCamera(view,pose,first,(x,z)=>this.sim.floor(x,z),(o,d,length,radius)=>this.terrain.raycastFlight(o,d,length,radius),
+     authored?(out=>authored.eye(out)):undefined);
+    assertCurrent();await draw(view,pose,first);assertCurrent();
+   });
+  }
  }
  async mount(scene:T.Scene){
   if(this.hooks.blocked()||this.hooks.vehicleLocked?.()||this.enterButton.disabled||this.mountAbort)return;

@@ -39,7 +39,7 @@ async function asset(file:keyof typeof files){
   return new GLTFLoader().parseAsync(bytes,'');
  })();cache.set(file,task);task.catch(()=>cache.delete(file));}return task;
 }
-export type VehicleModel={root:T.Group;rider:T.Object3D;choice:AuthoredChoice;eye:(out:T.Vector3)=>T.Vector3;firstPerson:(value:boolean)=>void;update:(pose:HoverPose,dt:number,running:boolean,power:number,energy:number,lights?:boolean,brake?:boolean,input?:JetsonInput)=>void;jetson?:ReturnType<typeof createJetsonRide>;dispose:()=>void};
+export type VehicleModel={root:T.Group;rider:T.Object3D;choice:AuthoredChoice;eye:(out:T.Vector3)=>T.Vector3;firstPerson:(value:boolean)=>void;stageFirstPerson?:(value:boolean)=>()=>void;update:(pose:HoverPose,dt:number,running:boolean,power:number,energy:number,lights?:boolean,brake?:boolean,input?:JetsonInput)=>void;jetson?:ReturnType<typeof createJetsonRide>;dispose:()=>void};
 export type VehicleModelOptions={preview?:boolean;signal?:AbortSignal;compactDashboard?:boolean};
 export async function createVehicleModel(choice:AuthoredChoice,preparation?:AbortSignal|VehicleModelOptions):Promise<VehicleModel>{
  const options:VehicleModelOptions|undefined=preparation&&'aborted' in preparation?{signal:preparation}:preparation;
@@ -107,6 +107,15 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
     return out.set(root.position.x,root.position.y+(choice.vehicle==='corleo'?2.1:1.25),root.position.z);
    },
    firstPerson(value){if(jetson&&appliedView===value)return;appliedView=firstPersonView=value;variants?.setFirstPerson(value);heads.forEach(o=>o.visible=!value);},
+   stageFirstPerson(value){
+    const savedApplied=appliedView,savedView=firstPersonView,savedVariant=variants?.firstPerson;
+    const visibility:{object:T.Object3D;visible:boolean}[]=[];root.traverse(object=>visibility.push({object,visible:object.visible}));
+    const restore=()=>{try{if(variants&&savedVariant!==undefined)variants.setFirstPerson(savedVariant);}finally{
+     appliedView=savedApplied;firstPersonView=savedView;for(const state of visibility)state.object.visible=state.visible;
+    }};
+    try{appliedView=firstPersonView=value;variants?.setFirstPerson(value);heads.forEach(o=>o.visible=!value);}catch(error){restore();throw error;}
+    return restore;
+   },
    update(p,dt,running,power,energy,lights=true,brake=false,input){
     root.userData.corleoAction=p.corleoAction;root.userData.corleoTime=p.corleoTime;root.userData.corleoPhase=p.corleoPhase;
     root.position.set(p.x,p.y-(choice.vehicle==='corleo'?.18:0),p.z);root.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
