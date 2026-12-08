@@ -8,10 +8,10 @@ let model,club;
 // Scene-owned readiness for the original dockWorld instance. Keep world.ts's
 // reviewed authority bytes unchanged and never create a second berth fleet.
 const dockPreparations=new WeakMap();
-export async function prepareBridgeDocks(scene,x,z){
+export async function prepareBridgeDocks(scene,x,z,prepareTextureRoot){
  const prepare=dockPreparations.get(scene);
  if(!prepare)throw Error('Bridge berth preparation has no registered world');
- await prepare(x,z);
+ await prepare(x,z,prepareTextureRoot);
 }
 async function bytes(name){
  const r=await fetch((name==='Z21-Play.glb'?import.meta.env.VITE_REEL_BASE:'./belle/')+name);if(!r.ok)throw Error('Could not load '+name);
@@ -83,8 +83,15 @@ export function dockWorld(scene,map){
  }
  // Do not prepare distant berths or alter the existing 265m display rule.
  // Await the actual load before the caller selects and renders a bridge view.
- dockPreparations.set(scene,async(x,z)=>{
+ dockPreparations.set(scene,async(x,z,prepareTextureRoot)=>{
   await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(loadSlot));
+  // The same late-published roots need their original texture maps initialized
+  // under the existing loading lock, not during the first gameplay draw.
+  // Keep the authored groups, visibility rule, light topology and load sharing.
+  if(prepareTextureRoot)for(const q of slots.filter(q=>nearSlot(q,x,z))){
+   if(!q.group||q.group.parent!==scene)throw Error('Bridge berth texture root unavailable');
+   await prepareTextureRoot(q.group);
+  }
  });
  return update;
 }
