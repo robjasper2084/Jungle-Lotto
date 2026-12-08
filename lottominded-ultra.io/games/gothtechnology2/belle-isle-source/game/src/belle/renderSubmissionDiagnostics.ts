@@ -131,6 +131,9 @@ export function installRenderSubmissionProbe(renderer:object,scene:object,clock:
 class SubmissionProbe implements RenderSubmissionProbe {
   private active=false; private disposed=false; private epoch=0; private faults=0;
   private frame=createEmptyRenderSubmissionFrame(); private lastClock:number|undefined;
+  // Retain the current frame's status accumulator directly. The diagnostic
+  // draw receipt must not add category-table reads to the original active set.
+  private statusStats=this.frame.operations.programStatus;
   private depths=Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,0])) as Record<RenderSubmissionOperationName,number>;
   private activeOperations=0;
   private hooks:InstalledHook[]=[]; private hookCoverage:RenderSubmissionHookCoverage[]=[];
@@ -181,8 +184,7 @@ class SubmissionProbe implements RenderSubmissionProbe {
     const stats=this.frame.operations[operation];stats.calls++;
     if(operation!=='directDraw'&&this.depths.directDraw===0)stats.outsideDirectCalls++;
     if(this.depths[operation]++===0)this.activeOperations|=operationBits[operation];
-    const status=this.frame.operations.programStatus;
-    return {epoch,operation,start,faults:this.faults,...(operation==='directDraw'?{statusBefore:{calls:status.calls,cpuMs:status.cpuMs}}:{})};
+    return {epoch,operation,start,faults:this.faults,...(operation==='directDraw'?{statusBefore:{calls:this.statusStats.calls,cpuMs:this.statusStats.cpuMs}}:{})};
   }
   private leave(token:Token,args:unknown[]){
     if(!this.active||token.epoch!==this.epoch)return;
@@ -194,7 +196,7 @@ class SubmissionProbe implements RenderSubmissionProbe {
     if(!Number.isFinite(duration)||duration<0){this.invalid();return;}
     const stats=this.frame.operations[token.operation];stats.maxCpuMs=Math.max(stats.maxCpuMs,duration);
     if(token.operation==='directDraw'){
-      const status=this.frame.operations.programStatus,before=token.statusBefore;
+      const status=this.statusStats,before=token.statusBefore;
       this.recordDraw(duration,args,before?{calls:status.calls-before.calls,cpuMs:Math.max(0,status.cpuMs-before.cpuMs)}:undefined);
     }
   }
@@ -270,7 +272,7 @@ class SubmissionProbe implements RenderSubmissionProbe {
   beginFrame(enabled:boolean){
     this.cancelFrame();
     if(!enabled||this.disposed)return;
-    this.frame=createEmptyRenderSubmissionFrame();this.faults=0;this.active=true;
+    this.frame=createEmptyRenderSubmissionFrame();this.statusStats=this.frame.operations.programStatus;this.faults=0;this.active=true;
   }
   finishFrame():RenderSubmissionFrame|undefined {
     if(!this.active)return;
