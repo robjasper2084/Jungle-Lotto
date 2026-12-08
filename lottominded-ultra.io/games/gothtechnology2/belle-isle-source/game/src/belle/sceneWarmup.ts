@@ -3,7 +3,7 @@ import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type Inst
 import {checkStartupAbort,startupContextEpoch,startupPool,warmObjectTextures,yieldStartupTask,type StartupContextEpoch} from './startupWork.ts';
 
 type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;
-type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
+type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController;topology:string};
 type WarmupContext={canvas:Compiler['domElement'];epoch:StartupContextEpoch|undefined;generation:number|undefined;requests:Set<AbortController>};
 const white=new Color(0xffffff);
 
@@ -95,9 +95,25 @@ function readyOrCancelled<T>(ready:Promise<T>,signal:AbortSignal){
  * Temporary visibility is used only to collect programs; no preview is drawn.
  * Driver preparation is best effort: it is not a rendered-frame/GPU benchmark.
  */
+/** Cache receipts are scoped to the light topology at the preparation
+ * boundary, not a claim that every shader variant has already been drawn.
+ * No per-frame traversal or changes to lighting are introduced. */
+function preparationLightTopology(scene:Scene,camera:Camera){
+ const lights:unknown[][]=[];
+ scene.traverse(object=>{
+  const light=object as DirectionalLight&{isLight?:boolean;map?:{uuid:string}|null};
+  if(!light.isLight&&!light.isDirectionalLight)return;
+  let visible=true;
+  for(let node:Object3D|null=light;node;node=node.parent??null)if(node.visible===false)visible=false;
+  lights.push([light.uuid,light.type,visible,light.layers?.mask,camera.layers?.mask,
+   light.castShadow,!!light.userData?.fixedShadowLayout,light.map?.uuid??null,
+   light.shadow?.mapSize?.x,light.shadow?.mapSize?.y]);
+ });
+ return JSON.stringify(lights);
+}
 export class SceneWarmup {
  private context?:WarmupContext;
- private completed=new Set<string>();
+ private completed=new Map<string,string>();
  private pending=new Map<string,Pending>();
  private tail:Promise<void>=Promise.resolve();
  private renderer:Compiler;private scene:Scene;private camera:Camera;private busy:(value:boolean)=>void;private paint:()=>Promise<void>;private timeoutMs:number;
@@ -132,8 +148,9 @@ export class SceneWarmup {
   try{verifyContext();}catch(error){return Promise.reject(error);}
   const mappedShadows=this.renderer.shadowMap?.enabled!==false;
   const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');
-  if(this.completed.has(key))return Promise.resolve();
-  const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;
+  const topology=preparationLightTopology(this.scene,this.camera);
+  if(!this.pending.size&&this.completed.get(key)===topology)return Promise.resolve();
+  const existing=this.pending.get(key);if(existing&&existing.topology===topology&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;
   const cancel=new AbortController(),abort=()=>cancel.abort(signal?.reason);
   signal?.addEventListener('abort',abort,{once:true});
   context.requests.add(cancel);
@@ -141,7 +158,9 @@ export class SceneWarmup {
   const task=this.tail.then(async()=>{
    if(cancel.signal.aborted)throw cancelled(cancel.signal);
    verifyContext();
-   if(this.completed.has(key))return;
+   if((this.renderer.shadowMap?.enabled!==false)!==mappedShadows)throw Error('Shadow policy changed before shader preparation');
+   const startTopology=preparationLightTopology(this.scene,this.camera);
+   if(this.completed.get(key)===startTopology)return;
    this.busy(true);
    let stage='painting the preparation screen';
    const started=performance.now(),hardDeadline=started+Math.min(90_000,2*this.timeoutMs);
@@ -225,15 +244,18 @@ export class SceneWarmup {
      if(!shadows.length)break;
     }
     checkDeadline();
-    this.completed.add(key);
    }finally{
     clearTimeout(timeout);
     if(model)model.visible=visible!;
     for(const state of shadows)state.light.castShadow=state.enabled;
     this.busy(false);
    }
+   verifyContext();
+   if((this.renderer.shadowMap?.enabled!==false)!==mappedShadows||preparationLightTopology(this.scene,this.camera)!==startTopology)
+    throw Error('Light topology changed during shader preparation');
+   this.completed.set(key,startTopology);
   }).finally(()=>{signal?.removeEventListener('abort',abort);unsubscribe?.();context.requests.delete(cancel);});
-  const entry={promise:task,signal,cancel};this.pending.set(key,entry);
+  const entry={promise:task,signal,cancel,topology};this.pending.set(key,entry);
   this.tail=task.catch(()=>{});
   const remove=()=>{if(this.pending.get(key)===entry)this.pending.delete(key);};void task.then(remove,remove);
   return task;

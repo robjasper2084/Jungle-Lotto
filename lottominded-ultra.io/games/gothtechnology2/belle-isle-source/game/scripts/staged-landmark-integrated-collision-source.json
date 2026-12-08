@@ -718,7 +718,7 @@
     },
     "src/belle/sceneWarmup.ts": {
       "historicBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
-      "integratedBlob": "1ff294ab5d090ad75424816d368fb2cc9a3fdf17",
+      "integratedBlob": "5c82a8125b6ae846e3b222c67e8ad88cb10684df",
       "edits": [
         {
           "offset": 150,
@@ -727,133 +727,143 @@
         },
         {
           "offset": 296,
-          "length": 150,
-          "historicText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;\n"
+          "length": 393,
+          "historicText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;\ntype Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};\n"
         },
         {
-          "offset": 527,
-          "length": 146,
-          "historicText": ""
-        },
-        {
-          "offset": 2518,
+          "offset": 2534,
           "length": 217,
           "historicText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
         },
         {
-          "offset": 3097,
+          "offset": 3113,
           "length": 31,
           "historicText": "  setShadows(enabled);\n"
         },
         {
-          "offset": 3204,
+          "offset": 3220,
           "length": 12,
           "historicText": "   checkStartupAbort(signal);\n"
         },
         {
-          "offset": 3486,
+          "offset": 3502,
           "length": 12,
           "historicText": ""
         },
         {
-          "offset": 3596,
+          "offset": 3612,
           "length": 55,
           "historicText": "  gl.flush();await yieldStartupTask();\n"
         },
         {
-          "offset": 3723,
+          "offset": 3739,
           "length": 11,
           "historicText": "  checkStartupAbort(signal);\n  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');\n"
         },
         {
-          "offset": 3975,
+          "offset": 3991,
           "length": 275,
           "historicText": "   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;\n   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n"
         },
         {
-          "offset": 4368,
+          "offset": 4384,
           "length": 32,
           "historicText": "   entry.getUniforms();\n"
         },
         {
-          "offset": 4427,
+          "offset": 4443,
           "length": 103,
           "historicText": "   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}\n"
         },
         {
-          "offset": 4607,
+          "offset": 4623,
           "length": 22,
           "historicText": " checkStartupAbort(signal);return true;\n"
         },
         {
-          "offset": 5340,
-          "length": 33,
+          "offset": 5329,
+          "length": 853,
           "historicText": ""
         },
         {
-          "offset": 5998,
+          "offset": 6209,
+          "length": 78,
+          "historicText": " private completed=new Set<string>();\n"
+        },
+        {
+          "offset": 6874,
           "length": 335,
           "historicText": ""
         },
         {
-          "offset": 6764,
+          "offset": 7640,
           "length": 90,
           "historicText": ""
         },
         {
-          "offset": 6914,
+          "offset": 7790,
           "length": 69,
           "historicText": "  gl.flush();\n"
         },
         {
-          "offset": 7096,
+          "offset": 7972,
           "length": 960,
           "historicText": ""
         },
         {
-          "offset": 8516,
+          "offset": 9070,
+          "length": 318,
+          "historicText": "  if(this.completed.has(key))return Promise.resolve();\n  const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;\n"
+        },
+        {
+          "offset": 9520,
           "length": 117,
           "historicText": ""
         },
         {
-          "offset": 8732,
-          "length": 20,
-          "historicText": ""
+          "offset": 9736,
+          "length": 276,
+          "historicText": "   if(this.completed.has(key))return;\n"
         },
         {
-          "offset": 9764,
+          "offset": 10986,
           "length": 21,
           "historicText": ""
         },
         {
-          "offset": 11693,
+          "offset": 12915,
           "length": 149,
           "historicText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
         },
         {
-          "offset": 11955,
+          "offset": 13177,
           "length": 42,
           "historicText": "     setShadows(enabled);\n"
         },
         {
-          "offset": 12340,
+          "offset": 13562,
           "length": 23,
           "historicText": ""
         },
         {
-          "offset": 12814,
+          "offset": 14036,
           "length": 190,
           "historicText": "      this.renderer.getContext?.().flush();\n      await readyOrCancelled(ready,cancel.signal);\n"
         },
         {
-          "offset": 13417,
+          "offset": 14639,
           "length": 62,
           "historicText": "       checkDeadline();program.getUniforms();\n"
         },
         {
-          "offset": 13902,
-          "length": 113,
-          "historicText": "  }).finally(()=>{signal?.removeEventListener('abort',abort);});\n"
+          "offset": 14922,
+          "length": 0,
+          "historicText": "    this.completed.add(key);\n"
+        },
+        {
+          "offset": 15095,
+          "length": 457,
+          "historicText": "  }).finally(()=>{signal?.removeEventListener('abort',abort);});\n  const entry={promise:task,signal,cancel};this.pending.set(key,entry);\n"
         }
       ]
     }
