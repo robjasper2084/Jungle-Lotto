@@ -75,7 +75,8 @@ export function createMobileHud(h:Hooks){
  focusButton.onclick=()=>{focusMode=!focusMode;save('belle-hud-focus',String(focusMode));syncFocus();};
  menu.querySelector('nav')?.append(focusButton);syncFocus();
  const closeMenu=()=>{if(!menu.open)return;h.clear();menu.close();toggle.setAttribute('aria-expanded','false');if(!document.querySelector('dialog[open]'))canvas.focus();};
- toggle.onclick=()=>{h.clear();menu.showModal();toggle.setAttribute('aria-expanded','true');};
+ const openMenu=()=>{h.clear();menu.showModal();toggle.setAttribute('aria-expanded','true');};
+ toggle.onclick=openMenu;
  menu.querySelector<HTMLButtonElement>('[data-close="ride-menu"]')!.onclick=closeMenu;
  menu.addEventListener('cancel',e=>{e.preventDefault();closeMenu();});
  // Close events can arrive after a tool has already started a new input session.
@@ -87,7 +88,7 @@ export function createMobileHud(h:Hooks){
  const observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'&&(r.target as HTMLDialogElement).open))h.clear();});
  for(const dialog of document.querySelectorAll('dialog'))observer.observe(dialog,{attributes:true,attributeFilter:['open']});
  layouts=installHudCustomization({clear:()=>h.clear()});
- return {clear,held, get running(){return running;},mode(onFoot:boolean){
+ return {clear,held,openMenu,closeMenu, get running(){return running;},mode(onFoot:boolean){
   layouts?.mode(onFoot);
   get('mount-label').textContent=onFoot?'Ride':'Dismount';get('mount').setAttribute('aria-label',onFoot?'Get on wheel (F)':'Get off wheel (F)');
   get('sprint').hidden=!onFoot||!touch.checked;get('brake-label').textContent=onFoot?'Stop':'Brake';get('ride-mode').textContent=onFoot?'ON FOOT':'EUC';

@@ -109,3 +109,28 @@ test('weather diagnostics distinguish stale timestamps, HTTP failures, invalid J
   assert(diagnostic.completedAt!==null);
  }
 });
+
+test('one timed-out initial weather request earns one bounded retry without changing freshness or extending the request deadline',async t=>{
+ const now=Date.now();
+ t.mock.timers.enable({apis:['setTimeout']});
+ let calls=0;
+ t.mock.method(globalThis,'fetch',(_url:unknown,init?:RequestInit)=>new Promise<Response>((_resolve,reject)=>{
+  calls++;init?.signal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
+ }));
+ const observations=new DetroitCloudObservations();
+ try{
+  observations.poll(now);assert.equal(calls,1);
+  t.mock.timers.tick(7999);assert.equal(observations.diagnostics(now).outcome,'pending');
+  t.mock.timers.tick(1);await new Promise<void>(resolve=>setImmediate(resolve));
+  const first=observations.diagnostics(now);
+  assert.equal(first.outcome,'timeout');assert.equal(first.fresh,false);
+  assert.equal(first.nextPollAt,first.completedAt!+15000);
+  observations.poll(first.nextPollAt!-1);assert.equal(calls,1);
+  observations.poll(first.nextPollAt!);assert.equal(calls,2);
+  observations.poll(first.nextPollAt!+1);assert.equal(calls,2);
+  t.mock.timers.tick(8000);await new Promise<void>(resolve=>setImmediate(resolve));
+  const second=observations.diagnostics(now);
+  assert.equal(second.outcome,'timeout');assert.equal(second.nextPollAt,first.nextPollAt!+10*60*1000);
+  assert.equal(observations.fresh(now),null);
+ }finally{observations.cancel();t.mock.timers.reset();}
+});

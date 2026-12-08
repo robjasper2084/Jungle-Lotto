@@ -95,6 +95,7 @@ type ObservationAttempt={
 /** Single bounded request, never awaited by game startup or frame submission. */
 export class DetroitCloudObservations{
  private nextPoll=0;
+ private timeoutRetryAt:number|null=null;
  private report:Report|null=null;
  private request:AbortController|null=null;
  private attempted=false;
@@ -109,6 +110,8 @@ export class DetroitCloudObservations{
  }
  poll(now:number){
   if(this.request||now<this.nextPoll)return;
+  const retry=this.timeoutRetryAt!==null;
+  this.timeoutRetryAt=null;
   this.nextPoll=now+WEATHER_POLL_MS;this.attempted=true;
   const request=this.request=new AbortController();
   this.attempt={outcome:'pending',requestedAt:now,completedAt:null,httpStatus:null,observedAt:null,errorName:null};
@@ -132,7 +135,18 @@ export class DetroitCloudObservations{
    }catch(error){
     if(this.request===request){this.attempt.outcome=timedOut?'timeout':readingJson?'invalid-json':'network-error';this.attempt.errorName=error instanceof Error?error.name:'Error';}
     // Offline, CORS, rate limits and stale data retain only valid cached reports.
-   }finally{clearTimeout(timeout);if(this.request===request){this.attempt.completedAt=Date.now();this.request=null;}}
+   }finally{
+    clearTimeout(timeout);
+    if(this.request===request){
+     const completedAt=Date.now();this.attempt.completedAt=completedAt;this.request=null;
+     // A timed-out initial request must not leave the browser without weather
+     // for ten minutes. One bounded retry only, never overlap requests, and
+     // retain the original deadline and 90-minute freshness validation.
+     if(this.attempt.outcome==='timeout'&&!retry&&!this.fresh(completedAt)){
+      this.timeoutRetryAt=completedAt+15000;this.nextPoll=this.timeoutRetryAt;
+     }
+    }
+   }
   })();
  }
  cancel(){

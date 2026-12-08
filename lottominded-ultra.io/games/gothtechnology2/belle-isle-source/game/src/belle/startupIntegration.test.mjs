@@ -93,5 +93,13 @@ test('preparation defers the latest control until both locks clear without repla
  assert.match(main,/createPreparationControlQueue<HTMLButtonElement>/);
  assert.match(main,/\(\)=>scenePreparing\|\|!!hover\?\.mountPreparing/);
  assert.match(main,/if\(button\)\{preparationControls\.request\(button\);event\.preventDefault\(\);event\.stopImmediatePropagation\(\);\}/);
- assert.match(main,/button\.isConnected&&!button\.disabled\)button\.click\(\)/);
+ const deferred=main.slice(main.indexOf('const preparationControls='),main.indexOf("window.addEventListener('pagehide',()=>preparationControls.cancel())"));
+ assert.match(deferred,/if\(!button\.isConnected\|\|button\.disabled\)return/);
+ assert.match(deferred,/case 'tools-toggle':hud\?\.openMenu\(\)/);
+ assert.match(deferred,/case 'map-open':hud\?\.closeMenu\(\);openRideDialog\('guide'\)/);
+ assert.match(deferred,/case 'settings-open':hud\?\.closeMenu\(\);openRideDialog\('settings'\)/);
+ assert.match(deferred,/case 'pause':toggleRidePause\(\)/);
+ assert.doesNotMatch(deferred,/\.click\(|dispatchEvent\(|new MouseEvent/);
+ assert.match(read('mobileHud.ts'),/toggle\.onclick=openMenu/);
+ assert.match(read('mobileHud.ts'),/return \{clear,held,openMenu,closeMenu,/);
 });
