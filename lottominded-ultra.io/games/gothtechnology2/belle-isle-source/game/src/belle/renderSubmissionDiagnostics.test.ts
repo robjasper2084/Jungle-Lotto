@@ -204,3 +204,40 @@ test('snapshots and resets are isolated; malformed values are rejected without r
   assert.equal(copyRenderSubmissionFrame({get operations(){throw Error('bad');}}),null);
   assert.equal(copyRenderSubmissionFrame(null),null);probe.dispose();
 });
+
+test('multisample allocation and explicit framebuffer blits have separate CPU receipts without changing arguments',()=>{
+ let time=0;const calls:unknown[][]=[];
+ const gl={renderbufferStorageMultisample(this:unknown,...args:unknown[]){calls.push(['storage',this,...args]);time+=7;return 'allocated';},blitFramebuffer(this:unknown,...args:unknown[]){calls.push(['blit',this,...args]);time+=11;return 'blitted';}};
+ const renderer={getContext:()=>gl};const probe=installRenderSubmissionProbe(renderer,{},()=>time);
+ const allocation=[1,4,2,1440,900],blit=[0,0,1440,900,0,0,1440,900,1,2];
+ probe.beginFrame(true);assert.equal(gl.renderbufferStorageMultisample(...allocation),'allocated');assert.equal(gl.blitFramebuffer(...blit),'blitted');
+ const frame=probe.finishFrame()!;assert.equal(frame.operations.multisampleStorage.calls,1);assert.equal(frame.operations.multisampleStorage.cpuMs,7);
+ assert.equal(frame.operations.framebufferBlit.calls,1);assert.equal(frame.operations.framebufferBlit.cpuMs,11);
+ assert.deepEqual(calls,[['storage',gl,...allocation],['blit',gl,...blit]]);assert.equal(frame.invalidObservations,0);probe.dispose();
+});
+
+test('shader status and uniform and attribute queries retain independent CPU receipts',()=>{
+ let time=0;
+ const gl={getProgramParameter(){time+=3;return true;},getShaderInfoLog(){time+=2;return '';},getUniformLocation(){time+=7;return null;},getActiveUniform(){time+=11;return null;},getAttribLocation(){time+=13;return 4;},getActiveAttrib(){time+=17;return null;}};
+ const probe=installRenderSubmissionProbe({getContext:()=>gl},{},()=>time);
+ probe.beginFrame(true);assert.equal(gl.getProgramParameter(),true);gl.getShaderInfoLog();gl.getUniformLocation();gl.getActiveUniform();assert.equal(gl.getAttribLocation(),4);gl.getActiveAttrib();
+ const frame=probe.finishFrame()!;
+ assert.equal(frame.operations.programStatus.cpuMs,5);assert.equal(frame.operations.uniformReflection.cpuMs,18);assert.equal(frame.operations.attributeReflection.cpuMs,30);
+ for(const name of ['programStatus','uniformReflection','attributeReflection'] as const)assert.equal(frame.operations[name].calls,2);
+ assert.equal(frame.invalidObservations,0);probe.dispose();
+});
+
+test('bridge material status receipts isolate concrete and steel queries from texture, reflection and unrelated draws',()=>{
+  let time=0;const gl={getProgramParameter(ms:number){time+=ms;return true;},getUniformLocation(){time+=7;return null;},texImage2D(){time+=2;}};
+  const renderer={getContext:()=>gl,renderBufferDirect(_view:unknown,_scene:unknown,_geometry:unknown,material:{name:string},_object:unknown){gl.getProgramParameter(material.name.includes('steel')?11:3);gl.getUniformLocation();gl.texImage2D();}};
+  const probe=installRenderSubmissionProbe(renderer,{},()=>time);probe.beginFrame(true);
+  gl.getProgramParameter(19);
+  for(const name of ['MacArthur aged concrete','MacArthur steel','Grass'])renderer.renderBufferDirect(null,null,{id:1},{id:2,name,type:'MeshStandardMaterial'} as {name:string}, {id:3,name:'Bridge panel',parent:{id:4,name:'Scene'}});
+  const frame=probe.finishFrame()!;
+  assert.equal(frame.operations.programStatus.calls,4);assert.equal(frame.operations.programStatus.cpuMs,36);
+  assert.equal(frame.operations.uniformReflection.cpuMs,21);assert.equal(frame.operations.textureUpload.cpuMs,6);
+  assert.deepEqual(frame.bridgeMaterialQueries?.map(row=>[row.material,row.statusCalls,row.statusCpuMs]),[['MacArthur steel',1,11],['MacArthur aged concrete',1,3]]);
+  const copied=copyRenderSubmissionFrame(frame)!;copied.bridgeMaterialQueries![0].statusCpuMs=99;
+  assert.equal(frame.bridgeMaterialQueries?.[0].statusCpuMs,11);copied.bridgeMaterialQueries![0].statusCpuMs=-1;
+  assert.equal(copyRenderSubmissionFrame(copied),null);probe.dispose();
+});
