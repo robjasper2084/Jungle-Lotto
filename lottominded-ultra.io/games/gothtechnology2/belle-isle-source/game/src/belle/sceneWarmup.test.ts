@@ -279,3 +279,17 @@ test('preparation flushes pending shaders before waiting on driver completion',a
  await new SceneWarmup(renderer,scene,camera,()=>{},async()=>{},1000).prepare();
  assert.equal(submissions,2);
 });
+
+test('landmark readiness skips duplicate validation only for the same linked handle and GPU lifetime',async()=>{
+ const scene=new Scene(),root=new Group(),camera=new PerspectiveCamera(),material=new MeshBasicMaterial();root.add(new Mesh(new BoxGeometry(),material));
+ const canvas=new EventTarget();let linked=true,queries=0,reflections=0,compiles=0;
+ const entry={program:{},getUniforms(){reflections++;}};
+ const gl={LINK_STATUS:2,getExtension:()=>null,isContextLost:()=>false,flush(){},getProgramParameter(){queries++;return linked;}};
+ const renderer={domElement:canvas,compile(){compiles++;return new Set([material]);},properties:{get:()=>({programs:new Map([['variant',entry]])})},getContext:()=>gl} as unknown as Parameters<typeof warmLandmarkPrograms>[0];
+ const warm=()=>warmLandmarkPrograms(renderer,root,camera,scene);
+ await warm();await warm();assert.equal(compiles,2);assert.equal(queries,1);assert.equal(reflections,1);
+ entry.program={};linked=false;await assert.rejects(warm(),/failed to link/);assert.equal(queries,2);assert.equal(reflections,1);
+ linked=true;await warm();assert.equal(queries,3);assert.equal(reflections,2);
+ canvas.dispatchEvent(new Event('webglcontextlost'));await assert.rejects(warm(),/context lost/);
+ canvas.dispatchEvent(new Event('webglcontextrestored'));await warm();assert.equal(queries,4);assert.equal(reflections,3);
+});

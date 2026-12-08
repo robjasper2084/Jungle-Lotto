@@ -5,9 +5,10 @@ import {districts} from './detroitGround.ts';
 import {planDetroitProps} from './detroitProps.ts';
 import {warmLandmarkPrograms} from './landmarkPrograms.ts';
 import {warmObjectTextures} from './startupWork.ts';
+import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
-import {createJeffersonLoader,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
+import {createJeffersonLoader,disposeJeffersonSource,prepareJeffersonBuildingSkins,prepareJeffersonStreetKit,type JeffersonBuildingSelection} from './jeffersonAssetSkins.ts';
 import {JEFFERSON_BUILDING_PLACEMENTS,JEFFERSON_PROP_PLACEMENTS} from './jeffersonPlacements.ts';
 import models from './districtModelUrls.ts';
 import type {ParkTerrain,Point} from './terrain.ts';
@@ -109,39 +110,50 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
      proxyVisible:readStreetProxyVisibility(p.buildingId),visibleBatches:visible.filter(batch=>batch.buildingIds.includes(p.buildingId)).length};
    }),propsVisible:propTiles.filter(p=>p.object.visible).map(p=>p.object.name)};
  });
- const started=new Set<string>(),retry=new Map<string,number>();
+ const started=new Set<string>(),pending=new Set<string>(),retry=new Map<string,number>();
  let preparation=Promise.resolve();
- let lastX=Infinity,lastZ=Infinity,streetsReady=false,lastFlightY=0,prefetchUrl:string|undefined;
+ let lastX=Infinity,lastZ=Infinity,streetsReady=false,lastFlightY=0;
  const verticalPreview=typeof window!=='undefined'&&verticalFlightPreview(window.location.search);
  // Keep the map proxies visible until an entire pack is prepared against the
  // active lights. Only register its tiles after upload and program reflection.
  type PublishPack=(()=>void)&{abort?:()=>void};
  type PreparePack=(pack:T.Group,stage:T.Group,camera:T.Camera)=>PublishPack|Promise<PublishPack>;
- function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group,prefetch=false){
+ function load(url:string,camera:T.Camera,prepare:PreparePack,Stage:new()=>T.Group=T.Group){
   if(started.has(url)||performance.now()<(retry.get(url)??0))return;
-  retry.delete(url);
-  started.add(url);if(prefetch)prefetchUrl=url;
+  const epoch=preparationEpoch(renderer);if(epoch.aborted)return;
+  retry.delete(url);started.add(url);pending.add(url);
   void loader.loadAsync(url).then(({scene:pack})=>{
    const task=preparation.then(async()=>{
-    const stage=new Stage();
-    const publish=await prepare(pack,stage,camera);
-    try {
-     await warmObjectTextures(renderer,stage);
+    const stage=new Stage();let publish:PublishPack|undefined;
+    // Only unpublished, newly owned resources are released. Existing district
+    // packs and shared live instances are never disposed by this transaction.
+    const dispose=()=>{
+     stage.removeFromParent();
+     stage.traverse(object=>{if(object instanceof T.InstancedMesh)object.dispose();});
+     try{publish?.abort?.();}finally{disposeJeffersonSource(pack);}
+    };
+    try{
+     assertPreparationEpoch(renderer,epoch);
+     publish=await prepare(pack,stage,camera);
+     assertPreparationEpoch(renderer,epoch);
+     await warmObjectTextures(renderer,stage,epoch);
      await warmLandmarkPrograms(renderer,stage,camera,scene);
-    }catch(error){publish.abort?.();throw error;}
-    // The current location may have changed while the driver was compiling.
-    // The next world update chooses visible batches before Three draws them.
-    ready.set(stage,publish);
-    if(prefetchUrl===url)prefetchUrl=undefined;
+     assertPreparationEpoch(renderer,epoch);
+     // A context loss between readiness and the next frame must not publish
+     // a pack prepared with stale GL resources or hide its original proxy.
+     const cancelReady=()=>{if(!ready.delete(stage))return;started.delete(url);dispose();lastX=Infinity;};
+     ready.set(stage,()=>{epoch.removeEventListener('abort',cancelReady);publish!();});
+     epoch.addEventListener('abort',cancelReady,{once:true});
+    }catch(error){dispose();throw error;}
     lastX=Infinity;
    });
    preparation=task.catch(()=>{});
    return task;
   }).catch(error=>{
-   started.delete(url);if(prefetchUrl===url)prefetchUrl=undefined;
+   started.delete(url);
    retry.set(url,performance.now()+15000);
    console.warn('District art unavailable',url,error);
-  });
+  }).finally(()=>{pending.delete(url);lastX=Infinity;});
  }
  const ready=new Map<T.Group,()=>void>();
  async function prepareStreets(pack:T.Group,stage:T.Group):Promise<PublishPack>{
@@ -214,7 +226,7 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
   // Begin on the bridge between the island landing and the mainland.
   if(x<520)load(models['street-at-sunset'],camera,prepareStreets,FixedSceneryGroup);
   load(models['detroit-scenery'],camera,prepareProps,FixedSceneryGroup);
-  const loadLandmark=(p:(typeof districts.models)[number],prefetch=false)=>{
+  const loadLandmark=(p:(typeof districts.models)[number])=>{
    load(models[p.asset],camera,(object,stage)=>{
     object.position.set(p.point[0],terrain.height(...p.point),p.point[1]);
     object.rotation.y=p.yaw;object.scale.setScalar(p.scale);object.name=p.asset;
@@ -223,16 +235,16 @@ export function streamDetroitArt(scene:T.Scene,renderer:T.WebGLRenderer,terrain:
      const proxy=architecturalProxies.get(p.asset);
      if(proxy)proxy.visible=false;
     };
-   },T.Group,prefetch);
+   });
   };
   for(const p of districts.models)if(Math.hypot(p.point[0]-x,p.point[1]-z)<(p.asset==='elmwood-chapel'?270:350))loadLandmark(p);
-  // Keep original mapped requests and proxy publication authoritative. At
-  // altitude, prefetch only one additional existing landmark at a time.
-  if(radius>0&&!prefetchUrl){
+  // Required mapped requests always take priority over speculative altitude
+  // loads. Start one extra request only when no district load/preparation is pending.
+  if(radius>0&&pending.size===0){
    const candidate=districts.models.filter(p=>!started.has(models[p.asset])&&performance.now()>=(retry.get(models[p.asset])??0))
     .map(p=>({p,distance:Math.hypot(p.point[0]-x,p.point[1]-z)}))
     .filter(v=>v.distance<radius).sort((a,b)=>a.distance-b.distance)[0];
-   if(candidate)loadLandmark(candidate.p,true);
+   if(candidate)loadLandmark(candidate.p);
   }
   for(const [stage,publish] of ready){scene.add(stage);publish();}
   ready.clear();
