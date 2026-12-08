@@ -1,0 +1,81 @@
+name: Belle Isle isolated MacArthur bridge flight diagnostic
+
+on:
+  push:
+    branches:
+      - candidate/macarthur-berth-texture-first-use-20261208
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-macarthur-staging-flight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Typecheck, preserve existing suite, and build exact staging source
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          npm test
+          node --check scripts/bridge-staging-native.mjs
+          node scripts/bridge-staging-native.mjs --write-inputs
+          npm run build
+          node scripts/bridge-staging-native.mjs --write-receipt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge-staging-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+  native-flight:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: bridge-staging-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install the existing native Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Real selected Hoverbike High 60 FPS MSAA bridge capture
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: node scripts/bridge-staging-native.mjs --run
+      - name: Preserve exact-source capture, screenshot, and all failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macarthur-staging-flight-diagnostic-NOT-release-acceptance
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/bridge-staging-native/
+          if-no-files-found: error
+          retention-days: 14
