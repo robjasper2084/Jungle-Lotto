@@ -1,13 +1,17 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
-test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');assert(main.indexOf('world.sky.prepareReflections(')<main.indexOf('await sceneWarmup.prepare();'));assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
+test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');const reflection=main.indexOf('await world.sky.prepareReflections('),shader=main.indexOf('await withPreparedAutonomousUnicyclist(scene,initialWarmupPose.x,initialWarmupPose.y,initialWarmupPose.z,initialWarmupPose.headingY,()=>sceneWarmup.prepare());');assert(reflection>=0&&shader>reflection,'await reflection priming before the actual island shader preparation');assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
 
 test('the Metal OneWheel launch warms the selected gameplay scene on touch devices before releasing controls',()=>{
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  assert.match(prepare,/const prepareView=async\(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false\)=>/);
- assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\)/);
+ assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);\s*\}\s*const draw=\(\)=>warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\);\s*(?:\/\/[^\n]*\n\s*)*if\(warmCrossing\|\|primeGameplay\)await withPreparedAutonomousUnicyclist\(scene,x,y,z,heading,draw\);\s*else await draw\(\);/);
+ const actor=read('autonomousUnicyclist.ts'),pose=read('autonomousUnicyclistWarmup.ts');
+ assert.match(actor,/const actor=actorsByScene\.get\(scene\);\s*if\(actor\)await actor\.withPreparationView\(x,y,z,heading,prepare\);\s*else await prepare\(\);/);
+ assert.match(actor,/async withPreparationView\([^{}]*\)\{\s*await this\.prepare\(\);[\s\S]*?if\(!this\.isLoaded\|\|this\.isDisposed\|\|!wheel\|\|!rider\)\{await prepare\(\);return;\}[\s\S]*?await withUnicyclistPreparationPose\(this\.group,this\.fallback,wheel,rider,[\s\S]*?,prepare\);/);
+ assert.match(pose,/try\{[\s\S]*?await prepare\(\);\s*\}finally\{/);
  assert.match(prepare,/const warmApproach=warmCrossing&&appleMetal;\s*if\(warmApproach\)\{/);
  assert.match(prepare,/{fraction:\.8,fullScreen:true},{fraction:\.94,fullScreen:true},{fraction:1\+55\/Math\.hypot\(dx,dz\),fullScreen:true}/);
  assert.match(prepare,/graphics.value==='high'\?\[\{fraction:1\+285\/Math\.hypot\(dx,dz\),fullScreen:true\}\]/);
