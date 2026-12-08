@@ -87,3 +87,25 @@ test('cancelled launch observation is rearmed on exploration without overlapping
   observations.cancel();observations.poll(now+3);assert.equal(pending.length,2);
  }finally{observations.cancel();for(const request of pending)request.resolve(reply('Cleanup'));}
 });
+
+test('weather diagnostics distinguish stale timestamps, HTTP failures, invalid JSON and fetch rejection without accepting them',async t=>{
+ const now=Date.now(),old=new Date(now-WEATHER_MAX_AGE_MS-60000).toISOString();
+ const cases:Array<{reply:()=>Promise<Response>;outcome:string;httpStatus:number|null;observedAt:number|null}>=[
+  {reply:async()=>new Response(JSON.stringify({properties:{timestamp:old}})),outcome:'stale',httpStatus:200,observedAt:Date.parse(old)},
+  {reply:async()=>new Response('',{status:429}),outcome:'http-error',httpStatus:429,observedAt:null},
+  {reply:async()=>new Response('not JSON'),outcome:'invalid-json',httpStatus:200,observedAt:null},
+  {reply:async()=>{throw new TypeError('Failed to fetch');},outcome:'network-error',httpStatus:null,observedAt:null},
+  {reply:async()=>new Response(JSON.stringify({properties:{timestamp:'invalid'}})),outcome:'invalid-timestamp',httpStatus:200,observedAt:null}
+ ];
+ let next=cases[0];t.mock.method(globalThis,'fetch',()=>next.reply());
+ for(const item of cases){
+  next=item;const observations=new DetroitCloudObservations();
+  observations.poll(now);assert.equal(observations.diagnostics(now).outcome,'pending');
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  const diagnostic=observations.diagnostics(now);
+  assert.equal(diagnostic.outcome,item.outcome);assert.equal(diagnostic.httpStatus,item.httpStatus);
+  assert.equal(diagnostic.observedAt,item.observedAt);assert.equal(diagnostic.fresh,false);
+  assert.equal(observations.fresh(now),null);assert.equal(diagnostic.nextPollAt,now+10*60*1000);
+  assert(diagnostic.completedAt!==null);
+ }
+});

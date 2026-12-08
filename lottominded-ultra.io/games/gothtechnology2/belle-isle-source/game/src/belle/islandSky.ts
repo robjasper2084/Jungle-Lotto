@@ -295,6 +295,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    const active=liveActive(),sample=active?liveClock.sample():null,report=active?liveWeather.fresh(Date.now()):null,weather=getWorldWeather(scene);
    return {active,selected:liveSelected,clock:sample?.clock??null,timestamp:sample?.timestamp??null,month:scene.userData.detroitLiveMonth??null,
     observation:report?{observedAt:report.observedAt,description:report.description,weather:report.weather}:null,
+     observationDiagnostic:liveWeather.diagnostics(Date.now()),
     calculatedSun:sample?.direction??null,renderedSun:uniforms.sunDirection.value.toArray(),renderedMoon:uniforms.moonDirection.value.toArray(),night:uniforms.night.value,
     visibilityFog:weather?.uniforms.belleWeatherFog.value??null,snowCover:weather?.uniforms.belleLiveSnowCover.value??null,fullWeather:!!weather?.liveEarthSurface};
   }});

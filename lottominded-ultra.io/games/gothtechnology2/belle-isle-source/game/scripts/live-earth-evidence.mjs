@@ -159,6 +159,10 @@ try{
  // Independent real-time flight context. No fixed clock or route interception.
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  report.flight={renderer:null,passed:false,receipt:null};
+ // Observe only the real flight context, never the four controlled phase fixtures.
+ const weatherNetwork=[];report.liveApiNetwork=weatherNetwork;
+ page.on('response',response=>{if(response.url()===weatherURL&&weatherNetwork.length<24)weatherNetwork.push({event:'response',status:response.status(),at:Date.now()});});
+ page.on('requestfailed',request=>{if(request.url()===weatherURL&&weatherNetwork.length<24)weatherNetwork.push({event:'requestfailed',reason:request.failure()?.errorText??null,at:Date.now()});});
  try{
   const startupConsole=[];
   const onStartupConsole=msg=>{if(startupConsole.length<48&&['error','warning'].includes(msg.type())&&/Hoverbike load failed|Selected ride preparation failed|ReadinessException|ShaderCompilationException|ResourceNotReadyException|GpuDriverTimeoutException|preparation/i.test(msg.text()))startupConsole.push({type:msg.type(),text:msg.text().slice(0,1600)});};
@@ -181,6 +185,7 @@ try{
   const before=await state(page);report.flight.receipt=before;
   report.flight.image=await saveImage(page,'jetson-aerial');
   report.liveApi=before.sky?.observation?{fresh:true,observation:before.sky.observation}:{fresh:false,status:'No fresh real KDET report reached the browser before flight capture'};
+  report.liveApi.diagnostic=before.sky?.observationDiagnostic??null;
   assert(before.sky?.active&&before.sky?.fullWeather&&normDelta(before.sky.calculatedSun,before.sky.renderedSun)<1e-6,'Aerial sky not synchronized');
   await openSettings(page);
   const panel=page.locator('#ride-profile');await expect(panel).toBeAttached();if(!await panel.evaluate(e=>e.open))await panel.locator('summary').click();
@@ -210,5 +215,5 @@ finally{
  await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
  await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
 }
-console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightFailure:report.flight?.failure,flightStartup:report.flight?.startupTelemetry?{terminal:report.flight.startupTelemetry.trace?.terminal,frames:report.flight.startupTelemetry.trace?.frames,events:report.flight.startupTelemetry.trace?.events,console:report.flight.startupTelemetry.console}:null,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,errors:report.errors,passed:report.passed},null,2));
+console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightFailure:report.flight?.failure,flightStartup:report.flight?.startupTelemetry?{terminal:report.flight.startupTelemetry.trace?.terminal,frames:report.flight.startupTelemetry.trace?.frames,events:report.flight.startupTelemetry.trace?.events,console:report.flight.startupTelemetry.console}:null,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,liveApiDiagnostic:report.liveApi?.diagnostic,liveApiNetwork:report.liveApiNetwork,errors:report.errors,passed:report.passed},null,2));
 if(!report.passed)process.exitCode=1;

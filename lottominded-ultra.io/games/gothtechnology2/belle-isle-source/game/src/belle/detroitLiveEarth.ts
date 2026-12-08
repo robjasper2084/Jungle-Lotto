@@ -88,13 +88,20 @@ export function parseDetroitObservation(payload:unknown,now:number):Report|null{
  const description=typeof properties.textDescription==='string'?properties.textDescription.trim().slice(0,100):'Weather description unavailable';
  return {observedAt,clock:hourFormat.format(new Date(observedAt)).slice(0,5),description:description||'Weather description unavailable',clouds,weather:parseObservedWeather(properties)};
 }
+type ObservationAttempt={
+ outcome:'idle'|'pending'|'accepted'|'stale'|'invalid-timestamp'|'http-error'|'network-error'|'invalid-json'|'timeout'|'cancelled';
+ requestedAt:number|null;completedAt:number|null;httpStatus:number|null;observedAt:number|null;errorName:string|null;
+};
 /** Single bounded request, never awaited by game startup or frame submission. */
 export class DetroitCloudObservations{
  private nextPoll=0;
  private report:Report|null=null;
  private request:AbortController|null=null;
  private attempted=false;
+ private attempt:ObservationAttempt={outcome:'idle',requestedAt:null,completedAt:null,httpStatus:null,observedAt:null,errorName:null};
  fresh(now:number){return this.report&&observationFresh(this.report,now)?this.report:null;}
+ /** Read-only QA receipt, not another fetch or an alternative freshness gate. */
+ diagnostics(now:number){return {...this.attempt,ageMs:this.attempt.observedAt===null?null:now-this.attempt.observedAt,fresh:!!this.fresh(now),nextPollAt:this.nextPoll||null};}
  status(now:number){
   const r=this.fresh(now);
   return r?'NWS KDET · '+r.description+' · observed '+r.clock+' Detroit'+(r.clouds?' · cloud estimate':' · cloud data missing')+(r.weather.windSpeed===null?'':' · wind '+r.weather.windSpeed.toFixed(1)+' m/s'+(r.weather.windFrom===null?'':' from '+Math.round(r.weather.windFrom)+'°'))+(r.weather.visibility===null?'':' · visibility '+(r.weather.visibility/1000).toFixed(1)+' km')+(r.weather.precipitation==='unknown'?'':' · '+r.weather.precipitation)
@@ -104,15 +111,28 @@ export class DetroitCloudObservations{
   if(this.request||now<this.nextPoll)return;
   this.nextPoll=now+WEATHER_POLL_MS;this.attempted=true;
   const request=this.request=new AbortController();
-  const timeout=setTimeout(()=>request.abort(),8000);
+  this.attempt={outcome:'pending',requestedAt:now,completedAt:null,httpStatus:null,observedAt:null,errorName:null};
+  let timedOut=false,readingJson=false;
+  const timeout=setTimeout(()=>{timedOut=true;request.abort();},8000);
   void (async()=>{
    try{
     const response=await fetch(DETROIT_OBSERVATION_URL,{headers:{Accept:'application/geo+json'},signal:request.signal,credentials:'omit'});
-    if(!response.ok)throw Error('NWS '+response.status);
-    const report=parseDetroitObservation(await response.json(),Date.now());
-    if(this.request===request&&report)this.report=report;
-   }catch{/* Offline, CORS, rate limits and stale data retain only valid cached reports. */}
-   finally{clearTimeout(timeout);if(this.request===request)this.request=null;}
+    if(this.request!==request)return;
+    this.attempt.httpStatus=response.status;
+    if(!response.ok){this.attempt.outcome='http-error';return;}
+    readingJson=true;
+    const payload:unknown=await response.json();
+    if(this.request!==request)return;
+    const receivedAt=Date.now(),stamp=object(object(payload)?.properties)?.timestamp;
+    const observedAt=typeof stamp==='string'?Date.parse(stamp):NaN;
+    this.attempt.observedAt=Number.isFinite(observedAt)?observedAt:null;
+    const report=parseDetroitObservation(payload,receivedAt);
+    this.attempt.outcome=report?'accepted':this.attempt.observedAt===null?'invalid-timestamp':'stale';
+    if(report)this.report=report;
+   }catch(error){
+    if(this.request===request){this.attempt.outcome=timedOut?'timeout':readingJson?'invalid-json':'network-error';this.attempt.errorName=error instanceof Error?error.name:'Error';}
+    // Offline, CORS, rate limits and stale data retain only valid cached reports.
+   }finally{clearTimeout(timeout);if(this.request===request){this.attempt.completedAt=Date.now();this.request=null;}}
   })();
  }
  cancel(){
@@ -120,6 +140,6 @@ export class DetroitCloudObservations{
   // Preview restoration can interrupt the launch-time observation. An
   // aborted request must not consume the next ten-minute polling slot.
   // Successful or completed requests keep their normal cadence.
-  const request=this.request;this.request=null;this.nextPoll=0;request.abort();
+  const request=this.request;this.request=null;this.nextPoll=0;this.attempt.outcome='cancelled';this.attempt.completedAt=Date.now();request.abort();
  }
 }

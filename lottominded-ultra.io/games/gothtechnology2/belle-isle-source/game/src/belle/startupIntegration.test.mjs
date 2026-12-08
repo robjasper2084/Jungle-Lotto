@@ -78,3 +78,20 @@ test('Jetson startup waits for committed vehicle readiness before settings and d
  assert.match(evidence,/page\.waitForTimeout\(90000\)/);
  assert.match(evidence,/p95<=50&&stats\.over250ms===0/);
 });
+
+test('preparation defers the latest control until both locks clear without replaying stale clicks',async()=>{
+ const {createPreparationControlQueue}=await import('./preparationControlQueue.ts');
+ let scene=true,mount=true;const callbacks=[],delivered=[];
+ const queue=createPreparationControlQueue(()=>scene||mount,run=>callbacks.push(run),value=>delivered.push(value));
+ queue.request('tools');queue.request('guide');assert.equal(callbacks.length,1);
+ callbacks.shift()();assert.deepEqual(delivered,[]);assert.equal(callbacks.length,1);
+ scene=false;callbacks.shift()();assert.deepEqual(delivered,[]);assert.equal(callbacks.length,1);
+ mount=false;callbacks.shift()();assert.deepEqual(delivered,['guide']);assert.equal(callbacks.length,0);
+ scene=true;queue.request('settings');queue.cancel();scene=false;callbacks.shift()();
+ assert.deepEqual(delivered,['guide']);assert.equal(callbacks.length,0);
+ const main=read('main.ts');
+ assert.match(main,/createPreparationControlQueue<HTMLButtonElement>/);
+ assert.match(main,/\(\)=>scenePreparing\|\|!!hover\?\.mountPreparing/);
+ assert.match(main,/if\(button\)\{preparationControls\.request\(button\);event\.preventDefault\(\);event\.stopImmediatePropagation\(\);\}/);
+ assert.match(main,/button\.isConnected&&!button\.disabled\)button\.click\(\)/);
+});
