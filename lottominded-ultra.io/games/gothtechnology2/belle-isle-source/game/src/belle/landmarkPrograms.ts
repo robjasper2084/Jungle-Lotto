@@ -29,15 +29,26 @@ export async function warmLandmarkPrograms(renderer: WebGLRenderer, root: Object
   }
  }
  assertPreparationEpoch(renderer,epoch);
- const gl = renderer.getContext();
- const parallel = gl.getExtension('KHR_parallel_shader_compile');
- let verified=verifiedPrograms.get(epoch);if(!verified){verified=new WeakMap();verifiedPrograms.set(epoch,verified);}
  const programs = new Set<LandmarkProgram>();
  for (const material of renderer.compile(root, camera, scene)) {
   const properties = renderer.properties.get(material) as {programs: Map<string, LandmarkProgram>};
-  for (const program of properties.programs.values()) if(!verified.has(program)||verified.get(program)!==program.program)programs.add(program);
+  for (const program of properties.programs.values()) programs.add(program);
  }
+ await verifyPrograms(renderer,programs,epoch);
+}
+
+/** Validate the actual handles encountered by real warmup draws, including
+ * depth/transparent variants not collected by the color-only compile path. */
+export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer)){
+ await verifyPrograms(renderer,renderer.info?.programs??[],epoch);
+}
+async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal){
  assertPreparationEpoch(renderer,epoch);
+ const gl=renderer.getContext(),parallel=gl.getExtension('KHR_parallel_shader_compile');
+ let verified=verifiedPrograms.get(epoch);if(!verified){verified=new WeakMap();verifiedPrograms.set(epoch,verified);}
+ const programs=new Set<LandmarkProgram>();
+ for(const program of entries)if(verified.get(program)!==program.program||!verified.has(program))programs.add(program);
+ if(!programs.size)return;
  gl.flush();
  const deadline = performance.now() + 45000;
  let sliceStart = performance.now();

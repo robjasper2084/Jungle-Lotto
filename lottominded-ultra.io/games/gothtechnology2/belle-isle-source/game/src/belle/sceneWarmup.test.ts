@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BoxGeometry,DataTexture,DirectionalLight,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshStandardMaterial,PerspectiveCamera,PointLight,Scene,SpotLight,type Texture,type Object3D} from 'three';
 import {prepareColoredDetailPool,SceneWarmup} from './sceneWarmup.ts';
-import {warmLandmarkPrograms} from './landmarkPrograms.ts';
+import {warmLandmarkPrograms,verifyWarmDrawPrograms} from './landmarkPrograms.ts';
 import {WorldAtmosphere} from './worldAtmosphere.ts';
 
 for(const parallel of [true,false]){
@@ -292,4 +292,17 @@ test('landmark readiness skips duplicate validation only for the same linked han
  linked=true;await warm();assert.equal(queries,3);assert.equal(reflections,2);
  canvas.dispatchEvent(new Event('webglcontextlost'));await assert.rejects(warm(),/context lost/);
  canvas.dispatchEvent(new Event('webglcontextrestored'));await warm();assert.equal(queries,4);assert.equal(reflections,3);
+});
+
+test('real warmup draw handles are link checked once per GPU lifetime and failures are not cached',async()=>{
+ const canvas=new EventTarget();let linked=true,checks=0,reflections=0;
+ const entry={program:{},getUniforms(){reflections++;}};
+ const gl={LINK_STATUS:2,getExtension:()=>null,isContextLost:()=>false,flush(){},getProgramParameter(){checks++;return linked;}};
+ const renderer={domElement:canvas,info:{programs:[entry]},getContext:()=>gl} as unknown as Parameters<typeof verifyWarmDrawPrograms>[0];
+ await verifyWarmDrawPrograms(renderer);await verifyWarmDrawPrograms(renderer);
+ assert.equal(checks,1);assert.equal(reflections,1);
+ entry.program={};linked=false;await assert.rejects(verifyWarmDrawPrograms(renderer),/failed to link/);
+ linked=true;await verifyWarmDrawPrograms(renderer);assert.equal(checks,3);assert.equal(reflections,2);
+ canvas.dispatchEvent(new Event('webglcontextlost'));await assert.rejects(verifyWarmDrawPrograms(renderer),/context lost/);
+ canvas.dispatchEvent(new Event('webglcontextrestored'));await verifyWarmDrawPrograms(renderer);assert.equal(checks,4);assert.equal(reflections,3);
 });

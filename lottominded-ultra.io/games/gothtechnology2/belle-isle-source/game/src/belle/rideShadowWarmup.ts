@@ -4,6 +4,7 @@ import {
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
+import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
@@ -68,6 +69,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   if(previousScissor){renderer.setScissor(previousScissor);renderer.setScissorTest(scissorTest);}
   target?.dispose();
  }
+ if(renderer.info?.programs?.length)await verifyWarmDrawPrograms(renderer,epoch);
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
@@ -82,6 +84,6 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   }
   assertPreparationEpoch(renderer,epoch);
   if(!complete)throw Error('Graphics warmup GPU completion timed out');
- }finally{gate.clear();}
+ }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
 }
 
