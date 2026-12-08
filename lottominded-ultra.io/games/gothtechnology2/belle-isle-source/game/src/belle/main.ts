@@ -45,7 +45,7 @@ import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
 import {guidePoints} from './placementQuery.ts';
 import {installSharedGeometryBuffers} from './sharedGeometryBuffers.ts';
 import {SharedGeometryValidationProbe} from './sharedGeometryValidationDiagnostics.ts';
-import {readAntiAliasingMode,enableHardwareAntialiasing} from './antiAliasingPolicy.ts';
+import {readAntiAliasingMode,enableHardwareAntialiasing,isIPadDevice,captureAntiAliasing} from './antiAliasingPolicy.ts';
 import {prepareWaterfrontMap} from './waterfrontPlan.ts';
 import {southDeck,southPier} from './southPier.ts';
 import {prepareCoastGuardMap} from './coastGuard.ts';
@@ -197,7 +197,7 @@ const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>
 graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
 let appliedAaMode=readAntiAliasingMode(aaSelect.value);
 const aaDevice={coarsePointer:matchMedia('(pointer:coarse)').matches,deviceMemoryGB:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,logicalCores:navigator.hardwareConcurrency};
-const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
+const ipad=isIPadDevice(navigator);
 const requestedMsaa=enableHardwareAntialiasing(appliedAaMode,aaDevice);
 let actualMsaa:boolean|undefined;
 const aaStatus=el<HTMLElement>('aa-status'),aaApply=el<HTMLButtonElement>('aa-apply');
@@ -1053,10 +1053,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   enter:()=>{realLocation?.stopFollow('Avatar follow stopped for VR.');trials?.interrupt();activities?.interrupt('Activities are available in the desktop and touch views. Your records are saved.');fishing?.stop();slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();savedFirst=first;savedQuality=el<HTMLSelectElement>('quality').value;clear();release();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());paused=false;first=true;zone.hidden=true;world.setQuality('smooth');previous=performance.now();},
   exit:()=>{clear();release();first=savedFirst;paused=true;el('pause').textContent='Resume';world.setQuality(savedQuality);if(savedQuality==='automatic')world.setBudget(frameBudget.scale);zone.hidden=!touch.checked;hero.rider.visible=true;snap=true;previous=performance.now();cameraYaw=0;cameraPitch=.1;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);canvas.focus();}
  });
- const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
+ // Additional AA attribution is localhost-only and never enabled by ordinary gameplay.
+ const aaProbe=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('aaProbe')==='1';
+ const submissionProbe=renderProbe||aaProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
  let rideProfile:RideProfile|null=null;
- const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
+ const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,antiAliasing:{...captureAntiAliasing(renderer.getContext() as WebGL2RenderingContext,appliedAaMode,requestedMsaa,{ipad,primaryCoarseAtStartup:aaDevice.coarsePointer,primaryCoarse:matchMedia('(pointer:coarse)').matches,anyCoarse:matchMedia('(any-pointer:coarse)').matches,maxTouchPoints:navigator.maxTouchPoints}),waterOptics:heroOptics?.snapshot()??null},shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
  const profileQuery=new URLSearchParams(location.search);
  if(profileQuery.has('profile'))getRideProfile(profileQuery.get('profile'));
  else installRideProfileLauncher(()=>getRideProfile('manual'));

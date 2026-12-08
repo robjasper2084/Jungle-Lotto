@@ -87,9 +87,10 @@ export function createHeroWaterOptics(scene:T.Scene){
   absorption:{value:new T.Vector3(...HERO_WATER_ABSORPTION)},shallowColor:{value:new T.Color(0x235c59)},deepColor:{value:new T.Color(0x172c52)}};
  const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false});
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material),postScene=new T.Scene(),postCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false;postScene.add(quad);
- let target:T.WebGLRenderTarget|null=null,disposed=false;
+ let target:T.WebGLRenderTarget|null=null,targetRenderer:T.WebGLRenderer|null=null,disposed=false;
+ let allocations=0,reuses=0,releases=0;
  const evidence={enabled:false,depth:0,width:0,height:0,passes:0,ior:HERO_WATER_IOR,blur:false,sceneDepth:true};
- function release(){target?.dispose();target=null;uniforms.waterColor.value=uniforms.waterDepth.value=null;}
+ function release(){if(target){target.dispose();releases++;}target=null;targetRenderer=null;uniforms.waterColor.value=uniforms.waterDepth.value=null;}
  return {
   render(renderer:T.WebGLRenderer,camera:T.Camera,drawWorld:()=>void){
    if(disposed)throw Error('Water optics have been disposed');
@@ -100,12 +101,13 @@ export function createHeroWaterOptics(scene:T.Scene){
    // allocation churn when a wave moves the camera just above the surface.
    if(!evidence.enabled){evidence.passes=0;drawWorld();return;}
    renderer.getDrawingBufferSize(size);const width=Math.max(1,Math.floor(size.x)),height=Math.max(1,Math.floor(size.y));
-   if(!target||target.width!==width||target.height!==height){
+   if(!target||targetRenderer!==renderer||target.width!==width||target.height!==height){
     release();target=new T.WebGLRenderTarget(width,height,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false,generateMipmaps:false});
     target.samples=renderer.getContext().getContextAttributes()?.antialias?Math.min(4,renderer.capabilities.maxSamples):0;
     target.depthTexture=new T.DepthTexture(width,height,T.UnsignedIntType);target.texture.name='Swimming scene color';target.depthTexture.name='Swimming scene depth';
     uniforms.waterColor.value=target.texture;uniforms.waterDepth.value=target.depthTexture;
-   }
+    targetRenderer=renderer;allocations++;
+   }else reuses++;
    uniforms.sourceInverseProjection.value.copy(camera.projectionMatrixInverse);uniforms.sourceWorld.value.copy(camera.matrixWorld);uniforms.sourceView.value.copy(camera.matrixWorldInverse);uniforms.sourceProjection.value.copy(camera.projectionMatrix);
    uniforms.cameraWorld.value.copy(cameraPosition);uniforms.waterNormal.value.copy(contact!.normal);uniforms.cameraDepth.value=contact!.depth;
    const frame=surface.snapshot();if(!frame.reducedMotion)uniforms.waterTime.value=frame.time;
@@ -122,7 +124,7 @@ export function createHeroWaterOptics(scene:T.Scene){
     renderer.setRenderTarget(originalTarget);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.info.autoReset=autoReset;
    }
   },
-  snapshot(){return Object.freeze({...evidence});},
+  snapshot(){return Object.freeze({...evidence,target:target?{width:target.width,height:target.height,samples:target.samples}:null,allocations,reuses,releases});},
   dispose(){if(disposed)return;disposed=true;release();quad.geometry.dispose();material.dispose();postScene.clear();}
  };
 }

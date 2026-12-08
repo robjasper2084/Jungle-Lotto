@@ -204,3 +204,14 @@ test('snapshots and resets are isolated; malformed values are rejected without r
   assert.equal(copyRenderSubmissionFrame({get operations(){throw Error('bad');}}),null);
   assert.equal(copyRenderSubmissionFrame(null),null);probe.dispose();
 });
+
+test('multisample allocation and explicit framebuffer blits have separate CPU receipts without changing arguments',()=>{
+ let time=0;const calls:unknown[][]=[];
+ const gl={renderbufferStorageMultisample(this:unknown,...args:unknown[]){calls.push(['storage',this,...args]);time+=7;return 'allocated';},blitFramebuffer(this:unknown,...args:unknown[]){calls.push(['blit',this,...args]);time+=11;return 'blitted';}};
+ const renderer={getContext:()=>gl};const probe=installRenderSubmissionProbe(renderer,{},()=>time);
+ const allocation=[1,4,2,1440,900],blit=[0,0,1440,900,0,0,1440,900,1,2];
+ probe.beginFrame(true);assert.equal(gl.renderbufferStorageMultisample(...allocation),'allocated');assert.equal(gl.blitFramebuffer(...blit),'blitted');
+ const frame=probe.finishFrame()!;assert.equal(frame.operations.multisampleStorage.calls,1);assert.equal(frame.operations.multisampleStorage.cpuMs,7);
+ assert.equal(frame.operations.framebufferBlit.calls,1);assert.equal(frame.operations.framebufferBlit.cpuMs,11);
+ assert.deepEqual(calls,[['storage',gl,...allocation],['blit',gl,...blit]]);assert.equal(frame.invalidObservations,0);probe.dispose();
+});

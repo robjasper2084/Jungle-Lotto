@@ -74,3 +74,13 @@ test('camera capture and rear LCD consume the completed water pass before the ha
  lcd.render(renderer as unknown as T.WebGLRenderer,scene,camera,rig,10,false,()=>order.push('photo-capture'),camera,()=>{assert.equal(rig.visible,false);order.push('world-and-refraction');});
  assert.deepEqual(order,['world-and-refraction','photo-capture','lcd-copy','clear-overlay-depth','hands']);assert.equal(rig.visible,true);assert.equal(renderer.autoClear,true);assert.equal(renderer.shadowMap.autoUpdate,true);lcd.dispose();
 });
+
+test('same owner and physical size keep the multisampled target; new owner retires it exactly once',()=>{
+ const a=fixture(),b=fixture(),effect=createHeroWaterOptics(a.scene);let first:T.WebGLRenderTarget|null=null,disposed=0;
+ effect.render(a.renderer as unknown as T.WebGLRenderer,a.camera,()=>{first=a.target;first!.addEventListener('dispose',()=>disposed++);});
+ effect.render(a.renderer as unknown as T.WebGLRenderer,a.camera,()=>assert.equal(a.target,first));
+ assert.equal(effect.snapshot().allocations,1);assert.equal(effect.snapshot().reuses,1);assert.equal(effect.snapshot().target?.samples,4);
+ effect.render(b.renderer as unknown as T.WebGLRenderer,b.camera,()=>assert.notEqual(b.target,first));
+ assert.equal(disposed,1);assert.equal(effect.snapshot().allocations,2);assert.equal(effect.snapshot().releases,1);
+ effect.dispose();assert.equal(effect.snapshot().releases,2);assert.equal(effect.snapshot().target,null);
+});

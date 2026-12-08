@@ -3,6 +3,7 @@
 export const renderSubmissionOperationNames = [
   'matrix', 'directDraw', 'bufferData', 'bufferSubData', 'textureUpload',
   'programCompile', 'programLink', 'programStatus', 'programUse', 'draw',
+  'multisampleStorage', 'framebufferBlit',
 ] as const;
 export type RenderSubmissionOperationName = typeof renderSubmissionOperationNames[number];
 const operationBits=Object.fromEntries(renderSubmissionOperationNames.map((name,index)=>[name,1<<index])) as Record<RenderSubmissionOperationName,number>;
@@ -46,9 +47,11 @@ const notes = [
   'matrix wraps only the supplied world scene updateMatrixWorld; separate camera and other-object matrix updates are not intercepted.',
   'Only the listed core-context methods are intercepted. Extension calls, including WEBGL_multi_draw, are not intercepted. Missing or failed hooks make coverage partial.',
   'Program status includes status/log and uniform/attribute introspection calls. Texture operations include allocation, copy and mipmap calls. Calls and durations are observations of the original invocations.',
+  'multisampleStorage observes explicit renderbufferStorageMultisample allocation calls. framebufferBlit observes explicit blitFramebuffer calls (including possible MSAA resolves, not exclusively resolves). Browser-internal default framebuffer allocations and resolves and extension methods are not observable here. CPU durations are not GPU time.',
 ];
 const glHooks:readonly (readonly [string,RenderSubmissionOperationName])[] = [
   ['bufferData','bufferData'], ['bufferSubData','bufferSubData'],
+  ['renderbufferStorageMultisample','multisampleStorage'], ['blitFramebuffer','framebufferBlit'],
   ...['texImage2D','texSubImage2D','texImage3D','texSubImage3D',
     'compressedTexImage2D','compressedTexSubImage2D','compressedTexImage3D','compressedTexSubImage3D',
     'texStorage2D','texStorage3D','copyTexImage2D','copyTexSubImage2D','copyTexSubImage3D','generateMipmap']
