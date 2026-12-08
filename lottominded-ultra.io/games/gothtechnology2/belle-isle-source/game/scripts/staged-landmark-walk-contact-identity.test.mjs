@@ -198,7 +198,19 @@ test('only the declared evidence reader and verifier selection change in the act
   ",'scripts/staged-landmark-exterior-stop-planning.test.mjs'",
   ",'src/belle/hoverThrustProfile.test.ts'",
  ];
- let originalRunner=projectRecoveryRunner(runner);
+ // Account for the single additive maritime test registration at its exact
+ // declared position. Keep the runner and historical SHA-256 unchanged.
+ const maritimeRegistration="'src/belle/sceneWarmup.test.ts','src/belle/maritimeWarmup.test.ts','src/belle/sceneWarmupRecovery.test.ts',";
+ const priorRegistration="'src/belle/sceneWarmup.test.ts','src/belle/sceneWarmupRecovery.test.ts',";
+ const projectMaritimeRegistration=value=>{
+  assert.equal(value.split(maritimeRegistration).length,2,'Expected exactly one maritime warmup test at its declared runner position');
+  assert.equal(value.split("'src/belle/maritimeWarmup.test.ts'").length,2,'Maritime warmup test registration must be unique');
+  return value.replace(maritimeRegistration,priorRegistration);
+ };
+ for(const invalid of [runner.replace(maritimeRegistration,priorRegistration),runner.replace(maritimeRegistration,maritimeRegistration+"'src/belle/maritimeWarmup.test.ts',"),runner.replace(maritimeRegistration,"'src/belle/maritimeWarmup.test.ts',"+priorRegistration),runner.replace(maritimeRegistration,maritimeRegistration.replace('maritimeWarmup','differentWarmup'))]){
+  assert.throws(()=>projectMaritimeRegistration(invalid));
+ }
+ let originalRunner=projectRecoveryRunner(projectMaritimeRegistration(runner));
  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
 });
