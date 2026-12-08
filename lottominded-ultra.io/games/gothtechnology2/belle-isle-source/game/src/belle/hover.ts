@@ -254,6 +254,35 @@ installHoverPresentation(this.hud);
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
   if(forRide&&this.visualModel)await this.hooks.prepareScene?.(this.visualModel,signal);
  }
+ /** Render the actual selected aircraft at a temporary loading-screen
+  * camera station. Match the ordinary solo neutral camera framing without
+  * mutating the physics pose, rider controls, livery or animation state.
+  * Preserve child visibility; the actual first-person toggle stays owned by
+  * camera() after mounting, not this loading-only view. */
+ async withStartupFlightView(model:T.Object3D,view:T.PerspectiveCamera,x:number,y:number,z:number,heading:number,first:boolean,prepare:()=>Promise<void>){
+  if(model!==this.visualModel||this.riding)throw Error('Selected aircraft changed during startup preparation');
+  const position=model.position.clone(),rotation=model.rotation.clone(),visible=model.visible;
+  try{
+   model.position.set(x,y,z);model.rotation.set(0,heading,0,'YXZ');model.visible=true;
+   model.updateMatrixWorld(true);
+   const forward=new T.Vector3(Math.sin(heading),0,Math.cos(heading)),look=new T.Vector3(x,y+1.15,z),desired=new T.Vector3();
+   if(first){
+    if(this.authored){this.authored.eye(desired);desired.addScaledVector(forward,.1);}
+    else desired.set(x-forward.x*.40,y+1.58,z-forward.z*.40);
+    look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(.1+.12)*12;
+   }else{
+    desired.copy(look).addScaledVector(forward,-5.4);desired.y+=2.2+.1*3;
+    desired.y=Math.max(desired.y,this.terrain.height(desired.x,desired.z)+.7);
+    const dir=desired.clone().sub(look),length=dir.length();dir.normalize();
+    const hit=this.terrain.raycastFlight(look,dir,length,.2);if(hit!==null)desired.copy(look).addScaledVector(dir,Math.max(.5,hit-.3));
+   }
+   view.position.copy(desired);view.lookAt(look);view.fov=first?72:63;view.updateProjectionMatrix();
+   await prepare();
+   if(model!==this.visualModel||this.riding)throw Error('Selected aircraft changed during startup preparation');
+  }finally{
+   model.position.copy(position);model.rotation.copy(rotation);model.visible=visible;model.updateMatrixWorld(true);
+  }
+ }
  async mount(scene:T.Scene){
   if(this.hooks.blocked()||this.hooks.vehicleLocked?.()||this.enterButton.disabled||this.mountAbort)return;
   const generation=++this.mountGeneration;const preparation=this.mountAbort=new AbortController();

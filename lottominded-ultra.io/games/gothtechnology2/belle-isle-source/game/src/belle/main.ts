@@ -18,7 +18,8 @@ import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {beginWarmupProgramBatch} from './shadowProgramReadiness.ts';
-import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,selectedFlightBridgeWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
+import {waitForRideModel} from './rideModelWait.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
@@ -459,6 +460,53 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    finally{scenePreparing=wasPreparing;resetFrameClock=true;}
   }
  }
+
+ // The selected aircraft must see the same late-span lights and depth variants
+ // before the loading selector hands control to the player. No RideCore or
+ // HoverController pose is changed. Keep the existing wheel path independent.
+ let primeSelectedFlight=false;
+ async function prepareSelectedFlightBridge(rider:T.Object3D,signal?:AbortSignal){
+  const wasPreparing=scenePreparing,heroVisible=hero.root.visible;
+  const hadTablet=Object.prototype.hasOwnProperty.call(scene.userData,'tabletFlightView');
+  const previousTablet=scene.userData.tabletFlightView;
+  const gl=renderer.getContext() as WebGL2RenderingContext;
+  const batch=beginWarmupProgramBatch(renderer.domElement,gl,()=>renderer.getContext(),()=>renderer.info.programs??[]);
+  const check=()=>{if(signal?.aborted)throw signal.reason??new DOMException('Ride preparation cancelled','AbortError');batch.assertCurrent();};
+  scenePreparing=true;hero.root.visible=false;
+  try{
+   check();const pose=core.current;
+   const route=selectedFlightBridgeWarmupPlan(data.bridge.a,data.bridge.b,[pose.x,pose.z],data.bridge.width);
+   const view=new T.PerspectiveCamera(63,camera.aspect,.08,22000);
+   const tabletFlight=ipad&&world.quality.effective==='high';
+   view.userData.tabletFlightView=tabletFlight;scene.userData.tabletFlightView=tabletFlight;
+   if(route.length){await waitForRideModel(preloadBridgeUnicyclist(scene),20000,signal);check();}
+   const stations=[...route,{x:pose.x,z:pose.z,heading:pose.headingY,clearance:.18}];
+   for(const [i,station] of stations.entries()){
+    check();
+    const {x,z,heading,clearance}=station,y=terrain.height(x,z)+clearance;
+    await hover!.withStartupFlightView(rider,view,x,y,z,heading,startup.choice.camera==='fpp',async()=>{
+     check();
+     // Only the original nearby berth loader. Upload the published roots,
+     // not copies, while the same context and loading lock are current.
+     await waitForRideModel((await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z),20000,signal);
+     check();
+     await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,async root=>{
+      check();await warmObjectTextures(renderer,root,signal);check();
+     });
+     check();prepareDisplayedWaterFrame(scene,view,clock);
+     world.contactVehicle({x,y,z,heading,vehicle:'hoverbike'});
+     world.update(clock,x,z,view,false,false);
+     const restoreActor=stageBridgeUnicyclist(scene,x,z,heading);
+     try{await warmRideShadows(renderer,scene,rider,x,z,view,true,true,{batch,finish:i===stations.length-1,requireGpuCompletion:true});check();}
+     finally{restoreActor?.();}
+    });
+   }
+  }finally{
+   try{batch.dispose();if(hadTablet)scene.userData.tabletFlightView=previousTablet;else delete scene.userData.tabletFlightView;
+    hero.root.visible=heroVisible;world.contactVehicle(null);}
+   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  }
+ }
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
  const headlamp=new VehicleHeadlamp(scene);
@@ -541,7 +589,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const pictureView=bridgePictureView(data);
  destinations.push({id:BRIDGE_PICTURE_VIEW_ID,name:BRIDGE_PICTURE_VIEW_NAME,x:pictureView.x,z:pictureView.z,kind:'attraction',viewDistance:0,description:'Real island-side MacArthur Bridge view for comparing the four cinematic styles, using the original playable roadway.'});let destination:ParkMap['landmarks'][number]|undefined;const routepoints=guidePoints(data.roads,terrain);let snap=true;const vrPlaces:{label:string;go:()=>void}[]=[];
  function jump(x:number,z:number,headingY:number,keepCadillac=false){realLocation?.stopFollow('Avatar follow stopped for game travel.');heroWater?.reset();golf?.stop();trials?.interrupt();activities?.relocated();fishing?.stop();slide?.cancel();photo?.close();if(!keepCadillac)cadillac?.leave();hover?.leaveForTravel();boat?.leave();clear();core.reset({position:{x,y:terrain.height(x,z),z},headingY});if(WILDLIFE_PREVIEW)companion.relocate(core.current);cameraYaw=0;cameraPitch=.1;snap=true;vr?.relocated();}
- hover=new HoverRide(scene,terrain,{compactDashboard:ipad,nightAmount:()=>world.sky.nightAmount.value,prepareScene:async(model,signal)=>{await sceneWarmup.prepare(model,signal);if(!active&&!signal?.aborted)await prepareRideShadows(model,core.current.x,core.current.z);},obstacle:(origin,direction,distance,radius)=>{const traffic=world.trafficRay(origin,direction,distance,radius),peer=trials?.peerObstacle(origin,direction,distance,radius)??null;return traffic===null?peer:peer===null?traffic:Math.min(traffic,peer);},vehicleLocked:()=>!!trials?.active,restartTrial:()=>trials?.restart(),pose:()=>core.current,blocked:()=>!!cadillac?.riding||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!boat?.riding,touch:()=>touch.checked,entered:()=>{realLocation?.stopFollow('Avatar follow stopped for a vehicle.');clear();release();cameraYaw=0;cameraPitch=.1;snap=true;zone.hidden=true;canvas.focus();},exited:p=>{clear();core.reset({position:{x:p.x,y:p.y,z:p.z},headingY:p.heading});core.advance(1/60,{dismount:true});cameraYaw=0;snap=true;zone.hidden=!touch.checked;canvas.focus();}},headlamp);
+ hover=new HoverRide(scene,terrain,{compactDashboard:ipad,nightAmount:()=>world.sky.nightAmount.value,prepareScene:async(model,signal)=>{const flight=primeSelectedFlight;await sceneWarmup.prepare(model,signal);if(!active&&!signal?.aborted){if(flight)await prepareSelectedFlightBridge(model,signal);else await prepareRideShadows(model,core.current.x,core.current.z);}},obstacle:(origin,direction,distance,radius)=>{const traffic=world.trafficRay(origin,direction,distance,radius),peer=trials?.peerObstacle(origin,direction,distance,radius)??null;return traffic===null?peer:peer===null?traffic:Math.min(traffic,peer);},vehicleLocked:()=>!!trials?.active,restartTrial:()=>trials?.restart(),pose:()=>core.current,blocked:()=>!!cadillac?.riding||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!boat?.riding,touch:()=>touch.checked,entered:()=>{realLocation?.stopFollow('Avatar follow stopped for a vehicle.');clear();release();cameraYaw=0;cameraPitch=.1;snap=true;zone.hidden=true;canvas.focus();},exited:p=>{clear();core.reset({position:{x:p.x,y:p.y,z:p.z},headingY:p.heading});core.advance(1/60,{dismount:true});cameraYaw=0;snap=true;zone.hidden=!touch.checked;canvas.focus();}},headlamp);
   startup.bindVehicles(wheel.scene,async()=>{const vehicle=await hover!.preparePreview(scene);if(!vehicle)throw new Error('Hoverbike preview unavailable');return vehicle;});
  const home=document.createElement('button');home.type='button';home.id='main-menu-return';home.textContent='Main menu';document.querySelector('#ride-menu nav')!.append(home);
  home.onclick=()=>{realLocation?.stop();photo?.close();trials?.interrupt();activities?.interrupt('Returned to the main menu. Saved records are kept.');coop?.stop();race?.stop();fishing?.stop();golf?.stop();slide?.cancel();cadillac?.leave();hover?.leaveForTravel();boat?.leave();void online?.leave();clear();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());active=false;paused=false;world.sky.preview(!SUNSET_REFERENCE);el('ridehud').hidden=true;el('navigation').hidden=true;zone.hidden=true;startup.show();};
@@ -1030,7 +1078,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
  }else{
   await hover!.selectVehicle(choice,scene);
-  await hover!.prepare(scene,true);
+  const flight=(choice.vehicle==='hoverbike'||choice.vehicle==='jetson')&&(appleMetal||appleTouchGpu);
+  if(flight)world.sky.preview(false);
+  primeSelectedFlight=flight;
+  try{await hover!.prepare(scene,true);}
+  catch(error){if(flight)world.sky.preview(!SUNSET_REFERENCE);throw error;}
+  finally{primeSelectedFlight=false;}
  }
  startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;if(!choice.water)destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(choice.water){rideWater(choice.water,choice.camera==='fpp');finishRideStart()}else if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=cadillac?.fromStation?3.43:.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
  let savedFirst=false,savedQuality='automatic';

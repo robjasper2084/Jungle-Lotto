@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor,selectedFlightBridgeWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
 import {Group,Vector3} from 'three';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
@@ -199,4 +199,22 @@ test('deferred bridge berth texture preparation awaits the actual scene-owned ro
  assert.equal(loads,2);assert.equal(receipts.at(-1),scene.children[1]);
  scene.children[1].parent=null;
  await assert.rejects(api.prepareBridgeDocks(scene,1000,1000,warm),/texture root unavailable/);
+});
+
+test('selected aircraft bridge preparation retains the four original stations and adds a bounded flight-height view',()=>{
+ const a=[94.62,161.41],b=[433.59,773.67],start=[0,0],width=26;
+ const old=bridgeGameplayWarmupPlan(a,b,start,width),flight=selectedFlightBridgeWarmupPlan(a,b,start,width);
+ assert.equal(flight.length,5);
+ assert.deepEqual(flight.slice(0,4).map(({clearance,...view})=>view),old);
+ assert(flight.slice(0,4).every(v=>v.clearance===1.4));assert.deepEqual(flight[4],{...old[1],clearance:18});
+ assert.deepEqual(selectedFlightBridgeWarmupPlan(a,b,[4000,4000],width),[]);
+ assert.throws(()=>selectedFlightBridgeWarmupPlan(a,a,start,width),/Invalid flight bridge/);
+ const main=read('main.ts'),body=main.slice(main.indexOf('async function prepareSelectedFlightBridge'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ assert.match(body,/withStartupFlightView\(rider,view,x,y,z,heading/);
+ assert.match(body,/await warmObjectTextures\(renderer,root,signal\)/);
+ assert.match(body,/warmRideShadows\(renderer,scene,rider,x,z,view,true,true,\{batch,finish:i===stations.length-1,requireGpuCompletion:true\}\)/);
+ assert.match(body,/batch\.dispose\(\)/);assert.match(body,/hero\.root\.visible=heroVisible/);assert.match(body,/scenePreparing=wasPreparing;resetFrameClock=true/);
+ assert.doesNotMatch(body,/core\.(?:advance|reset)\(|hover!\.sim\.(?:advance|reset)\(|setQuality\(|setPixelRatio\(/);
+ const hover=read('hover.ts');
+ assert.match(hover,/withStartupFlightView[\s\S]*?await prepare\(\);[\s\S]*?finally\{\s*model\.position\.copy\(position\);model\.rotation\.copy\(rotation\);model\.visible=visible/);
 });

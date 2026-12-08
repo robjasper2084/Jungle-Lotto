@@ -9,7 +9,7 @@ import {beginWarmupContextGuard,finishWarmShadowPrograms,type PendingShadowProgr
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,primeDepthProgramStatus=false,transaction?:{batch:WarmupProgramBatch;finish:boolean}){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,primeDepthProgramStatus=false,transaction?:{batch:WarmupProgramBatch;finish:boolean;requireGpuCompletion?:boolean}){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  if(gl.isContextLost()){
   if(primeDepthProgramStatus)throw Error('WebGL context lost before shader warmup');
@@ -109,13 +109,15 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const gate=new GpuFrameGate(gl);
  const deadline=performance.now()+3000;
  try{
-  gate.submitted();
+  const submitted=gate.submitted();
+  if(transaction?.requireGpuCompletion&&!submitted)throw Error('Flight warmup GPU fence was not submitted');
   while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline){
    assertCurrent();
    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
    assertCurrent();
   }
   assertCurrent();
+  if(transaction?.requireGpuCompletion&&gate.pending)throw Error('Flight warmup GPU fence did not retire before the existing deadline');
  }finally{gate.clear();}
  }finally{contextGuard?.dispose();}
 }

@@ -63,3 +63,16 @@ export function stageBridgeWarmupActor(root:Object3D,parts:readonly Object3D[],f
  }catch(error){restore();throw error;}
  return restore;
 }
+
+/** Loading-only flight stations, not a new path for the simulation. */
+export function selectedFlightBridgeWarmupPlan(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
+ const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+ if(!Number.isFinite(length)||length<=0||!launch.every(Number.isFinite))throw Error('Invalid flight bridge preparation geometry');
+ const along=Math.max(0,Math.min(1,((launch[0]-a[0])*dx+(launch[1]-a[1])*dz)/(length*length)));
+ if(Math.hypot(launch[0]-a[0]-dx*along,launch[1]-a[1]-dz*along)>320)return [];
+ const stations=bridgeGameplayWarmupPlan(a,b,launch,width).map(view=>({...view,clearance:1.4}));
+ // Reuse a measured late-span location at the supplemental native flight
+ // test altitude. This is a render station only, not an inferred video pose.
+ const measured=stations[1];
+ return [...stations,{...measured,clearance:18}];
+}
