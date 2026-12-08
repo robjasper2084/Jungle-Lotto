@@ -144,6 +144,9 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  let liveCloud:CloudShape|undefined,liveCloudTarget:CloudShape|undefined,liveCloudTime=-Infinity,liveCloudMode:SkySettings['clouds']|undefined;
  const liveAvailable=()=>liveSelected&&!goldLight&&!sharedEnvironment.active;
  const liveActive=()=>liveAvailable()&&!titlePreview;
+ // The opt-in station fetch need not wait for the first playable frame.
+ // Keep the authored title sky; the report is only applied in exploration.
+ if(liveAvailable()&&!document.hidden)liveWeather.poll(Date.now());
  const clearLiveCloud=()=>{liveCloud=undefined;liveCloudTarget=undefined;liveCloudTime=-Infinity;liveCloudMode=undefined;if(scene.userData.detroitLiveMonth!==undefined){delete scene.userData.detroitLiveMonth;getWorldWeather(scene)?.clearLiveObservation();}};
  const setLiveEarth=(enabled:boolean)=>{liveSelected=enabled&&liveAllowed;if(liveSelected)goldLight=false;else{liveWeather.cancel();clearLiveCloud();}};
  const liveStatus=()=>!liveAllowed?'Live Earth is disabled for the fixed reference review':liveSelected?(sharedEnvironment.active?'Room sky takes precedence':titlePreview?'Live Detroit sky begins when exploring':liveWeather.status(Date.now())+(getWorldWeather(scene)?'':' · full precipitation needs Live Earth reload')):'Cinematic time and weather';
@@ -191,14 +194,18 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  function configure(next:Partial<SkySettings>){setLiveEarth(false);goldLight=false;settings=normalizeSky({...settings,hour,...next});hour=settings.hour;try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}}
  function setArtStyle(next:ArtStyleId,applyTime=true){artStyle=normalizeArtStyle(next);if(applyTime)configure(artStyleSkyPreset(artStyle));try{localStorage.setItem(ART_STYLE_KEY,artStyle);}catch{/* local-only */}}
  function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);hour=advanceHour(hour,seconds,settings,running);
-  if(liveActive()&&!document.hidden){
-   const now=Date.now(),sample=liveClock.sample(now);liveWeather.poll(now);
+  const weatherAvailable=liveAvailable(),weatherNow=weatherAvailable&&!document.hidden?Date.now():null;
+  // Continue the same bounded observation/retry while the selector is open,
+  // rather than cancelling and restarting the request at the preview boundary.
+  if(weatherNow!==null)liveWeather.poll(weatherNow);
+  if(!titlePreview&&weatherNow!==null){
+   const now=weatherNow,sample=liveClock.sample(now);
    const report=liveWeather.fresh(now);const observed=report?.clouds??settings.clouds;
    scene.userData.detroitLiveMonth=sample.month;getWorldWeather(scene)?.setLiveObservation(report?.weather??null);
    if(!liveCloudTarget||liveCloudMode!==observed||liveCloudTime!==sample.timestamp){liveCloudTarget=cloudShape(observed,sample.paletteHour);liveCloudTime=sample.timestamp;liveCloudMode=observed;}
    liveCloud??=cloudShape(settings.clouds,sample.paletteHour);
    cloudTransition(liveCloud,liveCloudTarget,seconds);
-  }else if(!liveAvailable()||titlePreview){liveWeather.cancel();clearLiveCloud();}
+  }else if(!weatherAvailable||titlePreview){if(!weatherAvailable)liveWeather.cancel();clearLiveCloud();}
   if(running&&!reduced)cloudClock+=Math.min(Math.max(seconds,0),.1);}
  function synchronizeEnvironment(environment:SkyEnvironment|null){sharedEnvironment.synchronize(environment);lastVolumeFrame=-1;}
  function update(camera:T.Camera,x:number,z:number){

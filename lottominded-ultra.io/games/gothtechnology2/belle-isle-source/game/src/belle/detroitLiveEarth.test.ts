@@ -134,3 +134,20 @@ test('one timed-out initial weather request earns one bounded retry without chan
   assert.equal(observations.fresh(now),null);
  }finally{observations.cancel();t.mock.timers.reset();}
 });
+
+test('an early opt-in station request can finish during preview and supply the first exploration frame without a duplicate fetch',async t=>{
+ const now=Date.now(),timestamp=new Date(now).toISOString();
+ let calls=0,resolveReport:(response:Response)=>void=()=>{};
+ t.mock.method(globalThis,'fetch',()=>new Promise<Response>(resolve=>{calls++;resolveReport=resolve;}));
+ const observations=new DetroitCloudObservations();
+ try{
+  observations.poll(now);
+  observations.poll(now+1);observations.poll(now+2);
+  assert.equal(calls,1);assert.equal(observations.fresh(now+2),null);
+  resolveReport(new Response(JSON.stringify({properties:{timestamp,textDescription:'Clear',cloudLayers:[{amount:'CLR'}]}}),{status:200}));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  observations.poll(now+60000);
+  assert.equal(calls,1);assert.equal(observations.fresh(now+60000)?.clouds,'clear');
+  assert.equal(observations.fresh(now+WEATHER_MAX_AGE_MS+1),null);
+ }finally{observations.cancel();}
+});

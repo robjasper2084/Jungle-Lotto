@@ -103,3 +103,13 @@ test('preparation defers the latest control until both locks clear without repla
  assert.match(read('mobileHud.ts'),/toggle\.onclick=openMenu/);
  assert.match(read('mobileHud.ts'),/return \{clear,held,openMenu,closeMenu,/);
 });
+
+test('opted-in station prefetch survives title preview without applying live weather to it',()=>{
+ const sky=read('islandSky.ts');
+ assert.match(sky,/const liveAvailable=\(\)=>liveSelected&&!goldLight&&!sharedEnvironment\.active/);
+ assert.match(sky,/if\(liveAvailable\(\)&&!document\.hidden\)liveWeather\.poll\(Date\.now\(\)\)/);
+ assert(sky.indexOf('if(liveAvailable()&&!document.hidden)liveWeather.poll(Date.now())')<sky.indexOf('const uniforms='));
+ assert.match(sky,/if\(weatherNow!==null\)liveWeather\.poll\(weatherNow\);\s*if\(!titlePreview&&weatherNow!==null\)\{[\s\S]*?getWorldWeather\(scene\)\?\.setLiveObservation/);
+ assert.match(sky,/else if\(!weatherAvailable\|\|titlePreview\)\{if\(!weatherAvailable\)liveWeather\.cancel\(\);clearLiveCloud\(\);\}/);
+ assert.match(sky,/else\{liveWeather\.cancel\(\);clearLiveCloud\(\);\}/);
+});
