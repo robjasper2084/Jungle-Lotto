@@ -7,7 +7,7 @@ test('the Metal OneWheel launch warms the selected gameplay scene on touch devic
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  assert.match(prepare,/const prepareView=async\(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false\)=>/);
- assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\)/);
+ assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot\)/);
  assert.match(prepare,/const warmApproach=warmCrossing&&appleMetal;\s*if\(warmApproach\)\{/);
  assert.match(prepare,/{fraction:\.8,fullScreen:true},{fraction:\.94,fullScreen:true},{fraction:1\+55\/Math\.hypot\(dx,dz\),fullScreen:true}/);
  assert.match(prepare,/graphics.value==='high'\?\[\{fraction:1\+285\/Math\.hypot\(dx,dz\),fullScreen:true\}\]/);
@@ -52,10 +52,10 @@ test('Jetson bridge warmup submits the selected elevated full-quality views befo
  assert.match(aerial,/new T\.PerspectiveCamera\(fp\?72:63,camera\.aspect,\.08,22000\)/);
  assert.match(aerial,/for\(const offset of \[-28,0,14,32,190,250\]\)/);
  assert.match(aerial,/world\.sky\.preview\(false\);\s*try\{[\s\S]*?world\.sky\.tick\(0,false,reduced\);/);
- assert.match(aerial,/world\.update\(clock,stationX,stationZ,flightView,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true\);[\s\S]*?stations\.push/);
+ assert.match(aerial,/world\.update\(clock,stationX,stationZ,flightView,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot\);[\s\S]*?stations\.push/);
  assert.match(aerial,/finally\{\s*world\.sky\.preview\(!SUNSET_REFERENCE\);\s*world\.sky\.tick\(0,false,reduced\);[\s\S]*?await prepareView\(x,y,z,headingY,true,false\);/);
  assert.doesNotMatch(aerial,/core\.(?:reset|advance)|\.sim\.|setQuality\(|setBudget\(|setPixelRatio\(/);
- assert.match(main,/if\(!active&&!signal\?\.aborted\)await prepareRideShadows\(model,core\.current\.x,core\.current\.z,\{aerialCrossing:hover\?\.vehicle==='jetson'\}\)/);
+ assert.match(main,/if\(!active&&!signal\?\.aborted\)await prepareRideShadows\(model,core\.current\.x,core\.current\.z,\{aerialCrossing:hover\?\.vehicle==='jetson',forceFlightRoot:verticalFlightPreview\(window\.location\.search\)&&\(hover\?\.vehicle==='jetson'\|\|hover\?\.vehicle==='hoverbike'\)\}\)/);
  assert.match(main,/world:world\.stats,jetsonBridgeWarmup,batchIndirectUpdates/);
 });
 
@@ -77,4 +77,11 @@ test('automatic recovery is bounded until a replacement renderer presents a real
  assert.match(guard,/webglcontextcreationerror',\(\)=>lost\(true\)/);
  assert.match(guard,/if\(failed\|\|gl\.isContextLost\(\)\)return;\s*try\{sessionStorage\.removeItem\(pendingKey\)\}/);
  assert.match(main,/if\(!prepared&&!graphicsGuard\.check\(gameGl\)\)return;\s*if\(!prepared\)\{graphicsGuard\.presented\(gameGl\)/);
+});
+
+test('authored Flight V2 preparation is opt-in and the original ride preparation default is retained',()=>{
+ const main=read('main.ts');
+ assert.match(main, /import \{verticalFlightPreview\} from '\.\/verticalFlightController\.ts';/);
+ assert.match(main, /\{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false\}=\{\}/);
+ assert.match(main, /forceFlightRoot:verticalFlightPreview\(window\.location\.search\)&&\(hover\?\.vehicle==='jetson'\|\|hover\?\.vehicle==='hoverbike'\)/);
 });

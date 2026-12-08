@@ -84,3 +84,24 @@ test('explicit authored actor preparation restores culling and visibility even w
  assert.equal(mesh.frustumCulled,true);assert.equal(rider.visible,false);assert.equal(scissorTest,false);
  mesh.geometry.dispose();mesh.material.dispose();
 });
+
+test('authored aircraft mesh preparation submits out-of-frustum depth and color bindings then restores original flags',async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+ const depth=new MeshDepthMaterial(),lamp=new DirectionalLight();lamp.castShadow=true;
+ rider.add(mesh);rider.visible=false;scene.add(rider,lamp,lamp.target);
+ const scissor=new Vector4(7,8,900,600);let scissorTest=false;
+ let target:WebGLRenderTarget|null=null;
+ const calls:{depth:boolean;count:number}[]=[];
+ const draw:WebGLRenderer['renderBufferDirect']=(_camera,drawScene,geometry)=>{calls.push({depth:drawScene===null,count:geometry.drawRange.count});};
+ const fake={shadowMap:{enabled:true,needsUpdate:false},renderBufferDirect:draw,
+  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget:(v:WebGLRenderTarget|null)=>{target=v;},
+  getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>scissorTest,setScissor:(v:Vector4|number,y:number,w:number,h:number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(v,y,w,h);},setScissorTest:(v:boolean)=>{scissorTest=v;},
+  render(active:Scene,camera:PerspectiveCamera){assert.equal(active,scene);assert.equal(rider.visible,true);assert.equal(mesh.frustumCulled,false);this.renderBufferDirect(camera,target?null!:scene,mesh.geometry,target?depth:mesh.material,mesh,null!);}
+ };
+ try{
+  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,421,628,view,true,true);
+  assert.deepEqual(calls,[{depth:true,count:3},{depth:false,count:Infinity}]);assert.equal(mesh.geometry.drawRange.count,Infinity);
+  assert.equal(rider.visible,false);assert.equal(mesh.frustumCulled,true);assert.equal(fake.renderBufferDirect,draw);assert.equal(target,null);assert.equal(scissorTest,false);assert.deepEqual(scissor.toArray(),[7,8,900,600]);
+ }finally{mesh.geometry.dispose();mesh.material.dispose();depth.dispose();}
+});
