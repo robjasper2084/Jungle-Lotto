@@ -3,6 +3,7 @@
 export const renderSubmissionOperationNames = [
   'matrix', 'directDraw', 'bufferData', 'bufferSubData', 'textureUpload',
   'programCompile', 'programLink', 'programStatus', 'programUse', 'draw',
+  'multisampleStorage', 'framebufferBlit', 'uniformReflection', 'attributeReflection',
 ] as const;
 export type RenderSubmissionOperationName = typeof renderSubmissionOperationNames[number];
 const operationBits=Object.fromEntries(renderSubmissionOperationNames.map((name,index)=>[name,1<<index])) as Record<RenderSubmissionOperationName,number>;
@@ -16,7 +17,9 @@ export interface RenderDirectDrawRow {
   objectId:number|null; object:string; parentId:number|null; parent:string;
   geometryId:number|null; materialId:number|null; material:string; materialType:string;
 }
+export interface BridgeMaterialQueryRow extends RenderDirectDrawRow {statusCalls:number;statusCpuMs:number;}
 export interface RenderSubmissionFrame {
+  bridgeMaterialQueries?:BridgeMaterialQueryRow[];
   operations:Record<RenderSubmissionOperationName,RenderSubmissionOperation>;
   invalidObservations:number;
   topDirectDraws:RenderDirectDrawRow[];
@@ -45,25 +48,29 @@ const notes = [
   'directDraw includes its nested GL work. outsideDirectCpuMs counts only portions with no active directDraw scope; outsideDirectCalls classifies call entry. Both outside fields are zero for directDraw itself.',
   'matrix wraps only the supplied world scene updateMatrixWorld; separate camera and other-object matrix updates are not intercepted.',
   'Only the listed core-context methods are intercepted. Extension calls, including WEBGL_multi_draw, are not intercepted. Missing or failed hooks make coverage partial.',
-  'Program status includes status/log and uniform/attribute introspection calls. Texture operations include allocation, copy and mipmap calls. Calls and durations are observations of the original invocations.',
+  'Bridge material receipts attribute status/log calls inside matching original direct draws; nested draws are inclusive. Labels are observed names, not a GPU execution or material-identity certification. At most eight matching draws are retained per callback.',
+  'Program status measures status/log calls only; uniformReflection and attributeReflection separately measure the original uniform and vertex attribute queries. Earlier report versions grouped these operations. Texture operations include allocation, copy and mipmap calls. Calls and durations are observations of the original invocations.',
+  'multisampleStorage observes explicit renderbufferStorageMultisample allocation calls. framebufferBlit observes explicit blitFramebuffer calls (including possible MSAA resolves, not exclusively resolves). Browser-internal default framebuffer allocations and resolves and extension methods are not observable here. CPU durations are not GPU time.',
 ];
 const glHooks:readonly (readonly [string,RenderSubmissionOperationName])[] = [
   ['bufferData','bufferData'], ['bufferSubData','bufferSubData'],
+  ['renderbufferStorageMultisample','multisampleStorage'], ['blitFramebuffer','framebufferBlit'],
   ...['texImage2D','texSubImage2D','texImage3D','texSubImage3D',
     'compressedTexImage2D','compressedTexSubImage2D','compressedTexImage3D','compressedTexSubImage3D',
     'texStorage2D','texStorage3D','copyTexImage2D','copyTexSubImage2D','copyTexSubImage3D','generateMipmap']
     .map(name=>[name,'textureUpload'] as const),
   ['compileShader','programCompile'], ['linkProgram','programLink'],
-  ...['getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog',
-    'getUniformLocation','getAttribLocation','getActiveUniform','getActiveAttrib',
-    'getUniformBlockIndex','getActiveUniformBlockParameter','getUniformIndices','getActiveUniforms']
+  ...['getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog']
     .map(name=>[name,'programStatus'] as const),
+  ...['getUniformLocation','getActiveUniform','getUniformBlockIndex','getActiveUniformBlockParameter','getUniformIndices','getActiveUniforms']
+    .map(name=>[name,'uniformReflection'] as const),
+  ...['getAttribLocation','getActiveAttrib'].map(name=>[name,'attributeReflection'] as const),
   ['useProgram','programUse'],
   ...['drawArrays','drawElements','drawRangeElements','drawArraysInstanced','drawElementsInstanced']
     .map(name=>[name,'draw'] as const),
 ];
 type Callable = (this:unknown,...args:unknown[])=>unknown;
-type Token = {epoch:number; operation:RenderSubmissionOperationName; start:number|undefined; faults:number};
+type Token = {epoch:number; operation:RenderSubmissionOperationName; start:number|undefined; faults:number;statusBefore?:{calls:number;cpuMs:number}};
 type InstalledHook = {target:object; method:string; own:PropertyDescriptor|undefined; wrapper:Callable; coverage:RenderSubmissionHookCoverage};
 const isObject=(value:unknown):value is object=>value!==null&&(typeof value==='object'||typeof value==='function');
 const operation=():RenderSubmissionOperation=>({calls:0,cpuMs:0,maxCpuMs:0,outsideDirectCalls:0,outsideDirectCpuMs:0});
@@ -91,15 +98,25 @@ export function copyRenderSubmissionFrame(value:unknown):RenderSubmissionFrame|n
       result.operations[name]={calls:item.calls,cpuMs:item.cpuMs,maxCpuMs:item.maxCpuMs,
         outsideDirectCalls:item.outsideDirectCalls,outsideDirectCpuMs:item.outsideDirectCpuMs};
     }
-    for(const row of source.topDirectDraws){
+    const copyDraw=(row:RenderDirectDrawRow):RenderDirectDrawRow|null=>{
       if(!row||!Number.isFinite(row.cpuMs)||row.cpuMs<0)return null;
       for(const key of ['objectId','parentId','geometryId','materialId'] as const)
         if(row[key]!==null&&(!Number.isSafeInteger(row[key])||row[key]!<0))return null;
       for(const key of ['object','parent','material','materialType'] as const)
         if(typeof row[key]!=='string'||row[key].length>96)return null;
-      result.topDirectDraws.push({cpuMs:row.cpuMs,objectId:row.objectId,object:row.object,
+      return {cpuMs:row.cpuMs,objectId:row.objectId,object:row.object,
         parentId:row.parentId,parent:row.parent,geometryId:row.geometryId,
-        materialId:row.materialId,material:row.material,materialType:row.materialType});
+        materialId:row.materialId,material:row.material,materialType:row.materialType};
+    };
+    for(const row of source.topDirectDraws){const copied=copyDraw(row);if(!copied)return null;result.topDirectDraws.push(copied);}
+    if(source.bridgeMaterialQueries!==undefined){
+      if(!Array.isArray(source.bridgeMaterialQueries)||source.bridgeMaterialQueries.length>8)return null;
+      result.bridgeMaterialQueries=[];
+      for(const row of source.bridgeMaterialQueries){
+        const copied=copyDraw(row);
+        if(!copied||!Number.isSafeInteger(row.statusCalls)||row.statusCalls<0||!Number.isFinite(row.statusCpuMs)||row.statusCpuMs<0)return null;
+        result.bridgeMaterialQueries.push({...copied,statusCalls:row.statusCalls,statusCpuMs:row.statusCpuMs});
+      }
     }
     return result;
   }catch{return null;}
@@ -164,7 +181,8 @@ class SubmissionProbe implements RenderSubmissionProbe {
     const stats=this.frame.operations[operation];stats.calls++;
     if(operation!=='directDraw'&&this.depths.directDraw===0)stats.outsideDirectCalls++;
     if(this.depths[operation]++===0)this.activeOperations|=operationBits[operation];
-    return {epoch,operation,start,faults:this.faults};
+    const status=this.frame.operations.programStatus;
+    return {epoch,operation,start,faults:this.faults,...(operation==='directDraw'?{statusBefore:{calls:status.calls,cpuMs:status.cpuMs}}:{})};
   }
   private leave(token:Token,args:unknown[]){
     if(!this.active||token.epoch!==this.epoch)return;
@@ -175,7 +193,10 @@ class SubmissionProbe implements RenderSubmissionProbe {
     const duration=end-token.start;
     if(!Number.isFinite(duration)||duration<0){this.invalid();return;}
     const stats=this.frame.operations[token.operation];stats.maxCpuMs=Math.max(stats.maxCpuMs,duration);
-    if(token.operation==='directDraw')this.recordDraw(duration,args);
+    if(token.operation==='directDraw'){
+      const status=this.frame.operations.programStatus,before=token.statusBefore;
+      this.recordDraw(duration,args,before?{calls:status.calls-before.calls,cpuMs:Math.max(0,status.cpuMs-before.cpuMs)}:undefined);
+    }
   }
   private read(value:unknown,key:string):unknown {
     if(!isObject(value))return;
@@ -190,17 +211,24 @@ class SubmissionProbe implements RenderSubmissionProbe {
   }
   private id(value:unknown):number|null{return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;}
   private label(value:unknown):string{return typeof value==='string'?value.slice(0,96):'';}
-  private recordDraw(cpuMs:number,args:unknown[]){
-    const top=this.frame.topDirectDraws;
-    if(top.length===3&&cpuMs<=top[2].cpuMs)return;
+  private recordDraw(cpuMs:number,args:unknown[],status?:{calls:number;cpuMs:number}){
+    const top=this.frame.topDirectDraws,keepTop=top.length<3||cpuMs>top[2].cpuMs;
+    const hasStatus=!!status&&(status.calls>0||status.cpuMs>0);
+    if(!keepTop&&!hasStatus)return;
     const object=args[4],material=args[3],geometry=args[2],parent=this.read(object,'parent');
     const row:RenderDirectDrawRow={cpuMs,
       objectId:this.id(this.read(object,'id')),object:this.label(this.read(object,'name')),
       parentId:this.id(this.read(parent,'id')),parent:this.label(this.read(parent,'name')),
       geometryId:this.id(this.read(geometry,'id')),materialId:this.id(this.read(material,'id')),
       material:this.label(this.read(material,'name')),materialType:this.label(this.read(material,'type'))};
-    if(top.length<3)top.push(row);else top[2]=row;
-    top.sort((a,b)=>b.cpuMs-a.cpuMs);
+    if(keepTop){if(top.length<3)top.push(row);else top[2]=row;top.sort((a,b)=>b.cpuMs-a.cpuMs);}
+    if(hasStatus&&status&&/macarthur|concrete|limestone|steel|spandrel|cutwater/i.test(row.object+' '+row.parent+' '+row.material)){
+      const queries=this.frame.bridgeMaterialQueries??=[];
+      const candidate={...row,statusCalls:status.calls,statusCpuMs:status.cpuMs};
+      if(queries.length<8)queries.push(candidate);
+      else if(candidate.statusCpuMs>queries[7].statusCpuMs||(candidate.statusCpuMs===queries[7].statusCpuMs&&candidate.statusCalls>queries[7].statusCalls))queries[7]=candidate;
+      queries.sort((a,b)=>b.statusCpuMs-a.statusCpuMs||b.statusCalls-a.statusCalls);
+    }
   }
   private install(target:object|undefined,method:string,kind:RenderSubmissionOperationName,name:string){
     const coverage:RenderSubmissionHookCoverage={name,status:'missing'};this.hookCoverage.push(coverage);
