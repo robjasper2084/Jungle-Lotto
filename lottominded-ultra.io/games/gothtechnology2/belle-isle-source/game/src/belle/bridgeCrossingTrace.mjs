@@ -39,7 +39,7 @@ export class BridgeCrossingTrace {
   if(frame.submission&&frame.submission.invalidObservations===0){
    const measured={};
    for(const name of operations){const item=frame.submission.operations?.[name];if(item&&Number.isSafeInteger(item.calls)&&item.calls>=0&&finite(item.cpuMs)&&item.cpuMs>=0&&finite(item.maxCpuMs)&&item.maxCpuMs>=0)measured[name]={calls:item.calls,cpuMs:item.cpuMs,maxCpuMs:item.maxCpuMs};}
-   row.submission={operations:measured,topDirectDraws:(frame.submission.topDirectDraws??[]).slice(0,3).map(draw=>({...draw}))};
+   row.submission={operations:measured,topDirectDraws:(frame.submission.topDirectDraws??[]).slice(0,3).map(draw=>({...draw})),bridgeMaterialQueries:(frame.submission.bridgeMaterialQueries??[]).slice(0,8).map(draw=>({...draw}))};
   }
   this.count++;if(frame.frameMs>=TARGET_MS)this.overBudget++;
   if(frame.frameMs>250)this.over250++;
