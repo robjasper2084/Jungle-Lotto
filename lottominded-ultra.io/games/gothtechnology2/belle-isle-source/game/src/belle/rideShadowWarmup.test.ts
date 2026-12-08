@@ -131,3 +131,24 @@ test('classifies original scene preparation errors without modifying its pinned 
  const typed=new VehicleReadinessError('GPU_FENCE_TIMEOUT','Fence did not retire');
  assert.equal(vehicleShaderPreparationError(typed),typed);
 });
+
+// The diagnostic must not grant readiness when only the earlier commands
+// finish. The final fence remains mandatory, with no extra flush or wait.
+for(const earlierRetired of [true,false])test(`strict warmup reports an ${earlierRetired?'retired':'pending'} depth checkpoint on final fence timeout`,async t=>{
+ const scene=new Scene(),rider=new Group(),lamp=new DirectionalLight(),view=new PerspectiveCamera();
+ const mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial()),depth=new MeshDepthMaterial();
+ rider.add(mesh);scene.add(rider,lamp,lamp.target);lamp.castShadow=true;rider.visible=false;
+ let created=0,flushed=0;const deleted:number[]=[],polls:number[]=[];let renderTarget:WebGLRenderTarget|null=null;
+ const gl={isContextLost:()=>false,SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,TIMEOUT_EXPIRED:4,
+  fenceSync:()=>++created,flush(){flushed++;},deleteSync:(id:number)=>deleted.push(id),
+  clientWaitSync:(id:number,flags:number,timeout:number)=>{assert.equal(flags,0);assert.equal(timeout,0);polls.push(id);return id===1&&earlierRetired?2:4;}};
+ const fake={shadowMap:{enabled:true,needsUpdate:false},renderBufferDirect(..._args:unknown[]){},properties:{get:()=>({})},
+  getContext:()=>gl,getRenderTarget:()=>renderTarget,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  setRenderTarget:(value:WebGLRenderTarget|null)=>{renderTarget=value;},getScissor:(v:Vector4)=>v.set(0,0,10,10),getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(s:Scene,c:PerspectiveCamera){if(renderTarget)this.renderBufferDirect(c,null,mesh.geometry,depth,mesh,null);else this.renderBufferDirect(c,s,mesh.geometry,mesh.material,mesh,null);}};
+ let calls=0;t.mock.method(performance,'now',()=>calls++===0?0:3001);
+ try{
+  await assert.rejects(warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true),{code:'GPU_FENCE_TIMEOUT',message:new RegExp('initial depth checkpoint='+(earlierRetired?'retired':'pending'))});
+  assert.equal(created,2);assert.equal(flushed,1);assert.deepEqual(polls,[2,1]);assert.deepEqual(deleted,[2,1]);assert.equal(rider.visible,false);assert.equal(renderTarget,null);
+ }finally{mesh.geometry.dispose();mesh.material.dispose();depth.dispose();}
+});

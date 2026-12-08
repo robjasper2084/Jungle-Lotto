@@ -57,6 +57,19 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   light.shadow.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
  }
  rider.visible=true;
+ // A diagnostic-only checkpoint between the initial depth pass and the
+ // launch draw. The original final fence still decides readiness. Do not
+ // flush or wait here: preserve submission order and the existing deadline.
+ let depthCheckpoint:WebGLSync|null=null;
+ const depthStatus=()=>{
+  if(!depthCheckpoint)return 'unavailable';
+  try{
+   if(gl.isContextLost())return 'context-lost';
+   const status=gl.clientWaitSync(depthCheckpoint,0,0);
+   return status===gl.ALREADY_SIGNALED||status===gl.CONDITION_SATISFIED?'retired':status===gl.TIMEOUT_EXPIRED?'pending':'unknown';
+  }catch{return 'unknown';}
+ };
+ try{
  try{
   if(target){
    renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
@@ -70,6 +83,9 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    };
    renderer.setRenderTarget(target);
    renderer.render(scene,camera);
+   if(verifyDrawPrograms&&launchView&&!gl.isContextLost()){
+    try{depthCheckpoint=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);}catch{/* diagnostic unavailable; final readiness is unchanged */}
+   }
   }
   if(launchView){
    // A render target uses different color output state from the screen.
@@ -102,7 +118,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   if(verifyDrawPrograms){
    if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');
-   if(gate.pending)throw new VehicleReadinessError('GPU_FENCE_TIMEOUT','Ride draw preparation GPU completion was not confirmed');
+   if(gate.pending)throw new VehicleReadinessError('GPU_FENCE_TIMEOUT',`Ride draw preparation GPU completion was not confirmed; initial depth checkpoint=${depthStatus()}`);
    readinessStage='program';
    if(!riderProgram||!programs.size)throw new VehicleReadinessError('RESOURCE_NOT_READY','Ride draw preparation did not exercise the selected model');
    const extension=gl.getExtension('KHR_parallel_shader_compile');
@@ -114,5 +130,8 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    }
   }
  }catch(error){if(verifyDrawPrograms)throw vehicleReadinessError(error,readinessStage==='fence'?'GPU_FENCE_FAILED':'SHADER_COMPILATION_FAILED');throw error;}finally{gate.clear();}
+ }finally{
+  if(depthCheckpoint&&!gl.isContextLost())gl.deleteSync(depthCheckpoint);
+ }
 }
 
