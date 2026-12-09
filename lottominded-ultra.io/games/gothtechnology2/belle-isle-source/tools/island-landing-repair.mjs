@@ -130,3 +130,80 @@ export function repairIslandLandingPavement(map,meta,bytes){
  for(const chunk of chunks){output.set(chunk,cursor);cursor+=chunk.byteLength;}
  return {meta:{...meta,groups,triangles,bytes:offset},bytes:output,repairs};
 }
+
+// Preserve both levels of the Jefferson approach, including the lower path.
+// Only split the measured mixed-height triangles at the abutment plane.
+export function repairMainlandLandingPavement(map,meta,bytes){
+ if(meta.stride!==8||bytes.byteLength!==meta.bytes)throw Error('Unexpected pavement layout');
+ const bridge=map.bridge,ux=(bridge.b[0]-bridge.a[0])/bridge.length,uz=(bridge.b[1]-bridge.a[1])/bridge.length;
+ const local=(x,z)=>[(x-bridge.a[0])*ux+(z-bridge.a[1])*uz,(x-bridge.a[0])*uz-(z-bridge.a[1])*ux];
+ const world=(s,w)=>[bridge.a[0]+ux*s+uz*w,bridge.a[1]+uz*s-ux*w];
+ const grade=(s,w)=>2+4*smooth((s+180)/180)*(1-smooth((Math.abs(w)-13)/25));
+ const normal=(x,z)=>{const h=(x,z)=>grade(...local(x,z)),step=.15,dx=(h(x+step,z)-h(x-step,z))/(2*step),dz=(h(x,z+step)-h(x,z-step))/(2*step),n=Math.hypot(dx,1,dz);return [-dx/n,1/n,-dz/n];};
+ const groups=[],chunks=[],repairs=[];let offset=0,triangles=0;
+ for(const part of meta.groups){
+  const raw=new Float32Array(bytes.buffer,bytes.byteOffset+part.offset,part.vertices*8);
+  let packed=raw,indices=part.indices,ranges=part.ranges;
+  if(part.kind==='asphalt'||part.kind==='concrete'){
+   const coords=Array.from({length:part.vertices},(_,i)=>local(raw[i*8],raw[i*8+2]));
+   const mixed=new Set(),touched=new Set();
+   for(let i=0;i<indices.length;i+=3){
+    const ids=indices.slice(i,i+3),points=ids.map(v=>[...coords[v],raw[v*8+1]]);
+    if(Math.max(...points.map(q=>q[0]))<-5||Math.min(...points.map(q=>q[0]))>5||Math.min(...points.map(q=>Math.abs(q[1])))>18||Math.max(...points.map(q=>q[2]))-Math.min(...points.map(q=>q[2]))<=2)continue;
+    if(!points.every(([s,w,y])=>Math.abs(s)<1&&Math.abs(w)<14&&(s<0?y>5.9:Math.abs(y-2.065)<.01)))throw Error('Unexpected Jefferson abutment pavement adjacency');
+    if(!points.some(q=>q[0]<0)||!points.some(q=>q[0]>=0))throw Error('Unexpected Jefferson pavement level');
+    mixed.add(i);ids.forEach(v=>touched.add(v));
+   }
+   if(mixed.size){
+    const copy=new Float32Array(raw.length);new Uint32Array(copy.buffer).set(new Uint32Array(raw.buffer,raw.byteOffset,raw.length));
+    let normals=0;for(const id of touched){const [s]=coords[id],k=id*8;if(Math.abs(s)>.22)continue;copy.set(s<0?normal(raw[k],raw[k+2]):[0,1,0],k+3);normals++;}
+    const appended=[],edges=new Map(),out=[],outRanges=[];
+    const row=i=>i<part.vertices?copy.subarray(i*8,i*8+8):appended[i-part.vertices];
+    function seam(a,b,upper){
+     const key=(a<b?a+':'+b:b+':'+a)+':'+upper;
+     if(edges.has(key))return edges.get(key);
+     const [sa,wa]=coords[a],[sb,wb]=coords[b],t=sa/(sa-sb),w=wa+(wb-wa)*t,[x,z]=world(0,w);
+     const vertex=Float32Array.from([x,(upper?grade(0,w):2)+.065,z,...(upper?normal(x,z):[0,1,0]),x/8,z/8]);
+     const id=part.vertices+appended.length;appended.push(vertex);edges.set(key,id);return id;
+    }
+    let rangeIndex=0,range=part.ranges?.[0]?.slice(),lastRangeEnd=0,slivers=0,maxAreaError=0;
+    const projected=(a,b,c)=>{const p=row(a),q=row(b),r=row(c);return (q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]);};
+    function append(a,b,c){
+     const cy=projected(a,b,c);
+     if(Math.abs(cy)<1e-7){slivers++;return 0;}
+     if(cy<0)[b,c]=[c,b];out.push(a,b,c);
+     if(range)for(const id of [a,b,c]){const v=row(id);for(let k=0;k<3;k++){range[1+k]=Math.min(range[1+k],Math.floor(v[k]*100)/100);range[4+k]=Math.max(range[4+k],Math.ceil(v[k]*100)/100);}}
+     return Math.abs(cy)/2;
+    }
+    for(let i=0;i<indices.length;i+=3){
+     const ids=indices.slice(i,i+3);
+     if(!mixed.has(i))out.push(...ids);
+     else{
+      let area=0;
+      for(const upper of [true,false]){
+       const belongs=id=>upper?coords[id][0]<0:coords[id][0]>=0,polygon=[];
+       for(let j=0;j<3;j++){const a=ids[j],b=ids[(j+1)%3];if(belongs(a))polygon.push(a);if(belongs(a)!==belongs(b))polygon.push(seam(a,b,upper));}
+       for(let j=1;j+1<polygon.length;j++)area+=append(polygon[0],polygon[j],polygon[j+1]);
+      }
+      const error=Math.abs(area-Math.abs(projected(...ids))/2);maxAreaError=Math.max(maxAreaError,error);
+      if(error>.001)throw Error('Jefferson pavement projected area changed');
+     }
+     if(range&&i+3===part.ranges[rangeIndex][0]){
+      if(out.length>lastRangeEnd){range[0]=out.length;outRanges.push(range);lastRangeEnd=out.length;}
+      range=part.ranges[++rangeIndex]?.slice();
+     }
+    }
+    if(part.ranges?.length&&rangeIndex!==part.ranges.length)throw Error('Incomplete Jefferson pavement ranges');
+    packed=new Float32Array(copy.length+appended.length*8);new Uint32Array(packed.buffer).set(new Uint32Array(copy.buffer));
+    for(let i=0;i<appended.length;i++)packed.set(appended[i],copy.length+i*8);
+    repairs.push({kind:part.kind,affected:mixed.size,addedVertices:appended.length,normals,slivers,maxAreaError,before:indices.length/3,after:out.length/3});
+    indices=out;ranges=part.ranges?.length?outRanges:part.ranges;
+   }
+  }
+  const chunk=new Uint8Array(packed.buffer,packed.byteOffset,packed.byteLength);chunks.push(chunk);
+  groups.push({...part,offset,vertices:packed.length/8,indices,ranges});offset+=chunk.byteLength;triangles+=indices.length/3;
+ }
+ if(!repairs.length)return {meta,bytes,repairs};
+ const output=new Uint8Array(offset);let cursor=0;for(const chunk of chunks){output.set(chunk,cursor);cursor+=chunk.byteLength;}
+ return {meta:{...meta,groups,triangles,bytes:offset},bytes:output,repairs};
+}

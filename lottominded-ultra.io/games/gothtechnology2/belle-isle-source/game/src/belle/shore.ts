@@ -116,33 +116,36 @@ export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,g
  const world=(s:number,w:number)=>[bridge.a[0]+ux*s+uz*w,bridge.a[1]+uz*s-ux*w] as Point;
  for(const [start,end]of[[-180,0],[bridge.length,bridge.length+110]]){
   const island=start===bridge.length;
-  // The island's generated flat polygon has an exact 110 x 76 m cutout.
-  // Use the same footprint and breakpoints; retain the mainland mesh unchanged.
-  const widths=island?[...Array.from({length:21},(_,i)=>-38+i*1.25),
+  // Both flat land meshes now have matching approach cutouts. The original
+  // bridge deck and independent underpass remain outside these footprints.
+  const widths=[...Array.from({length:21},(_,i)=>-38+i*1.25),
    ...Array.from({length:12},(_,i)=>-13+(i+1)*26/12),
-   ...Array.from({length:20},(_,i)=>13+(i+1)*1.25)]:Array.from({length:33},(_,i)=>-38+76*i/32);
+   ...Array.from({length:20},(_,i)=>13+(i+1)*1.25)];
   const vertices:number[]=[],uv:number[]=[],indices:number[]=[];const rows=40,cols=widths.length-1;
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
    const s=start+(end-start)*j/rows,w=widths[i],[x,z]=world(s,w);
    // At the abutment plane, a sample on the span/low side is ambiguous.
-   // Sample the existing island grade just inside the apron, not the underpass.
-   const y=island?(j===rows||i===0||i===cols?2:terrain.height(...world(j===0?start+.001:s,w))):terrain.height(x,z)+.006;
+   // Sample each existing grade just inside its apron, not the underpass.
+   const outer=island?j===rows:j===0,abutment=island?j===0:j===rows;
+   const y=outer||i===0||i===cols?2:terrain.height(...world(abutment?(island?start+.001:end-.001):s,w));
    vertices.push(x,y,z);uv.push(x/8,z/8);
    if(j&&i){const k=j*(cols+1)+i;indices.push(k,k-cols-2,k-1,k,k-cols-1,k-cols-2);}
   }
-  if(island){
-   // Close the exposed soil wings down to the existing low ground. Leave the
+  {
+   // Close both abutments' exposed soil wings down to the low ground. Leave the
    // central 26 m to the authored concrete abutment; the under-bridge trail
    // remains open on the span side. Cap vertices have independent normals.
    for(let i=0;i<cols;i++){
     if(!(widths[i+1]<=-13||widths[i]>=13))continue;
     const k=vertices.length/3;
     for(const j of [i,i+1]){
-     const [x,y,z]=vertices.slice(j*3,j*3+3);
+     const vertex=((island?0:rows)*(cols+1)+j)*3;
+     const [x,y,z]=vertices.slice(vertex,vertex+3);
      vertices.push(x,2,z,x,y,z);uv.push(widths[j]/8,2/8,widths[j]/8,y/8);
     }
-    if(vertices[k*3+4]>2.00001)indices.push(k,k+1,k+2);
-    if(vertices[k*3+10]>2.00001)indices.push(k+1,k+3,k+2);
+    // Outward-facing winding is opposite at the two ends.
+    if(vertices[k*3+4]>2.00001)indices.push(...(island?[k,k+1,k+2]:[k,k+2,k+1]));
+    if(vertices[k*3+10]>2.00001)indices.push(...(island?[k+1,k+3,k+2]:[k+1,k+2,k+3]));
    }
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
