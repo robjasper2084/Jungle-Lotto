@@ -126,7 +126,7 @@ test('an asynchronous Seabreacher launch suspends the island from the click thro
 });
 
 test('both actual Seabreacher launch handlers pause before awaiting a module and release on failure or cancellation',async()=>{
- for(const moduleName of ['openSeabreacherReview','openSeabreacherGeographicReview'])for(const outcome of ['open','cancel','fail']){
+ for(const appleShaderReadiness of [false,true])for(const moduleName of ['openSeabreacherReview','openSeabreacherGeographicReview'])for(const outcome of ['open','cancel','fail']){
   let handler:ts.ArrowFunction|undefined;
   const find=(node:ts.Node)=>{
    if(ts.isBinaryExpression(node)&&node.left.getText(ast).endsWith('.onclick')&&ts.isArrowFunction(node.right)&&node.right.getText(ast).includes('const {'+moduleName+'}=await '))handler=node.right;
@@ -134,7 +134,7 @@ test('both actual Seabreacher launch handlers pause before awaiting a module and
   };find(ast);assert(handler,'Actual '+moduleName+' click handler');
   const events:string[]=[];let finish!:(value:unknown)=>void,reject!:(reason:unknown)=>void,allowed=true;
   const pending=new Promise((yes,no)=>{finish=yes;reject=no;});
-  const state={SEABREACHER_PREVIEW:true,seabreacherLoading:false,seabreacherReview:undefined as unknown,entry:{disabled:false,textContent:''},geographic:{disabled:false,textContent:''},
+  const state={SEABREACHER_PREVIEW:true,appleShaderReadiness,seabreacherLoading:false,seabreacherReview:undefined as unknown,entry:{disabled:false,textContent:''},geographic:{disabled:false,textContent:''},
    el:()=>({close(){events.push('menu-close');}}),allowed:()=>allowed,clear(){events.push('clear');},release(){events.push('release');},resetFrameClock:false,
    realLocation:undefined,snap:false,canvas:{focus(){}},console:{error(){events.push('error');}},loadReview(){events.push('load');return pending;}};
   const script=handler.getText(ast).replace(/await (?:import\('[^']+'\)|loadSeabreacherReview\(\))/,'await loadReview()');
@@ -147,6 +147,82 @@ test('both actual Seabreacher launch handlers pause before awaiting a module and
   assert.equal(events.includes('open'),outcome==='open');assert.equal(events.includes('error'),outcome==='fail');assert.equal(events.at(-1),'clear');
  }
 });
+
+
+ // The live dive lab exposes prepare(), unlike the preview/geographic modules.
+ // Run the actual launch handler rather than a replacement launch implementation.
+ for(const scenario of ['disabled','enabled','model-fail','module-cancel','module-fail','prepare-fail','prepare-throw','prepare-cancel'])test('actual live Seabreacher shader readiness: '+scenario,async()=>{
+  const handlers:ts.ArrowFunction[]=[];
+  const find=(node:ts.Node)=>{
+   if(ts.isBinaryExpression(node)&&node.left.getText(ast).endsWith('.onclick')&&ts.isArrowFunction(node.right)&&node.right.getText(ast).includes('const {openSeabreacherReview}=await '))handlers.push(node.right);
+   ts.forEachChild(node,find);
+  };find(ast);assert.equal(handlers.length,1);
+  const events:string[]=[],errors:string[]=[];
+  let allowed=true,disposed=false,closed!:()=>void,markLoad!:()=>void,markPrepare!:()=>void;
+  let finishLoad!:(value:unknown)=>void,rejectLoad!:(reason:unknown)=>void,finishPrepare!:()=>void,rejectPrepare!:(reason:unknown)=>void;
+  const loadEntered=new Promise<void>(yes=>{markLoad=yes;}),prepareEntered=new Promise<void>(yes=>{markPrepare=yes;});
+  const pendingLoad=new Promise((yes,no)=>{finishLoad=yes;rejectLoad=no;});
+  const pendingPrepare=new Promise<void>((yes,no)=>{finishPrepare=yes;rejectPrepare=no;});
+  const problem=Error('fixture '+scenario);
+  const opened={
+   get active(){return !disposed;},
+   dispose(){if(disposed)return;disposed=true;events.push('dispose');closed();},
+   prepare(renderer:unknown,reduced:boolean){
+    assert.equal(renderer,state.renderer);assert.equal(reduced,state.reduced);
+    assert.equal(state.seabreacherReview,opened);assert(state.seabreacherLoading);assert(state.entry.disabled);
+    events.push('prepare');markPrepare();
+    if(scenario==='prepare-throw')throw problem;
+    return pendingPrepare;
+   },
+  };
+  const state={SEABREACHER_PREVIEW:false,appleShaderReadiness:scenario!=='disabled',seabreacherLoading:false,seabreacherReview:undefined as unknown,
+   entry:{disabled:false,textContent:''},el:()=>({close(){events.push('menu-close');}}),allowed:()=>allowed,
+   clear(){events.push('clear');},release(){events.push('release');},resetFrameClock:false,realLocation:undefined,snap:false,
+   canvas:{focus(){events.push('focus');}},renderer:{},reduced:true,startupMetrics:{stage(message:string){events.push(message);}},
+   console:{error(_message:unknown,error:unknown){errors.push(String(error));}},
+   async prepareSub(){assert(state.seabreacherLoading);assert(state.entry.disabled);events.push('prepare-sub');if(scenario==='model-fail')throw problem;},
+   loadReview(){events.push('load');markLoad();return pendingLoad;},
+  };
+  const script=handlers[0].getText(ast).replace(/await loadSeabreacherReview\(\)/,'await loadReview()');
+  const click=vm.runInNewContext(ts.transpileModule('('+script+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,state) as ()=>Promise<void>;
+  const running=click();assert(state.seabreacherLoading);assert(state.entry.disabled);assert(state.resetFrameClock);
+  assert(events.indexOf('clear')>=0&&events.indexOf('clear')<events.indexOf('prepare-sub'),'Pause must precede live model preparation');
+  if(scenario!=='model-fail'){
+   await Promise.race([loadEntered,running.then(()=>assert.fail('Launch ended before module load'))]);
+   assert(events.indexOf('prepare-sub')<events.indexOf('load'));
+   assert(state.seabreacherLoading);assert(state.entry.disabled);
+   if(scenario==='module-fail')rejectLoad(problem);
+   else{
+    if(scenario==='module-cancel')allowed=false;
+    finishLoad({openSeabreacherReview(hooks:{closed:()=>void}){
+     assert(state.seabreacherLoading);assert(state.entry.disabled);events.push('open');closed=hooks.closed;return opened;
+    }});
+    if(['enabled','prepare-fail','prepare-cancel'].includes(scenario)){
+     await Promise.race([prepareEntered,running.then(()=>assert.fail('Launch ended before actual preparation'))]);
+     assert(state.seabreacherLoading);assert(state.entry.disabled);
+     const before=events.slice();await click();assert.deepEqual(events,before,'A second click cannot launch while preparation is pending');
+     if(scenario==='prepare-cancel')opened.dispose();
+     if(scenario==='prepare-fail'||scenario==='prepare-cancel')rejectPrepare(problem);else finishPrepare();
+    }
+   }
+  }
+  await running;
+  assert.equal(state.seabreacherLoading,false);assert.equal(state.entry.disabled,false);assert(state.resetFrameClock);
+  assert.equal(events.at(-1),'clear');
+  const successful=scenario==='enabled'||scenario==='disabled';
+  const reachedOpen=successful||scenario.startsWith('prepare-');
+  const prepared=scenario==='enabled'||scenario.startsWith('prepare-');
+  const failed=scenario.endsWith('-fail')||scenario==='prepare-throw'||scenario==='prepare-cancel';
+  assert.equal(events.filter(e=>e==='open').length,reachedOpen?1:0);
+  assert.equal(events.filter(e=>e==='prepare').length,prepared?1:0);
+  assert.deepEqual(events.filter(e=>e.includes('shader preparation')||e.includes('shader passes')),prepared?['Preparing selected dive-lab underwater shader passes','Dive-lab shader preparation ended']:[]);
+  assert.deepEqual(errors,failed?[String(problem)]:[]);
+  assert.equal(events.filter(e=>e==='dispose').length,prepared&&!successful?1:0);
+  assert.equal(state.seabreacherReview,successful?opened:undefined);
+  if(successful)assert.equal(state.entry.textContent,'Seabreacher Z · Dive lab');
+  if(failed)assert.match(state.entry.textContent,/Retry/);
+  if(prepared&&!successful){assert.equal(opened.active,false);assert(state.snap);assert.equal(events.filter(e=>e==='focus').length,1);}
+ });
 
 test('a later modal or focus boundary reanchors on RAF time for GPS and ordinary riding',()=>{
  const f=frameClockFixture(),display=new LocationPresentation();display.begin(createPose());
