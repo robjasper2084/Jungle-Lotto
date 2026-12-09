@@ -21,6 +21,7 @@ import {flightRoutePreparationPlan} from './flightRoutePreparation.ts';
 import {createMaritimeProgramWarmup,type MaritimePreparationReceipt} from './maritimeWarmup.ts';
 import {waitForRideModel} from './rideModelWait.ts';
 import {withPreparedAutonomousUnicyclist} from './autonomousUnicyclist.ts';
+import {withPreparedAutonomousJetson} from './autonomousJetsonPatrol.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
 import {rememberArea} from './loadingDirector.ts';
@@ -355,6 +356,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   let measuredGameplay=false;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -368,6 +370,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
      world.update(clock,x,z,view,false,false);
+    }
+    if(measuredGameplay){
+     // Actual gameplay light topology and selected draw pools, with a
+     // completed GPU fence rather than best-effort preview readiness.
+     await withPreparedAutonomousUnicyclist(scene,x,y,z,heading,()=>
+      withPreparedAutonomousJetson(scene,x,y,z,heading,()=>
+       warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,true)));
+     return;
     }
     const draw=()=>warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
     // Deferred actors are deliberately not advanced by world.update above.
@@ -397,6 +407,17 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     await prepareView(approachX,terrain.height(approachX,approachZ),approachZ,core.current.headingY,true);
    }
    const {y,headingY}=core.current;
+   // Exact Dec 9 native prior-callback stations. Use actual ride lighting,
+   // then retain the original launch view below to restore the draw pools.
+   if(primeGameplay&&(appleMetal||appleTouchGpu)&&world.quality.effective!=='smooth'&&flightRoutePreparationPlan(data.bridge,core.current).length){
+    const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    measuredGameplay=true;
+    try{
+     for(const station of [{x:224.275709313592,z:405.0949812205797},{x:393.8134252886268,z:711.3201987409346}]){
+      await prepareView(station.x,terrain.height(station.x,station.z),station.z,heading,true,true);
+     }
+    }finally{measuredGameplay=false;}
+   }
    if(primeGameplay&&aaDevice.coarsePointer&&!softwareStartup&&graphics.value==='smooth'){
     // The meadow reuses its tiles as the rider moves, but their first draw
     // allocates GPU buffers. Submit those roadside pools under the ride selector.

@@ -96,3 +96,15 @@ test('native flight prepares registered existing maritime roots and completes th
  assert.match(route,/world\.update\(clock,station.x,station.z,view,false,false\);[\s\S]*?const receipt=await warmMaritime\(view\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,station.x,station.z,view,true,true\);[\s\S]*?gpuCompleted:true/);
  assert.match(main,/flightMaritimePreparation:flightMaritimePreparation.map/);
 });
+
+test('measured bridge and original patrol variants draw under gameplay lighting before launch',()=>{
+ const main=read('main.ts');
+ const prep=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ assert.match(prep,/if\(primeGameplay&&\(appleMetal\|\|appleTouchGpu\)&&world\.quality\.effective!=='smooth'/);
+ assert.match(prep,/x:224\.275709313592,z:405\.0949812205797/);
+ assert.match(prep,/x:393\.8134252886268,z:711\.3201987409346/);
+ assert.match(prep,/await prepareView\(station\.x,terrain\.height\(station\.x,station\.z\),station\.z,heading,true,true\)/);
+ assert.match(prep,/if\(measuredGameplay\)\{[\s\S]*?withPreparedAutonomousUnicyclist\(scene,x,y,z,heading,\(\)=>\s*withPreparedAutonomousJetson\(scene,x,y,z,heading,\(\)=>\s*warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,true\)\)\)/);
+ const launch=main.slice(main.indexOf('start.onclick=async()=>'),main.indexOf('let savedFirst=false'));
+ assert.match(launch,/else if\(choice\.vehicle==='onewheel'\)\{[\s\S]*?world\.sky\.preview\(false\);[\s\S]*?await prepareRideShadows\(hero\.root,pose\.x,pose\.z,\{primeGameplay:true\}\);[\s\S]*?startup\.leave\(/);
+});

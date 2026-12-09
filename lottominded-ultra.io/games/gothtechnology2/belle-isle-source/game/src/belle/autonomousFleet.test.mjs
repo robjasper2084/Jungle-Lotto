@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {reviewedAutonomousWorldSource} from './autonomousWorldSourceProjection.test-support.ts';
-import {Scene} from 'three';
+import {Scene,Group} from 'three';
 import {performance} from 'node:perf_hooks';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
 import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,insideIsland,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
-import {AutonomousJetsonPatrol} from './autonomousJetsonPatrol.ts';
+import {AutonomousJetsonPatrol,withPreparedAutonomousJetson} from './autonomousJetsonPatrol.ts';
 import {traffic} from './roadFlow.mjs';
 import {routes as buildRoadRoutes} from './carRoutes.mjs';
 import islandMap from '../../public/belle/map.json' with {type:'json'};
@@ -288,4 +288,32 @@ test('actual Belle Isle road map supports ten island-only ambient cars with two 
   assert.ok(islandTrafficPaths([v.path],islandMap.island).includes(v.path));
   assert.ok(!/Jefferson|Grand Boulevard/.test(v.pose.road),'not on mainland');
  }
+});
+
+test('authored Jetson and pilot warmup shares one original load and restores the patrol on success and rejection',async()=>{
+ const scene=new Scene(),root=new Group(),pilot=new Group();root.add(pilot);
+ root.position.set(7,8,9);root.rotation.set(.1,.2,.3);root.visible=false;
+ const position=root.position.toArray(),rotation=root.rotation.toArray();
+ let loads=0,disposed=0,views=0,insideView=false;
+ const patrol=new AutonomousJetsonPatrol(scene,ground,islandMap,async()=>{
+  loads++;
+  return {root,rider:pilot,firstPerson(value){assert.equal(value,false);},dispose(){disposed++;root.removeFromParent();}};
+ });
+ try{
+  const first=withPreparedAutonomousJetson(scene,11,2,22,0,async()=>{
+   views++;insideView=true;assert.equal(root.parent,scene);assert.equal(root.visible,true);
+   assert.deepEqual(root.position.toArray(),[11,4.5,37]);assert.equal(pilot.parent,root);
+   await Promise.resolve();assert.equal(insideView,true);insideView=false;
+  });
+  const second=withPreparedAutonomousJetson(scene,20,3,30,0,async()=>{
+   views++;assert.equal(insideView,false);assert.equal(root.visible,true);
+   throw Error('fixture draw failure');
+  });
+  await Promise.all([first,assert.rejects(second,/fixture draw failure/)]);
+  assert.equal(loads,1);assert.equal(views,2);assert.deepEqual(root.position.toArray(),position);
+  assert.deepEqual(root.rotation.toArray(),rotation);assert.equal(root.visible,false);
+  assert.equal(patrol.diagnostics.pose,null,'preparation must not advance the patrol');
+  assert.equal(patrol.diagnostics.oneAircraft,true);assert.equal(patrol.diagnostics.loading,false);
+ }finally{patrol.dispose();}
+ assert.equal(disposed,1);assert.equal(root.parent,null);
 });
