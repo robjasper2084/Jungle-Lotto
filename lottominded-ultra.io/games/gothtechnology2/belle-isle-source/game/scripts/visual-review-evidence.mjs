@@ -79,6 +79,16 @@ export function waitForBeachFrame(canvas) {
   });
 }
 
+export async function openActivityGuide({page, tap, expect}) {
+  const url = page.url();
+  await tap(page.locator('#tools-toggle'));
+  // Detroit Guide opens a dialog in the current document. Wait for that
+  // state directly instead of waiting for a browser navigation signal.
+  await tap(page.locator('#map-open'), {noWaitAfter: true});
+  await expect(page.locator('#guide')).toBeVisible();
+  if (page.url() !== url) throw new Error('Opening Detroit Guide unexpectedly changed the page.');
+}
+
 /** The guide already has a separate shoreline arrival. Generic path travel may
  * correctly stop by the service shed; it is not evidence of the beach surface.
  * Keep that path check, then use this real public action and a fresh game frame.
@@ -92,8 +102,7 @@ export async function prepareBeachWaterline({page, tap, expect, bounded}) {
     return Number(value);
   };
   const before = await readFrames();
-  await tap(page.locator('#tools-toggle'));
-  await tap(page.locator('#map-open'));
+  await openActivityGuide({page, tap, expect});
   await page.locator('#guide-search').fill('Belle Isle Beach');
   const beach = page.locator('#landmarks .landmark').filter({has:
     page.getByRole('heading', {name: 'Belle Isle Beach', exact: true})});

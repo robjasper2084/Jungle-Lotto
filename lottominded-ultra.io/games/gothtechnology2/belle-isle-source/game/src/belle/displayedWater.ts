@@ -7,7 +7,7 @@ import {getWorldWeather} from './weatherRegistry.ts';
 export const WATER_CELL=RIVER_PATCH_SIZE/RIVER_PATCH_SEGMENTS;
 export const INLAND_WATER_DATUM=1.05;
 type WaterTerrain=Pick<ParkTerrain,'land'>&Partial<Pick<ParkTerrain,'contains'>>;
-export type DisplayedWaterFrame=Readonly<{sequence:number;time:number;centreX:number;centreZ:number;flat:boolean;running:boolean;reducedMotion:boolean}>;
+export type DisplayedWaterFrame=Readonly<{sequence:number;scale?:number;time:number;centreX:number;centreZ:number;flat:boolean;running:boolean;reducedMotion:boolean}>;
 export type WaterSample={height:number;dx:number;dz:number;normalX:number;normalY:number;normalZ:number;datum:0|1.05;inland:boolean};
 export type WaterPose={height:number;pitch:number;roll:number;datum:0|1.05;bow:number;stern:number;positiveSide:number;negativeSide:number};
 export const newWaterSample=():WaterSample=>({height:0,dx:0,dz:0,normalX:0,normalY:1,normalZ:0,datum:0,inland:false});
@@ -19,21 +19,37 @@ const finite=(n:number,fallback=0)=>Number.isFinite(n)?n:fallback;
 export function displayedRiverVertex(x:number,z:number,frame:DisplayedWaterFrame){
  if(frame.flat)return 0;
  const distance=Math.max(Math.abs(x-frame.centreX),Math.abs(z-frame.centreZ));
- if(distance>=195)return 0;
- const a=Math.max(0,Math.min(1,(distance-165)/30)),edge=1-a*a*(3-2*a);
+ if(distance>=195*(frame.scale??1))return 0;
+ const a=Math.max(0,Math.min(1,(distance/(frame.scale??1)-165)/30)),edge=1-a*a*(3-2*a);
  return riverWaveHeight(x,z,frame.time)*edge;
 }
+// Wake triangles repeatedly query the same cells. Cache the four exact
+// corner values (including addition order) in a bounded direct-mapped table.
+// View changes and clock rewinds invalidate all entries in constant time.
+const heights=new Float64Array(4096),ids=new Int32Array(1024),versions=new Uint32Array(1024);
+let version=0,lastX=NaN,lastZ=NaN,lastT=NaN,lastSize=NaN;
 export function sampleDisplayedRiver(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample=newWaterSample()){
  out.datum=0;out.inland=false;
- if(frame.flat||Math.max(Math.abs(x-frame.centreX),Math.abs(z-frame.centreZ))>=RIVER_PATCH_SIZE*.5){
+ const half=200*(frame.scale??1),cell=WATER_CELL*(frame.scale??1);
+ if(frame.flat||Math.max(Math.abs(x-frame.centreX),Math.abs(z-frame.centreZ))>=half){
   out.height=out.dx=out.dz=out.normalX=out.normalZ=0;out.normalY=1;return out;
  }
- const originX=frame.centreX-RIVER_PATCH_SIZE*.5,originZ=frame.centreZ-RIVER_PATCH_SIZE*.5;
- const gx=(x-originX)/WATER_CELL,gz=(z-originZ)/WATER_CELL,ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz;
- const bx=originX+ix*WATER_CELL,bz=originZ+iz*WATER_CELL;
- const h00=displayedRiverVertex(bx,bz,frame),h10=displayedRiverVertex(bx+WATER_CELL,bz,frame),h01=displayedRiverVertex(bx,bz+WATER_CELL,frame);
- if(u+v<=1){out.height=h00+(h10-h00)*u+(h01-h00)*v;out.dx=(h10-h00)/WATER_CELL;out.dz=(h01-h00)/WATER_CELL;}
- else{const h11=displayedRiverVertex(bx+WATER_CELL,bz+WATER_CELL,frame);out.height=h11+(h01-h11)*(1-u)+(h10-h11)*(1-v);out.dx=(h11-h01)/WATER_CELL;out.dz=(h11-h10)/WATER_CELL;}
+ const originX=frame.centreX-half,originZ=frame.centreZ-half;
+ const gx=(x-originX)/cell,gz=(z-originZ)/cell,ix=Math.floor(gx),iz=Math.floor(gz),u=gx-ix,v=gz-iz;
+ if(lastX!==originX||lastZ!==originZ||lastT!==frame.time||lastSize!==cell){
+  lastX=originX;lastZ=originZ;lastT=frame.time;lastSize=cell;
+  if(++version>0xffffffff){version=1;versions.fill(0);}
+ }
+ const id=iz*256+ix,slot=(ix+iz*53)&1023,k=slot*4;
+ if(ids[slot]!==id||versions[slot]!==version){
+  const bx=originX+ix*cell,bz=originZ+iz*cell;
+  heights[k]=displayedRiverVertex(bx,bz,frame);heights[k+1]=displayedRiverVertex(bx+cell,bz,frame);
+  heights[k+2]=displayedRiverVertex(bx,bz+cell,frame);heights[k+3]=displayedRiverVertex(bx+cell,bz+cell,frame);
+  ids[slot]=id;versions[slot]=version;
+ }
+ const h00=heights[k],h10=heights[k+1],h01=heights[k+2];
+ if(u+v<=1){out.height=h00+(h10-h00)*u+(h01-h00)*v;out.dx=(h10-h00)/cell;out.dz=(h01-h00)/cell;}
+ else{const h11=heights[k+3];out.height=h11+(h01-h11)*(1-u)+(h10-h11)*(1-v);out.dx=(h11-h01)/cell;out.dz=(h11-h10)/cell;}
  const length=Math.hypot(out.dx,1,out.dz);out.normalX=-out.dx/length;out.normalY=1/length;out.normalZ=-out.dz/length;return out;
 }
 
@@ -41,8 +57,18 @@ export function sampleDisplayedRiver(x:number,z:number,frame:DisplayedWaterFrame
  * every world view then consumes that same clock, quality and grid. The old
  * camera/time behavior remains available for standalone warmups and tools. */
 export class DisplayedWaterSurface{
+ private riverPatches=new Set<(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample)=>boolean>();
+ /** Optional rendered shoreline meshes have their own fixed grid. Contacts
+  * sample those same triangles; ordinary scenes retain the original field. */
+ registerRiverPatch(sample:(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample)=>boolean){this.riverPatches.add(sample);return()=>this.riverPatches.delete(sample);}
+ sampleRiver(x:number,z:number,frame:DisplayedWaterFrame,out:WaterSample=newWaterSample()){
+  for(const patch of this.riverPatches)if(patch(x,z,frame,out))return out;
+  return sampleDisplayedRiver(x,z,frame,out);
+ }
  private regions:{points:ParkMap['water'][number]['points'];holes:ParkMap['water'][number]['holes'];minX:number;maxX:number;minZ:number;maxZ:number}[];
  private frame:DisplayedWaterFrame=Object.freeze({sequence:0,time:0,centreX:0,centreZ:0,flat:false,running:true,reducedMotion:false});
+ adaptive=false;
+ private spacing(y:number){return this.adaptive&&this.quality!=='smooth'?.64+.36*T.MathUtils.smoothstep(y,5,40):1;}
  private preparedKey=NaN;private nextSequence=0;private quality='high';private scratch=newWaterSample();
  private readonly contains:typeof inside;
  readonly map:Pick<ParkMap,'water'|'island'|'mainland'|'outerIslets'>;private terrain?:WaterTerrain;
@@ -53,14 +79,14 @@ export class DisplayedWaterSurface{
  }
  snapshot(){return this.frame;}
  setQuality(q:string){this.quality=q;if(this.frame.flat!==(q==='smooth'))this.frame=Object.freeze({...this.frame,flat:q==='smooth'});}
- prepare(key:number,x:number,z:number,time=key,running=true,reducedMotion=false){
-  this.preparedKey=key;this.frame=Object.freeze({sequence:++this.nextSequence,time:finite(time),centreX:Math.round(finite(x)/2)*2,centreZ:Math.round(finite(z)/2)*2,flat:this.quality==='smooth',running,reducedMotion});return this.frame;
+ prepare(key:number,x:number,z:number,time=key,running=true,reducedMotion=false,altitude=0){
+  this.preparedKey=key;this.frame=Object.freeze({sequence:++this.nextSequence,time:finite(time),scale:this.spacing(altitude),centreX:Math.round(finite(x)/2)*2,centreZ:Math.round(finite(z)/2)*2,flat:this.quality==='smooth',running,reducedMotion});return this.frame;
  }
  /** An unprepared world/warmup can still select its own view. A prepared main
   * frame cannot be retimed or recentered by another split/Photo/VR view. */
- forView(key:number,x:number,z:number,time=key,running=true,reducedMotion=false){
+ forView(key:number,x:number,z:number,time=key,running=true,reducedMotion=false,altitude=0){
   if(this.preparedKey===key)return this.frame;
-  this.frame=Object.freeze({sequence:++this.nextSequence,time:finite(time),centreX:Math.round(finite(x)/2)*2,centreZ:Math.round(finite(z)/2)*2,flat:this.quality==='smooth',running,reducedMotion});return this.frame;
+  this.frame=Object.freeze({sequence:++this.nextSequence,time:finite(time),scale:this.spacing(altitude),centreX:Math.round(finite(x)/2)*2,centreZ:Math.round(finite(z)/2)*2,flat:this.quality==='smooth',running,reducedMotion});return this.frame;
  }
  datum(x:number,z:number):0|1.05{
   for(const w of this.regions)if(x>=w.minX&&x<=w.maxX&&z>=w.minZ&&z<=w.maxZ&&this.contains(x,z,w.points)&&!w.holes.some(h=>this.contains(x,z,h)))return INLAND_WATER_DATUM;
@@ -73,7 +99,7 @@ export class DisplayedWaterSurface{
  }
  sample(x:number,z:number,out:WaterSample=newWaterSample()){
   if(this.datum(x,z)){out.height=out.datum=INLAND_WATER_DATUM;out.inland=true;out.dx=out.dz=out.normalX=out.normalZ=0;out.normalY=1;return out;}
-  return sampleDisplayedRiver(x,z,this.frame,out);
+  return this.sampleRiver(x,z,this.frame,out);
  }
  height(x:number,z:number){return this.sample(x,z,this.scratch).height;}
 }
@@ -94,7 +120,7 @@ export function getDisplayedWater(scene:T.Scene){return surfaces.get(scene);}
 export function prepareDisplayedWaterFrame(scene:T.Scene,camera:T.Camera,fallbackTime:number){
  const surface=surfaces.get(scene);if(!surface)return undefined;
  const weather=getWorldWeather(scene)?.getSnapshot();camera.getWorldPosition(eye);
- const frame=surface.prepare(fallbackTime,eye.x,eye.z,weather?.visualTime??fallbackTime,weather?.running??true,weather?.reducedMotion??false);
+ const frame=surface.prepare(fallbackTime,eye.x,eye.z,weather?.visualTime??fallbackTime,weather?.running??true,weather?.reducedMotion??false,eye.y);
  for(const update of viewContacts.get(scene)??[])update();
  return frame;
 }
@@ -123,7 +149,7 @@ export function fixedWaterPose(surface:DisplayedWaterSurface,x:number,z:number,h
  const scratch=newWaterSample();
  function probe(px:number,pz:number){
   const datum=surface.datum(px,pz);
-  return (frame:DisplayedWaterFrame)=>datum||sampleDisplayedRiver(px,pz,frame,scratch).height;
+  return (frame:DisplayedWaterFrame)=>datum||surface.sampleRiver(px,pz,frame,scratch).height;
  }
  const datum=surface.datum(x,z),centre=probe(x,z),bow=probe(x+s*fore,z+c*fore),stern=probe(x-s*fore,z-c*fore);
  const positive=probe(x+c*side,z-s*side),negative=probe(x-c*side,z+s*side);

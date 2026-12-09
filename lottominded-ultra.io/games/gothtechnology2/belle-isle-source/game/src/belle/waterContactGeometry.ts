@@ -6,27 +6,27 @@ import {WATER_CELL,type DisplayedWaterSurface} from './displayedWater.ts';
 export class WaterWakeGrid{
  readonly geometry=new T.BufferGeometry();private positions:Float32Array;private indices:Uint32Array;private key='';
  readonly capacity:number;
- constructor(length:number,breadth:number){
-  const side=Math.ceil(Math.hypot(length,breadth)/WATER_CELL)+4;this.capacity=side*side;
+ constructor(length:number,breadth:number,adaptive=false){
+  const side=Math.ceil(Math.hypot(length,breadth)/((adaptive?.64:1)*WATER_CELL))+4;this.capacity=side*side;
   this.positions=new Float32Array(this.capacity*3);this.indices=new Uint32Array((side-1)*(side-1)*6);
   this.geometry.setAttribute('position',new T.BufferAttribute(this.positions,3).setUsage(T.DynamicDrawUsage));this.geometry.setIndex(new T.BufferAttribute(this.indices,1).setUsage(T.DynamicDrawUsage));this.geometry.setDrawRange(0,0);
  }
  update(x:number,z:number,heading:number,length:number,breadth:number,surface:DisplayedWaterSurface){
-  const frame=surface.snapshot(),s=Math.sin(heading),c=Math.cos(heading),half=breadth*.5;
+  const frame=surface.snapshot(),scale=frame.scale??1,cell=WATER_CELL*scale,s=Math.sin(heading),c=Math.cos(heading),half=breadth*.5;
   const xa=x+c*half,xb=x-c*half,za=z-s*half,zb=z+s*half,dx=s*length,dz=c*length;
   const minX=Math.min(xa,xb,xa-dx,xb-dx),maxX=Math.max(xa,xb,xa-dx,xb-dx),minZ=Math.min(za,zb,za-dz,zb-dz),maxZ=Math.max(za,zb,za-dz,zb-dz);
-  const flat=frame.flat||maxX<frame.centreX-198||minX>frame.centreX+198||maxZ<frame.centreZ-198||minZ>frame.centreZ+198;
+  const flat=frame.flat||maxX<frame.centreX-198*scale||minX>frame.centreX+198*scale||maxZ<frame.centreZ-198*scale||minZ>frame.centreZ+198*scale;
   let used=4;
   if(flat){
    const key='flat:'+minX+','+maxX+','+minZ+','+maxZ;if(key===this.key)return;this.key=key;
    this.positions.set([minX,.012,minZ,maxX,.012,minZ,minX,.012,maxZ,maxX,.012,maxZ]);this.indices.set([0,2,1,1,2,3]);this.geometry.setDrawRange(0,6);
   }else{
-   const ox=frame.centreX-200,oz=frame.centreZ-200,ix=Math.floor((minX-ox)/WATER_CELL),iz=Math.floor((minZ-oz)/WATER_CELL);
-   const cols=Math.ceil((maxX-ox)/WATER_CELL)-ix+1,rows=Math.ceil((maxZ-oz)/WATER_CELL)-iz+1;
+   const ox=frame.centreX-200*scale,oz=frame.centreZ-200*scale,ix=Math.floor((minX-ox)/cell),iz=Math.floor((minZ-oz)/cell);
+   const cols=Math.ceil((maxX-ox)/cell)-ix+1,rows=Math.ceil((maxZ-oz)/cell)-iz+1;
    used=cols*rows;
    const key=[ox,oz,ix,iz,cols,rows].join(',');if(key===this.key)return;this.key=key;
    if(cols*rows>this.capacity)throw Error('Ambient wake exceeds its fixed contact grid');
-   for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){const k=(row*cols+col)*3;this.positions[k]=ox+(ix+col)*WATER_CELL;this.positions[k+1]=.012;this.positions[k+2]=oz+(iz+row)*WATER_CELL;}
+   for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){const k=(row*cols+col)*3;this.positions[k]=ox+(ix+col)*cell;this.positions[k+1]=.012;this.positions[k+2]=oz+(iz+row)*cell;}
    let count=0;for(let row=0;row<rows-1;row++)for(let col=0;col<cols-1;col++){const a=row*cols+col;this.indices.set([a,a+cols,a+1,a+1,a+cols,a+cols+1],count);count+=6;}
    this.geometry.setDrawRange(0,count);
   }
@@ -69,21 +69,21 @@ export class WaterContactStrip{
  triangle(a:ContactVertex,b:ContactVertex,c:ContactVertex){
   const surface=this.surface!;if(!surface)throw Error('Begin a contact strip before adding faces');
   this.polygon.set(a,0);this.polygon.set(b,5);this.polygon.set(c,10);
-  const frame=surface.snapshot(),minX=Math.min(a[0],b[0],c[0]),maxX=Math.max(a[0],b[0],c[0]),minZ=Math.min(a[1],b[1],c[1]),maxZ=Math.max(a[1],b[1],c[1]);
+  const frame=surface.snapshot(),scale=frame.scale??1,cell=WATER_CELL*scale,minX=Math.min(a[0],b[0],c[0]),maxX=Math.max(a[0],b[0],c[0]),minZ=Math.min(a[1],b[1],c[1]),maxZ=Math.max(a[1],b[1],c[1]);
   const level=surface.datum(a[0],a[1]);
   // A trailing ribbon cannot span the dry elevation change between river and
   // lagoon. Terrain depth also rejects foam below actual banks and piers.
   if(surface.datum(b[0],b[1])!==level||surface.datum(c[0],c[1])!==level)return;
-  if(frame.flat||level===1.05||maxX<frame.centreX-198||minX>frame.centreX+198||maxZ<frame.centreZ-198||minZ>frame.centreZ+198){this.emit(this.polygon,3);return;}
-  const ox=frame.centreX-200,oz=frame.centreZ-200;
-  for(let iz=Math.floor((minZ-oz)/WATER_CELL);iz<=Math.floor((maxZ-oz)/WATER_CELL);iz++)for(let ix=Math.floor((minX-ox)/WATER_CELL);ix<=Math.floor((maxX-ox)/WATER_CELL);ix++){
-   const x=ox+ix*WATER_CELL,z=oz+iz*WATER_CELL;
+  if(frame.flat||level===1.05||maxX<frame.centreX-198*scale||minX>frame.centreX+198*scale||maxZ<frame.centreZ-198*scale||minZ>frame.centreZ+198*scale){this.emit(this.polygon,3);return;}
+  const ox=frame.centreX-200*scale,oz=frame.centreZ-200*scale;
+  for(let iz=Math.floor((minZ-oz)/cell);iz<=Math.floor((maxZ-oz)/cell);iz++)for(let ix=Math.floor((minX-ox)/cell);ix<=Math.floor((maxX-ox)/cell);ix++){
+   const x=ox+ix*cell,z=oz+iz*cell;
    let n=this.clip(this.polygon,3,this.first,1,0,-x);if(n<3)continue;
-   n=this.clip(this.first,n,this.second,-1,0,x+WATER_CELL);if(n<3)continue;
+   n=this.clip(this.first,n,this.second,-1,0,x+cell);if(n<3)continue;
    n=this.clip(this.second,n,this.first,0,1,-z);if(n<3)continue;
-   n=this.clip(this.first,n,this.second,0,-1,z+WATER_CELL);if(n<3)continue;
-   const low=this.clip(this.second,n,this.first,-1,-1,x+z+WATER_CELL);if(low>=3)this.emit(this.first,low);
-   const high=this.clip(this.second,n,this.first,1,1,-x-z-WATER_CELL);if(high>=3)this.emit(this.first,high);
+   n=this.clip(this.first,n,this.second,0,-1,z+cell);if(n<3)continue;
+   const low=this.clip(this.second,n,this.first,-1,-1,x+z+cell);if(low>=3)this.emit(this.first,low);
+   const high=this.clip(this.second,n,this.first,1,1,-x-z-cell);if(high>=3)this.emit(this.first,high);
   }
  }
  finish(){this.geometry.setDrawRange(0,this.vertices);if(this.vertices)for(const name of ['position','uv','opacity']){const attr=this.geometry.getAttribute(name) as T.BufferAttribute;attr.clearUpdateRanges();attr.addUpdateRange(0,this.vertices*attr.itemSize);attr.needsUpdate=true;}}

@@ -1,6 +1,6 @@
 /** Real built-game visual smoke. Uses only visible controls; never seeds scores or scene state. */
 import assert from 'node:assert/strict';
-import {recordRequestFailure, prepareBeachWaterline} from './visual-review-evidence.mjs';
+import {openActivityGuide, recordRequestFailure, prepareBeachWaterline} from './visual-review-evidence.mjs';
 import {previewMediaMiddleware} from './preview-media-server.mjs';
 import {AUDIO_KEY} from '../src/belle/belleAudioPolicy.ts';
 import {createReadStream} from 'node:fs';
@@ -57,7 +57,7 @@ async function runCase(configuration) {
   let page;
   let screenshotFailed = false;
   let caseTimedOut = false;
-  const tap = locator => configuration.mobile ? locator.tap() : locator.click();
+  const tap = (locator, options) => configuration.mobile ? locator.tap(options) : locator.click(options);
   const screenshot = async name => {
     const filename = `${configuration.name}-${name}.png`;
     log(`${configuration.name}: capture ${name} at ${page.viewportSize().width}×${page.viewportSize().height}`);
@@ -289,8 +289,7 @@ async function runCase(configuration) {
       // Failure to qualify is reported honestly and does not fake completion coverage.
       if (configuration.name === 'desktop') {
         entry.photoCompletion = {status: 'not verified', reason: 'A single ordinary guide/viewpoint capture is attempted; no full route simulation.'};
-        await tap(page.locator('#tools-toggle'));
-        await tap(page.locator('#map-open'));
+        await openActivityGuide({page, tap, expect});
         // Real built-scene screenshot for side-by-side review against the
         // Conservancy/DNR shoreline photographs. No external image is shipped.
         await page.locator('#guide-search').fill('Belle Isle Beach');
@@ -304,8 +303,7 @@ async function runCase(configuration) {
         await expect(page.locator('#place')).toHaveText('Belle Isle Beach');
         Object.assign(entry.metrics.beachAudit, {source: 'Actual built-game shoreline arrival and camera; manual photo comparison required',
           reference: 'https://www.belleisleconservancy.org/explore',capture: 'belle-isle-beach-waterline'});
-        await tap(page.locator('#tools-toggle'));
-        await tap(page.locator('#map-open'));
+        await openActivityGuide({page, tap, expect});
         await page.locator('#guide-search').fill('James Scott Memorial Fountain');
         const landmark = page.locator('#landmarks .landmark').filter({has: page.getByRole('heading', {name: 'James Scott Memorial Fountain', exact: true})});
         await tap(landmark.getByRole('button', {name: 'Travel to path', exact: true}));

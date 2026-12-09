@@ -203,6 +203,18 @@ test('only the declared evidence reader and verifier selection change in the act
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
 });
 
+test('additive UUID registrations cannot hide changed, missing or duplicated original runner entries',async()=>{
+ const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
+ for(const entry of ["'src/belle/secureRandomUuid.test.ts',","'.test/secureRandomUuid.test.mjs',"]){
+  assert.throws(()=>projectRecoveryRunner(runner.replace(entry,'')));
+  assert.throws(()=>projectRecoveryRunner(runner.replace(entry,entry.replace('secureRandomUuid','differentUuid'))));
+  const duplicated=projectRecoveryRunner(runner.replace(entry,entry+entry));
+  assert.notEqual(hash(duplicated),hash(projectRecoveryRunner(runner)),'Duplicate registrations must remain visible to the historical byte check');
+ }
+ const original="'scripts/staged-landmark-walk-proof.test.mjs',";
+ assert.throws(()=>projectRecoveryRunner(runner.replace(original,'')),'An original native collision test must never disappear');
+});
+
 test('the app pose/collider producer and triangle mathematics remain byte-identical',async()=>{
  for(const[path,expected]of[['../src/belle/stagedLandmarkProof.ts','fd17a32138dffe1b9ee107f0deebc81c6afdee168b6a2a4f2d21bc5814430d93'],
   ['../src/belle/visibleTriangleSweep.ts','a2c9800e14ef2982e76656296a1a379269000a8175a4699cd48d00c7fa96532f']]){

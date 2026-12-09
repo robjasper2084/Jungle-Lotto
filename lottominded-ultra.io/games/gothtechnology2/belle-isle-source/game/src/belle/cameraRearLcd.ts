@@ -36,12 +36,12 @@ export class CameraRearLcd {
   if(this.root.parent!==parent)parent.add(this.root);
   this.root.position.set(0,.062,kind==='bass'?-.215:-.137);
  }
- render(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,viewModel:T.Object3D,now:number,lowPower=false,afterWorld?:()=>void,overlayCamera:T.Camera=camera){
+ render(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,viewModel:T.Object3D,now:number,lowPower=false,afterWorld?:()=>void,overlayCamera:T.Camera=camera,drawWorld:()=>void=()=>renderer.render(scene,camera)){
   const active=viewModel.visible&&!!this.root.parent&&!renderer.xr.isPresenting;
   this.status.active=active;
-  if(!active){renderer.render(scene,camera);afterWorld?.();return;}
+  if(!active){drawWorld();afterWorld?.();return;}
   viewModel.visible=false;
-  try{renderer.render(scene,camera);}finally{viewModel.visible=true;}
+  try{drawWorld();}finally{viewModel.visible=true;}
   afterWorld?.();
   renderer.getDrawingBufferSize(this.size);
   const width=Math.max(1,Math.floor(this.size.x)),height=Math.max(1,Math.floor(this.size.y));

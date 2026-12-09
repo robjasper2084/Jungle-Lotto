@@ -18,9 +18,24 @@ const deckSegments=layout.piers.filter(pier=>pier.id!==southPier.id).flatMap(pie
  })
 );
 
+// Broad phase for the many bank-placement probes. The extra metre keeps
+// candidates on cell boundaries. Larger margins use the original full scan.
+const deckCells=new Map<number,typeof deckSegments>();
+const deckKey=(ix:number,iz:number)=>ix*65536+iz;
+for(const s of deckSegments){
+ const r=s.radius+17;
+ for(let ix=Math.floor((s.minX-r)/64);ix<=Math.floor((s.maxX+r)/64);ix++)
+  for(let iz=Math.floor((s.minZ-r)/64);iz<=Math.floor((s.maxZ+r)/64);iz++){
+   const k=deckKey(ix,iz);
+   if(!deckCells.has(k))deckCells.set(k,[]);
+   deckCells.get(k)!.push(s);
+  }
+}
 export function pierDeck(x:number,z:number,margin=0){
  if(onSouthPier(x,z,margin))return true;
- for(const segment of deckSegments){
+ const nearby=margin<=16?deckCells.get(deckKey(Math.floor(x/64),Math.floor(z/64))):deckSegments;
+ if(!nearby)return false;
+ for(const segment of nearby){
   const radius=segment.radius+margin;
   // Include a floating-point margin around the axis bounds so the original
   // distance test still decides contact at the ends and edges.

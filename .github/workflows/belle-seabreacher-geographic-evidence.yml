@@ -1,0 +1,95 @@
+name: Belle Isle Seabreacher actual survey rendering
+on:
+  push:
+    branches:
+      - review/seabreacher-geographic-render-evidence
+    paths:
+      - '.github/workflows/belle-seabreacher-geographic-evidence.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/seabreacherZGeo*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/seabreacher-*evidence*.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: belle-seabreacher-actual-survey-render-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  geographic-render:
+    runs-on: macos-15
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    env:
+      Z_SHA: ${{ github.sha }}
+      Z_SURVEY_SHA: c4ce8754a6e2870d7c7d00675b4f0807199850f3
+      Z_SURVEY_RUN: '47026311981'
+      Z_SURVEY_ARTIFACT: '15682952279'
+      Z_SURVEY_ZIP_SHA: 727d2205a8204c2f9910c3e0b44baa3e5b629f4afdb4baab9d28c12e2aaefc66
+      BELLE_PAGES_DISTRICT_ASSETS: '1'
+      VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+      VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+      VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+      VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+      VITE_STAGED_BELLE_ARCHITECTURE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Retrieve only the successful exact-source NOAA artifact
+        id: survey
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$Z_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$Z_SURVEY_RUN" --jq .head_sha)" = "$Z_SURVEY_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$Z_SURVEY_RUN" --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT" --jq .workflow_run.id)" = "$Z_SURVEY_RUN"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT" --jq .digest)" = "sha256:$Z_SURVEY_ZIP_SHA"
+          mkdir -p "$RUNNER_TEMP/z-survey"
+          curl --fail --location --retry 2 --connect-timeout 30 --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$Z_SURVEY_ARTIFACT/zip" --output "$RUNNER_TEMP/z-survey.zip"
+          printf '%s  %s\n' "$Z_SURVEY_ZIP_SHA" "$RUNNER_TEMP/z-survey.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/z-survey.zip" -d "$RUNNER_TEMP/z-survey"
+          echo "Z_SURVEY_DIR=$RUNNER_TEMP/z-survey" >> "$GITHUB_ENV"
+          Z_SURVEY_DIR="$RUNNER_TEMP/z-survey" node --input-type=module -e 'import {readSurveyArtifact} from "./scripts/seabreacher-survey-evidence.mjs";console.log(JSON.stringify(await readSurveyArtifact(process.env.Z_SURVEY_DIR,"public/belle/map.json",process.env.Z_SURVEY_SHA),null,2))'
+      - name: Full exact-source game check and original tests
+        id: build
+        timeout-minutes: 35
+        run: |
+          npm ci
+          npm run check
+          npm test
+          node --check scripts/seabreacher-geographic-render-evidence.mjs
+          npm run build
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs";import {createHash} from "node:crypto";writeFileSync("dist/seabreacher-build.json",JSON.stringify({commit:process.env.Z_SHA,indexSha256:createHash("sha256").update(readFileSync("dist/index.html")).digest("hex")}))'
+      - name: Native Chrome setup
+        id: browser
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Real geographic desktop overview and underwater screenshots
+        timeout-minutes: 15
+        env:
+          Z_DEVICE: desktop
+        run: node scripts/seabreacher-geographic-render-evidence.mjs
+      - name: Real geographic phone viewport overview and underwater screenshots
+        if: always() && steps.survey.outcome == 'success' && steps.build.outcome == 'success' && steps.browser.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          Z_DEVICE: phone
+        run: node scripts/seabreacher-geographic-render-evidence.mjs
+      - name: Retain actual geographic screenshots and all failure receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seabreacher-geographic-render-evidence
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/seabreacher-geographic-evidence/
+          if-no-files-found: warn
+          retention-days: 14

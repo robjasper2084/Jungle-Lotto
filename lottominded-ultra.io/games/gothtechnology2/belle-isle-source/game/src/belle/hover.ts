@@ -43,6 +43,8 @@ export class HoverRide {
  sim:HoverController;
  private readonly thrustPreview=hoverV3Preview(window.location.search);
  private authored?:VehicleModel;
+ private jetsonExiting=false;
+ private jetsonFloor=(x:number,z:number)=>this.sim.floor(x,z);
  private selected?:AuthoredChoice;
  get vehicle(){return this.selected?.vehicle??'hoverbike';}
  get selection(){return this.selected?{...this.selected}:{vehicle:'hoverbike' as const,pilot:undefined,livery:undefined};}
@@ -55,7 +57,7 @@ export class HoverRide {
   if(signal?.aborted){next?.dispose();throw signal.reason;}
   this.leaveForTravel();this.authored?.dispose();this.authored=next;this.selected=selected;
   if(next){next.root.visible=false;scene.add(next.root);}
-  this.sim=selected?.vehicle==='corleo'?new CorleoController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle):new HoverController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle,hoverProfileForVehicle(selected?.vehicle??'hoverbike',this.thrustPreview));
+  this.sim=selected?.vehicle==='corleo'?new CorleoController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle):new HoverController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle,hoverProfileForVehicle(selected?.vehicle??'hoverbike',this.thrustPreview),selected?.vehicle==='jetson');
   this.hud.dataset.vehicle=this.vehicle;this.hud.setAttribute('aria-label',this.rideLabel+' controls');this.hud.querySelector('.hover-title strong')!.textContent=this.rideLabel;
   this.hud.querySelector('.hover-energy label')!.textContent=this.vehicle==='corleo'?'DRIVE ENERGY':'FAN ENERGY';
   this.enterButton.textContent='Ride '+this.rideLabel+' · B';
@@ -214,10 +216,39 @@ installHoverPresentation(this.hud);
    const a=r.points[i],s=segment(p.x,p.z,a,b),x=a[0]+(b[0]-a[0])*s.t,z=a[1]+(b[1]-a[1])*s.t;
    return{x,z,heading:Math.atan2(b[0]-a[0],b[1]-a[1]),d:s.d};
   })).sort((a,b)=>a.d-b.d);
+  if(this.sim.jetsonHull){
+    const site=choices.find(p=>this.sim.canPlaceJetson(p));
+    if(site)return site;
+    if(this.sim.canPlaceJetson(this.terrain.map.spawn))return this.terrain.map.spawn;
+    throw new Error('Jetson needs clear ground and overhead space to board.');
+  }
   const near=choices.find(p=>this.terrain.land(p.x,p.z)&&!this.terrain.obstructed(p.x,p.z,2));
   return near||this.terrain.map.spawn;
  }
+ private comparisonBike?:Promise<void>;
+ private async parkComparisonBike(scene:T.Scene){
+  const source=await this.preparePreview(scene);
+  if(!source)throw Error('Hoverbike comparison model unavailable');
+  const bike=new T.Group(),x=21,z=94,h=-1.12;
+  bike.name='Parked hoverbike';
+  bike.add(source.clone());
+  const floor=(x:number,z:number)=>this.terrain.height(x,z);
+  const base=floor(x,z),bounds=new T.Box3().setFromObject(bike,true);
+  const normal=new T.Vector3(floor(x-.5,z)-floor(x+.5,z),1,floor(x,z-.5)-floor(x,z+.5)).normalize();
+  bike.position.set(x,base-bounds.min.y+.015,z);
+  bike.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal);
+  bike.rotateY(h);
+  scene.add(bike);
+  bounds.setFromObject(bike,true);
+  this.terrain.boxes.push({minX:bounds.min.x,maxX:bounds.max.x,minZ:bounds.min.z,maxZ:bounds.max.z,
+   base:bounds.min.y,height:bounds.max.y-bounds.min.y});
+ }
  async prepare(scene:T.Scene,forRide=false,signal?:AbortSignal){
+  if(forRide&&this.authored?.jetson&&new URLSearchParams(location.search).get('compare')==='hoverbike'){
+   await (this.comparisonBike??=this.parkComparisonBike(scene).catch(error=>{
+    this.comparisonBike=undefined;console.warn('Hoverbike comparison unavailable',error);
+   }));
+  }
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
   if(!this.authored)await waitForRideModel(this.load(scene),20000,signal);
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
@@ -230,7 +261,7 @@ installHoverPresentation(this.hud);
   try{
    await this.prepare(scene,true,preparation.signal);
    if(generation!==this.mountGeneration||this.hooks.blocked()||this.hooks.vehicleLocked?.())return;
-   const p=this.spawnNear(this.hooks.pose());this.sim.reset(p.x,p.z,p.heading);this.resetRider();
+   const p=this.spawnNear(this.hooks.pose());this.sim.reset(p.x,p.z,p.heading);this.authored?.jetson?.board();this.resetRider();
    this.riding=true;this.visualModel!.visible=true;this.hero&&(this.hero.visible=true);
    document.body.classList.add('on-hoverbike');this.hud.hidden=false;this.hooks.entered();if(this.sim instanceof CorleoController)this.sim.beginMount();
    this.say(this.vehicle==='corleo'?'Mounting CORLEO · W/S move, Shift run, C crawl, J jump, Space brake.':'Press G to take off. E / Q changes height.');this.refresh();
@@ -271,7 +302,7 @@ installHoverPresentation(this.hud);
   else this.say('Drive · '+gearLabel(gear));this.driveSelect.value=String(this.sim.drive.gear);this.refresh();
  }
  private shiftGear(direction:number){const i=DRIVE_GEARS.indexOf(this.sim.drive.gear);this.selectGear(DRIVE_GEARS[Math.max(0,Math.min(DRIVE_GEARS.length-1,i+direction))]);}
- private toggleFlight(){if(this.hooks.vehicleLocked?.()||this.vehicle==='corleo')return;void this.sound.unlock();if(this.sim.flying&&this.sim.clearance>.3){this.sim.land();this.say('Landing… wait for the skids to settle.');}else{this.sim.launch();this.say('Lift fans online. Ready to ride.');}}
+ private toggleFlight(){if(this.jetsonExiting||this.hooks.vehicleLocked?.()||this.vehicle==='corleo')return;void this.sound.unlock();if(this.sim.flying&&this.sim.clearance>.3){this.sim.land();this.say('Landing… wait for the skids to settle.');}else{this.sim.launch();this.say('Lift fans online. Ready to ride.');}}
  private toggleCruise(){const was=this.sim.cruiseSpeed!==null;this.sim.toggleCruise();this.say(this.sim.cruiseSpeed!==null?'Speed locked at '+speedMph(this.sim.cruiseSpeed)+' mph. Brake to cancel.':was?'Cruise off.':'Take off and ride above 5 mph to lock speed.');this.refresh();}
  private toggleLights(){this.lightOn=!this.lightOn;this.hud.querySelector('[data-hover="lights"]')!.setAttribute('aria-pressed',String(this.lightOn));}
  private saveLighting(){try{localStorage.setItem('belle-hover-lighting',JSON.stringify({color:this.ledColor,mode:this.ledMode}));}catch{}}
@@ -285,9 +316,12 @@ installHoverPresentation(this.hud);
   if(this.sim instanceof CorleoController){if(this.sim.beginDismount())this.say('Dismounting CORLEO…');else this.say('Stop on clear ground before dismounting.');return;}
   const point=this.sim.exitPoint();
   if(!point){this.say('Land on clear ground before getting off. Press G to land.');return;}
+  if(this.authored?.jetson){
+   this.jetsonExiting=true;this.clear();this.say('Opening canopy…');return;
+  }
   this.leaveForTravel();this.hooks.exited(point);
  }
- leaveForTravel(){++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jarvs.reset();this.hud.hidden=true;if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
+ leaveForTravel(){this.jetsonExiting=false;++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jarvs.reset();this.hud.hidden=true;if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
  private say(message:string){this.notice.textContent=message;this.messageUntil=performance.now()+4500;}
  private refresh(refreshCockpit=true){
   this.sportSteering.hidden=this.sim.activeThrustProfile!=='jetson';
@@ -335,10 +369,12 @@ installHoverPresentation(this.hud);
   const lift=Number(has('KeyE'))-Number(has('KeyQ'));
   const reducedMotion=this.motionPreference.matches||this.motionCheckbox?.checked===true;
   const mode=this.sim.activeThrustProfile;
-  if(running){
+  const throttle=Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y;
+  const jetson=this.authored?.jetson;
+  if(running&&!this.jetsonExiting&&(!jetson||jetson.closure===1)){
    const p=this.sim.pose;
    const wind=mode==='legacy'||this.hooks.vehicleLocked?.()?this.circuitWind:previewWeatherWind(mode,getWorldWeather(this.scene)?.getSnapshot(),p.x,p.y,p.z);
-   this.sim.advance(dt,{throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight'),wingmanBoost:this.circuitBoost,wind,reducedMotion});
+   this.sim.advance(dt,{throttle,steer,lift,brake:has('Space'),clutch:Number(has('KeyC')),boost:has('ShiftLeft','ShiftRight'),wingmanBoost:this.circuitBoost,wind,reducedMotion});
   }
   if(this.sim instanceof CorleoController&&this.sim.dismountReady){const point=this.sim.exitPoint();if(point){this.leaveForTravel();this.hooks.exited(point);return;}}
   const p=this.sim.pose;
@@ -358,7 +394,14 @@ installHoverPresentation(this.hud);
   // Never accumulate onto the last render transform or feed visual Y back into simulation.
   this.visualModel.position.set(p.x,p.y+idleY,p.z);
   this.visualModel.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
-  this.authored?.update(p,dt,running,this.sim.throttleDemand,this.sim.boostEnergy,this.lightOn,has('Space'));
+  this.authored?.update(p,dt,running,this.sim.throttleDemand,this.sim.boostEnergy,this.lightOn,has('Space'),
+   jetson?{open:this.jetsonExiting,throttle,steer,reduced:reducedMotion,floor:this.jetsonFloor}:undefined);
+  if(this.jetsonExiting&&jetson?.closure===0){
+   this.jetsonExiting=false;
+   const point=this.sim.exitPoint();
+   if(point){this.leaveForTravel();this.hooks.exited(point);return;}
+   this.say('Exit obstructed. Move to clear ground.');
+  }
   if(this.authored)this.authoredHeadlamp.update(this.authored.root,this.vehicle==='corleo',this.lightOn,this.highBeam,this.hooks.nightAmount?.()??1);
   if(running&&!this.authored){
    this.steerBlend=T.MathUtils.damp(this.steerBlend,flightAxis(steer),7,dt);

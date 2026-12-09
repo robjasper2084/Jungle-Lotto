@@ -47,7 +47,7 @@ export function trimRiverWaveRows(mesh:Mesh){
   let minZ=-half,maxZ=half;
   for(const plane of frustum.planes){
    const {x,y,z}=plane.normal;
-   // Maximum modeled wave height is .075 + .045 + .08 metres. Pad it
+   // Maximum modeled wave height is .092 + .052 + .056 metres. Pad it
    // and every plane test for differences between CPU and GPU precision.
    const support=plane.constant+Math.abs(x)*half+Math.abs(y)*.21+.05;
    if(!Number.isFinite(support)||!Number.isFinite(z))return;

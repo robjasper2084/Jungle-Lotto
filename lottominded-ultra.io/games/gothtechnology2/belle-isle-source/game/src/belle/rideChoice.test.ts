@@ -4,6 +4,14 @@ test('both vehicle and camera combinations survive saved preference restoration'
 
 test('every new visit selects hoverbike even after a saved one-wheel ride',()=>{assert.deepEqual(startupRideChoice({vehicle:'onewheel',camera:'fpp'}),{vehicle:'hoverbike',camera:'fpp'});});
 
+test('Speed 22 is opt-in for solo wheels and cannot leak into other rides',()=>{
+ const fast={vehicle:'onewheel',wheelModel:'euc:speed',camera:'fpp'};
+ assert.deepEqual(normalizeRideChoice(fast),fast);
+ assert.deepEqual(normalizeRideChoice({...fast,wheelModel:'unknown'}),{vehicle:'onewheel',camera:'fpp'});
+ assert.deepEqual(normalizeRideChoice({...fast,vehicle:'cadillac'}),{vehicle:'cadillac',camera:'fpp'});
+ assert.deepEqual(startupRideChoice(fast),{vehicle:'hoverbike',camera:'fpp'});
+});
+
 test('the hydraulic and silver Cadillacs remain distinct ride selections',()=>{
  for(const vehicle of ['cadillac','hydraulic-cadillac'] as const)
   assert.deepEqual(normalizeRideChoice({vehicle,camera:'tpp'}),{vehicle,camera:'tpp'});

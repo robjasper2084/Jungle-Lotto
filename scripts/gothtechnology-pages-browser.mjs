@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {createReadStream} from 'node:fs';
-import {mkdir,stat} from 'node:fs/promises';
+import {mkdir,stat,readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {PUBLIC_VIDEO_PINS,PUBLIC_VIDEO_SOURCE} from './share-public-videos.mjs';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {resolve,extname,sep} from 'node:path';
@@ -24,7 +26,91 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:true});
 const output=resolve(process.env.PAGES_BROWSER_OUTPUT || resolve(repo,'output/pages-browser'));await mkdir(output,{recursive:true});
+// Exercise the immutable publication URLs with real network and video
+// decoding. The diagnostic player does not mock requests or use a local copy.
+async function verifyPinnedVideoPlayback(){
+  const manifest=JSON.parse(await readFile(resolve(root,'pages-artifact-manifest.json'),'utf8'));
+  const receipt=manifest.publicVideoSharing;
+  assert.equal(receipt.source,PUBLIC_VIDEO_SOURCE);
+  assert.equal(receipt.files,PUBLIC_VIDEO_PINS.length);
+  assert.equal(receipt.assets.length,PUBLIC_VIDEO_PINS.length);
+  for(const pin of PUBLIC_VIDEO_PINS){
+    const record=receipt.assets.find(a=>a.path===pin.path);
+    assert.ok(record,'Missing exact video receipt: '+pin.path);
+    assert.equal(record.gitBlob,pin.gitBlob);
+    const url=PUBLIC_VIDEO_SOURCE+pin.path;
+    for(const loader of pin.loaders){
+      const body=await readFile(resolve(root,'lottominded-ultra.io',loader),'utf8');
+      assert.ok(body.includes(url),'Packaged loader missing exact remote URL: '+loader);
+    }
+    const response=await fetch(url,{signal:AbortSignal.timeout(90000)});
+    assert.equal(response.status,200,'Remote video must be retrievable: '+url);
+    assert.equal(response.url,url,'Unexpected final video URL');
+    const bytes=Buffer.from(await response.arrayBuffer());
+    assert.equal(bytes.length,record.bytes);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),record.sha256);
+    assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),pin.gitBlob);
+    console.log('PASS remote exact bytes: '+pin.path+' sha256='+record.sha256+' bytes='+bytes.length);
+    for(const [name,options] of [
+      ['desktop',{viewport:{width:1440,height:900}}],
+      ['phone-touch',{viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:1}],
+    ]){
+      const context=await browser.newContext(options);
+      try{
+        const page=await context.newPage();
+        await page.goto(origin+'/Jungle-Lotto/pages-artifact-manifest.json');
+        await page.setContent('<video controls muted playsinline preload="metadata" style="width:90vw;max-width:720px"></video><button id="play">Play</button>');
+        await page.evaluate(source=>{
+          const video=document.querySelector('video');
+          window.__videoProbe={frames:0,error:null};
+          video.addEventListener('error',()=>{window.__videoProbe.error=video.error?.message||'media error';});
+          if(typeof video.requestVideoFrameCallback!=='function')throw Error('Decoded video frame probe unavailable');
+          const frame=()=>{window.__videoProbe.frames++;video.requestVideoFrameCallback(frame);};
+          video.requestVideoFrameCallback(frame);
+          video.src=source;
+          document.querySelector('#play').addEventListener('click',()=>{video.play().catch(e=>{window.__videoProbe.error=e.message;});});
+        },url);
+        const play=page.locator('#play');
+        if(name==='phone-touch')await play.tap();else await play.click();
+        await page.waitForFunction(()=>{
+          const v=document.querySelector('video'),p=window.__videoProbe;
+          if(p.error)throw Error(p.error);
+          return Number.isFinite(v.duration)&&v.duration>1&&v.videoWidth>0&&v.videoHeight>0&&v.currentTime>0.35&&p.frames>=2;
+        },null,{timeout:60000});
+        const seek=await page.evaluate(()=>{
+          const v=document.querySelector('video'),p=window.__videoProbe;
+          v.pause();
+          const time=v.duration*0.6;
+          const frames=p.frames;
+          v.currentTime=time;
+          return {time,frames};
+        });
+        await page.waitForFunction(({time})=>{
+          const v=document.querySelector('video'),p=window.__videoProbe;
+          if(p.error)throw Error(p.error);
+          return !v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-time)<0.25;
+        },seek,{timeout:45000});
+        if(name==='phone-touch')await play.tap();else await play.click();
+        await page.waitForFunction(({time,frames})=>{
+          const v=document.querySelector('video'),p=window.__videoProbe;
+          if(p.error)throw Error(p.error);
+          return !v.seeking&&v.currentTime>time+0.15&&p.frames>=frames+2;
+        },seek,{timeout:60000});
+        const result=await page.evaluate(()=>{
+          const v=document.querySelector('video');
+          v.pause();
+          return {src:v.currentSrc,width:v.videoWidth,height:v.videoHeight,duration:v.duration,currentTime:v.currentTime,decodedFrames:window.__videoProbe.frames};
+        });
+        assert.equal(result.src,url);
+        await page.screenshot({path:resolve(output,name+'-'+pin.path.split('/').at(-1)+'.png')});
+        console.log('PASS remote video playback and seek '+name+' '+JSON.stringify(result));
+      }finally{await context.close();}
+    }
+  }
+}
+
 try{
+  await verifyPinnedVideoPlayback();
   for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
     const context=await browser.newContext({viewport,reducedMotion:'reduce'}),page=await context.newPage();
     const errors=[],shared=[];page.on('pageerror',e=>errors.push(e.message));

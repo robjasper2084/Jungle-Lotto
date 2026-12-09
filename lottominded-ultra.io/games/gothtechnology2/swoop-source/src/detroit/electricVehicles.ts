@@ -147,11 +147,12 @@ export const EUC_MODELS=[
   {
     "id": "speed",
     "name": "Speed 22 · V13 Pro-inspired",
-    "topKph": 90.123,
+    // In-game ceiling and motor tuning for 70 mph on level pavement.
+    "topKph": 70 * 1.609344,
     "mass": 50,
     "watts": 10000,
     "suspension": 0.09,
-    "driveAcceleration": 6.8,
+    "driveAcceleration": 8.4,
     "brakeAcceleration": 8.8,
     "launchJerk": 18,
     "lowSpeedYaw": 2.05,

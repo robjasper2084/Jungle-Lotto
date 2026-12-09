@@ -35,7 +35,7 @@ export function surfaceKind(name:string,object:string,metalness=0):Surface|null{
  if(/leather/.test(n))return 'leather';
  if(/graphite|carbon.fiber/.test(n))return 'graphite';
  if(/paint|powder.coat|molded|fiberglass|plastic|freighter.hull/.test(n))return 'paint';
- if(/boerboel|companion|dog/.test(n))return 'fur';
+ if(/boerboel|companion|dog|deer fur/.test(n))return 'fur';
  if(/hero_head|hero_arms|fpvarms|skin.hand/.test(n))return 'skin';
  if(/higgsfield.hero|hero_body|hero_upperarms|dread|cloth|suit|fabric|cushion/.test(n))return 'cloth';
  if(/asphalt/.test(n))return 'asphalt';
