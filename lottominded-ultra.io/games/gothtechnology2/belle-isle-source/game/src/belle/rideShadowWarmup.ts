@@ -1,6 +1,6 @@
 import {
- OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
- type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
+ OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,Frustum,Group,Matrix4,
+ type Camera,type DirectionalLight,type Material,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {createWarmupSubmissionTrace,warmupMaterialId} from './warmupSubmissionTrace.ts';
@@ -20,6 +20,65 @@ export async function withRideWarmupPose<T>(rider:Object3D,pose:RideWarmupPose,w
  }finally{
   rider.position.copy(position);rider.rotation.copy(rotation);rider.quaternion.copy(quaternion);
   for(const state of states){state.object.matrix.copy(state.matrix);state.object.matrixWorld.copy(state.world);state.object.matrixWorldAutoUpdate=state.auto;state.object.matrixWorldNeedsUpdate=state.dirty;}
+ }
+}
+
+/** Submit only visible launch-view color variants before the actual full draw.
+ * Three r185 reflects a newly linked program on first use; waiting for the
+ * parallel compiler before reflection avoids serializing that work per draw.
+ * This is not a replacement for the original full draw or its final fence. */
+export async function prepareLaunchColorPrograms(renderer:WebGLRenderer,scene:Scene,camera:Camera,gl:WebGL2RenderingContext){
+ const entries=renderer.info?.programs;
+ if(typeof renderer.compile!=='function'||!entries)return;
+ if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Launch color preparation lost its WebGL context');
+ const extension=gl.getExtension('KHR_parallel_shader_compile');
+ // Do not introduce a synchronous compilation path on unsupported drivers.
+ if(!extension)return;
+ const deadline=performance.now()+3000;
+ const check=()=>{
+  if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Launch color preparation lost its WebGL context');
+  if(performance.now()>=deadline)throw new VehicleReadinessError('SHADER_PREPARATION_TIMEOUT','Launch color shader preparation exceeded its bounded deadline');
+ };
+ if(scene.matrixWorldAutoUpdate)scene.updateMatrixWorld();
+ if(camera.parent===null&&camera.matrixWorldAutoUpdate)camera.updateMatrixWorld();
+ const frustum=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+ const drawables:Object3D[]=[];
+ scene.traverseVisible(object=>{
+  const candidate=object as Object3D&{isMesh?:boolean;isLine?:boolean;isPoints?:boolean;isSprite?:boolean;material?:Material|Material[]};
+  if(!candidate.layers.test(camera.layers)||!candidate.material)return;
+  if(!(candidate.isMesh||candidate.isLine||candidate.isPoints||candidate.isSprite))return;
+  if(candidate.frustumCulled&&!candidate.isSprite&&!frustum.intersectsObject(candidate))return;
+  if(Array.isArray(candidate.material)?!candidate.material.some(material=>material.visible):!candidate.material.visible)return;
+  drawables.push(candidate);
+ });
+ if(!drawables.length)return;
+ const existing=new Set(entries.map(entry=>entry.program));
+ // This traversal-only root owns no lights and never reparents a live object.
+ const root=new Group();root.traverse=callback=>{for(const object of drawables)callback(object);};
+ check();
+ renderer.compile(root,camera,scene);
+ check();
+ // Keep every new handle, including multiple variants of one material.
+ // compileAsync's per-material current pointer alone cannot do that.
+ const pending=new Map<WebGLProgram,(typeof entries)[number]>();
+ for(const entry of renderer.info.programs??[])if(!existing.has(entry.program)&&entry.program)pending.set(entry.program as WebGLProgram,entry);
+ if(!pending.size)return;
+ gl.flush();
+ while(pending.size){
+  check();
+  for(const [handle,entry] of pending){
+   check();
+   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))continue;
+   check();
+   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Launch color shader link failed: '+gl.getProgramInfoLog(handle));
+   check();
+   // Keep Three's original diagnostics and reflection intact, but invoke
+   // them only after the nonblocking completion query has succeeded.
+   entry.getUniforms();
+   check();
+   pending.delete(handle);
+  }
+  if(pending.size)await new Promise<void>(resolve=>setTimeout(resolve,10));
  }
 }
 
@@ -127,6 +186,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
     renderer.setScissorTest(!fullLaunchDraw);
    },true);
+   if(fullLaunchDraw&&observeGrass)await prepareLaunchColorPrograms(renderer,scene,launchView,gl);
    phase('launch-render',()=>renderer.render(scene,launchView),true);
    if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context during the launch draw');
   }

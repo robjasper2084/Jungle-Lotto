@@ -4,7 +4,7 @@ import {
  BoxGeometry,Color,DirectionalLight,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
  type WebGLRenderer
 } from 'three';
-import {warmRideShadows,withRideWarmupPose} from './rideShadowWarmup.ts';
+import {prepareLaunchColorPrograms,warmRideShadows,withRideWarmupPose} from './rideShadowWarmup.ts';
 
 test('ride warmup submits a bounded depth draw and restores the live renderer',async()=>{
  const scene=new Scene();
@@ -195,4 +195,31 @@ test('loss during the depth draw stops launch rendering and new GL target binds'
  await assert.rejects(warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,false,true),{code:'GPU_CONTEXT_LOST'});
  assert.equal(rendered,1);assert.equal(created,1);assert.equal(bound,1);assert.equal(deleted,0);
  assert.equal(rider.visible,false);assert.equal(fake.renderBufferDirect,draw);
+});
+
+test('parallel launch preparation keeps every new variant, validates links before reflection and leaves scene ownership intact',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),material=new MeshBasicMaterial(),geometry=new BoxGeometry();
+ const visible=new Mesh(geometry,material),hidden=new Mesh(geometry,material),distant=new Mesh(geometry,material);
+ visible.position.z=-5;hidden.position.z=-5;hidden.visible=false;distant.position.set(10000,0,-5);scene.add(visible,hidden,distant);
+ const events:string[]=[],old={},first={},second={};
+ const programs=[{program:old,getUniforms(){assert.fail('existing program re-reflected');}}];
+ let supported=true,linked=true;
+ const gl={isContextLost:()=>false,getExtension:()=>supported?{COMPLETION_STATUS_KHR:1}:null,LINK_STATUS:2,
+  flush(){events.push('flush');},getProgramParameter(handle:object,key:number){events.push((handle===first?'first':'second')+':'+key);return key===1||linked;},
+  getProgramInfoLog(){return 'test link failure';}};
+ const fake={info:{programs},compile(root:Group,camera:PerspectiveCamera,target:Scene){
+  assert.equal(camera,view);assert.equal(target,scene);const selected:unknown[]=[];root.traverse(object=>selected.push(object));
+  assert.deepEqual(selected,[visible]);assert.equal(visible.parent,scene);events.push('compile');
+  programs.push({program:first,getUniforms(){events.push('first:reflect');}},{program:second,getUniforms(){events.push('second:reflect');}});
+ }};
+ const warm=()=>prepareLaunchColorPrograms(fake as unknown as WebGLRenderer,scene,view,gl as unknown as WebGL2RenderingContext);
+ try{
+  supported=false;await warm();assert.deepEqual(events,[]);
+  supported=true;await warm();
+  assert.deepEqual(events,['compile','flush','first:1','first:2','first:reflect','second:1','second:2','second:reflect']);
+  assert.equal(visible.parent,scene);assert.equal(hidden.visible,false);assert.equal(distant.position.x,10000);
+  events.length=0;programs.splice(1);linked=false;
+  await assert.rejects(warm(),{code:'SHADER_PROGRAM_NOT_READY',message:/test link failure/});
+  assert.deepEqual(events,['compile','flush','first:1','first:2']);
+ }finally{geometry.dispose();material.dispose();}
 });
