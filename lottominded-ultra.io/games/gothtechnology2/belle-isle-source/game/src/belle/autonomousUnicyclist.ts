@@ -3,6 +3,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {buildUnicycleGraph,createUnicycleExplorer} from './unicycleWayfinding.mjs';
 import {stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {loadOwnedModelPair,releaseOwnedModel} from './unicyclistAssetPreparation.ts';
 
 const EUC_ASSET='./exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb';
 const RIDER_ASSET='./exports/glb/DS_Hoodie_Woman_01/DS_Hoodie_Woman_01_LOD1.glb';
@@ -35,24 +36,7 @@ function createFemaleRider(source:T.Group){
   leftArm:leftArm?.rotation.z??0,rightArm:rightArm?.rotation.z??0,
   spine:spine?.rotation.z??0,
  };
- return {root,leftLeg,rightLeg,leftArm,rightArm,spine,base,meshCount,
-  dispose(){
-   const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();
-   source.traverse(node=>{
-    if(!(node instanceof T.Mesh))return;
-    geometries.add(node.geometry);
-    for(const m of Array.isArray(node.material)?node.material:[node.material]){
-     materials.add(m);
-     const map=m as T.MeshStandardMaterial;
-     for(const tex of [map.map,map.emissiveMap,map.normalMap,map.roughnessMap,map.metalnessMap,map.aoMap])
-      if(tex)textures.add(tex);
-    }
-   });
-   for(const geometry of geometries)geometry.dispose();
-   for(const material of materials)material.dispose();
-   for(const texture of textures)texture.dispose();
-  },
- };
+ return {root,leftLeg,rightLeg,leftArm,rightArm,spine,base,meshCount};
 }
 
 export class AutonomousUnicyclist{
@@ -66,6 +50,7 @@ export class AutonomousUnicyclist{
  private wheelPivot?:T.Object3D;
  private isLoading=false;
  private preparation?:Promise<void>;
+ private readonly releasedResources=new WeakSet<object>();
  private isLoaded=false;
  private isDisposed=false;
  private loadError:string|undefined;
@@ -116,26 +101,40 @@ export class AutonomousUnicyclist{
   void task.then(clear,clear);
   return task;
  }
+ private releaseModel(root:T.Object3D){
+  root.removeFromParent();
+  releaseOwnedModel(root,this.releasedResources);
+ }
  private async loadAssets(){
+  const owned:T.Object3D[]=[];
+  let mountedRider:T.Object3D|undefined;
   try{
    const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-   const [asset,hoodie]=await Promise.all([loader.loadAsync(EUC_ASSET),loader.loadAsync(RIDER_ASSET)]);
-   if(this.isDisposed)return;
-   this.wheel=asset.scene;this.wheel.name='Authored DS_EUC_01_LOD1';
-   this.wheel.traverse(object=>{if(object instanceof T.Mesh){object.castShadow=false;object.receiveShadow=true;}});
-   this.wheelPivot=asset.scene.getObjectByName('Wheel_Pivot')??undefined;
-   this.rider=createFemaleRider(hoodie.scene);
+   const pair=await loadOwnedModelPair(()=>loader.loadAsync(EUC_ASSET),()=>loader.loadAsync(RIDER_ASSET),
+    model=>this.releaseModel(model.scene),()=>this.isDisposed);
+   if(!pair)return;
+   const [asset,hoodie]=pair;
+   owned.push(asset.scene,hoodie.scene);
+   if(this.isDisposed){for(const root of owned)this.releaseModel(root);return;}
+   const wheel=asset.scene;wheel.name='Authored DS_EUC_01_LOD1';
+   wheel.traverse(object=>{if(object instanceof T.Mesh){object.castShadow=false;object.receiveShadow=true;}});
+   const wheelPivot=asset.scene.getObjectByName('Wheel_Pivot')??undefined;
+   const rider=createFemaleRider(hoodie.scene);
+   mountedRider=rider.root;
    // The next ordinary proximity update owns visibility, including when
    // these exact assets have already been prepared behind the ride selector.
-   this.wheel.visible=false;this.rider.root.visible=false;
-   this.group.add(this.wheel,this.rider.root);
+   wheel.visible=false;rider.root.visible=false;
+   this.group.add(wheel,rider.root);
    // Compile hidden authored children without publishing a visible actor.
    this.group.userData.warmIslandShaders=true;
-   this.wheel.userData.warmIslandShaders=true;this.rider.root.userData.warmIslandShaders=true;
+   wheel.userData.warmIslandShaders=true;rider.root.userData.warmIslandShaders=true;
+   this.wheel=wheel;this.wheelPivot=wheelPivot;this.rider=rider;
    this.isLoaded=true;
   }catch(error){
-   this.loadError=String(error);console.warn('Belle Isle unicyclist model not available',error);
+   mountedRider?.removeFromParent();
+   for(const root of owned)this.releaseModel(root);
+   if(!this.isDisposed){this.loadError=String(error);console.warn('Belle Isle unicyclist model not available',error);}
   }finally{this.isLoading=false;}
  }
  update(time:number,x:number,z:number,running:boolean,vehicles:readonly {pose:{x:number;z:number};kind?:string}[]=[]){
@@ -190,12 +189,11 @@ export class AutonomousUnicyclist{
   collisionLayer:this.actor.layer,activeCarTrigger:this.actor.active};
  }
  dispose(){
+  if(this.isDisposed)return;
   this.isDisposed=true;this.actor.active=false;
   if(worldUnicyclists.get(this.scene)===this)worldUnicyclists.delete(this.scene);
   if(this.scene.userData.unicyclistTrafficActor===this.actor)delete this.scene.userData.unicyclistTrafficActor;
-  this.rider?.dispose();
-  for(const child of this.fallback.children)if(child instanceof T.Mesh)child.geometry.dispose();
-  this.silhouetteMaterial.dispose();
-  this.group.removeFromParent();this.rider=undefined;
+  this.releaseModel(this.group);
+  this.group.clear();this.rider=undefined;this.wheel=undefined;this.wheelPivot=undefined;this.isLoaded=false;
  }
 }
