@@ -1,4 +1,5 @@
 import type {Object3D,Texture,WebGLRenderer} from 'three';
+import {preparationEpoch,assertPreparationEpoch,type PreparationRenderer} from './gpuPreparationEpoch.ts';
 
 /** A real task boundary, not a resolved Promise: lets input and loading UI paint. */
 export const yieldStartupTask=()=>new Promise<void>(resolve=>setTimeout(resolve,0));
@@ -34,21 +35,33 @@ export function startupResource<T>(promise:Promise<T>,timeoutMs:number,label:str
  });
 }
 
-const uploaded=new WeakMap<object,WeakMap<Texture,number>>();
-export type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>;
+const uploaded=new WeakMap<AbortSignal,WeakMap<Texture,{version:number;disposals:number}>>();
+const textureLifetimes=new WeakMap<Texture,{disposals:number}>();
+function textureLifetime(texture:Texture){
+ let state=textureLifetimes.get(texture);
+ if(!state){const tracked={disposals:0};state=tracked;textureLifetimes.set(texture,tracked);texture.addEventListener('dispose',()=>{tracked.disposals++;});}
+ return state;
+}
+export type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>&PreparationRenderer;
 /** Uploads cached textures only once per renderer/version, in short UI-friendly batches.
  * Never touches framebuffer textures; those are owned by their render-target passes. */
 export async function warmTextureList(renderer:TextureInitializer,textures:Iterable<Texture>,signal?:AbortSignal,yieldTask=yieldStartupTask){
  if(!renderer.initTexture)return 0;
- let versions=uploaded.get(renderer);if(!versions){versions=new WeakMap();uploaded.set(renderer,versions);}
+ const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
+ let versions=uploaded.get(epoch);if(!versions){versions=new WeakMap();uploaded.set(epoch,versions);}
  let count=0,batch=0,begin=performance.now();
  for(const texture of new Set(textures)){
   checkStartupAbort(signal);
-  if(texture.isRenderTargetTexture||!texture.image||versions.get(texture)===texture.version)continue;
-  renderer.initTexture(texture);versions.set(texture,texture.version);count++;batch++;
-  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);batch=0;begin=performance.now();}
+  if(texture.isRenderTargetTexture||!texture.image)continue;
+  const lifetime=textureLifetime(texture),version=texture.version,disposals=lifetime.disposals,previous=versions.get(texture);
+  if(previous?.version===version&&previous.disposals===disposals)continue;
+  assertPreparationEpoch(renderer,epoch);
+  renderer.initTexture(texture);assertPreparationEpoch(renderer,epoch);
+  if(texture.version===version&&lifetime.disposals===disposals)versions.set(texture,{version,disposals});
+  count++;batch++;
+  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);batch=0;begin=performance.now();}
  }
- return count;
+ assertPreparationEpoch(renderer,epoch);return count;
 }
 /** Material maps and ShaderMaterial uniform textures. Realistic surface maps that
  * exist only inside onBeforeCompile are warmed by their own asset loader. */

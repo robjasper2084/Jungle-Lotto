@@ -1,8 +1,9 @@
 import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
+import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
-type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;
+type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;
 type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
 const white=new Color(0xffffff);
 
@@ -93,6 +94,7 @@ function readyOrCancelled<T>(ready:Promise<T>,signal:AbortSignal){
  */
 export class SceneWarmup {
  private completed=new Set<string>();
+ private epoch?:AbortSignal;
  private pending=new Map<string,Pending>();
  private tail:Promise<void>=Promise.resolve();
  private renderer:Compiler;private scene:Scene;private camera:Camera;private busy:(value:boolean)=>void;private paint:()=>Promise<void>;private timeoutMs:number;
@@ -108,12 +110,17 @@ export class SceneWarmup {
  }
  prepare(model?:Object3D,signal?:AbortSignal){
   if(signal?.aborted)return Promise.reject(cancelled(signal));
+  const epoch=preparationEpoch(this.renderer);
+  if(epoch.aborted)return Promise.reject(epoch.reason);
+  if(this.epoch!==epoch){this.completed.clear();this.epoch=epoch;}
   const mappedShadows=this.renderer.shadowMap?.enabled!==false;
   const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');
   if(this.completed.has(key))return Promise.resolve();
   const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;
   const cancel=new AbortController(),abort=()=>cancel.abort(signal?.reason);
   signal?.addEventListener('abort',abort,{once:true});
+  const gpuAbort=()=>cancel.abort(epoch.reason);
+  epoch.addEventListener('abort',gpuAbort,{once:true});if(epoch.aborted)gpuAbort();
   const task=this.tail.then(async()=>{
    if(cancel.signal.aborted)throw cancelled(cancel.signal);
    if(this.completed.has(key))return;
@@ -134,6 +141,7 @@ export class SceneWarmup {
     // A synchronous driver call can outlast the timer that is waiting to run.
     if(now>=deadline)expire();
     if(cancel.signal.aborted)throw cancelled(cancel.signal);
+    assertPreparationEpoch(this.renderer,epoch);
     return now;
    };
    const onNewLink=()=>{
@@ -203,7 +211,7 @@ export class SceneWarmup {
     for(const state of shadows)state.light.castShadow=state.enabled;
     this.busy(false);
    }
-  }).finally(()=>{signal?.removeEventListener('abort',abort);});
+  }).finally(()=>{signal?.removeEventListener('abort',abort);epoch.removeEventListener('abort',gpuAbort);});
   const entry={promise:task,signal,cancel};this.pending.set(key,entry);
   this.tail=task.catch(()=>{});
   const remove=()=>{if(this.pending.get(key)===entry)this.pending.delete(key);};void task.then(remove,remove);
