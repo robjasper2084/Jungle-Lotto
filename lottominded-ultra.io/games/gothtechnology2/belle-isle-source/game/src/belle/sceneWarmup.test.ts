@@ -334,10 +334,34 @@ test('historical shader replay restores the original exact blob without acceptin
  const {collisionSourceBlob,historicalCollisionSource,historicalReplayInputs}=await import('./stagedLandmarkCollisionSource.test-support.ts');
  const file='src/belle/sceneWarmup.ts';
  const current=readFileSync(new URL('./sceneWarmup.ts',import.meta.url));
- assert.equal(collisionSourceBlob(current),'bb3822966e32a275dad530f503e513838f8df328');
+ assert.equal(collisionSourceBlob(current),'b6003858728a79d983fe68c607a16e4a4dd9f94c');
  assert.equal(historicalReplayInputs[file],'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
  const archived=historicalCollisionSource(file,current);
  assert.equal(collisionSourceBlob(archived),historicalReplayInputs[file]);
  assert.deepEqual(historicalCollisionSource(file,archived),archived);
  assert.throws(()=>historicalCollisionSource(file,Buffer.concat([current,Buffer.from('\n// unreviewed edit')])),/Exact reviewed integrated collision source/);
+});
+
+test('completed shader readiness is invalidated by context restoration even when the GL object is unchanged',async()=>{
+ const {scene,camera}=fixture(),canvas=new EventTarget();let lost=false,compiles=0;
+ const gl={isContextLost:()=>lost,flush(){}};
+ const renderer={domElement:canvas,getContext:()=>gl,shadowMap:{enabled:true},compileAsync:async()=>{compiles++;return scene;}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare();await warmup.prepare();assert.equal(compiles,2);
+ lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));
+ await assert.rejects(warmup.prepare(),/WebGL context lost during island preparation/);
+ lost=false;canvas.dispatchEvent(new Event('webglcontextrestored'));
+ await warmup.prepare();await warmup.prepare();assert.equal(compiles,4);
+});
+
+test('model readiness is recomputed for changed visible light topology but not a uniform-only light update',async()=>{
+ const {scene,camera,bike}=fixture();let compiles=0;
+ const light=scene.children.find(object=>object instanceof PointLight) as PointLight;
+ const renderer={shadowMap:{enabled:true},compileAsync:async()=>{compiles++;return scene;}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare(bike);await warmup.prepare(bike);assert.equal(compiles,2);
+ light.intensity+=.25;light.position.x+=5;await warmup.prepare(bike);assert.equal(compiles,2);
+ light.visible=false;await warmup.prepare(bike);assert.equal(compiles,4);
+ light.visible=true;await warmup.prepare(bike);assert.equal(compiles,6);
+ assert.equal(bike.visible,false);
 });

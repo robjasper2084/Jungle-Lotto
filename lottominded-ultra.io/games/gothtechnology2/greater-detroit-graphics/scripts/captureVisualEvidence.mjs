@@ -60,6 +60,46 @@ const config={
  elmwood:{canvas:'#view',ready:"document.querySelector('#detail')?.dataset.loaded==='true'",start:null}
 }[game];
 let browser;
+/** The chase camera has spring history tied to the number of rendered ride
+ * steps before Pause. Recenter it using the game's existing H control, then
+ * observe distinct actual HUD/render updates while the ride remains paused.
+ * Never inject a pose, override a camera, or relax the original match gate. */
+async function prepareSwoopCapture(page){
+ const pause=page.locator('#pause'),label=(await pause.textContent())?.trim();
+ if(label==='Pause')await pause.click({timeout:180000});
+ else if(label!=='Resume')throw Error('Unknown Swoop pause state');
+ await page.waitForFunction(()=>document.querySelector('#world')?.dataset.paused==='true'&&
+  document.querySelector('#world')?.dataset.running==='true'&&document.querySelector('#pause')?.textContent?.trim()==='Resume',null,{timeout:90000});
+ const canvas=page.locator('#world'),before=await canvas.getAttribute('data-performance');
+ await canvas.focus();
+ if(!await canvas.evaluate(element=>document.activeElement===element))throw Error('Cannot focus the real Swoop camera controls');
+ await page.keyboard.press('h');
+ await page.waitForFunction(previous=>{
+  const d=document.querySelector('#world')?.dataset;
+  return d?.paused==='true'&&d?.cameraMode==='chase'&&!!d.performance&&d.performance!==previous;
+ },before,{timeout:90000});
+ let previous=null,lastFrame=null,stable=0,observed=0;
+ const deadline=Date.now()+90000;
+ while(Date.now()<deadline){
+  const current=await page.evaluate(()=>{
+   const d=document.querySelector('#world')?.dataset;
+   return {frame:d?.performance,paused:d?.paused,mode:d?.cameraMode,camera:window.__gdsCamera?.()};
+  });
+  if(current.paused!=='true'||current.mode!=='chase')throw Error('Swoop changed camera or resumed during matched capture');
+  const c=current.camera;
+  if(!c||![...c.position,...c.direction,c.fovDegrees].every(Number.isFinite))throw Error('Missing finite Swoop camera pose');
+  if(current.frame&&current.frame!==lastFrame){
+   observed++;lastFrame=current.frame;
+   const p=previous;
+   stable=p&&Math.hypot(...c.position.map((v,i)=>v-p.position[i]))<.02&&
+    Math.hypot(...c.direction.map((v,i)=>v-p.direction[i]))<.002&&Math.abs(c.fovDegrees-p.fovDegrees)<.001?stable+1:0;
+   previous=c;
+   if(stable>=2)return {control:'H recenter',paused:true,observedUpdates:observed,stableUpdates:stable+1};
+  }
+  await page.waitForTimeout(500);
+ }
+ throw Error('Actual paused Swoop camera did not settle for matched capture');
+}
 async function capture(label,photo){
  const item={label,photo,errors:[],requestFailures:[],consoleErrors:[],screenshot:null,pose:null};
  report.cases.push(item);
@@ -95,7 +135,8 @@ async function capture(label,photo){
    if(game==='swoop')await page.waitForFunction(()=>document.body.classList.contains('playing'),null,{timeout:90000});
    if(game==='belle')await page.waitForFunction(()=>document.querySelector('#ridehud')?.hidden===false,null,{timeout:90000});
    // Pause real ride after starting. Capture is the game's own last rendered frame.
-   await page.locator('#pause').click({timeout:180000});
+   if(game==='swoop')item.cameraPreparation=await prepareSwoopCapture(page);
+   else await page.locator('#pause').click({timeout:180000});
   }
   await page.waitForTimeout(750);
   item.pose=await page.evaluate(selector=>{

@@ -366,18 +366,19 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
-    if(selectDrawPools){
-     // Use the draw pools for this camera and location so screen warmup
-     // exercises the pipeline the player will actually see.
-     world.update(clock,x,z,view,false,false);
-    }
     if(measuredGameplay){
+     world.update(clock,x,z,view,false,false);
      // Actual gameplay light topology and selected draw pools, with a
      // completed GPU fence rather than best-effort preview readiness.
      await withPreparedAutonomousUnicyclist(scene,x,y,z,heading,()=>
       withPreparedAutonomousJetson(scene,x,y,z,heading,()=>
        warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,true)));
      return;
+    }
+    if(selectDrawPools){
+     // Use the draw pools for this camera and location so screen warmup
+     // exercises the pipeline the player will actually see.
+     world.update(clock,x,z,view,false,false);
     }
     const draw=()=>warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
     // Deferred actors are deliberately not advanced by world.update above.
