@@ -17,6 +17,8 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
 import {BoatRide} from './boatRide.ts';
@@ -361,13 +363,34 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
+    // Native key evidence: the five-spotlight scene was prepared, but the
+    // actual rider's headlamp, fasteners, grip and helmet decal only saw one
+    // spotlight. The camera moved to the bridge while the rider stayed at spawn.
+    let restoreUnicyclist:(()=>void)|undefined;
+    const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+    let restoreCarried:(()=>void)|undefined;
+    try{
+     // The carried camera is a separate scene root, not a child of the staged rider.
+     // Use the real gameplay hand attachment and the loaded camera, not a clone.
+     if(restoreRider&&rider===hero.root&&photo&&!photo.active)restoreCarried=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
-     await world.prepareNearbyBerths(x,z,view);
+     // Select the displayed-water field for gameplay preparation views,
+     // without advancing the simulation or changing the chosen quality.
+     // The native traces identify the Boat Club's four authored Seabreacher
+     // spotlights as a 1-to-5 shader-key transition at X394/Z712. Complete the
+     // same deferred berth load before rendering this existing gameplay view.
+     if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,view);
+     else await world.prepareNearbyBerths(x,z,view);
+     if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
+     // Use the actual preloaded hoodie/wheel in the existing one- and
+     // five-light gameplay views. No extra view or simulation step.
+     if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot);
+    }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
@@ -399,7 +422,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      for(const [sx,sz] of [[223,406],[399,708],[472,871],[483,879]]){
       await prepareView(sx,terrain.height(sx,sz),sz,heading,true,true);
      }
-     if(authoredUnicyclistWarmRoot)await warmRideShadows(renderer,scene,authoredUnicyclistWarmRoot,483,879,view,false,true);
+     if(authoredUnicyclistWarmRoot){
+      const restore=stageBridgeUnicyclist(scene,483,879,heading);
+      try{await warmRideShadows(renderer,scene,authoredUnicyclistWarmRoot,483,879,view,false,true);}
+      finally{restore?.();}
+     }
     }finally{
      world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
@@ -454,6 +481,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     for(const fraction of [.12,.24,.40,.57,.75,.93]){
      const stationX=x+approachX*fraction,stationZ=z+approachZ*fraction;
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
+    }
+   }
+   if(primeGameplay&&appleMetal){
+    // The title flyover primes different lighting and visible pools.
+    // Exercise the late spans and island landing with selected gameplay
+    // lighting, full screen rasterization and original shadow policy
+    // before returning to the spawn view and releasing player input.
+    for(const station of bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)){
+     await prepareView(station.x,terrain.height(station.x,station.z),station.z,station.heading,true,true);
     }
    }
    if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
@@ -1001,6 +1037,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true,validationProbe:sharedValidation});geometryBuffers.prepare();
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   if(choice.water)await prepareWater(choice.water);
+  // Decode the exact deferred actor concurrently with existing ride-selector
+  // work, only for the native OneWheel path whose cold variants were measured.
+  const bridgeUnicyclist=appleMetal&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined;
   status('Preparing handheld camera shaders');
   await photo?.prepareCarriedCamera(renderer,camera);
   setWheelProfile(core,choice.wheelModel);
@@ -1027,6 +1066,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   try{
    hero.apply(roadContactPresentation(pose,terrain.roadContact));
    world.contactVehicle(pose.footBlend<.5?{x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:'onewheel'}:null);
+   await bridgeUnicyclist;
    await prepareRideShadows(hero.root,pose.x,pose.z,{primeGameplay:true});
   }catch(error){
    world.contactVehicle(null);

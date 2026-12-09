@@ -1,6 +1,7 @@
 import {replaceBelleBuild} from './belle-pages.mjs';
 import {isServerOnlySource,isDevelopmentOnlySource} from './pages-public-scope.mjs';
 import {shareBelleAssets} from './share-belle-assets.mjs';
+import {sharePublicVideos} from './share-public-videos.mjs';
 import {shareCityData} from './share-city-data.mjs';
 import {pruneRidingBundles} from './prune-riding-bundles.mjs';
 import {shareCinematicMedia} from './share-cinematic-media.mjs';
@@ -239,7 +240,8 @@ const textureConversion = await losslessRidingTextures(outputRoot);
 const stageVideo = await shareUnityStage(outputRoot);
 const cityDataSharing = await shareCityData(outputRoot);
 const belleAssets=await shareBelleAssets(outputRoot);
-const totalBytes = copiedBytes - belleAssets.saved - rideTextureSharing.saved - publishedRideTextures.saved - imageOptimization.saved - rideModelCompression.saved - rideVehicleSharing.saved - ridingMediaSharing.saved - textureConversion.saved - stageVideo.saved - cityDataSharing.saved;
+const publicVideoSharing=await sharePublicVideos(outputRoot);
+const totalBytes = copiedBytes - publicVideoSharing.saved - belleAssets.saved - rideTextureSharing.saved - publishedRideTextures.saved - imageOptimization.saved - rideModelCompression.saved - rideVehicleSharing.saved - ridingMediaSharing.saved - textureConversion.saved - stageVideo.saved - cityDataSharing.saved;
 
 for (const route of requiredRoutes) {
   const routeStats = await stat(outputPathFor(route)).catch(() => null);
@@ -276,6 +278,7 @@ const manifest = {
   unityStageSharing: stageVideo,
   cityDataSharing,
   belleAssets,
+  publicVideoSharing,
   bytes: totalBytes,
   mebibytes: Number((totalBytes / 1024 / 1024).toFixed(1)),
   maxMebibytes: Number((maxBytes / 1024 / 1024).toFixed(1)),

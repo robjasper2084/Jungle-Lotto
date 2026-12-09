@@ -5,6 +5,13 @@ import {launchPoint,riverPilot} from './riverPilot.mjs';
 import {loadZ} from './zLive.mjs';
 import {boatLayout,openMarina,installBerths} from './zMarina.mjs';
 let model,club;
+// Scene-owned readiness for the original dockWorld instance.
+const dockPreparations=new WeakMap();
+export async function prepareBridgeDocks(scene,x,z,view){
+ const prepare=dockPreparations.get(scene);
+ if(!prepare)throw Error('Bridge berth preparation has no registered world');
+ await prepare(x,z,view);
+}
 async function bytes(name){
  const r=await fetch((name==='Z21-Play.glb'?import.meta.env.VITE_REEL_BASE:'./belle/')+name);if(!r.ok)throw Error('Could not load '+name);
  return new Uint8Array(await r.arrayBuffer());
@@ -39,9 +46,9 @@ export async function review(map,host){
 }
 export function dockWorld(scene,map,prepare=async()=>{}){
  const slots=[layout,boatLayout()].map((loc,index)=>({loc,index}));
- const inRange=(q,x,z)=>Math.hypot(x-q.loc.center[0],z-q.loc.center[1])<265;
+ const nearSlot=(q,x,z)=>Math.hypot(x-q.loc.center[0],z-q.loc.center[1])<265;
  // Prepare the same actual berth group before publication; coalesce loads.
- function ensure(q,view){
+ function loadSlot(q,view){
   if(q.group)return Promise.resolve();
   if(q.loading)return q.loading;
   q.tried=true;
@@ -54,18 +61,21 @@ export function dockWorld(scene,map,prepare=async()=>{}){
     group.visible=!!q.near;scene.add(group);
     q.group=group;q.dock=dock;
    }catch(error){group?.removeFromParent();dock?.dispose();throw error;}
-   finally{q.loading=undefined;}
   })();
-  q.loading=task;return task;
+  q.loading=task;
+  const clear=()=>{if(q.loading===task)q.loading=undefined;};
+  void task.then(clear,clear);
+  return task;
  }
  const update=(x,z,time,view)=>{
   for(const q of slots){
-   const near=q.near=inRange(q,x,z);
-   if(!near){
+   if(!nearSlot(q,x,z)){
+    q.near=false;
     if(q.group){q.group.visible=false;delete document.documentElement.dataset['berth'+q.index]}
     q.tried=false;continue;
    }
-   if(!q.group&&!q.tried&&!q.loading)void ensure(q,view).catch(e=>console.error(e));
+   q.near=true;
+   if(!q.group&&!q.tried&&!q.loading)void loadSlot(q,view).catch(e=>console.error(e));
    if(q.group){
     q.group.visible=true;
     const t=time??performance.now()*.001;
@@ -76,6 +86,10 @@ export function dockWorld(scene,map,prepare=async()=>{}){
    }
   }
  };
- update.prepareNear=async(x,z,view)=>{for(const q of slots)if(inRange(q,x,z))await ensure(q,view);};
+ // Both callers share the same scene-owned preparation and load promises.
+ dockPreparations.set(scene,async(x,z,view)=>{
+  await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(q=>loadSlot(q,view)));
+ });
+ update.prepareNear=(x,z,view)=>prepareBridgeDocks(scene,x,z,view);
  return update;
 }
