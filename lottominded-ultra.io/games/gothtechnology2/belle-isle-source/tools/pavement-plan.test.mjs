@@ -44,3 +44,48 @@ test('closed loops, hairpins and straight road endpoints retain their original s
  assert.deepEqual(smoothCorridorPoints(tight,6),tight);
  assert.deepEqual(smoothCorridorPoints([[0,0],[0,12]],8),[[0,0],[0,12]]);
 });
+
+import {islandLandingFrame,cutIslandLandingFlatLand,repairIslandLandingPavement} from './island-landing-repair.mjs';
+
+test('MacArthur island caps are clipped to the upper apron, not lifted over the authored deck or lower trail',()=>{
+ const map={bridge:{a:[0,0],b:[0,100],length:100,width:26}},frame=islandLandingFrame(map.bridge);
+ const vertices=[[-.6,-2,2.065],[-.6,2,2.065],[.2,0,6.065],[-20,-2,2.065],[-21,0,2.065],[-20,2,2.065]];
+ const raw=Float32Array.from(vertices.flatMap(([s,w,y])=>{const [x,z]=frame.world(s,w);return [x,y,z,0,1,0,x/8,z/8]}));
+ const part={kind:'asphalt',offset:0,vertices:6,indices:[0,1,2,3,4,5],ranges:[]},meta={version:1,stride:8,groups:[part],triangles:2,bytes:raw.byteLength};
+ const fixed=repairIslandLandingPavement(map,meta,new Uint8Array(raw.buffer)),p=fixed.meta.groups[0];
+ const v=new Float32Array(fixed.bytes.buffer);assert.equal(fixed.repairs[0].affected,1);
+ assert.deepEqual(p.indices.slice(-3),[3,4,5],'the lower trail keeps its original indices');
+ assert.deepEqual(v.slice(24,48),raw.slice(24,48),'the lower trail keeps its original packed bits');
+ assert(p.indices.slice(0,-3).every(i=>v[i*8+1]>5.9&&frame.local(v[i*8],v[i*8+2])[0]>=-1e-4));
+ assert.equal(repairIslandLandingPavement(map,fixed.meta,fixed.bytes).repairs.length,0);
+});
+
+test('MacArthur landing replaces one flat footprint without removing unrelated land or opening a water hole',()=>{
+ const map={bridge:{a:[0,0],b:[0,100],length:100,width:26}},outer=[[-100,50],[100,50],[100,250],[-100,250],[-100,50]];
+ const original=[[outer]],result=cutIslandLandingFlatLand(map,original);
+ assert.equal(result[0].length,2);assert.equal(original[0].length,1);
+ assert.equal(result[0][0],outer);assert.ok(Math.abs(area(original)-area(result)-110*76)<1e-6);
+ const island=JSON.parse(fs.readFileSync(new URL('../game/public/belle/map.json',import.meta.url)));
+ const dry=JSON.parse(fs.readFileSync(new URL('../game/public/belle/beach-land.json',import.meta.url)));
+ const frame=islandLandingFrame(island.bridge),footprint=[[0,-38],[110,-38],[110,38],[0,38],[0,-38]].map(p=>frame.world(...p));
+ assert.ok(area(pc.intersection(dry,[footprint]))<1e-6,'no redundant flat ground beneath the actual island ramp');
+});
+
+test('the committed real pavement has no lower cap references or metre-high short triangles at the abutment',()=>{
+ const map=JSON.parse(fs.readFileSync(new URL('../game/public/belle/map.json',import.meta.url))),frame=islandLandingFrame(map.bridge);
+ const meta=JSON.parse(fs.readFileSync(new URL('../game/public/belle/pavement.json',import.meta.url))),raw=Uint8Array.from(fs.readFileSync(new URL('../game/public/belle/pavement.bin',import.meta.url)));
+ assert.equal(repairIslandLandingPavement(map,meta,raw).repairs.length,0,'pack is already corrected, not repaired during gameplay');
+ let examined=0;
+ for(const p of meta.groups){
+  const v=new Float32Array(raw.buffer,raw.byteOffset+p.offset,p.vertices*8);
+  for(let i=0;i<p.indices.length;i+=3){
+   const points=p.indices.slice(i,i+3).map(j=>[v[j*8],v[j*8+1],v[j*8+2]]);
+   const local=points.map(q=>frame.local(q[0],q[2]));
+   if(Math.max(...local.map(q=>q[0]))<=-5||Math.min(...local.map(q=>q[0]))>=8||Math.min(...local.map(q=>Math.abs(q[1])))>=18)continue;
+   const dy=Math.max(...points.map(q=>q[1]))-Math.min(...points.map(q=>q[1]));
+   const edge=Math.max(...points.flatMap(a=>points.map(b=>Math.hypot(a[0]-b[0],a[2]-b[2]))));
+   assert(!(dy>2&&edge<1),'unrepaired pavement cliff');examined++;
+  }
+ }
+ assert(examined>100,'real landing triangles were exercised');
+});
