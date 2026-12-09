@@ -2,13 +2,15 @@
 // cannot be reconstructed just by re-uploading Three's mesh buffers.
 export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>void){
  let failed=false,unlock:(()=>void)|undefined;
+ const key='belle-gpu-retry',pendingKey='belle-gpu-retry-awaiting-frame';
  const ready=()=>{unlock?.();unlock=undefined};
- function lost(){
+ function lost(creationFailed=false){
   if(failed)return;
   failed=true;ready();
-  const key='belle-gpu-retry';
   let automatic=false;
-  try{automatic=Date.now()-Number(sessionStorage.getItem(key))>120000}catch{}
+  // Do not repeatedly create contexts after the browser rejects creation.
+  // A reload remains unconfirmed until the replacement actually renders.
+  try{automatic=!creationFailed&&!sessionStorage.getItem(pendingKey)&&Date.now()-Number(sessionStorage.getItem(key))>120000}catch{}
   const dialog=document.createElement('dialog');
   dialog.className='graphics-recovery';
   dialog.innerHTML='<section><small>SWOOP &nbsp; / &nbsp; BELLE ISLE</small><h2>Graphics interrupted</h2><p></p><button type="button">Return to bridge</button></section>';
@@ -19,7 +21,8 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
   const retry=()=>{
    if(document.hidden||reloading)return;
    reloading=true;
-   try{sessionStorage.setItem(key,String(Date.now()))}catch{}
+   document.removeEventListener('visibilitychange',retry);
+   try{sessionStorage.setItem(pendingKey,'1');sessionStorage.setItem(key,String(Date.now()))}catch{}
    location.reload();
   };
   dialog.querySelector('button')!.onclick=retry;
@@ -31,7 +34,7 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
   },2500);
  }
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost()});
- canvas.addEventListener('webglcontextcreationerror',lost);
+ canvas.addEventListener('webglcontextcreationerror',()=>lost(true));
  // Limit concurrent cold GPU allocations. Hidden/frozen tabs must not
  // retain the lock and prevent other tabs from opening the island.
  async function acquire(){
@@ -48,7 +51,10 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    })).catch(()=>resume());
   });
  }
- return {acquire,ready,check(gl:WebGLRenderingContext|WebGL2RenderingContext){
+ return {acquire,ready,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
+  if(failed||gl.isContextLost())return;
+  try{sessionStorage.removeItem(pendingKey)}catch{}
+ },check(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(!failed&&gl.isContextLost())lost();
   return !failed;
  }};

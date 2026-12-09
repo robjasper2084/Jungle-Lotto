@@ -29,3 +29,18 @@ test('slow frames and pause invalidate the capture stability streak',()=>{const 
 test('recovery/session transition renews protected window without making time go backwards',()=>{const g=new ReflectionStartupGate();g.protect(50000);g.protect(1000);for(let i=0;i<30;i++)g.observe(16,true);assert.equal(g.allowed(79999),false);assert(g.allowed(80000));});
 test('telemetry records first-30-second bands and excludes pause interval from frame samples',()=>{let t=0;const p=new StartupTelemetry(()=>t);t=10;p.stage('assets');t=100;p.begin('solo');p.sample(2,10,3,4,5,true);t=116;p.sample(2,11,3,4,5,true);t=10000;p.sample(2,11,3,4,5,false);t=15000;p.sample(2,11,3,4,5,true);t=15016;p.sample(2,11,3,4,5,true);const s=p.snapshot();assert.equal(s.windows[0].medianMs,16);assert.equal(s.windows[1].frames,1);assert.equal(s.windows[1].worstMs,16);assert(s.phases.some(x=>x.name==='assets'&&x.ms===90));p.dispose();});
 test('switching to co-op starts a separate window rather than mixing with solo metrics',()=>{let t=0;const p=new StartupTelemetry(()=>t);p.begin('solo');p.sample(1,100,0,0,0,true);t=16;p.sample(1,100,0,0,0,true);p.begin('coop');assert.equal(p.snapshot().windows[0].frames,0);assert.equal(p.snapshot().mode,'coop');p.dispose();});
+
+test('disposed texture uploads renew and context restoration invalidates only the affected renderer',async()=>{
+ const canvas=new EventTarget() as HTMLCanvasElement,t=texture();let count=0,otherCount=0,lost=false;
+ const r={domElement:canvas,getContext:()=>({isContextLost:()=>lost}),initTexture:()=>{count++;}},other={initTexture:()=>{otherCount++;}};
+ await warmTextureList(r,[t]);await warmTextureList(other,[t]);await warmTextureList(r,[t]);assert.equal(count,1);
+ t.dispose();await warmTextureList(r,[t]);await warmTextureList(other,[t]);assert.equal(count,2);assert.equal(otherCount,2);
+ lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));await assert.rejects(warmTextureList(r,[t]),/context lost/);
+ lost=false;canvas.dispatchEvent(new Event('webglcontextrestored'));await warmTextureList(r,[t]);await warmTextureList(other,[t]);assert.equal(count,3);assert.equal(otherCount,2);
+});
+test('a context loss during a texture submission does not create a stale upload receipt',async()=>{
+ const canvas=new EventTarget() as HTMLCanvasElement,t=texture();let count=0,lost=false;
+ const r={domElement:canvas,getContext:()=>({isContextLost:()=>lost}),initTexture:()=>{count++;if(count===1){lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));}}};
+ await assert.rejects(warmTextureList(r,[t]),/context lost/);lost=false;canvas.dispatchEvent(new Event('webglcontextrestored'));
+ await warmTextureList(r,[t]);assert.equal(count,2);
+});

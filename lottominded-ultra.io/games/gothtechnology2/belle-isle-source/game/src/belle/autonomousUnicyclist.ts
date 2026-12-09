@@ -92,6 +92,8 @@ export class AutonomousUnicyclist{
   this.scene.userData.unicyclistTrafficActor=this.actor;
   worldUnicyclists.set(scene,this);
  }
+ /** Decode the identical authored actor without starting its navigation. */
+ async preload(){await this.prepare();return this.isLoaded&&!this.isDisposed?this.group:undefined;}
  // Share the normal deferred asset load with the existing native OneWheel
  // loading overlay. Do not advance the explorer or publish a visible actor.
  preloadForBridge(){return this.explorer.diagnostics.started?Promise.resolve():this.prepare();}
@@ -128,6 +130,9 @@ export class AutonomousUnicyclist{
    // these exact assets have already been prepared behind the ride selector.
    this.wheel.visible=false;this.rider.root.visible=false;
    this.group.add(this.wheel,this.rider.root);
+   // Compile hidden authored children without publishing a visible actor.
+   this.group.userData.warmIslandShaders=true;
+   this.wheel.userData.warmIslandShaders=true;this.rider.root.userData.warmIslandShaders=true;
    this.isLoaded=true;
   }catch(error){
    this.loadError=String(error);console.warn('Belle Isle unicyclist model not available',error);
