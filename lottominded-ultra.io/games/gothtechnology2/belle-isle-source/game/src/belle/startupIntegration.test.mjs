@@ -8,13 +8,13 @@ test('reflection prime runs before shader preparation and initial-gameplay prote
 test('the Metal OneWheel launch warms the selected gameplay scene on touch devices before releasing controls',()=>{
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
- assert.match(prepare,/const prepareView=async\(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false\)=>/);
- assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);[\s\S]*?if\(primeGameplay&&appleMetal&&fullLaunchDraw\)restoreUnicyclist=stageBridgeUnicyclist\(scene,x,z,heading\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\)/);
+ assert.match(prepare,/const prepareView=async\(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,finishBatch=false\)=>/);
+ assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);[\s\S]*?if\(primeGameplay&&appleMetal&&fullLaunchDraw\)restoreUnicyclist=stageBridgeUnicyclist\(scene,x,z,heading\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&\(warmCrossing\|\|primeGameplay\),programBatch\?\{batch:programBatch,finish:finishBatch\}:undefined\)/);
  assert.match(prepare,/const warmApproach=warmCrossing&&appleMetal;\s*if\(warmApproach\)\{/);
  assert.match(prepare,/{fraction:\.8,fullScreen:true},{fraction:\.94,fullScreen:true},{fraction:1\+55\/Math\.hypot\(dx,dz\),fullScreen:true}/);
  assert.match(prepare,/graphics.value==='high'\?\[\{fraction:1\+285\/Math\.hypot\(dx,dz\),fullScreen:true\}\]/);
  assert.match(prepare,/for\(const \{fraction,fullScreen\} of stations\)\{[\s\S]*?await prepareView\(stationX,terrain\.height\(stationX,stationZ\),stationZ,heading,true,fullScreen\);/);
- assert.match(prepare,/if\(primeGameplay&&appleMetal&&aaDevice\.coarsePointer\)\{[\s\S]+?const distance=NATURE_VIEW_REFRESH_METRES\+1;[\s\S]+?await prepareView\(aheadX,terrain\.height\(aheadX,aheadZ,y\),aheadZ,headingY\);\s*\}\s*await prepareView\(x,y,z,headingY,primeGameplay\|\|warmApproach,primeGameplay&&appleMetal\)/);
+ assert.match(prepare,/if\(primeGameplay&&appleMetal&&aaDevice\.coarsePointer\)\{[\s\S]+?const distance=NATURE_VIEW_REFRESH_METRES\+1;[\s\S]+?await prepareView\(aheadX,terrain\.height\(aheadX,aheadZ,y\),aheadZ,headingY\);\s*\}\s*await prepareView\(x,y,z,headingY,primeGameplay\|\|warmApproach,primeGameplay&&appleMetal,true\)/);
  assert.match(read('nature.ts'),/Math\.hypot\(x-lastX,z-lastZ\)<NATURE_VIEW_REFRESH_METRES/);
 
  const launch=main.slice(main.indexOf('start.onclick=async()=>'),main.indexOf('let savedFirst=false'));
@@ -62,14 +62,14 @@ test('mapped late-bridge preparation is bounded, uses gameplay lighting and rest
  const main=read('main.ts'),prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  assert.match(prepare,/if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);/);
  assert.match(prepare,/if\(primeGameplay&&appleMetal\)\{[\s\S]+?for\(const station of bridgeGameplayWarmupPlan\(data\.bridge\.a,data\.bridge\.b,\[x,z\],data\.bridge\.width\)\)\{\s*await prepareView\(station\.x,terrain\.height\(station\.x,station\.z\),station\.z,station\.heading,true,true\);/);
- assert(prepare.indexOf('bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)')<prepare.lastIndexOf('await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal)'));
+ assert(prepare.indexOf('bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)')<prepare.lastIndexOf('await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal,true)'));
  assert.match(prepare,/finally\{scenePreparing=wasPreparing;resetFrameClock=true;\}/);
 });
 
 test('native bridge warmup awaits the real berth publication before selecting the original light topology',()=>{
  const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs');
  const view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/if\(primeGameplay&&appleMetal\)await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\)/);
+ assert.match(view,/if\(primeGameplay&&appleMetal\)await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z\);\s*programBatch\?\.assertCurrent\(\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&\(warmCrossing\|\|primeGameplay\),programBatch\?\{batch:programBatch,finish:finishBatch\}:undefined\)/);
  assert.match(world,/const docks=\(await import\('\.\/zHost\.mjs'\)\)\.dockWorld\(scene,data\)/);
  assert.match(host,/const dockPreparations=new WeakMap\(\)/);
  assert.match(host,/const prepare=dockPreparations\.get\(scene\);\s*if\(!prepare\)throw Error\('Bridge berth preparation has no registered world'\);\s*await prepare\(x,z\)/);
@@ -100,7 +100,7 @@ test('the native gameplay bridge view stages the real render root and restores i
  assert.deepEqual(root.matrixWorld.toArray(),matrix);
  assert.deepEqual(child.matrixWorld.toArray(),childMatrix);
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{restoreRider\?\.\(\);\}\}\}/);
+ assert.match(view,/const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&\(warmCrossing\|\|primeGameplay\),programBatch\?\{batch:programBatch,finish:finishBatch\}:undefined\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{restoreRider\?\.\(\);\}\}\}/);
  assert.doesNotMatch(view,/core\.(?:reset|advance)\(/);
 });
 
@@ -123,7 +123,7 @@ test('the real carried camera follows the staged gameplay hand and restores its 
  assert.equal(stageBridgeWarmupCarriedCamera(carried,new Group()),undefined);
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
  assert(view.indexOf('stageBridgeWarmupRider(rider,x,y,z,heading)')<view.indexOf('stageBridgeWarmupCarriedCamera(photo.carried,hero.rider)'));
- assert(view.indexOf('stageBridgeWarmupCarriedCamera(photo.carried,hero.rider)')<view.indexOf('await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw)'));
+ assert(view.indexOf('stageBridgeWarmupCarriedCamera(photo.carried,hero.rider)')<view.indexOf('await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&(warmCrossing||primeGameplay),programBatch?{batch:programBatch,finish:finishBatch}:undefined)'));
  assert.match(view,/if\(restoreRider&&rider===hero\.root&&photo&&!photo\.active\)restoreCarried=stageBridgeWarmupCarriedCamera\(photo\.carried,hero\.rider\)/);
 });
 
@@ -140,7 +140,7 @@ test('existing native bridge views prepare the original deferred unicyclist and 
  const main=read('main.ts'),source=read('autonomousUnicyclist.ts');
  const view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
  assert(view.indexOf('world.update(clock,x,z,view,false,false)')<view.indexOf('stageBridgeUnicyclist(scene,x,z,heading)'));
- assert(view.indexOf('stageBridgeUnicyclist(scene,x,z,heading)')<view.indexOf('await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw)'));
+ assert(view.indexOf('stageBridgeUnicyclist(scene,x,z,heading)')<view.indexOf('await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&(warmCrossing||primeGameplay),programBatch?{batch:programBatch,finish:finishBatch}:undefined)'));
  assert(main.includes("appleMetal&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined"));
  assert(main.indexOf('await bridgeUnicyclist;')<main.indexOf('await prepareRideShadows(hero.root,pose.x,pose.z,{primeGameplay:true})'));
  assert(source.includes('if(this.preparation)return this.preparation;'));
@@ -148,4 +148,26 @@ test('existing native bridge views prepare the original deferred unicyclist and 
  assert(source.includes('this.explorer.diagnostics.started||!this.isLoaded'));
  assert(source.includes('const near=distance<180,mid=distance<540;'));
  assert(source.includes('this.group.add(this.wheel,this.rider.root)'));
+});
+
+// Existing startup views are not enough: the real selected ride may install
+// five spotlights after the title screen. Complete that depth-shader topology
+// under the same preparation lock, before original trusted input begins.
+test('native Metal depth prewarm includes selected five-light gameplay before input',()=>{
+ const main=read('main.ts');
+ const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ const expected='await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&(warmCrossing||primeGameplay),programBatch?{batch:programBatch,finish:finishBatch}:undefined)';
+ assert.equal(prepare.split(expected).length-1,1);
+ assert(prepare.indexOf("if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z)")<prepare.indexOf(expected));
+ assert(prepare.indexOf('stageBridgeUnicyclist(scene,x,z,heading)')<prepare.indexOf(expected));
+ assert.match(main,/await prepareRideShadows\(hero\.root,pose\.x,pose\.z,\{primeGameplay:true\}\);[\s\S]*?startup\.leave\(/);
+});
+
+
+test('native color and depth readiness owns a separate context-safe transaction for each original preparation',()=>{
+ const main=read('main.ts'),prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
+ assert.match(prepare,/const primePrograms=appleMetal&&\(warmCrossing\|\|primeGameplay\);/);
+ assert.match(prepare,/programBatch=beginWarmupProgramBatch\(renderer\.domElement,gl,\(\)=>renderer\.getContext\(\),\(\)=>renderer\.info\.programs\?\?\[\]\)/);
+ assert.match(prepare,/await prepareView\(x,y,z,headingY,primeGameplay\|\|warmApproach,primeGameplay&&appleMetal,true\);\s*programBatch\?\.assertCurrent\(\);/);
+ assert.match(prepare,/try\{programBatch\?\.dispose\(\);if\(primePrograms\)startupMetrics\.stage\(preparationLabel\+' ended'\);\}\s*finally\{scenePreparing=wasPreparing;resetFrameClock=true;\}/);
 });

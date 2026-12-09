@@ -17,6 +17,7 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {beginWarmupProgramBatch} from './shadowProgramReadiness.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -349,9 +350,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
+  let programBatch:ReturnType<typeof beginWarmupProgramBatch>|undefined;
+  const primePrograms=appleMetal&&(warmCrossing||primeGameplay);
+  const preparationLabel=primeGameplay?'native gameplay color and depth readiness':'native title color and depth readiness';
   try{
+   if(primePrograms){
+    startupMetrics.stage(preparationLabel);
+    const gl=renderer.getContext() as WebGL2RenderingContext;
+    programBatch=beginWarmupProgramBatch(renderer.domElement,gl,()=>renderer.getContext(),()=>renderer.info.programs??[]);
+   }
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
-   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
+   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,finishBatch=false)=>{
+    programBatch?.assertCurrent();
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -379,13 +389,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // spotlights as a 1-to-5 shader-key transition at X394/Z712. Complete the
      // same deferred berth load before rendering this existing gameplay view.
      if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z);
+     programBatch?.assertCurrent();
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,appleMetal&&(warmCrossing||primeGameplay),programBatch?{batch:programBatch,finish:finishBatch}:undefined);
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
    };
    const warmApproach=warmCrossing&&appleMetal;
@@ -436,9 +447,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
     await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
    }
-   await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
+   await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal,true);
+   programBatch?.assertCurrent();
   }
-  finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  finally{
+   try{programBatch?.dispose();if(primePrograms)startupMetrics.stage(preparationLabel+' ended');}
+   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  }
  }
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
