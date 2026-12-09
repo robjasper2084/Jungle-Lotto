@@ -2,7 +2,7 @@ import type {Camera, Object3D, Scene, WebGLRenderer} from 'three';
 import {yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
-type LandmarkProgram = {
+export type LandmarkProgram = {
  program: WebGLProgram;
  getUniforms(): unknown;
 };

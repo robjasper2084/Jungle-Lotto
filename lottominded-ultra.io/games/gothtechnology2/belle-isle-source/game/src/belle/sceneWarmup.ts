@@ -2,7 +2,7 @@ import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type Inst
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
-import {hasVerifiedWarmProgram,rememberVerifiedWarmProgram} from './landmarkPrograms.ts';
+import {hasVerifiedWarmProgram,rememberVerifiedWarmProgram,type LandmarkProgram} from './landmarkPrograms.ts';
 
 type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;
 type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
@@ -51,7 +51,7 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
  const checkCurrent=()=>{checkDeadline();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);if(gl.isContextLost())throw Error('WebGL context lost during island preparation');};
  checkCurrent();
  const existing=new Set(renderer.info.programs.map(entry=>entry.program));
- const pending=new Map<WebGLProgram,(typeof renderer.info.programs)[number]>();
+ const pending=new Map<WebGLProgram,LandmarkProgram>();
  for(const enabled of policies){
   setShadows(enabled);
   for(const [i,root] of roots.entries()){
@@ -64,10 +64,13 @@ async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Sc
    finally{if(model)model.visible=visible!;}
    checkCurrent();
   }
-  for(const entry of renderer.info.programs){
-   const handle=entry.program as WebGLProgram;
-   if(!handle||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in island shader inventory');
-   pending.set(handle,entry);
+  for(const candidate of renderer.info.programs){
+   // Three's public declarations do not describe the native wrapper's
+   // linked handle. Validate the actual runtime shape before narrowing.
+   const entry=candidate as unknown as Partial<LandmarkProgram>;
+   if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in island shader inventory');
+   const wrapper=entry as LandmarkProgram;
+   pending.set(wrapper.program,wrapper);
   }
   // Keep the required submission flush for each topology, even if earlier
   // programs were verified: compile may have submitted other driver work.
