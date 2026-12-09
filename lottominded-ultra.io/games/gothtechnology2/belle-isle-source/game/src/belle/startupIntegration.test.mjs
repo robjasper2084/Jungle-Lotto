@@ -113,3 +113,17 @@ test('opted-in station prefetch survives title preview without applying live wea
  assert.match(sky,/else if\(!weatherAvailable\|\|titlePreview\)\{if\(!weatherAvailable\)liveWeather\.cancel\(\);clearLiveCloud\(\);\}/);
  assert.match(sky,/else\{liveWeather\.cancel\(\);clearLiveCloud\(\);\}/);
 });
+
+test('native crossing prepares the same real berth before the existing view and preserves spotlight receipts',()=>{
+ const main=read('main.ts'),host=read('zHost.mjs'),warm=read('rideShadowWarmup.ts'),evidence=read('../../scripts/live-earth-evidence.mjs');
+ const crossing=main.slice(main.indexOf('if(warmApproach){'),main.indexOf('const {y,headingY}=core.current;'));
+ assert.match(crossing,/berthHost\.ready\(\)[\s\S]*?for\(const \{fraction,fullScreen\} of stations\)\{[\s\S]*?await startupResource\(berthHost\.prepareBridgeDocks\(scene,stationX,stationZ\),3000,[\s\S]*?await prepareView\(stationX,terrain\.height\(stationX,stationZ\),stationZ,heading,true,fullScreen\)/);
+ assert.match(host,/const dockPreparations=new WeakMap\(\)/);
+ assert.match(host,/loadBerthSlot\(q,ready,\(\)=>\{[\s\S]*?installBerths\(group,q\.loc,map,[\s\S]*?if\(preparation\)group\.visible=false;[\s\S]*?scene\.add\(group\)/);
+ assert.match(host,/slots\.filter\(q=>nearSlot\(q,x,z\)\)\.map\(q=>loadSlot\(q,true\)\)/);
+ assert.match(host,/if\(q\.group\)\{q\.group\.visible=false/);
+ assert.match(host,/if\(q\.group\)\{\s*q\.group\.visible=true;/);
+ assert.match(warm,/recordSpotlights\('before-depth'\)[\s\S]*?recordSpotlights\('before-color-preparation'\)[\s\S]*?await prepareLaunchColorPrograms\([\s\S]*?recordSpotlights\('before-color-draw'\)[\s\S]*?recordSpotlights\('view-exit'\)/);
+ assert.match(evidence,/phaseStartup\.spotlightPreparation\.push\(value\)/);
+ assert.match(evidence,/spotlightPreparation\.push\(msg\.text\(\)\)/);
+});

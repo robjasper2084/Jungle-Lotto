@@ -4,6 +4,7 @@ import {
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {createWarmupSubmissionTrace,warmupMaterialId} from './warmupSubmissionTrace.ts';
+import {capturePreparationSpotlights} from './spotlightPreparation.ts';
 import {VehicleReadinessError,vehicleReadinessError} from './vehicleReadiness.ts';
 
 export type RideWarmupPose={x:number;y:number;z:number;heading:number};
@@ -182,6 +183,15 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   light.shadow.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
  }
  rider.visible=true;
+ // Observe all original lights, including zero-intensity and hidden ones.
+ // Do not change scene visibility, light intensity or shader selection.
+ const spotlightSamples:{stage:string;state:ReturnType<typeof capturePreparationSpotlights>|null}[]=[];
+ const recordSpotlights=(stage:string)=>{
+  if(!launchView||typeof gl.bindFramebuffer!=='function')return;
+  try{spotlightSamples.push({stage,state:capturePreparationSpotlights(scene,launchView)});}
+  catch{spotlightSamples.push({stage,state:null});}
+ };
+ recordSpotlights('before-depth');
  // Only strict preparation, never the ordinary gameplay loop. A real WebGL2
  // context supports framebuffer binding; minimal test doubles need not.
  const trace=observeGrass&&typeof gl.bindFramebuffer==='function'?createWarmupSubmissionTrace(gl):undefined;
@@ -227,11 +237,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
     renderer.setScissorTest(!fullLaunchDraw);
    },true);
+   recordSpotlights('before-color-preparation');
    if(fullLaunchDraw&&observeGrass)await prepareLaunchColorPrograms(renderer,scene,launchView,gl,{report:data=>console.info('[Belle launch color preparation] '+JSON.stringify({x,z,...data}))});
+   recordSpotlights('before-color-draw');
    phase('launch-render',()=>renderer.render(scene,launchView),true);
    if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context during the launch draw');
   }
  }finally{
+  recordSpotlights('view-exit');
+  if(spotlightSamples.length)try{console.info('[Belle warmup spotlights] '+JSON.stringify({x,z,fullLaunchDraw,verifyDrawPrograms,samples:spotlightSamples}));}
+  catch{/* observation never changes readiness */}
   renderer.renderBufferDirect=draw;rider.visible=visible;
   if(light&&offset){
    light.position.sub(offset);light.target.position.sub(offset);light.shadow.autoUpdate=autoUpdate!;

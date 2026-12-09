@@ -10,7 +10,7 @@ import {observeModalMeasurementBoundaries} from './modalMeasurementBoundary.ts';
 import {createOpenDialogState} from './openDialogState.ts';
 import {createPreparationControlQueue} from './preparationControlQueue.ts';
 import './rideMedia.css';
-import {yieldStartupTask,warmObjectTextures} from './startupWork.ts';
+import {yieldStartupTask,warmObjectTextures,startupResource} from './startupWork.ts';
 import {prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
@@ -407,8 +407,17 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // Warm the dense park-facing scenery beyond the landing on High.
      ...(graphics.value==='high'?[{fraction:1+285/Math.hypot(dx,dz),fullScreen:true}]:[]),
     ];
+    // The real Boat Club berth enters its original 265m range at the .94
+    // station. Fetch its shared model while the earlier stations prepare.
+    // Await the single original berth instance before selecting each view,
+    // so the five-spotlight variants cannot first appear during the later
+    // landing draw. No artificial lights, new camera stations or longer
+    // shader deadline. Ordinary world.update still chooses illumination.
+    const berthHost=await import('./zHost.mjs');
+    void berthHost.ready().catch(()=>{/* the original loader can retry on approach */});
     for(const {fraction,fullScreen} of stations){
      const stationX=a[0]+dx*fraction,stationZ=a[1]+dz*fraction;
+     await startupResource(berthHost.prepareBridgeDocks(scene,stationX,stationZ),3000,'Bridge berth preparation',()=>{/* scene-owned assets remain hidden until selected */});
      await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true,fullScreen);
     }
     // The first moving tree selection adds the nearby birch trunk and crown.

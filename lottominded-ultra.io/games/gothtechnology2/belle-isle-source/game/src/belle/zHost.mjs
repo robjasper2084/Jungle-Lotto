@@ -4,7 +4,16 @@ import {getDisplayedWater} from './displayedWater.ts';
 import {launchPoint,riverPilot} from './riverPilot.mjs';
 import {loadZ} from './zLive.mjs';
 import {boatLayout,openMarina,installBerths} from './zMarina.mjs';
+import {withinBerthRange,loadBerthSlot} from './berthPreparation.mjs';
 let model,club;
+const dockPreparations=new WeakMap();
+/** Reuse the live world's original berth instances. The original update
+ * still selects their visibility and applies the existing dim illumination. */
+export async function prepareBridgeDocks(scene,x,z){
+ const prepare=dockPreparations.get(scene);
+ if(!prepare)throw Error('Bridge berth preparation has no registered world');
+ await prepare(x,z);
+}
 async function bytes(name){
  const r=await fetch((name==='Z21-Play.glb'?import.meta.env.VITE_REEL_BASE:'./belle/')+name);if(!r.ok)throw Error('Could not load '+name);
  return new Uint8Array(await r.arrayBuffer());
@@ -39,19 +48,27 @@ export async function review(map,host){
 }
 export function dockWorld(scene,map){
  const slots=[layout,boatLayout()].map((loc,index)=>({loc,index}));
+ const nearSlot=(q,x,z)=>withinBerthRange(q.loc,x,z);
+ function loadSlot(q,preparation=false){
+  return loadBerthSlot(q,ready,()=>{
+   const group=new T.Group(),dock=installBerths(group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);
+   // Preparation can finish before the original location selection. Keep
+   // its new group hidden until the normal update selects the real view.
+   if(preparation)group.visible=false;
+   scene.add(group);q.group=group;q.dock=dock;return group;
+  });
+ }
+ dockPreparations.set(scene,async(x,z)=>{
+  await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(q=>loadSlot(q,true)));
+ });
  return (x,z,time)=>{
   for(const q of slots){
-   const near=Math.hypot(x-q.loc.center[0],z-q.loc.center[1])<265;
+   const near=nearSlot(q,x,z);
    if(!near){
     if(q.group){q.group.visible=false;delete document.documentElement.dataset['berth'+q.index]}
     q.tried=false;continue;
    }
-   if(!q.group&&!q.tried&&!q.loading){
-    q.tried=q.loading=true;
-    ready().then(()=>{
-     q.group=new T.Group();q.dock=installBerths(q.group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);scene.add(q.group);
-    }).catch(e=>{q.group=null;console.error(e)}).finally(()=>q.loading=false);
-   }
+   if(!q.group&&!q.tried&&!q.loading)void loadSlot(q).catch(e=>{q.group=null;console.error(e)});
    if(q.group){
     q.group.visible=true;
     const t=time??performance.now()*.001;
