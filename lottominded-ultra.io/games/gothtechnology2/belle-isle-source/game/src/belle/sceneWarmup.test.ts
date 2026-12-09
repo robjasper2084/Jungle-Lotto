@@ -306,3 +306,39 @@ test('real warmup draw handles are link checked once per GPU lifetime and failur
  canvas.dispatchEvent(new Event('webglcontextlost'));await assert.rejects(verifyWarmDrawPrograms(renderer),/context lost/);
  canvas.dispatchEvent(new Event('webglcontextrestored'));await verifyWarmDrawPrograms(renderer);assert.equal(checks,4);assert.equal(reflections,3);
 });
+
+test('island, landmark and warm-draw preparation share only exact linked GPU receipts',async()=>{
+ const {scene,camera,bike}=fixture(),canvas=new EventTarget(),material=new MeshBasicMaterial(),landmark=new Group();
+ landmark.add(new Mesh(new BoxGeometry(),material));
+ let links=0,reflections=0,flushes=0,compiles=0,linked=true;
+ const entry={program:{},getUniforms(){reflections++;}};
+ const programs=[entry];
+ const gl={LINK_STATUS:2,getExtension:()=>null,isContextLost:()=>false,flush(){flushes++;},
+  getProgramParameter(){links++;return linked;},getProgramInfoLog:()=>'driver error'};
+ const renderer={domElement:canvas,info:{programs},shadowMap:{enabled:false},getContext:()=>gl,
+  compile(){compiles++;return new Set([material]);},properties:{get:()=>({programs:new Map([['variant',entry]])})},
+  compileAsync(){throw Error('unexpected unverified fallback');}};
+ const native=renderer as unknown as Parameters<typeof verifyWarmDrawPrograms>[0];
+ const warmup=new SceneWarmup(native,scene,camera,()=>{},async()=>{});
+ // Existing landmark first: the island still submits its actual topology,
+ // but does not repeat link/reflection work for the same wrapper and handle.
+ await warmLandmarkPrograms(native,landmark,camera,scene);
+ await warmup.prepare();assert.equal(compiles,2);assert.equal(links,1);assert.equal(reflections,1);
+ const beforeDrawFlushes=flushes;await verifyWarmDrawPrograms(native);
+ assert.equal(flushes,beforeDrawFlushes,'no verification-only flush when all live programs are already verified');
+ // A different handle on the same wrapper is not ready.
+ entry.program={};linked=false;
+ await assert.rejects(warmup.prepare(bike),/Island shader link failed: driver error/);
+ assert.equal(links,2);assert.equal(reflections,1);
+ linked=true;await warmup.prepare(bike);assert.equal(links,3);assert.equal(reflections,2);
+ const afterIslandFlushes=flushes;await verifyWarmDrawPrograms(native);
+ assert.equal(links,3);assert.equal(reflections,2);assert.equal(flushes,afterIslandFlushes);
+ // Even the same handle on a replacement wrapper requires fresh proof.
+ programs[0]={program:entry.program,getUniforms(){reflections++;}};
+ await verifyWarmDrawPrograms(native);assert.equal(links,4);assert.equal(reflections,3);
+ canvas.dispatchEvent(new Event('webglcontextlost'));
+ await assert.rejects(warmup.prepare(),/context lost/);
+ canvas.dispatchEvent(new Event('webglcontextrestored'));
+ await warmup.prepare();assert.equal(links,5);assert.equal(reflections,4);
+ assert.equal(bike.visible,false);
+});
