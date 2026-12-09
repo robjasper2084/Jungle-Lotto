@@ -1,14 +1,15 @@
 import test,{type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {getEventListeners} from 'node:events';
-import {DirectionalLight,PerspectiveCamera,Scene,type Object3D,type WebGLRenderer} from 'three';
+import {DirectionalLight,PerspectiveCamera,Scene,Object3D,type WebGLRenderer} from 'three';
 import {SceneWarmup} from './sceneWarmup.ts';
 
 // Structural fixtures exercise preparation ownership, not actual GPU performance.
 function fixture(){
  const light=new DirectionalLight();light.castShadow=true;
  const scene=new Scene();scene.add(light);
- const model={uuid:'recovery-bike',visible:false} as Object3D;
+ // Use the real scene-graph contract: preparation now traverses model children.
+ const model=new Object3D();model.name='recovery-bike';model.visible=false;
  return{light,scene,model,camera:new PerspectiveCamera()};
 }
 const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
