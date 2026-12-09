@@ -3,10 +3,13 @@
  * Never call flush, finish, or wait with a nonzero timeout in this observer. */
 const methods=['blitFramebuffer','bindFramebuffer','drawArrays','drawElements','drawRangeElements','drawArraysInstanced','drawElementsInstanced','bufferData','bufferSubData','texImage2D','texSubImage2D','texImage3D','texSubImage3D','texStorage2D','texStorage3D','compressedTexImage2D','compressedTexSubImage2D','compressedTexImage3D','compressedTexSubImage3D','generateMipmap','compileShader','linkProgram','useProgram','getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog','getUniformLocation','getActiveUniform','getAttribLocation','getActiveAttrib','vertexAttribPointer','vertexAttribIPointer','vertexAttribDivisor'] as const;
 type Counts={calls:number;cpuMs:number;maxCpuMs:number};
+type DrawIdentity={objectId:number;object:string;materialId:number;material:string;materialType:string;pass:'color'|'depth'};
+type DrawTiming=DrawIdentity&{cpuMs:number;operations:Record<string,Counts>};
 type Hook={name:string;own:PropertyDescriptor|undefined;wrapper:Function};
 export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>performance.now()){
  const phases:Record<string,Counts>={},grass:Record<string,Counts>={},framebuffers:Record<string,Counts>={};
  const marks:{name:string;sync:WebGLSync|null}[]=[],hooks:Hook[]=[],coverage:Record<string,string>={};
+ const topDraws:DrawTiming[]=[];let drawCount=0,activeDraw:DrawTiming|undefined;
  const blits=new Set<string>();let phase='',grassDepth=0,grassDraws=0,grassCpuMs=0;
  const time=()=>{try{const value=clock();return Number.isFinite(value)?value:0;}catch{return 0;}};
  const count=(rows:Record<string,Counts>,name:string,start:number)=>{
@@ -27,11 +30,12 @@ export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>
    if(own&&(!('value' in own)||!own.writable)){coverage[name]='unavailable';continue;}
    const wrapper=function(this:unknown,...args:unknown[]){
     const framebuffer=!!phase&&(name==='blitFramebuffer'||name==='bindFramebuffer');
-    if(!grassDepth&&!framebuffer)return Reflect.apply(original,this,args);
+    if(!grassDepth&&!framebuffer&&!activeDraw)return Reflect.apply(original,this,args);
     const firstBlit=framebuffer&&name==='blitFramebuffer'&&!blits.has(phase);
     if(firstBlit){blits.add(phase);mark(phase+':before-first-explicit-blit');}
     const start=time();try{return Reflect.apply(original,this,args);}finally{
      if(grassDepth)count(grass,name,start);
+     if(activeDraw)count(activeDraw.operations,name,start);
      if(framebuffer)count(framebuffers,phase+':'+name,start);
      if(firstBlit)mark(phase+':after-first-explicit-blit');
     }
@@ -45,6 +49,18 @@ export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>
    const previous=phase;phase=name;const start=time();
    try{return work();}finally{count(phases,name,start);if(checkpoint)mark(name+':returned');phase=previous;}
   },
+  // Keep bounded slow-draw attribution; do not issue any new GL commands.
+  materialDraw<T>(identity:DrawIdentity,work:()=>T):T{
+   if(phase!=='launch-render')return work();
+   const previous=activeDraw,row:DrawTiming={...identity,cpuMs:0,operations:{}};
+   activeDraw=row;drawCount++;const start=time();
+   try{return work();}finally{
+    activeDraw=previous;row.cpuMs=Math.max(0,time()-start);
+    if(row.cpuMs>=5&&(topDraws.length<24||row.cpuMs>topDraws[topDraws.length-1].cpuMs)){
+     topDraws.push(row);topDraws.sort((a,b)=>b.cpuMs-a.cpuMs);if(topDraws.length>24)topDraws.pop();
+    }
+   }
+  },
   grassDraw<T>(work:()=>T):T{
    const start=time();grassDraws++;grassDepth++;
    try{return work();}finally{grassDepth--;grassCpuMs+=Math.max(0,time()-start);}
@@ -52,7 +68,7 @@ export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>
   detach(){for(const {name,own,wrapper} of hooks.splice(0).reverse())try{
    if(Object.getOwnPropertyDescriptor(gl,name)?.value===wrapper){if(own)Object.defineProperty(gl,name,own);else Reflect.deleteProperty(gl,name);}
   }catch{/* never replace another owner's hook */}},
-  report(){return {phases,grass:{draws:grassDraws,directCpuMs:grassCpuMs,operations:grass},framebuffers,coverage,
+  report(){return {phases,materialDraws:{count:drawCount,minimumRecordedCpuMs:5,top:topDraws},grass:{draws:grassDraws,directCpuMs:grassCpuMs,operations:grass},framebuffers,coverage,
    checkpoints:marks.map(({name,sync})=>({name,status:status(sync)})),note:'CPU timings and cumulative fences, not GPU stage duration; explicit first blit per phase only; implicit resolves unavailable.'};},
   release(){if(!gl.isContextLost())for(const {sync} of marks)if(sync)try{gl.deleteSync(sync);}catch{/* context can be lost during cleanup */}marks.length=0;}
  };

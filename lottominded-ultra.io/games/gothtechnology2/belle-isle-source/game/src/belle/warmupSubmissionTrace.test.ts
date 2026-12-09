@@ -25,3 +25,22 @@ test('original exceptions propagate, missing hooks remain unknown and lost conte
  try{assert.throws(()=>trace.phase('launch-render',()=>trace.grassDraw(()=>gl.drawArrays()),true),/native loss/);}finally{trace.detach();}
  assert.equal(gl.drawArrays,original);assert.equal(trace.report().coverage.blitFramebuffer,'missing');assert.equal(trace.report().checkpoints[0].status,'unavailable');trace.release();
 });
+
+test('attributes slow launch draws across materials and preserves calls, exceptions and bounded evidence',()=>{
+ let clock=0;const original=()=>{clock+=7;};
+ const gl={isContextLost:()=>false,getProgramInfoLog:original,drawElements(){clock+=1;}};
+ const trace=createWarmupSubmissionTrace(gl as unknown as WebGL2RenderingContext,()=>clock);
+ const identity={objectId:1,object:'bridge',materialId:2,material:'stone',materialType:'MeshStandardMaterial',pass:'color' as const};
+ trace.materialDraw(identity,()=>gl.getProgramInfoLog());
+ trace.phase('launch-render',()=>{
+  for(let i=0;i<30;i++)trace.materialDraw({...identity,objectId:i},()=>{gl.getProgramInfoLog();gl.drawElements();clock+=i;});
+  assert.throws(()=>trace.materialDraw({...identity,material:'water'},()=>{gl.getProgramInfoLog();clock+=100;throw Error('original');}),/original/);
+  trace.materialDraw(identity,()=>gl.drawElements());
+ });
+ trace.detach();assert.equal(gl.getProgramInfoLog,original);
+ const r=trace.report().materialDraws;assert.equal(r.count,32);assert.equal(r.top.length,24);
+ assert.equal(r.top[0].material,'water');assert.equal(r.top[0].cpuMs,107);
+ assert.deepEqual(r.top[0].operations.getProgramInfoLog,{calls:1,cpuMs:7,maxCpuMs:7});
+ assert.equal(r.top[1].objectId,29);assert.equal(r.top[1].cpuMs,37);
+ trace.release();
+});

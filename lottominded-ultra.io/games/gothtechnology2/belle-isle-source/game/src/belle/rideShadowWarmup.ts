@@ -61,7 +61,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   const grass=observeGrass&&drawScene!==null&&material.name==='Shore bank grass'&&instance.isInstancedMesh===true&&(instance.count??0)>0;
   if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context before direct draw');
   const work=()=>draw.call(renderer,view,drawScene,geometry,material,object,group);
-  if(grass&&trace)trace.grassDraw(work);else work();
+  const observedWork=()=>grass&&trace?trace.grassDraw(work):work();
+  if(trace)trace.materialDraw({objectId:object.id,object:object.name,materialId:material.id,material:material.name,
+   materialType:material.type,pass:drawScene===null?'depth':'color'},observedWork);
+  else observedWork();
   if(!verifyDrawPrograms&&!grass)return;
   const entry=(renderer.properties.get(material) as {currentProgram?:Program}).currentProgram;
   if(entry?.program){programs.add(entry);if(riderObjects.has(object)&&drawScene!==null)riderProgram=true;}
