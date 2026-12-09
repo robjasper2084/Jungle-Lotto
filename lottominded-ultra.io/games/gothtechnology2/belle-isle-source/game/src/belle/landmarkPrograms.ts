@@ -40,7 +40,16 @@ export async function warmLandmarkPrograms(renderer: WebGLRenderer, root: Object
 /** Validate the actual handles encountered by real warmup draws, including
  * depth/transparent variants not collected by the color-only compile path. */
 export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer)){
- await verifyPrograms(renderer,renderer.info?.programs??[],epoch);
+ // Three exposes internal wrappers at runtime, although its declaration types
+ // this inventory as raw WebGLProgram handles. Validate the runtime shape
+ // before narrowing; do not silently skip an unexpected or missing wrapper.
+ const entries:LandmarkProgram[]=[];
+ for(const candidate of renderer.info?.programs??[]){
+  const entry=candidate as unknown as Partial<LandmarkProgram>;
+  if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in shader inventory');
+  entries.push(entry as LandmarkProgram);
+ }
+ await verifyPrograms(renderer,entries,epoch);
 }
 async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal){
  assertPreparationEpoch(renderer,epoch);
