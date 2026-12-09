@@ -9,6 +9,7 @@ import {roadContactPresentation} from './roadContactPresentation.ts';
 import {sceneFrameCap,rideFrameSlot} from './frameBudget.ts';
 import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
 import {RideProfileStats} from './rideProfileStats.ts';
+import {createOpenDialogState} from './openDialogState.ts';
 import {createPose,type RidePose} from '../../runtime/ride-core/src/controller.ts';
 import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
 import type {TerrainSampler} from '../../runtime/ride-core/src/terrain.ts';
@@ -46,11 +47,14 @@ function frameClockFixture(){
  const visit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='breakMeasurementInterval')boundary=node;ts.forEachChild(node,visit);};
  visit(ast);assert.ok(boundary?.initializer,'Missing actual measurement boundary');
  let wallNow=132,associationsBroken=0;
+ // The extracted production frame now calls the real production dialog-state checker.
+ // This fixture models the same empty document as the previous querySelector stub.
+ const hasOpenDialog=createOpenDialogState({querySelector:()=>null} as unknown as Document).hasOpenDialog;
  const interiorFrames:number[]=[];const reviewFrames:number[]=[];
- const context={recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+ const context={hasOpenDialog,recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
-  active:true,document:{hidden:false,querySelector:()=>null},hasOpenDialog:()=>false,vr:undefined,scenePreparing:false,
+  active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
