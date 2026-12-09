@@ -2,13 +2,28 @@ import type {Camera, Object3D, Scene, WebGLRenderer} from 'three';
 import {yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
-type LandmarkProgram = {
+export type LandmarkProgram = {
  program: WebGLProgram;
  getUniforms(): unknown;
 };
 // Cache only successfully linked/reflected Three program wrappers with the
 // exact GL handle in the current GPU lifetime. New variants still compile.
 const verifiedPrograms=new WeakMap<AbortSignal,WeakMap<LandmarkProgram,WebGLProgram>>();
+
+/** A receipt is valid only for this exact Three wrapper and linked GL handle
+ * in the current, non-aborted GPU lifetime. It is not a material/cache-key
+ * substitute and cannot authorize skipping a required render or compile. */
+export function hasVerifiedWarmProgram(epoch:AbortSignal,entry:LandmarkProgram,handle:WebGLProgram){
+ return !epoch.aborted&&entry.program===handle&&verifiedPrograms.get(epoch)?.get(entry)===handle;
+}
+/** Call only after successful link status, Three reflection and deadline /
+ * context checks. Never record a failed, replaced or cancelled program. */
+export function rememberVerifiedWarmProgram(epoch:AbortSignal,entry:LandmarkProgram,handle:WebGLProgram){
+ if(epoch.aborted)throw epoch.reason;
+ if(entry.program!==handle)throw Error('Landmark program changed during reflection');
+ let verified=verifiedPrograms.get(epoch);if(!verified){verified=new WeakMap();verifiedPrograms.set(epoch,verified);}
+ verified.set(entry,handle);
+}
 
 /** Three r185 compileAsync polls only the last program of each material. A
  * material shared by ordinary and batched meshes can own several programs.
@@ -54,9 +69,8 @@ export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=prepar
 async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal){
  assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext(),parallel=gl.getExtension('KHR_parallel_shader_compile');
- let verified=verifiedPrograms.get(epoch);if(!verified){verified=new WeakMap();verifiedPrograms.set(epoch,verified);}
  const programs=new Set<LandmarkProgram>();
- for(const program of entries)if(verified.get(program)!==program.program||!verified.has(program))programs.add(program);
+ for(const program of entries)if(!hasVerifiedWarmProgram(epoch,program,program.program))programs.add(program);
  if(!programs.size)return;
  gl.flush();
  const deadline = performance.now() + 45000;
@@ -71,8 +85,7 @@ async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkPr
    // In r185 getUniforms() also initializes the attribute cache on first use.
    const handle=entry.program;
    entry.getUniforms();assertPreparationEpoch(renderer,epoch);
-   if(entry.program!==handle)throw Error('Landmark program changed during reflection');
-   verified.set(entry,handle);programs.delete(entry);
+   rememberVerifiedWarmProgram(epoch,entry,handle);programs.delete(entry);
    if (performance.now() - sliceStart >= 8) {
     await yieldStartupTask();assertPreparationEpoch(renderer,epoch);
     sliceStart = performance.now();
