@@ -17,6 +17,8 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {beginWarmupProgramBatch} from './shadowProgramReadiness.ts';
+import {supportsAppleTouchShaderReadiness} from './appleTouchShaderReadiness.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -271,6 +273,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const softwareStartup=softwareWebGLRenderer(gpuName);
  const stagedArchitecture=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
  const appleMetal=nativeAppleMetalRenderer(gpuName);
+ const appleShaderReadiness=appleMetal||supportsAppleTouchShaderReadiness(ipad,aaDevice.coarsePointer,gpuName,gameGl);
  const desktopMetal=appleMetal&&!aaDevice.coarsePointer;
  const appleTouchGpu=aaDevice.coarsePointer&&gpuName==='Apple GPU';
  if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu)installShadowMatrixCache(renderer);
@@ -346,12 +349,21 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false}={}){
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,primeSelectedRide=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
+  let programBatch:ReturnType<typeof beginWarmupProgramBatch>|undefined;
+  const primePrograms=appleShaderReadiness&&(warmCrossing||primeGameplay||primeSelectedRide);
+  const preparationLabel=primeSelectedRide?'native selected aircraft color and depth readiness':primeGameplay?'native gameplay color and depth readiness':'native title color and depth readiness';
   try{
+   if(primePrograms){
+    startupMetrics.stage(preparationLabel);
+    const gl=renderer.getContext() as WebGL2RenderingContext;
+    programBatch=beginWarmupProgramBatch(renderer.domElement,gl,()=>renderer.getContext(),()=>renderer.info.programs??[]);
+   }
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
-   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
+   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,finishBatch=false)=>{
+    programBatch?.assertCurrent();
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -364,7 +376,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // actual rider's headlamp, fasteners, grip and helmet decal only saw one
     // spotlight. The camera moved to the bridge while the rider stayed at spawn.
     let restoreUnicyclist:(()=>void)|undefined;
-    const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+    const restoreRider=primeGameplay&&appleShaderReadiness&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
     let restoreCarried:(()=>void)|undefined;
     try{
      // The carried camera is a separate scene root, not a child of the staged rider.
@@ -378,17 +390,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // The native traces identify the Boat Club's four authored Seabreacher
      // spotlights as a 1-to-5 shader-key transition at X394/Z712. Complete the
      // same deferred berth load before rendering this existing gameplay view.
-     if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z);
+     if(primeGameplay&&appleShaderReadiness)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z);
+     programBatch?.assertCurrent();
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
-     if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
+     if(primeGameplay&&appleShaderReadiness&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,primePrograms,programBatch?{batch:programBatch,finish:finishBatch}:undefined);
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
    };
-   const warmApproach=warmCrossing&&appleMetal;
+   const warmApproach=warmCrossing&&appleShaderReadiness;
    if(warmApproach){
     const {a,b}=data.bridge;
     const dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
@@ -420,7 +433,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
     }
    }
-   if(primeGameplay&&appleMetal){
+   if(primeGameplay&&appleShaderReadiness){
     // The title flyover primes different lighting and visible pools.
     // Exercise the late spans and island landing with selected gameplay
     // lighting, full screen rasterization and original shadow policy
@@ -429,16 +442,20 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(station.x,terrain.height(station.x,station.z),station.z,station.heading,true,true);
     }
    }
-   if(primeGameplay&&appleMetal&&aaDevice.coarsePointer){
+   if(primeGameplay&&appleShaderReadiness&&aaDevice.coarsePointer){
     // A species can first enter the near draw pool on the first view refresh.
     // Cross that refresh under the welcome screen, then restore the launch view.
     const distance=NATURE_VIEW_REFRESH_METRES+1;
     const aheadX=x+Math.sin(headingY)*distance,aheadZ=z+Math.cos(headingY)*distance;
     await prepareView(aheadX,terrain.height(aheadX,aheadZ,y),aheadZ,headingY);
    }
-   await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
+   await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleShaderReadiness,true);
+   programBatch?.assertCurrent();
   }
-  finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  finally{
+   try{programBatch?.dispose();if(primePrograms)startupMetrics.stage(preparationLabel+' ended');}
+   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  }
  }
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
@@ -522,7 +539,40 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const pictureView=bridgePictureView(data);
  destinations.push({id:BRIDGE_PICTURE_VIEW_ID,name:BRIDGE_PICTURE_VIEW_NAME,x:pictureView.x,z:pictureView.z,kind:'attraction',viewDistance:0,description:'Real island-side MacArthur Bridge view for comparing the four cinematic styles, using the original playable roadway.'});let destination:ParkMap['landmarks'][number]|undefined;const routepoints=guidePoints(data.roads,terrain);let snap=true;const vrPlaces:{label:string;go:()=>void}[]=[];
  function jump(x:number,z:number,headingY:number,keepCadillac=false){realLocation?.stopFollow('Avatar follow stopped for game travel.');heroWater?.reset();golf?.stop();trials?.interrupt();activities?.relocated();fishing?.stop();slide?.cancel();photo?.close();if(!keepCadillac)cadillac?.leave();hover?.leaveForTravel();boat?.leave();clear();core.reset({position:{x,y:terrain.height(x,z),z},headingY});if(WILDLIFE_PREVIEW)companion.relocate(core.current);cameraYaw=0;cameraPitch=.1;snap=true;vr?.relocated();}
- hover=new HoverRide(scene,terrain,{compactDashboard:ipad,nightAmount:()=>world.sky.nightAmount.value,prepareScene:async(model,signal)=>{await sceneWarmup.prepare(model,signal);if(!active&&!signal?.aborted)await prepareRideShadows(model,core.current.x,core.current.z);},obstacle:(origin,direction,distance,radius)=>{const traffic=world.trafficRay(origin,direction,distance,radius),peer=trials?.peerObstacle(origin,direction,distance,radius)??null;return traffic===null?peer:peer===null?traffic:Math.min(traffic,peer);},vehicleLocked:()=>!!trials?.active,restartTrial:()=>trials?.restart(),pose:()=>core.current,blocked:()=>!!cadillac?.riding||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!boat?.riding,touch:()=>touch.checked,entered:()=>{realLocation?.stopFollow('Avatar follow stopped for a vehicle.');clear();release();cameraYaw=0;cameraPitch=.1;snap=true;zone.hidden=true;canvas.focus();},exited:p=>{clear();core.reset({position:{x:p.x,y:p.y,z:p.z},headingY:p.heading});core.advance(1/60,{dismount:true});cameraYaw=0;snap=true;zone.hidden=!touch.checked;canvas.focus();}},headlamp);
+ // Vehicle changes reuse the actual selected model and the gameplay lighting.
+ // This lock is only for a requested mount, not an optimization of measured
+ // frame time. The original title preparation remains unchanged.
+ async function prepareActiveAircraftShaders(model:T.Object3D,signal?:AbortSignal){
+  if(!hover||!active||hover.vehicle==='corleo'||!appleShaderReadiness)return;
+  if(signal?.aborted)throw signal.reason;
+  const wasPreparing=scenePreparing,heroVisible=hero.root.visible;scenePreparing=true;
+  let batch:ReturnType<typeof beginWarmupProgramBatch>|undefined;
+  try{
+   startupMetrics.stage('Preparing selected aircraft takeoff and cockpit shaders');
+   const gl=renderer.getContext() as WebGL2RenderingContext;
+   batch=beginWarmupProgramBatch(renderer.domElement,gl,()=>renderer.getContext(),()=>renderer.info.programs??[]);
+   hero.root.visible=false;
+   await hover.prepareShaderViews(camera,async(view,pose,last)=>{
+    batch!.assertCurrent();
+    await (await import('./zHost.mjs')).prepareBridgeDocks(scene,pose.x,pose.z);
+    batch!.assertCurrent();if(signal?.aborted)throw signal.reason;
+    prepareDisplayedWaterFrame(scene,view,clock);
+    world.update(clock,pose.x,pose.z,view,false,false);
+    await warmRideShadows(renderer,scene,model,pose.x,pose.z,view,false,true,{batch:batch!,finish:last});
+   },signal);
+   batch.assertCurrent();if(signal?.aborted)throw signal.reason;
+  }finally{
+   hero.root.visible=heroVisible;
+   try{
+    // Restore only in the same context generation; never use a stale receipt.
+    let current=false;try{if(batch){batch.assertCurrent();current=true;}}catch{/* Recovery owns the replacement context. */}
+    if(current&&!renderer.getContext().isContextLost()){
+     prepareDisplayedWaterFrame(scene,camera,clock);world.update(clock,core.current.x,core.current.z,camera,false,false);
+    }
+   }finally{try{batch?.dispose();}finally{startupMetrics.stage('Selected aircraft preparation ended');scenePreparing=wasPreparing;resetFrameClock=true;}}
+  }
+ }
+ hover=new HoverRide(scene,terrain,{compactDashboard:ipad,nightAmount:()=>world.sky.nightAmount.value,prepareScene:async(model,signal)=>{await sceneWarmup.prepare(model,signal);if(!active&&!signal?.aborted)await prepareRideShadows(model,core.current.x,core.current.z,{primeSelectedRide:true});else if(active&&!signal?.aborted)await prepareActiveAircraftShaders(model,signal);},obstacle:(origin,direction,distance,radius)=>{const traffic=world.trafficRay(origin,direction,distance,radius),peer=trials?.peerObstacle(origin,direction,distance,radius)??null;return traffic===null?peer:peer===null?traffic:Math.min(traffic,peer);},vehicleLocked:()=>!!trials?.active,restartTrial:()=>trials?.restart(),pose:()=>core.current,blocked:()=>!!cadillac?.riding||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!boat?.riding,touch:()=>touch.checked,entered:()=>{realLocation?.stopFollow('Avatar follow stopped for a vehicle.');clear();release();cameraYaw=0;cameraPitch=.1;snap=true;zone.hidden=true;canvas.focus();},exited:p=>{clear();core.reset({position:{x:p.x,y:p.y,z:p.z},headingY:p.heading});core.advance(1/60,{dismount:true});cameraYaw=0;snap=true;zone.hidden=!touch.checked;canvas.focus();}},headlamp);
   startup.bindVehicles(wheel.scene,async()=>{const vehicle=await hover!.preparePreview(scene);if(!vehicle)throw new Error('Hoverbike preview unavailable');return vehicle;});
  const home=document.createElement('button');home.type='button';home.id='main-menu-return';home.textContent='Main menu';document.querySelector('#ride-menu nav')!.append(home);
  home.onclick=()=>{realLocation?.stop();photo?.close();trials?.interrupt();activities?.interrupt('Returned to the main menu. Saved records are kept.');coop?.stop();race?.stop();fishing?.stop();golf?.stop();slide?.cancel();cadillac?.leave();hover?.leaveForTravel();boat?.leave();void online?.leave();clear();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());active=false;paused=false;world.sky.preview(!SUNSET_REFERENCE);el('ridehud').hidden=true;el('navigation').hidden=true;zone.hidden=true;startup.show();};
@@ -532,7 +582,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   &&!wintergarden?.active&&!trials?.active&&!activities?.active&&!coop?.active&&!race?.active
   &&!cadillac?.riding&&!hover?.riding&&!boat?.riding&&!slide?.active;
  let seabreacherReview:import('./seabreacherZReview.mjs').SeabreacherReview|undefined;
- const subHost=()=>({scene,world,terrain,first,time:(dt:number)=>clock+=dt});
+ const subHost=()=>({scene,world,terrain,first,time:(dt:number)=>clock+=dt,prepareSubShaders:appleShaderReadiness});
  async function prepareSub(){
   fleetHost??=await import('./zHost.mjs');
   await fleetHost.ready();
@@ -593,7 +643,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   boat.leave();resetFrameClock=true;chooseView(fp);snap=true;
   if(kind==='race'){boat.boardRace();return}
   if(kind==='speed'){boat.board('offshore');return}
-  seabreacherReview=fleetHost!.boardExplorerSub(data,{scene,world,terrain,first:fp,time:(dt:number)=>clock+=dt},kind,()=>{
+  seabreacherReview=fleetHost!.boardExplorerSub(data,{scene,world,terrain,first:fp,time:(dt:number)=>clock+=dt,prepareSubShaders:appleShaderReadiness},kind,()=>{
    seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;
    canvas.focus({preventScroll:true});el('tools-toggle').click();
   });
@@ -615,7 +665,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     const {openSeabreacherReview}=await loadSeabreacherReview();
     if(!allowed())return;
     clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z dive lab.');resetFrameClock=true;
-    seabreacherReview=openSeabreacherReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
+    const opened=openSeabreacherReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
+    seabreacherReview=opened;
+    if(appleShaderReadiness&&opened.prepare){
+     startupMetrics.stage('Preparing selected dive-lab underwater shader passes');
+     try{await opened.prepare(renderer,reduced);}catch(error){opened.dispose();throw error;}
+     finally{startupMetrics.stage('Dive-lab shader preparation ended');}
+    }
     entry.textContent='Seabreacher Z · Dive lab';
    }catch(error){console.error('Seabreacher review unavailable',error);entry.textContent='Z dive lab unavailable · Retry';}
    finally{seabreacherLoading=false;entry.disabled=false;clear();resetFrameClock=true;}
@@ -630,7 +686,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     if(!allowed()){dock.textContent=name+' · Exit other activities first';return}
     seabreacherLoading=true;clear();release();resetFrameClock=true;
     try{
-     const open=await (await import('./zHost.mjs')).review(data,{scene,world,terrain,time:(dt:number)=>clock+=dt});
+     const open=await (await import('./zHost.mjs')).review(data,{scene,world,terrain,time:(dt:number)=>clock+=dt,prepareSubShaders:appleShaderReadiness});
      if(!allowed())return;
      clear();release();resetFrameClock=true;
      seabreacherReview=open(i===1,()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true})});
@@ -831,6 +887,58 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   shallowView.lookX,shallowView.lookZ,'Inspect shallow water',shallowView);
  const bridgeCard=document.createElement('article');bridgeCard.className='landmark';bridgeCard.dataset.kind='attraction';bridgeCard.dataset.search='ambassador bridge sunset point photography overlook';bridgeCard.innerHTML='<h3>Ambassador Bridge overlook</h3><p>Look downriver from Sunset Point. Try the 85 mm or 135 mm lens, then switch to dusk for the bridge lights.</p><button type="button">Visit bridge overlook</button>';bridgeCard.querySelector('button')!.onclick=()=>{jump(bridgeOverlook.x,bridgeOverlook.z,bridgeOverlook.heading);core.advance(1/60,{dismount:true});first=true;cameraPitch=-.012;el<HTMLDialogElement>('guide').close();if(!active)start.click();};el('landmarks').append(bridgeCard);
  el('restart').onclick=()=>{destination=undefined;first=false;jump(data.spawn.x,data.spawn.z,data.spawn.heading);el<HTMLDialogElement>('settings').close();};
+ // Coast Guard and the fishing pier already own their real world geometry.
+ // Prepare the requested destination view, then perform the original travel
+ // only if its guide is still open. No fake travel or collision relocation.
+ async function visitPreparedMarineView(landmark:Landmark,button:HTMLButtonElement,x:number,z:number,heading:number,fp:boolean,pitch:number){
+  const guide=el<HTMLDialogElement>('guide');
+  const arrive=()=>{destination=landmark;jump(x,z,heading);first=fp;cameraPitch=pitch;guide.close();if(!active)start.click();};
+  if(!active||!appleShaderReadiness||vr?.active){arrive();return;}
+  if(scenePreparing){button.textContent='Retry after current preparation';return;}
+  const pending=new AbortController();
+  guide.addEventListener('close',()=>pending.abort(),{once:true,signal:pending.signal});
+  const oldLabel=button.textContent,wasPreparing=scenePreparing;
+  let batch:ReturnType<typeof beginWarmupProgramBatch>|undefined,restoreRider:(()=>void)|undefined;
+  button.disabled=true;button.textContent='Preparing waterfront view…';scenePreparing=true;
+  let ready=false;
+  try{
+   startupMetrics.stage('Preparing Coast Guard or waterfront shader view');
+   const gl=renderer.getContext() as WebGL2RenderingContext;
+   batch=beginWarmupProgramBatch(renderer.domElement,gl,()=>renderer.getContext(),()=>renderer.info.programs??[]);
+   const assertCurrent=()=>{batch!.assertCurrent();if(pending.signal.aborted||!guide.open||!active)throw Error('Marine travel preparation cancelled');};
+   assertCurrent();
+   await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z);
+   assertCurrent();
+   const y=terrain.height(x,z),view=camera.clone(),sin=Math.sin(heading),cos=Math.cos(heading);
+   const look=new T.Vector3(x,y+1.8,z),desired=look.clone();
+   if(fp){look.addScaledVector(new T.Vector3(sin,0,cos),15);look.y-=Math.tan(pitch)*15;}
+   else{
+    look.y-=.4;desired.copy(look).addScaledVector(new T.Vector3(sin,0,cos),-4.8);desired.y+=1.4+pitch*3;
+    desired.y=Math.max(desired.y,terrain.height(desired.x,desired.z,y)+.65);
+    const direction=desired.clone().sub(look),length=direction.length();direction.normalize();
+    const hit=terrain.raycastCamera(look,direction,length,.16);if(hit!==null)desired.copy(look).addScaledVector(direction,Math.max(.15,hit-.2));
+   }
+   view.position.copy(desired);view.lookAt(look);view.fov=60;view.updateProjectionMatrix();view.updateMatrixWorld(true);
+   restoreRider=stageBridgeWarmupRider(hero.root,x,y,z,heading);
+   prepareDisplayedWaterFrame(scene,view,clock);world.update(clock,x,z,view,false,false);
+   await warmRideShadows(renderer,scene,hero.root,x,z,view,false,true,{batch,finish:true});
+   assertCurrent();ready=true;
+  }catch(error){
+   if(!pending.signal.aborted){button.textContent='Retry waterfront travel';console.warn('Marine destination preparation failed',error);}
+  }finally{
+   try{restoreRider?.();
+    if(batch){batch.assertCurrent();
+     if(!renderer.getContext().isContextLost()){
+      prepareDisplayedWaterFrame(scene,camera,clock);world.update(clock,core.current.x,core.current.z,camera,false,false);
+     }
+    }
+   }catch(error){ready=false;button.textContent='Retry waterfront travel';console.warn('Marine view restoration failed',error);}
+   finally{try{batch?.dispose();}finally{scenePreparing=wasPreparing;resetFrameClock=true;startupMetrics.stage('Waterfront preparation ended');button.disabled=false;
+    if(button.textContent==='Preparing waterfront view…')button.textContent=oldLabel;
+    try{if(ready&&!pending.signal.aborted&&guide.open&&active)arrive();}finally{pending.abort();}
+   }}
+  }
+ }
  async function visitYachtClub(landmark:Landmark,button:HTMLButtonElement){
   const guide=el<HTMLDialogElement>('guide');
   const pending=new AbortController();
@@ -864,14 +972,14 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // Approach on the mapped Nashua Trail footbridge from the retained profiling route.
  const x=2152.81,z=694.94;
  if(terrain.land(x,z)&&!terrain.obstructed(x,z,.55)){destination=lm;jump(x,z,Math.atan2(8.15,-1.24));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}
- }if(districtDestinations.includes(lm)){destination=lm;jump(lm.x,lm.z,lm.id==='greater-detroit-elmwood'?-2.71:2.1);el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===coastGuardLayout.id){const p=coastGuardLayout.view,q=coastGuardLayout.look;destination=lm;jump(p[0],p[1],Math.atan2(q[0]-p[0],q[1]-p[1]));first=true;cameraPitch=.02;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id==='belle-floral-clock'){const p=clockWorld(0,-23);if(terrain.land(...p)&&!terrain.obstructed(...p,1)){destination=lm;jump(...p,floralClock.heading);first=true;cameraPitch=.04;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}}
+ }if(districtDestinations.includes(lm)){destination=lm;jump(lm.x,lm.z,lm.id==='greater-detroit-elmwood'?-2.71:2.1);el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===coastGuardLayout.id){const p=coastGuardLayout.view,q=coastGuardLayout.look;void visitPreparedMarineView(lm,travel,p[0],p[1],Math.atan2(q[0]-p[0],q[1]-p[1]),true,.02);return;}if(lm.id==='belle-floral-clock'){const p=clockWorld(0,-23);if(terrain.land(...p)&&!terrain.obstructed(...p,1)){destination=lm;jump(...p,floralClock.heading);first=true;cameraPitch=.04;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}}
  if(lm.id==='368859182'&&cadillac?.riding&&cadillac.variant==='cadillac'){
    if(!cadillac.travelToNatureCenter())return;
    const {x,z,heading}=cadillac.sim.pose;
    destination=lm;jump(x,z,heading,true);
    el<HTMLDialogElement>('guide').close();canvas.focus();return;
  }
- if(lm.id===southPier.id||lm.id==='368859182'){const [a,b]=lm.id===southPier.id?southDeck:[[3092.48,-23.50],[3114.1,-10.5]];destination=lm;jump(a[0],a[1],Math.atan2(b[0]-a[0],b[1]-a[1]));first=false;cameraPitch=-.08;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===GIANT_SLIDE.id){destination=lm;jump(SLIDE_ENTRY.x,SLIDE_ENTRY.z,SLIDE_HEADING+Math.PI);first=false;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const play=playgrounds.find(p=>p.id===lm.id);if(play&&!terrain.obstructed(play.view[0],play.view[1],1)&&terrain.land(play.view[0],play.view[1])){destination=lm;jump(play.view[0],play.view[1],Math.atan2(play.look[0]-play.view[0],play.look[1]-play.view[1]));first=false;cameraPitch=-.12;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const architecture=referenceArchitecture.find(a=>a.id===lm.id&&a.view);if(architecture?.view&&architecture.look&&!terrain.obstructed(architecture.view[0],architecture.view[1],2)&&terrain.land(architecture.view[0],architecture.view[1])){destination=lm;jump(architecture.view[0],architecture.view[1],Math.atan2(architecture.look[0]-architecture.view[0],architecture.look[1]-architecture.view[1]));first=false;cameraPitch=-.3;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===golfCenter.id){const [x,z]=golfCenter.approach,[tx,tz]=golfCenter.entry;if(!terrain.land(x,z)||terrain.obstructed(x,z,1))return;destination=lm;jump(x,z,Math.atan2(tx-x,tz-z));first=false;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===YACHT.id){void visitYachtClub(lm,travel);return;}if(lm.id==='762688416'&&terrain.land(1337,1156)&&!terrain.obstructed(1337,1156,.6)){destination=lm;jump(1337,1156,Math.PI);first=true;cameraPitch=.55;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const lake=[data.lakeHabitat,data.lagoonHabitat].find(l=>l?.id===lm.id);if(lake&&terrain.land(...lake.view)&&!terrain.obstructed(...lake.view,1)){destination=lm;jump(...lake.view,Math.atan2(lake.look[0]-lake.view[0],lake.look[1]-lake.view[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const house=data.historicHouses?.find(h=>h.id===lm.id);if(house&&!terrain.obstructed(...house.view,1)){destination=lm;jump(...house.view,Math.atan2(house.look[0]-house.view[0],house.look[1]-house.view[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const facility=data.facilities?.sites.find(s=>s.id===lm.id);if(facility){const near=routepoints.reduce((a,b)=>Math.hypot(a[0]-lm.x,a[1]-lm.z)<Math.hypot(b[0]-lm.x,b[1]-lm.z)?a:b),angle=Math.atan2(near[0]-lm.x,near[1]-lm.z);let point:[number,number]|undefined;for(let r=13;r<=45&&!point;r+=4)for(const da of [0,.35,-.35,.7,-.7,1.3,-1.3,Math.PI]){const p:[number,number]=[lm.x+Math.sin(angle+da)*r,lm.z+Math.cos(angle+da)*r];if(terrain.land(...p)&&!terrain.obstructed(...p,2.4)&&!inside(p[0],p[1],facility.points)){point=p;break;}}if(point){destination=lm;jump(point[0],point[1],Math.atan2(lm.x-point[0],lm.z-point[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}}if(data.dossin&&lm.id===data.dossin.id){const cfg=data.dossin,p=dossinWorld(cfg,...cfg.approach as [number,number]),q=dossinWorld(cfg,...cfg.entry as [number,number]);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(data.aquarium&&lm.id===data.aquarium.id){const cfg=data.aquarium,p=aquariumWorld(cfg,...cfg.approach as [number,number]),q=aquariumWorld(cfg,0,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(data.conservatory&&lm.id===data.conservatory.id){const c=data.conservatory,p=greenhouseWorld(c,c.approach[0],c.approach[1]),q=greenhouseWorld(c,0,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const skylineView=lm.name==='Sunset Point',bridgeView=lm.id==='macarthur-overlook';const viewDistance=lm.viewDistance??(lm.kind==='entrance'?16:lm.kind==='water'?14:bridgeView?0:skylineView||lm.kind==='landscape'?20:lm.id==='107192915'?100:65);const facing=lm.model?[Math.sin(lm.yaw||0),Math.cos(lm.yaw||0)]:lm.kind==='entrance'?[.819,-.574]:lm.id==='107227742'?[-.288,-.958]:lm.id==='107310050'?[-.999,-.035]:lm.id==='107205459'?[-.334,-.943]:lm.id==='106948123'?[.223,-.975]:lm.id==='107192915'?[-.75,-.66]:lm.id==='106966327'?[0,-1]:lm.id==='264321737'?[-.8,.6]:lm.id==='368859182'?[-.7,.7]:null;const score=(p:[number,number])=>{const dx=p[0]-lm.x,dz=p[1]-lm.z,d=Math.hypot(dx,dz);return Math.abs(d-viewDistance)+(facing?(1-(dx*facing[0]+dz*facing[1])/Math.max(1,d))*45:0);};const candidates=routepoints.slice().sort((a,b)=>score(a)-score(b)).slice(0,80);const p=candidates.find(p=>!data.buildings.some(b=>b.id!==lm.id&&Array.from({length:12},(_,i)=>(i+1)/13).some(t=>inside(p[0]+(lm.x-p[0])*t,p[1]+(lm.z-p[1])*t,b.points))))||candidates[0];destination=lm;jump(p[0],p[1],Math.atan2((bridgeView?(data.bridge.a[0]+data.bridge.b[0])*.5:skylineView?-3127:lm.x)-p[0],(bridgeView?(data.bridge.a[1]+data.bridge.b[1])*.5:skylineView?1983:lm.z)-p[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(h);if(lm.description){const note=document.createElement('p');note.textContent=lm.description;c.append(note);}if(lm.reference){const ref=document.createElement('a');ref.href=lm.reference;ref.textContent='Landmark reference ↗';ref.target='_blank';ref.rel='noopener noreferrer';c.append(ref);}if(lm.indoor){travel.textContent='Travel to exterior path';}if(lm.id==='368859182'){const note=document.createElement('p');note.textContent='Nature play: eagle-nest sandbox, pebble harp and hollow-log exploration.';const source=document.createElement('a');source.href='https://belleislenaturecenter.org/attraction/nature-play-area/';source.textContent='Official Nature Play Area guide';source.target='_blank';source.rel='noopener noreferrer';c.append(note,source);}if(lm.id===GIANT_SLIDE.id){travel.textContent='Go to slide stairs';const note=document.createElement('p');note.textContent='Stop at the right-hand stairs and select Climb Giant Slide (E). Your wheel stays below. At the top, choose Slide down. Recover (R) returns you safely.';c.append(note);}c.append(go,travel);const sportVisit=activityVisit(lm.id);if(sportVisit){const walk=document.createElement('button');walk.textContent=sportVisit.label;walk.onclick=()=>{const p=sportVisit.point;if(!terrain.land(...p)||terrain.obstructed(...p,.5))return;destination=lm;jump(...p,sportVisit.heading);core.advance(1/60,{dismount:true});first=true;cameraPitch=.12;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(walk);}appendLandmarkSources(c,lm.id);if(lm.id===golfCenter.id){travel.textContent='Travel to clubhouse';const note=document.createElement('p');note.textContent='Low clubhouse and open driving range with 30 hitting stations. Reconstructed from the mapped footprint and official aerial photos; fine facade details are approximate.';const ref=document.createElement('a');ref.href=golfCenter.source;ref.target='_blank';ref.rel='noopener noreferrer';ref.textContent='Official Golf Center reference ↗';c.append(note,ref);}if(lm.id===YACHT.id){travel.textContent='Travel to club entrance';const note=document.createElement('p');note.textContent='Photo-guided Mediterranean clubhouse: tiled harbor passage, grand stairs, timber hall and marina. Interior layout is an interpretation of public photographs.';c.append(note);for(const mode of ['inside','marina'] as const){const enter=document.createElement('button');enter.textContent=mode==='inside'?'Explore Yacht Club on foot':'Visit marina';enter.onclick=()=>{const p=yachtWorld(...(mode==='inside'?[-7.5,0]:YACHT.harborView) as [number,number]),q=yachtWorld(mode==='inside'?-29:-7,mode==='inside'?0:-65);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true});first=true;cameraPitch=.05;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);vrPlaces.unshift({label:'Yacht Club · '+mode,go:()=>enter.click()});}}if(lm.id==='6179290151'){const enter=document.createElement('button');enter.textContent='Visit fountain on foot';enter.onclick=()=>{const [x,z]=TEMPERANCE_VIEW;if(!terrain.land(x,z)||terrain.obstructed(x,z,.5))return;destination=lm;jump(x,z,Math.atan2(lm.x-x,lm.z-z));core.advance(1/60,{dismount:true});first=true;cameraPitch=.25;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}if(data.dossin&&lm.id===data.dossin.id){travel.textContent='Travel to entrance';const enter=document.createElement('button');enter.textContent='Explore museum on foot';enter.onclick=()=>{const cfg=data.dossin!,p=dossinWorld(cfg,...cfg.entry as [number,number]),q=dossinWorld(cfg,-5,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true});first=true;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);vrPlaces.unshift({label:'Dossin Museum · explore inside on foot',go:()=>enter.click()});}if(data.aquarium&&lm.id===data.aquarium.id){travel.textContent='Travel to entrance';const enter=document.createElement('button');enter.textContent='Explore aquarium on foot';enter.onclick=()=>{const cfg=data.aquarium!,p=aquariumWorld(cfg,0,-33),q=aquariumWorld(cfg,0,-20);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true,instantDismount:true});first=true;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}if(lm.id==='368854132'){const enter=document.createElement('button');enter.textContent='Walk onto the beach';enter.onclick=()=>{destination=lm;jump(1949,184,Math.atan2(-3127-1949,1983-184));core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}if(data.conservatory&&lm.id===data.conservatory.id){const enter=document.createElement('button');enter.textContent='Explore Palm House on foot';enter.onclick=()=>{const cfg=data.conservatory!,p=greenhouseWorld(cfg,-8.5,0),q=greenhouseWorld(cfg,0,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true});el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}vrPlaces.push({label:lm.name,go:()=>travel.click()});if(data.aquarium&&lm.id===data.aquarium.id)vrPlaces.unshift({label:'Aquarium · explore inside on foot',go:()=>c.querySelectorAll<HTMLButtonElement>('button')[2].click()});if(data.conservatory&&lm.id===data.conservatory.id)vrPlaces.unshift({label:'Conservatory · explore inside on foot',go:()=>c.querySelectorAll<HTMLButtonElement>('button')[2].click()});showcaseTravel.set(lm.id,travel);el('landmarks').append(c);}
+ if(lm.id===southPier.id){const [a,b]=southDeck;void visitPreparedMarineView(lm,travel,a[0],a[1],Math.atan2(b[0]-a[0],b[1]-a[1]),false,-.08);return;}if(lm.id==='368859182'){const [a,b]=[[3092.48,-23.50],[3114.1,-10.5]];destination=lm;jump(a[0],a[1],Math.atan2(b[0]-a[0],b[1]-a[1]));first=false;cameraPitch=-.08;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===GIANT_SLIDE.id){destination=lm;jump(SLIDE_ENTRY.x,SLIDE_ENTRY.z,SLIDE_HEADING+Math.PI);first=false;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const play=playgrounds.find(p=>p.id===lm.id);if(play&&!terrain.obstructed(play.view[0],play.view[1],1)&&terrain.land(play.view[0],play.view[1])){destination=lm;jump(play.view[0],play.view[1],Math.atan2(play.look[0]-play.view[0],play.look[1]-play.view[1]));first=false;cameraPitch=-.12;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const architecture=referenceArchitecture.find(a=>a.id===lm.id&&a.view);if(architecture?.view&&architecture.look&&!terrain.obstructed(architecture.view[0],architecture.view[1],2)&&terrain.land(architecture.view[0],architecture.view[1])){destination=lm;jump(architecture.view[0],architecture.view[1],Math.atan2(architecture.look[0]-architecture.view[0],architecture.look[1]-architecture.view[1]));first=false;cameraPitch=-.3;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===golfCenter.id){const [x,z]=golfCenter.approach,[tx,tz]=golfCenter.entry;if(!terrain.land(x,z)||terrain.obstructed(x,z,1))return;destination=lm;jump(x,z,Math.atan2(tx-x,tz-z));first=false;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.id===YACHT.id){void visitYachtClub(lm,travel);return;}if(lm.id==='762688416'&&terrain.land(1337,1156)&&!terrain.obstructed(1337,1156,.6)){destination=lm;jump(1337,1156,Math.PI);first=true;cameraPitch=.55;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const lake=[data.lakeHabitat,data.lagoonHabitat].find(l=>l?.id===lm.id);if(lake&&terrain.land(...lake.view)&&!terrain.obstructed(...lake.view,1)){destination=lm;jump(...lake.view,Math.atan2(lake.look[0]-lake.view[0],lake.look[1]-lake.view[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const house=data.historicHouses?.find(h=>h.id===lm.id);if(house&&!terrain.obstructed(...house.view,1)){destination=lm;jump(...house.view,Math.atan2(house.look[0]-house.view[0],house.look[1]-house.view[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const facility=data.facilities?.sites.find(s=>s.id===lm.id);if(facility){const near=routepoints.reduce((a,b)=>Math.hypot(a[0]-lm.x,a[1]-lm.z)<Math.hypot(b[0]-lm.x,b[1]-lm.z)?a:b),angle=Math.atan2(near[0]-lm.x,near[1]-lm.z);let point:[number,number]|undefined;for(let r=13;r<=45&&!point;r+=4)for(const da of [0,.35,-.35,.7,-.7,1.3,-1.3,Math.PI]){const p:[number,number]=[lm.x+Math.sin(angle+da)*r,lm.z+Math.cos(angle+da)*r];if(terrain.land(...p)&&!terrain.obstructed(...p,2.4)&&!inside(p[0],p[1],facility.points)){point=p;break;}}if(point){destination=lm;jump(point[0],point[1],Math.atan2(lm.x-point[0],lm.z-point[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}}if(data.dossin&&lm.id===data.dossin.id){const cfg=data.dossin,p=dossinWorld(cfg,...cfg.approach as [number,number]),q=dossinWorld(cfg,...cfg.entry as [number,number]);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(data.aquarium&&lm.id===data.aquarium.id){const cfg=data.aquarium,p=aquariumWorld(cfg,...cfg.approach as [number,number]),q=aquariumWorld(cfg,0,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(data.conservatory&&lm.id===data.conservatory.id){const c=data.conservatory,p=greenhouseWorld(c,c.approach[0],c.approach[1]),q=greenhouseWorld(c,0,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}const skylineView=lm.name==='Sunset Point',bridgeView=lm.id==='macarthur-overlook';const viewDistance=lm.viewDistance??(lm.kind==='entrance'?16:lm.kind==='water'?14:bridgeView?0:skylineView||lm.kind==='landscape'?20:lm.id==='107192915'?100:65);const facing=lm.model?[Math.sin(lm.yaw||0),Math.cos(lm.yaw||0)]:lm.kind==='entrance'?[.819,-.574]:lm.id==='107227742'?[-.288,-.958]:lm.id==='107310050'?[-.999,-.035]:lm.id==='107205459'?[-.334,-.943]:lm.id==='106948123'?[.223,-.975]:lm.id==='107192915'?[-.75,-.66]:lm.id==='106966327'?[0,-1]:lm.id==='264321737'?[-.8,.6]:lm.id==='368859182'?[-.7,.7]:null;const score=(p:[number,number])=>{const dx=p[0]-lm.x,dz=p[1]-lm.z,d=Math.hypot(dx,dz);return Math.abs(d-viewDistance)+(facing?(1-(dx*facing[0]+dz*facing[1])/Math.max(1,d))*45:0);};const candidates=routepoints.slice().sort((a,b)=>score(a)-score(b)).slice(0,80);const p=candidates.find(p=>!data.buildings.some(b=>b.id!==lm.id&&Array.from({length:12},(_,i)=>(i+1)/13).some(t=>inside(p[0]+(lm.x-p[0])*t,p[1]+(lm.z-p[1])*t,b.points))))||candidates[0];destination=lm;jump(p[0],p[1],Math.atan2((bridgeView?(data.bridge.a[0]+data.bridge.b[0])*.5:skylineView?-3127:lm.x)-p[0],(bridgeView?(data.bridge.a[1]+data.bridge.b[1])*.5:skylineView?1983:lm.z)-p[1]));el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(h);if(lm.description){const note=document.createElement('p');note.textContent=lm.description;c.append(note);}if(lm.reference){const ref=document.createElement('a');ref.href=lm.reference;ref.textContent='Landmark reference ↗';ref.target='_blank';ref.rel='noopener noreferrer';c.append(ref);}if(lm.indoor){travel.textContent='Travel to exterior path';}if(lm.id==='368859182'){const note=document.createElement('p');note.textContent='Nature play: eagle-nest sandbox, pebble harp and hollow-log exploration.';const source=document.createElement('a');source.href='https://belleislenaturecenter.org/attraction/nature-play-area/';source.textContent='Official Nature Play Area guide';source.target='_blank';source.rel='noopener noreferrer';c.append(note,source);}if(lm.id===GIANT_SLIDE.id){travel.textContent='Go to slide stairs';const note=document.createElement('p');note.textContent='Stop at the right-hand stairs and select Climb Giant Slide (E). Your wheel stays below. At the top, choose Slide down. Recover (R) returns you safely.';c.append(note);}c.append(go,travel);const sportVisit=activityVisit(lm.id);if(sportVisit){const walk=document.createElement('button');walk.textContent=sportVisit.label;walk.onclick=()=>{const p=sportVisit.point;if(!terrain.land(...p)||terrain.obstructed(...p,.5))return;destination=lm;jump(...p,sportVisit.heading);core.advance(1/60,{dismount:true});first=true;cameraPitch=.12;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(walk);}appendLandmarkSources(c,lm.id);if(lm.id===golfCenter.id){travel.textContent='Travel to clubhouse';const note=document.createElement('p');note.textContent='Low clubhouse and open driving range with 30 hitting stations. Reconstructed from the mapped footprint and official aerial photos; fine facade details are approximate.';const ref=document.createElement('a');ref.href=golfCenter.source;ref.target='_blank';ref.rel='noopener noreferrer';ref.textContent='Official Golf Center reference ↗';c.append(note,ref);}if(lm.id===YACHT.id){travel.textContent='Travel to club entrance';const note=document.createElement('p');note.textContent='Photo-guided Mediterranean clubhouse: tiled harbor passage, grand stairs, timber hall and marina. Interior layout is an interpretation of public photographs.';c.append(note);for(const mode of ['inside','marina'] as const){const enter=document.createElement('button');enter.textContent=mode==='inside'?'Explore Yacht Club on foot':'Visit marina';enter.onclick=()=>{const p=yachtWorld(...(mode==='inside'?[-7.5,0]:YACHT.harborView) as [number,number]),q=yachtWorld(mode==='inside'?-29:-7,mode==='inside'?0:-65);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true});first=true;cameraPitch=.05;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);vrPlaces.unshift({label:'Yacht Club · '+mode,go:()=>enter.click()});}}if(lm.id==='6179290151'){const enter=document.createElement('button');enter.textContent='Visit fountain on foot';enter.onclick=()=>{const [x,z]=TEMPERANCE_VIEW;if(!terrain.land(x,z)||terrain.obstructed(x,z,.5))return;destination=lm;jump(x,z,Math.atan2(lm.x-x,lm.z-z));core.advance(1/60,{dismount:true});first=true;cameraPitch=.25;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}if(data.dossin&&lm.id===data.dossin.id){travel.textContent='Travel to entrance';const enter=document.createElement('button');enter.textContent='Explore museum on foot';enter.onclick=()=>{const cfg=data.dossin!,p=dossinWorld(cfg,...cfg.entry as [number,number]),q=dossinWorld(cfg,-5,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true});first=true;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);vrPlaces.unshift({label:'Dossin Museum · explore inside on foot',go:()=>enter.click()});}if(data.aquarium&&lm.id===data.aquarium.id){travel.textContent='Travel to entrance';const enter=document.createElement('button');enter.textContent='Explore aquarium on foot';enter.onclick=()=>{const cfg=data.aquarium!,p=aquariumWorld(cfg,0,-33),q=aquariumWorld(cfg,0,-20);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true,instantDismount:true});first=true;el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}if(lm.id==='368854132'){const enter=document.createElement('button');enter.textContent='Walk onto the beach';enter.onclick=()=>{destination=lm;jump(1949,184,Math.atan2(-3127-1949,1983-184));core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}if(data.conservatory&&lm.id===data.conservatory.id){const enter=document.createElement('button');enter.textContent='Explore Palm House on foot';enter.onclick=()=>{const cfg=data.conservatory!,p=greenhouseWorld(cfg,-8.5,0),q=greenhouseWorld(cfg,0,0);destination=lm;jump(p.x,p.z,Math.atan2(q.x-p.x,q.z-p.z));core.advance(1/60,{dismount:true});el<HTMLDialogElement>('guide').close();if(!active)start.click();};c.append(enter);}vrPlaces.push({label:lm.name,go:()=>travel.click()});if(data.aquarium&&lm.id===data.aquarium.id)vrPlaces.unshift({label:'Aquarium · explore inside on foot',go:()=>c.querySelectorAll<HTMLButtonElement>('button')[2].click()});if(data.conservatory&&lm.id===data.conservatory.id)vrPlaces.unshift({label:'Conservatory · explore inside on foot',go:()=>c.querySelectorAll<HTMLButtonElement>('button')[2].click()});showcaseTravel.set(lm.id,travel);el('landmarks').append(c);}
  const showcaseList=el<HTMLOListElement>('showcase-stops');
  for(const stop of resolveShowcaseStops(data)){
   const item=document.createElement('li');
@@ -975,7 +1083,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   if(choice.water)await prepareWater(choice.water);
   // Decode the exact deferred actor concurrently with existing ride-selector
   // work, only for the native OneWheel path whose cold variants were measured.
-  const bridgeUnicyclist=appleMetal&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined;
+  const bridgeUnicyclist=appleShaderReadiness&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined;
   status('Preparing handheld camera shaders');
   await photo?.prepareCarriedCamera(renderer,camera);
   setWheelProfile(core,choice.wheelModel);

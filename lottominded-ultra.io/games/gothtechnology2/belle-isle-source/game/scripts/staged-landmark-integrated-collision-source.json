@@ -694,6 +694,178 @@
           "historicText": "export function yachtRay(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4,flight=false){if(Math.hypot(o.x-layout.center[0],o.z-layout.center[1])>75+max)return null;const steps=Math.max(1,Math.ceil(max/.08));for(let i=0;i<=steps;i++){const t=max*i/steps,x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;const local=yachtLocal(x,z);if(yachtBlocked(x,z,half,y)||(flight&&y>9.4&&((y<14&&yachtInside(x,z))||(y<20&&local.u>-14-half&&local.u< -half&&local.v> -11-half&&local.v<3+half))))return t;}return null;}\n"
         }
       ]
+    },
+    "src/belle/startupWork.ts": {
+      "historicBlob": "5659cf6b176d624275255bbb8fa1acd78032dd91",
+      "integratedBlob": "2b9bd06c849d0e02c27601817e2a6cebf7d77c6f",
+      "edits": [
+        {
+          "offset": 2594,
+          "length": 1497,
+          "historicText": "const uploaded=new WeakMap<object,WeakMap<Texture,number>>();\nexport type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>;\n/** Uploads cached textures only once per renderer/version, in short UI-friendly batches.\n * Never touches framebuffer textures; those are owned by their render-target passes. */\n"
+        },
+        {
+          "offset": 4269,
+          "length": 676,
+          "historicText": " let versions=uploaded.get(renderer);if(!versions){versions=new WeakMap();uploaded.set(renderer,versions);}\n"
+        },
+        {
+          "offset": 5062,
+          "length": 352,
+          "historicText": "  if(texture.isRenderTargetTexture||!texture.image||versions.get(texture)===texture.version)continue;\n  renderer.initTexture(texture);versions.set(texture,texture.version);count++;batch++;\n  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);batch=0;begin=performance.now();}\n"
+        }
+      ]
+    },
+    "src/belle/sceneWarmup.ts": {
+      "historicBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
+      "integratedBlob": "5c82a8125b6ae846e3b222c67e8ad88cb10684df",
+      "edits": [
+        {
+          "offset": 150,
+          "length": 145,
+          "historicText": "import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';\n"
+        },
+        {
+          "offset": 296,
+          "length": 393,
+          "historicText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;\ntype Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};\n"
+        },
+        {
+          "offset": 2534,
+          "length": 217,
+          "historicText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
+        },
+        {
+          "offset": 3113,
+          "length": 31,
+          "historicText": "  setShadows(enabled);\n"
+        },
+        {
+          "offset": 3220,
+          "length": 12,
+          "historicText": "   checkStartupAbort(signal);\n"
+        },
+        {
+          "offset": 3502,
+          "length": 12,
+          "historicText": ""
+        },
+        {
+          "offset": 3612,
+          "length": 55,
+          "historicText": "  gl.flush();await yieldStartupTask();\n"
+        },
+        {
+          "offset": 3739,
+          "length": 11,
+          "historicText": "  checkStartupAbort(signal);\n  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');\n"
+        },
+        {
+          "offset": 3991,
+          "length": 275,
+          "historicText": "   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;\n   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n"
+        },
+        {
+          "offset": 4384,
+          "length": 32,
+          "historicText": "   entry.getUniforms();\n"
+        },
+        {
+          "offset": 4443,
+          "length": 103,
+          "historicText": "   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}\n"
+        },
+        {
+          "offset": 4623,
+          "length": 22,
+          "historicText": " checkStartupAbort(signal);return true;\n"
+        },
+        {
+          "offset": 5329,
+          "length": 853,
+          "historicText": ""
+        },
+        {
+          "offset": 6209,
+          "length": 78,
+          "historicText": " private completed=new Set<string>();\n"
+        },
+        {
+          "offset": 6874,
+          "length": 335,
+          "historicText": ""
+        },
+        {
+          "offset": 7640,
+          "length": 90,
+          "historicText": ""
+        },
+        {
+          "offset": 7790,
+          "length": 69,
+          "historicText": "  gl.flush();\n"
+        },
+        {
+          "offset": 7972,
+          "length": 960,
+          "historicText": ""
+        },
+        {
+          "offset": 9070,
+          "length": 318,
+          "historicText": "  if(this.completed.has(key))return Promise.resolve();\n  const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;\n"
+        },
+        {
+          "offset": 9520,
+          "length": 117,
+          "historicText": ""
+        },
+        {
+          "offset": 9736,
+          "length": 276,
+          "historicText": "   if(this.completed.has(key))return;\n"
+        },
+        {
+          "offset": 10986,
+          "length": 21,
+          "historicText": ""
+        },
+        {
+          "offset": 12915,
+          "length": 149,
+          "historicText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
+        },
+        {
+          "offset": 13177,
+          "length": 42,
+          "historicText": "     setShadows(enabled);\n"
+        },
+        {
+          "offset": 13562,
+          "length": 23,
+          "historicText": ""
+        },
+        {
+          "offset": 14036,
+          "length": 190,
+          "historicText": "      this.renderer.getContext?.().flush();\n      await readyOrCancelled(ready,cancel.signal);\n"
+        },
+        {
+          "offset": 14639,
+          "length": 62,
+          "historicText": "       checkDeadline();program.getUniforms();\n"
+        },
+        {
+          "offset": 14922,
+          "length": 0,
+          "historicText": "    this.completed.add(key);\n"
+        },
+        {
+          "offset": 15095,
+          "length": 457,
+          "historicText": "  }).finally(()=>{signal?.removeEventListener('abort',abort);});\n  const entry={promise:task,signal,cancel};this.pending.set(key,entry);\n"
+        }
+      ]
     }
   }
 }

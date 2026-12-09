@@ -45,7 +45,7 @@ export function riverPilot(host,p,home,exit){
  let active=true,first=!!host.first,clock=host.time(0);
  const keys=new Set(),toggle=()=>first=!first;
  const burst=waterBurst(scene);
- let lab,loading=false,leap=false,note='',noteUntil=0;
+ let lab,renderHost,loading=false,leap=false,note='',noteUntil=0;
  // The charted river supports surface travel only. Preflight the full
  // above-water arc, then retain the regular per-step horizontal sweep.
  function clearArc(){
@@ -66,11 +66,17 @@ export function riverPilot(host,p,home,exit){
   try{
    const {openSeabreacherReview}=await import('./seabreacherZReview.mjs');
    if(!active)return;
+   if(host.prepareSubShaders&&!renderHost)throw Error('River renderer not yet available');
    dialog.close();
    lab=openSeabreacherReview({river:true,silver:!red,first,closed(){
     lab=undefined;reset();
     if(active){dialog.showModal();pad.prefs.load();b.focus()}
    }});
+   if(host.prepareSubShaders&&lab.prepare){
+    const opened=lab;
+    try{await opened.prepare(renderHost.renderer,renderHost.reduced);}catch(error){opened.dispose();throw error;}
+    if(!active||lab!==opened)return;
+   }
    b.textContent='↓ Dive basin';
   }catch(err){
    console.error(err);if(active&&!dialog.open)dialog.showModal();b.textContent='Retry dive';
@@ -106,6 +112,7 @@ export function riverPilot(host,p,home,exit){
  let following=false;
  const water=getDisplayedWater(scene);
  return {get active(){return active},dispose,frame(r,dt,reduced){
+  renderHost={renderer:r,reduced};
   if(lab){lab.frame(r,dt,reduced);return}
   if(loading||pad.prefs.panel.open)return;
   clock=host.time(dt);

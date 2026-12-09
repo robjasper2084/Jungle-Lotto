@@ -2,6 +2,8 @@ import {skinMix,skinsReady} from './zSkins.mjs';
 import {addPad} from './zPad.mjs';
 import {liveZ} from './zLive.mjs';
 import {waterRenderer} from './zWater.mjs';
+import {prepareActualRenderPasses} from './actualRenderPassReadiness.ts';
+import {yieldStartupTask} from './startupWork.ts';
 // Opt-in in-game training scene. Reuses the host renderer; no second WebGL context.
 import * as T from 'three';
 import {swimFish} from './swimFish.ts';
@@ -60,7 +62,7 @@ export function openSeabreacherReview(hooks){
   if(env.sweep(sim.pose,start)){sim.pose=start;sim.targetDepth=8}
  }
  let visiting=false,walk={x:0,z:0,heading:0};
- let t=0,disposed=false,first=false,observe=false,emergency=false,deadMan=false,dock=false,releaseDock=false,lastHud=-1;
+ let t=0,disposed=false,preparing=false,first=false,observe=false,emergency=false,deadMan=false,dock=false,releaseDock=false,lastHud=-1;
  const pressed=new Set(),pointers=new Map(),dialog=document.createElement('dialog'),style=document.createElement('style');
  style.textContent='#seabreacher-review::backdrop{background:transparent} #seabreacher-review button:focus-visible{outline:2px solid #b4ffee;outline-offset:2px}';
  dialog.id='seabreacher-review';dialog.setAttribute('aria-labelledby','seabreacher-title');dialog.style.cssText='position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(730px,calc(100vw - 18px));max-height:48dvh;overflow:auto;box-sizing:border-box;background:#081f26ed;color:#def8f3;border:1px solid #508f94;border-radius:12px;padding:10px;font:13px system-ui;';
@@ -98,7 +100,7 @@ export function openSeabreacherReview(hooks){
  const leaveStation=()=>{visiting=false;pressed.clear();pointers.clear();visit.textContent='Enter station';};
  const requestDock=()=>{if(visiting){leaveStation();return;}if(sim.snapshot().docked)releaseDock=true;else dock=true;};
  visit.onclick=()=>{if(visiting){leaveStation();return;}if(!stationEntryAllowed(sim.snapshot()))return;pressed.clear();pointers.clear();walk={x:0,z:0,heading:0};visiting=true;visit.textContent='Return to Z';};
- function keydown(e){if(dialog.querySelector(".helm-panel[open]")||!dialog.open||!codes.has(e.code)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();
+ function keydown(e){if(dialog.querySelector(".helm-panel[open]")||!dialog.open||!codes.has(e.code)||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();if(preparing)return;
   if(e.code==='KeyL'){if(!e.repeat)toggleObserve();return;}if(e.code==='KeyV'){if(!e.repeat)toggleView();return;}if(e.code==='KeyF'){if(!e.repeat)requestDock();return;}pressed.add(e.code);}
  function keyup(e){pressed.delete(e.code);}
  function hidden(){if(document.hidden)signal();}
@@ -130,8 +132,69 @@ export function openSeabreacherReview(hooks){
  const point=new T.Vector3(),focus=new T.Vector3(),chaseFocus=new T.Vector3();
  const chaseVelocity=new T.Vector3(),focusVelocity=new T.Vector3();
  let chasing=false;
+ // Render the same presentation for gameplay and a loading-screen warmup.
+ // The physics/controller and all input remain exclusively in frame().
+ function present(renderer,s,input,duration,reduced,submit=draw=>draw()){
+  const p=s.pose,h=p.heading,sin=Math.sin(h),cos=Math.cos(h);
+  const anim=vessel.apply(s,s.heave,duration,t,first&&!visiting,hatch,input);
+  vessel.root.visible=live||visiting||!first;
+  if(live){dialog.rig=anim;dialog.tour=tour}
+  cockpit.update(s,!live&&first&&!visiting);
+  const y=s.heave-p.depth;
+  if(visiting){walk=advanceStationWalk(walk,{forward:pad.walk().forward||Number(held('KeyW','ArrowUp'))-Number(held('KeyS','ArrowDown')),turn:pad.walk().turn||Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft'))},duration);point.set(B.habitatX+walk.x,-B.habitatDepth-.72+1.50,B.habitatZ+walk.z);focus.set(point.x+Math.sin(walk.heading)*8,point.y,point.z+Math.cos(walk.heading)*8);}
+  else if(first&&live){vessel.root.updateMatrixWorld(true);const chassis=vessel.root.children[0];point.set(0,.30,.03);focus.set(0,.18+look,1.04);chassis.localToWorld(point);chassis.localToWorld(focus)}
+  else if(first){point.set(p.x+sin*.65,y+.35,p.z+cos*.65);point.y+=.65*Math.sin(s.pitch);focus.set(p.x+sin*10,y-.05+10*(Math.tan(s.pitch)+look),p.z+cos*10);}
+  else if(observing)fish.closeup(point,focus);
+  else if(portrait){
+   const a=h+orbit+.10*Math.sin(t*.12);
+   point.set(p.x+Math.sin(a)*6.05,y+1.22,p.z+Math.cos(a)*6.05);
+   focus.set(p.x+sin*.22,y,p.z+cos*.22);
+  }
+  else{point.set(p.x-sin*6.4,y+2.0,p.z-cos*6.4);focus.set(p.x+sin*1.1,y,p.z+cos*1.1);}
+  camera.fov=observing?24:portrait&&!first&&!visiting?35:62;
+  const chase=!first&&!visiting&&!observing;
+  if(chase){
+   if(!chasing){
+    camera.position.copy(point);chaseFocus.copy(focus);
+    chaseVelocity.set(0,0,0);focusVelocity.set(0,0,0);
+   }else{
+    springFollow(camera.position,point,chaseVelocity,duration,.2,20);
+    springFollow(chaseFocus,focus,focusVelocity,duration,.15,20);
+   }
+  }else camera.position.copy(point);
+  chasing=chase;camera.up.set(0,1,0);
+  if(first&&!visiting&&!reduced){vessel.root.updateMatrixWorld(true);camera.up.transformDirection(vessel.root.children[0].matrixWorld)}
+  camera.lookAt(chase?chaseFocus:focus);
+  const aspect=renderer.domElement.clientWidth/Math.max(1,renderer.domElement.clientHeight);if(aspect>0&&camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix();}
+  optics??=waterRenderer(renderer,scene,sun,dialog,true);
+  return submit(()=>optics.frame(camera,t,vessel.root,s,first&&!visiting&&!vessel.open));
+ }
+ async function prepare(renderer,reduced){
+  if(disposed||preparing||!dialog.open)throw Error('Dive lab is not available for shader preparation');
+  preparing=true;const inert=dialog.inert,selectedFirst=first,started=performance.now();dialog.inert=true;
+  const assertActive=()=>{if(disposed||!dialog.open||!preparing)throw Error('Dive lab shader preparation cancelled');};
+  let programs=0,complete=false;
+  try{
+   status.textContent='Preparing actual underwater render passes…';await yieldStartupTask();assertActive();
+   const initial={...sim.snapshot(),heave:0,slamLevel:0};
+   const submerged={...initial,pose:{...initial.pose,depth:B.dock.depth},mode:'dive'};
+   if(!env.sweep(initial.pose,submerged.pose))throw Error('Training basin shader view is outside the valid hull volume');
+   // These are render-only snapshots of the selected craft; do not touch
+   // the controller, float solver, ballast, time, station walk or input.
+   const neutral={throttle:0,steer:0,dive:0,trim:0};
+   for(const [snapshot,fp] of [[submerged,false],[submerged,true],[initial,selectedFirst]]){
+    assertActive();first=fp;chasing=false;
+    programs+=await present(renderer,snapshot,neutral,0,reduced,draw=>prepareActualRenderPasses(renderer,draw,assertActive));
+    assertActive();
+   }
+   complete=true;
+  }finally{
+   first=selectedFirst;chasing=false;chaseVelocity.set(0,0,0);focusVelocity.set(0,0,0);preparing=false;
+   if(!disposed){dialog.inert=inert;dialog.dataset.shaderPreparation=JSON.stringify({complete,programs,wallMs:performance.now()-started,scope:'selected normal dive-lab craft, chase/cockpit and restored initial view'});}
+  }
+ }
  function frame(renderer,dt,reduced){
-  if(disposed||!dialog.open||dialog.querySelector(".helm-panel[open]"))return;
+  if(disposed||preparing||!dialog.open||dialog.querySelector(".helm-panel[open]"))return;
   const duration=Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0));
   let input={throttle:visiting?0:Number(held('KeyW','ArrowUp'))-Number(held('KeyS','ArrowDown')),steer:visiting?0:Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft')),dive:visiting?0:Number(held('KeyQ'))-Number(held('KeyE')),trim:visiting?0:Number(held('KeyZ'))-Number(held('KeyX')),observe,dock,releaseDock,emergency,deadMan};
   if(!visiting)input=pad.input(input);
@@ -164,38 +227,7 @@ export function openSeabreacherReview(hooks){
   const p=s.pose,h=p.heading,sin=Math.sin(h),cos=Math.cos(h);
   if(visiting&&!stationEntryAllowed(s))leaveStation();
   visit.disabled=!visiting&&!stationEntryAllowed(s);view.disabled=visiting;
-  const anim=vessel.apply(s,s.heave,duration,t,first&&!visiting,hatch,input);
-  vessel.root.visible=live||visiting||!first;
-  if(live){dialog.rig=anim;dialog.tour=tour}
-  cockpit.update(s,!live&&first&&!visiting);
-  const y=s.heave-p.depth;
-  if(visiting){walk=advanceStationWalk(walk,{forward:pad.walk().forward||Number(held('KeyW','ArrowUp'))-Number(held('KeyS','ArrowDown')),turn:pad.walk().turn||Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft'))},duration);point.set(B.habitatX+walk.x,-B.habitatDepth-.72+1.50,B.habitatZ+walk.z);focus.set(point.x+Math.sin(walk.heading)*8,point.y,point.z+Math.cos(walk.heading)*8);}
-  else if(first&&live){vessel.root.updateMatrixWorld(true);const chassis=vessel.root.children[0];point.set(0,.30,.03);focus.set(0,.18+look,1.04);chassis.localToWorld(point);chassis.localToWorld(focus)}
-  else if(first){point.set(p.x+sin*.65,y+.35,p.z+cos*.65);point.y+=.65*Math.sin(s.pitch);focus.set(p.x+sin*10,y-.05+10*(Math.tan(s.pitch)+look),p.z+cos*10);}
-  else if(observing)fish.closeup(point,focus);
-  else if(portrait){
-   const a=h+orbit+.10*Math.sin(t*.12);
-   point.set(p.x+Math.sin(a)*6.05,y+1.22,p.z+Math.cos(a)*6.05);
-   focus.set(p.x+sin*.22,y,p.z+cos*.22);
-  }
-  else{point.set(p.x-sin*6.4,y+2.0,p.z-cos*6.4);focus.set(p.x+sin*1.1,y,p.z+cos*1.1);}
-  camera.fov=observing?24:portrait&&!first&&!visiting?35:62;
-  const chase=!first&&!visiting&&!observing;
-  if(chase){
-   if(!chasing){
-    camera.position.copy(point);chaseFocus.copy(focus);
-    chaseVelocity.set(0,0,0);focusVelocity.set(0,0,0);
-   }else{
-    springFollow(camera.position,point,chaseVelocity,duration,.2,20);
-    springFollow(chaseFocus,focus,focusVelocity,duration,.15,20);
-   }
-  }else camera.position.copy(point);
-  chasing=chase;camera.up.set(0,1,0);
-  if(first&&!visiting&&!reduced){vessel.root.updateMatrixWorld(true);camera.up.transformDirection(vessel.root.children[0].matrixWorld)}
-  camera.lookAt(chase?chaseFocus:focus);
-  const aspect=renderer.domElement.clientWidth/Math.max(1,renderer.domElement.clientHeight);if(aspect>0&&camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix();}
-  optics??=waterRenderer(renderer,scene,sun,dialog,true);
-  optics.frame(camera,t,vessel.root,s,first&&!visiting&&!vessel.open);
+  present(renderer,s,input,duration,reduced);
   if(lastHud<0||t-lastHud>=.12){lastHud=t;Object.assign(dialog.dataset,{depth:String(p.depth),mode:s.mode,docked:s.docked??'',tiles:skinsReady(),view:observing?'fish':visiting?'station':first?'cockpit':'chase',emergency:s.emergency??'',speed:String(s.speed),frames:String(Number(dialog.dataset.frames??0)+1)});const range=Math.hypot(p.x-B.dock.x,p.z-B.dock.z,p.depth-B.dock.depth);
    output.textContent=(s.alt?'Air '+s.alt.toFixed(1)+' m · ':'')+'Motion '+s.hydroPhase+' · Depth '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m · Speed '+Math.abs(s.speed).toFixed(1)+' m/s · Ballast '+Math.round(s.foreBallast*100)+' / '+Math.round(s.aftBallast*100)+'% · Battery '+Math.round(s.battery*100)+'% · O₂ '+Math.round(s.oxygen*100)+'% · CO₂ '+Math.round(s.co2*100)+'% · Station '+range.toFixed(1)+' m · Heading '+Math.round(h*180/Math.PI)+'°';
    const message=visiting?'Observation station · W/S walk, A/D turn · Return to Z':s.emergency?'Emergency '+s.emergency+' · '+s.mode+(s.mode==='emergency-hold'?' · Obstructed path — reset simulation to recover':''):s.docked?'Station standoff secured':s.collision?'Clearance boundary — turn away':s.mode+' · '+(s.fishDetected?'Fish nearby · passive observation':'Station target: X 8 / Z 14 / 8 m depth / 0°');
@@ -205,5 +237,5 @@ export function openSeabreacherReview(hooks){
  return {demo(){
    if(tour>=0){tour=-1;hatch=false;look=0;return}
    dialog.querySelector('#z-reset').click();if(red&&!live)switchPilot();toggleObserve();tour=0;
-  },get active(){return !disposed&&dialog.open;},frame,dispose};
+  },get active(){return !disposed&&dialog.open;},prepare,frame,dispose};
 }

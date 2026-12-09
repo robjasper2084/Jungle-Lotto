@@ -1,0 +1,94 @@
+name: Belle Isle MacArthur native Metal and 11-inch iPad browser emulator (NOT PHYSICAL)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/belle-macarthur-ipad-emulator.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideShadowWarmup.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/shadowProgramReadiness.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/sustained-ipad-emulator*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-macarthur-ipad-emu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unchanged-full-scene-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Full game TypeScript, exact shader readiness tests and unchanged collision suite
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          node --test src/belle/rideShadowWarmup.test.ts src/belle/shadowProgramReadiness.test.ts src/belle/startupIntegration.test.mjs
+          node --test scripts/sustained-ipad-emulator.test.mjs
+          npm test
+          npm run build
+      - name: Preserve exact original source of native ride driver
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macarthur-candidate-full-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+          if-no-files-found: error
+          retention-days: 2
+
+  ipad-high-emulated:
+    needs: unchanged-full-scene-build
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: macarthur-candidate-full-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install Chrome on native macOS Metal emulator host
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Emulate iPad Pro 11-inch CSS 834x1194 at 2x, touch, High, real 90-second original W ride
+        timeout-minutes: 32
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          GITHUB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node --test scripts/sustained-ipad-emulator.test.mjs
+          node scripts/sustained-ipad-emulator.mjs
+      - name: Upload unfiltered emulated iPad profile, failures and non-certification receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macarthur-ipad-high-browser-emulation-NOT-PHYSICAL
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/ipad
+          if-no-files-found: warn
+          retention-days: 14
