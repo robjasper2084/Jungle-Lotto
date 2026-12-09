@@ -191,16 +191,38 @@ test('only the declared evidence reader and verifier selection change in the act
   assert(source.includes(from));assert.throws(()=>assert.equal(hash(originalHarnessProjection(source.replace(from,to))),'b90add2c8244c2d3b829ce993443a0753a68dd6b0fe59668fccbe5f728241eea'));
  }
  const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
- // Project out the registered hover test while still hashing the original
- // runner, including all of its landmark evidence checks.
+ // Project only the declared additive registrations while hashing the entire
+ // original runner, including all of its landmark evidence checks.
  const additions=[
   ",'scripts/staged-landmark-walk-contact-identity.test.mjs'",
   ",'scripts/staged-landmark-exterior-stop-planning.test.mjs'",
   ",'src/belle/hoverThrustProfile.test.ts'",
+  ",'src/belle/aircraftShaderWarmup.test.ts'",
+  ",'src/belle/actualRenderPassReadiness.test.ts'",
+  ",'src/belle/texture-context-recovery.test.mjs'",
+  ",'src/belle/shader-context-recovery.test.mjs'",
+  ",'src/belle/shader-light-topology.test.mjs'",
+  ",'src/belle/appleTouchShaderReadiness.test.mjs'",
  ];
- let originalRunner=projectRecoveryRunner(runner);
- for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
+ const projectRunner=source=>{
+  let originalRunner=projectRecoveryRunner(source);
+  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
+  return originalRunner;
+ };
+ const originalRunner=projectRunner(runner);
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
+ // Every readiness suite must still be registered exactly once. Missing,
+ // renamed or duplicated new entries must not pass the historical projection.
+ for(const added of additions.slice(3)){
+  assert.throws(()=>projectRunner(runner.replace(added,'')));
+  assert.throws(()=>projectRunner(runner.replace(added,added+added)));
+  assert.throws(()=>projectRunner(runner.replace(added,added.replace('.test.','.renamed.test.'))));
+ }
+ const original=",'src/belle/locationIntegration.test.ts'";
+ assert.equal(runner.split(original).length-1,1);
+ for(const changed of ['',original+original,original.replace('locationIntegration','differentIntegration')]){
+  assert.notEqual(hash(projectRunner(runner.replace(original,changed))),hash(originalRunner),'A changed original registration must remain visible');
+ }
 });
 
 test('additive UUID registrations cannot hide changed, missing or duplicated original runner entries',async()=>{
