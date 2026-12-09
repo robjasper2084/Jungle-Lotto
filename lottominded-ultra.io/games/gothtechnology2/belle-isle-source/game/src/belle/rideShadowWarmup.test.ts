@@ -202,7 +202,7 @@ test('parallel launch preparation keeps every new variant, validates links befor
  const visible=new Mesh(geometry,material),hidden=new Mesh(geometry,material),distant=new Mesh(geometry,material);
  visible.position.z=-5;hidden.position.z=-5;hidden.visible=false;distant.position.set(10000,0,-5);scene.add(visible,hidden,distant);
  const events:string[]=[],old={},first={},second={};
- const programs=[{program:old,getUniforms(){assert.fail('existing program re-reflected');}}];
+ const programs:{program:object;getUniforms():void}[]=[{program:old,getUniforms(){assert.fail('existing program re-reflected');}}];
  let supported=true,linked=true;
  const gl={isContextLost:()=>false,getExtension:()=>supported?{COMPLETION_STATUS_KHR:1}:null,LINK_STATUS:2,
   flush(){events.push('flush');},getProgramParameter(handle:object,key:number){events.push((handle===first?'first':'second')+':'+key);return key===1||linked;},
