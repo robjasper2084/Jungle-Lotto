@@ -1,4 +1,5 @@
 import {shorelineFooting} from './companionRocks.ts';
+import {approachMesh} from './bridgeApproachRepair.mjs';
 import * as T from 'three';
 import {placementQuery} from './placementQuery.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -112,14 +113,9 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
 
 /** Shoreline surfaces share the controller's mapped bank and ramp heights. */
 export function addShoreDetails(scene:T.Scene,data:ParkMap,terrain:ParkTerrain,grass:T.Material,concrete:T.Material,skins:ShoreRockSkins,canalStones:readonly ShoreInstance[]=[]){
- const bridge=data.bridge,ux=(bridge.b[0]-bridge.a[0])/bridge.length,uz=(bridge.b[1]-bridge.a[1])/bridge.length;
- const world=(s:number,w:number)=>[bridge.a[0]+ux*s+uz*w,bridge.a[1]+uz*s-ux*w] as Point;
+ const bridge=data.bridge;
  for(const [start,end]of[[-180,0],[bridge.length,bridge.length+110]]){
-  const vertices:number[]=[],uv:number[]=[],indices:number[]=[];const rows=40,cols=32;
-  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-   const [x,z]=world(start+(end-start)*j/rows,-38+76*i/cols);vertices.push(x,terrain.height(x,z)+.006,z);uv.push(x/8,z/8);
-   if(j&&i){const k=j*(cols+1)+i;indices.push(k,k-cols-2,k-1,k,k-cols-1,k-cols-2);}
-  }
+  const {vertices,uv,indices}=approachMesh(bridge,start,end,(x,z,referenceY)=>terrain.height(x,z,referenceY));
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
   const mesh=new T.Mesh(g,grass);mesh.name='Graded bridge approach';mesh.receiveShadow=true;scene.add(mesh);
  }
