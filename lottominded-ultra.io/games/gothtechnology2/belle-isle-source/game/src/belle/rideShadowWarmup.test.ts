@@ -223,3 +223,26 @@ test('parallel launch preparation keeps every new variant, validates links befor
   assert.deepEqual(events,['compile','flush','first:1','first:2']);
  }finally{geometry.dispose();material.dispose();}
 });
+
+test('launch timeout names the stage and retains only unfinished handles for retry',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),material=new MeshBasicMaterial(),geometry=new BoxGeometry();
+ const mesh=new Mesh(geometry,material);mesh.position.z=-5;scene.add(mesh);
+ const handle={},programs:{program:object;id:number;name:string;cacheKey:string;getUniforms():void}[]=[];
+ let clock=0,first=true,polls=0,reflections=0;
+ const reports:{stage:string;passed:boolean;remaining:number;newPrograms:number;submissionMs:number;variants:{id:number|null;state:string}[]}[]=[];
+ const gl={isContextLost:()=>false,getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,
+  flush(){},getProgramParameter(_handle:object,key:number){if(key===1)polls++;return true;}};
+ const fake={info:{programs},compile(){
+  if(first){first=false;programs.push({program:handle,id:71,name:'test material',cacheKey:'variant-71',getUniforms(){reflections++;}});clock+=3001;}
+ }};
+ const warm=()=>prepareLaunchColorPrograms(fake as unknown as WebGLRenderer,scene,view,gl as unknown as WebGL2RenderingContext,
+  {clock:()=>clock,report:report=>{reports.push(report);}});
+ try{
+  await assert.rejects(warm(),{code:'SHADER_PREPARATION_TIMEOUT',message:/compile submission/});
+  assert.equal(reports[0].submissionMs,3001);assert.equal(reports[0].remaining,1);
+  assert.equal(reports[0].variants[0].id,71);assert.equal(polls,0);assert.equal(reflections,0);
+  await warm();assert.equal(reports[1].newPrograms,0);assert.equal(reports[1].remaining,0);assert.equal(reports[1].passed,true);
+  assert.equal(polls,1);assert.equal(reflections,1);
+  await warm();assert.equal(polls,1);assert.equal(reflections,1);
+ }finally{geometry.dispose();material.dispose();}
+});

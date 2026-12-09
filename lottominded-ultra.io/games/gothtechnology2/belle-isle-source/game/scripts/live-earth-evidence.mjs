@@ -131,8 +131,8 @@ try{
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  // Retain initial fixed-phase preparation failures as well as the separate
  // Jetson mount evidence. No extra browser run or change to acceptance.
- const phaseStartup={console:[],warmupGpuTrace:[]};report.phaseStartup=phaseStartup;
- const phaseConsole=msg=>{const value=msg.text();if(msg.type()==='info'&&value.startsWith('[Belle warmup GPU trace] ')&&phaseStartup.warmupGpuTrace.length<32)phaseStartup.warmupGpuTrace.push(value.slice(0,12000));if(['error','warning'].includes(msg.type())&&phaseStartup.console.length<48)phaseStartup.console.push({type:msg.type(),text:value.slice(0,4000)});};
+ const phaseStartup={console:[],warmupGpuTrace:[],launchColorPreparation:[]};report.phaseStartup=phaseStartup;
+ const phaseConsole=msg=>{const value=msg.text();if(msg.type()==='info'&&value.startsWith('[Belle warmup GPU trace] ')&&phaseStartup.warmupGpuTrace.length<32)phaseStartup.warmupGpuTrace.push(value.slice(0,128000));if(msg.type()==='info'&&value.startsWith('[Belle launch color preparation] ')&&phaseStartup.launchColorPreparation.length<32)phaseStartup.launchColorPreparation.push(value.length<=256000?value:'[Belle launch color preparation] oversized record');if(['error','warning'].includes(msg.type())&&phaseStartup.console.length<48)phaseStartup.console.push({type:msg.type(),text:value.slice(0,4000)});};
  page.on('console',phaseConsole);
  try{report.renderer=await setup(page,'wheel',true);}
  finally{page.off('console',phaseConsole);}
@@ -170,14 +170,14 @@ try{
  page.on('response',response=>{if(response.url()===weatherURL&&weatherNetwork.length<24)weatherNetwork.push({event:'response',status:response.status(),at:Date.now()});});
  page.on('requestfailed',request=>{if(request.url()===weatherURL&&weatherNetwork.length<24)weatherNetwork.push({event:'requestfailed',reason:request.failure()?.errorText??null,at:Date.now()});});
  try{
-  const startupConsole=[],shoreGrassPreparation=[],warmupGpuTrace=[];
-  const onStartupConsole=msg=>{if(msg.type()==='info'&&msg.text().startsWith('[Belle warmup GPU trace] ')&&warmupGpuTrace.length<32)warmupGpuTrace.push(msg.text().slice(0,12000));if(msg.type()==='info'&&msg.text().startsWith('[Belle shore grass preparation] ')&&shoreGrassPreparation.length<24)shoreGrassPreparation.push(msg.text().slice(0,2200));if(startupConsole.length<48&&['error','warning'].includes(msg.type())&&/Hoverbike load failed|Selected ride preparation failed|ReadinessException|ShaderCompilationException|ResourceNotReadyException|GpuDriverTimeoutException|preparation/i.test(msg.text()))startupConsole.push({type:msg.type(),text:msg.text().slice(0,1600)});};
+  const startupConsole=[],shoreGrassPreparation=[],warmupGpuTrace=[],launchColorPreparation=[];
+  const onStartupConsole=msg=>{if(msg.type()==='info'&&msg.text().startsWith('[Belle warmup GPU trace] ')&&warmupGpuTrace.length<32)warmupGpuTrace.push(msg.text().slice(0,128000));if(msg.type()==='info'&&msg.text().startsWith('[Belle launch color preparation] ')&&launchColorPreparation.length<32)launchColorPreparation.push(msg.text().length<=256000?msg.text():'[Belle launch color preparation] oversized record');if(msg.type()==='info'&&msg.text().startsWith('[Belle shore grass preparation] ')&&shoreGrassPreparation.length<24)shoreGrassPreparation.push(msg.text().slice(0,2200));if(startupConsole.length<48&&['error','warning'].includes(msg.type())&&/Hoverbike load failed|Selected ride preparation failed|ReadinessException|ShaderCompilationException|ResourceNotReadyException|GpuDriverTimeoutException|preparation/i.test(msg.text()))startupConsole.push({type:msg.type(),text:msg.text().slice(0,1600)});};
   page.on('console',onStartupConsole);
   try{await installMountTrace(page);report.flight.renderer=await setup(page,'jetson',false);}
   finally{
    page.off('console',onStartupConsole);
    const trace=await page.evaluate(()=>window.__liveEarthMountTrace?.stop()??null).catch(()=>null);
-   report.flight.startupTelemetry={trace,console:startupConsole,shoreGrassPreparation,warmupGpuTrace};
+   report.flight.startupTelemetry={trace,console:startupConsole,shoreGrassPreparation,warmupGpuTrace,launchColorPreparation};
   }
   await expect(page.locator('#hover-hud')).toBeVisible();
   await expect(page.locator('#hover-hud')).toHaveAttribute('data-vehicle','jetson');
