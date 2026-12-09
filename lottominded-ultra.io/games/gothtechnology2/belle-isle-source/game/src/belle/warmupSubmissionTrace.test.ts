@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createWarmupSubmissionTrace} from './warmupSubmissionTrace.ts';
+import {createWarmupSubmissionTrace,warmupMaterialId} from './warmupSubmissionTrace.ts';
 test('records existing grass calls, explicit blit and restoration in order without flushing',()=>{
  let clock=0,created=0;const events:string[]=[],deleted:number[]=[];
  const gl={SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,TIMEOUT_EXPIRED:3,isContextLost:()=>false,
@@ -43,4 +43,12 @@ test('attributes slow launch draws across materials and preserves calls, excepti
  assert.deepEqual(r.top[0].operations.getProgramInfoLog,{calls:1,cpuMs:7,maxCpuMs:7});
  assert.equal(r.top[1].objectId,29);assert.equal(r.top[1].cpuMs,37);
  trace.release();
+});
+
+test('warmup material identity retains numeric runtime ids and represents missing ids honestly',()=>{
+ assert.equal(warmupMaterialId({id:42}),42);
+ assert.equal(warmupMaterialId({id:0}),0);
+ assert.equal(warmupMaterialId({}),null);
+ assert.equal(warmupMaterialId({id:'42'}),null);
+ assert.equal(warmupMaterialId({id:NaN}),null);
 });

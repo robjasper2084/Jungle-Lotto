@@ -3,7 +3,7 @@ import {
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
-import {createWarmupSubmissionTrace} from './warmupSubmissionTrace.ts';
+import {createWarmupSubmissionTrace,warmupMaterialId} from './warmupSubmissionTrace.ts';
 import {VehicleReadinessError,vehicleReadinessError} from './vehicleReadiness.ts';
 
 export type RideWarmupPose={x:number;y:number;z:number;heading:number};
@@ -62,7 +62,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context before direct draw');
   const work=()=>draw.call(renderer,view,drawScene,geometry,material,object,group);
   const observedWork=()=>grass&&trace?trace.grassDraw(work):work();
-  if(trace)trace.materialDraw({objectId:object.id,object:object.name,materialId:material.id,material:material.name,
+  if(trace)trace.materialDraw({objectId:object.id,object:object.name,materialId:warmupMaterialId(material),material:material.name,
    materialType:material.type,pass:drawScene===null?'depth':'color'},observedWork);
   else observedWork();
   if(!verifyDrawPrograms&&!grass)return;

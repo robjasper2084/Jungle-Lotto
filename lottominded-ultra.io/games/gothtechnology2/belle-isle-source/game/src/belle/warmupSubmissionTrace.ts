@@ -3,9 +3,15 @@
  * Never call flush, finish, or wait with a nonzero timeout in this observer. */
 const methods=['blitFramebuffer','bindFramebuffer','drawArrays','drawElements','drawRangeElements','drawArraysInstanced','drawElementsInstanced','bufferData','bufferSubData','texImage2D','texSubImage2D','texImage3D','texSubImage3D','texStorage2D','texStorage3D','compressedTexImage2D','compressedTexSubImage2D','compressedTexImage3D','compressedTexSubImage3D','generateMipmap','compileShader','linkProgram','useProgram','getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog','getUniformLocation','getActiveUniform','getAttribLocation','getActiveAttrib','vertexAttribPointer','vertexAttribIPointer','vertexAttribDivisor'] as const;
 type Counts={calls:number;cpuMs:number;maxCpuMs:number};
-type DrawIdentity={objectId:number;object:string;materialId:number;material:string;materialType:string;pass:'color'|'depth'};
+type DrawIdentity={objectId:number;object:string;materialId:number|null;material:string;materialType:string;pass:'color'|'depth'};
 type DrawTiming=DrawIdentity&{cpuMs:number;operations:Record<string,Counts>};
 type Hook={name:string;own:PropertyDescriptor|undefined;wrapper:Function};
+// Three exposes a numeric runtime material id, but its public Material type need not.
+// Keep the observed id when available; never invent one for a missing property.
+export function warmupMaterialId(material:object):number|null{
+ const id='id' in material?material.id:undefined;
+ return typeof id==='number'&&Number.isFinite(id)?id:null;
+}
 export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>performance.now()){
  const phases:Record<string,Counts>={},grass:Record<string,Counts>={},framebuffers:Record<string,Counts>={};
  const marks:{name:string;sync:WebGLSync|null}[]=[],hooks:Hook[]=[],coverage:Record<string,string>={};
