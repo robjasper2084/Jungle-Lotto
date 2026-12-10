@@ -672,6 +672,33 @@
       "compactTraceDigest": "caff4139933f96d9b5576e05fdd3dd441a347c0dde95c82f23e82d9efae91d1c"
     }
   },
+  "hostedReplayPreflight400": {
+    "candidate": "0c1afec05003940676addf6ada22ca705cdee6ef",
+    "unchangedRuntimeSource": "e79340379d9ace966f79a54cfbd5656edf7ddfbf",
+    "previousRun": 48653755155,
+    "hostedBuildPassed": true,
+    "repairedSuitePassed": 2245,
+    "repairedSuiteFailed": 0,
+    "artifactId": 16460514734,
+    "artifactZipBytes": 245075830,
+    "priorNpmTest": {
+      "passed": 2230,
+      "failed": 15
+    },
+    "repair": "scripts/gpu-candidate-source-projection-20261210.json",
+    "rawBlob": "bc112581e1c7c32f4598a6677ed0140d448ad49e",
+    "projectedBlob": "17a8eff497df84bbaf6f03d0813c202915f56d13",
+    "hostedRun": 48658882851,
+    "jobs": [
+      {
+        "id": 149554080328,
+        "name": "build",
+        "status": "in_progress",
+        "conclusion": null,
+        "step": "Run actions/checkout@v4"
+      }
+    ]
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",
