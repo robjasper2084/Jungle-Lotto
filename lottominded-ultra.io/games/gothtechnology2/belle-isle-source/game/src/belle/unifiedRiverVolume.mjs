@@ -26,10 +26,10 @@ export function createUnifiedRiverVolume({wet,bed,excluded,solidRay,trafficRay,s
   let value=Infinity;for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++)value=Math.min(value,cellDepth(i,j));
   return finite(value)?value:0;
  }
- function clearSegment(a,b,altA=0,altB=0,pitch=0){
+ function clearSegment(a,b,altA=0,altB=0,pitch=0,orientationExtent=0){
   const dy=altB-b.depth-(altA-a.depth),dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dy,dz);
   const d=dist>1e-8?{x:dx/dist,y:dy/dist,z:dz/dist}:{x:0,y:1,z:0};
-  const extent=Math.max(halfHeight,Math.abs(Math.sin(pitch))*2.55+.75);
+  const extent=Math.max(halfHeight,Math.abs(Math.sin(pitch))*2.55+.75,orientationExtent);
   for(const offset of [-extent,0,extent]){
    const o={x:a.x,y:altA-a.depth+offset,z:a.z},length=Math.max(.01,dist);
    if(solidRay(o,d,length,radius)!=null||trafficRay(o,d,length,radius)!=null)return false;
@@ -44,16 +44,16 @@ export function createUnifiedRiverVolume({wet,bed,excluded,solidRay,trafficRay,s
   // They grant exactly zero diving allowance.
   return {wet:true,bottomDepth:Math.max(halfHeight,available),surfaceClear:true,fishNear:false};
  }
- function sweep(a,b,altA=0,altB=0,pitch=0){
-  if(!valid(a)||!valid(b)||![altA,altB,pitch].every(finite)||altA<0||altB<0)return false;
+ function sweep(a,b,altA=0,altB=0,pitch=0,orientationExtent=0){
+  if(!valid(a)||!valid(b)||![altA,altB,pitch,orientationExtent].every(finite)||altA<0||altB<0||orientationExtent<0||orientationExtent>5)return false;
   if(!wet(a.x,a.z)||!wet(b.x,b.z))return false;
   if(a.depth===0&&b.depth===0){
    if(!surfaceSweep(a,b))return false;
-   return altA||altB?clearSegment(a,b,altA,altB,pitch):true;
+   return altA||altB||orientationExtent?clearSegment(a,b,altA,altB,pitch,orientationExtent):true;
   }
-  const available=depth(a,b),extent=Math.max(halfHeight,Math.abs(Math.sin(pitch))*2.55+.75);
+  const available=depth(a,b),extent=Math.max(halfHeight,Math.abs(Math.sin(pitch))*2.55+.75,orientationExtent);
   if(available<halfHeight||Math.max(a.depth,b.depth)+extent>available+1e-6)return false;
-  if(!clearSegment(a,b,altA,altB,pitch))return false;
+  if(!clearSegment(a,b,altA,altB,pitch,orientationExtent))return false;
   return true;
  }
  function breachClearance(p,dist,peak=6.5){

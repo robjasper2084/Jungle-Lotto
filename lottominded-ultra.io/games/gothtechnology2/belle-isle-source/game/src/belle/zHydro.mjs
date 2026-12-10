@@ -55,7 +55,8 @@ export class HydroZ extends SeabreacherZController {
    this.pitch=Math.atan2(this.up,Math.max(1,this.speed))-.04;
    this.verticalSpeed=0;this.hydroPhase='airborne';this.sprayIntensity=0;
    if(this.alt<=0){
-    const steep=Math.abs(Math.sin(this.pitch));
+    const attitude=this.landingSeverity?.();
+    const steep=Number.isFinite(attitude)?Math.max(Math.abs(Math.sin(this.pitch)),clamp(attitude,0,1)):Math.abs(Math.sin(this.pitch));
     this.impactIntensity=clamp(-this.up/11,0,1);
     this.speed*=1-.36*steep**2;
     this.verticalSpeed=Math.min(this.depthLimit/dt, -this.up*(1-.76*steep));
