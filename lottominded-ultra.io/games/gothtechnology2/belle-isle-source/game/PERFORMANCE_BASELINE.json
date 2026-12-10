@@ -64,6 +64,27 @@
       "usage": "Cumulative activity-smoke diagnostic at failure. It includes pre-arrival frames and is not a native 90-second Beach benchmark."
     }
   ],
+  "desktopRide400": {
+    "head": "13e6c57d9033d94180b9f813ba39cc17801afbc1",
+    "buildSource": "fb7a9ffb550e832ebb0ef6129a5c3ae8a24a97bd",
+    "artifact": "16437135485",
+    "platform": "Windows, Chrome 158.0.8127.88, RTX 3080 D3D11",
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "requestedSeconds": 90,
+    "captureSeconds": 91.8342,
+    "viewport": [1440, 900],
+    "quality": "high",
+    "cap": 60,
+    "frames": 2651,
+    "p95Ms": 16.8,
+    "p99Ms": 33.4,
+    "maxMs": 41983.8,
+    "stallsOver250Ms": 6,
+    "peakRenderSubmitCpuMs": 41984.7,
+    "gpsPassed": true,
+    "ridePassed": false,
+    "reportSHA256": "d8667661bfe5d6bb5b3896fb41b547e5e762bcd9031daa26b0da87ef70738396"
+  },
   "startupGpuDiagnostics": {
     "pr": 400,
     "head": "13e6c57d9033d94180b9f813ba39cc17801afbc1",
@@ -72,6 +93,16 @@
     "failedActivityCases": 3,
     "spawn": {"x": 0, "z": 0, "launchCamera": true, "fullLaunchDraw": false},
     "hostedFencePolls": {"min": 185, "max": 187, "deadlineMs": 3000},
+    "hostedDesktopMetal": {
+      "job": "149387421062",
+      "artifact": "16444867343",
+      "x": 209.8698,
+      "z": 369.5784,
+      "polls": 25,
+      "elapsedMs": 4228.4,
+      "submittedGameplayFrames": 0,
+      "unconfirmedPrograms": 6
+    },
     "localComparison": {
       "buildArtifact": "16437135485",
       "buildSHA256": "14d9ea60eea05bf013b18c8549f08319db49eaaf0d77f0d163e3ff2da923cebb",
@@ -84,6 +115,18 @@
       "reportSHA256": "8d5a7cd000c43d801122912712243af1616a4c4e43e04a516430bb37812676f1",
       "usage": "Startup GPU queue diagnostic. Pass marker times include all earlier work and observation delay."
     }
+  },
+  "localD3D11BridgeTrial": {
+    "artifact": "16437135485",
+    "modifiedEntrySHA256": "204449c4409362afbba051a739f6882e9e023dd9662381e600ea022606bed2cc",
+    "testedWithOriginal90SecondDriver": true,
+    "frames": 5171,
+    "p95Ms": 16.8,
+    "maxMs": 1800,
+    "stallsOver250Ms": 3,
+    "gpsPassed": true,
+    "ridePassed": false,
+    "reportSHA256": "e5a76d32bb25512cee46e22f604d301d5713ee3e400d7c52902dc1d0e19b27fb"
   },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
