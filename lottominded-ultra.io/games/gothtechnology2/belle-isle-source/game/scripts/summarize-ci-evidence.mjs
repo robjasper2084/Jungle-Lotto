@@ -47,13 +47,23 @@ export function summarizeReport(report) {
     throw new Error('Expected an activity result or a sustained ride report.');
   }
   const startup = report.startupAtFailure;
+  const profile = report.profile;
+  let worstStall = null;
+  for (const frame of Array.isArray(profile?.slowFrames) ? profile.slowFrames : []) {
+    if (Number.isFinite(frame?.frameMs) && frame.frameMs > (worstStall?.frameMs ?? 250)) {
+      worstStall = {frameMs: frame.frameMs, place: frame.place ?? null, x: frame.x ?? null, z: frame.z ?? null};
+    }
+  }
   return {
     type: 'ride', device: report.device, source: report.sourceHead ?? null, passed: report.passed,
     viewport: report.viewport, backend: report.renderBackend, renderer: report.probeRenderer ?? report.actualGpu ?? null,
     hardware: report.hardware, mode: report.mode, requestedSeconds: report.requestedSeconds,
-    measuredFrameMs: report.profile?.metrics?.frameMs ?? null,
+    measuredFrameMs: profile?.metrics?.frameMs ?? null, frames: profile?.frames ?? null,
+    capturedSeconds: profile?.activeSeconds ?? null, stallsOver250Ms: profile?.over250ms ?? null,
+    quality: profile?.settings?.effectiveQuality ?? profile?.settings?.quality ?? null, worstStall,
+    gpsPassed: report.gpsRegression?.passed ?? null,
     releasePerformanceVerified: report.releasePerformanceVerified ?? null,
-    failures: failures(report.errors ?? [], report.failedRequests ?? []),
+    failures: failures(report.errors ?? [], report.failedRequests ?? [], report.gpsRegression?.errors ?? []),
     startup: startup ? {phase: startup.telemetry?.currentPhase ?? null, message: startup.loading ?? null,
       submittedFrames: startup.telemetry?.submittedFrames ?? null,
       unconfirmedPrograms: startup.links?.pending ?? null, fence: warmupFence(report.errors)} : null,
