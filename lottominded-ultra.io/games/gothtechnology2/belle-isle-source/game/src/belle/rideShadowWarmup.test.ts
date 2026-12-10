@@ -246,3 +246,40 @@ test('launch timeout names the stage and retains only unfinished handles for ret
   await warm();assert.equal(polls,1);assert.equal(reflections,1);
  }finally{geometry.dispose();material.dispose();}
 });
+
+test('actual launch reuses only the exact just-verified program after the original GPU fence',async t=>{
+ t.mock.method(console,'info',()=>{});
+ for(const mode of ['same','wrapper','method','context','untracked'] as const){
+  const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),canvas=new EventTarget();
+  const material=new MeshStandardMaterial({name:'Shore bank grass'}),geometry=new BoxGeometry();
+  const grass=new InstancedMesh(geometry,material,2);grass.count=1;grass.position.z=-5;scene.add(rider,grass);
+  const handle={},calls:number[]=[],events:string[]=[];
+  let reflected=0;
+  const original={program:handle,getUniforms(){reflected++;}};
+  let actual=original;
+  const programs:(typeof original)[]=[];
+  const gl={isContextLost:()=>false,getExtension:()=>({COMPLETION_STATUS_KHR:4}),LINK_STATUS:3,
+   getProgramParameter(p:object,k:number){assert.equal(p,handle);calls.push(k);return true;},
+   SYNC_GPU_COMMANDS_COMPLETE:5,ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,
+   fenceSync(){events.push('fence');return {};},clientWaitSync(){events.push('retired');return 1;},flush(){},deleteSync(){}};
+  const fake={domElement:mode==='untracked'?undefined:canvas,info:{programs},shadowMap:{enabled:false},
+   properties:{get:()=>({currentProgram:actual})},getContext:()=>gl,
+   compile(){programs.push(original);},renderBufferDirect(..._args:unknown[]){events.push('draw');},
+   getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+   getScissor:(v:Vector4)=>v.set(0,0,10,10),getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
+   render(s:Scene,c:PerspectiveCamera){
+    if(mode==='wrapper'){actual={program:handle,getUniforms(){reflected++;}};programs[0]=actual;}
+    if(mode==='method')original.getUniforms=()=>{reflected++;};
+    if(mode==='context')canvas.dispatchEvent(new Event('webglcontextrestored'));
+    this.renderBufferDirect(c,s,geometry,material,grass,null);
+   }};
+  try{
+   const work=warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,true,false);
+   if(mode==='context'){await assert.rejects(work,{code:'GPU_CONTEXT_LOST'});continue;}
+   await work;
+   assert.deepEqual(events,['draw','fence','retired']);
+   assert.deepEqual(calls,mode==='same'?[4,3]:[4,3,4,3]);
+   assert.equal(reflected,mode==='same'?1:2);
+  }finally{grass.dispose();geometry.dispose();material.dispose();}
+ }
+});

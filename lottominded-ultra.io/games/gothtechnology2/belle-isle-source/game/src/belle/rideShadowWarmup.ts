@@ -31,16 +31,24 @@ type LaunchEvidence={stage:string;passed:boolean;elapsedMs:number;drawables:numb
 // A failed launch must not turn an unfinished GL program into a verified one
 // merely because Three still has its handle on the next invocation.
 const unfinishedLaunchPrograms=new WeakSet<WebGLProgram>();
+type LaunchProgramIdentity={program:WebGLProgram;getUniforms():unknown};
+type LaunchProgramReceipt={handle:WebGLProgram;reflect:LaunchProgramIdentity['getUniforms']};
+// These receipts are scoped to one warmup transaction, never material names,
+// shader-key guesses or a later gameplay/context lifetime.
+function exactLaunchReceipt(entry:LaunchProgramIdentity,receipt:LaunchProgramReceipt|undefined){
+ return !!receipt&&entry.program===receipt.handle&&entry.getUniforms===receipt.reflect;
+}
 
 /** Prepare actual visible variants, retain the original deadline and fence.
  * Time the CPU operations separately; none of these timings is GPU duration. */
 export async function prepareLaunchColorPrograms(renderer:WebGLRenderer,scene:Scene,camera:Camera,gl:WebGL2RenderingContext,
  options:{clock?:()=>number;report?:(evidence:LaunchEvidence)=>void}={}){
+ const verified=new Map<LaunchProgramIdentity,LaunchProgramReceipt>();
  const entries=renderer.info?.programs;
- if(typeof renderer.compile!=='function'||!entries)return;
+ if(typeof renderer.compile!=='function'||!entries)return verified;
  if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Launch color preparation lost its WebGL context');
  const extension=gl.getExtension('KHR_parallel_shader_compile');
- if(!extension)return;
+ if(!extension)return verified;
  const now=options.clock??(()=>performance.now()),started=now(),deadline=started+3000;
  const data:LaunchEvidence={stage:'selection',passed:false,elapsedMs:0,drawables:0,existing:entries.length,newPrograms:0,remaining:0,
   selectionMs:0,submissionMs:0,flushMs:0,pollMs:0,waitMs:0,linkMs:0,reflectionMs:0,omitted:0,variants:[]};
@@ -92,22 +100,30 @@ export async function prepareLaunchColorPrograms(renderer:WebGLRenderer,scene:Sc
     data.stage='completion polling';check();
     for(const [handle,{entry,row}] of pending){
      data.stage='completion polling';check();
+     const reflect=entry.getUniforms;
+     const checkIdentity=()=>{
+      check();
+      if(entry.program!==handle||entry.getUniforms!==reflect)throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Launch program identity changed during preparation');
+     };
+     checkIdentity();
      const p=now();row.polls++;
      let complete:boolean;
      try{complete=!!time('pollMs',()=>gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR));}
      finally{row.pollMs+=Math.max(0,now()-p);}
      if(complete)row.state='complete';
-     check();
+     checkIdentity();
      if(!complete)continue;
      data.stage='link validation';const l=now();
      try{
       if(!time('linkMs',()=>gl.getProgramParameter(handle,gl.LINK_STATUS)))throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Launch color shader link failed: '+gl.getProgramInfoLog(handle));
       row.state='linked';
      }finally{row.linkMs+=Math.max(0,now()-l);}
-     check();
+     checkIdentity();
      data.stage='uniform reflection';const r=now();
-     try{time('reflectionMs',()=>entry.getUniforms());row.state='reflected';}finally{row.reflectionMs+=Math.max(0,now()-r);}
-     check();unfinishedLaunchPrograms.delete(handle);pending.delete(handle);
+     try{time('reflectionMs',()=>reflect.call(entry));row.state='reflected';}finally{row.reflectionMs+=Math.max(0,now()-r);}
+     checkIdentity();
+     verified.set(entry,{handle,reflect});
+     unfinishedLaunchPrograms.delete(handle);pending.delete(handle);
     }
     if(pending.size){
      data.stage='completion wait';const w=now();
@@ -123,6 +139,7 @@ export async function prepareLaunchColorPrograms(renderer:WebGLRenderer,scene:Sc
   data.omitted=Math.max(0,data.variants.length-128);data.variants=data.variants.slice(0,128);
   try{options.report?.(data);}catch{/* diagnostics cannot grant or revoke readiness */}
  }
+ return verified;
 }
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
@@ -154,6 +171,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  // change its instance count, visibility, weather, geometry or shader code.
  const observeGrass=verifyDrawPrograms||(fullLaunchDraw&&typeof renderer.properties?.get==='function');
  const grassVariants=new Map<WebGLProgram,GrassVariant>();
+ let launchReceipts=new Map<LaunchProgramIdentity,LaunchProgramReceipt>();
+ let contextChanged=false;
+ const onContextChange=()=>{contextChanged=true;launchReceipts.clear();};
+ const canvas=renderer.domElement;
+ // Without a lifetime observer, retain the complete original post-draw checks.
+ const trackLaunchContext=fullLaunchDraw&&observeGrass&&typeof canvas?.addEventListener==='function'&&typeof canvas?.removeEventListener==='function';
  let grassDraws=0,missingGrassProgram=false;
  const strict=()=>verifyDrawPrograms||grassDraws>0;
  const grassEvidence=()=>JSON.stringify({draws:grassDraws,missingProgram:missingGrassProgram,variants:[...grassVariants.values()]});
@@ -212,6 +235,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   }catch{return 'unknown';}
  };
  try{
+ if(trackLaunchContext){
+  canvas.addEventListener('webglcontextlost',onContextChange);
+  canvas.addEventListener('webglcontextrestored',onContextChange);
+ }
  try{
   if(target){
    renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
@@ -240,7 +267,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     renderer.setScissorTest(!fullLaunchDraw);
    },true);
    recordSpotlights('before-color-preparation');
-   if(fullLaunchDraw&&observeGrass)await prepareLaunchColorPrograms(renderer,scene,launchView,gl,{report:data=>console.info('[Belle launch color preparation] '+JSON.stringify({x,z,...data}))});
+   if(fullLaunchDraw&&observeGrass){
+    const verified=await prepareLaunchColorPrograms(renderer,scene,launchView,gl,{report:data=>console.info('[Belle launch color preparation] '+JSON.stringify({x,z,...data}))});
+    if(contextChanged||gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Launch color preparation changed WebGL context');
+    if(trackLaunchContext&&renderer.getContext()===gl)launchReceipts=verified;
+   }
    recordSpotlights('before-color-draw');
    phase('launch-render',()=>renderer.render(scene,launchView),true);
    if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context during the launch draw');
@@ -279,7 +310,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   }
   if(trace)finalFence={elapsedMs:Math.max(0,performance.now()-(deadline-3000)),deadlineMs:3000,pending:gate.pending,completed:gate.completed};
   if(strict()){
-   if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');
+   if(contextChanged||gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');
    if(gate.pending)throw new VehicleReadinessError('GPU_FENCE_TIMEOUT',`Ride draw preparation GPU completion was not confirmed; initial depth checkpoint=${checkpointStatus(depthCheckpoint)}; preceding commands checkpoint=${checkpointStatus(precedingCheckpoint)}; shore grass=${grassEvidence()}`);
    readinessStage='program';
    if(verifyDrawPrograms&&(!riderProgram||!programs.size))throw new VehicleReadinessError('RESOURCE_NOT_READY','Ride draw preparation did not exercise the selected model');
@@ -287,7 +318,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    const extension=gl.getExtension('KHR_parallel_shader_compile');
    for(const entry of programs){
     const grass=grassVariants.get(entry.program);
-    if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Actual ride draw program was not ready');
+    if(contextChanged||gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Actual ride draw program was not ready');
+    // The original full-screen draw and final GPU fence have completed.
+    // A just-linked/reflected exact wrapper in the same context does not
+    // need a second synchronous status/reflection round trip. Unobserved,
+    // changed, absent, or previously existing entries use the original path.
+    if(trackLaunchContext&&renderer.getContext()===gl&&exactLaunchReceipt(entry,launchReceipts.get(entry))&&
+     (renderer.info?.programs as unknown as readonly unknown[]|undefined)?.includes(entry)){
+     if(grass){grass.completion=true;grass.linked=true;}
+     continue;
+    }
     const complete=extension?!!gl.getProgramParameter(entry.program,extension.COMPLETION_STATUS_KHR):null;
     if(grass)grass.completion=complete;
     if(complete===false)throw new VehicleReadinessError('SHADER_PROGRAM_NOT_READY','Actual ride draw program was not ready'+(grass?'; Shore bank grass '+grassEvidence():''));
@@ -303,6 +343,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   }
  }catch(error){if(strict())throw vehicleReadinessError(error,readinessStage==='fence'?'GPU_FENCE_FAILED':'SHADER_COMPILATION_FAILED');throw error;}finally{if(gl.isContextLost())gate.forgetLostContext();else gate.clear();}
  }finally{
+  if(trackLaunchContext){
+   canvas.removeEventListener('webglcontextlost',onContextChange);
+   canvas.removeEventListener('webglcontextrestored',onContextChange);
+  }
+  launchReceipts.clear();
   trace?.detach();
   if(trace){
    try{console.info('[Belle warmup GPU trace] '+JSON.stringify({x,z,fullLaunchDraw,strict:strict(),finalFence,...trace.report(handle=>findWarmupTextureOwners(scene,renderer.properties,handle))}));}
