@@ -5,6 +5,7 @@
  * imports this helper; game graphics, collisions and wildlife remain raw.
  */
 import assert from 'node:assert/strict';
+import {reviewedProductionSource} from './productionSourceProjection.test-support.ts';
 import {createHash} from 'node:crypto';
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 export const AUTONOMOUS_WORLD_INTEGRATED_BLOB='a8c6b8b3d7f7527ac30e01cb98847b61b388ae98';
@@ -18,7 +19,9 @@ const additions=[
 /** A different source hash is deliberately NOT projected. Existing immutable
  * wildlife and merged-source checks reject that raw candidate as before. */
 export function reviewedAutonomousWorldSource(file:string,bytes:Buffer):Buffer{
- if(file!=='src/belle/world.ts'||blob(bytes)!==AUTONOMOUS_WORLD_INTEGRATED_BLOB)return bytes;
+ if(file!=='src/belle/world.ts')return bytes;
+ bytes=reviewedProductionSource(file,bytes);
+ if(blob(bytes)!==AUTONOMOUS_WORLD_INTEGRATED_BLOB)return bytes;
  let text=bytes.toString('utf8');
  for(const addition of additions){
   assert.equal(text.split(addition).length,2,'Exact reviewed autonomous world insertion');
