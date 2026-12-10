@@ -395,6 +395,168 @@
     "shortRouteQuerySHA256": "c282c5e4aa0c62269608fd196a75d87a90c22e8b3ac04f8c11f9ab212bbcda17",
     "hostedSustainedRun": 48646506904
   },
+  "bridgeChryslerSpinUp": {
+    "source": "e79340379d9ace966f79a54cfbd5656edf7ddfbf",
+    "baselineSource": "143594a2e6e05c7527a106057a5b87d727f136dc",
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "referenceStaticArtifact": "16437135485",
+    "entry": "assets/main-89F2hWf4.js",
+    "entrySHA256": "2a46fb707fccebd67f67c7f9b4db10310dc4535d985c77956cf5858b1446cd1a",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "backend": "angle-d3d11",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "quality": "high",
+    "requestedSeconds": 90,
+    "activeSeconds": 90.00080000000405,
+    "frames": 4456,
+    "distanceMetres": 1243.02,
+    "places": [
+      "Jefferson Avenue · Bridge approach",
+      "MacArthur Bridge",
+      "Belle Isle · MacArthur Bridge island landing",
+      "Floral Clock Hill · Bridge Entrance",
+      "Loop Canal",
+      "Shelter #1",
+      "Partners: A Newsboy and His Dog"
+    ],
+    "p95Ms": 33.4,
+    "maximumMs": 216.7,
+    "over250ms": 0,
+    "slowFrames": [],
+    "gpsPassed": true,
+    "frameQualityAccepted": true,
+    "passed": true,
+    "reportSHA256": "a772f570b86622dacd6679ee7d10783073a5d0e17ccaeb4e5d1482f3aa009f2e",
+    "shaderProofSHA256": "36cfa7e540b58076428e1273dc4e035467fddebdd5f4d76f6d7291db6cb0d6a0",
+    "welcomeReadyMs": 16946,
+    "rideStartedMs": 32701,
+    "baseline": {
+      "maximumMs": 316.7,
+      "p95Ms": 23.7,
+      "over250ms": 1
+    },
+    "attribution": {
+      "source": "roadTraffic.mjs streets -> roadCars.mjs car -> shell",
+      "vehicle": "chrysler-blue",
+      "lod": 2,
+      "vertices": 2170,
+      "indices": 6105,
+      "roleAttribute": true,
+      "baselineQueriesMs": {
+        "chrysler": 306,
+        "propellerBack": 555.2,
+        "propellerFront": 329.3
+      },
+      "traceSHA256": "087271b0e39ea3466be91082140a24d685ceb813593147c6a8ee05e4d569ac1f"
+    },
+    "linkedPrograms": [
+      {
+        "spots": 5,
+        "programs": {
+          "chrysler": 2,
+          "jetson-spin": 2,
+          "jetson-rotor-blur": 1,
+          "jetson-carbon": 2,
+          "jetson-ivory": 2,
+          "jetson-glass": 1,
+          "jetson-dash": 1,
+          "jetson-paint": 1,
+          "jetson-pilot": 1,
+          "cadillac-tire": 1,
+          "hoodie": 1
+        },
+        "faces": [
+          "back",
+          "front"
+        ]
+      },
+      {
+        "spots": 1,
+        "programs": {
+          "chrysler": 1,
+          "jetson-spin": 2,
+          "jetson-rotor-blur": 2,
+          "jetson-carbon": 2,
+          "jetson-ivory": 2,
+          "jetson-glass": 1,
+          "jetson-dash": 2,
+          "jetson-paint": 1,
+          "jetson-pilot": 1,
+          "cadillac-tire": 1,
+          "hoodie": 1
+        },
+        "faces": [
+          "back",
+          "front"
+        ]
+      }
+    ],
+    "hostedProfile": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48653755155",
+    "gpsStates": {
+      "off": {
+        "frames": 1607,
+        "p95Ms": 28.3,
+        "maxMs": 125.4,
+        "over250ms": 0
+      },
+      "marker": {
+        "frames": 1646,
+        "p95Ms": 27.3,
+        "maxMs": 45,
+        "over250ms": 0
+      },
+      "follow": {
+        "frames": 873,
+        "p95Ms": 48.2,
+        "maxMs": 1172.2,
+        "over250ms": 15
+      }
+    },
+    "intermediateRun": {
+      "source": "c8892c7727b27eebbefdb084f0193caad4bac7aa",
+      "p95Ms": 33.3,
+      "over250ms": 4,
+      "maxMs": 350.1,
+      "locations": [
+        [
+          "Shelter #1",
+          577.02,
+          1042.23,
+          350.1
+        ],
+        [
+          "Partners: A Newsboy and His Dog",
+          602.07,
+          1087.48,
+          316.7
+        ],
+        [
+          "Partners: A Newsboy and His Dog",
+          602.07,
+          1087.48,
+          300
+        ],
+        [
+          "Partners: A Newsboy and His Dog",
+          602.07,
+          1087.48,
+          283.3
+        ]
+      ],
+      "reportSHA256": "c5368dbd26f60712998659d63a0e60987d5a68d7241aee9e038d3244e6afd428"
+    },
+    "intermediateDiagnostic": {
+      "source": "c8892c7727b27eebbefdb084f0193caad4bac7aa",
+      "p95Ms": 16.8,
+      "over250ms": 0,
+      "maxMs": 233.3,
+      "rotorBlurLinkMs": 196.7,
+      "gpuTraceSHA256": "e7a9b0089552c75d072b5a645f5f82c895b220544a4cabf3b0cd135984ebf4fc"
+    }
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",

@@ -10,6 +10,9 @@ const {chromium}=createRequire(resolve(import.meta.dirname,'../../../package.jso
 function observe(){
  // This callback runs in the page. The production shader selector is deliberately independent.
  function category(mesh,material){
+  if(/^Propeller_.+ spin-up$/.test(mesh.name)&&material.transparent)return 'jetson-spin';
+  if(/^Chrysler .+ exterior$/.test(mesh.name)&&mesh.geometry.hasAttribute('role'))return 'chrysler';
+  if(mesh.isInstancedMesh&&mesh.name==='Jetson_Rotor_Blur')return 'jetson-rotor-blur';
   if(mesh.name==='JetsonCanopyGlass')return 'jetson-glass';
   if(mesh.name==='Dash_Dynamic_Surface')return 'jetson-dash';
   if(mesh.name==='DS_Hoodie_Woman_01_Hoodie_Surface_0')return 'hoodie';
@@ -45,14 +48,21 @@ function observe(){
     for(const {key,mesh,handle} of rows){
      const sources=(gl.getAttachedShaders(handle)??[]).map(shader=>gl.getShaderSource(shader));
      const spots=sources.map(source=>source?.match(/uniform\s+SpotLight\s+spotLights\s*\[\s*(\d+)/)?.[1]).find(v=>v!==undefined);
-     // The unlit dashboard has no spotlight uniform in either scene layout.
-     const unlitDashboard=key==='jetson-dash'&&spots===undefined;
-     if(!unlitDashboard&&Number(spots)!==lights)continue;
+     // The dashboard and rotor blur use unlit programs in both layouts.
+     const unlit=(key==='jetson-dash'||key==='jetson-rotor-blur')&&spots===undefined;
+     if(!unlit&&Number(spots)!==lights)continue;
      const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);
-     const item=categories[key]??={meshes:new Set(),programs:new Set(),linked:true};
+     const item=categories[key]??={meshes:new Set(),programs:new Set(),faces:new Set(),linked:true};
+     if(key==='jetson-spin'){
+      const vertex=sources.find(source=>source?.includes('gl_Position'));
+      if(vertex){
+       const face=/^#define FLIP_SIDED\b/m.test(vertex)?'back':/^#define DOUBLE_SIDED\b/m.test(vertex)?'double':'front';
+       item.faces.add(face);
+      }
+     }
      item.meshes.add(mesh);item.programs.add(handle);item.linked&&=!!linked;
     }
-    return {lights,categories:Object.fromEntries(Object.entries(categories).map(([key,v])=>[key,{meshNames:[...v.meshes],linkedPrograms:v.programs.size,linked:v.linked}]))};
+    return {lights,categories:Object.fromEntries(Object.entries(categories).map(([key,v])=>[key,{meshNames:[...v.meshes],linkedPrograms:v.programs.size,linked:v.linked,...(v.faces.size?{faces:[...v.faces].sort()}:{})}]))};
    });
    return result;
   };
@@ -82,6 +92,7 @@ try{
  console.log(JSON.stringify({renderer:proof.renderer,layouts:proof.views.map(v=>v.lights)}));assert(proof.started);assert.match(proof.renderer,/Direct3D11/i);assert.doesNotMatch(proof.renderer,/SwiftShader|Basic Render Driver|\bWARP\b/i);assert.equal(errors.length,0);
  for(const lights of [1,5]){
   const row=proof.views.find(v=>v.lights===lights);assert(row,'Missing '+lights+'-spotlight group');
-  for(const key of ['jetson-carbon','jetson-ivory','jetson-glass','jetson-dash','jetson-paint','jetson-pilot','cadillac-tire','hoodie'])assert(row.categories[key]?.linked&&row.categories[key].linkedPrograms>0,key+' missing at '+lights+' lights');
+  for(const key of ['chrysler','jetson-spin','jetson-rotor-blur','jetson-carbon','jetson-ivory','jetson-glass','jetson-dash','jetson-paint','jetson-pilot','cadillac-tire','hoodie'])assert(row.categories[key]?.linked&&row.categories[key].linkedPrograms>0,key+' missing at '+lights+' lights');
+  assert.deepEqual(row.categories['jetson-spin'].faces,['back','front'],'spin-up faces at '+lights+' lights');
  }
 }finally{await browser?.close();server.closeAllConnections();await new Promise(ok=>server.close(ok));}

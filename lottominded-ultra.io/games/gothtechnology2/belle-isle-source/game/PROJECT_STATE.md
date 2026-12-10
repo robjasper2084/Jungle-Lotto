@@ -2,7 +2,7 @@
 
 ## Current release hold
 
-#398 is first in the queue. Draft #400 owns the shared GPU investigation. Its head is `143594a2e6e05c7527a106057a5b87d727f136dc`. On the original Windows High ride, targeted traffic shader preparation reduced the stall count from four to one. The final ride reached 23.7 ms p95 and retained a 316.7 ms frame near x185.55/z335.15. GPS passed. Native shader links and both lighting layouts are verified. Identify the unnamed mesh at this location and collect the [current hosted profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48646506904) before integrating with #398. The last verified public bridge-landing entry was `index-D8FN9QCp.js`.
+#398 remains first in the release queue. Draft #400 at `e79340379d9ace966f79a54cfbd5656edf7ddfbf` completed the original Windows High ride with 33.4 ms p95, 216.7 ms maximum, 0 frames over 250 ms. The measured mesh was the Midnight Chrysler 300C far exterior. GPS passed. The separate GPS-follow sample had 15 stalls over 250 ms and a 1172.2 ms maximum. Investigate GPS-follow timing and collect hosted native and required M1 iPad evidence before integrating with #398. [Hosted profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48653755155). The last verified public bridge-landing entry was `index-D8FN9QCp.js`.
 
 ## #398 activity check
 

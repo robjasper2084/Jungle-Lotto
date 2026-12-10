@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## #400 Chrysler exterior and Jetson spin-up
+
+The native trace identified the Midnight Chrysler 300C exterior on LOD 2. The scene-owned traffic model used 2,170 vertices and 6,105 indices from `chrysler.json`. A 306 ms first-use query had a one-spotlight key. Its warmed counterpart had five spotlights. Separate Jetson propeller queries used the transparent spin-up material on the back and front faces. The intermediate full ride cleared the bridge and recorded four 283.3–350.1 ms frames at Shelter #1 and Partners. A separate full-route diagnostic did not reproduce those inland frames and recorded a 196.7 ms first-use query on the instanced Jetson rotor blur. Startup now prepares that draw as well.
+
+On `e79340379d9ace966f79a54cfbd5656edf7ddfbf`, the original 90-second High OneWheel ride traveled 1243.02 m across the same seven places on the RTX 3080 at 1440 × 900. Across 4456 frames it measured 33.4 ms p95, 216.7 ms maximum, 0 frames over 250 ms. The previous ride had one 316.7 ms stall. GPS passed. The separate GPS-follow sample had 15 stalls over 250 ms and a 1172.2 ms maximum. The separate native checker verified every selected material and both propeller faces in each light layout. The focused suite passed 76 tests and TypeScript passed. Full report SHA-256 `a772f570b86622dacd6679ee7d10783073a5d0e17ccaeb4e5d1482f3aa009f2e`.
+
 ## #400 Jetson, Cadillac tire and hoodie shaders
 
 The original desktop full ride requested 90 seconds on Chrome, RTX 3080 D3D11, High, 1440 × 900. Every comparison covered 1,243.02 m through the same seven named places. The final report identifies `143594a2e6e05c7527a106057a5b87d727f136dc` and contains 5,026 sampled frames over 89.9842 seconds. GPS passed with zero browser and request errors.
