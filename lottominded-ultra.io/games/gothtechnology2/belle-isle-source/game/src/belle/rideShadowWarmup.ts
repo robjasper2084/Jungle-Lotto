@@ -43,7 +43,7 @@ function exactLaunchReceipt(entry:LaunchProgramIdentity,receipt:LaunchProgramRec
  * Time the CPU operations separately; none of these timings is GPU duration. */
 export async function prepareLaunchColorPrograms(renderer:WebGLRenderer,scene:Scene,camera:Camera,gl:WebGL2RenderingContext,
  options:{clock?:()=>number;report?:(evidence:LaunchEvidence)=>void}={}){
- const verified=new Map<LaunchProgramIdentity,LaunchProgramReceipt>();
+ const verified=new Map<object,LaunchProgramReceipt>();
  const entries=renderer.info?.programs;
  if(typeof renderer.compile!=='function'||!entries)return verified;
  if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Launch color preparation lost its WebGL context');
@@ -171,7 +171,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  // change its instance count, visibility, weather, geometry or shader code.
  const observeGrass=verifyDrawPrograms||(fullLaunchDraw&&typeof renderer.properties?.get==='function');
  const grassVariants=new Map<WebGLProgram,GrassVariant>();
- let launchReceipts=new Map<LaunchProgramIdentity,LaunchProgramReceipt>();
+ let launchReceipts=new Map<object,LaunchProgramReceipt>();
  let contextChanged=false;
  const onContextChange=()=>{contextChanged=true;launchReceipts.clear();};
  const canvas=renderer.domElement;
