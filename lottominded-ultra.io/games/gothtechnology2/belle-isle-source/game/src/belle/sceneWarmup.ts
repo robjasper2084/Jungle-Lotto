@@ -2,7 +2,7 @@ import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type Inst
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
-import {assertWarmProgramIdentity,hasVerifiedWarmProgram,rememberVerifiedWarmProgram,type LandmarkProgram} from './landmarkPrograms.ts';
+import {verifyWarmDrawPrograms,assertWarmProgramIdentity,hasVerifiedWarmProgram,rememberVerifiedWarmProgram,type LandmarkProgram} from './landmarkPrograms.ts';
 
 type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;
 type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
@@ -37,6 +37,14 @@ class IslandWarmupRoot extends Group {
   return batches;
  }
  override traverse(callback:(object:Object3D)=>void){for(const object of this.drawables)callback(object);}
+}
+/** Compile exactly these existing drawables with the lights of the staged view. */
+export async function warmTrafficPrograms(renderer:WebGLRenderer,meshes:Object3D[],camera:Camera,scene:Scene){
+ if(!meshes.length)return;
+ const batch=new IslandWarmupRoot(meshes);
+ batch.name='Bridge traffic shader preparation';
+ renderer.compile(batch,camera,scene);
+ await verifyWarmDrawPrograms(renderer);
 }
 const cancelled=(signal:AbortSignal)=>signal.reason instanceof Error?signal.reason:new DOMException('Ride preparation cancelled','AbortError');
 /** Submit every required light topology before polling. Keep each distinct GL
