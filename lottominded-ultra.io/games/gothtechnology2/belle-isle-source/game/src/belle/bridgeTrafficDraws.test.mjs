@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {Group,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
+import {Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
 import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 
@@ -14,10 +14,11 @@ test('only the measured actor drawables compile in their live lighting scene',as
  hoodie.name='DS_Hoodie_Woman_01_Hoodie_Surface_0';
  const upholstery=new Mesh(undefined,material('06 | Ivory seat upholstery'));
  const canopy=new Mesh(),dash=new Mesh();canopy.name='JetsonCanopyGlass';dash.name='Dash_Dynamic_Surface';
- jetson.add(seat,body,upholstery,canopy,dash,new Mesh());cadillac.add(tire);rider.add(hoodie,new Mesh(undefined,generic));
+ const blur=new InstancedMesh(undefined,undefined,8);blur.name='Jetson_Rotor_Blur';blur.visible=false;
+ jetson.add(seat,body,upholstery,canopy,dash,blur,new Mesh());cadillac.add(tire);rider.add(hoodie,new Mesh(undefined,generic));
  jetson.visible=false;rider.visible=false;
  const draws=bridgeTrafficDraws(jetson,cadillac,rider);
- assert.deepEqual(draws,[seat,body,upholstery,canopy,dash,tire,hoodie]);
+ assert.deepEqual(draws,[seat,body,upholstery,canopy,dash,blur,tire,hoodie]);
  const captured=[];
  const renderer={getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),info:{programs:[]},
   compile(batch,view,lighting){assert.equal(view,camera);assert.equal(lighting,scene);batch.traverse(mesh=>captured.push(mesh));}};
