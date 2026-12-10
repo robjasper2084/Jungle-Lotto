@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "shipping": false,
+  "encoder": "Basis Universal 1.16.3 ETC1S q255, sRGB mipmaps, Y flip, no alpha",
+  "runtimeBytes": 4662338,
+  "archive": {
+    "filename": "belle-ultra-environment-2k-candidates.zip",
+    "mediaId": "7cc0541d-5d3c-4394-b1dd-e05ebf24fa72",
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_2vm1zUlZVo7Zg51Fx2ETKBgAmnM/7cc0541d-5d3c-4394-b1dd-e05ebf24fa72.zip",
+    "bytes": 4662930,
+    "sha256": "582b166c532309b2c2a89961b2f3c14ca3e0aaa249de626e396ff271509ff60c"
+  },
+  "files": [
+    {
+      "kind": "asphalt",
+      "sourceSize": 2048,
+      "baselineSize": 1024,
+      "width": 2048,
+      "height": 2048,
+      "levels": 12,
+      "sourceSha256": "c001ff034dc66745a7136c7d006b96657f07636786d7c25c077448df35f517b5",
+      "baselineSha256": "dd455673f52a123c881a553182c241e46c8586ff5d104391d7711ab483b3c171",
+      "bytes": 879830,
+      "sha256": "a81aa8944763eb83460898bfb84e0d7d4f6fd36ebde1607a762f6e1a7100f99b",
+      "filename": "asphalt-color.ktx2",
+      "method": "native source, pigment matched to baseline, periodic edges"
+    },
+    {
+      "kind": "bark",
+      "sourceSize": 2048,
+      "baselineSize": 1024,
+      "width": 2048,
+      "height": 2048,
+      "levels": 12,
+      "sourceSha256": "b25f9a5be529e72d48f2af51e500b902122b2279a212beec2633c142223a5bd3",
+      "baselineSha256": "7f28a38793a23fa092004ab4959effd191b6f74b402dfcd35d10c9b55e3fbca4",
+      "bytes": 974489,
+      "sha256": "23df8c426965cde0c88d17c2990c4bd9e5e85c325d3312356c684a5c623f2c0f",
+      "filename": "bark-color.ktx2",
+      "method": "native source, pigment matched to baseline, periodic edges"
+    },
+    {
+      "kind": "shore-dry",
+      "sourceSize": 1024,
+      "baselineSize": 1024,
+      "width": 2048,
+      "height": 2048,
+      "levels": 12,
+      "sourceSha256": "c875841a021f2b66ad1d95018cbca423aa3884fd36a390e637a8a9282cd0262d",
+      "baselineSha256": "c486e202e98357c22e08adcda3299b69649549a842bc7d1c6e8621587bd5baeb",
+      "bytes": 927875,
+      "sha256": "e1065170caa67f0337c320b3a86212b9585bd7da070c108e2912667d6caff834",
+      "filename": "shore-dry-color.ktx2",
+      "method": "authored baseline Lanczos upscale, mirrored repeat retained"
+    },
+    {
+      "kind": "shore-wet",
+      "sourceSize": 1024,
+      "baselineSize": 1024,
+      "width": 2048,
+      "height": 2048,
+      "levels": 12,
+      "sourceSha256": "98fc4957044a9153a79adb9c9c5aef47ec6c83650b56b954eb93addd842b91ef",
+      "baselineSha256": "c56079c6e972307f7534ac354060583ef4c48c9cc77d2a5e85dce764096e4009",
+      "bytes": 886228,
+      "sha256": "68fff5eb3e8f98506189951639c74d88a09105d0bfaa7b3356b652684395467c",
+      "filename": "shore-wet-color.ktx2",
+      "method": "authored baseline Lanczos upscale, mirrored repeat retained"
+    },
+    {
+      "kind": "shore-scree",
+      "sourceSize": 1024,
+      "baselineSize": 1024,
+      "width": 2048,
+      "height": 2048,
+      "levels": 12,
+      "sourceSha256": "c56dd18db21d2d9939c2f4d5b8950306ebaf4c270e4c230c8161f09c091c4f30",
+      "baselineSha256": "5ea5bc20c868c62c36355db04d81e8e8ece17da54e5ee8ed76c3b244ce4124ba",
+      "bytes": 993916,
+      "sha256": "9f9740a0875bdb84ac8ad01bc5199e854c04a2d3b16b7b6b5ea9163e957539ff",
+      "filename": "shore-scree-color.ktx2",
+      "method": "authored baseline Lanczos upscale, mirrored repeat retained"
+    }
+  ]
+}

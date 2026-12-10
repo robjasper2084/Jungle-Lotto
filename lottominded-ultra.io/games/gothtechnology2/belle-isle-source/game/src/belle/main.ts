@@ -380,6 +380,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   return {pose:{x:p.x,y:p.y,z:p.z,headingY:p.headingY,speed:p.speed,footBlend:p.footBlend},poseSource:'core.current',
    camera:{position:camera.position.toArray(),direction:heading.toArray(),fovDegrees:camera.fov},paused,active,renderer:gpuName,assetStats:jeffersonAssetSnapshot(scene)};
  },configurable:false});
+ // Read-only local gallery evidence; never reposition a rider or modify quality.
+ if(new URLSearchParams(location.search).has('gds-capture'))Object.defineProperty(window,'__gdsUltraQuality',{value:()=>{
+  if(locationFollowing)return {unavailable:'Real location follow is private.'};
+  return {requested:world.quality.requested,effective:world.quality.effective,ultraActive:world.quality.ultraActive,
+   texturePreparing:ultraTexturePreparing,architecture:world.ultraTextureStats(),pixelRatio:renderer.getPixelRatio(),
+   skyHour:world.sky.hour,skyCycle:world.sky.settings.cycle,artStyle:world.sky.artStyle,textureCount:renderer.info.memory.textures};
+ },configurable:false});
  const frameBudget=new FrameBudget(softwareStartup);
  let ultraSelection=0;
  const prepareUltraSelection=async()=>{
