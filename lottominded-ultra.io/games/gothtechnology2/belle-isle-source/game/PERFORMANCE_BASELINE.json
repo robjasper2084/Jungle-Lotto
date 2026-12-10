@@ -321,6 +321,80 @@
       }
     ]
   },
+  "targetedBridgeTrafficShaders": {
+    "source": "143594a2e6e05c7527a106057a5b87d727f136dc",
+    "baselineSource": "5456d077696d53daafc1f81168bae17ca47a0eea",
+    "buildEntry": "assets/main-CLjdrJxB.js",
+    "buildEntrySHA256": "4fd325a76f8f9b0d4e64bb22a8f20c62f19bd513a99739d6e9b2aea421c1df3a",
+    "referenceStaticArtifact": 16437135485,
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "backend": "angle-d3d11",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "high",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "requestedSeconds": 90,
+    "activeSeconds": 89.9842,
+    "frames": 5026,
+    "distanceMetres": 1243.02,
+    "p95Ms": 23.7,
+    "maxMs": 316.7,
+    "stallsOver250Ms": 1,
+    "stalls": [
+      {
+        "x": 185.55,
+        "z": 335.15,
+        "ms": 316.7
+      }
+    ],
+    "gpsPassed": true,
+    "ridePassed": false,
+    "rideStartedMs": 33550,
+    "frameReportSHA256": "e3e237aa006cc6b3c032d5201ed449af644837a5bde5b5c704af384f4d76e849",
+    "baselineReportSHA256": "a747ffe005a10d6332de155a960d11a771b0d8a92aaa704fb986848fcedcc503",
+    "programLayouts": [
+      {
+        "spotlights": 5,
+        "programs": {
+          "jetson-pilot": 1,
+          "jetson-ivory": 2,
+          "jetson-carbon": 2,
+          "jetson-dash": 1,
+          "jetson-paint": 1,
+          "jetson-glass": 1,
+          "cadillac-tire": 1,
+          "hoodie": 1
+        }
+      },
+      {
+        "spotlights": 1,
+        "programs": {
+          "jetson-pilot": 1,
+          "jetson-ivory": 2,
+          "jetson-carbon": 2,
+          "jetson-dash": 2,
+          "jetson-paint": 1,
+          "jetson-glass": 1,
+          "cadillac-tire": 1,
+          "hoodie": 1
+        }
+      }
+    ],
+    "shaderProofSHA256": "3b55fe61629bdd2ddcc4f480d483d739ffb4307d842fc40620a7353b9a419058",
+    "firstTrial": {
+      "stallsOver250Ms": 2,
+      "maxMs": 566.6,
+      "p95Ms": 16.8,
+      "frameReportSHA256": "435baa17950d3e9795e9fc77a7e7597fe28bf29adc659112303b6a2268487d5a",
+      "shaderLogSHA256": "be2bcc7cb29c0b25607def6ca7d60c43450c2265a5f4304e5d0f8259f8b51785",
+      "matchedGameplayDraws": 22670,
+      "unmatchedGameplayDraws": 0
+    },
+    "shortRouteQuerySHA256": "c282c5e4aa0c62269608fd196a75d87a90c22e8b3ac04f8c11f9ab212bbcda17",
+    "hostedSustainedRun": 48646506904
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",

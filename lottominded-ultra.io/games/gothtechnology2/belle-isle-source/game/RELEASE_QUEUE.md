@@ -5,7 +5,7 @@ The shared queue and verification records live on `coordination/belle-isle-relea
 | PR | Head | Target | Work |
 | --- | --- | --- | --- |
 | [#398](https://github.com/robjasper2084/Jungle-Lotto/pull/398) | `e0a6694139c5b92a1afe67bbe2928756dabe7b6e` | `main` | Pages, media and activity checks passed. Desktop Metal timed out before the ride. Windows High reached 33.4 ms p95 with 9 stalls over 250 ms. |
-| [#400](https://github.com/robjasper2084/Jungle-Lotto/pull/400) | `5456d077696d53daafc1f81168bae17ca47a0eea` | `main` | Windows High 16.8 ms p95, 4 stalls over 250 ms, 1,766.6 ms maximum. GPU startup and native release acceptance remain open. |
+| [#400](https://github.com/robjasper2084/Jungle-Lotto/pull/400) | `143594a2e6e05c7527a106057a5b87d727f136dc` | `main` | Windows High 23.7 ms p95, 1 stall over 250 ms, 316.7 ms maximum. Target shader links and GPS passed. Release held. |
 | [#382](https://github.com/robjasper2084/Jungle-Lotto/pull/382) | `4cb5453269532a8eed288165d36e79fa01210200` | `main` | Graphics recovery integration |
 | [#383](https://github.com/robjasper2084/Jungle-Lotto/pull/383) | `c84826a7c8f1e3c7d403682297aa6fcc41a5a11a` | `candidate/graphics-recovery-core-rebase-20261207` | Integrate into #382 before release |
 | [#390](https://github.com/robjasper2084/Jungle-Lotto/pull/390) | `e1c9213134636c5068c3f4a3841e8b9d249be541` | `main` | Lossless parking batches |

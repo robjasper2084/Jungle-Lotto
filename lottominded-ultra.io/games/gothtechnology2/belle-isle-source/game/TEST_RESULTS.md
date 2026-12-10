@@ -1,5 +1,21 @@
 # Belle Isle test evidence
 
+## #400 Jetson, Cadillac tire and hoodie shaders
+
+The original desktop full ride requested 90 seconds on Chrome, RTX 3080 D3D11, High, 1440 × 900. Every comparison covered 1,243.02 m through the same seven named places. The final report identifies `143594a2e6e05c7527a106057a5b87d727f136dc` and contains 5,026 sampled frames over 89.9842 seconds. GPS passed with zero browser and request errors.
+
+| Ride | p95 | Worst frame | Frames over 250 ms | Navigation to ride start |
+| --- | ---: | ---: | ---: | ---: |
+| Original #400 `5456d077` | 16.8 ms | 1,766.6 ms | 4 | 28.743 s |
+| First targeted shader preparation | 16.8 ms | 566.6 ms | 2 | 34.258 s |
+| Final #400 `143594a2` | 23.7 ms | 316.7 ms | 1 | 33.550 s |
+
+The first trial cleared the Boat Club and mid-bridge intervals. Its separate instrumented ride confirmed 22,670 draws across the selected carbon fiber, industrial paint, pilot armor, whitewall and hoodie reused prelinked handles. Its next expensive Jetson callback contained the ivory headrest, canopy glass and dynamic dashboard. Those original drawables were added to the final candidate. The independent hardware checker confirmed linked Jetson, Cadillac tire and skinned hoodie programs in both one- and five-spotlight scenes. All 68 focused tests passed, along with TypeScript and the source build.
+
+The final acceptance ride retained a 316.7 ms frame near x185.55/z335.15. The original 250 ms limit still blocks release. In a separate short bridge approach, a shader log query occupied 305.3 ms on an unnamed white standard-material mesh with 2,170 vertices near x185.06/z334.27. This is a lead for attribution. No named owner has been established. That short route also observed two slow program queries during a Jetson propeller draw. Its query timings are independent of the acceptance run. [Hosted profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48646506904).
+
+The shared native checker is `scripts/check-bridge-traffic-programs.mjs`. It ran in a separate browser from the acceptance driver. The final report SHA-256 is `e3e237aa006cc6b3c032d5201ed449af644837a5bde5b5c704af384f4d76e849`. The program matrix, file digests and exact drive inputs are in PERFORMANCE_BASELINE.json.
+
 ## #400 single Boat Club view on native D3D11
 
 Both full-scene rides used the original 90-second Windows desktop driver, Chrome, 1440 × 900, High and an RTX 3080. The source change prepares one existing five-light view before input on hardware D3D11 and restores the starting view. It reuses the world-owned geometry, lighting, materials and shader compiler.
