@@ -92,12 +92,15 @@ test('authored aircraft mesh preparation submits out-of-frustum depth and color 
  const scissor=new Vector4(7,8,900,600);let scissorTest=false;
  let target:WebGLRenderTarget|null=null;
  const calls:{depth:boolean;count:number}[]=[];
+ let flushes=0;
  const draw:WebGLRenderer['renderBufferDirect']=(_camera,drawScene,geometry)=>{calls.push({depth:drawScene===null,count:geometry.drawRange.count});};
  const fake={shadowMap:{enabled:true,needsUpdate:false},renderBufferDirect:draw,
-  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){flushes++;},deleteSync(){}}),
   getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget:(v:WebGLRenderTarget|null)=>{target=v;},
   getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>scissorTest,setScissor:(v:Vector4|number,y:number,w:number,h:number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(v,y,w,h);},setScissorTest:(v:boolean)=>{scissorTest=v;},
-  render(active:Scene,camera:PerspectiveCamera){assert.equal(active,scene);assert.equal(rider.visible,true);assert.equal(mesh.frustumCulled,false);this.renderBufferDirect(camera,target?null!:scene,mesh.geometry,target?depth:mesh.material,mesh,null!);}
+  render(active:Scene,camera:PerspectiveCamera){assert.equal(active,scene);assert.equal(rider.visible,true);assert.equal(mesh.frustumCulled,false);
+   if(!target)assert.equal(flushes,1,'submit scratch depth before preparing the launch view');
+   this.renderBufferDirect(camera,target?null!:scene,mesh.geometry,target?depth:mesh.material,mesh,null!);}
  };
  try{
   await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,421,628,view,true,true);

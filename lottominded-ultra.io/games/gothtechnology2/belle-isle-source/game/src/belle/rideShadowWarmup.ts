@@ -47,6 +47,9 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    };
    renderer.setRenderTarget(target);
    renderer.render(scene,camera);
+   // Let the driver process the depth draws while Three prepares the screen
+   // draw. The final fence still verifies both passes before accepting input.
+   if(launchView)gl.flush();
   }
   if(launchView){
    // A render target uses different color output state from the screen.
