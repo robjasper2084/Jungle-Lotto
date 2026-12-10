@@ -10,6 +10,27 @@
     "physicalM1iPad": "required where specified by the release"
   },
   "acceptedNativeBaseline": null,
+  "desktopRide398": {
+    "head": "e0a6694139c5b92a1afe67bbe2928756dabe7b6e",
+    "buildSource": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",
+    "build": "Local Pages configuration",
+    "platform": "Windows, Chrome 158.0.8127.88, RTX 3080 D3D11",
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "requestedSeconds": 90,
+    "captureSeconds": 108.9843,
+    "viewport": [1440, 900],
+    "quality": "high",
+    "cap": 60,
+    "frames": 2485,
+    "p95Ms": 33.4,
+    "p99Ms": 83.4,
+    "maxMs": 55667.1,
+    "stallsOver250Ms": 9,
+    "peakRenderSubmitCpuMs": 55655,
+    "gpsPassed": true,
+    "ridePassed": false,
+    "reportSHA256": "20889c040caf97e1e46d690c44e347f40cdab52fd18262b00428428fb35a1adc"
+  },
   "diagnostics": [
     {
       "pr": 398,
@@ -43,6 +64,27 @@
       "usage": "Cumulative activity-smoke diagnostic at failure. It includes pre-arrival frames and is not a native 90-second Beach benchmark."
     }
   ],
+  "startupGpuDiagnostics": {
+    "pr": 400,
+    "head": "13e6c57d9033d94180b9f813ba39cc17801afbc1",
+    "builtMerge": "fb7a9ffb550e832ebb0ef6129a5c3ae8a24a97bd",
+    "pagesJob": "149376066530",
+    "failedActivityCases": 3,
+    "spawn": {"x": 0, "z": 0, "launchCamera": true, "fullLaunchDraw": false},
+    "hostedFencePolls": {"min": 185, "max": 187, "deadlineMs": 3000},
+    "localComparison": {
+      "buildArtifact": "16437135485",
+      "buildSHA256": "14d9ea60eea05bf013b18c8549f08319db49eaaf0d77f0d163e3ff2da923cebb",
+      "backend": "Chromium 149.0.7827.55 on Windows, SwiftShader",
+      "viewport": [390, 844],
+      "postPassMarkerObservedMs": {"shadow": 4814, "color": 10448},
+      "draws": {"shadow": 58, "color": 523},
+      "colorIndexOrVertexSubmissionsIncludingInstances": 10605065,
+      "gameFencePolls": 179,
+      "reportSHA256": "8d5a7cd000c43d801122912712243af1616a4c4e43e04a516430bb37812676f1",
+      "usage": "Startup GPU queue diagnostic. Pass marker times include all earlier work and observation delay."
+    }
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",
