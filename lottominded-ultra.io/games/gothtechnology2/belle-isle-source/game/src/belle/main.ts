@@ -162,7 +162,7 @@ function baseBlocked(){return locationFollowing||!!golf?.active||!!coop?.active|
 function blocked(){return baseBlocked()||!!trials?.inputLocked;}
 // Capture fresh held controls during the countdown; only simulation remains locked.
 function inputCaptureBlocked(){return baseBlocked()||!!trials?.inputCaptureLocked;}
-gyro=createGyroControls(()=>!gyroGameplay||!renderFocused||document.hidden||inputCaptureBlocked()||!!photo?.active||!!slide?.active||!!cadillac?.trunkView,delta=>{cameraYaw+=delta.yaw;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+delta.pitch));});
+gyro=createGyroControls(()=>!gyroGameplay||!renderFocused||document.hidden||inputCaptureBlocked()||!expandedViews(),delta=>{cameraYaw+=delta.yaw;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+delta.pitch));});
 window.addEventListener('pagehide',event=>{gyro?.reset();gyroGameplay=false;if(!event.persisted)gyro?.dispose();});
 let cadillacTrunkReturnView=false;
 function clearCadillacInput(){keys.clear();throttle=steer=0;hop=recover=mount=false;hud?.clear();cadillacDriveHud.clear();}
@@ -1179,7 +1179,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
   if(!graphicsGuard.check(gameGl)){gyroGameplay=false;gyro?.reset();return;}
-  gyroGameplay=!seabreacherLoading&&!seabreacherReview?.active&&!wintergarden?.active&&!riverGallery&&active&&!inputCaptureBlocked()&&renderFocused&&!document.hidden;
+  gyroGameplay=active&&!seabreacherLoading&&!seabreacherReview?.active&&!wintergarden?.active&&!riverGallery;
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
   }
