@@ -73,17 +73,28 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
- const deadline=performance.now()+3000;
+ const startedAt=performance.now(),deadline=startedAt+3000;
+ let polls=0;
  try{
   assertPreparationEpoch(renderer,epoch);
   if(!gate.submitted())throw Error('Graphics context lost before warmup submission');
-  let complete=gate.ready();
-  while(!complete&&!gl.isContextLost()&&performance.now()<deadline){
-   await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-   assertPreparationEpoch(renderer,epoch);complete=gate.ready();
+  while(performance.now()<deadline){
+   assertPreparationEpoch(renderer,epoch);
+   const complete=gate.ready();
+   polls++;
+   assertPreparationEpoch(renderer,epoch);
+   const remaining=deadline-performance.now();
+   if(remaining<=0)break;
+   if(complete)return;
+   // A busy compositor can withhold animation callbacks even after the GPU
+   // signals. Yield between zero-timeout polls while the loading screen paints.
+   await new Promise<void>(resolve=>setTimeout(resolve,Math.min(16,remaining)));
   }
   assertPreparationEpoch(renderer,epoch);
-  if(!complete)throw Error('Graphics warmup GPU completion timed out');
+  const error=Error('Graphics warmup GPU completion timed out');
+  // Preserve the player-facing message and expose the failed view in native CI.
+  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt});
+  throw error;
  }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
 }
 

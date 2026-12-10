@@ -105,3 +105,45 @@ test('authored aircraft mesh preparation submits out-of-frustum depth and color 
   assert.equal(rider.visible,false);assert.equal(mesh.frustumCulled,true);assert.equal(fake.renderBufferDirect,draw);assert.equal(target,null);assert.equal(scissorTest,false);assert.deepEqual(scissor.toArray(),[7,8,900,600]);
  }finally{mesh.geometry.dispose();mesh.material.dispose();depth.dispose();}
 });
+
+for(const [scenario,title] of [
+ ['on-time','a ready fence can be observed before a delayed compositor callback'],
+ ['late','a fence first observed after the three-second deadline fails and is released'],
+ ['pending','a fence still pending at the deadline fails with its view and poll count']
+])test(title,async t=>{
+ let now=0,polls=0,deletes=0;
+ t.mock.method(performance,'now',()=>now);
+ // A busy compositor can deliver the next animation callback after our deadline.
+ const original=Object.getOwnPropertyDescriptor(globalThis,'requestAnimationFrame');
+ Object.defineProperty(globalThis,'requestAnimationFrame',{configurable:true,value:(callback:FrameRequestCallback)=>{
+  setImmediate(()=>{now=3100;callback(now);});return 1;
+ }});
+ t.after(()=>{if(original)Object.defineProperty(globalThis,'requestAnimationFrame',original);else Reflect.deleteProperty(globalThis,'requestAnimationFrame');});
+ const gl={
+  isContextLost:()=>false,flush(){},fenceSync:()=>({}),deleteSync:()=>{deletes++;},
+  TIMEOUT_EXPIRED:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,
+  clientWaitSync:(_sync:object,flags:number,timeout:number)=>{
+   assert.equal(flags,0);assert.equal(timeout,0);
+   if(++polls===1)return 1;
+   now=Math.max(now,scenario==='on-time'?16:3001);
+   return scenario==='pending'?1:2;
+  }
+ };
+ const renderer={
+  shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect(){},
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(target:Vector4)=>target,getScissorTest:()=>false,setScissor(){},setScissorTest(){},render(){}
+ };
+ const completion=warmRideShadows(renderer as unknown as WebGLRenderer,new Scene(),new Group(),421,628,new PerspectiveCamera());
+ if(scenario==='on-time'){
+  await completion;assert.ok(now<3000,'fence observation waited for a late compositor callback');
+ }else{
+  await assert.rejects(completion,(error:Error)=>{
+   assert.equal(error.message,'Graphics warmup GPU completion timed out');
+   const receipt=JSON.parse(error.stack!.split('\nGPU warmup ')[1]);
+   assert.deepEqual(receipt,{x:421,z:628,fullLaunchDraw:false,launchView:true,polls:2,elapsedMs:3001});
+   return true;
+  });
+ }
+ assert.equal(polls,2);assert.equal(deletes,1);
+});
