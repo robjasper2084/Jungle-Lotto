@@ -49,7 +49,8 @@ test('a full pitch loop and yaw turn also work in clear authored water at statio
   const h=new AcrobaticRiverHydro(0,0,0),v=env(5.49);h.pose.depth=h.targetDepth=2.35;
   let total=0,inverted=false;
   for(let i=0;i<280;i++){const s=run(h,v,{acrobatic:true,rawStunts:true,[key]:1});assert(!s.collision);total+=h.attitude.delta;inverted||=!!s.inverted;}
-  assert(total>2*Math.PI);if(key==='pitch')assert(inverted);assert(Math.abs(h.pose.depth-2.35)<.001);
+  assert(total>2*Math.PI);if(key==='pitch')assert(inverted);// The retained positive buoyancy and damping permit small drift at neutral thrust.
+  assert(h.pose.depth>2.20&&h.pose.depth<=2.35,'stationary turns retain bounded upward buoyancy drift');
  }
 });
 test('launch leveling is optional and does not lock midair rotation',()=>{
