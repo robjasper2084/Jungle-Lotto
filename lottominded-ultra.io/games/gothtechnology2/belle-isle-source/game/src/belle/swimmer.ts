@@ -74,7 +74,7 @@ export class Swimmer extends SwimMotion{
  animate(hero:ThreeRiderView,p:RidePose){
   const w=this.weight;
   if(!this.wet||!w)return;
-  const speed=Math.min(1,Math.abs(p.speed)/1.65),wave=Math.sin(this.phase),reach=(wave+1)*.5;
+  const speed=Math.min(1,Math.abs(p.speed)/1.65),wave=Math.sin(this.phase);
   const pitch=w*(this.diving?Math.max(.44,speed*.87):speed*.83);
   // Pivot the torso about the waterline so the face stays above water.
   hero.rider.rotation.x+=pitch;

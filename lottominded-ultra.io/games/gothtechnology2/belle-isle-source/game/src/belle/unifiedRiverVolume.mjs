@@ -2,7 +2,6 @@
 const finite=Number.isFinite;
 const radius=3,halfHeight=1.5,worldLimit=7397;
 const valid=p=>p&&[p.x,p.z,p.depth,p.heading].every(finite)&&p.depth>=0&&Math.max(Math.abs(p.x),Math.abs(p.z))<=worldLimit;
-const hullBounds=(a,b)=>({minX:Math.min(a.x,b.x)-radius,maxX:Math.max(a.x,b.x)+radius,minZ:Math.min(a.z,b.z)-radius,maxZ:Math.max(a.z,b.z)+radius});
 export function createUnifiedRiverVolume({wet,bed,excluded,solidRay,trafficRay,surfaceSweep}){
  // Each 1 m cache cell certifies its whole hull-expanded rectangle, not its
  // centre. Static authored map/bed data only; dynamic vessels are never cached.

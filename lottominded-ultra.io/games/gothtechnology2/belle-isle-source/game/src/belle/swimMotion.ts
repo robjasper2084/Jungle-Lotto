@@ -65,12 +65,17 @@ export class SwimMotion{
    // A held command starts from the current immersion, not the old toggle target.
    if(!this.wasDiving)this.requestedDepth=this.immersion;
    this.requestedDepth=Math.max(treadDepth,Math.min(maxDepth,this.requestedDepth+vertical*dt*1.4));
-   this.diving=this.requestedDepth>treadDepth+.015;
+   this.diving=this.requestedDepth>treadDepth+1e-6;
   }
   this.wasDiving=this.diving;
   const goal=this.diving?Math.min(maxDepth,this.requestedDepth):treadDepth;
   const delta=(goal-this.immersion)*-Math.expm1(-dt*3.6);
-  this.immersion=wet?this.immersion+Math.max(-dt*1.95,Math.min(dt*1.65,delta)):treadDepth;
+  const nextImmersion=wet?this.immersion+Math.max(-dt*1.95,Math.min(dt*1.65,delta)):treadDepth;
+  if(wet&&Math.abs(nextImmersion-this.immersion)>1e-6){
+   const y=this.datum(p.x,p.z)-Math.min(this.depth,nextImmersion),dy=y-p.y;
+   const obstacle=Math.abs(dy)>.005&&t.raycastCamera({x:p.x,y:p.y+(dy>0?1.55:.12),z:p.z},{x:0,y:Math.sign(dy),z:0},Math.abs(dy),.28)!==null;
+   if(!obstacle)this.immersion=nextImmersion;
+  }else this.immersion=nextImmersion;
   // Climb low banks at the surface, still using the ordinary body sweeps
   // and curb limit to step onto land. Never climb a bridge deck from below.
   this.climb=-6;

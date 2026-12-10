@@ -55,16 +55,16 @@ export function riverPilot(host,p,home,exit){
  const bed=createAuthoredRiverBed(terrain),map=terrain.map;
  const exclusions=mappedExclusions({...map,outerIslets:map.outerIslets??[],landPolygons:map.landPolygons??[]});
  const excluded=b=>exclusions.some(({bounds,ring})=>bounds.minX<=b.maxX&&bounds.maxX>=b.minX&&bounds.minZ<=b.maxZ&&bounds.maxZ>=b.minZ&&polygonTouchesRect(ring,b));
- const wet=(x,z)=>!!water&&water.datum(x,z)===0&&water.isWater(x,z)&&!terrain.land(x,z,0);
+ const wet=(x,z)=>!!water&&water.datum(x,z)===0&&!terrain.land(x,z,0);
  const surfaceSweep=(a,b)=>{
   if(!afloat(terrain,a,b))return false;
   const dist=Math.hypot(b.x-a.x,b.z-a.z),d=dist>1e-8?{x:(b.x-a.x)/dist,y:0,z:(b.z-a.z)/dist}:{x:Math.sin(b.heading),y:0,z:Math.cos(b.heading)};
   return world.trafficRay({x:a.x,y:1,z:a.z},d,dist+.01,3)==null;
  };
  const volume=createUnifiedRiverVolume({wet,bed,excluded,solidRay:terrain.raycastFlight.bind(terrain),trafficRay:world.trafficRay,surfaceSweep});
- let note='',noteUntil=0,heldLeap=false,deadMan=false,lastSkin='';
+ let note='',noteUntil=0,heldLeap=false,deadMan=false,lastSkin='',lastSkinRead=-Infinity;
  const status=document.createElement('output');status.setAttribute('role','status');status.style.cssText='position:absolute;top:142px;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;color:white;background:#103946ed;border-radius:8px;padding:6px;font:12px system-ui;pointer-events:none';status.hidden=true;
- const requestExit=()=>{if(h.pose.depth>.05||h.alt>0){deadMan=true;reset();note='Surface before leaving the vessel.';noteUntil=clock+4;return;}dispose();};
+ const requestExit=()=>{if(h.alt>0){reset();note='Land before leaving the vessel.';noteUntil=clock+4;return;}if(h.pose.depth>.05){deadMan=true;reset();note='Surface before leaving the vessel.';noteUntil=clock+4;return;}dispose();};
  const pad=createBoatPad({kind:'river',camera:toggle,action:requestExit,allowed:()=>active&&!document.querySelector('.graphics-recovery[open]')});
  pad.d.hidden=false;pad.board.textContent=home.swimmer?'Swim':home.menu?'Island':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
  dialog.oncancel=e=>{e.preventDefault();requestExit()};
@@ -104,7 +104,7 @@ export function riverPilot(host,p,home,exit){
  let following=false;
  return {get active(){return active},dispose,suspendInput,frame(r,dt,reduced){
   if(document.hidden||document.querySelector('.graphics-recovery[open]')){suspendInput();return;}
-  const skins=skinStatus(),skinText=skins.map(s=>s.name+' '+s.status).join(' · ');if(skinText!==lastSkin){lastSkin=skinText;skinReport.textContent='Skins: '+(skinText||'pending');retry.hidden=!skins.some(s=>s.status==='failed');}
+  if(performance.now()-lastSkinRead>500){lastSkinRead=performance.now();const skins=skinStatus(),skinText=skins.map(s=>s.name+' '+s.status).join(' · ');if(skinText!==lastSkin){lastSkin=skinText;skinReport.textContent='Skins: '+(skinText||'pending');retry.hidden=!skins.some(s=>s.status==='failed');dialog.dataset.skinStatus=JSON.stringify(skins);}}
   if(pad.prefs.panel.open){reset();return;}
   clock=host.time(dt);
   const pitch=down('KeyI')-down('KeyK');
@@ -112,11 +112,11 @@ export function riverPilot(host,p,home,exit){
    steer:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),brake:!!down('Space'),
    dive:down('KeyQ')-down('KeyE'),pitch:pitch||undefined,side:down('KeyL')-down('KeyJ'),roll:down('KeyX')-down('KeyZ'),emergency:!!down('KeyG')});
   const airborne=h.alt>0;
-  const demand={...command,throttle:command.brake?0:command.throttle,steer:-command.steer,heave:command.dive,deadMan};
+  const demand={...command,throttle:command.brake?0:command.throttle,steer:-command.steer,heave:command.dive,emergency:!airborne&&command.emergency,deadMan:!airborne&&deadMan};
   const leap=leapInput.apply(demand,h.snapshot(),heldLeap||!!down('KeyB'));
   if(leap.surfaceLeap){
    note=h.speed<3?'Reach 7 mph':volume.breachClearance(h.pose,h.speed*1.7+1)?'':'Find clear water';
-   noteUntil=clock+2;if(!note){h.alt=.001;h.up=Math.min(10.5,Math.max(8.1,5.8+h.speed*.35));}
+   noteUntil=clock+2;if(!note&&!h.emergency){h.alt=.001;h.up=Math.min(10.5,Math.max(8.1,5.8+h.speed*.35));}
   }
   // The same controller owns horizontal, vertical, lateral and airborne poses.
   // Use fixed 60 Hz-or-smaller steps and sweep the actual height of every step.
@@ -183,6 +183,6 @@ export function riverPilot(host,p,home,exit){
   dialog.wave={alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first};
   pad.paint({speed:h.speed,max:h.surfaceSpeedLimit,title:s.emergency?'RECOVERY':hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':p.depth>.1?'DEPTH '+p.depth.toFixed(1)+' m':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit||!!s.emergency,
     info:(red?'No. 21':'Silver sub')+' · '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m depth · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier',first});
-  dialog.dataset.waterMode=p.depth>.1?'submerged':s.alt?'airborne':'surface';dialog.dataset.depthSource='authored-game-bed';dialog.dataset.skinStatus=JSON.stringify(skins);
+  const mode=p.depth>.1?'submerged':s.alt?'airborne':'surface';if(dialog.dataset.waterMode!==mode)dialog.dataset.waterMode=mode;if(!dialog.dataset.depthSource)dialog.dataset.depthSource='authored-game-bed';
  }};
 }

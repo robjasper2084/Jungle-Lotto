@@ -49,3 +49,10 @@ test('surface-only fallback preserves its depth lock and ordinary movement',()=>
  const v=fixtures({excluded:()=>true}),h=new UnifiedRiverHydro(0,0,0,{surfaceSpeedLimit:8});
  const s=run(h,2,{throttle:1,heave:1},v);assert.equal(s.pose.depth,0);assert(s.pose.z>0);
 });
+
+test('surface leap is an edge-triggered request, never an automatic second jump',()=>{
+ const leap=new RiverLeapInput(),s={pose:{depth:0},alt:0,recovery:0};
+ assert(leap.apply({},s,true).surfaceLeap);
+ assert(!leap.apply({},s,true).surfaceLeap);
+ leap.apply({},s,false);assert(!leap.apply({emergency:true},s,true).surfaceLeap);
+});
