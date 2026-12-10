@@ -10,3 +10,6 @@ Supported: existing ground/OneWheel, Cadillac, boats/hydroplane and hover/Jetson
 - Verify seven views using ground, OneWheel, Cadillac, boat/hydroplane, Hoverbike, Jetson, CORLEO; matched default FPP/TPP captures; no camera clipping at bridge, trees, indoors, shoreline or in flight. Exercise protected VR, photography, racing, multiplayer, Seabreacher and golf/fishing paths unchanged.
 - Preserve High/Ultra assets, original lighting, geometry, shadows, reflections and collision. Use original uninstrumented 90-second desktop and phone lanes with desktop p95 <= 50 ms (preferred <= 40 ms), zero >250 ms intervals; physical iPad evidence. No thresholds changed.
 - Do not merge or deploy from this unverified draft. Expanded camera angles can reveal different scene content; measure instead of claiming no performance cost.
+
+## Compatibility correction (December 10)
+Keep the original single V key or View-button FPP/TPP toggle; Shift+V cycles expanded views and Settings offers a direct accessible preset selector while supported. The original boat-browser cockpit assertion is unchanged. A prior desktop run failed because V from chase selected the next external view rather than cockpit; this correction requires fresh full native verification.
