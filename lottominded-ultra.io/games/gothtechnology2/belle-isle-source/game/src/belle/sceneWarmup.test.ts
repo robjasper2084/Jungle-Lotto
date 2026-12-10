@@ -323,3 +323,13 @@ test('a failing staged berth submission restores original visibility and does no
  await assert.rejects(warmup.prepare(),/berth compile failed/);assert.equal(berth.visible,false);assert.deepEqual(busy,[true,false]);assert.equal(sun.castShadow,true);
  fail=false;await warmup.prepare();assert.equal(calls,4);assert.equal(berth.visible,false);assert.deepEqual(busy,[true,false,true,false]);
 });
+
+test('historical collision replay reconstructs the exact archived warmup source and rejects unreviewed modifications',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {historicalCollisionSource,collisionSourceBlob,historicalReplayInputs}=await import('./stagedLandmarkCollisionSource.test-support.ts');
+ const file='src/belle/sceneWarmup.ts',current=readFileSync(new URL('./sceneWarmup.ts',import.meta.url));
+ const archived=historicalCollisionSource(file,current);
+ assert.equal(collisionSourceBlob(archived),historicalReplayInputs[file]);
+ assert.equal(collisionSourceBlob(archived),'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
+ assert.throws(()=>historicalCollisionSource(file,Buffer.concat([current,Buffer.from('\n// unreviewed change\n')])),/Exact reviewed integrated collision source/);
+});

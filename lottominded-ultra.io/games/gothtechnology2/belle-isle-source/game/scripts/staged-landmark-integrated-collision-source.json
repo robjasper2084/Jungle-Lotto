@@ -694,6 +694,77 @@
           "historicText": "export function yachtRay(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4,flight=false){if(Math.hypot(o.x-layout.center[0],o.z-layout.center[1])>75+max)return null;const steps=Math.max(1,Math.ceil(max/.08));for(let i=0;i<=steps;i++){const t=max*i/steps,x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;const local=yachtLocal(x,z);if(yachtBlocked(x,z,half,y)||(flight&&y>9.4&&((y<14&&yachtInside(x,z))||(y<20&&local.u>-14-half&&local.u< -half&&local.v> -11-half&&local.v<3+half))))return t;}return null;}\n"
         }
       ]
+    },
+    "src/belle/sceneWarmup.ts": {
+      "historicBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
+      "integratedBlob": "fb52cb3dcde7b388fe45b8f1d2a5ec7097cf1960",
+      "edits": [
+        {
+          "offset": 250,
+          "length": 94,
+          "historicText": ""
+        },
+        {
+          "offset": 2408,
+          "length": 159,
+          "historicText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
+        },
+        {
+          "offset": 2896,
+          "length": 302,
+          "historicText": ""
+        },
+        {
+          "offset": 3770,
+          "length": 2483,
+          "historicText": ""
+        },
+        {
+          "offset": 7022,
+          "length": 60,
+          "historicText": ""
+        },
+        {
+          "offset": 7307,
+          "length": 322,
+          "historicText": " checkStartupAbort(signal);return true;\n"
+        },
+        {
+          "offset": 8378,
+          "length": 59,
+          "historicText": ""
+        },
+        {
+          "offset": 9532,
+          "length": 238,
+          "historicText": ""
+        },
+        {
+          "offset": 9944,
+          "length": 228,
+          "historicText": "  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');\n"
+        },
+        {
+          "offset": 10593,
+          "length": 81,
+          "historicText": "   if(this.completed.has(key))return;\n"
+        },
+        {
+          "offset": 12570,
+          "length": 426,
+          "historicText": ""
+        },
+        {
+          "offset": 13982,
+          "length": 127,
+          "historicText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
+        },
+        {
+          "offset": 15817,
+          "length": 220,
+          "historicText": "    this.completed.add(key);\n"
+        }
+      ]
     }
   }
 }
