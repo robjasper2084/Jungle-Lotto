@@ -442,7 +442,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       ]);
       trafficDraws=bridgeTrafficDraws(jetson,cadillac,hoodie);
      }
-     if(trafficDraws)await warmTrafficPrograms(renderer,trafficDraws,view,scene);
+     if(trafficDraws){
+      const crossingDraws=new Set<T.Object3D>(trafficDraws);
+      scene.traverseVisible(object=>{
+       if('material' in object&&view.layers.test(object.layers))crossingDraws.add(object);
+      });
+      await warmTrafficPrograms(renderer,[...crossingDraws],view,scene);
+     }
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
@@ -544,10 +550,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    if(boatClubWarmup&&(x!==boatClubWarmup.x||z!==boatClubWarmup.z)){
     // Compile the Boat Club's five-light layout before the first bridge crossing.
     const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    const {x:sx,z:sz}=boatClubWarmup,sy=terrain.height(sx,sz);
+    const visible=rider.visible,restoreRider=stageBridgeWarmupRider(rider,sx,sy,sz,heading);
+    let restoreCamera:(()=>void)|undefined;
     try{
-     const {x:sx,z:sz}=boatClubWarmup;
-     await prepareView(sx,terrain.height(sx,sz),sz,heading,true,false);
+     rider.visible=true;
+     if(rider===hero.root&&photo&&!photo.active)restoreCamera=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
+     await prepareView(sx,sy,sz,heading,true,false);
     }finally{
+     try{restoreCamera?.();}finally{rider.visible=visible;restoreRider();}
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
     }
     return;
