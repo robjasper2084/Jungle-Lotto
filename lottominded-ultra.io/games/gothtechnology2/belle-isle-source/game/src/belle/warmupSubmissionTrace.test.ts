@@ -52,3 +52,40 @@ test('warmup material identity retains numeric runtime ids and represents missin
  assert.equal(warmupMaterialId({id:'42'}),null);
  assert.equal(warmupMaterialId({id:NaN}),null);
 });
+
+test('observes actual depth and color work, framebuffer bindings and final fence scheduling without new GL commands',()=>{
+ let clock=0;const events:string[]=[];const offscreen={};
+ const gl={FRAMEBUFFER:1,DRAW_FRAMEBUFFER:2,isContextLost:()=>false,
+  bindFramebuffer(_target:number,_handle:object|null){events.push('bind');clock+=1;},
+  drawElements(_mode:number,_count:number,_type:number,_offset:number){events.push('depth');clock+=2;},
+  blitFramebuffer(){events.push('depth blit');clock+=1;},
+  drawArraysInstanced(_mode:number,_first:number,_count:number,_instances:number){events.push('color');clock+=3;},
+  drawArrays(_mode:number,_first:number,_count:number){events.push('background');clock+=1;},
+  fenceSync(){assert.fail('no extra fence');},clientWaitSync(){assert.fail('no extra poll');},flush(){assert.fail('no extra flush');}};
+ const trace=createWarmupSubmissionTrace(gl as unknown as WebGL2RenderingContext,()=>clock);
+ const id={objectId:1,object:'bridge',materialId:2,material:'stone',materialType:'MeshStandardMaterial'};
+ trace.phase('depth-target-bind',()=>gl.bindFramebuffer(1,offscreen));
+ trace.phase('depth-render',()=>{trace.materialDraw({...id,pass:'depth'},()=>gl.drawElements(4,3,1,0));gl.blitFramebuffer();});
+ trace.phase('launch-target-bind',()=>gl.bindFramebuffer(1,null));
+ trace.phase('launch-render',()=>{
+  gl.drawArrays(4,0,6);
+  trace.materialDraw({...id,pass:'color'},()=>gl.drawArraysInstanced(4,0,21,171));
+ });
+ trace.detach();
+ trace.phase('final-fence-submit',()=>{events.push('original submit');clock+=3;});
+ trace.phase('final-fence-poll',()=>{events.push('original poll');clock+=2;});
+ const start=trace.beginFrameWait();clock+=250;trace.endFrameWait(start);
+ trace.phase('final-fence-poll',()=>{events.push('original poll');clock+=1;});
+ const r=trace.report();
+ assert.deepEqual(events,['bind','depth','depth blit','bind','background','color','original submit','original poll','original poll']);
+ assert.deepEqual(r.drawWork['depth-render:depth:offscreen-1'],{calls:1,elements:3,instances:1,instancedElements:3,unknownArguments:0});
+ assert.deepEqual(r.drawWork['launch-render:color:default'],{calls:1,elements:21,instances:171,instancedElements:3591,unknownArguments:0});
+ assert.equal(r.drawWork['launch-render:outside-material:default'].elements,6);
+ assert.deepEqual(r.phaseOperations['launch-render'].drawArraysInstanced,{calls:1,cpuMs:3,maxCpuMs:3});
+ assert.equal(r.phases['final-fence-submit'].cpuMs,3);
+ assert.deepEqual(r.phases['final-fence-poll'],{calls:2,cpuMs:3,maxCpuMs:2});
+ assert.deepEqual(r.phases['final-fence-frame-wait'],{calls:1,cpuMs:250,maxCpuMs:250});
+ assert.equal(r.phaseOperations['depth-render'].blitFramebuffer.calls,1);
+ assert.equal(r.checkpoints.length,0);
+ assert.equal(r.materialDraws.count,1);trace.release();
+});

@@ -196,6 +196,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  // context supports framebuffer binding; minimal test doubles need not.
  const trace=observeGrass&&typeof gl.bindFramebuffer==='function'?createWarmupSubmissionTrace(gl):undefined;
  const phase=<T>(name:string,work:()=>T,checkpoint=false)=>trace?trace.phase(name,work,checkpoint):work();
+ let finalFence:{elapsedMs:number;deadlineMs:number;pending:boolean;completed:number}|null=null;
  // Checkpoint before binding the scratch target, then after the initial
  // depth pass. Both are diagnostic-only: the original final fence still
  // decides readiness. No extra flush, wait loop or deadline extension.
@@ -222,8 +223,8 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     finally{geometry.setDrawRange(start,count);}
    };
    if(observeGrass&&launchView)precedingCheckpoint=checkpoint();
-   renderer.setRenderTarget(target);
-   renderer.render(scene,camera);
+   phase('depth-target-bind',()=>renderer.setRenderTarget(target));
+   phase('depth-render',()=>renderer.render(scene,camera));
    if(observeGrass&&launchView)depthCheckpoint=checkpoint();
   }
   if(observeGrass&&gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context before the launch draw');
@@ -269,9 +270,13 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const deadline=performance.now()+3000;
  let readinessStage:'fence'|'program'='fence';
  try{
-  gate.submitted();
-  while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline)
-   await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+  phase('final-fence-submit',()=>gate.submitted());
+  while(!phase('final-fence-poll',()=>gate.ready())&&!gl.isContextLost()&&performance.now()<deadline){
+   const waitStarted=trace?.beginFrameWait();
+   try{await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));}
+   finally{if(waitStarted!==undefined)trace?.endFrameWait(waitStarted);}
+  }
+  if(trace)finalFence={elapsedMs:Math.max(0,performance.now()-(deadline-3000)),deadlineMs:3000,pending:gate.pending,completed:gate.completed};
   if(strict()){
    if(gl.isContextLost())throw new VehicleReadinessError('GPU_CONTEXT_LOST','Ride shader preparation lost its WebGL context');
    if(gate.pending)throw new VehicleReadinessError('GPU_FENCE_TIMEOUT',`Ride draw preparation GPU completion was not confirmed; initial depth checkpoint=${checkpointStatus(depthCheckpoint)}; preceding commands checkpoint=${checkpointStatus(precedingCheckpoint)}; shore grass=${grassEvidence()}`);
@@ -299,7 +304,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  }finally{
   trace?.detach();
   if(trace){
-   try{console.info('[Belle warmup GPU trace] '+JSON.stringify({x,z,fullLaunchDraw,strict:strict(),...trace.report()}));}
+   try{console.info('[Belle warmup GPU trace] '+JSON.stringify({x,z,fullLaunchDraw,strict:strict(),finalFence,...trace.report()}));}
    catch{/* evidence collection cannot grant or revoke readiness */}
    finally{trace.release();}
   }
