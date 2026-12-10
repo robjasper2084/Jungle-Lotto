@@ -14,7 +14,10 @@ export class UltraArchitectureTextures {
  private pending?:Promise<void>;
  private controller?:AbortController;
  private enabled=false;
- constructor(private readonly load:Loader,private readonly prepare:(texture:T.Texture,signal:AbortSignal)=>Promise<unknown>){}
+ private readonly load:Loader;
+ private readonly prepare:(texture:T.Texture,signal:AbortSignal)=>Promise<unknown>;
+ private tail?:Promise<void>;
+ constructor(load:Loader,prepare:(texture:T.Texture,signal:AbortSignal)=>Promise<unknown>){this.load=load;this.prepare=prepare;}
  bind(kind:Surface,base:T.Texture):{value:T.Texture}{
   if(!isFamily(kind))return {value:base};
   let binding=this.bindings.get(kind);
@@ -36,8 +39,12 @@ export class UltraArchitectureTextures {
   this.enabled=true;
   const controller=new AbortController();this.controller=controller;
   const staged=new Map<Family,T.Texture>();
+  const previous=this.tail;
   const task=(async()=>{
    try{
+    // A rapid off/on switch cannot overlap the previous preparation lane.
+    if(previous)await previous.catch(()=>{});
+    if(controller.signal.aborted)throw controller.signal.reason;
     for(const kind of families){
      const texture=await this.load(kind,controller.signal);
      staged.set(kind,texture);
@@ -55,8 +62,8 @@ export class UltraArchitectureTextures {
     if(!controller.signal.aborted&&this.controller===controller){this.enabled=false;throw error;}
    }
   })();
-  this.pending=task;
-  void task.finally(()=>{if(this.pending===task)this.pending=undefined;}).catch(()=>{});
+  this.pending=task;this.tail=task;
+  void task.finally(()=>{if(this.pending===task)this.pending=undefined;if(this.tail===task)this.tail=undefined;}).catch(()=>{});
   return task;
  }
 }
@@ -83,7 +90,7 @@ function tier(renderer:T.WebGLRenderer){
  return value;
 }
 export function ultraArchitecturalColorUniform(renderer:T.WebGLRenderer,kind:Surface,base:T.Texture){
- return isFamily(kind)?tier(renderer).bind(kind,base):{value:base};
+ return renderer&&isFamily(kind)?tier(renderer).bind(kind,base):{value:base};
 }
 export function disableUltraArchitecturalTextures(renderer:T.WebGLRenderer){tiers.get(renderer)?.disable();}
 export function prepareUltraArchitecturalTextures(renderer:T.WebGLRenderer,enabled:boolean){

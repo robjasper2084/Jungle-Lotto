@@ -384,8 +384,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  let ultraSelection=0;
  const prepareUltraSelection=async()=>{
   const selection=++ultraSelection;
-  if(!world.quality.ultraActive||aaDevice.coarsePointer){ultraTexturePreparing=false;return;}
-  ultraTexturePreparing=true;clear();
+  if(!world.quality.ultraActive||aaDevice.coarsePointer){ultraTexturePreparing=false;resetFrameClock=true;const note=document.getElementById('ultra-quality-note');if(note)note.textContent='Ultra is optional; 4K architectural colors require supported desktop hardware.';return;}
+  ultraTexturePreparing=true;if(active)clear();
   const note=document.getElementById('ultra-quality-note');
   if(note)note.textContent='Preparing optional 4K architectural colors…';
   try{await world.prepareUltraTextures();if(selection===ultraSelection&&note)note.textContent=world.ultraTextureStats().resident.length===3?'Ultra 4K architectural colors ready.':'Ultra uses the original architectural colors on this device.';}

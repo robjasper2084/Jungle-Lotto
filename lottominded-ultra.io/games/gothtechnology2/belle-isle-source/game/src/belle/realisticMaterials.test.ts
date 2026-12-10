@@ -274,3 +274,10 @@ test('failed or cancelled Ultra texture preparation cannot publish partial color
  const fallback=failure.bind('concrete',base);await assert.rejects(failure.enable(),/decode/);
  assert.equal(fallback.value,base);assert.equal(disposed,2);assert.deepEqual(failure.stats.resident,[]);
 });
+
+test('rapid Ultra off/on serializes the cancelled preparation lane',async()=>{
+ const base=new T.Texture();const ready:T.Texture[]=[];let release!:(t:T.Texture)=>void,started=0;
+ const tier=new UltraArchitectureTextures(async()=>{started++;if(started===1)return await new Promise<T.Texture>(resolve=>{release=resolve;});const texture=new T.Texture();ready.push(texture);return texture;},async()=>{});
+ const binding=tier.bind('concrete',base),old=tier.enable();tier.disable();const next=tier.enable();assert.equal(started,1);assert.equal(binding.value,base);
+ release(new T.Texture());await old;await next;assert.equal(started,4);assert.equal(binding.value,ready[0]);tier.disable();assert.equal(binding.value,base);
+});
