@@ -447,11 +447,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       scene.traverseVisible(object=>{
        if('material' in object&&view.layers.test(object.layers))crossingDraws.add(object);
       });
-      // These pools are empty at the staged camera but enter the draw list
-      // farther up the canal under the same Boat Club lights.
-      for(const name of ['Canal and riparian exposed root systems','Dry fallen branches along wooded canals']){
-       const pool=scene.getObjectByName(name);
-       if(pool instanceof T.InstancedMesh&&pool.instanceMatrix.count&&view.layers.test(pool.layers))crossingDraws.add(pool);
+      // The mapped-shadow path already primes the entire island with these
+      // lights. On Smooth, include the pools that are still empty at this view.
+      if(!renderer.shadowMap.enabled){
+       for(const name of ['Canal and riparian exposed root systems','Dry fallen branches along wooded canals']){
+        const pool=scene.getObjectByName(name);
+        if(pool instanceof T.InstancedMesh&&pool.instanceMatrix.count&&view.layers.test(pool.layers))crossingDraws.add(pool);
+       }
       }
       await warmTrafficPrograms(renderer,[...crossingDraws],view,scene);
      }
