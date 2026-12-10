@@ -1,0 +1,50 @@
+# Ultra Cinematic — Higgsfield asset intake and integration checklist
+
+Status: planning and source verification only. No candidate is approved for runtime use. Baseline source 6d289666719d48168ea02b8f7b3daf32054ffba5. Existing world-refresh inventory: 29 source families including water, 57 runtime files, 14,334,856 bytes; original source dimensions 2048², delivered color 1024²/detail 512². Dedicated shoreline files already exist. These are enhancement candidates, not proof of missing files.
+
+## Candidate source receipts
+
+All three jobs completed on 2026-12-10, using Higgsfield GPT Image 2.6, requested 4K square. Downloaded and decoded in Higgsfield media sandbox: actual 2880×2880, NOT 4096×4096. Each cost 3.25 credits. Opposite edge mean absolute RGB difference measured on decoded RGB (0–255), not a sufficient visual seam test.
+
+| Material | Job | Bytes | SHA-256 | Horizontal / vertical edge difference |
+|---|---|---:|---|---|
+| Concrete | 3670c3e0-4be6-4e14-af76-014f5562c2f5 | 11947884 | 709508db358d0f00e8726860ba60844eda1278972f14c6ec61c840e26219352d | 14.403 / 18.629 |
+| Limestone | a8ec39fe-1ada-4162-92b0-f5cafa4b41f9 | 11103344 | 7b5949d67ed7f64664faecb556ee4bfdf01e381e58d05c3c3913639ec2fda4f4 | 10.926 / 12.540 |
+| Brick | 8bb40955-7699-4303-8063-8193d0ddb097 | 11476906 | 174e7bf0edc12ca66756b6d75b4b2ac724183811b886364860d8ab2bc96da639 | 9.207 / 10.006 |
+
+Raw candidate total 34,528,134 bytes. Do not ship raw images or mislabel as native 4K. Edge processing, lighting neutralization, color comparison and optional 4096² upscale are required; record native versus upscaled dimensions. If new sources alter historical appearance, prefer upscale of the existing source. No claim of visual inspection or release-quality material approval.
+
+## Intake list
+
+Proposed optional assets under public/belle/ultra-skins/ (not present or wired yet). For every row retain the original corresponding High texture or dedicated shoreline material as fallback. Target 4096² only where visible improvement is measured; use 2048² or existing assets elsewhere. Derived detail maps must be described as derived, not scanned PBR. Preserve authored optics, alpha, signs and UVs.
+
+| Priority | Material | Proposed file | Method | Scope |
+|---|---|---|---|---|
+| P0 | concrete | concrete-color.webp | Higgsfield candidate | MacArthur bridge and structural surfaces |
+| P0 | limestone | limestone-color.webp | Higgsfield candidate | Historic architecture and stone |
+| P0 | brick | brick-color.webp | Higgsfield candidate | Detroit masonry |
+| P0 | shore wet | waterline.webp | Upscale original if appearance matches | Wet shoreline |
+| P0 | shore gravel | scree.webp | Upscale original | Riverbank |
+| P1 | asphalt | asphalt-color.webp | Upscale original | Roads |
+| P1 | wood | wood-color.webp | Upscale or regenerate after comparison | Boardwalks |
+| P1 | bark | bark-color.webp | Upscale original | Trees |
+| P1 | paint | paint-color.webp | Selective upscale | Vehicle finishes |
+| P1 | metal | metal-color.webp | Selective upscale | Vehicle panels |
+| P2 | bronze | bronze-color.webp | Upscale original | Monuments |
+| P2 | copper | copper-color.webp | Upscale original | Roofs |
+| P2 | marble | marble-color.webp | Upscale original | Monuments |
+| P2 | ceramic | ceramic-color.webp | Upscale original | Architectural tiles |
+| P2 | leather | leather-color.webp | Selective upscale | Interiors |
+
+## Acceptance checklist
+
+- [ ] Decode and hash every source, record provider, job ID, license/use rights, actual dimensions, processing recipe and encoded runtime bytes.
+- [ ] Inspect 2×2 repeats and mip transitions, correct seams without creating borders; compare original and replacement under matched neutral daylight and night.
+- [ ] Preserve material identity, UVs, authored color/roughness/alpha, geometry and collisions; use compatible derived detail only when necessary.
+- [ ] Produce optional compressed KTX2/Basis variants if supported by the pinned Three.js loader; verify actual GPU format and fallback. Never assume WebP file compression equals GPU memory compression.
+- [ ] Use lazy bounded loading, deduplicated requests, shared references, mipmaps, cancellation and disposal. No Ultra assets fetched in High, Smooth or Automatic. Restore original bindings on switch or failure; test context loss and deferred assets.
+- [ ] Measure GPU memory on desktop and physical M1 iPad; 4096² RGBA8 is 64 MiB before mipmaps (~85.33 MiB with full mip chain), so do not load all fifteen at once.
+- [ ] Check actual publication media inventory and package <1024 MiB; retain original assets and all existing checks.
+- [ ] Exact source typecheck/test/build; High matched-view pixel parity; Ultra real gameplay bridge/shore/building/vehicle screenshots; 90-second native desktop High p95 <=50 ms (preferred <=40 ms) and zero stalls >250 ms; verify phone and physical iPad. Ultra targets 60 FPS desktop/30 FPS iPad remain targets, not results.
+- [ ] Missing mesh assets: identify actual named absent or placeholder geometry through gameplay and inventory before generating any models; no speculative wholesale replacement.
+- [ ] Keep PR draft and unmerged pending evidence.
