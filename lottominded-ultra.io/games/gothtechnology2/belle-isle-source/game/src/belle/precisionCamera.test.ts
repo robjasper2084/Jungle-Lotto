@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {cameraFraming,cameraViews,nextCameraView,GyroIntegrator,defaultGyroSettings,readGyroSettings,type GyroSettings} from './precisionCamera.ts';
 const off:GyroSettings={...defaultGyroSettings,stabilization:'off'};
 function integrate(rate:number,interval:number,settings:GyroSettings=off,angle=0){
@@ -39,4 +40,14 @@ test('expanded cycle, restricted cycle, exact original chase framing, mirrored s
   assert.equal(cameraFraming('shoulder-right',mode).side,-cameraFraming('shoulder-left',mode).side);
   assert.ok(cameraFraming('elevated',mode).heightDelta>cameraFraming('wide',mode).heightDelta);
  }
+});
+
+test('one-press V returns every external preset to the original cockpit; all seven views remain explicit',()=>{
+ for(const view of cameraViews){assert.equal(nextCameraView(view,false),view==='fpp'?'chase':'fpp');}
+ const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8'),html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
+ assert.match(main,/function cycleView\(advanced=false\)/);assert.match(main,/advanced&&expandedViews\(\)/);
+ assert.equal(main.split("if(e.code==='KeyV')cycleView(e.shiftKey);").length-1,2);
+ assert.ok(main.includes("el('view').onclick=()=>cycleView();"));assert.ok(main.includes("cameraViews.includes(next))selectCameraView(next)"));
+ const picker=html.match(/<select id="camera-preset"[^>]*>(.*?)<\/select>/s);assert.ok(picker);
+ for(const view of cameraViews)assert.ok(picker[1].includes('value="'+view+'"'));
 });
