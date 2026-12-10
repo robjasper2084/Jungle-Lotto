@@ -10,9 +10,8 @@ import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false){
  const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
- const gl=renderer.getContext() as WebGL2RenderingContext;
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
@@ -59,7 +58,8 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.setRenderTarget(null);
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
-   renderer.render(scene,launchView);
+   if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
+   else renderer.render(scene,launchView);
   }
  }finally{
   renderer.renderBufferDirect=draw;rider.visible=visible;
@@ -73,6 +73,51 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   target?.dispose();
  }
  if(renderer.info?.programs?.length)await verifyWarmDrawPrograms(renderer,epoch);
+ await waitForWarmupGpu(renderer,epoch,x,z,fullLaunchDraw,!!launchView);
+}
+
+// SwiftShader queues a large amount of CPU work even for a one-pixel scissor.
+// Submit each original color draw exactly once, in order. Keep the same target
+// and depth contents across slices. Full-screen and hardware draws stay atomic.
+async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera,epoch:AbortSignal,x:number,z:number){
+ const draw=renderer.renderBufferDirect;
+ const autoClear=renderer.autoClear;
+ const batchSize=32;
+ const order:{object:Object3D;material:unknown;geometry:unknown;group:unknown}[]=[];
+ for(let first=0;;first+=batchSize){
+  assertPreparationEpoch(renderer,epoch);
+  let index=0;
+  try{
+   if(first>0)renderer.autoClear=false;
+   renderer.renderBufferDirect=function(camera,drawScene,geometry,material,object,group){
+    if(camera!==view||!drawScene){
+     draw.call(this,camera,drawScene,geometry,material,object,group);
+     return;
+    }
+    const slot=index++;
+    if(first===0)order.push({object,material,geometry,group});
+    else{
+     const expected=order[slot];
+     if(expected?.object!==object||expected.material!==material||expected.geometry!==geometry||expected.group!==group){
+      throw Error('Launch scene changed during software preparation');
+     }
+    }
+    if(slot>=first&&slot<first+batchSize)draw.call(this,camera,drawScene,geometry,material,object,group);
+   };
+   renderer.render(scene,view);
+  }finally{
+   renderer.renderBufferDirect=draw;
+   renderer.autoClear=autoClear;
+  }
+  if(index!==order.length)throw Error('Launch draw count changed during software preparation');
+  if(first+batchSize>=index)return;
+  // The caller verifies every program and fences the last slice.
+  await waitForWarmupGpu(renderer,epoch,x,z,false,true);
+ }
+}
+
+async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean){
+ const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);

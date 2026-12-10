@@ -82,6 +82,39 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
+test('software startup submits every original draw in order once and fences each bounded batch',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();
+ const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
+ const gl={isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,
+  flush(){},deleteSync(){completed++;}};
+ const calls:number[][]=[];
+ let slot=0,completed=0;
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{
+  assert.equal(geometry.drawRange.count,Infinity);
+  calls.at(-1)!.push(slot);
+ };
+ const r={
+  shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){
+   assert.equal(completed,calls.length);
+   assert.equal(this.autoClear,calls.length===0);
+   calls.push([]);
+   for(slot=0;slot<67;slot++)this.renderBufferDirect(view,scene,geometry,material,mesh,null!);
+  }
+ };
+ try{
+  await warmRideShadows(r as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
+  const expected=Array.from({length:67},(_,i)=>i);
+  assert.deepEqual(calls.flat(),expected);
+  assert(calls.every(batch=>batch.length<=32));
+  assert.equal(completed,calls.length);
+  assert.equal(r.renderBufferDirect,draw);
+  assert.equal(r.autoClear,true);
+ }finally{geometry.dispose();material.dispose();}
+});
+
 test('explicit authored actor preparation restores culling and visibility even when a draw fails',async()=>{
  const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
  rider.add(mesh);rider.visible=false;scene.add(rider);mesh.frustumCulled=true;
