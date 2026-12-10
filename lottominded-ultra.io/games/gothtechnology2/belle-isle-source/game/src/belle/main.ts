@@ -17,7 +17,10 @@ import {prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
-import {SceneWarmup} from './sceneWarmup.ts';
+import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
+import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
+import {preloadBridgeCadillac} from './roadTraffic.mjs';
+import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
@@ -402,6 +405,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
+   let trafficDraws:T.Mesh[]|undefined;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -433,11 +438,33 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      else await world.prepareNearbyBerths(x,z,view);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
+     if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
+      sceneWarmup.primeIsland();
+      const [jetson,cadillac,hoodie]=await Promise.all([
+       preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
+      ]);
+      trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
+     }
+     if(trafficDraws){
+      const crossingDraws=new Set<T.Object3D>(trafficDraws);
+      scene.traverseVisible(object=>{
+       if('material' in object&&view.layers.test(object.layers))crossingDraws.add(object);
+      });
+      // The mapped-shadow path already primes the entire island with these
+      // lights. On Smooth, include the pools that are still empty at this view.
+      if(!renderer.shadowMap.enabled){
+       for(const name of ['Canal and riparian exposed root systems','Dry fallen branches along wooded canals']){
+        const pool=scene.getObjectByName(name);
+        if(pool instanceof T.InstancedMesh&&pool.instanceMatrix.count&&view.layers.test(pool.layers))crossingDraws.add(pool);
+       }
+      }
+      await warmTrafficPrograms(renderer,[...crossingDraws],view,scene);
+     }
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup);
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
    };
    const warmApproach=warmCrossing&&appleMetal;
@@ -530,6 +557,22 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      const stationX=x+approachX*fraction,stationZ=z+approachZ*fraction;
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
     }
+   }
+   if(boatClubWarmup&&(x!==boatClubWarmup.x||z!==boatClubWarmup.z)){
+    // Compile the Boat Club's five-light layout before the first bridge crossing.
+    const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    const {x:sx,z:sz}=boatClubWarmup,sy=terrain.height(sx,sz);
+    const visible=rider.visible,restoreRider=stageBridgeWarmupRider(rider,sx,sy,sz,heading);
+    let restoreCamera:(()=>void)|undefined;
+    try{
+     rider.visible=true;
+     if(rider===hero.root&&photo&&!photo.active)restoreCamera=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
+     await prepareView(sx,sy,sz,heading,true,false);
+    }finally{
+     try{restoreCamera?.();}finally{rider.visible=visible;restoreRider();}
+     if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
+    }
+    return;
    }
    if(primeGameplay&&appleMetal){
     // The title flyover primes different lighting and visible pools.

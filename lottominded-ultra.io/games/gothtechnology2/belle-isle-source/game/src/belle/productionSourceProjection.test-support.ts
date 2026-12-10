@@ -5,12 +5,13 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/production-source-projection-20261209.json' with {type:'json'};
+import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 type Projection={integratedBlob:string;previousBlob:string;edits:{offset:number;length:number;currentText:string;previousText:string}[]};
 const inputs:Readonly<Partial<Record<string,Projection>>>=fixture.inputs;
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 export const productionProjectionInputs=inputs;
-export function reviewedProductionSource(file:string,bytes:Buffer):Buffer{
- const projection=inputs[file];if(!projection||blob(bytes)!==projection.integratedBlob)return bytes;
+function reverseExact(file:string,bytes:Buffer,projection:Projection|undefined):Buffer{
+ if(!projection||blob(bytes)!==projection.integratedBlob)return bytes;
  let cursor=0;const sections:Buffer[]=[];
  for(const edit of projection.edits){
   assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>=0&&edit.offset>=cursor&&edit.offset+edit.length<=bytes.length,'Invalid production projection '+file);
@@ -20,4 +21,9 @@ export function reviewedProductionSource(file:string,bytes:Buffer):Buffer{
  sections.push(bytes.subarray(cursor));const restored=Buffer.concat(sections);
  assert.equal(blob(restored),projection.previousBlob,'Exact prior reviewed source '+file);
  return restored;
+}
+
+const gpuInputs:Readonly<Partial<Record<string,Projection>>>=gpuCandidate.inputs;
+export function reviewedProductionSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,reverseExact(file,bytes,gpuInputs[file]),inputs[file]);
 }
