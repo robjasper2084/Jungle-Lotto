@@ -80,3 +80,54 @@ test('omit reviewed authoring captures and the unused backup while retaining run
   'lottominded-ultra.io/assets/video/lm-feature-portal-loop.mp4',
  ])assert.equal(isDevelopmentOnlySource(file),false,file);
 });
+
+
+// Compare the actual replacement matcher to the original reference semantics.
+import {mediaReferenceTokens,scanReferenceTokens} from './pages-reference-scan.mjs';
+async function assertReferenceParity(tokens,texts){
+ const corpus=texts.join('\n').toLowerCase();
+ assert.deepEqual([...await scanReferenceTokens(tokens,texts)].sort(),
+  [...new Set(tokens.filter(token=>corpus.includes(token)))].sort());
+}
+test('reference scan retains exact raw, URI, basename, case and substring matches',async()=>{
+ const files=['video/Red & Blue.MP4','images/Café.JPG','other/Café.JPG','media/missing.png','audio/Σ.mp3','a/b\nc.gif'];
+ const tokens=files.flatMap(mediaReferenceTokens);
+ const texts=['prefix RED%20%26%20BLUE.MP4 suffix','xCAF%C3%89.JPGx','ΟΣ.MP3','a/b','c.gif'];
+ await assertReferenceParity(tokens,texts);
+ const matches=await scanReferenceTokens(tokens,texts);
+ assert.deepEqual(files.map(f=>mediaReferenceTokens(f).some(token=>matches.has(token))),
+  files.map(f=>mediaReferenceTokens(f).some(token=>texts.join('\n').toLowerCase().includes(token))));
+});
+test('reference scan preserves separators, UTF-16, contextual lowercase and overlapping suffixes',async()=>{
+ await assertReferenceParity(['a','aa','aaa','ba','aba','\n','a\nb','ab','','missing'],['BAAA','BABA']);
+ await assertReferenceParity(['σ','ς','οσ','ος','οσ\nα','ος\nα','i\u0307','😀','\ud83d','\ude00','é'],['ΟΣ','Α İ 😀 É']);
+ await assertReferenceParity(['','no'],[]);
+ await assertReferenceParity(['\n','a\n\nb','ab'],['a','','b']);
+});
+test('deterministic varied reference corpora match original substring semantics',async()=>{
+ let seed=73;
+ const rand=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n;};
+ const letters=['a','b','c','A','Σ','Ο','İ','\n','😀',"'","%"," "];
+ const gen=n=>Array.from({length:n},()=>letters[rand(letters.length)]).join('');
+ for(let k=0;k<600;k++){
+  const texts=Array.from({length:rand(7)},()=>gen(rand(25)));
+  const corpus=texts.join('\n').toLowerCase();
+  const tokens=Array.from({length:25},()=>gen(rand(8)).toLowerCase());
+  for(let i=0;i<12;i++){const j=rand(corpus.length+1);tokens.push(corpus.slice(j,j+rand(12)));}
+  await assertReferenceParity(tokens,texts);
+ }
+});
+test('reference scan consumes a corpus exceeding the V8 string limit without joining it',async()=>{
+ const block='x'.repeat(1024*1024);
+ let read=0;
+ async function* texts(){
+  yield 'Asset.PNG';
+  for(let i=0;i<520;i++){read++;yield block;}
+ }
+ assert.deepEqual([...await scanReferenceTokens(['asset.png'],texts())],['asset.png']);
+ assert.equal(read,520);
+});
+test('reference scan propagates a later read failure even when every token matched',async()=>{
+ async function* texts(){yield 'MATCH';throw Error('unreadable reference');}
+ await assert.rejects(scanReferenceTokens(['match'],texts()),/unreadable reference/);
+});
