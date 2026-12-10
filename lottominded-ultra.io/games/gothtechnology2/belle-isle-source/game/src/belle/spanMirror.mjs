@@ -19,12 +19,12 @@ export function spanMirror(world,bridge,r){
   u.biReflect.value=0;
   const enhanced=ultra&&!r.xr.isPresenting&&camera.userData.tabletFlightView!==true&&r.capabilities.maxTextureSize>=1536;
   const width=enhanced?1536:768,height=width/2;
-  // Resize only on a tier transition. Invalidate the old projection before sampling.
-  if(mirror){const target=mirror.getRenderTarget();if(target.width!==width||target.height!==height){target.setSize(width,height);last=-Infinity;}}
-
   if(!probe?.islandPhoto.value||q==='smooth'||r.xr.isPresenting||camera.position.y<.04||camera.position.distanceToSquared(center)>720**2)return;
   camera.updateMatrixWorld();
   if(!frustum.setFromProjectionMatrix(proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsBox(bound))return;
+  // Resize only when the reflection is actually visible. Do not allocate or
+  // invalidate GPU targets during distant, underwater or disabled views.
+  if(mirror){const target=mirror.getRenderTarget();if(target.width!==width||target.height!==height){target.setSize(width,height);last=-Infinity;}}
   if(!mirror){
    mirror=new Reflector(new T.PlaneGeometry(1,1),{textureWidth:width,textureHeight:height,multisample:0,clipBias:.0001});
    mirror.rotation.x=-Math.PI/2;mirror.updateMatrixWorld();

@@ -12,6 +12,7 @@ import {batchStaticArchitecture} from './staticArchitectureBatch.ts';
 import {cullMacArthurSpans,type MacArthurUvReceipt} from './macArthurSpanCulling.ts';
 import {addCoastGuard} from './coastGuard.ts';
 import {WorldQuality,dynamicShadowsEnabled} from './worldQuality.ts';
+import {setUltraSurfaceQuality} from './ultraSurfacePolicy.ts';
 import {WorldFrameWork,ShadowMapCadence,directionalCasterEligible,ScenePreparationQueue,softwareWebGLRenderer,deferredSceneryRadius,islandRenderOrder} from './worldPerformancePolicy.ts';
 import {LocalLightPool} from './localLighting.ts';
 import {createRiverTraffic} from './riverTraffic.ts';
@@ -392,6 +393,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  renderer.shadowMap.autoUpdate=false;
  renderer.shadowMap.needsUpdate=true;
  const quality=new WorldQuality((q,mappedLayout,ultra)=>{
+  setUltraSurfaceQuality(renderer,ultra);
   const dynamicShadows=dynamicShadowsEnabled(q);
   renderer.shadowMap.enabled=mappedLayout;
   shadowCadence.reset();

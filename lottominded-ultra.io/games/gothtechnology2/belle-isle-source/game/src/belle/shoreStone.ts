@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {startupResource,warmTextureList} from './startupWork.ts';
 
@@ -71,7 +72,8 @@ export function shoreStoneBound(geometry:T.BufferGeometry){
 export function shoreStoneMaterial(skins:ShoreRockSkins){
  const material=new T.MeshStandardMaterial({name:'Weathered shoreline limestone',roughness:.89});
  material.userData.shoreRockSkins=true;
- material.onBeforeCompile=shader=>{
+ material.onBeforeCompile=(shader,renderer)=>{
+  shader.uniforms.belleUltraShore=ultraSurfaceUniform(renderer);
   shader.uniforms.dryShoreSkin={value:skins.dry};shader.uniforms.wetShoreSkin={value:skins.wet};
   shader.vertexShader='varying vec3 rockWorld; varying float rockFaceHeight;\n'+shader.vertexShader
    .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
@@ -90,7 +92,7 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
     #endif
     rockWorld=(modelMatrix*rockPosition).xyz;
    `);
-  shader.fragmentShader='varying vec3 rockWorld; varying float rockFaceHeight; uniform sampler2D dryShoreSkin; uniform sampler2D wetShoreSkin;\n'+`
+  shader.fragmentShader='varying vec3 rockWorld; varying float rockFaceHeight; uniform sampler2D dryShoreSkin; uniform sampler2D wetShoreSkin; uniform float belleUltraShore;\n'+`
    vec3 shoreSkin(sampler2D skin,vec3 point,vec3 weights,vec3 dx,vec3 dy){
     return textureGrad(skin,point.zy,dx.zy,dy.zy).rgb*weights.x+
            textureGrad(skin,point.xz,dx.xz,dy.xz).rgb*weights.y+
@@ -125,6 +127,11 @@ export function shoreStoneMaterial(skins:ShoreRockSkins){
     diffuseColor.rgb=skin*(.64+.84*diffuseColor.rgb)*contact;
     roughnessFactor=mix(.86,.49,wet);
     float mineralHeight=dot(skin,vec3(.2126,.7152,.0722))*.012;
+    if(belleUltraShore>.5){
+     // Only the mapped wet band gains a tighter specular lobe.
+     roughnessFactor=mix(roughnessFactor,.28,wet*wet*.75);
+     mineralHeight*=1.18;
+    }
    `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
     vec3 tx=cross(sy,normal),ty=cross(normal,sx);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 import {inside,segment,type ParkMap,type ParkTerrain,type Point} from './terrain.ts';
 
 const width=4;
@@ -81,11 +82,12 @@ export function buildRiverBank(map:ParkMap,terrain:Pick<ParkTerrain,'height'|'be
 
 export function riverBankMaterial(scree:T.Texture){
  const material=new T.MeshStandardMaterial({name:'Weathered river waterline',side:T.DoubleSide,roughness:.93});
- material.onBeforeCompile=shader=>{
+ material.onBeforeCompile=(shader,renderer)=>{
+  shader.uniforms.belleUltraBank=ultraSurfaceUniform(renderer);
   shader.uniforms.riverScreeSkin={value:scree};
   shader.vertexShader='attribute float bankArmor; varying float rockBed; attribute float bankAcross; varying float riverAcross; varying vec3 riverPoint;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
    '#include <worldpos_vertex>\nrockBed=bankArmor;riverAcross=bankAcross;riverPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
-  shader.fragmentShader='uniform sampler2D riverScreeSkin; varying float rockBed; varying float riverAcross; varying vec3 riverPoint;\n'+shoreTextureNoise+shader.fragmentShader;
+  shader.fragmentShader='uniform sampler2D riverScreeSkin; uniform float belleUltraBank; varying float rockBed; varying float riverAcross; varying vec3 riverPoint;\n'+shoreTextureNoise+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
    vec2 riverXZ=riverPoint.xz;
    float riverPatch=shoreNoise(riverXZ*.31);
@@ -112,6 +114,7 @@ export function riverBankMaterial(scree:T.Texture){
    diffuseColor.rgb*=mix(mix(riverMud,bed,rockBed),riverGrass,grassLip);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    roughnessFactor=mix(roughnessFactor,.52,riverWet*.78);
+   if(belleUltraBank>.5)roughnessFactor=mix(roughnessFactor,.32,riverWet*riverWet*(1.-grassLip)*.72);
   `);
  };material.customProgramCacheKey=()=> 'packed-river-waterline-v3';
  return material;

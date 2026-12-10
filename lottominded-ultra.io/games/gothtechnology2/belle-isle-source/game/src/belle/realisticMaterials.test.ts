@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {surfaceKind} from './realisticMaterialRules.ts';
+import {setUltraSurfaceQuality,ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 test('exact marina hull/canvas finishes avoid concrete without changing unrelated architecture',()=>{
  assert.equal(surfaceKind('DYC navy hull','DYC_moored_boats_DYC_navy_hull'),'paint');
  assert.equal(surfaceKind('DYC marine canvas','DYC_moored_boats_DYC_marine_canvas'),'cloth');
@@ -138,6 +139,14 @@ test('all four surface combinations share shader source while retaining their ow
   material.onBeforeCompile(shader,renderer);return shader;
  };
  const shaders=meshes.map(mesh=>compile(mesh.material));
+ const ultra=ultraSurfaceUniform(renderer);
+ assert.equal(ultra.value,0);
+ for(const shader of shaders){assert.equal(shader.uniforms.belleUltraSurface,ultra);assert.equal(shader.uniforms.skinPolish.value,0);}
+ const versions=meshes.map(mesh=>mesh.material.version);
+ setUltraSurfaceQuality(renderer,true);
+ assert.equal(ultra.value,1);assert.equal(ultraSurfaceUniform({}).value,0);
+ setUltraSurfaceQuality(renderer,false);assert.equal(ultra.value,0);
+ assert.deepEqual(meshes.map(mesh=>mesh.material.version),versions,'mode changes do not invalidate shader programs');
  assert.equal(authoredCalls,4,'each material prepares its own uniform bindings even with a common program');
  assert.equal(new Set(shaders.map(shader=>shader.vertexShader)).size,1);
  assert.equal(new Set(shaders.map(shader=>shader.fragmentShader)).size,1);
@@ -225,4 +234,14 @@ test('all four surface combinations share shader source while retaining their ow
  });
  for(const material of created)material.dispose();source.dispose();atlas.dispose();normalMap.dispose();planes.dispose();solid.dispose();
  for(const texture of loaded.values())texture.dispose();
+});
+
+test('Ultra surface uniform is renderer-local and persists through tier transitions',()=>{
+ const a={},b={},first=ultraSurfaceUniform(a);
+ assert.equal(first.value,0);
+ setUltraSurfaceQuality(a,true);setUltraSurfaceQuality(a,true);
+ assert.equal(first.value,1);assert.equal(ultraSurfaceUniform(a),first);
+ assert.equal(ultraSurfaceUniform(b).value,0);
+ setUltraSurfaceQuality(a,false);assert.equal(first.value,0);
+ assert.equal(ultraSurfaceUniform(undefined).value,0);
 });

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 import {startupPool,startupResource,warmTextureList} from './startupWork.ts';
 import {retrySurfaceTexture} from './surfaceRetry.ts';
 import {surfaceKind,type Surface} from './realisticMaterialRules.ts';
@@ -81,7 +82,7 @@ export function applyRealisticMaterials(root:T.Object3D,context='',prepareBase?:
     // The scale, pigment and relief belong to the material. A roof and a
     // limestone wall can use one linked shader with their own texture inputs.
     Object.assign(shader.uniforms,{skinColor:{value:textures.color},skinDetail:{value:textures.detail},
-     skinProfile:{value:new T.Vector3(scale,blend,relief)},skinPlanar:{value:planar}});
+     skinProfile:{value:new T.Vector3(scale,blend,relief)},skinPlanar:{value:planar},belleUltraSurface:ultraSurfaceUniform(renderer),skinPolish:{value:kind==='paint'||kind==='metal'||kind==='graphite'?1:0}});
     shader.vertexShader=`varying vec3 skinPosition;varying vec3 skinNormal;
 #ifdef BELLE_ORIGINAL_SURFACE_COORDS
 attribute vec3 originalSurfacePosition;attribute vec3 originalSurfaceNormal;
@@ -95,7 +96,7 @@ skinPosition=position;skinNormal=normal;
 #endif`);
     // Projection and pigment are material uniforms, so the same authored base
     // shader can keep one program across these four surface combinations.
-    shader.fragmentShader=`varying vec3 skinPosition;varying vec3 skinNormal;uniform sampler2D skinColor;uniform sampler2D skinDetail;uniform vec3 skinProfile;uniform bool skinPlanar;
+    shader.fragmentShader=`varying vec3 skinPosition;varying vec3 skinNormal;uniform sampler2D skinColor;uniform sampler2D skinDetail;uniform vec3 skinProfile;uniform bool skinPlanar;uniform float belleUltraSurface,skinPolish;
 vec3 skinWeights(){
  vec3 w=normalize(skinNormal);w*=w;w*=w;w*=w;return w/max(.0001,w.x+w.y+w.z);
 }
@@ -125,6 +126,8 @@ if(skinProfile.y>0.&&skinFade>0.){
 `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
 roughnessFactor=clamp(roughnessFactor+(skinD.r-.5)*.16*skinFade,.08,1.);
+// Ultra only: tighten existing painted/metallic finishes using the same maps.
+if(belleUltraSurface>.5&&skinPolish>.5)roughnessFactor=max(.08,roughnessFactor*(1.-.16*skinFade));
 `);
     // Surface-gradient bump detail also works on meshes without UVs and alongside their existing normals.
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -132,6 +135,8 @@ vec3 skinDx=dFdx(-vViewPosition),skinDy=dFdy(-vViewPosition);
 vec3 skinRx=cross(skinDy,normal),skinRy=cross(normal,skinDx);
 float skinDet=dot(skinDx,skinRx);
 vec2 skinGradient=vec2(dFdx(skinD.g),dFdy(skinD.g))*skinProfile.z*skinFade;
+// Reuse already sampled micro-relief; no additional texture lookup or pass.
+if(belleUltraSurface>.5)skinGradient*=1.22;
 vec3 skinGrad=sign(skinDet)*(skinGradient.x*skinRx+skinGradient.y*skinRy);
 normal=normalize(abs(skinDet)*normal-skinGrad);
 `);
