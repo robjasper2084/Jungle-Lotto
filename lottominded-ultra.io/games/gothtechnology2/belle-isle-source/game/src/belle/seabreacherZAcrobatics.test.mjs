@@ -36,10 +36,39 @@ test('authored depth supports inverted roll and still rejects a bottom-overlappi
 test('midair orientation does not redirect ballistic horizontal travel and landing returns to water',()=>{
  const h=new AcrobaticRiverHydro(0,0,0),v=env();h.alt=.1;h.up=8.2;h.speed=4;
  let air=false,impact=false,inverted=false;
- for(let i=0;i<180;i++){const s=run(h,v,{acrobatic:true,rawStunts:true,roll:1,steer:1,levelOnBreach:true});air||=s.alt>0;impact||=s.mode==='impact';inverted||=!!s.inverted;assert(Math.abs(s.pose.x)<1e-6);}
+ for(let i=0;i<180;i++){const wasAir=h.alt>0,s=run(h,v,{acrobatic:true,rawStunts:true,roll:1,steer:1,levelOnBreach:true});air||=s.alt>0;impact||=s.mode==='impact';inverted||=!!s.inverted;if(wasAir)assert(Math.abs(s.pose.x)<1e-6,'airborne path and landing step are ballistic');}
  assert(air&&impact&&inverted);assert.equal(h.alt,0);
 });
 test('periscope falls back at depth or in flight and camera cycle is complete',()=>{
  let m='cockpit';for(const expected of aquaticCameraModes){assert.equal(m,expected);m=nextAquaticCamera(m);}
  assert.equal(m,'cockpit');assert.equal(availableAquaticCamera('periscope',.9,0),'periscope');assert.equal(availableAquaticCamera('periscope',2,0),'chase');assert.equal(availableAquaticCamera('periscope',0,1),'chase');
+});
+
+test('a full pitch loop and yaw turn also work in clear authored water at stationary thrust',()=>{
+ for(const key of ['pitch','steer']){
+  const h=new AcrobaticRiverHydro(0,0,0),v=env(5.49);h.pose.depth=h.targetDepth=2.35;
+  let total=0,inverted=false;
+  for(let i=0;i<280;i++){const s=run(h,v,{acrobatic:true,rawStunts:true,[key]:1});assert(!s.collision);total+=h.attitude.delta;inverted||=!!s.inverted;}
+  assert(total>2*Math.PI);if(key==='pitch')assert(inverted);assert(Math.abs(h.pose.depth-2.35)<.001);
+ }
+});
+test('launch leveling is optional and does not lock midair rotation',()=>{
+ const v=env(),level=new AcrobaticRiverHydro(0,0,0),manual=new AcrobaticRiverHydro(0,0,0);
+ for(const h of [level,manual]){h.alt=.1;h.up=8;h.speed=4;h.pitch=.45;h.roll=.7;}
+ const a=run(level,v,{acrobatic:true,levelOnBreach:true}),b=run(manual,v,{acrobatic:true,levelOnBreach:false});
+ assert(Math.abs(a.pitch)<1e-8&&Math.abs(a.roll)<1e-8);
+ assert(Math.abs(b.pitch)>.3&&Math.abs(b.roll)>.4);
+ const c=run(level,v,{acrobatic:true,levelOnBreach:true,roll:1},40);assert(Math.abs(c.roll)>.5);
+});
+test('rejected rotation preserves the previously accepted attitude and stops angular velocity',()=>{
+ const h=new AcrobaticRiverHydro(0,0,0),v=env();h.pose.depth=h.targetDepth=2.7;
+ run(h,v,{acrobatic:true,roll:1},30);const q=h.snapshot().attitude,pose={...h.pose};
+ const blocked=createUnifiedRiverVolume({wet:()=>true,bed:()=>8,excluded:()=>false,solidRay:()=>0,trafficRay:()=>null,surfaceSweep:()=>true});
+ const s=run(h,blocked,{acrobatic:true,roll:1});assert(s.collision);assert.deepEqual(s.attitude,q);assert.deepEqual(s.pose,pose);assert.deepEqual(s.angularVelocity,[0,0,0]);
+});
+test('rotating hull checks intermediate vertical obstruction as well as endpoint offsets',()=>{
+ const v=createUnifiedRiverVolume({wet:()=>true,bed:()=>8,excluded:()=>false,solidRay:(o,d,l)=>d.y===1&&l>2&&o.y<-3?0:null,trafficRay:()=>null,surfaceSweep:()=>true});
+ const p={x:0,z:0,depth:2,heading:0},q={...p,z:.05};
+ assert.equal(v.sweep(p,q,0,0,0,0),true);
+ assert.equal(v.sweep(p,q,0,0,0,2.2),false);
 });

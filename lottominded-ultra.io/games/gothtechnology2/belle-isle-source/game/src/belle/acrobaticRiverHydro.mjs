@@ -49,7 +49,8 @@ export class AcrobaticRiverHydro extends UnifiedRiverHydro{
   }
   const motion=super.freeMotion(dt,input,env);
   if(enabled&&!air&&this.alt>0){
-   this.stunt=true;this.attitude.reset(motion.heading,this.pitch,this.roll+this.bank);
+   const priorStunt=this.stunt;this.stunt=true;
+   if(!priorStunt)this.attitude.reset(motion.heading,this.pitch,this.roll+this.bank);
    if(input.levelOnBreach)this.attitude.level(motion.heading);
    this.vx=Math.sin(motion.heading)*this.speed;this.vz=Math.cos(motion.heading)*this.speed;
    this.sweepExtent=Math.max(oldExtent,hullVerticalExtent(this.attitude.q));

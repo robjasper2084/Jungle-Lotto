@@ -30,6 +30,13 @@ export function createUnifiedRiverVolume({wet,bed,excluded,solidRay,trafficRay,s
   const dy=altB-b.depth-(altA-a.depth),dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dy,dz);
   const d=dist>1e-8?{x:dx/dist,y:dy/dist,z:dz/dist}:{x:0,y:1,z:0};
   const extent=Math.max(halfHeight,Math.abs(Math.sin(pitch))*2.55+.75,orientationExtent);
+  if(orientationExtent>0){
+   // A vertical column at the swept midpoint, expanded by half the travel,
+   // covers intermediate heights missed by the three ordinary hull rays.
+   const low=Math.min(altA-a.depth,altB-b.depth)-extent,high=Math.max(altA-a.depth,altB-b.depth)+extent;
+   const o={x:(a.x+b.x)/2,y:low,z:(a.z+b.z)/2},d={x:0,y:1,z:0},margin=radius+Math.hypot(dx,dz)/2;
+   if(solidRay(o,d,high-low,margin)!=null||trafficRay(o,d,high-low,margin)!=null)return false;
+  }
   for(const offset of [-extent,0,extent]){
    const o={x:a.x,y:altA-a.depth+offset,z:a.z},length=Math.max(.01,dist);
    if(solidRay(o,d,length,radius)!=null||trafficRay(o,d,length,radius)!=null)return false;

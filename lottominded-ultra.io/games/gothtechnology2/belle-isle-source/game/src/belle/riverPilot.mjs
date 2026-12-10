@@ -70,7 +70,7 @@ export function riverPilot(host,p,home,exit){
  let note='',noteUntil=0,heldLeap=false,deadMan=false,lastSkin='',lastSkinRead=-Infinity;
  const status=document.createElement('output');status.setAttribute('role','status');status.style.cssText='position:absolute;top:142px;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;color:white;background:#103946ed;border-radius:8px;padding:6px;font:12px system-ui;pointer-events:none';status.hidden=true;
  const requestExit=()=>{if(h.alt>0){reset();note='Land before leaving the vessel.';noteUntil=clock+4;return;}if(h.pose.depth>.05){deadMan=true;reset();note='Surface before leaving the vessel.';noteUntil=clock+4;return;}dispose();};
- const pad=createBoatPad({kind:'river',camera:toggle,action:requestExit,allowed:()=>active&&!document.querySelector('.graphics-recovery[open]')});
+ const pad=createBoatPad({kind:'river',camera:toggle,action:requestExit,allowed:()=>active&&!document.querySelector('.graphics-recovery[open]'),vibrate:()=>haptics});
  pad.d.hidden=false;pad.board.textContent=home.swimmer?'Swim':home.menu?'Island':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
  dialog.oncancel=e=>{e.preventDefault();requestExit()};
  const skinReport=document.createElement('p'),retry=document.createElement('button');
@@ -82,7 +82,7 @@ export function riverPilot(host,p,home,exit){
  const opt=n=>options.querySelector('[name="'+n+'"]'),select=opt('camera'),cameraButton=pad.d.querySelector('#r-camera');
  for(const mode of aquaticCameraModes){const item=document.createElement('option');item.value=mode;item.textContent=aquaticCameraLabels[mode];select.append(item);}
  function setCameraMode(mode){if(!aquaticCameraModes.includes(mode))return;cameraMode=mode;select.value=mode;resetLook();syncCameraLabel();}
- function syncCameraLabel(){const label=aquaticCameraLabels[cameraMode];cameraButton.querySelector('span').textContent=label;cameraButton.setAttribute('aria-label','Current view '+label+'. Cycle aquatic camera (V).');}
+ function syncCameraLabel(){const label=aquaticCameraLabels[cameraMode];cameraButton.querySelector('span').textContent=cameraMode==='orbit'?'Orbit':cameraMode==='follow'?'Follow':label;cameraButton.setAttribute('aria-label','Current view '+label+'. Cycle aquatic camera (V).');}
  select.onchange=()=>setCameraMode(select.value);select.value=cameraMode;syncCameraLabel();
  try{const saved=JSON.parse(localStorage.getItem('belle-aquatic-stunts-v1')||'null');if(saved){acrobatic=saved.acrobatic===true;levelOnBreach=saved.levelOnBreach!==false;haptics=saved.haptics!==false;}}catch{}
  opt('acro').checked=acrobatic;opt('level').checked=levelOnBreach;opt('haptic').checked=haptics;
@@ -144,7 +144,8 @@ export function riverPilot(host,p,home,exit){
    dive:down('KeyQ')-down('KeyE'),pitch:pitch||undefined,side:down('KeyL')-down('KeyJ'),roll:down('KeyX')-down('KeyZ'),emergency:!!down('KeyG')});
   const airborne=h.alt>0;
   const motion=gyro.read();adjustLook(motion.lookYaw,motion.lookPitch);
-  const demand={...command,throttle:command.brake?0:command.throttle,steer:Math.max(-1,Math.min(1,-command.steer+motion.yaw)),pitch:motion.pitch?Math.max(-1,Math.min(1,(command.pitch||0)+motion.pitch)):command.pitch,heave:command.dive,emergency:!airborne&&command.emergency,deadMan:!airborne&&deadMan,acrobatic,rawStunts:acrobatic,levelOnBreach};
+  const pilotGyro=acrobatic&&(airborne||h.pose.depth>=1.25),gyroYaw=pilotGyro?motion.yaw:0,gyroPitch=pilotGyro?motion.pitch:0;
+  const demand={...command,throttle:command.brake?0:command.throttle,steer:Math.max(-1,Math.min(1,-command.steer+gyroYaw)),pitch:gyroPitch?Math.max(-1,Math.min(1,(command.pitch||0)+gyroPitch)):command.pitch,heave:command.dive,emergency:!airborne&&command.emergency,deadMan:!airborne&&deadMan,acrobatic,rawStunts:acrobatic,levelOnBreach};
   const leap=leapInput.apply(demand,h.snapshot(),heldLeap||!!down('KeyB'));
   if(leap.surfaceLeap){
    note=h.speed<3?'Reach 7 mph':volume.breachClearance(h.pose,h.speed*1.7+1)?'':'Find clear water';
@@ -170,8 +171,13 @@ export function riverPilot(host,p,home,exit){
   const x=Math.sin(p.heading),z=Math.cos(p.heading);
   burst(p,dt,airborne!==!!s.alt,s.alt,s.pitch,water?.height(p.x,p.z)||0,s);
   jump.textContent=s.alt?'Air · '+s.alt.toFixed(1)+' m':h.recovery?'Splash':leapInput.armed?'Powered rise': 'Leap · B';
-  effectiveMode=availableAquaticCamera(cameraMode,p.depth,s.alt);first=effectiveMode==='cockpit';
-  const message=leapInput.reason||note&&clock<noteUntil&&note||(command.dive>0&&s.depthLimit<=.05?'Diving unavailable here · move into clear water.':cameraMode!==effectiveMode?'Periscope needs shallow water · chase view temporarily active.':'');if(status.textContent!==message){status.textContent=message;status.hidden=!message;}
+  effectiveMode=availableAquaticCamera(cameraMode,p.depth,s.alt);
+  if(effectiveMode==='periscope'){
+   const height=(water?.height(p.x,p.z)??0)+.38,origin={x:p.x,y:s.heave-p.depth,z:p.z},distance=Math.max(0,height-origin.y),up={x:0,y:1,z:0};
+   if(terrain.raycastFlight(origin,up,distance,.15)!=null||world.trafficRay(origin,up,distance,.15)!=null)effectiveMode='chase';
+  }
+  first=effectiveMode==='cockpit';
+  const message=leapInput.reason||note&&clock<noteUntil&&note||(command.dive>0&&s.depthLimit<=.05?'Diving unavailable here · move into clear water.':cameraMode!==effectiveMode?'Periscope needs shallow, unobstructed surface access · chase view temporarily active.':'');if(status.textContent!==message){status.textContent=message;status.hidden=!message;}
   v.apply(s,s.heave,dt,clock,first,false,leap.input);trim?.update();
   if(s.attitude){v.root.quaternion.fromArray(s.attitude);const body=v.root.children[0];body.rotation.x=0;body.rotation.z=0;}
   if(previousCamera!==effectiveMode){following=false;previousCamera=effectiveMode;}
@@ -221,7 +227,7 @@ export function riverPilot(host,p,home,exit){
   }
   const focus=effectiveMode==='chase'?chaseAim:aim;
   lookDirection.copy(focus).sub(cam.position).normalize();if(Math.abs(lookDirection.dot(cam.up))>.9995){hullUp.set(1,0,0);if(Math.abs(lookDirection.dot(hullUp))>.99)hullUp.set(0,0,1);cam.up.copy(hullUp);}
-  cam.lookAt(focus);if(first||effectiveMode==='follow'){headEuler.set(lookPitch,lookYaw,0);headRotation.setFromEuler(headEuler);cam.quaternion.multiply(headRotation);}
+  cam.lookAt(focus);if(first||effectiveMode==='follow'||effectiveMode==='chase'){headEuler.set(lookPitch,lookYaw,0);headRotation.setFromEuler(headEuler);cam.quaternion.multiply(headRotation);}
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   world.boatWake(s.alt||p.depth>.55?null:{x:p.x,z:p.z,dx:x,dz:z,width:1.7,length:9,
    power:Math.min(1.2,Math.abs(h.speed)/h.surfaceSpeedLimit*

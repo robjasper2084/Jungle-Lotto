@@ -40,7 +40,7 @@ export function installAquaticGyro(panel,blocked,acro){
  window.addEventListener('orientationchange',reset);window.addEventListener('blur',reset);
  return {reset,read(){
   if(!enabled||blocked()){reset();return {yaw:0,pitch:0,lookYaw:0,lookPitch:0};}
-  const fresh=performance.now()-stamp<120,lookYaw=dy,lookPitch=dp;dy=dp=0;
+  const fresh=performance.now()-stamp<120,lookYaw=fresh?dy:0,lookPitch=fresh?dp:0;dy=dp=0;
   return {yaw:fresh&&acro()&&use.value==='pilot'?yaw:0,pitch:fresh&&acro()&&use.value==='pilot'?pitch:0,lookYaw,lookPitch};
  },dispose(){disposed=true;disable();window.removeEventListener('orientationchange',reset);window.removeEventListener('blur',reset);}};
 }
