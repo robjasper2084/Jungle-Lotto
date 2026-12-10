@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Group,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
-import {bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 
 test('only the measured actor drawables compile in their live lighting scene',async()=>{
@@ -26,4 +26,14 @@ test('only the measured actor drawables compile in their live lighting scene',as
  assert.equal(hoodie.parent,rider);assert.equal(seat.parent,jetson);
  assert.equal(hoodie.material,generic);assert.equal(jetson.visible,false);assert.equal(rider.visible,false);
  assert.deepEqual(bridgeTrafficDraws(undefined,undefined,undefined),[]);
+});
+
+test('bridge preparation selects only existing Chrysler exteriors in the enabled fleet',()=>{
+ const scene=new Scene(),exterior=new Mesh();
+ scene.userData.roadFleetEnabled=true;
+ assert.deepEqual(bridgeChryslerExteriors(scene),[]);
+ scene.userData.roadFleetVehicles=[{model:{exterior}}, {actor:{ride:{model:new Group()}}}, {}];
+ assert.deepEqual(bridgeChryslerExteriors(scene),[exterior]);
+ scene.userData.roadFleetEnabled=false;
+ assert.deepEqual(bridgeChryslerExteriors(scene),[]);
 });

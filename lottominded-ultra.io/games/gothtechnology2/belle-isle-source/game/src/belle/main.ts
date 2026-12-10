@@ -18,7 +18,7 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
-import {bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
@@ -431,7 +431,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       const [jetson,cadillac,hoodie]=await Promise.all([
        preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
       ]);
-      trafficDraws=bridgeTrafficDraws(jetson,cadillac,hoodie);
+      trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
      }
      if(trafficDraws)await warmTrafficPrograms(renderer,trafficDraws,view,scene);
      // Use the actual preloaded hoodie/wheel in the existing one- and

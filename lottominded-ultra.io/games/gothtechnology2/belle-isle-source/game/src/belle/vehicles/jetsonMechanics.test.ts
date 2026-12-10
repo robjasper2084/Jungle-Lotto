@@ -5,7 +5,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {batchRigidChildren} from '../coop/batchRigid.ts';
 import {createJetsonAccess} from './jetsonAccess.ts';
-import {createJetsonPropulsion} from './jetsonPropulsion.ts';
+import {createJetsonPropulsion,jetsonBladeFadeDraw} from './jetsonPropulsion.ts';
 import {JETSON_SCALE} from './jetsonFootprint.ts';
 import {instruments} from './jetsonInstruments.ts';
 
@@ -114,6 +114,18 @@ test('four authored feet retract, deploy and stay planted through impact and reb
  }
  near(model.position.y,0);
  batches.dispose();rig.dispose();
+});
+
+test('spin-up preparation uses the material rendered by each moving blade pair',async()=>{
+ const model=await load(),rig=createJetsonPropulsion(model);
+ const blades=rig.animated.filter((o):o is T.Mesh=>o instanceof T.Mesh);
+ const draws=blades.flatMap(b=>{const d=jetsonBladeFadeDraw(b);return d?[{b,d}]:[];});
+ assert.equal(draws.length,8);
+ for(const {b,d} of draws){assert.equal(d.geometry,b.geometry);assert.notEqual(d.material,b.material);assert.equal(d.parent,null);}
+ rig.update(1,0,0,0,0,.04);
+ for(const {b,d} of draws){assert.ok(b.visible);assert.equal(b.material,d.material);}
+ rig.dispose();
+ for(const {b} of draws)assert.equal(jetsonBladeFadeDraw(b),undefined);
 });
 
 test('eight rotors counter-rotate, tilt, pitch and respond to speed, steering and shutdown',async()=>{
