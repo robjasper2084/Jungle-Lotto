@@ -100,7 +100,9 @@ import {dossinWorld,dossinInside,dossinRoom,dossinRay} from './dossin.ts';
 import {HoverRide} from './hover.ts';
 import {createHeroSwimming} from './heroSwimmingIntegration.ts';
 import {createHeroWaterOptics} from './heroWaterOptics.ts';
-import {BelleVR} from './vr.ts';
+import type {BelleVR} from './vr.ts';
+import type {XRExperiencePresetId} from './xrExperiencePolicy.ts';
+import type {XRSessionMeasurements} from './xrSessionMeasurements.ts';
 import {aquariumWorld,aquariumInside,aquariumRoom,aquariumRay} from './aquarium.ts';
 import {guardGraphics} from './graphicsGuard.ts';
 import {createStartup} from './startup.ts';
@@ -305,13 +307,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const spatialField=spatialEnabled?(await import('./livingIsland.ts')).getLivingIslandSoundField(scene):undefined;
  if(spatialField)natureAudio.setSpatialField(spatialField);
  const removeSpatialOutput=spatialField?(await import('./spatialAudioSettings.ts')).installAudioOutputSettings(natureAudio):undefined;
- const audioForward=new T.Vector3(),audioUp=new T.Vector3(),audioRotation=new T.Quaternion();
+ const audioForward=new T.Vector3(),audioUp=new T.Vector3(),audioRotation=new T.Quaternion(),audioPosition=new T.Vector3();
  const audioSeason=spatialField?document.getElementById('season-month') as HTMLSelectElement|null:null;
  const updateSpatialListener=(enabled:boolean)=>{
   if(!spatialField)return;
   if(!enabled){natureAudio.setSpatialListener(undefined);return;}
   camera.getWorldDirection(audioForward);camera.getWorldQuaternion(audioRotation);audioUp.set(0,1,0).applyQuaternion(audioRotation);
-  natureAudio.setSpatialListener({x:camera.position.x,y:camera.position.y,z:camera.position.z,forward:audioForward,up:audioUp},Number(audioSeason?.value)||7);
+  camera.getWorldPosition(audioPosition);
+  natureAudio.setSpatialListener({x:audioPosition.x,y:audioPosition.y,z:audioPosition.z,forward:audioForward,up:audioUp},Number(audioSeason?.value)||7);
  };
  if(spatialField&&new URLSearchParams(location.search).has('gds-capture'))Object.defineProperty(window,'__belleSpatialAudio',{value:()=>natureAudio.getSpatialDiagnostics(),configurable:true});
  if(spatialField)window.addEventListener('pagehide',event=>{if(event.persisted)return;natureAudio.setSpatialListener(undefined);removeSpatialOutput?.();Reflect.deleteProperty(window,'__belleSpatialAudio');});
@@ -380,12 +383,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   return {pose:{x:p.x,y:p.y,z:p.z,headingY:p.headingY,speed:p.speed,footBlend:p.footBlend},poseSource:'core.current',
    camera:{position:camera.position.toArray(),direction:heading.toArray(),fovDegrees:camera.fov},paused,active,renderer:gpuName,assetStats:jeffersonAssetSnapshot(scene)};
  },configurable:false});
- const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
- const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
+ const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{if(vr?.active||vr?.starting||renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();},
+  ()=>vr?.starting?yieldStartupTask():new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
  let jetsonBridgeWarmup:{quality:string;view:string;elapsedMs:number;stations:{x:number;z:number;wallMs:number}[]}|null=null;
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false}={}){
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false,experimentalCrossing=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
   try{
@@ -403,7 +407,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // actual rider's headlamp, fasteners, grip and helmet decal only saw one
     // spotlight. The camera moved to the bridge while the rider stayed at spawn.
     let restoreUnicyclist:(()=>void)|undefined;
-    const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+    const restoreRider=primeGameplay&&(appleMetal||experimentalCrossing)&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
     let restoreCarried:(()=>void)|undefined;
     try{
      // The carried camera is a separate scene root, not a child of the staged rider.
@@ -417,7 +421,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // The native traces identify the Boat Club's four authored Seabreacher
      // spotlights as a 1-to-5 shader-key transition at X394/Z712. Complete the
      // same deferred berth load before rendering this existing gameplay view.
-     if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,view);
+     if(primeGameplay&&(appleMetal||experimentalCrossing))await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,view);
      else await world.prepareNearbyBerths(x,z,view);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
@@ -519,7 +523,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
     }
    }
-   if(primeGameplay&&appleMetal){
+   if(primeGameplay&&(appleMetal||experimentalCrossing)){
     // The title flyover primes different lighting and visible pools.
     // Exercise the late spans and island landing with selected gameplay
     // lighting, full screen rasterization and original shadow policy
@@ -1114,12 +1118,73 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   await hover!.prepare(scene,true);
  }
  startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;if(!choice.water)destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(choice.water){rideWater(choice.water,choice.camera==='fpp');finishRideStart()}else if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=cadillac?.fromStation?3.43:.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
- let savedFirst=false,savedQuality='automatic';
+ const experimentalVR=new URLSearchParams(location.search).get('vr')==='experimental';
+ // Streaming, water and traffic read an unparented world-space camera. Three
+ // writes the combined eye frustum on the camera attached to the tracked rig.
+ const xrWorldView=experimentalVR?new T.PerspectiveCamera():undefined;
+ let xrMeasurements:XRSessionMeasurements|undefined;
+ let xrLastReport:ReturnType<XRSessionMeasurements['finish']>|undefined;
+ if(experimentalVR){
+ const [{BelleVR},{XRSessionMeasurements}]=await Promise.all([import('./vr.ts'),import('./xrSessionMeasurements.ts')]);
+ const vrOptions=el<HTMLFieldSetElement>('xr-options');
+ const presetSelect=el<HTMLSelectElement>('xr-preset');
+ const referenceSelect=el<HTMLSelectElement>('xr-reference');
+ const handSelect=el<HTMLSelectElement>('xr-hand'),turnSelect=el<HTMLSelectElement>('xr-turn');
+ const walkInput=el<HTMLInputElement>('xr-walk'),sensitivityInput=el<HTMLInputElement>('xr-sensitivity'),heightInput=el<HTMLInputElement>('xr-height');
+ const receipt=el<HTMLButtonElement>('xr-export');
+ el('enter-vr').hidden=false;vrOptions.hidden=false;
+ let savedView:{first:boolean;yaw:number;pitch:number;paused:boolean;touchHidden:boolean;heroVisible:boolean}|undefined;
+ receipt.onclick=()=>{
+  if(!xrLastReport)return;
+  const blob=new Blob([JSON.stringify({version:1,entryModule:new URL(import.meta.url).pathname.split('/').pop(),...xrLastReport},null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='belle-isle-xr-session.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ };
+ let selectedPreset:XRExperiencePresetId='comfort';
  vr=new BelleVR(renderer,scene,camera,terrain,{
-  ready:()=>!heroWater?.active&&!locationFollowing&&active&&!scenePreparing&&!race?.active&&!trials?.active&&!coop?.active,pose:()=>core.current,places:()=>[{label:'Jefferson Avenue · bridge start',go:()=>el('restart').click()},...vrPlaces],clear:()=>{clear();core.clearPendingActions();},
-  enter:()=>{realLocation?.stopFollow('Avatar follow stopped for VR.');trials?.interrupt();activities?.interrupt('Activities are available in the desktop and touch views. Your records are saved.');fishing?.stop();slide?.cancel();photo?.close();cadillac?.leave();hover?.leaveForTravel();boat?.leave();savedFirst=first;savedQuality=el<HTMLSelectElement>('quality').value;clear();release();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());paused=false;first=true;zone.hidden=true;world.setQuality('smooth');previous=performance.now();},
-  exit:()=>{clear();release();first=savedFirst;paused=true;el('pause').textContent='Resume';world.setQuality(savedQuality);if(savedQuality==='automatic')world.setBudget(frameBudget.scale);zone.hidden=!touch.checked;hero.rider.visible=true;snap=true;previous=performance.now();cameraYaw=0;cameraPitch=.1;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);canvas.focus();}
+  experimental:{preset:()=>presetSelect.value as XRExperiencePresetId,reference:()=>referenceSelect.value==='seated'?'seated':'standing',enteredPreset:id=>{selectedPreset=id;},
+   controls:()=>({handedness:handSelect.value==='left'?'left':'right',turn:turnSelect.value==='smooth'?'smooth':'snap',snapDegrees:turnSelect.value==='15'?15:turnSelect.value==='45'?45:30,sensitivity:sensitivityInput.valueAsNumber,walkScale:walkInput.valueAsNumber}),
+   eyeHeight:()=>heightInput.valueAsNumber,
+   frameStats:()=>{
+    const fps=xrMeasurements?.applicationFps,rate=renderer.xr.getSession()?.frameRate;
+    return 'Application '+(fps?fps.toFixed(1)+' FPS':'awaiting gameplay')+' · Headset '+(rate?rate+' Hz':'rate unavailable');
+   },
+   prepare:async(id,signal)=>{
+    const {requested,effective,scale}=world.quality;
+    const restore=()=>{
+     world.setQuality(requested);
+     if(requested==='automatic'){
+      if(effective==='smooth')world.setBudget(.75);
+      world.setBudget(scale);
+     }
+    };
+    try{
+     world.setQuality(id==='comfort'?'smooth':'high');
+     await sceneWarmup.prepare(undefined,signal);
+     if(signal.aborted)throw signal.reason;
+     await prepareRideShadows(hero.root,core.current.x,core.current.z,{primeGameplay:true,experimentalCrossing:true});
+     if(signal.aborted)throw signal.reason;
+     return restore;
+    }catch(error){restore();throw error;}
+   }},
+  ready:()=>active&&!starting&&!scenePreparing&&!locationFollowing&&!heroWater?.active&&!swimmer?.wet&&!race?.active&&!trials?.active&&!coop?.active&&!online?.sessionActive&&!online?.online&&!cadillac?.riding&&!cadillac?.exiting&&!hover?.riding&&!boat?.riding&&!fishing?.active&&!golf?.active&&!photo?.active&&!slide?.active&&!wintergarden?.active&&!seabreacherReview?.active&&!activities?.active,pose:()=>core.current,places:()=>[{label:'Jefferson Avenue · bridge start',go:()=>el('restart').click()},...vrPlaces],clear:()=>{clear();core.clearPendingActions();},
+  enter:()=>{
+   savedView={first,yaw:cameraYaw,pitch:cameraPitch,paused,touchHidden:zone.hidden,heroVisible:hero.rider.visible};
+   clear();core.clearPendingActions();release();document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());
+   paused=false;first=true;zone.hidden=true;
+   xrMeasurements=new XRSessionMeasurements(selectedPreset);
+   previous=performance.now();
+  },
+  exit:()=>{
+   if(!savedView)return;
+   clear();core.clearPendingActions();release();
+   first=savedView.first;cameraYaw=savedView.yaw;cameraPitch=savedView.pitch;paused=savedView.paused;
+   el('pause').textContent=paused?'Resume':'Pause';zone.hidden=savedView.touchHidden;hero.rider.visible=savedView.heroVisible;
+   if(xrMeasurements){xrLastReport=xrMeasurements.finish();xrMeasurements=undefined;receipt.hidden=false;}
+   savedView=undefined;snap=true;resetFrameClock=true;canvas.focus();
+  }
  });
+ }
  const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
  let rideProfile:RideProfile|null=null;
@@ -1169,6 +1234,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let renderedPausedRevision:number|undefined;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
+  if(vr?.starting){previous=now;lastMeasurementEligible=false;return;}
   if(!graphicsGuard.check(gameGl))return;
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
@@ -1223,7 +1289,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }
  weather?.update(dt,{running:active&&!paused&&!coop?.paused&&!hasOpenDialog()&&!document.hidden&&renderFocused&&!scenePreparing&&!online?.inputBlocked&&(!vr?.active||!vr.suspended),reducedMotion:reduced,quality:world.quality.effective,xr:renderer.xr.isPresenting,night:world.sky.nightAmount.value});
  const riverGalleryFrame=!!(riverGallery&&active&&!blocked()&&!locationFollowing&&!online?.online&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!golf?.active&&!fishing?.active&&!vr?.active&&!trials?.active&&renderFocused&&riverGallery.place());
- if(!coop?.active&&!race?.active)prepareDisplayedWaterFrame(scene,camera,clock);
+ if(!coop?.active&&!race?.active&&!vr?.active)prepareDisplayedWaterFrame(scene,camera,clock);
  coop?.refreshAvailability();
  if(coop?.active){
   syncCadillacSound();
@@ -1235,7 +1301,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   belleAudio.update(pairPose,{active:sounding,wheel:false},now);updateSpatialListener(false);natureAudio.update(pairPose.x,pairPose.z,false,sounding,world.sky.hour);
   startupMetrics.sample(performance.now()-cpuStart,Number(document.getElementById('coop-overlay')?.dataset.drawCalls??renderer.info.render.calls),renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!coop.paused);lastMeasurementEligible=measureFrame&&!coop.paused;return;
  }
- const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);if(heroWater?.active&&(cadillac?.riding||hover?.riding||boat?.riding||slide?.active||race?.active||coop?.active||vr?.active))heroWater.reset();const swimmingHandled=heroWater?.update(dt,{throttle:throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),run:keys.has('ShiftLeft')||!!hud?.running},active&&!blocked()&&renderFocused&&!document.hidden&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active)??false;let pose=core.renderPose;const vrActions=vr?.active?vr.poll(xrFrame):null;if(vr?.active){if(!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!swimmingHandled&&!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){const walkingInput={throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop'),reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running};pose=(swimmer?swimmer.advance(core,dt,walkingInput,canSwim()):core.advance(dt,walkingInput)).pose;hop=recover=mount=false;}if(cadillac?.riding){
+ const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);if(heroWater?.active&&(cadillac?.riding||hover?.riding||boat?.riding||slide?.active||race?.active||coop?.active||vr?.active))heroWater.reset();const swimmingHandled=heroWater?.update(dt,{throttle:throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),run:keys.has('ShiftLeft')||!!hud?.running},active&&!blocked()&&renderFocused&&!document.hidden&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active)??false;let pose=core.renderPose;const xrInterrupted=!!vr?.active&&(paused||hasOpenDialog());
+  if(xrInterrupted){vr?.pause();xrMeasurements?.interrupt();}
+  const vrActions=vr?.active&&!xrInterrupted?vr.poll(xrFrame,dt):null;if(vr?.active){if(!xrInterrupted&&!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!swimmingHandled&&!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){const walkingInput={throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop'),reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running};pose=(swimmer?swimmer.advance(core,dt,walkingInput,canSwim()):core.advance(dt,walkingInput)).pose;hop=recover=mount=false;}if(cadillac?.riding){
     if(!blocked()&&!photo?.active&&renderFocused){
       if(recover){cadillac.start();recover=false;snap=true;}
       const forward=throttle+cadillacDriveHud.throttle+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
@@ -1272,7 +1340,24 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   swimmer?.animate(hero,pose);
   if(!locationFollowing)heroWater?.present();
   if(locationFollowing)hero.vehicle.visible=false;
-  world.contactVehicle(!cadillac?.riding&&active&&!race?.active&&!slide?.active?(hover?.riding?{...hover.sim.pose,vehicle:'hoverbike'}:pose.footBlend<.5?{x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:'onewheel'}:null):null);slide?.present();if(online){const car=cadillac?.riding?cadillac:undefined,flight=!car&&hover?.riding?hover:undefined;online.update({pose:manualPose,...(!car&&hover?.riding?hover.vehicleTelemetry:undefined),vehicle:car?.variant??flight?.vehicle??'onewheel',pilot:flight?.selection.pilot,livery:flight?.selection.livery,...(car?{cadillac:car.networkState,brake:car.sim.braking}:{}),mode:flight?'hover':slide?.active?'slide':'ride',seat:slide?.active?slide.motion.seat:0,active:active&&!locationFollowing});remoteRiders.update(online,now,manualPose.x,manualPose.z);}const presentationEnd=performance.now();hero.rider.visible=!vr?.active;if(riverGalleryFrame){hero.root.visible=false;world.update(clock,camera.position.x,camera.position.z,camera,true,false);}else if(vr?.active){hero.root.visible=true;vr.update(pose,dt);world.update(clock,pose.x,pose.z,camera,!paused&&!hasOpenDialog());}else if(!active){hero.root.visible=false;const shot=SUNSET_REFERENCE?{index:0,position:[60,35,1488],target:[-300,-18,1550]}:startup.camera(Math.min(elapsed,.08),camera.aspect);world.sky.previewShot(shot.index);camera.position.fromArray(shot.position);camera.lookAt(new T.Vector3().fromArray(shot.target));if(camera.fov!==52){camera.fov=52;camera.updateProjectionMatrix();}world.update(clock,camera.position.x,camera.position.z,camera,true,false);}else if(race?.active){hero.root.visible=true;}else if(golf?.active){hero.root.visible=false;golf.update(dt,camera,!overlay&&!online?.inputBlocked);world.update(clock,pose.x,pose.z,camera,!overlay);}else if(cadillac?.riding){hero.root.visible=false;cadillac.camera(camera,first,cameraYaw,cameraPitch,dt,snap||reduced);snap=false;world.update(clock,pose.x,pose.z,camera,!overlay);}else if(boat?.riding){hero.root.visible=false;boat.camera(camera,first,cameraYaw,cameraPitch,dt,snap||reduced);snap=false;world.update(clock,pose.x,pose.z,camera,!overlay);}else if(hover?.riding){hero.root.visible=false;hover.camera(camera,sunsetPreview?.showcase?false:first,cameraYaw,cameraPitch,dt,snap||reduced,!!photo?.active,reduced);sunsetPreview?.update();snap=false;world.update(clock,pose.x,pose.z,camera,!paused&&!hasOpenDialog());}else{if(camera.fov!==60){camera.fov=60;camera.updateProjectionMatrix();}hero.root.visible=!first;const yaw=pose.headingY+cameraYaw+(slide?.active?.65:0);forward.set(Math.sin(yaw),0,Math.cos(yaw));target.set(pose.x,pose.y+(swimmingView?heroWater!.eyeHeight:slide?.active&&slide.motion.seat>.1?1.0:pose.footBlend > .5?1.55:1.8),pose.z);if(!first&&!slide?.active)target.y-=.4;const inAquarium=!!data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z);const inDossin=!!data.dossin&&dossinInside(data.dossin,pose.x,pose.z);const inYacht=yachtInside(pose.x,pose.z);const indoors=inYacht||inDossin||inAquarium||(!!data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z));if(first){desired.copy(target);target.addScaledVector(forward,15);target.y-=Math.tan(cameraPitch)*15;}else{desired.copy(target).addScaledVector(forward,slide?.active?-2.5:indoors?-3:-4.8);desired.y+=slide?.active?.3+Math.min(.15,cameraPitch):indoors?.6+cameraPitch:1.4+cameraPitch*3;desired.y=Math.max(desired.y,swimmingView?(heroWater!.cameraFloor(desired.x,desired.z)??terrain.height(desired.x,desired.z,pose.y))+.65:(swimmer?.cameraFloor(desired.x,desired.z,pose.y)??terrain.height(desired.x,desired.z,pose.y)+.65));}if(!first&&inAquarium&&data.aquarium){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=aquariumRay(data.aquarium,target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first&&inDossin&&data.dossin){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=dossinRay(data.dossin,target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first&&inYacht){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=yachtRay(target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=terrain.raycastCamera(target,dir,length,.16);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.2));}camera.position.lerp(desired,snap||reduced?1:1-Math.exp(-dt*12));camera.lookAt(target);hero.rider.visible=!first&&camera.position.distanceTo(target)>.85;snap=false;world.update(clock,pose.x,pose.z,camera,!paused&&!hasOpenDialog());}fishing?.update(dt,camera,active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog());syncCadillacSound();updateSpatialListener(active&&!paused&&!race?.active&&!vr?.active&&!coop?.active&&!scenePreparing&&!hasOpenDialog()&&renderFocused&&!document.hidden&&!online?.inputBlocked);belleAudio.update(pose,{active:active&&!scenePreparing&&!paused&&renderFocused&&!document.hidden&&!online?.inputBlocked&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),wheel:!locationFollowing&&!cadillac?.riding&&!boat?.riding&&!hover?.riding&&!slide?.active&&!race?.active&&!fishing?.active&&!photo?.active&&!trials?.inputLocked,boat:boat?.riding&&!photo?.active?{...boat.sim.telemetry,speed:boat.sim.pose.speed,hydroplane:boat.sim.kind==='hydroplane'}:undefined},now);natureAudio.update(pose.x,pose.z,!!(yachtInside(pose.x,pose.z)||(data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z))||(data.dossin&&dossinInside(data.dossin,pose.x,pose.z))||(data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z))),active&&!paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),world.sky.hour);golf?.proximity(pose.x,pose.z,active&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding);radio.update(active&&!vr?.active,paused||hasOpenDialog(),!!hover?.riding&&(hover.sim.hazard||hover.sim.collision),!!hover?.riding&&first&&!photo?.active);photo?.update(camera,active&&!locationFollowing&&!vr?.active&&!paused,hover?.riding?(hover.riderObject??hero.rider):hero.rider,now);activities?.update(elapsed,{x:manualPose.x,y:manualPose.y,z:manualPose.z,speedMps:manualPose.speed,onFoot:!hover?.riding&&manualPose.footBlend>.95,ride:hover?.riding?'hoverbike':'onewheel',height:Math.max(0,manualPose.y-terrain.height(manualPose.x,manualPose.z))},now);if((slide?.active||fishing?.active||race?.active)&&photo)photo.carried.visible=false;swimmer?.optics(camera,reduced);const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,()=>renderer.render(scene,camera)):undefined);else if(heroOptics)heroOptics.render(renderer,camera,()=>renderer.render(scene,camera));else renderer.render(scene,camera);}catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
+  world.contactVehicle(!cadillac?.riding&&active&&!race?.active&&!slide?.active?(hover?.riding?{...hover.sim.pose,vehicle:'hoverbike'}:pose.footBlend<.5?{x:pose.x,y:pose.y,z:pose.z,heading:pose.headingY,vehicle:'onewheel'}:null):null);slide?.present();if(online){const car=cadillac?.riding?cadillac:undefined,flight=!car&&hover?.riding?hover:undefined;online.update({pose:manualPose,...(!car&&hover?.riding?hover.vehicleTelemetry:undefined),vehicle:car?.variant??flight?.vehicle??'onewheel',pilot:flight?.selection.pilot,livery:flight?.selection.livery,...(car?{cadillac:car.networkState,brake:car.sim.braking}:{}),mode:flight?'hover':slide?.active?'slide':'ride',seat:slide?.active?slide.motion.seat:0,active:active&&!locationFollowing});remoteRiders.update(online,now,manualPose.x,manualPose.z);}const presentationEnd=performance.now();hero.rider.visible=!vr?.active;if(riverGalleryFrame){hero.root.visible=false;world.update(clock,camera.position.x,camera.position.z,camera,true,false);}else if(vr?.active&&xrWorldView){
+   hero.root.visible=true;vr.update(pose,dt);
+   camera.matrixWorld.decompose(xrWorldView.position,xrWorldView.quaternion,xrWorldView.scale);
+   xrWorldView.updateMatrixWorld();xrWorldView.projectionMatrix.copy(camera.projectionMatrix);
+   xrWorldView.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+   xrWorldView.near=camera.near;xrWorldView.far=camera.far;xrWorldView.fov=camera.fov;xrWorldView.layers.mask=camera.layers.mask;
+   prepareDisplayedWaterFrame(scene,xrWorldView,clock);
+   world.update(clock,pose.x,pose.z,xrWorldView,!vr.suspended&&!paused&&!hasOpenDialog());
+  }else if(!active){hero.root.visible=false;const shot=SUNSET_REFERENCE?{index:0,position:[60,35,1488],target:[-300,-18,1550]}:startup.camera(Math.min(elapsed,.08),camera.aspect);world.sky.previewShot(shot.index);camera.position.fromArray(shot.position);camera.lookAt(new T.Vector3().fromArray(shot.target));if(camera.fov!==52){camera.fov=52;camera.updateProjectionMatrix();}world.update(clock,camera.position.x,camera.position.z,camera,true,false);}else if(race?.active){hero.root.visible=true;}else if(golf?.active){hero.root.visible=false;golf.update(dt,camera,!overlay&&!online?.inputBlocked);world.update(clock,pose.x,pose.z,camera,!overlay);}else if(cadillac?.riding){hero.root.visible=false;cadillac.camera(camera,first,cameraYaw,cameraPitch,dt,snap||reduced);snap=false;world.update(clock,pose.x,pose.z,camera,!overlay);}else if(boat?.riding){hero.root.visible=false;boat.camera(camera,first,cameraYaw,cameraPitch,dt,snap||reduced);snap=false;world.update(clock,pose.x,pose.z,camera,!overlay);}else if(hover?.riding){hero.root.visible=false;hover.camera(camera,sunsetPreview?.showcase?false:first,cameraYaw,cameraPitch,dt,snap||reduced,!!photo?.active,reduced);sunsetPreview?.update();snap=false;world.update(clock,pose.x,pose.z,camera,!paused&&!hasOpenDialog());}else{if(camera.fov!==60){camera.fov=60;camera.updateProjectionMatrix();}hero.root.visible=!first;const yaw=pose.headingY+cameraYaw+(slide?.active?.65:0);forward.set(Math.sin(yaw),0,Math.cos(yaw));target.set(pose.x,pose.y+(swimmingView?heroWater!.eyeHeight:slide?.active&&slide.motion.seat>.1?1.0:pose.footBlend > .5?1.55:1.8),pose.z);if(!first&&!slide?.active)target.y-=.4;const inAquarium=!!data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z);const inDossin=!!data.dossin&&dossinInside(data.dossin,pose.x,pose.z);const inYacht=yachtInside(pose.x,pose.z);const indoors=inYacht||inDossin||inAquarium||(!!data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z));if(first){desired.copy(target);target.addScaledVector(forward,15);target.y-=Math.tan(cameraPitch)*15;}else{desired.copy(target).addScaledVector(forward,slide?.active?-2.5:indoors?-3:-4.8);desired.y+=slide?.active?.3+Math.min(.15,cameraPitch):indoors?.6+cameraPitch:1.4+cameraPitch*3;desired.y=Math.max(desired.y,swimmingView?(heroWater!.cameraFloor(desired.x,desired.z)??terrain.height(desired.x,desired.z,pose.y))+.65:(swimmer?.cameraFloor(desired.x,desired.z,pose.y)??terrain.height(desired.x,desired.z,pose.y)+.65));}if(!first&&inAquarium&&data.aquarium){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=aquariumRay(data.aquarium,target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first&&inDossin&&data.dossin){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=dossinRay(data.dossin,target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first&&inYacht){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=yachtRay(target,dir,length,.18);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.22));}if(!first){const dir=desired.clone().sub(target),length=dir.length();dir.normalize();const hit=terrain.raycastCamera(target,dir,length,.16);if(hit!==null)desired.copy(target).addScaledVector(dir,Math.max(.15,hit-.2));}camera.position.lerp(desired,snap||reduced?1:1-Math.exp(-dt*12));camera.lookAt(target);hero.rider.visible=!first&&camera.position.distanceTo(target)>.85;snap=false;world.update(clock,pose.x,pose.z,camera,!paused&&!hasOpenDialog());}fishing?.update(dt,camera,active&&!paused&&!vr?.active&&!online?.inputBlocked&&!hasOpenDialog());syncCadillacSound();updateSpatialListener(active&&!paused&&!race?.active&&(!vr?.active||!vr.suspended)&&!coop?.active&&!scenePreparing&&!hasOpenDialog()&&renderFocused&&!document.hidden&&!online?.inputBlocked);belleAudio.update(pose,{active:active&&!scenePreparing&&!paused&&renderFocused&&!document.hidden&&!online?.inputBlocked&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),wheel:!locationFollowing&&!cadillac?.riding&&!boat?.riding&&!hover?.riding&&!slide?.active&&!race?.active&&!fishing?.active&&!photo?.active&&!trials?.inputLocked,boat:boat?.riding&&!photo?.active?{...boat.sim.telemetry,speed:boat.sim.pose.speed,hydroplane:boat.sim.kind==='hydroplane'}:undefined},now);natureAudio.update(pose.x,pose.z,!!(yachtInside(pose.x,pose.z)||(data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z))||(data.dossin&&dossinInside(data.dossin,pose.x,pose.z))||(data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z))),active&&!paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),world.sky.hour);golf?.proximity(pose.x,pose.z,active&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding);radio.update(active&&!vr?.active,paused||hasOpenDialog(),!!hover?.riding&&(hover.sim.hazard||hover.sim.collision),!!hover?.riding&&first&&!photo?.active);photo?.update(camera,active&&!locationFollowing&&!vr?.active&&!paused,hover?.riding?(hover.riderObject??hero.rider):hero.rider,now);activities?.update(elapsed,{x:manualPose.x,y:manualPose.y,z:manualPose.z,speedMps:manualPose.speed,onFoot:!hover?.riding&&manualPose.footBlend>.95,ride:hover?.riding?'hoverbike':'onewheel',height:Math.max(0,manualPose.y-terrain.height(manualPose.x,manualPose.z))},now);if((slide?.active||fishing?.active||race?.active)&&photo)photo.carried.visible=false;swimmer?.optics(camera,reduced);const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,()=>renderer.render(scene,camera)):undefined);else if(heroOptics)heroOptics.render(renderer,camera,()=>renderer.render(scene,camera));else renderer.render(scene,camera);}catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);
+  if(xrMeasurements){
+   const session=renderer.xr.getSession();
+   if(xrFrame && xrFrame.session===session && session.visibilityState==='visible' && vr?.active && !xrInterrupted && !vr.suspended){
+    xrMeasurements.rendered(now,renderEnd-cpuStart,session.frameRate,
+     {geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,programs:renderer.info.programs?.length??0},
+     renderer.xr.getCamera().cameras.length);
+   }else xrMeasurements.interrupt();
+  }
+  if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);
   if(eligibleFrame&&!blocked()&&!locationFollowing)recordArea(now,manualPose.x,manualPose.z,!!boat?.riding);
   if(!prepared&&!graphicsGuard.check(gameGl))return;

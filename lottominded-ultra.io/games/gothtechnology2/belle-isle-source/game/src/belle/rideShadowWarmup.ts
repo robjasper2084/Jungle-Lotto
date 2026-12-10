@@ -41,7 +41,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     // triangle so the driver prepares the actual vertex and depth pipeline.
     if(drawScene!==null)return;
     const {start,count}=geometry.drawRange;
-    geometry.setDrawRange(start,Math.min(count,3));
+    const begin=Math.max(start,group?.start??0);
+    const end=Math.min(start+count,group?group.start+group.count:Infinity);
+    // Three also intersects the draw range with each material group.
+    geometry.setDrawRange(begin,Math.max(0,Math.min(3,end-begin)));
     try{draw.call(this,view,drawScene,geometry,material,object,group);}
     finally{geometry.setDrawRange(start,count);}
    };
