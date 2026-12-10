@@ -71,6 +71,11 @@ try{
    if(!reference)assert.equal(report.requests.length,0,'High fetched Ultra-only textures');
   }
   await page.locator('#settings .close').click();await expect(page.locator('#settings')).not.toBeVisible();
+  // Settings is a nested modal opened from the ride menu; closing it alone
+  // can leave the simulation paused and the menu over the actual game.
+  if(await page.locator('#ride-menu').isVisible())await page.locator('#ride-menu [data-close="ride-menu"]').click();
+  await expect(page.locator('#ride-menu')).not.toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   const before=await frames();await expect.poll(frames).toBeGreaterThan(before+12);
   const fence=await page.locator('#game').evaluate(()=>new Promise((ok,fail)=>{
    const gl=document.querySelector('#game')?.getContext('webgl2');
