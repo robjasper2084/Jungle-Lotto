@@ -58,6 +58,24 @@ const shot=async name=>{
  await page.screenshot({path:file,timeout:90000,animations:'disabled'});
  report.screenshots.push(name+'.png');
 };
+
+const readTrunkFrame=()=>page.evaluate(()=>window.__belleCadillacFrame?.()??null);
+const captureTrunkFrame=async(name,open,previous,deadline)=>{
+ const remaining=deadline-Date.now();
+ assert.ok(remaining>0,'Trunk render evidence exceeded the existing 120-second transition deadline');
+ const handle=await page.waitForFunction(({previous,open})=>{
+  const frame=window.__belleCadillacFrame?.();
+  return frame&&Number.isSafeInteger(frame.frame)&&frame.frame>previous&&frame.open===open&&frame.progress===Number(open)?frame:false;
+ },{previous,open},{timeout:remaining});
+ const verified=await handle.jsonValue();
+ await handle.dispose();
+ assert.ok(Date.now()<=deadline,'Trunk render evidence exceeded the existing 120-second transition deadline');
+ await shot(name);
+ const after=await readTrunkFrame();
+ assert.ok(after&&after.frame>=verified.frame&&after.open===open&&after.progress===Number(open),
+  'The rendered trunk endpoint must remain valid through screenshot capture');
+ return {verified,after};
+};
 const getBudget=async()=>{
  const metrics=await cdp.send('Performance.getMetrics');
  const items=Object.fromEntries(metrics.metrics.map(x=>[x.name,x.value]));
@@ -239,17 +257,25 @@ try{
  assert.ok(rect.width>=36&&rect.height>=36,'Trunk control touch target is too small.');
  if(rect.width<44||rect.height<44)
   report.warnings.push('Trunk target is smaller than 44x44 CSS pixels; touch comfort needs review.');
+ const beforeOpen=await readTrunkFrame();
+ assert.ok(beforeOpen&&Number.isSafeInteger(beforeOpen.frame)&&beforeOpen.open===false&&beforeOpen.progress===0,
+  'A rendered closed playable Cadillac trunk must precede the open command');
  await trunk.tap();
+ const openDeadline=Date.now()+120000;
  await expect(trunk).toHaveAttribute('aria-pressed','true',{timeout:120000});
  await expect(page.locator('#cadillac-access-feedback')).toContainText('Trunk opening');
- pass('Trusted mobile tap opens playable gray Cadillac trunk',{touchTarget:rect});
- await shot('mobile-cadillac-trunk-open');
+ const openCapture=await captureTrunkFrame('mobile-cadillac-trunk-open',true,beforeOpen.frame,openDeadline);
+ pass('Trusted mobile tap opens playable gray Cadillac trunk',{touchTarget:rect,renderedTrunk:openCapture});
  await page.locator('#tools-toggle').tap();
  await trunk.scrollIntoViewIfNeeded();
+ const beforeClose=await readTrunkFrame();
+ assert.ok(beforeClose&&Number.isSafeInteger(beforeClose.frame)&&beforeClose.open===true&&beforeClose.progress===1,
+  'A rendered open playable Cadillac trunk must precede the close command');
  await trunk.tap();
+ const closeDeadline=Date.now()+120000;
  await expect(trunk).toHaveAttribute('aria-pressed','false',{timeout:120000});
- pass('Mobile trunk closes before switching rides');
- await shot('mobile-cadillac-trunk-closed');
+ const closeCapture=await captureTrunkFrame('mobile-cadillac-trunk-closed',false,beforeClose.frame,closeDeadline);
+ pass('Mobile trunk closes before switching rides',{renderedTrunk:closeCapture});
 
  // Exclude startup, ride selection and touch-driven trunk animation from
  // the traffic-only animation cadence. This measures RAF completions under
