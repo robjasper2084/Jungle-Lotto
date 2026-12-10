@@ -17,8 +17,8 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
  const depth=new MeshDepthMaterial();
  const previousTarget=new WebGLRenderTarget(8,8);
  let target=previousTarget,deleted=false;
- const draws:number[]=[];
- const nativeDraw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>draws.push(buffer.drawRange.count);
+ const ranges:{start:number;count:number}[]=[];
+ const nativeDraw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>{ranges.push({...buffer.drawRange});};
  const fake={
   renderBufferDirect:nativeDraw,shadowMap:{enabled:true,needsUpdate:false},
   getContext:()=>({
@@ -32,11 +32,20 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
    assert.equal(lamp.target.position.x,433);
    this.renderBufferDirect(camera,scene,geometry,mesh.material,mesh,null!);
    this.renderBufferDirect(camera,null!,geometry,depth,mesh,null!);
+   geometry.setDrawRange(9,13);
+   // The fourth box face begins at index 18, beyond the first triangle of this range.
+   this.renderBufferDirect(camera,null!,geometry,depth,mesh,geometry.groups[3]);
+   assert.deepEqual(geometry.drawRange,{start:9,count:13});
+   this.renderBufferDirect(camera,null!,geometry,depth,mesh,geometry.groups[4]);
+   geometry.setDrawRange(9,11);
+   this.renderBufferDirect(camera,null!,geometry,depth,mesh,geometry.groups[3]);
+   assert.deepEqual(geometry.drawRange,{start:9,count:11});
+   geometry.setDrawRange(0,Infinity);
   }
  };
  try{
   await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,433,773);
-  assert.deepEqual(draws,[3]);assert.equal(geometry.drawRange.count,Infinity);
+  assert.deepEqual(ranges,[{start:0,count:3},{start:18,count:3},{start:24,count:0},{start:18,count:2}]);assert.equal(geometry.drawRange.count,Infinity);
   assert.equal(fake.renderBufferDirect,nativeDraw);assert.equal(target,previousTarget);
   assert.equal(rider.visible,false);assert.equal(lamp.shadow.autoUpdate,false);
   assert.deepEqual(lamp.position.toArray(),[4,6,9]);assert.deepEqual(lamp.target.position.toArray(),[3,0,5]);
