@@ -66,7 +66,7 @@ const evidence=async()=>page.evaluate(()=>({
 const delay=ms=>new Promise(ok=>setTimeout(ok,ms));
 // Aim using the game's EXISTING canvas pointer controls and the opt-in,
 // read-only GDS camera. Never teleport NPCs or set internal camera transforms.
-const frameGameEntity=async (getTarget,label)=>{
+const frameGameEntity=async (getTarget,label,maxDistanceM)=>{
  const viewButton=page.locator('#view');
  if((await viewButton.getAttribute('aria-pressed'))!=='true')
   await viewButton.click({timeout:30000}); // First-person view can look up.
@@ -90,6 +90,8 @@ const frameGameEntity=async (getTarget,label)=>{
   if(sample.unavailable)throw Error(label+': '+sample.unavailable);
   history.push({attempt,...sample,target});
   if(Math.abs(sample.yaw)<.12&&Math.abs(sample.elevation)<.12){
+   assert.ok(sample.distanceM<=maxDistanceM,
+    label+' is camera-aligned but too distant to qualify as meaningful visual evidence: '+Math.round(sample.distanceM)+' m > '+maxDistanceM+' m');
    return {label,framed:true,attempts:attempt+1,final:sample,target,history};
   }
   const dx=Math.max(-520,Math.min(520,-sample.yaw/.003));
@@ -104,6 +106,27 @@ const frameGameEntity=async (getTarget,label)=>{
  const final=history.at(-1);
  throw new Error(label+' was loaded but not camera-framed through native mouse look: '+
   JSON.stringify({yaw:final?.yaw,elevation:final?.elevation,distanceM:final?.distanceM}));
+};
+// Travel through genuine Ride Menu, Guide and normal scene navigation.
+// No NPC teleports, camera state writes or bypassing closed dialogs.
+const travelGuide=async name=>{
+ await page.locator('#tools-toggle').click({timeout:60000});
+ await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});
+ const button=page.locator('#map-open');
+ await button.click({trial:true,timeout:60000});
+ const rect=await button.boundingBox();
+ assert.ok(rect&&rect.width>0&&rect.height>0,'Detroit Guide must have genuine pointer bounds');
+ await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2);
+ await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
+ const card=page.locator('#landmarks .landmark').filter({
+  has:page.locator('h3',{hasText:name})
+ });
+ assert.equal(await card.count(),1,'Guide must contain exactly one '+name+' destination');
+ await card.getByRole('button',{name:'Travel to path'}).click({timeout:60000});
+ await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
+ if(await page.locator('#ride-menu').evaluate(menu=>menu.open))
+  await page.locator('#ride-menu [data-close="ride-menu"]').click({timeout:30000});
+ await expect(page.locator('#ride-menu')).not.toHaveAttribute('open','',{timeout:30000});
 };
 try{
  // A PR workflow SHA can identify a synthetic merge commit. Fail closed if
@@ -209,29 +232,12 @@ try{
  // This retains the player's normal camera, terrain and High-quality graphics.
  const skipFirstRide=page.getByRole('button',{name:'Skip',exact:true});
  if(await skipFirstRide.isVisible())await skipFirstRide.click({timeout:30000});
- // The Detroit guide button is inside the normally closed Ride menu.
- // Reach it through the same visible player UI, without force-clicking or
- // directly dispatching an internal game method.
- await page.locator('#tools-toggle').click({timeout:60000});
- await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});
- await expect(page.locator('#map-open')).toBeVisible();
- await page.locator('#map-open').click({timeout:60000});
- await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
- const fountain=page.locator('#landmarks .landmark').filter({
-  has:page.locator('h3', {hasText:'James Scott Memorial Fountain'})
- });
- await fountain.getByRole('button',{name:'Travel to path'}).click({timeout:60000});
- await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
- // Guide travel closes its own dialog, not necessarily the Ride menu behind
- // it. Close the surviving menu through its normal visible Close control so
- // the native game update loop resumes before measuring car/Jetson movement.
- if(await page.locator('#ride-menu').evaluate(menu=>menu.open))
-  await page.locator('#ride-menu [data-close="ride-menu"]').click({timeout:30000});
- await expect(page.locator('#ride-menu')).not.toHaveAttribute('open','',{timeout:30000});
+ // Use mapped statue path near the Chrysler road rather than the far fountain.
+ await travelGuide('James Scott statue');
  await page.waitForFunction(()=>{
   const fleet=window.carTrafficStatus?.();
   return fleet?.visible>0&&fleet.cars.some(c=>
-   c.kind.startsWith('chrysler')&&c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null);
+   c.kind.startsWith('chrysler')&&c.modelReady&&c.distance!==null&&c.distance<115&&c.lod!==null);
  },null,{timeout:150000});
  const island=await evidence();
  assert.equal(island.quality,'high');
@@ -239,9 +245,9 @@ try{
  assert.equal(island.fleet.islandOnly,true);
  assert.equal(island.rendering.contextLost,false);
  const near=island.fleet.cars.filter(c=>c.kind.startsWith('chrysler')&&
-  c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null);
+  c.modelReady&&c.distance!==null&&c.distance<115&&c.lod!==null);
  record('Real Chrysler NPC geometry is loaded near the player on Belle Isle',
-  {landmark:'James Scott Memorial Fountain',nearChryslers:near.map(c=>({
+  {landmark:'James Scott statue',nearChryslers:near.map(c=>({
    id:c.id,kind:c.kind,distanceM:Math.round(c.distance),lod:c.lod,
    state:c.mode
   })),visibleFleetCount:island.fleet.visible});
@@ -251,7 +257,7 @@ try{
  const framedChrysler=await frameGameEntity(async()=>{
   const current=(await evidence()).fleet.cars.find(c=>c.id===chrysler.id);
   return current?{x:current.x,y:3.4,z:current.z}:null;
- },'Chrysler 300');
+ },'Chrysler 300',90);
  report.visualFraming={chrysler:framedChrysler};
  record('A genuine Chrysler NPC is centered by ordinary gameplay camera controls',
   {id:chrysler.id,lod:chrysler.lod,distance:framedChrysler.final.distanceM,
@@ -259,6 +265,8 @@ try{
  await delay(700);
  await shot('desktop-island-chrysler-high');
 
+ // Fountain screenshot was 565m from the Jetson: visit a real mapped shore stop.
+ await travelGuide('Harbor Master');
  // A valid route is not proof of a rendered aircraft. Wait for the single
  // high-detail authored Jetson GLB to be loaded and visible on Belle Isle.
  await page.waitForFunction(()=>{
@@ -271,20 +279,22 @@ try{
  assert.equal(patrol.rendering.contextLost,false);
  assert.equal(patrol.quality,'high');
  record('Actual authored Jetson ONE is loaded and visible on the coastline patrol',
-  {landmark:'James Scott Memorial Fountain',routeLengthM:patrol.jetson.routeLength,
+  {landmark:'Harbor Master',routeLengthM:patrol.jetson.routeLength,
    loaded:patrol.jetson.oneAircraft,visible:patrol.jetson.visible});
  // The authored aerial model must also enter the actual gameplay camera,
  // not merely set sceneObject.visible=true out of the screen.
  const framedJetson=await frameGameEntity(async()=>{
   const status=(await evidence()).jetson;
   return status?.pose??null;
- },'Autonomous Jetson ONE');
+ },'Autonomous Jetson ONE',175);
  report.visualFraming.jetson=framedJetson;
  record('Actual Jetson ONE patrol is camera-framed using native mouse look',
   {distance:framedJetson.final.distanceM,
    yawErrorRad:framedJetson.final.yaw,pitchErrorRad:framedJetson.final.elevation});
  await delay(700);
  await shot('desktop-island-jetson-patrol-high');
+ report.manualVisualReviewRequired=true;
+ report.warnings.push('Near-range player-camera screenshots require independent visual review for actual Chrysler and Jetson silhouettes, occlusion and detail. Loaded and aligned alone are not pixel proof.');
  if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' browser or asset errors after Guide travel.');
  report.passed=true;
 }catch(err){

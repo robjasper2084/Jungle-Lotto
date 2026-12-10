@@ -11,7 +11,10 @@ export const FRAME_TARGET_RECEIPT='output/frame-targets/build-receipt.json';
 const INPUTS='output/frame-targets/build-inputs.json';
 const ORIGINALS={
  wintergarden:{path:'scripts/wintergarden-browser.mjs',gitBlob:'119ac85ab3ab947add07d5fc13e632aa127466ff'},
- sustained:{path:'scripts/sustained-ride-profile.mjs',gitBlob:'98b3746fbee0366667bc25499fbb77503eccb33f'},
+ // Both previously reviewed drivers are now separate files. Bind both exact
+ // identities: the original ride and the unchanged supplemental V3 driver.
+ sustained:{path:'scripts/sustained-ride-profile.mjs',gitBlob:'c722b5810a7693e5ece72ed00b4401e7cde7267a'},
+ hoverV3:{path:'scripts/sustained-hover-v3-profile.mjs',gitBlob:'98b3746fbee0366667bc25499fbb77503eccb33f'},
 };
 const git=(game,args)=>execFileSync('git',args,{cwd:game});
 const workflowSha=()=>process.env.GITHUB_SHA||null;

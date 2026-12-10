@@ -58,6 +58,24 @@ const shot=async name=>{
  await page.screenshot({path:file,timeout:90000,animations:'disabled'});
  report.screenshots.push(name+'.png');
 };
+
+const readTrunkFrame=()=>page.evaluate(()=>window.__belleCadillacFrame?.()??null);
+const captureTrunkFrame=async(name,open,previous,deadline)=>{
+ const remaining=deadline-Date.now();
+ assert.ok(remaining>0,'Trunk render evidence exceeded the existing 120-second transition deadline');
+ const handle=await page.waitForFunction(({previous,open})=>{
+  const frame=window.__belleCadillacFrame?.();
+  return frame&&Number.isSafeInteger(frame.frame)&&frame.frame>previous&&frame.open===open&&frame.progress===Number(open)?frame:false;
+ },{previous,open},{timeout:remaining});
+ const verified=await handle.jsonValue();
+ await handle.dispose();
+ assert.ok(Date.now()<=deadline,'Trunk render evidence exceeded the existing 120-second transition deadline');
+ await shot(name);
+ const after=await readTrunkFrame();
+ assert.ok(after&&after.frame>=verified.frame&&after.open===open&&after.progress===Number(open),
+  'The rendered trunk endpoint must remain valid through screenshot capture');
+ return {verified,after};
+};
 const getBudget=async()=>{
  const metrics=await cdp.send('Performance.getMetrics');
  const items=Object.fromEntries(metrics.metrics.map(x=>[x.name,x.value]));
@@ -195,7 +213,7 @@ try{
    report.errors.push('request: '+reason+' '+r.url());
  });
  page.on('response',r=>{if(r.status()>=400)report.errors.push('HTTP '+r.status()+' '+r.url());});
- await page.goto(origin+'/?check=1',{waitUntil:'domcontentloaded',timeout:60000});
+ await page.goto(origin+'/?check=1&gds-capture=1',{waitUntil:'domcontentloaded',timeout:60000});
  await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state),
   null,{timeout:200000});
  await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
@@ -239,17 +257,25 @@ try{
  assert.ok(rect.width>=36&&rect.height>=36,'Trunk control touch target is too small.');
  if(rect.width<44||rect.height<44)
   report.warnings.push('Trunk target is smaller than 44x44 CSS pixels; touch comfort needs review.');
+ const beforeOpen=await readTrunkFrame();
+ assert.ok(beforeOpen&&Number.isSafeInteger(beforeOpen.frame)&&beforeOpen.open===false&&beforeOpen.progress===0,
+  'A rendered closed playable Cadillac trunk must precede the open command');
  await trunk.tap();
+ const openDeadline=Date.now()+120000;
  await expect(trunk).toHaveAttribute('aria-pressed','true',{timeout:120000});
  await expect(page.locator('#cadillac-access-feedback')).toContainText('Trunk opening');
- pass('Trusted mobile tap opens playable gray Cadillac trunk',{touchTarget:rect});
- await shot('mobile-cadillac-trunk-open');
+ const openCapture=await captureTrunkFrame('mobile-cadillac-trunk-open',true,beforeOpen.frame,openDeadline);
+ pass('Trusted mobile tap opens playable gray Cadillac trunk',{touchTarget:rect,renderedTrunk:openCapture});
  await page.locator('#tools-toggle').tap();
  await trunk.scrollIntoViewIfNeeded();
+ const beforeClose=await readTrunkFrame();
+ assert.ok(beforeClose&&Number.isSafeInteger(beforeClose.frame)&&beforeClose.open===true&&beforeClose.progress===1,
+  'A rendered open playable Cadillac trunk must precede the close command');
  await trunk.tap();
+ const closeDeadline=Date.now()+120000;
  await expect(trunk).toHaveAttribute('aria-pressed','false',{timeout:120000});
- pass('Mobile trunk closes before switching rides');
- await shot('mobile-cadillac-trunk-closed');
+ const closeCapture=await captureTrunkFrame('mobile-cadillac-trunk-closed',false,beforeClose.frame,closeDeadline);
+ pass('Mobile trunk closes before switching rides',{renderedTrunk:closeCapture});
 
  // Exclude startup, ride selection and touch-driven trunk animation from
  // the traffic-only animation cadence. This measures RAF completions under
@@ -348,7 +374,7 @@ try{
  await guideControl.tap({timeout:60000});
  await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
  const islandCard=page.locator('#landmarks .landmark').filter({
-  has:page.locator('h3',{hasText:'James Scott Memorial Fountain'})
+  has:page.locator('h3',{hasText:'James Scott statue'})
  });
  await islandCard.scrollIntoViewIfNeeded({timeout:60000});
  await islandCard.getByRole('button',{name:'Travel to path'}).tap({timeout:60000});
@@ -363,34 +389,59 @@ try{
  await page.waitForFunction(()=>{
   const cars=window.carTrafficStatus?.()?.cars??[];
   return cars.some(c=>c.kind.startsWith('chrysler')&&c.modelReady&&
-   c.distance!==null&&c.distance<300&&c.lod!==null);
+   c.distance!==null&&c.distance<90&&c.lod!==null);
  },null,{timeout:180000});
  const islandView=await snapshot();
  validateFleet(islandView);
  const visibleChryslers=islandView.fleet.cars.filter(c=>
   c.kind.startsWith('chrysler')&&c.modelReady&&c.distance!==null&&
-  c.distance<300&&c.lod!==null);
+  c.distance<90&&c.lod!==null);
  assert.ok(visibleChryslers.length>0,'Real Chrysler geometry must be visible at the island destination');
  report.samples.push({phase:'island-touch-guide',fleet:islandView.fleet,
   jetson:islandView.jetson,render:islandView.render,frame:islandView.frame,
   budget:await getBudget()});
  pass('Touch Guide reaches island and reveals real Chrysler 300 models and LOD choices',
-  {landmark:'James Scott Memorial Fountain',
+  {landmark:'James Scott statue',
    chryslers:visibleChryslers.map(c=>({id:c.id,distanceM:c.distance,lod:c.lod})),
    parkingGeometryBytes:islandView.fleet.parkingGeometryBytes});
  await shot('mobile-island-chrysler-high');
- // The sole authored Jetson is requested lazily when near its coastline
- // spline. A route-only result is not proof of a rendered patrol aircraft.
- try{
-  await page.waitForFunction(()=>window.autonomousJetsonStatus?.()?.oneAircraft===true,
-   null,{timeout:120000});
-  const patrol=await snapshot();
-  pass('Authored Jetson patrol model loaded near the island coast',
-   {loaded:patrol.jetson.oneAircraft,visible:patrol.jetson.visible});
-  await shot('mobile-island-jetson-patrol');
- }catch(error){
-  report.warnings.push('The autonomous Jetson model was not observed loaded near the fountain in this bounded mobile-emulated pass: '+String(error));
- }
+ // A Jetson hundreds of metres away can be loaded but invisible in a screenshot.
+ // Visit an existing shore-side Guide stop using ordinary trusted touch input.
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
+ await page.locator('#tools-toggle').tap({timeout:60000});
+ await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});
+ await page.locator('#map-open').tap({timeout:60000});
+ await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
+ const harbor=page.locator('#landmarks .landmark').filter({
+  has:page.locator('h3',{hasText:'Harbor Master'})
+ });
+ assert.equal(await harbor.count(),1,'Harbor Master must be available through the real Guide');
+ await harbor.getByRole('button',{name:'Travel to path'}).tap({timeout:60000});
+ await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
+ if(await page.locator('#ride-menu').evaluate(menu=>menu.open))
+  await page.locator('#ride-menu [data-close="ride-menu"]').tap({timeout:30000});
+ await expect(page.locator('#ride-menu')).not.toHaveAttribute('open','',{timeout:30000});
+ await page.waitForFunction(()=>{
+  const jetson=window.autonomousJetsonStatus?.();
+  return jetson?.oneAircraft===true&&jetson.visible===true;
+ },null,{timeout:150000});
+ const patrol=await snapshot();
+ validateFleet(patrol);
+ const jetsonDistanceM=await page.evaluate(()=>{
+  const camera=window.__gdsCamera?.();
+  const jetson=window.autonomousJetsonStatus?.()?.pose;
+  if(!camera?.position||camera.scene!=='exterior'||!jetson)return null;
+  return Math.hypot(jetson.x-camera.position[0],jetson.y-camera.position[1],jetson.z-camera.position[2]);
+ });
+ assert.ok(Number.isFinite(jetsonDistanceM)&&jetsonDistanceM<175,
+  'Jetson must be close enough for a useful real-game screenshot, not merely loaded: '+jetsonDistanceM);
+ report.manualVisualReviewRequired=true;
+ pass('Touch Guide approaches loaded authored Jetson from Harbor Master',
+  {loaded:patrol.jetson.oneAircraft,visible:patrol.jetson.visible,
+   landmark:'Harbor Master',cameraDistanceM:jetsonDistanceM});
+ await shot('mobile-island-jetson-patrol');
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:3});
+ report.warnings.push('Near-range mobile screenshots need independent visual review; loaded/near actors do not prove visible silhouettes or exact pixels.');
 
  const allEvents=(await snapshot()).trustedEvents??[];
  report.touchEvents=allEvents;

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {registerMaritimeRoot} from './maritimeWarmup.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import layout from './coastGuardLayout.json' with {type:'json'};
 import {makeBoat} from './riverBoats.ts';
@@ -36,6 +37,7 @@ export function addCoastGuard(scene:T.Scene,prepareBase?:Parameters<typeof makeB
   boat.position.set(x,0,z);boat.rotation.y=yaw;root.add(boat);boats.push(boat);}
  let lastNight=0;
  const refreshContact=()=>{const surface=getDisplayedWater(scene),frame=weather?.getSnapshot();boats.forEach((b,i)=>{if(surface){sampleWaterPose(surface,b.position.x,b.position.z,-1.08,13.7,3.973,waterPose);b.position.y=waterPose.height+.05;b.rotation.set(waterPose.pitch,-1.08,waterPose.roll,'YXZ');}else b.position.y=.05;if(frame)presentation[i]?.update(frame,weather!.sample(b.position.x,b.position.y,b.position.z),{moored:true,night:lastNight});});};
+ registerMaritimeRoot(scene,root,'coast-guard');
  const releaseWaterView=observeDisplayedWaterView(scene,refreshContact);
  return{root,update(_time:number,night:number){lastNight=night;nightMaterials.forEach(m=>m.emissiveIntensity=night*1.4);group.children.forEach(o=>{if(o.userData.stationPool){o.visible=night>0;(o as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material.opacity=.065*night;}});refreshContact();},dispose(){releaseWaterView();presentation.forEach(p=>p.dispose());},stats:{mappedPiers:layout.piers.length,responseBoats:boats.length}};
 }

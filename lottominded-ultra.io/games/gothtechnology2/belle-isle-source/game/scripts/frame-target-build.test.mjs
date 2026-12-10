@@ -12,7 +12,7 @@ async function fixture(run){
  const git=args=>execFileSync('git',args,{cwd:root,stdio:['ignore','pipe','pipe']});
  try{
   await mkdir(resolve(game,'scripts'),{recursive:true});await mkdir(resolve(root,'app/research'));
-  for(const name of ['wintergarden-browser.mjs','sustained-ride-profile.mjs'])await writeFile(resolve(game,'scripts',name),await readFile(new URL(name,import.meta.url)));
+  for(const name of ['wintergarden-browser.mjs','sustained-ride-profile.mjs','sustained-hover-v3-profile.mjs'])await writeFile(resolve(game,'scripts',name),await readFile(new URL(name,import.meta.url)));
   await writeFile(resolve(root,'.gitignore'),'app/game/dist/\napp/game/output/\n');
   await writeFile(resolve(root,'app/research/street-detail-stats.json'),JSON.stringify({buildMs:10,boxes:46034}));
   await writeFile(resolve(game,'source.txt'),'unchanged source');
@@ -40,7 +40,10 @@ test('fresh default build verifies source, original scripts, every served file, 
  const receipt=await writeFrameTargetBuildReceipt(game);
  assert.equal(receipt.head,input.head);assert.equal(receipt.tree,input.tree);
  assert.equal(receipt.buildWorkflowSha,process.env.GITHUB_SHA);
- assert.equal(receipt.originalHarnesses.sustained.gitBlob,'98b3746fbee0366667bc25499fbb77503eccb33f');
+ assert.equal(receipt.originalHarnesses.sustained.path,'scripts/sustained-ride-profile.mjs');
+ assert.equal(receipt.originalHarnesses.sustained.gitBlob,'c722b5810a7693e5ece72ed00b4401e7cde7267a');
+ assert.equal(receipt.originalHarnesses.hoverV3.path,'scripts/sustained-hover-v3-profile.mjs');
+ assert.equal(receipt.originalHarnesses.hoverV3.gitBlob,'98b3746fbee0366667bc25499fbb77503eccb33f');
  assert.equal(receipt.originalHarnesses.wintergarden.gitBlob,'119ac85ab3ab947add07d5fc13e632aa127466ff');
  assert.equal(receipt.files.length,3);
  assert.deepEqual(JSON.parse(await readFile(resolve(game,FRAME_TARGET_RECEIPT),'utf8')),receipt);
@@ -131,11 +134,13 @@ test('non-timing generated changes and forged timing proofs are rejected',async(
 }));
 
 test('changed original harnesses, staged assets, missing build files, and symlinks fail closed',async()=>fixture(async({game,build,restore,git})=>{
- const harness=resolve(game,'scripts/wintergarden-browser.mjs');await writeFile(harness,'changed');
- git(['add','.']);git(['-c','user.name=Frame target fixture','-c','user.email=frame-target@example.invalid','commit','-qm','Changed original','--no-gpg-sign']);
- process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
- await assert.rejects(writeFrameTargetBuildInputs(game),/Original integration\/acceptance script changed/);
- git(['reset','--hard','HEAD~1']);process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
+ for(const name of ['wintergarden-browser.mjs','sustained-ride-profile.mjs','sustained-hover-v3-profile.mjs']){
+  const harness=resolve(game,'scripts',name);await writeFile(harness,'changed');
+  git(['add','.']);git(['-c','user.name=Frame target fixture','-c','user.email=frame-target@example.invalid','commit','-qm','Changed original','--no-gpg-sign']);
+  process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
+  await assert.rejects(writeFrameTargetBuildInputs(game),error=>error.message.includes('Original integration/acceptance script changed: scripts/'+name));
+  git(['reset','--hard','HEAD~1']);process.env.GITHUB_SHA=git(['rev-parse','HEAD']).toString().trim();
+ }
  await writeFrameTargetBuildInputs(game);await build();
  await mkdir(resolve(game,'dist/belle/staged-architecture'),{recursive:true});
  await writeFile(resolve(game,'dist/belle/staged-architecture/manifest.json'),'{}');

@@ -1,0 +1,102 @@
+{
+  "file": "src/belle/sceneWarmup.ts",
+  "historicBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
+  "integratedBlob": "b6003858728a79d983fe68c607a16e4a4dd9f94c",
+  "edits": [
+    {
+      "offset": 49,
+      "length": 51,
+      "historicText": "type DirectionalLight,type InstancedMesh"
+    },
+    {
+      "offset": 262,
+      "length": 150,
+      "historicText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;\n"
+    },
+    {
+      "offset": 2338,
+      "length": 144,
+      "historicText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
+    },
+    {
+      "offset": 2577,
+      "length": 789,
+      "historicText": " if(!gl||!extension||!renderer.compile||!renderer.info?.programs)return false;\n"
+    },
+    {
+      "offset": 3653,
+      "length": 19,
+      "historicText": "   checkStartupAbort(signal);\n"
+    },
+    {
+      "offset": 3942,
+      "length": 19,
+      "historicText": ""
+    },
+    {
+      "offset": 4059,
+      "length": 54,
+      "historicText": "  gl.flush();await yieldStartupTask();\n"
+    },
+    {
+      "offset": 4185,
+      "length": 18,
+      "historicText": "  checkStartupAbort(signal);\n  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');\n"
+    },
+    {
+      "offset": 4444,
+      "length": 430,
+      "historicText": "   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;\n   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n   if(!existing.has(handle))onNewLink();\n   // Prime Three's reflected uniforms and attributes before the first ride.\n"
+    },
+    {
+      "offset": 4898,
+      "length": 60,
+      "historicText": ""
+    },
+    {
+      "offset": 4985,
+      "length": 110,
+      "historicText": "   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}\n"
+    },
+    {
+      "offset": 5172,
+      "length": 171,
+      "historicText": " checkStartupAbort(signal);return true;\n"
+    },
+    {
+      "offset": 6027,
+      "length": 319,
+      "historicText": "export class SceneWarmup {\n private completed=new Set<string>();"
+    },
+    {
+      "offset": 6600,
+      "length": 1977,
+      "historicText": " constructor(renderer:Compiler,scene:Scene,camera:Camera,busy:(value:boolean)=>void,paint:()=>Promise<void>=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))),timeoutMs=45_000){this.renderer=renderer;this.scene=scene;this.camera=camera;this.busy=busy;this.paint=paint;this.timeoutMs=timeoutMs;}"
+    },
+    {
+      "offset": 9196,
+      "length": 326,
+      "historicText": "  const mappedShadows=this.renderer.shadowMap?.enabled!==false;\n  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');\n  if(this.completed.has(key))return Promise.resolve();"
+    },
+    {
+      "offset": 9829,
+      "length": 338,
+      "historicText": "   if(cancel.signal.aborted)throw cancelled(cancel.signal);\n   if(this.completed.has(key))return;\n   this.busy(true);"
+    },
+    {
+      "offset": 13030,
+      "length": 128,
+      "historicText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
+    },
+    {
+      "offset": 14866,
+      "length": 12,
+      "historicText": "    this.completed.add(key);\n   }finally{"
+    },
+    {
+      "offset": 15012,
+      "length": 352,
+      "historicText": "    this.busy(false);\n   }\n  }).finally"
+    }
+  ]
+}

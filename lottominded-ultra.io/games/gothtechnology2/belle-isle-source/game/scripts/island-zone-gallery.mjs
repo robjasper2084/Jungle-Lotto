@@ -39,10 +39,11 @@ const report={head:process.env.ENV_GALLERY_SOURCE_SHA||process.env.GITHUB_SHA||n
  fpsCertified:false,
  source:'real built browser game; guide Travel action',
  limitations:['Not physical-device FPS certification','Travel cameras may not frame the intended bridge exactly','Reference photos are not bundled or distributed'],
- passed:false,visits:[],errors:[],failedRequests:[],coverageGaps:[]};
+ passed:false,visits:[],errors:[],failedRequests:[],coverageGaps:[],
+ graphicsEvents:[],graphicsConsole:[],failureScreenshot:null};
 const server=createCoopStaticServer(resolve(game,'dist'));
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-let browser;
+let browser,page,phase='boot';
 const rawUrl=process.env.ENV_GALLERY_URL||'http://127.0.0.1:'+server.address().port+'/';
 const url=new URL(rawUrl);url.searchParams.set('profile','1');
 const origin=url.href;
@@ -66,7 +67,20 @@ async function painted(page){
  }));
  return proof;
 }
+async function retainFailureScreenshot(page){
+ if(!page||report.failureScreenshot)return;
+ try{
+  const file='gallery-first-failure.png';
+  const bytes=await page.screenshot({path:resolve(output,file),timeout:10000});
+  report.failureScreenshot={file,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),phase};
+ }catch(error){report.failureScreenshot={phase,error:String(error)};}
+}
+function assertGraphicsIntact(){
+ if(report.graphicsEvents.some(event=>event.canvasId==='game'&&event.phase!=='cleanup'&&event.type!=='webglcontextrestored'))
+  throw Error('The original game graphics context failed; retain the first loss, do not bypass or reload for acceptance');
+}
 async function openMenu(page){
+ assertGraphicsIntact();
  if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();
 }
 async function configureSky(page,time,quality,clouds){
@@ -89,10 +103,38 @@ async function travel(page,site){
 }
 try{
  browser=await launchGalleryBrowser(chromium,process.env.ENV_GALLERY_BROWSER==='chromium'?undefined:'chrome');
- const page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
+ page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
+ // Retain the browser's actual context event across automatic recovery reloads.
+ // This is read-only evidence: no preventDefault, no new GL context, no renderer hooks,
+ // no retry, no graphics changes, and no synthetic events.
+ await page.exposeBinding('__galleryGraphicsReceipt',(_source,receipt)=>{
+  if(report.graphicsEvents.length>=64){if(!report.errors.includes('Graphics event receipt overflow'))report.errors.push('Graphics event receipt overflow');return;}
+  const row={...receipt,phase,receivedAt:new Date().toISOString()};report.graphicsEvents.push(row);
+  if(row.canvasId==='game'&&phase!=='cleanup'&&row.type!=='webglcontextrestored')
+   report.errors.push('Original game '+row.type+' at '+phase+': '+(row.statusMessage||'(no driver status message)'));
+ });
+ await page.addInitScript(()=>{
+  for(const type of ['webglcontextlost','webglcontextcreationerror','webglcontextrestored'])
+   document.addEventListener(type,event=>{
+    const target=event.target;
+    if(!(target instanceof HTMLCanvasElement))return;
+    const profile=document.querySelector('#profile');
+    void window.__galleryGraphicsReceipt({type:event.type,canvasId:target.id||null,
+     statusMessage:typeof event.statusMessage==='string'?event.statusMessage:null,
+     trusted:event.isTrusted,atMs:performance.now(),timeOrigin:performance.timeOrigin,
+     canvasWidth:target.width,canvasHeight:target.height,visibility:document.visibilityState,
+     focused:document.hasFocus(),welcome:document.querySelector('#welcome')?.dataset.state??null,
+     profile:profile?{...profile.dataset}:null,place:document.querySelector('#place')?.textContent??null,
+     recoveryDialog:!!document.querySelector('dialog.graphics-recovery[open]')}).catch(()=>{});
+   },true);
+ });
+ page.on('crash',()=>report.errors.push('Native gallery page crashed at '+phase));
  page.setDefaultTimeout(150000);
  page.on('pageerror',error=>report.errors.push(error.message));
- page.on('console',msg=>{if(msg.type()==='error')report.errors.push(msg.text());});
+ page.on('console',msg=>{if(msg.type()==='error')report.errors.push(msg.text());
+  if(/webgl|context lost|graphics interrupted|commandbuffer|GL_INVALID|GPU process/i.test(msg.text())&&report.graphicsConsole.length<80)
+   report.graphicsConsole.push({phase,type:msg.type(),text:msg.text(),location:msg.location()});
+ });
  page.on('response',r=>{if(r.status()>=400)report.errors.push('HTTP '+r.status()+' '+r.url());});
  page.on('requestfailed',request=>report.failedRequests.push((request.failure()?.errorText||'network failure')+' '+request.url()));
  await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -107,11 +149,12 @@ try{
  await page.locator('#start').click();
  await expect(page.locator('body')).not.toHaveClass(/at-start/);
  for(const quality of qualities)for(const site of sites)for(const light of lightsFor(site)){
+  phase='settings:'+site.id+':'+quality+':'+light.id;assertGraphicsIntact();
   await configureSky(page,light.value,quality,light.clouds);
   const entry={id:site.id,zone:site.zone,site:site.name,quality,light:light.id,clouds:light.clouds,expectedReference:site.note,passed:false};
   try{
-   entry.destination=await travel(page,site);
-   const frame=await painted(page);
+   phase='guide:'+site.id;entry.destination=await travel(page,site);
+   phase='paint:'+site.id;const frame=await painted(page);assertGraphicsIntact();
    await expect.poll(()=>page.locator('#profile').getAttribute('data-quality')).toBe(quality);
    await expect.poll(()=>page.locator('#destination').textContent()).toContain(site.destinationName);
    const file=site.id+'-'+quality+'-'+light.id+'.png';
@@ -129,14 +172,18 @@ try{
    entry.benchmarkStatus='unverified/software GPU - run physical hardware review';
   }catch(error){
    entry.passed=false;entry.failure=String(error);report.coverageGaps.push(site.id+' '+quality+' '+light.id+': '+error);
+   await retainFailureScreenshot(page);
   }
   report.visits.push(entry);
+  assertGraphicsIntact();
  }
  if(process.env.ENV_GALLERY_POLYHAVEN==='1'&&!report.visits.some(v=>v.passed&&v.rockReview?.loaded&&v.rockReview.visible>0))report.errors.push('No captured visit reported active source-rock instances');
  report.passed=report.visits.length===sites.reduce((n,site)=>n+lightsFor(site).length,0)*qualities.length&&report.visits.every(v=>v.passed)&&!report.errors.length&&!report.failedRequests.length&&!report.coverageGaps.length;
 }catch(error){
  report.errors.push(error.stack||String(error));
+ await retainFailureScreenshot(page);
 }finally{
+ phase='cleanup';
  if(browser)await browser.close().catch(e=>report.errors.push('Browser close: '+e.message));
  await new Promise((ok,reject)=>server.close(error=>error?reject(error):ok())).catch(e=>report.errors.push('Server close: '+e.message));
  report.passed=report.passed&&!report.errors.length&&!report.failedRequests.length&&!report.coverageGaps.length;

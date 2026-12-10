@@ -8,9 +8,9 @@ import {GpuFrameGate} from './gpuFramePacing.ts';
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,requireCompletion=false):Promise<void>{
  const gl=renderer.getContext() as WebGL2RenderingContext;
- if(gl.isContextLost())return;
+ if(gl.isContextLost()){if(requireCompletion)throw Error('Graphics context lost before ride preparation');return;}
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
@@ -67,9 +67,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const gate=new GpuFrameGate(gl);
  const deadline=performance.now()+3000;
  try{
-  gate.submitted();
+  if(!gate.submitted()){if(requireCompletion)throw Error('Ride preparation fence could not be submitted');return;}
   while(!gate.ready()&&!gl.isContextLost()&&performance.now()<deadline)
    await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
- }finally{gate.clear();}
+  // Returning from a timeout is not a readiness receipt. Existing callers
+  // retain their original void-returning contract; flight launch requires completion.
+  if(requireCompletion&&(gate.completed!==1||gl.isContextLost()||performance.now()>deadline))throw Error('Ride GPU preparation fence did not complete');
+ }finally{if(gl.isContextLost())gate.forgetLostContext();else gate.clear();}
 }
 

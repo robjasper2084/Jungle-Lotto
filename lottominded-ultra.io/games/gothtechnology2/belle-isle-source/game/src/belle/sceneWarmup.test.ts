@@ -279,3 +279,89 @@ test('preparation flushes pending shaders before waiting on driver completion',a
  await new SceneWarmup(renderer,scene,camera,()=>{},async()=>{},1000).prepare();
  assert.equal(submissions,2);
 });
+
+test('WebKit without parallel compilation verifies reused and both new island programs before unlocking',async()=>{
+ const {scene,sun,camera}=fixture(),busy:boolean[]=[],states:boolean[]=[],checked:number[]=[],reflected:number[]=[];
+ let flushes=0;
+ const entries=[0,1,2].map(id=>({program:{id},getUniforms(){
+  assert.deepEqual(busy,[true]);assert.equal(flushes,2);assert(checked.includes(id));reflected.push(id);
+ }}));
+ const programs=[entries[0]];
+ const renderer={info:{programs},shadowMap:{enabled:true},getContext:()=>({
+  getExtension:()=>null,LINK_STATUS:2,isContextLost:()=>false,flush(){flushes++;},
+  getProgramParameter(handle:{id:number},key:number){assert.equal(key,2);checked.push(handle.id);return true;}
+ }),compile(){states.push(sun.castShadow);programs.push(entries[states.length]);},
+ compileAsync(){throw Error('material-only readiness must not replace link verification');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,b=>busy.push(b),async()=>{});
+ await warmup.prepare();await warmup.prepare();
+ assert.deepEqual(states,[false,true]);assert.deepEqual(checked,[0,1,2]);assert.deepEqual(reflected,[0,1,2]);
+ assert.deepEqual(busy,[true,false]);assert.equal(sun.castShadow,true);
+});
+
+test('WebKit fallback rejects a failed link and never caches partial readiness',async()=>{
+ const {scene,sun,camera}=fixture(),busy:boolean[]=[];let linked=false,reflections=0,submissions=0;
+ const programs=[{program:{},getUniforms(){reflections++;}}];
+ const renderer={info:{programs},getContext:()=>({
+  getExtension:()=>null,LINK_STATUS:2,isContextLost:()=>false,flush(){},
+  getProgramParameter(_handle:object,key:number){assert.equal(key,2);return linked;},
+  getProgramInfoLog:()=> 'fallback link failure'
+ }),compile(){submissions++;},compileAsync(){throw Error('unexpected fallback');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,b=>busy.push(b),async()=>{});
+ await assert.rejects(warmup.prepare(),/Island shader link failed: fallback link failure/);
+ assert.equal(reflections,0);assert.equal(sun.castShadow,true);assert.deepEqual(busy,[true,false]);
+ linked=true;await warmup.prepare();assert.equal(reflections,1);assert.equal(submissions,4);
+ assert.deepEqual(busy,[true,false,true,false]);
+});
+
+test('WebKit fallback refuses stale handles if a context is lost and restored during verification',async()=>{
+ const {scene,sun,camera}=fixture(),busy:boolean[]=[],canvas=new EventTarget();
+ let reflected=0,checks=0;
+ const programs=[{program:{},getUniforms(){reflected++;}}];
+ const renderer={domElement:canvas,info:{programs},getContext:()=>({
+  getExtension:()=>null,LINK_STATUS:2,isContextLost:()=>false,flush(){},
+  getProgramParameter(){
+   checks++;canvas.dispatchEvent(new Event('webglcontextlost'));
+   canvas.dispatchEvent(new Event('webglcontextrestored'));return true;
+  }
+ }),compile(){},compileAsync(){throw Error('unexpected fallback');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,b=>busy.push(b),async()=>{});
+ await assert.rejects(warmup.prepare(),/WebGL context lost during island preparation/);
+ assert.equal(checks,1);assert.equal(reflected,0);assert.equal(sun.castShadow,true);assert.deepEqual(busy,[true,false]);
+});
+
+test('historical shader replay restores the original exact blob without accepting arbitrary source changes',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {collisionSourceBlob,historicalCollisionSource,historicalReplayInputs}=await import('./stagedLandmarkCollisionSource.test-support.ts');
+ const file='src/belle/sceneWarmup.ts';
+ const current=readFileSync(new URL('./sceneWarmup.ts',import.meta.url));
+ assert.equal(collisionSourceBlob(current),'b6003858728a79d983fe68c607a16e4a4dd9f94c');
+ assert.equal(historicalReplayInputs[file],'7ea9ee536c0f9bd5bed9c91007713bfe49560a27');
+ const archived=historicalCollisionSource(file,current);
+ assert.equal(collisionSourceBlob(archived),historicalReplayInputs[file]);
+ assert.deepEqual(historicalCollisionSource(file,archived),archived);
+ assert.throws(()=>historicalCollisionSource(file,Buffer.concat([current,Buffer.from('\n// unreviewed edit')])),/Exact reviewed integrated collision source/);
+});
+
+test('completed shader readiness is invalidated by context restoration even when the GL object is unchanged',async()=>{
+ const {scene,camera}=fixture(),canvas=new EventTarget();let lost=false,compiles=0;
+ const gl={isContextLost:()=>lost,flush(){}};
+ const renderer={domElement:canvas,getContext:()=>gl,shadowMap:{enabled:true},compileAsync:async()=>{compiles++;return scene;}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare();await warmup.prepare();assert.equal(compiles,2);
+ lost=true;canvas.dispatchEvent(new Event('webglcontextlost'));
+ await assert.rejects(warmup.prepare(),/WebGL context lost during island preparation/);
+ lost=false;canvas.dispatchEvent(new Event('webglcontextrestored'));
+ await warmup.prepare();await warmup.prepare();assert.equal(compiles,4);
+});
+
+test('model readiness is recomputed for changed visible light topology but not a uniform-only light update',async()=>{
+ const {scene,camera,bike}=fixture();let compiles=0;
+ const light=scene.children.find(object=>object instanceof PointLight) as PointLight;
+ const renderer={shadowMap:{enabled:true},compileAsync:async()=>{compiles++;return scene;}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare(bike);await warmup.prepare(bike);assert.equal(compiles,2);
+ light.intensity+=.25;light.position.x+=5;await warmup.prepare(bike);assert.equal(compiles,2);
+ light.visible=false;await warmup.prepare(bike);assert.equal(compiles,4);
+ light.visible=true;await warmup.prepare(bike);assert.equal(compiles,6);
+ assert.equal(bike.visible,false);
+});

@@ -83,7 +83,7 @@ export function waitForBeachFrame(canvas) {
  * correctly stop by the service shed; it is not evidence of the beach surface.
  * Keep that path check, then use this real public action and a fresh game frame.
  */
-export async function prepareBeachWaterline({page, tap, expect, bounded}) {
+export async function prepareBeachWaterline({page, tap, expect, bounded, openGuide}) {
   const readFrames = async () => {
     const value = await page.locator('#profile').getAttribute('data-active-frames');
     if (value === null || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
@@ -93,7 +93,9 @@ export async function prepareBeachWaterline({page, tap, expect, bounded}) {
   };
   const before = await readFrames();
   await tap(page.locator('#tools-toggle'));
-  await tap(page.locator('#map-open'));
+  // Reuse the desktop activity driver's real pointer action and explicit dialog
+  // assertion; this second Guide visit must not wait for document navigation.
+  await openGuide();
   await page.locator('#guide-search').fill('Belle Isle Beach');
   const beach = page.locator('#landmarks .landmark').filter({has:
     page.getByRole('heading', {name: 'Belle Isle Beach', exact: true})});

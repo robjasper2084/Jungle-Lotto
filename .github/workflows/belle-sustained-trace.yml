@@ -20,7 +20,9 @@ concurrency:
 # the original harness reports GITHUB_SHA and must not be given a spoofed value.
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 213
+    # PR #367 is the isolated traffic and parking repair. This diagnostic
+    # captures native bridge stalls without changing or passing original gates.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 213 || github.event.pull_request.number == 367
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

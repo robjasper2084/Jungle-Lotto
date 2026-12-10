@@ -1,8 +1,8 @@
-import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
+import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type Light,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 
 import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
 
-type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;
+type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;
 type Pending={promise:Promise<void>;signal?:AbortSignal;cancel:AbortController};
 const white=new Color(0xffffff);
 
@@ -40,45 +40,68 @@ const cancelled=(signal:AbortSignal)=>signal.reason instanceof Error?signal.reas
 /** Submit every required light topology before polling. Keep each distinct GL
  * handle so a later submission cannot replace the material pointer we verify. */
 async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Scene,camera:Camera,policies:boolean[],
- setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){
+ setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D){
  const gl=renderer.getContext?.(),extension=gl?.getExtension?.('KHR_parallel_shader_compile');
- if(!gl||!extension||!renderer.compile||!renderer.info?.programs)return false;
+ if(!gl||!renderer.compile||!renderer.info?.programs||typeof gl.getProgramParameter!=='function'||typeof gl.isContextLost!=='function')return false;
+ // Without KHR_parallel_shader_compile, LINK_STATUS can block. Keep that
+ // mandatory verification and Three's reflection inside the loading lock;
+ // compileAsync's material readiness alone is not sufficient on WebKit.
+ let invalidated=false;
+ const invalidate=()=>{invalidated=true;};
+ const canvas=renderer.domElement;
+ canvas?.addEventListener('webglcontextlost',invalidate);
+ canvas?.addEventListener('webglcontextrestored',invalidate);
+ const checkCurrent=()=>{
+  checkDeadline();checkStartupAbort(signal);
+  if(invalidated||gl.isContextLost())throw Error('WebGL context lost during island preparation');
+ };
+ try{
+ checkCurrent();
  const existing=new Set(renderer.info.programs.map(entry=>entry.program));
  const pending=new Map<WebGLProgram,(typeof renderer.info.programs)[number]>();
  for(const enabled of policies){
   setShadows(enabled);
   for(const [i,root] of roots.entries()){
    if(i)await yieldStartupTask();
-   checkStartupAbort(signal);
+   checkCurrent();
    onStage('submitting island shader batch '+(i+1)+'/'+roots.length+(enabled?' with shadows':' without shadows'));
    const visible=model?.visible;
    if(model)model.visible=true;
    try{renderer.compile(root,camera,scene);}
    finally{if(model)model.visible=visible!;}
+   checkCurrent();
   }
   for(const entry of renderer.info.programs)pending.set(entry.program as WebGLProgram,entry);
-  gl.flush();await yieldStartupTask();
+  gl.flush();await yieldStartupTask();checkCurrent();
  }
  const total=pending.size;let lastReported=-1;
  while(pending.size){
-  checkStartupAbort(signal);
-  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');
+  checkCurrent();
   if(pending.size!==lastReported){
    lastReported=pending.size;onStage('waiting for island shaders ('+(total-pending.size)+' of '+total+' programs verified)');
   }
   let sliceStart=performance.now();
   for(const [handle,entry] of pending){
-   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;
-   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
-   if(!existing.has(handle))onNewLink();
-   // Prime Three's reflected uniforms and attributes before the first ride.
+   checkCurrent();
+   if(extension&&!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;
+   const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);
+   checkCurrent();
+   if(!linked)throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));
+   // Prime Three's reflected uniforms and attributes before the first ride,
+   // including programs reused from the preview and earlier light variants.
    entry.getUniforms();
+   checkCurrent();
+   if(!existing.has(handle))onNewLink();
    pending.delete(handle);
-   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}
+   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkCurrent();sliceStart=performance.now();}
   }
   if(pending.size)await new Promise(resolve=>setTimeout(resolve,10));
  }
- checkStartupAbort(signal);return true;
+ checkCurrent();return true;
+ }finally{
+  canvas?.removeEventListener('webglcontextlost',invalidate);
+  canvas?.removeEventListener('webglcontextrestored',invalidate);
+ }
 }
 function readyOrCancelled<T>(ready:Promise<T>,signal:AbortSignal){
  return new Promise<T>((resolve,reject)=>{
@@ -92,11 +115,46 @@ function readyOrCancelled<T>(ready:Promise<T>,signal:AbortSignal){
  * Driver preparation is best effort: it is not a rendered-frame/GPU benchmark.
  */
 export class SceneWarmup {
- private completed=new Set<string>();
+ private completed=new Map<string,string>();
+ private contextRevision=0;
+ private readonly invalidateContext=()=>{
+  this.contextRevision++;
+  this.completed.clear();
+  for(const entry of this.pending.values())entry.cancel.abort(new Error('WebGL context lost during island preparation'));
+ };
  private pending=new Map<string,Pending>();
  private tail:Promise<void>=Promise.resolve();
  private renderer:Compiler;private scene:Scene;private camera:Camera;private busy:(value:boolean)=>void;private paint:()=>Promise<void>;private timeoutMs:number;
- constructor(renderer:Compiler,scene:Scene,camera:Camera,busy:(value:boolean)=>void,paint:()=>Promise<void>=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))),timeoutMs=45_000){this.renderer=renderer;this.scene=scene;this.camera=camera;this.busy=busy;this.paint=paint;this.timeoutMs=timeoutMs;}
+ constructor(renderer:Compiler,scene:Scene,camera:Camera,busy:(value:boolean)=>void,paint:()=>Promise<void>=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))),timeoutMs=45_000){this.renderer=renderer;this.scene=scene;this.camera=camera;this.busy=busy;this.paint=paint;this.timeoutMs=timeoutMs;
+  renderer.domElement?.addEventListener('webglcontextlost',this.invalidateContext);
+  renderer.domElement?.addEventListener('webglcontextrestored',this.invalidateContext);
+ }
+ /** Only program-relevant topology is included, not moving lights or their
+  * uniform-only intensity/color. Variable directional shadow states are
+  * already explicitly prepared in both policies. Each model/policy retains
+  * only its latest validated receipt, never a stale earlier light layout. */
+ private preparationState(model?:Object3D){
+  const mappedShadows=this.renderer.shadowMap?.enabled!==false;
+  const counts=new Map<string,number>();
+  let sawModel=false;
+  const visit=(object:Object3D)=>{
+   if(object===model)sawModel=true;
+   if(!object.visible&&object!==model)return;
+   const light=object as Light&{isDirectionalLight?:boolean;map?:unknown};
+   if(light.isLight&&light.layers.test(this.camera.layers)){
+    const shadow=light.isDirectionalLight?(light.userData.fixedShadowLayout?'fixed':'variable'):String(light.castShadow);
+    const kind=light.type+':'+shadow+':'+String(!!light.map);
+    counts.set(kind,(counts.get(kind)??0)+1);
+   }
+   for(const child of object.children)visit(child);
+  };
+  visit(this.scene);if(model&&!sawModel)visit(model);
+  const cacheKey=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');
+  const receipt=JSON.stringify([this.contextRevision,this.camera.layers.mask,this.renderer.shadowMap?.type,
+   this.scene.environment?.mapping??null,this.scene.fog?('isFogExp2' in this.scene.fog?'exp2':'linear'):null,
+   [...counts].sort(([a],[b])=>a.localeCompare(b))]);
+  return {cacheKey,receipt,mappedShadows};
+ }
  /** Submit the mapped island's current programs while the rider assets load.
   * No light or model visibility is changed. prepare() still validates the
   * complete scene, including actors, both lighting states and textures. */
@@ -108,15 +166,18 @@ export class SceneWarmup {
  }
  prepare(model?:Object3D,signal?:AbortSignal){
   if(signal?.aborted)return Promise.reject(cancelled(signal));
-  const mappedShadows=this.renderer.shadowMap?.enabled!==false;
-  const key=(model?.uuid??'island')+(mappedShadows?'-mapped':'-contact');
-  if(this.completed.has(key))return Promise.resolve();
+  if(this.renderer.getContext?.()?.isContextLost?.())return Promise.reject(new Error('WebGL context lost during island preparation'));
+  const requested=this.preparationState(model);
+  const key=requested.cacheKey+'|'+requested.receipt;
+  if(this.completed.get(requested.cacheKey)===requested.receipt)return Promise.resolve();
   const existing=this.pending.get(key);if(existing&&existing.signal===signal&&!existing.cancel.signal.aborted)return existing.promise;
   const cancel=new AbortController(),abort=()=>cancel.abort(signal?.reason);
   signal?.addEventListener('abort',abort,{once:true});
   const task=this.tail.then(async()=>{
    if(cancel.signal.aborted)throw cancelled(cancel.signal);
-   if(this.completed.has(key))return;
+   if(this.renderer.getContext?.()?.isContextLost?.())throw Error('WebGL context lost during island preparation');
+   const state=this.preparationState(model),mappedShadows=state.mappedShadows;
+   if(this.completed.get(state.cacheKey)===state.receipt)return;
    this.busy(true);
    let stage='painting the preparation screen';
    const started=performance.now(),hardDeadline=started+Math.min(90_000,2*this.timeoutMs);
@@ -162,7 +223,7 @@ export class SceneWarmup {
     const policies=mappedShadows&&varyingShadow?[false,true]:[mappedShadows];
     const setShadows=(enabled:boolean)=>{for(const {light} of shadows)light.castShadow=light.userData.fixedShadowLayout?mappedShadows:enabled;};
     const islandReady=await readyOrCancelled(prepareIslandPrograms(this.renderer,compileRoots,this.scene,this.camera,
-     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);
+     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model),cancel.signal);
     for(const enabled of islandReady?[]:policies){
      if(cancel.signal.aborted)throw cancelled(cancel.signal);
      setShadows(enabled);
@@ -196,13 +257,16 @@ export class SceneWarmup {
      if(!shadows.length)break;
     }
     checkDeadline();
-    this.completed.add(key);
    }finally{
     clearTimeout(timeout);
     if(model)model.visible=visible!;
     for(const state of shadows)state.light.castShadow=state.enabled;
     this.busy(false);
    }
+   if(cancel.signal.aborted)throw cancelled(cancel.signal);
+   const verified=this.preparationState(model);
+   if(verified.cacheKey!==state.cacheKey||verified.receipt!==state.receipt)throw Error('Lighting or context changed during shader preparation; retry');
+   this.completed.set(state.cacheKey,state.receipt);
   }).finally(()=>{signal?.removeEventListener('abort',abort);});
   const entry={promise:task,signal,cancel};this.pending.set(key,entry);
   this.tail=task.catch(()=>{});
