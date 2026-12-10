@@ -1,11 +1,11 @@
 # Belle Isle release queue
 
-GitHub snapshot on 2026-12-10. All listed PRs were open drafts. Recheck refs before integrating. Rows give the release order, with #383 feeding #382.
+The shared queue and verification records live on `coordination/belle-isle-release`. GitHub snapshot on 2026-12-10. All listed PRs were open drafts. Recheck refs before integrating. Rows give the release order, with #383 feeding #382.
 
 | PR | Head | Target | Work |
 | --- | --- | --- | --- |
-| [#398](https://github.com/robjasper2084/Jungle-Lotto/pull/398) | `a9641b8b8cc012177ad75dfa7a9a27934b24676f` | `main` | Pages inventory and gameplay validation |
-| [#400](https://github.com/robjasper2084/Jungle-Lotto/pull/400) | `baac3b7a00f0f7849e6cfd604b4d65624ba99631` | `main` | Reconcile shared shader work with #398 after Pages validation |
+| [#398](https://github.com/robjasper2084/Jungle-Lotto/pull/398) | `e0a6694139c5b92a1afe67bbe2928756dabe7b6e` | `main` | Hosted Pages, media inventory and activity checks passed. Native checks remain open. |
+| [#400](https://github.com/robjasper2084/Jungle-Lotto/pull/400) | `13e6c57d9033d94180b9f813ba39cc17801afbc1` | `main` | Shared warmup correction. Hosted build passed. Native Metal acceptance pending. |
 | [#382](https://github.com/robjasper2084/Jungle-Lotto/pull/382) | `4cb5453269532a8eed288165d36e79fa01210200` | `main` | Graphics recovery integration |
 | [#383](https://github.com/robjasper2084/Jungle-Lotto/pull/383) | `c84826a7c8f1e3c7d403682297aa6fcc41a5a11a` | `candidate/graphics-recovery-core-rebase-20261207` | Integrate into #382 before release |
 | [#390](https://github.com/robjasper2084/Jungle-Lotto/pull/390) | `e1c9213134636c5068c3f4a3841e8b9d249be541` | `main` | Lossless parking batches |
