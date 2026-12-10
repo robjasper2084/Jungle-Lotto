@@ -93,7 +93,10 @@ export function createHeroWaterOptics(scene:T.Scene){
  return {
   render(renderer:T.WebGLRenderer,camera:T.Camera,drawWorld:()=>void){
    if(disposed)throw Error('Water optics have been disposed');
-   camera.updateWorldMatrix(true,false);camera.getWorldPosition(cameraPosition);
+   // getWorldPosition() would update the same camera/parent hierarchy again.
+   // Keep Camera.updateWorldMatrix (including its inverse), then read the
+   // exact position from the already-current matrix used by both water passes.
+   camera.updateWorldMatrix(true,false);cameraPosition.setFromMatrixPosition(camera.matrixWorld);
    const contact=waterCameraContact(surface,cameraPosition);
    evidence.enabled=!!contact?.enabled&&!renderer.xr.isPresenting;evidence.depth=contact?.depth??0;
    // Reuse the bounded target across waterline crossings; no framebuffer
