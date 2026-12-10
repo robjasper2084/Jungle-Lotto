@@ -90,7 +90,11 @@ export class BelleVR {
  get suspended(){return this.menuOpen||!this.tracking||!this.connected||this.unsafe||this.contextLost||!!this.current?.exitRequested||this.session?.visibilityState!=='visible';}
  private get secure(){return isSecureContext&&(!this.hooks.experimental||location.protocol==='https:');}
  private label(label:string,disabled:boolean,message?:string){for(const b of [this.button,this.settingsButton]){b.textContent=label;b.disabled=disabled;}if(message)this.status.textContent=message;}
- refresh(){if(this.supported&&!this.current&&!this.pending&&!this.contextLost)this.label('Enter VR',!this.hooks.ready());}
+ refresh(){
+  if(!this.supported||this.current||this.pending||this.contextLost)return;
+  const disabled=!this.hooks.ready();
+  if(this.button.disabled!==disabled)this.label('Enter VR',disabled);
+ }
  private async check(){
   if(this.current||this.pending||this.contextLost)return;
   this.supported=false;
