@@ -1,0 +1,119 @@
+name: Belle Isle phone mapped-shadow comparison and native memory trace (DIAGNOSTIC ONLY)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/belle-phone-shadow-native-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: belle-phone-shadow-native-diagnostic
+  cancel-in-progress: false
+
+env:
+  BELLE_PINNED_DIAGNOSTIC_BASE: 2bdcbeffb0488c16b660a7da6508d5aff3175884
+
+jobs:
+  validate-collector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: diagnostic-tools
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/macarthur-phone-shadow-diagnostic.mjs
+            /scripts/macarthur-native-trace-export.mjs
+            /scripts/macarthur-native-trace-export.test.mjs
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test changed observer before native capture
+        working-directory: diagnostic-tools
+        run: |
+          node --check scripts/macarthur-phone-shadow-diagnostic.mjs
+          node --test scripts/macarthur-native-trace-export.test.mjs
+
+  native-phone-pair:
+    needs: validate-collector
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        policy: [original, mapped]
+    env:
+      BELLE_PHONE_SHADOW_POLICY: ${{ matrix.policy }}
+      BELLE_PROFILE_DEVICE: phone
+      BELLE_PROFILE_MODE: full
+      BELLE_PROFILE_SECONDS: '90'
+      BELLE_PROFILE_HOVER_V3: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2bdcbeffb0488c16b660a7da6508d5aff3175884
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideProfileBuild.ts
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: diagnostic-tools
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/macarthur-phone-shadow-diagnostic.mjs
+            /scripts/macarthur-native-trace-export.mjs
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: macarthur-phone-shadow-diagnostic-dist
+          run-id: 47580726423
+          github-token: ${{ github.token }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install original native Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Derive and verify diagnostic-only driver
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          cp "$GITHUB_WORKSPACE/diagnostic-tools/scripts/macarthur-phone-shadow-diagnostic.mjs" "$GITHUB_WORKSPACE/diagnostic-tools/scripts/macarthur-native-trace-export.mjs" scripts/
+          node scripts/macarthur-phone-shadow-diagnostic.mjs derive
+          node --check scripts/macarthur-phone-manual-driver.mjs
+      - name: Execute full 90-second native phone control or mapped-shadow diagnostic
+        timeout-minutes: 30
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          set +e
+          node scripts/macarthur-phone-manual-driver.mjs
+          driver_status=$?
+          set -e
+          printf '{"originalInstrumentedDriverExit":%s,"diagnosticOnly":true,"releaseAcceptance":false}\n' "$driver_status" > output/macarthur-phone-shadow/driver-exit.json
+          node scripts/macarthur-phone-shadow-diagnostic.mjs verify
+      - name: Retain all raw evidence, original driver outcome, screenshots and bounded trace transport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macarthur-phone-${{ matrix.policy }}-NOT-RELEASE
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/macarthur-phone-shadow/
+            !lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/macarthur-phone-shadow/browser-trace.json
+            !lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/macarthur-phone-shadow/browser-trace.partial.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/phone/
+          if-no-files-found: warn
+          retention-days: 14
