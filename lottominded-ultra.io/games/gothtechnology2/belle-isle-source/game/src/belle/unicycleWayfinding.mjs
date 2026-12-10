@@ -9,6 +9,7 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const walkway=r=>!!r.foot||r.highway==='cycleway'||r.highway==='footway'||r.highway==='path'||
  /trail|path|walk|cycle|pedestrian/i.test(r.name??'');
 export const UNICYCLE_YIELD_RADIUS=5;
+export const UNICYCLE_SPAWN_CLEARANCE=8;
 export const UNICYCLE_COLLISION_LAYER='micro-mobility';
 
 export function buildUnicycleGraph(map){
@@ -107,17 +108,29 @@ export function createUnicycleExplorer(graph,{seed=0x51a4f8}={}){
   }).sort((a,b)=>b.weight-a.weight);
   edge=candidates[0].edge;s=0;transitions++;
  };
- const nearest=(x,z)=>{
-  let best=-1,score=Infinity;
-  for(const n of nodes){if(!n.edges.length)continue;const d=(n.x-x)**2+(n.z-z)**2;if(d<score){score=d;best=n.id;}}
-  return best;
+ const nearest=(x,z,minimumClearance,terrain)=>{
+  let best=-1,score=Infinity,y=0;
+  const minimumSquared=minimumClearance**2;
+  for(const n of nodes){
+   if(!n.edges.length)continue;
+   const d=(n.x-x)**2+(n.z-z)**2;
+   if(d<minimumSquared||d>=score)continue;
+   // Use the same terrain authority and obstruction margin as ordinary movement.
+   if(terrain&&(!terrain.land(n.x,n.z)||terrain.obstructed(n.x,n.z,.32)))continue;
+   const height=terrain?.height(n.x,n.z)??0;
+   if(!Number.isFinite(height))continue;
+   score=d;best=n.id;y=height;
+  }
+  return {id:best,y};
  };
  return {
   pose,
-  start(x,z){
-   if(!nodes.length)return false;
-   current=nearest(x,z);if(current<0)return false;
-   pose.x=nodes[current].x;pose.z=nodes[current].z;
+  start(x,z,{minimumClearance=0,terrain=null}={}){
+   if(!nodes.length||!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(minimumClearance)||minimumClearance<0)return false;
+   const selected=nearest(x,z,minimumClearance,terrain);
+   if(selected.id<0)return false;
+   current=selected.id;
+   pose.x=nodes[current].x;pose.z=nodes[current].z;pose.y=selected.y;
    sector=Math.floor(random()*Math.max(1,graph.sectors.length));
    choose();started=true;return true;
   },

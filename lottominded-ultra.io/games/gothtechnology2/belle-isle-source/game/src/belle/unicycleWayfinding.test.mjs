@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildUnicycleGraph,createUnicycleExplorer,UNICYCLE_YIELD_RADIUS,UNICYCLE_COLLISION_LAYER} from './unicycleWayfinding.mjs';
+import {buildUnicycleGraph,createUnicycleExplorer,UNICYCLE_YIELD_RADIUS,UNICYCLE_COLLISION_LAYER,UNICYCLE_SPAWN_CLEARANCE} from './unicycleWayfinding.mjs';
 import map from '../../public/belle/map.json' with {type:'json'};
 const island=[[-100,-100],[700,-100],[700,700],[-100,700]];
 const road=(name,points,foot=false)=>({name,points,foot,width:foot?3:8.2,highway:foot?'path':'residential'});
@@ -52,4 +52,30 @@ test('actual Belle Isle map retains roads, trails, island containment and crossi
  assert(g.nodes.every(n=>Number.isFinite(n.x)&&Number.isFinite(n.z)));
  const explorer=createUnicycleExplorer(g);assert(explorer.start(320,1170));
  assert(explorer.diagnostics.started);
+});
+
+test('NPC initialization rejects overlap and invalid terrain before publishing a pose',()=>{
+ const nodes=[0,5,9,12,15,20].map((x,id)=>({id,x,z:0,edges:id<5?[{to:id+1,length:[5,4,3,3,5][id],mode:'road',width:8}]:[{to:4,length:5,mode:'road',width:8}]}));
+ const graph={nodes,roadVertices:6,trailVertices:0,hybridVertices:0,connectors:0,sectors:[5]};
+ const safeTerrain={land:x=>x!==9,obstructed:(x,z,margin)=>{assert.equal(margin,.32);return x===12;},height:x=>x===15?NaN:2.5};
+ const sim=createUnicycleExplorer(graph,{seed:5});
+ assert.equal(sim.start(0,0,{minimumClearance:UNICYCLE_SPAWN_CLEARANCE,terrain:{...safeTerrain,land:()=>false}}),false);
+ assert.equal(sim.diagnostics.started,false);
+ assert.equal(sim.diagnostics.transitions,0);
+ assert.deepEqual([sim.pose.x,sim.pose.y,sim.pose.z],[0,0,0]);
+ assert(sim.start(0,0,{minimumClearance:UNICYCLE_SPAWN_CLEARANCE,terrain:safeTerrain}));
+ assert.deepEqual([sim.pose.x,sim.pose.y,sim.pose.z],[20,2.5,0]);
+ assert.equal(sim.diagnostics.transitions,1);
+ const other=createUnicycleExplorer(graph,{seed:5});
+ assert(other.start(0,0,{minimumClearance:UNICYCLE_SPAWN_CLEARANCE,terrain:safeTerrain}));
+ assert.deepEqual(sim.pose,other.pose);
+ assert.deepEqual(sim.diagnostics,other.diagnostics);
+});
+test('MacArthur overlook initialization selects a separate connected mapped node',()=>{
+ const graph=buildUnicycleGraph(map),sim=createUnicycleExplorer(graph);
+ const x=495.75,z=787.10;
+ assert(sim.start(x,z,{minimumClearance:UNICYCLE_SPAWN_CLEARANCE,terrain}));
+ assert(Math.hypot(sim.pose.x-x,sim.pose.z-z)>=UNICYCLE_SPAWN_CLEARANCE);
+ assert(graph.nodes.some(n=>n.x===sim.pose.x&&n.z===sim.pose.z&&n.edges.length));
+ assert.equal(sim.pose.y,2);
 });

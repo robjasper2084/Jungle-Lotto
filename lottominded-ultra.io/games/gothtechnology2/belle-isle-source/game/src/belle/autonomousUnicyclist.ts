@@ -3,7 +3,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import {withUnicyclistPreparationPose} from './autonomousUnicyclistWarmup.ts';
 import {shareModelPreparation,loadOwnedModelPair,releaseOwnedModel} from './unicyclistAssetPreparation.ts';
-import {buildUnicycleGraph,createUnicycleExplorer} from './unicycleWayfinding.mjs';
+import {buildUnicycleGraph,createUnicycleExplorer,UNICYCLE_SPAWN_CLEARANCE} from './unicycleWayfinding.mjs';
 
 const EUC_ASSET='./exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb';
 const RIDER_ASSET='./exports/glb/DS_Hoodie_Woman_01/DS_Hoodie_Woman_01_LOD1.glb';
@@ -59,6 +59,7 @@ export class AutonomousUnicyclist{
  private loadError:string|undefined;
  private lastTime:number|undefined;
  private accumulated=0;
+ private spawnRetry=0;
  private modelNear=false;
  private drawCalls=0;
  private readonly silhouetteMaterial=new T.MeshStandardMaterial({color:0x41596a,roughness:.88});
@@ -133,7 +134,11 @@ export class AutonomousUnicyclist{
   if(this.isDisposed)return;
   const elapsed=this.lastTime===undefined?0:clamp(time-this.lastTime,0,.4);
   this.lastTime=time;
-  if(!this.explorer.diagnostics.started&&running)this.explorer.start(x,z);
+  if(!this.explorer.diagnostics.started&&running){
+   this.spawnRetry=Math.max(0,this.spawnRetry-elapsed);
+   if(this.spawnRetry===0&&!this.explorer.start(x,z,{minimumClearance:UNICYCLE_SPAWN_CLEARANCE,terrain:this.terrain}))
+    this.spawnRetry=1; // Avoid rescanning the whole map every frame if no safe node exists.
+  }
   if(!this.explorer.diagnostics.started){this.group.visible=false;this.actor.active=false;return;}
   const distance=Math.hypot(this.explorer.pose.x-x,this.explorer.pose.z-z);
   const near=distance<180,mid=distance<540;
