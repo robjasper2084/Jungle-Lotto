@@ -9,3 +9,9 @@ The [Pages build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/485
 The game build from the sibling art-direction workflow uses different graphics flags. Use the Pages flags and source tree for comparison. Mobile emulation and reduced-motion CI passed their own activity routes. Only the desktop case exercises the Beach check.
 
 The native desktop and phone checks also failed. Package measurements were not emitted. Keep release on hold pending all required checks.
+
+Commit `e0a6694139c5b92a1afe67bbe2928756dabe7b6e` updates the existing #398 draft. It resolves the canvas and inserts the GPU fence in a single browser evaluation. The driver records the host request, observer entry, flush, signal and both paints. Both original deadlines and all route assertions still apply. [Hosted Pages validation](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48605622113)
+
+## Shared native warmup
+
+The #400 worktree owns `src/belle/rideShadowWarmup.ts`. Commit `13e6c57d9033d94180b9f813ba39cc17801afbc1` polls the existing GPU fence independently of compositor callbacks and rejects completion first observed at or beyond 3,000 ms. Timeout stacks include view coordinates, draw mode, poll count and elapsed time. The reusable evidence reader and the original sustained workflow archive the resulting summary alongside each native report. Apply the shared runtime change to #398 only after checking the matching native results. [Native Metal run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48609065703)

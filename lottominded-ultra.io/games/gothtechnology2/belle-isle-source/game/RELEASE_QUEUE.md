@@ -14,4 +14,10 @@ GitHub snapshot on 2026-12-10. All listed PRs were open drafts. Recheck refs bef
 | [#368](https://github.com/robjasper2084/Jungle-Lotto/pull/368) | `e49f8277f6da131f33d2964f671675278c11afa6` | `upgrade-redesign` | Detroit Live Earth, reconcile with production |
 | [#399](https://github.com/robjasper2084/Jungle-Lotto/pull/399) | `d90238bc52b53de5bdcf09c5fdf168c227aca774` | `main` | Ultra Cinematic after stability verification |
 
-Existing scheduled tasks cover #367 (ordered release and traffic verification) and #368 (Detroit Live Earth release). Check those tasks' latest evidence before entering either stage. The ordered-release task still names #385 then #367. This queue places #398 first. Keep a single deployment owner for any shared candidate.
+The scheduled ordered-release, traffic-verification and Detroit Live Earth tasks now honor this queue. Traffic verification owns #367 test evidence. Ordered release owns #367 release verification and deployment. Detroit Live Earth owns #368 when its predecessors qualify. The original scheduled intervals and active states were verified after coordination.
+
+## Consolidation evidence
+
+At #398 commit `e0a6694139c5b92a1afe67bbe2928756dabe7b6e`, all 7 changed files from #392 and all 6 from #396 match their source blobs. For #391 and #397, respectively 2 of 3 and 8 of 9 match. In each case the remaining file is the integrated Pages builder. Keep the historical evidence and perform Pages acceptance on #398.
+
+At #400 commit `baac3b7a00f0f7849e6cfd604b4d65624ba99631`, 2 of 5 changed files from #394 match exactly. Its landmark shader code, scene warmup and warmup test differ. Reconcile those differences on #400. The rider-shadow warmup source itself was identical on both candidates.
