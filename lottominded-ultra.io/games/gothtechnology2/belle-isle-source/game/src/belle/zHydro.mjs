@@ -26,7 +26,7 @@ function clearLanding(env,p,dist){
   const column=env.sample(q.x,q.z);
   if(!column?.wet||!column.surfaceClear||!(column.bottomDepth>=limits.bedClearance))return false;
  }
- return env.sweep(p,q)===true;
+ return env.sweep(p,q)===true&&(!env.breachClearance||env.breachClearance(p,dist)===true);
 }
 export class HydroZ extends SeabreacherZController {
  constructor(x=0,z=0,heading=0,options={}){

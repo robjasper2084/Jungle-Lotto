@@ -21,6 +21,11 @@ export class Swimmer extends SwimMotion{
  readonly tray=document.createElement('div');
  readonly dive=document.createElement('button');
  readonly board=document.createElement('button');
+ readonly down=document.createElement('button');
+ readonly up=document.createElement('button');
+ private verticalHeld=new Set<number>();
+ get vertical(){return Number(this.verticalHeld.has(1))-Number(this.verticalHeld.has(-1));}
+ clearVertical(){this.verticalHeld.clear();}
  readonly state=document.createElement('output');
  private burst:ReturnType<typeof waterBurst>;
  wet=false;
@@ -36,7 +41,14 @@ export class Swimmer extends SwimMotion{
   this.burst=waterBurst(scene);
   this.tray.id='swimmer';this.tray.hidden=true;
   this.board.textContent='Board Z';this.board.setAttribute('aria-label','Call and board the Seabreacher Z');
-  this.tray.append(this.state,this.dive,this.board);document.body.append(this.tray);
+  for(const [b,axis,label] of [[this.down,1,'↓ Depth'],[this.up,-1,'↑ Depth']] as const){
+   b.type='button';b.textContent=label;b.hidden=true;b.style.minHeight='44px';b.setAttribute('aria-label',axis>0?'Hold to descend':'Hold to ascend');
+   b.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);this.verticalHeld.add(axis);};
+   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{this.verticalHeld.delete(axis);};
+   b.onkeydown=e=>{if(['Space','Enter'].includes(e.code)){e.preventDefault();this.verticalHeld.add(axis);}};
+   b.onkeyup=b.onblur=()=>{this.verticalHeld.delete(axis);};
+  }
+  this.tray.append(this.state,this.dive,this.down,this.up,this.board);document.body.append(this.tray);
   this.dive.onclick=()=>this.diving=!this.diving;
  }
  report(message:string){this.message=message;this.until=performance.now()+3500}
@@ -47,23 +59,23 @@ export class Swimmer extends SwimMotion{
   this.wet=wet;
   const hidden=!entered||!show;
   if(this.tray.hidden!==hidden)this.tray.hidden=hidden;
-  if(!wet){this.weight=0;this.message='';return}
+  if(!wet){this.weight=0;this.message='';this.clearVertical();return}
   const moving=Math.min(1,Math.abs(p.speed)/1.6);
   this.weight=T.MathUtils.smoothstep(level-p.y,.86,1.25);
   this.phase+=dt*(3.7+moving*1.7);
   const depth=this.swimmingDepth(p.x,p.z);
-  this.dive.hidden=depth<1.6;this.board.hidden=this.diving||p.y< -1.4||depth<1.6;
+  this.dive.hidden=depth<1.6;this.down.hidden=this.up.hidden=depth<1.6;if(hidden||depth<1.6)this.clearVertical();this.board.hidden=this.diving||p.y< -1.4||depth<1.6;
   const label=this.diving?'Surface':'Dive';
   if(this.dive.textContent!==label){this.dive.textContent=label;this.dive.title=label+' (Space or Jump)'}
   const mode=this.weight<.6?'Wading':this.diving?'Diving':moving<.08?'Treading':'Swimming';
-  const status=this.message&&performance.now()<this.until?this.message:mode+' · '+depth.toFixed(1)+' m';
+  const actualDepth=Math.max(0,level-(p.y+1.55));const status=this.message&&performance.now()<this.until?this.message:mode+' · '+actualDepth.toFixed(1)+' m below surface · '+depth.toFixed(1)+' m bed';
   if(this.state.textContent!==status){this.state.textContent=status;this.tray.dataset.mode=mode}
  }
  animate(hero:ThreeRiderView,p:RidePose){
   const w=this.weight;
   if(!this.wet||!w)return;
   const speed=Math.min(1,Math.abs(p.speed)/1.65),wave=Math.sin(this.phase),reach=(wave+1)*.5;
-  const pitch=w*speed*.83;
+  const pitch=w*(this.diving?Math.max(.44,speed*.87):speed*.83);
   // Pivot the torso about the waterline so the face stays above water.
   hero.rider.rotation.x+=pitch;
   hero.rider.position.y+=1.38*(1-Math.cos(pitch))+.045*w*wave;
@@ -71,8 +83,9 @@ export class Swimmer extends SwimMotion{
   hero.root.updateMatrixWorld(true);
   for(const l of hero.arms){
    const side=l.upper.name.startsWith('Left')?1:-1;
-   aim(l.upper,l.knee,p.headingY,side*(.8-.66*reach*speed),-.5+.29*speed,reach-.1,w);
-   aim(l.knee,l.foot,p.headingY,side*(.24-.48*reach),-.16,1,w);
+   const stroke=(Math.sin(this.phase+(side>0?0:Math.PI))+1)*.5;
+   aim(l.upper,l.knee,p.headingY,side*(.8-.66*stroke*speed),-.5+.29*speed,stroke-.1,w);
+   aim(l.knee,l.foot,p.headingY,side*(.24-.48*stroke),this.diving?-.08:-.16,1,w);
   }
   for(const l of hero.legs){
    const side=l.upper.name.startsWith('Left')?1:-1;
@@ -84,11 +97,11 @@ export class Swimmer extends SwimMotion{
   return this.wet&&!this.terrain.land(x,z,y)?this.datum(x,z)-this.swimmingDepth(x,z)+.25:this.terrain.height(x,z,y)+.65;
  }
  optics(camera:T.PerspectiveCamera,reduced:boolean){
-  const below=this.wet&&camera.position.y<-.03&&!this.terrain.land(camera.position.x,camera.position.z,camera.position.y);
+  const surface=this.datum(camera.position.x,camera.position.z);const below=this.wet&&camera.position.y<surface-.03&&!this.terrain.land(camera.position.x,camera.position.z,camera.position.y);
   if(document.body.classList.contains('submerged')!==below)document.body.classList.toggle('submerged',below);
   if(below){
-   this.submerged.begin(camera.position,reduced?0:this.phase);
-   const depth=Math.min(1,-camera.position.y/.38);
+   this.submerged.begin(camera.position,reduced?0:this.phase,surface);
+   const depth=Math.min(1,(surface-camera.position.y)/.38);
    camera.fov=60-depth*(12+(reduced?0:Math.sin(this.phase)*.48));
    camera.updateProjectionMatrix();
   }

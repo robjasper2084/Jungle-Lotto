@@ -41,7 +41,7 @@ export async function review(map,host){
      }:undefined,back:()=>current.dispose(),closed:()=>{if(!switching)closed()}});
   }
   entry(boat);
-  return {get active(){return current.active},dispose(){current.dispose()},frame(...args){current.frame(...args)}}
+  return {get active(){return current.active},dispose(){current.dispose()},suspendInput(){current.suspendInput?.()},frame(...args){current.frame(...args)}}
  }
 }
 export function dockWorld(scene,map,prepare=async()=>{}){

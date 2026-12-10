@@ -27,6 +27,8 @@ export class SwimMotion{
  depth=0;
  diving=false;
  private immersion=treadDepth;
+ private requestedDepth=treadDepth;
+ private wasDiving=false;
  private climb=-6;
  datum:(x:number,z:number)=>number=()=>0;
  swimmingDepth(x:number,z:number){
@@ -46,17 +48,27 @@ export class SwimMotion{
    raycastObstacle:(o,d,max,half)=>terrain.raycastCamera(o,d,max,half)
   };
  }
- advance(core:RideCore,dt:number,input:Partial<RideActions>,enabled:boolean){
+ advance(core:RideCore,dt:number,input:Partial<RideActions>&{swimVertical?:number},enabled:boolean){
   const p=core.current,t=this.terrain;
   if(p.footMode!==2||input.reset||(!enabled&&t.land(p.x,p.z,p.y))){
-   this.depth=0;this.diving=false;this.immersion=treadDepth;this.climb=-6;
+   this.depth=0;this.diving=false;this.wasDiving=false;this.immersion=this.requestedDepth=treadDepth;this.climb=-6;
    return core.advance(dt,input);
   }
   const wet=!t.land(p.x,p.z,p.y);
   this.depth=wet?this.swimmingDepth(p.x,p.z):0;
   if(!wet||this.depth<1.6)this.diving=false;
   else if(input.hop)this.diving=!this.diving;
-  const goal=this.diving?Math.min(4.7,this.depth):treadDepth;
+  const maxDepth=Math.min(4.7,this.depth);
+  if(this.diving!==this.wasDiving)this.requestedDepth=this.diving?maxDepth:treadDepth;
+  const vertical=Math.max(-1,Math.min(1,Number.isFinite(input.swimVertical)?input.swimVertical!:0));
+  if(wet&&this.depth>=1.6&&vertical){
+   // A held command starts from the current immersion, not the old toggle target.
+   if(!this.wasDiving)this.requestedDepth=this.immersion;
+   this.requestedDepth=Math.max(treadDepth,Math.min(maxDepth,this.requestedDepth+vertical*dt*1.4));
+   this.diving=this.requestedDepth>treadDepth+.015;
+  }
+  this.wasDiving=this.diving;
+  const goal=this.diving?Math.min(maxDepth,this.requestedDepth):treadDepth;
   const delta=(goal-this.immersion)*-Math.expm1(-dt*3.6);
   this.immersion=wet?this.immersion+Math.max(-dt*1.95,Math.min(dt*1.65,delta)):treadDepth;
   // Climb low banks at the surface, still using the ordinary body sweeps
