@@ -727,6 +727,84 @@
       }
     ]
   },
+  "swiftShaderShadowReuse400": {
+    "runtimeSource": "e79340379d9ace966f79a54cfbd5656edf7ddfbf",
+    "matchingCandidate": "0c1afec05003940676addf6ada22ca705cdee6ef",
+    "hostedArtifact": 16460514734,
+    "profileRun": 48658882851,
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "mode": "Windows Chromium ANGLE Vulkan SwiftShader startup trace",
+    "rawSHA256": "f5ea7f81954c1ccb4ed0d6bd059fca4c95f5e67ef7803095e20c01096317b82d",
+    "trials": [
+      {
+        "disabledShadowUpdatesDuringScissoredDraw": false,
+        "terminal": "error",
+        "passes": [
+          {
+            "pass": "scratch",
+            "depthDraws": 69,
+            "depthIndices": 171,
+            "colorDraws": 0,
+            "colorIndices": 0,
+            "fenceObservedMs": 7439.2
+          },
+          {
+            "pass": "screen",
+            "depthDraws": 0,
+            "depthIndices": 0,
+            "colorDraws": 418,
+            "colorIndices": 12372089,
+            "fenceObservedMs": 12925.8
+          }
+        ]
+      },
+      {
+        "disabledShadowUpdatesDuringScissoredDraw": true,
+        "terminal": "error",
+        "passes": [
+          {
+            "pass": "scratch",
+            "depthDraws": 69,
+            "depthIndices": 171,
+            "colorDraws": 0,
+            "colorIndices": 0,
+            "fenceObservedMs": 9892.2
+          },
+          {
+            "pass": "screen",
+            "depthDraws": 0,
+            "depthIndices": 0,
+            "colorDraws": 418,
+            "colorIndices": 12372089,
+            "fenceObservedMs": 15261.4
+          }
+        ]
+      }
+    ],
+    "releaseEvidence": {
+      "run": 48658882879,
+      "cases": [
+        {
+          "job": 149554080787,
+          "polls": 187,
+          "elapsedMs": 3004.4
+        },
+        {
+          "job": 149554081398,
+          "polls": 185,
+          "elapsedMs": 3002.9
+        }
+      ],
+      "view": {
+        "x": 0,
+        "z": 0,
+        "scissored": true
+      }
+    }
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",

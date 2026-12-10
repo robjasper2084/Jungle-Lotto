@@ -1,5 +1,9 @@
 # Belle Isle test evidence
 
+## #400 SwiftShader scratch pass
+
+At the unchanged spawn view, a Windows SwiftShader diagnostic counted 69 depth draws in the 1 × 1 scratch pass and zero during the scissored display pass. Explicitly suppressing shadow updates during the display pass left both draw counts identical. Scratch fences were first observed after 7,439.2 and 9,892.2 ms. Both runs expired at the original deadline. The paired diagnostic adds fences and flushes, so these times describe those runs. Repeating the shadow map was ruled out at this view. The source was left unchanged. Exact-head release evidence also timed out at x=0, z=0 in its golden-reference and phone-timing cases. [Hosted release evidence](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48658882879).
+
 ## #400 hosted replay preflight
 
 On the same head, the Pages desktop, mobile and reduced-motion activity checks reported `Graphics warmup GPU completion timed out`. Both direct-hoverbike startup cases also reached a welcome-screen error with the same exception. These captures ended before gameplay. [Pages activity job](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48658882861/job/149554082555) and [direct startup jobs](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48658882609).
