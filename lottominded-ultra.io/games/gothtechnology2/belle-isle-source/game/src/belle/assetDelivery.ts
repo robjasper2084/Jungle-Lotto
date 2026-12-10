@@ -7,7 +7,8 @@ import polyhavenRockPins from './polyhavenRockPins.json' with {type:'json'};
 import jeffersonTexturePins from './jeffersonTexturePins.json' with {type:'json'};
 // Pin exact Vite-emitted heroes as well as public models. A future filename
 // or binary change fails Pages integrity validation until its pin is updated.
-const pinSets=[pins,vehiclePins,cadillacHeroPins,hydraulicCadillacPins,jeffersonTexturePins];
+import sharedCharacterTexturePins from './sharedCharacterTexturePins.json' with {type:'json'};
+const pinSets=[pins,vehiclePins,cadillacHeroPins,hydraulicCadillacPins,jeffersonTexturePins,sharedCharacterTexturePins];
 if(import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1')pinSets.push(polyhavenRockPins);
 
 /** Keep the local authoring build self-contained; production uses exact committed bytes. */

@@ -5,7 +5,14 @@ export const renderSubmissionOperationNames = [
   'programCompile', 'programLink', 'programStatus', 'programUse', 'draw',
 ] as const;
 export type RenderSubmissionOperationName = typeof renderSubmissionOperationNames[number];
-const operationBits=Object.fromEntries(renderSubmissionOperationNames.map((name,index)=>[name,1<<index])) as Record<RenderSubmissionOperationName,number>;
+// Preserve the historical inclusive programStatus category; the optional
+// breakdown identifies exactly which original API families were observed.
+export const programInspectionNames=['statusQuery','uniformInspection','attributeInspection'] as const;
+export type ProgramInspectionName=typeof programInspectionNames[number];
+const trackedNames=[...renderSubmissionOperationNames,...programInspectionNames] as const;
+type TrackedName=typeof trackedNames[number];
+const isInspection=(name:TrackedName):name is ProgramInspectionName=>name==='statusQuery'||name==='uniformInspection'||name==='attributeInspection';
+const operationBits=Object.fromEntries(trackedNames.map((name,index)=>[name,1<<index])) as Record<TrackedName,number>;
 
 export interface RenderSubmissionOperation {
   calls:number; cpuMs:number; maxCpuMs:number;
@@ -18,6 +25,7 @@ export interface RenderDirectDrawRow {
 }
 export interface RenderSubmissionFrame {
   operations:Record<RenderSubmissionOperationName,RenderSubmissionOperation>;
+  programInspection?:Record<ProgramInspectionName,RenderSubmissionOperation>;
   invalidObservations:number;
   topDirectDraws:RenderDirectDrawRow[];
 }
@@ -45,25 +53,26 @@ const notes = [
   'directDraw includes its nested GL work. outsideDirectCpuMs counts only portions with no active directDraw scope; outsideDirectCalls classifies call entry. Both outside fields are zero for directDraw itself.',
   'matrix wraps only the supplied world scene updateMatrixWorld; separate camera and other-object matrix updates are not intercepted.',
   'Only the listed core-context methods are intercepted. Extension calls, including WEBGL_multi_draw, are not intercepted. Missing or failed hooks make coverage partial.',
-  'Program status includes status/log and uniform/attribute introspection calls. Texture operations include allocation, copy and mipmap calls. Calls and durations are observations of the original invocations.',
+  'Program status retains the historical inclusive status/log and uniform/attribute introspection category. programInspection separates status/log queries, uniform inspection and attribute inspection; it is not an additional disjoint duration. Absent breakdowns in legacy captures are unavailable, not zero. Texture operations include allocation, copy and mipmap calls.',
 ];
-const glHooks:readonly (readonly [string,RenderSubmissionOperationName])[] = [
+const glHooks:readonly (readonly [string,TrackedName])[] = [
   ['bufferData','bufferData'], ['bufferSubData','bufferSubData'],
   ...['texImage2D','texSubImage2D','texImage3D','texSubImage3D',
     'compressedTexImage2D','compressedTexSubImage2D','compressedTexImage3D','compressedTexSubImage3D',
     'texStorage2D','texStorage3D','copyTexImage2D','copyTexSubImage2D','copyTexSubImage3D','generateMipmap']
     .map(name=>[name,'textureUpload'] as const),
   ['compileShader','programCompile'], ['linkProgram','programLink'],
-  ...['getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog',
-    'getUniformLocation','getAttribLocation','getActiveUniform','getActiveAttrib',
-    'getUniformBlockIndex','getActiveUniformBlockParameter','getUniformIndices','getActiveUniforms']
-    .map(name=>[name,'programStatus'] as const),
+  ...['getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog']
+    .map(name=>[name,'statusQuery'] as const),
+  ...['getUniformLocation','getActiveUniform','getUniformBlockIndex','getActiveUniformBlockParameter','getUniformIndices','getActiveUniforms']
+    .map(name=>[name,'uniformInspection'] as const),
+  ...['getAttribLocation','getActiveAttrib'].map(name=>[name,'attributeInspection'] as const),
   ['useProgram','programUse'],
   ...['drawArrays','drawElements','drawRangeElements','drawArraysInstanced','drawElementsInstanced']
     .map(name=>[name,'draw'] as const),
 ];
 type Callable = (this:unknown,...args:unknown[])=>unknown;
-type Token = {epoch:number; operation:RenderSubmissionOperationName; start:number|undefined; faults:number};
+type Token = {epoch:number; operation:TrackedName; start:number|undefined; faults:number};
 type InstalledHook = {target:object; method:string; own:PropertyDescriptor|undefined; wrapper:Callable; coverage:RenderSubmissionHookCoverage};
 const isObject=(value:unknown):value is object=>value!==null&&(typeof value==='object'||typeof value==='function');
 const operation=():RenderSubmissionOperation=>({calls:0,cpuMs:0,maxCpuMs:0,outsideDirectCalls:0,outsideDirectCpuMs:0});
@@ -71,7 +80,8 @@ const operation=():RenderSubmissionOperation=>({calls:0,cpuMs:0,maxCpuMs:0,outsi
 export function createEmptyRenderSubmissionFrame():RenderSubmissionFrame {
   const operations={} as Record<RenderSubmissionOperationName,RenderSubmissionOperation>;
   for(const name of renderSubmissionOperationNames)operations[name]=operation();
-  return {operations,invalidObservations:0,topDirectDraws:[]};
+  const programInspection=Object.fromEntries(programInspectionNames.map(name=>[name,operation()])) as Record<ProgramInspectionName,RenderSubmissionOperation>;
+  return {operations,programInspection,invalidObservations:0,topDirectDraws:[]};
 }
 
 /** Reject malformed observations without retaining any source object references. */
@@ -90,6 +100,19 @@ export function copyRenderSubmissionFrame(value:unknown):RenderSubmissionFrame|n
         if(!Number.isFinite(item[key])||item[key]<0)return null;
       result.operations[name]={calls:item.calls,cpuMs:item.cpuMs,maxCpuMs:item.maxCpuMs,
         outsideDirectCalls:item.outsideDirectCalls,outsideDirectCpuMs:item.outsideDirectCpuMs};
+    }
+    if(source.programInspection===undefined)delete result.programInspection;
+    else{
+      if(!isObject(source.programInspection))return null;
+      for(const name of programInspectionNames){
+        const item=source.programInspection[name];
+        if(!item||!Number.isSafeInteger(item.calls)||item.calls<0||
+          !Number.isSafeInteger(item.outsideDirectCalls)||item.outsideDirectCalls<0||item.outsideDirectCalls>item.calls)return null;
+        for(const key of ['cpuMs','maxCpuMs','outsideDirectCpuMs'] as const)
+          if(!Number.isFinite(item[key])||item[key]<0)return null;
+        result.programInspection![name]={calls:item.calls,cpuMs:item.cpuMs,maxCpuMs:item.maxCpuMs,
+          outsideDirectCalls:item.outsideDirectCalls,outsideDirectCpuMs:item.outsideDirectCpuMs};
+      }
     }
     for(const row of source.topDirectDraws){
       if(!row||!Number.isFinite(row.cpuMs)||row.cpuMs<0)return null;
@@ -114,7 +137,7 @@ export function installRenderSubmissionProbe(renderer:object,scene:object,clock:
 class SubmissionProbe implements RenderSubmissionProbe {
   private active=false; private disposed=false; private epoch=0; private faults=0;
   private frame=createEmptyRenderSubmissionFrame(); private lastClock:number|undefined;
-  private depths=Object.fromEntries(renderSubmissionOperationNames.map(name=>[name,0])) as Record<RenderSubmissionOperationName,number>;
+  private depths=Object.fromEntries(trackedNames.map(name=>[name,0])) as Record<TrackedName,number>;
   private activeOperations=0;
   private hooks:InstalledHook[]=[]; private hookCoverage:RenderSubmissionHookCoverage[]=[];
   private context:RenderSubmissionCoverage['context']='missing';
@@ -134,6 +157,13 @@ class SubmissionProbe implements RenderSubmissionProbe {
     for(const [name,kind] of glHooks)this.install(isObject(gl)?gl:undefined,name,kind,'gl.'+name);
   }
   private invalid(){this.frame.invalidObservations++;this.faults++;}
+  private stats(name:TrackedName){return isInspection(name)?this.frame.programInspection![name]:this.frame.operations[name];}
+  private beginOperation(name:TrackedName){
+    const stats=this.stats(name);stats.calls++;
+    if(name!=='directDraw'&&this.depths.directDraw===0)stats.outsideDirectCalls++;
+    if(this.depths[name]++===0)this.activeOperations|=operationBits[name];
+  }
+  private endOperation(name:TrackedName){if(--this.depths[name]===0)this.activeOperations&=~operationBits[name];}
   private checkpoint(epoch:number):number|undefined {
     let now:unknown;
     try{now=this.clock();}catch{now=undefined;}
@@ -147,8 +177,8 @@ class SubmissionProbe implements RenderSubmissionProbe {
       // Low bits preserve the original operation order; depth transitions keep
       // same-operation reentry active until its outermost call completes.
       else for(let remaining=this.activeOperations;remaining;remaining&=remaining-1){
-        const name=renderSubmissionOperationNames[31-Math.clz32(remaining&-remaining)];
-        const stats=this.frame.operations[name],total=stats.cpuMs+delta;
+        const name=trackedNames[31-Math.clz32(remaining&-remaining)];
+        const stats=this.stats(name),total=stats.cpuMs+delta;
         if(Number.isFinite(total))stats.cpuMs=total;else this.invalid();
         if(name!=='directDraw'&&this.depths.directDraw===0){
           const outside=stats.outsideDirectCpuMs+delta;
@@ -158,23 +188,25 @@ class SubmissionProbe implements RenderSubmissionProbe {
     }
     this.lastClock=now;return now;
   }
-  private enter(operation:RenderSubmissionOperationName):Token|undefined {
+  private enter(operation:TrackedName):Token|undefined {
     const epoch=this.epoch,start=this.checkpoint(epoch);
     if(!this.active||epoch!==this.epoch)return;
-    const stats=this.frame.operations[operation];stats.calls++;
-    if(operation!=='directDraw'&&this.depths.directDraw===0)stats.outsideDirectCalls++;
-    if(this.depths[operation]++===0)this.activeOperations|=operationBits[operation];
+    this.beginOperation(operation);
+    // Both scopes share the same checkpoint; no extra native call or clock read.
+    if(isInspection(operation))this.beginOperation('programStatus');
     return {epoch,operation,start,faults:this.faults};
   }
   private leave(token:Token,args:unknown[]){
     if(!this.active||token.epoch!==this.epoch)return;
     const end=this.checkpoint(token.epoch);
     if(!this.active||token.epoch!==this.epoch)return;
-    if(--this.depths[token.operation]===0)this.activeOperations&=~operationBits[token.operation];
+    this.endOperation(token.operation);
+    if(isInspection(token.operation))this.endOperation('programStatus');
     if(token.start===undefined||end===undefined||token.faults!==this.faults)return;
     const duration=end-token.start;
     if(!Number.isFinite(duration)||duration<0){this.invalid();return;}
-    const stats=this.frame.operations[token.operation];stats.maxCpuMs=Math.max(stats.maxCpuMs,duration);
+    const stats=this.stats(token.operation);stats.maxCpuMs=Math.max(stats.maxCpuMs,duration);
+    if(isInspection(token.operation)){const aggregate=this.frame.operations.programStatus;aggregate.maxCpuMs=Math.max(aggregate.maxCpuMs,duration);}
     if(token.operation==='directDraw')this.recordDraw(duration,args);
   }
   private read(value:unknown,key:string):unknown {
@@ -202,7 +234,7 @@ class SubmissionProbe implements RenderSubmissionProbe {
     if(top.length<3)top.push(row);else top[2]=row;
     top.sort((a,b)=>b.cpuMs-a.cpuMs);
   }
-  private install(target:object|undefined,method:string,kind:RenderSubmissionOperationName,name:string){
+  private install(target:object|undefined,method:string,kind:TrackedName,name:string){
     const coverage:RenderSubmissionHookCoverage={name,status:'missing'};this.hookCoverage.push(coverage);
     if(!target){coverage.reason='context-unavailable';return;}
     let own:PropertyDescriptor|undefined,wrapper:Callable|undefined;
@@ -246,14 +278,14 @@ class SubmissionProbe implements RenderSubmissionProbe {
   }
   finishFrame():RenderSubmissionFrame|undefined {
     if(!this.active)return;
-    if(renderSubmissionOperationNames.some(name=>this.depths[name]>0))this.invalid();
+    if(trackedNames.some(name=>this.depths[name]>0))this.invalid();
     const result=copyRenderSubmissionFrame(this.frame)??undefined;
     this.cancelFrame();return result;
   }
   cancelFrame(){
     this.active=false;this.epoch++;this.lastClock=undefined;
     this.activeOperations=0;
-    for(const name of renderSubmissionOperationNames)this.depths[name]=0;
+    for(const name of trackedNames)this.depths[name]=0;
   }
   coverage():RenderSubmissionCoverage {
     const hooks=this.hookCoverage.map(value=>{

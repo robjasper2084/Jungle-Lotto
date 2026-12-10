@@ -46,7 +46,7 @@ test('diagnostic source, native input, image, renderer, quality and coverage fai
  for(const mutate of corruptions){const report=reportFixture();mutate(report);assert.equal(diagnosticVerdict(report).collectionComplete,false,String(mutate));}
 });
 test('source artifact binding requires the original driver and exact same-run source/staged/built bytes',async()=>{
- const harness=await readFile(new URL('./sustained-ride-profile.mjs',import.meta.url));assert.equal(gitBlob(harness),ORIGINAL_HARNESS_BLOB);
+ const harness=await readFile(new URL('./sustained-ride-profile-original.mjs',import.meta.url));assert.equal(gitBlob(harness),ORIGINAL_HARNESS_BLOB);
  const value={head:'1'.repeat(40),tree:'2'.repeat(40),expectedHead:'1'.repeat(40),artifact:{head:'1'.repeat(40),tree:'2'.repeat(40),runId:'77'},runId:'77',harness,
   assets:PROTOTYPES.map(([folder,file],i)=>({folder,file,source:Buffer.from('original '+i),staged:Buffer.from('original '+i),built:Buffer.from('original '+i)})),
   manifest:PROTOTYPES.map(([,file])=>'belle/polyhaven-review/'+file)};

@@ -1,4 +1,5 @@
 import {replaceBelleBuild} from './belle-pages.mjs';
+import {findReferenceTokens} from './pages-reference-corpus.mjs';
 import {isServerOnlySource,isDevelopmentOnlySource} from './pages-public-scope.mjs';
 import {shareBelleAssets} from './share-belle-assets.mjs';
 import {shareCityData} from './share-city-data.mjs';
@@ -134,24 +135,12 @@ async function copyInBatches(files, batchSize = 16) {
   return totalBytes;
 }
 
-async function buildReferenceCorpus(files, batchSize = 32) {
-  const textFiles = files.filter((file) =>
-    referenceTextExtensions.has(extname(file).toLowerCase()),
-  );
-  const chunks = [];
-
-  for (let index = 0; index < textFiles.length; index += batchSize) {
-    const batch = textFiles.slice(index, index + batchSize);
-    const contents = await Promise.all(
-      batch.map(async (file) => {
-        const source = resolve(repoRoot, file.split("/").join(sep));
-        return readFile(source, "utf8");
-      }),
-    );
-    chunks.push(...contents);
+async function* readReferenceContents(files) {
+  for (const file of files) {
+    if (!referenceTextExtensions.has(extname(file).toLowerCase())) continue;
+    const source = resolve(repoRoot, file.split("/").join(sep));
+    yield await readFile(source, "utf8");
   }
-
-  return chunks.join("\n").toLowerCase();
 }
 
 function mediaReferenceTokens(file) {
@@ -166,7 +155,13 @@ function mediaReferenceTokens(file) {
 }
 
 async function planArtifact(files, referenceFiles = files) {
-  const referenceCorpus = await buildReferenceCorpus(referenceFiles);
+  const tokens = new Set();
+  for (const file of files) {
+    if (optionalMediaExtensions.has(extname(file).toLowerCase())) {
+      for (const token of mediaReferenceTokens(file)) tokens.add(token);
+    }
+  }
+  const referencedTokens = await findReferenceTokens(readReferenceContents(referenceFiles), tokens);
   const includedFiles = [];
   const omittedFiles = [];
   let omittedBytes = 0;
@@ -183,7 +178,7 @@ async function planArtifact(files, referenceFiles = files) {
     const sourceStats = await stat(source);
     const isSmall = sourceStats.size <= smallMediaMaxBytes;
     const isReferenced = mediaReferenceTokens(file).some((token) =>
-      referenceCorpus.includes(token),
+      referencedTokens.has(token),
     );
 
     if (isSmall || isReferenced) {
