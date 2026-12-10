@@ -98,7 +98,7 @@ test('software startup submits every original draw in order once and fences each
   getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
   getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
   render(){
-   assert.equal(completed,calls.length);
+   assert.equal(completed,calls.length+1,'prior GPU work retires before the first color batch');
    assert.equal(this.autoClear,calls.length===0);
    calls.push([]);
    for(slot=0;slot<67;slot++)this.renderBufferDirect(view,scene,geometry,material,mesh,null!);
@@ -108,11 +108,41 @@ test('software startup submits every original draw in order once and fences each
   await warmRideShadows(r as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
   const expected=Array.from({length:67},(_,i)=>i);
   assert.deepEqual(calls.flat(),expected);
-  assert(calls.every(batch=>batch.length<=32));
-  assert.equal(completed,calls.length);
+  assert.deepEqual(calls.map(batch=>batch.length),[8,8,8,8,8,8,8,8,3]);
+  assert.equal(completed,calls.length+1);
   assert.equal(r.renderBufferDirect,draw);
   assert.equal(r.autoClear,true);
  }finally{geometry.dispose();material.dispose();}
+});
+
+for(const phase of ['before-color','color'] as const)test(`software ${phase} timeout stops submission and restores the renderer`,async t=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+ const original=new Vector4(1,2,640,480),scissor=original.clone();
+ let now=0,retired=0,drawn=0,clipping=false;
+ t.mock.method(performance,'now',()=>now);
+ const gl={isContextLost:()=>false,fenceSync:()=>({}),flush(){},deleteSync(){retired++;},
+  ALREADY_SIGNALED:1,clientWaitSync(){if(phase==='before-color'||retired>0)now+=3001;return 1;}};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{drawn++;};
+ const renderer={
+  autoClear:true,shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect:draw,
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>clipping,setScissorTest:(enabled:boolean)=>{clipping=enabled;},
+  setScissor:(v:Vector4|number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(0,0,1,1);},
+  render(){for(let i=0;i<17;i++)this.renderBufferDirect(view,scene,mesh.geometry,mesh.material,mesh,null!);}
+ };
+ rider.visible=false;
+ try{
+  await assert.rejects(warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true),(e:Error)=>{
+   assert.equal(e.message,'Graphics warmup GPU completion timed out');
+   const details=JSON.parse(e.stack!.split('\nGPU warmup ')[1]);
+   assert.deepEqual(details.software,phase==='color'?{phase,first:0,draws:8,total:17}:{phase});
+   return true;
+  });
+  assert.equal(drawn,phase==='before-color'?0:8);
+  assert.equal(retired,phase==='before-color'?1:2);
+  assert.equal(renderer.autoClear,true);assert.equal(renderer.renderBufferDirect,draw);
+  assert.equal(rider.visible,false);assert.equal(clipping,false);assert.deepEqual(scissor,original);
+ }finally{mesh.geometry.dispose();mesh.material.dispose();}
 });
 
 test('explicit authored actor preparation restores culling and visibility even when a draw fails',async()=>{

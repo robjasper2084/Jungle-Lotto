@@ -82,7 +82,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
 async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera,epoch:AbortSignal,x:number,z:number){
  const draw=renderer.renderBufferDirect;
  const autoClear=renderer.autoClear;
- const batchSize=32;
+ // On cold CPU renderers the selector and depth pass can still be in flight
+ // at Start. Drain those commands separately from the first shader bindings.
+ await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-color'});
+ const batchSize=8;
  const order:{object:Object3D;material:unknown;geometry:unknown;group:unknown}[]=[];
  for(let first=0;;first+=batchSize){
   assertPreparationEpoch(renderer,epoch);
@@ -112,11 +115,12 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
   if(index!==order.length)throw Error('Launch draw count changed during software preparation');
   if(first+batchSize>=index)return;
   // The caller verifies every program and fences the last slice.
-  await waitForWarmupGpu(renderer,epoch,x,z,false,true);
+  await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'color',first,draws:batchSize,total:index});
  }
 }
 
-async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean){
+type SoftwareBatch={phase:'before-color'}|{phase:'color';first:number;draws:number;total:number};
+async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
@@ -141,7 +145,7 @@ async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:numbe
   assertPreparationEpoch(renderer,epoch);
   const error=Error('Graphics warmup GPU completion timed out');
   // Preserve the player-facing message and expose the failed view in native CI.
-  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt});
+  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,software});
   throw error;
  }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
 }
