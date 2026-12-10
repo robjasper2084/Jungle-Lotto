@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import type {Surface} from './realisticMaterialRules.ts';
 import {startupResource,warmTextureList,yieldStartupTask} from './startupWork.ts';
 const families=['concrete','limestone','brick'] as const;
@@ -17,7 +18,8 @@ export class UltraArchitectureTextures {
  private readonly load:Loader;
  private readonly prepare:(texture:T.Texture,signal:AbortSignal)=>Promise<unknown>;
  private tail?:Promise<void>;
- constructor(load:Loader,prepare:(texture:T.Texture,signal:AbortSignal)=>Promise<unknown>){this.load=load;this.prepare=prepare;}
+ private readonly finish:()=>void;
+ constructor(load:Loader,prepare:(texture:T.Texture,signal:AbortSignal)=>Promise<unknown>,finish=()=>{}){this.load=load;this.prepare=prepare;this.finish=finish;}
  bind(kind:Surface,base:T.Texture):{value:T.Texture}{
   if(!isFamily(kind))return {value:base};
   let binding=this.bindings.get(kind);
@@ -27,6 +29,8 @@ export class UltraArchitectureTextures {
   return binding.uniform;
  }
  get stats(){return {enabled:this.enabled,resident:[...this.owned.keys()],pending:!!this.pending};}
+ get compressedBytes(){return [...this.owned.values()].reduce((sum,t)=>sum+compressedColorBytes(t),0);}
+ get gpuFormats(){return [...this.owned.values()].map(t=>t.format);}
  disable(){
   this.enabled=false;this.controller?.abort();this.controller=undefined;this.pending=undefined;
   for(const b of this.bindings.values())b.uniform.value=b.base;
@@ -60,29 +64,61 @@ export class UltraArchitectureTextures {
    }catch(error){
     for(const texture of staged.values())texture.dispose();
     if(!controller.signal.aborted&&this.controller===controller){this.enabled=false;throw error;}
-   }
+   }finally{this.finish();}
   })();
   this.pending=task;this.tail=task;
   void task.finally(()=>{if(this.pending===task)this.pending=undefined;if(this.tail===task)this.tail=undefined;}).catch(()=>{});
   return task;
  }
 }
+/** Report the actual transcoded bytes rather than WebP or KTX2 file size. */
+export function compressedColorBytes(texture:T.Texture){
+ if(!(texture instanceof T.CompressedTexture)||Number(texture.format)===Number(T.RGBAFormat))return 0;
+ return texture.mipmaps.reduce((sum,mip)=>sum+mip.data.byteLength,0);
+}
+export function validateUltraColor(texture:T.Texture){
+ if(!(texture instanceof T.CompressedTexture)||Number(texture.format)===Number(T.RGBAFormat)||texture.image.width!==4096||texture.image.height!==4096||texture.mipmaps.length!==13||!compressedColorBytes(texture))throw Error('Ultra requires a GPU-compressed 4096-square color map with complete mips');
+ for(let i=0;i<13;i++){
+  const mip=texture.mipmaps[i],size=Math.max(1,4096>>i);
+  if(mip.width!==size||mip.height!==size||!mip.data.byteLength)throw Error('Incomplete Ultra mip chain');
+ }
+ return compressedColorBytes(texture);
+}
+export function ultraColorBudget(coarse:boolean){return (coarse?48:96)*1024*1024;}
+export function ultraColorSupported(renderer:T.WebGLRenderer){
+ if(renderer.capabilities.maxTextureSize<4096)return false;
+ // ETC1S cannot be assumed to transcode into ASTC. Only admit a supported
+ // GPU-compressed destination and still verify the actual result afterward.
+ return ['WEBGL_compressed_texture_etc','WEBGL_compressed_texture_etc1','WEBGL_compressed_texture_s3tc','EXT_texture_compression_bptc','WEBGL_compressed_texture_pvrtc'].some(name=>renderer.extensions.has(name));
+}
 const tiers=new WeakMap<T.WebGLRenderer,UltraArchitectureTextures>();
 function tier(renderer:T.WebGLRenderer){
  let value=tiers.get(renderer);
  if(!value){
+  let loader:KTX2Loader|undefined,stagedBytes=0,deadline=0;
   value=new UltraArchitectureTextures(async(kind,signal)=>{
-   const loader=new T.TextureLoader();
-   const texture=await startupResource(loader.loadAsync('./belle/ultra-skins/'+kind+'-color.webp'),25000,'Ultra architectural texture',t=>t.dispose(),signal);
+   if(!loader){
+    loader=new KTX2Loader().setTranscoderPath('./belle/jefferson-photo-review/basis/').setWorkerLimit(1).detectSupport(renderer);
+    stagedBytes=0;deadline=performance.now()+25000;
+   }
+   const remaining=Math.floor(deadline-performance.now());
+   if(remaining<=0)throw Error('Ultra optional texture preparation deadline exceeded');
+   const texture=await startupResource(loader.loadAsync('./belle/ultra-skins/'+kind+'-color.ktx2'),remaining,'Ultra architectural KTX2 texture',t=>t.dispose(),signal);
    try{
-    const image=texture.image as {width:number;height:number};
-    if(image.width!==4096||image.height!==4096)throw Error('Incorrect Ultra texture dimensions');
+    const bytes=validateUltraColor(texture);
+    if(stagedBytes+bytes>ultraColorBudget(matchMedia('(pointer: coarse)').matches))throw Error('Ultra GPU color texture budget exceeded');
+    stagedBytes+=bytes;
     texture.wrapS=texture.wrapT=T.RepeatWrapping;
     texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-    texture.generateMipmaps=true;texture.minFilter=T.LinearMipmapLinearFilter;texture.needsUpdate=true;
+    // The encoder supplied sRGB-filtered mip levels and the Y-flipped source.
+    // Do not ask WebGL to generate mipmaps or decompress the texture.
+    texture.generateMipmaps=false;texture.flipY=false;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;texture.needsUpdate=true;
     return texture;
    }catch(error){texture.dispose();throw error;}
-  },(texture,signal)=>warmTextureList(renderer,[texture],signal));
+  },async(texture,signal)=>{
+   await warmTextureList(renderer,[texture],signal);
+   if(performance.now()>deadline)throw Error('Ultra optional texture preparation deadline exceeded');
+  },()=>{loader?.dispose();loader=undefined;stagedBytes=0;deadline=0;});
   const owner=value;
   renderer.domElement?.addEventListener('webglcontextlost',()=>owner.disable());
   tiers.set(renderer,value);
@@ -94,7 +130,10 @@ export function ultraArchitecturalColorUniform(renderer:T.WebGLRenderer,kind:Sur
 }
 export function disableUltraArchitecturalTextures(renderer:T.WebGLRenderer){tiers.get(renderer)?.disable();}
 export function prepareUltraArchitecturalTextures(renderer:T.WebGLRenderer,enabled:boolean){
- if(!enabled||renderer.capabilities.maxTextureSize<4096){disableUltraArchitecturalTextures(renderer);return Promise.resolve();}
+ if(!enabled||!ultraColorSupported(renderer)){disableUltraArchitecturalTextures(renderer);return Promise.resolve();}
  return tier(renderer).enable();
 }
-export function ultraArchitectureStats(renderer:T.WebGLRenderer){return tiers.get(renderer)?.stats??{enabled:false,resident:[],pending:false};}
+export function ultraArchitectureStats(renderer:T.WebGLRenderer){
+ const owner=tiers.get(renderer);
+ return {...(owner?.stats??{enabled:false,resident:[],pending:false}),compressedBytes:owner?.compressedBytes??0,gpuFormats:owner?.gpuFormats??[]};
+}

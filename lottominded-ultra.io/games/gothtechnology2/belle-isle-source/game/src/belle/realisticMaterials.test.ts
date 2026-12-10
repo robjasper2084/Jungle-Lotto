@@ -246,7 +246,7 @@ test('Ultra surface uniform is renderer-local and persists through tier transiti
  assert.equal(ultraSurfaceUniform(undefined).value,0);
 });
 
-import {UltraArchitectureTextures} from './ultraArchitectureTextures.ts';
+import {UltraArchitectureTextures,compressedColorBytes,validateUltraColor,ultraColorBudget,ultraColorSupported} from './ultraArchitectureTextures.ts';
 test('optional architecture colors reuse the existing uniform and restore the exact High textures',async()=>{
  const originals=[new T.Texture(),new T.Texture(),new T.Texture()];
  const kinds=['concrete','limestone','brick'] as const;
@@ -280,4 +280,22 @@ test('rapid Ultra off/on serializes the cancelled preparation lane',async()=>{
  const tier=new UltraArchitectureTextures(async()=>{started++;if(started===1)return await new Promise<T.Texture>(resolve=>{release=resolve;});const texture=new T.Texture();ready.push(texture);return texture;},async()=>{});
  const binding=tier.bind('concrete',base),old=tier.enable();tier.disable();const next=tier.enable();assert.equal(started,1);assert.equal(binding.value,base);
  release(new T.Texture());await old;await next;assert.equal(started,4);assert.equal(binding.value,ready[0]);tier.disable();assert.equal(binding.value,base);
+});
+
+test('Ultra accepts only complete 4K GPU-compressed mip chains and accounts for actual GPU bytes',()=>{
+ const mips=Array.from({length:13},(_,i)=>{const size=Math.max(1,4096>>i);return {width:size,height:size,data:new Uint8Array(Math.ceil(size/4)**2*8)};});
+ const texture=new T.CompressedTexture(mips,4096,4096,T.RGB_ETC2_Format);
+ const bytes=validateUltraColor(texture);
+ assert.equal(bytes,11184824);assert.equal(compressedColorBytes(texture),bytes);
+ assert(bytes*3<ultraColorBudget(true));assert.equal(ultraColorBudget(true),48*1024*1024);
+ assert.throws(()=>validateUltraColor(new T.Texture()),/GPU-compressed/);
+ const missing=new T.CompressedTexture(mips.slice(0,12),4096,4096,T.RGB_ETC2_Format);
+ assert.throws(()=>validateUltraColor(missing),/complete mips/);
+ texture.dispose();missing.dispose();
+});
+test('4K admission is GPU capability based, not desktop-only, and rejects unsupported destinations',()=>{
+ const renderer=(maxTextureSize:number,extension:string)=>({capabilities:{maxTextureSize},extensions:{has:(name:string)=>name===extension}} as unknown as T.WebGLRenderer);
+ assert.equal(ultraColorSupported(renderer(4096,'WEBGL_compressed_texture_etc')),true);
+ assert.equal(ultraColorSupported(renderer(2048,'WEBGL_compressed_texture_etc')),false);
+ assert.equal(ultraColorSupported(renderer(8192,'WEBGL_compressed_texture_astc')),false);
 });

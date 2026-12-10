@@ -384,16 +384,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  let ultraSelection=0;
  const prepareUltraSelection=async()=>{
   const selection=++ultraSelection;
-  if(!world.quality.ultraActive||aaDevice.coarsePointer){ultraTexturePreparing=false;resetFrameClock=true;const note=document.getElementById('ultra-quality-note');if(note)note.textContent='Ultra is optional; 4K architectural colors require supported desktop hardware.';return;}
+  if(!world.quality.ultraActive){ultraTexturePreparing=false;resetFrameClock=true;const note=document.getElementById('ultra-quality-note');if(note)note.textContent='Ultra is optional; 4K architectural colors require supported GPU compression.';return;}
   ultraTexturePreparing=true;if(active)clear();
   const note=document.getElementById('ultra-quality-note');
-  if(note)note.textContent='Preparing optional 4K architectural colors…';
+  if(note)note.textContent='Preparing GPU-compressed 4K architectural colors…';
   try{await world.prepareUltraTextures();if(selection===ultraSelection&&note)note.textContent=world.ultraTextureStats().resident.length===3?'Ultra 4K architectural colors ready.':'Ultra uses the original architectural colors on this device.';}
   catch(error){console.warn('Optional Ultra textures unavailable; original colors retained',error);if(selection===ultraSelection&&note)note.textContent='4K textures unavailable; original architectural colors retained.';}
   finally{if(selection===ultraSelection){ultraTexturePreparing=false;resetFrameClock=true;}}
  };
  graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();};
- world.setQuality(graphics.value);if(world.quality.ultraActive&&!aaDevice.coarsePointer)await prepareUltraSelection();
+ world.setQuality(graphics.value);if(world.quality.ultraActive)await prepareUltraSelection();
  window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;

@@ -31,7 +31,8 @@ const previewAssets=process.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?[...REVIEW_ROC
    }
   }
   for(const file of ['manifest.json','ATTRIBUTION.txt'])await copyAsset(root+file);
-  if(mode==='ktx2')for(const file of ['basis_transcoder.js','basis_transcoder.wasm','LICENSE.txt'])await copyAsset(root+'basis/'+file);
+  // Ultra uses the existing Basis transcoder even when the Jefferson photo preview uses PNG.
+  for(const file of ['basis_transcoder.js','basis_transcoder.wasm','LICENSE.txt'])await copyAsset(root+'basis/'+file);
  }
 if(process.env.VITE_STAGED_BELLE_ARCHITECTURE==='1'){
   const manifestPath='belle/staged-architecture/manifest.json';
