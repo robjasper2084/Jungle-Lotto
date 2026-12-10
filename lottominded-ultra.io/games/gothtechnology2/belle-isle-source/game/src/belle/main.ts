@@ -389,7 +389,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
  let jetsonBridgeWarmup:{quality:string;view:string;elapsedMs:number;stations:{x:number;z:number;wallMs:number}[]}|null=null;
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false,experimentalCrossing=false}={}){
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false}={}){
   const wasPreparing=scenePreparing;
   scenePreparing=true;
   try{
@@ -407,7 +407,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // actual rider's headlamp, fasteners, grip and helmet decal only saw one
     // spotlight. The camera moved to the bridge while the rider stayed at spawn.
     let restoreUnicyclist:(()=>void)|undefined;
-    const restoreRider=primeGameplay&&(appleMetal||experimentalCrossing)&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+    const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
     let restoreCarried:(()=>void)|undefined;
     try{
      // The carried camera is a separate scene root, not a child of the staged rider.
@@ -421,7 +421,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // The native traces identify the Boat Club's four authored Seabreacher
      // spotlights as a 1-to-5 shader-key transition at X394/Z712. Complete the
      // same deferred berth load before rendering this existing gameplay view.
-     if(primeGameplay&&(appleMetal||experimentalCrossing))await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,view);
+     if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,view);
      else await world.prepareNearbyBerths(x,z,view);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
@@ -523,7 +523,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
     }
    }
-   if(primeGameplay&&(appleMetal||experimentalCrossing)){
+   if(primeGameplay&&appleMetal){
     // The title flyover primes different lighting and visible pools.
     // Exercise the late spans and island landing with selected gameplay
     // lighting, full screen rasterization and original shadow policy
@@ -1162,7 +1162,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
      world.setQuality(id==='comfort'?'smooth':'high');
      await sceneWarmup.prepare(undefined,signal);
      if(signal.aborted)throw signal.reason;
-     await prepareRideShadows(hero.root,core.current.x,core.current.z,{primeGameplay:true,experimentalCrossing:true});
+     await prepareRideShadows(hero.root,core.current.x,core.current.z,{primeGameplay:true});
      if(signal.aborted)throw signal.reason;
      return restore;
     }catch(error){restore();throw error;}
