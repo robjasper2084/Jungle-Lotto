@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "sourceRevision": "ca26f829f311adc5f39cd6024e7a35938ca627e9",
+  "inputs": {
+    "src/belle/world.ts": {
+      "integratedBlob": "f6123b75ea02179f08f5aa3e7fdbf4b12c456833",
+      "previousBlob": "a8c6b8b3d7f7527ac30e01cb98847b61b388ae98",
+      "edits": [
+        {
+          "offset": 23448,
+          "length": 286,
+          "currentText": " const docks=(await import('./zHost.mjs')).dockWorld(scene,data,(root,view)=>sceneryPreparation.run(async()=>{\n  if(!view)throw Error('Berth preparation requires the live camera');\n  await warmObjectTextures(renderer,root);\n  await warmLandmarkPrograms(renderer,root,view,scene);\n }));\n",
+          "previousText": " const docks=(await import('./zHost.mjs')).dockWorld(scene,data);\n"
+        },
+        {
+          "offset": 23824,
+          "length": 26,
+          "currentText": "  docks(x,z,time,camera);\n",
+          "previousText": "  docks?.(x,z,time);\n"
+        },
+        {
+          "offset": 36044,
+          "length": 2965,
+          "currentText": " return {preloadUnicyclist:()=>unicyclist.preload(),prepareNearbyBerths:(x:number,z:number,view:T.Camera)=>docks.prepareNear(x,z,view),autonomousUnicyclistDiagnostics:()=>unicyclist.diagnostics,autonomousJetsonDiagnostics:()=>jetsonPatrol.diagnostics,wildlifeInspection:wildlife?.inspection,wildlifeBirdInspection:wildlife?.birdInspection,wildlifeTargets:()=>wildlife?.getTargets()??[],setWildlifeCompanion(get:()=>{x:number;z:number;chasing?:boolean}|null){companionPresence=get;},wildlifeEvidence(){return {...wildlife?.snapshot(),fish:nativeFish?{...nativeFish.stats,species:[...nativeFish.stats.species],visibleSpecies:[...nativeFish.stats.visibleSpecies]}:null,shoreline:water.beachStats};},observeStagedActor:stagedProof?.observeActor,prepareYachtClub,prepareCadillacLandmarks,boatWake:(wake:typeof playerWake)=>{playerWake=wake;},prepareSplitDetail:()=>landmarkDetail.prepare(),splitBatchRoot:()=>landmarkDetail.batchRoot,beginSplitView:(camera:T.Camera)=>landmarkDetail.beginView(camera),endSplitView:()=>landmarkDetail.endView(),splitDetail:(enabled:boolean)=>{landmarkDetail.setActive(enabled);nature.setSplitDetail(enabled);},sky:islandSky,trafficRay:traffic.raycast,waterVehicle:water.setVehicle,contactVehicle(pose:ContactShadowPose|null){contactShadow.update(pose);},quality,setBudget(scale:number){quality.setBudget(scale);},setQuality(q:string){quality.setQuality(q);},update(time:number,x:number,z:number,camera:T.Camera,running=true,allowDeferred=true){stagedStudies?.maintainOwnership();stagedProof?.observeView(time,x,z,camera);const firstWorldView=sharedFrameWork.begin(time);if(renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective)&&shadowCadence.shouldRefresh(time,x,z))renderer.shadowMap.needsUpdate=true;referenceGarden?.update(x,z,camera);localLights.beginFrame(x,z);conservatoryGarden.update(x,z);updateYachtClub(x,z,camera,running&&allowDeferred,time);golfCenterDetail.update(x,z,camera,running&&allowDeferred);referenceArchitectureDetail.update(x,z,camera,running&&allowDeferred);playgroundDetail.update(x,z,camera,running&&allowDeferred);const skyLight=islandSky.update(camera,x,z);if(REFERENCE_STYLE&&islandSky.artStyle==='authentic'&&scene.fog instanceof T.FogExp2)scene.fog.density=.00012;const lampNight=1-smooth(-.12,.08,sunDirection(islandSky.renderHour)[1]);if(firstWorldView){coastGuard.update(time,lampNight);bridgeLights.setMood(islandSky.artStyle);streetLights.setMood(islandSky.artStyle);bridgeLights.setNight(lampNight);streetLights.setNight(lampNight);water.setLighting(skyLight.reflection,skyLight.light,skyLight.sun,skyLight.glint);water.setFountainNight(lampNight);}bridgeLights.update(time,x,z);water.setShipWakes([...(scene.userData.fleetWakes??(playerWake?[playerWake]:[])),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));mirrorBridge(camera,skyLight.sun,quality.effective);scene.userData.roadSun=skyLight.sun;roadTraffic(time,camera.position,x,z,lampNight,firstWorldView);\n",
+          "previousText": " return {autonomousUnicyclistDiagnostics:()=>unicyclist.diagnostics,autonomousJetsonDiagnostics:()=>jetsonPatrol.diagnostics,wildlifeInspection:wildlife?.inspection,wildlifeBirdInspection:wildlife?.birdInspection,wildlifeTargets:()=>wildlife?.getTargets()??[],setWildlifeCompanion(get:()=>{x:number;z:number;chasing?:boolean}|null){companionPresence=get;},wildlifeEvidence(){return {...wildlife?.snapshot(),fish:nativeFish?{...nativeFish.stats,species:[...nativeFish.stats.species],visibleSpecies:[...nativeFish.stats.visibleSpecies]}:null,shoreline:water.beachStats};},observeStagedActor:stagedProof?.observeActor,prepareYachtClub,prepareCadillacLandmarks,boatWake:(wake:typeof playerWake)=>{playerWake=wake;},prepareSplitDetail:()=>landmarkDetail.prepare(),splitBatchRoot:()=>landmarkDetail.batchRoot,beginSplitView:(camera:T.Camera)=>landmarkDetail.beginView(camera),endSplitView:()=>landmarkDetail.endView(),splitDetail:(enabled:boolean)=>{landmarkDetail.setActive(enabled);nature.setSplitDetail(enabled);},sky:islandSky,trafficRay:traffic.raycast,waterVehicle:water.setVehicle,contactVehicle(pose:ContactShadowPose|null){contactShadow.update(pose);},quality,setBudget(scale:number){quality.setBudget(scale);},setQuality(q:string){quality.setQuality(q);},update(time:number,x:number,z:number,camera:T.Camera,running=true,allowDeferred=true){stagedStudies?.maintainOwnership();stagedProof?.observeView(time,x,z,camera);const firstWorldView=sharedFrameWork.begin(time);if(renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective)&&shadowCadence.shouldRefresh(time,x,z))renderer.shadowMap.needsUpdate=true;referenceGarden?.update(x,z,camera);localLights.beginFrame(x,z);conservatoryGarden.update(x,z);updateYachtClub(x,z,camera,running&&allowDeferred,time);golfCenterDetail.update(x,z,camera,running&&allowDeferred);referenceArchitectureDetail.update(x,z,camera,running&&allowDeferred);playgroundDetail.update(x,z,camera,running&&allowDeferred);const skyLight=islandSky.update(camera,x,z);if(REFERENCE_STYLE&&islandSky.artStyle==='authentic'&&scene.fog instanceof T.FogExp2)scene.fog.density=.00012;const lampNight=1-smooth(-.12,.08,sunDirection(islandSky.renderHour)[1]);if(firstWorldView){coastGuard.update(time,lampNight);bridgeLights.setMood(islandSky.artStyle);streetLights.setMood(islandSky.artStyle);bridgeLights.setNight(lampNight);streetLights.setNight(lampNight);water.setLighting(skyLight.reflection,skyLight.light,skyLight.sun,skyLight.glint);water.setFountainNight(lampNight);}bridgeLights.update(time,x,z);water.setShipWakes([...(scene.userData.fleetWakes??(playerWake?[playerWake]:[])),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));mirrorBridge(camera,skyLight.sun,quality.effective);scene.userData.roadSun=skyLight.sun;roadTraffic(time,camera.position,x,z,lampNight,firstWorldView);\n"
+        }
+      ]
+    },
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "17a8eff497df84bbaf6f03d0813c202915f56d13",
+      "previousBlob": "7ea9ee536c0f9bd5bed9c91007713bfe49560a27",
+      "edits": [
+        {
+          "offset": 250,
+          "length": 82,
+          "currentText": "import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 333,
+          "length": 150,
+          "currentText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'|'domElement'>>;\n",
+          "previousText": "type Compiler=Pick<WebGLRenderer,'compileAsync'> & Partial<Pick<WebGLRenderer,'compile'|'getContext'|'info'|'initTexture'|'shadowMap'>>;\n"
+        },
+        {
+          "offset": 5214,
+          "length": 29,
+          "currentText": " private epoch?:AbortSignal;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 6448,
+          "length": 170,
+          "currentText": "  const epoch=preparationEpoch(this.renderer);\n  if(epoch.aborted)return Promise.reject(epoch.reason);\n  if(this.epoch!==epoch){this.completed.clear();this.epoch=epoch;}\n",
+          "previousText": ""
+        },
+        {
+          "offset": 7078,
+          "length": 133,
+          "currentText": "  const gpuAbort=()=>cancel.abort(epoch.reason);\n  epoch.addEventListener('abort',gpuAbort,{once:true});if(epoch.aborted)gpuAbort();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 8322,
+          "length": 49,
+          "currentText": "    assertPreparationEpoch(this.renderer,epoch);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 12303,
+          "length": 109,
+          "currentText": "  }).finally(()=>{signal?.removeEventListener('abort',abort);epoch.removeEventListener('abort',gpuAbort);});\n",
+          "previousText": "  }).finally(()=>{signal?.removeEventListener('abort',abort);});\n"
+        }
+      ]
+    },
+    "src/belle/startupWork.ts": {
+      "integratedBlob": "76d41c8066146d25e615c83783512ab95dcdf669",
+      "previousBlob": "5659cf6b176d624275255bbb8fa1acd78032dd91",
+      "edits": [
+        {
+          "offset": 59,
+          "length": 107,
+          "currentText": "import {preparationEpoch,assertPreparationEpoch,type PreparationRenderer} from './gpuPreparationEpoch.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2701,
+          "length": 514,
+          "currentText": "const uploaded=new WeakMap<AbortSignal,WeakMap<Texture,{version:number;disposals:number}>>();\nconst textureLifetimes=new WeakMap<Texture,{disposals:number}>();\nfunction textureLifetime(texture:Texture){\n let state=textureLifetimes.get(texture);\n if(!state){const tracked={disposals:0};state=tracked;textureLifetimes.set(texture,tracked);texture.addEventListener('dispose',()=>{tracked.disposals++;});}\n return state;\n}\nexport type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>&PreparationRenderer;\n",
+          "previousText": "const uploaded=new WeakMap<object,WeakMap<Texture,number>>();\nexport type TextureInitializer=Partial<Pick<WebGLRenderer,'initTexture'>>;\n"
+        },
+        {
+          "offset": 3572,
+          "length": 182,
+          "currentText": " const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);\n let versions=uploaded.get(epoch);if(!versions){versions=new WeakMap();uploaded.set(epoch,versions);}\n",
+          "previousText": " let versions=uploaded.get(renderer);if(!versions){versions=new WeakMap();uploaded.set(renderer,versions);}\n"
+        },
+        {
+          "offset": 3871,
+          "length": 662,
+          "currentText": "  if(texture.isRenderTargetTexture||!texture.image)continue;\n  const lifetime=textureLifetime(texture),version=texture.version,disposals=lifetime.disposals,previous=versions.get(texture);\n  if(previous?.version===version&&previous.disposals===disposals)continue;\n  assertPreparationEpoch(renderer,epoch);\n  renderer.initTexture(texture);assertPreparationEpoch(renderer,epoch);\n  if(texture.version===version&&lifetime.disposals===disposals)versions.set(texture,{version,disposals});\n  count++;batch++;\n  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);batch=0;begin=performance.now();}\n",
+          "previousText": "  if(texture.isRenderTargetTexture||!texture.image||versions.get(texture)===texture.version)continue;\n  renderer.initTexture(texture);versions.set(texture,texture.version);count++;batch++;\n  if(batch>=2||performance.now()-begin>=4){await yieldTask();checkStartupAbort(signal);batch=0;begin=performance.now();}\n"
+        },
+        {
+          "offset": 4536,
+          "length": 54,
+          "currentText": " assertPreparationEpoch(renderer,epoch);return count;\n",
+          "previousText": " return count;\n"
+        }
+      ]
+    },
+    "src/belle/coastGuard.ts": {
+      "integratedBlob": "01ab1630a770168570ab2585c5910a9709ec1567",
+      "previousBlob": "6889924f9195c10313700ab0b03c0e530feb1f56",
+      "edits": [
+        {
+          "offset": 259,
+          "length": 248,
+          "currentText": "import {getWorldWeather} from './weatherRegistry.ts';\nimport {getDisplayedWater,newWaterPose,observeDisplayedWaterView,sampleWaterPose} from './displayedWater.ts';\nimport {installBoatMaritime,maritimeFlagGeometry} from './maritimePresentation.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 4638,
+          "length": 368,
+          "currentText": "  // Each panel is a single plane. Only one side faces a given camera.\n  const net=new T.PlaneGeometry(len,2.8);net.rotateY(yaw);net.translate(mx,3.48,mz);add(net,new T.MeshStandardMaterial({name:'Station chain link fence',color:0x87938b,transparent:true,opacity:.6,alphaTest:.3,side:T.DoubleSide,forceSinglePass:true,map:fenceTexture(),roughness:.55,metalness:.3}));\n",
+          "previousText": "  const net=new T.PlaneGeometry(len,2.8);net.rotateY(yaw);net.translate(mx,3.48,mz);add(net,new T.MeshStandardMaterial({name:'Station chain link fence',color:0x87938b,transparent:true,opacity:.6,alphaTest:.3,side:T.DoubleSide,map:fenceTexture(),roughness:.55,metalness:.3}));\n"
+        },
+        {
+          "offset": 7137,
+          "length": 1711,
+          "currentText": " const weather=getWorldWeather(scene),boats:T.Group[]=[],presentation:ReturnType<typeof installBoatMaritime>[]=[],waterPose=newWaterPose();\n for(const [x,z,yaw]of [[3368,766,-1.08],[3378,784,-1.08]]){const boat=makeBoat('response',prepareBase);boat.name='Coast Guard response boat '+boats.length;\n  if(weather){const pennant=new T.Mesh(maritimeFlagGeometry(.65,.28),new T.MeshStandardMaterial({name:'Response boat cloth pennant',color:0xc8bca6,roughness:.92}));pennant.name='Response boat attached mast pennant';pennant.position.set(0,6.05,-13.7*.10);boat.add(pennant);presentation.push(installBoatMaritime(boat,scene,{kind:'response',moored:true}));}\n  boat.position.set(x,0,z);boat.rotation.y=yaw;root.add(boat);boats.push(boat);}\n let lastNight=0;\n const refreshContact=()=>{const surface=getDisplayedWater(scene),frame=weather?.getSnapshot();boats.forEach((b,i)=>{if(surface){sampleWaterPose(surface,b.position.x,b.position.z,-1.08,13.7,3.973,waterPose);b.position.y=waterPose.height+.05;b.rotation.set(waterPose.pitch,-1.08,waterPose.roll,'YXZ');}else b.position.y=.05;if(frame)presentation[i]?.update(frame,weather!.sample(b.position.x,b.position.y,b.position.z),{moored:true,night:lastNight});});};\n const releaseWaterView=observeDisplayedWaterView(scene,refreshContact);\n return{root,update(_time:number,night:number){lastNight=night;nightMaterials.forEach(m=>m.emissiveIntensity=night*1.4);group.children.forEach(o=>{if(o.userData.stationPool){o.visible=night>0;(o as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material.opacity=.065*night;}});refreshContact();},dispose(){releaseWaterView();presentation.forEach(p=>p.dispose());},stats:{mappedPiers:layout.piers.length,responseBoats:boats.length}};\n",
+          "previousText": " const boats:T.Group[]=[];for(const [x,z,yaw]of [[3368,766,-1.08],[3378,784,-1.08]]){const boat=makeBoat('response',prepareBase);boat.position.set(x,0,z);boat.rotation.y=yaw;root.add(boat);boats.push(boat);}\n return{root,update(time:number,night:number){nightMaterials.forEach(m=>m.emissiveIntensity=night*1.4);group.children.forEach(o=>{if(o.userData.stationPool){o.visible=night>0;(o as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material.opacity=.065*night;}});boats.forEach((b,i)=>{b.position.y=.05+Math.sin(time*.9+i)*.025;});},stats:{mappedPiers:layout.piers.length,responseBoats:boats.length}};\n"
+        }
+      ]
+    },
+    "src/belle/riverBoats.ts": {
+      "integratedBlob": "6a3e31b4c5c0d45338b843475f60c252ff74b128",
+      "previousBlob": "76cf97e64136b37f5d4b2f6984fe766574e580f8",
+      "edits": [
+        {
+          "offset": 3542,
+          "length": 384,
+          "currentText": " const glow=new T.Group();for(const [x,color]of [[width*.35,0xff1a09],[-width*.35,0x12e07e],[0,0xffedbf]] as const){const light=new T.Mesh(new T.SphereGeometry(large?.18:.07,6,4),new T.MeshBasicMaterial({color,toneMapped:false}));light.position.set(x,mastY+.4,cz);glow.add(light);}root.add(glow);root.userData.navigation=glow;applyRealisticMaterials(root,'',prepareBase);return root;\n",
+          "previousText": " const glow=new T.Group();for(const [x,color]of [[-width*.35,0xff1a09],[width*.35,0x12e07e],[0,0xffedbf]] as const){const light=new T.Mesh(new T.SphereGeometry(large?.18:.07,6,4),new T.MeshBasicMaterial({color,toneMapped:false}));light.position.set(x,mastY+.4,cz);glow.add(light);}root.add(glow);root.userData.navigation=glow;applyRealisticMaterials(root,'',prepareBase);return root;\n"
+        }
+      ]
+    },
+    "src/belle/sharedGeometryBuffers.ts": {
+      "integratedBlob": "c9de8b9170f394ec996949156ca47d3ec3fc2928",
+      "previousBlob": "fbca5fcb8b98d21fd16013f29a4ff6f5e1cd0fe8",
+      "edits": [
+        {
+          "offset": 28,
+          "length": 210,
+          "currentText": "import {observeSharedValidation,observeSharedValidationAction,type SharedGeometryValidationProbe,type SharedGeometryValidationReport,type SharedValidationToken} from './sharedGeometryValidationDiagnostics.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2647,
+          "length": 48,
+          "currentText": "  preferNativeView?:(camera:T.Camera)=>boolean;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2845,
+          "length": 206,
+          "currentText": "  /** Explicit manual diagnostic only; the ordinary direct function is kept\n   * when absent. This observes existing checks and never authorizes a skip. */\n  validationProbe?:SharedGeometryValidationProbe;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 3414,
+          "length": 34,
+          "currentText": "  validationEntryId?:number|null;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 4428,
+          "length": 57,
+          "currentText": "  validationDiagnostics?:SharedGeometryValidationReport;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 11941,
+          "length": 130,
+          "currentText": "  const validationProbe=options.validationProbe;\n  const validationScopes:{shadow:boolean;token:SharedValidationToken|null}[]=[];\n",
+          "previousText": ""
+        },
+        {
+          "offset": 15246,
+          "length": 267,
+          "currentText": "  // The guard body is shared verbatim by ordinary and diagnostic validators.\n  // Selecting its range function happens once at installation, never per check.\n  function createValidator(rangeOf:typeof sourceRange) {return function validate(entry:Entry):string|null {\n",
+          "previousText": "  function validate(entry:Entry):string|null {\n"
+        },
+        {
+          "offset": 17573,
+          "length": 1141,
+          "currentText": "    return rangeOf(entry)?null:'unsupported-draw-range';\n  };}\n  const validate=createValidator(sourceRange);\n  const observedValidate=validationProbe?createValidator(entry=>{\n    const token=validationScopes.at(-1)?.token;\n    return token?observeSharedValidationAction(validationProbe,action=>validationProbe.range(token,'first',action),()=>sourceRange(entry)):sourceRange(entry);\n  }):validate;\n  const validateForDraw=validationProbe?(entry:Entry)=>{\n    const observation=validationScopes.at(-1);if(!observation)return validate(entry);\n    const token=observation.token=observeSharedValidation(validationProbe,probe=>probe.beginAttempt(entry,observation.shadow?'shadow':'color'))??null;\n    return token?observeSharedValidationAction(validationProbe,action=>validationProbe.validate(token,action),()=>observedValidate(entry)):validate(entry);\n  }:validate;\n  const rangeForDraw=validationProbe?(entry:Entry)=>{\n    const token=validationScopes.at(-1)?.token;\n    return token?observeSharedValidationAction(validationProbe,action=>validationProbe.range(token,'second',action),()=>sourceRange(entry)):sourceRange(entry);\n  }:sourceRange;\n",
+          "previousText": "    return sourceRange(entry)?null:'unsupported-draw-range';\n  }\n"
+        },
+        {
+          "offset": 32062,
+          "length": 169,
+          "currentText": "    const scope=scopes.at(-1);\n    if(!scope?.eligible)return Reflect.apply(originalDirect,this,args);\n    const [camera,drawScene,geometry,material,object,group]=args;\n",
+          "previousText": "    const scope=scopes.at(-1),[camera,drawScene,geometry,material,object,group]=args;\n"
+        },
+        {
+          "offset": 32293,
+          "length": 121,
+          "currentText": "    if(this!==renderer||preparing||directDepth||scopes.length!==1||!preparationReady()||!entry||entry.status!=='ready'||\n",
+          "previousText": "    if(this!==renderer||preparing||directDepth||!scope?.eligible||scopes.length!==1||!preparationReady()||!entry||entry.status!=='ready'||\n"
+        },
+        {
+          "offset": 32870,
+          "length": 100,
+          "currentText": "    try {reason=validateForDraw(entry);} catch {reason='validation-error';counts.observerErrors++;}\n",
+          "previousText": "    try {reason=validate(entry);} catch {reason='validation-error';counts.observerErrors++;}\n"
+        },
+        {
+          "offset": 33199,
+          "length": 37,
+          "currentText": "    const range=rangeForDraw(entry);\n",
+          "previousText": "    const range=sourceRange(entry);\n"
+        },
+        {
+          "offset": 33919,
+          "length": 808,
+          "currentText": "  // No observer wrapper, clock read, token, or per-draw observation branch is\n  // installed in ordinary mode. The manual wrapper preserves this and args.\n  const installedDirect=validationProbe?function(this:T.WebGLRenderer,...args:Parameters<T.WebGLRenderer['renderBufferDirect']>){\n    if(!observeSharedValidation(validationProbe,probe=>probe.active))return Reflect.apply(direct,this,args);\n    const observation={shadow:args[1]===null,token:null as SharedValidationToken|null};validationScopes.push(observation);\n    let threw=false;\n    try{return Reflect.apply(direct,this,args);}\n    catch(error){threw=true;throw error;}\n    finally{try{if(observation.token)observeSharedValidation(validationProbe,probe=>probe.finishAttempt(observation.token!,threw));}finally{validationScopes.pop();}}\n  }:direct;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 35204,
+          "length": 112,
+          "currentText": "        !renderer.xr?.isPresenting && renderer.getRenderTarget()===null&&!options.preferNativeView?.(camera)) {\n",
+          "previousText": "        !renderer.xr?.isPresenting && renderer.getRenderTarget()===null) {\n"
+        },
+        {
+          "offset": 37657,
+          "length": 2426,
+          "currentText": "    const rows=entries.slice(0,limits.rows).map(e=>({sourceId:e.object.id,sourceGeometryId:e.source.id,materialId:(e.material as T.Material&{id:number}).id,sharedGeometryId:e.page.geometry.id,vertexOffset:e.vertexOffset,indexOffset:e.indexOffset,sourceVertexCount:e.vertexCount,sourceIndexCount:e.indexCount,indexed:!!e.index,status:e.status,fallbackReason:e.reason,colorCalls:e.colorCalls,shadowCalls:e.shadowCalls,...(validationProbe?{validationEntryId:validationProbe.entryId(e)}:{})}));\n    return {version:1,supported,active:supported&&!disposed&&!disposeRequested&&!disabledReason,disabledReason:disposed||disposeRequested?'disposed':disabledReason,...counts,preparationReady:preparationReady(),preparationQueued:queuedGeneration===generation,preparedEntries:entries.length,activeEntries:disposed||disposeRequested||disabledReason?0:entries.filter(e=>e.status==='ready').length,scopedEntries:directDepth,pageCount:pages.length,poolBytes,truncatedEntries:Math.max(0,entries.length-rows.length),truncatedPages:0,entries:rows,pages:pages.map(p=>({geometryId:p.geometry.id,vertices:p.vertices,indices:p.indices,bytes:p.bytes,entries:p.entries.length})),rejected:{...rejected},...(validationProbe?{validationDiagnostics:validationProbe.read()}:{}),notes:['Calls count eligible native renderBufferDirect substitutions, including calls that throw; they are not independently observed GL draws, uploads, GPU work or completions.','Prepared pages are immutable copies. Draw-time source identity/version/layout changes fall back; unsupported late assets remain native until an explicit prepare boundary.','Original object geometry, descriptors, bounds, order, material, matrices and callback arguments remain native at all times. Offscreen, ArrayCamera, XR and nested render scopes use original geometry.','Only the owned page range is scoped to one direct invocation and restored in finally. scopedEntries counts currently active direct range scopes.','Public invisible-material preparation registers page vertex attributes and disposal; native index upload occurs at the first actual pooled draw. Preparation render/frame counters are separate and native frame increments are never rewritten.','rendererOutput is the caller-audited lifetime constructor contract, not discovered runtime output state. Preparation runs only at explicit outside-animation boundaries or in one deferred microtask; unavailable pages stay native.']};\n",
+          "previousText": "    const rows=entries.slice(0,limits.rows).map(e=>({sourceId:e.object.id,sourceGeometryId:e.source.id,materialId:(e.material as T.Material&{id:number}).id,sharedGeometryId:e.page.geometry.id,vertexOffset:e.vertexOffset,indexOffset:e.indexOffset,sourceVertexCount:e.vertexCount,sourceIndexCount:e.indexCount,indexed:!!e.index,status:e.status,fallbackReason:e.reason,colorCalls:e.colorCalls,shadowCalls:e.shadowCalls}));\n    return {version:1,supported,active:supported&&!disposed&&!disposeRequested&&!disabledReason,disabledReason:disposed||disposeRequested?'disposed':disabledReason,...counts,preparationReady:preparationReady(),preparationQueued:queuedGeneration===generation,preparedEntries:entries.length,activeEntries:disposed||disposeRequested||disabledReason?0:entries.filter(e=>e.status==='ready').length,scopedEntries:directDepth,pageCount:pages.length,poolBytes,truncatedEntries:Math.max(0,entries.length-rows.length),truncatedPages:0,entries:rows,pages:pages.map(p=>({geometryId:p.geometry.id,vertices:p.vertices,indices:p.indices,bytes:p.bytes,entries:p.entries.length})),rejected:{...rejected},notes:['Calls count eligible native renderBufferDirect substitutions, including calls that throw; they are not independently observed GL draws, uploads, GPU work or completions.','Prepared pages are immutable copies. Draw-time source identity/version/layout changes fall back; unsupported late assets remain native until an explicit prepare boundary.','Original object geometry, descriptors, bounds, order, material, matrices and callback arguments remain native at all times. Offscreen, ArrayCamera, XR and nested render scopes use original geometry.','Only the owned page range is scoped to one direct invocation and restored in finally. scopedEntries counts currently active direct range scopes.','Public invisible-material preparation registers page vertex attributes and disposal; native index upload occurs at the first actual pooled draw. Preparation render/frame counters are separate and native frame increments are never rewritten.','rendererOutput is the caller-audited lifetime constructor contract, not discovered runtime output state. Preparation runs only at explicit outside-animation boundaries or in one deferred microtask; unavailable pages stay native.']};\n"
+        },
+        {
+          "offset": 40447,
+          "length": 116,
+          "currentText": "    if(method(renderer,'renderBufferDirect')===installedDirect)put(renderer,'renderBufferDirect',directDescriptor);\n",
+          "previousText": "    if(method(renderer,'renderBufferDirect')===direct)put(renderer,'renderBufferDirect',directDescriptor);\n"
+        },
+        {
+          "offset": 41342,
+          "length": 107,
+          "currentText": "    Object.defineProperty(renderer,'renderBufferDirect',dataDescriptor(installedDirect,directDescriptor));\n",
+          "previousText": "    Object.defineProperty(renderer,'renderBufferDirect',dataDescriptor(direct,directDescriptor));\n"
+        }
+      ]
+    }
+  }
+}

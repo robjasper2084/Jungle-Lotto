@@ -12,6 +12,7 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
+import {reviewedProductionSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -312,7 +313,9 @@ test('merged source qualification rejects undeclared changes in both companion p
 
 test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
  const world=await readFile(new URL('./world.ts',import.meta.url));
- assert.equal(collisionSourceBlob(world),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
+ assert.equal(collisionSourceBlob(world),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
+ const prior=reviewedProductionSource('src/belle/world.ts',world);
+ assert.equal(collisionSourceBlob(prior),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
  const restored=reviewedAutonomousWorldSource('src/belle/world.ts',world);
  assert.equal(collisionSourceBlob(restored),AUTONOMOUS_WORLD_PREVIOUS_BLOB);
  assert.notDeepEqual(restored,world,'Autonomous additions remain active in the game');
@@ -320,6 +323,8 @@ test('autonomous additions reconstruct exact original world and reject every unp
   'Previously reviewed world remains unchanged');
  for(const [from,to] of [
   ['AutonomousUnicyclist','UnauthorizedUnicyclist'],
+  ['preloadUnicyclist:()=>unicyclist.preload()','preloadUnicyclist:()=>Promise.resolve()'],
+  ['await warmLandmarkPrograms(renderer,root,view,scene);',''],
   ["from './autonomousJetsonPatrol.ts'","from './fakePatrol.ts'"],
   ['roadFleetVehicles??[]','[]'],
   ["has('check')","has('ignore-safety')"],
@@ -332,5 +337,22 @@ test('autonomous additions reconstruct exact original world and reject every unp
   const candidate=Buffer.from(changed);
   assert.notEqual(collisionSourceBlob(candidate),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
   assert.throws(()=>mergedParentSource('src/belle/world.ts',candidate,'main'),/Exact reviewed merged source/);
+ }
+});
+
+test('exact production additions reconstruct their prior pinned bytes and never accept unknown source',async()=>{
+ for(const [file,pin] of Object.entries(productionProjectionInputs)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(raw);
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,'Raw current source '+file);
+  const projected=reviewedProductionSource(file,raw);
+  assert.equal(collisionSourceBlob(projected),pin.previousBlob,'Original reviewed source '+file);
+  assert.deepEqual(raw,original);
+  const changed=Buffer.concat([raw,Buffer.from('\n')]);
+  assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown input must remain unqualified '+file);
+  for(const edit of pin.edits){
+   if(!edit.length)continue;
+   const mutated=Buffer.from(raw);mutated[edit.offset]^=1;
+   assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Changed preimage cannot qualify '+file);
+  }
  }
 });
