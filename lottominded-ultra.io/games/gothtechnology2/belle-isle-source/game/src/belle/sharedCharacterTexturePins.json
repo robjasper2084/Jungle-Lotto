@@ -1,0 +1,26 @@
+{
+  "commit": "2dd57bedb0d0d1dd9f7860241aff6b0a46731558",
+  "base": "https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/2dd57bedb0d0d1dd9f7860241aff6b0a46731558/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/",
+  "files": [
+    {
+      "path": "shared-textures/3eb32749f2744030d25fb9f4226623ea7d6363b343195a16e6deb614d43ce109.webp",
+      "bytes": 5318366,
+      "sha256": "adbed6f5dba513f7eaae8f140d58e3c4b05fb1f12d5af6db0819d861f3887ae4"
+    },
+    {
+      "path": "shared-textures/f9f5447a2bba37be279f4c413c296879e883f88cf86f2c79c9aaffe87df710a3.jpg",
+      "bytes": 1923791,
+      "sha256": "f9f5447a2bba37be279f4c413c296879e883f88cf86f2c79c9aaffe87df710a3"
+    },
+    {
+      "path": "shared-textures/a843f85fb7e17825aa8e075e25d27072d68d203c27bd18b5014927bc1d1f75ce.jpg",
+      "bytes": 1013113,
+      "sha256": "a843f85fb7e17825aa8e075e25d27072d68d203c27bd18b5014927bc1d1f75ce"
+    },
+    {
+      "path": "shared-textures/b304d9fc61f24a03fc60fd4c93a9c68a073d6fb5b574ee1d166b097deac42b8c.jpg",
+      "bytes": 66617,
+      "sha256": "b304d9fc61f24a03fc60fd4c93a9c68a073d6fb5b574ee1d166b097deac42b8c"
+    }
+  ]
+}
