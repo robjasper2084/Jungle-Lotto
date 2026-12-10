@@ -125,3 +125,10 @@ test('authored static world batches keep exact transforms, native ray hits and d
  for(let frame=0;frame<5;frame++){mesh.visible=frame%2===0;lamps.count=frame%2+1;scene.updateMatrixWorld(true);assert.equal(dynamic.matrixWorld.elements[12],7);nodes.forEach((object,i)=>{assert.deepEqual(object.matrix.toArray(),matrices[i].local);assert.deepEqual(object.matrixWorld.toArray(),matrices[i].world);});}
  mesh.visible=true;assert.deepEqual(hits(),before);assert.deepEqual(lamps.instanceMatrix.array,instanceBytes);assert.deepEqual(geometry.getAttribute('position').array,positions);assert.equal(mesh.material,material);assert(mesh.castShadow&&mesh.receiveShadow);geometry.dispose();material.dispose();
 });
+
+test('Ultra increases native sun map resolution without changing High or software',()=>{
+ assert.equal(directionalShadowResolution('high',false,true),2048);
+ assert.equal(directionalShadowResolution('high',false,false),1536);
+ assert.equal(directionalShadowResolution('high',true,true),768);
+ assert.equal(directionalShadowResolution('automatic',false,true),1024);
+});

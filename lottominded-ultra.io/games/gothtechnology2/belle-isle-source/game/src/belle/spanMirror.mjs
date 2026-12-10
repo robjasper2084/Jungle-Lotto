@@ -15,13 +15,18 @@ export function spanMirror(world,bridge,r){
  const bound=new T.Box3(new T.Vector3(74,-24,145),new T.Vector3(450,18,800));
  const capturedSun=new T.Vector3();
  let mirror,last=-Infinity,prevCamera=null,projection=0;
- return (camera,dir,q)=>{
+ return (camera,dir,q,ultra=false)=>{
   u.biReflect.value=0;
+  const enhanced=ultra&&!r.xr.isPresenting&&camera.userData.tabletFlightView!==true&&r.capabilities.maxTextureSize>=1536;
+  const width=enhanced?1536:768,height=width/2;
+  // Resize only on a tier transition. Invalidate the old projection before sampling.
+  if(mirror){const target=mirror.getRenderTarget();if(target.width!==width||target.height!==height){target.setSize(width,height);last=-Infinity;}}
+
   if(!probe?.islandPhoto.value||q==='smooth'||r.xr.isPresenting||camera.position.y<.04||camera.position.distanceToSquared(center)>720**2)return;
   camera.updateMatrixWorld();
   if(!frustum.setFromProjectionMatrix(proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsBox(bound))return;
   if(!mirror){
-   mirror=new Reflector(new T.PlaneGeometry(1,1),{textureWidth:768,textureHeight:384,multisample:0,clipBias:.0001});
+   mirror=new Reflector(new T.PlaneGeometry(1,1),{textureWidth:width,textureHeight:height,multisample:0,clipBias:.0001});
    mirror.rotation.x=-Math.PI/2;mirror.updateMatrixWorld();
    u.biMirror.value=mirror.getRenderTarget().texture;
    u.biUV.value=mirror.material.uniforms.textureMatrix.value;

@@ -193,13 +193,13 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  const calendar=document.createElement('label');calendar.textContent='Island season';const monthSelect=document.createElement('select');monthSelect.id='season-month';monthSelect.setAttribute('aria-label','Island season month');['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>monthSelect.add(new Option(name,String(i+1))));monthSelect.value=String(month.value);calendar.append(monthSelect);document.querySelector('#settings .settings-body')?.append(calendar);if(!calendar.isConnected)document.getElementById('settings')?.append(calendar);monthSelect.onchange=()=>{month.value=Number(monthSelect.value);localStorage.setItem('belle-season-month',String(month.value));lastX=Infinity;};
  const diagnostic=localPerformanceProbe();
  let quality:keyof typeof natureBudget='automatic',lastX=Infinity,lastZ=Infinity,splitDetail=false,lastMonth=-1;
- let tabletFlight=false;
+ let tabletFlight=false,ultraDetail=false;
  let lastCards:ReturnType<typeof treeCardRange>=null;
  const stats={boundsCounts,treeVariants:manifest.trees.length,groundVariants:manifest.ground.length,trees:plan.trees.length,ground:plan.ground.length,visibleTrees:0,visibleGround:0,get placementMatrices(){return placementMatrices.diagnostics;}};
  function select(x:number,z:number){
   cherry.scene.visible=Math.hypot(x-cherryTreeSite.x,z-cherryTreeSite.z)<900;
-  const cards=treeCardRange(month.value,splitDetail,referenceTrees,!!diagnostic,tabletFlight);
-  const horizon=quality==='smooth'?850:1300;
+  const cards=treeCardRange(month.value,splitDetail,referenceTrees,!!diagnostic,tabletFlight,ultraDetail);
+  const horizon=quality==='smooth'?850:ultraDetail&&!tabletFlight&&!diagnostic?1550:1300;
   const cardHorizon=splitDetail?Infinity:Math.hypot(x-264,z-467)<780?Math.max(horizon,2100):horizon;
   if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES&&lastCards===cards)return;
   if(renderProbe?.active)renderProbe.refresh();
@@ -304,7 +304,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   }
   if(renderProbe?.active)renderProbe.elapsed('cullCpuMs',cullStart);
  };
- return{stats,treeSites:plan.trees as readonly Plant[],update,setSplitDetail(value:boolean){splitDetail=value;},setQuality(value:string){quality=value in natureBudget?value as keyof typeof natureBudget:'automatic';
+ return{stats,treeSites:plan.trees as readonly Plant[],update,setSplitDetail(value:boolean){splitDetail=value;},setQuality(value:string,ultra=false){quality=value in natureBudget?value as keyof typeof natureBudget:'automatic';ultraDetail=ultra&&quality==='high';
   for(const display of leafDisplays)display.setSmooth(quality==='smooth');
   lastX=Infinity;}};
 }
