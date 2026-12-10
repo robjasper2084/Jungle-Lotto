@@ -13,7 +13,15 @@ export function recordRequestFailure(entry, request, phase = 'gameplay') {
 /** Serialized into the browser by Playwright. Reads the actual rendered UI and
  * waits nonblockingly for submitted GPU work; does not render a substitute view.
  */
-export function waitForBeachFrame(canvas) {
+export function waitForBeachFrame() {
+  // Resolve the current renderer and insert its fence in one browser evaluation.
+  const canvases = document.querySelectorAll('#game');
+  if (canvases.length !== 1 || typeof canvases[0].getContext !== 'function') {
+    throw new Error('Beach evidence requires exactly one game canvas.');
+  }
+  const canvas = canvases[0];
+  const trace = phase => console.debug('Beach frame evidence', phase, performance.now());
+  trace('observer entered');
   const snapshot = () => {
     const place = document.querySelector('#place')?.textContent?.trim();
     const mode = document.querySelector('#ride-mode')?.textContent?.trim();
@@ -52,7 +60,8 @@ export function waitForBeachFrame(canvas) {
     const paint = () => {
       if (settled) return;
       try { snapshot(); } catch (error) { finish(error); return; }
-      if (++paints === 2) finish();
+      trace(`paint ${++paints}`);
+      if (paints === 2) finish();
       else paintFrame = requestAnimationFrame(paint);
     };
     const poll = () => {
@@ -67,6 +76,7 @@ export function waitForBeachFrame(canvas) {
           throw new Error('Unexpected Beach GPU frame fence result.');
         }
         completedAt = performance.now();
+        trace('fence signaled');
         paintFrame = requestAnimationFrame(paint);
       } catch (error) { finish(error); }
     };
@@ -74,7 +84,9 @@ export function waitForBeachFrame(canvas) {
     try {
       sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (!sync) throw new Error('Beach GPU frame fence unavailable.');
-      gl.flush(); poll();
+      gl.flush();
+      trace('fence flushed');
+      poll();
     } catch (error) { finish(error); }
   });
 }
@@ -93,7 +105,7 @@ export async function openActivityGuide({page, tap, expect}) {
  * correctly stop by the service shed; it is not evidence of the beach surface.
  * Keep that path check, then use this real public action and a fresh game frame.
  */
-export async function prepareBeachWaterline({page, tap, expect, bounded}) {
+export async function prepareBeachWaterline({page, tap, expect, bounded, log}) {
   const readFrames = async () => {
     const value = await page.locator('#profile').getAttribute('data-active-frames');
     if (value === null || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
@@ -117,7 +129,8 @@ export async function prepareBeachWaterline({page, tap, expect, bounded}) {
   await page.locator('#game').focus();
   const arrivalFrames = await readFrames();
   await expect.poll(readFrames).toBeGreaterThan(arrivalFrames);
-  const frame = await bounded(page.locator('#game').evaluate(waitForBeachFrame),
+  log?.('Beach frame evidence requested');
+  const frame = await bounded(page.evaluate(waitForBeachFrame),
     50_000, 'Beach frame evidence');
   return {action: 'Walk onto the beach', frame, previousActiveFrames: before,
     arrivalActiveFrames: arrivalFrames, currentActiveFrames: await readFrames(),
