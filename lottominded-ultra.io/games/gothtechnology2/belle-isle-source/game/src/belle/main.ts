@@ -1169,7 +1169,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let renderedPausedRevision:number|undefined;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
-  if(!graphicsGuard.check(gameGl))return;
+  if(!graphicsGuard.check(gameGl)){seabreacherReview?.suspendInput?.();return;}
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
   }
@@ -1193,7 +1193,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   if(seabreacherReview?.active){
    lastMeasurementEligible=false;
-   if(document.hidden||!renderFocused){previous=now;return;}
+   if(document.hidden||!renderFocused){seabreacherReview.suspendInput?.();previous=now;return;}
    if(resetFrameClock){previous=now;resetFrameClock=false;}
    const reviewSlot=rideFrameSlot(now,lastRender,cap);
    if(reviewSlot===null)return;

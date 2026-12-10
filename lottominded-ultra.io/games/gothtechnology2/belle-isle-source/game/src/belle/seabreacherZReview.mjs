@@ -1,4 +1,5 @@
-import {skinMix,skinsReady} from './zSkins.mjs';
+import {skinMix,skinsReady,skinStatus,retryFailedSkins} from './zSkins.mjs';
+import {BasinLeapInput} from './basinLeapInput.mjs';
 import {addPad} from './zPad.mjs';
 import {liveZ} from './zLive.mjs';
 import {waterRenderer} from './zWater.mjs';
@@ -52,6 +53,7 @@ export function openSeabreacherReview(hooks){
  schools(0,fishSites);
  const basin=addBasin(scene),red=liveZ(),silver=createSeabreacherZVisual();
  let vessel=red??silver,live=!!red,hatch=false,tour=-1,look=0;
+ const leapInput=new BasinLeapInput();
  scene.add(vessel.root);const fish=addFish(scene);
  let optics,portrait=Boolean(hooks.preview),orbit=1.08;
  basin.surface.visible=false;
@@ -64,7 +66,7 @@ export function openSeabreacherReview(hooks){
  const pressed=new Set(),pointers=new Map(),dialog=document.createElement('dialog'),style=document.createElement('style');
  style.textContent='#seabreacher-review::backdrop{background:transparent} #seabreacher-review button:focus-visible{outline:2px solid #b4ffee;outline-offset:2px}';
  dialog.id='seabreacher-review';dialog.setAttribute('aria-labelledby','seabreacher-title');dialog.style.cssText='position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(730px,calc(100vw - 18px));max-height:48dvh;overflow:auto;box-sizing:border-box;background:#081f26ed;color:#def8f3;border:1px solid #508f94;border-radius:12px;padding:10px;font:13px system-ui;';
- dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEABREACHER Z · DIVE LAB</strong><span style="color:#a7d9d2">Training basin · Below 4 m, hold full forward + rise (W + E) to leap</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-emergency">Emergency surface</button><button id="z-reset">Reset simulation</button></div>';
+ dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEABREACHER Z · DIVE LAB</strong><span style="color:#a7d9d2">Training basin · Dive to 4 m or deeper, then hold Dolphin leap (B)</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-emergency">Emergency surface</button><button id="z-reset">Reset simulation</button></div>';
  const angles=document.createElement('button');
  angles.id='side';angles.textContent=portrait?'Chase':'Side view';
  angles.onclick=()=>{observing=false;if(first)toggleView();portrait=!portrait;angles.textContent=portrait?'Chase':'Side view'};
@@ -77,6 +79,8 @@ export function openSeabreacherReview(hooks){
  const skinLabel=()=>{skins.textContent=skinMix.value?'Skins on':'Skins off';skins.setAttribute('aria-pressed',String(!!skinMix.value))};
  skins.onclick=()=>{skinMix.value=skinMix.value?0:1;skinLabel()};skinLabel();
  angles.after(shoal,skins);
+ const skinReport=document.createElement('output');skinReport.id='z-skin-status';skinReport.setAttribute('aria-live','polite');
+ const retrySkins=document.createElement('button');retrySkins.type='button';retrySkins.textContent='Retry missing skins';retrySkins.hidden=true;retrySkins.onclick=()=>retryFailedSkins();skins.after(skinReport,retrySkins);
  shoal.onclick=()=>{if(first)toggleView();tour=-1;observing=!observing};
  const swap=document.createElement('button');swap.id='z-swap';swap.hidden=!red;
  swap.textContent='Pilot silver sub';angles.before(swap);
@@ -90,9 +94,9 @@ export function openSeabreacherReview(hooks){
  swap.onclick=switchPilot;
  const output=dialog.querySelector('#z-telemetry'),status=dialog.querySelector('#z-status'),ob=dialog.querySelector('#z-observe'),view=dialog.querySelector('#z-view'),visit=dialog.querySelector('#z-visit');
  for(const b of dialog.querySelectorAll('button')){b.type='button';b.style.cssText+=buttonStyle;b.style.minHeight='44px';b.style.minWidth='44px';}
- const codes=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyL','KeyF','KeyV']);
+ const codes=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyL','KeyF','KeyV','KeyB']);
  let pad;
- const signal=()=>{pad?.reset();tour=-1;hatch=false;if(sim.snapshot().pose.depth>.05)deadMan=true;pressed.clear();pointers.clear();};
+ const signal=()=>{leapInput.reset();pad?.reset();tour=-1;hatch=false;if(sim.snapshot().pose.depth>.05)deadMan=true;pressed.clear();pointers.clear();};
  const toggleObserve=()=>{observe=!observe;ob.setAttribute('aria-pressed',String(observe));};
  const toggleView=()=>{if(visiting)return;observing=false;first=!first;view.setAttribute('aria-pressed',String(first));view.textContent=first?'Chase V':'Cockpit V';};
  const leaveStation=()=>{visiting=false;pressed.clear();pointers.clear();visit.textContent='Enter station';};
@@ -114,11 +118,12 @@ export function openSeabreacherReview(hooks){
  dialog.querySelector('#z-emergency').onclick=()=>{emergency=true;pad.reset();pressed.clear();pointers.clear();};
  dialog.querySelector('#z-reset').onclick=()=>{signal();observing=false;leaveStation();sim.reset(0,-14,0);emergency=deadMan=dock=releaseDock=false;observe=false;ob.setAttribute('aria-pressed','false');lastHud=-1;};
  pad=addPad(dialog,style,{
-  env,river:hooks.river,neutral:()=>{pressed.clear();pointers.clear()},
+  env,river:hooks.river,neutral:()=>{leapInput.reset();pressed.clear();pointers.clear()},
   manual:()=>{observing=false;tour=-1;look=0;up.textContent='Look up';portrait=false;angles.textContent='Side view'},
   camera:toggleView
  });
  if(hooks.silver&&live)switchPilot();
+ if(!live){dialog.querySelector('#seabreacher-title').textContent='SILVER SUB · DIVE LAB';dialog.dataset.craft='silver';}else dialog.dataset.craft='red';
  if(hooks.first)toggleView();
  const held=(...values)=>values.some(k=>pressed.has(k)||[...pointers.values()].includes(k));
  const dispose=()=>{if(disposed)return;disposed=true;pad.dispose();pressed.clear();pointers.clear();window.removeEventListener('keydown',keydown,true);window.removeEventListener('keyup',keyup,true);window.removeEventListener('blur',signal);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',pagehide);if(dialog.open)dialog.close();dialog.remove();style.remove();optics?.dispose();red?.dispose();silver.dispose();destroyScene(scene);hooks.closed();};
@@ -135,6 +140,7 @@ export function openSeabreacherReview(hooks){
   const duration=Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0));
   let input={throttle:visiting?0:Number(held('KeyW','ArrowUp'))-Number(held('KeyS','ArrowDown')),steer:visiting?0:Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft')),dive:visiting?0:Number(held('KeyQ'))-Number(held('KeyE')),trim:visiting?0:Number(held('KeyZ'))-Number(held('KeyX')),observe,dock,releaseDock,emergency,deadMan};
   if(!visiting)input=pad.input(input);
+  input=leapInput.apply(input,sim.snapshot(),held('KeyB')||pad.leapRequested(),visiting||hatch||vessel.open||tour>=0||!pad.tools.hidden);
   if(tour>=0){
    tour+=duration;
    if(emergency||deadMan||pressed.size||pointers.size||tour>36)tour=-1;
@@ -199,11 +205,15 @@ export function openSeabreacherReview(hooks){
   if(lastHud<0||t-lastHud>=.12){lastHud=t;Object.assign(dialog.dataset,{depth:String(p.depth),mode:s.mode,docked:s.docked??'',tiles:skinsReady(),view:observing?'fish':visiting?'station':first?'cockpit':'chase',emergency:s.emergency??'',speed:String(s.speed),frames:String(Number(dialog.dataset.frames??0)+1)});const range=Math.hypot(p.x-B.dock.x,p.z-B.dock.z,p.depth-B.dock.depth);
    output.textContent=(s.alt?'Air '+s.alt.toFixed(1)+' m · ':'')+'Motion '+s.hydroPhase+' · Depth '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m · Speed '+Math.abs(s.speed).toFixed(1)+' m/s · Ballast '+Math.round(s.foreBallast*100)+' / '+Math.round(s.aftBallast*100)+'% · Battery '+Math.round(s.battery*100)+'% · O₂ '+Math.round(s.oxygen*100)+'% · CO₂ '+Math.round(s.co2*100)+'% · Station '+range.toFixed(1)+' m · Heading '+Math.round(h*180/Math.PI)+'°';
    const message=visiting?'Observation station · W/S walk, A/D turn · Return to Z':s.emergency?'Emergency '+s.emergency+' · '+s.mode+(s.mode==='emergency-hold'?' · Obstructed path — reset simulation to recover':''):s.docked?'Station standoff secured':s.collision?'Clearance boundary — turn away':s.mode+' · '+(s.fishDetected?'Fish nearby · passive observation':'Station target: X 8 / Z 14 / 8 m depth / 0°');
-   if(status.textContent!==message)status.textContent=message;
+   const report=skinStatus(),failed=report.filter(s=>s.status==='failed'),pending=report.filter(s=>s.status==='loading');
+   const skinText=(skinMix.value?'Skins: ':'Skins disabled: ')+(report.length?report.map(s=>s.name+' '+s.status).join(' · '):'no texture requested')+(!red?' · Red model unavailable in this session':'');
+   if(skinReport.textContent!==skinText)skinReport.textContent=skinText;retrySkins.hidden=!failed.length||!!pending.length;
+   dialog.dataset.skinStatus=JSON.stringify(report);
+   const notice=leapInput.reason||message;if(status.textContent!==notice)status.textContent=notice;
   }
  }
  return {demo(){
    if(tour>=0){tour=-1;hatch=false;look=0;return}
    dialog.querySelector('#z-reset').click();if(red&&!live)switchPilot();toggleObserve();tour=0;
-  },get active(){return !disposed&&dialog.open;},frame,dispose};
+  },get active(){return !disposed&&dialog.open;},frame,dispose,suspendInput:signal};
 }

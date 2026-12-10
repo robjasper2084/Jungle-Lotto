@@ -40,12 +40,15 @@ export function riverPilot(host,p,home,exit){
  dialog.id='river-pilot';
  css.textContent=`#river-pilot{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
  #river-pilot::backdrop{background:transparent;backdrop-filter:none}
- body:has(#river-pilot) > :not(#game,#river-pilot,#seabreacher-review,style,script){visibility:hidden}
+ body:has(#river-pilot) > :not(#game,#river-pilot,#seabreacher-review,.graphics-recovery,style,script){visibility:hidden}
  #river-pilot #r-dial{top:15px;bottom:auto}`;
  let active=true,first=!!host.first,clock=host.time(0);
  const keys=new Set(),toggle=()=>first=!first;
  const burst=waterBurst(scene);
  let lab,loading=false,leap=false,note='',noteUntil=0;
+ const diveStatus=document.createElement('output');diveStatus.setAttribute('role','status');diveStatus.style.cssText='position:absolute;top:148px;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;color:white;background:#103946ed;border-radius:8px;padding:6px;font:12px system-ui;pointer-events:none';
+ const setDiveStatus=(state,message)=>{dialog.dataset.diveState=state;diveStatus.textContent=message;diveStatus.hidden=!message;};
+ setDiveStatus('surface-only','');
  // The charted river supports surface travel only. Preflight the full
  // above-water arc, then retain the regular per-step horizontal sweep.
  function clearArc(){
@@ -60,34 +63,38 @@ export function riverPilot(host,p,home,exit){
   return true;
  }
  async function dive(){
-  if(h.alt||lab||loading||!active)return;
-  loading=true;reset();h.speed=h.drive=h.helm=0;
-  const b=pad.d.querySelector('[data-cmd=basin]');b.textContent='Loading…';
+  if(lab||loading||!active)return;
+  if(h.alt||h.recovery){setDiveStatus('waiting','Wait until the splash and landing finish, then try Dive basin.');return;}
+  loading=true;reset();h.stopMotion();h.speed=h.verticalSpeed=0;
+  const b=pad.d.querySelector('[data-cmd=basin]');b.disabled=true;b.textContent='Loading…';setDiveStatus('loading','Loading underwater training basin…');
   try{
    const {openSeabreacherReview}=await import('./seabreacherZReview.mjs');
    if(!active)return;
    dialog.close();
    lab=openSeabreacherReview({river:true,silver:!red,first,closed(){
     lab=undefined;reset();
-    if(active){dialog.showModal();pad.prefs.load();b.focus()}
+    if(active){if(!dialog.open)dialog.showModal();pad.prefs.load();b.focus();setDiveStatus('surface-only','Returned to river · surface travel only.');}
    }});
-   b.textContent='↓ Dive basin';
+   b.textContent='↓ Dive basin';setDiveStatus('basin','');
   }catch(err){
-   console.error(err);if(active&&!dialog.open)dialog.showModal();b.textContent='Retry dive';
-  }finally{loading=false}
+   console.error(err);if(active&&!dialog.open)dialog.showModal();b.textContent='Retry dive';setDiveStatus('error','Dive basin could not load. Try again; river position preserved.');
+  }finally{loading=false;b.disabled=false}
  }
  const pad=createBoatPad({kind:'river',dive,camera:toggle,action:()=>dispose(),allowed:()=>active});
  pad.d.hidden=false;pad.board.textContent=home.swimmer?'Swim':home.menu?'Island':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
  dialog.oncancel=e=>{e.preventDefault();dispose()};
  const jump=document.createElement('button');jump.textContent='Leap · E';
- jump.title='Leap in clear water, or hold full thrust with bow-up trim for a powered breach';
+ jump.title='Leap in clear surface water at speed; use Dive basin for powered underwater breaching';
  jump.style.cssText='position:absolute;left:50%;top:94px;transform:translateX(-50%);background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:18px;padding:10px 18px;min-height:42px;font:bold 14px system-ui;pointer-events:auto';
- dialog.append(jump);jump.onclick=()=>{leap=true};
+ dialog.append(jump,diveStatus);jump.onclick=()=>{if(active&&!loading&&!lab&&!pad.prefs.panel.open)leap=true};
  const reset=()=>{leap=false;keys.clear();pad.reset()};
  const listener=new AbortController();
- window.addEventListener('blur',reset,{signal:listener.signal});
+ const suspendInput=()=>{reset();lab?.suspendInput?.();};
+ window.addEventListener('blur',suspendInput,{signal:listener.signal});
+ window.addEventListener('pagehide',suspendInput,{signal:listener.signal});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendInput()},{signal:listener.signal});
  window.addEventListener('keydown',e=>{
-  if(lab||loading||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(!active||lab||loading||!dialog.open||document.hidden||document.querySelector('.graphics-recovery[open]')||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.code==='KeyE'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)leap=true;return}
   if(e.code==='KeyQ'&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();void dive();return}
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyV','KeyF'].includes(e.code))return;
@@ -105,16 +112,17 @@ export function riverPilot(host,p,home,exit){
  const chaseVelocity=new T.Vector3(),aimVelocity=new T.Vector3();
  let following=false;
  const water=getDisplayedWater(scene);
- return {get active(){return active},dispose,frame(r,dt,reduced){
+ return {get active(){return active},dispose,suspendInput,frame(r,dt,reduced){
+  if(document.hidden||document.querySelector('.graphics-recovery[open]')){suspendInput();return}
   if(lab){lab.frame(r,dt,reduced);return}
-  if(loading||pad.prefs.panel.open)return;
+  if(loading||pad.prefs.panel.open){reset();return}
   clock=host.time(dt);
   const command=pad.read({throttle:down('KeyW','ArrowUp')-down('KeyS','ArrowDown'),
    steer:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),brake:!!down('Space')});
   const airborne=h.alt>0;
-  const autoLeap=!leap&&command.trim<=-.92&&command.throttle>=.95&&
-   h.speed>=5.5&&h.pitch>.045;
-  if((leap||autoLeap)&&!airborne&&!h.recovery){
+  // River mode has no vertical trim input. Explicit Leap/E is the surface stunt;
+  // powered underwater rise belongs to the separate basin controller.
+  if(leap&&!airborne&&!h.recovery){
    note=h.speed<3?'Reach 7 mph':clearArc()?'':'Find open water';
    noteUntil=clock+2;
    if(!note){h.alt=.001;h.up=Math.min(10.5,Math.max(8.1,5.8+h.speed*.35))}

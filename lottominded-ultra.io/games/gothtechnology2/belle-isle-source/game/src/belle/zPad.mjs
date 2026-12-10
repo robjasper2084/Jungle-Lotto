@@ -19,7 +19,7 @@ export function addPad(d,style,hooks){
  const tools=document.createElement('section');tools.id='z-tools';tools.hidden=true;
  tools.append(...d.children);d.append(tools);d.classList.add('touch-ui');
  const guide=document.createElement('p');
- guide.textContent='With forward thrust, drag up to dive and down to rise. Drag sideways to steer. Tap Thrust for cruise or hold for full power. Release to coast. Pull Thrust down to brake and reverse. Scan reads the local training basin. Use Surface for emergency recovery.';
+ guide.textContent='With forward thrust, drag up to dive and down to rise. Drag sideways to steer. Tap Thrust for cruise or hold for full power. Release to coast. Pull Thrust down to brake and reverse. Scan reads the local training basin. Hold Dolphin leap (B) below 4 m depth or deeper for powered rise; release to cancel. Use Surface for emergency recovery.';
  tools.prepend(guide);
  const hud=document.createElement('section');hud.id='z-hud';
  hud.innerHTML=`
@@ -136,7 +136,7 @@ export function addPad(d,style,hooks){
   if(band==null)band=Math.floor(depth/3);
   if(depth>=3*(band+1)||depth<band*3-.13){band=Math.floor(depth/3);pulse(14,now)}
   if(now-stamp<70)return;stamp=now;
-  if(firstHelp){firstHelp=false;say('Dive 4 m · Hold full Thrust + Rise (W + E) to leap',4600)}
+  if(firstHelp){firstHelp=false;say('Dive to 4 m · Hold Dolphin leap (B) or full Thrust + Rise',4600)}
   if(now>until)info.textContent='';
   gas.disabled=!!(s.emergency||s.docked);cam.disabled=walk;
   const phase=reverse?'REVERSE':pressed?'FULL':latched?'COAST':'THRUST';
@@ -154,5 +154,5 @@ export function addPad(d,style,hooks){
   const pin=gauge.querySelector('output');pin.textContent=depth.toFixed(1)+' m';pin.style.top=Math.min(100,depth/12*100)+'%';
   ring.children[0].textContent=walk?'WALK':'DIVE';ring.children[1].textContent=walk?'BACK':'RISE';
  }
- return {reset,input,update,tools,dispose(){reset();prefs.dispose();ac.abort()},walk:()=>({forward:-prefs.axis(axis).y,turn:-prefs.axis(axis).x})};
+ return {reset,input,update,tools,leapRequested:()=>!!prefs.down('leap'),dispose(){reset();prefs.dispose();ac.abort()},walk:()=>({forward:-prefs.axis(axis).y,turn:-prefs.axis(axis).x})};
 }
