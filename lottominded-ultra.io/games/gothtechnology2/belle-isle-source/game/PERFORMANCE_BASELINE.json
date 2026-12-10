@@ -128,6 +128,136 @@
     "ridePassed": false,
     "reportSHA256": "e5a76d32bb25512cee46e22f604d301d5713ee3e400d7c52902dc1d0e19b27fb"
   },
+  "twoStationD3D11SourceTrial": {
+    "base": "13e6c57d9033d94180b9f813ba39cc17801afbc1",
+    "sourceEntry": "main-C2uEWWsg.js",
+    "stations": [
+      [
+        223,
+        406
+      ],
+      [
+        472,
+        871
+      ]
+    ],
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "renderer": "NVIDIA GeForce RTX 3080 D3D11",
+    "quality": "high",
+    "requestedSeconds": 90,
+    "frames": 4823,
+    "captureSeconds": 90.1674,
+    "p95Ms": 16.8,
+    "maxMs": 1883.4,
+    "stallsOver250Ms": 5,
+    "gpsPassed": true,
+    "ridePassed": false,
+    "reportSHA256": "56e339437be77d948b6469f59c2a7184862fa469c47ae6de4bd4ad675c493e89"
+  },
+  "actorPreloadD3D11SourceTrial": {
+    "base": "13e6c57d9033d94180b9f813ba39cc17801afbc1",
+    "sourceEntry": "main-B2J5t-jq.js",
+    "renderer": "NVIDIA GeForce RTX 3080 D3D11",
+    "quality": "high",
+    "requestedSeconds": 90,
+    "frames": 3742,
+    "captureSeconds": 90.0512,
+    "p95Ms": 49.9,
+    "maxMs": 1366.6,
+    "stallsOver250Ms": 14,
+    "gpsPassed": true,
+    "ridePassed": false,
+    "worst": {
+      "place": "MacArthur Bridge",
+      "x": 142.93,
+      "z": 258.16
+    },
+    "reportSHA256": "59bfbf1b74a8f5ae3e195e696bb68f7af549bae2634b9ed1380484908ca0645b",
+    "disposition": "Rejected. No actor preloading changes retained."
+  },
+  "hostedPhoneWarmup": {
+    "base": "13e6c57d9033d94180b9f813ba39cc17801afbc1",
+    "job": 149387421127,
+    "artifact": 16451086955,
+    "archiveSHA256": "0b02cfb304115ac78d3917680de6a14faccc7320ddd86366d0fec1b6c8445dd5",
+    "renderer": "Apple paravirtual ANGLE/Metal",
+    "device": "emulated phone",
+    "fullLaunchDraw": true,
+    "x": 413.2518,
+    "z": 736.9344,
+    "polls": 129,
+    "elapsedMs": 3018.7,
+    "ridePassed": false
+  },
+  "groupCorrectedD3D11": {
+    "source": "6fc366bd2ffdb5a2121d3a0a0cfe6c3da0a97fd8",
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "quality": "high",
+    "frames": 2573,
+    "captureSeconds": 92.5508,
+    "p95Ms": 33.3,
+    "maxMs": 42950.4,
+    "stallsOver250Ms": 6,
+    "gpsPassed": true,
+    "ridePassed": false,
+    "reportSHA256": "fd933c527996f2bd87b48ba153d2c5103ebd4afb3235b770df74af3d9b275667"
+  },
+  "riderShadowTrace": {
+    "source": "6fc366bd2ffdb5a2121d3a0a0cfe6c3da0a97fd8",
+    "backend": "SwiftShader",
+    "browser": "149.0.7827.55",
+    "passNumber": 1,
+    "draws": 59,
+    "markers": 118,
+    "allSignaled": true,
+    "gameState": "error",
+    "truncated": false,
+    "reportSHA256": "b7f4d5ad6756534730cf7a72cac73b15be7d65971052e3a1734b3fa6121d056d"
+  },
+  "singleBoatClubD3D11": {
+    "source": "5456d077696d53daafc1f81168bae17ca47a0eea",
+    "testedSourceBlob": "a582d7a5f2d61f1a0bb4e9b8ba645520d5accc72",
+    "reportSourceHead": null,
+    "sourceEntry": "assets/main-DFULUROi.js",
+    "sourceEntrySHA256": "36343cd765945584cdb54607272518ed37392a3423deac290e58fb3a2ff68246",
+    "referenceBuildArtifact": 16437135485,
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "high",
+    "requestedSeconds": 90,
+    "frames": 5180,
+    "captureSeconds": 90.0008,
+    "p95Ms": 16.8,
+    "maxMs": 1766.6,
+    "stallsOver250Ms": 4,
+    "stalls": [
+      {
+        "x": 191.83,
+        "z": 346.49,
+        "ms": 1766.6
+      },
+      {
+        "x": 394.1,
+        "z": 711.83,
+        "ms": 1083.4
+      },
+      {
+        "x": 189.08,
+        "z": 341.52,
+        "ms": 283.4
+      },
+      {
+        "x": 285.15,
+        "z": 515.05,
+        "ms": 250.1
+      }
+    ],
+    "welcomeReadyMs": 15767,
+    "rideStartedMs": 28743,
+    "gpsPassed": true,
+    "ridePassed": false,
+    "reportSHA256": "a747ffe005a10d6332de155a960d11a771b0d8a92aaa704fb986848fcedcc503"
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",

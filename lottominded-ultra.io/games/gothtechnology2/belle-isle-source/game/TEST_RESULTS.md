@@ -1,5 +1,51 @@
 # Belle Isle test evidence
 
+## #400 single Boat Club view on native D3D11
+
+Both full-scene rides used the original 90-second Windows desktop driver, Chrome, 1440 × 900, High and an RTX 3080. The source change prepares one existing five-light view before input on hardware D3D11 and restores the starting view. It reuses the world-owned geometry, lighting, materials and shader compiler.
+
+| Result | Material-group fix `6fc366bd` | Boat Club warmup `5456d077` |
+| --- | ---: | ---: |
+| Time from navigation to ride start | 21,075 ms | 28,743 ms |
+| Captured gameplay | 92.551 s | 90.001 s |
+| Frames | 2,573 | 5,180 |
+| p95 | 33.3 ms | 16.8 ms |
+| Longest interval | 42,950.4 ms | 1,766.6 ms |
+| Intervals above 250 ms | 6 | 4 |
+| GPS | Passed | Passed |
+
+The four remaining intervals measured 1,766.6 ms near x191.83/z346.49, 1,083.4 ms near x394.10/z711.83, 283.4 ms near x189.08/z341.52 and 250.1 ms near x285.15/z515.05. Keep the zero-stall requirement. The earlier traced Jetson and Cadillac/unicyclist draws occurred near the first two locations. Their contribution on this commit still needs an object-level measurement.
+
+The original startup and shadow checks passed 56/56 with the pinned Metal assertions, followed by TypeScript and a source build. The working tree was measured before commit. Its entry source Git blob `a582d7a5f2d61f1a0bb4e9b8ba645520d5accc72` was verified against `5456d077696d53daafc1f81168bae17ca47a0eea`. The report therefore has a null source head. Report SHA-256 `a747ffe005a10d6332de155a960d11a771b0d8a92aaa704fb986848fcedcc503`. Build entry digest and GPS details are in the associated receipts. [Hosted native profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48638716639) and [Pages PR build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48638716783).
+
+## #400 • source reproduction and scratch-pass trial
+
+The local source build of `13e6c57d9033d94180b9f813ba39cc17801afbc1` reproduced all 50 bundled JavaScript, CSS and other assets from hosted artifact `16437135485` byte for byte. Its HTML matched after normalizing Windows line endings. Subsequent source trials used the same Vite configuration, locked dependencies, original actors and CI static files.
+
+The scissored scratch-color trial used one triangle per overlapping material group while preserving all material bindings, instances, full-screen submissions and original deadlines. The original code failed a targeted material-group range check. The trial passed nine warmup tests and TypeScript. In the comparable Chromium 149 SwiftShader spawn trace, the color pass dropped from 10,605,065 submitted indices or vertices to 882,119 across the same 523 GL draws. Scratch-depth and color buffer allocation/upload counts stayed at 856 and 772. The game still timed out after 178 polls. The trial was removed from the candidate. Trace SHA-256 `7ee9a337effcc072dafc4b0c50f6ac1fdd15ec559135e784cb56eb072cf8ab6e`.
+
+The compact ride reader at commit `e267eac04ef136f30552da4162dd690db6f0bb56` retains frame count, observed duration, effective quality, count of intervals over 250 ms, worst located stall, and the GPS result. A startup failure leaves unmeasured counts null. Four reader tests passed.
+
+## #400 material-group correction
+
+The old depth probe selected indices 9–11 for a draw whose active material starts at index 18. The new probe intersects the geometry and material ranges. Regression checks cover an ordinary draw, a later group, an empty intersection, a clipped intersection and restoration of the original geometry. The original fixture failed before the correction. All 56 targeted startup, shadow and evidence checks passed afterward, as did TypeScript and the source build. Commit `6fc366bd2ffdb5a2121d3a0a0cfe6c3da0a97fd8` updates the existing draft.
+
+On unmodified SwiftShader, the GPU marker immediately before the `char1_7` shadow draw signaled after 140 ms. The marker directly after the draw signaled after 10,979 ms. The former marker signaled on the first poll and the latter on poll 523. This is a queue-completion observation and includes preceding work. A corrected-source trace showed the 54-bone rider’s badge sampled its original 512 × 512 circuit emblem. That time the long delay appeared between the two mascot-charm draw markers. The unchanged game fence expired on both. Individual assets remain insufficient to explain the variation.
+
+The baseline command trace SHA-256 is `0eea27e762cddd892de24549405d886ebab0da7ab3a50e62ce0718f284b56edb`. The corrected-source trace SHA-256 is `7d8520f302a3e356fa49a364dd2693422b073e2c3854b50bee197e4ad8bca8fa`.
+
+The Windows High full ride at `6fc366bd2ffdb5a2121d3a0a0cfe6c3da0a97fd8` captured 2,573 frames over 92.5508 seconds. Desktop p95 was 33.3 ms but 6 frames exceeded 250 ms. The longest interval was 42950.4 ms near x407.31/z735.70. GPS passed. Raw report SHA-256 `fd933c527996f2bd87b48ba153d2c5103ebd4afb3235b770df74af3d9b275667`.
+
+The reusable sidecar `scripts/trace-rider-shadows.mjs` was tested against this build. It captured all 59 scratch depth submissions and 118 signaled markers. The game reported its timeout independently. The two markers around the cuffs draw were first observed after 151.1 ms and 7,223.6 ms. The observation adds fences, so its timings describe the diagnostic run.
+
+## #400 native source comparisons
+
+Both Windows trials used the original 90-second full-scene driver on Chrome, High, RTX 3080 D3D11 at 1440 × 900. The two-station trial captured 4,823 frames, 16.8 ms p95, five stalls above 250 ms and a maximum of 1,883.4 ms. Its first attempt was interrupted by a host restart and was excluded. The source build that preloaded the Jetson and unicyclist captured 3,742 frames, 49.9 ms p95, 14 stalls and a 1,366.6 ms maximum. GPS passed on both. Neither experiment qualified. The worktree contains neither experiment.
+
+A separate instrumented two-station run located a 2.106 s callback with first-use Jetson carbon fiber, industrial paint and pilot armor draws near x198/z358. A 1.330 s callback near x394/z711 included the silver Cadillac tire and the unicyclist hoodie. The instrumented run is diagnostic evidence only. Object summary SHA-256 `eed7075f70fb947565451ae28e2a1b08ebe7adea929b834d982c7be556c118ad`.
+
+The original [hosted full phone test](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48609065703/job/149387421127) failed on a full-screen bridge view at x413.25/z736.93 after 129 polls and 3,018.7 ms, before playable frames. It ran on Apple paravirtual Metal in an emulated phone viewport.
+
 ## #398 • 2026-12-10
 
 | Input and environment | Result |

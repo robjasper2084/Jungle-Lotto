@@ -1,8 +1,12 @@
 # Belle Isle project state
 
+## Current release hold
+
+#398 is first in the queue. Draft #400 owns the shared GPU investigation. Its current head is `5456d077696d53daafc1f81168bae17ca47a0eea`. On the original Windows High ride, preparing the Boat Club lighting at the selector reduced p95 to 16.8 ms and the longest interval to 1,766.6 ms. Four intervals still exceeded 250 ms. Both historical full Metal jobs failed during startup. Collect the current [hosted profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48638716639) before transferring any changes to #398. The public bridge-landing entry still serves `index-D8FN9QCp.js`.
+
 ## #398 activity check
 
-The active assignment is the desktop Beach frame evidence check. The owner is the #398 activity worktree on branch `repair/pr398-activity-visual`. Update the shared evidence helper and its regression coverage here. The #400 worktree owns the general shader and warmup investigation.
+The completed Pages investigation covered the desktop Beach frame evidence check. The owner is the #398 activity worktree on branch `repair/pr398-activity-visual`. Update the shared evidence helper and its regression coverage here. The #400 worktree owns the general shader and warmup investigation.
 
 The [Pages build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48521660002/job/149065664949) tested merge commit `80d283757a5420d33a1f0678e8aaf51c25abe3e3`. Its tree `e4d80ce4617c3afaea6838d9cbd8c12df6ffa559` equals the PR head tree. The desktop route reached Belle Isle Beach in first person on foot. The external 50-second frame-evidence deadline fired before the screenshot. The failure capture shows sand and open water. The historical capture contains no timestamp for fence submission, signal or either paint callback.
 
@@ -20,6 +24,10 @@ The #400 worktree owns `src/belle/rideShadowWarmup.ts`. Commit `13e6c57d9033d941
 
 Hosted Pages reproduced the timeout at x=0, z=0 in all three activity cases. A Windows SwiftShader trace of the hosted build found that the GPU was still processing the scratch shadow and scissored color submissions after the deadline. Deferring color-only leaf meshes during the scratch pass moved uploads into the following color pass and still failed. That experiment remains confined to the diagnostic harness. Compare the native renderer's failed view with these traces before changing production rendering. [Hosted Pages failure](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48609065422/job/149376066530)
 
-The hosted Metal desktop failed at x209.87/z369.58 in a scissored bridge preparation view. D3D11 reached gameplay on both PRs but failed the zero-stall requirement. The five-spotlight shader experiment reduced the worst Windows interval on one #400 trial from 41,984 to 1,800 ms. Three stalls remain. The experiment is local and the PR head is still `13e6c57d`.
+The hosted Metal desktop failed at x209.87/z369.58 in a scissored bridge preparation view. D3D11 reached gameplay on both PRs but failed the zero-stall requirement. The five-spotlight shader experiment reduced the worst Windows interval on one #400 trial from 41,984 to 1,800 ms. Three stalls remain. That lighting trial used `13e6c57d` as its base.
 
 The production two-layer terrain reported at MacArthur Bridge was reproduced from the user's URL. #395 already repairs the dry-land overlap and exposed bank on main. The real-scene matched images, mapped prop heights, three low inbound hover trajectories and 49 regression checks are recorded in TEST_RESULTS.md. The production site still serves the older deployment.
+
+The native full phone job reached the same fence gate on a full launch view at x413.25/z736.93. Two Windows source experiments were rejected. The shader trace identifies first-use Jetson, Cadillac and unicyclist materials during input. See TEST_RESULTS.md for the paired run measurements, asset details and hosted job.
+
+Draft #400 added the compact reader and a material-group correction at `6fc366bd2ffdb5a2121d3a0a0cfe6c3da0a97fd8`. The diagnostic located delayed completion within the skinned rider shadow pass. On different captures the first delayed marker followed different rider draws. The shared trace can replay these boundaries on the original build, without changing the game fence.

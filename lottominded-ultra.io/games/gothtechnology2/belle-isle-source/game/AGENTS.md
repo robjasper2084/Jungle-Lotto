@@ -10,3 +10,5 @@ These instructions apply within this game directory. Repository-wide guardrails 
 - Record measured results in TEST_RESULTS.md and PERFORMANCE_BASELINE.json. Merge and deploy only verified, authorized releases.
 
 For activity and native ride investigations, extract the workflow's JSON reports and run `node scripts/summarize-ci-evidence.mjs result.json report.json` from the game directory in #400 or its integrated successor. The summary retains each input digest, source identity where the driver supplied it, device, failure and measured phases. Read the underlying report for any unresolved discrepancy.
+
+To trace a SwiftShader startup failure, run `node scripts/trace-rider-shadows.mjs <dist> <report.json> [pass]` from this coordination checkout’s game directory. Supply the built game from the source under investigation. The optional pass number selects the 1-based scratch shadow pass. The report records the browser, renderer, entry HTML digest, terminal game state and before/after GPU markers. The tracer’s exit code reports collection integrity. Use the original acceptance driver for release decisions.
