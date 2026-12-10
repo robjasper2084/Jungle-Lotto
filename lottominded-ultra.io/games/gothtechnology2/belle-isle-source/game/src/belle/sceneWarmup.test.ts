@@ -279,3 +279,47 @@ test('preparation flushes pending shaders before waiting on driver completion',a
  await new SceneWarmup(renderer,scene,camera,()=>{},async()=>{},1000).prepare();
  assert.equal(submissions,2);
 });
+
+test('real hidden berth is staged inside the original island lock and shared program handles are verified only once',async()=>{
+ const {scene,sun,camera}=fixture();sun.userData.fixedShadowLayout=true;
+ const shared=new SpotLight();shared.intensity=0;scene.add(shared,new Mesh());
+ const berth=new Group();berth.visible=false;const lamps=Array.from({length:4},()=>new SpotLight(0xaff6ff,18));
+ berth.add(...lamps,new Mesh());scene.add(berth);
+ const programs:{program:object;id:number;cacheKey:string;getUniforms():void}[]=[],checked:number[]=[],reflected:number[]=[],seen:number[]=[],busy:boolean[]=[];
+ let loads=0,flushes=0;
+ const renderer={shadowMap:{enabled:true},info:{programs},getContext:()=>({
+  getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,isContextLost:()=>false,flush(){flushes++;},
+  getProgramParameter(handle:object,key:number){assert.equal(berth.visible,false);if(key===2)checked.push(programs.find(p=>p.program===handle)!.id);return true;}
+ }),compile(root:Object3D,view:PerspectiveCamera,target:Scene){
+  assert.equal(view,camera);assert.equal(target,scene);const count=topology(scene).spots;seen.push(count);
+  assert.equal(berth.visible,count===5);assert.equal(sun.castShadow,true);
+  const ids=count===5?[1,5]:[1];
+  for(const id of ids)if(!programs.some(p=>p.id===id))programs.push({program:{},id,cacheKey:'variant-'+id,getUniforms(){assert.equal(berth.visible,false);reflected.push(id);}});
+ },compileAsync(){throw Error('unexpected synchronous-only fallback');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,v=>busy.push(v),async()=>{});
+ warmup.stageBridgeLighting(async()=>{loads++;return[berth];});
+ await warmup.prepare();assert.deepEqual(seen,[1,5]);assert.deepEqual(checked,[1,5]);assert.deepEqual(reflected,[1,5]);assert.equal(flushes,2);
+ assert.equal(berth.visible,false);assert.equal(berth.parent,scene);assert(lamps.every(l=>l.intensity===18&&l.parent===berth));assert.equal(shared.intensity,0);
+ assert.deepEqual(busy,[true,false]);shared.intensity=60;
+ await warmup.prepare();assert.equal(loads,1);assert.deepEqual(seen,[1,5]);
+});
+
+test('spotlight cache invalidates on real count changes but not uniform intensity changes',async()=>{
+ const {scene,sun,camera}=fixture();sun.userData.fixedShadowLayout=true;const lamp=new SpotLight();lamp.intensity=0;scene.add(lamp,new Mesh());
+ const seen:number[]=[];const warmup=new SceneWarmup({compileAsync:async()=>{seen.push(topology(scene).spots);return scene;}},scene,camera,()=>{},async()=>{});
+ await warmup.prepare();lamp.intensity=12;await warmup.prepare();assert.deepEqual(seen,[1]);
+ const extra=new SpotLight();scene.add(extra);await warmup.prepare();await warmup.prepare();assert.deepEqual(seen,[1,2]);
+ extra.visible=false;await warmup.prepare();assert.deepEqual(seen,[1,2]);
+});
+
+test('a failing staged berth submission restores original visibility and does not cache preparation success',async()=>{
+ const {scene,sun,camera}=fixture();sun.userData.fixedShadowLayout=true;const berth=new Group();berth.visible=false;
+ berth.add(new SpotLight(),new Mesh());scene.add(new Mesh(),berth);
+ let fail=true,calls=0;const busy:boolean[]=[];
+ const renderer={shadowMap:{enabled:true},info:{programs:[]},getContext:()=>({getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,isContextLost:()=>false,flush(){}}),
+  compile(){calls++;if(berth.visible&&fail)throw Error('berth compile failed');},compileAsync(){throw Error('unexpected fallback');}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,v=>busy.push(v),async()=>{});
+ warmup.stageBridgeLighting(async()=>[berth]);
+ await assert.rejects(warmup.prepare(),/berth compile failed/);assert.equal(berth.visible,false);assert.deepEqual(busy,[true,false]);assert.equal(sun.castShadow,true);
+ fail=false;await warmup.prepare();assert.equal(calls,4);assert.equal(berth.visible,false);assert.deepEqual(busy,[true,false,true,false]);
+});

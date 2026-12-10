@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type {Camera,Scene} from 'three';
-import {capturePreparationSpotlights} from './spotlightPreparation.ts';
+import type {Camera,Scene,Object3D} from 'three';
+import {capturePreparationSpotlights,spotlightProgramTopology,withPreparationVisibility} from './spotlightPreparation.ts';
 
-type Node={id:number;uuid:string;name:string;type:string;visible:boolean;layers:{mask:number;test(other:{mask:number}):boolean};parent:Node|null;children:Node[];traverse(callback:(object:Node)=>void):void};
+type Node={id:number;uuid:string;name:string;type:string;visible:boolean;layers:{mask:number;test(other:{mask:number}):boolean};parent:Node|null;children:Node[];traverse(callback:(object:Node)=>void):void;traverseVisible(callback:(object:Node)=>void):void};
 let next=0;
 function node(name:string,parent:Node|null=null,visible=true,mask=1):Node{
  const id=++next;
  const value:Node={id,uuid:'node-'+id,name,type:'Group',visible,layers:{mask,test(other){return (this.mask&other.mask)!==0;}},parent,children:[],
-  traverse(callback){callback(this);for(const child of this.children)child.traverse(callback);}};
+  traverse(callback){callback(this);for(const child of this.children)child.traverse(callback);},
+  traverseVisible(callback){if(!this.visible)return;callback(this);for(const child of this.children)child.traverseVisible(callback);}};
  parent?.children.push(value);return value;
 }
 function light(name:string,parent:Node,visible=true,mask=1,intensity=0){
@@ -40,4 +41,27 @@ test('ancestor layer mismatch does not prune a visible child light and all light
  assert.deepEqual(snapshot.lights.map(row=>row.uuid),lamps.map(lamp=>lamp.uuid));
  assert(snapshot.lights.every(row=>row.parents[1].layers===2&&row.cameraLayerMatch));
  assert.equal(parent.visible,true);assert.equal(parent.children.length,140);
+});
+
+test('spotlight program identity includes camera-visible counts, maps and shadow combinations but not intensity',()=>{
+ const scene=node('Island'),camera=node('Camera'),berth=node('Berth',scene,false);
+ const shared=light('Shared',scene,true,1,0);
+ const lamps=Array.from({length:4},()=>Object.assign(light('',berth,true,1,18),{map:null as object|null}));
+ light('Wrong layer',scene,true,2,1);
+ const topology=()=>spotlightProgramTopology(scene as unknown as Scene,camera as unknown as Camera);
+ assert.equal(topology(),'1/0/0/0');shared.intensity=60;assert.equal(topology(),'1/0/0/0');
+ berth.visible=true;assert.equal(topology(),'5/0/0/0');
+ lamps[0].map={};lamps[1].castShadow=true;assert.equal(topology(),'5/1/1/0');
+ lamps[0].castShadow=true;assert.equal(topology(),'5/1/2/1');
+ berth.visible=false;assert.equal(topology(),'1/0/0/0');
+});
+
+test('synchronous preparation visibility restores real groups on success and failure without changing their children',()=>{
+ const scene=node('Island'),berth=node('Berth',scene,false),alreadyVisible=node('Visible',scene,true);
+ const child=light('Lamp',berth,false,1,18);
+ const groups=[berth,alreadyVisible,berth] as unknown as Object3D[];
+ assert.equal(withPreparationVisibility(groups,()=>{assert.equal(berth.visible,true);assert.equal(child.visible,false);return 'done';}),'done');
+ assert.equal(berth.visible,false);assert.equal(alreadyVisible.visible,true);
+ assert.throws(()=>withPreparationVisibility(groups,()=>{assert.equal(berth.visible,true);throw Error('submission failed');}),/submission failed/);
+ assert.equal(berth.visible,false);assert.equal(alreadyVisible.visible,true);assert.equal(child.visible,false);assert.equal(child.intensity,18);assert.equal(child.parent,berth);
 });

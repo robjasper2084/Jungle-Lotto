@@ -23,3 +23,25 @@ export function capturePreparationSpotlights(scene:Scene,camera:Camera){
  });
  return {cameraId:camera.id,cameraLayers:camera.layers.mask,registered:lights.length,active:lights.filter(light=>light.active).length,lights};
 }
+
+/** The spotlight terms used by Three r185's program cache key. Intensities,
+ * names and transforms are uniforms, not additional shader variants. */
+export function spotlightProgramTopology(scene:Scene,camera:Camera){
+ let spots=0,maps=0,shadows=0,shadowsWithMaps=0;
+ scene.traverseVisible(object=>{
+  const light=object as SpotLight;
+  if(!light.isSpotLight||!light.layers.test(camera.layers))return;
+  spots++;
+  if(light.map)maps++;
+  if(light.castShadow){shadows++;if(light.map)shadowsWithMaps++;}
+ });
+ return [spots,maps,shadows,shadowsWithMaps].join('/');
+}
+
+/** Only synchronous program submission may borrow the actual berth visibility.
+ * Never hold this state across a yield, a draw, or asynchronous readiness. */
+export function withPreparationVisibility<T>(groups:readonly Object3D[],work:()=>T):T{
+ const saved=[...new Set(groups)].map(group=>({group,visible:group.visible}));
+ try{for(const {group} of saved)group.visible=true;return work();}
+ finally{for(const {group,visible} of saved)group.visible=visible;}
+}

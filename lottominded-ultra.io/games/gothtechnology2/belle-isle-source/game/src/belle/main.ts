@@ -373,6 +373,19 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  },configurable:false});
  const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
+ if(appleMetal&&renderer.getContext().getExtension('KHR_parallel_shader_compile')){
+  // Native receipts place the real 1-to-5 spotlight transition at the existing
+  // .94 bridge station. Start the same shared berth model request while the
+  // rider and reflection resources load. The original island lock owns shader
+  // preparation; the actual bridge draw still selects the unmodified lights.
+  const {a,b}=data.bridge,stationX=a[0]+(b[0]-a[0])*.94,stationZ=a[1]+(b[1]-a[1])*.94;
+  const berthHost=import('./zHost.mjs');
+  void berthHost.then(host=>host.ready()).catch(()=>{/* the original loader can retry */});
+  sceneWarmup.stageBridgeLighting(async()=>{
+   const host=await berthHost;
+   return startupResource(host.prepareBridgeDocks(scene,stationX,stationZ),3000,'Bridge berth preparation',()=>{/* scene-owned groups stay hidden until selected */});
+  });
+ }
  let clock=0;
  async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false}={}){
   const wasPreparing=scenePreparing;

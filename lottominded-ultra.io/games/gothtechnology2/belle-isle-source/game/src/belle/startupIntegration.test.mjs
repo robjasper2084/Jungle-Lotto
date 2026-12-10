@@ -127,3 +127,21 @@ test('native crossing prepares the same real berth before the existing view and 
  assert.match(evidence,/phaseStartup\.spotlightPreparation\.push\(value\)/);
  assert.match(evidence,/spotlightPreparation\.push\(msg\.text\(\)\)/);
 });
+
+test('the original island loading stage owns real five-spotlight compilation and preserves the later strict draw',()=>{
+ const main=read('main.ts'),host=read('zHost.mjs'),warm=read('sceneWarmup.ts'),ride=read('rideShadowWarmup.ts'),evidence=read('../../scripts/live-earth-evidence.mjs');
+ const stage=main.indexOf('sceneWarmup.stageBridgeLighting(async()=>');
+ assert(stage>main.indexOf('const sceneWarmup=new SceneWarmup')&&stage<main.indexOf('await sceneWarmup.prepare();'));
+ assert.match(main,/if\(appleMetal&&renderer\.getContext\(\)\.getExtension\('KHR_parallel_shader_compile'\)\)/);
+ assert.match(main,/stationX=a\[0\]\+\(b\[0\]-a\[0\]\)\*\.94,stationZ=a\[1\]\+\(b\[1\]-a\[1\]\)\*\.94/);
+ assert.match(main,/stageBridgeLighting\(async\(\)=>\{[\s\S]*?startupResource\(host\.prepareBridgeDocks\(scene,stationX,stationZ\),3000/);
+ assert.match(host,/return Promise\.all\(slots\.filter\(q=>nearSlot\(q,x,z\)\)\.map\(q=>loadSlot\(q,true\)\)\)/);
+ assert.match(warm,/withPreparationVisibility\(hiddenGroups,\(\)=>renderer\.compile!\(root,camera,scene\)\)/);
+ assert.match(warm,/for\(const entry of renderer\.info\.programs\)pending\.set\(entry\.program as WebGLProgram,entry\)/);
+ assert.match(warm,/const started=performance\.now\(\),hardDeadline=started\+Math\.min\(90_000,2\*this\.timeoutMs\)/);
+ assert.match(ride,/deadline=started\+3000/);
+ assert.match(ride,/phase\('launch-render',\(\)=>renderer\.render\(scene,launchView\),true\)/);
+ assert.match(ride,/gate\.pending\)throw new VehicleReadinessError\('GPU_FENCE_TIMEOUT'/);
+ assert.match(evidence,/phaseStartup\.stagedBridgePreparation\.push\(value\)/);
+ assert.match(evidence,/stagedBridgePreparation\.push\(msg\.text\(\)\)/);
+});

@@ -12,7 +12,7 @@ const dockPreparations=new WeakMap();
 export async function prepareBridgeDocks(scene,x,z){
  const prepare=dockPreparations.get(scene);
  if(!prepare)throw Error('Bridge berth preparation has no registered world');
- await prepare(x,z);
+ return prepare(x,z);
 }
 async function bytes(name){
  const r=await fetch((name==='Z21-Play.glb'?import.meta.env.VITE_REEL_BASE:'./belle/')+name);if(!r.ok)throw Error('Could not load '+name);
@@ -59,7 +59,7 @@ export function dockWorld(scene,map){
   });
  }
  dockPreparations.set(scene,async(x,z)=>{
-  await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(q=>loadSlot(q,true)));
+  return Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(q=>loadSlot(q,true)));
  });
  return (x,z,time)=>{
   for(const q of slots){
