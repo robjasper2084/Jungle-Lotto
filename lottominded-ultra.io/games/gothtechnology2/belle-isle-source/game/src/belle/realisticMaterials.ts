@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
+import {ultraArchitecturalColorUniform} from './ultraArchitectureTextures.ts';
 import {startupPool,startupResource,warmTextureList} from './startupWork.ts';
 import {retrySurfaceTexture} from './surfaceRetry.ts';
 import {surfaceKind,type Surface} from './realisticMaterialRules.ts';
@@ -81,7 +82,7 @@ export function applyRealisticMaterials(root:T.Object3D,context='',prepareBase?:
     oldCompile(shader,renderer);
     // The scale, pigment and relief belong to the material. A roof and a
     // limestone wall can use one linked shader with their own texture inputs.
-    Object.assign(shader.uniforms,{skinColor:{value:textures.color},skinDetail:{value:textures.detail},
+    Object.assign(shader.uniforms,{skinColor:ultraArchitecturalColorUniform(renderer,kind,textures.color),skinDetail:{value:textures.detail},
      skinProfile:{value:new T.Vector3(scale,blend,relief)},skinPlanar:{value:planar},belleUltraSurface:ultraSurfaceUniform(renderer),skinPolish:{value:kind==='paint'||kind==='metal'||kind==='graphite'?1:0}});
     shader.vertexShader=`varying vec3 skinPosition;varying vec3 skinNormal;
 #ifdef BELLE_ORIGINAL_SURFACE_COORDS

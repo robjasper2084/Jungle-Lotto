@@ -245,3 +245,32 @@ test('Ultra surface uniform is renderer-local and persists through tier transiti
  setUltraSurfaceQuality(a,false);assert.equal(first.value,0);
  assert.equal(ultraSurfaceUniform(undefined).value,0);
 });
+
+import {UltraArchitectureTextures} from './ultraArchitectureTextures.ts';
+test('optional architecture colors reuse the existing uniform and restore the exact High textures',async()=>{
+ const originals=[new T.Texture(),new T.Texture(),new T.Texture()];
+ const kinds=['concrete','limestone','brick'] as const;
+ const loaded:T.Texture[]=[],prepared:T.Texture[]=[],disposed:T.Texture[]=[];
+ const tier=new UltraArchitectureTextures(async()=>{const t=new T.Texture();t.addEventListener('dispose',()=>disposed.push(t));loaded.push(t);return t;},async t=>{prepared.push(t);});
+ const bindings=kinds.map((k,i)=>tier.bind(k,originals[i]));
+ assert.equal(tier.bind('concrete',originals[0]),bindings[0]);
+ assert.deepEqual(bindings.map(b=>b.value),originals);assert.equal(loaded.length,0);
+ const first=tier.enable();assert.equal(tier.enable(),first);
+ await first;assert.deepEqual(loaded,prepared);assert.deepEqual(bindings.map(b=>b.value),loaded);
+ assert.equal(tier.bind('brick',originals[2]).value,loaded[2]);
+ assert.equal(tier.bind('wood',originals[0]).value,originals[0]);
+ await tier.enable();assert.equal(loaded.length,3);
+ tier.disable();assert.deepEqual(bindings.map(b=>b.value),originals);assert.deepEqual(disposed,loaded);
+ assert.deepEqual(tier.stats,{enabled:false,resident:[],pending:false});
+});
+test('failed or cancelled Ultra texture preparation cannot publish partial colors',async()=>{
+ const base=new T.Texture();let release!: (t:T.Texture)=>void;
+ const late=new T.Texture();let disposed=0;late.addEventListener('dispose',()=>disposed++);
+ const tier=new UltraArchitectureTextures(()=>new Promise(resolve=>{release=resolve;}),async()=>{});
+ const binding=tier.bind('concrete',base);const task=tier.enable();tier.disable();release(late);await task;
+ assert.equal(binding.value,base);assert.equal(disposed,1);assert.deepEqual(tier.stats.resident,[]);
+ const first=new T.Texture();first.addEventListener('dispose',()=>disposed++);
+ const failure=new UltraArchitectureTextures(async kind=>{if(kind==='limestone')throw Error('decode');return first;},async()=>{});
+ const fallback=failure.bind('concrete',base);await assert.rejects(failure.enable(),/decode/);
+ assert.equal(fallback.value,base);assert.equal(disposed,2);assert.deepEqual(failure.stats.resident,[]);
+});
