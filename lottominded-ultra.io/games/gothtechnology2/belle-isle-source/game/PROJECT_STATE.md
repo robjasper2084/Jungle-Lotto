@@ -8,9 +8,11 @@ The [Pages build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/485
 
 The game build from the sibling art-direction workflow uses different graphics flags. Use the Pages flags and source tree for comparison. Mobile emulation and reduced-motion CI passed their own activity routes. Only the desktop case exercises the Beach check.
 
-The native desktop and phone checks also failed. Package measurements were not emitted. Keep release on hold pending all required checks.
+The original native desktop and phone checks also failed. That first Pages run ended before measuring the package.
 
 Commit `e0a6694139c5b92a1afe67bbe2928756dabe7b6e` updates the existing #398 draft. It resolves the canvas and inserts the GPU fence in a single browser evaluation. The driver records the host request, observer entry, flush, signal and both paints. Both original deadlines and all route assertions still apply. [Hosted Pages validation](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48605622113)
+
+The complete hosted Pages build succeeded on the candidate tree. All three activity cases passed, the original and audited media selection matched, and 3,120 files totaled 1,007.40 MiB. This pull-request build did not deploy. The remaining release work includes native performance and required physical hardware evidence.
 
 ## Shared native warmup
 

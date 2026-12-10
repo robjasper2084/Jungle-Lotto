@@ -42,5 +42,13 @@
       "programs": 342,
       "usage": "Cumulative activity-smoke diagnostic at failure. It includes pre-arrival frames and is not a native 90-second Beach benchmark."
     }
-  ]
+  ],
+  "latestVerifiedPackage": {
+    "kind": "actual-pages-file-bytes",
+    "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",
+    "bytes": 1056337982,
+    "files": 3120,
+    "limit": 1073741824,
+    "passed": true
+  }
 }
