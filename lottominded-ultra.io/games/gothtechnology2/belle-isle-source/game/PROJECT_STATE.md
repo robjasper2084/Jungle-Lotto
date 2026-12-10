@@ -2,7 +2,7 @@
 
 ## Current release hold
 
-#398 is first in the queue. Draft #400 owns the shared GPU investigation. Its current head is `5456d077696d53daafc1f81168bae17ca47a0eea`. On the original Windows High ride, preparing the Boat Club lighting at the selector reduced p95 to 16.8 ms and the longest interval to 1,766.6 ms. Four intervals still exceeded 250 ms. Both historical full Metal jobs failed during startup. Collect the current [hosted profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48638716639) before transferring any changes to #398. The public bridge-landing entry still serves `index-D8FN9QCp.js`.
+#398 is first in the queue. Draft #400 owns the shared GPU investigation. Its current head is `5456d077696d53daafc1f81168bae17ca47a0eea`. On the original Windows High ride, preparing the Boat Club lighting at the selector reduced p95 to 16.8 ms and the longest interval to 1,766.6 ms. Four intervals still exceeded 250 ms. The exact-head instrumented ride identified Jetson carbon fiber and industrial paint near x194/z350.5, then the Cadillac tire and unicyclist hoodie near x394/z711.7. Preparing the entire actors early regressed the earlier Windows trial. Target the identified first-use programs in the next test. Both historical full Metal jobs failed during startup. Collect the current [hosted profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48638716639) before transferring any changes to #398. The public bridge-landing entry still serves `index-D8FN9QCp.js`.
 
 ## #398 activity check
 

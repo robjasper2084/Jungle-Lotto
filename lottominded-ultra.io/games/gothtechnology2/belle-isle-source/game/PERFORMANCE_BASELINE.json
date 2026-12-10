@@ -258,6 +258,69 @@
     "ridePassed": false,
     "reportSHA256": "a747ffe005a10d6332de155a960d11a771b0d8a92aaa704fb986848fcedcc503"
   },
+  "singleBoatClubObjectAttribution": {
+    "source": "5456d077696d53daafc1f81168bae17ca47a0eea",
+    "diagnostic": true,
+    "capturedSeconds": 90.1,
+    "reportSHA256": "5c68ae5da8708978eba55eeb8303d60997ff7ac8636f0fca2c726d8b089a62f2",
+    "shaderLogSHA256": "3359b5940dc369631db03700d80f8e84a8f4fe7995c847bf4a52a29f78fb5c1f",
+    "sites": [
+      {
+        "place": "MacArthur Bridge",
+        "x": 194,
+        "z": 350.5,
+        "frameMs": 1850.1,
+        "previousCallbackRenderMs": 1811.6,
+        "draws": [
+          {
+            "cpuMs": 343.8,
+            "object": "Seat_Shoulder_Wing_L",
+            "parent": "CTRL_SeatBase",
+            "material": "13 | Carbon fiber 2x2 twill"
+          },
+          {
+            "cpuMs": 322.2,
+            "object": "Rigid batch · JETSON_ONE_ROOT",
+            "parent": "JETSON_ONE_ROOT",
+            "material": "13 | Carbon fiber 2x2 twill"
+          },
+          {
+            "cpuMs": 319.7,
+            "object": "Rigid batch · JETSON_ONE_ROOT",
+            "parent": "JETSON_ONE_ROOT",
+            "material": "Master_Standard_Industrial_Paint"
+          }
+        ]
+      },
+      {
+        "place": "MacArthur Bridge",
+        "x": 394,
+        "z": 711.7,
+        "frameMs": 1150.1,
+        "previousCallbackRenderMs": 1147.4,
+        "draws": [
+          {
+            "cpuMs": 439.6,
+            "object": "",
+            "parent": "",
+            "material": ""
+          },
+          {
+            "cpuMs": 391.6,
+            "object": "Wheel",
+            "parent": "TireRL",
+            "material": "Whitewall and tread"
+          },
+          {
+            "cpuMs": 300.2,
+            "object": "DS_Hoodie_Woman_01_Hoodie_Surface_0",
+            "parent": "DS_Hoodie_Woman_01_Rig",
+            "material": "Material_1"
+          }
+        ]
+      }
+    ]
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",

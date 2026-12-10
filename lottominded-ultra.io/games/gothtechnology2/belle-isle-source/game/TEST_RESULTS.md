@@ -14,9 +14,11 @@ Both full-scene rides used the original 90-second Windows desktop driver, Chrome
 | Intervals above 250 ms | 6 | 4 |
 | GPS | Passed | Passed |
 
-The four remaining intervals measured 1,766.6 ms near x191.83/z346.49, 1,083.4 ms near x394.10/z711.83, 283.4 ms near x189.08/z341.52 and 250.1 ms near x285.15/z515.05. Keep the zero-stall requirement. The earlier traced Jetson and Cadillac/unicyclist draws occurred near the first two locations. Their contribution on this commit still needs an object-level measurement.
+The four remaining intervals measured 1,766.6 ms near x191.83/z346.49, 1,083.4 ms near x394.10/z711.83, 283.4 ms near x189.08/z341.52 and 250.1 ms near x285.15/z515.05. Keep the zero-stall requirement. The earlier traced Jetson and Cadillac/unicyclist draws occurred near the first two locations. A subsequent instrumented run on this commit confirmed the objects and materials below.
 
 The original startup and shadow checks passed 56/56 with the pinned Metal assertions, followed by TypeScript and a source build. The working tree was measured before commit. Its entry source Git blob `a582d7a5f2d61f1a0bb4e9b8ba645520d5accc72` was verified against `5456d077696d53daafc1f81168bae17ca47a0eea`. The report therefore has a null source head. Report SHA-256 `a747ffe005a10d6332de155a960d11a771b0d8a92aaa704fb986848fcedcc503`. Build entry digest and GPS details are in the associated receipts. [Hosted native profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48638716639) and [Pages PR build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48638716783).
+
+On the exact `5456d077` build, the instrumented ride placed a 1,811.6 ms render callback near x194.0/z350.5. Jetson shoulder carbon fiber took 343.8 ms, the batched carbon-fiber draw 322.2 ms, and industrial paint 319.7 ms. Two one-light carbon-fiber program log reads took 657.2 ms total. Near x394.0/z711.7, a 1,147.4 ms callback included an unnamed draw at 439.6 ms, Cadillac whitewall and tread at 391.6 ms, and the unicyclist hoodie at 300.2 ms. The third diagnostic stall was 300.0 ms with an unnamed draw. Instrumented counts are kept separate from the original release ride. Raw trace and shader summary digests are in PERFORMANCE_BASELINE.json.
 
 ## #400 • source reproduction and scratch-pass trial
 
