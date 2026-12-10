@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## #400 GPS timing repeat on e7934037
+
+The fresh uninstrumented control on the same commit measured 0 ride stalls (p95 16.8 ms, maximum 150 ms). In three separate 30-second synthetic GPS windows, off, marker and follow recorded 0, 0, 0 stalls over 250 ms, respectively. Follow p95 was 24.5 ms and maximum was 43.9 ms.
+
+The original run recorded 15 follow stalls. With V8 sampling and selected GL calls traced on the same build, follow recorded zero stalls (47.2 ms maximum), marker recorded zero, GPS off recorded seven and the preceding ride recorded two. The GPS-off trace included a 655 ms gap between CPU samples at a requested 2 ms interval. The captured GL queries and uploads did not show a matching long call. The unsampled interval cannot identify a responsible function or Windows process. The full receipts and hashes are in PERFORMANCE_BASELINE.json.
+
 ## #400 Chrysler exterior and Jetson spin-up
 
 The native trace identified the Midnight Chrysler 300C exterior on LOD 2. The scene-owned traffic model used 2,170 vertices and 6,105 indices from `chrysler.json`. A 306 ms first-use query had a one-spotlight key. Its warmed counterpart had five spotlights. Separate Jetson propeller queries used the transparent spin-up material on the back and front faces. The intermediate full ride cleared the bridge and recorded four 283.3–350.1 ms frames at Shelter #1 and Partners. A separate full-route diagnostic did not reproduce those inland frames and recorded a 196.7 ms first-use query on the instanced Jetson rotor blur. Startup now prepares that draw as well.

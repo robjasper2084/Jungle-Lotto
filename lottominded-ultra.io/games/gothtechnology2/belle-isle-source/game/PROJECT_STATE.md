@@ -4,6 +4,8 @@
 
 #398 remains first in the release queue. Draft #400 at `e79340379d9ace966f79a54cfbd5656edf7ddfbf` completed the original Windows High ride with 33.4 ms p95, 216.7 ms maximum, 0 frames over 250 ms. The measured mesh was the Midnight Chrysler 300C far exterior. GPS passed. The separate GPS-follow sample had 15 stalls over 250 ms and a 1172.2 ms maximum. Investigate GPS-follow timing and collect hosted native and required M1 iPad evidence before integrating with #398. [Hosted profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48653755155). The last verified public bridge-landing entry was `index-D8FN9QCp.js`.
 
+The fresh uninstrumented control on the same commit measured 0 ride stalls (p95 16.8 ms, maximum 150 ms). In three separate 30-second synthetic GPS windows, off, marker and follow recorded 0, 0, 0 stalls over 250 ms, respectively. Follow p95 was 24.5 ms and maximum was 43.9 ms. The intermittent stalls remain under investigation. [Hosted native profile](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48653755155).
+
 ## #398 activity check
 
 The completed Pages investigation covered the desktop Beach frame evidence check. The owner is the #398 activity worktree on branch `repair/pr398-activity-visual`. Update the shared evidence helper and its regression coverage here. The #400 worktree owns the general shader and warmup investigation.

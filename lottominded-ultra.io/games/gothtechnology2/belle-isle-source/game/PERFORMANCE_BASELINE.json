@@ -557,6 +557,121 @@
       "gpuTraceSHA256": "e7a9b0089552c75d072b5a645f5f82c895b220544a4cabf3b0cd135984ebf4fc"
     }
   },
+  "gpsFollowRepeat400": {
+    "head": "e79340379d9ace966f79a54cfbd5656edf7ddfbf",
+    "renderer": "RTX 3080 / ANGLE D3D11",
+    "quality": "High",
+    "driverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+    "original": {
+      "reportSHA256": "a772f570b86622dacd6679ee7d10783073a5d0e17ccaeb4e5d1482f3aa009f2e",
+      "passed": true,
+      "ride": {
+        "frames": 4456,
+        "metres": 1243.02,
+        "p95": 33.4,
+        "max": 216.7,
+        "over250": 0
+      },
+      "gps": {
+        "off": {
+          "frames": 1607,
+          "p95": 28.3,
+          "max": 125.4,
+          "over250": 0
+        },
+        "marker": {
+          "frames": 1646,
+          "p95": 27.3,
+          "max": 45,
+          "over250": 0
+        },
+        "follow": {
+          "frames": 873,
+          "p95": 48.2,
+          "max": 1172.2,
+          "over250": 15
+        }
+      }
+    },
+    "diagnostic": {
+      "reportSHA256": "cf953669e092cb0d3620805d13593a1ed4e31b53d381575da8776e787c86e22e",
+      "passed": false,
+      "ride": {
+        "frames": 3982,
+        "metres": 1243.02,
+        "p95": 37.1,
+        "max": 283.4,
+        "over250": 2
+      },
+      "gps": {
+        "off": {
+          "frames": 1500,
+          "p95": 27.8,
+          "max": 553,
+          "over250": 7
+        },
+        "marker": {
+          "frames": 1700,
+          "p95": 25,
+          "max": 136.5,
+          "over250": 0
+        },
+        "follow": {
+          "frames": 1783,
+          "p95": 24.8,
+          "max": 47.2,
+          "over250": 0
+        }
+      }
+    },
+    "control": {
+      "reportSHA256": "ab55c235d3f4380ebf44a91ed25341289165f5340ec7e3d5d5ad0579ea01abc8",
+      "passed": true,
+      "ride": {
+        "frames": 5377,
+        "metres": 1243.02,
+        "p95": 16.8,
+        "max": 150,
+        "over250": 0
+      },
+      "gps": {
+        "off": {
+          "frames": 1775,
+          "p95": 25.1,
+          "max": 76.5,
+          "over250": 0
+        },
+        "marker": {
+          "frames": 1732,
+          "p95": 27,
+          "max": 65.9,
+          "over250": 0
+        },
+        "follow": {
+          "frames": 1728,
+          "p95": 24.5,
+          "max": 43.9,
+          "over250": 0
+        }
+      }
+    },
+    "cleanControlHost": {
+      "samples": 122,
+      "intervalSeconds": 2,
+      "maxCpuPercent": 100,
+      "minAvailableMiB": 6119,
+      "maxDiskTransferMs": 1.54,
+      "scope": "System counters from the control only. No Windows counters were collected during the original failure."
+    },
+    "diagnosticObservers": {
+      "samplingIntervalMs": 2,
+      "largestOffSampleGapMs": 799.36,
+      "offGLCallsAtLeast15ms": 0,
+      "followGLCallsAtLeast15ms": 0,
+      "followLongTasksAtLeast80ms": 0,
+      "compactTraceDigest": "caff4139933f96d9b5576e05fdd3dd441a347c0dde95c82f23e82d9efae91d1c"
+    }
+  },
   "latestVerifiedPackage": {
     "kind": "actual-pages-file-bytes",
     "head": "cf2b990688f0e27bf4e6c07a7334bfe28e459234",
