@@ -4,6 +4,7 @@ import {
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {createWarmupSubmissionTrace,warmupMaterialId} from './warmupSubmissionTrace.ts';
+import {findWarmupTextureOwners} from './warmupBindingEvidence.mjs';
 import {capturePreparationSpotlights} from './spotlightPreparation.ts';
 import {VehicleReadinessError,vehicleReadinessError} from './vehicleReadiness.ts';
 
@@ -304,7 +305,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  }finally{
   trace?.detach();
   if(trace){
-   try{console.info('[Belle warmup GPU trace] '+JSON.stringify({x,z,fullLaunchDraw,strict:strict(),finalFence,...trace.report()}));}
+   try{console.info('[Belle warmup GPU trace] '+JSON.stringify({x,z,fullLaunchDraw,strict:strict(),finalFence,...trace.report(handle=>findWarmupTextureOwners(scene,renderer.properties,handle))}));}
    catch{/* evidence collection cannot grant or revoke readiness */}
    finally{trace.release();}
   }

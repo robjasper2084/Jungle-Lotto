@@ -36,13 +36,17 @@ export function waitForBeachFrame(canvas) {
     let sync, pollTimer, paintFrame, deadline, settled = false, paints = 0;
     const submittedAt = performance.now();
     let completedAt;
+    const evidenceStage = stage => {
+      try { console.info('[Belle Beach frame evidence] '+JSON.stringify({stage,elapsedMs:performance.now()-submittedAt,
+        gpuRetired:completedAt!==undefined,paints})); } catch { /* diagnostic only */ }
+    };
     const finish = error => {
       if (settled) return;
       settled = true;
       clearTimeout(pollTimer); clearTimeout(deadline);
       if (paintFrame !== undefined) cancelAnimationFrame(paintFrame);
       try { if (sync) gl.deleteSync(sync); } catch (cleanupError) { error ??= cleanupError; }
-      if (error) { reject(error); return; }
+      if (error) { evidenceStage('failed'); reject(error); return; }
       try {
         if (gl.isContextLost()) throw new Error('Beach WebGL context lost before capture.');
         resolve({...snapshot(), gpuSubmittedAt: submittedAt, gpuCompletedAt: completedAt,
@@ -52,7 +56,8 @@ export function waitForBeachFrame(canvas) {
     const paint = () => {
       if (settled) return;
       try { snapshot(); } catch (error) { finish(error); return; }
-      if (++paints === 2) finish();
+      ++paints; evidenceStage('paint-'+paints);
+      if (paints === 2) finish();
       else paintFrame = requestAnimationFrame(paint);
     };
     const poll = () => {
@@ -67,14 +72,16 @@ export function waitForBeachFrame(canvas) {
           throw new Error('Unexpected Beach GPU frame fence result.');
         }
         completedAt = performance.now();
+        evidenceStage('gpu-retired');
         paintFrame = requestAnimationFrame(paint);
       } catch (error) { finish(error); }
     };
     deadline = setTimeout(() => finish(new Error('Beach frame evidence exceeded 45 seconds.')), 45_000);
     try {
+      evidenceStage('before-fence');
       sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (!sync) throw new Error('Beach GPU frame fence unavailable.');
-      gl.flush(); poll();
+      gl.flush(); evidenceStage('fence-flushed'); poll();
     } catch (error) { finish(error); }
   });
 }

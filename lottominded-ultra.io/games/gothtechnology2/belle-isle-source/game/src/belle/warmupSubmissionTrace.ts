@@ -1,7 +1,10 @@
 /** Preparation-only CPU timings and cumulative zero-wait GPU checkpoints.
  * Explicit WebGL blits are observable; browser/driver implicit resolve is not.
  * Never call flush, finish, or wait with a nonzero timeout in this observer. */
-const methods=['blitFramebuffer','bindFramebuffer','clear','clearBufferfv','clearBufferiv','clearBufferuiv','clearBufferfi','invalidateFramebuffer','invalidateSubFramebuffer','drawArrays','drawElements','drawRangeElements','drawArraysInstanced','drawElementsInstanced','bufferData','bufferSubData','texImage2D','texSubImage2D','texImage3D','texSubImage3D','texStorage2D','texStorage3D','compressedTexImage2D','compressedTexSubImage2D','compressedTexImage3D','compressedTexSubImage3D','generateMipmap','compileShader','linkProgram','useProgram','getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog','getUniformLocation','getActiveUniform','getAttribLocation','getActiveAttrib','vertexAttribPointer','vertexAttribIPointer','vertexAttribDivisor'] as const;
+import {createWarmupBindingEvidence,warmupBindingMethods} from './warmupBindingEvidence.mjs';
+const extraBindingHooks=new Set<string>(warmupBindingMethods);
+const observedBindings=new Set<string>([...warmupBindingMethods,'bindFramebuffer','generateMipmap','vertexAttribPointer','vertexAttribIPointer','vertexAttribDivisor','bufferData','bufferSubData']);
+const methods=['blitFramebuffer','bindFramebuffer','clear','clearBufferfv','clearBufferiv','clearBufferuiv','clearBufferfi','invalidateFramebuffer','invalidateSubFramebuffer','drawArrays','drawElements','drawRangeElements','drawArraysInstanced','drawElementsInstanced','bufferData','bufferSubData','texImage2D','texSubImage2D','texImage3D','texSubImage3D','texStorage2D','texStorage3D','compressedTexImage2D','compressedTexSubImage2D','compressedTexImage3D','compressedTexSubImage3D','generateMipmap','compileShader','linkProgram','useProgram','getProgramParameter','getShaderParameter','getProgramInfoLog','getShaderInfoLog','getUniformLocation','getActiveUniform','getAttribLocation','getActiveAttrib','vertexAttribPointer','vertexAttribIPointer','vertexAttribDivisor',...warmupBindingMethods] as const;
 type Counts={calls:number;cpuMs:number;maxCpuMs:number};
 type DrawIdentity={objectId:number;object:string;materialId:number|null;material:string;materialType:string;pass:'color'|'depth'};
 type DrawTiming=DrawIdentity&{cpuMs:number;operations:Record<string,Counts>};
@@ -15,6 +18,7 @@ export function warmupMaterialId(material:object):number|null{
  return typeof id==='number'&&Number.isFinite(id)?id:null;
 }
 export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>performance.now()){
+ const bindings=createWarmupBindingEvidence(gl);
  const phases:Record<string,Counts>={},grass:Record<string,Counts>={},framebuffers:Record<string,Counts>={};
  const marks:{name:string;sync:WebGLSync|null}[]=[],hooks:Hook[]=[],coverage:Record<string,string>={};
  const phaseOperations:Record<string,Record<string,Counts>>={},drawWork:Record<string,DrawWork>={};
@@ -56,15 +60,19 @@ export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>
    if(typeof original!=='function'){coverage[name]='missing';continue;}
    if(own&&(!('value' in own)||!own.writable)){coverage[name]='unavailable';continue;}
    const wrapper=function(this:unknown,...args:unknown[]){
+    const binding=observedBindings.has(name);
+    const observeBindingEvidence=()=>{if(binding)try{bindings.observe(name,args,phase,activeDraw?{objectId:activeDraw.objectId,object:activeDraw.object,materialId:activeDraw.materialId,material:activeDraw.material,pass:activeDraw.pass}:null);}catch{/* evidence cannot change native behavior */}};
+    if(extraBindingHooks.has(name)){const result=Reflect.apply(original,this,args);observeBindingEvidence();return result;}
     const framebuffer=!!phase&&(name==='blitFramebuffer'||name==='bindFramebuffer');
     const submittedPhase=phase==='launch-render'||phase==='depth-render';
-    if(!grassDepth&&!framebuffer&&!activeDraw&&!submittedPhase)return Reflect.apply(original,this,args);
+    if(!grassDepth&&!framebuffer&&!activeDraw&&!submittedPhase){const result=Reflect.apply(original,this,args);observeBindingEvidence();return result;}
     // Depth accounting is new, but must not insert depth-pass fences. Keep
     // the original diagnostic checkpoints at exactly their old boundaries.
     const firstBlit=framebuffer&&phase!=='depth-render'&&phase!=='depth-target-bind'&&name==='blitFramebuffer'&&!blits.has(phase);
     if(firstBlit){blits.add(phase);mark(phase+':before-first-explicit-blit');}
     const start=time();try{
      const result=Reflect.apply(original,this,args);
+     observeBindingEvidence();
      // Observe only calls that actually returned. Never query GL state or
      // acquire an extension just for this diagnostic.
      try{
@@ -111,7 +119,7 @@ export function createWarmupSubmissionTrace(gl:WebGL2RenderingContext,clock=()=>
   detach(){for(const {name,own,wrapper} of hooks.splice(0).reverse())try{
    if(Object.getOwnPropertyDescriptor(gl,name)?.value===wrapper){if(own)Object.defineProperty(gl,name,own);else Reflect.deleteProperty(gl,name);}
   }catch{/* never replace another owner's hook */}},
-  report(){return {phases,materialDraws:{count:drawCount,minimumRecordedCpuMs:5,top:topDraws},grass:{draws:grassDraws,directCpuMs:grassCpuMs,operations:grass},framebuffers,coverage,phaseOperations,drawWork,
+  report(resolveTexture?:(handle:object)=>unknown){return {bindingEvidence:bindings.report(resolveTexture),phases,materialDraws:{count:drawCount,minimumRecordedCpuMs:5,top:topDraws},grass:{draws:grassDraws,directCpuMs:grassCpuMs,operations:grass},framebuffers,coverage,phaseOperations,drawWork,
    checkpoints:marks.map(({name,sync})=>({name,status:status(sync)})),note:'CPU timings and cumulative fences, not GPU stage duration; explicit first blit checkpoints retain their original scope; implicit resolves unavailable. Draw work counts submitted vertex/index elements and instances, not GPU duration; extension multi-draw calls are not covered. Framebuffer identity is observed from existing bind calls only.'};},
   release(){if(!gl.isContextLost())for(const {sync} of marks)if(sync)try{gl.deleteSync(sync);}catch{/* context can be lost during cleanup */}marks.length=0;}
  };

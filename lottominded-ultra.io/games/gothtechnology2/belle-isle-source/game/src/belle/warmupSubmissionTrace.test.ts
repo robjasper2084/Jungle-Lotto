@@ -89,3 +89,30 @@ test('observes actual depth and color work, framebuffer bindings and final fence
  assert.equal(r.checkpoints.length,0);
  assert.equal(r.materialDraws.count,1);trace.release();
 });
+
+test('attributes mipmap to the actual observed texture unit and counts matching VAO tuples without suppressing uploads',()=>{
+ const tex={},other={},vao={},otherVao={},buf={},otherBuf={},fb={};const events:string[]=[];
+ const gl={TEXTURE0:100,FRAMEBUFFER:1,DRAW_FRAMEBUFFER:2,READ_FRAMEBUFFER:3,ARRAY_BUFFER:4,ELEMENT_ARRAY_BUFFER:5,isContextLost:()=>false,
+  activeTexture(_unit:number){events.push('active');},bindTexture(_target:number,_texture:object){events.push('texture');},
+  bindFramebuffer(_target:number,_fb:object){events.push('framebuffer');},
+  framebufferTexture2D(_target:number,_attachment:number,_textureTarget:number,_texture:object,_level:number){events.push('attachment');},
+  bindVertexArray(_vao:object){events.push('vao');},bindBuffer(_target:number,_buffer:object){events.push('buffer');},
+  generateMipmap(_target:number){events.push('mipmap');},vertexAttribPointer(..._args:unknown[]){events.push('pointer');},
+  vertexAttribDivisor(..._args:unknown[]){events.push('divisor');},bufferSubData(..._args:unknown[]){events.push('upload');},
+  getParameter(){assert.fail('extra GL state query');},fenceSync(){assert.fail('extra fence');},flush(){assert.fail('extra flush');}};
+ const original=gl.bindTexture,trace=createWarmupSubmissionTrace(gl as unknown as WebGL2RenderingContext,()=>0);
+ trace.phase('launch-render',()=>{
+  gl.activeTexture(100);gl.bindTexture(7,tex);gl.activeTexture(101);gl.bindTexture(7,other);gl.activeTexture(100);
+  gl.bindFramebuffer(1,fb);gl.framebufferTexture2D(1,9,7,tex,0);gl.generateMipmap(7);
+  gl.bindVertexArray(vao);gl.bindBuffer(4,buf);gl.vertexAttribPointer(0,3,1,false,0,0);gl.vertexAttribPointer(0,3,1,false,0,0);
+  gl.bindBuffer(4,otherBuf);gl.vertexAttribPointer(0,3,1,false,0,0);gl.bindVertexArray(otherVao);gl.vertexAttribPointer(0,3,1,false,0,0);
+  gl.vertexAttribDivisor(0,1);gl.vertexAttribDivisor(0,1);gl.bufferSubData(4,0,new Uint8Array(2));gl.bufferSubData(4,0,new Uint8Array(2));
+ });
+ trace.detach();assert.equal(gl.bindTexture,original);
+ const evidence=trace.report(handle=>handle===tex?[{name:'actual texture'}]:[]).bindingEvidence as {mipmaps:{owners:{name:string}[];framebufferAttachments:string[]}[];vertexAttributes:Record<string,{pointerCalls:number;matchedPointerCalls:number;matchedDivisorCalls:number}>;bufferWrites:{subUpdates:number}[]};
+ assert.deepEqual(evidence.mipmaps[0].owners,[{name:'actual texture'}]);assert.equal(evidence.mipmaps[0].framebufferAttachments.length,1);
+ assert.equal(evidence.vertexAttributes['launch-render'].pointerCalls,4);assert.equal(evidence.vertexAttributes['launch-render'].matchedPointerCalls,1);
+ assert.equal(evidence.vertexAttributes['launch-render'].matchedDivisorCalls,1);assert.equal(evidence.bufferWrites[0].subUpdates,2);
+ assert.equal(events.filter(event=>event==='pointer').length,4);assert.equal(events.filter(event=>event==='upload').length,2);
+ trace.release();
+});
