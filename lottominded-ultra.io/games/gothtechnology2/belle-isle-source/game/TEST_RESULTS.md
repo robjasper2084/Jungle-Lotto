@@ -4,7 +4,7 @@
 
 On `e79340379d9ace966f79a54cfbd5656edf7ddfbf`, the hosted npm suite passed 2,230 tests and failed 15 on the sceneWarmup.ts source identity. The Metal job was skipped. Commit `0c1afec05003940676addf6ada22ca705cdee6ef` updates the reviewed GPU fixture to reconstruct the same original bytes. The collision pins, assertions, runtime and acceptance driver retain their previous identities. On local Git-blob inputs, 199 of 214 replay/readiness cases passed initially; all 15 fixture-dependent failures were covered by a passing selective rerun after staging the five tracked compressed samples. All 19 waterfront source and mutation checks also passed independently.
 
-The repaired hosted suite passed 2,245 cases with zero failures and produced game artifact 16460514734. Hosted jobs when recorded: build in_progress. [Workflow](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48658882851).
+The repaired hosted suite passed 2,245 cases with zero failures and produced game artifact 16460514734. Hosted jobs when recorded: build success, profile (desktop, full) queued, profile (phone, full) queued, profile (phone, diagnostic) queued, profile (desktop, diagnostic) queued. [Workflow](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48658882851).
 
 ## #400 GPS timing repeat on e7934037
 

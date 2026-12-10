@@ -693,9 +693,37 @@
       {
         "id": 149554080328,
         "name": "build",
-        "status": "in_progress",
+        "status": "completed",
+        "conclusion": "success",
+        "step": null
+      },
+      {
+        "id": 149559364704,
+        "name": "profile (desktop, full)",
+        "status": "queued",
         "conclusion": null,
-        "step": "Run actions/checkout@v4"
+        "step": null
+      },
+      {
+        "id": 149559364744,
+        "name": "profile (phone, full)",
+        "status": "queued",
+        "conclusion": null,
+        "step": null
+      },
+      {
+        "id": 149559364788,
+        "name": "profile (phone, diagnostic)",
+        "status": "queued",
+        "conclusion": null,
+        "step": null
+      },
+      {
+        "id": 149559365264,
+        "name": "profile (desktop, diagnostic)",
+        "status": "queued",
+        "conclusion": null,
+        "step": null
       }
     ]
   },
