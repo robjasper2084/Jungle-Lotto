@@ -1,3 +1,4 @@
+import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
 
 /** Supplied only by the audited landmark construction path after its final
@@ -29,7 +30,6 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,
  * draw but order its opaque triangles by span, so a camera halfway across can
  * skip spans behind it. A span's bounds include all three triangle vertices. */
 export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>){
- const clip=new T.Matrix4(),frustum=new T.Frustum();
  root.traverse(object=>{
   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;
   const mesh:T.Mesh=object,source=mesh.geometry,index=source.index,material=mesh.material;
@@ -75,8 +75,7 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
    try{raycast.call(this,ray,hits);}finally{this.geometry=active;}
   };
   function selectSpans(camera:T.Camera){
-   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-   frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+   const frustum=localViewFrustum(camera,mesh.matrixWorld);
    let first=0,last=spans.length-1;
    while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds)))first++;
    while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds)))last--;

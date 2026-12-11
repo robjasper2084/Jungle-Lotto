@@ -151,3 +151,26 @@ test('a fresh footprint per panel sweep preserves every original point, height a
   assert.equal(calls,6);
  }finally{a.access.dispose();b.access.dispose();}
 });
+
+test('covered trunk preparation keeps the closed car intact and reuses the exact first-open indices',()=>{
+ const native=fixture(),prepared=fixture();
+ try{
+  const pieces=body=>{const meshes=[];body.traverse(node=>{if(node.isMesh)meshes.push(node);});return meshes;};
+  const originals=pieces(prepared.body).map(mesh=>mesh.geometry);
+  const state=prepared.access.snapshot();
+  prepared.access.prepareTrunkGeometry();
+  const count=prepared.access.diagnostics().cachedIndexGeometries;
+  prepared.access.prepareTrunkGeometry();
+  assert.deepEqual(prepared.access.snapshot(),state);
+  assert.equal(prepared.access.diagnostics().cachedIndexGeometries,count);
+  assert(pieces(prepared.body).every((mesh,i)=>mesh.geometry===originals[i]));
+  assert.deepEqual(prepared.access.toggle('trunk',flat,0),native.access.toggle('trunk',flat,0));
+  assert.equal(prepared.access.diagnostics().cachedIndexGeometries,count);
+  const other=pieces(native.body);
+  for(const [i,mesh] of pieces(prepared.body).entries()){
+   assert.deepEqual(mesh.geometry.index.array,other[i].geometry.index.array);
+   assert.deepEqual(mesh.geometry.boundingBox,other[i].geometry.boundingBox);
+   assert.deepEqual(mesh.geometry.boundingSphere,other[i].geometry.boundingSphere);
+  }
+ }finally{prepared.access.dispose();native.access.dispose();}
+});

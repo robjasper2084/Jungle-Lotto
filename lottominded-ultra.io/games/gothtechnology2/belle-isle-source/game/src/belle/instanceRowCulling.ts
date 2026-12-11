@@ -1,3 +1,4 @@
+import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
 
 export type InstanceRow={box:T.Box3;end:number};
@@ -18,12 +19,10 @@ export function readInstanceRowCount(mesh:T.InstancedMesh,camera:T.Camera):numbe
 /** Keep one draw and the original instance order. The caller can replace the
  * rows when streaming new cells. Each bound includes shader displacement. */
 export function trimOffscreenInstanceRows(mesh:T.InstancedMesh,rows:readonly InstanceRow[]){
- const projection=new T.Matrix4(),frustum=new T.Frustum();
  const before=mesh.onBeforeRender,after=mesh.onAfterRender;
  function count(camera:T.Camera){
   if(!rows.length)return mesh.count;
-  projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-  frustum.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
+  const frustum=localViewFrustum(camera,mesh.matrixWorld);
   let end=rows.length;
   while(end>0&&!frustum.intersectsBox(rows[end-1].box))end--;
   return end?rows[end-1].end:0;

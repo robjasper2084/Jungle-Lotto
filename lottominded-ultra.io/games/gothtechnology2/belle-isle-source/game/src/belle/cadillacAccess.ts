@@ -145,24 +145,32 @@ export class CadillacAccess{
     }
     geometry.boundingBox=bounds;geometry.boundingSphere=bounds.getBoundingSphere(new T.Sphere());this.owned.add(geometry);return geometry;
   }
+  private bodyVariant(source:Source,relevant:number){
+    let geometry=source.variants.get(relevant);
+    if(!geometry){
+      const index=source.geometry.index!,selected=new Uint32Array(index.count);
+      let count=0,maxIndex=0;
+      for(let i=0;i<index.count;i++)if(!(source.labels[i]&relevant)){
+        const vertex=index.getX(i);
+        selected[count++]=vertex;
+        maxIndex=Math.max(maxIndex,vertex);
+      }
+      const indices=maxIndex>=65535?selected.slice(0,count):new Uint16Array(selected.subarray(0,count));
+      geometry=this.indexGeometry(source.geometry,indices);source.variants.set(relevant,geometry);
+    }
+    return geometry;
+  }
+  /** Prepare the ambient car during covered startup, leaving every panel in its live state. */
+  prepareTrunkGeometry(){
+    if(this.disposed)return;
+    for(const source of this.sources)if(source.mask&bits.trunk)this.bodyVariant(source,bits.trunk);
+  }
   private setMask(mask:number){
     if(mask===this.mask)return;this.mask=mask;
     for(const source of this.sources){
       const relevant=mask&source.mask;
       if(!relevant){source.mesh.geometry=source.geometry;continue;}
-      let geometry=source.variants.get(relevant);
-      if(!geometry){
-        const index=source.geometry.index!,selected=new Uint32Array(index.count);
-        let count=0,maxIndex=0;
-        for(let i=0;i<index.count;i++)if(!(source.labels[i]&relevant)){
-          const vertex=index.getX(i);
-          selected[count++]=vertex;
-          maxIndex=Math.max(maxIndex,vertex);
-        }
-        const indices=maxIndex>=65535?selected.slice(0,count):new Uint16Array(selected.subarray(0,count));
-        geometry=this.indexGeometry(source.geometry,indices);source.variants.set(relevant,geometry);
-      }
-      source.mesh.geometry=geometry;
+      source.mesh.geometry=this.bodyVariant(source,relevant);
     }
     for(const name of names)this.panels[name].group.visible=!!(mask&bits[name]);
   }

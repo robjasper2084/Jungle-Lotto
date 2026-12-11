@@ -43,6 +43,7 @@ export function streets(scene,map,terrain,city,street,junctions){
   if(!vehicle)return;
   if(!vehicle.actor&&!vehicle.actorLoading)shaderPreload=vehicle;
   await prepareCadillac(vehicle,then);
+  vehicle.actor?.ride.access?.prepareTrunkGeometry();
   return vehicle.actor?.ride.model;
  });
  function prepareCadillac(v,time){

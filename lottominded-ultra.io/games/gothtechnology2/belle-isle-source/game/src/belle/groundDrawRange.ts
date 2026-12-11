@@ -1,3 +1,4 @@
+import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
 
 // End index (exclusive) and the min/max corners in local coordinates.
@@ -37,10 +38,8 @@ export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){
  const ranges=bounds.map(([end,x,y,z,hx,hy,hz],i)=>({
   start:i?bounds[i-1][0]:0,end,box:new T.Box3(new T.Vector3(x,y,z),new T.Vector3(hx,hy,hz)).expandByScalar(.02)
  }));
- const projection=new T.Matrix4(),frustum=new T.Frustum();
  function select(camera:T.Camera){
-  projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-  frustum.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
+  const frustum=localViewFrustum(camera,mesh.matrixWorld);
   let first=0,last=ranges.length-1;
   while(first<=last&&!frustum.intersectsBox(ranges[first].box))first++;
   while(last>=first&&!frustum.intersectsBox(ranges[last].box))last--;
