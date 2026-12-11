@@ -32,20 +32,21 @@ export function caughtFish(school=false){
  const nx=school?24:64,ny=school?10:32;
  const group=new T.Group();group.name='Freshwater catch';
  const shapes=FISH.map((species,index)=>{
-  const fish=new T.Group(),verts:number[]=[],normals:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
+  const fish=new T.Group(),verts:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
   const bluegill=index===2,depth=bluegill?.225:index===0?.135:.165,thickness=bluegill?.08:.095;
   const profile=[[0,.055],[.08,.20],[.22,.67],[.44,1],[.64,.96],[.82,.72],[1,.22]];
   const width=(t:number)=>{let j=0;while(j<profile.length-2&&t>profile[j+1][0])j++;const a=profile[j],b=profile[j+1],u=(t-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*u;};
   const dark=new T.Color(index===0?'#545c2d':index===2?'#294b4c':'#344a30'),side=new T.Color(index===0?'#c4bd65':index===2?'#738d6c':'#8b9870'),belly=new T.Color('#dddac0'),mark=new T.Color('#354333'),c=new T.Color();
-  for(let i=0;i<=nx;i++){const t=i/nx,x=t-.5,r=width(t);for(let j=0;j<=ny;j++){const a=j/ny*Math.PI*2,y=Math.cos(a)*depth*r,z=Math.sin(a)*thickness*r;verts.push(x,y,z);uv.push(t,j/32);normals.push(0,Math.cos(a),Math.sin(a));const top=(Math.cos(a)+1)/2;c.copy(belly).lerp(side,Math.min(1,top*2));if(top>.5)c.lerp(dark,(top-.5)*1.6);
+  for(let i=0;i<=nx;i++){const t=i/nx,x=t-.5,r=width(t);for(let j=0;j<=ny;j++){const a=j/ny*Math.PI*2,y=Math.cos(a)*depth*r,z=Math.sin(a)*thickness*r;verts.push(x,y,z);uv.push(t,j/32);const top=(Math.cos(a)+1)/2;c.copy(belly).lerp(side,Math.min(1,top*2));if(top>.5)c.lerp(dark,(top-.5)*1.6);
    const flank=Math.pow(Math.abs(Math.sin(a)),.7),bars=index===0?Math.pow(Math.max(0,Math.cos(t*42+Math.cos(a)*.7)),10)*.64:index===3?Math.exp(-Math.pow(Math.cos(a)*4,2))*(.50+.2*Math.sin(t*43)):index===1?Math.pow(Math.max(0,Math.cos(t*29+Math.sin(a)*2)),6)*.27:Math.pow(Math.max(0,Math.cos(t*35)),8)*.20;
    c.lerp(mark,bars*flank);colors.push(c.r,c.g,c.b);if(i<nx&&j<ny){const k=i*(ny+1)+j;indices.push(k,k+1,k+ny+1,k+1,k+ny+2,k+ny+1);}
   }}
   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(verts,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);geometry.computeVertexNormals();
   const skin=new T.MeshStandardMaterial({name:'Freshwater fish scales',color:0xffffff,vertexColors:true,roughness:.32,metalness:.16});coatFish(skin,'Perch','x');fish.add(new T.Mesh(geometry,skin));
   const finMat=new T.MeshStandardMaterial({name:'Fish translucent fin membrane',color:index===0?0xc58338:index===2?0x70794e:0x8e9167,transparent:true,opacity:.72,roughness:.48,side:T.DoubleSide,depthWrite:false});
-  const rays=new T.LineBasicMaterial({color:index===0?0x85632b:0x515d45,transparent:true,opacity:.7});
-  const fin=(points:number[][],origin:number[])=>{const g=new T.BufferGeometry().setFromPoints(points.map(p=>new T.Vector3(...p as [number,number,number])));const idx=[];for(let i=1;i<points.length-1;i++)idx.push(0,i,i+1);g.setIndex(idx);g.computeVertexNormals();fish.add(new T.Mesh(g,finMat));const lines:T.Vector3[]=[];for(const p of points.slice(1))lines.push(new T.Vector3(...origin as [number,number,number]),new T.Vector3(...p as [number,number,number]));fish.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),rays));};
+  // School conversion retains only meshes; close-up catches keep every fin ray.
+  const rays=school?undefined:new T.LineBasicMaterial({color:index===0?0x85632b:0x515d45,transparent:true,opacity:.7});
+  const fin=(points:number[][],origin:number[])=>{const g=new T.BufferGeometry().setFromPoints(points.map(p=>new T.Vector3(...p as [number,number,number])));const idx=[];for(let i=1;i<points.length-1;i++)idx.push(0,i,i+1);g.setIndex(idx);g.computeVertexNormals();fish.add(new T.Mesh(g,finMat));if(rays){const lines:T.Vector3[]=[];for(const p of points.slice(1))lines.push(new T.Vector3(...origin as [number,number,number]),new T.Vector3(...p as [number,number,number]));fish.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),rays));}};
   fin([[-.46,0,0],[-.71,.16,0],[-.67,.07,0],[-.61,0,0],[-.67,-.07,0],[-.71,-.16,0]],[-.46,0,0]);
   fin([[-.32,.075,0],[-.28,depth+.075,0],[-.20,depth+.10,0],[-.12,depth+.055,0],[-.04,depth+.09,0],[.08,depth+.05,0],[.22,depth*.8,0]],[-.06,depth*.85,0]);
   fin([[-.27,-depth*.65,0],[-.20,-depth-.07,0],[-.09,-depth-.055,0],[.05,-depth*.9,0]],[-.13,-depth*.75,0]);

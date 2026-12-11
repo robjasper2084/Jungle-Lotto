@@ -15,24 +15,45 @@ export function swimFish(scene:T.Scene){
    transformed.z+=pow(max(0.,.14-position.x),2.)*.24*sin(swimTime*11.+position.x*6.+instanceMatrix[3].x);
   `);
  };
- const banks=caughtFish(true).group.children.map((fish,i)=>{
-  const parts:T.BufferGeometry[]=[];
-  fish.scale.setScalar(1);fish.updateMatrixWorld(true);
-  fish.traverse(o=>{
-   if(!(o instanceof T.Mesh))return;
-   const g:T.BufferGeometry=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
-   g.applyMatrix4(o.matrixWorld);g.deleteAttribute('uv');
-   if(!g.hasAttribute('color')){
-    const c=new Float32Array(g.attributes.position.count*3);
-    for(let k=0;k<c.length;k+=3)o.material.color.toArray(c,k);
-    g.setAttribute('color',new T.BufferAttribute(c,3));
+ const source=caughtFish(true).group;
+ let banks:T.InstancedMesh[];
+ try{
+  banks=source.children.map((fish,i)=>{
+   const parts:T.BufferGeometry[]=[];
+   try{
+    fish.scale.setScalar(1);fish.updateMatrixWorld(true);
+    fish.traverse(o=>{
+     if(!(o instanceof T.Mesh))return;
+     const g:T.BufferGeometry=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
+     g.applyMatrix4(o.matrixWorld);g.deleteAttribute('uv');
+     if(!g.hasAttribute('color')){
+      const c=new Float32Array(g.attributes.position.count*3);
+      for(let k=0;k<c.length;k+=3)o.material.color.toArray(c,k);
+      g.setAttribute('color',new T.BufferAttribute(c,3));
+     }
+     parts.push(g);
+    });
+    const mesh=new T.InstancedMesh(mergeGeometries(parts)!,coat,60);
+    mesh.name=FISH[i].name+' · swimming';mesh.count=0;scene.add(mesh);
+    return mesh;
+   }finally{
+    // mergeGeometries owns fresh buffers; transformed construction copies are private.
+    for(const geometry of parts)geometry.dispose();
    }
-   parts.push(g);
   });
-  const mesh=new T.InstancedMesh(mergeGeometries(parts)!,coat,60);
-  mesh.name=FISH[i].name+' · swimming';mesh.count=0;scene.add(mesh);
-  return mesh;
- });
+ }finally{
+  // This private hierarchy never enters the scene. Its materials may reference
+  // shared skin textures, which remain owned by their existing asset cache.
+  const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>();
+  source.traverse(object=>{
+   if(object instanceof T.Mesh||object instanceof T.Line){
+    geometries.add(object.geometry);
+    for(const material of Array.isArray(object.material)?object.material:[object.material])materials.add(material);
+   }
+  });
+  for(const geometry of geometries)geometry.dispose();
+  for(const material of materials)material.dispose();
+ }
  let last=-Infinity;
  return (t:number,groups:Shoal[])=>{
   time.value=t;
