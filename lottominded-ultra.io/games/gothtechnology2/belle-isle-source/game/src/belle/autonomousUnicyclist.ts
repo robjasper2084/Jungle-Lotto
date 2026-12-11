@@ -1,3 +1,4 @@
+import {batchWheelDisplay} from './wheelDisplay.ts';
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
@@ -136,6 +137,7 @@ export class AutonomousUnicyclist{
    this.group.add(this.wheel,this.rider.root);
    if(this.isDisposed||wheel.parent!==this.group||rider.root.parent!==this.group)
     throw Error('Unicyclist attachment interrupted');
+   batchWheelDisplay(wheel,this.group,asset.animations,true);
    this.group.userData.warmIslandShaders=true;
    this.isLoaded=true;
   }catch(error){
