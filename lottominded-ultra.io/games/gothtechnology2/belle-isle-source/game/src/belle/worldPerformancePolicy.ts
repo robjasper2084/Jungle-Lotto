@@ -87,6 +87,19 @@ export class ScenePreparationQueue {
  }
 }
 
+/** Keep optional model loading serialized without holding a view's GPU lane.
+ * Acquire GPU ownership only after decoding, and retain the scenery lane until
+ * preparation finishes. Dependencies run scenery -> GPU, never the reverse. */
+export function prepareSceneAsset<A,R>(
+ scenery:ScenePreparationQueue,gpu:ScenePreparationQueue,
+ load:()=>Promise<A>,prepare:(asset:A)=>Promise<R>
+):Promise<R>{
+ return scenery.run(async()=>{
+  const asset=await load();
+  return gpu.run(()=>prepare(asset));
+ });
+}
+
 /** Keep hardware prefetch unchanged. On software WebGL, do not compile heavy
  * offscreen presentation GLBs hundreds of metres before they are visible.
  * Actual display distances, meshes, textures and collisions are unaffected. */
