@@ -6,6 +6,8 @@ on:
       - '.github/workflows/belle-warmup-diagnostic.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideShadowWarmup.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riderInkBatch.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/trialStartPresentation.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/landmarkPrograms.ts'
   workflow_dispatch:
@@ -56,7 +58,7 @@ jobs:
           cd "$RUNNER_TEMP/belle-warmup-diagnostic/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game"
           npm ci
           npm run check
-          node --test src/belle/rideShadowWarmup.test.ts src/belle/sceneWarmup.test.ts src/belle/sceneWarmupRecovery.test.ts
+          node --test src/belle/rideShadowWarmup.test.ts src/belle/sceneWarmup.test.ts src/belle/sceneWarmupRecovery.test.ts src/belle/riderInkBatch.test.ts src/belle/trialStartPresentation.test.mjs
       - name: Apply guarded observations only in the diagnostic copy
         run: node lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-source.mjs prepare "$RUNNER_TEMP/belle-warmup-diagnostic" "$BELLE_WARMUP_SOURCE_SHA"
       - name: Typecheck and build only the diagnostic copy
