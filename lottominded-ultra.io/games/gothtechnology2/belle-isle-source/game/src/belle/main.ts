@@ -266,6 +266,22 @@ await startup.prepareGraphics();
 await graphicsGuard.acquire();
 const rendererOutput={type:T.UnsignedByteType,nodes:false} as const;
 const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreference:'high-performance',outputBufferType:rendererOutput.type});
+ // Opt-in, browser-display-only Alternate Realities pilot; ordinary builds do not load it.
+ if(import.meta.env.VITE_BELLE_ALTERNATE_REALITIES_PREVIEW==='1'){
+  try{
+   const {installAlternateRealitiesPreview}=await import('./alternateRealitiesPreview.ts');
+   const artPreview=installAlternateRealitiesPreview(canvas);
+   if(artPreview){
+    const onEnter=()=>artPreview.setImmersive(true),onExit=()=>artPreview.setImmersive(false);
+    renderer.xr.addEventListener('sessionstart',onEnter);renderer.xr.addEventListener('sessionend',onExit);
+    window.addEventListener('pagehide',function cleanupArtPreview(event){
+     if(event.persisted)return;
+     renderer.xr.removeEventListener('sessionstart',onEnter);renderer.xr.removeEventListener('sessionend',onExit);
+     artPreview.dispose();window.removeEventListener('pagehide',cleanupArtPreview);
+    });
+   }
+  }catch(error){console.warn('Alternate Realities preview unavailable; original rendering retained',error);}
+ }
  // The renderer's ACTUAL WebGL backend, not a user-agent/viewport guess,
  // governs whether decorative preview canvases should consume a second GPU.
  const gameGl=renderer.getContext(),gpuDebug=gameGl.getExtension('WEBGL_debug_renderer_info');
