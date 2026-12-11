@@ -50,7 +50,9 @@ export class CadillacAccess{
   private mask=0;
   private reason:CadillacAccessReason|undefined;
   private disposed=false;
-  constructor(private readonly body:T.Object3D){
+  private readonly body:T.Object3D;
+  constructor(body:T.Object3D){
+    this.body=body;
     const create=(name:CadillacPanel):Panel=>{
       const fit=CADILLAC_ACCESS_FIT[name],group=new T.Group();group.name=fit.name;group.position.fromArray(fit.hinge);group.visible=false;body.add(group);
       return {group,bounds:new T.Box3(),samples:[],radius:0,open:false,progress:0,triangles:0};
