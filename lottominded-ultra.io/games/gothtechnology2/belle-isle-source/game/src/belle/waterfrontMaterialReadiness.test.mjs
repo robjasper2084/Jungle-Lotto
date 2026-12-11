@@ -13,6 +13,7 @@ import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
 import {reviewedProductionSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
+import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -343,7 +344,28 @@ test('autonomous additions reconstruct exact original world and reject every unp
 test('exact production additions reconstruct their prior pinned bytes and never accept unknown source',async()=>{
  for(const [file,pin] of Object.entries(productionProjectionInputs)){
   const raw=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(raw);
-  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,'Raw current source '+file);
+  // A reviewed candidate must pass both exact historical source identities.
+  // Independently reconstruct the intervening bytes before testing the old pin.
+  const candidate=gpuCandidate.inputs[file];
+  let productionRaw=raw;
+  if(candidate){
+   assert.equal(collisionSourceBlob(raw),candidate.integratedBlob,'Raw GPU candidate source '+file);
+   assert.equal(candidate.previousBlob,pin.integratedBlob,'GPU/production pin chain '+file);
+   let cursor=0;const sections=[];
+   for(const edit of candidate.edits){
+    assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>=0&&edit.offset>=cursor&&edit.offset+edit.length<=raw.length);
+    assert.deepEqual(raw.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText),'GPU candidate preimage '+file);
+    sections.push(raw.subarray(cursor,edit.offset),Buffer.from(edit.previousText));cursor=edit.offset+edit.length;
+    if(edit.length){
+     const mutated=Buffer.from(raw);mutated[edit.offset]^=1;
+     assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Unknown GPU preimage cannot qualify '+file);
+    }
+   }
+   sections.push(raw.subarray(cursor));productionRaw=Buffer.concat(sections);
+   assert.equal(collisionSourceBlob(productionRaw),candidate.previousBlob,'Exact intermediate source '+file);
+  }
+  assert.equal(collisionSourceBlob(productionRaw),pin.integratedBlob,'Raw reviewed production source '+file);
+  assert.equal(collisionSourceBlob(reviewedProductionSource(file,productionRaw)),pin.previousBlob,'Original production-only projection '+file);
   const projected=reviewedProductionSource(file,raw);
   assert.equal(collisionSourceBlob(projected),pin.previousBlob,'Original reviewed source '+file);
   assert.deepEqual(raw,original);
@@ -351,7 +373,7 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown input must remain unqualified '+file);
   for(const edit of pin.edits){
    if(!edit.length)continue;
-   const mutated=Buffer.from(raw);mutated[edit.offset]^=1;
+   const mutated=Buffer.from(productionRaw);mutated[edit.offset]^=1;
    assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Changed preimage cannot qualify '+file);
   }
  }

@@ -55,6 +55,7 @@ function frameClockFixture(){
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,
+  riverGallery:undefined,gyroGameplay:false,gyro:undefined,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,

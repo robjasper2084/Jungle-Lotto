@@ -17,6 +17,7 @@ import {fitRockReviewGeometry} from './polyhavenRockReview.ts';
 import {REVIEW_ROCK_FILES} from './polyhavenRockReviewFiles.ts';
 import {createDogGroundContacts,DOG_ROCK_LIMITS} from './dogGroundContacts.ts';
 import {dogRockInspection,planDogRockGuideArrival} from './dogRockInspection.ts';
+import {cameraFraming} from './precisionCamera.ts';
 import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
 import {DogBehavior,dogDirectSteering,moveDogNavigation} from './dogBehavior.ts';
 import {advanceDogClamber,beginDogClamber,cancelDogClamber,dogIsClambering} from './dogRockLocomotion.ts';
@@ -36,7 +37,7 @@ const inspectionViewports=[[2560,1440],[320,568],[390,340],[768,1024],[1024,768]
 const main=ts.createSourceFile('main.ts',readFileSync(new URL('./main.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
 let cameraBranch:ts.Block|undefined,guideHandler:ts.ArrowFunction|undefined;
 const findCamera=(node:ts.Node)=>{
- if(ts.isIfStatement(node)&&node.expression.getText(main).replace(/\s/g,'')==='camera.fov!==60'){assert(!cameraBranch);assert(ts.isBlock(node.parent));cameraBranch=node.parent;}
+ if(ts.isIfStatement(node)&&node.expression.getText(main).replace(/\s/g,'')==='camera.fov!==viewFov'){assert(!cameraBranch);assert(ts.isBlock(node.parent));cameraBranch=node.parent;}
  if(ts.isBinaryExpression(node)&&node.left.getText(main)==='button.onclick'&&ts.isArrowFunction(node.right)&&node.right.getText(main).includes('planDogRockGuideArrival')){assert(!guideHandler);guideHandler=node.right;}
  ts.forEachChild(node,findCamera);
 };findCamera(main);assert(cameraBranch&&guideHandler);
@@ -49,7 +50,7 @@ const relocate=vm.runInNewContext(ts.transpileModule('({'+relocateMethod.getText
 type CameraPose={x:number;y:number;z:number;headingY:number;speed:number};
 function ordinaryRockCamera(terrain:ParkTerrain,pose:CameraPose,cameraYaw:number,aspect=16/9,reduced=false){
  const camera=new T.PerspectiveCamera(60,aspect,.08,22000),target=new T.Vector3(),desired=new T.Vector3();
- cameraScript.runInNewContext({camera,terrain,pose:{...pose,footBlend:1},cameraYaw,cameraPitch:.22,data:map,forward:new T.Vector3(),target,desired,
+ cameraScript.runInNewContext({cameraFraming,activeThirdView:()=>'chase',camera,terrain,pose:{...pose,footBlend:1},cameraYaw,cameraPitch:.22,data:map,forward:new T.Vector3(),target,desired,
   aquariumInside,aquariumRay,dossinInside,dossinRay,yachtInside,yachtRay,greenhouseInside,first:false,swimmingView:false,slide:null,heroWater:null,swimmer:null,reduced,dt:1/60,clock:0,paused:false,hasOpenDialog:()=>false,snap:true,
   hero:{root:{visible:true},rider:{visible:true}},world:{update(){}}});
  camera.updateMatrixWorld(true);return{camera,target,desired};
