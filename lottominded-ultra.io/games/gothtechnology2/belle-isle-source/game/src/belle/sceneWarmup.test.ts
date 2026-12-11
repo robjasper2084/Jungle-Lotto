@@ -306,3 +306,24 @@ test('real warmup draw handles are link checked once per GPU lifetime and failur
  canvas.dispatchEvent(new Event('webglcontextlost'));await assert.rejects(verifyWarmDrawPrograms(renderer),/context lost/);
  canvas.dispatchEvent(new Event('webglcontextrestored'));await verifyWarmDrawPrograms(renderer);assert.equal(checks,4);assert.equal(reflections,3);
 });
+
+test('a handle replaced inside a link query cannot acquire a receipt for the new handle',async()=>{
+ const original={},replacement={},canvas=new EventTarget();let links=0,reflections=0,mutate=true;
+ const entry={program:original,getUniforms(){reflections++;}};
+ const gl={LINK_STATUS:2,getExtension:()=>null,isContextLost:()=>false,flush(){},getProgramParameter(handle:object){links++;if(mutate){assert.equal(handle,original);entry.program=replacement;}return true;}};
+ const renderer={domElement:canvas,info:{programs:[entry]},getContext:()=>gl} as unknown as Parameters<typeof verifyWarmDrawPrograms>[0];
+ await assert.rejects(verifyWarmDrawPrograms(renderer),/program changed during preparation/);
+ assert.equal(reflections,0);mutate=false;
+ await verifyWarmDrawPrograms(renderer);await verifyWarmDrawPrograms(renderer);assert.equal(links,2);assert.equal(reflections,1);
+});
+
+test('final synchronous reflection that overruns the original landmark deadline fails without caching',async t=>{
+ let clock=0,links=0,reflections=0,overrun=true;
+ t.mock.method(performance,'now',()=>clock);
+ const entry={program:{},getUniforms(){reflections++;if(overrun)clock+=45001;}};
+ const gl={LINK_STATUS:2,getExtension:()=>null,isContextLost:()=>false,flush(){},getProgramParameter(){links++;return true;}};
+ const renderer={domElement:new EventTarget(),info:{programs:[entry]},getContext:()=>gl} as unknown as Parameters<typeof verifyWarmDrawPrograms>[0];
+ await assert.rejects(verifyWarmDrawPrograms(renderer),/preparation timed out/);
+ assert.equal(links,1);assert.equal(reflections,1);overrun=false;
+ await verifyWarmDrawPrograms(renderer);await verifyWarmDrawPrograms(renderer);assert.equal(links,2);assert.equal(reflections,2);
+});

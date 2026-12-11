@@ -16,6 +16,10 @@ import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
+import {riderQueries} from './riderQueries.ts';
+import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
+import {preloadBridgeCadillac} from './roadTraffic.mjs';
+import {bridgeChryslerExteriors,bridgeTrafficDraws,warmTrafficPrograms} from './bridgeTrafficDraws.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
@@ -281,7 +285,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // a per-frame WebGL fence can stall submission even with an empty queue.
  if(softwareStartup || /\bApple\b/i.test(gpuName))installGpuFramePacing(renderer,{mode:appleMetal||(ipad&&appleTouchGpu)?'browser':'fence'});
  actualMsaa=!!renderer.getContext().getContextAttributes()?.antialias;syncAaStatus();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
- const core=new RideCore(terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
+ const probes=ipad&&appleTouchGpu?riderQueries(terrain):undefined;
+ const core=new RideCore(probes?.sampler??terrain,{spawn:{position:{x:data.spawn.x,y:2,z:data.spawn.z},headingY:data.spawn.heading}});clearSimulationInput=()=>core.clearPendingActions();const renderProbe=createNatureRenderProbe(location.search,undefined,['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  // Optional ecology is orchestrated around the unchanged world constructor.
  // The ordinary build never imports its model/placement modules.
  const ecologyModule=import.meta.env.VITE_JEFFERSON_ECOLOGY_PREVIEW==='1'?await import('./jeffersonEcology.ts'):undefined;
@@ -390,6 +395,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   scenePreparing=true;
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
+   let trafficDraws:T.Mesh[]|undefined;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -421,6 +428,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      else await world.prepareNearbyBerths(x,z,view);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
+     if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
+      sceneWarmup.primeIsland();
+      const [jetson,cadillac,hoodie]=await Promise.all([
+       preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
+      ]);
+      trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
+     }
+     if(trafficDraws)await warmTrafficPrograms(renderer,trafficDraws,view,scene);
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
@@ -518,6 +533,17 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      const stationX=x+approachX*fraction,stationZ=z+approachZ*fraction;
      await prepareView(stationX,terrain.height(stationX,stationZ,y),stationZ,headingY);
     }
+   }
+   if(boatClubWarmup&&(x!==boatClubWarmup.x||z!==boatClubWarmup.z)){
+    // Compile the Boat Club's five-light layout before the first bridge crossing.
+    const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    try{
+     const {x:sx,z:sz}=boatClubWarmup;
+     await prepareView(sx,terrain.height(sx,sz),sz,heading,true,false);
+    }finally{
+     if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
+    }
+    return;
    }
    if(primeGameplay&&appleMetal){
     // The title flyover primes different lighting and visible pools.
@@ -1235,7 +1261,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   belleAudio.update(pairPose,{active:sounding,wheel:false},now);updateSpatialListener(false);natureAudio.update(pairPose.x,pairPose.z,false,sounding,world.sky.hour);
   startupMetrics.sample(performance.now()-cpuStart,Number(document.getElementById('coop-overlay')?.dataset.drawCalls??renderer.info.render.calls),renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!coop.paused);lastMeasurementEligible=measureFrame&&!coop.paused;return;
  }
- const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);if(heroWater?.active&&(cadillac?.riding||hover?.riding||boat?.riding||slide?.active||race?.active||coop?.active||vr?.active))heroWater.reset();const swimmingHandled=heroWater?.update(dt,{throttle:throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),run:keys.has('ShiftLeft')||!!hud?.running},active&&!blocked()&&renderFocused&&!document.hidden&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active)??false;let pose=core.renderPose;const vrActions=vr?.active?vr.poll(xrFrame):null;if(vr?.active){if(!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!swimmingHandled&&!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){const walkingInput={throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop'),reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running};pose=(swimmer?swimmer.advance(core,dt,walkingInput,canSwim()):core.advance(dt,walkingInput)).pose;hop=recover=mount=false;}if(cadillac?.riding){
+ const locationPoint=realLocation?.update(dt)??null;race?.update(dt,now);if(heroWater?.active&&(cadillac?.riding||hover?.riding||boat?.riding||slide?.active||race?.active||coop?.active||vr?.active))heroWater.reset();const swimmingHandled=heroWater?.update(dt,{throttle:throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),run:keys.has('ShiftLeft')||!!hud?.running},active&&!blocked()&&renderFocused&&!document.hidden&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active)??false;let pose=core.renderPose;const vrActions=vr?.active?vr.poll(xrFrame):null;if(vr?.active){if(!vr.suspended){const input={...vrActions};if(input.recover||input.reset)input.reset=prepareIslandRecovery(core,terrain);const result=core.advance(dt,input);pose=result.pose;vr.consumed(result.steps);}}else if(!swimmingHandled&&!cadillac?.riding&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding&&!slide?.active){const walkingInput={throttle:hud?.held.has('brake')?(core.current.footBlend>.5?0:brakeThrottle(core.current.speed)):throttle+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),steer:steer+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),crouch:false,hop,hopHeld:keys.has('Space')||!!hud?.held.has('hop'),reset:recover&&prepareIslandRecovery(core,terrain),trick:0,dismount:mount,recover,run:keys.has('ShiftLeft')||!!hud?.running};
+  const advanceRider=()=>swimmer?swimmer.advance(core,dt,walkingInput,canSwim()):core.advance(dt,walkingInput);
+  pose=(probes?probes.advance(advanceRider):advanceRider()).pose;
+  hop=recover=mount=false;}if(cadillac?.riding){
     if(!blocked()&&!photo?.active&&renderFocused){
       if(recover){cadillac.start();recover=false;snap=true;}
       const forward=throttle+cadillacDriveHud.throttle+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));

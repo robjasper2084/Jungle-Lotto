@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {Scene} from 'three';
+import {Group,Scene} from 'three';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
 import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,insideIsland,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
-import {AutonomousJetsonPatrol} from './autonomousJetsonPatrol.ts';
+import {AutonomousJetsonPatrol,preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {traffic} from './roadFlow.mjs';
 import {routes as buildRoadRoutes} from './carRoutes.mjs';
 import islandMap from '../../public/belle/map.json' with {type:'json'};
@@ -40,6 +40,23 @@ test('real Jetson patrol uses Belle Isle, never the separate mainland shoreline'
  assert.ok(info.routeLength>8000&&info.routeLength<15000,
   'actual island circuit, not the longer mainland shoreline');
  patrol.dispose();
+});
+test('shader preparation shares the patrol model and preserves its first visibility radius',async t=>{
+ const scene=new Scene(),patrol=new AutonomousJetsonPatrol(scene,ground,islandMap);
+ const root=new Group();root.visible=false;
+ let resume;const pending=new Promise(resolve=>{resume=resolve;});
+ const load=t.mock.method(patrol,'load',async()=>{
+  await pending;patrol.aircraft={root,update(){},dispose(){root.removeFromParent();}};scene.add(root);
+ });
+ const a=preloadBridgePatrol(scene,0),b=preloadBridgePatrol(scene,0);
+ assert.equal(load.mock.callCount(),1);
+ resume();assert.deepEqual(await Promise.all([a,b]),[root,root]);
+ patrol.update(0,100000,100000,true);
+ const pose=patrol.diagnostics.pose;
+ patrol.update(0,pose.x+750,pose.z,true);assert.equal(root.visible,false);
+ patrol.update(0,pose.x+670,pose.z,true);assert.equal(root.visible,true);
+ patrol.update(0,pose.x+750,pose.z,true);assert.equal(root.visible,true);
+ patrol.dispose();assert.equal(root.parent,null);assert.equal(await preloadBridgePatrol(scene,0),undefined);
 });
 test('coastline Jetson has smooth distance-based flight around the real island',()=>{
  const course=buildCoastlinePatrol(islandMap.island);
