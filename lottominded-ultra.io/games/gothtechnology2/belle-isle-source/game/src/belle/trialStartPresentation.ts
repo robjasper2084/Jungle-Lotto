@@ -65,6 +65,10 @@ export class TrialStartPresentation {
     this.held = false;
     this.evidence = {state: 'preparing', submittedAtMs: 0, gpuReadyAtMs: 0, readyAtMs: 0, heldFrames: 0};
     if (signal.aborted) return Promise.reject(signal.reason ?? new DOMException('Preparation cancelled', 'AbortError'));
+    // An idle draw discovers the renderer without taking ownership of render.
+    // Capture the current function only when real presentation work begins;
+    // an idle draw must not retain a temporary warmup observer.
+    if (this.renderer && !this.wrappedRender) this.attach(this.renderer);
     return new Promise((resolve, reject) => {
       const pending: Pending = {signal, resolve, reject, submitted: false, abort: () => {
         if (this.pending === pending) this.fail(signal.reason ?? new DOMException('Preparation cancelled', 'AbortError'));
@@ -82,9 +86,10 @@ export class TrialStartPresentation {
   private afterScene(renderer: WebGLRenderer) {
     if (this.disposed || renderer.xr.isPresenting || renderer.getRenderTarget() !== null) return;
     if (this.renderer && this.renderer !== renderer) { this.fail(Error('Starting-line renderer changed')); return; }
-    if (!this.renderer) this.attach(renderer);
+    this.renderer ??= renderer;
     const pending = this.pending;
     if (!pending || pending.submitted) return;
+    if (!this.wrappedRender) this.attach(renderer);
     const gl = renderer.getContext() as WebGL2RenderingContext;
     if (gl.isContextLost()) { this.fail(Error('Starting-line WebGL context lost')); return; }
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
