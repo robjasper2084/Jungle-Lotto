@@ -1,3 +1,4 @@
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installLaps} from './circuit/view.mjs';
 import {createBoatPad} from './racePad.mjs';
 import {CLUB_BERTHS,clubWorld,clubLocal} from './boatClubPlan.ts';
@@ -80,6 +81,8 @@ export class BoatRide{
   this.sims={offshore:new BoatController(terrain,traffic,'offshore',water),hydroplane:new BoatController(terrain,traffic,'hydroplane',water)};this.boats={offshore:prepareBoat(assets.offshore,hero,hooks.prepareMaterial),hydroplane:prepareBoat(assets.hydroplane,hero,hooks.prepareMaterial)};
   for(const kind of ['offshore','hydroplane'] as const){const value=this.boats[kind];scene.add(value.group);const berth=CLUB_BERTHS[kind],u=clubLocal(berth.x,berth.z).u,pierU=kind==='offshore'?-22.2:22.2,points:T.Vector3[]=[];for(const v of [20,28]){const b=clubWorld(u,v),p=clubWorld(pierU,v);points.push(new T.Vector3(b.x,.95,b.z),new T.Vector3(p.x,1,p.z));}const rope=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color:0xc3b18a}));rope.name='Boat Club '+kind+' mooring ropes';this.mooringLines.set(kind,rope);scene.add(rope);value.group.userData.berth=berth;}
   for(const kind of ['offshore','hydroplane'] as const){
+   const {group,rider}=this.boats[kind];
+   cacheIdleVehicleMatrices(rider,group,()=>this.riding&&kind===this.kind,true);
    if(getWorldWeather(scene))this.maritime.set(kind,installBoatMaritime(this.boats[kind].group,scene,{kind,exclude:[this.boats[kind].rider]}));
    const berth=CLUB_BERTHS[kind],c=Math.cos(berth.heading),s=Math.sin(berth.heading),line=this.mooringLines.get(kind)!,position=line.geometry.getAttribute('position');
    line.userData.attachments=[0,2].map(i=>{const dx=position.getX(i)-berth.x,dz=position.getZ(i)-berth.z;return new T.Vector3(c*dx-s*dz,.9,s*dx+c*dz);});

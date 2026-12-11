@@ -1,3 +1,4 @@
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {patrolPilotBatches} from './patrolPilotBatches.ts';
 import * as T from 'three';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
@@ -79,6 +80,7 @@ export class AutonomousJetsonPatrol{
    model.firstPerson(false);model.root.visible=false;
    this.pilot=patrolPilotBatches(model.rider,model.root);
    this.scene.add(model.root);
+   cacheIdleVehicleMatrices(model.root,this.scene);
   }catch(error){
    this.retryAfter=now+45;
    console.warn('Autonomous Jetson patrol unavailable',error);
