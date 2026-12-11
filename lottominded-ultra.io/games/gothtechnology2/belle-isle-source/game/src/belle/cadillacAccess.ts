@@ -94,12 +94,17 @@ export class CadillacAccess{
         panel.samples.push(new T.Vector3(panel.bounds.min.x+x*spacing[0],panel.bounds.min.y+y*spacing[1],panel.bounds.min.z+z*spacing[2]));
     }
   }
-  private indexGeometry(source:T.BufferGeometry,indices:number[]){
+  private indexGeometry(source:T.BufferGeometry,indices:number[]|Uint16Array|Uint32Array){
     const geometry=new T.BufferGeometry();for(const [name,attribute]of Object.entries(source.attributes))geometry.setAttribute(name,attribute);
-    geometry.setIndex(indices);geometry.name=source.name+' access indices';
+    geometry.setIndex(Array.isArray(indices)?indices:new T.BufferAttribute(indices,1));geometry.name=source.name+' access indices';
     // computeBoundingBox() would include unused shared vertices from the whole
     // car. Bound only referenced vertices so culling follows the actual panel.
-    const bounds=new T.Box3(),point=new T.Vector3();for(const i of new Set(indices))bounds.expandByPoint(point.fromBufferAttribute(source.attributes.position,i));
+    const bounds=new T.Box3(),point=new T.Vector3(),position=source.attributes.position;
+    const visited=new Uint8Array(position.count);
+    for(const i of indices){
+      if(visited[i])continue;
+      visited[i]=1;bounds.expandByPoint(point.fromBufferAttribute(position,i));
+    }
     geometry.boundingBox=bounds;geometry.boundingSphere=bounds.getBoundingSphere(new T.Sphere());this.owned.add(geometry);return geometry;
   }
   private setMask(mask:number){
@@ -109,8 +114,14 @@ export class CadillacAccess{
       if(!relevant){source.mesh.geometry=source.geometry;continue;}
       let geometry=source.variants.get(relevant);
       if(!geometry){
-        const indices:number[]=[],index=source.geometry.index!;
-        for(let i=0;i<index.count;i++)if(!(source.labels[i]&mask))indices.push(index.getX(i));
+        const index=source.geometry.index!,selected=new Uint32Array(index.count);
+        let count=0,maxIndex=0;
+        for(let i=0;i<index.count;i++)if(!(source.labels[i]&relevant)){
+          const vertex=index.getX(i);
+          selected[count++]=vertex;
+          maxIndex=Math.max(maxIndex,vertex);
+        }
+        const indices=maxIndex>=65535?selected.slice(0,count):new Uint16Array(selected.subarray(0,count));
         geometry=this.indexGeometry(source.geometry,indices);source.variants.set(relevant,geometry);
       }
       source.mesh.geometry=geometry;
