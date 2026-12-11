@@ -56,7 +56,7 @@
    const data={index:records.length+1,kind,x,z,fullLaunchDraw:!!full,forceAuthoredRoot:!!authored,
     shadowMapEnabled:renderer.shadowMap.enabled,entryCamera:camera(view),actor:{path:path(rider),visible:rider.visible},
     phase:'prepareView',phases:{},lightSnapshots:[],draws:{},drawTimings:{},materials:{},objects:{},targets:{},gl:{},programQueries:{},
-    bindingRequests:{},bufferUploads:{},mipmapRequests:{},fences:[],operationTail:[],droppedOperationTail:0,operationTailLimit:limit,
+    bindingRequests:{},bufferUploads:{},textureUploads:{},bonePalettes:{},mipmapRequests:{},fences:[],operationTail:[],droppedOperationTail:0,operationTailLimit:limit,
     startedMs:performance.now(),finishedMs:null,outcome:'running',programCountBefore:renderer.info?.programs?.length??null};
    records.push(data);
    const state={data,kind,renderer,scene,rider,gl:renderer.getContext(),textureUnit:null,textures:new Map(),buffers:new Map(),vao:null,vaoObserved:false,program:undefined};
@@ -92,6 +92,20 @@
       if(wrapper?.program){const row=data.materials[id(material)];row.programs??={};row.programs[id(wrapper.program)]={
        name:wrapper.name??null,cacheKey:typeof wrapper.cacheKey==='string'?wrapper.cacheKey.slice(0,2048):null,
        cacheKeyTruncated:typeof wrapper.cacheKey==='string'&&wrapper.cacheKey.length>2048};}
+      // Relate an actual skinned draw to Three's existing texture receipt.
+      // Never initialize a missing texture or query the driver to fill a gap.
+      const skeleton=completed&&object.isSkinnedMesh?object.skeleton:null,texture=skeleton?.boneTexture;
+      if(texture){
+       const properties=renderer.properties?.has?.(texture)?renderer.properties.get(texture):null;
+       const gpuTexture=properties?.__webglTexture? id(properties.__webglTexture):null;
+       const key=id(skeleton)+'/'+id(texture)+'/'+(gpuTexture??'unobserved');
+       const row=data.bonePalettes[key]??={skeleton:id(skeleton),texture:id(texture),gpuTexture,
+        gpuHandleObserved:gpuTexture!==null,width:texture.image?.width??null,height:texture.image?.height??null,
+        sourceBytes:ArrayBuffer.isView(texture.image?.data)?texture.image.data.byteLength:null,
+        objects:{},phases:{},firstTextureVersion:texture.version??null,lastTextureVersion:null,lastUploadedVersion:null};
+       const objectId=id(object);row.objects[objectId]=(row.objects[objectId]||0)+1;row.phases[data.phase]=(row.phases[data.phase]||0)+1;
+       row.lastTextureVersion=texture.version??null;row.lastUploadedVersion=properties?.__version??null;
+      }
      });
      state.activeDraw=previousDraw;
     }
@@ -120,7 +134,7 @@
    return {contextLost:false,renderer:String(gl.getParameter(extension?.UNMASKED_RENDERER_WEBGL??gl.RENDERER))};
   },
   snapshot(){return {diagnosticOnly:true,releaseAcceptance:false,active:!!current,errors:[...errors],recordLimit,
-   scope:'CPU/wall durations with instrumentation overhead. Nested timings overlap; they are not GPU execution time. Light snapshots show scene eligibility, not Three internal selection. Bindings are observed requests, not verified driver state. No extra GL query or draw during capture. The operation tail is bounded.',
+   scope:'CPU/wall durations with instrumentation overhead. Nested timings overlap; they are not GPU execution time. Light snapshots show scene eligibility, not Three internal selection. Bindings are observed requests, not verified driver state. Texture sourceBytes measure available CPU typed-array payload after explicit offsets, an upper availability bound rather than GPU transfer bytes or unpack layout. Bone associations read existing Three receipts after actual draws. Work queued before a capture is not attributed. No extra GL query or draw during capture. The operation tail is bounded.',
    records:records.map(data=>({...data,operationTail:orderedTail(data)}))};},
  };
  window.__belleWarmupProbe=P;
@@ -132,6 +146,22 @@
   'drawArraysInstanced','drawElementsInstanced','clear','getProgramInfoLog','getShaderInfoLog','compileShader','shaderSource','attachShader','detachShader']);
  const summarize=args=>args.map(value=>typeof value==='number'||typeof value==='boolean'||value==null?value:
   typeof value==='string'?{stringLength:value.length}:ArrayBuffer.isView(value)||value instanceof ArrayBuffer?{byteLength:value.byteLength}:{handle:id(value)});
+ const textureUploads=new Set(['texImage2D','texSubImage2D','texImage3D','texSubImage3D','compressedTexImage2D','compressedTexSubImage2D']);
+ // Cube faces share one TEXTURE_CUBE_MAP binding. Unknown targets never borrow
+ // a known texture; omitted/cached bindings remain explicitly unobserved.
+ const textureTarget=target=>Number.isInteger(target)?target>=34069&&target<=34074?34067:[3553,34067,32879,35866].includes(target)?target:null:null;
+ function textureSourceBytes(name,args){
+  const index={texImage2D:8,texSubImage2D:8,texImage3D:9,texSubImage3D:10,compressedTexImage2D:6,compressedTexSubImage2D:7}[name];
+  const payload=args[index];
+  // DOM sources, null allocations and numeric PBO offsets have no observable
+  // typed-array payload size. Do not invent dimensions or unpack state.
+  if(!ArrayBuffer.isView(payload))return null;
+  const stride=payload.BYTES_PER_ELEMENT??1,offset=args[index+1]??0;
+  const length=name.startsWith('compressed')?(args[index+2]??0):0;
+  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(length)||length<0)return null;
+  const available=payload.byteLength-offset*stride,bytes=length?length*stride:available;
+  return available>=0&&bytes<=available?bytes:null;
+ }
  function binding(state,name,args,returned){
   const data=state.data,handle=value=>value===null?null:id(value);let key,previous,next;
   if(name==='activeTexture'){key='texture-unit';previous=state.textureUnit;next=args[0];if(returned)state.textureUnit=next;}
@@ -141,6 +171,16 @@
   else if(name==='useProgram'){key='program';previous=state.program;next=handle(args[0]);if(returned)state.program=next;}
   if(key!==undefined){const row=data.bindingRequests[name]??={count:0,sameObservedRequest:0};row.count++;if(returned&&previous!==undefined&&previous===next)row.sameObservedRequest++;return {key,previous:previous??null,next,previousObserved:previous!==undefined};}
   if(name==='generateMipmap'){key=`texture:${state.textureUnit??'unobserved'}:${args[0]}`;const known=state.textures.has(key),texture=state.textures.get(key)??null;const row=data.mipmapRequests[`${key}:${known?String(texture):'unobserved'}`]??={count:0};row.count++;return {key,texture,observedBindingRequest:known};}
+  if(textureUploads.has(name)){
+   const target=textureTarget(args[0]);key=`texture:${state.textureUnit??'unobserved'}:${target??'unrecognized'}`;
+   const known=state.textureUnit!==null&&target!==null&&state.textures.has(key),texture=known?state.textures.get(key):null;
+   const bytes=textureSourceBytes(name,args),aggregate=`${data.phase}/${name}/${key}/${known?String(texture):'unobserved'}`;
+   const row=data.textureUploads[aggregate]??={phase:data.phase,operation:name,key,texture,observedBindingRequest:known,
+    calls:0,returnedCalls:0,sourceBytes:0,unknownSourceSizeCalls:0,objects:{}};
+   row.calls++;if(returned)row.returnedCalls++;if(bytes===null)row.unknownSourceSizeCalls++;else row.sourceBytes+=bytes;
+   if(state.activeDraw)row.objects[state.activeDraw.object]=(row.objects[state.activeDraw.object]||0)+1;
+   return {key,texture,observedBindingRequest:known,sourceBytes:bytes};
+  }
   if(name==='bufferData'||name==='bufferSubData'){
    key=`buffer:${args[0]}${args[0]===34963?':vao:'+(state.vaoObserved?String(state.vao):'unobserved'):''}`;
    const payload=args[name==='bufferData'?1:2],elementBytes=payload?.BYTES_PER_ELEMENT??1;

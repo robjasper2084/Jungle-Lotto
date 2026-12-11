@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
 import {TrialStartPresentation} from './trialStartPresentation.ts';
 
 function fixture(){
@@ -15,9 +16,44 @@ function fixture(){
  const draw=()=>renderer.render(scene,camera);
  const paint=()=>{const all=[...paints.values()];paints.clear();now+=16;all.forEach(f=>f());};
  const advance=ms=>{now+=ms;for(const [id,t] of [...callbacks])if(t.at<=now){callbacks.delete(id);t.fn();}};
- return {controller,scene,renderer,gl,canvas,calls,original,draw,paint,advance,callbacks,paints,setCountdown:v=>countdown=v,setLost:v=>lost=v,setStatus:v=>status=v,setTarget:v=>target=v,setError:v=>renderError=v};
+ return {controller,scene,renderer,gl,canvas,camera,calls,original,draw,paint,advance,callbacks,paints,setCountdown:v=>countdown=v,setLost:v=>lost=v,setStatus:v=>status=v,setTarget:v=>target=v,setError:v=>renderError=v};
 }
 const tick=()=>Promise.resolve();
+async function diagnosticFixture(){
+ const f=fixture();
+ Object.assign(f.scene,{id:1,type:'Scene',name:'world',visible:true,traverse(visitor){visitor(this);}});
+ Object.assign(f.camera,{layers:{mask:1}});f.renderer.shadowMap={enabled:true};
+ const rider={id:2,type:'Group',name:'rider',visible:true,parent:f.scene};
+ const context={window:{},WebGL2RenderingContext:class {},performance:{now:()=>0}};
+ vm.runInNewContext(await readFile(new URL('../../scripts/warmup-diagnostic-probe.js',import.meta.url),'utf8'),context);
+ const probe=context.window.__belleWarmupProbe;
+ return {...f,probe,capture:fn=>probe.capture([f.renderer,f.scene,rider,0,0,f.camera],fn)};
+}
+test('idle presentation preserves diagnostic render ownership, then prepares through the restored renderer',async()=>{
+ const f=await diagnosticFixture();
+ await f.capture(async()=>{f.draw();f.draw();});
+ assert.equal(f.renderer.render,f.original,'idle discovery must not retain the temporary diagnostic renderer');
+ const snapshot=f.probe.snapshot();assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.active,false);
+ assert.equal(snapshot.records[0].outcome,'complete');
+ assert.equal(snapshot.records[0].phases['prepareView/screenRendererCall'].count,2);
+ assert.deepEqual(f.calls,{draw:2,after:2,deleted:0,flush:0,wait:0});
+ const cancelled=new AbortController();cancelled.abort();
+ await assert.rejects(f.controller.prepare(cancelled.signal),{name:'AbortError'});
+ assert.equal(f.renderer.render,f.original,'already-cancelled work must not claim the renderer');
+ const prepared=f.controller.prepare(new AbortController().signal);
+ assert.notEqual(f.renderer.render,f.original,'real preparation owns its renderer before the first draw');
+ f.draw();f.draw();assert.equal(f.calls.draw,3);assert.equal(f.calls.flush,1);
+ f.paint();f.paint();await prepared;f.setCountdown(true);f.draw();assert.equal(f.calls.draw,3);
+ f.setCountdown(false);f.draw();assert.equal(f.calls.draw,4);
+ assert.equal(f.probe.snapshot().records[0].phases['prepareView/screenRendererCall'].count,2,'later gameplay must not run through a retained diagnostic wrapper');
+ f.controller.dispose();assert.equal(f.renderer.render,f.original);
+});
+test('a genuine render owner replacement still fails diagnostic integrity and remains owned by its replacement',async()=>{
+ const f=await diagnosticFixture(),later=()=>{};
+ await f.capture(async()=>{f.draw();f.renderer.render=later;});
+ assert.deepEqual([...f.probe.snapshot().errors],['render owner changed']);
+ assert.equal(f.renderer.render,later);f.controller.dispose();assert.equal(f.renderer.render,later);
+});
 test('a submitted real starting-line draw and GPU completion precede two paint opportunities',async()=>{
  const f=fixture(),abort=new AbortController();let ready=false;
  const p=f.controller.prepare(abort.signal).then(()=>ready=true);assert.equal(f.calls.draw,0);
@@ -75,7 +111,9 @@ test('resizing during the countdown renders a new surface, and exit returns ordi
  f.controller.release();f.draw();assert.equal(f.calls.draw,3);f.controller.dispose();
 });
 test('disposal is idempotent and does not overwrite a later renderer or scene wrapper',async()=>{
- const f=fixture();f.draw();const later=()=>{};f.renderer.render=later;f.scene.onAfterRender=later;
+ const f=fixture();f.draw();const prepared=f.controller.prepare(new AbortController().signal);
+ f.draw();f.paint();f.paint();await prepared;
+ const later=()=>{};f.renderer.render=later;f.scene.onAfterRender=later;
  f.controller.dispose();f.controller.dispose();assert.equal(f.renderer.render,later);assert.equal(f.scene.onAfterRender,later);
  await assert.rejects(f.controller.prepare(new AbortController().signal),/disposed/);
 });
