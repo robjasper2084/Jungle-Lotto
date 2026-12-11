@@ -48,7 +48,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     finally{geometry.setDrawRange(start,count);}
    };
    renderer.setRenderTarget(target);
-   renderer.render(scene,camera);
+   // Scene hooks select and upload vegetation for the active view. Use the
+   // actual launch view so the depth pass does not upload an unrelated
+   // overhead selection immediately before replacing it for the color pass.
+   // Three still renders depth with each light's own shadow camera.
+   renderer.render(scene,launchView??camera);
   }
   if(launchView){
    // A render target uses different color output state from the screen.

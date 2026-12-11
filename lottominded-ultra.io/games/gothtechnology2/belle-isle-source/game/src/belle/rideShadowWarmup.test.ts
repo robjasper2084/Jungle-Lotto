@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
- BoxGeometry,DirectionalLight,Group,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
+ BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector3,Vector4,WebGLRenderTarget,
  type WebGLRenderer
 } from 'three';
+import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
+import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 
 test('ride warmup submits a bounded depth draw and restores the live renderer',async()=>{
  const scene=new Scene();
@@ -29,6 +32,7 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
   setRenderTarget:(value:WebGLRenderTarget)=>{target=value;},
   render(value:Scene,camera:Parameters<WebGLRenderer['render']>[1]){
    assert.equal(value,scene);assert.ok(rider.visible);assert.equal(target.width,1);
+   assert.equal(camera.type,'OrthographicCamera','depth-only calls retain the existing fallback viewpoint');
    assert.equal(lamp.target.position.x,433);
    this.renderBufferDirect(camera,scene,geometry,mesh.material,mesh,null!);
    this.renderBufferDirect(camera,null!,geometry,depth,mesh,null!);
@@ -51,6 +55,91 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
   assert.deepEqual(lamp.position.toArray(),[4,6,9]);assert.deepEqual(lamp.target.position.toArray(),[3,0,5]);
   assert.ok(deleted&&fake.shadowMap.needsUpdate);
  }finally{previousTarget.dispose();geometry.dispose();mesh.material.dispose();depth.dispose();}
+});
+
+for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scissored'} launch retains real shadow casters without reselecting an overhead vegetation pool`,async()=>{
+ // Use Three's actual shadow traversal and the production tree selection /
+ // camera-shadow union. The GL adapter records submissions, not GPU timing.
+ function fixture(){
+  const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(20,1,.1,200);
+  view.position.set(0,4,-10);view.lookAt(0,0,10);view.layers.set(2);view.updateMatrixWorld(true);
+  const lamp=new DirectionalLight();lamp.castShadow=true;lamp.layers.set(2);
+  lamp.position.set(0,20,0);lamp.target.position.set(0,0,0);
+  Object.assign(lamp.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:.1,far:100});
+  lamp.shadow.camera.updateProjectionMatrix();
+  const geometry=new BoxGeometry(1,3,1),material=new MeshStandardMaterial();
+  const pool=new InstancedMesh(geometry,material,3);pool.name='Launch tree pool';
+  pool.layers.set(2);pool.castShadow=true;pool.frustumCulled=false;
+  rider.visible=false;scene.add(rider,lamp,lamp.target,pool);scene.updateMatrixWorld(true);
+  const visibility=new TreeInstanceVisibility([pool],undefined,'near'),shadowVisibility=new TreeShadowVisibility();
+  const eye=new Vector3(),matrix=new Matrix4();
+  let lastX=Infinity,lastZ=Infinity,refreshes=0;
+  const selection=new NatureViewSelection((x,z)=>{
+   if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES)return;
+   lastX=x;lastZ=z;refreshes++;
+   // Tree 0 is in the camera; tree 10 is only in the light's shadow
+   // frustum; tree 100 is in neither. All remain authored source instances.
+   pool.count=3;
+   for(const [i,sx] of [0,10,100].entries())pool.setMatrixAt(i,matrix.makeTranslation(sx,0,0));
+   pool.instanceMatrix.needsUpdate=true;visibility.capture();
+  });
+  selection.render(view.position.x,view.position.z);
+  scene.onBeforeRender=(renderer,_scene,camera)=>{
+   camera.getWorldPosition(eye);selection.render(eye.x,eye.z);
+   visibility.render(camera,shadowVisibility.forRender(scene,renderer,camera));
+  };
+  let target:WebGLRenderTarget|null=null,scissorTest=false;
+  const scissor=new Vector4(4,5,640,480);
+  const submitted:{kind:string;instances:number[][];count:number;material:string;cameraIsLight:boolean}[]=[];
+  const draw:WebGLRenderer['renderBufferDirect']=(camera,drawScene,buffer,drawMaterial,object)=>{
+   assert.equal(object,pool);
+   const instances=Array.from({length:pool.count},(_,i)=>Array.from(pool.instanceMatrix.array.slice(i*16,i*16+16)));
+   submitted.push({kind:drawScene===null?'depth':'color',instances,count:buffer.drawRange.count,
+    material:drawMaterial.type,cameraIsLight:camera===lamp.shadow.camera});
+  };
+  const renderer={
+   shadowMap:null as unknown as WebGLShadowMap,renderBufferDirect:draw,
+   capabilities:{reversedDepthBuffer:false},xr:{isPresenting:false},localClippingEnabled:false,
+   state:{setBlending(){},setScissorTest(){},viewport(){},buffers:{depth:{getReversed:()=>false,setTest(){}},color:{setClear(){}}}},
+   getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+   getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+   setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},clear(){},
+   getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>scissorTest,
+   setScissor:(v:Vector4|number,y:number,w:number,h:number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(v,y,w,h);},
+   setScissorTest:(value:boolean)=>{scissorTest=value;},
+   render(active:Scene,camera:Parameters<WebGLRenderer['render']>[1]){
+    active.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+    Reflect.apply(active.onBeforeRender,active,[this,active,camera,target]);
+    this.shadowMap.render([lamp],active,camera);
+    if(pool.layers.test(camera.layers)){
+     pool.onBeforeRender(this as unknown as WebGLRenderer,active,camera,geometry,material,null!);
+     try{this.renderBufferDirect(camera,active,geometry,material,pool,null!);}
+     finally{pool.onAfterRender(this as unknown as WebGLRenderer,active,camera,geometry,material,null!);}
+    }
+   }
+  };
+  renderer.shadowMap=new WebGLShadowMap(renderer as unknown as WebGLRenderer,
+   {update:(object:Mesh)=>object.geometry} as never,{maxTextureSize:4096} as never);
+  renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+  return {scene,rider,view,lamp,pool,renderer,submitted,refreshes:()=>refreshes,
+   dispose(){geometry.dispose();material.dispose();lamp.shadow.map?.dispose();}};
+ }
+ const reference=fixture(),candidate=fixture();
+ try{
+  reference.renderer.render(reference.scene,reference.view);
+  await warmRideShadows(candidate.renderer as unknown as WebGLRenderer,candidate.scene,candidate.rider,0,0,candidate.view,fullLaunchDraw);
+  assert.equal(reference.refreshes(),1);assert.equal(candidate.refreshes(),1,'preparation rewrote an unrelated overhead selection');
+  assert.deepEqual(candidate.submitted,reference.submitted.map(draw=>({...draw,count:draw.kind==='depth'?3:draw.count})));
+  assert.deepEqual(candidate.submitted.map(draw=>({kind:draw.kind,x:draw.instances.map(matrix=>matrix[12])})),
+   [{kind:'depth',x:[0,10]},{kind:'color',x:[0]}]);
+  assert.equal(candidate.submitted[0].cameraIsLight,true,'depth must retain the light projection');
+  assert.equal(candidate.submitted[1].cameraIsLight,false);
+  assert.equal(candidate.pool.geometry.drawRange.count,Infinity);
+  assert.equal(candidate.rider.visible,false);
+  assert.deepEqual(candidate.lamp.position.toArray(),[0,20,0]);
+  assert.deepEqual(candidate.lamp.target.position.toArray(),[0,0,0]);
+  assert.equal(candidate.renderer.shadowMap.needsUpdate,true,'gameplay still refreshes its original complete shadow map');
+ }finally{reference.dispose();candidate.dispose();}
 });
 
 for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scissored'} launch draw warms the Smooth screen and restores clipping`,async()=>{
