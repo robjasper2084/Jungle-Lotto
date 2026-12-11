@@ -1,16 +1,26 @@
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
- type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
+ type Camera,type DirectionalLight,type Object3D,type Scene,type SpotLight,type WebGLRenderer
 } from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
 
+// Three includes the number of visible, camera-layer spotlights in its
+// program keys. The Boat Club adds four to the rider's original headlamp.
+export function hasMultipleSpotlights(scene:Scene,view:Camera){
+ let count=0;
+ scene.traverseVisible(object=>{
+  if((object as SpotLight).isSpotLight&&view.layers.test(object.layers))count++;
+ });
+ return count>1;
+}
+
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false,appleMetal=false){
  const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
@@ -58,7 +68,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.setRenderTarget(null);
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
-   if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
+   if(!fullLaunchDraw&&(softwareStartup||appleMetal))await submitScissoredView(renderer,scene,launchView,epoch,x,z,softwareStartup?'software':'metal');
    else renderer.render(scene,launchView);
   }
  }finally{
@@ -76,22 +86,29 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  await waitForWarmupGpu(renderer,epoch,x,z,fullLaunchDraw,!!launchView);
 }
 
-// SwiftShader queues a large amount of CPU work even for a one-pixel scissor.
-// Submit each original color draw exactly once, in order. Keep the same target
-// and depth contents across slices. Full-screen and hardware draws stay atomic.
-async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera,epoch:AbortSignal,x:number,z:number){
+// Even a one-pixel scissor can queue expensive first-use pipelines on Metal
+// and SwiftShader. Submit each original color draw exactly once, in order.
+// Keep the same target and depth contents. Full-screen views stay atomic.
+async function submitScissoredView(renderer:WebGLRenderer,scene:Scene,view:Camera,epoch:AbortSignal,x:number,z:number,backend:'software'|'metal'){
  const draw=renderer.renderBufferDirect;
  const autoClear=renderer.autoClear;
- // On cold CPU renderers the selector and depth pass can still be in flight
- // at Start. Drain those commands separately from the first shader bindings.
- await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-color'});
- const batchSize=8;
+ const shadowAutoUpdate=renderer.shadowMap.autoUpdate;
+ // Separate pending selector and depth commands from cold color pipelines.
+ await waitForWarmupGpu(renderer,epoch,x,z,false,true,{backend,phase:'before-color'});
+ // The first view with dock lighting can introduce dozens of cold variants
+ // in the same draw list. Keep the ordinary single-light Metal path wider.
+ const batchSize=backend==='metal'&&!hasMultipleSpotlights(scene,view)?32:8;
  const order:{object:Object3D;material:unknown;geometry:unknown;group:unknown}[]=[];
  for(let first=0;;first+=batchSize){
   assertPreparationEpoch(renderer,epoch);
   let index=0;
   try{
-   if(first>0)renderer.autoClear=false;
+   if(first>0){
+    renderer.autoClear=false;
+    // This is still one frozen view. Its original shadow pass already ran
+    // with the first slice. Do not redraw that pass for every Metal slice.
+    if(backend==='metal')renderer.shadowMap.autoUpdate=false;
+   }
    renderer.renderBufferDirect=function(camera,drawScene,geometry,material,object,group){
     if(camera!==view||!drawScene){
      draw.call(this,camera,drawScene,geometry,material,object,group);
@@ -102,7 +119,7 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
     else{
      const expected=order[slot];
      if(expected?.object!==object||expected.material!==material||expected.geometry!==geometry||expected.group!==group){
-      throw Error('Launch scene changed during software preparation');
+      throw Error('Launch scene changed during '+backend+' preparation');
      }
     }
     if(slot>=first&&slot<first+batchSize)draw.call(this,camera,drawScene,geometry,material,object,group);
@@ -111,16 +128,17 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
   }finally{
    renderer.renderBufferDirect=draw;
    renderer.autoClear=autoClear;
+   if(backend==='metal')renderer.shadowMap.autoUpdate=shadowAutoUpdate;
   }
-  if(index!==order.length)throw Error('Launch draw count changed during software preparation');
+  if(index!==order.length)throw Error('Launch draw count changed during '+backend+' preparation');
   if(first+batchSize>=index)return;
   // The caller verifies every program and fences the last slice.
-  await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'color',first,draws:batchSize,total:index});
+  await waitForWarmupGpu(renderer,epoch,x,z,false,true,{backend,phase:'color',first,draws:batchSize,total:index});
  }
 }
 
-type SoftwareBatch={phase:'before-color'}|{phase:'color';first:number;draws:number;total:number};
-async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch){
+type WarmupBatch={backend:'software'|'metal'}&({phase:'before-color'}|{phase:'color';first:number;draws:number;total:number});
+async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,batch?:WarmupBatch){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
@@ -145,7 +163,7 @@ async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:numbe
   assertPreparationEpoch(renderer,epoch);
   const error=Error('Graphics warmup GPU completion timed out');
   // Preserve the player-facing message and expose the failed view in native CI.
-  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,software});
+  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,batch});
   throw error;
  }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
 }

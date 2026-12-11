@@ -19,10 +19,10 @@ import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
-import {preloadBridgeCadillac} from './roadTraffic.mjs';
+import {pendingRoadScene,preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
-import {warmRideShadows} from './rideShadowWarmup.ts';
+import {hasMultipleSpotlights,warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
@@ -407,6 +407,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined;
+   let berthProgramsPending=warmCrossing&&appleMetal;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -438,6 +439,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      else await world.prepareNearbyBerths(x,z,view);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
+     // Loading the road fleet installs the parking meshes asynchronously.
+     // Finish that existing work before freezing the first Metal draw list.
+     if(appleMetal&&!fullLaunchDraw)await pendingRoadScene(scene);
      if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
       sceneWarmup.primeIsland();
       const [jetson,cadillac,hoodie]=await Promise.all([
@@ -460,11 +464,19 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       }
       await warmTrafficPrograms(renderer,[...crossingDraws],view,scene);
      }
+     // The first view with the Boat Club lights introduces a new set of
+     // Metal pipelines. Prime that exact frozen scene before its original
+     // full-screen pass, without another world tick or camera change.
+     if(berthProgramsPending&&fullLaunchDraw&&hasMultipleSpotlights(scene,view)){
+      await pendingRoadScene(scene);
+      await warmRideShadows(renderer,scene,rider,x,z,view,false,forceFlightRoot,false,true);
+      berthProgramsPending=false;
+     }
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup,appleMetal);
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
    };
    const warmApproach=warmCrossing&&appleMetal;
