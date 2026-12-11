@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {patrolPilotBatches} from './patrolPilotBatches.ts';
+import {patrolPilotBatches,sharePatrolPalettes} from './patrolPilotBatches.ts';
 
 async function fixture(){
  const data=readFileSync(new URL('../../public/belle/vehicles/pilot-professional.glb',import.meta.url));
@@ -65,4 +65,38 @@ test('hidden, clipped, shadow-casting and independently moving pilot parts stay 
   assert.equal(part.visible,change!=='hidden');
  }
  pilot.dispose();
+});
+
+test('private patrol clones share one exact animation palette and restore their owners',async()=>{
+ const data=readFileSync(new URL('../../public/belle/vehicles/pilot-professional.glb',import.meta.url));
+ const gltf=await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer,'');
+ const root=clone(gltf.scene),parts:T.SkinnedMesh[]=[];
+ root.traverse(o=>{if(o instanceof T.SkinnedMesh)parts.push(o);});
+ const originals=parts.map(p=>p.skeleton);
+ assert.equal(parts.length,108);
+ assert.equal(new Set(originals).size,parts.length);
+ const pilot=patrolPilotBatches(root);
+ assert.equal(new Set(parts.map(p=>p.skeleton)).size,1);
+ for(const g of pilot.groups)assert.equal(g.batch.skeleton,parts[0].skeleton);
+ const mixer=new T.AnimationMixer(root);mixer.clipAction(gltf.animations[0]).play();
+ for(const dt of [0,.13,.29,.07]){
+  mixer.update(dt);root.rotation.y+=.15;root.updateMatrixWorld(true);
+  const shared=parts[0].skeleton;shared.update();
+  for(const s of originals){s.update();assert.deepEqual(s.boneMatrices,shared.boneMatrices);}
+ }
+ pilot.dispose();pilot.dispose();
+ parts.forEach((part,i)=>assert.equal(part.skeleton,originals[i]));
+});
+
+test('different bones, independent inverse arrays and already uploaded palettes stay separate',()=>{
+ const root=new T.Group(),a=new T.Bone(),b=new T.Bone(),inverses=[new T.Matrix4(),new T.Matrix4()];
+ const add=(s:T.Skeleton)=>{const m=new T.SkinnedMesh();m.skeleton=s;root.add(m);return m;};
+ const first=add(new T.Skeleton([a,b],inverses)),same=add(first.skeleton.clone());
+ const reversed=add(new T.Skeleton([b,a],inverses)),own=add(new T.Skeleton([a,b],inverses.slice()));
+ const uploaded=add(first.skeleton.clone());uploaded.skeleton.computeBoneTexture();
+ const restore=sharePatrolPalettes(root);
+ assert.equal(same.skeleton,first.skeleton);
+ for(const mesh of [reversed,own,uploaded])assert.notEqual(mesh.skeleton,first.skeleton);
+ const other=new T.Skeleton([b]);same.skeleton=other;
+ restore();assert.equal(same.skeleton,other);uploaded.skeleton.dispose();
 });

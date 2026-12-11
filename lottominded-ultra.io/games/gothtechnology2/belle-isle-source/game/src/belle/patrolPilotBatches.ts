@@ -84,7 +84,36 @@ function makeGroup(parts:Part[]){
   }};
 }
 
-export function patrolPilotBatches(root:T.Object3D){
+/** SkeletonUtils clones a Skeleton per mesh, including the patrol's seat
+ * panels. Three updates the palette once per Skeleton per render frame.
+ * Only share the private patrol's fresh clones with the exact same ordered
+ * bones and inverse array. Mesh bind matrices and animation stay independent.
+ * Restore ownership before the vehicle and variant disposers run. */
+export function sharePatrolPalettes(root:T.Object3D){
+ const palettes=new Map<T.Matrix4[],T.Skeleton[]>();
+ const changes:{mesh:T.SkinnedMesh;original:T.Skeleton;shared:T.Skeleton}[]=[];
+ root.traverse(mesh=>{
+  if(!(mesh instanceof T.SkinnedMesh))return;
+  const original=mesh.skeleton;
+  if(!(original instanceof T.Skeleton)||original.constructor!==T.Skeleton||original.boneTexture||
+     !original.bones.length||original.bones.length!==original.boneInverses.length||
+     original.update!==T.Skeleton.prototype.update)return;
+  const key=original.boneInverses;
+  let matches=palettes.get(key);
+  if(!matches){matches=[];palettes.set(key,matches);}
+  const shared=matches.find(s=>s.bones.every((bone,i)=>bone===original.bones[i]));
+  if(!shared){matches.push(original);return;}
+  if(shared!==original)changes.push({mesh,original,shared});
+ });
+ for(const {mesh,shared} of changes)mesh.skeleton=shared;
+ return ()=>{
+  for(const {mesh,original,shared} of changes)if(mesh.skeleton===shared)mesh.skeleton=original;
+  changes.length=0;
+ };
+}
+
+export function patrolPilotBatches(root:T.Object3D,aircraft:T.Object3D=root){
+ const restorePalettes=sharePatrolPalettes(aircraft);
  const byMaterial=new Map<T.MeshStandardMaterial,Part[]>();
  root.traverse(node=>{
   if(!(node instanceof T.SkinnedMesh)||!(node.material instanceof T.MeshStandardMaterial)||
@@ -94,7 +123,7 @@ export function patrolPilotBatches(root:T.Object3D){
  const groups=Array.from(byMaterial.values(),makeGroup).filter(g=>g!==undefined);
  const projection=new T.Matrix4(),frustum=new T.Frustum();
  function end(){for(const g of groups)g.end();}
- return {groups,end,dispose(){for(const g of groups)g.dispose();},
+ return {groups,end,dispose(){try{for(const g of groups)g.dispose();}finally{restorePalettes();}},
   begin(camera:T.Camera){
    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
    frustum.setFromProjectionMatrix(projection,T.WebGLCoordinateSystem,camera.reversedDepth);

@@ -77,7 +77,7 @@ export class AutonomousJetsonPatrol{
    if(this.destroyed){model.dispose();return;}
    this.aircraft=model;model.root.name='Autonomous Jetson ONE · Belle Isle coastline patrol';
    model.firstPerson(false);model.root.visible=false;
-   this.pilot=patrolPilotBatches(model.rider);
+   this.pilot=patrolPilotBatches(model.rider,model.root);
    this.scene.add(model.root);
   }catch(error){
    this.retryAfter=now+45;
