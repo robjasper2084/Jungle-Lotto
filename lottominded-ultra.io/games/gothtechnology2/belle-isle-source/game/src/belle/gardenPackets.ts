@@ -7,7 +7,21 @@ type Item=ReturnType<T.WebGLRenderer['renderLists']['get']>['opaque'][number];
 type Member={tile:Tile;matrix:T.InstancedBufferAttribute;tint:T.InstancedBufferAttribute;mv:number;cv:number;count:number};
 type Packet={mesh:Tile;members:Member[];frame:number;skip:Set<T.Object3D>};
 const owned=new WeakSet<T.Object3D>();
-export function gardenTile(tile:T.InstancedMesh){owned.add(tile);}
+// Gardens are complete before the renderer is installed. Only the original
+// direct-child rock and crown tiles have this structure. Never register flowers,
+// the moving leaf tiles, custom assets, or draws outside a reference garden.
+function collectGardenTiles(scene:T.Scene){
+ for(const root of scene.children){
+  if(!(root instanceof T.Group)||!root.name.endsWith(' reference garden'))continue;
+  for(const tile of root.children){
+   if(!(tile instanceof T.InstancedMesh)||!(tile.geometry instanceof T.IcosahedronGeometry)||
+    !(tile.material instanceof T.MeshStandardMaterial)||!tile.instanceColor||!tile.receiveShadow)continue;
+   const name=tile.material.name;
+   if((name==='Reference shoreline limestone'&&!tile.castShadow)||
+      (name==='Reference shaded inner canopy'&&tile.castShadow))owned.add(tile);
+  }
+ }
+}
 
 function compatible(item:Item,first:Tile){
  const t=item.object as Tile;
@@ -19,6 +33,7 @@ function compatible(item:Item,first:Tile){
 
 export function installGardenPackets(renderer:T.WebGLRenderer,scene:T.Scene,playing:()=>boolean){
  if(T.REVISION!=='185')return;
+ collectGardenTiles(scene);
  const packets=new WeakMap<T.Material,Packet>(),direct=renderer.renderBufferDirect;
  const hidden=new T.MeshStandardMaterial();hidden.visible=false;
  const wrapped:T.WebGLRenderer['renderBufferDirect']=function(this:T.WebGLRenderer,camera,world,geometry,material,object,group){

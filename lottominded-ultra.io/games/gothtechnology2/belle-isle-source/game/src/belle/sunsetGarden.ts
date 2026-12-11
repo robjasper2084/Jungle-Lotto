@@ -1,4 +1,3 @@
-import {gardenTile} from './gardenPackets.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
@@ -59,7 +58,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  for(const [key,size] of crownTileSizes){
   const crown=new T.InstancedMesh(crownGeometry,crownMaterial,size);
   crown.castShadow=true;crown.receiveShadow=true;crown.count=0;
-  crownTiles.set(key,crown);root.add(crown);gardenTile(crown);
+  crownTiles.set(key,crown);root.add(crown);
  }
  const tones=[0xeaae25,0x76933b,0xc28019,0x9f9b2f,0xf1b730,0x658441];let leafCount=0;
  for(const [index,p] of sites.entries()){
@@ -103,7 +102,7 @@ export async function addSunsetGarden(scene:T.Scene,map:ParkMap,terrain:ParkTerr
  for(const tile of rockTiles.values()){
   const shore=new T.InstancedMesh(shoreGeometry,stone,tile.length);
   tile.forEach(({matrix,lightness},i)=>{shore.setMatrixAt(i,matrix);shore.setColorAt(i,color.setHSL(.075,.13,lightness));});
-  shore.receiveShadow=true;shore.computeBoundingSphere();root.add(shore);gardenTile(shore);
+  shore.receiveShadow=true;shore.computeBoundingSphere();root.add(shore);
   detailTiles.push({mesh:shore,near:shoreGeometry,far:distantStone});
  }
  // Benches and lamps are offset from route shoulders, never across travel space.

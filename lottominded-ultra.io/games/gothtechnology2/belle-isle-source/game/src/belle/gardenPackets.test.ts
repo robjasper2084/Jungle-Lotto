@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {gardenTile,installGardenPackets} from './gardenPackets.ts';
+import {installGardenPackets} from './gardenPackets.ts';
 
 function setup(){
  const scene=new T.Scene(),parent=new T.Group(),camera=new T.PerspectiveCamera();
- const material=new T.MeshStandardMaterial(),geometry=new T.BoxGeometry();
+ const material=new T.MeshStandardMaterial(),geometry=new T.IcosahedronGeometry(1,1);
+ parent.name="Sunset Point reference garden";material.name="Reference shaded inner canopy";
  scene.add(parent);
  const tiles=[1,2,3].map(i=>{
   const mesh=new T.InstancedMesh(geometry,material,i);
@@ -13,7 +14,7 @@ function setup(){
    mesh.setMatrixAt(k,new T.Matrix4().makeTranslation(i,k,0));
    mesh.setColorAt(k,new T.Color(i/4,k/4,.5));
   }
-  mesh.receiveShadow=true;mesh.castShadow=true;parent.add(mesh);gardenTile(mesh);return mesh;
+  mesh.receiveShadow=true;mesh.castShadow=true;parent.add(mesh);return mesh;
  });
  const draws:{name:string;count:number;matrix:number[];tint:number[]}[]=[];
  let opaque=tiles.map(object=>({object,geometry,material,group:null}));
