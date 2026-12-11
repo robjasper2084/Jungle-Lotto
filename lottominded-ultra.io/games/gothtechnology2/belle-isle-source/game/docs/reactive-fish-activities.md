@@ -103,11 +103,19 @@ the exact pre-feature `world.ts` bytes. It lets the historical negative controls
 keep their original four-argument call literals after the intentional fifth
 environment argument was added. Every original mutation/assertion remains; new
 negative controls reject edits in the current integration before reconstruction.
-Old historical hash expectations and existing upstream failures are unchanged.
+At feature commit `bb5129bc`, the old historical hash expectations and existing
+upstream failures were unchanged. The subsequent
+[full-application validation repair](full-application-validation-repair.md)
+preserves those original hashes and resolves all 21 failures with exact source
+reconstruction and a behavioral startup-readiness check.
 
 ## Validation and release status
 
-Local verification of the integrated candidate:
+Feature verification recorded for `bb5129bc` (retained below). The subsequent
+validation repair passes the complete application suite with **3,135 passed,
+zero failures and four existing skips**, TypeScript, and the build with Pages
+feature flags. See the [repair report](full-application-validation-repair.md)
+for its exact scope and remaining release gates.
 
 | Check | Result | Scope |
 | --- | --- | --- |

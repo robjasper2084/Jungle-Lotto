@@ -1,12 +1,15 @@
 /** Test-only exact autonomous-world receipt.
  * The four approved additive insertions are removed only when the complete
  * integrated source matches its pinned Git blob SHA. The restored source must
- * match the previously reviewed merged world byte-for-byte. No runtime code
+ * match the previously reviewed merged world byte-for-byte. Later aquatic and
+ * production edits first pass their own whole-file-pinned inverse receipts.
+ * No runtime code
  * imports this helper; game graphics, collisions and wildlife remain raw.
  */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {reviewedAquaticWorldSource} from './aquaticWorldSourceProjection.test-support.ts';
+import {reviewedProductionSource} from './productionSourceProjection.test-support.ts';
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 export const AUTONOMOUS_WORLD_INTEGRATED_BLOB='a8c6b8b3d7f7527ac30e01cb98847b61b388ae98';
 export const AUTONOMOUS_WORLD_PREVIOUS_BLOB='17a528e1bafc7180e0bd7d14f1b4548e2a41b9f4';
@@ -20,7 +23,9 @@ const additions=[
  * wildlife and merged-source checks reject that raw candidate as before. */
 export function reviewedAutonomousWorldSource(file:string,bytes:Buffer):Buffer{
  bytes=reviewedAquaticWorldSource(file,bytes);
- if(file!=='src/belle/world.ts'||blob(bytes)!==AUTONOMOUS_WORLD_INTEGRATED_BLOB)return bytes;
+ if(file!=='src/belle/world.ts')return bytes;
+ bytes=reviewedProductionSource(file,bytes);
+ if(blob(bytes)!==AUTONOMOUS_WORLD_INTEGRATED_BLOB)return bytes;
  let text=bytes.toString('utf8');
  for(const addition of additions){
   assert.equal(text.split(addition).length,2,'Exact reviewed autonomous world insertion');

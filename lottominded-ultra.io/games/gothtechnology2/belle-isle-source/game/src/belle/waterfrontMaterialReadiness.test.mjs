@@ -12,7 +12,8 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
-import {reviewedAquaticWorldSource} from './aquaticWorldSourceProjection.test-support.ts';
+import {reviewedAquaticWorldSource,AQUATIC_WORLD_INTEGRATED_BLOB} from './aquaticWorldSourceProjection.test-support.ts';
+import {reviewedProductionSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -272,8 +273,8 @@ const mergedParentPins=[
 test('the exact merged collision and world bytes recover both parents and the same unchanged historical authority',async()=>{
  for(const [file,mergedPin,branchPin,mainPin,historicalPin]of mergedParentPins){
   const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
-  // Only the exact known additive autonomous world may be projected back to
-  // the previously pinned merged source; unrelated edits remain disallowed.
+  // Each aquatic, production and autonomous stage must recover its exact
+  // prior pinned source; unrelated edits remain disallowed at every stage.
   assert.equal(collisionSourceBlob(reviewedAutonomousWorldSource(file,raw)),mergedPin,file+' exact reviewed merge');
   const historical=historicalCollisionSource(file,raw);
   assert.equal(collisionSourceBlob(historical),historicalPin);
@@ -316,8 +317,12 @@ test('merged source qualification rejects undeclared changes in both companion p
 });
 
 test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
- const world=await readFile(new URL('./world.ts',import.meta.url));
- assert.equal(collisionSourceBlob(world),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
+ const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
+ assert.equal(collisionSourceBlob(world),AQUATIC_WORLD_INTEGRATED_BLOB);
+ const production=reviewedAquaticWorldSource('src/belle/world.ts',world);
+ assert.equal(collisionSourceBlob(production),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
+ const prior=reviewedProductionSource('src/belle/world.ts',production);
+ assert.equal(collisionSourceBlob(prior),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
  const restored=reviewedAutonomousWorldSource('src/belle/world.ts',world);
  assert.equal(collisionSourceBlob(restored),AUTONOMOUS_WORLD_PREVIOUS_BLOB);
  assert.notDeepEqual(restored,world,'Autonomous additions remain active in the game');
@@ -325,6 +330,10 @@ test('autonomous additions reconstruct exact original world and reject every unp
   'Previously reviewed world remains unchanged');
  for(const [from,to] of [
   ['AutonomousUnicyclist','UnauthorizedUnicyclist'],
+  ['preloadUnicyclist:()=>unicyclist.preload()','preloadUnicyclist:()=>Promise.resolve()'],
+  ['prepareNearbyBerths:(x:number,z:number,view:T.Camera)=>docks.prepareNear(x,z,view)','prepareNearbyBerths:()=>Promise.resolve()'],
+  ['await warmLandmarkPrograms(renderer,root,view,scene);',''],
+  ['docks(x,z,time,camera);','docks(x,z,time);'],
   ["from './autonomousJetsonPatrol.ts'","from './fakePatrol.ts'"],
   ['roadFleetVehicles??[]','[]'],
   ["has('check')","has('ignore-safety')"],
@@ -337,5 +346,8 @@ test('autonomous additions reconstruct exact original world and reject every unp
   const candidate=Buffer.from(changed);
   assert.notEqual(collisionSourceBlob(candidate),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
   assert.throws(()=>mergedParentSource('src/belle/world.ts',candidate,'main'),/Exact reviewed merged source/);
+  assert.throws(()=>wildlifeOriginalIntegratedSource('src/belle/world.ts',candidate),/Exact reviewed world wildlife integration/);
+  assert.throws(()=>historicalCollisionSource('src/belle/world.ts',candidate),/Exact reviewed world wildlife integration/);
+  assert.throws(()=>originalWorldAuthoritySource(candidate,helper),/Exact reviewed world wildlife integration/);
  }
 });
