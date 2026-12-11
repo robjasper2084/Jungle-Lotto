@@ -1,0 +1,118 @@
+name: Belle Isle native warmup diagnostics (not release acceptance)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-warmup-diagnostic.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideShadowWarmup.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/landmarkPrograms.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-warmup-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Exact merge source that produced the archived first-bridge-view native failure.
+  BELLE_WARMUP_BASELINE: 'c16e1fdc62e061a7cbe703c9b32da9cd0df6724c'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [baseline, candidate]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify diagnostic guards and forwarding against the checked-out source
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node --check scripts/warmup-diagnostic-probe.js
+          node --check scripts/warmup-diagnostic-runner.mjs
+          node --test scripts/warmup-diagnostic.test.mjs
+      - name: Prepare a separate exact-source worktree
+        env:
+          REVISION: ${{ matrix.revision }}
+        run: |
+          warmup_source_sha="$GITHUB_SHA"
+          if [ "$REVISION" = baseline ]; then
+            warmup_source_sha="$BELLE_WARMUP_BASELINE"
+            git fetch --depth=1 origin "$warmup_source_sha"
+          fi
+          git worktree add --detach "$RUNNER_TEMP/belle-warmup-diagnostic" "$warmup_source_sha"
+          echo "BELLE_WARMUP_SOURCE_SHA=$warmup_source_sha" >> "$GITHUB_ENV"
+      - name: Verify the unmodified source and focused original preparation contracts
+        run: |
+          cd "$RUNNER_TEMP/belle-warmup-diagnostic/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game"
+          npm ci
+          npm run check
+          node --test src/belle/rideShadowWarmup.test.ts src/belle/sceneWarmup.test.ts src/belle/sceneWarmupRecovery.test.ts
+      - name: Apply guarded observations only in the diagnostic copy
+        run: node lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-source.mjs prepare "$RUNNER_TEMP/belle-warmup-diagnostic" "$BELLE_WARMUP_SOURCE_SHA"
+      - name: Typecheck and build only the diagnostic copy
+        run: |
+          cd "$RUNNER_TEMP/belle-warmup-diagnostic/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game"
+          npm run check
+          npm run build
+      - name: Seal original and instrumented source plus build digests
+        run: node lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-source.mjs seal "$RUNNER_TEMP/belle-warmup-diagnostic" "$BELLE_WARMUP_SOURCE_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: warmup-diagnostic-game-${{ matrix.revision }}
+          path: ${{ runner.temp }}/belle-warmup-diagnostic/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 2
+
+  native:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [baseline, candidate]
+        device: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: warmup-diagnostic-game-${{ matrix.revision }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install the original native Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Observe original startup views on Metal (desktop High or phone Smooth)
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_WARMUP_DEVICE: ${{ matrix.device }}
+          BELLE_WARMUP_REVISION: ${{ matrix.revision }}
+          BELLE_WARMUP_SOURCE_SHA: ${{ matrix.revision == 'baseline' && env.BELLE_WARMUP_BASELINE || github.sha }}
+        run: node scripts/warmup-diagnostic-runner.mjs
+      - name: Retain diagnostic failures and provenance separately from acceptance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warmup-diagnostic-${{ matrix.revision }}-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/warmup-diagnostic/${{ matrix.revision }}/${{ matrix.device }}/
+          if-no-files-found: warn
+          retention-days: 14

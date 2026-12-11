@@ -192,7 +192,7 @@ export function car(id,player=false){
   patch=new T.Mesh(g[0],shell(u,true));door.add(patch);root.add(door);
   door.position.set(.88,.87,.97);patch.position.copy(door.position).negate();door.visible=false;
  }
- return {root,door,motion,lamps,
+ return {root,door,exterior:mesh,motion,lamps,
   get siren(){return sirenMuted()?0:tone},
   audio(on,remoteMode,dist=0){
    if(!police)return;

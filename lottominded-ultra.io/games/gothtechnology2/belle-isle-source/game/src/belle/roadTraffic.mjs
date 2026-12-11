@@ -5,6 +5,8 @@ import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {CadillacRide,cadillacModel,cloneCadillacModel} from './cadillacRide.ts';
 
 const isCadillac=v=>v.kind==='cadillac'||v.kind==='hydraulic-cadillac';
+const bridgeCadillacs=new WeakMap();
+export function preloadBridgeCadillac(scene){return bridgeCadillacs.get(scene)?.();}
 export function streets(scene,map,terrain,city,street,junctions){
  const toggle=document.getElementById('car-traffic');
  if(toggle){
@@ -34,10 +36,18 @@ export function streets(scene,map,terrain,city,street,junctions){
  let sim,ready=false,then=0,dt=0,loading=false;
  let parking;
  const views=new Set(),players=new Map();
+ let shaderPreload;
+ bridgeCadillacs.set(scene,async()=>{
+  if(!sim||localStorage.getItem('belle-car-traffic')==='off')return;
+  const vehicle=sim.vehicles.find(v=>v.kind==='cadillac');
+  if(!vehicle)return;
+  if(!vehicle.actor&&!vehicle.actorLoading)shaderPreload=vehicle;
+  await prepareCadillac(vehicle,then);
+  return vehicle.actor?.ride.model;
+ });
  function prepareCadillac(v,time){
-  if(v.actor||v.actorLoading||(v.actorRetryAt??0)>time)return;
-  v.actorLoading=true;
-  void cadillacModel(v.kind).then(source=>{
+  if(v.actor||(v.actorRetryAt??0)>time)return;
+  return v.actorLoading??=cadillacModel(v.kind).then(source=>{
    const owned=cloneCadillacModel(source);
    try{
     const actor=new CadillacRide(owned.model,terrain,undefined,v.kind);
@@ -49,9 +59,13 @@ export function streets(scene,map,terrain,city,street,junctions){
   }).catch(error=>{
    console.warn('Autonomous Cadillac model not ready',error);
    v.actorRetryAt=time+30;
-  }).finally(()=>{v.actorLoading=false;});
+  }).finally(()=>{v.actorLoading=undefined;});
  }
  function paintCadillac(v,p,night,time,visible=true){
+  if(v===shaderPreload){
+   if(!visible||v.d>=700)return;
+   shaderPreload=undefined;
+  }
   if(!v.actor){if(v.d<700)prepareCadillac(v,time);return;}
   const ride=v.actor.ride,parked=v.mode==='parked'||v.mode==='predepart';
   ride.model.visible=visible;
