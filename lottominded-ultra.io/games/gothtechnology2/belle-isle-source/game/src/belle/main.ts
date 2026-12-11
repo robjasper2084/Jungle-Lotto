@@ -1132,7 +1132,15 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   // work, only for the native OneWheel path whose cold variants were measured.
   const bridgeUnicyclist=appleMetal&&!choice.water&&choice.vehicle==='onewheel'?preloadBridgeUnicyclist(scene):undefined;
   status('Preparing handheld camera shaders');
-  await photo?.prepareCarriedCamera(renderer,camera);
+  // The software renderer already has a complete title frame. Starting the
+  // wheel invalidates the paused title revision, so a full island redraw can
+  // otherwise enter the queue during the async camera load, ahead of the
+  // first ride fence. Keep the existing frame until ride preparation takes over.
+  const holdWheelPreview=softwareStartup&&!choice.water&&choice.vehicle==='onewheel'&&!active&&!vr?.active;
+  const wasPreparing=scenePreparing;
+  if(holdWheelPreview)scenePreparing=true;
+  try{await photo?.prepareCarriedCamera(renderer,camera);}
+  finally{if(holdWheelPreview){scenePreparing=wasPreparing;resetFrameClock=true;}}
   setWheelProfile(core,choice.wheelModel);
   if(isCadillacVariant(choice.vehicle)){
   realLocation?.stopFollow('Avatar follow stopped for the Cadillac.');status('Preparing your car');
