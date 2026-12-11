@@ -4,7 +4,7 @@ import {car,loadCar} from './roadCars.mjs';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {CadillacRide,cadillacModel,cloneCadillacModel} from './cadillacRide.ts';
 
-const isCadillac=v=>v.kind==='cadillac'||v.kind==='hydraulic-cadillac';
+const isCadillac=v=>v.kind==='cadillac';
 const bridgeCadillacs=new WeakMap();
 export function preloadBridgeCadillac(scene){return bridgeCadillacs.get(scene)?.();}
 export function streets(scene,map,terrain,city,street,junctions){
@@ -51,7 +51,7 @@ export function streets(scene,map,terrain,city,street,junctions){
    const owned=cloneCadillacModel(source);
    try{
     const actor=new CadillacRide(owned.model,terrain,undefined,v.kind);
-    actor.model.name=v.kind==='cadillac'?'Ambient gray Cadillac':'Ambient hydraulic Cadillac';
+    actor.model.name='Ambient gray Cadillac';
     actor.model.visible=false;actor.riding=true;
     scene.add(actor.model);
     v.actor={ride:actor,dispose(){actor.dispose();owned.dispose();actor.model.removeFromParent();}};

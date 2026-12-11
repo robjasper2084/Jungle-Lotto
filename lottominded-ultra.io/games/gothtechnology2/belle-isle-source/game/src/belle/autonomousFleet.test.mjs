@@ -4,7 +4,7 @@ import {performance} from 'node:perf_hooks';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {test} from 'node:test';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
-import {parkingBays,parkingPose,seedAutonomousFleet,islandTrafficPaths,insideIsland,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
+import {parkingBays,parkingPose,seedAutonomousFleet,seedIslandChryslers,islandTrafficPaths,insideIsland,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
 import {AutonomousJetsonPatrol,preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {traffic} from './roadFlow.mjs';
 import {routes as buildRoadRoutes} from './carRoutes.mjs';
@@ -234,18 +234,17 @@ test('measured startup batch geometry work beats identical sequential output',()
  assert.ok(improvement>=.15,'reject negligible optimization: measured median startup build must improve by >=15%');
 });
 
-test('two Cadillacs join Chrysler traffic and automatically enter/leave parking',()=>{
+test('the silver Cadillac joins Chrysler traffic and automatically enters and leaves parking',()=>{
  const routes=[road('Casino Way',0),road('Strand Drive',250)];
  const mainland=road('East Jefferson Avenue',700);
  const fleet=traffic([...routes,mainland],ground,ground.map);
  assert.equal(fleet.vehicles.length,ISLAND_TRAFFIC_TOTAL);
  assert.equal(fleet.diagnostics().chryslers,8);
- assert.equal(fleet.diagnostics().cadillacs,2);
+ assert.equal(fleet.diagnostics().cadillacs,1);
  assert.equal(fleet.diagnostics().islandOnly,true);
  assert.ok(fleet.vehicles.every(v=>v.path!==mainland));
- assert.equal(fleet.vehicles.filter(v=>v.featured).length,2);
- assert.deepEqual(new Set(fleet.vehicles.filter(v=>v.featured).map(v=>v.kind)),
-  new Set(['cadillac','hydraulic-cadillac']));
+ assert.deepEqual(fleet.vehicles.filter(v=>v.featured).map(v=>v.kind),['cadillac']);
+ assert.ok(fleet.vehicles.every(v=>v.kind!=='hydraulic-cadillac'));
  assert.ok(fleet.vehicles.some(v=>v.kind.startsWith('chrysler')));
  const seen=new Set();
  let observedParkingSteer=false;
@@ -259,7 +258,7 @@ test('two Cadillacs join Chrysler traffic and automatically enter/leave parking'
    }
   }
  }
- assert.ok(observedParkingSteer,'Cadillacs visibly steer into parking rather than sliding sideways');
+ assert.ok(observedParkingSteer,'The silver Cadillac visibly steers into parking rather than sliding sideways');
  assert.ok(seen.has('parked'),'at least one featured car completes a parking maneuver');
  assert.ok(seen.has('predepart'),'the car prepares to close up before rejoining traffic');
 });
@@ -268,25 +267,26 @@ test('mainland and bridge approaches never produce ambient island traffic',()=>{
  assert.deepEqual(islandTrafficPaths([offIsland,onIsland],island),[onIsland]);
  assert.deepEqual(islandTrafficPaths([offIsland],island),[]);
 });
-test('new Cadillac seeds have a safe initial gap',()=>{
+test('Chrysler traffic seeds keep a safe gap from the silver Cadillac',()=>{
  const vehicles=[];
- const result=seedAutonomousFleet([road('Casino Way',0),road('Strand Drive',250)],vehicles,ground);
- assert.equal(result.featured,2);
- assert.ok(Math.hypot(vehicles[0].pose.x-vehicles[1].pose.x,
-  vehicles[0].pose.z-vehicles[1].pose.z)>12);
+ const paths=[road('Casino Way',0),road('Strand Drive',250)];
+ const result=seedAutonomousFleet(paths,vehicles,ground);
+ assert.equal(result.featured,1);
+ assert.equal(seedIslandChryslers(paths,vehicles),8);
+ const [cadillac,...chryslers]=vehicles;
+ assert.ok(chryslers.every(v=>Math.hypot(cadillac.pose.x-v.pose.x,cadillac.pose.z-v.pose.z)>=23));
 });
 
-test('actual Belle Isle road map supports ten island-only ambient cars with two parking Cadillacs',()=>{
+test('actual Belle Isle road map supports nine island-only ambient cars with one parking Cadillac',()=>{
  const mapGround={...ground,map:islandMap};
  const routed=buildRoadRoutes(islandMap,[],{signs:[],crossings:[]},[],()=>2);
  const sim=traffic(routed,mapGround,islandMap);
- assert.equal(sim.vehicles.length,10,'exactly two Cadillacs and eight Chrysler 300s');
+ assert.equal(sim.vehicles.length,9,'one silver Cadillac and eight Chrysler 300s');
  assert.equal(sim.diagnostics().islandOnly,true);
  assert.equal(sim.diagnostics().chryslers,8);
  const featured=sim.vehicles.filter(v=>v.featured);
- assert.equal(featured.length,2);
- assert.equal(featured.filter(v=>v.parkBay).length,2,
-  'mapped wide paved roads should supply separate valid Cadillac parking bays');
+ assert.deepEqual(featured.map(v=>v.kind),['cadillac']);
+ assert.ok(featured[0].parkBay,'the silver Cadillac retains a valid parking bay');
  for(const v of sim.vehicles){
   assert.ok(islandTrafficPaths([v.path],islandMap.island).includes(v.path));
   assert.ok(!/Jefferson|Grand Boulevard/.test(v.pose.road),'not on mainland');
