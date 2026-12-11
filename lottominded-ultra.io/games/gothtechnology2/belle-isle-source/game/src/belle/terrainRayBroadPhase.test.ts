@@ -116,3 +116,32 @@ test('panel points preserve tangencies, remote walls, water, custom obstacles an
  terrain.obstructed=()=>true;
  assert.equal(blocked(x-3,z,.125),true);
 });
+
+test('scoped monument checks preserve hits at the sweep boundary and use the full queries outside it',()=>{
+ const terrain=new ParkTerrain(map,true),x=100000,z=100000;
+ terrain.land=()=>true;
+ terrain.boxes=[];
+ terrain.monuments.splice(0,terrain.monuments.length,
+  {x:x+4,z,radius:.75,height:2},
+  {x:x+6.5,z,radius:1,height:2},
+  {x:x+8,z:z+3,radius:.4,height:2},
+  {x:x-12,z:z-2,radius:1,height:2});
+ const local=terrain.footprintClearance(x,z,6);
+ for(const dx of [-12,-4,0,4,5.5,6,6.5,8]){
+  for(const dz of [-2,0,.75,.75+1e-9,1,3]){
+   for(const half of [0,.15,1]){
+    assert.equal(local.obstructed(x+dx,z+dz,half),terrain.obstructed(x+dx,z+dz,half));
+    for(const max of [.02,1,5,12]){
+     const origin={x:x+dx,y:3,z:z+dz};
+     for(const direction of [{x:1,y:0,z:0},{x:-1,y:0,z:0},{x:.6,y:.01,z:.8}]){
+      assert.equal(local.raycast(origin,direction,max,half),terrain.raycastObstacle(origin,direction,max,half));
+     }
+    }
+   }
+  }
+ }
+ assert.equal(local.raycast({x,y:3,z:z+.75},{x:1,y:0,z:0},5,0),4);
+ assert.equal(local.obstructed(x+5.6,z,0),true);
+ terrain.obstructed=()=>true;
+ assert.equal(local.obstructed(x,z,0),true);
+});
