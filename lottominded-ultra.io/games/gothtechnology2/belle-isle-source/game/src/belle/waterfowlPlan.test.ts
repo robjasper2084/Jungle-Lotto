@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WATERFOWL,NATIVE_DIVING_DUCKS,canalWaterfowl,waterfowlPose} from './waterfowlPlan.ts';
-import {addWaterfowl} from './waterfowl.ts';
+import {addWaterfowl,waterfowlWarmupBody} from './waterfowl.ts';
 import {Scene} from 'three';
 import {inside,segment,type ParkMap} from './terrain.ts';
 const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
@@ -44,6 +44,8 @@ test('a diving flock leaves the scene and returns with its original meshes and s
  assert(diving);
  const mesh=diving.children[0];
  assert.equal(flock.warmupBody,warm.children[0]);
+ assert.equal(waterfowlWarmupBody(scene),warm.children[0]);
+ assert.throws(()=>waterfowlWarmupBody(new Scene()),/no prepared waterfowl/);
  assert('material' in mesh);
  assert.equal(mesh.material,flock.warmupBody.material);
  flock.update(1,10000,10000);

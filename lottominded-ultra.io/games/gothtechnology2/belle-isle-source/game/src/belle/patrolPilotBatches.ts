@@ -101,4 +101,3 @@ export function patrolPilotBatches(root:T.Object3D){
    try{for(const g of groups)g.begin(camera,frustum,projection);}catch(error){end();throw error;}
   }};
 }
-

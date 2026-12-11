@@ -196,12 +196,12 @@ test('iPad crossing prepares the actual rider and shared plumage in the existing
  const select=view.indexOf('const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;');
  const dock=view.indexOf('await world.prepareNearbyBerths(x,z,view)');
  const update=view.indexOf('world.update(clock,x,z,view,false,false)');
- const compile=view.indexOf('if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[world.waterfowlWarmupBody],view,scene)');
+ const compile=view.indexOf('if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[waterfowlWarmupBody(scene)],view,scene)');
  const submit=view.indexOf('await warmRideShadows(renderer,scene,rider');
  assert(select>=0&&select<dock&&dock<update&&update<compile&&compile<submit);
- assert.equal(view.split('world.waterfowlWarmupBody').length,2);
+ assert.equal(view.split('waterfowlWarmupBody(scene)').length,2);
  assert(view.slice(submit).includes('restoreRider?.()'));
- assert(read('world.ts').includes('waterfowlWarmupBody:waterfowl.warmupBody'));
+ assert(read('waterfowl.ts').includes('warmupBodies.set(scene,birds[0].body)'));
 });
 
 test('the native bridge preflight stays inside covered Metal views and retains the full draw',()=>{

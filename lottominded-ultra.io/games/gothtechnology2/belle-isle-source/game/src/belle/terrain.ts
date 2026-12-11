@@ -136,15 +136,7 @@ export class ParkTerrain implements TerrainSampler{
     Math.min(origin.z,endZ)-pad>=minZ&&Math.max(origin.z,endZ)+pad<=maxZ;
    return local?this.obstacleRay(origin,direction,max,half,false,boxes,decks):this.raycastObstacle(origin,direction,max,half);
   };
-  // A moving panel tests solid obstacles even above water. Keep this query
-  // separate from clear(), which also enforces the road travel boundary.
-  const obstructed=(px:number,pz:number,margin:number)=>{
-   const pad=margin+16*Number.EPSILON*Math.max(1,Math.abs(px),Math.abs(pz),Math.abs(margin));
-   const local=this.obstructed===ParkTerrain.prototype.obstructed&&margin>=0&&Number.isFinite(pad)&&
-    px-pad>=minX&&px+pad<=maxX&&pz-pad>=minZ&&pz+pad<=maxZ;
-   return local?this.obstructed(px,pz,margin,boxes):this.obstructed(px,pz,margin);
-  };
-  return Object.assign(clear,{raycast,obstructed});
+  return Object.assign(clear,{raycast});
  }
  obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
  obstructedWithRockSupport(x:number,z:number,margin:number,supportRocks:readonly RockSupportCenter[]){

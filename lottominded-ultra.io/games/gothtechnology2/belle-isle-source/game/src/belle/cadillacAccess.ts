@@ -1,4 +1,22 @@
 import * as T from 'three';
+import {ParkTerrain} from './terrain.ts';
+
+/** Preserve the terrain authority and narrow only one synchronous panel sweep. */
+export function panelObstacles(terrain:CarGround,x:number,z:number,radius:number){
+  if(!(terrain instanceof ParkTerrain)||terrain.obstructed!==ParkTerrain.prototype.obstructed)return terrain.obstructed.bind(terrain);
+  const minX=x-radius,maxX=x+radius,minZ=z-radius,maxZ=z+radius;
+  const boxes=terrain.boxes.filter(b=>b.minX<=maxX&&b.maxX>=minX&&b.minZ<=maxZ&&b.maxZ>=minZ);
+  // A moving panel tests solid obstacles even above water. Keep this query
+  // separate from clear(), which also enforces the road travel boundary.
+  const obstructed=(px:number,pz:number,margin:number)=>{
+   const pad=margin+16*Number.EPSILON*Math.max(1,Math.abs(px),Math.abs(pz),Math.abs(margin));
+   const local=terrain.obstructed===ParkTerrain.prototype.obstructed&&margin>=0&&Number.isFinite(pad)&&
+    px-pad>=minX&&px+pad<=maxX&&pz-pad>=minZ&&pz+pad<=maxZ;
+   return local?terrain.obstructed(px,pz,margin,boxes):terrain.obstructed(px,pz,margin);
+  };
+  return obstructed;
+}
+
 import type {CarGround} from './carController.ts';
 import selections from './cadillacAccessParts.json' with {type:'json'};
 
@@ -109,7 +127,7 @@ export class CadillacAccess{
     // its complete lists for every point or ray outside the footprint.
     const center=this.body.matrixWorld.elements;
     const local=terrain.footprintClearance?.(center[12],center[14],6);
-    const blocked=local?.obstructed??terrain.obstructed.bind(terrain);
+    const blocked=local?.obstructed??panelObstacles(terrain,center[12],center[14],6);
     const cast=local?.raycast??terrain.raycastObstacle.bind(terrain);
     for(let step=0;step<=steps;step++){
       const angle=T.MathUtils.lerp(from,to,step/steps);
