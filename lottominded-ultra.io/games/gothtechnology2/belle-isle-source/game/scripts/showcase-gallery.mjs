@@ -81,6 +81,14 @@ try{
  const page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  page.setDefaultTimeout(150000);
  page.on('pageerror',error=>report.errors.push(error.message));
+ report.preparationWarnings=[];
+ page.on('console',async message=>{
+  if(message.type()!=='warning'||!message.text().includes('preparation failed'))return;
+  const warning=message.text().slice(0,1300);
+  const args=await Promise.all(message.args().map(a=>a.evaluate(v=>v instanceof Error?v.stack?.slice(0,1800):undefined).catch(()=>undefined)));
+  report.preparationWarnings.push({warning,stacks:args.filter(Boolean)});
+  console.log('Belle ride warning',JSON.stringify(report.preparationWarnings.at(-1)));
+ });
  page.on('console',msg=>{if(msg.type()==='error')report.errors.push(msg.text());});
  page.on('response',r=>{if(r.status()>=400)report.errors.push('HTTP '+r.status()+' '+r.url());});
  page.on('requestfailed',request=>report.failedRequests.push((request.failure()?.errorText||'network failure')+' '+request.url()));
