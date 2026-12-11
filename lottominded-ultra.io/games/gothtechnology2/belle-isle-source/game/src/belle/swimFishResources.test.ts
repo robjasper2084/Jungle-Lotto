@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import * as T from 'three';
 import {caughtFish} from './fishingModels.ts';
 import {swimFish} from './swimFish.ts';
+import {pinnedFishBaseline} from './pinnedFishBaseline.test-support.ts';
 
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function attributeSnapshot(attribute:T.BufferAttribute|T.InterleavedBufferAttribute){
@@ -42,11 +43,12 @@ function release(root:T.Object3D){
  for(const material of materials)material.dispose();
 }
 const groups=[0,1,2,3].map(kind=>({kind,x:kind*9-12,y:-1.5-kind*.25,z:kind*3-4,seed:kind*17}));
-function swimmingTrace(times:readonly number[],transitions=false){
- const scene=new T.Scene(),update=swimFish(scene),banks=scene.children as T.InstancedMesh[];
+function swimmingTrace(times:readonly number[],transitions=false,create=swimFish,alterPose=false){
+ const scene=new T.Scene(),update=create(scene),banks=scene.children as T.InstancedMesh[];
  const frames:unknown[]=[];
  const record=(time:number,shoals=groups)=>{
   update(time,shoals);
+  if(alterPose&&banks[0].count)banks[0].instanceMatrix.array[12]+=.01;
   frames.push({time,banks:banks.map(mesh=>({count:mesh.count,visible:mesh.visible,frustumCulled:mesh.frustumCulled,
    matrices:attributeSnapshot(mesh.instanceMatrix),version:mesh.instanceMatrix.version,
    sphere:mesh.boundingSphere?{center:mesh.boundingSphere.center.toArray(),radius:mesh.boundingSphere.radius}:null}))});
@@ -72,11 +74,7 @@ const BASELINE={
   'd51ded84b1e2e5c2276d59bf2937e62c3ed3203f9f23b029dd8026553db68fa1'
  ],
  swimmingMaterials:Array(4).fill('247e3b0472643b7c729e0cbe8ef53d5a21505ece1aa180a8428e569631275720'),
- originalDiscardedRays:{geometries:20,materials:4,positionBytes:1728},
- poses:{normal:'f9c46ea2c4b909965cf559ea443a6da60367b4b43a83efb17939a886b6261f31',
-  slowClock:'3c039e4c1ea68bd36ef44bd8c339944f72699067a2d035c37f7913fc76aa0a8b',
-  frozen:'f7290a6c280e0ab658483d0126de5725d921481add57c8fd2e09b62dbbcd2d74',
-  transitions:'f28c79897d7511acd9de0c6ac61f2aac545655f642d2a2d6753a64d4d9b26df7'}
+ originalDiscardedRays:{geometries:20,materials:4,positionBytes:1728}
 };
 
 test('school conversion retains every authored mesh byte and close-up fishing retains its fin rays',()=>{
@@ -107,11 +105,16 @@ test('swimming geometry, indices, normals, colours, materials and shader source 
  }finally{release(scene);}
 });
 
-test('normal, slow, frozen and re-entry clocks retain exact original poses, counts, visibility and upload cadence',()=>{
- assert.equal(swimmingTrace(Array.from({length:121},(_,i)=>i/60)),BASELINE.poses.normal);
- assert.equal(swimmingTrace(Array.from({length:121},(_,i)=>i/240)),BASELINE.poses.slowClock);
- assert.equal(swimmingTrace(Array(20).fill(1)),BASELINE.poses.frozen);
- assert.equal(swimmingTrace([0,1/120,1/60,1/15,1/15,1/15+1e-10,.5],true),BASELINE.poses.transitions);
+test('normal, slow, frozen and re-entry clocks retain exact original poses, counts, visibility and upload cadence',async()=>{
+ const baseline=await pinnedFishBaseline();
+ const cases=[{name:'normal',times:Array.from({length:121},(_,i)=>i/60)},
+  {name:'slow clock',times:Array.from({length:121},(_,i)=>i/240)},
+  {name:'frozen',times:Array(20).fill(1)},
+  {name:'re-entry',times:[0,1/120,1/60,1/15,1/15,1/15+1e-10,.5],transitions:true}];
+ for(const {name,times,transitions=false} of cases){
+  assert.equal(swimmingTrace(times,transitions),swimmingTrace(times,transitions,baseline.swimFish),name+' matches exact reference bytes on this runtime');
+ }
+ assert.notEqual(swimmingTrace([0],false,swimFish,true),swimmingTrace([0],false,baseline.swimFish),'negative control rejects changed pose bytes without a tolerance');
 });
 
 test('fish conversion releases only private source and copied construction resources, once each',()=>{

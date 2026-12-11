@@ -10,6 +10,7 @@ import {registerDisplayedWater} from './displayedWater.ts';
 import {planNativeFish,nativeFishPose,createNativeFishGeometry,addNativeFish,NATIVE_FISH} from './nativeFish.ts';
 import {createDogSwimmingNavigation} from './dogSwimmingNavigation.ts';
 import {DOG_WATER_LIMITS,dogEntryPoint} from './dogSwimming.ts';
+import {pinnedFishBaseline} from './pinnedFishBaseline.test-support.ts';
 import {RideCore} from '../../runtime/ride-core/src/ridecore.ts';
 const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 function setup(){const scene=new T.Scene(),terrain=new ParkTerrain(map),surface=registerDisplayedWater(scene,map,terrain),shelf=createBeachShelf(map,(x,z)=>surface.datum(x,z)===0&&surface.isWater(x,z));return{scene,terrain,surface,shelf};}
@@ -116,9 +117,8 @@ test('the installed Three.js uploader initializes and recreates unchanged phase 
  const priorUpdates=updates;attributes=new WebGLAttributes(gl);submit();assert.equal(initialUploads,24);assert.equal(updates,priorUpdates);fish.dispose();
 });
 
-// Baseline snapshots come from unmodified ca26f829f311adc5f39cd6024e7a35938ca627e9,
-// nativeFish.ts blob 9e0dcc348d0cdd00c0fea28d29c5c029a16f945e. They contain
-// actual buffer bytes and visual state, not a second copy of the new algorithm.
+// Compare exact visual state to immutable production source on this runtime.
+// The helper verifies every pinned Git blob before evaluating the reference.
 function nativeFishVisualDigest(scene:T.Scene,stats:unknown,geometry=false){
  const hash=createHash('sha256'),json=(value:unknown)=>hash.update(JSON.stringify(value)+'\n');json(stats);
  const attribute=(a:T.BufferAttribute)=>{json([a.array.constructor.name,a.itemSize,a.normalized,a.usage,'meshPerAttribute' in a?a.meshPerAttribute:null]);hash.update(Buffer.from(a.array.buffer,a.array.byteOffset,a.array.byteLength));};
@@ -137,10 +137,10 @@ function nativeFishVisualDigest(scene:T.Scene,stats:unknown,geometry=false){
  return hash.digest('hex');
 }
 
-function nativeFishBaselineSequence(){
- const {scene,terrain,surface,shelf}=setup(),fish=addNativeFish(scene,map,terrain,shelf),camera=new T.PerspectiveCamera(65,16/9,.1,500),result:Record<string,string>={};
+function nativeFishBaselineSequence(create=addNativeFish,alterPose=false){
+ const {scene,terrain,surface,shelf}=setup(),fish=create(scene,map,terrain,shelf),camera=new T.PerspectiveCamera(65,16/9,.1,500),result:Record<string,string>={};
  result.constructed=nativeFishVisualDigest(scene,fish.stats,true);
- const sample=(name:string,time:number,running=true,reduced=false)=>{surface.prepare(time,camera.position.x,camera.position.z,0);fish.update(time,camera.position.x,camera.position.z,camera,running,reduced);result[name]=nativeFishVisualDigest(scene,fish.stats);};
+ const sample=(name:string,time:number,running=true,reduced=false)=>{surface.prepare(time,camera.position.x,camera.position.z,0);fish.update(time,camera.position.x,camera.position.z,camera,running,reduced);if(alterPose){const mesh=fishMeshes(scene).find(m=>m.count>0);if(mesh)mesh.instanceMatrix.array[12]+=.01;}result[name]=nativeFishVisualDigest(scene,fish.stats);};
  camera.position.set(1920,8,180);camera.lookAt(1900,-.6,183);
  sample('beach-first',0);sample('beach-moving',.1);sample('reduced-enter',.2,true,true);sample('reduced-moving',.3,true,true);sample('pause',.4,false);sample('long-pause',60,false);sample('resume',60.01);
  let time=60.01;
@@ -154,34 +154,8 @@ function nativeFishBaselineSequence(){
  return result;
 }
 
-test('fish buffers, material appearance, shader clocks and visibility match the pinned baseline',()=>{
- const expected:Record<string,string>={
-  constructed:'bf7a2d0924964772ba00d910a3d04eb7f495ee4a6dbc951117d169cb5743ddbe',
-  'beach-first':'745db0f793f2e8e71c227b3f2a8d6d58cb12fbbc6e6de9df2abafa1b891c047d',
-  'beach-moving':'d0bfe7d7680d92e4ccac3ceb9f24ef4aa8eb04196df3b4a18836258904c3cbd5',
-  'reduced-enter':'1cddf0372137a31498ff3068d75862b0d73b7e1152f4bdae575b3540b280c5c9',
-  'reduced-moving':'9472d79a89e10f56ddfeac976a8c445c0da7e21daf8712835b866b4b880dccc5',
-  pause:'ace8e5d1a8d5942711c9dab0ee793ca35090e0ffb6f4ce142001478fd7b5affa',
-  'long-pause':'ace8e5d1a8d5942711c9dab0ee793ca35090e0ffb6f4ce142001478fd7b5affa',
-  resume:'2c1a1033d90c8f5501552962593f2aba6b71aec295b20696230c9f98fad96a1d',
-  'shiner-12':'b1d944fab08fe16e868793a0850897a1d22fbe8b47408e0848a701c745c57a9b',
-  'shiner-45':'7a4ed24ea140cd1236b894e15dd4a3ec6d3c3dc0c6e98f87cad95982c026976f',
-  'shiner-90':'f46b71e2a8a50b471d010262a977ddc7364bc964314149fc1163748b84fde27b',
-  'perch-12':'fd7225af22c90d922973fdbfda7d957e635add3a77671dc4788d0fb7c96724b9',
-  'perch-45':'4fe86015f59c37a62823af995c3a8a55ec9ac8ca332f90d806e1aca08dc46aec',
-  'perch-90':'44b7b127d644b986f2d181c284df0d7660fba8d52db734b76f00aef24d013921',
-  'walleye-12':'4da29847054ee6c817429ce3a0eca6c1b8a6ce84820bb12c6ff61fb672f22402',
-  'walleye-45':'1ab0fee3e597e715e2dbeee465f4723e99278eb11f2ef8bf2085d69f952f716d',
-  'walleye-90':'297cd3e004dc6fc784d68e92a4dc92c4c44c084a8ebe41671469edbdd657769c',
-  'sturgeon-12':'74f4b52ec06d85f8d7c2856fb5b489e37ca7803e3b6abcd6c220f35632e3bbb8',
-  'sturgeon-45':'34376d50a6e1c51669d403fdd190dba9863cb51bc631a99b2b75336723409e14',
-  'sturgeon-90':'f35c11e3187f6860453a66098b876087486e162ca2829cf541e4e730fd2cdf5f',
-  smooth:'ef199f1ae6b948c1f755517f8fa00e1290a51c22d403105f77259bde574dc848',
-  automatic:'2da0fb1e3d609a983b6552530cdd9bbfc0ce7590e893b1497c6ccc227ba4a8b3',
-  ultra:'351b747d8fa847c9bad01ec9a35dc83926213c8105c04aacca79d5b8c3915071',
-  high:'8afe74217e6f4eb2abeace2cbafd7dc0b3a9470a6f5d7d50a7b5fa45d618ef6f',
-  culled:'66aa28a4415d74c14908d9dfaeaf86c92c45798292a44f9906f781b17e22a4a8',
-  revisit:'e2203b9c30c7bf3075656becccf832b3e8bd55ebd237d2cb00af5dcaefec9abc'
- };
+test('fish buffers, material appearance, shader clocks and visibility match the pinned baseline',async()=>{
+ const baseline=await pinnedFishBaseline(),expected=nativeFishBaselineSequence(baseline.addNativeFish);
  assert.deepEqual(nativeFishBaselineSequence(),expected);
+ assert.notDeepEqual(nativeFishBaselineSequence(addNativeFish,true),expected,'negative control detects changed instance transforms');
 });

@@ -1,0 +1,28 @@
+{
+  "file": "src/belle/world.ts",
+  "baseCommit": "e368e6363d064e2e8547ed4016544b81127fcb0c",
+  "baseBlob": "f6123b75ea02179f08f5aa3e7fdbf4b12c456833",
+  "integratedBlob": "154aeb1b71bcd13a501ac5feee440a78162ae882",
+  "edits": [
+    {
+      "offset": 3181,
+      "length": 128,
+      "baseText": ""
+    },
+    {
+      "offset": 13478,
+      "length": 666,
+      "baseText": " const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);\n"
+    },
+    {
+      "offset": 36304,
+      "length": 44,
+      "baseText": " let playerWake:{x:number;z:number;dx:number;dz:number;length:number;width:number;power:number}|null=null;\n"
+    },
+    {
+      "offset": 39006,
+      "length": 195,
+      "baseText": "water.setShipWakes([...(scene.userData.fleetWakes??(playerWake?[playerWake]:[])),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));"
+    }
+  ]
+}

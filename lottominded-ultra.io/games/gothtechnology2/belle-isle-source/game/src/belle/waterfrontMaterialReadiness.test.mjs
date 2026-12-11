@@ -12,6 +12,7 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
+import {reviewedAquaticWorldSource} from './aquaticWorldSourceProjection.test-support.ts';
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -203,7 +204,11 @@ test('wildlife source projection retains both prior integrated and archived auth
 });
 
 test('wildlife projection rejects undeclared changes in every added world integration region and fur rule',async()=>{
- const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url)),source=world.toString();
+ const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
+ // The intentional fifth fish-environment argument replaces the old four-argument
+ // literal below. Preserve every historical mutation on the exact verified prior
+ // bytes; aquaticWorldSourceProjection.test.ts rejects edits in the raw new region.
+ const source=reviewedAquaticWorldSource('src/belle/world.ts',world).toString();
  for(const [from,to] of [
   ["from './islandWildlife.ts'","from './other-wildlife.ts'"],
   ["from './nativeFish.ts'","from './other-fish.ts'"],

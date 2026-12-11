@@ -1,5 +1,7 @@
 # Wildlife resource conservation and release requirements
 
+This document records the initial resource-only candidate `e368e6363d064e2e8547ed4016544b81127fcb0c`. The subsequent reactive fish and activity changes, current test results, and native-validation status are documented in [reactive-fish-activities.md](reactive-fish-activities.md). Its original Linux-only dynamic pose snapshots exposed a portability failure in native macOS CI; current tests instead execute byte-verified original source on the same runtime and retain exact comparisons and negative controls. The historical results below are not a native acceptance claim.
+
 ## Scope
 
 This change starts from `main` commit `ca26f829f311adc5f39cd6024e7a35938ca627e9` and removes redundant work in the existing fish implementations. It adds no animals, model files, rendering passes or feature flags. The ordinary `swimFish` path and the `VITE_BELLE_WILDLIFE_PREVIEW` native-fish path remain separate. Deer, birds, collisions, terrain, lights, shadows, reflections, quality presets and the original preparation deadlines are unchanged.
