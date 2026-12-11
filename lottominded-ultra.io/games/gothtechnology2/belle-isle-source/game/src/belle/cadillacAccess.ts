@@ -18,6 +18,44 @@ export function panelObstacles(terrain:CarGround,x:number,z:number,radius:number
 }
 
 import type {CarGround} from './carController.ts';
+
+/** Use a footprint-local view for one parked panel sweep. All actual point
+ * and ray intersections still run on ParkTerrain's reviewed implementations.
+ * The view inherits the terrain's live collision structures and owns only
+ * the monument candidate list. The world itself is never modified. */
+export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:number){
+  const full=terrain.footprintClearance?.(x,z,radius);
+  const obstructed=full?.obstructed??panelObstacles(terrain,x,z,radius);
+  const raycast=full?.raycast??terrain.raycastObstacle.bind(terrain);
+  if(Object.getPrototypeOf(terrain)!==ParkTerrain.prototype||!(terrain instanceof ParkTerrain)||
+     terrain.footprintClearance!==ParkTerrain.prototype.footprintClearance||
+     terrain.obstructed!==ParkTerrain.prototype.obstructed||terrain.raycastObstacle!==ParkTerrain.prototype.raycastObstacle||
+     !Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(radius)||radius<0)return {obstructed,raycast};
+  const monuments=terrain.monuments.filter(m=>{
+    const slack=16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),Math.abs(m.x),Math.abs(m.z),m.radius,radius);
+    const reach=radius+m.radius+slack;
+    return !(m.radius>=0)||!(Math.abs(m.x-x)>reach||Math.abs(m.z-z)>reach);
+  });
+  if(monuments.length===terrain.monuments.length)return {obstructed,raycast};
+  const view:ParkTerrain=Object.create(terrain,{monuments:{value:monuments}});
+  const localBlocked=panelObstacles(view,x,z,radius),localRay=view.footprintClearance(x,z,radius).raycast;
+  const within=(sx:number,sz:number,ex:number,ez:number,half:number)=>{
+    const slack=16*Number.EPSILON*Math.max(1,Math.abs(sx),Math.abs(sz),Math.abs(ex),Math.abs(ez),Math.abs(half));
+    const pad=half+slack;
+    return half>=0&&Math.min(sx,ex)-pad>=x-radius&&Math.max(sx,ex)+pad<=x+radius&&
+      Math.min(sz,ez)-pad>=z-radius&&Math.max(sz,ez)+pad<=z+radius;
+  };
+  return {
+    obstructed:(px:number,pz:number,margin:number)=>
+      terrain.obstructed===ParkTerrain.prototype.obstructed&&within(px,pz,px,pz,margin)
+        ?localBlocked(px,pz,margin):obstructed(px,pz,margin),
+    raycast:(o:Parameters<typeof raycast>[0],d:Parameters<typeof raycast>[1],max:number,half=.4)=>
+      terrain.raycastObstacle===ParkTerrain.prototype.raycastObstacle&&Number.isFinite(max)&&max>=0&&
+      within(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)?localRay(o,d,max,half):raycast(o,d,max,half)
+  };
+}
+
+
 import selections from './cadillacAccessParts.json' with {type:'json'};
 
 export type CadillacPanel='trunk'|'rearLeft'|'rearRight';
@@ -139,9 +177,7 @@ export class CadillacAccess{
     // Scope one synchronous sweep to the car. The terrain falls back to
     // its complete lists for every point or ray outside the footprint.
     const center=this.body.matrixWorld.elements;
-    const local=terrain.footprintClearance?.(center[12],center[14],6);
-    const blocked=local?.obstructed??panelObstacles(terrain,center[12],center[14],6);
-    const cast=local?.raycast??terrain.raycastObstacle.bind(terrain);
+    const {obstructed:blocked,raycast:cast}=panelSweepQueries(terrain,center[12],center[14],6);
     for(let step=0;step<=steps;step++){
       const angle=T.MathUtils.lerp(from,to,step/steps);
       if(fit.axis==='x')rotation.makeRotationX(angle);else rotation.makeRotationY(angle);

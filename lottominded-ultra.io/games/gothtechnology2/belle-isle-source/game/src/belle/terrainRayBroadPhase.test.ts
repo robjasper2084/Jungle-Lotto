@@ -1,4 +1,4 @@
-import {panelObstacles} from './cadillacAccess.ts';
+import {panelObstacles,panelSweepQueries} from './cadillacAccess.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -126,7 +126,7 @@ test('scoped monument checks preserve hits at the sweep boundary and use the ful
   {x:x+6.5,z,radius:1,height:2},
   {x:x+8,z:z+3,radius:.4,height:2},
   {x:x-12,z:z-2,radius:1,height:2});
- const local=terrain.footprintClearance(x,z,6);
+ const local=panelSweepQueries(terrain,x,z,6);
  for(const dx of [-12,-4,0,4,5.5,6,6.5,8]){
   for(const dz of [-2,0,.75,.75+1e-9,1,3]){
    for(const half of [0,.15,1]){

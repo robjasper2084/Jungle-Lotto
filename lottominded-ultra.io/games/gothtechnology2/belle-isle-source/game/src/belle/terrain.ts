@@ -58,18 +58,14 @@ export class ParkTerrain implements TerrainSampler{
   * the raw terrain used by road, building and prop construction. */
  registerPedestrianSupport(surface:{sample(x:number,z:number,baseY:number,out:GroundSample):boolean}){this.pedestrianSupport=surface;}
  readonly flightSolids=new FlightSolids();
- private readonly boulderCells=new Map<number,Map<number,BoulderCollision[]>>();
+ private readonly boulderCells=new Map<string,BoulderCollision[]>();
  /** Static mineral obstacles are always physical, regardless of graphics tier. */
  registerBoulders(boulders:readonly BoulderCollision[]){
   for(const b of boulders){
    if(![b.x,b.z,b.bottom,b.top,b.radius].every(Number.isFinite)||b.radius<=0||b.top<=b.bottom)throw Error('Invalid rock collider');
-   const column=Math.floor(b.x/32),row=Math.floor(b.z/32);
-   let rows=this.boulderCells.get(column);
-   if(!rows){rows=new Map();this.boulderCells.set(column,rows);}
-   let list=rows.get(row);
-   if(!list){list=[];rows.set(row,list);}
+   const key=Math.floor(b.x/32)+','+Math.floor(b.z/32),list=this.boulderCells.get(key)||[];
    if(list.some(p=>p.x===b.x&&p.z===b.z))continue;
-   list.push(b);
+   list.push(b);this.boulderCells.set(key,list);
    this.flightSolids.add({...b,kind:'rock'});
   }
  }
@@ -80,29 +76,21 @@ export class ParkTerrain implements TerrainSampler{
   const surface=this.shoreRockTop?.(x,z);
   if(surface!==undefined&&Number.isFinite(surface))return surface;
   let top=-Infinity;
-  for(let i=Math.floor((x-3)/32);i<=Math.floor((x+3)/32);i++){
-   const rows=this.boulderCells.get(i);
-   if(!rows)continue;
+  for(let i=Math.floor((x-3)/32);i<=Math.floor((x+3)/32);i++)
    for(let j=Math.floor((z-3)/32);j<=Math.floor((z+3)/32);j++){
-    const cell=rows.get(j);
+    const cell=this.boulderCells.get(i+','+j);
     if(!cell)continue;
     for(const b of cell){
      const q=((x-b.x)**2+(z-b.z)**2)/(1.14*b.radius)**2;
      if(q<1)top=Math.max(top,b.bottom+(b.top-b.bottom)*Math.sqrt(1-q));
     }
    }
-  }
   return top;
  }
  private boulderBlocked(x:number,z:number,margin=0){
   const ix=Math.floor(x/32),iz=Math.floor(z/32),pad=Math.ceil((Math.max(0,margin)+2.5)/32);
-  for(let i=ix-pad;i<=ix+pad;i++){
-   const rows=this.boulderCells.get(i);
-   if(!rows)continue;
-   for(let j=iz-pad;j<=iz+pad;j++){
-    const cell=rows.get(j);
-    if(cell)for(const b of cell)if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;
-   }
+  for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++){
+   for(const b of this.boulderCells.get(i+','+j)||[])if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;
   }
   return false;
  }
@@ -110,17 +98,9 @@ export class ParkTerrain implements TerrainSampler{
   * is an actor-specific query; the ordinary rider collision path is unchanged. */
  private boulderBlockedWithSupport(x:number,z:number,margin:number,supportRocks:readonly RockSupportCenter[]){
   const ix=Math.floor(x/32),iz=Math.floor(z/32),pad=Math.ceil((Math.max(0,margin)+2.5)/32);
-  for(let i=ix-pad;i<=ix+pad;i++){
-   const rows=this.boulderCells.get(i);
-   if(!rows)continue;
-   for(let j=iz-pad;j<=iz+pad;j++){
-    const cell=rows.get(j);
-    if(!cell)continue;
-    for(const b of cell){
-     if(supportRocks.some(p=>p.x===b.x&&p.z===b.z))continue;
-     if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;
-    }
-   }
+  for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++)for(const b of this.boulderCells.get(i+','+j)||[]){
+   if(supportRocks.some(p=>p.x===b.x&&p.z===b.z))continue;
+   if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;
   }
   return false;
  }
@@ -146,19 +126,7 @@ export class ParkTerrain implements TerrainSampler{
   const minX=x-radius,maxX=x+radius,minZ=z-radius,maxZ=z+radius;
   const overlaps=(b:Bounds)=>b.minX<=maxX&&b.maxX>=minX&&b.minZ<=maxZ&&b.maxZ>=minZ;
   const boxes=this.boxes.filter(overlaps),decks=this.deckSegments.filter(s=>overlaps(s.bounds));
-  const monuments=this.monuments.filter(m=>{
-   // Leave room for roundoff in the monument ray's quadratic near tangency.
-   const slack=16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),Math.abs(m.x),Math.abs(m.z),m.radius,radius);
-   const reach=radius+m.radius+slack;
-   return !(m.radius>=0)||!(Math.abs(m.x-x)>reach||Math.abs(m.z-z)>reach);
-  });
-  const obstructed=(px:number,pz:number,margin:number)=>{
-   const pad=margin+16*Number.EPSILON*Math.max(1,Math.abs(px),Math.abs(pz),Math.abs(margin));
-   const local=this.obstructed===ParkTerrain.prototype.obstructed&&margin>=0&&Number.isFinite(pad)&&
-    px-pad>=minX&&px+pad<=maxX&&pz-pad>=minZ&&pz+pad<=maxZ;
-   return local?this.obstructed(px,pz,margin,boxes,monuments):this.obstructed(px,pz,margin);
-  };
-  const clear=(px:number,pz:number,y:number,margin:number)=>this.land(px,pz,y,decks)&&!obstructed(px,pz,margin);
+  const clear=(px:number,pz:number,y:number,margin:number)=>this.land(px,pz,y,decks)&&!this.obstructed(px,pz,margin,boxes);
   const raycast=(origin:ObstacleVector,direction:ObstacleVector,max:number,half=.4)=>{
    const endX=origin.x+direction.x*max,endZ=origin.z+direction.z*max;
    const roundoff=8*Number.EPSILON*Math.max(1,Math.abs(origin.x),Math.abs(origin.z),Math.abs(endX),Math.abs(endZ),Math.abs(half));
@@ -166,11 +134,11 @@ export class ParkTerrain implements TerrainSampler{
    const local=this.raycastObstacle===ParkTerrain.prototype.raycastObstacle&&max>=0&&half>=0&&Number.isFinite(max)&&
     Math.min(origin.x,endX)-pad>=minX&&Math.max(origin.x,endX)+pad<=maxX&&
     Math.min(origin.z,endZ)-pad>=minZ&&Math.max(origin.z,endZ)+pad<=maxZ;
-   return local?this.obstacleRay(origin,direction,max,half,false,boxes,decks,undefined,monuments):this.raycastObstacle(origin,direction,max,half);
+   return local?this.obstacleRay(origin,direction,max,half,false,boxes,decks):this.raycastObstacle(origin,direction,max,half);
   };
-  return Object.assign(clear,{obstructed,raycast});
+  return Object.assign(clear,{raycast});
  }
- obstructed(x:number,z:number,margin=0,boxes=this.boxes,monuments=this.monuments){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
+ obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
  obstructedWithRockSupport(x:number,z:number,margin:number,supportRocks:readonly RockSupportCenter[]){
   return this.boulderBlockedWithSupport(x,z,margin,supportRocks)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||this.boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin);
  }
@@ -192,7 +160,7 @@ export class ParkTerrain implements TerrainSampler{
  raycastWithRockSupport(o:ObstacleVector,d:ObstacleVector,max:number,half:number,supportRocks:readonly RockSupportCenter[]){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,supportRocks);}
  raycastFlight(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1.35){return this.obstacleRay(o,d,max,half,true);}
  raycastCompanion(o:ObstacleVector,d:ObstacleVector,max:number,half=.24){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,true);}
- private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]|boolean,monuments=this.monuments){
+ private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]|boolean){
   // Conservative swept bounds only reject buildings the ray cannot reach. Keep
   // the existing slab/polygon tests and their order, including appended towers.
   const endX=o.x+d.x*max,endZ=o.z+d.z*max;
@@ -201,7 +169,7 @@ export class ParkTerrain implements TerrainSampler{
   const minX=Math.min(o.x,endX)-roundoff,maxX=Math.max(o.x,endX)+roundoff,minZ=Math.min(o.z,endZ)-roundoff,maxZ=Math.max(o.z,endZ)+roundoff;
   let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonRails,o,d,max,half)??max+1);for(const b of boxes){if(bounded&&(maxX<b.minX-half||minX>b.maxX+half||maxZ<b.minZ-half||minZ>b.maxZ+half))continue;const base=b.base??2;if(Math.min(o.y,o.y+d.y*max)>base+b.height+.2||Math.max(o.y,o.y+d.y*max)<base)continue;let t0=0,t1=max;for(const [p,v,lo,hi]of [[o.x,d.x,b.minX-half,b.maxX+half],[o.z,d.z,b.minZ-half,b.maxZ+half],[o.y,d.y,base,base+b.height]]){if(Math.abs(v)<1e-7){if(p<lo||p>hi){t0=max+1;break;}}else{const a=(lo-p)/v,c=(hi-p)/v;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));}}if(t0<=t1&&t0<hit){if(!b.points)hit=t0;else{const end=Math.min(t1,max),steps=Math.max(1,Math.ceil((end-t0)/.15));for(let i=0;i<=steps;i++){const t=t0+(end-t0)*i/steps,x=o.x+d.x*t,z=o.z+d.z*t;if(inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=half)){hit=t;break;}}}}}
 
- for(const m of monuments){const t=rayMonument(o,d,max,m,half);if(t!==null&&t<hit)hit=t;}
+ for(const m of this.monuments){const t=rayMonument(o,d,max,m,half);if(t!==null&&t<hit)hit=t;}
  if(this.map.conservatory){const t=greenhouseRay(this.map.conservatory,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
  if(this.map.aquarium){const t=aquariumRay(this.map.aquarium,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
  if(this.map.dossin){const t=dossinRay(this.map.dossin,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
