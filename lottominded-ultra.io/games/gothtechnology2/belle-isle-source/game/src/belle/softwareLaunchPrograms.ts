@@ -1,3 +1,4 @@
+import {takePatrolDraw} from './stagePatrol.ts';
 import {Vector4,type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
@@ -16,6 +17,7 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
   assertPreparationEpoch(renderer,epoch);
   if(performance.now()>=deadline)throw Error('Covered pipeline preparation timed out');
  };
+ const stageColour=takePatrolDraw(view);
  const size=24;
  let end=Infinity;
  for(let offset=0;offset<end;offset+=size){
@@ -35,7 +37,8 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
     }
     draw.call(this,camera,world,geometry,material,object,group);
    };
-   renderer.render(scene,view);
+   const restore=stageColour?.();
+   try{renderer.render(scene,view);}finally{restore?.();}
    // The cold pass fixes the amount of speculative work even if a late
    // asset arrives. The normal launch draw still covers the complete view.
    end=Math.min(end,index);

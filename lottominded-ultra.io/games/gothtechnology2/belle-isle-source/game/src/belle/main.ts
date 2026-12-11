@@ -1,3 +1,5 @@
+import {installGardenPackets} from './gardenPackets.ts';
+import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {stagePictureBalustrade} from './macArthurPictureBalustrade.ts';
@@ -19,6 +21,7 @@ import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup} from './sceneWarmup.ts';
 import {riderQueries} from './riderQueries.ts';
+import {queuePatrolDraw} from './stagePatrol.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgeTrafficDraws,warmTrafficPrograms} from './bridgeTrafficDraws.ts';
@@ -398,7 +401,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
-   let trafficDraws:T.Mesh[]|undefined;
+   let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
@@ -444,6 +447,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       const [jetson,cadillac,hoodie]=await Promise.all([
        preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
       ]);
+      stagedJetson=jetson;
       trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
      }
      // The patrol may enter at different spans depending on ride speed. Use
@@ -452,7 +456,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      if(primeMetalStation||(warmCrossing&&ipad&&appleTouchGpu&&((x===223&&z===406)||touchBerth))){
       const aircraft=await preloadBridgePatrol(scene,clock);
       if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
+      if(primeMetalStation)stagedJetson=aircraft;
      }
+     // Only the covered preflight or a one-pixel desktop warmup consumes this draw.
+     if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
      if(softwareLaunch||primeMetalStation)await prepareCoveredLaunchPrograms(renderer,scene,rider,view);
      if(trafficDraws)await warmTrafficPrograms(renderer,trafficDraws,view,scene);
      // The first nearby duck can be outside this camera. Compile the shared
@@ -1122,6 +1129,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
+ if(ipad&&appleTouchGpu)installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
+ if(ipad&&appleTouchGpu)skipEmptyColourDraws(renderer,scene,()=>active&&!scenePreparing);
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true,validationProbe:sharedValidation});geometryBuffers.prepare();
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   if(choice.water)await prepareWater(choice.water);
