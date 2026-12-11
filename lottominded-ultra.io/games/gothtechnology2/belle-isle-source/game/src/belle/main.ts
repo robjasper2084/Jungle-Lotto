@@ -130,7 +130,7 @@ const status=(s:string)=>{startupMetrics.stage(s);startup.status(s);};const bell
 let renderFocused=document.hasFocus();window.addEventListener('focus',()=>{renderFocused=true;trials?.suspend();});window.addEventListener('blur',()=>{renderFocused=false;});
 el('profile').hidden=!new URLSearchParams(location.search).has('profile');
 if(localPerformanceProbe()){const diagnostic=document.createElement('div');diagnostic.id='performance-probe-warning';diagnostic.textContent='REDUCED SCENE DIAGNOSTIC — NOT RELEASE QUALITY';diagnostic.style.cssText='position:fixed;z-index:10000;left:8px;bottom:8px;font:700 11px system-ui;padding:8px;background:#1a1614ee;color:#ffce92;border:1px solid #e4b573;pointer-events:none';document.body.append(diagnostic);}
-let scenePreparing=false,resetFrameClock=false;
+let scenePreparing=false,resetFrameClock=false,ultraTexturePreparing=false;
 let active=false,paused=false,first=startup.choice.camera==='fpp',cap=60,reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;const keys=new Set<string>();let throttle=0,steer=0,hop=false,recover=false,mount=false;let cameraYaw=0,cameraPitch=.1;
 function chooseView(value:boolean){cadillac?.setTrunkView(false);first=value;cameraYaw=0;startup.setCamera(first?'fpp':'tpp');syncViewLabel();}
 function syncViewLabel(){const view=el<HTMLButtonElement>('view');view.textContent=first?'FPP · V':'TPP · V';view.setAttribute('aria-label','Switch to '+(first?'third-person (TPP)':'first-person (FPP)')+' camera (V)');view.setAttribute('aria-pressed',String(first));}syncViewLabel();
@@ -151,7 +151,7 @@ const cadillacDriveHud=createCadillacDriveHud(() => cadillac,blocked);
 let vr:BelleVR|undefined;let hover:HoverRide|undefined;
 let realLocation:RealLocationPanel|undefined;let locationFollowing=false;
 let wildlifeLocationPrivate=false;
-function baseBlocked(){return locationFollowing||!!golf?.active||!!coop?.active||scenePreparing||!!race?.active||!!fishing?.active||!!vr?.active||!active||paused||!!online?.inputBlocked||hasOpenDialog()||!!trials?.active&&(!renderFocused||document.hidden);}
+function baseBlocked(){return locationFollowing||!!golf?.active||!!coop?.active||scenePreparing||ultraTexturePreparing||!!race?.active||!!fishing?.active||!!vr?.active||!active||paused||!!online?.inputBlocked||hasOpenDialog()||!!trials?.active&&(!renderFocused||document.hidden);}
 function blocked(){return baseBlocked()||!!trials?.inputLocked;}
 // Capture fresh held controls during the countdown; only simulation remains locked.
 function inputCaptureBlocked(){return baseBlocked()||!!trials?.inputCaptureLocked;}
@@ -195,7 +195,7 @@ hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDial
 const release=()=>hud?.clear();
 el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>reduced=(e.target as HTMLInputElement).checked;
 const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>('fps'),aaSelect=el<HTMLSelectElement>('anti-aliasing');
-graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
+graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high','ultra'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
 let appliedAaMode=readAntiAliasingMode(aaSelect.value);
 const aaDevice={coarsePointer:matchMedia('(pointer:coarse)').matches,deviceMemoryGB:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,logicalCores:navigator.hardwareConcurrency};
 const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
@@ -380,7 +380,28 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   return {pose:{x:p.x,y:p.y,z:p.z,headingY:p.headingY,speed:p.speed,footBlend:p.footBlend},poseSource:'core.current',
    camera:{position:camera.position.toArray(),direction:heading.toArray(),fovDegrees:camera.fov},paused,active,renderer:gpuName,assetStats:jeffersonAssetSnapshot(scene)};
  },configurable:false});
- const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
+ // Read-only local gallery evidence; never reposition a rider or modify quality.
+ if(new URLSearchParams(location.search).has('gds-capture'))Object.defineProperty(window,'__gdsUltraQuality',{value:()=>{
+  if(locationFollowing)return {unavailable:'Real location follow is private.'};
+  return {requested:world.quality.requested,effective:world.quality.effective,ultraActive:world.quality.ultraActive,
+   texturePreparing:ultraTexturePreparing,architecture:world.ultraTextureStats(),pixelRatio:renderer.getPixelRatio(),
+   skyHour:world.sky.hour,skyCycle:world.sky.settings.cycle,artStyle:world.sky.artStyle,textureCount:renderer.info.memory.textures};
+ },configurable:false});
+ const frameBudget=new FrameBudget(softwareStartup);
+ let ultraSelection=0;
+ const prepareUltraSelection=async()=>{
+  const selection=++ultraSelection;
+  if(!world.quality.ultraActive){ultraTexturePreparing=false;resetFrameClock=true;const note=document.getElementById('ultra-quality-note');if(note)note.textContent='Ultra is optional; 4K architectural colors require supported GPU compression.';return;}
+  ultraTexturePreparing=true;if(active)clear();
+  const note=document.getElementById('ultra-quality-note');
+  if(note)note.textContent='Preparing GPU-compressed 4K architectural colors…';
+  try{await world.prepareUltraTextures();if(selection===ultraSelection&&note)note.textContent=world.ultraTextureStats().resident.length===3?'Ultra 4K architectural colors ready.':'Ultra uses the original architectural colors on this device.';}
+  catch(error){console.warn('Optional Ultra textures unavailable; original colors retained',error);if(selection===ultraSelection&&note)note.textContent='4K textures unavailable; original architectural colors retained.';}
+  finally{if(selection===ultraSelection){ultraTexturePreparing=false;resetFrameClock=true;}}
+ };
+ graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();};
+ world.setQuality(graphics.value);if(world.quality.ultraActive)await prepareUltraSelection();
+ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
@@ -1123,7 +1144,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
  let rideProfile:RideProfile|null=null;
- const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,jetsonBridgeWarmup,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
+ const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,ultraActive:world.quality.ultraActive,ultraArchitecture:world.ultraTextureStats(),cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,jetsonBridgeWarmup,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
  const profileQuery=new URLSearchParams(location.search);
  if(profileQuery.has('profile'))getRideProfile(profileQuery.get('profile'));
  else installRideProfileLauncher(()=>getRideProfile('manual'));
@@ -1208,7 +1229,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  if(softwareStartup&&pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen,!!vr?.active,pausedRevision!==undefined&&renderedPausedRevision===pausedRevision)){
   previous=now;lastMeasurementEligible=false;return;
  }
- if(scenePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}const resetMeasurementFrame=resetFrameClock;if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
+ if(scenePreparing||ultraTexturePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}const resetMeasurementFrame=resetFrameClock;if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
  const slot=vr?.active?now:rideFrameSlot(now,lastRender,frameCap);
  if(slot===null)return;
  const measureFrame=active&&!overlay&&renderFocused;const eligibleFrame=measureFrame&&lastMeasurementEligible;lastMeasurementEligible=measureFrame;const cpuStart=performance.now();const elapsed=(now-previous)/1000;previous=now;lastRender=slot;clock+=Math.min(elapsed,.1);const dt=Math.min(elapsed,.05);world.sky.observeFrame(elapsed*1000,eligibleFrame&&!coop?.paused);const budgetChanged=graphics.value==='automatic'&&!vr?.active&&frameBudget.sample(elapsed,cap,eligibleFrame);world.sky.tick(dt,!!online?.online||(active&&!paused&&!coop?.paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended)),reduced);

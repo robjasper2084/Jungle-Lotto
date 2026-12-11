@@ -4,7 +4,7 @@ import {
  BoxGeometry,DirectionalLight,Group,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
  type WebGLRenderer
 } from 'three';
-import {warmRideShadows} from './rideShadowWarmup.ts';
+import {warmRideShadows,rideShadowWarmupReceipts} from './rideShadowWarmup.ts';
 
 test('ride warmup submits a bounded depth draw and restores the live renderer',async()=>{
  const scene=new Scene();
@@ -41,6 +41,9 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
   assert.equal(rider.visible,false);assert.equal(lamp.shadow.autoUpdate,false);
   assert.deepEqual(lamp.position.toArray(),[4,6,9]);assert.deepEqual(lamp.target.position.toArray(),[3,0,5]);
   assert.ok(deleted&&fake.shadowMap.needsUpdate);
+  const receipt=rideShadowWarmupReceipts(fake as unknown as WebGLRenderer).at(-1)!;
+  assert.equal(receipt.status,'complete');assert.equal(receipt.x,433);assert.equal(receipt.z,773);
+  assert.equal(receipt.passCount,1);assert.equal(receipt.passes[0].stage,'depth');assert.equal(receipt.passes[0].target,'1x1');assert.equal(receipt.fencePolls,1);
  }finally{previousTarget.dispose();geometry.dispose();mesh.material.dispose();depth.dispose();}
 });
 
@@ -70,6 +73,8 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  };
  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw);
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
+ const receipt=rideShadowWarmupReceipts(fake as unknown as WebGLRenderer).at(-1)!;
+ assert.equal(receipt.fullLaunchDraw,fullLaunchDraw);assert.equal(receipt.passCount,1);assert.equal(receipt.passes[0].stage,'screen');assert.equal(receipt.passes[0].target,'screen');assert.equal(receipt.fencePolls,1);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
@@ -104,4 +109,16 @@ test('authored aircraft mesh preparation submits out-of-frustum depth and color 
   assert.deepEqual(calls,[{depth:true,count:3},{depth:false,count:Infinity}]);assert.equal(mesh.geometry.drawRange.count,Infinity);
   assert.equal(rider.visible,false);assert.equal(mesh.frustumCulled,true);assert.equal(fake.renderBufferDirect,draw);assert.equal(target,null);assert.equal(scissorTest,false);assert.deepEqual(scissor.toArray(),[7,8,900,600]);
  }finally{mesh.geometry.dispose();mesh.material.dispose();depth.dispose();}
+});
+
+test('warmup records nested reflection submissions without issuing another render',async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera();scene.add(rider);
+ const target=new WebGLRenderTarget(32,16),scissor=new Vector4();let activeTarget:WebGLRenderTarget|null=null,renders=0,fences=0;
+ const fake={shadowMap:{enabled:false},renderBufferDirect(){},getContext:()=>({isContextLost:()=>false,fenceSync:()=>{fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+ getRenderTarget:()=>activeTarget,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget:(v:WebGLRenderTarget|null)=>{activeTarget=v;},getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+ render(s:Scene,c:PerspectiveCamera){renders++;if(renders===1){this.setRenderTarget(target);this.render(s,c);this.setRenderTarget(null);}}};
+ const original=fake.render;try{await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,1,2,view,true);
+ const receipt=rideShadowWarmupReceipts(fake as unknown as WebGLRenderer).at(-1)!;
+ assert.equal(renders,2);assert.equal(fences,1);assert.equal(receipt.passCount,2);assert.equal(receipt.passes[0].nested,true);assert.equal(receipt.passes[0].target,'32x16');assert.equal(receipt.passes[1].nested,false);assert.equal(fake.render,original);
+ }finally{target.dispose();}
 });

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "sourceRevision": "b81fd2b4b8e26621832ae5a6c158ec3a83bd2e71",
+  "previousRevision": "ca26f829f311adc5f39cd6024e7a35938ca627e9",
+  "integratedBlob": "c23352c1a6480da39da8477800fbecf71843b1cf",
+  "previousBlob": "f6123b75ea02179f08f5aa3e7fdbf4b12c456833",
+  "edits": [
+    {
+      "offset": 853,
+      "length": 64,
+      "currentText": "import {setUltraSurfaceQuality} from './ultraSurfacePolicy.ts';\n",
+      "previousText": ""
+    },
+    {
+      "offset": 917,
+      "length": 139,
+      "currentText": "import {disableUltraArchitecturalTextures,prepareUltraArchitecturalTextures,ultraArchitectureStats} from './ultraArchitectureTextures.ts';\n",
+      "previousText": ""
+    },
+    {
+      "offset": 34166,
+      "length": 156,
+      "currentText": " const quality=new WorldQuality((q,mappedLayout,ultra)=>{\n  setUltraSurfaceQuality(renderer,ultra);\n  if(!ultra)disableUltraArchitecturalTextures(renderer);",
+      "previousText": " const quality=new WorldQuality((q,mappedLayout)=>{"
+    },
+    {
+      "offset": 34561,
+      "length": 43,
+      "currentText": "islandSky.setQuality(q,mappedLayout,ultra);",
+      "previousText": "islandSky.setQuality(q,mappedLayout);"
+    },
+    {
+      "offset": 34858,
+      "length": 27,
+      "currentText": "nature.setQuality(q,ultra);",
+      "previousText": "nature.setQuality(q);"
+    },
+    {
+      "offset": 35053,
+      "length": 123,
+      "currentText": "},ratio=>renderer.setPixelRatio(ratio),()=>devicePixelRatio,softwareScenery,matchMedia('(pointer: coarse)').matches?1.5:2);",
+      "previousText": "},ratio=>renderer.setPixelRatio(ratio),()=>devicePixelRatio,softwareScenery);"
+    },
+    {
+      "offset": 37547,
+      "length": 168,
+      "currentText": "sky:islandSky,prepareUltraTextures:()=>prepareUltraArchitecturalTextures(renderer,quality.ultraActive),ultraTextureStats:()=>ultraArchitectureStats(renderer),trafficRay",
+      "previousText": "sky:islandSky,trafficRay"
+    },
+    {
+      "offset": 39367,
+      "length": 72,
+      "currentText": "mirrorBridge(camera,skyLight.sun,quality.effective,quality.ultraActive);",
+      "previousText": "mirrorBridge(camera,skyLight.sun,quality.effective);"
+    }
+  ]
+}

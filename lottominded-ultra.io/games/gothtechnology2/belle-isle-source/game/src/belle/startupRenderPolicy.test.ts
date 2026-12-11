@@ -23,7 +23,7 @@ test('the real game still owns initial GPU readiness, hover choice, and resumed 
  assert(main.includes("gpuDebug?.UNMASKED_RENDERER_WEBGL??gameGl.RENDERER"));
  assert(main.includes("pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen"));
  assert(main.includes("renderedPausedRevision===pausedRevision"));
- assert(main.includes("if(!prepared){prepared=true;startup.ready(destinations.length);"));
+ assert(main.includes("if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();"));
  assert(main.includes("renderer.setAnimationLoop(frame)"));
  assert(startup.includes("setSoftwarePreview(value:boolean){softwarePreview=value;refreshPreview();}"));
  assert(startup.includes("rideSetup.classList.add('preview-static')"));

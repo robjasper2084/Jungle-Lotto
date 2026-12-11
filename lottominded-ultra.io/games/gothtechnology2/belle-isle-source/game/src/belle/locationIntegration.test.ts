@@ -54,7 +54,7 @@ function frameClockFixture(){
  const context={hasOpenDialog,recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
-  active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,
+  active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,ultraTexturePreparing:false,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
   performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
@@ -384,4 +384,15 @@ test('wildlife evidence stops reading coordinates during GPS follow and for the 
  const sticky=source.indexOf('if(locationFollowing)wildlifeLocationPrivate=true;');
  assert.ok(sticky>0&&sticky<source.indexOf('companion.update(companionPose'),'Privacy is sticky before GPS affects the companion');
  assert.equal((source.match(/wildlifeLocationPrivate=false/g)||[]).length,1,'Only a reload resets the evidence privacy guard');
+});
+
+test('optional Ultra texture preparation preserves the following foreground stall',()=>{
+ const f=frameClockFixture();f.context.ultraTexturePreparing=true;
+ assert.equal(f.run.frame(1000),undefined);assert.equal(f.context.previous,1000);assert.equal(f.context.lastMeasurementEligible,false);assert.equal(f.context.clock,0);
+ f.context.ultraTexturePreparing=false;f.context.resetFrameClock=true;
+ const resumed=f.run.frame(2000)!;assert.equal(resumed.dt,0);assert.equal(resumed.eligibleFrame,false);
+ const ordinary=f.run.frame(2020)!;assert.equal(ordinary.eligibleFrame,true);assert.equal(ordinary.elapsed,.02);
+ const stall=f.run.frame(2320)!;assert.equal(stall.elapsed,.3);assert.equal(stall.eligibleFrame,true);
+ const stats=new RideProfileStats();stats.sample({dt:stall.elapsed,times:[0,0,0,0,0],draws:1,triangles:1,textures:1,geometries:1,x:0,z:0,speed:1,place:'Ultra resume',eligible:stall.eligibleFrame,hidden:false});
+ assert.equal(stats.report().over250ms,1);assert.equal(stats.report().maxFrameMs,300);
 });

@@ -1,31 +1,36 @@
 import {environmentQuality,type EnvironmentQuality} from './environmentDetail.ts';
 
+export type GraphicsQuality=EnvironmentQuality|'ultra';
+
 /** Smooth mode keeps inexpensive grounded contact shadows, but avoids an
  * additional world-sized dynamic shadow-map render on software/low-end GPUs.
  * High and Automatic retain the original dynamic-lighting policy. */
-export function dynamicShadowsEnabled(quality:EnvironmentQuality):boolean{
+export function dynamicShadowsEnabled(quality:GraphicsQuality):boolean{
  return quality!=='smooth';
 }
 
 /** Resolution can adapt without rebuilding unchanged detail pools. The dead
  * band keeps a recovering device from switching detail at every scale step. */
 export class WorldQuality {
- requested:EnvironmentQuality='automatic';
+ requested:GraphicsQuality='automatic';
+ get ultraActive(){return this.requested==='ultra'&&!this.softwareRasterizer;}
  effective:EnvironmentQuality='automatic';
  scale=1;
  private tabletFlight=false;
  private applied:EnvironmentQuality|undefined;
+ private appliedUltra:boolean|undefined;
  private mappedLayout:boolean|undefined;
  private ratio=0;
- private detail:(quality:EnvironmentQuality,mappedLayout:boolean)=>void;
+ private detail:(quality:EnvironmentQuality,mappedLayout:boolean,ultra:boolean)=>void;
  private pixels:(ratio:number)=>void;
  private deviceRatio:()=>number;
  private softwareRasterizer:boolean;
- constructor(detail:(quality:EnvironmentQuality,mappedLayout:boolean)=>void,pixels:(ratio:number)=>void,deviceRatio=()=>devicePixelRatio,softwareRasterizer=false){
-  this.detail=detail;this.pixels=pixels;this.deviceRatio=deviceRatio;this.softwareRasterizer=softwareRasterizer;
+ private ultraPixelLimit:number;
+ constructor(detail:(quality:EnvironmentQuality,mappedLayout:boolean,ultra:boolean)=>void,pixels:(ratio:number)=>void,deviceRatio=()=>devicePixelRatio,softwareRasterizer=false,ultraPixelLimit=2){
+  this.detail=detail;this.pixels=pixels;this.deviceRatio=deviceRatio;this.softwareRasterizer=softwareRasterizer;this.ultraPixelLimit=Number.isFinite(ultraPixelLimit)?Math.max(1.25,Math.min(2,ultraPixelLimit)):1.5;
  }
  setQuality(value:string){
-  this.requested=environmentQuality(value);this.effective=this.requested;this.scale=1;this.apply();
+  this.requested=value==='ultra'?'ultra':environmentQuality(value);this.effective=this.requested==='ultra'?'high':this.requested;this.scale=1;this.apply();
  }
  setTabletFlightView(active:boolean){
   if(this.tabletFlight===active)return;
@@ -46,14 +51,15 @@ export class WorldQuality {
   // scene materials and lighting. Tablet flight views use a bounded
   // framebuffer because the raised camera exposes much more of the world.
   const highPixelLimit=this.softwareRasterizer?.7:this.tabletFlight?.72:1.5;
-  const ratio=this.requested==='high'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
+  const ultra=this.ultraActive;
+  const ratio=ultra&&!this.tabletFlight?Math.min(Math.max(dpr,1.25),this.ultraPixelLimit):this.requested==='high'||this.requested==='ultra'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
   if(ratio!==this.ratio){this.ratio=ratio;this.pixels(ratio);}
   // Three includes the shadow layout in every lit material's program key.
   // Automatic can suspend shadow draws without relinking the entire view.
   const mappedLayout=dynamicShadowsEnabled(this.requested);
-  if(this.effective!==this.applied||mappedLayout!==this.mappedLayout){
-   this.applied=this.effective;this.mappedLayout=mappedLayout;
-   this.detail(this.effective,mappedLayout);
+  if(this.effective!==this.applied||mappedLayout!==this.mappedLayout||ultra!==this.appliedUltra){
+   this.applied=this.effective;this.mappedLayout=mappedLayout;this.appliedUltra=ultra;
+   this.detail(this.effective,mappedLayout,ultra);
   }
  }
 }

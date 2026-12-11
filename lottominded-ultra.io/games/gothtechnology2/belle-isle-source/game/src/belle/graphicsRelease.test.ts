@@ -128,3 +128,11 @@ test('reference river slopes are restrained and decorrelated instead of strong r
  assert(!RIVER_BROAD_NORMALS.includes('vec2(.016,.011)'));
  assert(!RIVER_BROAD_NORMALS.includes('vec2(-.009,.018)'));
 });
+
+test('Ultra extends 3D crown range without altering High, split, diagnostic or tablet-flight ranges',()=>{
+ assert.deepEqual(treeCardRange(7,false,false,false,false,true),{start:205,end:300});
+ assert.deepEqual(treeCardRange(7,false,false,false),{start:165,end:235});
+ assert.deepEqual(treeCardRange(7,true,false,false,false,true),{start:95,end:145});
+ assert.deepEqual(treeCardRange(7,false,false,false,true,true),{start:80,end:130});
+ assert.equal(treeCardRange(7,false,false,true,false,true),null);
+});

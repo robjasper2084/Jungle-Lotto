@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {surfaceKind} from './realisticMaterialRules.ts';
+import {setUltraSurfaceQuality,ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 test('exact marina hull/canvas finishes avoid concrete without changing unrelated architecture',()=>{
  assert.equal(surfaceKind('DYC navy hull','DYC_moored_boats_DYC_navy_hull'),'paint');
  assert.equal(surfaceKind('DYC marine canvas','DYC_moored_boats_DYC_marine_canvas'),'cloth');
@@ -138,6 +139,14 @@ test('all four surface combinations share shader source while retaining their ow
   material.onBeforeCompile(shader,renderer);return shader;
  };
  const shaders=meshes.map(mesh=>compile(mesh.material));
+ const ultra=ultraSurfaceUniform(renderer);
+ assert.equal(ultra.value,0);
+ for(const shader of shaders){assert.equal(shader.uniforms.belleUltraSurface,ultra);assert.equal(shader.uniforms.skinPolish.value,0);}
+ const versions=meshes.map(mesh=>mesh.material.version);
+ setUltraSurfaceQuality(renderer,true);
+ assert.equal(ultra.value,1);assert.equal(ultraSurfaceUniform({}).value,0);
+ setUltraSurfaceQuality(renderer,false);assert.equal(ultra.value,0);
+ assert.deepEqual(meshes.map(mesh=>mesh.material.version),versions,'mode changes do not invalidate shader programs');
  assert.equal(authoredCalls,4,'each material prepares its own uniform bindings even with a common program');
  assert.equal(new Set(shaders.map(shader=>shader.vertexShader)).size,1);
  assert.equal(new Set(shaders.map(shader=>shader.fragmentShader)).size,1);
@@ -225,4 +234,68 @@ test('all four surface combinations share shader source while retaining their ow
  });
  for(const material of created)material.dispose();source.dispose();atlas.dispose();normalMap.dispose();planes.dispose();solid.dispose();
  for(const texture of loaded.values())texture.dispose();
+});
+
+test('Ultra surface uniform is renderer-local and persists through tier transitions',()=>{
+ const a={},b={},first=ultraSurfaceUniform(a);
+ assert.equal(first.value,0);
+ setUltraSurfaceQuality(a,true);setUltraSurfaceQuality(a,true);
+ assert.equal(first.value,1);assert.equal(ultraSurfaceUniform(a),first);
+ assert.equal(ultraSurfaceUniform(b).value,0);
+ setUltraSurfaceQuality(a,false);assert.equal(first.value,0);
+ assert.equal(ultraSurfaceUniform(undefined).value,0);
+});
+
+import {UltraArchitectureTextures,compressedColorBytes,validateUltraColor,ultraColorBudget,ultraColorSupported} from './ultraArchitectureTextures.ts';
+test('optional architecture colors reuse the existing uniform and restore the exact High textures',async()=>{
+ const originals=[new T.Texture(),new T.Texture(),new T.Texture()];
+ const kinds=['concrete','limestone','brick'] as const;
+ const loaded:T.Texture[]=[],prepared:T.Texture[]=[],disposed:T.Texture[]=[];
+ const tier=new UltraArchitectureTextures(async()=>{const t=new T.Texture();t.addEventListener('dispose',()=>disposed.push(t));loaded.push(t);return t;},async t=>{prepared.push(t);});
+ const bindings=kinds.map((k,i)=>tier.bind(k,originals[i]));
+ assert.equal(tier.bind('concrete',originals[0]),bindings[0]);
+ assert.deepEqual(bindings.map(b=>b.value),originals);assert.equal(loaded.length,0);
+ const first=tier.enable();assert.equal(tier.enable(),first);
+ await first;assert.deepEqual(loaded,prepared);assert.deepEqual(bindings.map(b=>b.value),loaded);
+ assert.equal(tier.bind('brick',originals[2]).value,loaded[2]);
+ assert.equal(tier.bind('wood',originals[0]).value,originals[0]);
+ await tier.enable();assert.equal(loaded.length,3);
+ tier.disable();assert.deepEqual(bindings.map(b=>b.value),originals);assert.deepEqual(disposed,loaded);
+ assert.deepEqual(tier.stats,{enabled:false,resident:[],pending:false});
+});
+test('failed or cancelled Ultra texture preparation cannot publish partial colors',async()=>{
+ const base=new T.Texture();let release!: (t:T.Texture)=>void;
+ const late=new T.Texture();let disposed=0;late.addEventListener('dispose',()=>disposed++);
+ const tier=new UltraArchitectureTextures(()=>new Promise(resolve=>{release=resolve;}),async()=>{});
+ const binding=tier.bind('concrete',base);const task=tier.enable();tier.disable();release(late);await task;
+ assert.equal(binding.value,base);assert.equal(disposed,1);assert.deepEqual(tier.stats.resident,[]);
+ const first=new T.Texture();first.addEventListener('dispose',()=>disposed++);
+ const failure=new UltraArchitectureTextures(async kind=>{if(kind==='limestone')throw Error('decode');return first;},async()=>{});
+ const fallback=failure.bind('concrete',base);await assert.rejects(failure.enable(),/decode/);
+ assert.equal(fallback.value,base);assert.equal(disposed,2);assert.deepEqual(failure.stats.resident,[]);
+});
+
+test('rapid Ultra off/on serializes the cancelled preparation lane',async()=>{
+ const base=new T.Texture();const ready:T.Texture[]=[];let release!:(t:T.Texture)=>void,started=0;
+ const tier=new UltraArchitectureTextures(async()=>{started++;if(started===1)return await new Promise<T.Texture>(resolve=>{release=resolve;});const texture=new T.Texture();ready.push(texture);return texture;},async()=>{});
+ const binding=tier.bind('concrete',base),old=tier.enable();tier.disable();const next=tier.enable();assert.equal(started,1);assert.equal(binding.value,base);
+ release(new T.Texture());await old;await next;assert.equal(started,4);assert.equal(binding.value,ready[0]);tier.disable();assert.equal(binding.value,base);
+});
+
+test('Ultra accepts only complete 4K GPU-compressed mip chains and accounts for actual GPU bytes',()=>{
+ const mips=Array.from({length:13},(_,i)=>{const size=Math.max(1,4096>>i);return {width:size,height:size,data:new Uint8Array(Math.ceil(size/4)**2*8)};});
+ const texture=new T.CompressedTexture(mips,4096,4096,T.RGB_ETC2_Format);
+ const bytes=validateUltraColor(texture);
+ assert.equal(bytes,11184824);assert.equal(compressedColorBytes(texture),bytes);
+ assert(bytes*3<ultraColorBudget(true));assert.equal(ultraColorBudget(true),48*1024*1024);
+ assert.throws(()=>validateUltraColor(new T.Texture()),/GPU-compressed/);
+ const missing=new T.CompressedTexture(mips.slice(0,12),4096,4096,T.RGB_ETC2_Format);
+ assert.throws(()=>validateUltraColor(missing),/complete mips/);
+ texture.dispose();missing.dispose();
+});
+test('4K admission is GPU capability based, not desktop-only, and rejects unsupported destinations',()=>{
+ const renderer=(maxTextureSize:number,extension:string)=>({capabilities:{maxTextureSize},extensions:{has:(name:string)=>name===extension}} as unknown as T.WebGLRenderer);
+ assert.equal(ultraColorSupported(renderer(4096,'WEBGL_compressed_texture_etc')),true);
+ assert.equal(ultraColorSupported(renderer(2048,'WEBGL_compressed_texture_etc')),false);
+ assert.equal(ultraColorSupported(renderer(8192,'WEBGL_compressed_texture_astc')),false);
 });
