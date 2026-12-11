@@ -1,3 +1,4 @@
+import {installBerthLampView} from './berthLampView.ts';
 import {installGardenPackets} from './gardenPackets.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
@@ -1129,6 +1130,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
+ installBerthLampView(renderer,scene);
  if(ipad&&appleTouchGpu)installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
  if(ipad&&appleTouchGpu)skipEmptyColourDraws(renderer,scene,()=>active&&!scenePreparing);
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true,validationProbe:sharedValidation});geometryBuffers.prepare();
