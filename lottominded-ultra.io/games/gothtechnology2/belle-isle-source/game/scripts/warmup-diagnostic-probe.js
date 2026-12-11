@@ -1,6 +1,7 @@
 /* Diagnostic only. Every intercepted GPU operation forwards exactly once. */
 (()=>{
- const records=[],errors=[],ids=new WeakMap(),limit=256,recordLimit=64;
+ const records=[],errors=[],ids=new WeakMap(),limit=256,recordLimit=64,textureLimit=256,ownerLimit=8;
+ const ownerRoots=new WeakMap(),textureOwners=new WeakMap();
  let sequence=0,current=null,lastContext=null;
  const id=value=>value&&(typeof value==='object'||typeof value==='function')?
   (ids.has(value)?ids.get(value):(ids.set(value,++sequence),sequence)):null;
@@ -9,6 +10,29 @@
  const path=object=>{const nodes=[];for(let node=object;node;node=node.parent)nodes.push(`${node.type}:${node.name||''}#${node.id}`);return nodes.reverse().join('/');};
  const visible=object=>{for(let node=object;node;node=node.parent)if(!node.visible)return false;return true;};
  const camera=view=>view?{id:id(view),position:arr(view.position),quaternion:arr(view.quaternion),projection:arr(view.projectionMatrix),layers:view.layers.mask}:null;
+ const bounded=value=>typeof value==='string'?{value:value.slice(0,2048),truncated:value.length>2048}:null;
+ const caller=()=>String(new Error('Diagnostic texture initialization caller').stack??'').slice(0,4096);
+ function imageSource(value){
+  if(!value||typeof value!=='object')return null;
+  if(ArrayBuffer.isView(value)||value instanceof ArrayBuffer)return {id:id(value),byteLength:value.byteLength};
+  return {id:id(value),width:value.width??null,height:value.height??null,depth:value.depth??null,
+   naturalWidth:value.naturalWidth??null,naturalHeight:value.naturalHeight??null,nodeName:value.nodeName??null,
+   src:bounded(value.currentSrc||value.src),byteLength:value.data?.byteLength??null};
+ }
+ function rememberTexture(state,texture){
+  const key=id(texture);if(key===null)return null;
+  if(!state.data.textureInventory[key]){
+   if(Object.keys(state.data.textureInventory).length>=textureLimit){state.data.droppedTextureInventory++;return null;}
+   const ownership=textureOwners.get(state.renderer)?.get(texture);
+   state.data.textureInventory[key]={id:key,firstInitializationMs:performance.now(),uuid:texture.uuid??null,name:bounded(texture.name),version:texture.version??null,
+    isRenderTargetTexture:!!texture.isRenderTargetTexture,sourceId:id(texture.source),image:imageSource(texture.image),
+    owners:ownership?.owners.map(owner=>({...owner}))??[],droppedOwnerObservations:ownership?.dropped??0};
+  }
+  return key;
+ }
+ function retainTextureRow(data,key,value){
+  if(data[key].length<textureLimit)data[key].push(value);else data[key==='textureInitializations'?'droppedTextureInitializations':'droppedTextureUploadEvents']++;
+ }
  function lights(scene,view){const result=[];scene.traverse(object=>{
   if(object.isSpotLight||object.isDirectionalLight)result.push({id:id(object),sceneId:object.id,path:path(object),type:object.type,
    visible:object.visible,effectiveVisible:visible(object),cameraLayer:view?view.layers.test(object.layers):null,
@@ -26,6 +50,31 @@
   state.data.lightSnapshots.push({phase,edge,atMs:performance.now(),actorVisible:state.rider.visible,camera:camera(view),lights:lights(state.scene,view)});
  }
  const P={
+  labelTextureOwner(renderer,root,label){observe(()=>{
+   ownerRoots.set(root,{renderer,assetUrl:bounded(label.assetUrl),caller:bounded(label.caller)});
+  });},
+  registerTextureOwners(renderer,root){observe(()=>{
+   let inventory=textureOwners.get(renderer);if(!inventory){inventory=new WeakMap();textureOwners.set(renderer,inventory);}
+   const label=ownerRoots.get(root),ownerRoot={id:id(root),registeredMs:performance.now(),path:bounded(path(root)),assetUrl:label?.renderer===renderer?label.assetUrl:null,
+    caller:label?.renderer===renderer?label.caller:null,registration:'warmObjectTextures CPU material inventory'};
+   root.traverse(object=>{
+    const add=(texture,material,slot)=>{
+     if(!texture?.isTexture)return;
+     let row=inventory.get(texture);if(!row){row={owners:[],dropped:0};inventory.set(texture,row);}
+     const owner={root:ownerRoot,object:id(object),objectPath:bounded(path(object)),material:id(material),
+      materialName:bounded(material.name),slot};
+     if(row.owners.some(value=>value.root.id===ownerRoot.id&&value.root.assetUrl?.value===ownerRoot.assetUrl?.value&&value.object===owner.object&&value.material===owner.material&&value.slot===slot))return;
+     if(row.owners.length<ownerLimit)row.owners.push(owner);else row.dropped++;
+    };
+    for(const material of object.material?(Array.isArray(object.material)?object.material:[object.material]):[]){
+     for(const [slot,value] of Object.entries(material))add(value,material,slot);
+     for(const [name,uniform] of Object.entries(material.uniforms??{})){
+      if(Array.isArray(uniform?.value))uniform.value.forEach((value,index)=>add(value,material,`uniforms.${name}[${index}]`));
+      else add(uniform?.value,material,`uniforms.${name}`);
+     }
+    }
+   });
+  });},
   measure(name,fn,view){
    if(!current)return fn();
    const state=current,data=state.data,previous=data.phase,start=performance.now();data.phase=name;
@@ -57,11 +106,29 @@
     shadowMapEnabled:renderer.shadowMap.enabled,entryCamera:camera(view),actor:{path:path(rider),visible:rider.visible},
     phase:'prepareView',phases:{},lightSnapshots:[],draws:{},drawTimings:{},materials:{},objects:{},targets:{},gl:{},programQueries:{},
     bindingRequests:{},bufferUploads:{},textureUploads:{},bonePalettes:{},mipmapRequests:{},fences:[],operationTail:[],droppedOperationTail:0,operationTailLimit:limit,
+    textureInventory:{},textureInitializations:[],textureUploadEvents:[],textureAttributionLimit:textureLimit,
+    droppedTextureInventory:0,droppedTextureInitializations:0,droppedTextureUploadEvents:0,
     startedMs:performance.now(),finishedMs:null,outcome:'running',programCountBefore:renderer.info?.programs?.length??null};
    records.push(data);
    const state={data,kind,renderer,scene,rider,gl:renderer.getContext(),textureUnit:null,textures:new Map(),buffers:new Map(),vao:null,vaoObserved:false,program:undefined};
    current=state;lastContext=state.gl;
-   const originalDirect=renderer.renderBufferDirect,originalRender=renderer.render;
+   const originalDirect=renderer.renderBufferDirect,originalRender=renderer.render,originalInit=renderer.initTexture;
+   const initDescriptor=Object.getOwnPropertyDescriptor(renderer,'initTexture');let initInstalled=false,initializationSequence=0;
+   function initTexture(...args){
+    if(this!==renderer||current!==state)return originalInit.apply(this,args);
+    const previous=state.activeTextureInitialization,start=performance.now();let row=null,returned=false;
+    state.activeTextureInitialization=null;
+    observe(()=>{
+     row={id:++initializationSequence,phase:data.phase,atMs:start,texture:rememberTexture(state,args[0]),
+      version:args[0]?.version??null,image:imageSource(args[0]?.image),caller:caller()};
+     state.activeTextureInitialization=row;
+    });
+    try{const result=originalInit.apply(this,args);returned=true;return result;}
+    finally{
+     observe(()=>{if(row){const end=performance.now();retainTextureRow(data,'textureInitializations',{...row,endMs:end,wallMs:end-start,returned});}});
+     state.activeTextureInitialization=previous;
+    }
+   }
    function direct(view,drawScene,geometry,material,object,group){
     const start=performance.now(),previousDraw=state.activeDraw;
     state.activeDraw={object:id(object),material:id(material),geometry:geometry.id,side:material.side};
@@ -117,11 +184,18 @@
     });}
    }
    renderer.renderBufferDirect=direct;renderer.render=render;
+   if(typeof originalInit==='function')observe(()=>{
+    Object.defineProperty(renderer,'initTexture',{configurable:true,writable:true,enumerable:true,...initDescriptor,value:initTexture});initInstalled=true;
+   });
    try{const result=await fn();data.outcome='complete';return result;}
    catch(error){data.outcome='failed';data.error=String(error?.stack||error);throw error;}
    finally{
     if(renderer.renderBufferDirect===direct)renderer.renderBufferDirect=originalDirect;else errors.push('renderBufferDirect owner changed');
     if(renderer.render===render)renderer.render=originalRender;else errors.push('render owner changed');
+    if(initInstalled){
+     if(renderer.initTexture===initTexture)observe(()=>{if(initDescriptor)Object.defineProperty(renderer,'initTexture',initDescriptor);else delete renderer.initTexture;});
+     else errors.push('initTexture owner changed');
+    }
     data.finishedMs=performance.now();data.programCountAfter=renderer.info?.programs?.length??null;current=null;
    }
   },
@@ -134,7 +208,7 @@
    return {contextLost:false,renderer:String(gl.getParameter(extension?.UNMASKED_RENDERER_WEBGL??gl.RENDERER))};
   },
   snapshot(){return {diagnosticOnly:true,releaseAcceptance:false,active:!!current,errors:[...errors],recordLimit,
-   scope:'CPU/wall durations with instrumentation overhead. Nested timings overlap; they are not GPU execution time. Light snapshots show scene eligibility, not Three internal selection. Bindings are observed requests, not verified driver state. Texture sourceBytes measure available CPU typed-array payload after explicit offsets, an upper availability bound rather than GPU transfer bytes or unpack layout. Bone associations read existing Three receipts after actual draws. Work queued before a capture is not attributed. No extra GL query or draw during capture. The operation tail is bounded.',
+   scope:'CPU/wall durations with instrumentation overhead. Nested timings overlap; they are not GPU execution time. Light snapshots show scene eligibility, not Three internal selection. Bindings are observed requests, not verified driver state. Texture sourceBytes measure available CPU typed-array payload after explicit offsets, an upper availability bound rather than GPU transfer bytes or unpack layout. Bone associations read existing Three receipts after actual draws. Texture inventory snapshots CPU material references at first observed initialization; later labels never backfill earlier ownership and nested roots do not inherit pack labels. Caller stacks may be minified. Upload events without an active initTexture call remain explicitly unattributed. Work queued before a capture is not attributed. Owner metadata and operation/event tails are bounded with dropped counts. No extra GL query or draw during capture.',
    records:records.map(data=>({...data,operationTail:orderedTail(data)}))};},
  };
  window.__belleWarmupProbe=P;
@@ -144,9 +218,9 @@
   'bindFramebuffer','blitFramebuffer','useProgram','linkProgram','getProgramParameter','fenceSync','flush','clientWaitSync','deleteSync']);
  const methods=new Set([...detailed,'getActiveUniform','getUniformLocation','getActiveAttrib','getAttribLocation','drawArrays','drawElements',
   'drawArraysInstanced','drawElementsInstanced','clear','getProgramInfoLog','getShaderInfoLog','compileShader','shaderSource','attachShader','detachShader']);
+ const textureUploadMethods=new Set(['texImage2D','texSubImage2D','texImage3D','texSubImage3D','compressedTexImage2D','compressedTexSubImage2D']);
  const summarize=args=>args.map(value=>typeof value==='number'||typeof value==='boolean'||value==null?value:
   typeof value==='string'?{stringLength:value.length}:ArrayBuffer.isView(value)||value instanceof ArrayBuffer?{byteLength:value.byteLength}:{handle:id(value)});
- const textureUploads=new Set(['texImage2D','texSubImage2D','texImage3D','texSubImage3D','compressedTexImage2D','compressedTexSubImage2D']);
  // Cube faces share one TEXTURE_CUBE_MAP binding. Unknown targets never borrow
  // a known texture; omitted/cached bindings remain explicitly unobserved.
  const textureTarget=target=>Number.isInteger(target)?target>=34069&&target<=34074?34067:[3553,34067,32879,35866].includes(target)?target:null:null;
@@ -171,7 +245,7 @@
   else if(name==='useProgram'){key='program';previous=state.program;next=handle(args[0]);if(returned)state.program=next;}
   if(key!==undefined){const row=data.bindingRequests[name]??={count:0,sameObservedRequest:0};row.count++;if(returned&&previous!==undefined&&previous===next)row.sameObservedRequest++;return {key,previous:previous??null,next,previousObserved:previous!==undefined};}
   if(name==='generateMipmap'){key=`texture:${state.textureUnit??'unobserved'}:${args[0]}`;const known=state.textures.has(key),texture=state.textures.get(key)??null;const row=data.mipmapRequests[`${key}:${known?String(texture):'unobserved'}`]??={count:0};row.count++;return {key,texture,observedBindingRequest:known};}
-  if(textureUploads.has(name)){
+  if(textureUploadMethods.has(name)){
    const target=textureTarget(args[0]);key=`texture:${state.textureUnit??'unobserved'}:${target??'unrecognized'}`;
    const known=state.textureUnit!==null&&target!==null&&state.textures.has(key),texture=known?state.textures.get(key):null;
    const bytes=textureSourceBytes(name,args),aggregate=`${data.phase}/${name}/${key}/${known?String(texture):'unobserved'}`;
@@ -201,6 +275,13 @@
    finally{observe(()=>{
     const end=performance.now(),request=binding(state,name,args,returned);count(data.gl,phase+'/'+name,end-start);
     if(detailed.has(name)||end-start>=1)tail(data,{name,phase,atMs:start,endMs:end,wallMs:end-start,args:summarize(args),draw:state.activeDraw??null,binding:request,returned,result:typeof result==='number'||typeof result==='boolean'?result:null});
+    if(textureUploadMethods.has(name)){
+     const initialization=state.activeTextureInitialization;
+     retainTextureRow(data,'textureUploadEvents',{name,phase,atMs:start,endMs:end,wallMs:end-start,returned,
+      attribution:initialization?'initTexture':'unattributed',initialization:initialization?.id??null,texture:initialization?.texture??null,
+      binding:{key:request.key,handle:request.texture,observedBindingRequest:request.observedBindingRequest},sourceBytes:request.sourceBytes,
+      source:args.filter(value=>value&&typeof value==='object').map(imageSource),draw:state.activeDraw??null});
+    }
     if(name==='getProgramParameter'){const key=id(args[0])+'/'+args[1],row=data.programQueries[key]??={calls:0,last:null};row.calls++;row.last=typeof result==='number'||typeof result==='boolean'?result:null;}
     const fence=data.fences.at(-1);
     if(name==='clientWaitSync'&&fence)fence.polls.push({startMs:start,endMs:end,state:typeof result==='number'?result:null,sync:id(args[0]),flags:args[1],timeout:args[2],afterDeadlineMs:Math.max(0,end-fence.deadlineMs)});

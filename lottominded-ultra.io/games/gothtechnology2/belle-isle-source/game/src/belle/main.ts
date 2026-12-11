@@ -407,7 +407,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined;
-   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
+   const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,stageBoatClub=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
      view.position.set(x,y+1.8,z);
@@ -416,40 +416,46 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
-    // Native key evidence: the five-spotlight scene was prepared, but the
-    // actual rider's headlamp, fasteners, grip and helmet decal only saw one
-    // spotlight. The camera moved to the bridge while the rider stayed at spawn.
-    let restoreUnicyclist:(()=>void)|undefined;
-    const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
-    let restoreCarried:(()=>void)|undefined;
-    try{
-     // The carried camera is a separate scene root, not a child of the staged rider.
-     // Use the real gameplay hand attachment and the loaded camera, not a clone.
-     if(restoreRider&&rider===hero.root&&photo&&!photo.active)restoreCarried=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
     if(selectDrawPools){
-     // Use the draw pools for this camera and location so screen warmup
-     // exercises the pipeline the player will actually see.
-     // Select the displayed-water field for gameplay preparation views,
-     // without advancing the simulation or changing the chosen quality.
-     // The native traces identify the Boat Club's four authored Seabreacher
-     // spotlights as a 1-to-5 shader-key transition at X394/Z712. Complete the
-     // same deferred berth load before rendering this existing gameplay view.
+     // These loaders use the same preparation lane. Complete them before
+     // acquiring it, so no nested queue acquisition can hold up the view.
      if(primeGameplay&&appleMetal)await (await import('./zHost.mjs')).prepareBridgeDocks(scene,x,z,view);
      else await world.prepareNearbyBerths(x,z,view);
-     if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
-     world.update(clock,x,z,view,false,false);
-     if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
-      sceneWarmup.primeIsland();
-      const [jetson,cadillac,hoodie]=await Promise.all([
-       preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
-      ]);
-      trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
-     }
-     if(trafficDraws){
-      const crossingDraws=new Set<T.Object3D>(trafficDraws);
-      scene.traverseVisible(object=>{
-       if('material' in object&&view.layers.test(object.layers))crossingDraws.add(object);
-      });
+     await world.prepareDetroitArt(x,z,view);
+    }
+    await world.prepareScene(async()=>{
+     // Native key evidence: the five-spotlight scene was prepared, but the
+     // actual rider's headlamp, fasteners, grip and helmet decal only saw one
+     // spotlight. The camera moved to the bridge while the rider stayed at spawn.
+     let restoreUnicyclist:(()=>void)|undefined;
+     const riderVisible=rider.visible;
+     const restoreRider=(primeGameplay&&appleMetal&&fullLaunchDraw)||stageBoatClub?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+     let restoreCarried:(()=>void)|undefined;
+     try{
+      if(stageBoatClub)rider.visible=true;
+      // The carried camera is a separate scene root, not a child of the staged rider.
+      // Use the real gameplay hand attachment and the loaded camera, not a clone.
+      if(restoreRider&&rider===hero.root&&photo&&!photo.active)restoreCarried=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
+     if(selectDrawPools){
+      // Use the draw pools for this camera and location so screen warmup
+      // exercises the pipeline the player will actually see.
+      // Select the displayed-water field for gameplay preparation views,
+      // without advancing the simulation or changing the chosen quality.
+      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
+      world.update(clock,x,z,view,false,false);
+      if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
+       sceneWarmup.primeIsland();
+       const [jetson,cadillac,hoodie]=await Promise.all([
+        preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
+       ]);
+       trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
+      }
+      if(trafficDraws){
+       const crossingDraws=new Set<T.Object3D>(trafficDraws);
+       scene.traverseVisible(object=>{
+        if('material' in object&&view.layers.test(object.layers))crossingDraws.add(object);
+
+    });
       // The mapped-shadow path already primes the entire island with these
       // lights. On Smooth, include the pools that are still empty at this view.
       if(!renderer.shadowMap.enabled){
@@ -465,7 +471,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup);
-    }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
+    }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{try{restoreRider?.();}finally{if(stageBoatClub)rider.visible=riderVisible;}}}}
+    });
    };
    const warmApproach=warmCrossing&&appleMetal;
    if(warmApproach){
@@ -498,9 +505,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       await prepareView(sx,terrain.height(sx,sz),sz,heading,true,true);
      }
      if(authoredUnicyclistWarmRoot){
-      const restore=stageBridgeUnicyclist(scene,483,879,heading);
-      try{await warmRideShadows(renderer,scene,authoredUnicyclistWarmRoot,483,879,view,false,true);}
-      finally{restore?.();}
+      const authoredRoot=authoredUnicyclistWarmRoot;
+      await world.prepareScene(async()=>{
+       const restore=stageBridgeUnicyclist(scene,483,879,heading);
+       try{await warmRideShadows(renderer,scene,authoredRoot,483,879,view,false,true);}
+       finally{restore?.();}
+      });
      }
     }finally{
      world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
@@ -535,10 +545,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        flightView.lookAt(stationX,stationY+1.15,stationZ);
       }
       await world.prepareNearbyBerths(stationX,stationZ,flightView);
-      world.update(clock,stationX,stationZ,flightView,false,false);
-      const submitted=performance.now();
-      await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot);
-      stations.push({x:stationX,z:stationZ,wallMs:performance.now()-submitted});
+      await world.prepareDetroitArt(stationX,stationZ,flightView);
+      await world.prepareScene(async()=>{
+       world.update(clock,stationX,stationZ,flightView,false,false);
+       const submitted=performance.now();
+       await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot);
+       stations.push({x:stationX,z:stationZ,wallMs:performance.now()-submitted});
+      });
      }
     }finally{
      world.sky.preview(!SUNSET_REFERENCE);
@@ -562,14 +575,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // Compile the Boat Club's five-light layout before the first bridge crossing.
     const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
     const {x:sx,z:sz}=boatClubWarmup,sy=terrain.height(sx,sz);
-    const visible=rider.visible,restoreRider=stageBridgeWarmupRider(rider,sx,sy,sz,heading);
-    let restoreCamera:(()=>void)|undefined;
     try{
-     rider.visible=true;
-     if(rider===hero.root&&photo&&!photo.active)restoreCamera=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
-     await prepareView(sx,sy,sz,heading,true,false);
+     await prepareView(sx,sy,sz,heading,true,false,true);
     }finally{
-     try{restoreCamera?.();}finally{rider.visible=visible;restoreRider();}
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
     }
     return;
@@ -853,6 +861,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   el<HTMLButtonElement>('hover-enter').disabled=locationFollowing||inTrial||!!slide?.active;
  }
  trials=new IslandTrials(scene,data,terrain,canvas,{
+  renderer,
   ready:()=>active||!start.disabled,
   available:()=>!locationFollowing&&!coop?.active&&!vr?.active&&!race?.active&&!fishing?.active&&!slide?.active,
   running:()=>!locationFollowing&&active&&!paused&&!document.hidden&&renderFocused&&!vr?.active&&!race?.active&&!fishing?.active&&!slide?.active&&!online?.inputBlocked&&!hasOpenDialog(),

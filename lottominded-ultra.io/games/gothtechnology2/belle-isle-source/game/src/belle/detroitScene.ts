@@ -6,6 +6,7 @@ import {createDistrictProxyObserver,type ObserveDistrictProxyTile} from './distr
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {fitStreetBuilding,streamDetroitArt} from './detroitAssets.ts';
 import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
+import type {ScenePreparationQueue} from './worldPerformancePolicy.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {districts,districtHeight} from './detroitGround.ts';
 import {cutMainlandLandingFlatLand} from './mainlandLanding.ts';
@@ -54,7 +55,7 @@ export function districtTileBatch(scene:T.Object3D,mat:T.Material,name:string,mu
     }
   };
 }
-export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,poly:Polygon,road:Road,grass:T.Material,asphalt:T.Material){
+export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terrain:ParkTerrain,poly:Polygon,road:Road,grass:T.Material,asphalt:T.Material,preparation?:ScenePreparationQueue){
   for(const [outline,...holes] of cutMainlandLandingFlatLand(terrain.map.bridge,districts.flat)){
     const m=new T.Mesh(poly(outline,2,holes),grass);m.name='Detroit mainland';m.receiveShadow=true;scene.add(m);
   }
@@ -153,5 +154,5 @@ export function addDetroitDistricts(scene:T.Scene,renderer:T.WebGLRenderer,terra
     const pond=new T.Mesh(poly(ring,y+.06),new T.MeshStandardMaterial({color:0x416c6c,roughness:.36}));
     pond.name='Elmwood Pond';scene.add(pond);
   }
-  return streamDetroitArt(scene,renderer,terrain,fits,updateStreetProxies,proxies,JEFFERSON_BUILDING_IDS,proxyObserver.read);
+  return streamDetroitArt(scene,renderer,terrain,fits,updateStreetProxies,proxies,JEFFERSON_BUILDING_IDS,proxyObserver.read,preparation);
 }

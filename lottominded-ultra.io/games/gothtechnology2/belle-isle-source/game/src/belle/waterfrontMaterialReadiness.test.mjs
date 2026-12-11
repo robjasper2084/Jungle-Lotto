@@ -12,8 +12,9 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
-import {reviewedProductionSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
+import {reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
+import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -312,9 +313,45 @@ test('merged source qualification rejects undeclared changes in both companion p
  }
 });
 
+test('warmup ownership additions reconstruct exact prior world and reject every edit or unknown byte',async()=>{
+ const file='src/belle/world.ts';
+ assert.deepEqual(Object.keys(warmupOwner.inputs),[file],'The ownership receipt has no other source authority');
+ const pin=warmupOwner.inputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(raw);
+ assert.equal(pin.previousBlob,'f6123b75ea02179f08f5aa3e7fdbf4b12c456833','Previous world authority is immutable');
+ assert.equal(pin.previousBlob,productionProjectionInputs[file].integratedBlob,'Ownership/production pin chain');
+ assert.equal(gpuCandidate.inputs[file],undefined,'Ownership and GPU receipts have separate raw inputs');
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob,'Exact reviewed ownership source');
+ let cursor=0;const sections=[];
+ for(const [index,edit] of pin.edits.entries()){
+  assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>=0&&edit.offset>=cursor&&edit.offset+edit.length<=raw.length,'Valid ownership edit '+index);
+  assert.equal(Buffer.byteLength(edit.currentText),edit.length,'Exact ownership byte length '+index);
+  assert.deepEqual(raw.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText),'Exact ownership preimage '+index);
+  sections.push(raw.subarray(cursor,edit.offset),Buffer.from(edit.previousText));cursor=edit.offset+edit.length;
+  // A removed span has no current preimage: mutate its insertion boundary.
+  const mutated=Buffer.from(raw),offset=Math.min(edit.offset,raw.length-1);mutated[offset]^=1;
+  assert.notDeepEqual(mutated,raw,'Ownership negative control changes bytes '+index);
+  assert.deepEqual(reviewedWarmupOwnerSource(file,mutated),mutated,'Changed ownership edit cannot qualify '+index);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Changed ownership edit cannot enter prior projections '+index);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+ sections.push(raw.subarray(cursor));const restored=Buffer.concat(sections);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob,'Independently reconstructed previous world');
+ assert.deepEqual(reviewedWarmupOwnerSource(file,raw),restored,'Helper preserves every reconstructed byte');
+ assert.deepEqual(reviewedWarmupOwnerSource(file,restored),restored,'Previous source is not projected again');
+ assert.deepEqual(reviewedWarmupOwnerSource('src/belle/unreviewed.ts',raw),raw,'Unknown file cannot use the receipt');
+ const untouched=Buffer.from(raw);untouched[0]^=1;
+ assert(pin.edits.every(edit=>edit.offset>0),'Unknown-byte control lies outside every reviewed edit');
+ for(const mutated of [untouched,Buffer.concat([raw,Buffer.from('\n')])]){
+  assert.deepEqual(reviewedWarmupOwnerSource(file,mutated),mutated,'Unknown ownership input remains unqualified');
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Unknown ownership input cannot enter prior projections');
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+ assert.deepEqual(raw,original,'Ownership projection cannot mutate the runtime source');
+});
+
 test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
  const world=await readFile(new URL('./world.ts',import.meta.url));
- assert.equal(collisionSourceBlob(world),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
+ assert.equal(collisionSourceBlob(reviewedWarmupOwnerSource('src/belle/world.ts',world)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
  const prior=reviewedProductionSource('src/belle/world.ts',world);
  assert.equal(collisionSourceBlob(prior),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
  const restored=reviewedAutonomousWorldSource('src/belle/world.ts',world);
@@ -347,7 +384,7 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   // A reviewed candidate must pass both exact historical source identities.
   // Independently reconstruct the intervening bytes before testing the old pin.
   const candidate=gpuCandidate.inputs[file];
-  let productionRaw=raw;
+  let productionRaw=reviewedWarmupOwnerSource(file,raw);
   if(candidate){
    assert.equal(collisionSourceBlob(raw),candidate.integratedBlob,'Raw GPU candidate source '+file);
    assert.equal(candidate.previousBlob,pin.integratedBlob,'GPU/production pin chain '+file);

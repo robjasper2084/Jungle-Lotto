@@ -43,7 +43,9 @@ export function instrumentWarmup(source){
 
 export function instrumentMain(source){
  source=fresh(source);
- const begin='const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{';
+ const starts=['','stageBoatClub=false'].map(extra=>'const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false'+(extra?','+extra:'')+')=>{').filter(begin=>source.includes(begin));
+ if(starts.length!==1)throw Error('Unrecognized diagnostic prepareView source anchor');
+ const begin=starts[0];
  source=once(source,begin,begin.slice(0,-1)+'warmupDiagnostic.capture([renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot],async()=>{');
  source=once(source,'world.update(clock,x,z,view,false,false);',
   'warmupDiagnostic.measure("viewSelectionAndReflection",()=>world.update(clock,x,z,view,false,false),view);');
@@ -59,10 +61,26 @@ export function instrumentPrograms(source){
  return prefix+source;
 }
 
+export function instrumentStartupWork(source){
+ source=fresh(source);
+ const begin='export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){\n if(!renderer.initTexture)return 0;';
+ source=once(source,begin,begin+'\n warmupDiagnostic.registerTextureOwners(renderer,root);');
+ return prefix+source;
+}
+
+export function instrumentDetroitAssets(source){
+ source=fresh(source);
+ const upload='     await warmObjectTextures(renderer,stage,epoch);';
+ source=once(source,upload,'     warmupDiagnostic.labelTextureOwner(renderer,stage,{assetUrl:url,caller:"streamDetroitArt.load"});\n'+upload);
+ return prefix+source;
+}
+
 const transformations={
  'src/belle/rideShadowWarmup.ts':instrumentWarmup,
  'src/belle/main.ts':instrumentMain,
  'src/belle/landmarkPrograms.ts':instrumentPrograms,
+ 'src/belle/startupWork.ts':instrumentStartupWork,
+ 'src/belle/detroitAssets.ts':instrumentDetroitAssets,
 };
 
 async function checkedCopy(directory,expected){
@@ -83,7 +101,7 @@ export async function prepare(directory,expected){
   return {path,original:content,transformed:transform(content)};
  }));
  const provenance={diagnosticOnly:true,releaseAcceptance:false,sourceHead:head,
-  scope:'Three guarded source transforms in an isolated worktree. Original graphics, simulation, bridge policy and completion deadlines retained. Instrumentation adds CPU overhead.',
+  scope:'Guarded source transforms in an isolated worktree. Original graphics, simulation, bridge policy and completion deadlines retained. Texture attribution uses CPU material ownership and native upload forwarding. Instrumentation adds CPU overhead.',
   files:originals.map(({path,original,transformed})=>({path,originalSha256:digest(original),transformedSha256:digest(transformed)})),
   depthPreparationView:originals[0].original.includes('renderer.render(scene,launchView??camera);')?'launchView??camera':'camera',
   authoringHead:execFileSync('git',['-C',resolve(import.meta.dirname,'..'),'rev-parse','HEAD'],{encoding:'utf8'}).trim(),
