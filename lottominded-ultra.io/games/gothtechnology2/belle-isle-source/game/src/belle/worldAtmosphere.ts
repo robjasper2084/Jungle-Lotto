@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {composeSceneArt,ART_SCENE_KEY} from './alternateRealitiesScene.ts';
+const alternateMaterialArt = import.meta.env?.VITE_BELLE_ALTERNATE_REALITIES_PREVIEW==='1' && import.meta.env?.VITE_BELLE_ALTERNATE_REALITIES_SCENE_PREVIEW==='1';
 import {atmosphereShader,windVertex,weatherAtmosphereShader} from './atmosphereShaders.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {mapleColorWindVertex,mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
@@ -96,10 +98,11 @@ export class WorldAtmosphere {
     shader.vertexShader=result.vertex;shader.fragmentShader=result.fragment;
    }
    const weather=getWorldWeather(this.scene);if(weather){Object.assign(shader.uniforms,weather.uniforms);shader.fragmentShader=weatherAtmosphereShader(shader.fragmentShader);}
+   if(alternateMaterialArt)composeSceneArt(shader);
   };
   registerSharedGeometryShader(material,compile);
   registerAtmosphereProgram(material,this,!!wind,compile);
-  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':'');return getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;};material.needsUpdate=true;
+  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':'');const weatherBase=getWorldWeather(this.scene)&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;return alternateMaterialArt&&!weatherBase.includes(ART_SCENE_KEY)?weatherBase+ART_SCENE_KEY:weatherBase;};material.needsUpdate=true;
  }
  update(time:number,direction:T.Vector3,coverage:number,day:number,overcast:number,quality:string,reduced:boolean,xr:boolean){
   this.flush();const budget=presentationBudget(quality,xr);

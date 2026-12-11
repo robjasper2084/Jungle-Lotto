@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {normalizeAlternateStyle,alternateDisplayFilter,NOIR_FILTER_ID,NOIR_FILTER_MARKUP,ANIME_FILTER_ID,ANIME_FILTER_MARKUP} from './alternateRealitiesPreview.ts';
+import {normalizeAlternateStyle,alternateDisplayFilter,NOIR_FILTER_ID,NOIR_FILTER_MARKUP,ANIME_FILTER_ID,ANIME_FILTER_MARKUP,PAINTING_FILTER_ID,PAINTING_FILTER_MARKUP,alternateSceneMode} from './alternateRealitiesPreview.ts';
 
-test('only the two implemented previews can opt in; all other values fail closed',()=>{
- for(const value of [undefined,null,'original','painting','synthwave','low-poly','cyberpunk',{},1]) {
+test('only the three selected previews can opt in; all other values fail closed',()=>{
+ for(const value of [undefined,null,'original','synthwave','low-poly','cyberpunk',{},1]) {
   assert.equal(normalizeAlternateStyle(value),'original');
   assert.equal(alternateDisplayFilter(value,false),null);
  }
@@ -14,6 +14,9 @@ test('only the two implemented previews can opt in; all other values fail closed
  assert.equal(normalizeAlternateStyle('anime'),'anime');
  assert.equal(alternateDisplayFilter('anime',false),`url("#${ANIME_FILTER_ID}")`);
  assert.equal(alternateDisplayFilter('anime',true),null);
+ assert.equal(normalizeAlternateStyle('painting'),'painting');
+ assert.equal(alternateDisplayFilter('painting',false),`url("#${PAINTING_FILTER_ID}")`);
+ assert.equal(alternateDisplayFilter('painting',true),null);
 });
 
 test('Noir keeps red dominance isolated from the original monochrome grade',()=>{
@@ -37,4 +40,20 @@ test('Anime color bands and luminance edge response are bounded',()=>{
  assert.equal((ANIME_FILTER_MARKUP.match(/<feConvolveMatrix/g)||[]).length,1);
  assert.match(ANIME_FILTER_MARKUP,/order="3" kernelMatrix="0 -1 0 -1 4 -1 0 -1 0"/);
  assert.match(ANIME_FILTER_MARKUP,/in="ink" in2="bands" operator="over"/);
+});
+
+test('Painting display is deterministic and bounded',()=>{
+ assert.match(PAINTING_FILTER_MARKUP,/stdDeviation="1.6 .45"/);
+ assert.match(PAINTING_FILTER_MARKUP,/k2=".38" k3=".62"/);
+ assert.doesNotMatch(PAINTING_FILTER_MARKUP,/feTurbulence|<animate|feDisplacementMap/);
+});
+test('Extra High is independent of graphics and fails closed on unavailable and immersive paths',()=>{
+ for(const style of ['original','noir','invalid'])assert.equal(alternateSceneMode(style,'extra-high',false,true),0);
+ for(const style of ['anime','painting']){
+  assert.equal(alternateSceneMode(style,'standard',false,true),0);
+  assert.equal(alternateSceneMode(style,'extra-high',true,true),0);
+  assert.equal(alternateSceneMode(style,'extra-high',false,false),0);
+ }
+ assert.equal(alternateSceneMode('anime','extra-high',false,true),1);
+ assert.equal(alternateSceneMode('painting','extra-high',false,true),2);
 });

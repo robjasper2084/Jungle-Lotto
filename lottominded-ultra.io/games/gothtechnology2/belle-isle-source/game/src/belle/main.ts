@@ -266,11 +266,12 @@ await startup.prepareGraphics();
 await graphicsGuard.acquire();
 const rendererOutput={type:T.UnsignedByteType,nodes:false} as const;
 const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreference:'high-performance',outputBufferType:rendererOutput.type});
- // Opt-in, browser-display-only Alternate Realities pilot; ordinary builds do not load it.
+ // Opt-in Alternate Realities pilot; ordinary builds do not load the selector.
  if(import.meta.env.VITE_BELLE_ALTERNATE_REALITIES_PREVIEW==='1'){
   try{
    const {installAlternateRealitiesPreview}=await import('./alternateRealitiesPreview.ts');
-   const artPreview=installAlternateRealitiesPreview(canvas);
+   const sceneArt=import.meta.env.VITE_BELLE_ALTERNATE_REALITIES_SCENE_PREVIEW==='1'?(await import('./alternateRealitiesScene.ts')).ART_SCENE_MODE:undefined;
+   const artPreview=installAlternateRealitiesPreview(canvas,sceneArt);
    if(artPreview){
     const onEnter=()=>artPreview.setImmersive(true),onExit=()=>artPreview.setImmersive(false);
     renderer.xr.addEventListener('sessionstart',onEnter);renderer.xr.addEventListener('sessionend',onExit);

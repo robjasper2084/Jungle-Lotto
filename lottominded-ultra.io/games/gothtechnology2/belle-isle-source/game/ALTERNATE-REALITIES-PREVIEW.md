@@ -1,23 +1,30 @@
-# Alternate Realities — isolated Noir and Anime pilots
+# Alternate Realities — three styles, experimental Extra High
 
-Owner-selected styles: Detroit Noir first, Modern Anime second, Living Painting third. No other new styles are in scope. Existing rendering and existing artistic lighting presets are unchanged.
+Only Detroit Noir, Modern Anime and Living Painting are added. The existing graphics quality and art direction settings are separate. No texture, model, collision, shadow or physics replacements are made.
 
-These prototypes grade the browser's game canvas using an SVG/CSS display filter, not a new scene shader. It is deliberately separate from graphics quality and never changes meshes, collision, shadows, materials, weather, light settings, or texture allocation. It defaults to original rendering every session. Screen-space red dominance retains red pixels approximately; it cannot identify emissive materials. The feature bypasses immersive VR and does not apply to in-game raw canvas photo/video exports. Anime uses six discrete color steps and a single 3x3 luminance-edge kernel. It is not true material cel shading or a geometry silhouette pass. Browser composition itself may add GPU cost and is unverified on native hardware.
+## Opt-in builds
+From the game directory, set `VITE_BELLE_ALTERNATE_REALITIES_PREVIEW=1` for the three standard canvas display filters. Also set `VITE_BELLE_ALTERNATE_REALITIES_SCENE_PREVIEW=1` to include the experimental Extra High material shader path. Select Settings & controls > Alternate Realities. Original rendering is the session default; graphics quality is never automatically changed. For high base fidelity choose the existing High (or Ultra where available) separately.
 
-## Run
-From the game directory: `VITE_BELLE_ALTERNATE_REALITIES_PREVIEW=1 npm run dev` (or build with the same explicit opt-in variable). Open Settings & controls > Alternate Realities. Select Detroit Noir or Modern Anime, then Original rendering to revert. Living Painting remains disabled until implemented. Ordinary builds omit the feature.
+Standard Noir retains strongly red pixels approximately. Standard Anime uses six color steps and a 3×3 luminance edge kernel. Standard Painting uses bounded directional smoothing and warm pigments, without animated noise. Standard filters do not alter raw canvas photo/video exports.
 
-Focused tests: `node --experimental-strip-types --test src/belle/alternateRealitiesPreview.test.ts`. Do not change protected historical test registrations.
+Extra High is a pilot for Anime and Painting only. It bands actual direct diffuse irradiance, or modulates the outgoing color with a deterministic rest-space brush pattern and derivative attenuation, in compatible standard/physical color materials composed by WorldAtmosphere. No per-frame traversal, new draw passes, time uniforms, asset downloads or global ShaderChunk edits. This does not cover every custom sky, water, basic or specialty material. A geometry-based silhouette outline is not implemented. Rest-space design mitigates swimming/aliasing but does not prove motion stability. Extra High can affect raw game photo/video output. Both display and material paths are disabled in immersive VR; original display is restored on disposal. The extra shader variant is present in opted-in builds even when its uniform is zero; production builds do not enable it. Native shader readiness, original pixel parity and performance require verification.
 
-## Release blockers
-- Actual matching game captures at MacArthur Bridge, canals and lagoon, including daylight and night, original vs Noir vs Anime vs restored original.
-- Native Chrome/Metal desktop 90-second p95 target <=40 ms, hard maximum <=50 ms, zero intervals >250 ms; verify with compositor-inclusive presentation timing, not only WebGL submission metrics.
-- Physical M1 iPad: test browser support and toggle behavior, sustained 90-second ride, no stalls or WebGL recovery regressions.
-- Verify that original renderer state, pixel output, shadows, reflections, textures, collisions, and frame performance remain unchanged when disabled or reverted. Test in-game photo/video behavior and immersive VR fallback.
-- Modern Anime still requires a separately validated scene-level cel-shading and edge pipeline; Living Painting requires a stable painterly approach. The prototype is not a match to the supplied concept art and is not release-ready.
+## Verification commands
+```sh
+node --experimental-strip-types --test src/belle/alternateRealitiesPreview.test.ts src/belle/alternateRealitiesScene.test.ts
+VITE_BELLE_ALTERNATE_REALITIES_PREVIEW=1 VITE_BELLE_ALTERNATE_REALITIES_SCENE_PREVIEW=1 npm run build
+node scripts/alternate-realities-gallery.mjs
+BELLE_ART_DETAIL=extra-high node scripts/alternate-realities-gallery.mjs
+BELLE_ART_DEVICE=phone node scripts/alternate-realities-gallery.mjs
+```
 
-## Controlled browser evidence — December 10, 2026
-- Exact preview module blob `c2b176b448e411db2c5e9d03566b69e5934f9516` passed standalone strict TypeScript compilation and a headless Chromium **2D canvas fixture**, 400 × 160 pixels. The test used saturated color patches, a grayscale ramp and a high-contrast rectangle; not actual 3D gameplay.
-- Noir retained a strongly red patch (255, 13, 10); green and blue patches became grayscale. Anime produced six distinct grayscale bands and an ink response at the rectangle boundary.
-- Both modes retained the raw canvas data URL and returned to a pixel-identical original screenshot after immersive bypass, switching back, and disposal; toggling immersive off restored the active style pixel-identically.
-- A WebGL context could not be created in the available browser environment, so no WebGL visual or native performance acceptance is claimed. Neither pilot is release-qualified.
+The separate supplemental profiler `scripts/alternate-realities-profile.mjs` runs the full scene at High for 90 seconds using the original runner's trusted W input and reports game frame timing plus independent browser callbacks. Use `BELLE_ART_STYLE=painting BELLE_ART_DETAIL=extra-high node scripts/alternate-realities-profile.mjs`. This does not change or replace the protected original acceptance runner; callback gaps are not GPU-present timing. The existing native suite remains mandatory.
+
+The capture script adapts the existing real-game gallery: it starts gameplay, navigates through the Guide to MacArthur Bridge, waits for active frame progression and GPU fence, records camera identity, and writes screenshots plus checksums for the three styles and original before/after. Phone emulation is not physical iPad or native acceptance. It is not yet executed for this revision. Expand to canals and lagoon after the bridge run passes. Do not replace the existing protected full suite or acceptance runners.
+
+## Evidence and blockers
+Exact display module blob `6bd67ee271d817df362b56093e3f78a28d7bc0c9` passed standalone strict TypeScript and Chromium 2D-canvas tests for all three display modes, repeatable stationary Painting, pixel-identical original restoration, mode-uniform control, and VR bypass. This is not an actual WebGL or material-shader test.
+
+Previous revision ad89cf6: strict standalone TypeScript and controlled 2D Chromium fixture passed for Noir and Anime, including exact original screenshot restoration. No actual WebGL gameplay or native performance claim. Full-suite jobs for ad89cf6 reported 21 failures including historical sceneWarmup/world assertions; sustained native profiling was skipped after build/test failure. See Actions run 48694268648. The new features must not bypass those failures.
+
+Require exact revision, actual gameplay captures, original renderer/pixel parity, moving-camera style stability, native 90-second desktop p95 target <=40 ms (hard max <=50 ms) and zero intervals >250 ms, and physical M1 iPad testing. Include compositor presentation timing, context recovery, deferred materials and vehicle switching. No merge or deployment until evidence passes.
