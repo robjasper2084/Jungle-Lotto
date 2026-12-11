@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {strikePoint} from './breakers.ts';
+import {prepareStrikePoint,strikePoint} from './breakers.ts';
 import {DisplayedWaterSurface,displayedRiverVertex} from './displayedWater.ts';
 import {riverWaveHeight} from './riverWaves.ts';
 
@@ -66,4 +66,19 @@ test('Altitude redistributes river triangles while preserving the shared edge an
   }
   assert.equal(surface.height(f.centreX+201*scale,f.centreZ),0);
  }
+});
+
+test('prepared shoreline contacts preserve directed edge hits for indexed, split and pitched stones',()=>{
+ const indexed=new T.BoxGeometry(1.3,.9,.8),split=indexed.toNonIndexed();
+ const fromIndexed=prepareStrikePoint(indexed),fromSplit=prepareStrikePoint(split);
+ for(const x of [0,-2.75,114.32])for(const z of [-303,2,944.6])for(const y of [-1.3,-.3,0,.25,1.4]){
+  const stone={x,y,z,sx:1.4,sy:1.6,sz:1.2,yaw:(x+z)*.12,color:0};
+  for(const [nx,nz] of [[1,0],[0,1],[.8,.6],[-.6,.8]]){
+   const rock={stone,nx,nz};
+   assert.deepEqual(fromSplit(rock),fromIndexed(rock));
+   const hit=fromIndexed(rock);
+   assert(hit===null||hit[2]===nx&&hit[3]===nz);
+  }
+ }
+ indexed.dispose();split.dispose();
 });
