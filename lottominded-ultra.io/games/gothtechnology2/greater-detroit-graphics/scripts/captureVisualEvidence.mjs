@@ -89,6 +89,16 @@ async function capture(label,photo){
  const page=await context.newPage();
  try{
   page.on('pageerror',e=>item.errors.push(String(e)));
+  if(game==='belle'){
+   item.preparationWarnings=[];
+   page.on('console',async message=>{
+    if(message.type()!=='warning'||!message.text().includes('preparation failed'))return;
+    const warning=message.text().slice(0,1200);
+    const args=await Promise.all(message.args().map(a=>a.evaluate(v=>v instanceof Error?v.stack?.slice(0,1800):undefined).catch(()=>undefined)));
+    item.preparationWarnings.push({warning,stacks:args.filter(Boolean)});
+    console.log('Belle ride preparation',label,JSON.stringify(item.preparationWarnings.at(-1)));
+   });
+  }
   page.on('console',m=>{if(m.type()==='error')item.consoleErrors.push(m.text());});
   page.on('response',r=>{if(r.status()>=400)item.errors.push('HTTP '+r.status()+' '+r.url());});
   page.on('requestfailed',r=>item.requestFailures.push((r.failure()?.errorText??'request failed')+' '+r.url()));
