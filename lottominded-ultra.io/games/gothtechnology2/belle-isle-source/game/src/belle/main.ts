@@ -1129,8 +1129,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
  installBerthLampView(renderer,scene);
- if(ipad&&appleTouchGpu)installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
- if(ipad&&appleTouchGpu)skipEmptyColourDraws(renderer,scene,()=>active&&!scenePreparing);
+ if(desktopMetal||(ipad&&appleTouchGpu))installGardenPackets(renderer,scene,()=>active&&!scenePreparing&&(appleTouchGpu||world.quality.effective==='high'));
+ if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
+  ()=>ipad&&appleTouchGpu&&active&&!scenePreparing,
+  ()=>active&&!scenePreparing&&world.quality.effective==='high');
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true,validationProbe:sharedValidation});geometryBuffers.prepare();
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   if(choice.water)await prepareWater(choice.water);

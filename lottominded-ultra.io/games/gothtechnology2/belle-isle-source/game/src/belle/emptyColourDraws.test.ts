@@ -46,3 +46,40 @@ test('empty shadows, shader preparation, uninitialized or changed programs and s
  const next=()=>{};f.renderer.renderBufferDirect=next;f.release!();
  assert.equal(f.renderer.renderBufferDirect,next);
 });
+
+test('the warmed world sun skips empty mesh and instance depth draws only during gameplay',()=>{
+ const f=setup();
+ f.release!();
+ const sun=new T.DirectionalLight();
+ sun.castShadow=true;
+ f.scene.add(sun);
+ const target=new T.WebGLRenderTarget(2,2);
+ sun.shadow.map=target;
+ f.env.target=target;
+ const depth=new T.MeshDepthMaterial();
+ const active=skipEmptyColourDraws(f.renderer,f.scene,()=>false,()=>f.env.playing)!;
+ const mesh=new T.Mesh(f.geometry,f.material);
+ mesh.castShadow=true;
+ f.object.castShadow=true;
+ const draw=(obj:T.Object3D=mesh,view:T.Camera=sun.shadow.camera)=>
+  f.renderer.renderBufferDirect(view,null!,f.geometry,depth,obj,null!);
+ f.geometry.setDrawRange(0,0);draw();
+ f.geometry.setDrawRange(0,6);draw();
+ f.object.count=0;draw(f.object);
+ f.object.count=1;draw(f.object);
+ assert.equal(f.draws.length,2);
+ f.geometry.setDrawRange(0,0);
+ const batch=new T.BatchedMesh(1,24,36,f.material);
+ batch.castShadow=true;draw(batch);
+ f.env.playing=false;draw();f.env.playing=true;
+ f.env.xr=true;draw();f.env.xr=false;
+ f.env.target=null;draw();f.env.target=target;
+ draw(mesh,new T.OrthographicCamera());
+ f.env.program.currentProgram=null;draw();f.env.program.currentProgram={};
+ depth.needsUpdate=true;draw();f.env.program.__version=depth.version;
+ f.scene.remove(sun);draw();
+ assert.equal(f.draws.length,10);
+ active();
+ assert.equal(f.renderer.renderBufferDirect,f.original);
+ f.geometry.dispose();f.material.dispose();target.dispose();depth.dispose();batch.dispose();
+});

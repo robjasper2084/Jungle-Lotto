@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {installGardenPackets} from './gardenPackets.ts';
+import {trimOffscreenInstanceRows} from './instanceRowCulling.ts';
 
 function setup(){
  const scene=new T.Scene(),parent=new T.Group(),camera=new T.PerspectiveCamera();
@@ -64,4 +65,46 @@ test('shadow, reflection, XR, orthographic, override and preparation draws stay 
  mock.xr.isPresenting=true;assert.equal(frame().length,3);mock.xr.isPresenting=false;
  scene.overrideMaterial=material;assert.equal(frame().length,3);scene.overrideMaterial=null;
  env.enabled=false;assert.equal(frame().length,3);
+});
+
+test('flower packets use the native row count and leave unsupported callbacks alone',()=>{
+ const scene=new T.Scene(),garden=new T.Group(),beds=new T.Group(),view=new T.PerspectiveCamera(60,1,.1,100);
+ garden.name='Fountain & Casino reference garden';garden.add(beds);scene.add(garden);
+ view.updateMatrixWorld();
+ const material=new T.MeshStandardMaterial({name:'Reference flower stems'});
+ const geometry=new T.CylinderGeometry(.009,.015,1,4);
+ const rows=[{box:new T.Box3(new T.Vector3(-.1,-.1,-5),new T.Vector3(.1,.1,-4)),end:1},
+  {box:new T.Box3(new T.Vector3(200,0,-5),new T.Vector3(201,.1,-4)),end:2}];
+ const tiles=[1,2,3].map(index=>{
+  const mesh=new T.InstancedMesh(geometry,material,2);
+  mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(index*.1,0,-4));
+  mesh.setMatrixAt(1,new T.Matrix4().makeTranslation(200,0,-4));
+  trimOffscreenInstanceRows(mesh,rows);
+  beds.add(mesh);
+  return mesh;
+ });
+ const visited:{count:number;coloured:boolean}[]=[];
+ const opaque=tiles.map(object=>({object,geometry,material,group:null}));
+ const mock={info:{render:{frame:0}},xr:{isPresenting:false},getRenderTarget:()=>null,renderLists:{get:()=>({opaque})},
+  renderBufferDirect(_c:unknown,_s:unknown,_g:unknown,_m:unknown,mesh:T.InstancedMesh){
+   visited.push({count:mesh.count,coloured:!!mesh.instanceColor});
+  }
+ };
+ const renderer=mock as unknown as T.WebGLRenderer;
+ installGardenPackets(renderer,scene,()=>true);
+ function draw(){
+  mock.info.render.frame++;visited.length=0;
+  for(const mesh of tiles){
+   mesh.onBeforeRender(renderer,scene,view,geometry,material,null as never);
+   renderer.renderBufferDirect(view,scene,geometry,material,mesh,null as never);
+   mesh.onAfterRender(renderer,scene,view,geometry,material,null as never);
+  }
+  assert.deepEqual(tiles.map(mesh=>mesh.count),[2,2,2]);
+  return visited.slice();
+ }
+ assert.deepEqual(draw(),[{count:1,coloured:false},{count:1,coloured:false},{count:1,coloured:false}]);
+ assert.deepEqual(draw(),[{count:3,coloured:false}]);
+ const saved=tiles[2].onAfterRender;
+ tiles[2].onAfterRender=(...args)=>saved.apply(tiles[2],args);
+ assert.equal(draw().length,3);
 });
