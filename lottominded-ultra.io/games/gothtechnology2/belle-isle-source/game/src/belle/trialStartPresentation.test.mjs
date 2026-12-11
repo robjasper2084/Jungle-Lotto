@@ -6,19 +6,53 @@ import {TrialStartPresentation} from './trialStartPresentation.ts';
 
 function fixture(){
  let now=0,next=0,countdown=false,lost=false,status=1,target=null,renderError=null;
- const callbacks=new Map(),paints=new Map(),calls={draw:0,after:0,deleted:0,flush:0,wait:0};
+ const callbacks=new Map(),paints=new Map(),calls={draw:0,direct:0,after:0,deleted:0,flush:0,wait:0};
  const timing={now:()=>now,later:(fn,ms)=>{const id=++next;callbacks.set(id,{fn,at:now+ms});return id;},cancelLater:id=>callbacks.delete(id),paint:fn=>{const id=++next;paints.set(id,fn);return id;},cancelPaint:id=>paints.delete(id)};
  const gl={SYNC_GPU_COMMANDS_COMPLETE:10,ALREADY_SIGNALED:1,CONDITION_SATISFIED:2,WAIT_FAILED:3,TIMEOUT_EXPIRED:4,isContextLost:()=>lost,fenceSync:()=>({}),deleteSync:()=>calls.deleted++,flush:()=>calls.flush++,clientWaitSync:(_f,flags,timeout)=>{assert.equal(flags,0);assert.equal(timeout,0);calls.wait++;return status;}};
  const scene={onAfterRender:()=>calls.after++},camera={},canvas={width:390,height:340};
- const original=(s,c)=>{calls.draw++;if(renderError)throw renderError;s.onAfterRender?.(renderer,s,c);};
- const renderer={xr:{isPresenting:false},domElement:canvas,getRenderTarget:()=>target,getContext:()=>gl,render:original};
- const controller=new TrialStartPresentation(scene,()=>countdown,timing);
+ const direct=()=>calls.direct++;
+ const geometry={id:3,drawRange:{start:0,count:3}},material={id:4,name:'fixture material',type:'MeshStandardMaterial',side:0};
+ const object={id:5,type:'Mesh',name:'fixture mesh',parent:scene,visible:true};
+ const original=(s,c)=>{calls.draw++;if(renderError)throw renderError;renderer.renderBufferDirect(c,s,geometry,material,object,null);s.onAfterRender?.(renderer,s,c);};
+ const renderer={xr:{isPresenting:false},domElement:canvas,getRenderTarget:()=>target,getContext:()=>gl,render:original,renderBufferDirect:direct};
+ const controller=new TrialStartPresentation(scene,renderer,()=>countdown,timing);
  const draw=()=>renderer.render(scene,camera);
  const paint=()=>{const all=[...paints.values()];paints.clear();now+=16;all.forEach(f=>f());};
  const advance=ms=>{now+=ms;for(const [id,t] of [...callbacks])if(t.at<=now){callbacks.delete(id);t.fn();}};
- return {controller,scene,renderer,gl,canvas,camera,calls,original,draw,paint,advance,callbacks,paints,setCountdown:v=>countdown=v,setLost:v=>lost=v,setStatus:v=>status=v,setTarget:v=>target=v,setError:v=>renderError=v};
+ return {controller,scene,renderer,gl,canvas,camera,calls,original,direct,draw,paint,advance,callbacks,paints,setCountdown:v=>countdown=v,setLost:v=>lost=v,setStatus:v=>status=v,setTarget:v=>target=v,setError:v=>renderError=v};
 }
 const tick=()=>Promise.resolve();
+test('the first unrelated screen draw preserves both public hooks and cannot capture temporary observers',()=>{
+ const f=fixture(),boundRender=f.renderer.render;
+ assert.notEqual(boundRender,f.original,'Presentation forwarding is installed before any draw');
+ assert.equal(f.renderer.renderBufferDirect,f.direct);
+ assert.equal(f.calls.draw,0,'Installing presentation must not draw a frame');
+ let observedRenders=0,observedDirects=0;
+ function observeRender(...args){
+  observedRenders++;
+  assert.equal(f.renderer.render,observeRender);
+  const result=boundRender.apply(this,args);
+  assert.equal(f.renderer.render,observeRender,'Even the first scene.onAfterRender must preserve its caller');
+  assert.equal(f.renderer.renderBufferDirect,observeDirect);
+  return result;
+ }
+ function observeDirect(...args){observedDirects++;return f.direct.apply(this,args);}
+ f.renderer.render=observeRender;f.renderer.renderBufferDirect=observeDirect;
+ try{
+  f.setTarget({});f.draw();
+  f.setTarget(null);f.draw();
+  f.renderer.render({},{});
+  assert.equal(observedRenders,3);assert.equal(observedDirects,3);
+  assert.equal(f.calls.draw,3);assert.equal(f.calls.direct,3);assert.equal(f.calls.after,2);
+  assert.equal(f.calls.flush,0);assert.equal(f.calls.wait,0);
+  assert.equal(f.controller.snapshot.state,'idle');
+  assert.equal(f.callbacks.size,0);assert.equal(f.paints.size,0);
+ }finally{f.renderer.render=boundRender;f.renderer.renderBufferDirect=f.direct;}
+ f.draw();assert.equal(f.calls.draw,4);
+ assert.equal(observedRenders,3,'A removed observer is not retained inside presentation forwarding');
+ assert.equal(observedDirects,3);
+ f.controller.dispose();assert.equal(f.renderer.render,f.original);assert.equal(f.renderer.renderBufferDirect,f.direct);
+});
 async function diagnosticFixture(){
  const f=fixture();
  Object.assign(f.scene,{id:1,type:'Scene',name:'world',visible:true,traverse(visitor){visitor(this);}});
@@ -30,18 +64,19 @@ async function diagnosticFixture(){
  return {...f,probe,capture:fn=>probe.capture([f.renderer,f.scene,rider,0,0,f.camera],fn)};
 }
 test('idle presentation preserves diagnostic render ownership, then prepares through the restored renderer',async()=>{
- const f=await diagnosticFixture();
+ const f=await diagnosticFixture(),boundRender=f.renderer.render;
+ assert.notEqual(boundRender,f.original,'Presentation owns its forwarding wrapper before any idle or trial draw');
  await f.capture(async()=>{f.draw();f.draw();});
- assert.equal(f.renderer.render,f.original,'idle discovery must not retain the temporary diagnostic renderer');
+ assert.equal(f.renderer.render,boundRender,'idle observation must restore the constructor-bound wrapper without retaining the temporary diagnostic renderer');
  const snapshot=f.probe.snapshot();assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.active,false);
  assert.equal(snapshot.records[0].outcome,'complete');
  assert.equal(snapshot.records[0].phases['prepareView/screenRendererCall'].count,2);
- assert.deepEqual(f.calls,{draw:2,after:2,deleted:0,flush:0,wait:0});
+ assert.deepEqual(f.calls,{draw:2,direct:2,after:2,deleted:0,flush:0,wait:0});
  const cancelled=new AbortController();cancelled.abort();
  await assert.rejects(f.controller.prepare(cancelled.signal),{name:'AbortError'});
- assert.equal(f.renderer.render,f.original,'already-cancelled work must not claim the renderer');
+ assert.equal(f.renderer.render,boundRender,'already-cancelled work must preserve the constructor-bound renderer');
  const prepared=f.controller.prepare(new AbortController().signal);
- assert.notEqual(f.renderer.render,f.original,'real preparation owns its renderer before the first draw');
+ assert.equal(f.renderer.render,boundRender,'real preparation retains the same owner installed before the first draw');
  f.draw();f.draw();assert.equal(f.calls.draw,3);assert.equal(f.calls.flush,1);
  f.paint();f.paint();await prepared;f.setCountdown(true);f.draw();assert.equal(f.calls.draw,3);
  f.setCountdown(false);f.draw();assert.equal(f.calls.draw,4);
@@ -104,6 +139,25 @@ test('context loss, a failed fence and a renderer exception cannot become readin
   if(kind==='lost')f.setLost(true);if(kind==='fence')f.setStatus(f.gl.WAIT_FAILED);if(kind==='draw')f.setError(Error('draw failed'));
   if(kind==='draw')assert.throws(f.draw,/draw failed/);else f.draw();
   await assert.rejects(p);assert.notEqual(f.controller.snapshot.state,'ready');f.controller.dispose();}
+});
+test('the bound renderer survives context recovery and a foreign renderer cannot satisfy trial readiness',async()=>{
+ const f=fixture(),boundRender=f.renderer.render;
+ const foreign={...f.renderer,render:()=>{throw Error('Foreign renderer must not be invoked');}};
+ const foreignRender=foreign.render;
+ const mismatched=f.controller.prepare(new AbortController().signal);mismatched.catch(()=>{});
+ f.scene.onAfterRender(foreign,f.scene,{});
+ await assert.rejects(mismatched,/renderer changed/);
+ assert.equal(foreign.render,foreignRender);assert.equal(f.renderer.render,boundRender);
+ assert.equal(f.calls.flush,0);
+ f.setStatus(f.gl.TIMEOUT_EXPIRED);
+ const lost=f.controller.prepare(new AbortController().signal);lost.catch(()=>{});f.draw();
+ f.setLost(true);f.advance(16);await assert.rejects(lost,/context lost/);
+ assert.equal(f.callbacks.size,0);assert.equal(f.paints.size,0);assert.equal(f.controller.snapshot.holding,false);
+ assert.equal(f.renderer.render,boundRender);assert.equal(f.renderer.renderBufferDirect,f.direct);
+ f.setLost(false);f.setStatus(f.gl.CONDITION_SATISFIED);
+ const recovered=f.controller.prepare(new AbortController().signal);f.draw();f.paint();f.paint();await recovered;
+ assert.equal(f.controller.snapshot.state,'ready');assert.equal(f.renderer.render,boundRender);
+ assert.equal(f.calls.deleted,2);f.controller.dispose();
 });
 test('resizing during the countdown renders a new surface, and exit returns ordinary rendering',async()=>{
  const f=fixture(),p=f.controller.prepare(new AbortController().signal);f.draw();f.paint();f.paint();await p;f.setCountdown(true);
