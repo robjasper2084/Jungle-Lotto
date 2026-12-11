@@ -105,16 +105,22 @@ export class CadillacAccess{
     const from=panel.progress*fit.angle,to=target*fit.angle,steps=Math.max(1,Math.ceil(Math.abs(to-from)/.085));
     const rotation=new T.Matrix4(),transform=new T.Matrix4(),previous=panel.samples.map(()=>new T.Vector3()),point=new T.Vector3(),direction=new T.Vector3();
     const radius=panel.radius+.003;
+    // Scope one synchronous sweep to the car. The terrain falls back to
+    // its complete lists for every point or ray outside the footprint.
+    const center=this.body.matrixWorld.elements;
+    const local=terrain.footprintClearance?.(center[12],center[14],6);
+    const blocked=local?.obstructed??terrain.obstructed.bind(terrain);
+    const cast=local?.raycast??terrain.raycastObstacle.bind(terrain);
     for(let step=0;step<=steps;step++){
       const angle=T.MathUtils.lerp(from,to,step/steps);
       if(fit.axis==='x')rotation.makeRotationX(angle);else rotation.makeRotationY(angle);
       transform.makeTranslation(fit.hinge[0],fit.hinge[1],fit.hinge[2]).multiply(rotation).premultiply(this.body.matrixWorld);
       for(let i=0;i<panel.samples.length;i++){
         point.copy(panel.samples[i]).applyMatrix4(transform);
-        if(terrain.obstructed(point.x,point.z,radius)||point.y<terrain.height(point.x,point.z,referenceY)+radius)return false;
+        if(blocked(point.x,point.z,radius)||point.y<terrain.height(point.x,point.z,referenceY)+radius)return false;
         if(step){
           direction.copy(point).sub(previous[i]);const distance=direction.length();
-          if(distance>1e-7){direction.multiplyScalar(1/distance);const hit=terrain.raycastObstacle(previous[i],direction,distance,radius);if(hit!==null&&hit<=distance)return false;}
+          if(distance>1e-7){direction.multiplyScalar(1/distance);const hit=cast(previous[i],direction,distance,radius);if(hit!==null&&hit<=distance)return false;}
         }
         previous[i].copy(point);
       }

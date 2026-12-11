@@ -100,7 +100,7 @@ test('the native gameplay bridge view stages the real render root and restores i
  assert.deepEqual(root.matrixWorld.toArray(),matrix);
  assert.deepEqual(child.matrixWorld.toArray(),childMatrix);
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{restoreRider\?\.\(\);\}\}\}/);
+ assert.match(view,/const stageRider=touchBerth\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\);\s*const restoreRider=stageRider\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{restoreRider\?\.\(\);\}\}\}/);
  assert.doesNotMatch(view,/core\.(?:reset|advance)\(/);
 });
 
@@ -189,4 +189,32 @@ test('authored Flight V2 preparation is opt-in and the original ride preparation
  assert.match(main, /import \{verticalFlightPreview\} from '\.\/verticalFlightController\.ts';/);
  assert.match(main, /\{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false\}=\{\}/);
  assert.match(main, /forceFlightRoot:verticalFlightPreview\(window\.location\.search\)&&\(hover\?\.vehicle==='jetson'\|\|hover\?\.vehicle==='hoverbike'\)/);
+});
+
+test('iPad crossing prepares the actual rider and shared plumage in the existing five-light view',()=>{
+ const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
+ const select=view.indexOf('const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;');
+ const dock=view.indexOf('await world.prepareNearbyBerths(x,z,view)');
+ const update=view.indexOf('world.update(clock,x,z,view,false,false)');
+ const compile=view.indexOf('if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[world.waterfowlWarmupBody],view,scene)');
+ const submit=view.indexOf('await warmRideShadows(renderer,scene,rider');
+ assert(select>=0&&select<dock&&dock<update&&update<compile&&compile<submit);
+ assert.equal(view.split('world.waterfowlWarmupBody').length,2);
+ assert(view.slice(submit).includes('restoreRider?.()'));
+ assert(read('world.ts').includes('waterfowlWarmupBody:waterfowl.warmupBody'));
+});
+
+test('the native bridge preflight stays inside covered Metal views and retains the full draw',()=>{
+ const main=read('main.ts'),start=main.indexOf('const warmApproach=warmCrossing&&appleMetal;');
+ const end=main.indexOf('const {y,headingY}=core.current;',start);
+ assert(start>0&&end>start);
+ const approach=main.slice(start,end);
+ const prime=approach.indexOf('primeMetalStation=needsBridgePreflight(fraction);');
+ const draw=approach.indexOf('await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true,fullScreen);');
+ const release=approach.indexOf('primeMetalStation=false;',draw);
+ assert(prime>=0&&prime<draw&&draw<release);
+ const view=main.slice(main.indexOf('const prepareView=async'),start);
+ const preflight=view.indexOf('if(softwareLaunch||primeMetalStation)await prepareCoveredLaunchPrograms(renderer,scene,rider,view);');
+ assert(preflight>0&&preflight<view.indexOf('await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot)'));
+ assert.equal(main.split('primeMetalStation=needsBridgePreflight').length,2);
 });

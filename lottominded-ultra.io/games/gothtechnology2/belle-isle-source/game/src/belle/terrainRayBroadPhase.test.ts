@@ -98,3 +98,20 @@ test('the Cadillac swept query uses the original collision rays inside and outsi
  terrain.raycastObstacle=()=>.625;
  assert.equal(local.raycast({x,y:3,z},{x:1,y:0,z:0},4,1.05),.625);
 });
+
+test('panel points preserve tangencies, remote walls, water, custom obstacles and new sweeps',()=>{
+ const terrain=new ParkTerrain(map,true),x=100000,z=100000;
+ terrain.land=()=>false;
+ terrain.boxes=[{minX:x+2,maxX:x+3,minZ:z-1,maxZ:z+1,height:4},
+  {minX:x+6.01,maxX:x+8,minZ:z-.5,maxZ:z+.5,height:2}];
+ const local=terrain.footprintClearance(x,z,6);
+ assert.equal(local.obstructed(x,z,.125),false);
+ assert.equal(local(x,z,2,.125),false);
+ for(const dx of [0,1.875-1e-10,1.875,1.875+1e-10,2,3,5.5,5.99,7,13])
+  for(const dz of [-1,0,.5,1.001])for(const pad of [-.1,0,.125,1,8])
+   assert.equal(local.obstructed(x+dx,z+dz,pad),terrain.obstructed(x+dx,z+dz,pad));
+ terrain.boxes.push({minX:x-.1,maxX:x+.1,minZ:z-.1,maxZ:z+.1,height:2});
+ assert.equal(terrain.footprintClearance(x,z,6).obstructed(x,z,.125),true);
+ terrain.obstructed=()=>true;
+ assert.equal(local.obstructed(x-3,z,.125),true);
+});

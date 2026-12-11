@@ -1,3 +1,4 @@
+import {patrolPilotBatches} from './patrolPilotBatches.ts';
 import type * as T from 'three';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import type {VehicleModel} from './vehicles/models.ts';
@@ -12,6 +13,11 @@ export function preloadBridgePatrol(scene:T.Scene,time:number){
 export class AutonomousJetsonPatrol{
  private readonly course;
  private aircraft?:VehicleModel;
+ private pilot?:ReturnType<typeof patrolPilotBatches>;
+ beginPilotView(camera:T.Camera){
+  if(this.aircraft?.root.visible&&this.aircraft.root.parent===this.scene)this.pilot?.begin(camera);
+ }
+ endPilotView(){this.pilot?.end();}
  private loading?:Promise<void>;
  private shaderPreload=false;
  private retryAfter=0;
@@ -48,7 +54,9 @@ export class AutonomousJetsonPatrol{
     {preview:true,compactDashboard:true});
    if(this.destroyed){model.dispose();return;}
    this.aircraft=model;model.root.name='Autonomous Jetson ONE · Belle Isle coastline patrol';
-   model.firstPerson(false);model.root.visible=false;this.scene.add(model.root);
+   model.firstPerson(false);model.root.visible=false;
+   this.pilot=patrolPilotBatches(model.rider);
+   this.scene.add(model.root);
   }catch(error){
    this.retryAfter=now+45;
    console.warn('Autonomous Jetson patrol unavailable',error);
@@ -98,6 +106,6 @@ export class AutonomousJetsonPatrol{
  }
  dispose(){
   if(patrols.get(this.scene)===this)patrols.delete(this.scene);
-  this.destroyed=true;this.aircraft?.dispose();this.aircraft=undefined;
+  this.destroyed=true;this.pilot?.dispose();this.pilot=undefined;this.aircraft?.dispose();this.aircraft=undefined;
  }
 }

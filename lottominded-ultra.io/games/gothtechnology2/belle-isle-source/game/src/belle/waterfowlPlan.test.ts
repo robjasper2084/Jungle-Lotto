@@ -43,9 +43,14 @@ test('a diving flock leaves the scene and returns with its original meshes and s
  const diving=group.children.find(bird=>bird.visible&&bird.children[0].name.startsWith('canvasback'))!;
  assert(diving);
  const mesh=diving.children[0];
+ assert.equal(flock.warmupBody,warm.children[0]);
+ assert('material' in mesh);
+ assert.equal(mesh.material,flock.warmupBody.material);
  flock.update(1,10000,10000);
  assert.equal(group.children.length,1);
  assert.equal(group.children[0],warm);
+ assert.equal(flock.warmupBody.parent,warm);
+ assert.equal(warm.visible,false);
  assert.equal(diving.parent,null);
  flock.update(30,route.x,route.z);
  assert.equal(diving.parent,group);

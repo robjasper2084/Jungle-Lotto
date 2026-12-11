@@ -1,3 +1,4 @@
+import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {stagePictureBalustrade} from './macArthurPictureBalustrade.ts';
 import {cinematicRider,glowVehicle} from './referenceActors.ts';
 import {Golf} from './golf.ts';
@@ -397,6 +398,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined;
+   let primeMetalStation=false;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -410,12 +412,20 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // actual rider's headlamp, fasteners, grip and helmet decal only saw one
     // spotlight. The camera moved to the bridge while the rider stayed at spawn.
     let restoreUnicyclist:(()=>void)|undefined;
-    const restoreRider=primeGameplay&&appleMetal&&fullLaunchDraw?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+    // The first tablet view inside Boat Club range has the four dock lamps
+    // plus the headlamp. Use the real rider here, just as on desktop Metal.
+    const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;
+    const stageRider=touchBerth||(primeGameplay&&appleMetal&&fullLaunchDraw);
+    const restoreRider=stageRider?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
     let restoreCarried:(()=>void)|undefined;
     try{
      // The carried camera is a separate scene root, not a child of the staged rider.
      // Use the real gameplay hand attachment and the loaded camera, not a clone.
      if(restoreRider&&rider===hero.root&&photo&&!photo.active)restoreCarried=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
+    // Prime the stationary camera's real pools before warming the software
+    // renderer. The first full submission still uses the normal GPU gate.
+    const softwareLaunch=softwareStartup&&!fullLaunchDraw&&!active&&(warmCrossing||rider!==hero.root);
+    selectDrawPools ||= softwareLaunch;
     if(selectDrawPools){
      // Use the draw pools for this camera and location so screen warmup
      // exercises the pipeline the player will actually see.
@@ -435,7 +445,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       ]);
       trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
      }
+     // The patrol may enter at different spans depending on ride speed. Use
+     // the live patrol without advancing its clock or its appearance radius.
+     // Prepare both light layouts while the existing selector owns the view.
+     if(primeMetalStation||(warmCrossing&&ipad&&appleTouchGpu&&((x===223&&z===406)||touchBerth))){
+      const aircraft=await preloadBridgePatrol(scene,clock);
+      if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
+     }
+     if(softwareLaunch||primeMetalStation)await prepareCoveredLaunchPrograms(renderer,scene,rider,view);
      if(trafficDraws)await warmTrafficPrograms(renderer,trafficDraws,view,scene);
+     // The first nearby duck can be outside this camera. Compile the shared
+     // plumage material with the current lights without moving any birds.
+     if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[world.waterfowlWarmupBody],view,scene);
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
      if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
@@ -457,7 +478,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     ];
     for(const {fraction,fullScreen} of stations){
      const stationX=a[0]+dx*fraction,stationZ=a[1]+dz*fraction;
+     // The first bridge view and the first full Boat Club light layout
+     // each encountered a cold GPU timeout on native ANGLE Metal.
+     primeMetalStation=needsBridgePreflight(fraction);
      await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true,fullScreen);
+     primeMetalStation=false;
     }
     // The first moving tree selection adds the nearby birch trunk and crown.
     // Submit them while the selector covers the screen, then restore spawn.

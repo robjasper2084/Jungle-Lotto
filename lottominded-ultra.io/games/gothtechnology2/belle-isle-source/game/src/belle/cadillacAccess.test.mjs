@@ -123,3 +123,31 @@ test('access variants preserve the actual suited cabin fit and rear doors clear 
   access.dispose();assert.equal(model.getObjectByName('Coachwork_3').geometry,fitted);cabin.dispose();assert.equal(model.getObjectByName('Coachwork_3').geometry,rawColumn);
  }
 });
+
+test('a fresh footprint per panel sweep preserves every original point, height and ray in order',()=>{
+ const a=fixture(),b=fixture(),full=[],actual=[];
+ let calls=0;
+ function record(rows){
+  return {...flat,obstructed(x,z,r){rows.push(['point',x,z,r]);return false;},
+   height(x,z,y){rows.push(['height',x,z,y]);return 0;},
+   raycastObstacle(o,d,max,r){rows.push(['ray',o.x,o.y,o.z,d.x,d.y,d.z,max,r]);return null;}};
+ }
+ const local=record(actual),original=record(full);
+ const terrain={...local,footprintClearance(x,z,r){
+   calls++;assert.equal(x,12);assert.equal(z,-31);assert.ok(r>0);
+   return Object.assign(()=>assert.fail('land query cannot replace a panel obstacle check'),
+    {obstructed:local.obstructed,raycast:local.raycastObstacle});
+  },obstructed:()=>assert.fail('expected scoped points'),raycastObstacle:()=>assert.fail('expected scoped rays')};
+ try{
+  for(const f of [a,b]){f.model.position.set(12,2,-31);f.model.rotation.y=.83;f.body.rotation.set(.05,0,-.03);}
+  for(const panel of names)for(const open of [true,false]){
+   const expected=a.access.toggle(panel,original,2);
+   assert.equal(expected.accepted,true);assert.equal(expected.opening,open);
+   assert.deepEqual(b.access.toggle(panel,terrain,2),expected);
+   assert.deepEqual(actual,full);assert.ok(full.some(r=>r[0]==='ray'));
+   actual.length=full.length=0;
+   a.access.update(0,true);b.access.update(0,true);assert.deepEqual(b.access.snapshot(),a.access.snapshot());
+  }
+  assert.equal(calls,6);
+ }finally{a.access.dispose();b.access.dispose();}
+});
