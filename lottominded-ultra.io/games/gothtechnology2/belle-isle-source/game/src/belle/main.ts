@@ -419,7 +419,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     // The first tablet view inside Boat Club range has the four dock lamps
     // plus the headlamp. Use the real rider here, just as on desktop Metal.
     const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;
-    const stageRider=touchBerth||(primeGameplay&&appleMetal&&fullLaunchDraw);
+    // The landing exposes new wheel shadow bindings and garden tiles on Apple touch GPUs.
+    const touchLanding=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===505&&z===912;
+    const stageRider=touchLanding||touchBerth||(primeGameplay&&appleMetal&&fullLaunchDraw);
     const restoreRider=stageRider?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
     let restoreCarried:(()=>void)|undefined;
     try{
@@ -467,7 +469,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[waterfowlWarmupBody(scene)],view,scene);
      // Use the actual preloaded hoodie/wheel in the existing one- and
      // five-light gameplay views. No extra view or simulation step.
-     if(primeGameplay&&appleMetal&&fullLaunchDraw)restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
+     if(touchLanding||(primeGameplay&&appleMetal&&fullLaunchDraw))restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
     await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot);
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{restoreRider?.();}}}
@@ -503,7 +505,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     world.sky.preview(false);
     try{
      world.sky.tick(0,false,reduced);
-     for(const [sx,sz] of [[223,406],[399,708],[472,871],[483,879]]){
+     const stations=[[223,406],[399,708],[472,871],[483,879]];
+     if(ipad&&appleTouchGpu&&graphics.value==='high')stations.push([505,912]);
+     for(const [sx,sz] of stations){
       await prepareView(sx,terrain.height(sx,sz),sz,heading,true,true);
      }
      if(authoredUnicyclistWarmRoot){

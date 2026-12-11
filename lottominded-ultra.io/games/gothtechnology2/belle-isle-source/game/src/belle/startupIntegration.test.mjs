@@ -9,7 +9,7 @@ test('the Metal OneWheel launch warms the selected gameplay scene on touch devic
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  assert.match(prepare,/const prepareView=async\(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false\)=>/);
- assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);[\s\S]*?if\(primeGameplay&&appleMetal&&fullLaunchDraw\)restoreUnicyclist=stageBridgeUnicyclist\(scene,x,z,heading\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot\)/);
+ assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);[\s\S]*?if\(touchLanding\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\)\)restoreUnicyclist=stageBridgeUnicyclist\(scene,x,z,heading\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot\)/);
  assert.match(prepare,/const warmApproach=warmCrossing&&appleMetal;\s*if\(warmApproach\)\{/);
  assert.match(prepare,/{fraction:\.8,fullScreen:true},{fraction:\.94,fullScreen:true},{fraction:1\+55\/Math\.hypot\(dx,dz\),fullScreen:true}/);
  assert.match(prepare,/graphics.value==='high'\?\[\{fraction:1\+285\/Math\.hypot\(dx,dz\),fullScreen:true\}\]/);
@@ -100,7 +100,7 @@ test('the native gameplay bridge view stages the real render root and restores i
  assert.deepEqual(root.matrixWorld.toArray(),matrix);
  assert.deepEqual(child.matrixWorld.toArray(),childMatrix);
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/const stageRider=touchBerth\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\);\s*const restoreRider=stageRider\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{restoreRider\?\.\(\);\}\}\}/);
+ assert.match(view,/const stageRider=touchLanding\|\|touchBerth\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\);\s*const restoreRider=stageRider\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{restoreRider\?\.\(\);\}\}\}/);
  assert.doesNotMatch(view,/core\.(?:reset|advance)\(/);
 });
 
@@ -167,7 +167,7 @@ test('Jetson bridge warmup submits the selected elevated full-quality views befo
 test('bridge warmup prepares the same nearby berth models and authored rider before the first visible draw',()=>{
  const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs'),actor=read('autonomousUnicyclist.ts');
  assert(main.indexOf('await world.preloadUnicyclist()')<main.indexOf('await sceneWarmup.prepare();'));
- assert.match(main,/for\(const \[sx,sz\] of \[\[223,406\],\[399,708\],\[472,871\],\[483,879\]\]\)/);
+ assert.match(main,/const stations=\[\[223,406\],\[399,708\],\[472,871\],\[483,879\]\];\s*if\(ipad&&appleTouchGpu&&graphics.value==='high'\)stations.push\(\[505,912\]\);\s*for\(const \[sx,sz\] of stations\)/);
  assert.match(main,/await world\.prepareNearbyBerths\(x,z,view\);\s*if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\)/);
  assert.match(world,/await warmObjectTextures\(renderer,root\);\s*await warmLandmarkPrograms\(renderer,root,view,scene\)/);
  assert(host.indexOf('await prepare(group,view)')<host.indexOf('scene.add(group)'));
@@ -194,6 +194,7 @@ test('authored Flight V2 preparation is opt-in and the original ride preparation
 test('iPad crossing prepares the actual rider and shared plumage in the existing five-light view',()=>{
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
  const select=view.indexOf('const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;');
+ assert(view.includes('const touchLanding=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===505&&z===912;'));
  const dock=view.indexOf('await world.prepareNearbyBerths(x,z,view)');
  const update=view.indexOf('world.update(clock,x,z,view,false,false)');
  const compile=view.indexOf('if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[waterfowlWarmupBody(scene)],view,scene)');
