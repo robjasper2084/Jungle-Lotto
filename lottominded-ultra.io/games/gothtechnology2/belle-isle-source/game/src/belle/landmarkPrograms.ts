@@ -2,6 +2,12 @@ import type {Camera, Object3D, Scene, WebGLRenderer} from 'three';
 import {yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
+export type WarmProgramDiagnostics={inventory:number;unverified:number;cached:number;flushCpuMs:number;completionQueries:number;completionQueryCpuMs:number;linkQueryCpuMs:number;reflectionCpuMs:number;reflected:number};
+export function newWarmProgramDiagnostics():WarmProgramDiagnostics{return {inventory:0,unverified:0,cached:0,flushCpuMs:0,completionQueries:0,completionQueryCpuMs:0,linkQueryCpuMs:0,reflectionCpuMs:0,reflected:0};}
+function timed<T>(metrics:WarmProgramDiagnostics|undefined,key:'flushCpuMs'|'completionQueryCpuMs'|'linkQueryCpuMs'|'reflectionCpuMs',fn:()=>T):T{
+ if(!metrics)return fn();const begin=performance.now();try{return fn();}finally{metrics[key]+=performance.now()-begin;}
+}
+
 type LandmarkProgram = {
  program: WebGLProgram;
  getUniforms(): unknown;
@@ -39,7 +45,7 @@ export async function warmLandmarkPrograms(renderer: WebGLRenderer, root: Object
 
 /** Validate the actual handles encountered by real warmup draws, including
  * depth/transparent variants not collected by the color-only compile path. */
-export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer)){
+export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer),metrics?:WarmProgramDiagnostics){
  // Three exposes internal wrappers at runtime, although its declaration types
  // this inventory as raw WebGLProgram handles. Validate the runtime shape
  // before narrowing; do not silently skip an unexpected or missing wrapper.
@@ -49,16 +55,17 @@ export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=prepar
   if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in shader inventory');
   entries.push(entry as LandmarkProgram);
  }
- await verifyPrograms(renderer,entries,epoch);
+ await verifyPrograms(renderer,entries,epoch,metrics);
 }
-async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal){
+async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal,metrics?:WarmProgramDiagnostics){
  assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext(),parallel=gl.getExtension('KHR_parallel_shader_compile');
  let verified=verifiedPrograms.get(epoch);if(!verified){verified=new WeakMap();verifiedPrograms.set(epoch,verified);}
  const programs=new Set<LandmarkProgram>();
- for(const program of entries)if(verified.get(program)!==program.program||!verified.has(program))programs.add(program);
+ for(const program of entries){if(metrics)metrics.inventory++;if(verified.get(program)!==program.program||!verified.has(program))programs.add(program);}
+ if(metrics){metrics.unverified=programs.size;metrics.cached=metrics.inventory-programs.size;}
  if(!programs.size)return;
- gl.flush();
+ timed(metrics,'flushCpuMs',()=>gl.flush());
  const deadline = performance.now() + 45000;
  let sliceStart = performance.now();
  while (programs.size) {
@@ -66,11 +73,11 @@ async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkPr
   if (gl.isContextLost()) throw new Error('WebGL context lost while preparing landmark shaders');
   if (performance.now() >= deadline) throw new Error('Landmark shader preparation timed out');
   for (const entry of programs) {
-   if (parallel && !gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR)) continue;
-   if (!gl.getProgramParameter(entry.program, gl.LINK_STATUS)) throw new Error('Landmark shader failed to link');
+   if(parallel){if(metrics)metrics.completionQueries++;if(!timed(metrics,'completionQueryCpuMs',()=>gl.getProgramParameter(entry.program,parallel.COMPLETION_STATUS_KHR)))continue;}
+   if (!timed(metrics,'linkQueryCpuMs',()=>gl.getProgramParameter(entry.program,gl.LINK_STATUS))) throw new Error('Landmark shader failed to link');
    // In r185 getUniforms() also initializes the attribute cache on first use.
    const handle=entry.program;
-   entry.getUniforms();assertPreparationEpoch(renderer,epoch);
+   timed(metrics,'reflectionCpuMs',()=>entry.getUniforms());if(metrics)metrics.reflected++;assertPreparationEpoch(renderer,epoch);
    if(entry.program!==handle)throw Error('Landmark program changed during reflection');
    verified.set(entry,handle);programs.delete(entry);
    if (performance.now() - sliceStart >= 8) {
