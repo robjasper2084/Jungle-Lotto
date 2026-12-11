@@ -78,6 +78,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
           node scripts/sustained-ride-profile.mjs
+      - name: Capture the separate bridge approach trace
+        if: always() && !cancelled() && matrix.device == 'desktop' && matrix.mode == 'full'
+        continue-on-error: true
+        timeout-minutes: 8
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/mac-bridge-diagnostic.mjs
       - name: Archive actual full or diagnostic evidence separately
         if: always()
         uses: actions/upload-artifact@v4
