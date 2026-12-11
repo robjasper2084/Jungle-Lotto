@@ -6,6 +6,9 @@ import {CadillacRide,cadillacModel,cloneCadillacModel} from './cadillacRide.ts';
 
 const isCadillac=v=>v.kind==='cadillac'||v.kind==='hydraulic-cadillac';
 const bridgeCadillacs=new WeakMap();
+const pendingRoadScenes=new WeakMap();
+// Only observe the existing fleet load. Never start traffic for a disabled ride.
+export function pendingRoadScene(scene){return pendingRoadScenes.get(scene);}
 export function preloadBridgeCadillac(scene){return bridgeCadillacs.get(scene)?.();}
 export function streets(scene,map,terrain,city,street,junctions){
  const toggle=document.getElementById('car-traffic');
@@ -98,7 +101,7 @@ export function streets(scene,map,terrain,city,street,junctions){
   if(!fleetEnabled)return;
   if(!loading){
    loading=true;
-   loadCar('chrysler').then(()=>{
+   const preparation=loadCar('chrysler').then(()=>{
     sim=traffic(routes(map,city,street,junctions,(x,z)=>{
      const bridge=terrain.bridge(x,z);
      return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
@@ -107,7 +110,10 @@ export function streets(scene,map,terrain,city,street,junctions){
     for(const v of sim.vehicles)if(v.parkBay)parking.ensure(v.parkBay);
     ready=true;scene.userData.carCount=sim.vehicles.length;
     scene.userData.roadFleetVehicles=sim.vehicles;
-   }).catch(console.error);
+   }).catch(console.error).finally(()=>{
+    if(pendingRoadScenes.get(scene)===preparation)pendingRoadScenes.delete(scene);
+   });
+   pendingRoadScenes.set(scene,preparation);
   }
   if(!ready)return;
   players.set(first?0:1,{x,z,y:terrain.height(x,z,eye.y),time});

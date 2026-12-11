@@ -5,6 +5,17 @@ const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
 test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');assert(main.indexOf('world.sky.prepareReflections(')<main.indexOf('await sceneWarmup.prepare();'));assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
 
+test('the Metal bridge view waits for existing parking meshes before freezing its draw list',()=>{
+ const main=read('main.ts'),traffic=read('roadTraffic.mjs');
+ const view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
+ const update=view.indexOf('world.update(clock,x,z,view,false,false);');
+ const parked=view.indexOf('if(appleMetal&&!fullLaunchDraw)await pendingRoadScene(scene);');
+ assert(update>=0&&update<parked&&parked<view.indexOf('await warmRideShadows('));
+ assert.match(traffic,/function pendingRoadScene\(scene\)\{return pendingRoadScenes\.get\(scene\);\}/);
+ assert.equal(traffic.match(/loadCar\('chrysler'\)/g)?.length,1);
+ assert.match(traffic,/if\(!fleetEnabled\)return;\s*if\(!loading\)\{[\s\S]*?const preparation=loadCar\('chrysler'\)\.then\([\s\S]*?parking\.ensure\(v\.parkBay\)[\s\S]*?\.finally\([\s\S]*?pendingRoadScenes\.delete\(scene\)[\s\S]*?pendingRoadScenes\.set\(scene,preparation\)/);
+});
+
 test('the Metal OneWheel launch warms the selected gameplay scene on touch devices before releasing controls',()=>{
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
