@@ -239,7 +239,7 @@ test('the silver Cadillac joins Chrysler traffic and automatically enters and le
  const mainland=road('East Jefferson Avenue',700);
  const fleet=traffic([...routes,mainland],ground,ground.map);
  assert.equal(fleet.vehicles.length,ISLAND_TRAFFIC_TOTAL);
- assert.equal(fleet.diagnostics().chryslers,8);
+ assert.equal(fleet.diagnostics().chryslers,3);
  assert.equal(fleet.diagnostics().cadillacs,1);
  assert.equal(fleet.diagnostics().islandOnly,true);
  assert.ok(fleet.vehicles.every(v=>v.path!==mainland));
@@ -272,18 +272,19 @@ test('Chrysler traffic seeds keep a safe gap from the silver Cadillac',()=>{
  const paths=[road('Casino Way',0),road('Strand Drive',250)];
  const result=seedAutonomousFleet(paths,vehicles,ground);
  assert.equal(result.featured,1);
- assert.equal(seedIslandChryslers(paths,vehicles),8);
+ assert.equal(seedIslandChryslers(paths,vehicles),3);
  const [cadillac,...chryslers]=vehicles;
  assert.ok(chryslers.every(v=>Math.hypot(cadillac.pose.x-v.pose.x,cadillac.pose.z-v.pose.z)>=23));
 });
 
-test('actual Belle Isle road map supports nine island-only ambient cars with one parking Cadillac',()=>{
+test('actual Belle Isle road map supports four island-only ambient cars with one parking Cadillac',()=>{
  const mapGround={...ground,map:islandMap};
  const routed=buildRoadRoutes(islandMap,[],{signs:[],crossings:[]},[],()=>2);
  const sim=traffic(routed,mapGround,islandMap);
- assert.equal(sim.vehicles.length,9,'one silver Cadillac and eight Chrysler 300s');
+ assert.equal(sim.vehicles.length,4,'one silver Cadillac and three Chrysler 300s');
  assert.equal(sim.diagnostics().islandOnly,true);
- assert.equal(sim.diagnostics().chryslers,8);
+ assert.equal(sim.diagnostics().chryslers,3);
+ assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','chrysler-black','chrysler-red']);
  const featured=sim.vehicles.filter(v=>v.featured);
  assert.deepEqual(featured.map(v=>v.kind),['cadillac']);
  assert.ok(featured[0].parkBay,'the silver Cadillac retains a valid parking bay');
