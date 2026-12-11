@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Scene,Group,PerspectiveCamera,Mesh,BoxGeometry,MeshBasicMaterial,Vector4,type WebGLRenderer} from 'three';
+import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './coveredLaunchPrograms.ts';
+
+for(const scenario of ['ready','throw','late'])test('software preflight restores every temporary state · '+scenario,t=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),actor=new Group(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+ actor.visible=false;
+ const target={},shadow={autoUpdate:true,needsUpdate:true},scissor=new Vector4(2,3,7,11),submitted:number[]=[];
+ let active:object|null=target,enabled=false,deletes=0,tick=0,slot=0;
+ t.mock.method(performance,'now',()=>tick);
+ const draw:WebGLRenderer['renderBufferDirect']=(_v,_s,g,m,o)=>{
+  assert.equal(o,mesh);assert.equal(g,mesh.geometry);assert.equal(m,mesh.material);
+  if(scenario==='throw'&&slot===30)throw Error('native draw failure');
+  submitted.push(slot);
+ };
+ const gl={isContextLost:()=>false,flush(){},fenceSync:()=>({}),deleteSync:()=>{deletes++;},ALREADY_SIGNALED:1,
+  clientWaitSync:(_sync:object,flags:number,timeout:number)=>{
+   assert.equal(flags,0);assert.equal(timeout,0);assert.equal(actor.visible,false);assert.equal(active,target);
+   assert.equal(mock.renderBufferDirect,draw);
+   if(scenario==='late')tick=3001;
+   return 1;
+  }};
+ const mock={renderBufferDirect:draw,shadowMap:shadow,getRenderTarget:()=>active,getContext:()=>gl,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>enabled,setScissorTest:(v:boolean)=>{enabled=v;},
+  setScissor:(v:Vector4|number,y:number,w:number,h:number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(v,y,w,h);},
+  setRenderTarget:(to:object|null)=>{active=to;},
+  render(){
+   assert.equal(actor.visible,true);assert.equal(active,null);assert.equal(enabled,true);
+   assert.deepEqual(scissor.toArray(),[0,0,1,1]);assert.equal(shadow.needsUpdate,false);
+   for(slot=0;slot<53;slot++)this.renderBufferDirect(view,scene,mesh.geometry,mesh.material,mesh,null!);
+  }};
+ return (async()=>{
+  const work=prepareCoveredLaunchPrograms(mock as unknown as WebGLRenderer,scene,actor,view);
+  if(scenario==='ready'){await work;assert.deepEqual(submitted,Array.from({length:53},(_,i)=>i));assert.equal(deletes,3);}
+  else{await assert.rejects(work,scenario==='throw'?/native draw failure/:/batch timed out/);assert.equal(deletes,1);}
+  assert.equal(mock.renderBufferDirect,draw);assert.equal(actor.visible,false);assert.equal(active,target);
+  assert.equal(enabled,false);assert.deepEqual(scissor.toArray(),[2,3,7,11]);assert.deepEqual(shadow,{autoUpdate:true,needsUpdate:true});
+  mesh.material.dispose();mesh.geometry.dispose();
+ })();
+});
+
+test('only the two recorded native bridge stations get a preflight',()=>{
+ const stations=[.34,.46,.5,.8,.94,1+55/700,1+285/700];
+ assert.deepEqual(stations.filter(needsBridgePreflight),[.34,.94]);
+});
