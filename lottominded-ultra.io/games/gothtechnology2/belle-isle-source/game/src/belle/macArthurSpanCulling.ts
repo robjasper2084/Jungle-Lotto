@@ -1,3 +1,4 @@
+import {indexedSurfaceGeometry} from './indexedSurfaceGeometry.ts';
 import {localViewFrustum} from './localViewFrustum.ts';
 import * as T from 'three';
 
@@ -32,22 +33,37 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,
 export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>){
  root.traverse(object=>{
   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;
-  const mesh:T.Mesh=object,source=mesh.geometry,index=source.index,material=mesh.material;
-  if(!index||Array.isArray(material)||material.transparent||source.groups.length||
-   source.drawRange.start!==0||source.drawRange.count!==Infinity||source.morphAttributes.position||
+  const mesh:T.Mesh=object,authored=mesh.geometry,material=mesh.material;
+  if(Array.isArray(material)||material.transparent||authored.groups.length||
+   authored.drawRange.start!==0||authored.drawRange.count!==Infinity||authored.morphAttributes.position||
    ('displacementMap' in material&&material.displacementMap))return;
+  let source=authored;
+  if(!authored.index){
+   if(mesh.name!=='MacArthur outer spandrel arches and cutwaters'||mesh.customDepthMaterial||mesh.customDistanceMaterial||
+    Object.keys(authored.morphAttributes).length)return;
+   const {position,normal,uv}=authored.attributes;
+   if(Object.keys(authored.attributes).length!==3||
+    !(position instanceof T.BufferAttribute)||!(normal instanceof T.BufferAttribute)||!(uv instanceof T.BufferAttribute)||
+    position.itemSize!==3||normal.itemSize!==3||uv.itemSize!==2||position.count!==normal.count||position.count!==uv.count||
+    ![position,normal,uv].every(a=>a.array instanceof Float32Array&&!a.normalized))return;
+   source=indexedSurfaceGeometry(position.array,normal.array,uv.array);
+  }
+  const index=source.index!;
   const pos=source.getAttribute('position');
   if(!source.boundingBox)source.computeBoundingBox();
   const {min,max}=source.boundingBox!,alongX=max.x-min.x>max.z-min.z;
   const start=alongX?min.x:min.z,length=alongX?max.x-min.x:max.z-min.z;
   if(length<100||!Number.isFinite(length))return;
-  const spanCount=Math.min(64,Math.ceil(length/20));
+  // Keep the procedural arches and cutwaters in authored triangle order. Trim
+  // only contiguous blocks entirely outside this colour or shadow camera.
+  const orderedBlocks=source!==authored,indicesPerBlock=192;
+  const spanCount=orderedBlocks?Math.ceil(index.count/indicesPerBlock):Math.min(64,Math.ceil(length/20));
   const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0}));
   const which=new Uint8Array(index.count/3),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
   for(let i=0;i<index.count;i+=3){
    a.fromBufferAttribute(pos,index.getX(i));b.fromBufferAttribute(pos,index.getX(i+1));c.fromBufferAttribute(pos,index.getX(i+2));
    const center=alongX?(a.x+b.x+c.x)/3:(a.z+b.z+c.z)/3;
-   const slot=Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
+   const slot=orderedBlocks?Math.floor(i/indicesPerBlock):Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));
    which[i/3]=slot;
    const span=spans[slot];span.bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);span.count+=3;
   }
@@ -71,7 +87,7 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   const raycast=mesh.raycast,before=mesh.onBeforeRender,after=mesh.onAfterRender;
   const beforeShadow=mesh.onBeforeShadow,afterShadow=mesh.onAfterShadow;
   mesh.raycast=function(ray,hits){
-   const active=this.geometry;this.geometry=source;
+   const active=this.geometry;this.geometry=authored;
    try{raycast.call(this,ray,hits);}finally{this.geometry=active;}
   };
   function selectSpans(camera:T.Camera){
