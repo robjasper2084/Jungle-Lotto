@@ -68,7 +68,7 @@ test('each later modal batch invalidates the next interval and disposal releases
 
 test('the shipped loop treats a synthetic clock-reset render as a boundary and retains the following stall',()=>{
  const source=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
- const start=source.indexOf('if(scenePreparing||(document.hidden&&!vr?.active))');
+ const start=source.indexOf('if(scenePreparing||ultraTexturePreparing||(document.hidden&&!vr?.active))');
  const stop=source.indexOf('world.sky.observeFrame',start);
  assert(start>=0&&stop>start,'Actual foreground loop boundary must be present');
  const sample=source.match(/if\(!resetMeasurementFrame\)rideProfile\?\.sample\([^;]+;/)?.[0];
@@ -77,7 +77,7 @@ test('the shipped loop treats a synthetic clock-reset render as a boundary and r
  // real accumulator. No replacement frame-acceptance logic belongs here.
  const render=new Function('s','with(s){'+source.slice(start,stop)+sample+'}');
  const stats=new RideProfileStats();
- const state={scenePreparing:false,document:{hidden:false},vr:null,resetFrameClock:false,
+ const state={scenePreparing:false,ultraTexturePreparing:false,document:{hidden:false},vr:null,resetFrameClock:false,
   previous:0,lastMeasurementEligible:true,active:true,paused:false,renderFocused:true,
   hasOpenDialog:()=>false,sceneFrameCap:()=>60,rideFrameSlot:(now:number)=>now,
   cap:60,lastRender:0,clock:0,now:16,
