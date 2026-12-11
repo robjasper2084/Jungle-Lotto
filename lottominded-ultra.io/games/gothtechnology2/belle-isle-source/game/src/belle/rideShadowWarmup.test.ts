@@ -82,7 +82,8 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
-test('software startup submits every original draw in order once and fences each bounded batch',async()=>{
+for(const backend of ['software','metal','metal-full','hardware'] as const)test(`${backend} startup submits every original draw once and fences the correct batches`,async()=>{
+ const batched=backend==='software'||backend==='metal';
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();
  const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
  const gl={isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,
@@ -94,22 +95,24 @@ test('software startup submits every original draw in order once and fences each
   calls.at(-1)!.push(slot);
  };
  const r={
-  shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  shadowMap:{enabled:false,autoUpdate:true},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
   getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
   getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
   render(){
-   assert.equal(completed,calls.length+1,'prior GPU work retires before the first color batch');
+   assert.equal(completed,calls.length+Number(batched),'prior GPU work retires before the first batched color draw');
+   assert.equal(this.shadowMap.autoUpdate,backend!=='metal'||calls.length===0);
    assert.equal(this.autoClear,calls.length===0);
    calls.push([]);
    for(slot=0;slot<67;slot++)this.renderBufferDirect(view,scene,geometry,material,mesh,null!);
   }
  };
  try{
-  await warmRideShadows(r as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
+  await warmRideShadows(r as unknown as WebGLRenderer,scene,rider,209.8698,369.5784,view,backend==='metal-full',false,backend==='software',backend.startsWith('metal'));
   const expected=Array.from({length:67},(_,i)=>i);
   assert.deepEqual(calls.flat(),expected);
-  assert.deepEqual(calls.map(batch=>batch.length),[8,8,8,8,8,8,8,8,3]);
-  assert.equal(completed,calls.length+1);
+  assert.deepEqual(calls.map(batch=>batch.length),backend==='metal'?[32,32,3]:backend==='software'?[8,8,8,8,8,8,8,8,3]:[67]);
+  assert.equal(completed,calls.length+Number(batched));
+  assert.equal(r.shadowMap.autoUpdate,true);
   assert.equal(r.renderBufferDirect,draw);
   assert.equal(r.autoClear,true);
  }finally{geometry.dispose();material.dispose();}
@@ -135,7 +138,7 @@ for(const phase of ['before-color','color'] as const)test(`software ${phase} tim
   await assert.rejects(warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true),(e:Error)=>{
    assert.equal(e.message,'Graphics warmup GPU completion timed out');
    const details=JSON.parse(e.stack!.split('\nGPU warmup ')[1]);
-   assert.deepEqual(details.software,phase==='color'?{phase,first:0,draws:8,total:17}:{phase});
+   assert.deepEqual(details.batch,phase==='color'?{backend:'software',phase,first:0,draws:8,total:17}:{backend:'software',phase});
    return true;
   });
   assert.equal(drawn,phase==='before-color'?0:8);
@@ -143,6 +146,28 @@ for(const phase of ['before-color','color'] as const)test(`software ${phase} tim
   assert.equal(renderer.autoClear,true);assert.equal(renderer.renderBufferDirect,draw);
   assert.equal(rider.visible,false);assert.equal(clipping,false);assert.deepEqual(scissor,original);
  }finally{mesh.geometry.dispose();mesh.material.dispose();}
+});
+
+test('Metal rejects draw-order changes and restores automatic shadows after a partial view',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),a=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+ const b=new Mesh(a.geometry,a.material);
+ let pass=0,submitted=0,retired=0;
+ const gl={isContextLost:()=>false,fenceSync:()=>({}),flush(){},deleteSync(){retired++;},ALREADY_SIGNALED:1,clientWaitSync:()=>1};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{submitted++;};
+ const r={
+  shadowMap:{enabled:false,autoUpdate:true},autoClear:true,renderBufferDirect:draw,getContext:()=>gl,
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){
+   pass++;
+   for(let i=0;i<34;i++)this.renderBufferDirect(view,scene,a.geometry,a.material,pass===2&&i===32?b:a,null!);
+  }
+ };
+ try{
+  await assert.rejects(warmRideShadows(r as unknown as WebGLRenderer,scene,rider,209.8698,369.5784,view,false,false,false,true),/Launch scene changed/);
+  assert.equal(submitted,32);assert.equal(retired,2);
+  assert.equal(r.shadowMap.autoUpdate,true);assert.equal(r.autoClear,true);assert.equal(r.renderBufferDirect,draw);
+ }finally{a.geometry.dispose();a.material.dispose();}
 });
 
 test('explicit authored actor preparation restores culling and visibility even when a draw fails',async()=>{
