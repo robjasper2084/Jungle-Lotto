@@ -1129,7 +1129,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
  installBerthLampView(renderer,scene);
- if(desktopMetal||(ipad&&appleTouchGpu))installGardenPackets(renderer,scene,()=>active&&!scenePreparing&&(appleTouchGpu||world.quality.effective==='high'));
+ if(ipad&&appleTouchGpu)installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
  if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
   ()=>ipad&&appleTouchGpu&&active&&!scenePreparing,
   ()=>active&&!scenePreparing&&world.quality.effective==='high');
