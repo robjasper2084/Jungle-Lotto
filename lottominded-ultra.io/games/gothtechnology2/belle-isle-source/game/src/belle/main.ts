@@ -19,7 +19,7 @@ import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
-import {preloadBridgeCadillac} from './roadTraffic.mjs';
+import {pendingRoadScene,preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
@@ -438,6 +438,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      else await world.prepareNearbyBerths(x,z,view);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
+     // Loading the road fleet installs the parking meshes asynchronously.
+     // Finish that existing work before freezing the first Metal draw list.
+     if(appleMetal&&!fullLaunchDraw)await pendingRoadScene(scene);
      if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
       sceneWarmup.primeIsland();
       const [jetson,cadillac,hoodie]=await Promise.all([
