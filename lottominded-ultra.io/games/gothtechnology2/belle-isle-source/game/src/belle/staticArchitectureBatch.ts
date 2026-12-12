@@ -5,7 +5,7 @@ import {preserveStreetBatchOrder} from './streetBatchOrder.ts';
 /** Batch the small rigid pieces of landmarks and houses in ordinary views.
  * Larger forms retain their individual close/far indices and bridge span
  * ordering. Only hardware supporting an actual multi-draw path benefits. */
-export function batchStaticArchitecture(scene:T.Scene,renderer:T.WebGLRenderer,roots:T.Object3D[],splitActive:()=>boolean,bridgeTiles?:T.Object3D,streetSources:T.Mesh[]=[],batchLandmarkSurfaces=false){
+export function batchStaticArchitecture(scene:T.Scene,renderer:T.WebGLRenderer,roots:T.Object3D[],splitActive:()=>boolean,bridgeTiles?:T.Object3D,streetSources:T.Mesh[]=[]){
  if(!renderer.extensions.has('WEBGL_multi_draw'))return;
  const sources:T.Mesh[]=[];
  const surfaces=new Set<T.Mesh>();
@@ -19,7 +19,7 @@ export function batchStaticArchitecture(scene:T.Scene,renderer:T.WebGLRenderer,r
   // Preserve the original material (including its live uniforms) and mesh
   // matrix. Keep photo finishes, mirrored pieces and custom draw ranges out.
   const m=object.material;
-  if(batchLandmarkSurfaces&&count<=36000&&m instanceof T.MeshStandardMaterial&&
+  if(scene.userData.batchOpaqueLandmarks===true&&count<=36000&&m instanceof T.MeshStandardMaterial&&
     m.userData.realisticProfile&&!m.userData.photoSurfaceFinish&&!m.displacementMap&&
     geometry.drawRange.start===0&&geometry.drawRange.count>=count){
    object.updateWorldMatrix(true,false);

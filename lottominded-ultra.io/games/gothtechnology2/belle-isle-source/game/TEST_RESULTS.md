@@ -2,6 +2,12 @@
 
 ## PR 408 · Desktop Metal follow-up · 2026-12-12
 
+Reconciled with #412 (`2d3038a0`) after the previous runs. The combined source retains the woodland visit selection, deferred wildlife preparation, the reviewed world and buffer implementations, and the original ride and GPS drivers. The earlier 2,297-pass game suite with three skips predates the woodland merge. The combined version passed TypeScript and 332 focused tests including source reconstruction, deer, companion and startup cases. Rerun native verification on this tree before any release.
+
+The [native-buffer run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48959195443/job/150590071676) and [grouped scenery run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48964022485/job/150600310515) both reached gameplay with the original deadline. On hosted Apple Metal the first recorded 137.7 ms p95 and two stalls, then lost its context on the second launch. The second recorded 133.9 ms p95 and four stalls with a 617.3 ms maximum. It passed GPS restart with two stalls in the off state and one with the marker visible. Median draws fell from 413 to 360. Neither result qualifies. Windows Chrome on the second source passed with 16.8 ms p95, 33.4 ms maximum and no ride or GPS stalls.
+
+Reconciliation after the full test run restores `world.ts` and `sharedGeometryBuffers.ts` to the exact reviewed sources. Select display policy at the renderer boundary and retain the original asset-loading and geometry contracts. TypeScript and 300 targeted checks passed locally, including the source reconstruction tests. The next comparison measures frame submission with full geometry, materials and render resolution.
+
 On the reconciled tree `42d9653e`, [desktop frame-target integration](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48957864780/job/150579991569) completed 30, 60 and 90 FPS selection. The [phone layout](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48957864780/job/150579991854) failed on High reload. Its failure screenshot shows a GPU completion timeout. Apply the early draw on native ANGLE Metal with coarse input as well. This does not change the 3,000 ms fence or the physical iPad renderer selection.
 
 On `d579900b`, Windows Chrome on the RTX 3080 passed both GPS restarts. The first 90-second run had a 250.1 ms bridge frame and four marker stalls. An isolated repeat reached 16.9 ms p95 and 33.6 ms maximum with no stalls. These are Windows regression observations only.
@@ -11,6 +17,14 @@ The [parked diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/ru
 GPT-6 investigated the [production run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48932290568/job/150506907245) on `3c2c1f43`. At 1440 × 900 High the 90-second ride reached 135.1 ms p95 with one frame over 250 ms. The second launch lost WebGL during preparation before the GPS watch started. Two instrumented repeats passed GPS but missed timing. The [draw trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48943209020/job/150532866088) recorded no shader compiles or links across 1,440 frames.
 
 Hypothesis for the reconciled source `53b9b083` is that reusing already submitted native geometry on ANGLE Metal avoids duplicate allocation and draw validation. Skip only warmed empty draws and retire the renderer on permanent page exit to limit overlap between launches. Cached pages retain their resources. No claim of a proven memory failure. Retest the unmodified driver, all six Pages switches, 3,000 ms per existing fence, 50 ms p95 maximum and zero frames over 250 ms. Release held pending evidence.
+
+## PR 412 · Forest deer and meadow pursuit · 2026-12-12
+
+GPT-6 Codex integrated the wildlife work onto production after #411. Local runtime source `8d4de76148392e556c490ba52a87fe1992bc65c4` passed TypeScript, 108 targeted tests and the production build with Pages flags. The earlier feature preview showed eight forest deer across four Guide locations, the six Nature Center deer and the Boerboel entering and leaving the gate.
+
+The first hosted run exposed 24 failures in historical source checks. Two files changed since #411. The woodland receipt verifies their complete current blobs and reverses only the exact forest loader, camera argument and companion gate changes in the historical tests. The earlier world and collision hashes remain unchanged. The 27 local aquarium and waterfront checks passed, including mutation rejection.
+
+Chrome on the RTX 3080 completed a 90-second 1440 × 900 High ride. The first sample measured 33.3 ms p95, a 416.7 ms maximum and eight frames over 250 ms near MacArthur Bridge. GPS passed. This sample failed the frame gate. A separate run without concurrent local qualification work will distinguish sustained stalls from transient load. No physical tablet was tested.
 
 ## PR 410 · Vehicle interiors, radio and bridge traffic · 2026-12-12
 

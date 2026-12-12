@@ -1,3 +1,4 @@
+import {forestClearings} from './forestDeer.ts';
 import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraView,type ThirdView} from './precisionCamera.ts';
 import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView} from './berthLampView.ts';
@@ -56,7 +57,7 @@ import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
 import {guidePoints} from './placementQuery.ts';
-import {installSharedGeometryBuffers} from './sharedGeometryBuffers.ts';
+import {prepareDisplayGeometry} from './displayGeometry.ts';
 import {SharedGeometryValidationProbe} from './sharedGeometryValidationDiagnostics.ts';
 import {readAntiAliasingMode,enableHardwareAntialiasing} from './antiAliasingPolicy.ts';
 import {prepareWaterfrontMap} from './waterfrontPlan.ts';
@@ -322,7 +323,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   window.addEventListener('pagehide',event=>{if(event.persisted)return;weatherControls?.dispose();weather.dispose();Reflect.deleteProperty(window,'__belleWeather');Reflect.deleteProperty(window,'__belleMaritime');});
  }
  if(ecologyModule)setNaturePreviewReplacements(scene,ecologyModule.jeffersonEcologyReplacements);
- const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,desktopMetal);
+ // Select the static display layout before world construction. The asset
+ // loaders and the map, wildlife and collision data stay independent of it.
+ if(desktopMetal)scene.userData.batchOpaqueLandmarks=true;
+ const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);
  const riverGallery=import.meta.env.VITE_BELLE_RIVER_GALLERY==='1'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('riverGallery')==='1'
   ?(await import('./riverFleetGallery.ts')).installRiverFleetGallery(scene,camera):undefined;
  if(riverGallery)window.addEventListener('pagehide',event=>{if(!event.persisted)riverGallery.dispose();});
@@ -1007,6 +1011,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // Preview owns a different preserve; its existing Guide button below also
  // handles ?visit=meadow, so travel never targets the inactive production herd.
  let meadowVisit=WILDLIFE_PREVIEW?undefined:scenicCard('Nature Center · Deer meadow','Watch six white-tailed deer, including an ivory buck and fawn, from the meadow gate.',3078,13.5,'Visit deer meadow',{x:3078,z:9.45,pitch:.175});
+ const forestVisits=new Map<string,()=>void>();
+ if(!WILDLIFE_PREVIEW)for(const site of forestClearings){
+  const visit=scenicCard(site.name+' · Woodland deer',site.description,site.x,site.z,'Visit '+site.name,{x:site.x,z:site.z-7,pitch:.115});
+  if(visit)forestVisits.set(site.id,()=>visit.click());
+ }
  const casinoViews=planCasinoWayViews(data,terrain);
   if(terrain.land(wintergardenArrival.x,wintergardenArrival.z)&&!terrain.obstructed(wintergardenArrival.x,wintergardenArrival.z,1.2)){
    const card=document.createElement('article');card.className='landmark';card.dataset.kind='attraction';
@@ -1087,7 +1096,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const showcaseTravel=new Map<string,HTMLButtonElement>();
  const enterMeadow=()=>meadowVisit?.click(),enterSwim=()=>swimVisit?.click();
  const visitArea=new URLSearchParams(location.search).get('visit');
- let pendingJeffersonTravel:(()=>void)|undefined=visitArea==='meadow'?enterMeadow:visitArea==='swim'?enterSwim:undefined;
+ const enterForest=forestVisits.get(visitArea??'');
+ let pendingJeffersonTravel:(()=>void)|undefined=visitArea==='meadow'?enterMeadow:visitArea==='swim'?enterSwim:enterForest;
  for(const lm of destinations){const c=document.createElement('article');c.className='landmark';c.dataset.kind=['659605208','107208288'].includes(lm.id)?'monument':lm.kind;c.dataset.search=lm.name.toLowerCase();const h=document.createElement('h3');h.textContent=lm.name;const go=document.createElement('button');go.textContent='Navigate';go.onclick=()=>{pendingJeffersonTravel=undefined;destination=lm;el<HTMLDialogElement>('guide').close();};const travel=document.createElement('button');travel.textContent=lm.id.startsWith('jefferson-')?'Travel to street view':data.facilities?.sites.some(s=>s.id===lm.id)?'Travel nearby':'Travel to path';travel.onclick=()=>{pendingJeffersonTravel=undefined;const ecologyView=jeffersonEcologyViews.find(v=>v.id===lm.id);if(ecologyView){if(!terrain.land(ecologyView.x,ecologyView.z)||terrain.obstructed(ecologyView.x,ecologyView.z,1.25))return;const visit=()=>{destination=lm;jump(ecologyView.x,ecologyView.z,ecologyView.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);cameraPitch=ecologyView.pitch;zone.hidden=!touch.checked;el<HTMLDialogElement>('guide').close();canvas.focus();};if(active)visit();else{pendingJeffersonTravel=visit;el<HTMLDialogElement>('guide').close();start.click();}return;}if(lm.id.startsWith('jefferson-')){const view=selectJeffersonTravelView(terrain,lm.id,{aspect:innerWidth/innerHeight,verticalFov:60});if(!view)return;const visit=()=>{destination=lm;jump(view.x,view.z,view.heading);core.advance(1/60,{dismount:true,instantDismount:true});chooseView(true);cameraPitch=view.pitch;zone.hidden=!touch.checked;el<HTMLDialogElement>('guide').close();canvas.focus();};if(active)visit();else{pendingJeffersonTravel=visit;el<HTMLDialogElement>('guide').close();start.click();}return;}if(lm.id===BRIDGE_PICTURE_VIEW_ID){destination=lm;jump(pictureView.x,pictureView.z,pictureView.heading);first=false;cameraPitch=.08;el<HTMLDialogElement>('guide').close();if(!active)start.click();return;}if(lm.name==='Nashua Canal'){
  // Approach on the mapped Nashua Trail footbridge from the retained profiling route.
  const x=2152.81,z=694.94;
@@ -1225,23 +1235,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
   ()=>active&&!scenePreparing&&world.quality.effective==='high');
  const nativeIpadHigh=()=>ipad&&appleTouchGpu&&world.quality.effective==='high';
- const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{
-  // The early Metal pass has already submitted the original buffers. Retain
-  // those bindings through gameplay instead of uploading a second copy.
-  nativeOnly:appleMetal,
+ const geometryBuffers=prepareDisplayGeometry(renderer,scene,{
   rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true||nativeIpadHigh(),validationProbe:sharedValidation,
- });
- if(nativeIpadHigh()){
-  // High uses the authored buffers. Prepare the shared pages only when the
-  // player first selects a preset that can draw them.
-  const prepareAfterQualityChange=()=>{
-   if(nativeIpadHigh())return;
-   graphics.removeEventListener('change',prepareAfterQualityChange);
-   geometryBuffers.prepare();
-  };
-  graphics.addEventListener('change',prepareAfterQualityChange);
- }else geometryBuffers.prepare();
- status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
+ },appleMetal,nativeIpadHigh,graphics);
+ status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   if(choice.water)await prepareWater(choice.water);
   // Decode the exact deferred actor concurrently with existing ride-selector
   // work, only for the native OneWheel path whose cold variants were measured.
@@ -1301,7 +1298,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
  let rideProfile:RideProfile|null=null;
- const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,jetsonBridgeWarmup,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
+ const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,jetsonBridgeWarmup,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers?.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
  const profileQuery=new URLSearchParams(location.search);
  if(profileQuery.has('profile'))getRideProfile(profileQuery.get('profile'));
  else installRideProfileLauncher(()=>getRideProfile('manual'));

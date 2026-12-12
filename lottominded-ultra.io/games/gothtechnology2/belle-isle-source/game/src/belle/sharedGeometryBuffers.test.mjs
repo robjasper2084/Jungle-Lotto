@@ -13,6 +13,7 @@ import {WebGLObjects} from 'three/src/renderers/webgl/WebGLObjects.js';
 import {WebGLInfo} from 'three/src/renderers/webgl/WebGLInfo.js';
 import {installGpuFramePacing,gpuFramePacingDiagnostics} from './gpuFramePacing.ts';
 import {installSharedGeometryBuffers,registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
+import {prepareDisplayGeometry} from './displayGeometry.ts';
 import {SharedGeometryValidationProbe} from './sharedGeometryValidationDiagnostics.ts';
 
 class Canvas extends EventTarget {
@@ -26,18 +27,26 @@ const flushPreparation=()=>Promise.resolve();
 test('native-only scenes keep original render hooks and allocate no duplicate pages',async()=>{
   const f=fixture({adapt:false});
   const {render,renderBufferDirect}=f.renderer,{onBeforeRender,onAfterRender}=f.scene;
-  const buffers=installSharedGeometryBuffers(f.renderer,f.scene,{rendererOutput,nativeOnly:true});
-  buffers.prepare();
+  const quality=new EventTarget();
+  const buffers=prepareDisplayGeometry(f.renderer,f.scene,{rendererOutput},true,()=>false,quality);
+  assert.equal(buffers,undefined);
+  quality.dispatchEvent(new Event('change'));
   await flushPreparation();
   assert.equal(f.renderer.render,render);
   assert.equal(f.renderer.renderBufferDirect,renderBufferDirect);
   assert.equal(f.scene.onBeforeRender,onBeforeRender);
   assert.equal(f.scene.onAfterRender,onAfterRender);
-  const stats=buffers.read();
-  assert.equal(stats.disabledReason,'native-buffers');
-  assert.equal(stats.preparationAttempts,0);
-  assert.equal(stats.poolBytes,0);
-  assert.equal(stats.pageCount,0);
+});
+test('tablet High retains deferred preparation until a preset needs shared pages',()=>{
+  const f=fixture({adapt:false}),quality=new EventTarget();
+  let high=true;
+  const buffers=prepareDisplayGeometry(f.renderer,f.scene,{rendererOutput},false,()=>high,quality);
+  quality.dispatchEvent(new Event('change'));
+  assert.equal(buffers.read().poolBytes,0);
+  high=false;
+  quality.dispatchEvent(new Event('change'));
+  assert.ok(buffers.read().poolBytes>0);
+  assert.equal(buffers.read().preparedEntries,3);
   buffers.dispose();
 });
 function geometry(seed=0,indexed=true,Index=Uint16Array){

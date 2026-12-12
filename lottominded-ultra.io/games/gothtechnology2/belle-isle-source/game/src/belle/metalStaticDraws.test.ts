@@ -11,7 +11,8 @@ test('one pavement submission retains the tiled triangle order and each source a
  const map={roads,island:[[-100,-100],[800,-100],[800,100],[-100,100]],traffic:[]} as unknown as ParkMap;
  const terrain={roadContact:{height:(x:number)=>1+x*.001},height:()=>0,land:()=>true,bridge:()=>({active:false}),obstructed:()=>false} as unknown as ParkTerrain;
  const tiled=new T.Scene(),combined=new T.Scene();
- assert.deepEqual(addIslandUtilityAccess(combined,map,terrain,true),addIslandUtilityAccess(tiled,map,terrain));
+ combined.userData.batchOpaqueLandmarks=true;
+ assert.deepEqual(addIslandUtilityAccess(combined,map,terrain),addIslandUtilityAccess(tiled,map,terrain));
  assert.equal(tiled.children.length,3);
  assert.equal(combined.children.length,1);
  function attributes(scene:T.Scene){
@@ -45,7 +46,8 @@ test('Metal architecture retains material identity, model coordinates, visibilit
  sources[3].scale.x=-1;
  sources[4].geometry.setDrawRange(0,3);
  const renderer={extensions:{has:()=>true}} as unknown as T.WebGLRenderer;
- const palette=batchStaticArchitecture(scene,renderer,[root],()=>false,undefined,[],true)!;
+ scene.userData.batchOpaqueLandmarks=true;
+ const palette=batchStaticArchitecture(scene,renderer,[root],()=>false)!;
  assert.equal(palette.stats.sourceDraws,3);
  const batch=palette.root.children[0] as T.BatchedMesh;
  assert.equal(batch.material,material);

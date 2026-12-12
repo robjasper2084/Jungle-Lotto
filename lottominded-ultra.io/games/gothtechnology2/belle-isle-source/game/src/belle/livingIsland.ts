@@ -147,7 +147,7 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
 }
 
 /** Cosmetic access plates fitted to sampled pavement, not raised collision solids. */
-export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,combineTiles=false){
+export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
  const occupied=roadIndex(map.roads),crossings=mappedCrossings(map);
  const surface=(x:number,z:number)=>terrain.roadContact.height(x,z,terrain.height(x,z));
  const clear=(s:UtilitySite)=>{
@@ -183,7 +183,7 @@ export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTer
  // The whole island has only a few thousand plate triangles. On Metal a
  // single opaque draw is cheaper than separate submissions for every tile.
  // Keep the original tile and vertex order, elevations, normals and tints.
- const batches=combineTiles&&groups.size?[Array.from(groups.values()).flat()]:groups.values();
+ const batches=scene.userData.batchOpaqueLandmarks===true&&groups.size?[Array.from(groups.values()).flat()]:groups.values();
  for(const list of batches){
   const geometry=mergeGeometries(list)!;list.forEach(g=>g.dispose());geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,mat);mesh.name='Preview pavement utility access';mesh.receiveShadow=true;scene.add(mesh);
