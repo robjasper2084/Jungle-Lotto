@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/aquatic-world-source-projection.json' with {type:'json'};
 import currentMain from '../../scripts/aquatic-world-source-projection-20261212.json' with {type:'json'};
+import {reviewedDeerAppearanceWorldSource} from './deerAppearanceWorldSourceProjection.test-support.ts';
 
 export const AQUATIC_WORLD_INTEGRATED_BLOB='154aeb1b71bcd13a501ac5feee440a78162ae882';
 export const AQUATIC_WORLD_PREVIOUS_BLOB='f6123b75ea02179f08f5aa3e7fdbf4b12c456833';
@@ -25,6 +26,7 @@ const projections:readonly Projection[]=[fixture,currentMain];
 
 export function reviewedAquaticWorldSource(file:string,bytes:Buffer):Buffer{
  if(file!==fixture.file)return bytes;
+ bytes=reviewedDeerAppearanceWorldSource(file,bytes);
  // The old integration retains its own receipt. The merged source reverses
  // only the same four aquatic edits, leaving every current-main GPU repair
  // for the separate, immutable ownership and production projection stages.

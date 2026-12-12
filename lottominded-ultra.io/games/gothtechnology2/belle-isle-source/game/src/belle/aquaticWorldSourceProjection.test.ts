@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import './deerAppearanceWorldSourceProjection.test.ts';
+import {reviewedDeerAppearanceWorldSource} from './deerAppearanceWorldSourceProjection.test-support.ts';
 import {reviewedAquaticWorldSource,AQUATIC_WORLD_INTEGRATED_BLOB,AQUATIC_WORLD_PREVIOUS_BLOB,CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB,CURRENT_AQUATIC_WORLD_PREVIOUS_BLOB} from './aquaticWorldSourceProjection.test-support.ts';
 import {reviewedWarmupOwnerSource} from './productionSourceProjection.test-support.ts';
 import {collisionSourceBlob,historicalCollisionSource} from './stagedLandmarkCollisionSource.test-support.ts';
@@ -9,7 +11,7 @@ import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
 
 const file='src/belle/world.ts';
-const current=readFileSync(new URL('./world.ts',import.meta.url));
+const current=reviewedDeerAppearanceWorldSource(file,readFileSync(new URL('./world.ts',import.meta.url)));
 const readiness=readFileSync(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
 const legacyReceipt=readFileSync(new URL('../../scripts/aquatic-world-source-projection.json',import.meta.url));
 const currentReceipt=readFileSync(new URL('../../scripts/aquatic-world-source-projection-20261212.json',import.meta.url));

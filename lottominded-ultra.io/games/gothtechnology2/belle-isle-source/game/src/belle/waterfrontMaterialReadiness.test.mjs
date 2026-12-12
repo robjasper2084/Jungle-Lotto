@@ -13,6 +13,7 @@ import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
 import {reviewedAquaticWorldSource,CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB} from './aquaticWorldSourceProjection.test-support.ts';
+import {reviewedDeerAppearanceWorldSource} from './deerAppearanceWorldSourceProjection.test-support.ts';
 import {reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -307,7 +308,8 @@ test('merged source qualification rejects undeclared changes in both companion p
   ],
  };
  for(const [file]of mergedParentPins){
-  const raw=await readFile(new URL('../../'+file,import.meta.url)),source=raw.toString();
+  const runtime=await readFile(new URL('../../'+file,import.meta.url));
+  const raw=reviewedDeerAppearanceWorldSource(file,runtime),source=raw.toString();
   const changed=[Buffer.concat([raw,Buffer.from('\n')])];
   for(const [from,to]of mutations[file]){const text=source.replace(from,to);assert.notEqual(text,source,'Merged negative control must mutate '+file+' '+from);changed.push(Buffer.from(text));}
   for(const bytes of changed){
@@ -325,7 +327,7 @@ test('warmup ownership additions reconstruct exact prior world and reject every 
  // Ownership mutation offsets belong to the exact current-main world. The
  // separate aquatic test covers all four new raw-source spans and old inputs.
  const pin=warmupOwner.inputs[file],raw=reviewedAquaticWorldSource(file,runtime),original=Buffer.from(raw);
- assert.equal(collisionSourceBlob(runtime),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB,'Exact merged aquatic runtime source');
+ assert.equal(collisionSourceBlob(reviewedDeerAppearanceWorldSource(file,runtime)),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB,'Exact merged aquatic runtime source');
  assert.equal(pin.previousBlob,'f6123b75ea02179f08f5aa3e7fdbf4b12c456833','Previous world authority is immutable');
  assert.equal(pin.previousBlob,productionProjectionInputs[file].integratedBlob,'Ownership/production pin chain');
  assert.equal(gpuCandidate.inputs[file],undefined,'Ownership and GPU receipts have separate raw inputs');
@@ -361,7 +363,7 @@ test('warmup ownership additions reconstruct exact prior world and reject every 
 
 test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
  const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
- assert.equal(collisionSourceBlob(world),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB);
+ assert.equal(collisionSourceBlob(reviewedDeerAppearanceWorldSource('src/belle/world.ts',world)),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB);
  const main=reviewedAquaticWorldSource('src/belle/world.ts',world);
  assert.equal(collisionSourceBlob(main),warmupOwner.inputs['src/belle/world.ts'].integratedBlob);
  assert.equal(collisionSourceBlob(reviewedWarmupOwnerSource('src/belle/world.ts',main)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
