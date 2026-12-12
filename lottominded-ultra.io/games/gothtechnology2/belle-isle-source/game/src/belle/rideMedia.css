@@ -76,8 +76,98 @@ body #ride-radio details>summary{display:grid;grid-template-columns:1fr 26px;gap
 #river-pilot #ride-radio details[open]{max-height:calc(100dvh - 100px)}
 #ride-radio .detroit-presets button{flex:1;padding:6px 2px;white-space:pre-line;font-size:12px;line-height:1.5;min-height:48px}
 #ride-radio .detroit-presets button[aria-pressed=true]{background:var(--dial);color:#082a2d}
+#ride-radio .dispatch-radio:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center;margin-top:10px;padding:9px 0;border-block:1px solid #8caab645}
+#ride-radio .dispatch-radio :is(strong,small,div){grid-column:1/-1}
+#ride-radio .dispatch-radio strong{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dial)}
+#ride-radio .dispatch-radio small{font-size:11px;line-height:1.35;margin:0;color:#c3d6d4}
+#ride-radio .dispatch-radio a{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6px;min-height:44px;border-radius:6px;color:#09232e;background:var(--dial);font-weight:700;text-decoration:none}
+#ride-radio .dispatch-radio button{min-height:44px}
+#ride-radio .dispatch-radio div:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:4px}
+#ride-radio .dispatch-radio input{min-width:0;background:#092329;color:white;border:1px solid #638985;border-radius:6px;padding:6px;font-size:16px}
+#ride-radio select[hidden]{display:none}
 #ride-radio .station-status{white-space:pre-line;font-size:12px;line-height:1.55;color:#c9f8ea}
 #ride-radio details[open] select{background:#092329;color:#fff;border:1px solid #638985;border-radius:6px;min-height:38px}
 #ride-radio details[open]>button{margin-right:5px}
 #ride-radio details[open]>button[hidden]{display:none}
 @media(max-height:570px){#ride-radio details[open]{max-height:calc(100dvh - 158px)}}
+
+/* The in-car shortcut is intentionally small. Tapping the installed receiver
+   or this shortcut enlarges the same face without leaving the seat. */
+body #ride-radio.in-dash:not(:has(details[open])){padding:0;width:auto;max-width:72px;gap:0}
+body #ride-radio.in-dash:not(:has(details[open]))>button,
+body #ride-radio.in-dash details:not([open]) :is(.receiver-station,.receiver-id span){display:none}
+body #ride-radio.in-dash details:not([open])>summary{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:52px;padding:5px 7px}
+#ride-radio.in-dash .receiver-meter{height:14px;width:28px}
+body.dashboard-tuning #ride-radio.in-dash:not(:has(details[open])),
+body.dashboard-tuning #ride-radio.in-dash details[open]>.detroit-presets,
+body.dashboard-tuning #ride-radio.in-dash details[open]>strong,
+body.dashboard-tuning :is(#look-hint,#hint){display:none!important}
+#dashboard-radio:not([hidden]){
+ display:flex;flex-direction:column;align-items:stretch;position:fixed;z-index:24;
+ bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+ background:#0a1016;border:1px solid #9aa9ad;border-radius:10px;
+ box-shadow:0 5px 18px #0008;overflow:hidden;touch-action:none
+}
+#dashboard-radio .deck-keys{position:relative}
+#dashboard-radio .deck-keys canvas{display:block;width:100%;height:100%;pointer-events:none}
+#dashboard-radio .deck-keys button{position:absolute;pointer-events:auto;touch-action:manipulation;cursor:pointer;box-sizing:border-box;background:none;border:0;box-shadow:none;padding:0;min-width:0;min-height:0;border-radius:5px;transform:none;opacity:1}
+#dashboard-radio .deck-keys button:focus-visible{outline:3px solid white;outline-offset:-4px}
+@media(hover:hover){#dashboard-radio .deck-keys button:hover{background:#e1f5ff18}}
+#dashboard-radio .deck-keys button:active{background:#0004;box-shadow:inset 0 3px 6px #0009}
+#dashboard-radio output{position:absolute;overflow:hidden;clip-path:inset(50%);height:1px;width:1px}
+#dashboard-radio .deck-tools{display:flex;gap:1px;background:#35444a}
+#dashboard-radio .deck-tools button{flex:1;min-height:44px;white-space:nowrap;padding:0 5px;border:0;border-radius:0;background:#10222b;color:#e8f6ff;font:600 13px system-ui;touch-action:manipulation}
+#dashboard-radio .deck-tools button:is(:focus-visible,:hover){background:#205265;outline:2px solid #a2e1ff;outline-offset:-3px}
+#dashboard-radio.short{flex-direction:row;bottom:max(5px,env(safe-area-inset-bottom))}
+#dashboard-radio.short .deck-tools{flex-direction:column}
+#dashboard-radio.short .deck-tools button{max-width:62px;white-space:normal;font-size:11px}
+#dashboard-radio.narrow{bottom:calc(max(22px,env(safe-area-inset-bottom)) + var(--action-size,56px)*var(--control-scale,1)*2 + 28px)}
+body.touch-controls.cadillac-alternate-steering #dashboard-radio.narrow{margin-bottom:46px}
+/* Keep the expanded face on the console side of the steering wheel. */
+body:has(#car-seat option[value="Driver"]:checked) #dashboard-radio:not(.narrow){
+ left:auto;right:max(172px,calc(28vw - 152px),env(safe-area-inset-right));transform:none
+}
+body:has(#car-seat option[value="Passenger"]:checked) #dashboard-radio:not(.narrow){
+ left:max(194px,calc(28vw - 152px),env(safe-area-inset-left));transform:none
+}
+@media(max-height:560px) and (min-width:660px){
+ body:has(#car-seat option[value="Driver"]:checked) #dashboard-radio:not(.narrow){right:max(145px,calc(28vw - 152px),env(safe-area-inset-right))}
+ body:has(#car-seat option[value="Passenger"]:checked) #dashboard-radio:not(.narrow){left:max(154px,calc(28vw - 152px),env(safe-area-inset-left))}
+}
+@media(max-width:659px){
+ body.dashboard-tuning :is(#first-ride-objective,#camera-capture){visibility:hidden}
+ #dashboard-radio.narrow.short .deck-keys{margin-top:-25px}
+}
+@media(max-width:659px) and (max-height:765px){
+ /* Only the two key rows need room in a shallow portrait viewport. */
+ #dashboard-radio.narrow.short .deck-keys{margin-top:-91px}
+}
+@media(max-width:659px) and (max-height:640px){
+ #dashboard-radio.narrow.short{top:max(58px,env(safe-area-inset-top));bottom:auto}
+ body.dashboard-tuning #reference-hud{visibility:hidden}
+}
+@media(max-width:659px) and (max-height:390px){
+ /* Fit the two key rows between the header and the road on tiny windows.
+    Reserve space below for both pedals and the two rows of actions. */
+ body.dashboard-tuning .ride-header{top:max(1px,env(safe-area-inset-top))}
+ #dashboard-radio.narrow.short{top:calc(max(1px,env(safe-area-inset-top)) + 46px)}
+ body.dashboard-tuning :is(#ridehud,#cadillac-touch-drive){
+  --action-size:clamp(44px,calc(50dvh - 120px),62px);--action-gap:5px;
+  bottom:max(12px,env(safe-area-inset-bottom))
+ }
+ body.dashboard-tuning #ridehud .touch-action svg{width:19px;height:19px}
+ body.dashboard-tuning #ridehud .speed-readout{bottom:74px}
+}
+body.dashboard-tuning:has(#ride-radio details[open]) #dashboard-radio{visibility:hidden}
+body.dashboard-tuning #ride-radio.in-dash:has(details[open]){
+ display:block!important;z-index:38;inset:auto auto max(12px,env(safe-area-inset-bottom)) 50%!important;
+ transform:translateX(-50%)!important;width:auto!important;max-width:96vw;height:auto!important;padding:0
+}
+body.dashboard-tuning #ride-radio.in-dash details[open]{position:relative;width:min(340px,92vw);max-height:min(46dvh,350px);box-sizing:border-box}
+@media(max-width:659px){
+ body.dashboard-tuning #ride-radio.in-dash:has(details[open]){bottom:calc(max(22px,env(safe-area-inset-bottom)) + var(--action-size,56px)*var(--control-scale,1)*2 + 78px)!important}
+ body.dashboard-tuning #ride-radio.in-dash details[open]{max-height:min(32dvh,228px)}
+}
+@media(max-height:640px) and (max-width:659px){
+ body.dashboard-tuning #ride-radio.in-dash:has(details[open]){top:56px!important;bottom:auto!important}
+}

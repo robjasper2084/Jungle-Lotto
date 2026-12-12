@@ -4,7 +4,7 @@ import {audioPreferences,DEFAULT_AUDIO,wheelAudioTargets,musicCatalog} from './b
 import {BelleMusicPlayer} from './belleMusicPlayer.ts';
 import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
-import {RadioTransport,stations,radioLevel,refreshStreams,outOfRange} from './detroitRadio.ts';
+import {RadioTransport,stations,radioLevel,refreshStreams,outOfRange,scannerTrack,detroitDispatchPlayer} from './detroitRadio.ts';
 import {readFileSync} from 'node:fs';
 import {panelCommand,sonarSection} from './marineConsole.mjs';
 
@@ -26,6 +26,20 @@ function tuner(){
  const radio=new RadioTransport(media,tracks[0],async()=>{},()=>{});
  return {media,radio,tracks};
 }
+test('scanner keeps public player navigation separate from direct audio and releases the stream on exit',async t=>{
+ for(const url of [detroitDispatchPlayer,'https://audio.broadcastify.com/demo','http://example.org/a','data:,a','https://a:b@example.org/',''])assert.equal(scannerTrack(url),null);
+ const {radio,media,tracks}=tuner();
+ const fetches=t.mock.method(globalThis,'fetch',async()=>new Response(null));
+ const track=scannerTrack('http://127.0.0.1:8000/scanner.mp3');
+ assert.ok(track&&scannerTrack('https://example.org/feed.aac'));
+ radio.select(track,true);await flush();
+ assert.equal(media.src,track.url);assert.equal(radio.signal,'Live');
+ assert.equal(fetches.mock.callCount(),0);
+ radio.suspend(true);assert.equal(media.src,'');
+ radio.suspend(false);await flush();assert.equal(media.starts,2);
+ radio.select(tracks[0],false);assert.equal(media.src,'');assert.equal(radio.playing,false);
+ radio.dispose();
+});
 test('radio uses HTTPS, waits for Play, releases on exit and resumes only an opted-in station',async t=>{
  t.mock.method(globalThis,'fetch',async()=>new Response(null,{headers:{'icy-name':'Detroit test'}}));
  const {media,radio,tracks}=tuner();

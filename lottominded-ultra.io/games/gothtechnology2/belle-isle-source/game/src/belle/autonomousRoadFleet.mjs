@@ -5,13 +5,34 @@ import {sample} from './carRoutes.mjs';
 // stationary cars in a moving lane or the mapped bicycle corridor.
 const PARKING_ROADS=new Set(['Casino Way','Strand Drive','Lakeside Drive','Sunset Drive','Riverbank Road','Fountain Drive','Picnic Way','Loiter Way','Muse Road','Vista Avenue','Central Avenue','Conservatory Drive']);
 const CHRYSLER_TRAFFIC=[
- {kind:'chrysler-black',x:320,z:1170},
- {kind:'chrysler-black',x:850,z:1290},
- {kind:'chrysler-red',x:1400,z:950}
+ {kind:'chrysler-black',x:850,z:1290}
 ];
 export const ISLAND_CHRYSLERS=CHRYSLER_TRAFFIC.length;
 export const ISLAND_CADILLACS=1;
-export const ISLAND_TRAFFIC_TOTAL=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
+// Start one unit approaching the entrance and one near the eastern tip.
+const patrolStarts=[
+ {kind:'dpd-utility',x:905,z:760},
+ {kind:'dpd-charger',x:3440,z:430}
+];
+export const ISLAND_CIVILIANS=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
+export const ISLAND_TRAFFIC_TOTAL=ISLAND_CIVILIANS+patrolStarts.length;
+export function seedDetroitPatrols(path,vehicles,outline){
+ if(!path?.loop||!islandTrafficPaths([path],outline).length)return 0;
+ let count=0;
+ for(const start of patrolStarts){
+  let best,score=Infinity;
+  for(const p of path.p){
+   const d=(p.x-start.x)**2+(p.z-start.z)**2;
+   if(d>=score||vehicles.some(v=>distance(v.pose,p)<30))continue;
+   best=p;score=d;
+  }
+  if(!best)continue;
+  vehicles.push({kind:start.kind,patrol:true,path,s:best.s,pose:sample(path,best.s,{}),
+   speed:0,spin:0,done:new Set(),mode:'driving'});
+  count++;
+ }
+ return count;
+}
 // Keep the mainland, Jefferson approach and MacArthur Bridge out of
 // the ambient island fleet, including route endpoints and intermediate turns.
 export function insideIsland(x,z,outline){
@@ -163,7 +184,7 @@ export function seedIslandChryslers(paths,vehicles){
     const s=path.length*part/14,p=sample(path,s,{});
     if(vehicles.some(v=>distance(v.pose,p)<23))continue;
     const samePath=vehicles.filter(v=>v.path===path).length;
-    const score=Math.hypot(p.x-target[0],p.z-target[1])+samePath*240+Math.max(0,260-path.length)*.6;
+    const score=distance(p,target)+samePath*240+Math.max(0,260-path.length)*.6;
     if(!selected||score<selected.score)selected={path,s,pose:{...p},score};
    }
   }

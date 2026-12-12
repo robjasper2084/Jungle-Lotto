@@ -68,7 +68,6 @@ function instruments(parent){
   }
   const cluster=screen('300C instruments',800,296,.384,.142,.39,.937,.599);
   const clock=screen('Detroit analog clock',192,192,.075,.075,0,.93,.516);
-  const radio=screen('300C center display',384,256,.202,.136,0,.742,.553);
   const needles=new T.BufferGeometry(),positions=new T.BufferAttribute(new Float32Array(4*3*3),3);
   needles.setAttribute('position',positions.setUsage(T.DynamicDrawUsage));
   const paint=new T.MeshBasicMaterial({side:T.DoubleSide,color:0xab301a,toneMapped:false});
@@ -81,9 +80,9 @@ function instruments(parent){
   }
   // Neither fuel nor temperature is simulated. These two auxiliary dials
   // indicate throttle and brake input instead of inventing vehicle telemetry.
-  let previous='',lastMinute=-1,previousSpeed=-1,previousRpm=-1,previousBrake,previousThrottle,lastRadio;
+  let previous='',lastMinute=-1,previousSpeed=-1,previousRpm=-1,previousBrake,previousThrottle;
   return {
-    update(mph,rpm,gear,signal,brake,night,gas,broadcast){
+    update(mph,rpm,gear,signal,brake,night,gas){
       const key=gear+','+signal+','+brake+','+night;
       if(key!==previous){
         previous=key;
@@ -104,8 +103,7 @@ function instruments(parent){
         positions.needsUpdate=true;previousSpeed=mph;previousRpm=rpm;previousBrake=brake;previousThrottle=gas;
       }
       const minute=Math.floor(Date.now()/60000);
-      if(minute===lastMinute&&broadcast===lastRadio)return;
-      lastRadio=broadcast;
+      if(minute===lastMinute)return;
       lastMinute=minute;
       const time=detroit.format(new Date(minute*60000)),[h,m]=time.split(':').map(Number);
       const c=clock.c;circle(c,96,96,95,ivory);
@@ -117,16 +115,6 @@ function instruments(parent){
         line(c,96,96,96+Math.sin(2*Math.PI*t)*r,96-Math.cos(2*Math.PI*t)*r,w,charcoal);
       }
       circle(c,96,96,8,'#8a5430');clock.map.needsUpdate=true;
-      const d=radio.c,gradient=d.createLinearGradient(0,0,0,256);
-      gradient.addColorStop(0,'#23578d');gradient.addColorStop(1,'#061535');
-      d.fillStyle=gradient;d.fillRect(0,0,384,256);
-      text(d,'DETROIT',77,30,22,'#d6edff');text(d,time,309,30,22,'#d6edff');
-      line(d,16,52,368,52,2,'#709ec7');
-      text(d,broadcast?.station.call??'BELLE ISLE',192,108,44,'#e2f2ff');
-      text(d,broadcast?broadcast.station.frequency+' · '+broadcast.state:'M I C H I G A N',192,152,22,aqua);
-      if(broadcast)text(d,broadcast.identity.slice(0,27),192,181,17,ivory);
-      line(d,16,203,368,203,2,'#709ec7');text(d,'C H R Y S L E R',192,230,18,'#acc7df');
-      radio.map.needsUpdate=true;
     },
     dispose(){for(const item of own)item.dispose()}
   };
@@ -166,7 +154,7 @@ export function chryslerCabin(scene,hinge,glassParts){
       // and throttle, including the drop after each automatic upshift.
       const ratio=mph<16?130:mph<34?86:mph<55?62:44;
       rpm+=response*((p.engine===false?0:Math.min(6800,720+mph*ratio+gas*1630))-rpm);
-      panel.update(mph,rpm,gear,motion.z<.5?lamps.x:0,lamps.y>0,motion.w>.28,gas,this.broadcast);
+      panel.update(mph,rpm,gear,motion.z<.5?lamps.x:0,lamps.y>0,motion.w>.28,gas);
     },
     dispose(){panel?.dispose();trim.dispose();windowMat.dispose()}
   };

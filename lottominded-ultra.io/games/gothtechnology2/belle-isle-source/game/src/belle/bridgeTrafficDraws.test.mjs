@@ -36,6 +36,10 @@ test('bridge preparation selects only existing Chrysler exteriors in the enabled
  assert.deepEqual(bridgeChryslerExteriors(scene),[]);
  scene.userData.roadFleetVehicles=[{model:{exterior}}, {actor:{ride:{model:new Group()}}}, {}];
  assert.deepEqual(bridgeChryslerExteriors(scene),[exterior]);
+ const patrol=new Mesh(),root=new Group();root.add(patrol);root.visible=false;
+ scene.userData.roadFleetVehicles.push({kind:'dpd-utility',patrol:true,model:{root,exterior:patrol}});
+ assert.deepEqual(bridgeChryslerExteriors(scene),[exterior,patrol]);
+ assert.equal(root.visible,false);assert.equal(patrol.parent,root);
  scene.userData.roadFleetEnabled=false;
  assert.deepEqual(bridgeChryslerExteriors(scene),[]);
 });

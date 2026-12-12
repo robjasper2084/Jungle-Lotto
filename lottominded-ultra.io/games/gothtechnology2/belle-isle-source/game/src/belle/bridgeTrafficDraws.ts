@@ -1,6 +1,5 @@
 import {jetsonBladeFadeDraw} from './vehicles/jetsonPropulsion.ts';
 import {Mesh,type Object3D,type Scene} from 'three';
-import type {car} from './roadCars.mjs';
 
 /** Identify the authored drawables measured at the bridge, including ordinary and batched vehicle parts. */
 export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclist?:Object3D):Mesh[]{
@@ -21,9 +20,10 @@ export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclis
  return meshes;
 }
 
-/** Road traffic owns the per-car paint uniforms. Compile only existing fleet exteriors. */
+/** The legacy Chrysler hook carries the existing road models through both
+ * bridge light layouts, even after their roots leave the active draw pool. */
 export function bridgeChryslerExteriors(scene:Scene):Mesh[]{
  if(!scene.userData.roadFleetEnabled)return [];
- const fleet:{model?:ReturnType<typeof car>}[]=scene.userData.roadFleetVehicles??[];
+ const fleet:{model?:{exterior:Mesh}}[]=scene.userData.roadFleetVehicles??[];
  return fleet.flatMap(vehicle=>vehicle.model?[vehicle.model.exterior]:[]);
 }

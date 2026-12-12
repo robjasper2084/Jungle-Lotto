@@ -1,5 +1,19 @@
 export type Station={name:string;call:string;frequency:string;id:string;url:string};
 export type Track={name:string;url:string;station?:Station};
+export const detroitDispatchPlayer='https://www.broadcastify.com/listen/feed/13671';
+
+// Personal receiver input is session-only. A provider's public listening
+// page is a navigation target, never a media URL or a stream to proxy.
+export function scannerTrack(input:string):Track|null{
+ try{
+  const u=new URL(input);
+  const local=['localhost','127.0.0.1','[::1]'].includes(u.hostname);
+  if((u.protocol!=='https:'&&!(local&&u.protocol==='http:'))||u.username||u.password||
+    /(^|\.)broadcastify\.com\.?$/i.test(u.hostname))return null;
+  return {name:'Police scanner',url:u.href,
+   station:{name:'Personal receiver',call:'SCAN',frequency:'Dispatch',id:'AUX',url:u.href}};
+ }catch{return null;}
+}
 export const stations:Station[]=[
  {name:'Detroit Public Radio',call:'WDET',frequency:'101.9 FM',id:'4550',url:'https://ais-sa15.cdnstream1.com/4550_128.mp3'},
  {name:'Detroit hip-hop and R&B',call:'WJLB',frequency:'97.9 FM',id:'1141',url:'https://stream.revma.ihrhls.com/zc1141'},
@@ -97,7 +111,7 @@ export class RadioTransport{
       this.refresh=setTimeout(poll,30000);
      };
      void poll();
-    }else if(station&&!['WWJ','WXYT'].includes(station.call)&&!this.metadata){
+    }else if(station&&!['WWJ','WXYT','SCAN'].includes(station.call)&&!this.metadata){
      const request=this.metadata=new AbortController();
      const timeout=setTimeout(()=>request.abort(),4500);
      // Relays may omit or hide ICY headers. Preserve the station's published ID.

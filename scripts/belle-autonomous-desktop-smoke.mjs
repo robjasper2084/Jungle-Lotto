@@ -153,22 +153,27 @@ try{
  record('Native desktop Start succeeded');
 
  // Only the actual compiled simulator can set these read-only check fields.
- await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===10,
+ await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===4,
   null,{timeout:180000});
  const first=await evidence();
  assert.equal(first.quality,'high');
- assert.equal(first.fleet?.total,10);
- assert.equal(first.fleet?.cadillacs,2);
- assert.equal(first.fleet?.chryslers,8);
+ assert.equal(first.fleet?.total,4);
+ assert.equal(first.fleet?.cadillacs,1);
+ assert.equal(first.fleet?.chryslers,1);
+ assert.equal(first.fleet?.patrols,2);
+ assert.deepEqual(first.fleet.cars.map(c=>c.kind).sort(),
+  ['cadillac','chrysler-black','dpd-charger','dpd-utility']);
+ assert.deepEqual(first.fleet.cars.filter(c=>c.patrol).map(c=>c.kind).sort(),
+  ['dpd-charger','dpd-utility']);
  assert.equal(first.fleet?.islandOnly,true);
- assert.equal(first.fleet?.cars?.length,10);
+ assert.equal(first.fleet?.cars?.length,4);
  assert.ok(first.fleet.parkingBays>=2,'Two genuine mapped parking bays required.');
  assert.ok(first.fleet.parkingDraws<=2,'Parking pads must share at most two static render submissions.');
  assert.equal(first.jetson?.enabled,true,'Actual coastline patrol must be valid.');
  assert.ok(first.jetson?.routeLength>800,'Patrol route must traverse the coastline.');
  assert.ok(first.rendering?.width>0&&first.rendering?.height>0&&first.rendering?.hasWebGL);
  assert.equal(first.rendering?.contextLost,false);
- record('Actual game uses exactly 2 Cadillacs, 8 Chryslers, valid island routes and parking pads',
+ record('Actual game uses exactly 1 Cadillac, 1 black Chrysler and 2 Detroit patrol vehicles, valid island routes and parking pads',
   {total:first.fleet.total,cadillacs:first.fleet.cadillacs,chryslers:first.fleet.chryslers,
    islandOnly:first.fleet.islandOnly,parkingBays:first.fleet.parkingBays,
    parkingDraws:first.fleet.parkingDraws});
@@ -183,12 +188,12 @@ try{
   report.samples.push({wallSeconds:Math.round((Date.now()-started)/1000),
    fleet:snapshot.fleet,jetson:snapshot.jetson,quality:snapshot.quality,
    profile:snapshot.profile,rendering:snapshot.rendering});
-  assert.equal(snapshot.fleet?.total,10,'Ambient fleet count must never increase or drop.');
+  assert.equal(snapshot.fleet?.total,4,'Ambient fleet count must never increase or drop.');
   assert.equal(snapshot.fleet?.islandOnly,true,'All ambient cars stay on Belle Isle.');
   assert.equal(snapshot.rendering?.contextLost,false,'GPU context must not become lost.');
  }
  await shot('desktop-after-36s-high');
- // Multiple Chryslers share the same kind. Compare immutable fleet indices
+ // Compare immutable fleet indices
  // instead of kinds so one stationary car cannot borrow another car's motion.
  report.vehicleMotion=first.fleet.cars.map(before=>{
   const distances=report.samples.flatMap(s=>s.fleet?.cars??[])
@@ -200,7 +205,7 @@ try{
  if(!report.motionObserved)
   report.warnings.push('No individually identified ambient car advanced >0.5m in sampled wall time; software-renderer motion proof remains open.');
  if(report.errors.length)throw new Error('Game emitted '+report.errors.length+' uncaught browser/asset errors.');
- record('36-second desktop observation retained all ten cars without WebGL context loss',
+ record('36-second desktop observation retained all four cars without WebGL context loss',
   {sampleCount:report.samples.length,motionObserved:report.motionObserved,vehicleMotion:report.vehicleMotion});
 
  // The bridge-start camera is >1 km from the island fleet: initialization
@@ -235,7 +240,7 @@ try{
  },null,{timeout:150000});
  const island=await evidence();
  assert.equal(island.quality,'high');
- assert.equal(island.fleet.total,10);
+ assert.equal(island.fleet.total,4);
  assert.equal(island.fleet.islandOnly,true);
  assert.equal(island.rendering.contextLost,false);
  const near=island.fleet.cars.filter(c=>c.kind.startsWith('chrysler')&&
