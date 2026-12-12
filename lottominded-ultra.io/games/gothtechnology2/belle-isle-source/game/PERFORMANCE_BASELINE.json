@@ -12,6 +12,25 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "date": "2026-12-12",
+      "source": "58de26a9a4349e70369785ce224fd72f78efd1a6",
+      "model": "GPT-6 Codex",
+      "scope": "Local opt-in Detroit River Seabreacher Z surface turns after a functional dive",
+      "environment": "Windows headless Chrome, RTX 3080, ANGLE D3D11",
+      "quality": "high",
+      "canvas": [1440, 900],
+      "reducedMotion": false,
+      "method": "90 seconds holding W and D. Observe distinct pilot frames on requestAnimationFrame. Local Vite preview before callback registration order cleanup.",
+      "trials": [
+        {"lighting": "original", "turn": "first", "seconds": 90.0012, "frames": 3555, "metres": 487.12, "meanFps": 39.50, "p95Ms": 21.9, "p99Ms": 26.9, "maxMs": 13706.8, "over250Ms": 19},
+        {"lighting": "original", "turn": "warm repeat", "seconds": 90.0081, "frames": 5005, "metres": 704.69, "meanFps": 55.61, "p95Ms": 23.8, "p99Ms": 32.8, "maxMs": 340.9, "over250Ms": 2},
+        {"lighting": "dock prepared", "turn": "first", "seconds": 90.0151, "frames": 5036, "metres": 674.75, "meanFps": 55.95, "p95Ms": 20.3, "p99Ms": 24.4, "maxMs": 1646.6, "over250Ms": 6}
+      ],
+      "launchToControlsMs": 11753,
+      "accepted": false,
+      "reason": "All three trials exceeded the stall budget. Cache and route differences prevent causal comparison. Original release and physical iPad checks pending."
+    },
+    {
       "pr": 398,
       "source": "a9641b8b8cc012177ad75dfa7a9a27934b24676f",
       "testedCommit": "80d283757a5420d33a1f0678e8aaf51c25abe3e3",

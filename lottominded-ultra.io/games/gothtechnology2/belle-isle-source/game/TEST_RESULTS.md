@@ -1,5 +1,23 @@
 # Belle Isle test evidence
 
+## Seabreacher Z on the Detroit River · local follow-up · 2026-12-12
+
+GPT-6 Codex continued PR #409 locally from `0916d3e2de7b27ebfcff7078b8dca088247bb8d1`. Source commit `58de26a9a4349e70369785ce224fd72f78efd1a6` contains the ride changes. River behavior, controls and qualitative video references are in [the river notes](docs/detroit-river-realism.md). The dive basin was excluded from the river controls. The default flag remains off.
+
+- TypeScript passed. The serial Node 24.16 suite passed 241/241 with no skips. It covered hull dynamics at 30, 60 and 120 Hz, powered breach, collision veto, motion reduction, wake clipping, sprite reuse, water, materials, launch lighting and startup recovery. The project’s esbuild step bundled the boat material test. Running the expanded suite serially avoided a memory exhaustion failure during concurrent browser and test execution. The dedicated `npm run test:river-realism` command also passed all 27 cases, included in the 241.
+- An in-memory Vite production build used the six visual options including wildlife and the river opt-in, existing local assets, and staged models verified by Git blob ID. The final browser trial preceded an order-only change to registration of two independent dock callbacks, test additions and documentation. The checked-in startup integration test requires the existing bridge callback registration to remain last. The browser result applies to that local preview, with no exact packaged release claim.
+- Windows headless Chrome, ANGLE D3D11 on RTX 3080, High, 1440 × 900, motion enabled. Starting the red craft took 11.75 seconds from Start click to controls. The run recorded a plane at 8 m/s, a surface skip, impact, recovery to zero depth, orbit view, a bank of 16.3°, a 2.66 m dive and a return to zero depth. Nine images were captured. No page, asset or console errors were reported. Shader warnings persisted. The first turn-to-dive capture interval was about 34 seconds including input, simulation and capture. This transition still needs profiling.
+
+The local diagnostic held W and D for 90 seconds after the functional ride. It sampled distinct pilot frames from the foreground page on animation callbacks. Each run covers a moving surface turn. It does not reproduce the original island release route or measure first entry into the water. The three runs used different cache states and starting positions, so they cannot establish the isolated effect of prewarming.
+
+| Local trial | Frames | Mean FPS | p95 ms | Max ms | Over 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before dock preparation, first turn | 3,555 | 39.50 | 21.9 | 13,706.8 | 19 |
+| Same session, warm repeat | 5,005 | 55.61 | 23.8 | 340.9 | 2 |
+| With dock lighting prepared | 5,036 | 55.95 | 20.3 | 1,646.6 | 6 |
+
+**The zero-stall requirement remains unmet.** The original release run, full production package, Ultra review, and physical M1 iPad validation remain outstanding. No release or deployment was performed.
+
 ## Detroit River realism · opt-in candidate · 2026-12-12
 
 Runtime commit: `71d055c34a6d05ea18d9c42a26f87d0fcea01972`, tree `aa99cda2a88f4bc392220dc4ecb93f346f1d76a9`, based on main `2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`. The published runtime tree exactly matches the tested local tree. Subsequent evidence files change documentation only. Actual integration/review model: **GPT-6 Astra Pro**; underwater and bed/foam implementation agents: **GPT-6 Sol High**. See [implementation and calibration notes](docs/detroit-river-realism.md).
