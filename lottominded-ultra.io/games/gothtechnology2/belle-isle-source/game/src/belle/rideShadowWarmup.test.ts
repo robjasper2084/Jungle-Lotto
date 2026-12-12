@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
  BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector3,Vector4,WebGLRenderTarget,
- type WebGLRenderer
+ PointLight,SpotLight,type WebGLRenderer
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
 import {primeMetalPipelines,warmRideShadows} from './rideShadowWarmup.ts';
@@ -171,12 +171,18 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
-for(const outcome of ['submitted','lost','draw error'])test('Metal bridge priming restores state without a wait or fence on '+outcome,()=>{
+for(const lit of [false,true])for(const outcome of ['submitted','lost','draw error'])test('Metal '+(lit?'lit ride':'bridge')+' priming restores state without a wait or fence on '+outcome,()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),geometry=new BoxGeometry(),material=new MeshBasicMaterial();
  const mesh=new Mesh(geometry,material),prior=new WebGLRenderTarget(),scissor=new Vector4(3,5,700,600);
+ const actor=new Group();actor.visible=false;
+ actor.add(new SpotLight(),new SpotLight(),new PointLight());
+ scene.add(actor,mesh);
+ let sceneryDraws=0;
  let target:WebGLRenderTarget|null=prior,clipped=false,lost=false,flushes=0;
  const shadowMap={autoUpdate:true,needsUpdate:true};
  const draw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>{
+  assert.equal(actor.visible,lit);
+  sceneryDraws++;
   assert.deepEqual(buffer.drawRange,{start:18,count:3});
   if(outcome==='draw error')throw Error('draw failed');
  };
@@ -194,9 +200,10 @@ for(const outcome of ['submitted','lost','draw error'])test('Metal bridge primin
  };
  geometry.setDrawRange(9,13);
  try{
-  const submit=()=>primeMetalPipelines(renderer as unknown as WebGLRenderer,scene,view);
+  const submit=()=>primeMetalPipelines(renderer as unknown as WebGLRenderer,scene,view,lit?actor:undefined);
   if(outcome==='submitted')assert.equal(submit(),undefined);
   else assert.throws(submit,outcome==='lost'?/context lost/:/draw failed/);
+  assert.equal(actor.visible,false);assert.equal(sceneryDraws,1);
   assert.equal(flushes,outcome==='draw error'?0:1);
   assert.equal(renderer.renderBufferDirect,draw);assert.equal(target,prior);assert.equal(clipped,false);
   assert.deepEqual(scissor.toArray(),[3,5,700,600]);assert.deepEqual(geometry.drawRange,{start:9,count:13});

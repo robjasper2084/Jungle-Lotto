@@ -14,6 +14,21 @@
     {
       "pr": 408,
       "model": "GPT-6",
+      "testedCommit": "4f4fd0b0d1c04ba7911aca12d44e11eea478967d",
+      "device": "macOS 15 Chrome on ANGLE Metal Apple Paravirtual, desktop High 1440x900",
+      "secondsPerRun": 90,
+      "runs": [
+        {"job": 150806670504, "profile": "Pages", "p95Ms": 133.2, "maxFrameMs": 352.5, "over250ms": 2, "gpsRegressionPassed": true},
+        {"job": 150803951097, "profile": "regular", "p95Ms": 83.9, "maxFrameMs": 317.2, "over250ms": 2, "gpsRegressionPassed": false},
+        {"job": 150805513363, "profile": "river", "p95Ms": 116.6, "maxFrameMs": 404.9, "over250ms": 2, "gpsRegressionPassed": false},
+        {"job": 150810447547, "profile": "staged", "p95Ms": 115.7, "maxFrameMs": 549.5, "over250ms": 2, "gpsRegressionPassed": true}
+      ],
+      "fenceDeadlineMs": 3000,
+      "accepted": false
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
       "testedCommit": "1e17b8bdb0fa4e6a171143d502c88b0abbd0d199",
       "scope": "Isolated hoverbike preflight before Detroit River integration, excluded from the merge",
       "device": "macOS 15 Chrome, ANGLE Metal Apple Paravirtual, desktop High 1440x900",

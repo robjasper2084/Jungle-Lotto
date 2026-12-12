@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## PR 408 · Deferred bike lighting on Metal · 2026-12-12
+
+GPT-6 checked `4f4fd0b0` with the original 90-second driver. [Pages settings on Mac](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026738853/job/150806670504) reached 133.2 ms p95 with two stalls over 250 ms. GPS restarted successfully. [Regular](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305880/job/150803951097) and [river](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305785/job/150805513363) builds both lost WebGL during the second launch. The Pages package passed at 1,015.5 MiB. Windows RTX 3080 measured 16.8 ms p95, 33.5 ms maximum and zero stalls with GPS passing.
+
+The [staged phone-layout trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305818/job/150817722555) showed the default hoverbike adding two spotlights. Across the same launch camera, the program count went from 248 after the last welcome draw to 475 before the first bike draw. That draw added six programs and timed out. Test whether submitting the surrounding lit scene with the selected bike before normal model preparation lets Metal finish the first draw on time. Keep both real passes, all lights, program verification and the same 3,000 ms deadline. Release held.
+
 ## PR 408 · Detroit River integration · 2026-12-12
 
 GPT-6 reconciled `000aaa2e` with `615b0772` including #409 and #415. The Metal bridge pass keeps the berth light selection. The river timer still starts immediately before island lighting and includes river post-processing. The GPU deadline remains 3,000 ms. Local TypeScript and 325 focused tests passed. Repeat startup, the staged hoverbike entrance, the original 90-second ride and the GPS restart on the combined source. Release remains on hold.

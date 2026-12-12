@@ -24,14 +24,16 @@ function sampleDraw(renderer:WebGLRenderer,draw:WebGLRenderer['renderBufferDirec
 // ANGLE specializes Metal pipelines at the first draw, even for linked
 // shaders. Submit the bridge bindings before the island texture and light
 // preparation so the driver can work concurrently. No wait or new fence.
-export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,bridgeView:Camera){
+export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,bridgeView:Camera,litActor?:Object3D){
  const epoch=preparationEpoch(renderer);
  assertPreparationEpoch(renderer,epoch);
  const draw=renderer.renderBufferDirect,sample=sampleDraw(renderer,draw);
  const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
  const scissor=renderer.getScissor(new Vector4()),test=renderer.getScissorTest();
  const shadow=renderer.shadowMap,auto=shadow.autoUpdate,needs=shadow.needsUpdate;
+ const visible=litActor?.visible;
  try{
+  if(litActor)litActor.visible=true;
   shadow.autoUpdate=false;shadow.needsUpdate=false;
   renderer.setRenderTarget(null);renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
   renderer.renderBufferDirect=function(camera,world,geometry,material,object,group){
@@ -45,6 +47,7 @@ export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,bridgeVie
   renderer.getContext().flush();
   assertPreparationEpoch(renderer,epoch);
  }finally{
+  if(litActor)litActor.visible=visible!;
   renderer.renderBufferDirect=draw;shadow.autoUpdate=auto;shadow.needsUpdate=needs;
   renderer.setRenderTarget(target,face,level);renderer.setScissor(scissor);renderer.setScissorTest(test);
  }
