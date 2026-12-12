@@ -25,9 +25,18 @@ pixel. The original failed receipt is preserved beside the recovery receipt.
 
 The new browser CI checks the committed atlas before separately regenerating it,
 covering desktop, portrait/landscape touch layouts, input, readiness and cache
-reuse. Browser results for this integrated revision remain pending. No measured
-startup speedup, native p95, physical-device, full-world visual or final Pages
-qualification is claimed. Keep #406 a draft and all existing release gates.
+reuse. Exact published source `f5626141760dd0e5a7488a93db9807741c4389e7` passed
+[CI run 49030258345](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49030258345):
+all three browser cases, 99 focused tests, fresh generation and 11 recovery
+scenarios. Each viewport transferred the sheet once and decoded it once;
+reopening reused both. The local-server desktop reload returned HTTP 304 with no
+image body. All seven fresh PNG hashes and decoded atlas pixels reproduce the
+original captures. Exact-source game build also passed. See the retained
+`docs/evidence/startup-menu-20261212/` reports and TEST_RESULTS.md.
+
+No measured full-island startup speedup, native p95, physical-device, full-world
+visual or final Pages qualification is claimed. Keep #406 a draft and all
+existing release gates. This follow-up changes evidence only.
 
 ## Current canal material realism assignment · December 12, 2026
 

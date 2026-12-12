@@ -678,7 +678,7 @@
     "date": "2026-12-12",
     "actualModel": "GPT-6 Astra Pro",
     "parent": "fb2fb66cd019b43f044755628982f49f53d6ee0f",
-    "status": "integrated real-model atlas; focused checks and game build passed; browser CI pending",
+    "status": "exact published source passed desktop/phone menu browser checks, asset generation, focused tests and game build; original release gates remain",
     "typescript": "passed",
     "focusedTests": {
       "passed": 99,
@@ -707,12 +707,15 @@
       "failed": 0
     },
     "gameBuild": {
+      "sourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
       "passed": true,
       "graphicsFlags": 6,
       "files": 306,
       "bytes": 326993427,
       "finalPagesAssembly": false,
-      "logSHA256": "cc2d0f2632286682bae78e156122046cbc10149134b7ab99fe25ce4e56166e7e"
+      "logSHA256": "2ee97e3b0ea7c52e36c3d4220e09d330e2da84d9c4b997dcfc0ab5764dd7956c",
+      "indexHtmlSha256": "bb36168aa9ae1d06e916de7ccc8da8ced69630bad6f55d30b119a3721cf4a686",
+      "atlasByteIdentity": true
     },
     "captureRun": {
       "id": 49027327728,
@@ -731,6 +734,47 @@
       "losslessPixelIdentity": true,
       "emittedPath": "assets/ride-thumbnails-nSZ-ddlS.webp",
       "emittedByteIdentity": true
-    }
+    },
+    "verifiedSourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
+    "verifiedSourceTree": "8aac787efe15ab13f63fd9b3bb7d8eb20055d18d",
+    "browserVerification": {
+      "workflowRun": 49030258345,
+      "conclusion": "success",
+      "viewports": [
+        [
+          1100,
+          800
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          844,
+          390
+        ]
+      ],
+      "passedCases": 3,
+      "oneImageTransferPerCase": true,
+      "oneDecodePerCase": true,
+      "reopenAdditionalTransfer": false,
+      "reopenAdditionalDecode": false,
+      "desktopWarmReloadImageStatus": 304,
+      "desktopWarmReloadImageBodyBytes": 0,
+      "server": "local Vite fixture",
+      "physicalDevice": false,
+      "runtimeWorldLoaded": false,
+      "reportSHA256": "d58c281ae9382ad094c6ea3f57fcda2b02d2b253cccfe044b415d6173940b298",
+      "artifactId": 16640613369,
+      "artifactSHA256": "cbb45c04ee89154038af4a0edad46b3f16f3748b76b88a448cad76c8ffb3da2d"
+    },
+    "freshGeneration": {
+      "passed": true,
+      "modelInputs": 19,
+      "originalPngHashesReproduced": 7,
+      "decodedRgbaIdentical": true,
+      "rgbaSHA256": "3dfa03d741f0dd09f94c6491629467277610772cbadfa9af06732577e50e4cfb"
+    },
+    "productionCacheHeadersVerified": false
   }
 }

@@ -1,0 +1,2455 @@
+{
+  "schema": 1,
+  "scope": "Actual startup/menu component, actual generated vehicle atlas, native browser input and loading media. No world, full gameplay, native-GPU performance, physical-device or release qualification. Cache headers describe this local Vite fixture, not production hosting.",
+  "sourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
+  "sourceHashes": {
+    "index.html": "ccb0753ac019a5f876e943adcb80f07efeefb6a4dd472b02ebf5e5a1f1af99cd",
+    "src/belle/entry.ts": "bb9f97af9c88e058a0ff324bc6437695cb0c76f2f39de971e8e31b31b635569a",
+    "src/belle/style.css": "f8a2924d78638b2dad0cf67f31e7f9aad367f10a78d4ba09f62272344b245ffc",
+    "src/belle/startup.ts": "b775fc061498cf4c77f69c0b84b88fca850211d471d62757ff64ec4defc09c46",
+    "src/belle/startup.css": "0209957a8e4dcf3f6883ed4da4f2f60ee86d99554a773d1cb83ac0db16802b3e",
+    "src/belle/loadingFilm.ts": "96c1cbddd73e64f9acb0019c96242c1cfad762bf3fc7ce1f4e7d6bbddadffab2",
+    "src/belle/loadingFilm.css": "9a978f2069945defbd537d38c26ed26aa4f0eb4f5b6654d5cd814a26ae8f7292",
+    "src/belle/loadingWorker.js": "239bcc65fd5b16b7287e7f42219288c9dffd58d63035545c2282916669d5f8d8",
+    "src/belle/rideSetup.ts": "61a48539d54cd45706fe259b2c533ca3df1dc99558993f6cb165eec8c6f6a45b",
+    "src/belle/rideSetup.css": "490b33134ba41901e46309d4a0d3ef16ab9c6732b3898c0b9a88044892bb033e",
+    "src/belle/ridePreview.ts": "8049166aca641987d95624d79302dbc769c75e6783203890efd735d28fc06ec1",
+    "src/belle/rideThumbnails.ts": "43ab967a392f40266857bea1dc805db27713bd27b93222141a36f593ab16a41b",
+    "src/belle/rideThumbnails.css": "2611e96ff715758f866c35ec2363341d56beb9ce596cc0c18ae7357c99cdcf8f",
+    "src/belle/assets/ride-thumbnails.json": "5fadabc05aba502d02625d552c96dc24855b94020f373b4b74ed3d6e7e30c347",
+    "src/belle/assets/ride-thumbnails.webp": "74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299",
+    "scripts/startup-menu-browser-smoke.mjs": "002b8ffab06de575689c28cf80f1137fcb2e00e4c9b68b247ff70ed0aa50d391",
+    "package-lock.json": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2"
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "playwright": "1.61.1",
+    "browser": "159.0.8154.58"
+  },
+  "manifest": {
+    "width": 1840,
+    "height": 664,
+    "tileWidth": 460,
+    "tileHeight": 332,
+    "columns": 4,
+    "rows": 2,
+    "vehicles": [
+      "onewheel",
+      "hoverbike",
+      "jetson",
+      "corleo",
+      "cadillac",
+      "hydraulic-cadillac",
+      "chrysler-black"
+    ]
+  },
+  "atlas": {
+    "bytes": 134684,
+    "sha256": "74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299"
+  },
+  "startedAt": "2026-12-12T21:51:10.633Z",
+  "passed": true,
+  "cases": [
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1100,
+        "height": 800
+      },
+      "mobile": false,
+      "reducedMotion": "no-preference",
+      "scope": "Desktop browser component.",
+      "passed": true,
+      "screenshots": [
+        {
+          "filename": "desktop-loading-chooser.png",
+          "bytes": 468111,
+          "sha256": "3a9c966f4d6d11c908cbd0a0ecfb9be3bce6f09a0145927a46fb12c82a82f727"
+        },
+        {
+          "filename": "desktop-selected-cadillac.png",
+          "bytes": 505704,
+          "sha256": "0b9437c7894dcf29ca3328410b514687708d6f2fbdfd7322d949e53ea4dc56d1"
+        },
+        {
+          "filename": "desktop-ready-chooser.png",
+          "bytes": 709083,
+          "sha256": "4b654295e62334c322dcad7ea2bdad17e1ed8b046f9baefab2e8fefbeeeedb49"
+        }
+      ],
+      "requests": [
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "kind": "atlas",
+          "resourceType": "script"
+        },
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "kind": "atlas",
+          "resourceType": "image"
+        },
+        {
+          "phase": "warm-reload",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "kind": "atlas",
+          "resourceType": "script"
+        },
+        {
+          "phase": "warm-reload",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "kind": "atlas",
+          "resourceType": "image"
+        }
+      ],
+      "runtimeModules": [],
+      "atlasResponses": [
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "resourceType": "script",
+          "status": 200,
+          "headers": {
+            "cache-control": "no-cache",
+            "etag": "W/\"37-UzfYpYwl/IDZ07ZEGnsxSEdxgKs\"",
+            "content-type": "text/javascript",
+            "content-length": "442",
+            "vary": "Origin"
+          }
+        },
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "resourceType": "image",
+          "status": 200,
+          "headers": {
+            "cache-control": "no-cache",
+            "etag": "W/\"134684-1797112200037\"",
+            "last-modified": "Sat, 12 Dec 2026 21:50:00 GMT",
+            "content-type": "image/webp",
+            "content-length": "134684",
+            "vary": "Origin"
+          }
+        },
+        {
+          "phase": "warm-reload",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "resourceType": "script",
+          "status": 304,
+          "headers": {
+            "vary": "Origin"
+          }
+        },
+        {
+          "phase": "warm-reload",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "resourceType": "image",
+          "status": 304,
+          "headers": {
+            "vary": "Origin"
+          }
+        }
+      ],
+      "failedRequests": [],
+      "errors": [],
+      "beforeReady": {
+        "controller": {
+          "startedAt": 534.6000000000058,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 601.6000000000058,
+          "gameReady": false,
+          "graphicsHandoff": false,
+          "handoffAt": null,
+          "readyAt": null,
+          "events": [],
+          "choice": {
+            "vehicle": "hoverbike",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "loading",
+          "startDisabled": true,
+          "filmVisible": true,
+          "videoCount": 1
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 534.7999999999884,
+              "finishedAt": 601.5,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/2cb204f8-68e2-4b32-9a0e-f78d495329a3",
+              "startedAt": 628.5,
+              "finishedAt": 688.5,
+              "width": 1920,
+              "height": 1080,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 1,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 123.89999999999418,
+            "duration": 69.70000000001164,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 540.8999999999942,
+            "duration": 10.800000000017462,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "cells": [
+        {
+          "vehicle": "onewheel",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-1",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-1)",
+            "box": [
+              0,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "onewheel",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "hoverbike",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-2",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-2)",
+            "box": [
+              -460,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "hoverbike",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "jetson",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-3",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-3)",
+            "box": [
+              -920,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "jetson",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "corleo",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-4",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-4)",
+            "box": [
+              -1380,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "corleo",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "cadillac",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-5",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-5)",
+            "box": [
+              0,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "cadillac",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "hydraulic-cadillac",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-6",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-6)",
+            "box": [
+              -460,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "hydraulic-cadillac",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "chrysler-black",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-7",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-7)",
+            "box": [
+              -920,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "chrysler-black",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        }
+      ],
+      "reopening": {
+        "beforeImageRequests": 1,
+        "afterImageRequests": 1,
+        "beforeTransfers": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 540.8999999999942,
+            "duration": 10.800000000017462,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ],
+        "afterTransfers": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 540.8999999999942,
+            "duration": 10.800000000017462,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "handoff": {
+        "controller": {
+          "startedAt": 534.6000000000058,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 601.6000000000058,
+          "gameReady": false,
+          "graphicsHandoff": true,
+          "handoffAt": 2602.399999999994,
+          "readyAt": null,
+          "events": [
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1920.8999999999942
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1921.2000000000116
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": " ",
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 2215
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 2215.5
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2476.2000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2476.2999999999884
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2485.5
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2485.600000000006
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 2519.7000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 2522.399999999994
+            }
+          ],
+          "choice": {
+            "vehicle": "cadillac",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "loading",
+          "startDisabled": true,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 534.7999999999884,
+              "finishedAt": 601.5,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/2cb204f8-68e2-4b32-9a0e-f78d495329a3",
+              "startedAt": 628.5,
+              "finishedAt": 688.5,
+              "width": 1920,
+              "height": 1080,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 1,
+            "terminated": 1
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 123.89999999999418,
+            "duration": 69.70000000001164,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 540.8999999999942,
+            "duration": 10.800000000017462,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "final": {
+        "controller": {
+          "startedAt": 534.6000000000058,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 601.6000000000058,
+          "gameReady": true,
+          "graphicsHandoff": true,
+          "handoffAt": 2602.399999999994,
+          "readyAt": 2614.600000000006,
+          "events": [
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1920.8999999999942
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1921.2000000000116
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": " ",
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 2215
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 2215.5
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2476.2000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2476.2999999999884
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2485.5
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2485.600000000006
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 2519.7000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 2522.399999999994
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2621.7999999999884
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 2621.899999999994
+            },
+            {
+              "type": "keydown",
+              "trusted": true,
+              "key": "Enter",
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 2911.100000000006
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 2911.7000000000116
+            }
+          ],
+          "choice": {
+            "vehicle": "cadillac",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "ready",
+          "startDisabled": false,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 534.7999999999884,
+              "finishedAt": 601.5,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/2cb204f8-68e2-4b32-9a0e-f78d495329a3",
+              "startedAt": 628.5,
+              "finishedAt": 688.5,
+              "width": 1920,
+              "height": 1080,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 1,
+            "terminated": 1
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 123.89999999999418,
+            "duration": 69.70000000001164,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 540.8999999999942,
+            "duration": 10.800000000017462,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "atlasLoading": {
+        "decodeCalls": 1,
+        "imageRequests": [
+          {
+            "phase": "cold",
+            "url": "/src/belle/assets/ride-thumbnails.webp",
+            "kind": "atlas",
+            "resourceType": "image"
+          }
+        ],
+        "resourceTimings": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 540.8999999999942,
+            "duration": 10.800000000017462,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ],
+        "transferredResources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 540.8999999999942,
+            "duration": 10.800000000017462,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "warmReload": {
+        "controller": {
+          "startedAt": 102.60000000000582,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 153.29999999998836,
+          "gameReady": false,
+          "graphicsHandoff": false,
+          "handoffAt": null,
+          "readyAt": null,
+          "events": [],
+          "choice": {
+            "vehicle": "hoverbike",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "loading",
+          "startDisabled": true,
+          "filmVisible": false,
+          "videoCount": 1
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 102.89999999999418,
+              "finishedAt": 153.29999999998836,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/b2e21370-3530-4c1c-a69d-3e81bf24e4bf",
+              "startedAt": 162.79999999998836,
+              "finishedAt": null,
+              "width": 0,
+              "height": 0,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 1,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 19.699999999982538,
+            "duration": 5.7000000000116415,
+            "transferSize": 300,
+            "encodedBodySize": 0,
+            "decodedBodySize": 0
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 102.89999999999418,
+            "duration": 2.1000000000058208,
+            "transferSize": 300,
+            "encodedBodySize": 0,
+            "decodedBodySize": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "mobile": true,
+      "reducedMotion": "reduce",
+      "scope": "Mobile viewport/touch emulation; not a physical phone or iPad.",
+      "passed": true,
+      "screenshots": [
+        {
+          "filename": "phone-loading-chooser.png",
+          "bytes": 693522,
+          "sha256": "15e0d3eb9c7374c8afdf89ddf30344c295a1bb92fe98e6c259445bce07b6c4d6"
+        },
+        {
+          "filename": "phone-selected-cadillac.png",
+          "bytes": 719309,
+          "sha256": "4f8dc7692a531029c8aea66f21f224e658b9150de217c63e2382429b7752964b"
+        },
+        {
+          "filename": "phone-ready-chooser.png",
+          "bytes": 375879,
+          "sha256": "8d6391c127a146f41e32bf5bd9e78c8e6fb9c03b4cc047a69622f005e58989f2"
+        }
+      ],
+      "requests": [
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "kind": "atlas",
+          "resourceType": "script"
+        },
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "kind": "atlas",
+          "resourceType": "image"
+        }
+      ],
+      "runtimeModules": [],
+      "atlasResponses": [
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "resourceType": "script",
+          "status": 200,
+          "headers": {
+            "cache-control": "no-cache",
+            "etag": "W/\"37-UzfYpYwl/IDZ07ZEGnsxSEdxgKs\"",
+            "content-type": "text/javascript",
+            "content-length": "442",
+            "vary": "Origin"
+          }
+        },
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "resourceType": "image",
+          "status": 200,
+          "headers": {
+            "cache-control": "no-cache",
+            "etag": "W/\"134684-1797112200037\"",
+            "last-modified": "Sat, 12 Dec 2026 21:50:00 GMT",
+            "content-type": "image/webp",
+            "content-length": "134684",
+            "vary": "Origin"
+          }
+        }
+      ],
+      "failedRequests": [],
+      "errors": [],
+      "beforeReady": {
+        "controller": {
+          "startedAt": 309.30000000001746,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 371.6000000000058,
+          "gameReady": false,
+          "graphicsHandoff": true,
+          "handoffAt": 401.80000000001746,
+          "readyAt": null,
+          "events": [],
+          "choice": {
+            "vehicle": "hoverbike",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "loading",
+          "startDisabled": true,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 309.6000000000058,
+              "finishedAt": 371.5,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/df6cbe3c-13a3-4a08-bc65-e41d82460de3",
+              "startedAt": 388,
+              "finishedAt": null,
+              "width": 0,
+              "height": 0,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 0,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 56,
+            "duration": 23.900000000023283,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 315.9000000000233,
+            "duration": 8.699999999982538,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "cells": [
+        {
+          "vehicle": "onewheel",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-1",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-1)",
+            "box": [
+              0,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "onewheel",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "hoverbike",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-2",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-2)",
+            "box": [
+              -460,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "hoverbike",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "jetson",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-3",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-3)",
+            "box": [
+              -920,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "jetson",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "corleo",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-4",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-4)",
+            "box": [
+              -1380,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "corleo",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "cadillac",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-5",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-5)",
+            "box": [
+              0,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "cadillac",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "hydraulic-cadillac",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-6",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-6)",
+            "box": [
+              -460,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "hydraulic-cadillac",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "chrysler-black",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-7",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-7)",
+            "box": [
+              -920,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "chrysler-black",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        }
+      ],
+      "reopening": {
+        "beforeImageRequests": 1,
+        "afterImageRequests": 1,
+        "beforeTransfers": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 315.9000000000233,
+            "duration": 8.699999999982538,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ],
+        "afterTransfers": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 315.9000000000233,
+            "duration": 8.699999999982538,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "handoff": {
+        "controller": {
+          "startedAt": 309.30000000001746,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 371.6000000000058,
+          "gameReady": false,
+          "graphicsHandoff": true,
+          "handoffAt": 401.80000000001746,
+          "readyAt": null,
+          "events": [
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 471.6000000000058
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "STRONG",
+              "at": 924.9000000000233
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 925
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1326.2000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1373.9000000000233
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 1459.6000000000058
+            }
+          ],
+          "choice": {
+            "vehicle": "cadillac",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "loading",
+          "startDisabled": true,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 309.6000000000058,
+              "finishedAt": 371.5,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/df6cbe3c-13a3-4a08-bc65-e41d82460de3",
+              "startedAt": 388,
+              "finishedAt": 418.70000000001164,
+              "width": 1920,
+              "height": 1080,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 0,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 56,
+            "duration": 23.900000000023283,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 315.9000000000233,
+            "duration": 8.699999999982538,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "final": {
+        "controller": {
+          "startedAt": 309.30000000001746,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 371.6000000000058,
+          "gameReady": true,
+          "graphicsHandoff": true,
+          "handoffAt": 401.80000000001746,
+          "readyAt": 1465.5,
+          "events": [
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 471.6000000000058
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "STRONG",
+              "at": 924.9000000000233
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 925
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1326.2000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1373.9000000000233
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 1459.6000000000058
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1507.4000000000233
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 1792.4000000000233
+            }
+          ],
+          "choice": {
+            "vehicle": "cadillac",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "ready",
+          "startDisabled": false,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 309.6000000000058,
+              "finishedAt": 371.5,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/df6cbe3c-13a3-4a08-bc65-e41d82460de3",
+              "startedAt": 388,
+              "finishedAt": 418.70000000001164,
+              "width": 1920,
+              "height": 1080,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 0,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 56,
+            "duration": 23.900000000023283,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 315.9000000000233,
+            "duration": 8.699999999982538,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "atlasLoading": {
+        "decodeCalls": 1,
+        "imageRequests": [
+          {
+            "phase": "cold",
+            "url": "/src/belle/assets/ride-thumbnails.webp",
+            "kind": "atlas",
+            "resourceType": "image"
+          }
+        ],
+        "resourceTimings": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 315.9000000000233,
+            "duration": 8.699999999982538,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ],
+        "transferredResources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 315.9000000000233,
+            "duration": 8.699999999982538,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      }
+    },
+    {
+      "name": "phone-landscape",
+      "viewport": {
+        "width": 844,
+        "height": 390
+      },
+      "mobile": true,
+      "reducedMotion": "reduce",
+      "scope": "Mobile viewport/touch emulation; not a physical phone or iPad.",
+      "passed": true,
+      "screenshots": [
+        {
+          "filename": "phone-landscape-loading-chooser.png",
+          "bytes": 978152,
+          "sha256": "fcc5bc666c8060275505adfc3abf4955682c9a869a43818cee954c500e1bc1bf"
+        },
+        {
+          "filename": "phone-landscape-selected-cadillac.png",
+          "bytes": 1034318,
+          "sha256": "36a2258ff9ef9d3bb5b6d7390cfa22ee9b92d684c5e4f8230adab862876d055c"
+        },
+        {
+          "filename": "phone-landscape-ready-chooser.png",
+          "bytes": 371315,
+          "sha256": "8eb0111107db2a97e9e7c0c4d22db5d4eeb313dcaf525a1e5efc2dcee62297fc"
+        }
+      ],
+      "requests": [
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "kind": "atlas",
+          "resourceType": "script"
+        },
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "kind": "atlas",
+          "resourceType": "image"
+        }
+      ],
+      "runtimeModules": [],
+      "atlasResponses": [
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp?import&url",
+          "resourceType": "script",
+          "status": 200,
+          "headers": {
+            "cache-control": "no-cache",
+            "etag": "W/\"37-UzfYpYwl/IDZ07ZEGnsxSEdxgKs\"",
+            "content-type": "text/javascript",
+            "content-length": "442",
+            "vary": "Origin"
+          }
+        },
+        {
+          "phase": "cold",
+          "url": "/src/belle/assets/ride-thumbnails.webp",
+          "resourceType": "image",
+          "status": 200,
+          "headers": {
+            "cache-control": "no-cache",
+            "etag": "W/\"134684-1797112200037\"",
+            "last-modified": "Sat, 12 Dec 2026 21:50:00 GMT",
+            "content-type": "image/webp",
+            "content-length": "134684",
+            "vary": "Origin"
+          }
+        }
+      ],
+      "failedRequests": [],
+      "errors": [],
+      "beforeReady": {
+        "controller": {
+          "startedAt": 279.70000000001164,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 335.70000000001164,
+          "gameReady": false,
+          "graphicsHandoff": true,
+          "handoffAt": 365.79999999998836,
+          "readyAt": null,
+          "events": [],
+          "choice": {
+            "vehicle": "hoverbike",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "loading",
+          "startDisabled": true,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 279.8999999999942,
+              "finishedAt": 335.70000000001164,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/77d46d87-e4da-40db-8a65-7e1a10690861",
+              "startedAt": 354.5,
+              "finishedAt": null,
+              "width": 0,
+              "height": 0,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 0,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 49.29999999998836,
+            "duration": 20.10000000000582,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 284.5,
+            "duration": 5.600000000005821,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "cells": [
+        {
+          "vehicle": "onewheel",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-1",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-1)",
+            "box": [
+              0,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "onewheel",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "hoverbike",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-2",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-2)",
+            "box": [
+              -460,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "hoverbike",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "jetson",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-3",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-3)",
+            "box": [
+              -920,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "jetson",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "corleo",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-4",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-4)",
+            "box": [
+              -1380,
+              0,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "corleo",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "cadillac",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-5",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-5)",
+            "box": [
+              0,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "cadillac",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "hydraulic-cadillac",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-6",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-6)",
+            "box": [
+              -460,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "hydraulic-cadillac",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        },
+        {
+          "vehicle": "chrysler-black",
+          "viewBox": [
+            0,
+            0,
+            460,
+            332
+          ],
+          "overflowX": "hidden",
+          "overflowY": "hidden",
+          "hidden": "true",
+          "clip": {
+            "id": "belle-ride-thumbnail-7",
+            "units": "userSpaceOnUse",
+            "rect": [
+              0,
+              0,
+              460,
+              332
+            ]
+          },
+          "image": {
+            "href": "/src/belle/assets/ride-thumbnails.webp",
+            "clip": "url(#belle-ride-thumbnail-7)",
+            "box": [
+              -920,
+              -332,
+              1840,
+              664
+            ]
+          },
+          "radio": {
+            "type": "radio",
+            "name": "startup-vehicle",
+            "value": "chrysler-black",
+            "disabled": false
+          },
+          "fallbackIcons": 1,
+          "slotHidden": "true",
+          "thumbnailReady": "true"
+        }
+      ],
+      "reopening": {
+        "beforeImageRequests": 1,
+        "afterImageRequests": 1,
+        "beforeTransfers": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 284.5,
+            "duration": 5.600000000005821,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ],
+        "afterTransfers": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 284.5,
+            "duration": 5.600000000005821,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "handoff": {
+        "controller": {
+          "startedAt": 279.70000000001164,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 335.70000000001164,
+          "gameReady": false,
+          "graphicsHandoff": true,
+          "handoffAt": 365.79999999998836,
+          "readyAt": null,
+          "events": [
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 414.1000000000058
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "STRONG",
+              "at": 902
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 902.1000000000058
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1369.3999999999942
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1417.7000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 1502.2000000000116
+            }
+          ],
+          "choice": {
+            "vehicle": "cadillac",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "loading",
+          "startDisabled": true,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 279.8999999999942,
+              "finishedAt": 335.70000000001164,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/77d46d87-e4da-40db-8a65-7e1a10690861",
+              "startedAt": 354.5,
+              "finishedAt": 389.8999999999942,
+              "width": 1920,
+              "height": 1080,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 0,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 49.29999999998836,
+            "duration": 20.10000000000582,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 284.5,
+            "duration": 5.600000000005821,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "final": {
+        "controller": {
+          "startedAt": 279.70000000001164,
+          "thumbnailPrepared": true,
+          "thumbnailPreparedAt": 335.70000000001164,
+          "gameReady": true,
+          "graphicsHandoff": true,
+          "handoffAt": 365.79999999998836,
+          "readyAt": 1507.8999999999942,
+          "events": [
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 414.1000000000058
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "STRONG",
+              "at": 902
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": "cadillac",
+              "target": "INPUT",
+              "at": 902.1000000000058
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1369.3999999999942
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1417.7000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 1502.2000000000116
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "SUMMARY",
+              "at": 1550.7999999999884
+            },
+            {
+              "type": "click",
+              "trusted": true,
+              "key": null,
+              "vehicle": null,
+              "target": "BUTTON",
+              "at": 1818.5
+            }
+          ],
+          "choice": {
+            "vehicle": "cadillac",
+            "camera": "tpp",
+            "water": "",
+            "station": false
+          },
+          "thumbnailState": "ready",
+          "loadingState": "ready",
+          "startDisabled": false,
+          "filmVisible": false,
+          "videoCount": 0
+        },
+        "probe": {
+          "contexts": [],
+          "decodes": [
+            {
+              "url": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+              "startedAt": 279.8999999999942,
+              "finishedAt": 335.70000000001164,
+              "width": 1840,
+              "height": 664,
+              "error": null
+            },
+            {
+              "url": "blob:http://127.0.0.1:5173/77d46d87-e4da-40db-8a65-7e1a10690861",
+              "startedAt": 354.5,
+              "finishedAt": 389.8999999999942,
+              "width": 1920,
+              "height": 1080,
+              "error": null
+            }
+          ],
+          "workers": {
+            "created": 0,
+            "terminated": 0
+          }
+        },
+        "resources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp?import&url",
+            "initiatorType": "script",
+            "startTime": 49.29999999998836,
+            "duration": 20.10000000000582,
+            "transferSize": 742,
+            "encodedBodySize": 442,
+            "decodedBodySize": 442
+          },
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 284.5,
+            "duration": 5.600000000005821,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      },
+      "atlasLoading": {
+        "decodeCalls": 1,
+        "imageRequests": [
+          {
+            "phase": "cold",
+            "url": "/src/belle/assets/ride-thumbnails.webp",
+            "kind": "atlas",
+            "resourceType": "image"
+          }
+        ],
+        "resourceTimings": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 284.5,
+            "duration": 5.600000000005821,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ],
+        "transferredResources": [
+          {
+            "name": "http://127.0.0.1:5173/src/belle/assets/ride-thumbnails.webp",
+            "initiatorType": "img",
+            "startTime": 284.5,
+            "duration": 5.600000000005821,
+            "transferSize": 134984,
+            "encodedBodySize": 134684,
+            "decodedBodySize": 134684
+          }
+        ]
+      }
+    }
+  ],
+  "errors": [],
+  "finishedAt": "2026-12-12T21:51:18.697Z"
+}

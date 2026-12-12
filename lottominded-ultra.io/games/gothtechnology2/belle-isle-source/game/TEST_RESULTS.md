@@ -15,7 +15,7 @@ Actual model: GPT-6 Astra Pro. The integrated atlas extends startup commit
 | Atlas recovery validation | **11 scenarios pass**, reported as 12 Node results including parent |
 | Generator HTTP fixture | Six transformed dependencies plus both public CORLEO path mappings pass |
 | Startup-menu HTTP fixture | Seven actual HTML/module/asset checks pass; no browser exercised |
-| Integrated desktop / phone browser checks | Pending CI for the new revision |
+| Integrated desktop / portrait phone / landscape phone browser checks | **All three pass**, exact published source `f562614` |
 | Native, physical M1 iPad, full-world High/Ultra and final Pages | Not established by this change |
 
 CI run [49027327728](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49027327728)
@@ -69,6 +69,58 @@ Atlas SHA-256:
 `74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299`.
 No startup speedup, GC cause, native p95 improvement or production deployment
 is claimed. The supplemental workflow leaves the protected runner untouched.
+
+### Exact published-source browser and build verification
+
+[CI run 49030258345](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49030258345)
+completed successfully against `f5626141760dd0e5a7488a93db9807741c4389e7`
+(tree `8aac787efe15ab13f63fd9b3bb7d8eb20055d18d`). Chrome 159.0.8154.58,
+Playwright 1.61.1 and Node 24.22.3 on Linux executed the committed-asset menu
+component at 1100 × 800, 390 × 844 and 844 × 390. The phone cases use touch and
+reduced-motion emulation; the desktop case uses keyboard and the real film.
+
+All cases show seven original-model snapshots before game readiness. Each
+performed **one image decode and one 134,684-byte image-body transfer**.
+Closing/reopening the chooser added neither transfer nor decode. Trusted
+keyboard/touch selection retained the native radio control. Use this ride
+released the desktop film worker (one created, one terminated) while Start
+remained disabled until explicit readiness. No GLB/GLTF request, WebGL context,
+runtime/world import, runtime error or failed request occurred in this isolated
+menu component. The desktop reload received **304**, with zero image-body bytes
+and a recorded 300-byte response transfer. These headers describe the local
+Vite test server; public hosting behavior still requires deployed verification.
+
+The nine screenshot hashes were verified, and the selected-Cadillac screenshots
+were visually reviewed in all three layouts. Fresh generation passed with 19
+model-input hashes, no errors, and all seven PNG hashes identical to the earlier
+captures. Its WebP encoding is 134,572 bytes with SHA-256
+`db1d52b25de88849203535dab953b643f60492b52460a0bebf71ff2ace346529`.
+Both decoded sheets have identical RGBA SHA-256
+`3dfa03d741f0dd09f94c6491629467277610772cbadfa9af06732577e50e4cfb`.
+The committed/tested sheet remains the original 134,684-byte file; both are
+retained distinctly in the artifact. The encoding-byte difference does not
+change any decoded pixel.
+
+CI also passed the same 99 focused tests and 11 capture-recovery scenarios
+(12 reported Node results, including their parent). Rejected PNG, source,
+manifest, browser-error and GPU-evidence inputs cannot replace an existing atlas.
+
+The production-mode game build was repeated with all six graphics flags after
+aligning local HEAD to the exact published commit. It passed with 306
+files / 326,993,427 bytes; this is the game dist, not final Pages assembly.
+The emitted atlas remains byte-identical. Only generated buildMs changed and
+was restored. Exact-source build-log SHA-256: `2ee97e3b0ea7c52e36c3d4220e09d330e2da84d9c4b997dcfc0ab5764dd7956c`.
+
+Artifact [16640613369](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49030258345/artifacts/16640613369)
+was verified against ZIP SHA-256
+`cbb45c04ee89154038af4a0edad46b3f16f3748b76b88a448cad76c8ffb3da2d`.
+The complete browser and generation reports plus a compact verification receipt
+are retained in `docs/evidence/startup-menu-20261212/`. The browser report's
+SHA-256 is `d58c281ae9382ad094c6ea3f57fcda2b02d2b253cccfe044b415d6173940b298`.
+
+This follow-up updates evidence only. It establishes menu behavior, image reuse
+and exact asset pixels, while full-island native timing, physical M1 iPad,
+whole-world High/Ultra and final Pages release gates remain required.
 
 ## Canal material realism candidate · December 12, 2026
 
