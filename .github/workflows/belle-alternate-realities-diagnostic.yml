@@ -1,0 +1,141 @@
+name: Belle Isle Alternate Realities diagnostic
+on:
+  pull_request:
+    paths:
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/alternateRealities*.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/alternate-realities-*.mjs'
+      - '.github/workflows/belle-alternate-realities-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: belle-alternate-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Focused diagnostics, not full release approval
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/
+        env:
+          VITE_BELLE_ALTERNATE_REALITIES_PREVIEW: '1'
+          VITE_BELLE_ALTERNATE_REALITIES_SCENE_PREVIEW: '1'
+        run: |
+          npm ci
+          npm run check
+          node --experimental-strip-types --test src/belle/alternateRealitiesPreview.test.ts src/belle/alternateRealitiesScene.test.ts
+          node --check scripts/alternate-realities-gallery.mjs
+          node --check scripts/alternate-realities-profile.mjs
+          npm run build
+          git rev-parse HEAD > dist/alternate-realities-source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alternate-realities-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+  gallery:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        detail: [standard, extra-high]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: alternate-realities-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install native Chrome
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Matched bridge screenshots
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/
+        env:
+          ENV_GALLERY_REQUIRE_METAL: '1'
+          BELLE_ART_DETAIL: ${{ matrix.detail }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$(cat dist/alternate-realities-source.txt)"
+          GITHUB_SHA="$(git rev-parse HEAD)" node scripts/alternate-realities-gallery.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alternate-gallery-${{ matrix.detail }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/alternate-realities-gallery/
+          if-no-files-found: warn
+          retention-days: 14
+  profile:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - style: original
+            detail: standard
+          - style: noir
+            detail: standard
+          - style: anime
+            detail: extra-high
+          - style: painting
+            detail: extra-high
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: alternate-realities-exact-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install native Chrome
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Supplemental 90-second native desktop ride
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/
+        env:
+          BELLE_ART_STYLE: ${{ matrix.style }}
+          BELLE_ART_DETAIL: ${{ matrix.detail }}
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          test "$(git rev-parse HEAD)" = "$(cat dist/alternate-realities-source.txt)"
+          GITHUB_SHA="$(git rev-parse HEAD)" node scripts/alternate-realities-profile.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alternate-profile-${{ matrix.style }}-${{ matrix.detail }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/alternate-realities-profile/
+          if-no-files-found: warn
+          retention-days: 14
