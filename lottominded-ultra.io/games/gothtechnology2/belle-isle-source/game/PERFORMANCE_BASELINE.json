@@ -1,5 +1,34 @@
 {
   "schemaVersion": 1,
+  "fullReelStartupRelease20261212": {
+    "profiledSource": "47a0756e2cb685c9ae5f81fb18e0b80dd3164d99",
+    "environment": "Windows Chrome 158, RTX 3080 D3D11, 1440 x 900 High, Pages flags, local media",
+    "activeSeconds": 90.0009,
+    "frames": 5389,
+    "fps": 59.88,
+    "frameMs": {"p95": 16.8, "p99": 16.9, "max": 33.4},
+    "stallsOver250Ms": 0,
+    "syntheticGpsStallsOver250Ms": {"off": 0, "marker": 0, "follow": 0},
+    "clientFilesIdenticalAfterPackagingFix": 49,
+    "physicalDeviceVerified": false
+  },
+  "fullReelStartupDevelopment20261212": {
+    "platform": "Windows Chrome 158.0.8127.88, local comparison before release integration",
+    "before": "7e6f733ee3272a8253e62de042498b35ec32c93f",
+    "portrait": {
+      "profile": "390 x 844 touch emulation, reduced motion, 4 Mbps and 100 ms latency",
+      "beforeTilesMs": [5962, 5978, 5969],
+      "afterTilesMs": [990, 962, 997]
+    },
+    "desktop": {
+      "profile": "1100 x 800, 40 Mbps and 80 ms latency, all four scenes",
+      "beforeReadyMs": [76073, 79658],
+      "afterReadyMs": [66941, 56469],
+      "afterReportedFrames": [1680, 1680],
+      "afterReportedDrops": [0, 0]
+    },
+    "physicalDeviceVerified": false
+  },
   "scope": "Belle Isle Explorer",
   "acceptance": {
     "desktopPreferredP95Ms": 40,
@@ -11,6 +40,31 @@
   },
   "acceptedNativeBaseline": null,
   "diagnostics": [
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "sourceCommit": "e4fb8bd3263475c79316ed2b658b3f056bf4a0b3",
+      "scope": "Canal release before startup merge",
+      "platform": "Chrome 158, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "seconds": 90.1676,
+      "frames": 4994,
+      "observedFPS": 55.39,
+      "p95Ms": 33.3,
+      "p99Ms": 33.4,
+      "maxFrameMs": 66.7,
+      "stallsOver250ms": 0,
+      "syntheticGpsStallsOver250ms": [
+        0,
+        0,
+        0
+      ],
+      "activeCanalSegments": [
+        12,
+        11,
+        12
+      ],
+      "physicalDeviceTested": false
+    },
     {
       "date": "2026-12-12",
       "model": "GPT-6 Codex",

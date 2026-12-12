@@ -1,5 +1,29 @@
 # Belle Isle test evidence
 
+## Full-reel startup release · December 12, 2026
+
+GPT-6 Codex isolated the ride chooser and preload changes from the development
+branch on production base `615b0772`. The two additional river rides use the
+same build switch as the river renderer. The opening menu now reads that switch
+without importing Three. The automatic four-scene reel and graphics handoff
+remain intact. The production release excludes unrelated development features.
+
+Before integration, local Chrome tests on Windows measured the median time to
+install the seven decoded thumbnails at 990 ms across three emulated phone
+visits, down from 5,969 ms. Two desktop runs with all scenes reached Ready at
+66,941 and 56,469 ms, down from 76,073 and 79,658 ms. See PERFORMANCE_BASELINE.json
+for the throttle settings. These development measurements do not establish
+production timing or physical device performance.
+
+The production-based candidate at `47a0756e` passed the original 90-second
+High desktop ride on Windows Chrome 158 with an RTX 3080 at 1440 × 900.
+It recorded 5,389 frames, 59.88 FPS, p95 of 16.8 ms and a maximum of 33.4 ms.
+The ride and all three synthetic GPS samples had zero stalls over 250 ms.
+The local client used all seven Pages flags with matching local media.
+The HTML hook now also supports packaging checks without a Vite context.
+All 49 emitted client files matched the profiled build byte for byte after
+that correction. TypeScript and all 117 focused tests passed.
+
 ## Canal comparison on the aquatic release · 2026-12-12
 
 GPT-6 Codex integrated only the two canal commits on `615b0772` and tested the code committed as `89e43ac26d8ed63efe9b3561bfe7f5c4b37da15b`. The reports were captured before the local implementation commit. Both recorded the same instrumented input hashes, which match the final source.
@@ -11,6 +35,14 @@ Loop Canal’s nearest authored margin was 25.36 m from the Guide view. Mapped b
 With the river and canal flags active, Chrome 158 passed 13 cases on ANGLE D3D11 with the RTX 3080 and 13 on SwiftShader. Each run covered two water renderers, five views, pause and reduced motion, three quality settings and an emulated DPR 2 phone. In all ten camera comparisons per run, the original and enhanced images differed, returning to each finish restored its hash, and the draws, triangle counts and 905 collider records remained unchanged. Neither run reported WebGL or browser errors.
 
 All 45 ecology and 13 shallow water, native fish and aquatic detail tests passed, as did TypeScript. The in-memory production Vite check produced 16 chunks and located the bank, silt, reflection and shoal code. It skipped the runtime asset copy. The local offline slider passed five image-pair checks, keyboard input, pointer dragging and layout checks at widths 390 and 1440. These are component results only. Full Pages package size, gameplay timing, High and Ultra island review and physical iPad checks remain open. There was no publication.
+
+### Initial release test before the startup reel merge
+
+The unchanged 90-second desktop High test passed at `e4fb8bd3` on Windows Chrome, RTX 3080, ANGLE D3D11, 1440 × 900. Across 4,994 frames the game averaged 55.39 FPS with a 33.3 ms p95, 33.4 ms p99 and 66.7 ms maximum. The ride and all three synthetic GPS windows recorded zero intervals above 250 ms. Browser GPS behavior passed separately.
+
+The full game’s Guide reached Loop, Nashua and Sylvan with 12, 11 and 12 nearby bank segments respectively. All three used the new silt and bank shaders with no placement rejections or browser errors. This Windows run used a fresh Vite build with Pages settings and unchanged packed media from the aquatic release. It does not establish physical iPad or Mac performance.
+
+The first Guide check requested an unavailable manual profiling marker. Running the same three destinations through the ordinary game with the ecology observer passed without browser errors. Recheck the combined startup and canal runtime after merging the new base.
 
 ## River release and freshwater detail · 2026-12-12
 
