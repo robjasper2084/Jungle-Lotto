@@ -1,5 +1,14 @@
 # Belle Isle test evidence
 
+## Boat Club fleet, cameras and water · 2026-12-12
+
+GPT-6 Codex implemented the opt-in river update locally on `upgrade-redesign` at `de79b3fab7861a733005286b45e86b19ef0673f3`. See the [ride guide and Blender rebuild notes](docs/detroit-river-realism.md).
+
+- TypeScript passed. The focused serial Node suite passed 269 tests without skips. The boat material fixture used the project esbuild path. The exported Blender GLB and the game asset had matching SHA-256 hashes.
+- Across local High previews on Windows Chrome at 1440 × 900 on RTX 3080, the five camera keys selected the expected views on both subs, the offshore boat, hydroplane and jet ski. Boat Club trials included steering, wake emission, R reset, F exit and reboarding. The jet ski cleared the dock after the launch heading adjustment.
+- The final red sub run checked screen drag, wheel zoom, Orbit hold, recenter, submerged Chase and Cockpit, fish in the river and surfacing. The in-memory Vite preview reused the local asset manifest and verified staged model blobs. Browser GPU warnings were present. A separate offshore boarding check needed a second observation after a delayed first click.
+- Early surface turns averaged 52.30 fps over 90.014 seconds. The 95th percentile was 25.2 ms with three stalls above 250 ms, peaking at 2405.2 ms. The final dive trial averaged 38.17 fps over 90.0091 seconds with p95 of 31.8 ms, 36 stalls over 250 ms and a 1520.1 ms maximum. These local diagnostics do not establish release acceptance. No packaged build, deployment or physical iPad run was performed.
+
 ## Seabreacher Z on the Detroit River · local follow-up · 2026-12-12
 
 GPT-6 Codex continued PR #409 locally from `0916d3e2de7b27ebfcff7078b8dca088247bb8d1`. Source commit `58de26a9a4349e70369785ce224fd72f78efd1a6` contains the ride changes. River behavior, controls and qualitative video references are in [the river notes](docs/detroit-river-realism.md). The dive basin was excluded from the river controls. The default flag remains off.

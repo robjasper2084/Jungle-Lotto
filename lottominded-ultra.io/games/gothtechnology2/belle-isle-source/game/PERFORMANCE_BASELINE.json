@@ -13,6 +13,46 @@
   "diagnostics": [
     {
       "date": "2026-12-12",
+      "source": "de79b3fab7861a733005286b45e86b19ef0673f3",
+      "model": "GPT-6 Codex",
+      "scope": "Local opt-in river, camera and water diagnostics",
+      "environment": "Windows headless Chrome, RTX 3080, ANGLE D3D11",
+      "quality": "high",
+      "canvas": [
+        1440,
+        900
+      ],
+      "reducedMotion": false,
+      "method": "Distinct river pilot frames during turns, motion enabled. Surface trial preceded reflection and mooring refinements. Dive trial on the recorded source.",
+      "runs": [
+        {
+          "mode": "surface, early preview",
+          "seconds": 90.0143,
+          "frames": 4708,
+          "metres": 675.78,
+          "meanFps": 52.3,
+          "p95Ms": 25.2,
+          "p99Ms": 29.2,
+          "maxMs": 2405.2,
+          "over250Ms": 3
+        },
+        {
+          "mode": "submerged, W + D + Q",
+          "seconds": 90.0091,
+          "frames": 3436,
+          "metres": 202.18,
+          "meanFps": 38.17,
+          "p95Ms": 31.8,
+          "p99Ms": 260.9,
+          "maxMs": 1520.1,
+          "over250Ms": 36
+        }
+      ],
+      "accepted": false,
+      "reason": "Both runs exceeded the stall budget. The local trials cover different routes and rendering conditions. Release packaging and physical iPad validation remain open."
+    },
+    {
+      "date": "2026-12-12",
       "source": "58de26a9a4349e70369785ce224fd72f78efd1a6",
       "model": "GPT-6 Codex",
       "scope": "Local opt-in Detroit River Seabreacher Z surface turns after a functional dive",
