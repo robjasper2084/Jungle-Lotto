@@ -4,8 +4,13 @@ import {sample} from './carRoutes.mjs';
 // explicitly paved pull-off bays on non-cycle island roads instead of putting
 // stationary cars in a moving lane or the mapped bicycle corridor.
 const PARKING_ROADS=new Set(['Casino Way','Strand Drive','Lakeside Drive','Sunset Drive','Riverbank Road','Fountain Drive','Picnic Way','Loiter Way','Muse Road','Vista Avenue','Central Avenue','Conservatory Drive']);
-export const ISLAND_CHRYSLERS=8;
-export const ISLAND_CADILLACS=2;
+const CHRYSLER_TRAFFIC=[
+ {kind:'chrysler-black',x:320,z:1170},
+ {kind:'chrysler-black',x:850,z:1290},
+ {kind:'chrysler-red',x:1400,z:950}
+];
+export const ISLAND_CHRYSLERS=CHRYSLER_TRAFFIC.length;
+export const ISLAND_CADILLACS=1;
 export const ISLAND_TRAFFIC_TOTAL=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
 // Keep the mainland, Jefferson approach and MacArthur Bridge out of
 // the ambient island fleet, including route endpoints and intermediate turns.
@@ -22,9 +27,8 @@ export function islandTrafficPaths(paths,outline){
  return paths.filter(path=>path.length>=160&&path.p?.length>2&&
   path.p.every(p=>insideIsland(p.x,p.z,outline)));
 }
-const priority=[{kind:'cadillac',x:515.56,z:1359.85},{kind:'hydraulic-cadillac',x:1332.88,z:1173.99}];
+const cadillacParkingPreference={x:515.56,z:1359.85};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const CHRYSLER_STYLES=['chrysler','chrysler-blue','chrysler-red','chrysler-gold','chrysler-black'];
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export const parkEase=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 
@@ -129,33 +133,30 @@ function findStart(path,bay,occupied){
  return null;
 }
 export function seedAutonomousFleet(paths,vehicles,terrain){
- const bays=parkingBays(paths,terrain),used=[];
- for(const target of priority){
-  const sorted=bays.filter(b=>!used.some(s=>distance(b,s)<18))
-    .sort((a,b)=>(distance(a,target)+(used.some(s=>s.path===a.path)?300:0))-(distance(b,target)+(used.some(s=>s.path===b.path)?300:0)));
-  let chosen,spawn;
-  for(const bay of sorted){const trial=findStart(bay.path,bay,vehicles);if(trial){chosen=bay;spawn=trial;break;}}
-  if(chosen&&spawn){
-   const v={kind:target.kind,path:chosen.path,s:spawn.s,pose:spawn.pose,speed:0,spin:0,done:new Set(),parkBay:chosen,mode:'driving',featured:true};
-   vehicles.push(v);used.push(chosen);
-   continue;
-  }
-  // A missing valid parking bay must not prevent both Cadillacs from driving.
-  // Such a car remains on-road; it will not fake a parked/trunk-open state.
+ const bays=parkingBays(paths,terrain);
+ const closest=bays.slice().sort((a,b)=>distance(a,cadillacParkingPreference)-distance(b,cadillacParkingPreference));
+ let vehicle;
+ for(const bay of closest){
+  const start=findStart(bay.path,bay,vehicles);
+  if(!start)continue;
+  vehicle={path:bay.path,s:start.s,pose:start.pose,parkBay:bay};
+  break;
+ }
+ if(!vehicle){
+  // Keep the silver Cadillac in traffic when it has no valid parking bay.
   for(const path of paths.filter(p=>p.length>=160).sort((a,b)=>b.length-a.length)){
-   const s=path.length*(target.kind==='cadillac'?.26:.58),pose=sample(path,s,{});
+   const s=path.length*.26,pose=sample(path,s,{});
    if(vehicles.every(v=>distance(v.pose,pose)>13)){
-    vehicles.push({kind:target.kind,path,s,pose,speed:0,spin:0,done:new Set(),mode:'driving',featured:true});
+    vehicle={path,s,pose};
     break;
    }
   }
  }
+ if(vehicle)vehicles.push({...vehicle,kind:'cadillac',speed:0,spin:0,done:new Set(),mode:'driving',featured:true});
  return {bays,featured:vehicles.filter(v=>v.featured).length,scheduled:vehicles.filter(v=>v.parkBay).length};
 }
-const anchors=[[320,1170],[850,1290],[1400,950],[1900,820],[2350,430],[2800,650],[3250,390],[3700,130]];
-export function seedIslandChryslers(paths,vehicles,count=ISLAND_CHRYSLERS){
- for(let n=0;n<count;n++){
-  const target=anchors[n%anchors.length];
+export function seedIslandChryslers(paths,vehicles){
+ for(const target of CHRYSLER_TRAFFIC){
   let selected;
   for(const path of paths){
    for(let part=1;part<=13;part++){
@@ -167,7 +168,7 @@ export function seedIslandChryslers(paths,vehicles,count=ISLAND_CHRYSLERS){
    }
   }
   if(!selected)break;
-  vehicles.push({kind:CHRYSLER_STYLES[n%CHRYSLER_STYLES.length],
+  vehicles.push({kind:target.kind,
    path:selected.path,s:selected.s,pose:selected.pose,speed:0,spin:0,done:new Set(),mode:'driving'});
  }
  return vehicles.filter(v=>!v.featured).length;

@@ -174,6 +174,7 @@ export function car(id,player=false){
  const motion=new T.Vector4(0,0,0,0),lamps=new T.Vector4(0,0,0,0);
  const u={axle:{value:axle},sheet:{value:atlas},paint:{value:new T.Color(styles[id][1])},trim:{value:new T.Color(styles[id][2])},motion:{value:motion},lamps:{value:lamps},parked:{value:0},openDoor:{value:0}};
  const mesh=new T.Mesh(g[0],shell(u,false)),beam=headbeam.clone(),foot=shadowFor(axle);
+ mesh.name='Chrysler '+styles[id][0]+' exterior';
  beam.visible=false;root.add(mesh,foot,beam);mesh.castShadow=false;
  let cab,patch,tag,inside=false,beacon=false,indicator=0,tone=0;
  const flares=[];

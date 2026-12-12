@@ -1,0 +1,63 @@
+import {takePatrolDraw} from './stagePatrol.ts';
+import {Vector4,type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
+import {GpuFrameGate} from './gpuFramePacing.ts';
+import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
+
+export const needsBridgePreflight=(fraction:number)=>fraction===.34||fraction===.94;
+
+/** A linked shader may still have a cold native draw pipeline.
+ * Use small batches in the covered launch view. Never replace the actual
+ * launch draw, its program validation, or its three-second completion check.
+ * The caller holds the preparation lock. No scene state spans an async wait.
+ */
+export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:Scene,rider:Object3D,view:Camera){
+ const gl=renderer.getContext() as WebGL2RenderingContext,epoch=preparationEpoch(renderer);
+ const deadline=performance.now()+45000;
+ const check=()=>{
+  assertPreparationEpoch(renderer,epoch);
+  if(performance.now()>=deadline)throw Error('Covered pipeline preparation timed out');
+ };
+ const stageColour=takePatrolDraw(view);
+ const size=24;
+ let end=Infinity;
+ for(let offset=0;offset<end;offset+=size){
+  check();
+  const draw=renderer.renderBufferDirect,previous=renderer.getRenderTarget();
+  const face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
+  const scissor=renderer.getScissor(new Vector4()),clipped=renderer.getScissorTest();
+  const shadow=renderer.shadowMap,auto=shadow.autoUpdate,needs=shadow.needsUpdate,visible=rider.visible;
+  let index=0;
+  try{
+   shadow.autoUpdate=false;shadow.needsUpdate=false;rider.visible=true;
+   renderer.setRenderTarget(null);renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
+   renderer.renderBufferDirect=function(camera,world,geometry,material,object,group){
+    if(camera===view&&world===scene&&renderer.getRenderTarget()===null){
+     const slot=index++;
+     if(slot<offset||slot>=offset+size)return;
+    }
+    draw.call(this,camera,world,geometry,material,object,group);
+   };
+   const restore=stageColour?.();
+   try{renderer.render(scene,view);}finally{restore?.();}
+   // The cold pass fixes the amount of speculative work even if a late
+   // asset arrives. The normal launch draw still covers the complete view.
+   end=Math.min(end,index);
+  }finally{
+   renderer.renderBufferDirect=draw;rider.visible=visible;shadow.autoUpdate=auto;shadow.needsUpdate=needs;
+   renderer.setRenderTarget(previous,face,level);renderer.setScissor(scissor);renderer.setScissorTest(clipped);
+  }
+  check();
+  const gate=new GpuFrameGate(gl),until=Math.min(deadline,performance.now()+3000);
+  try{
+   if(!gate.submitted())throw Error('Graphics context lost during software pipeline preparation');
+   for(;;){
+    check();
+    const ready=gate.ready();
+    check();
+    if(performance.now()>=until)throw Error('Covered pipeline batch timed out at draw '+offset+' of '+end);
+    if(ready)break;
+    await new Promise<void>(done=>setTimeout(done,12));
+   }
+  }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
+ }
+}

@@ -29,7 +29,7 @@ test('only the measured actor drawables compile in their live lighting scene',as
  assert.deepEqual(bridgeTrafficDraws(undefined,undefined,undefined),[]);
 });
 
-test('bridge preparation reuses loaded fleet exteriors only while road traffic is enabled',()=>{
+test('bridge preparation selects only existing Chrysler exteriors in the enabled fleet',()=>{
  const scene=new Scene(),exterior=new Mesh();
  scene.userData.roadFleetEnabled=true;
  assert.deepEqual(bridgeChryslerExteriors(scene),[]);

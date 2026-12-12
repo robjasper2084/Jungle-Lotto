@@ -1,3 +1,5 @@
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
+import {registerBerthLamps} from './berthLampView.ts';
 import * as T from 'three';
 import layout from './yachtClubLayout.json';
 import {getDisplayedWater} from './displayedWater.ts';
@@ -59,6 +61,9 @@ export function dockWorld(scene,map,prepare=async()=>{}){
     group=new T.Group();dock=installBerths(group,q.loc,map,(x,z)=>getDisplayedWater(scene)?.height(x,z)||0);
     await prepare(group,view);
     group.visible=!!q.near;scene.add(group);
+    // Out-of-range berths receive no vessel or cable animation.
+    cacheIdleVehicleMatrices(group,scene);
+    if(q.index===1)registerBerthLamps(scene,group);
     q.group=group;q.dock=dock;
    }catch(error){group?.removeFromParent();dock?.dispose();throw error;}
   })();
