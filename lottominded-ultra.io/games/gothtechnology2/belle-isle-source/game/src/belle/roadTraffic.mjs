@@ -35,7 +35,7 @@ export function streets(scene,map,terrain,city,street,junctions){
  });
  let sim,ready=false,then=0,dt=0,loading=false;
  let parking;
- const views=new Set(),players=new Map();
+ const views=new Set(),players=new Map(),preparedTrunks=new WeakSet();
  let shaderPreload;
  bridgeCadillacs.set(scene,async()=>{
   if(!sim||localStorage.getItem('belle-car-traffic')==='off')return;
@@ -43,8 +43,24 @@ export function streets(scene,map,terrain,city,street,junctions){
   if(!vehicle)return;
   if(!vehicle.actor&&!vehicle.actorLoading)shaderPreload=vehicle;
   await prepareCadillac(vehicle,then);
-  vehicle.actor?.ride.access?.prepareTrunkGeometry();
-  return vehicle.actor?.ride.model;
+  const ride=vehicle.actor?.ride,access=ride?.access,bay=vehicle.parkBay;
+  access?.prepareTrunkGeometry();
+  // Prime the JS collision path at the actual parking bay under cover.
+  // Leave the live car state, panel masks and parking schedule untouched.
+  if(ride&&access&&bay&&!preparedTrunks.has(ride)){
+   preparedTrunks.add(ride);
+   const model=ride.model,position=model.position.clone(),heading=model.rotation.y;
+   const ground=terrain.height(bay.x,bay.z);
+   model.position.set(bay.x,ground,bay.z);
+   model.rotation.y=Math.atan2(bay.dx,bay.dz);
+   try{access.warmTrunkClearance(terrain,ground);}
+   finally{
+    model.position.copy(position);
+    model.rotation.y=heading;
+    model.updateWorldMatrix(true,true);
+   }
+  }
+  return ride?.model;
  });
  function prepareCadillac(v,time){
   if(v.actor||(v.actorRetryAt??0)>time)return;
