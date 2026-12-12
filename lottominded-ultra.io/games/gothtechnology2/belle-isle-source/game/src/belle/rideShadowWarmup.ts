@@ -11,7 +11,7 @@ import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false,desktopMetal=false){
  const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const light=renderer.shadowMap.enabled
@@ -26,6 +26,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const previousScissor=launchView?renderer.getScissor(new Vector4()):undefined;
  const scissorTest=launchView?renderer.getScissorTest():false;
  const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
+ const drawSample=(sampleSize:number,...args:Parameters<WebGLRenderer['renderBufferDirect']>)=>{
+  const [,,geometry,,,group]=args;
+  const {start,count}=geometry.drawRange;
+  // Three intersects the draw range with the current material group.
+  const first=Math.max(start,group?.start??start);
+  const end=Math.min(start+count,group?group.start+group.count:Infinity);
+  geometry.setDrawRange(first,Math.max(0,Math.min(sampleSize,end-first)));
+  try{draw.call(renderer,...args);}
+  finally{geometry.setDrawRange(start,count);}
+ };
  const offset=light?new Vector3(x-light.target.position.x,0,z-light.target.position.z):undefined;
  if(light&&offset){
   light.position.add(offset);light.target.position.add(offset);
@@ -42,13 +52,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     // Three r185 passes a null scene for a depth draw. Submit only the first
     // triangle so the driver prepares the actual vertex and depth pipeline.
     if(drawScene!==null)return;
-    const {start,count}=geometry.drawRange;
-    // Three intersects the draw range with the current material group.
-    const first=Math.max(start,group?.start??start);
-    const end=Math.min(start+count,group?group.start+group.count:Infinity);
-    geometry.setDrawRange(first,Math.max(0,Math.min(3,end-first)));
-    try{draw.call(this,view,drawScene,geometry,material,object,group);}
-    finally{geometry.setDrawRange(start,count);}
+    drawSample(3,view,drawScene,geometry,material,object,group);
    };
    renderer.setRenderTarget(target);
    // Scene hooks select and upload vegetation for the active view. Use the
@@ -70,6 +74,18 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.setScissorTest(!fullLaunchDraw);
    const restore=stageColour?.();
    try{
+    // The covered one-pixel Metal pass only needs each original program and
+    // vertex binding. Full-screen views and auxiliary passes render normally.
+    if(desktopMetal&&!softwareStartup&&!fullLaunchDraw){
+     renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
+      if(view!==launchView||drawScene!==scene){
+       draw.call(this,view,drawScene,geometry,material,object,group);
+       return;
+      }
+      const primitiveSize='isPoints' in object?1:'isLine' in object?2:3;
+      drawSample(primitiveSize,view,drawScene,geometry,material,object,group);
+     };
+    }
     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
     else renderer.render(scene,launchView);
    }finally{restore?.();}

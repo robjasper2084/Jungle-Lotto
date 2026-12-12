@@ -171,6 +171,35 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
+for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warmup retains original bindings and uses a single fence`,async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),auxiliary=new PerspectiveCamera();
+ const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
+ const ranges:{camera:unknown;start:number;count:number}[]=[];
+ const draw:WebGLRenderer['renderBufferDirect']=(camera,drawScene,buffer,surface,object,group)=>{
+  assert.equal(drawScene,scene);assert.equal(buffer,geometry);
+  assert.equal(surface,material);assert.equal(object,mesh);assert.equal(group,geometry.groups[3]);
+  ranges.push({camera,...buffer.drawRange});
+ };
+ let fences=0;
+ const renderer={
+  renderBufferDirect:draw,shadowMap:{enabled:false},getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
+  getContext:()=>({isContextLost:()=>false,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  render(){
+   this.renderBufferDirect(view,scene,geometry,material,mesh,geometry.groups[3]);
+   assert.deepEqual(geometry.drawRange,{start:9,count:13});
+   this.renderBufferDirect(auxiliary,scene,geometry,material,mesh,geometry.groups[3]);
+  }
+ };
+ geometry.setDrawRange(9,13);
+ try{
+  await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,full,false,false,true);
+  assert.deepEqual(ranges,[{camera:view,start:full?9:18,count:full?13:3},{camera:auxiliary,start:9,count:13}]);
+  assert.equal(fences,1);assert.equal(renderer.renderBufferDirect,draw);
+  assert.deepEqual(geometry.drawRange,{start:9,count:13});
+ }finally{material.dispose();geometry.dispose();}
+});
+
 test('software startup submits every original draw in order once and fences each bounded batch',async()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();
  const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
