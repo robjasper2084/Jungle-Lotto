@@ -788,9 +788,20 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let boatReturn={x:data.spawn.x,z:data.spawn.z,headingY:data.spawn.heading};
  let waterBusy=false;
  let fleetHost:typeof import('./zHost.mjs')|undefined;
+ // Cache the two-spot launch state separately from the island's normal
+ // lighting. Both use the same preparation deadlines and context epochs.
+ const riverLaunchWarmup=DETROIT_RIVER_REALISM_ENABLED?new SceneWarmup(renderer,scene,camera,()=>{}):undefined;
  async function prepareWater(kind:string){
   if(kind==='race')await boat?.prepareRace();
-  if(kind==='red'||kind==='silver'){fleetHost=await import('./zHost.mjs');await fleetHost.ready()}
+  if(kind!=='red'&&kind!=='silver')return;
+  await prepareSub();
+  if(!riverLaunchWarmup)return;
+  status('Preparing river lighting');
+  const wasPreparing=scenePreparing;
+  scenePreparing=true;
+  try{
+   await fleetHost!.prepareRiverLaunch(scene,kind,camera,()=>world.prepareScene(()=>riverLaunchWarmup.prepare()));
+  }finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
  function rideWater(kind:string,fp:boolean){
   if(!active||!boat||!['race','red','silver'].includes(kind))return;
@@ -818,7 +829,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    if(!allowed()){entry.textContent='Z · Exit other vehicles and activities first';return;}
    seabreacherLoading=true;entry.disabled=true;clear();release();resetFrameClock=true;
    try{
-    if(!SEABREACHER_PREVIEW){await prepareSub();if(allowed())rideWater('red',first);entry.textContent='Seabreacher Z · Dive & explore';return;}
+    if(!SEABREACHER_PREVIEW){await prepareWater('red');if(allowed())rideWater('red',first);entry.textContent='Seabreacher Z · Dive & explore';return;}
     const {openSeabreacherReview}=await loadSeabreacherReview();
     if(!allowed())return;
     clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z dive lab.');resetFrameClock=true;

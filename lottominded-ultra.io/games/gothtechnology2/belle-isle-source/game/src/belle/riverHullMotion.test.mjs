@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import * as T from 'three';
 import {RiverHullMotion} from './riverHullMotion.mjs';
 import {RiverLeapInput} from './unifiedRiverHydro.mjs';
@@ -21,6 +23,37 @@ const run=(h,input,seconds,hz=60)=>{
  return h.snapshot();
 };
 const throttle={throttle:1};
+
+test('launch warmup uses the remaining moored lights and restores the island on failure',async()=>{
+ // Exercise the actual preparation callback without importing the DOM or
+ // the GLTF loader. The scene owns both berths and their original visibility.
+ const source=readFileSync(new URL('./zHost.mjs',import.meta.url),'utf8');
+ const begin=source.indexOf('launchPreparations.set(scene,');
+ const end=source.indexOf('\n });',begin);
+ assert(begin>=0&&end>begin);
+ const scene=new T.Scene(),view=new T.PerspectiveCamera(),launchPreparations=new WeakMap();
+ const slots=[0,1].map(()=>({group:new T.Group(),dock:{crafts:[{root:new T.Group()},{root:new T.Group()}]}}));
+ for(const slot of slots){
+  scene.add(slot.group);
+  for(const {root} of slot.dock.crafts){root.add(new T.SpotLight(),new T.SpotLight());slot.group.add(root);}
+ }
+ slots[1].group.visible=false;
+ const visibility=()=>slots.map(s=>[s.group.visible,...s.dock.crafts.map(c=>c.root.visible)]);
+ const before=visibility();
+ const loadSlot=async(slot,camera)=>{assert.equal(slot,slots[1]);assert.equal(camera,view);};
+ runInNewContext(source.slice(begin,end+5),{scene,slots,launchPreparations,loadSlot});
+ for(const index of [0,1]){
+  const pending=launchPreparations.get(scene)(index,view,async()=>{
+   assert.deepEqual(visibility(),[[false,true,true],[true,index!==0,index!==1]]);
+   let visible=0;scene.traverseVisible(o=>{if(o.isSpotLight)visible++;});
+   assert.equal(visible,2);
+   if(index===1)throw Error('context lost');
+  });
+  if(index===1)await assert.rejects(pending,/context lost/);
+  else await pending;
+  assert.deepEqual(visibility(),before);
+ }
+});
 
 test('river current loads a moving hull without moving it at idle or exceeding the speed limit',()=>{
  const h=pilot();

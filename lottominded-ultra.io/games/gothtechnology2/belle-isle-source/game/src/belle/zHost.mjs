@@ -9,6 +9,12 @@ import {boatLayout,openMarina,installBerths} from './zMarina.mjs';
 let model,club;
 // Scene-owned readiness for the original dockWorld instance.
 const dockPreparations=new WeakMap();
+const launchPreparations=new WeakMap();
+export async function prepareRiverLaunch(scene,kind,view,compile){
+ const prepare=launchPreparations.get(scene);
+ if(!prepare)throw Error('River launch requires a registered dock world');
+ await prepare(kind==='red'?0:1,view,compile);
+}
 export async function prepareBridgeDocks(scene,x,z,view){
  const prepare=dockPreparations.get(scene);
  if(!prepare)throw Error('Bridge berth preparation has no registered world');
@@ -91,6 +97,23 @@ export function dockWorld(scene,map,prepare=async()=>{}){
    }
   }
  };
+ // Boarding hides one moored craft. Its neighbour still contributes two
+ // spots when the dock comes into view. Prepare that exact arrangement
+ // while the launch screen owns rendering. Restore it even on GPU loss.
+ launchPreparations.set(scene,async(index,view,compile)=>{
+  const club=slots[1];
+  await loadSlot(club,view);
+  const roots=club.dock.crafts.map(craft=>craft.root);
+  const objects=[...slots.map(q=>q.group).filter(Boolean),...roots];
+  const visibility=objects.map(o=>o.visible);
+  try{
+   for(const q of slots)if(q.group)q.group.visible=q===club;
+   roots.forEach((root,i)=>root.visible=i!==index);
+   await compile();
+  }finally{
+   objects.forEach((o,i)=>o.visible=visibility[i]);
+  }
+ });
  // Both callers share the same scene-owned preparation and load promises.
  dockPreparations.set(scene,async(x,z,view)=>{
   await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(q=>loadSlot(q,view)));

@@ -21,7 +21,7 @@
     "test:autonomous-fleet": "node --test src/belle/autonomousFleet.test.mjs src/belle/unicycleWayfinding.test.mjs src/belle/unicycleHoodie.test.mjs",
     "test:autonomous-mobile": "node --expose-gc --test src/belle/autonomousMobileBudget.test.mjs",
     "test:precision-camera": "node --test src/belle/precisionCamera.test.ts",
-    "test:river-realism": "node --test src/belle/detroitRiver*.test.ts"
+    "test:river-realism": "node --test src/belle/detroitRiver*.test.ts src/belle/riverHullMotion.test.mjs"
   },
   "dependencies": {
     "@supabase/realtime-js": "^2.117.2",
