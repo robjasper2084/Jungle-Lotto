@@ -859,9 +859,26 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const hydroplane=await modelTasks[2];
  boat=new BoatRide(scene,terrain,hero.rider,{prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{hydroplane:hydroplane.scene},world.trafficRay);
  const radio=new RideRadio(canvas);hover.setRadio(radio,canvas);
+ // A deliberate tap on the Chrysler's in-dash display opens the same HUD tuner.
+ let screenPress:PointerEvent|undefined;
+ canvas.addEventListener('pointerdown',e=>{
+  screenPress=first&&cadillac?.riding&&cadillac.road&&e.button===0&&!blocked()?e:undefined;
+ });
+ canvas.addEventListener('pointerup',e=>{
+  const start=screenPress;screenPress=undefined;
+  if(!start||start.pointerId!==e.pointerId||Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>6||
+    !first||!cadillac?.riding||blocked())return;
+  const screen=cadillac.road?.root.getObjectByName('300C center display');
+  if(!screen)return;
+  const r=canvas.getBoundingClientRect(),ray=new T.Raycaster();
+  ray.setFromCamera(new T.Vector2((e.clientX-r.left)*2/r.width-1,1-(e.clientY-r.top)*2/r.height),camera);
+  if(ray.intersectObject(screen,false).length)radio.command('library');
+ });
  const trunkSource=new T.Vector3(),trunkListener=new T.Vector3(),trunkForward=new T.Vector3(),trunkUp=new T.Vector3(),trunkRotation=new T.Quaternion();
  const trunkAudioFrame:TrunkSpeakerFrame={source:trunkSource,listener:trunkListener,forward:trunkForward,up:trunkUp,open:0};
  function syncCadillacSound(){
+  radio.receiver(cadillac?.riding?(cadillac.road?(cadillac.variant.startsWith('chrysler')?'chrysler':'car'):cadillac.variant):
+   hover?.riding?hover.vehicle:boat?.riding?(boat.sim.kind==='hydroplane'?'hydroplane':'boat'):'island');
   cadillac?.road?.audio(cadillac.riding&&!cadillac.exiting&&active&&!blocked()&&renderFocused);
   let frame:TrunkSpeakerFrame|null=null;
   if(cadillac?.riding&&cadillac.trunkSpeakerAnchor&&cadillac.access){
@@ -1331,7 +1348,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   if(seabreacherReview?.active){
    lastMeasurementEligible=false;
-   const sub=document.getElementById('river-pilot') as HTMLDialogElement|null;
+   const sub=document.getElementById('river-pilot');
    radio.setTrunkSpeaker(null);
    radio.update(!!sub,document.hidden||!renderFocused||!!sub?.querySelector('dialog[open]'),false,false,true,sub??undefined);
    if(document.hidden||!renderFocused){seabreacherReview.suspendInput?.();previous=now;return;}

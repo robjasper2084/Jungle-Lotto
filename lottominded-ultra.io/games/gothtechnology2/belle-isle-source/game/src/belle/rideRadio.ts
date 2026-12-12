@@ -3,6 +3,7 @@ import type {CockpitRadioAction} from './cockpitRadio.ts';
 import {TrunkSpeakerBus,type TrunkSpeakerFrame} from './cadillacAudio.ts';
 import {stations,RadioTransport,radioLevel,type Track,type Broadcast} from './detroitRadio.ts';
 import './rideMedia.css';
+import {RadioFace} from './radioFace.ts';
 
 export class RideRadio {
  private raceDocked=false;
@@ -18,6 +19,7 @@ export class RideRadio {
  private speaker?:TrunkSpeakerBus;
  private trunkFrame:TrunkSpeakerFrame|null=null;
  private root=document.createElement('section');
+ private face=new RadioFace(this.root);
  private play=document.createElement('button');
  private title=document.createElement('span');
  private list=document.createElement('select');
@@ -42,7 +44,7 @@ export class RideRadio {
   this.transport=new RadioTransport(this.player,this.tracks[0],()=>this.unlock(),()=>this.sync());
   this.transport.ended=()=>this.select(this.index+1<this.tracks.length?this.index+1:stations.length,true);
   this.root.id='ride-radio';this.root.hidden=true;this.root.setAttribute('aria-label','Ride radio');
-  const details=this.details,summary=document.createElement('summary');summary.textContent='RADIO';
+  const details=this.details,summary=this.face.summary;
   const button=(label:string,action:()=>void,title=label)=>{
    const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',title);b.onclick=action;return b;
   };
@@ -90,7 +92,9 @@ export class RideRadio {
    if(e.key==='Escape'){e.preventDefault();details.open=false;this.canvas.focus();}
    if(!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))e.stopPropagation();
   };
-  this.root.append(details,prev,this.play,next,this.title);document.body.append(this.root);
+  this.root.append(details,prev,this.play,next);document.body.append(this.root);
+  this.root.addEventListener('pointerdown',e=>e.stopPropagation());
+  this.root.addEventListener('click',e=>e.stopPropagation());
   document.getElementById('belle-audio-mute')?.addEventListener('click',this.onMute);
   document.addEventListener('visibilitychange',this.onVisibility);
   window.addEventListener('pagehide',this.onPageHide);
@@ -99,6 +103,7 @@ export class RideRadio {
  private syncList(){this.list.replaceChildren(...this.tracks.map((t,i)=>new Option(t.name,String(i))));}
  private sync(){
   const {signal,identity,track}=this.transport,st=track.station;
+  this.face.sync(track,signal);
   this.broadcast=st?{station:st,state:signal,identity:identity||st.id}:null;
   this.list.value=String(this.index);this.remove.hidden=!!st;
   this.play.textContent=this.playing?'Pause':signal==='Signal lost'?'Retry':'Play';
@@ -113,6 +118,7 @@ export class RideRadio {
    const source=this.context.createMediaElementSource(this.player),compressor=this.context.createDynamicsCompressor();
    compressor.threshold.value=-18;compressor.knee.value=18;compressor.ratio.value=5;compressor.attack.value=.005;compressor.release.value=.25;
    this.output=this.context.createGain();this.output.gain.value=0;
+   this.face.connect(this.context,this.output);
    this.speaker=new TrunkSpeakerBus(this.context);
    source.connect(compressor);compressor.connect(this.output);this.output.connect(this.speaker.input);
    this.speaker.output.connect(this.context.destination);this.speaker.setFrame(this.trunkFrame);this.level();
@@ -121,15 +127,19 @@ export class RideRadio {
  }
  private saveVolume(){try{localStorage.setItem('belle-radio-volume',this.volume.value);}catch{}this.level();}
  private level(){if(this.context&&this.output)this.output.gain.setTargetAtTime(radioLevel(Number(this.volume.value),this.hazard)*(this.submerged?.64:1),this.context.currentTime,.12);}
- private toggle(){this.transport.toggle();this.canvas.focus();}
+ private toggle(){this.transport.toggle();if(!this.root.closest('dialog'))this.canvas.focus();}
  private select(index:number,play?:boolean){
   this.index=(index+this.tracks.length)%this.tracks.length;
   this.transport.select(this.tracks[this.index],play);
  }
  get playing(){return this.transport.playing;}
+ receiver(vehicle:string){this.face.update(vehicle,this.playing);}
  snapshot(){return{title:this.title.textContent||'',playing:this.playing,volume:Number(this.volume.value),count:this.tracks.length};}
  command(action:CockpitRadioAction){
-  if(action==='library'){this.libraryOpen=true;this.present(true);this.details.open=true;}
+  if(action==='library'){
+   if(!this.root.closest('#river-pilot')){this.libraryOpen=true;this.present(true);}
+   this.details.open=true;
+  }
   else if(action==='toggle')this.toggle();
   else if(action==='previous'||action==='next')this.select(this.index+(action==='next'?1:-1));
   else{this.volume.value=String(Math.max(0,Math.min(1,Number(this.volume.value)+(action==='louder'?.1:-.1))));this.saveVolume();}
@@ -152,9 +162,11 @@ export class RideRadio {
   };
   if(typeof requestIdleCallback==='function')requestIdleCallback(prepare);else setTimeout(prepare,500);
  }
- update(visible:boolean,paused:boolean,hazard=false,cockpit=false,mounted=true,sub?:HTMLDialogElement){
+ update(visible:boolean,paused:boolean,hazard=false,cockpit=false,mounted=true,sub?:HTMLElement){
   this.cockpit=cockpit;this.mounted=mounted;
   if(sub){
+   this.receiver(sub.dataset.craft??'silver');
+   (sub as HTMLDialogElement & {vehicleRadio:RideRadio}).vehicleRadio=this;
    if(this.root.parentElement!==sub){
     sub.append(this.root);this.libraryOpen=false;this.details.open=false;
     this.root.classList.remove('cockpit-tuner','cockpit-library','race-menu-radio');
@@ -170,6 +182,7 @@ export class RideRadio {
  setTrunkSpeaker(frame:TrunkSpeakerFrame|null){this.trunkFrame=frame;this.speaker?.setFrame(frame);}
  capture(){return this.speaker?.capture();}
  dispose(){
+  this.face.dispose();
   document.getElementById('belle-audio-mute')?.removeEventListener('click',this.onMute);
   document.removeEventListener('visibilitychange',this.onVisibility);window.removeEventListener('pagehide',this.onPageHide);
   this.transport.dispose();this.tracks.forEach(t=>{if(!t.station)URL.revokeObjectURL(t.url);});

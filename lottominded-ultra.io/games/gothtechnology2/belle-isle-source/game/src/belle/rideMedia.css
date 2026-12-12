@@ -37,11 +37,44 @@ body:has(#activity-hud:not([hidden])) #ride-radio:not(.cockpit-library){display:
 #ride-radio:has(details[open]){z-index:36}
 #ride-radio details[open]{max-height:min(68vh,480px);overflow:auto;overscroll-behavior:contain;box-shadow:0 8px 24px #0007}
 #ride-radio .detroit-presets{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:10px}
-#ride-radio.cockpit-tuner:not(:has(details[open]))>:is(button,.radio-track){display:none}
+#ride-radio{--dial:#81f3dc;--unit:#0a242b;border:1px solid #96b4b7;box-shadow:0 3px 8px #0006,inset 0 1px 1px #eeffff4a;background:linear-gradient(#283940,#0b191e 55%,#12232b);padding:5px;gap:4px}
+#ride-radio[data-receiver="cadillac"],#ride-radio[data-receiver="hydraulic-cadillac"]{--dial:#ffcf85;--unit:#291b11;border-color:#bc9f79;background:linear-gradient(#4e3728,#201614 65%,#33231b)}
+#ride-radio[data-receiver="jetson"],#ride-radio[data-receiver="chrysler"],#ride-radio[data-receiver="silver"]{--dial:#8cd9ff;--unit:#091d32}
+#ride-radio[data-receiver="hydroplane"]{--dial:#ffba8f}
+body #ride-radio details>summary{display:grid;grid-template-columns:1fr 26px;gap:3px 8px;padding:6px 9px;box-shadow:inset 0 1px 4px #000;background:var(--unit);color:var(--dial);border-radius:5px;min-width:174px;text-align:left}
+#ride-radio summary::-webkit-details-marker{display:none}
+#ride-radio .receiver-id{grid-column:1/-1;display:flex;gap:6px;align-items:center;font:700 9px/1.1 system-ui;letter-spacing:.065em;text-transform:uppercase}
+#ride-radio .receiver-id>span:first-child{color:#c7d4d7;font-weight:500}
+#ride-radio .receiver-signal{margin-left:auto;letter-spacing:0}
+#ride-radio .receiver-station{font:700 13px/1.25 Consolas,monospace;letter-spacing:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;max-width:148px}
+#ride-radio .receiver-meter{display:flex;align-items:end;gap:2px;height:15px}
+#ride-radio .receiver-meter i{flex:1;height:100%;background:currentColor;transform:scaleY(.18);transform-origin:bottom}
+#ride-radio .receiver-meter i:nth-child(even){transform:scaleY(.38)}
+#ride-radio .receiver-meter i:nth-child(3){transform:scaleY(.64)}
+#ride-radio>button{padding:0 8px;background:linear-gradient(#334248,#19262c);box-shadow:0 1px 2px #0007;color:#fff;border:1px solid #78858c82;border-radius:5px;font:600 12px system-ui}
+#ride-radio>button:is(:nth-child(2),:last-child){font-size:22px}
+#ride-radio details[open]{background:linear-gradient(160deg,#1c343c,#091a21);border-color:var(--dial);accent-color:var(--dial)}
+#ride-radio :is(summary,button):is(:hover,:focus-visible){outline:1px solid var(--dial);outline-offset:-1px}
+#ride-radio button:active{transform:translateY(1px);box-shadow:inset 0 2px 5px #0006}
+@media(prefers-reduced-motion:no-preference){
+ #ride-radio .receiver-meter i{transition:transform 85ms linear}
+ #ride-radio[data-signal="Tuning"] .receiver-signal{animation:radio-tune .6s ease-in-out infinite alternate}
+ #ride-radio details[open]{animation:radio-open .16s ease-out}
+}
+@keyframes radio-tune{to{opacity:.45}}
+@keyframes radio-open{from{opacity:.6;transform:translateY(-5px)}}
+@media(max-height:520px),(max-width:640px){
+ #ride-radio:not(:has(details[open]))>button{display:none}
+}
+@media(max-height:520px),(max-width:400px){
+ body #ride-radio:not(:has(details[open])) summary{display:flex;flex-direction:column;padding:4px;min-width:0}
+ #ride-radio details:not([open]) :is(.receiver-station,.receiver-id span){display:none}
+ #ride-radio .receiver-meter{width:28px;height:12px}
+}
 #river-pilot #ride-radio{position:fixed!important;inset:max(76px,env(safe-area-inset-top)) auto auto 14px!important;transform:none!important;z-index:40;pointer-events:auto;visibility:visible}
 #river-pilot #ride-radio details[open]{max-height:calc(100dvh - 100px)}
 #ride-radio .detroit-presets button{flex:1;padding:6px 2px;white-space:pre-line;font-size:12px;line-height:1.5;min-height:48px}
-#ride-radio .detroit-presets button[aria-pressed=true]{background:#92e5ce;color:#082a2d}
+#ride-radio .detroit-presets button[aria-pressed=true]{background:var(--dial);color:#082a2d}
 #ride-radio .station-status{white-space:pre-line;font-size:12px;line-height:1.55;color:#c9f8ea}
 #ride-radio details[open] select{background:#092329;color:#fff;border:1px solid #638985;border-radius:6px;min-height:38px}
 #ride-radio details[open]>button{margin-right:5px}

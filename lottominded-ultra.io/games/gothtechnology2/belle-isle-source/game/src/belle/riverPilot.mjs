@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {marineConsole} from './marineConsole.mjs';
 import {waterBurst} from './waterBurst.mjs';
 import {RiverLeapInput} from './unifiedRiverHydro.mjs';
 import {AcrobaticRiverHydro} from './acrobaticRiverHydro.mjs';
@@ -47,10 +48,11 @@ export function riverPilot(host,p,home,exit){
  scene.add(cam,v.root);scene.userData.helmedSub={...home};
  const dialog=document.createElement('dialog'),css=document.createElement('style');
  dialog.id='river-pilot';
+ dialog.dataset.craft=red?'red':'silver';
  css.textContent=`#river-pilot{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
  #river-pilot::backdrop{background:transparent;backdrop-filter:none}
  body:has(#river-pilot) > :not(#game,#river-pilot,.graphics-recovery,style,script){visibility:hidden}
- #river-pilot #r-dial{top:15px;bottom:auto}`;
+ @media(max-width:580px){#river-pilot #r-pad.free #r-dial{top:8px;bottom:auto}}`;
  let active=true,first=!!host.first,clock=host.time(0),cameraMode=first?'cockpit':'chase',effectiveMode=cameraMode;
  let acrobatic=false,levelOnBreach=true,haptics=true,lookYaw=0,lookPitch=0,orbitAngle=.85,orbitElevation=.28,lastImpact=false;
  const keys=new Set(),resetLook=()=>{lookYaw=lookPitch=0;orbitAngle=.85;orbitElevation=.28;};
@@ -67,6 +69,7 @@ export function riverPilot(host,p,home,exit){
   return world.trafficRay({x:a.x,y:1,z:a.z},d,dist+.01,3)==null;
  };
  const volume=createUnifiedRiverVolume({wet,bed,excluded,solidRay:terrain.raycastFlight.bind(terrain),trafficRay:world.trafficRay,surfaceSweep});
+ const electronics=marineConsole(cam,v.root.children[0],dialog,red,volume);
  let note='',noteUntil=0,heldLeap=false,deadMan=false,lastSkin='',lastSkinRead=-Infinity;
  const status=document.createElement('output');status.setAttribute('role','status');status.style.cssText='position:absolute;top:142px;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;color:white;background:#103946ed;border-radius:8px;padding:6px;font:12px system-ui;pointer-events:none';status.hidden=true;
  const requestExit=()=>{if(h.alt>0){reset();note='Land before leaving the vessel.';noteUntil=clock+4;return;}if(h.pose.depth>.05){deadMan=true;reset();note='Surface before leaving the vessel.';noteUntil=clock+4;return;}dispose();};
@@ -124,7 +127,7 @@ export function riverPilot(host,p,home,exit){
  window.addEventListener('keyup',e=>keys.delete(e.code),{signal:listener.signal});
  dialog.showModal();
  function dispose(){
-  if(!active)return;active=false;reset();gyro.dispose();optics.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
+  if(!active)return;active=false;reset();electronics.dispose();gyro.dispose();optics.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
   scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit();
  }
  const down=(...k)=>Number(k.some(i=>keys.has(i)));
@@ -185,6 +188,8 @@ export function riverPilot(host,p,home,exit){
   const impact=!!s.recovery;if(impact&&!lastImpact&&haptics&&!reduced){try{navigator.vibrate?.(s.impactIntensity>.6?[35,25,50]:25);}catch{}}lastImpact=impact;
   if(!red)v.root.visible=!first;dash.update(s,!red&&first);
   cam.up.set(0,1,0);cam.aspect=r.domElement.clientWidth/r.domElement.clientHeight;
+  if(!red)dash.root.position.z=-Math.max(0,Math.min(.36,(.78-cam.aspect)*1.1));
+  electronics.update(first,s,p,reduced);
   if(first){
    following=false;
    v.root.updateMatrixWorld(true);

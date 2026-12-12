@@ -5,6 +5,18 @@ import {BelleMusicPlayer} from './belleMusicPlayer.ts';
 import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
 import {RadioTransport,stations,radioLevel} from './detroitRadio.ts';
+import {panelCommand,sonarSection} from './marineConsole.mjs';
+
+test('marine display maps station readout and four buttons to distinct actions',()=>{
+ assert.equal(panelCommand(.45,.8),'library');
+ assert.deepEqual([0,.28,.6,1].map(u=>panelCommand(u,.15)),['previous','toggle','next','library']);
+});
+test('sounder follows the vessel through the authored bed and keeps gaps unknown',()=>{
+ const p={x:4,z:9,heading:0},volume={bedAt:(x,z)=>z>25?null:x+z};
+ assert.deepEqual(sonarSection(volume,p,3),[13,25,null]);
+ p.heading=Math.PI/2;
+ assert.deepEqual(sonarSection(volume,p,3),[13,25,37]);
+});
 
 function tuner(){
  const media={starts:0,src:'',hasAttribute(){return !!this.src;},removeAttribute(){this.src='';},load(){},pause(){},
