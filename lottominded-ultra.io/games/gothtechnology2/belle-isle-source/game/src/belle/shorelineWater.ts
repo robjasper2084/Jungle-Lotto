@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {BEACH_SHELF_EXTENT,beachShelfDepth,segmentDistance,type BeachShelf} from './shorelineDepth.ts';
 import {getDisplayedWater,displayedRiverVertex,type DisplayedWaterFrame,type WaterSample} from './displayedWater.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
+import {applyDetroitRiverBeachOptics,attachDetroitRiverBed} from './detroitRiverBedFoam.ts';
 
 /** Same diagonal, vertex coordinates and wave fade as the rendered shelf. */
 export function sampleBeachWaterGrid(x:number,z:number,grid:{minX:number;minZ:number;width:number;height:number;columns:number;rows:number},frame:DisplayedWaterFrame,out:WaterSample){
@@ -16,7 +18,8 @@ export function sampleBeachWaterGrid(x:number,z:number,grid:{minX:number;minZ:nu
 /** Small mapped beach patches replace only their opaque river fragments. The
  * offshore river keeps its existing early-depth opaque pass. No depth prepass,
  * full-screen transparency or extra renderer is needed. */
-export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.MeshPhysicalMaterial){
+export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.MeshPhysicalMaterial,realism=DETROIT_RIVER_REALISM_ENABLED){
+ const bedClock={value:0};
  const patches=shelf.profiles.map(profile=>{
   const pts=profile.waterside.flatMap(e=>[e.a,e.b]);
   const minX=Math.min(...pts.map(p=>p[0]))-BEACH_SHELF_EXTENT-4;
@@ -58,6 +61,7 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
   const material=makeWater();material.name='Depth blended beach water';material.transparent=true;material.opacity=1;material.depthWrite=false;material.side=T.DoubleSide;
   const water=new T.Mesh(geometry(position),material);water.name='Translucent beach shelf · '+profile.id;water.receiveShadow=true;water.renderOrder=2;
   const sediment=new T.MeshStandardMaterial({name:'Authored graded beach sediment',color:0xa59d7e,roughness:.96});
+  if(realism)attachDetroitRiverBed(scene,sediment,bedClock,'beachBedWorld');
   const bed=new T.Mesh(geometry(beds),sediment);bed.name='Authored submerged beach continuation · '+profile.id;bed.receiveShadow=true;
   scene.add(bed,water);
   return {id:profile.id,texture,bounds:new T.Vector4(minX,minZ,width,height),grid:{minX,minZ,width,height,columns,rows},active:{value:1},water,bed,material,sediment};
@@ -83,7 +87,8 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
    }
    shader.fragmentShader=declarations+'\n'+query+'\n'+shader.fragmentShader;
    shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>\nvec4 beachDepth=beachDepthAt(${world}.xz);\nif(beachDepth.y${kind==='opaque'?'>':'<'} .5${kind==='opaque'?'||beachDepth.a<.5':''})discard;`);
-   if(kind==='water')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+   if(realism&&kind==='water')applyDetroitRiverBeachOptics(scene,shader);
+   if(!realism&&kind==='water')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float shoreBlend=1.-smoothstep(26.,36.,beachDepth.z);
     float viewCos=clamp(abs(normalize(cameraPosition-riverWorld).y),.15,1.);
     float shoreFresnel=.02+.98*pow(1.-viewCos,5.);
@@ -91,23 +96,24 @@ export function addBeachWater(scene:T.Scene,shelf:BeachShelf,makeWater:()=>T.Mes
     diffuseColor.a=mix(1.,depthAlpha,shoreBlend);
     outgoingLight=mix(outgoingLight,mix(vec3(.12,.36,.29),vec3(.025,.065,.15),1.-exp(-beachDepth.x*.28))*.65+outgoingLight*.45,shoreBlend*.6);
     #include <opaque_fragment>`);
-   if(kind==='bed')shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   if(!realism&&kind==='bed')shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     float grain=.91+.055*sin(beachBedWorld.x*6.3+sin(beachBedWorld.z*3.1))+.035*sin(beachBedWorld.z*13.1);
     diffuseColor.rgb*=grain*exp(-vec3(.19,.085,.035)*beachDepth.x);`);
   };
-  material.customProgramCacheKey=()=>key+'-beach-depth-v2-'+kind+'-'+patches.length;material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+(realism&&kind==='water'?'-detroit-beach-depth-v1-':'-beach-depth-v2-')+kind+'-'+patches.length;material.needsUpdate=true;
  }
  for(const p of patches){patchMaterial(p.material,'water');patchMaterial(p.sediment,'bed');}
  const stats={patches:patches.length,visible:0,triangles:patches.reduce((n,p)=>n+p.water.geometry.index!.count/3*2,0),textureBytes:patches.reduce((n,p)=>n+(p.texture.image.data as Uint8Array).byteLength,0),mode:'authored beach shelf; not surveyed bathymetry'};
  let enabled=true;const eye=new T.Vector3();
- const removeContact=getDisplayedWater(scene)?.registerRiverPatch((x,z,frame,out)=>{
+ const displayed=getDisplayedWater(scene);
+ const removeContact=displayed?.registerRiverPatch((x,z,frame,out)=>{
   if(frame.flat)return false;
   const sample=shelf.sample(x,z);if(!sample)return false;
   const patch=patches.find(p=>p.id===sample.beachId);if(!patch)return false;
   sampleBeachWaterGrid(x,z,patch.grid,frame,out);return true;
  });
  return {stats,patchMaterial:(m:T.Material)=>patchMaterial(m,'opaque'),setQuality(q:string){enabled=q!=='smooth';},
-  update(camera:T.Camera){camera.getWorldPosition(eye);stats.visible=0;for(const p of patches){const b=p.bounds;
+  update(camera:T.Camera){if(realism)bedClock.value=displayed?.snapshot().time??0;camera.getWorldPosition(eye);stats.visible=0;for(const p of patches){const b=p.bounds;
    const dx=Math.max(b.x-eye.x,0,eye.x-b.x-b.z),dz=Math.max(b.y-eye.z,0,eye.z-b.y-b.w);
    const active=enabled&&Math.hypot(dx,dz)<750;p.active.value=active?1:0;p.water.visible=p.bed.visible=active;if(active)stats.visible++;
   }},

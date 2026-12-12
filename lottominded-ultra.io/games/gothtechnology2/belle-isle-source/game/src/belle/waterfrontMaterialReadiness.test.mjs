@@ -12,8 +12,9 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
+import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
-import {reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
+import {reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 
@@ -422,7 +423,7 @@ test('only exact forest staging and gate edits reconstruct the previous producti
  const previous={'src/belle/flightCollision.ts':'cdb6976473be63a7f9ac029ea388b6c4e7778d4d','src/belle/world.ts':warmupOwner.inputs['src/belle/world.ts'].integratedBlob};
  assert.deepEqual(Object.keys(woodland.inputs),Object.keys(previous));
  for(const [file,pin] of Object.entries(woodland.inputs)){
-  const raw=await readFile(new URL('../../'+file,import.meta.url));
+  const raw=reviewedRiverSource(file,await readFile(new URL('../../'+file,import.meta.url)));
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
   assert.equal(pin.previousBlob,previous[file]);
   const restored=reviewedWoodlandSource(file,raw);
@@ -433,5 +434,21 @@ test('only exact forest staging and gate edits reconstruct the previous producti
    assert.deepEqual(reviewedWoodlandSource(file,mutated),mutated);
    assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
   }
+ }
+});
+
+test('only the three reviewed river edits reconstruct the forest world source',async()=>{
+ const file='src/belle/world.ts',pin=river.inputs[file];
+ assert.deepEqual(Object.keys(river.inputs),[file]);
+ assert.equal(pin.edits.length,3);
+ const raw=await readFile(new URL('../../'+file,import.meta.url));
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+ assert.equal(pin.previousBlob,woodland.inputs[file].integratedBlob);
+ const restored=reviewedRiverSource(file,raw);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ for(const offset of [...pin.edits.map(e=>e.offset),raw.length-1]){
+  const mutated=Buffer.from(raw);mutated[offset]^=1;
+  assert.deepEqual(reviewedRiverSource(file,mutated),mutated);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
  }
 });

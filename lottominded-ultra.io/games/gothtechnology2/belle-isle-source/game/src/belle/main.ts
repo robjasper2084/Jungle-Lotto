@@ -113,6 +113,8 @@ import {dossinWorld,dossinInside,dossinRoom,dossinRay} from './dossin.ts';
 import {HoverRide} from './hover.ts';
 import {createHeroSwimming} from './heroSwimmingIntegration.ts';
 import {createHeroWaterOptics} from './heroWaterOptics.ts';
+import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
+import {prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
 import {BelleVR} from './vr.ts';
 import {aquariumWorld,aquariumInside,aquariumRoom,aquariumRay} from './aquarium.ts';
 import {guardGraphics} from './graphicsGuard.ts';
@@ -217,7 +219,7 @@ canvas.addEventListener('pointerdown',()=>{if(!blocked())canvas.focus({preventSc
 
 document.addEventListener('click',e=>{if((e.target as HTMLElement).closest('button')&&!blocked())canvas.focus();});
 const zone=el('touch-zone'),touch=el<HTMLInputElement>('touch');
-hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDialog()):inputCaptureBlocked(),movementBlocked:()=>locationFollowing||!!photo?.active||!!hover?.riding||!!slide?.active,clear,move:(x,y)=>{steer=x;throttle=y;},look:(x,y)=>{cameraYaw-=x*.003;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+y*.002));},hop:()=>{if(!blocked()){if(heroWater?.active){heroWater.command('surface');return;}if(cadillac?.hydraulics&&cadillac.riding){cadillacDriveHud.togglePanel();}else if(cadillac?.riding)cadillac.toggleDoor();else hop=true;}}});
+hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDialog()):inputCaptureBlocked(),movementBlocked:()=>locationFollowing||!!photo?.active||!!hover?.riding||!!slide?.active,clear,move:(x,y)=>{steer=x;throttle=y;},look:(x,y)=>{const speed=boat?.riding?2.6:1;cameraYaw-=x*.003*speed;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+y*.002*speed));},hop:()=>{if(!blocked()){if(heroWater?.active){heroWater.command('surface');return;}if(cadillac?.hydraulics&&cadillac.riding){cadillacDriveHud.togglePanel();}else if(cadillac?.riding)cadillac.toggleDoor();else hop=true;}}});
 const release=()=>hud?.clear();
 el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>reduced=(e.target as HTMLInputElement).checked;
 const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>('fps'),aaSelect=el<HTMLSelectElement>('anti-aliasing');
@@ -284,7 +286,8 @@ const loader=new GLTFLoader();
 const modelTasks=[
  './exports/rigged-heroes/DS_Armored_Rider_01.glb',
  './exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb',
- './belle/vehicles/hydroplane.glb'
+ './belle/vehicles/hydroplane.glb',
+ ...(DETROIT_RIVER_REALISM_ENABLED?['./belle/vehicles/speedboat.glb',new URL('./jet-ski.glb',import.meta.url).href]:[])
 ].map(url=>{const job=loader.loadAsync(url);void job.catch(()=>{});return job});
 startup.status('Loading island models');
 await startup.prepareGraphics();
@@ -730,7 +733,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   &&!wintergarden?.active&&!trials?.active&&!activities?.active&&!coop?.active&&!race?.active
   &&!cadillac?.riding&&!hover?.riding&&!boat?.riding&&!slide?.active;
  let seabreacherReview:import('./seabreacherZReview.mjs').SeabreacherReview|undefined;
- const subHost=()=>({scene,world,terrain,first,time:(dt:number)=>clock+=dt});
+ const subHost=(view=first)=>({scene,world,terrain,first:view,
+  boat:DETROIT_RIVER_REALISM_ENABLED?boat:undefined,
+  riverOptics:DETROIT_RIVER_REALISM_ENABLED?heroOptics:undefined,
+  time(dt:number){
+   clock+=dt;
+   // This ride owns its render loop and returns before the island clock tick.
+   if(DETROIT_RIVER_REALISM_ENABLED&&dt>0){
+    updateDetroitRiverPresentation(scene,clock,reduced,true);
+    weather?.update(dt,{running:true,reducedMotion:reduced,quality:world.quality.effective,xr:renderer.xr.isPresenting,night:world.sky.nightAmount.value});
+   }
+   return clock;
+  }});
  async function prepareSub(){
   fleetHost??=await import('./zHost.mjs');
   await fleetHost.ready();
@@ -759,7 +773,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  pauseCompanionClock=()=>companion.pauseClock();
  let companionLocationFollowing=false;
  let openSeabreacher=()=>{};
- const heroOptics=WILDLIFE_PREVIEW?createHeroWaterOptics(scene):undefined;
+ const heroOptics=WILDLIFE_PREVIEW||DETROIT_RIVER_REALISM_ENABLED?createHeroWaterOptics(scene,{inlandOptics:WILDLIFE_PREVIEW}):undefined;
+ if(DETROIT_RIVER_REALISM_ENABLED)updateDetroitRiverPresentation(scene,clock,reduced,true);
  if(WILDLIFE_PREVIEW)heroWater=createHeroSwimming(scene,terrain,core,hero,{
   allowed:()=>active&&!blocked()&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active&&!locationFollowing,
   visible:()=>active&&!paused&&!hasOpenDialog()&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active&&!locationFollowing,
@@ -778,25 +793,40 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let boatReturn={x:data.spawn.x,z:data.spawn.z,headingY:data.spawn.heading};
  let waterBusy=false;
  let fleetHost:typeof import('./zHost.mjs')|undefined;
+ // Surface rides leave both subs at the dock. A piloted sub leaves just
+ // one. Cache those lighting layouts separately under the same deadlines.
+ const riverLaunchWarmup=DETROIT_RIVER_REALISM_ENABLED?new SceneWarmup(renderer,scene,camera,()=>{}):undefined;
+ const clubLaunchWarmup=riverLaunchWarmup?new SceneWarmup(renderer,scene,camera,()=>{}):undefined;
  async function prepareWater(kind:string){
   if(kind==='race')await boat?.prepareRace();
-  if(kind==='red'||kind==='silver'){fleetHost=await import('./zHost.mjs');await fleetHost.ready()}
+  const sub=kind==='red'||kind==='silver';
+  const warmup=sub?riverLaunchWarmup:clubLaunchWarmup;
+  if(!sub&&(!warmup||!['race','speed','jetski'].includes(kind)))return;
+  await prepareSub();
+  if(!warmup)return;
+  status('Preparing river lighting');
+  const wasPreparing=scenePreparing;
+  scenePreparing=true;
+  try{
+   await fleetHost!.prepareRiverLaunch(scene,sub?kind:'club',camera,()=>world.prepareScene(()=>warmup.prepare()));
+  }finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
  function rideWater(kind:string,fp:boolean){
-  if(!active||!boat||!['race','red','silver'].includes(kind))return;
+  if(!active||!boat||!['jetski','speed','race','red','silver'].includes(kind))return;
   el<HTMLDialogElement>('ride-menu').close();clear();release();paused=false;
   realLocation?.stopFollow('Avatar follow stopped for river navigation.');
   cadillac?.leave();hover?.leaveForTravel();
   if(boat.riding)jump(boatReturn.x,boatReturn.z,boatReturn.headingY);
   boat.leave();resetFrameClock=true;chooseView(fp);snap=true;
+  if(kind==='jetski'||kind==='speed'){boat.board(kind==='speed'?'offshore':kind);return}
   if(kind==='race'){boat.boardRace();return}
-  seabreacherReview=fleetHost!.boardExplorerSub(data,{scene,world,terrain,first:fp,time:(dt:number)=>clock+=dt},kind,()=>{
+  seabreacherReview=fleetHost!.boardExplorerSub(data,subHost(fp),kind,()=>{
    seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;
    canvas.focus({preventScroll:true});el('tools-toggle').click();
   });
  }
  let seabreacherLoading=false;
- const SEABREACHER_PREVIEW=WILDLIFE_PREVIEW||new URLSearchParams(location.search).get('seabreacher-review')==='1';
+ const SEABREACHER_PREVIEW=!DETROIT_RIVER_REALISM_ENABLED&&(WILDLIFE_PREVIEW||new URLSearchParams(location.search).get('seabreacher-review')==='1');
  const loadSeabreacherReview=()=>import('./seabreacherZPreviewReview.mjs');
  {
   const entry=document.createElement('button');entry.type='button';entry.id=SEABREACHER_PREVIEW?'seabreacher-review-enter':'seabreacher-live-enter';entry.textContent=SEABREACHER_PREVIEW?'Seabreacher Z · QA reference':'Seabreacher Z · Dive & explore';
@@ -808,7 +838,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    if(!allowed()){entry.textContent='Z · Exit other vehicles and activities first';return;}
    seabreacherLoading=true;entry.disabled=true;clear();release();resetFrameClock=true;
    try{
-    if(!SEABREACHER_PREVIEW){await prepareSub();if(allowed())rideWater('red',first);entry.textContent='Seabreacher Z · Dive & explore';return;}
+    if(!SEABREACHER_PREVIEW){await prepareWater('red');if(allowed())rideWater('red',first);entry.textContent='Seabreacher Z · Dive & explore';return;}
     const {openSeabreacherReview}=await loadSeabreacherReview();
     if(!allowed())return;
     clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z dive lab.');resetFrameClock=true;
@@ -827,7 +857,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     if(!allowed()){dock.textContent=name+' · Exit other activities first';return}
     seabreacherLoading=true;clear();release();resetFrameClock=true;
     try{
-     const open=await (await import('./zHost.mjs')).review(data,{scene,world,terrain,time:(dt:number)=>clock+=dt});
+     const open=await (await import('./zHost.mjs')).review(data,subHost(false));
      if(!allowed())return;
      clear();release();resetFrameClock=true;
      seabreacherReview=open(i===1,()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true})});
@@ -857,8 +887,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   document.querySelector('header nav')!.append(geographic);
   }
  }
- const hydroplane=await modelTasks[2];
- boat=new BoatRide(scene,terrain,hero.rider,{prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{hydroplane:hydroplane.scene},world.trafficRay);
+ const [hydroplane,offshore,jetski]=await Promise.all(modelTasks.slice(2));
+ boat=new BoatRide(scene,terrain,hero.rider,{view:view=>{
+  if(view!=='center'&&(expandedViews()||view==='fpp'||view==='chase'))selectCameraView(view);
+  cameraYaw=0;cameraPitch=.1;snap=true;gyro?.reset();
+  canvas.focus({preventScroll:true});
+ },prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{hydroplane:hydroplane.scene,offshore:offshore?.scene,jetski:jetski?.scene},world.trafficRay);
  const radio=new RideRadio(canvas);hover.setRadio(radio,canvas);
  // A deliberate tap on the Chrysler's in-dash display opens the same HUD tuner.
  let screenPress:PointerEvent|undefined;
@@ -1201,7 +1235,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
  if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}
+ const riverWarmupStarted=performance.now();
  status('Warming up island lighting');await sceneWarmup.prepare();
+ if(heroOptics?.preparationRoot)await world.prepareScene(()=>prepareDetroitRiverPost(renderer,heroOptics,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();},riverWarmupStarted));
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
@@ -1378,6 +1414,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  if(slot===null)return;
  const measureFrame=active&&!overlay&&renderFocused;const eligibleFrame=measureFrame&&lastMeasurementEligible;lastMeasurementEligible=measureFrame;const cpuStart=performance.now();const elapsed=(now-previous)/1000;previous=now;lastRender=slot;clock+=Math.min(elapsed,.1);const dt=Math.min(elapsed,.05);world.sky.observeFrame(elapsed*1000,eligibleFrame&&!coop?.paused);const budgetChanged=graphics.value==='automatic'&&!vr?.active&&frameBudget.sample(elapsed,cap,eligibleFrame);world.sky.tick(dt,!!online?.online||(active&&!paused&&!coop?.paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended)),reduced);
  // One weather/water frame is shared by vessel contact and every render view.
+ if(DETROIT_RIVER_REALISM_ENABLED)updateDetroitRiverPresentation(scene,clock,reduced,!overlay&&renderFocused&&!coop?.paused&&!online?.inputBlocked&&(!vr?.active||!vr.suspended));
  // Apply adaptive quality first so geometry and contact use the same flat/wave mode.
  if(budgetChanged)world.setBudget(frameBudget.scale);
  if(ipad){

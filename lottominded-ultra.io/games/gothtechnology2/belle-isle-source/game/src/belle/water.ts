@@ -6,7 +6,7 @@ import {macArthurLampReflection} from './bridgeReflections.ts';
 import {maskDistrictGround} from './detroitWaterMask.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {skyRadiance} from './volumetricSky.ts';
-import {riverWaveGLSL,windDriftGL} from './riverWaves.ts';
+import {riverWaveGLSL,riverSwellSlopeGL} from './riverWaves.ts';
 import {RIVER_BROAD_NORMALS,riverPhotoGlintGLSL} from './riverSurfaceDetail.ts';
 import {flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
@@ -21,10 +21,13 @@ import {inside,type ParkMap,type Point,type ParkTerrain} from './terrain.ts';
 import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
+import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverEnvironment,getDetroitRiverEnvironment,getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
+import {attachDetroitRiverSurface} from './detroitRiverSurface.ts';
+import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
 export function waterLevel(map:ParkMap,x:number,z:number){return map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))?1.05:0;}
 type Vehicle={x:number;y:number;z:number;speed:number;rpm:number}|null;
 /** Geographic water surfaces with a bounded near-field mesh and vehicle displacement. */
-export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,terrain:ParkTerrain,polygon:(p:Point[],y:number,holes?:Point[][])=>T.BufferGeometry,islandOptics=false){
+export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,terrain:ParkTerrain,polygon:(p:Point[],y:number,holes?:Point[][])=>T.BufferGeometry,islandOptics=false,riverRealism=DETROIT_RIVER_REALISM_ENABLED){
  const displayed=registerDisplayedWater(scene,map,terrain),waterEye=new T.Vector3();
  const fountainNight={value:0},fountain=scottLayout(map),fountainLighting=createFountainLighting();const reflectionTint={value:new T.Color(1,1,1)},skyLight={value:1};
  const bridge=map.bridge,bridgeLength=bridge?.length??0;
@@ -37,10 +40,11 @@ export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,t
  const pixels=new Uint8Array(128*128*4);const field=(x:number,y:number)=>Math.sin(x*.147+y*.196+1.7*Math.sin(y*.098))+Math.sin(x*.294-y*.245+.8*Math.sin(x*.098))*.45+Math.sin(x*.687+y*.54)*.18;
  for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4;pixels[i]=128+Math.round((field(x+1,y)-field(x-1,y))*70);pixels[i+1]=128+Math.round((field(x,y+1)-field(x,y-1))*70);pixels[i+2]=pixels[i+3]=255;}
  const normals=realisticWaterNormal()??new T.DataTexture(pixels,128,128);normals.wrapS=normals.wrapT=T.RepeatWrapping;normals.magFilter=T.LinearFilter;normals.minFilter=T.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
+ if(riverRealism)getDetroitRiverEnvironment(scene).normalMap=normals;
  displayed.adaptive=islandOptics&&typeof renderer.setRenderTarget==='function';
  const heights=displayed.adaptive?waveField(renderer):null;
- const coastWash=heights?coastalWash(scene,map,heights,time,centre,skyLight):null;
- const breaks=heights?attachBreakers(scene,heights.texture,heights.gridScale,time,centre,skyLight):null;
+ const coastWash=heights?coastalWash(scene,map,heights,time,centre,skyLight,riverRealism):null;
+ const breaks=heights?attachBreakers(scene,heights.texture,heights.gridScale,time,centre,skyLight,riverRealism):null;
  const optics=islandOptics?prepareOptics(scene,renderer,map,time,skyLight,riverSunDirection):null;
  if(optics)normals.anisotropy=optics.aniso;
  const uniformHeader='uniform sampler2D tracedSky;uniform float tracedSkyReady;'+FOUNTAIN_COLOR_UNIFORMS+'uniform float fountainNight;uniform vec2 fountainCentre;uniform vec3 riverSkyTint;uniform vec3 riverSunDirection;uniform float riverSunGlint;uniform float riverTime;uniform sampler2D riverNormals;uniform vec2 riverCentre;uniform vec4 hoverWash;uniform vec4 riverRipples[12];uniform bool activeRipples;uniform vec4 shipWake[4];uniform vec4 shipShape[4];varying vec3 riverWorld;';
@@ -78,10 +82,7 @@ vec2 r2=texture2D(riverNormals,mat2(.55,.835,-.835,.55)*p*.071+warp.yx*.7+r1*.08
 float micro=1.-smoothstep(35.,650.,viewDistance);
 vec2 wave=(r1+r2*.48)*${kind==='lagoon'?'.065':'.15'}*(.18+.82*micro);
 // Sheltered inland lakes retain fine ripples, not the river's rolling swell.
-vec2 drifting=p+${windDriftGL};
-vec2 swellSlope=-cos(dot(drifting,vec2(.48,.34))-riverTime*1.3)*vec2(.04416,.03128)
- -cos(dot(drifting,vec2(-.31,.63))-riverTime*1.06)*vec2(-.01612,.03276)
- -cos(dot(drifting,vec2(.14,-.19))-riverTime*.66)*vec2(.00784,-.01064);
+${riverSwellSlopeGL}
 wave+=swellSlope*${kind==='lagoon'?'.22':'(.06+.34*(1.-smoothstep(35.,220.,viewDistance)))'};
 ${kind==='lagoon'?'':`// Filter subpixel normal detail instead of letting distant ripples form moire.
 // World-space derivatives keep the same finish on both connected river meshes.
@@ -161,6 +162,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  optics?.attach(calmWater,'calm');
  maskDistrictGround([farShader,nearShader,calmWater]);
  installWaterWeather(scene,farShader,'river');installWaterWeather(scene,nearShader,'river');installWaterWeather(scene,calmWater,'calm');
+ attachDetroitRiverSurface(scene,farShader,map,riverRealism);attachDetroitRiverSurface(scene,nearShader,map,riverRealism);
  const far:T.Mesh=new T.Mesh(farGeometry,farShader);far.name='Detroit River distant water';scene.add(far);
  const near:T.Mesh=new T.Mesh(new T.PlaneGeometry(RIVER_PATCH_SIZE,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,RIVER_PATCH_SEGMENTS).rotateX(-Math.PI/2),nearShader);near.name='Detroit River rolling waves';near.frustumCulled=false;scene.add(near);
  trimRiverWaveRows(near);
@@ -172,7 +174,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  installWaterWeather(scene,lagoon,'lagoon');installWaterWeather(scene,pond,'lagoon');
  for(const w of map.water){const koi=isKoi(w),mesh=new T.Mesh(polygon(w.points,1.05,w.holes),koi?pond:lagoon);mesh.name=koi?'Koi pond · clear surface':'Lagoon · '+w.name;scene.add(mesh);if(koi){const bed=new T.Mesh(polygon(w.points,.2,w.holes),new T.MeshStandardMaterial({color:0x685f47,roughness:.95}));bed.name='Koi pond gravel bed';scene.add(bed);}}
 
- const shelf=swimShelf(scene,terrain,nearShader,(x,z)=>waterLevel(map,x,z));
+ const shelf=swimShelf(scene,terrain,nearShader,(x,z)=>waterLevel(map,x,z),riverRealism);
  const shallow=addShallowWater(scene,map,polygon);
  if(optics)for(const name of ['Koi pond gravel bed','Submerged lagoon sediment bed','Visible submerged lagoon stones']){
   const body=scene.getObjectByName(name) as T.Mesh|undefined;
@@ -190,6 +192,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  shore(map.mainland,0,false);for(const w of map.water){if(isKoi(w))continue;shore(w.points,1.05,true);for(const h of w.holes)shore(h,1.05,false);}
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);
  const foam=new T.Mesh(geo,new T.ShaderMaterial({uniforms:{time,skyLight},transparent:true,depthWrite:false,side:T.DoubleSide,vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float skyLight;uniform float time;varying vec2 vUv;void main(){float wave=sin(vUv.x*.63-time*.8)*.15+sin(vUv.x*1.77+time*.4)*.08;float band=exp(-pow((vUv.y-(.25+.13*sin(time*.9+vUv.x*.09)+wave))/.16,2.));float flecks=smoothstep(-.3,.7,sin(vUv.x*8.+sin(vUv.y*22.+time))*sin(vUv.x*3.1-vUv.y*15.-time));float alpha=band*flecks*.42*(1.-smoothstep(.7,1.,vUv.y));gl_FragColor=vec4(vec3(.64,.75,.72)*skyLight,alpha);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));foam.name='Moving shoreline foam';scene.add(foam);
+ attachDetroitRiverFoam(scene,foam.material,'vec3(.64,.75,.72)*skyLight','band*flecks*(1.-smoothstep(.28,.72,vUv.y))','skyLight',riverRealism);
  return {shallowStats:shallow.stats,setShipWakes(wakes:ShipWake[]){for(let i=0;i<4;i++){const w=wakes[i];if(w){shipWake.value[i].set(w.x,w.z,w.dx,w.dz);shipShape.value[i].set(w.length,w.width,w.power,0);}else shipShape.value[i].set(0,0,0,0);}},setFountainNight(n:number){fountainNight.value=n;},setLighting(tint:T.Color,light:number,sun?:T.Vector3,glint=0){reflectionTint.value.copy(tint);skyLight.value=light;
   if(sun&&sun.lengthSq()>.000001)riverSunDirection.value.copy(sun).normalize();
   riverSunGlint.value=Number.isFinite(glint)?T.MathUtils.clamp(glint,0,1)*(REFERENCE_STYLE?.35:1):0;
@@ -203,7 +206,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
    near.geometry.setIndex(lightweight?flatIndex:waveIndex);
    near.material=lightweight?calmWater:nearShader;
    far.material=lightweight?calmWater:farShader;
-  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot();camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??t,weather?.running??true,weather?.reducedMotion??false,waterEye.y);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);const scale=frame.scale??1;
+  },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot(),presentation=riverRealism?getDetroitRiverPresentation(scene):undefined;if(riverRealism)updateDetroitRiverEnvironment(scene,weather);camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??presentation?.time??t,weather?.running??presentation?.running??true,weather?.reducedMotion??presentation?.reducedMotion??false,waterEye.y);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);const scale=frame.scale??1;
    if(near.scale.x!==scale){
     // Redistribute the fixed vertex budget towards the camera. The far
     // perimeter stays anchored; the inner ring follows every near edge.

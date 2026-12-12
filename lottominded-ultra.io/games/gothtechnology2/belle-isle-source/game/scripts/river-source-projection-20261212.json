@@ -1,0 +1,29 @@
+{
+  "base": "2d3038a0c33a1587ba45bc0311dd594e55df5e47",
+  "inputs": {
+    "src/belle/world.ts": {
+      "integratedBlob": "1c42ef761509a21da7b32b32c7d0c2ae67615dc5",
+      "previousBlob": "5940c919b91ecac90e3ec379c477c03aeddf8c74",
+      "edits": [
+        {
+          "offset": 3268,
+          "length": 76,
+          "currentText": "import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 14024,
+          "length": 31,
+          "currentText": "||DETROIT_RIVER_REALISM_ENABLED",
+          "previousText": ""
+        },
+        {
+          "offset": 36810,
+          "length": 13,
+          "currentText": "&&!nativeFish",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}
