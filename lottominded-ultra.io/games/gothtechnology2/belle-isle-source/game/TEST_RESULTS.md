@@ -1,5 +1,20 @@
 # Belle Isle test evidence
 
+## Full-reel startup release · December 12, 2026
+
+GPT-6 Codex isolated the ride chooser and preload changes from the development
+branch on production base `615b0772`. The two additional river rides use the
+same build switch as the river renderer. The opening menu now reads that switch
+without importing Three. The automatic four-scene reel and graphics handoff
+remain intact. The production release excludes unrelated development features.
+
+Before integration, local Chrome tests on Windows measured the median time to
+install the seven decoded thumbnails at 990 ms across three emulated phone
+visits, down from 5,969 ms. Two desktop runs with all scenes reached Ready at
+66,941 and 56,469 ms, down from 76,073 and 79,658 ms. See PERFORMANCE_BASELINE.json
+for the throttle settings. These development measurements do not establish
+production timing or physical device performance.
+
 ## River release and freshwater detail · 2026-12-12
 
 GPT-6 Codex verified the river release at `5a34621e08e744363b100ca0c82e86552e36ccce` on main after the dashboard, patrol and Live Earth updates. Three 90-second High trials recorded 14, 4 and 5 intervals over 250 ms while other test activity overlapped. After waiting for the other headless tests to finish, the original unchanged driver passed on Windows Chrome with RTX 3080 and ANGLE D3D11 at 1440 × 900. The test recorded 5,394 frames over 90.0008 s, 59.93 FPS, p95 of 16.8 ms, p99 of 16.9 ms and a maximum of 33.5 ms. No frames exceeded 250 ms in the ride or any of the three synthetic GPS samples. The red Seabreacher dived to 3.99 m and resurfaced. PR 409 merged at `3825f3f920c4a2b0927385f2f9d075022e430f6c`. Hosted graphics checks have separate results. No Metal or physical iPad certification is claimed.

@@ -5,10 +5,13 @@ import paths from './startupAssets.json' with { type: 'json' };
 
 const packedPaths = new Set(paths.map(path => './' + path));
 
-function packedUrl(path: string) {
-  const [pathname, search] = path.split('?');
+/** The exact packed request shared by startup loaders and their preload hints. */
+export function packedStartupUrl(path: string) {
+  const suffixAt = path.search(/[?#]/);
+  const pathname = suffixAt < 0 ? path : path.slice(0, suffixAt);
+  const suffix = suffixAt < 0 ? '' : path.slice(suffixAt);
   if (!import.meta.env?.PROD || !packedPaths.has(pathname)) return undefined;
-  return pathname + '.gz' + (search === undefined ? '' : '?' + search);
+  return pathname + '.gz' + suffix;
 }
 
 async function loadBytes(path: string, packed: boolean) {
@@ -30,12 +33,12 @@ async function loadBytes(path: string, packed: boolean) {
 }
 
 export function loadStartupBytes(path: string) {
-  const packed = packedUrl(path);
+  const packed = packedStartupUrl(path);
   return loadBytes(packed ?? path, !!packed);
 }
 
 export async function loadStartupModel(loader: GLTFLoader, path: string) {
-  const packed = packedUrl(path);
+  const packed = packedStartupUrl(path);
   if (!packed) return loader.loadAsync(path);
   const bytes = await loadBytes(packed, true);
   return loader.parseAsync(bytes, LoaderUtils.extractUrlBase(path));

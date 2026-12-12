@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 /** Staging opt-in. Optical coefficients are art calibration, not water samples. */
-export const DETROIT_RIVER_REALISM_ENABLED=import.meta.env?.VITE_BELLE_RIVER_REALISM==='1';
+export {DETROIT_RIVER_REALISM_ENABLED} from './riverRealismFlag.ts';
 export const DETROIT_RIVER_IOR=1.333;
 export const DETROIT_RIVER_F0=((DETROIT_RIVER_IOR-1)/(DETROIT_RIVER_IOR+1))**2;
 /** Authored southwest drift in the map's east/south axes, not a survey field. */

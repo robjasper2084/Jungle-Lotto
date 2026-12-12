@@ -1,5 +1,22 @@
 {
   "schemaVersion": 1,
+  "fullReelStartupDevelopment20261212": {
+    "platform": "Windows Chrome 158.0.8127.88, local comparison before release integration",
+    "before": "7e6f733ee3272a8253e62de042498b35ec32c93f",
+    "portrait": {
+      "profile": "390 x 844 touch emulation, reduced motion, 4 Mbps and 100 ms latency",
+      "beforeTilesMs": [5962, 5978, 5969],
+      "afterTilesMs": [990, 962, 997]
+    },
+    "desktop": {
+      "profile": "1100 x 800, 40 Mbps and 80 ms latency, all four scenes",
+      "beforeReadyMs": [76073, 79658],
+      "afterReadyMs": [66941, 56469],
+      "afterReportedFrames": [1680, 1680],
+      "afterReportedDrops": [0, 0]
+    },
+    "physicalDeviceVerified": false
+  },
   "scope": "Belle Isle Explorer",
   "acceptance": {
     "desktopPreferredP95Ms": 40,
