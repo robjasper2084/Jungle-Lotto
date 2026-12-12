@@ -1,5 +1,22 @@
 # Belle Isle test evidence
 
+## PR #406 with production #411 · December 12, 2026
+
+Codex (GPT-6) tested efb7644b12f0c4b0e0c345d36c2e9c4881dadb79 on upgrade-redesign. The source tree 34cbbbbe475bcecfc69f58f98f39c0760c94e3f1 matched the GitHub test merge of the sky and vehicle integration with #411. Only the test fixture path and records changed after the build.
+
+Windows Chrome, RTX 3080 via ANGLE D3D11, 1440 × 900, High at scale 1, 60 FPS cap, reduced motion. Both full game runs held W for 90 seconds. The original driver passed GPS off, marker and follow with simulated sensors. The additional run set December 12 at 22:00 Detroit time, clear skies and paused time through Settings. No comparison of speed between runs is implied.
+
+| Ride | Frames | FPS | p95 ms | Max ms | Over 250 ms | Metres |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 5061 | 56.11 | 33.3 | 50 | 0 | 1243.02 |
+| Night | 5386 | 59.84 | 16.9 | 33.4 | 0 | 1243.02 |
+
+TypeScript and the six-flag game build passed. The game output contained 303 files and 326,258,954 bytes. All 26 star tests, eight controlled WebGL cases and 77 separate Pages helper tests passed. See PERFORMANCE_BASELINE.json for report hashes.
+
+The original npm test command stopped at three Windows EPERM symlink fixture failures. Running the remaining groups individually exposed a POSIX-only synthetic CPU profile lookup. Resolving its expected path with the platform path library retained the data and digest assertions. All 189 wildlife tests then passed. Across the groups with this rerun there were 3,302 passes, three symlink failures and three skips. No driver, runtime, asset or threshold changed to obtain these results.
+
+Pending at capture time: Linux CI, final Pages bytes at or below 1,024 MiB, physical M1 iPad and full visual and collision review. This branch offers Automatic, Smooth and High. A separate Ultra build was not exercised.
+
 ## #406 · astronomical night sky · December 12, 2026
 
 Owner: `upgrade-redesign`; actual model **GPT-6 Astra Pro**. Published runtime

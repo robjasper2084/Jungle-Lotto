@@ -1,5 +1,9 @@
 # Belle Isle project state
 
+## PR #406 with production #411 · December 12, 2026
+
+Codex (GPT-6) integrated the #410 vehicle work and #411 delivery correction on upgrade-redesign. The original High desktop ride and an additional night ride passed. See TEST_RESULTS.md and PERFORMANCE_BASELINE.json for measurements and outstanding release checks. No production deployment was performed.
+
 ## Current assignment · astronomical night sky · December 12, 2026
 
 Owner: this sky assignment (GPT-6 Astra Pro), based on `upgrade-redesign`

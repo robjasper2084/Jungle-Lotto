@@ -375,5 +375,76 @@
     },
     "publishedRuntimeCommit": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7",
     "publishedRuntimeTreeMatchesTestedTree": true
+  },
+  "sky406VehicleIntegration": {
+    "date": "2026-12-12",
+    "owner": "Codex (GPT-6)",
+    "pr": 406,
+    "branch": "upgrade-redesign",
+    "source": "efb7644b12f0c4b0e0c345d36c2e9c4881dadb79",
+    "production": "0e4ede8ef5fe894d34131cce802504a1ebd08509",
+    "tree": "34cbbbbe475bcecfc69f58f98f39c0760c94e3f1",
+    "platform": "Windows Chrome 1440x900, reduced motion",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "originalHigh90s": {
+      "passed": true,
+      "quality": "high",
+      "scale": 1,
+      "cap": 60,
+      "frames": 5061,
+      "fps": 56.11,
+      "metres": 1243.02,
+      "movingSeconds": 67.6,
+      "p95Ms": 33.3,
+      "maxMs": 50,
+      "over250ms": 0,
+      "gps": true,
+      "sha256": "162512a108bba3de4095291e559566cebf32d905274ce7da473dd6ee35e96d15"
+    },
+    "additionalNight90s": {
+      "passed": true,
+      "quality": "high",
+      "scale": 1,
+      "cap": 60,
+      "frames": 5386,
+      "fps": 59.84,
+      "metres": 1243.02,
+      "movingSeconds": 67.6,
+      "p95Ms": 16.9,
+      "maxMs": 33.4,
+      "over250ms": 0,
+      "sky": {
+        "date": "2026-12-12",
+        "hour": 22,
+        "cycle": false,
+        "clouds": "clear"
+      },
+      "sha256": "c8d381d8768887f57d64b34143df86833dc84b7a6dcbb6af4b63de113a1da3dc"
+    },
+    "controlledSky": {
+      "passed": true,
+      "cases": 8,
+      "backend": "SwiftShader",
+      "sha256": "ff8a0ad332aceb6624e17863383b27360bfb583d0742f4d8123519602e0fe333"
+    },
+    "gameBuild": {
+      "files": 303,
+      "bytes": 326258954,
+      "flags": 6,
+      "indexSha256": "23142d5a039b8fe2336b5ae65d5c1a136f532b8f21ba12ce5abd789e3b622ebd"
+    },
+    "verification": {
+      "typecheck": true,
+      "packageTests": 77,
+      "windowsSplitSuite": {
+        "pass": 3302,
+        "symlinkCreationDenied": 3,
+        "skipped": 3
+      },
+      "physicalM1iPadVerified": false,
+      "fullWorldParityVerified": false,
+      "pagesAssemblyVerified": false
+    },
+    "scope": "Default ride includes GPS with simulated sensors. Additional ride uses sky controls and trusted W input. No performance delta inferred. The Windows path correction changes a test only."
   }
 }
