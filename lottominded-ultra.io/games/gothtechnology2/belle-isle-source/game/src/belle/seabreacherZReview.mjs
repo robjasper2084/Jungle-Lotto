@@ -4,7 +4,7 @@ import {liveZ} from './zLive.mjs';
 import {waterRenderer} from './zWater.mjs';
 // Opt-in in-game training scene. Reuses the host renderer; no second WebGL context.
 import * as T from 'three';
-import {swimFish} from './swimFish.ts';
+import {swimFish,createTrainingFishEnvironment} from './swimFish.ts';
 import {waterBurst} from './waterBurst.mjs';
 import {surfaced} from './zFloat.mjs';
 import {HydroZ, tourFlight} from './zHydro.mjs';
@@ -46,9 +46,10 @@ export function openSeabreacherReview(hooks){
  scene.add(camera);const cockpit=createZCockpit(camera);
  scene.background=new T.Color(0x91bcc7);scene.fog=new T.FogExp2(0x315e64,.032);
  scene.add(new T.HemisphereLight(0xb0e4ed,0x4a594d,1.05));const sun=new T.DirectionalLight(0xfff0da,3.35);sun.position.set(-15,35,-4);scene.add(sun);
- const burst=waterBurst(scene),schools=swimFish(scene);
+ const burst=waterBurst(scene);
  const fishSites=[{x:2,z:-7,y:-4,kind:2,seed:3},{x:-2,z:13,y:-3,kind:1,seed:1},
     {x:3,z:20,y:-6,kind:3,seed:5},{x:-3,z:5,y:-9,kind:0,seed:6}];
+ const fishEnvironment=createTrainingFishEnvironment(B,fishSites,(x,z,time)=>env.surface(x,z,time)?.height??0),schools=swimFish(scene,fishEnvironment.environment);
  schools(0,fishSites);
  const basin=addBasin(scene),red=liveZ(),silver=createSeabreacherZVisual();
  let vessel=red??silver,live=!!red,hatch=false,tour=-1,look=0;
@@ -155,7 +156,8 @@ export function openSeabreacherReview(hooks){
   burst(s.pose,duration,(!prior.alt&&s.alt)||(s.mode==='impact'&&prior.mode!=='impact'),
    s.alt,s.pitch,0,s);
   dialog.wave={heave:s.heave,roll:s.roll,pitch:s.pitch,impact:s.slamLevel};
-  dock=releaseDock=false;t+=duration;if(!reduced){fish(t);schools(t,fishSites)}
+  dock=releaseDock=false;t+=duration;
+  if(!reduced){const schoolTime=fishEnvironment.advance(duration,s);fish(t);schools(schoolTime,fishSites)}
   dialog.controlInput={steer:input.steer,dive:input.dive,trim:input.trim,throttle:input.throttle};
   if(visiting||first||s.emergency||s.collision||input.throttle||input.steer||input.dive||tour>=0)observing=false;
   shoal.disabled=visiting||!!s.emergency;

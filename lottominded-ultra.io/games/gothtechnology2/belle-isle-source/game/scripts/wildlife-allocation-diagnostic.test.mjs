@@ -182,8 +182,9 @@ test('the real cleanup still writes CPU and native trace outputs if allocation c
   collectWildlifeTraceStream:async()=>{events.push('trace.retained');return {complete:true,decoded:{complete:true}};}};
  const run=new Function(...Object.keys(args),source+'\nreturn endObservations;')(...Object.values(args));await run();
  assert.deepEqual(events,['allocation.stop','failure:Allocation export failed','Profiler.stop','Tracing.end','trace.retained']);
- assert.deepEqual(JSON.parse(files.get('/synthetic/renderer.cpuprofile')),cpu);assert.equal(report.traceTransfer.complete,true);
- assert.equal(report.cpu.sha256,digest(files.get('/synthetic/renderer.cpuprofile')));
+ const cpuFile=files.get(resolve('/synthetic','renderer.cpuprofile'));
+ assert.deepEqual(JSON.parse(cpuFile),cpu);assert.equal(report.traceTransfer.complete,true);
+ assert.equal(report.cpu.sha256,digest(cpuFile));
  await run();assert.equal(events.filter(x=>x==='Profiler.stop').length,1);assert.equal(events.filter(x=>x==='Tracing.end').length,1);
 });
 

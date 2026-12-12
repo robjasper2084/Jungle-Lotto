@@ -49,8 +49,14 @@ test('photo look is connected to actual sky, water and nature source without new
  assert((nature.includes('treeLodBlend(')||nature.includes('treeBlend('))&&nature.includes('toneMapped:true'));
 });
 test('reference sky keeps all existing night effects and the same noise sampler count',()=>{
- const sky=read('islandSky.ts');
+ const sky=read('islandSky.ts'),stars=read('catalogStarField.ts');
  assert(sky.includes('const fragment=\x60'));
- for(const token of ['meteorOpacity','moonDirection','starUV','cloudNoise','tonemapping_fragment'])assert(sky.includes(token));
+ for(const token of ['meteorOpacity','moonDirection','cloudNoise','tonemapping_fragment'])assert(sky.includes(token));
+ assert(sky.includes('uniforms.daylight.value=day')&&sky.includes('uniforms.night.value=night'));
+ assert(sky.includes('new CatalogStarField(scene,renderer,uniforms,starCatalog.stars)'));
+ assert(sky.includes('catalogStars.update(starInstant,latitude,longitude,skyClock,reduceMotion)'));
+ assert(!sky.includes('starUV'),'catalogue stars replace the old procedural star positions');
+ for(const token of ['cloudNoise','moonDirection','night','tonemapping_fragment'])assert(stars.includes(token));
  assert(!sky.includes('new T.WebGLRenderTarget('),'reference grade adds no extra render pass');
+ assert(!stars.includes('new T.WebGLRenderTarget('),'catalogue stars reuse existing sky textures without an extra render target');
 });

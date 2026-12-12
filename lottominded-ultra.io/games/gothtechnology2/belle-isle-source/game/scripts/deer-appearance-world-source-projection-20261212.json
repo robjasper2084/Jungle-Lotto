@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "file": "src/belle/world.ts",
+  "baseCommit": "0ef188353b52c080739012dc07c5c340f0c6743d",
+  "baseBlob": "4ce702dc75c2c24814921c1b0e82e36c4f35450d",
+  "integratedBlob": "a2d165b1c8cfd9d9ed7c06cbdbb6f93e149506f6",
+  "scope": "Test-only inverse of four reviewed deer-appearance staging edits: retained herd cache, camera parameter, retained candidate texture/program preparation on the existing GPU queue, and camera forwarding. Runtime and native evidence always execute the actual unprojected source. Every previous receipt and historical authority remains unchanged.",
+  "edits": [
+    {
+      "offset": 23520,
+      "length": 29,
+      "currentText": " let stagedHerd:typeof herd;\n",
+      "baseText": ""
+    },
+    {
+      "offset": 23575,
+      "length": 81,
+      "currentText": " function updateReleasedWildlife(time:number,x:number,z:number,camera:T.Camera){\n",
+      "baseText": " function updateReleasedWildlife(time:number,x:number,z:number){\n"
+    },
+    {
+      "offset": 24022,
+      "length": 483,
+      "currentText": "    // Retain one staged herd across failed shader attempts: rebuilding would\n    // duplicate its fence colliders and construction resources.\n    const candidate=stagedHerd??=await prepareHerd({scene,T,terrain,mergeGeometries});\n    candidate.group.visible=false;\n    await gpuPreparation.run(async()=>{\n     await warmObjectTextures(renderer,candidate.group);\n     await warmLandmarkPrograms(renderer,candidate.group,camera,scene);\n    });\n    herd=candidate;stagedHerd=undefined;\n",
+      "baseText": "    herd=await prepareHerd({scene,T,terrain,mergeGeometries});\n    herd.group.visible=false;\n"
+    },
+    {
+      "offset": 40775,
+      "length": 40,
+      "currentText": "updateReleasedWildlife(time,x,z,camera);",
+      "baseText": "updateReleasedWildlife(time,x,z);"
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,type ParkTerrain} from './terrain.ts';
 import {getDisplayedWater} from './displayedWater.ts';
 import type {BeachShelf} from './shorelineDepth.ts';
+import {createNativeFishResponses,applyNativeFishResponse,type NativeFishEnvironment} from './nativeFishEnvironment.ts';
 
 export const NATIVE_FISH={
  shiner:{name:'Emerald shiner',length:.16,count:24,speed:.34,beat:8.4},
@@ -67,12 +68,13 @@ export function planNativeFish(map:ParkMap,terrain:FishTerrain,shelf:BeachShelf)
  }
  return schools;
 }
-export function nativeFishPose(s:FishSchool,index:number,time:number){
+export type NativeFishPose={x:number;y:number;z:number;yaw:number;scale:number};
+export function nativeFishPose(s:FishSchool,index:number,time:number,out:NativeFishPose={x:0,y:0,z:0,yaw:0,scale:0}){
  const species=NATIVE_FISH[s.species],phase=s.phase+index*2.399963,ring=.34+.62*((index*7%13)/13);
  const a=time*species.speed+s.phase,r=s.radius*.54,offset=s.radius*.38*ring;
  const x=s.x+Math.cos(a)*r+Math.cos(phase)*offset,z=s.z+Math.sin(a)*r*.72+Math.sin(phase)*offset;
  const below=s.species==='sturgeon'?Math.min(s.depth-.4,2.35):Math.min(s.depth-.20,.42+(index%4)*.055);
- return {x,y:s.waterY-below+Math.sin(a*1.4+phase)*.035,z,yaw:Math.atan2(-Math.sin(a),Math.cos(a)*.72),scale:species.length*(.87+(index%5)*.055)};
+ out.x=x;out.y=s.waterY-below+Math.sin(a*1.4+phase)*.035;out.z=z;out.yaw=Math.atan2(-Math.sin(a),Math.cos(a)*.72);out.scale=species.length*(.87+(index%5)*.055);return out;
 }
 export function createNativeFishGeometry(species:NativeFishSpecies,lod:number){
  const segments=lod===0?20:lod===1?10:6,rows=lod===0?12:lod===1?6:4;
@@ -92,17 +94,20 @@ export function createNativeFishGeometry(species:NativeFishSpecies,lod:number){
  const geometry=mergeGeometries(parts)!;parts.forEach(g=>g.dispose());geometry.computeBoundingSphere();geometry.boundingSphere!.radius+=.08;return geometry;
 }
 
-export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shelf:BeachShelf){
+export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shelf:BeachShelf,environment?:NativeFishEnvironment){
  const schools=planNativeFish(map,terrain,shelf),surface=getDisplayedWater(scene),dummy=new T.Object3D(),frustum=new T.Frustum(),matrix=new T.Matrix4(),time={value:0};
- const pools=(Object.keys(NATIVE_FISH) as NativeFishSpecies[]).flatMap(species=>[0,1,2].map(lod=>{
+ const responses=environment?createNativeFishResponses(schools,environment):undefined,pose:NativeFishPose={x:0,y:0,z:0,yaw:0,scale:0};
+ const pools=(Object.keys(NATIVE_FISH) as NativeFishSpecies[]).flatMap(species=>{
   const capacity=Math.max(1,schools.filter(s=>s.species===species).reduce((n,s)=>n+s.count,0));
-  const geometry=createNativeFishGeometry(species,lod),phase=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);geometry.setAttribute('fishPhase',phase);
+  // All three LODs use the same scales and tail shader for this species.
   const material=new T.MeshStandardMaterial({name:NATIVE_FISH[species].name+' · wet scales',vertexColors:true,roughness:.34,metalness:.09,side:T.DoubleSide});
   material.onBeforeCompile=shader=>{shader.uniforms.fishTime=time;shader.vertexShader='uniform float fishTime;attribute float fishPhase;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\nfloat tailWeight=smoothstep(.10,.55,-position.z);transformed.x+=sin(fishTime*${NATIVE_FISH[species].beat.toFixed(2)}+fishPhase-position.z*6.)*.068*tailWeight;`);};
   material.customProgramCacheKey=()=>'native-fish-tail-v1-'+species;
+  return [0,1,2].map(lod=>{
+  const geometry=createNativeFishGeometry(species,lod),phase=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);geometry.setAttribute('fishPhase',phase);
   const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.name=NATIVE_FISH[species].name+' · LOD '+lod;mesh.count=0;mesh.visible=false;mesh.frustumCulled=true;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.boundingSphere=new T.Sphere(new T.Vector3(),0);scene.add(mesh);
-  return {species,lod,mesh,phase};
- }));
+  return {species,lod,mesh,phase,phaseDirty:false};
+ });});
  const envelopes=schools.map(s=>new T.Sphere(new T.Vector3(s.x,s.waterY-s.depth*.5,s.z),Math.hypot(s.radius+NATIVE_FISH[s.species].length,s.depth)+.4));
  const stats={plannedFish:schools.reduce((n,s)=>n+s.count,0),plannedSchools:schools.length,visible:0,schools:0,draws:0,triangles:0,species:[...new Set(schools.map(s=>NATIVE_FISH[s.species].name))],visibleSpecies:[] as string[],culledSchools:0,poseUpdates:0,clock:0};
  let quality='high',previous:number|undefined,lastPose=-Infinity,wasRunning=false;
@@ -111,25 +116,36 @@ export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shel
   update(now:number,x:number,z:number,camera:T.Camera,running=true,reduced=false){
    const dt=previous===undefined?0:now-previous;previous=now;
    if(running&&wasRunning&&dt>0&&dt<=.5)time.value+=reduced?dt*.25:dt;wasRunning=running;
+   responses?.advance(time.value);
    stats.clock=time.value;camera.updateMatrixWorld();matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(matrix);camera.getWorldPosition(eye);
    const range=quality==='smooth'?40:quality==='automatic'?95:125;let changed=false;
    for(let i=0;i<schools.length;i++){const d=eye.distanceTo(envelopes[i].center),lod=d<28?0:d<65?1:2;const selection=d<range+envelopes[i].radius&&frustum.intersectsSphere(envelopes[i])?lod:-1;if(selection!==selections[i])changed=true;selections[i]=selection;}
    const key=quality+':'+running+':'+reduced;
    if(!changed&&key===viewKey&&time.value-lastPose<1/30)return;viewKey=key;lastPose=time.value;stats.poseUpdates++;stats.visible=stats.schools=stats.draws=stats.triangles=stats.culledSchools=0;stats.visibleSpecies=[];
-   for(const p of pools){p.mesh.count=0;p.mesh.boundingSphere!.makeEmpty();}
+   for(const p of pools){p.mesh.count=0;p.mesh.boundingSphere!.makeEmpty();p.phaseDirty=false;}
    for(let si=0;si<schools.length;si++){const s=schools[si],lod=selections[si];if(lod<0){stats.culledSchools++;continue;}const pool=pools.find(p=>p.species===s.species&&p.lod===lod)!;let visible=0;
-    for(let i=0;i<s.count;i++){const p=nativeFishPose(s,i,time.value);
-     const wet=s.waterY===0?shelf.sample(p.x,p.z):undefined;
+    const response=responses?.offsets[si],responsive=!!response&&(response.x!==0||response.z!==0||response.dive!==0||response.alarm!==0)&&!terrain.obstructed(s.x,s.z,s.radius+NATIVE_FISH[s.species].length*.65+.25);
+    for(let i=0;i<s.count;i++){const p=nativeFishPose(s,i,time.value,pose),baseX=p.x,baseY=p.y,baseZ=p.z,baseYaw=p.yaw;
+     if(responsive)applyNativeFishResponse(p,s,response!);
+     let wet=s.waterY===0?shelf.sample(p.x,p.z):undefined;
+     // Preserve the original pose if a changed shelf or water-body boundary
+     // rejects a response. Environmental effects never remove a fish.
+     if(responsive&&((s.waterY===0&&!wet)||(surface&&surface.datum(p.x,p.z)!==s.waterY))){p.x=baseX;p.y=baseY;p.z=baseZ;p.yaw=baseYaw;wet=s.waterY===0?shelf.sample(p.x,p.z):undefined;}
      if(s.waterY===0&&!wet)continue;
      // Never intersect the modeled sediment, wave trough or another water body.
      const level=surface?.height(p.x,p.z)??s.waterY,bodyRadius=NATIVE_FISH[s.species].length*.17;
      p.y=Math.min(p.y,level-bodyRadius-.06);p.y=Math.max(p.y,s.waterY-(wet?.depth??s.depth)+bodyRadius+.06);
-     dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();pool.mesh.setMatrixAt(pool.mesh.count,dummy.matrix);pool.phase.setX(pool.mesh.count,s.phase+i*2.399963);pool.mesh.count++;visible++;
+     dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();pool.mesh.setMatrixAt(pool.mesh.count,dummy.matrix);
+     // Phase is constant while a pool keeps the same occupants. Compare the
+     // stored Float32 value so rounding cannot create spurious upload work.
+     const phase=s.phase+i*2.399963;
+     if(pool.phase.getX(pool.mesh.count)!==Math.fround(phase)){pool.phase.setX(pool.mesh.count,phase);pool.phaseDirty=true;}
+     pool.mesh.count++;visible++;
     }
     if(visible){pool.mesh.boundingSphere!.union(envelopes[si]);stats.schools++;stats.visible+=visible;if(!stats.visibleSpecies.includes(NATIVE_FISH[s.species].name))stats.visibleSpecies.push(NATIVE_FISH[s.species].name);}
    }
-   for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.phase.needsUpdate=true;stats.draws++;stats.triangles+=p.mesh.count*p.mesh.geometry.attributes.position.count/3;}}
+   for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;if(p.phaseDirty)p.phase.needsUpdate=true;stats.draws++;stats.triangles+=p.mesh.count*p.mesh.geometry.attributes.position.count/3;}}
   },
-  dispose(){for(const p of pools){p.mesh.removeFromParent();p.mesh.dispose();p.mesh.geometry.dispose();p.mesh.material.dispose();}}
+  dispose(){for(const p of pools){p.mesh.removeFromParent();p.mesh.dispose();p.mesh.geometry.dispose();}for(const material of new Set(pools.map(p=>p.mesh.material)))material.dispose();}
  };
 }

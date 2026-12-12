@@ -19,8 +19,12 @@ import {STARTUP_SKIES,startupSkyLook,startupSun} from './startupSky.ts';
 import {moonDirection,meteorFrame} from './nightSky.ts';
 import {riverSkyGL,dayClouds} from './riverDay.mjs';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
-import {advanceHour,normalizeSky,skyKeyBlend,sunDirection,smooth,islandHazeDensity,SKY_KEYS,type SkySettings} from './skyModel.ts';
+import {normalizeSky,skyKeyBlend,sunDirection,smooth,islandHazeDensity,SKY_KEYS,type SkySettings} from './skyModel.ts';
 import {SharedSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
+import {CatalogStarField} from './catalogStarField.ts';
+import {StarCalendar,detroitToday,detroitCivilToUtc} from './starCalendar.ts';
+import {REAL_LOCATION_ORIGIN,REAL_LOCATION_METRES_PER_DEGREE} from './realLocation.ts';
+import starCatalog from './data/nakedEyeStars.json' with {type:'json'};
 
 // Lightweight cloud field remains available as an explicitly selected fallback.
 function cloudTexture(){
@@ -99,10 +103,7 @@ void main(){
  if(volumeReady>.5){vec2 panorama=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.318309886+.5);vec4 traced=texture2D(volumeRadiance,panorama);color=traced.rgb;cover=traced.a;}
  // Stars, lunar terrain and brief meteors share the cloud occlusion.
  if(night>.01&&d.y>0.){
-  vec2 starUV=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.63661977)*vec2(1300.,650.);
-  vec2 cell=floor(starUV),point=fract(starUV)-vec2(.2+.6*hash(cell),.2+.6*hash(cell+23.));
-  float aa=max(length(fwidth(starUV))*.55,.12),stars=(1.-smoothstep(.07,.07+aa,length(point)))*step(.999,hash(cell+71.));
-  color+=vec3(.62,.68,.76)*stars*(.18+.65*hash(cell+57.))*night*(1.-cover)*smoothstep(.025,.3,d.y);
+  // The catalog point layer owns star positions and shares this cloud field.
   float moonDot=dot(d,moonDirection),radius=.009;
   float edge=max(fwidth(moonDot),.000001),moon=smoothstep(cos(radius)-edge,cos(radius)+edge,moonDot);
   vec3 moonRight=normalize(cross(moonDirection,vec3(0.,1.,0.))),moonUp=cross(moonRight,moonDirection);
@@ -133,11 +134,14 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  // Optional fixed Gold Cup look. User changes and shared sessions take precedence.
  let goldLight=new URLSearchParams(location.search).get('daylight')==='1';
  if(goldLight){artStyle='authentic';settings={...settings,hour:14,cycle:false,clouds:'scattered'};}
+ const starCalendar=new StarCalendar(settings.date??detroitToday(),settings.hour,settings.utcMs);
+ settings={...settings,date:starCalendar.date,hour:starCalendar.hour};
  let skyFrame=0,lastVolumeFrame=-1;let titlePreview=false,previewIndex=0;let hour=settings.hour,cloudClock=0,skyClock=0,reduceMotion=false,shadowQuality=true,quality='automatic';
  const sharedEnvironment=new SharedSkyEnvironment();
  const dayProbe=scene.userData.dayProbe={islandDayHDR:{value:null as T.DataTexture|null},islandPhoto:{value:0}};
  const uniforms={...dayProbe,cloudDetail:{value:null as T.Texture|null},cloudDetailReady:{value:0},volumeRadiance:skyRadiance.texture,volumeReady:skyRadiance.ready,startupRipples:{value:0},startupSunset:{value:0},zenith:{value:new T.Color()},horizon:{value:new T.Color()},warm:{value:new T.Color()},cloudColor:{value:new T.Color()},sunColor:{value:new T.Color()},sunDirection:{value:new T.Vector3()},moonDirection:{value:new T.Vector3()},meteorHead:{value:new T.Vector3()},meteorTail:{value:new T.Vector3()},meteorOpacity:{value:0},cloudNoise:{value:cloudTexture()},cloudTime:{value:0},coverage:{value:0},density:{value:0},stretch:{value:1},cloudScale:{value:1},overcast:{value:0},daylight:{value:1},night:{value:0}};
  const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,depthFunc:T.LessEqualDepth,vertexShader:'varying vec3 skyDirection;void main(){skyDirection=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:'uniform sampler2D cloudDetail;uniform float cloudDetailReady;\n'+riverSkyGL+livingSkyFragment(fragment).replace('gl_FragColor=vec4(max(color',dayClouds+'gl_FragColor=vec4(max(color')}));sky.material.toneMapped=true;sky.name='Belle Isle changing sky';sky.scale.setScalar(9000);sky.frustumCulled=false;sky.renderOrder=islandRenderOrder.sky;scene.add(sky);scene.background=null;
+ const catalogStars=new CatalogStarField(scene,renderer,uniforms,starCatalog.stars);
 
  const hemi=new T.HemisphereLight(0xd5e8f8,0x63513a,1.3),key=new T.DirectionalLight(0xffdfb0,2.1);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:.1,far:450});key.shadow.bias=-.0003;key.shadow.normalBias=.035;scene.add(hemi,key,key.target);scene.fog=new T.FogExp2(0xb8c4c9,.00007);
  // The initial HDR remains a fallback; bounded sky-only probes follow live weather.
@@ -148,7 +152,7 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   finally{generator?.dispose();bounded?.dispose();hdr.wrapS=T.RepeatWrapping;dayProbe.islandDayHDR.value=hdr;}
  }catch(e){console.warn('Sky reflection probe unavailable',e);}
  key.userData.fixedShadowLayout=true;
- const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value);
+ const broader=new BroaderPresentation(scene,renderer,sky.material,uniforms.cloudNoise.value,catalogStars.points);
  const volume=new VolumetricSky(renderer,scene,scene.userData.compactSkyPanorama===true?1024:2048);let tracedSelected=true,softwareShadow=false;
  try{
   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
@@ -176,9 +180,9 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const referenceColors={zenith:new T.Color('#397fb5'),horizon:new T.Color('#9dbdd1'),warm:new T.Color('#eed3ae'),cloudColor:new T.Color('#e5edf3'),sunColor:new T.Color('#fff1dc')};
  const nightUniform={value:0},skyLife=new SkyLife(scene);
  function dressSkyline(root:T.Object3D){dressDetroitSkyline(root,nightUniform);}
- function configure(next:Partial<SkySettings>){goldLight=false;settings=normalizeSky({...settings,hour,...next});hour=settings.hour;try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}}
+ function configure(next:Partial<SkySettings>){goldLight=false;settings=normalizeSky({...settings,hour,date:starCalendar.date,utcMs:starCalendar.utcMs,...next});starCalendar.set(settings.date??starCalendar.date,settings.hour,settings.utcMs);hour=starCalendar.hour;settings={...settings,date:starCalendar.date,hour,utcMs:starCalendar.utcMs};try{localStorage.setItem('belle-isle-sky-v1',JSON.stringify(settings));}catch{/* storage may be unavailable */}}
  function setArtStyle(next:ArtStyleId,applyTime=true){artStyle=normalizeArtStyle(next);if(applyTime)configure(artStyleSkyPreset(artStyle));try{localStorage.setItem(ART_STYLE_KEY,artStyle);}catch{/* local-only */}}
- function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);hour=advanceHour(hour,seconds,settings,running);if(running&&!reduced)cloudClock+=Math.min(Math.max(seconds,0),.1);}
+ function tick(seconds:number,running:boolean,reduced:boolean){skyFrame++;broader.tick(seconds,running,reduced);sharedEnvironment.tick(seconds,running,reduced);reduceMotion=reduced;if(running&&!reduced)skyClock+=Math.min(Math.max(seconds,0),.1);starCalendar.tick(seconds,settings,running);hour=starCalendar.hour;if(running&&!reduced)cloudClock+=Math.min(Math.max(seconds,0),.1);}
  function synchronizeEnvironment(environment:SkyEnvironment|null){sharedEnvironment.synchronize(environment);lastVolumeFrame=-1;}
  function update(camera:T.Camera,x:number,z:number){
   const shared=sharedEnvironment.frame(hour,cloudClock,settings.clouds),look=titlePreview?startupSkyLook(previewIndex):goldLight&&!sharedEnvironment.active?startupSkyLook(0):null,visualHour=look?.hour??shared.hour;
@@ -200,6 +204,14 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   if(!look&&chosenLook.mix>0){const p=artColors[artStyle];for(const [key,color] of [['zenith','zenith'],['horizon','horizon'],['warm','warm'],['cloudColor','cloud'],['sunColor','sun']] as const)uniforms[key].value.lerp(p[color],chosenLook.mix);}
   const lunar=moonDirection(visualHour),meteor=meteorFrame(skyClock,night,reduceMotion);uniforms.moonDirection.value.fromArray(lunar);uniforms.meteorHead.value.fromArray(meteor.head);uniforms.meteorTail.value.fromArray(meteor.tail);uniforms.meteorOpacity.value=meteor.opacity;
   uniforms.sunDirection.value.fromArray(direction);uniforms.daylight.value=day;uniforms.night.value=night;uniforms.coverage.value=shape.coverage;uniforms.density.value=shape.density;uniforms.stretch.value=shape.stretch;uniforms.cloudScale.value=shape.scale;uniforms.overcast.value=shape.overcast;uniforms.cloudTime.value=visualCloudClock;
+  // Use the rendered observer's map position, not the device's GPS location.
+  const latitude=REAL_LOCATION_ORIGIN[1]-eye.z/REAL_LOCATION_METRES_PER_DEGREE;
+  const longitude=REAL_LOCATION_ORIGIN[0]+eye.x/(REAL_LOCATION_METRES_PER_DEGREE*Math.cos(REAL_LOCATION_ORIGIN[1]*Math.PI/180));
+  // Older room hosts supply only a civil hour. Use that rendered hour on the
+  // guest's fallback date rather than silently keeping the solo star rotation.
+  const starInstant=look||sharedEnvironment.active&&shared.utcMs===undefined
+   ?detroitCivilToUtc(starCalendar.date,visualHour):(shared.utcMs??starCalendar.utcMs);
+  catalogStars.update(starInstant,latitude,longitude,skyClock,reduceMotion);
   const dim=1-shape.overcast*.58;uniforms.zenith.value.lerp(tempColor.set('#6e7d8b'),shape.overcast*.3*day);uniforms.warm.value.multiplyScalar(1-shape.overcast*.23);
   hemi.color.set('#c0cad7').lerp(tempColor.copy(uniforms.horizon.value).lerp(daylightAmbient,.55),day);hemi.groundColor.set('#727b83').lerp(tempColor.set('#665d4a'),day);hemi.intensity=skyFillIntensity(day,shape.overcast)*(1-photoLook.warmth*.20)*chosenLook.ambientScale;
   key.color.copy(uniforms.sunColor.value);key.intensity=.10+2.3*day*dim*smooth(-.01,.20,uniforms.sunDirection.value.y);lightDirection.copy(uniforms.sunDirection.value);if(lightDirection.y<0){lightDirection.fromArray(lunar);key.color.set('#c9dcf3');key.intensity=.72*night*(1-shape.overcast*.45);}
@@ -265,5 +277,5 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
   finally{titlePreview=preview;update(camera,x,z);}
 
  }
- return {synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:sharedEnvironment.hour(hour);},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);hour=settings.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){volume.dispose();broader.dispose();},get settings(){return {...settings,hour};},get hour(){return sharedEnvironment.hour(hour);}};
+ return {synchronizeEnvironment,setCircuitCloudDensity:(density:number)=>sharedEnvironment.setCircuitCloudDensity(density),get cloudClock(){return cloudClock;},prepareMaterial:(...args:Parameters<BroaderPresentation['prepareMaterial']>)=>broader.prepareMaterial(...args),prepareReflections,protectStartup:()=>broader.protectStartup(),observeFrame:(ms:number,eligible:boolean)=>broader.observeFrame(ms,eligible),preview(value:boolean){titlePreview=value;},previewShot(index:number){previewIndex=index;},get renderHour(){return titlePreview?startupSkyLook(previewIndex).hour:sharedEnvironment.hour(hour);},get renderDate(){return sharedEnvironment.date??starCalendar.date;},nightAmount:nightUniform,configure,setArtStyle,get artStyle(){return artStyle;},synchronize(next:SkySettings){settings=normalizeSky(next);starCalendar.set(settings.date??starCalendar.date,settings.hour,settings.utcMs);hour=starCalendar.hour;},tick,update,dressSkyline,setQuality(q:string,mappedLayout=q!=='smooth'){quality=q;shadowQuality=q!=='smooth';key.castShadow=mappedLayout;const resolution=softwareShadow?directionalShadowResolution(q as WorldPerformanceTier,true):directionalShadowResolution(q as WorldPerformanceTier);if(shadowQuality&&key.shadow.mapSize.x!==resolution){key.shadow.mapSize.set(resolution,resolution);key.shadow.map?.setSize(resolution,resolution);key.shadow.needsUpdate=true;}lastVolumeFrame=-1;applyVolumePolicy();skySelect.title=q==='smooth'?'Smooth uses layered clouds to keep GPU rendering responsive; choose Automatic or High for traced skies.':'';},get presentation(){return broader.stats;},dispose(){catalogStars.dispose();volume.dispose();broader.dispose();},get settings(){return {...settings,hour,date:starCalendar.date,utcMs:starCalendar.utcMs};},get hour(){return sharedEnvironment.hour(hour);}};
 }

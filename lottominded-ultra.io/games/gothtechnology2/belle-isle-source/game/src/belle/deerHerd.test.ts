@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeHerd} from './deerHerd.mjs';
+import './deerAppearance.test.mjs';
+import './deerPreparation.test.mjs';
 
 import {FlightSolids} from './flightCollision.ts';
 import {perchPose} from './livingIslandPlan.ts';

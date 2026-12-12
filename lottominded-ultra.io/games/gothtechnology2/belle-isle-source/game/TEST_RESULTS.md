@@ -1,5 +1,182 @@
 # Belle Isle test evidence
 
+## PR #406 with production #411 · December 12, 2026
+
+Codex (GPT-6) tested efb7644b12f0c4b0e0c345d36c2e9c4881dadb79 on upgrade-redesign. The source tree 34cbbbbe475bcecfc69f58f98f39c0760c94e3f1 matched the GitHub test merge of the sky and vehicle integration with #411. Only the test fixture path and records changed after the build.
+
+Windows Chrome, RTX 3080 via ANGLE D3D11, 1440 × 900, High at scale 1, 60 FPS cap, reduced motion. Both full game runs held W for 90 seconds. The original driver passed GPS off, marker and follow with simulated sensors. The additional run set December 12 at 22:00 Detroit time, clear skies and paused time through Settings. No comparison of speed between runs is implied.
+
+| Ride | Frames | FPS | p95 ms | Max ms | Over 250 ms | Metres |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 5061 | 56.11 | 33.3 | 50 | 0 | 1243.02 |
+| Night | 5386 | 59.84 | 16.9 | 33.4 | 0 | 1243.02 |
+
+TypeScript and the six-flag game build passed. The game output contained 303 files and 326,258,954 bytes. All 26 star tests, eight controlled WebGL cases and 77 separate Pages helper tests passed. See PERFORMANCE_BASELINE.json for report hashes.
+
+The original npm test command stopped at three Windows EPERM symlink fixture failures. Running the remaining groups individually exposed a POSIX-only synthetic CPU profile lookup. Resolving its expected path with the platform path library retained the data and digest assertions. All 189 wildlife tests then passed. Across the groups with this rerun there were 3,302 passes, three symlink failures and three skips. No driver, runtime, asset or threshold changed to obtain these results.
+
+Pending at capture time: Linux CI, final Pages bytes at or below 1,024 MiB, physical M1 iPad and full visual and collision review. This branch offers Automatic, Smooth and High. A separate Ultra build was not exercised.
+
+## #406 · astronomical night sky · December 12, 2026
+
+Owner: `upgrade-redesign`; actual model **GPT-6 Astra Pro**. Published runtime
+`4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7` has the exact same full tree
+`efd891a3e6ddb357e2a6bcc0689ccc9d5a56166d` as local runtime `2bec7b45d0b4df54ec4bfba0847663d00e41b719`.
+The complete application suite and TypeScript ran on the local commit. The eight
+browser cases and six-flag game build were rerun on the clean published commit;
+the latter embeds its published SHA in asset URLs. The subsequent evidence commit
+changes only TEST_RESULTS.md, PERFORMANCE_BASELINE.json and PROJECT_STATE.md;
+runtime, fixtures and build-source bytes remain those of the published runtime.
+
+| Check | Result |
+| --- | --- |
+| Complete application `npm test` | **3,291 pass, 0 fail, 4 unchanged skips**, 14 invocations / 3,295 executions |
+| Protected original runner | **2,284 pass, 0 fail, 4 unchanged skips**; runner bytes unchanged |
+| TypeScript | Pass; controlled browser fixture also typechecked |
+| New astronomy/calendar/renderer group | 26 pass, included in the full-suite total |
+| Independent USNO comparison | 20 star positions across winter/spring; maximum separation **0.0079545916°**, below 0.02° |
+| Calendar review | 4,464 round trips across 2000–2100 and historical/current DST rules |
+| Catalog regeneration | Exact bytes match; 8,920 HYG v4.1 stars through magnitude 6.5 |
+| Real browser component checks | **8 cases passed**, no recorded page/shader/GL errors |
+| Main star submission | One point draw, 8,920 points, 392,480 immutable attribute bytes |
+| Repeated day/night changes | No buffer re-upload or new shader program; geometry/material identities retained |
+| Actual cloud/Moon/scenery masks | Pass in controlled point/sky fixture |
+| Context restoration | Identical controlled star pixels after restoration |
+| Guest clocks | Modern host date/UTC and legacy host hour pass; saved solo date restored |
+| Reflection energy at 32/64 px | **0.1793%** relative difference, below 1%; disabled-star energy exactly zero |
+| Main-view size during probe capture | DPR 2 retained; probe uniforms do not mutate it |
+| Six-flag production-mode game build | Pass; 280 files / 280,527,796 bytes; not a full Pages package |
+| Asset identity / lossless packer | All 245 tracked public files byte-identical; lossless round-trip passes |
+
+Browser: Chromium 158.0.8127.0, ANGLE Vulkan SwiftShader, Playwright 1.62.1,
+Linux / Node 24.24.0. Desktop viewport 1280×900; mobile emulation 390×844
+CSS pixels, DPR 2 and reduced motion. Captures use the actual island sky at High
+with the layered cloud renderer, plus an isolated point mode for deterministic
+negative controls. These are sky-component screenshots, not whole-island or
+physical-device acceptance. The actual reflection test reads linear PMREM LOD0
+radiance through a Float32 copy and integrates against each texel's solid angle.
+
+The first angular-energy GPU check exposed nonfinite output from the two-argument
+GLSL arctangent near cubemap axes. The mathematically equivalent scalar arctangent
+removed it without changing the main Gaussian/halo. Final integrated energies are
+0.008531369130481923 (32 px) and 0.008516069356262632 (64 px).
+
+Full-suite log SHA-256: `5c1d60d7a051084f9cb62697d2de42ea98456605afaf393bdf82247525060e94`.
+Browser report SHA-256: `b06d8ec0637d1a8442d51f77510e77f8054c73420d22e5a1ae6c9a75fd70d3a7`.
+Published game-build log SHA-256: `dceaf97b4644570bc120e80486c1ff5be59a4b3e9479ae944a21ea5e67419c47`.
+The clean-source browser manifest hashes 1,132 inputs:
+`314b43ffd9b17a95850a5d2cf96bd971ff5241530ddc30bc6d34755df8dc23d4`.
+The game build changed only the generated street-detail `buildMs`; its exact
+committed bytes were restored. Earlier incomplete full-suite attempts lacked
+shared rider assets in the sparse checkout; restoring the tracked assets resolved
+those missing-file errors. Three existing UI/source checks now require the new
+catalog/date field while retaining their original lighting/weather assertions.
+
+See docs/astronomical-night-sky.md and docs/star-catalog-provenance.md for the
+coordinate convention, calendar, source/license and explicit accuracy limits.
+Native Chrome/Metal 90-second High/Ultra gameplay, desktop p95 ≤50 ms (preferred
+≤40 ms), zero stalls above 250 ms, physical M1 iPad, whole-world visual equivalence
+and the final ≤1,024 MiB Pages assembly remain required. Existing startup guards,
+deadlines and native acceptance drivers are unchanged. This feature does not
+repair or certify the separate native startup issue. Keep #406 a draft.
+
+During the final publication check, production main advanced independently to
+`d09ad95eb7912b3619bd3ef06b9cb23585d2a0d1` through the #410 vehicle merge. This
+record certifies the published sky candidate above, based on production
+`2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`. Integration with the newer vehicle
+revision and revalidation of the combined candidate remain pending.
+
+## #406 · natural meadow deer · December 12, 2026
+
+Owner: `upgrade-redesign`; actual model **GPT-6 Astra Pro**. Tested and built source
+`a615bc0523f76696681506584d5af909431969f6`, tree `1cd1121fcac42f149433988977fce51551808bfd`.
+The subsequent evidence-record commit changes only this file, PERFORMANCE_BASELINE.json
+and PROJECT_STATE.md; runtime/test/build-source bytes remain the tested revision.
+
+| Check | Result |
+| --- | --- |
+| Full original application command, `npm test` | **3,265 pass, 0 fail, 4 unchanged skips**, 13 invocations / 3,269 executions |
+| Protected original runner within that command | 2,284 pass, 0 fail, the same 4 skips; runner bytes unchanged |
+| TypeScript | Pass |
+| Deer appearance / preparation tests | 12 / 4 pass; included in the full-suite count |
+| New exact-world projection tests | 3 pass; 35 actual-world mutations rejected; all older receipts and controls retained |
+| Deterministic body regeneration | Pass; packed surface SHA-256 `28d8facbb979ab2bbc1190a0a4c67e30dda06a1f2f025d1ae25bd30c16a9c03c` |
+| Matched model views | Six before/after views; no page, console or GL errors |
+| Near/far shaders and context restoration | Pass in Chromium 158 / ANGLE Vulkan SwiftShader |
+| Actual High/Ultra atmosphere composition | Pass in the controlled model fixture; no whole-game visual qualification |
+| Game production build | Pass with all six Pages flags and the tested-source SHA |
+| Lossless asset round-trip | Pass; generated street metadata changed only build timing, then exact source bytes restored |
+| Pages assembly and release stamp | Pass; 56 emitted game files stamped to the tested source |
+| Actual final package | **1,056,453,537 bytes / 1007.51 MiB**, 3,116 files; **16.49 MiB** below 1,024 MiB |
+
+Full-suite log SHA-256: `a4e19ee190f20592e486857a0ef26372cbf91483aa91985a3ac138acf65a16ae`.
+Environment: Linux, Node 24.24.0, locked Three 0.185.1. The extra provenance test
+fails on the prior coat wrapper and passes after retaining the engine's known
+shared-geometry/atmosphere callback identities. Unknown callbacks remain rejected.
+
+Near deer triangles fall from 53,708 to 40,764 (24.1%); six near draws, 66 bones
+and 1,512 far triangles remain. Whole-meadow geometry buffers fall by 577,920 bytes;
+a separate 120,096-byte decoded-body CPU cache leaves a net 457,824-byte reduction
+in the measured arrays. One new material separates fur from the original fence.
+Fence/grass bytes, all 137 colliders and preserve bounds match exactly. The 48 m,
+130 m and 235 m distances remain. All new appearance source is shared across
+High/Ultra; no quality threshold changes.
+
+The executed Pages audit has the identical original media plan
+`f6fe6a56dc09fd705798ccf41c27ffcfe5907c3e6ce5875d69d292aeb74224df`: 1,607 included / 120 omitted files,
+434,464,626 omitted bytes, 568 matching token hits and zero extra/missing hits.
+The current corpus contains 537,400,783 code units across 2,504 reference files.
+The existing undecodable PNG is retained unchanged by the optimizer.
+
+See docs/deer-appearance.md for anatomy, rig, shader, cleanup and staging details.
+The images and shader checks use a model fixture, including deterministic cloud
+noise for atmosphere composition. The original full-island High/Ultra 90-second
+native routes, p95 below 50 ms (preferred 40 ms), zero intervals above 250 ms,
+whole-game visual checks and physical M1 iPad verification remain required.
+No native p95, production deployment or repair of the earlier native startup stall
+is claimed. The earlier packaged-browser media-transport failure is also not waived.
+
+## #406 · reactive candidate reconciled with production · December 11 evening, 2026
+
+Owner: PR #406 on `upgrade-redesign`. Actual model: **GPT-6 Astra Pro**.
+Candidate parent: `e7f88cc43d4a899cb9faa21b51dc25da71b56e40`; integrated main:
+`2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`. The six merge conflicts are resolved,
+retaining production's bounded Pages scanner, strict startup preparation and
+separate original classic/Flight V3 drivers. The later #404 delta also integrates cleanly. Only the same four fish/current
+world edits are replayed; new test-only source reconstruction recognizes the
+exact integrated input while retaining every earlier receipt and original pin.
+
+Measured before publishing this record, Linux / Node 24.24.0:
+
+| Check | Result |
+| --- | --- |
+| Complete application `npm test` | **3,246 pass, 0 fail, 4 existing skips**, 13 invocations, exit 0 |
+| Original protected runner | **2,284 pass, 0 fail, 4 existing skips**; original runner bytes unchanged |
+| TypeScript | Pass |
+| Projection and waterfront readiness | 26 pass, 0 fail |
+| Latest aquatic acrobatics/gyro/startup integration | 26 pass, 0 fail |
+| Startup readiness | 7 pass, 0 fail; original failure/retry controls retained |
+| Reactive fish/fishing/golf, unified aquatics and precision camera | 40 pass, 0 fail |
+| Classic/V3 identity, trace and diagnostic contracts | 38 pass, 0 fail |
+| Pages packaging and release contracts | 122 pass, 0 fail |
+| Shared graphics policy | 37 pass, 0 fail; typecheck pass |
+| Storefront production build | Pass, 43 pages |
+
+Tested code tree: `69f8422fa16d04a2a985c5743457b8b7bdf6d818`.
+Complete test-log SHA-256:
+`1157140319834e2ebbd055dcd709d5c9f091b9d73d3b200ea774fce193def44c`.
+The first restored-checkout attempt lacked shared rider assets; restoring their
+exact tracked files fixed those local missing-file errors without test changes.
+The final complete run above contains no such failures.
+
+The prior candidate's [native profile run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48884513915)
+failed all four hosted Metal profiles during GPU startup, before the 90-second
+rides. No native p95 was collected. Exact-published-commit package assembly and
+browser results are reported separately in PR #406's attached verification
+receipt. Preserve the native 3,000 ms GPU deadline, p95 below 50 ms, zero stalls
+above 250 ms, High/Ultra parity and physical M1 iPad requirements. No merge or
+deployment is performed by this integration.
+
 ## PR 410 · Vehicle interiors, radio and bridge traffic · 2026-12-12
 
 GPT-6 tested gameplay source `fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281` on Windows desktop Chrome with an RTX 3080 and ANGLE D3D11. The six production flags were enabled. TypeScript, production build and 176 focused tests passed. The original 90-second High ride at 1440 × 900 recorded 5,400 frames, 59.87 FPS, 16.8 ms p95, 50 ms maximum, zero frames over 250 ms and a passing GPS regression. This result covers the desktop route only.

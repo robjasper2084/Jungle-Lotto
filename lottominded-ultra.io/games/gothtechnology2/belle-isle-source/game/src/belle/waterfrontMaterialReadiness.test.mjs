@@ -12,6 +12,8 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
+import {reviewedAquaticWorldSource,CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB} from './aquaticWorldSourceProjection.test-support.ts';
+import {reviewedDeerAppearanceWorldSource} from './deerAppearanceWorldSourceProjection.test-support.ts';
 import {reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -206,7 +208,11 @@ test('wildlife source projection retains both prior integrated and archived auth
 });
 
 test('wildlife projection rejects undeclared changes in every added world integration region and fur rule',async()=>{
- const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url)),source=world.toString();
+ const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
+ // The intentional fifth fish-environment argument replaces the old four-argument
+ // literal below. Preserve every historical mutation on the exact verified prior
+ // bytes; aquaticWorldSourceProjection.test.ts rejects edits in the raw new region.
+ const source=reviewedAquaticWorldSource('src/belle/world.ts',world).toString();
  for(const [from,to] of [
   ["from './islandWildlife.ts'","from './other-wildlife.ts'"],
   ["from './nativeFish.ts'","from './other-fish.ts'"],
@@ -270,8 +276,8 @@ const mergedParentPins=[
 test('the exact merged collision and world bytes recover both parents and the same unchanged historical authority',async()=>{
  for(const [file,mergedPin,branchPin,mainPin,historicalPin]of mergedParentPins){
   const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
-  // Only the exact known additive autonomous world may be projected back to
-  // the previously pinned merged source; unrelated edits remain disallowed.
+  // Each aquatic, production and autonomous stage must recover its exact
+  // prior pinned source; unrelated edits remain disallowed at every stage.
   assert.equal(collisionSourceBlob(reviewedAutonomousWorldSource(file,raw)),mergedPin,file+' exact reviewed merge');
   const historical=historicalCollisionSource(file,raw);
   assert.equal(collisionSourceBlob(historical),historicalPin);
@@ -302,7 +308,8 @@ test('merged source qualification rejects undeclared changes in both companion p
   ],
  };
  for(const [file]of mergedParentPins){
-  const raw=await readFile(new URL('../../'+file,import.meta.url)),source=raw.toString();
+  const runtime=await readFile(new URL('../../'+file,import.meta.url));
+  const raw=reviewedDeerAppearanceWorldSource(file,runtime),source=raw.toString();
   const changed=[Buffer.concat([raw,Buffer.from('\n')])];
   for(const [from,to]of mutations[file]){const text=source.replace(from,to);assert.notEqual(text,source,'Merged negative control must mutate '+file+' '+from);changed.push(Buffer.from(text));}
   for(const bytes of changed){
@@ -316,7 +323,11 @@ test('merged source qualification rejects undeclared changes in both companion p
 test('warmup ownership additions reconstruct exact prior world and reject every edit or unknown byte',async()=>{
  const file='src/belle/world.ts';
  assert.deepEqual(Object.keys(warmupOwner.inputs),[file],'The ownership receipt has no other source authority');
- const pin=warmupOwner.inputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(raw);
+ const runtime=await readFile(new URL('../../'+file,import.meta.url)),savedRuntime=Buffer.from(runtime);
+ // Ownership mutation offsets belong to the exact current-main world. The
+ // separate aquatic test covers all four new raw-source spans and old inputs.
+ const pin=warmupOwner.inputs[file],raw=reviewedAquaticWorldSource(file,runtime),original=Buffer.from(raw);
+ assert.equal(collisionSourceBlob(reviewedDeerAppearanceWorldSource(file,runtime)),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB,'Exact merged aquatic runtime source');
  assert.equal(pin.previousBlob,'f6123b75ea02179f08f5aa3e7fdbf4b12c456833','Previous world authority is immutable');
  assert.equal(pin.previousBlob,productionProjectionInputs[file].integratedBlob,'Ownership/production pin chain');
  assert.equal(gpuCandidate.inputs[file],undefined,'Ownership and GPU receipts have separate raw inputs');
@@ -347,12 +358,16 @@ test('warmup ownership additions reconstruct exact prior world and reject every 
   assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
  }
  assert.deepEqual(raw,original,'Ownership projection cannot mutate the runtime source');
+ assert.deepEqual(runtime,savedRuntime,'Normalization cannot mutate the merged runtime source');
 });
 
 test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
- const world=await readFile(new URL('./world.ts',import.meta.url));
- assert.equal(collisionSourceBlob(reviewedWarmupOwnerSource('src/belle/world.ts',world)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
- const prior=reviewedProductionSource('src/belle/world.ts',world);
+ const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
+ assert.equal(collisionSourceBlob(reviewedDeerAppearanceWorldSource('src/belle/world.ts',world)),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB);
+ const main=reviewedAquaticWorldSource('src/belle/world.ts',world);
+ assert.equal(collisionSourceBlob(main),warmupOwner.inputs['src/belle/world.ts'].integratedBlob);
+ assert.equal(collisionSourceBlob(reviewedWarmupOwnerSource('src/belle/world.ts',main)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
+ const prior=reviewedProductionSource('src/belle/world.ts',main);
  assert.equal(collisionSourceBlob(prior),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
  const restored=reviewedAutonomousWorldSource('src/belle/world.ts',world);
  assert.equal(collisionSourceBlob(restored),AUTONOMOUS_WORLD_PREVIOUS_BLOB);
@@ -362,7 +377,9 @@ test('autonomous additions reconstruct exact original world and reject every unp
  for(const [from,to] of [
   ['AutonomousUnicyclist','UnauthorizedUnicyclist'],
   ['preloadUnicyclist:()=>unicyclist.preload()','preloadUnicyclist:()=>Promise.resolve()'],
+  ['prepareNearbyBerths:(x:number,z:number,view:T.Camera)=>docks.prepareNear(x,z,view)','prepareNearbyBerths:()=>Promise.resolve()'],
   ['await warmLandmarkPrograms(renderer,root,view,scene);',''],
+  ['docks(x,z,time,camera);','docks(x,z,time);'],
   ["from './autonomousJetsonPatrol.ts'","from './fakePatrol.ts'"],
   ['roadFleetVehicles??[]','[]'],
   ["has('check')","has('ignore-safety')"],
@@ -375,6 +392,9 @@ test('autonomous additions reconstruct exact original world and reject every unp
   const candidate=Buffer.from(changed);
   assert.notEqual(collisionSourceBlob(candidate),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
   assert.throws(()=>mergedParentSource('src/belle/world.ts',candidate,'main'),/Exact reviewed merged source/);
+  assert.throws(()=>wildlifeOriginalIntegratedSource('src/belle/world.ts',candidate),/Exact reviewed world wildlife integration/);
+  assert.throws(()=>historicalCollisionSource('src/belle/world.ts',candidate),/Exact reviewed world wildlife integration/);
+  assert.throws(()=>originalWorldAuthoritySource(candidate,helper),/Exact reviewed world wildlife integration/);
  }
 });
 
@@ -384,7 +404,8 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   // A reviewed candidate must pass both exact historical source identities.
   // Independently reconstruct the intervening bytes before testing the old pin.
   const candidate=gpuCandidate.inputs[file];
-  let productionRaw=reviewedWarmupOwnerSource(file,raw);
+  const main=reviewedAquaticWorldSource(file,raw);
+  let productionRaw=reviewedWarmupOwnerSource(file,main);
   if(candidate){
    assert.equal(collisionSourceBlob(raw),candidate.integratedBlob,'Raw GPU candidate source '+file);
    assert.equal(candidate.previousBlob,pin.integratedBlob,'GPU/production pin chain '+file);
@@ -403,10 +424,11 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   }
   assert.equal(collisionSourceBlob(productionRaw),pin.integratedBlob,'Raw reviewed production source '+file);
   assert.equal(collisionSourceBlob(reviewedProductionSource(file,productionRaw)),pin.previousBlob,'Original production-only projection '+file);
-  const projected=reviewedProductionSource(file,raw);
+  const projected=reviewedProductionSource(file,main);
   assert.equal(collisionSourceBlob(projected),pin.previousBlob,'Original reviewed source '+file);
   assert.deepEqual(raw,original);
   const changed=Buffer.concat([raw,Buffer.from('\n')]);
+  assert.deepEqual(reviewedAquaticWorldSource(file,changed),changed,'Unknown aquatic input must remain unqualified '+file);
   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown input must remain unqualified '+file);
   for(const edit of pin.edits){
    if(!edit.length)continue;

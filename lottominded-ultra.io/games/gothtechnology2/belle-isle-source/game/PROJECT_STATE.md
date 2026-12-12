@@ -1,5 +1,85 @@
 # Belle Isle project state
 
+## PR #406 with production #411 · December 12, 2026
+
+Codex (GPT-6) integrated the #410 vehicle work and #411 delivery correction on upgrade-redesign. The original High desktop ride and an additional night ride passed. See TEST_RESULTS.md and PERFORMANCE_BASELINE.json for measurements and outstanding release checks. No production deployment was performed.
+
+## Current assignment · astronomical night sky · December 12, 2026
+
+Owner: this sky assignment (GPT-6 Astra Pro), based on `upgrade-redesign`
+`a66ba374662011d860916985349e0b1e9cc405ab`; production base
+`2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`. Existing draft PR #406 owns
+`upgrade-redesign`. The Pages workflow runs validation for pull requests and
+deploys only production `main`; this assignment does not authorize deployment.
+
+Scope: replace procedural stars with a pinned HYG catalog, geometric astronomical
+coordinates, a calendar shared with room guests, and one persistent star draw.
+Sky/calendar/room date files belong to the root owner; the point-renderer helper
+used an isolated worktree and returned only its new module/tests/fixture. The
+separate GPU warmup investigation retains ownership of startup/stall repairs.
+No GPU readiness implementation, deadline or native driver is changed here.
+
+Validation hypothesis: proper motion plus precession and mean sidereal rotation
+should agree within 0.02 degrees with the stored USNO geometric star directions,
+while retaining all existing scenery and cloud/shadow/reflection settings.
+The independent review found and corrected a modulo-rounding calendar jump and
+a guest date-display mismatch before browser checks. Full native High/Ultra,
+90-second gameplay and physical M1 iPad qualification remain separate gates.
+See `docs/astronomical-night-sky.md` and the latest test/performance records.
+
+Published runtime `4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7` and tested local runtime
+`2bec7b45d0b4df54ec4bfba0847663d00e41b719` share exact full tree
+`efd891a3e6ddb357e2a6bcc0689ccc9d5a56166d`. The local commit passes 3,291 full-suite checks,
+zero failures and four original skips; TypeScript passed on that local commit.
+Eight real browser component cases and the six-flag game build were rerun
+successfully on the clean published commit. All 245 tracked public assets retain
+identical bytes. Probe energy differs by 0.1793% between 32/64 px; no main-view
+uniform mutation or extra fullscreen pass is introduced. The evidence follow-up
+changes only the three state/results documents. Native/physical/full-world visual
+and final Pages-package acceptance is still pending; #406 remains a draft.
+Production main advanced independently to `d09ad95eb7912b3619bd3ef06b9cb23585d2a0d1`
+through #410 during the final check. The sky candidate retains its tested base;
+integration with that newer vehicle revision and combined revalidation are pending.
+
+
+## #406 current assignment · deer appearance · December 12, 2026
+
+The normal-gameplay Nature Center herd now uses continuous anatomy, authored
+short fur, cloven hooves and coat-level fawn markings. Source
+`a615bc0523f76696681506584d5af909431969f6` / tree `1cd1121fcac42f149433988977fce51551808bfd`
+passes the complete application suite (3,265 pass, zero fail, four original skips),
+TypeScript, the six-flag game build, deterministic body regeneration and final
+Pages assembly (1007.51 MiB, including release metadata).
+
+The exact original grass, fence and 137 collider records are retained. Six near
+draws / 66 bones remain; near triangles decrease 24.1%. The only world edits stage
+one hidden herd through the existing shared preparation queue and retain it on a
+failed retry. Existing GPU helper implementations, deadlines, native drivers and
+historical rejection controls remain intact. A new exact inverse receipt covers
+these four world spans.
+
+This record update changes only the three evidence/state documents. The separate
+GPU warmup investigation still owns native startup/stall work. Native p95, full-scene
+High/Ultra visual acceptance, physical M1 iPad play/recovery and the remaining
+packaged-browser gate are not certified. Keep PR #406 a draft; no production merge
+or deployment is authorized by these local appearance results. See TEST_RESULTS.md,
+PERFORMANCE_BASELINE.json and docs/deer-appearance.md.
+
+## #406 current assignment · December 11 evening, 2026
+
+The reactive fish/activity owner is PR #406 on `upgrade-redesign`, integrating
+main `2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca` into parent `e7f88cc4`.
+All six textual conflicts are resolved. Full application validation passes
+3,246 tests with zero failures and four unchanged skips. See TEST_RESULTS.md and
+docs/full-application-validation-repair.md for exact source and test receipts.
+
+Production's existing GPU preparation files are retained byte-for-byte. The
+separate warmup investigation remains responsible for further shader-preparation
+changes. This integration does not import its uncommitted experiments or claim
+that startup, native p95 or physical iPad acceptance has passed. Complete the
+exact candidate's package, browser and original native/device gates before any
+release; retain the current High/Ultra graphics and all original thresholds.
+
 ## #398 activity check
 
 The active assignment is the desktop Beach frame evidence check. The owner is the #398 activity worktree on branch `repair/pr398-activity-visual`. Update the shared evidence helper and its regression coverage here. The #400 worktree owns the general shader and warmup investigation.

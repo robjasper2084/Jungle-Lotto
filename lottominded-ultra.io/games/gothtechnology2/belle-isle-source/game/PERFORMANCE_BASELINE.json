@@ -150,5 +150,301 @@
         "scope": "Local functional/build evidence. Final #403 evidence and this #404 record change documentation only; native and physical acceptance remain unqualified."
       }
     ]
+  },
+  "reactiveCandidateIntegration": {
+    "recordedAt": "2026-12-11 evening America/New_York",
+    "pr": 406,
+    "branch": "upgrade-redesign",
+    "actualModel": "GPT-6 Astra Pro",
+    "parent": "e7f88cc43d4a899cb9faa21b51dc25da71b56e40",
+    "integratedProduction": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "testedCodeTree": "69f8422fa16d04a2a985c5743457b8b7bdf6d818",
+    "status": "Full application and targeted contracts pass; exact candidate package, native timing and physical device gates remain separate",
+    "fullApplication": {
+      "passedExecutions": 3246,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "invocations": 13,
+      "exitCode": 0,
+      "logSha256": "1157140319834e2ebbd055dcd709d5c9f091b9d73d3b200ea774fce193def44c"
+    },
+    "typescript": "passed",
+    "packagingContractTests": {
+      "passed": 122,
+      "failed": 0
+    },
+    "nativeDriverContractTests": {
+      "passed": 38,
+      "failed": 0
+    },
+    "nativeGpuDeadlineMs": 3000,
+    "nativeP95Ms": null,
+    "qualifiedNativePerformance": false,
+    "fullGameVisualParityAccepted": false,
+    "physicalDeviceVerified": false,
+    "priorNativeRun": "48884513915",
+    "priorNativeResult": "All four hosted Metal profiles failed startup before sampling; no native p95 exists for that run",
+    "latestAquaticControlChecks": {
+      "passed": 26,
+      "failed": 0
+    }
+  },
+  "deerAppearanceCandidate": {
+    "recordedAt": "2026-12-12 America/New_York",
+    "actualModel": "GPT-6 Astra Pro",
+    "pr": 406,
+    "branch": "upgrade-redesign",
+    "testedSource": "a615bc0523f76696681506584d5af909431969f6",
+    "testedTree": "1cd1121fcac42f149433988977fce51551808bfd",
+    "baselineSource": "0ef188353b52c080739012dc07c5c340f0c6743d",
+    "status": "Deer appearance and local full application/build/package checks pass; native and full-game visual/device release gates remain pending",
+    "fullApplication": {
+      "passedExecutions": 3265,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "invocations": 13,
+      "exitCode": 0,
+      "logSha256": "a4e19ee190f20592e486857a0ef26372cbf91483aa91985a3ac138acf65a16ae"
+    },
+    "typescript": "passed",
+    "productionBuild": "passed with all six Pages flags and tested-source GITHUB_SHA",
+    "losslessAssetRoundtrip": true,
+    "pages": {
+      "bytes": 1056453537,
+      "files": 3116,
+      "mebibytes": 1007.5126047134399,
+      "limitBytes": 1073741824,
+      "headroomBytes": 17288287,
+      "stampedGameFiles": 56,
+      "mediaPlanSha256": "f6fe6a56dc09fd705798ccf41c27ffcfe5907c3e6ce5875d69d292aeb74224df",
+      "mediaPlanMatchesPreviousCandidate": true,
+      "includedFiles": 1607,
+      "omittedFiles": 120,
+      "omittedBytes": 434464626
+    },
+    "deer": {
+      "animals": 6,
+      "nearTrianglesBefore": 53708,
+      "nearTrianglesAfter": 40764,
+      "farTrianglesBefore": 1512,
+      "farTrianglesAfter": 1512,
+      "nearDraws": 6,
+      "bones": 66,
+      "wholeMeadowBufferBytesBefore": 3836964,
+      "wholeMeadowBufferBytesAfter": 3259044,
+      "decodedBodyCpuCacheBytes": 120096,
+      "geometryArrayReductionIncludingCacheBytes": 457824,
+      "residentMaterialsBefore": 8,
+      "residentMaterialsAfter": 9,
+      "sceneryHashesMatch": true,
+      "colliders": 137,
+      "nearLodMeters": 48,
+      "visibilityMeters": 130,
+      "prepareMeters": 235,
+      "minimumSampledPreserveClearanceMeters": 0.39051
+    },
+    "modelValidation": {
+      "appearanceTests": 12,
+      "executedPreparationTests": 4,
+      "newProjectionTests": 3,
+      "rejectedNewWorldMutations": 35,
+      "beforeAfterViews": 6,
+      "browser": "Chromium 158.0.8127.0",
+      "renderer": "ANGLE Vulkan SwiftShader",
+      "pageConsoleGlErrors": 0,
+      "nearFarContextRecovery": true,
+      "highUltraAtmosphereComposition": true,
+      "scope": "Controlled model fixture; atmosphere check uses deterministic 1px cloud noise. Not full-game pixel parity or native timing."
+    },
+    "nativeGpuDeadlineMs": 3000,
+    "nativeP95Ms": null,
+    "qualifiedNativePerformance": false,
+    "fullGameVisualParityAccepted": false,
+    "physicalDeviceVerified": false,
+    "productionDeployed": false
+  },
+  "astronomicalNightSky": {
+    "date": "2026-12-12",
+    "actualModel": "GPT-6 Astra Pro",
+    "branch": "upgrade-redesign",
+    "draftPR": 406,
+    "testedCommit": "2bec7b45d0b4df54ec4bfba0847663d00e41b719",
+    "tree": "efd891a3e6ddb357e2a6bcc0689ccc9d5a56166d",
+    "status": "Exact published runtime tree matches the fully tested local tree. Published-revision browser and six-flag game build pass; latest-main integration, native gameplay, physical M1 iPad, full-world visual equivalence and final Pages package gates remain pending.",
+    "fullApplication": {
+      "passedExecutions": 3291,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "invocations": 14,
+      "logSHA256": "5c1d60d7a051084f9cb62697d2de42ea98456605afaf393bdf82247525060e94",
+      "executedCommit": "2bec7b45d0b4df54ec4bfba0847663d00e41b719"
+    },
+    "protectedOriginalRunner": {
+      "passed": 2284,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "runnerBytesUnchanged": true
+    },
+    "typescript": "passed",
+    "astronomy": {
+      "catalog": "HYG v4.1",
+      "stars": 8920,
+      "maximumVMagnitude": 6.5,
+      "catalogSHA256": "3152ae340fe9860a40ba4368506fe0bf0776ca40135edbd1bf99e3d612370ecb",
+      "reproducibleCatalog": true,
+      "independentUSNOStarPositions": 20,
+      "referenceDates": [
+        "2026-12-12T05:00:00Z",
+        "2026-03-21T04:00:00Z"
+      ],
+      "observer": {
+        "latitude": 42.34,
+        "longitude": -82.985
+      },
+      "maximumAngularSeparationDegrees": 0.007954591611816273,
+      "fixtureToleranceDegrees": 0.02,
+      "calendarRoundTripsInIndependentReview": 4464,
+      "scope": "Geometric mean-place stars; authored Sun/Moon retained; no refraction, nutation, annual aberration or local light-pollution calibration."
+    },
+    "browser": {
+      "passedCases": 8,
+      "environment": {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "playwrightVersion": "1.62.1",
+        "browser": "158.0.8127.0",
+        "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "reportSHA256": "b06d8ec0637d1a8442d51f77510e77f8054c73420d22e5a1ae6c9a75fd70d3a7",
+      "inputManifestSHA256": "314b43ffd9b17a95850a5d2cf96bd971ff5241530ddc30bc6d34755df8dc23d4",
+      "hashedInputs": 1132,
+      "cleanSource": true,
+      "nativePerformanceQualification": false,
+      "physicalDeviceQualification": false,
+      "contextRestoration": "passed with identical controlled star pixels",
+      "mobile": "390 by 844 CSS viewport, DPR 2, reduced motion; emulation only",
+      "executedCommit": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7"
+    },
+    "starResources": {
+      "pointsPerView": 8920,
+      "mainStarDraws": 1,
+      "attributeBytes": 392480,
+      "buffersReuploadedDuringDayNightSwitches": 0,
+      "shaderProgramsUnchangedDuringSwitches": true,
+      "extraFullscreenPasses": 0,
+      "sharedProbeGeometry": true
+    },
+    "reflectionProbe": {
+      "size32IntegratedEnergy": 0.008531369130481923,
+      "size64IntegratedEnergy": 0.008516069356262632,
+      "relativeDifference": 0.0017933550858356445,
+      "maximumRelativeDifference": 0.01,
+      "disabledStarEnergy": 0,
+      "mainPointPixelRatioPreserved": true,
+      "scope": "Actual SkyReflections PMREM LOD0 Float32 readback integrated against cubemap solid angle."
+    },
+    "gameBuild": {
+      "result": "passed",
+      "flags": [
+        "BELLE_PAGES_DISTRICT_ASSETS",
+        "VITE_POLYHAVEN_ROCK_PREVIEW",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW",
+        "VITE_STAGED_BELLE_ARCHITECTURE"
+      ],
+      "githubSha": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7",
+      "outputFiles": 280,
+      "outputBytes": 280527796,
+      "logSHA256": "dceaf97b4644570bc120e80486c1ff5be59a4b3e9479ae944a21ea5e67419c47",
+      "losslessRoundtrip": true,
+      "unchangedTrackedPublicAssets": 245,
+      "onlyGeneratedDifference": "research/street-detail-stats.json buildMs; restored exact committed bytes"
+    },
+    "release": {
+      "merged": false,
+      "deployed": false,
+      "native90SecondGameplayPassed": false,
+      "physicalM1iPadVerified": false,
+      "fullWorldHighUltraVisualEquivalenceVerified": false,
+      "finalPagesAssemblyVerified": false,
+      "originalThresholdsPreserved": true,
+      "latestMainObserved": "d09ad95eb7912b3619bd3ef06b9cb23585d2a0d1",
+      "latestMainChange": "Concurrent PR #410 vehicle merge",
+      "latestMainIntegrationVerified": false
+    },
+    "publishedRuntimeCommit": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7",
+    "publishedRuntimeTreeMatchesTestedTree": true
+  },
+  "sky406VehicleIntegration": {
+    "date": "2026-12-12",
+    "owner": "Codex (GPT-6)",
+    "pr": 406,
+    "branch": "upgrade-redesign",
+    "source": "efb7644b12f0c4b0e0c345d36c2e9c4881dadb79",
+    "production": "0e4ede8ef5fe894d34131cce802504a1ebd08509",
+    "tree": "34cbbbbe475bcecfc69f58f98f39c0760c94e3f1",
+    "platform": "Windows Chrome 1440x900, reduced motion",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "originalHigh90s": {
+      "passed": true,
+      "quality": "high",
+      "scale": 1,
+      "cap": 60,
+      "frames": 5061,
+      "fps": 56.11,
+      "metres": 1243.02,
+      "movingSeconds": 67.6,
+      "p95Ms": 33.3,
+      "maxMs": 50,
+      "over250ms": 0,
+      "gps": true,
+      "sha256": "162512a108bba3de4095291e559566cebf32d905274ce7da473dd6ee35e96d15"
+    },
+    "additionalNight90s": {
+      "passed": true,
+      "quality": "high",
+      "scale": 1,
+      "cap": 60,
+      "frames": 5386,
+      "fps": 59.84,
+      "metres": 1243.02,
+      "movingSeconds": 67.6,
+      "p95Ms": 16.9,
+      "maxMs": 33.4,
+      "over250ms": 0,
+      "sky": {
+        "date": "2026-12-12",
+        "hour": 22,
+        "cycle": false,
+        "clouds": "clear"
+      },
+      "sha256": "c8d381d8768887f57d64b34143df86833dc84b7a6dcbb6af4b63de113a1da3dc"
+    },
+    "controlledSky": {
+      "passed": true,
+      "cases": 8,
+      "backend": "SwiftShader",
+      "sha256": "ff8a0ad332aceb6624e17863383b27360bfb583d0742f4d8123519602e0fe333"
+    },
+    "gameBuild": {
+      "files": 303,
+      "bytes": 326258954,
+      "flags": 6,
+      "indexSha256": "23142d5a039b8fe2336b5ae65d5c1a136f532b8f21ba12ce5abd789e3b622ebd"
+    },
+    "verification": {
+      "typecheck": true,
+      "packageTests": 77,
+      "windowsSplitSuite": {
+        "pass": 3302,
+        "symlinkCreationDenied": 3,
+        "skipped": 3
+      },
+      "physicalM1iPadVerified": false,
+      "fullWorldParityVerified": false,
+      "pagesAssemblyVerified": false
+    },
+    "scope": "Default ride includes GPS with simulated sensors. Additional ride uses sky controls and trusted W input. No performance delta inferred. The Windows path correction changes a test only."
   }
 }
