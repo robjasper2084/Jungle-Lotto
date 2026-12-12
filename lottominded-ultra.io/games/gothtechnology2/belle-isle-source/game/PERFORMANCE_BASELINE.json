@@ -125,6 +125,48 @@
       "physicalDeviceVerified": false
     },
     {
+      "pr": 408,
+      "model": "GPT-6",
+      "device": "macOS 15, ANGLE Metal Apple Paravirtual, High 1440x900, all six Pages settings",
+      "secondsPerRun": 90,
+      "fenceDeadlineMs": 3000,
+      "runs": [
+        {"testedCommit": "d579900b0bd2c4092bcd8b8102ef502050a8c88c", "run": 48959195443, "job": 150590071676, "p95Ms": 137.7, "over250ms": 2, "medianDraws": 413, "gpsRegressionPassed": false},
+        {"testedCommit": "b23cfcda3c115f260f023fc9ebffbbd7cc69ecfa", "run": 48964022485, "job": 150600310515, "p95Ms": 133.9, "over250ms": 4, "medianDraws": 360, "gpsRegressionPassed": true}
+      ],
+      "accepted": false,
+      "newHypothesis": "Keep static grouping in the presentation layer to preserve reviewed source bytes. Measure whether frame submission and transient depth storage contribute to stalls on the full scene."
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "d579900b0bd2c4092bcd8b8102ef502050a8c88c",
+      "device": "Windows Chrome, ANGLE D3D11, RTX 3080, High 1440x900",
+      "secondsPerRun": 90,
+      "runs": [
+        {"p95Ms": 16.8, "maxFrameMs": 250.1, "over250ms": 1, "gpsRegressionPassed": true, "gpsMarkerOver250ms": 4},
+        {"p95Ms": 16.9, "maxFrameMs": 33.6, "over250ms": 0, "gpsRegressionPassed": true, "gpsMarkerOver250ms": 0}
+      ],
+      "accepted": false,
+      "diagnosticRun": 48959861302,
+      "newHypothesis": "Combine repeated opaque landmark and utility draws on desktop Metal. Prime ANGLE Metal before lighting for touch layouts as well to address the High reload timeout in job 150579991854."
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "3c2c1f4394d85d4b12e83aaf96e9f88b8dc3a78c",
+      "run": 48932290568,
+      "job": 150506907245,
+      "device": "macOS 15 desktop ANGLE Metal Apple Paravirtual, Pages build, High 1440x900",
+      "seconds": 90,
+      "p95Ms": 135.1,
+      "over250ms": 1,
+      "gpsRegressionPassed": false,
+      "fenceDeadlineMs": 3000,
+      "accepted": false,
+      "newHypothesis": "Reuse original Metal buffers without a second pool, skip warmed empty draws and retire departing contexts before a subsequent launch."
+    },
+    {
       "pr": 412,
       "testedCommit": "8d4de76148392e556c490ba52a87fe1992bc65c4",
       "model": "GPT-6 Codex",
@@ -160,6 +202,16 @@
       "previousCommit": "a42ea76cde3806696e9200c733306d6845f9865a",
       "previousMaxFrameMs": 350,
       "previousOver250ms": 1
+    },
+    {
+      "run": 48921211983,
+      "job": 150463699558,
+      "device": "macOS 15 desktop ANGLE Metal",
+      "stage": "first covered bridge view before early binding",
+      "fenceDeadlineMs": 3000,
+      "fenceElapsedMs": 3013.6,
+      "polls": 133,
+      "accepted": false
     },
     {
       "pr": 398,
@@ -282,5 +334,114 @@
         "scope": "Local functional/build evidence. Final #403 evidence and this #404 record change documentation only; native and physical acceptance remain unqualified."
       }
     ]
+  },
+  "nativeWarmupRepair": {
+    "date": "2026-12-11",
+    "actualModel": "GPT-6 Astra Pro",
+    "productionBase": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "productionBaseTree": "043e9e061bc29868641bd961b08de165f309d9e7",
+    "diagnosedSource": "a54c36e90e477770c50893748a4ddaad81f6260e",
+    "diagnosedTree": "1acdd785763166c4ad8db6783205c8019201804c",
+    "workflowRun": "48922614933",
+    "hypothesis": "A one-pixel covered color draw disabled the display-camera berth-light policy and recompiled existing materials from one to five spotlights.",
+    "observedFailures": [
+      {
+        "device": "desktop High",
+        "job": "150466115900",
+        "artifact": "16595833550",
+        "firstFailedView": [
+          483,
+          879
+        ],
+        "newPrograms": 73,
+        "fenceMs": 3004.9,
+        "polls": 129,
+        "artifactSHA256": "f2912384c0c0f2a8924512182c2ccead5a36a199bb54ef95db50c9be0ae2fe3c",
+        "jobURL": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48922614933/job/150466115900"
+      },
+      {
+        "device": "emulated phone Smooth",
+        "job": "150466115922",
+        "artifact": "16594762288",
+        "firstFailedView": [
+          483,
+          879
+        ],
+        "newPrograms": 56,
+        "fenceMs": 3002.3,
+        "polls": 133,
+        "artifactSHA256": "55e3f42104a38e9e5427602c441972d81c2b93ab4573a52b3fc5cfcde08df6fd",
+        "jobURL": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48922614933/job/150466115922"
+      }
+    ],
+    "observedContext": "native ANGLE Metal Apple Paravirtual device; not a physical iPad",
+    "capturedPostFenceTextureUploads": 0,
+    "diagnosticCaptureComplete": true,
+    "change": "Explicit synchronous renderer/scene/camera scope for known covered screen warmup; preserve authored light properties and conservative depth, reflection and unsupported-view fallbacks.",
+    "nativeGpuDeadlineMs": 3000,
+    "regressionBefore": {
+      "tests": 7,
+      "passed": 5,
+      "failed": 2,
+      "actualSpotCounts": [
+        1,
+        5
+      ],
+      "expectedSpotCounts": [
+        1,
+        1
+      ]
+    },
+    "focusedLocal": {
+      "tests": 162,
+      "passed": 162,
+      "failed": 0,
+      "skipped": 0
+    },
+    "cleanRunnerDiagnostics": {
+      "tests": 31,
+      "passed": 31,
+      "failed": 0
+    },
+    "typescript": "passed",
+    "fullApplication": {
+      "command": "npm test",
+      "invocations": 13,
+      "tests": 3187,
+      "passedExecutions": 3183,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "exitCode": 0,
+      "logSHA256": "24724e3dfeb1ca806d2e11d8e259247833561b3b56b32d391eba726ebd89dfd8"
+    },
+    "productionBuild": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "flags": [
+        "BELLE_PAGES_DISTRICT_ASSETS",
+        "VITE_POLYHAVEN_ROCK_PREVIEW",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW",
+        "VITE_STAGED_BELLE_ARCHITECTURE"
+      ],
+      "losslessRoundtrip": true,
+      "generatedDifference": "Only buildMs; original metadata bytes restored.",
+      "logSHA256": "06101ff377c756db1614a718d72c96eee187ac9b65f85c735a3fd46c6d1c4d1d"
+    },
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "visualEquivalenceVerified": false,
+    "limitations": [
+      "No repaired native GPU run is claimed by local adapter tests.",
+      "Earlier first-view High timeout is a separate unqualified risk.",
+      "Original full 90-second acceptance and physical M1 iPad validation remain required."
+    ],
+    "original90SecondDriverSHA256": "8f6af949083800c491b65e0709c04cc29eb5712634f744c5b912f76ce651fcf5",
+    "runtimeFiles": {
+      "src/belle/berthLampView.ts": "7c17365309c0c1f96c9edb0801887f9e8b6150f5",
+      "src/belle/rideShadowWarmup.ts": "5ba0409498ae65e25a92492fdc9ba55c3c15985b"
+    },
+    "status": "Local gates passed; exact-source native verification pending."
   }
 }
