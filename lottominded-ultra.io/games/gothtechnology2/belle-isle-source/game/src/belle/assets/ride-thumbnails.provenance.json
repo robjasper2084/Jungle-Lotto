@@ -1,0 +1,256 @@
+{
+  "schema": 2,
+  "scope": "Seven static snapshots of actual production vehicle preview models. The unchanged preview factory supplies camera, scale, lighting, materials, stage and reduced-motion pose. No full-game or hardware-speed certification. This run only verifies and packs existing PNGs; it does not rerun GPU rendering.",
+  "model": "GPT-6 Astra Pro",
+  "generatorSha256": "fd18aa80899bf3a12070ecab9e6f44715c72a20136433943add610034267063d",
+  "sourceRevision": "fb2fb66cd019b43f044755628982f49f53d6ee0f",
+  "sourceHashes": {
+    "src/belle/ridePreview.ts": "8049166aca641987d95624d79302dbc769c75e6783203890efd735d28fc06ec1",
+    "src/belle/rideSetup.ts": "61a48539d54cd45706fe259b2c533ca3df1dc99558993f6cb165eec8c6f6a45b",
+    "src/belle/rideSetup.css": "490b33134ba41901e46309d4a0d3ef16ab9c6732b3898c0b9a88044892bb033e",
+    "src/belle/cadillacRide.ts": "e79bf3d7bb6b803108d1675b0626393db072b206909aa2866c2aff6a63a3ad88",
+    "src/belle/roadCars.mjs": "d1116524f1636d9725d8845952a41c3a2c29ab69ef364e9bdd77ef3dc0335756",
+    "src/belle/loadingShots/chrysler.json": "c8417b1bda36238d7d0c94649d5aec34fa9a8722e432cb57885519667f5fe88c",
+    "src/belle/vehicles/models.ts": "66596049ab49019b461cd3f405a6a97dffd14a85d303e5841928c16ffc8c7572",
+    "src/belle/wheelProfile.ts": "de956a55b6fb1d0d7bde870a8b6532c9ae462d155ec3b0eda665f66a5565a83a",
+    "../../swoop-source/src/detroit/electricVehicles.ts": "8951f91dece46f135b8564f2fd88a7d546a09a2ab6e603d1688425855edc5f8c",
+    "package-lock.json": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2"
+  },
+  "manifest": {
+    "width": 1840,
+    "height": 664,
+    "tileWidth": 460,
+    "tileHeight": 332,
+    "columns": 4,
+    "rows": 2,
+    "vehicles": [
+      "onewheel",
+      "hoverbike",
+      "jetson",
+      "corleo",
+      "cadillac",
+      "hydraulic-cadillac",
+      "chrysler-black"
+    ]
+  },
+  "startedAt": "2026-12-12T21:42:12.202Z",
+  "passed": true,
+  "tiles": [
+    {
+      "vehicle": "onewheel",
+      "index": 0,
+      "filename": "onewheel.png",
+      "bytes": 34642,
+      "sha256": "b4b137e254cea11f254933579c752bb0b036e5399212285f9f1760dd59eb57f2",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 650.4000000000233,
+        "completedAt": 666.8000000000175,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "hoverbike",
+      "index": 1,
+      "filename": "hoverbike.png",
+      "bytes": 33048,
+      "sha256": "b765d5a73b6fed3b17a17714c4e476131705a55e28383d9cb035d0cf25d46a8b",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 1254.8000000000175,
+        "completedAt": 1271,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "jetson",
+      "index": 2,
+      "filename": "jetson.png",
+      "bytes": 28028,
+      "sha256": "91534a2ba5d79cbbf2f77a3fe9f28c4039766c58dbe8b4cf6ba153cccbd90606",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 2219.100000000006,
+        "completedAt": 2235.3000000000175,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "corleo",
+      "index": 3,
+      "filename": "corleo.png",
+      "bytes": 35504,
+      "sha256": "3eb70de3e45662c1d30018b87f7b4e1350c2beded8319bd34a7ab6bc4ce6e715",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 2494.600000000006,
+        "completedAt": 2510.7000000000116,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "cadillac",
+      "index": 4,
+      "filename": "cadillac.png",
+      "bytes": 20342,
+      "sha256": "c131a88c964d795ee709d5b4eb46ae2d30264b477d4ef38e886b16c5c9e4456a",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 2903.100000000006,
+        "completedAt": 2919.2000000000116,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "hydraulic-cadillac",
+      "index": 5,
+      "filename": "hydraulic-cadillac.png",
+      "bytes": 21158,
+      "sha256": "305d8847d220e7a0b2a6dd5042aab0a957f0d5065dcb1ab1dc57a09d8417fff8",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 3246.3000000000175,
+        "completedAt": 3262.5,
+        "paintOpportunities": 2
+      }
+    },
+    {
+      "vehicle": "chrysler-black",
+      "index": 6,
+      "filename": "chrysler-black.png",
+      "bytes": 60040,
+      "sha256": "3d5ac57435d5606e4eb98f03e4c5f9ab51cb981c6265c73b3bc9ed509940ebf0",
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "submittedAt": 3518.100000000006,
+        "completedAt": 3534.4000000000233,
+        "paintOpportunities": 2
+      }
+    }
+  ],
+  "modelInputs": {
+    "/src/belle/cadillacTrunkLettering.json": {
+      "bytes": 9201,
+      "sha256": "b0151eb73229be093f021d4cbb64e23fda44b7040a0d28a2fdfad6a6f2f8efb4"
+    },
+    "/src/belle/cadillacAccessParts.json": {
+      "bytes": 2663,
+      "sha256": "7df96c123c35040bc485078907c770c1828a545610b99a53d6cec83bbb91c1ae"
+    },
+    "/src/belle/startupAssets.json": {
+      "bytes": 442,
+      "sha256": "13a220d621e9f4add40235378ecb407c9b643c34b13b1a8709d325e90002bcac"
+    }
+  },
+  "errors": [],
+  "mode": "verified-capture-repack",
+  "capture": {
+    "receiptSha256": "5751b30418aae2cee156785bacd2b25bac9811e3c71dde3402f4d5ccf1c99c90",
+    "receiptBytes": 6054,
+    "originalPassed": false,
+    "originalErrors": [
+      "Error: ENOENT: no such file or directory, open '/home/runner/work/Jungle-Lotto/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/public/belle/vehicles/corleo/manifest.json'\n    at async open (node:internal/fs/promises:1345:25)\n    at async readFile (node:internal/fs/promises:2003:14)\n    at async file:///home/runner/work/Jungle-Lotto/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/build-ride-thumbnails.mjs:105:47"
+    ],
+    "browser": "159.0.8154.58",
+    "startedAt": "2026-12-12T21:30:18.824Z",
+    "finishedAt": "2026-12-12T21:30:25.177Z",
+    "archive": {
+      "bytes": 228664,
+      "sha256": "a871d042d2ce7a9209711fafb60b21aae19df14d044751d23d6630d6bec67296"
+    },
+    "ciRun": "49027327728",
+    "ciArtifact": "16639269619"
+  },
+  "verification": {
+    "sourceFiles": 10,
+    "pngFiles": 7,
+    "recordedModelInputs": 3,
+    "sourceHashesMatch": true,
+    "pngHashesMatch": true,
+    "recordedModelInputsMatch": true,
+    "originalCaptureReceiptPreserved": true,
+    "modelInputCoverage": "Partial: the CI run stopped hashing model inputs at the duplicated public/public CORLEO manifest path. Unrecorded model hashes are not inferred.",
+    "recoveredFailure": "Post-capture model-input path mapping failed; all seven PNG captures and GPU completion records are present."
+  },
+  "atlas": {
+    "bytes": 134684,
+    "sha256": "74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299",
+    "width": 1840,
+    "height": 664,
+    "decodedRgbaBytes": 4887040,
+    "pixelExact": true,
+    "tiles": [
+      {
+        "vehicle": "onewheel",
+        "alphaBounds": [
+          96,
+          47,
+          364,
+          299
+        ],
+        "nontransparentPixels": 34939
+      },
+      {
+        "vehicle": "hoverbike",
+        "alphaBounds": [
+          96,
+          166,
+          364,
+          299
+        ],
+        "nontransparentPixels": 22178
+      },
+      {
+        "vehicle": "jetson",
+        "alphaBounds": [
+          96,
+          154,
+          364,
+          299
+        ],
+        "nontransparentPixels": 22682
+      },
+      {
+        "vehicle": "corleo",
+        "alphaBounds": [
+          96,
+          53,
+          364,
+          299
+        ],
+        "nontransparentPixels": 29281
+      },
+      {
+        "vehicle": "cadillac",
+        "alphaBounds": [
+          96,
+          185,
+          364,
+          299
+        ],
+        "nontransparentPixels": 20485
+      },
+      {
+        "vehicle": "hydraulic-cadillac",
+        "alphaBounds": [
+          96,
+          187,
+          364,
+          299
+        ],
+        "nontransparentPixels": 20336
+      },
+      {
+        "vehicle": "chrysler-black",
+        "alphaBounds": [
+          0,
+          115,
+          460,
+          332
+        ],
+        "nontransparentPixels": 76955
+      }
+    ]
+  },
+  "finishedAt": "2026-12-12T21:42:16.380Z"
+}

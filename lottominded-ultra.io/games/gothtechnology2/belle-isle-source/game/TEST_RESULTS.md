@@ -1,10 +1,42 @@
 # Belle Isle test evidence
 
+## PR 408 · Startup reel integration · 2026-12-12
+
+GPT-6 combined the startup reel in #417 with the existing Metal work. TypeScript and 385 focused checks passed locally. Windows denied symlink creation for the separate thumbnail recovery fixture. The [upstream Linux fixture](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49040507165) passed on #417.
+
+The following results belong to the earlier `4f4fd0b0` build. The [desktop](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305818/job/150817722618) and [phone-layout](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305818/job/150817722594) startup probes completed 15 and 14 views. Every view kept one 3,000 ms deadline. The longest waits were 883.7 and 559.4 ms. The [staged hoverbike](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305818/job/150817722555) timed out after Start, with two more visible spotlights and 475 programs before the launch draw versus 248 after the previous view.
+
+The [Mac production settings](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026738853/job/150806670504) reached 133.2 ms p95 with two stalls above 250 ms on the original 90-second ride. GPS restarted successfully. The [regular build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305880/job/150803951097) and [river validation](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305785/job/150805513363) both lost WebGL during the second launch. Windows RTX 3080 passed at 16.8 ms p95 with a 33.5 ms maximum. The [Pages package](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305781/job/150810355412) measured 1,015.5 MiB. Deployment was skipped. Repeat verification on the combined revision. Release held.
+
 ## PR 408 · Detroit River integration · 2026-12-12
 
 GPT-6 reconciled `000aaa2e` with `615b0772` including #409 and #415. The Metal bridge pass keeps the berth light selection. The river timer still starts immediately before island lighting and includes river post-processing. The GPU deadline remains 3,000 ms. Local TypeScript and 325 focused tests passed. Repeat startup, the staged hoverbike entrance, the original 90-second ride and the GPS restart on the combined source. Release remains on hold.
 
 An isolated [earlier production test](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49019311630/job/150777791173) of `1e17b8bd` measured 117.1 ms p95 and six frames above 250 ms. GPS restarted without context loss. [Submitting the hoverbike colour bindings early](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49019265134/job/150788035289) still timed out on the launch draw at (0, 0) after 3,004.9 ms. That experimental change is excluded. The results predate the Detroit River merge.
+
+## Full-reel startup release · December 12, 2026
+
+GPT-6 Codex isolated the ride chooser and preload changes from the development
+branch on production base `615b0772`. The two additional river rides use the
+same build switch as the river renderer. The opening menu now reads that switch
+without importing Three. The automatic four-scene reel and graphics handoff
+remain intact. The production release excludes unrelated development features.
+
+Before integration, local Chrome tests on Windows measured the median time to
+install the seven decoded thumbnails at 990 ms across three emulated phone
+visits, down from 5,969 ms. Two desktop runs with all scenes reached Ready at
+66,941 and 56,469 ms, down from 76,073 and 79,658 ms. See PERFORMANCE_BASELINE.json
+for the throttle settings. These development measurements do not establish
+production timing or physical device performance.
+
+The production-based candidate at `47a0756e` passed the original 90-second
+High desktop ride on Windows Chrome 158 with an RTX 3080 at 1440 × 900.
+It recorded 5,389 frames, 59.88 FPS, p95 of 16.8 ms and a maximum of 33.4 ms.
+The ride and all three synthetic GPS samples had zero stalls over 250 ms.
+The local client used all seven Pages flags with matching local media.
+The HTML hook now also supports packaging checks without a Vite context.
+All 49 emitted client files matched the profiled build byte for byte after
+that correction. TypeScript and all 117 focused tests passed.
 
 ## River release and freshwater detail · 2026-12-12
 

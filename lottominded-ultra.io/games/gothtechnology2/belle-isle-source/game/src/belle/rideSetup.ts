@@ -1,4 +1,4 @@
-import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './riverRealismFlag.ts';
 import {carNames,roadId,driverChoices} from './carNames.mjs';
 import {normalizeRideChoice,isCadillacVariant,startupRideChoice,rideName,type RideChoice} from './rideChoice.ts';
 import {SPEED_22,SPEED_22_LABEL} from './wheelProfile.ts';

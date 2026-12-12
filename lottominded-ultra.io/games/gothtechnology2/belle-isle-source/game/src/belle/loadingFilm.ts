@@ -113,6 +113,9 @@ export function loadingFilm(screen:HTMLElement){
   }catch{fallback()}
  }
  return {
+  // Choosing a ride during the splash uses the same decoder cleanup as Skip.
+  // Main GPU allocation still waits for prepareGraphics() and its cover paint.
+  skip:handoff,
   async prepareGraphics(){
    waiting=true;
    if(!video||paused||document.hidden)handoff();

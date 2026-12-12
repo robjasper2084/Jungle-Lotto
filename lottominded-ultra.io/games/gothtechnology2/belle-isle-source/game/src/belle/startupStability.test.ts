@@ -1,9 +1,37 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {Group,Mesh,MeshStandardMaterial,BoxGeometry,Texture,ShaderMaterial,Scene,PerspectiveCamera,DirectionalLight} from 'three';
 import {startupPool,startupResource,warmTextureList,warmObjectTextures,ReflectionStartupGate} from './startupWork.ts';
+import {preloadIslandAssets} from './islandPreload.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';import {SceneWarmup} from './sceneWarmup.ts';
 const sleep=(n:number)=>new Promise<void>(r=>setTimeout(r,n));
 const texture=()=>{const t=new Texture({width:2,height:2});return t;};
+test('surface requests yield to playback, stay bounded and stop on skip',t=>{
+ const images:{src:string;crossOrigin:string;fetchPriority:string;onload:()=>void;onerror:()=>void}[]=[];
+ const page={hidden:false};
+ for(const key of ['Image','document']){
+  const old=Object.getOwnPropertyDescriptor(globalThis,key);
+  t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
+ }
+ Object.assign(globalThis,{document:page,Image:class {
+  src='';crossOrigin='';fetchPriority='';onload=()=>{};onerror=()=>{};
+  constructor(){images.push(this);}
+ }});
+ let end=5;
+ const film=Object.assign(new EventTarget(),{currentTime:2,paused:false,readyState:4,
+  buffered:{length:1,start:()=>0,end:()=>end}});
+ const tick=()=>film.dispatchEvent(new Event('timeupdate'));
+ preloadIslandAssets(null)();
+ const stop=preloadIslandAssets(film as unknown as HTMLVideoElement);
+ assert.equal(images.length,0);
+ end=12;tick();tick();assert.equal(images.length,2);
+ assert.equal(images[0].fetchPriority,'low');assert.equal(images[0].crossOrigin,'anonymous');
+ film.paused=true;images[0].onload();assert.equal(images.length,2);
+ film.paused=false;page.hidden=true;tick();assert.equal(images.length,2);
+ page.hidden=false;tick();assert.equal(images.length,3);
+ images[1].onerror();assert.equal(images.length,4);
+ assert.equal(new Set(images.map(img=>img.src)).size,4);
+ stop();tick();images[2].onload();images[3].onerror();assert.equal(images.length,4);
+});
 test('asset pool caps concurrency at three pairs and preserves order',async()=>{let active=0,peak=0;const out=await startupPool(Array.from({length:28},(_,i)=>i),3,async n=>{active++;peak=Math.max(peak,active);await sleep(1);active--;return n*2;});assert.equal(peak,3);assert.deepEqual(out,Array.from({length:28},(_,i)=>i*2));});
 test('pool stops dispatch on first failure and waits for issued operations',async()=>{let started=0,done=0;await assert.rejects(startupPool([0,1,2,3,4,5],2,async n=>{started++;if(n===0)throw Error('load failed');await sleep(5);done++;return n;}),/load failed/);assert(started<=2);assert.equal(done,1);});
 test('pool rejects invalid limits and pre-cancel without starting work',async()=>{let calls=0;const c=new AbortController();c.abort();await assert.rejects(startupPool([1],3,async()=>{calls++;},c.signal));assert.equal(calls,0);await assert.rejects(startupPool([1],0,async()=>1));});

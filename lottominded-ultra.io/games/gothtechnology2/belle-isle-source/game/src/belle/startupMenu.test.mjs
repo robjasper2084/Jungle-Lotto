@@ -1,0 +1,329 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {Script} from 'node:vm';
+import {build} from 'esbuild';
+
+test('large transfers require a healthy reel buffer and use the packed loader URLs',async()=>{
+ const {outputFiles}=await build({
+  entryPoints:[fileURLToPath(new URL('./islandPreload.ts',import.meta.url))],
+  bundle:true,write:false,format:'cjs',platform:'node',logLevel:'error',
+  define:{'import.meta.env.PROD':'true'},
+  external:['three','./realisticMaterials.ts','fflate'],
+ });
+ const links=[],module={exports:{}};
+ const document={hidden:false,createElement:()=>({}),head:{append:link=>links.push(link)}};
+ new Script(outputFiles[0].text).runInNewContext({
+  document,module,exports:module.exports,require(name){
+   if(name==='./realisticMaterials.ts')return {surfaceImageUrls:()=>[]};
+   if(name==='three'||name==='fflate')return {};
+   throw Error('Unexpected dependency '+name);
+  }
+ });
+ let end=7;
+ const video=Object.assign(new EventTarget(),{paused:false,readyState:4,currentTime:0,
+  buffered:{length:1,start:()=>0,end:()=>end}});
+ const stop=module.exports.preloadIslandAssets(video);
+ assert.equal(links.length,0);
+ end=20;video.dispatchEvent(new Event('timeupdate'));assert.equal(links.length,2);
+ links[0].onerror();links[1].onload();
+ assert.equal(links.length,4);
+ assert.equal(links[3].href,'./belle/landmarks.glb.gz?v=walkthrough-20261103');
+ for(const link of links){
+  assert.equal(link.as,'fetch');assert.equal(link.crossOrigin,'anonymous');assert.equal(link.fetchPriority,'low');
+  assert.match(link.href,/\.gz(\?|$)/);
+ }
+ stop();links[3].onload();assert.equal(links.length,4);
+});
+
+test('the opening bundle owns the chooser and image sheet without the 3D engine',async()=>{
+ const result=await build({
+  entryPoints:[fileURLToPath(new URL('./entry.ts',import.meta.url))],
+  bundle:true,write:false,metafile:true,format:'esm',platform:'browser',logLevel:'error',
+  external:['./main.ts'],loader:{'.css':'empty'},
+ });
+ const paths=Object.keys(result.metafile.inputs);
+ for(const name of ['startup.ts','rideSetup.ts','rideThumbnails.ts','loadingFilm.ts']){
+  assert.ok(paths.some(path=>path.endsWith('/'+name)),name+' belongs in the opening bundle');
+ }
+ assert.ok(!paths.some(path=>/node_modules\/three\/|ridePreview\.ts|cadillacRide\.ts|world\.ts$/.test(path)));
+ const imports=Object.values(result.metafile.outputs).flatMap(output=>output.imports);
+ assert.deepEqual(imports.filter(item=>item.path==='./main.ts').map(item=>item.kind),['dynamic-import']);
+});
+
+// Execute the actual startup controller. Only browser surfaces and the separately
+// tested model/media providers are substituted; lifecycle decisions stay real.
+const startupBuild=await build({
+ entryPoints:[fileURLToPath(new URL('./startup.ts',import.meta.url))],
+ bundle:true,platform:'node',format:'cjs',packages:'external',write:false,logLevel:'error',
+ external:['./loadingFilm.ts','./rideSetup.ts','./rideThumbnails.ts','./flyover.ts'],
+ loader:{'.css':'empty'},
+ plugins:[{name:'unused-cover-fixture',setup(build){
+  build.onResolve({filter:/\/?bridgePlate\.ts$/},()=>({path:'cover',namespace:'fixture'}));
+  build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export function installBridgePlate(){}',loader:'js'}));
+ }}],
+});
+const startupScript=new Script(startupBuild.outputFiles[0].text,{filename:'startup-menu.factory.cjs'});
+const filmBuild=await build({
+ entryPoints:[fileURLToPath(new URL('./loadingFilm.ts',import.meta.url))],
+ bundle:true,platform:'node',format:'cjs',write:false,logLevel:'error',loader:{'.css':'empty'},
+ define:{'import.meta.env.VITE_REEL_BASE':'"./reel/"','import.meta.url':'"https://example.test/src/belle/loadingFilm.ts"'},
+});
+const filmScript=new Script(filmBuild.outputFiles[0].text,{filename:'loading-film.factory.cjs'});
+
+function surface(){
+ const toggles=new Set(),tasks=new Map();let taskId=0,document;
+ function target(object={}){
+  const listeners=new Map();
+  return Object.assign(object,{
+   listeners,
+   addEventListener(type,listener){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(listener);},
+   removeEventListener(type,listener){listeners.get(type)?.delete(listener);},
+   emit(type,event={}){for(const listener of listeners.get(type)??[])listener({type,target:object,...event});},
+  });
+ }
+ function element(tag='div',id=''){
+  const names=new Set(),attributes=new Map();
+  let opened=false,html='';
+  const node=target({tagName:tag.toUpperCase(),id,dataset:{},children:[],parentElement:null,hidden:false,disabled:false,
+   style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},
+   classList:{add(...values){values.forEach(value=>names.add(value));},remove(...values){values.forEach(value=>names.delete(value));},contains:name=>names.has(name),
+    toggle(name,on=!names.has(name)){if(on)names.add(name);else names.delete(name);return on;}},
+   get className(){return [...names].join(' ');},set className(value){names.clear();value.split(/\s+/).filter(Boolean).forEach(name=>names.add(name));},
+   get open(){return opened;},set open(value){if(opened!==!!value){opened=!!value;toggles.add(this);}},
+   get innerHTML(){return html;},set innerHTML(value){
+    html=value;
+    if(value.startsWith('<summary>')){this.children=[];this.append(element('summary'));}
+    else if(value.startsWith('<i')){this.children=[];for(const _ of value.matchAll(/<i\b/g))this.append(element('i'));}
+   },
+   append(...children){for(const child of children){child.remove();child.parentElement=this;this.children.push(child);}},
+   prepend(...children){for(const child of children.reverse()){child.remove();child.parentElement=this;this.children.unshift(child);}},
+   before(child){const parent=this.parentElement;if(!parent)return;child.remove();child.parentElement=parent;parent.children.splice(parent.children.indexOf(this),0,child);},
+   after(child){const parent=this.parentElement;if(!parent)return;child.remove();child.parentElement=parent;parent.children.splice(parent.children.indexOf(this)+1,0,child);},
+   remove(){if(this.parentElement){const siblings=this.parentElement.children,index=siblings.indexOf(this);if(index>=0)siblings.splice(index,1);this.parentElement=null;}},
+   setAttribute(name,value){attributes.set(name,value);},removeAttribute(name){attributes.delete(name);},getAttribute:name=>attributes.get(name),
+   getBoundingClientRect(){return {bottom:this.classList.contains('cinema-top')?80:600,width:480,height:500};},
+   focus(){document.activeElement=this;},
+   click(){if(this.disabled)return;this.onclick?.({target:this});this.emit('click');},
+   closest(selector){return selector.split(',').some(part=>part===this.tagName.toLowerCase())?this:this.parentElement?.closest(selector)??null;},
+   querySelectorAll(selector){
+    if(selector==='.cinema-views i')return this.querySelector('.cinema-views')?.children??[];
+    const matches=child=>selector.startsWith('.')?child.classList.contains(selector.slice(1))
+     :selector.startsWith('#')?child.id===selector.slice(1)
+     :selector==='[data-stage]'?child.dataset.stage!==undefined
+     :selector==='dialog[open]'?child.tagName==='DIALOG'&&child.open
+     :child.tagName.toLowerCase()===selector;
+    const found=[];for(const child of this.children){if(matches(child))found.push(child);found.push(...child.querySelectorAll(selector));}return found;
+   },
+   querySelector(selector){return this.querySelectorAll(selector)[0]??null;},
+  });
+  return node;
+ }
+ const body=element('body');
+ document=target({body,baseURI:'https://example.test/game/',hidden:false,activeElement:body,
+  getElementById:id=>body.id===id?body:body.querySelector('#'+id),
+  querySelector:selector=>body.querySelector(selector),createElement:element});
+ const window=target({});
+ const setTimeout=(callback,delay=0)=>{const id=++taskId;tasks.set(id,{callback,delay});return id;};
+ return {document,window,element,target,tasks,setTimeout,clearTimeout:id=>tasks.delete(id),
+  flushToggles(){const pending=[...toggles];toggles.clear();pending.forEach(node=>node.emit('toggle'));},
+  runDelay(delay){const pending=[...tasks].filter(([,task])=>task.delay===delay);for(const [id,task]of pending){tasks.delete(id);task.callback();}},
+ };
+}
+
+function startupFixture({reducedMotion=true,previewError}={}){
+ const dom=surface(),{document,window,element,target}=dom;
+ const screen=element('section','welcome');screen.dataset.state='loading';document.body.append(screen);
+ const title=element();title.className='cinema-title';screen.append(title);
+ const toolbar=element();toolbar.className='cinema-top';screen.append(toolbar);
+ const indicators=element();indicators.className='cinema-views';screen.append(indicators);
+ const setupNode=element();setupNode.className='ride-setup';title.append(setupNode);
+ for(let i=0;i<2;i++){const slot=element();slot.className='ride-preview-slot';setupNode.append(slot);}
+ for(let i=0;i<6;i++){const stage=element();stage.dataset.stage=String(i);screen.append(stage);}
+ for(const id of ['welcome-friends','start','start-label','loading','startup-count','start-hint','startup-motion','startup-next','startup-controls','startup-controls-panel','startup-controls-close','startup-scene']){
+  const node=element(id==='start'||id==='welcome-friends'||id.startsWith('startup-')?'button':'div',id);screen.append(node);
+ }
+ const start=document.getElementById('start');start.disabled=true;
+ const friends=document.getElementById('welcome-friends');friends.disabled=false;
+ const panel=document.getElementById('startup-controls-panel');panel.hidden=true;
+ const events=[],previews=[],disabled=[];
+ const choice={vehicle:'onewheel',camera:'tpp',water:''};
+ const setup={choice,name:'One wheel',disable(value){disabled.push(value);},setCamera(value){choice.camera=value;}};
+ const film={skips:0,finishes:[],motions:[],skip(){film.skips++;events.push('skip');},finish(value){film.finishes.push(value);events.push('finish-film');},motion(value){film.motions.push(value);},prepareGraphics:()=>Promise.resolve()};
+ const entry={removals:0,remove(){entry.removals++;},draw(){}};
+ const media=target({matches:reducedMotion});window.matchMedia=()=>media;
+ let reloads=0;
+ const module={exports:{}};
+ startupScript.runInNewContext({
+  module,exports:module.exports,
+  require(name){
+   if(name==='./loadingFilm.ts')return {loadingFilm:()=>film,entryDissolve:()=>entry};
+   if(name==='./rideSetup.ts')return {createRideSetup:()=>setup};
+   if(name==='./rideThumbnails.ts')return {installRideThumbnails:()=>Promise.resolve()};
+   if(name==='./flyover.ts')return {FLYOVER_SHOT_SECONDS:7,FLYOVER_SHOTS:[0,1,2,3],sampleFlyover:()=>({index:0,position:[0,1,2],target:[0,0,0],shutter:0,progress:0,name:'MacArthur Bridge'})};
+   throw Error('Unexpected startup dependency: '+name);
+  },
+  document,window,URLSearchParams,location:{search:'',reload(){reloads++;}},
+  getComputedStyle:()=>({position:'absolute'}),
+  ResizeObserver:class{observe(){}disconnect(){}},
+  setTimeout:dom.setTimeout,clearTimeout:dom.clearTimeout,
+ },{timeout:1000});
+ function createRidePreview(host,wheel,bike){
+  events.push('create-preview');if(previewError)throw previewError;
+  const preview={host,wheel,bike,active:false,activity:[],disposals:0,setActive(value){this.active=value;this.activity.push(value);},dispose(){this.disposals++;this.active=false;}};
+  previews.push(preview);return preview;
+ }
+ const startup=module.exports.startupScreen();
+ const picker=screen.querySelector('details'),done=setupNode.querySelector('button'),wheel={},bike=async()=>({});
+ const toggle=value=>{picker.open=value;dom.flushToggles();};
+ return {...dom,startup,screen,start,friends,picker,done,setupNode,film,entry,previews,disabled,events,media,
+  get reloads(){return reloads;},bind(){startup.bindVehicles(wheel,bike,createRidePreview);},toggle,acquire:module.exports.startupScreen};
+}
+
+test('island startup reuses the open menu and the camera chosen before the world imported',()=>{
+ const f=startupFixture();f.toggle(true);f.startup.setCamera('fpp');
+ const island=f.acquire();
+ assert.equal(island,f.startup);assert.equal(island.choice.camera,'fpp');assert.equal(island.pickerOpen,true);
+ assert.equal(f.screen.querySelectorAll('details').length,1);assert.equal(f.start.disabled,true);
+});
+
+test('a usable loading chooser never creates a preview renderer before primary readiness',()=>{
+ const f=startupFixture();f.bind();f.toggle(true);
+ assert.equal(f.previews.length,0);assert.equal(f.start.disabled,true);
+ f.toggle(false);f.toggle(true);f.startup.setSoftwarePreview(false);f.bind();
+ assert.equal(f.previews.length,0,'toggle and repeated binding cannot bypass startup readiness');
+ assert.equal(f.disabled.length,0,'selection itself remains available');
+ f.startup.ready(40);
+ assert.equal(f.previews.length,1);assert.equal(f.previews[0].active,true);
+ assert.equal(f.start.disabled,false);assert.equal(f.screen.dataset.state,'ready');
+ assert.deepEqual(f.events,['finish-film','create-preview'],'the film relinquishes ownership before the optional renderer');
+});
+
+test('primary ride preparation pauses previews and picker toggles cannot restart them',()=>{
+ const f=startupFixture();f.bind();f.toggle(true);f.startup.ready(40);
+ const preview=f.previews[0];f.startup.preparing();
+ assert.equal(preview.active,false);assert.equal(f.start.disabled,true);assert.equal(f.friends.disabled,true);
+ assert.equal(f.disabled.at(-1),true);
+ f.toggle(false);f.toggle(true);f.bind();f.startup.setSoftwarePreview(false);
+ assert.equal(preview.active,false);assert.equal(f.previews.length,1);
+ f.startup.retryRide('Try again');
+ assert.equal(preview.active,true);assert.equal(f.previews.length,1);
+ assert.equal(f.start.disabled,false);assert.equal(f.friends.disabled,false);assert.equal(f.disabled.at(-1),false);
+});
+
+test('retrying with a closed picker does not resume optional rendering',()=>{
+ const f=startupFixture();f.bind();f.toggle(true);f.startup.ready(40);
+ f.startup.preparing();f.toggle(false);f.startup.retryRide('Retry');
+ assert.equal(f.previews[0].active,false);
+ f.toggle(true);assert.equal(f.previews[0].active,true);assert.equal(f.previews.length,1);
+});
+
+test('choosing a ride during loading releases only the film and retains the gameplay readiness gate',()=>{
+ const f=startupFixture();f.bind();f.toggle(true);f.done.click();f.flushToggles();
+ assert.equal(f.film.skips,1);assert.equal(f.picker.open,false);
+ assert.equal(f.document.activeElement,f.picker.querySelector('summary'));
+ assert.equal(f.start.disabled,true);assert.equal(f.screen.dataset.state,'loading');assert.equal(f.previews.length,0);
+ let entered=0;f.startup.leave(()=>entered++);assert.equal(entered,0,'film handoff cannot enter gameplay');
+ f.startup.ready(40);f.toggle(true);f.done.click();f.flushToggles();
+ assert.equal(f.film.skips,1,'after readiness Use this ride only closes the chooser');
+ assert.equal(f.previews[0].active,false);
+});
+
+test('keyboard dismissal restores summary focus and Enter preserves the readiness lock',()=>{
+ const f=startupFixture();let starts=0,prevented=0;
+ f.start.onclick=()=>starts++;
+ const enter=()=>f.document.emit('keydown',{code:'Enter',target:f.document.body,preventDefault(){prevented++;}});
+ enter();assert.equal(starts,0);assert.equal(prevented,0);
+ f.toggle(true);f.document.emit('keydown',{code:'Escape',target:f.picker.querySelector('summary')});f.flushToggles();
+ assert.equal(f.picker.open,false);assert.equal(f.document.activeElement,f.picker.querySelector('summary'));
+ f.startup.ready(40);enter();assert.equal(starts,1);assert.equal(prevented,1);
+ f.startup.preparing();enter();assert.equal(starts,1,'a native disabled button cannot launch during preparation');
+});
+
+for(const reducedMotion of [true,false])test('leaving disposes previews and returning recreates only on demand (reduced motion '+reducedMotion+')',()=>{
+ const f=startupFixture({reducedMotion});f.bind();f.toggle(true);f.startup.ready(40);
+ let entered=0;const first=f.previews[0];f.startup.preparing();f.startup.leave(()=>entered++);
+ f.flushToggles();assert.equal(first.disposals,1);assert.equal(first.active,false);
+ if(!reducedMotion){assert.equal(entered,0);f.runDelay(260);}
+ assert.equal(entered,1);assert.equal(f.screen.hidden,true);assert.equal(f.picker.open,false);
+ f.startup.leave(()=>entered++);assert.equal(first.disposals,1);assert.equal(entered,1);
+ f.startup.show();f.flushToggles();
+ assert.equal(f.screen.hidden,false);assert.equal(f.start.disabled,false);assert.equal(f.previews.length,1);
+ assert.equal(f.document.activeElement,f.start);
+ f.toggle(true);assert.equal(f.previews.length,2);assert.equal(f.previews[1].active,true);
+ assert.equal(first.disposals,1,'the returned menu never reuses its disposed renderer');
+});
+
+test('startup errors suspend optional previews and offer a real reload',()=>{
+ const f=startupFixture();f.bind();f.toggle(true);f.startup.ready(40);
+ f.startup.error('GPU unavailable');assert.equal(f.previews[0].active,false);
+ f.toggle(false);f.toggle(true);assert.equal(f.previews[0].active,false);
+ assert.equal(f.screen.dataset.state,'error');assert.equal(f.film.finishes.at(-1),false);
+ f.start.click();assert.equal(f.reloads,1);
+});
+
+test('software preview fallback remains usable through readiness and retry without allocating a renderer',()=>{
+ const f=startupFixture();f.startup.setSoftwarePreview(true);f.bind();f.toggle(true);
+ f.startup.ready(40);f.startup.preparing();f.startup.retryRide('Retry');
+ assert.equal(f.previews.length,0);assert.equal(f.setupNode.classList.contains('preview-static'),true);
+ assert.equal(f.start.disabled,false);
+});
+
+test('an optional preview failure does not block the ready menu',()=>{
+ const f=startupFixture({previewError:Error('Second context unavailable')});f.bind();f.toggle(true);
+ f.startup.ready(40);assert.equal(f.start.disabled,false);assert.equal(f.screen.dataset.state,'ready');
+ assert.equal(f.setupNode.classList.contains('preview-unavailable'),true);
+ for(const slot of f.setupNode.querySelectorAll('.ride-preview-slot'))assert.equal(slot.getAttribute('data-status'),'Preview unavailable');
+});
+
+function filmFixture(search=''){
+ const dom=surface(),{document,window,element}=dom,screen=element('section','welcome');
+ document.body.append(screen);screen.append(element('button','startup-motion'));
+ const videos=[],workers=[];
+ const create=document.createElement;
+ document.createElement=tag=>{
+  const node=create(tag);
+  if(tag==='video'){
+   Object.assign(node,{pauses:0,loads:0,pause(){this.pauses++;},load(){this.loads++;},play:()=>Promise.resolve()});
+   videos.push(node);
+  }
+  return node;
+ };
+ class Worker{constructor(){this.terminations=0;workers.push(this);}postMessage(value){this.message=value;}terminate(){this.terminations++;}}
+ class MediaSource{static canConstructInDedicatedWorker=true;static isTypeSupported(){return true;}}
+ window.MediaSource=MediaSource;window.setTimeout=dom.setTimeout;
+ const storage={getItem:()=>'',setItem(){}},module={exports:{}};
+ filmScript.runInNewContext({
+  module,exports:module.exports,document,window,URL,URLSearchParams,MediaSource,Worker,
+  navigator:{connection:{saveData:false}},location:{search},localStorage:storage,sessionStorage:storage,
+  setTimeout:dom.setTimeout,clearTimeout:dom.clearTimeout,requestAnimationFrame:callback=>dom.setTimeout(()=>callback(0),16),
+ },{timeout:1000});
+ return {...dom,screen,videos,workers,film:module.exports.loadingFilm(screen)};
+}
+
+test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
+ for(const [search,count] of [['',4],['?reel=full',4],['?reel=short',1],['?loading=preserve',4]]){
+  const f=filmFixture(search);f.film.motion(true);
+  assert.equal(f.videos.length,0);assert.equal(f.workers.length,0);
+  f.film.motion(false);assert.equal(f.workers[0].message.length,count);
+  f.screen.querySelector('#skip-scenes').click();assert.equal(f.workers[0].terminations,1);
+ }
+});
+
+test('actual film skip releases its worker, decoder and listeners before the existing cover-paint handoff',async()=>{
+ const f=filmFixture();f.film.motion(false);
+ assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,4);
+ const video=f.videos[0],worker=f.workers[0],lateMessage=worker.onmessage;
+ let graphicsReady=false;const preparation=f.film.prepareGraphics().then(()=>graphicsReady=true);
+ await Promise.resolve();assert.equal(graphicsReady,false);
+ f.film.skip();await Promise.resolve();
+ assert.equal(worker.terminations,1);assert.equal(video.parentElement,null);assert.equal(video.loads,1);
+ assert.equal(video.srcObject,null);assert.equal(video.onerror,null);assert.equal(video.onended,null);
+ assert.equal(f.document.listeners.get('visibilitychange')?.size,0);
+ assert.equal(f.screen.classList.contains('bridge-cover'),true);
+ assert.equal(graphicsReady,false,'the original cover paint wait still precedes graphics readiness');
+ assert.deepEqual([...f.tasks.values()].map(task=>task.delay),[80],'the film watchdog is cancelled; only the cover handoff remains');
+ f.film.skip();lateMessage({data:{handle:{}}});f.film.motion(false);
+ assert.equal(worker.terminations,1);assert.equal(f.videos.length,1);
+ f.runDelay(80);await preparation;assert.equal(graphicsReady,true);
+});
