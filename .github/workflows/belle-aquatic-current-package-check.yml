@@ -1,0 +1,88 @@
+name: Belle Isle packages on current production
+on:
+  push:
+    branches: [codex/belle-aquatic-current-production]
+    paths: ['.github/workflows/belle-aquatic-current-package-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: "Pages package #${{ matrix.pr }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 403
+            revision: 6cc6a8032ecd1f99d48dc4f35736860a0a57f217
+          - pr: 404
+            revision: 800c6d33efcd366e9890f8ea92229683d4e77c6c
+    steps:
+      - name: Reserve disk for Pages assembly
+        if: runner.environment == 'github-hosted'
+        run: |
+          df -h /
+          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            lottominded-ultra.io/games/gothtechnology2/package-lock.json
+            lottominded-ultra.io/games/lottomind-313-fortune-grid/package-lock.json
+            lottominded-ultra.io/games/lottomind-jackpot-maze/source/package-lock.json
+      - name: Build Belle Isle with Pages flags
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+        run: |
+          npm ci
+          npm run build
+      - name: Build GothTechnology storefront
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        env:
+          PUBLIC_COMMERCE_MODE: demo
+          PUBLIC_LAUNCH_APPROVED: 'false'
+        run: |
+          npm ci
+          npm run build
+      - name: Check Fortune Grid package inputs
+        working-directory: lottominded-ultra.io/games/lottomind-313-fortune-grid
+        run: |
+          npm ci
+          npm run check
+      - name: Build Jackpot Maze
+        working-directory: lottominded-ultra.io/games/lottomind-jackpot-maze/source
+        run: |
+          npm ci
+          npm run build
+      - name: Assemble the production Pages package
+        env:
+          PAGES_REFERENCE_AUDIT_FILE: ${{ runner.temp }}/pages-reference-audit.json
+        run: |
+          node scripts/build-pages-artifact.mjs
+          node scripts/belle-release-pages.mjs stamp _site
+          node scripts/pages-reference-audit.mjs _site "$RUNNER_TEMP/pages-actual-bytes.json"
+          cp _site/pages-artifact-manifest.json "$RUNNER_TEMP/pages-artifact-manifest.json"
+      - name: Retain packaging receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-package-${{ matrix.pr }}-receipts
+          path: |
+            ${{ runner.temp }}/pages-reference-audit.json
+            ${{ runner.temp }}/pages-actual-bytes.json
+            ${{ runner.temp }}/pages-artifact-manifest.json
+          retention-days: 14
