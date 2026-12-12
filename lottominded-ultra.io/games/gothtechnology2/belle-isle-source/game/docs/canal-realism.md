@@ -1,12 +1,19 @@
 # Canal material realism
 
-## Assignment and scope
+## Local integration
+
+On December 12, 2026, GPT-6 Codex isolated the two canal commits from draft
+PR #406 on top of `615b0772`, which includes the river and aquatic updates.
+The local implementation at `89e43ac2` remains opt-in. The rest of the
+draft stays separate.
+
+## Original assignment and scope
 
 December 12, 2026. Owner: canal realism assignment. Integration and final review:
 GPT-6 Astra Pro. Material implementation: GPT-6.2 Sol High. Independent pool
 optimization and source audit: GPT-6 Astra Pro. Base: `upgrade-redesign`
 `0a7fcfc6959e8edd09ee9a4669b2815ca0220338`, already owned by draft PR #406.
-The current production branch was observed at
+At the time of that draft the production branch was
 `74a3a0617d4215f5e6c360ee075de398db8357db`; this assignment does not deploy it.
 
 The testable hypothesis is that canal optics and weathering can reuse the
@@ -24,6 +31,25 @@ Ordinary builds retain their existing material appearance.
 The component fixture at `scripts/fixtures/canal-realism.html` uses actual
 mapped banks, water constructors, submerged stones and native plant models.
 It is a controlled material comparison, not a full-island performance test.
+
+## Following the shore
+
+The original planting list leaves the nearest water segment about 25 m
+from the Loop Canal Guide camera. The preview now indexes shoreline segments
+of planted bodies within the three zones, including holes. It selects at most
+12 segments near the eye using reusable records. In each Guide view, the
+closest bank is less than two metres away.
+
+The water shader projects the reflected view ray onto the nearest shoreline
+tangent and estimates whether it reaches the 2.005 m lip. Soil and turf colors
+modulate the existing indirect specular light after the sky pass. This is a
+local approximation. It does not capture trees, boats or other scene objects.
+The overlapping shallow ribbons fade at their sides and ends. Woodside stone
+gets a separate dry mineral and lichen finish.
+
+Three r185 can reuse compiled programs without executing the material’s
+compile hook again. The canal layer retains per-scene uniform bindings for
+reinstallation, including the active camera, segment count and zone data.
 
 ## Implemented behavior
 
@@ -71,18 +97,21 @@ python3 scripts/canal-realism-gles.py output/canal-realism-programs
 npm run test:canal-realism:browser
 ```
 
-`npm test` already invokes `test:ecology`, which includes the six new realism
+`npm test` already invokes `test:ecology`, which includes the nine realism
 regressions. The original `run-tests.mjs` bytes and its negative controls are
 unchanged. The standalone GLES command requires Linux EGL/GLES libraries and
 checks captured r185 shader compilation and linking only. Its capture adapter
 does not draw. The browser command requires Playwright and an installed
 Chromium binary, optionally supplied with `BELLE_BROWSER_EXECUTABLE`.
+Set `BELLE_CANAL_NATIVE=1` to check the hardware renderer. The default
+uses SwiftShader. Both run the same assertions.
 
 For a manual component comparison, start `npm run dev` and visit
 `/scripts/fixtures/canal-realism.html?water=standard` or
 `/scripts/fixtures/canal-realism.html?water=wildlife`. The fixture can toggle
-existing/enhanced materials, three mapped canal views plus Woodside, and the
-original quality settings. It deliberately omits full-island scenery and
+existing/enhanced materials, three Guide views, Woodside, the Loop Canal
+waterline and the original quality settings. Both finishes share a fixed HDR
+sky in the reflection sampler. It deliberately omits full-island scenery and
 cannot establish full-game performance or appearance acceptance.
 
 ## Acceptance boundaries
@@ -102,9 +131,9 @@ textures must not be described as exact lossless optimization.
 
 ## Validation status
 
-Final source/build receipts are recorded in `TEST_RESULTS.md` and
-`PERFORMANCE_BASELINE.json`. The controlled browser attempt was blocked before
-navigation: the installed Chromium launcher has no browser binary, and the
-official Playwright Chromium download was denied by the environment. No
-rendered screenshot, visual improvement, browser pixel equality, native frame
-time or physical-device result is claimed from the source/GLSL checks.
+The local Chrome checks passed on the RTX 3080 and SwiftShader. Each run
+covered ten pinned comparisons, two motion and quality checks and a phone
+viewport. See `TEST_RESULTS.md` and `PERFORMANCE_BASELINE.json`. The local
+production bundle check held its output in memory and skipped asset copying.
+The full Pages package, native ride and physical iPad remain unqualified for
+this candidate. No release was made.

@@ -1,5 +1,17 @@
 # Belle Isle test evidence
 
+## Canal comparison on the aquatic release · 2026-12-12
+
+GPT-6 Codex integrated only the two canal commits on `615b0772` and tested the code committed as `89e43ac26d8ed63efe9b3561bfe7f5c4b37da15b`. The reports were captured before the local implementation commit. Both recorded the same instrumented input hashes, which match the final source.
+
+The initial standard renderer comparison found zero changed pixels at Woodside. Repeating the same camera on the RTX 3080 showed that the renderer reused a program whose finish uniform remained zero. The correction reuses scene-specific bindings for the banks and water. A later wildlife capture at Sylvan showed a one-unit difference in one color channel on one pixel when a compositor screenshot separated comparisons. The desktop images now come directly from the preserved WebGL canvas. The exact repeat and round-trip hash checks, error assertions, draw counts and collision checks all remain in force.
+
+Loop Canal’s nearest authored margin was 25.36 m from the Guide view. Mapped bank selection finds an edge within 2 m for each Guide camera and sends at most 12 segments. The waterline view exposed sharp intersections between shoal strips. Feathering their ends and sides uses the existing indexed vertex pairs. A test checks their ordering, the existing clock and restoration of the original shader.
+
+With the river and canal flags active, Chrome 158 passed 13 cases on ANGLE D3D11 with the RTX 3080 and 13 on SwiftShader. Each run covered two water renderers, five views, pause and reduced motion, three quality settings and an emulated DPR 2 phone. In all ten camera comparisons per run, the original and enhanced images differed, returning to each finish restored its hash, and the draws, triangle counts and 905 collider records remained unchanged. Neither run reported WebGL or browser errors.
+
+All 45 ecology and 13 shallow water, native fish and aquatic detail tests passed, as did TypeScript. The in-memory production Vite check produced 16 chunks and located the bank, silt, reflection and shoal code. It skipped the runtime asset copy. The local offline slider passed five image-pair checks, keyboard input, pointer dragging and layout checks at widths 390 and 1440. These are component results only. Full Pages package size, gameplay timing, High and Ultra island review and physical iPad checks remain open. There was no publication.
+
 ## River release and freshwater detail · 2026-12-12
 
 GPT-6 Codex verified the river release at `5a34621e08e744363b100ca0c82e86552e36ccce` on main after the dashboard, patrol and Live Earth updates. Three 90-second High trials recorded 14, 4 and 5 intervals over 250 ms while other test activity overlapped. After waiting for the other headless tests to finish, the original unchanged driver passed on Windows Chrome with RTX 3080 and ANGLE D3D11 at 1440 × 900. The test recorded 5,394 frames over 90.0008 s, 59.93 FPS, p95 of 16.8 ms, p99 of 16.9 ms and a maximum of 33.5 ms. No frames exceeded 250 ms in the ride or any of the three synthetic GPS samples. The red Seabreacher dived to 3.99 m and resurfaced. PR 409 merged at `3825f3f920c4a2b0927385f2f9d075022e430f6c`. Hosted graphics checks have separate results. No Metal or physical iPad certification is claimed.
