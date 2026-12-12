@@ -32,8 +32,8 @@ for(const scenario of ['ready','throw','late'])test('software preflight restores
   }};
  return (async()=>{
   const work=prepareCoveredLaunchPrograms(mock as unknown as WebGLRenderer,scene,actor,view);
-  if(scenario==='ready'){await work;assert.deepEqual(submitted,Array.from({length:53},(_,i)=>i));assert.equal(deletes,3);}
-  else{await assert.rejects(work,scenario==='throw'?/native draw failure/:/batch timed out/);assert.equal(deletes,1);}
+  if(scenario==='ready'){await work;assert.deepEqual(submitted,Array.from({length:53},(_,i)=>i));assert.equal(deletes,7);}
+  else{await assert.rejects(work,scenario==='throw'?/native draw failure/:/batch timed out/);assert.equal(deletes,scenario==='throw'?3:1);}
   assert.equal(mock.renderBufferDirect,draw);assert.equal(actor.visible,false);assert.equal(active,target);
   assert.equal(enabled,false);assert.deepEqual(scissor.toArray(),[2,3,7,11]);assert.deepEqual(shadow,{autoUpdate:true,needsUpdate:true});
   mesh.material.dispose();mesh.geometry.dispose();
