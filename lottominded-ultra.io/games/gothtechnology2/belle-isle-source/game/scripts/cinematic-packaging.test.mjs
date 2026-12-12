@@ -20,6 +20,16 @@ test('same explicit icon is available during development',()=>{
  assert.equal(config({command:'serve'}).publicDir,'public');assert.equal(build.publicDir,false);
 });
 
+test('build preloads only the emitted ride sheet and keeps the map low priority',()=>{
+ const plugin=build.plugins.find(p=>p.name==='belle-runtime-assets');
+ const links=bundle=>plugin.transformIndexHtml('',{bundle}).filter(tag=>tag.attrs.rel==='preload').map(tag=>tag.attrs);
+ const map={rel:'preload',as:'fetch',crossorigin:'anonymous',fetchpriority:'low',href:'./belle/map.json'};
+ assert.deepEqual(links({'assets/other.webp':{}}),[map]);
+ assert.deepEqual(links({'assets/ride-thumbnails-abc_123-x.webp':{}}),[
+  {rel:'preload',as:'image',type:'image/webp',fetchpriority:'high',href:'./assets/ride-thumbnails-abc_123-x.webp'},map
+ ]);
+});
+
 test('configuration loads the real preview media adapter alongside the asset plugin',()=>{
  const media=build.plugins.find(plugin=>plugin.name==='belle-preview-media-revalidation');
  assert.equal(typeof media.configurePreviewServer,'function');
