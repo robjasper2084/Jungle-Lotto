@@ -5,6 +5,7 @@ import {waterBurst} from './waterBurst.mjs';
 import {swimOptics} from './swimOptics.ts';
 import {SwimMotion} from './swimMotion.ts';
 import {getDisplayedWater} from './displayedWater.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import type {ParkTerrain} from './terrain.ts';
 import './swimmer.css';
 
@@ -96,11 +97,13 @@ export class Swimmer extends SwimMotion{
  cameraFloor(x:number,z:number,y:number){
   return this.wet&&!this.terrain.land(x,z,y)?this.datum(x,z)-this.swimmingDepth(x,z)+.25:this.terrain.height(x,z,y)+.65;
  }
- optics(camera:T.PerspectiveCamera,reduced:boolean){
+ optics(camera:T.PerspectiveCamera,reduced:boolean,riverRealism=DETROIT_RIVER_REALISM_ENABLED){
   const surface=this.datum(camera.position.x,camera.position.z);const below=this.wet&&camera.position.y<surface-.03&&!this.terrain.land(camera.position.x,camera.position.z,camera.position.y);
-  if(document.body.classList.contains('submerged')!==below)document.body.classList.toggle('submerged',below);
+  // The exterior camera's refraction pass owns river color and depth.
+  const legacyVisuals=below&&(!riverRealism||surface!==0);
+  if(document.body.classList.contains('submerged')!==legacyVisuals)document.body.classList.toggle('submerged',legacyVisuals);
+  if(legacyVisuals)this.submerged.begin(camera.position,reduced?0:this.phase,surface);
   if(below){
-   this.submerged.begin(camera.position,reduced?0:this.phase,surface);
    const depth=Math.min(1,(surface-camera.position.y)/.38);
    camera.fov=60-depth*(12+(reduced?0:Math.sin(this.phase)*.48));
    camera.updateProjectionMatrix();

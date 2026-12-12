@@ -58,3 +58,25 @@ test('ordinary turning at the shipped beach entry exposes multiple existing fish
  assert(Math.hypot(core.current.x-initial.x,core.current.z-initial.z)<1e-9);
  fish.dispose();
 });
+
+test('open river dive shows nearby fish, keeps schools fixed to the river and drops them above water',()=>{
+ const {scene,terrain,surface,shelf}=setup(),camera=new T.PerspectiveCamera(58,16/10,.04,2000);
+ const fish=addNativeFish(scene,map,terrain,shelf,true),baseline=fish.schools.length;
+ const view=(x:number,y:number,time:number)=>{
+  camera.position.set(x,y,661);camera.lookAt(589,-2.1,654);camera.updateMatrixWorld();
+  surface.prepare(time,x,661,time);fish.update(time,x,661,camera);
+ };
+ view(594,-2.3,0);assert(fish.stats.visible>0&&fish.stats.draws<=4);
+ assert(fish.schools.length>baseline&&fish.schools.length<=baseline+25);
+ const paths=new Map(fish.schools.slice(baseline).map(s=>[s.id,nativeFishPose(s,0,0)]));
+ for(const p of paths.values())assert(p.y<-.75&&p.y>-4.5);
+ for(const m of scene.children)if(m instanceof T.InstancedMesh&&m.visible){
+  assert.match(m.name,/LOD 0$/);assert(m.count<=m.instanceMatrix.count);
+ }
+ view(593,-2.3,0);
+ const shared=fish.schools.slice(baseline).filter(s=>paths.has(s.id));
+ assert(shared.length>0);
+ for(const s of shared)assert.deepEqual(nativeFishPose(s,0,0),paths.get(s.id));
+ view(594,3,.1);assert.equal(fish.schools.length,baseline);assert.equal(fish.stats.visible,0);
+ fish.dispose();
+});

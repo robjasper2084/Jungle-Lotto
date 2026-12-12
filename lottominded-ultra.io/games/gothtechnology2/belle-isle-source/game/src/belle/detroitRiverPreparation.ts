@@ -1,0 +1,34 @@
+import type * as T from 'three';
+import {SceneWarmup} from './sceneWarmup.ts';
+
+/** Keep island and auxiliary post compilation within the existing 90-second
+ * hard ceiling. SceneWarmup keeps its original cancellation, epoch, uniform
+ * reflection and async-completion checks. The 3-second draw fence is untouched. */
+export function riverPreparationBudget(islandStarted:number,now:number){
+ const remaining=90_000-(now-islandStarted);
+ if(!Number.isFinite(remaining)||remaining<=0)throw Error('Graphics preparation deadline expired before river optics.');
+ // SceneWarmup permits at most twice its inactivity budget, capped at 90 s.
+ return Math.min(45_000,remaining/2);
+}
+type RiverOpticsPreparation={preparationRoot:T.Scene|null;preparationCamera:T.Camera;prepareCapture:(renderer:T.WebGLRenderer)=>()=>void};
+
+export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:RiverOpticsPreparation,scene:T.Scene,camera:T.Camera,busy:(value:boolean)=>void,islandStarted:number){
+ if(!optics.preparationRoot)return;
+ const deadline=islandStarted+90_000,cancel=new AbortController();
+ const remaining=riverPreparationBudget(islandStarted,performance.now())*2;
+ const expire=()=>cancel.abort(Error('Graphics preparation deadline expired during river optics.'));
+ const checkDeadline=()=>{if(performance.now()>=deadline)expire();cancel.signal.throwIfAborted();};
+ const timeout=setTimeout(expire,Math.ceil(remaining));
+ try{
+  // Three selects linear, untone-mapped world programs on the capture target.
+  // Warm them with the island camera and lights before switching back to display.
+  const restore=optics.prepareCapture(renderer);
+  try{
+   checkDeadline();
+   await new SceneWarmup(renderer,scene,camera,busy).prepare(undefined,cancel.signal);
+  }finally{restore();}
+  checkDeadline();
+  await new SceneWarmup(renderer,optics.preparationRoot,optics.preparationCamera,busy).prepare(undefined,cancel.signal);
+  checkDeadline();
+ }finally{clearTimeout(timeout);}
+}

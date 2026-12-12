@@ -3,6 +3,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,type ParkTerrain} from './terrain.ts';
 import {getDisplayedWater} from './displayedWater.ts';
 import type {BeachShelf} from './shorelineDepth.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
+import {createAquaticDetail,skinCoordinates} from './aquaticDetail.ts';
 
 export const NATIVE_FISH={
  shiner:{name:'Emerald shiner',length:.16,count:24,speed:.34,beat:8.4},
@@ -11,7 +13,7 @@ export const NATIVE_FISH={
  sturgeon:{name:'Lake sturgeon',length:1.85,count:1,speed:.095,beat:1.7}
 } as const;
 export type NativeFishSpecies=keyof typeof NATIVE_FISH;
-export type FishSchool={id:string;species:NativeFishSpecies;x:number;z:number;waterY:number;depth:number;radius:number;count:number;phase:number};
+export type FishSchool={id:string;species:NativeFishSpecies;x:number;z:number;waterY:number;depth:number;radius:number;count:number;phase:number;cruiseDepth?:number};
 type FishTerrain=Pick<ParkTerrain,'land'|'obstructed'|'bridge'>;
 /** Counts and swimming loops are art direction, never a local wildlife census.
  * Only fully contained mapped water disks are admitted, including body length. */
@@ -71,7 +73,7 @@ export function nativeFishPose(s:FishSchool,index:number,time:number){
  const species=NATIVE_FISH[s.species],phase=s.phase+index*2.399963,ring=.34+.62*((index*7%13)/13);
  const a=time*species.speed+s.phase,r=s.radius*.54,offset=s.radius*.38*ring;
  const x=s.x+Math.cos(a)*r+Math.cos(phase)*offset,z=s.z+Math.sin(a)*r*.72+Math.sin(phase)*offset;
- const below=s.species==='sturgeon'?Math.min(s.depth-.4,2.35):Math.min(s.depth-.20,.42+(index%4)*.055);
+ const below=s.cruiseDepth!==undefined?s.cruiseDepth+.23*Math.sin(phase+a*.6):s.species==='sturgeon'?Math.min(s.depth-.4,2.35):Math.min(s.depth-.20,.42+(index%4)*.055);
  return {x,y:s.waterY-below+Math.sin(a*1.4+phase)*.035,z,yaw:Math.atan2(-Math.sin(a),Math.cos(a)*.72),scale:species.length*(.87+(index%5)*.055)};
 }
 export function createNativeFishGeometry(species:NativeFishSpecies,lod:number){
@@ -80,47 +82,140 @@ export function createNativeFishGeometry(species:NativeFishSpecies,lod:number){
  body.scale(slim?.065:long?.10:.095,slim?.09:long?.10:.15,.39);body.translate(0,0,.06);
  const pos=body.attributes.position,color=new Float32Array(pos.count*3),c=new T.Color(),dark=new T.Color(long?0x49534e:slim?0x427a6b:0x596c31),flank=new T.Color(long?0x9b9c85:slim?0xa8c7c1:species==='perch'?0xb3aa51:0x9caa73),belly=new T.Color(0xc5c6ae);
  for(let i=0;i<pos.count;i++){const y=pos.getY(i),z=pos.getZ(i);c.copy(flank).lerp(y>0?dark:belly,Math.min(1,Math.abs(y)/.12));if(species==='perch'&&Math.sin(z*48)>.55)c.lerp(dark,.7);c.toArray(color,i*3);}
- body.setAttribute('color',new T.BufferAttribute(color,3));const parts=[body.toNonIndexed()];body.dispose();
- const fin=(points:number[],hex:number)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();const colors=new Float32Array(points.length);for(let i=0;i<points.length/3;i++)new T.Color(hex).toArray(colors,i*3);g.setAttribute('color',new T.BufferAttribute(colors,3));g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(points.length/3*2),2));parts.push(g);};
- const tailTop=long?.25:.19,finColor=long?0x737e71:slim?0x8eaaa0:0xa68e4d;
- fin([0,0,-.29,0,tailTop,-.57,0,.015,-.47,0,0,-.29,0,.015,-.47,0,-.15,-.54],finColor);
- if(lod<2){for(const side of [-1,1])fin([side*.055,-.025,.15,side*.21,-.08,-.04,side*.065,-.07,-.11],finColor);
-  fin([0,.1,.17,0,.26,-.05,0,.09,-.25],finColor);
-  for(const side of [-1,1]){const eye=new T.SphereGeometry(.016,lod?6:10,lod?4:6);eye.scale(.4,1,1);eye.translate(side*.046,.038,.36);const n=eye.attributes.position.count,colors=new Float32Array(n*3);for(let i=0;i<n;i++)new T.Color(0x101e1c).toArray(colors,i*3);eye.setAttribute('color',new T.BufferAttribute(colors,3));parts.push(eye.toNonIndexed());eye.dispose();}
+ body.setAttribute('color',new T.BufferAttribute(color,3));
+ if(long){
+  // Continue the skin over the tapered rostrum, keeping the eyes behind the taper.
+  for(let i=0;i<pos.count;i++){
+   const t=T.MathUtils.smoothstep(pos.getZ(i),.35,.46);
+   pos.setXYZ(i,pos.getX(i)*(1-.38*t),pos.getY(i)*(1-.55*t)-.023*t,pos.getZ(i)+.087*t*t);
+  }
+  body.computeVertexNormals();
  }
- if(long&&lod<2){for(let j=0;j<8;j++){const z=.29-j*.075;fin([-.025,.08,z-.02,0,.135,z,.025,.08,z+.02],0xc3c4aa);}fin([0,-.05,.38,0,-.06,.62,.03,-.03,.39],0xa6aa91);}
- const geometry=mergeGeometries(parts)!;parts.forEach(g=>g.dispose());geometry.computeBoundingSphere();geometry.boundingSphere!.radius+=.08;return geometry;
+ const parts=[body.toNonIndexed()];body.dispose();
+ const fin=(points:number[],hex:number)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();const colors=new Float32Array(points.length);for(let i=0;i<points.length/3;i++)new T.Color(hex).toArray(colors,i*3);g.setAttribute('color',new T.BufferAttribute(colors,3));g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(points.length/3*2),2));parts.push(g);};
+ const finColor=long?0x737e71:slim?0x8eaaa0:species==='perch'?0xb4763b:0x958551;
+ const height=slim?.09:long?.10:.15,width=slim?.065:long?.10:.095;
+ // Fan the rays from a shared root inside the body. Offsetting the centre
+ // gives the membrane a small fold that catches light as the fish turns.
+ const fan=(base:number[],edge:number[][],tint:number)=>{
+  for(let i=1;i<edge.length;i++){
+   const [a,b]=[edge[i-1],edge[i]],mid=a.map((v,k)=>(v+b[k])*.5+(k===0?.0018:0));
+   fin([...base,...a,...mid],tint);fin([...base,...mid,...b],new T.Color(tint).multiplyScalar(.73).getHex());
+  }
+ };
+ if(lod===0){
+  const reach=long?.20:slim?.118:.145;
+  fan([0,0,-.245],[[0,.044,-.32],[0,reach*.84,-.505],[0,reach,-.565],[0,reach*.69,-.54],[0,.032,-.478],[0,.006,-.467],[0,-.056,-.49],[0,-.118,-.544],[0,-.11,-.506],[0,-.036,-.32]],finColor);
+  const top=height*(long?1.35:1.54),offset=long?-.14:0;
+  fan([0,height*.45,offset],[[0,height*.67,.15+offset],[0,top,.086+offset],[0,top*.94,.04+offset],[0,top*.82,-.018+offset],[0,top*.63,-.106+offset],[0,height*.48,-.163+offset]],dark.getHex());
+  if(!slim&&!long)fan([0,.05,-.134],[[0,.115,-.075],[0,.176,-.118],[0,.157,-.18],[0,.135,-.218],[0,.061,-.244]],finColor);
+  for(const side of [-1,1]){
+   fan([side*width*.91,-.018,.163],[[side*width,-.012,.14],[side*.148,-.044,.062],[side*.17,-.085,-.018],[side*.156,-.092,-.038],[side*.137,-.093,-.033],[side*width,-.057,.107]],finColor);
+   fan([side*.02,-height*.62,.018],[[side*.05,-height*.82,.02],[side*.069,-height*1.22,-.054],[side*.072,-height*1.23,-.092],[side*.026,-height*.64,-.086]],finColor);
+  }
+ }else{
+  fin([0,0,-.25,0,long?.20:.145,-.57,0,.015,-.47,0,0,-.25,0,.015,-.47,0,-.13,-.54],finColor);
+  if(lod===1){
+   for(const side of [-1,1])fin([side*.055,-.025,.15,side*.17,-.08,-.04,side*.065,-.07,-.11],finColor);
+   fin([0,height*.50,.17,0,height*1.54,.02,0,height*.45,-.19],finColor);
+  }
+ }
+ if(lod<2)for(const side of [-1,1]){
+  const eyeY=height*.28,eyeX=width*Math.sqrt(1-.28**2-(.28/.39)**2);
+  const eye=new T.SphereGeometry(slim?.016:.021,lod?6:10,lod?4:6);
+  eye.scale(.54,1,1);eye.translate(side*eyeX,eyeY,.34);
+  const n=eye.attributes.position.count,colors=new Float32Array(n*3);
+  for(let i=0;i<n;i++)new T.Color(Math.abs(eye.attributes.position.getX(i))>eyeX+.006?0x08161a:0xcfad64).toArray(colors,i*3);
+  eye.setAttribute('color',new T.BufferAttribute(colors,3));parts.push(eye.toNonIndexed());eye.dispose();
+ }
+ if(long&&lod<2){
+  for(let j=0;j<8;j++){const z=.29-j*.075,y=height*Math.sqrt(1-((z-.06)/.39)**2);fin([-.02,y-.02,z-.03,0,y+.019,z,.02,y-.02,z+.022],0xc3c4aa);}
+ }
+ const geometry=mergeGeometries(parts)!;
+ geometry.userData.bodyVertices=parts[0].attributes.position.count;
+ parts.forEach(g=>g.dispose());geometry.computeBoundingSphere();geometry.boundingSphere!.radius+=.08;return geometry;
 }
 
-export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shelf:BeachShelf){
- const schools=planNativeFish(map,terrain,shelf),surface=getDisplayedWater(scene),dummy=new T.Object3D(),frustum=new T.Frustum(),matrix=new T.Matrix4(),time={value:0};
+// Stable world cells populate open water outside the authored beach shelf.
+// Recycling the distant row leaves nearby schools on their original paths.
+const cellSize=9,cellCount=5,riverSlots=cellCount*cellCount;
+export function openRiverSchool(ix:number,iz:number):FishSchool{
+ const hash=(Math.imul(ix,73856093)^Math.imul(iz,19349663))>>>0;
+ const species:NativeFishSpecies=hash%13===0?'sturgeon':hash%3===0?'perch':hash%7===0?'shiner':'walleye';
+ return {id:'channel-'+ix+'-'+iz,species,x:(ix+.5)*cellSize,z:(iz+.5)*cellSize,
+  depth:5.52,waterY:0,radius:3.4,count:Math.min(10,NATIVE_FISH[species].count),phase:(hash%628)*.01,
+  cruiseDepth:species==='sturgeon'?3.75:species==='shiner'?1.15:1.65+(hash%19)*.095};
+}
+export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shelf:BeachShelf|undefined,river=DETROIT_RIVER_REALISM_ENABLED){
+ const schools=shelf?planNativeFish(map,terrain,shelf):[],surface=getDisplayedWater(scene),dummy=new T.Object3D(),frustum=new T.Frustum(),matrix=new T.Matrix4(),time={value:0};
+ const permanent=schools.length;
+ const detail=river&&surface&&typeof document!=='undefined'?createAquaticDetail(scene,map,terrain,surface,shelf):undefined;
  const pools=(Object.keys(NATIVE_FISH) as NativeFishSpecies[]).flatMap(species=>[0,1,2].map(lod=>{
-  const capacity=Math.max(1,schools.filter(s=>s.species===species).reduce((n,s)=>n+s.count,0));
+  const reserve=river&&lod===0?riverSlots*Math.min(10,NATIVE_FISH[species].count):0;
+  const capacity=Math.max(1,reserve+schools.filter(s=>s.species===species).reduce((n,s)=>n+s.count,0));
   const geometry=createNativeFishGeometry(species,lod),phase=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);geometry.setAttribute('fishPhase',phase);
   const material=new T.MeshStandardMaterial({name:NATIVE_FISH[species].name+' · wet scales',vertexColors:true,roughness:.34,metalness:.09,side:T.DoubleSide});
+  if(detail&&lod===0){
+   skinCoordinates(species,geometry,geometry.userData.bodyVertices);
+   material.map=detail.scales;material.normalMap=detail.relief;material.normalScale.setScalar(.55);
+  }
   material.onBeforeCompile=shader=>{shader.uniforms.fishTime=time;shader.vertexShader='uniform float fishTime;attribute float fishPhase;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\nfloat tailWeight=smoothstep(.10,.55,-position.z);transformed.x+=sin(fishTime*${NATIVE_FISH[species].beat.toFixed(2)}+fishPhase-position.z*6.)*.068*tailWeight;`);};
-  material.customProgramCacheKey=()=>'native-fish-tail-v1-'+species;
+  if(detail&&lod===0){
+   const tail=material.onBeforeCompile;
+   material.onBeforeCompile=(shader,renderer)=>{
+    tail.call(material,shader,renderer);
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+     float atlasOffset=.5*step(.5,fract(fishPhase*.618034));
+     vMapUv.x+=atlasOffset;
+     vNormalMapUv.x+=atlasOffset;`);
+   };
+  }
+  material.customProgramCacheKey=()=>'native-fish-tail-v2-'+species+(material.map?'-scales':'');
   const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.name=NATIVE_FISH[species].name+' · LOD '+lod;mesh.count=0;mesh.visible=false;mesh.frustumCulled=true;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.boundingSphere=new T.Sphere(new T.Vector3(),0);scene.add(mesh);
   return {species,lod,mesh,phase};
  }));
  const envelopes=schools.map(s=>new T.Sphere(new T.Vector3(s.x,s.waterY-s.depth*.5,s.z),Math.hypot(s.radius+NATIVE_FISH[s.species].length,s.depth)+.4));
  const stats={plannedFish:schools.reduce((n,s)=>n+s.count,0),plannedSchools:schools.length,visible:0,schools:0,draws:0,triangles:0,species:[...new Set(schools.map(s=>NATIVE_FISH[s.species].name))],visibleSpecies:[] as string[],culledSchools:0,poseUpdates:0,clock:0};
  let quality='high',previous:number|undefined,lastPose=-Infinity,wasRunning=false;
- const eye=new T.Vector3();const selections=new Int8Array(schools.length).fill(-1);let viewKey='';
+ const eye=new T.Vector3();const selections=new Int8Array(permanent+(river?riverSlots:0)).fill(-1);let viewKey='',channelKey='';
+ function selectChannel(){
+  if(!river||!surface)return false;
+  const cx=Math.floor(eye.x/cellSize),cz=Math.floor(eye.z/cellSize);
+  const key=eye.y<.22&&!surface.datum(eye.x,eye.z)?cx+','+cz:'';
+  if(key===channelKey)return false;
+  channelKey=key;schools.length=envelopes.length=permanent;
+  if(key)for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+   const s=openRiverSchool(cx+dx,cz+dz);
+   if(shelf?.sample(s.x,s.z)||surface.datum(s.x,s.z)||!surface.isWater(s.x,s.z)||
+      terrain.bridge(s.x,s.z).active||terrain.obstructed(s.x,s.z,4.5))continue;
+   schools.push(s);
+   envelopes.push(new T.Sphere(new T.Vector3(s.x,-s.cruiseDepth!,s.z),s.radius+NATIVE_FISH[s.species].length));
+  }
+  stats.plannedSchools=schools.length;stats.plannedFish=schools.reduce((n,s)=>n+s.count,0);
+  return true;
+ }
  return {stats,schools,setQuality(q:string){quality=q;viewKey='';},
   update(now:number,x:number,z:number,camera:T.Camera,running=true,reduced=false){
    const dt=previous===undefined?0:now-previous;previous=now;
    if(running&&wasRunning&&dt>0&&dt<=.5)time.value+=reduced?dt*.25:dt;wasRunning=running;
    stats.clock=time.value;camera.updateMatrixWorld();matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(matrix);camera.getWorldPosition(eye);
-   const range=quality==='smooth'?40:quality==='automatic'?95:125;let changed=false;
-   for(let i=0;i<schools.length;i++){const d=eye.distanceTo(envelopes[i].center),lod=d<28?0:d<65?1:2;const selection=d<range+envelopes[i].radius&&frustum.intersectsSphere(envelopes[i])?lod:-1;if(selection!==selections[i])changed=true;selections[i]=selection;}
+   detail?.update(time.value,eye,frustum,quality);
+   const range=quality==='smooth'?40:quality==='automatic'?95:125;let changed=selectChannel();
+   for(let i=0;i<schools.length;i++){
+    const d=eye.distanceTo(envelopes[i].center),lod=d<28?0:d<65?1:2;
+    const selection=d<(i>=permanent?18:range+envelopes[i].radius)&&frustum.intersectsSphere(envelopes[i])?lod:-1;
+    if(selection!==selections[i])changed=true;selections[i]=selection;
+   }
    const key=quality+':'+running+':'+reduced;
    if(!changed&&key===viewKey&&time.value-lastPose<1/30)return;viewKey=key;lastPose=time.value;stats.poseUpdates++;stats.visible=stats.schools=stats.draws=stats.triangles=stats.culledSchools=0;stats.visibleSpecies=[];
    for(const p of pools){p.mesh.count=0;p.mesh.boundingSphere!.makeEmpty();}
    for(let si=0;si<schools.length;si++){const s=schools[si],lod=selections[si];if(lod<0){stats.culledSchools++;continue;}const pool=pools.find(p=>p.species===s.species&&p.lod===lod)!;let visible=0;
     for(let i=0;i<s.count;i++){const p=nativeFishPose(s,i,time.value);
-     const wet=s.waterY===0?shelf.sample(p.x,p.z):undefined;
-     if(s.waterY===0&&!wet)continue;
+     const wet=s.waterY===0?shelf?.sample(p.x,p.z):undefined;
+     if(s.cruiseDepth!==undefined){
+      if(wet||!surface?.isWater(p.x,p.z)||surface.datum(p.x,p.z)||terrain.bridge(p.x,p.z).active)continue;
+     }else if(s.waterY===0&&!wet)continue;
+     if((p.x-eye.x)**2+(p.y-eye.y)**2+(p.z-eye.z)**2<.6)continue;
      // Never intersect the modeled sediment, wave trough or another water body.
      const level=surface?.height(p.x,p.z)??s.waterY,bodyRadius=NATIVE_FISH[s.species].length*.17;
      p.y=Math.min(p.y,level-bodyRadius-.06);p.y=Math.max(p.y,s.waterY-(wet?.depth??s.depth)+bodyRadius+.06);
@@ -130,6 +225,6 @@ export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shel
    }
    for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.phase.needsUpdate=true;stats.draws++;stats.triangles+=p.mesh.count*p.mesh.geometry.attributes.position.count/3;}}
   },
-  dispose(){for(const p of pools){p.mesh.removeFromParent();p.mesh.dispose();p.mesh.geometry.dispose();p.mesh.material.dispose();}}
+  dispose(){detail?.dispose();for(const p of pools){p.mesh.removeFromParent();p.mesh.dispose();p.mesh.geometry.dispose();p.mesh.material.dispose();}}
  };
 }
