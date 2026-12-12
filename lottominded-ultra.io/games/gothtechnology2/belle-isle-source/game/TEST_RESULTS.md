@@ -15,6 +15,15 @@ visits, down from 5,969 ms. Two desktop runs with all scenes reached Ready at
 for the throttle settings. These development measurements do not establish
 production timing or physical device performance.
 
+The production-based candidate at `47a0756e` passed the original 90-second
+High desktop ride on Windows Chrome 158 with an RTX 3080 at 1440 × 900.
+It recorded 5,389 frames, 59.88 FPS, p95 of 16.8 ms and a maximum of 33.4 ms.
+The ride and all three synthetic GPS samples had zero stalls over 250 ms.
+The local client used all seven Pages flags with matching local media.
+The HTML hook now also supports packaging checks without a Vite context.
+All 49 emitted client files matched the profiled build byte for byte after
+that correction. TypeScript and all 117 focused tests passed.
+
 ## River release and freshwater detail · 2026-12-12
 
 GPT-6 Codex verified the river release at `5a34621e08e744363b100ca0c82e86552e36ccce` on main after the dashboard, patrol and Live Earth updates. Three 90-second High trials recorded 14, 4 and 5 intervals over 250 ms while other test activity overlapped. After waiting for the other headless tests to finish, the original unchanged driver passed on Windows Chrome with RTX 3080 and ANGLE D3D11 at 1440 × 900. The test recorded 5,394 frames over 90.0008 s, 59.93 FPS, p95 of 16.8 ms, p99 of 16.9 ms and a maximum of 33.5 ms. No frames exceeded 250 ms in the ride or any of the three synthetic GPS samples. The red Seabreacher dived to 3.99 m and resurfaced. PR 409 merged at `3825f3f920c4a2b0927385f2f9d075022e430f6c`. Hosted graphics checks have separate results. No Metal or physical iPad certification is claimed.

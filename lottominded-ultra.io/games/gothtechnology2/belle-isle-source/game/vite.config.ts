@@ -8,8 +8,9 @@ import type {HtmlTagDescriptor,IndexHtmlTransformContext} from 'vite';
 
 // The parser can request the small chooser sheet before executing the entry.
 // Read Vite's emitted name so an atlas-free validation build makes no request.
-function startupHead(_html:string,{bundle}:IndexHtmlTransformContext){
+function startupHead(_html:string,context?:IndexHtmlTransformContext){
  const tags:HtmlTagDescriptor[]=[{tag:'link',attrs:{rel:'icon',type:'image/svg+xml',href:'./favicon.svg'},injectTo:'head'}];
+ const bundle=context?.bundle;
  if(!bundle)return tags;
  const atlas=Object.keys(bundle).find(name=>/^assets\/ride-thumbnails-[\w-]+\.webp$/.test(name));
  if(atlas)tags.push({tag:'link',attrs:{rel:'preload',as:'image',type:'image/webp',fetchpriority:'high',href:'./'+atlas},injectTo:'head-prepend'});
