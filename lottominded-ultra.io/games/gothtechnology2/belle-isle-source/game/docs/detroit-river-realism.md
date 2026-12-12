@@ -1,0 +1,88 @@
+# Detroit River realism candidate
+
+Status: isolated opt-in implementation; native and physical-device release verification is pending. The feature flag defaults off; the new validation build explicitly enables it. Do not infer a release approval from these implementation or software-compiler results.
+
+## Source and scope
+
+Base: `robjasper2084/Jungle-Lotto` main `2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca` (tree `043e9e061bc29868641bd961b08de165f309d9e7`). Integration branch: `upgrade-redesign-detroit-river-realism-20261212`.
+
+Actual integration/review model: GPT-6 Astra Pro. Underwater and bed/foam implementation agents: GPT-6 Sol, high reasoning, as specified by the repository instructions. The change was made in isolated worktrees; no production branch or generated distribution is edited.
+
+The implementation extends both the standard water renderer and the production wildlife-preview renderer. It changes river appearance. Exact pixel equivalence with the previous water is therefore not a valid acceptance claim; unrelated scenery, display resolution, contacts, collisions and reflection/shadow policies retain their original requirements.
+
+## Implemented behavior
+
+| Area | Implementation | Boundaries |
+| --- | --- | --- |
+| Surface | Advect existing normal detail, add filtered fine capillary normals over the existing displaced swells, and form localized boil/ring normals and aerated streaks downstream of mapped MacArthur Bridge pier noses. | Constant-cost nearest-pier calculation; no new surface draw, sampler, texture or displaced geometry. The drift is authored visual movement, not a surveyed current field or a new force on boats. |
+| Reflection | Water IOR 1.333, normal-incidence reflectance about 2.04%, and Schlick Fresnel in the existing PBR, photographic/HDR and shoreline paths. | Existing sky/urban reflection sources and refresh cadence are retained. Shallow water approaches full reflection at grazing incidence. |
+| Sediment and transmission | One mutable RGB absorption/scattering profile controls the main river, shallow shelf, foam and underwater view. Existing shelf depth determines above-water transmission. | Coefficients are art calibration per world metre, not sampled Detroit River water chemistry. No invented depth map. |
+| Underwater | Scene-depth-bounded RGB extinction, green/brown scattering, near-field suspended sediment and short sunlight shafts. The effect reads the refracted color and matching depth coordinates. | Uses the existing full-resolution color/depth capture and single post pass, including its MSAA policy. No separate particle draw or raymarch target. The existing screen-space reconstruction cannot show off-screen objects. |
+| Foam | Warm grey/tan sediment tint for shoreline wash, breakers, traffic wakes, boat wakes and hull spray; fresh aeration stays lighter. | Original geometry, contact masks, lifetimes and wake placement are retained. Foam appearance is not used to label pollution. |
+| Riverbed | Procedural silt, limestone-like bands and gravel variation on the existing shelf/bed, with depth- and turbidity-attenuated caustics. | Visual material variation only. Existing topography and collision authority are retained; surveyed limestone shelves have not been introduced. |
+| Sky and motion | Existing time-of-day/cloud lighting drives direct sunlight and reflected color. Reduced motion freezes the shared water clock; pause, co-op pause, blocked input and suspended XR stop fallback motion. | Optional weather remains optional. Separate scenes do not share mutable lighting or weather state. |
+
+In the production wildlife path, the existing two-pass underwater compositor is retained. A build without wildlife opts into that same compositor when the river flag is enabled; its prior legacy swimmer alone did not have that capture/post pair.
+
+The feature is controlled by `VITE_BELLE_RIVER_REALISM=1`. Without the flag, original water hooks and the original underwater fragment source remain intact. Lagoons keep their original optics. The legacy exterior swimmer's teal volume/CSS overlay is disabled only while the new river optics own that view, avoiding double attenuation.
+
+## Startup and renderer ownership
+
+River preparation runs under the existing loading state. It prepares the scene's actual linear color-capture output configuration and the lightless full-screen output materials. The same full-resolution capture target is retained for first use and later waterline crossings. Renderer targets, viewport/scissor and state must be restored after success or failure.
+
+The island plus auxiliary preparation share the original absolute 90-second ceiling. The original three-second strict GPU draw-completion deadline, asynchronous link/reflection checks, epoch invalidation, acceptance-driver hashes and frame accounting remain unchanged. Compiling a shader does not prove that the first draw will meet the deadline. Context restoration still follows the existing full startup recovery path.
+
+## Reproduce
+
+From `lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game` with the pinned lockfile and Node 24:
+
+```sh
+npm ci
+npm run check
+npm test
+npm run test:river-realism
+```
+
+To build the actual production-detail path with the candidate enabled:
+
+```sh
+BELLE_PAGES_DISTRICT_ASSETS=1 \
+VITE_POLYHAVEN_ROCK_PREVIEW=1 \
+VITE_JEFFERSON_ECOLOGY_PREVIEW=1 \
+VITE_BELLE_LIVING_ISLAND_PREVIEW=1 \
+VITE_BELLE_SPATIAL_AUDIO_PREVIEW=1 \
+VITE_STAGED_BELLE_ARCHITECTURE=1 \
+VITE_BELLE_WILDLIFE_PREVIEW=1 \
+VITE_BELLE_RIVER_REALISM=1 npm run build
+```
+
+Supplemental shader compilation requires a machine with surfaceless EGL and GLES 3 libraries:
+
+```sh
+node scripts/detroit-river-programs.mjs /tmp/detroit-river-programs
+python scripts/detroit-river-gles.py /tmp/detroit-river-programs
+```
+
+The source-capture script expands actual material hooks with the pinned Three r185 implementation. It covers original/realistic standard and wildlife water, shelf/offshore materials, foam, bed and underwater post, with both screen and linear capture output variants. The Python runner actually compiles and links these expanded GLSL pairs on EGL/GLES. This is a shader compatibility check, not a browser simulation, screenshot, or native performance measurement.
+
+`.github/workflows/belle-detroit-river.yml` builds with the flag plus all six production visual flags and runs the unchanged original desktop 90-second acceptance driver on macOS/Chrome. Its original driver blob pin is `c722b5810a7693e5ece72ed00b4401e7cde7267a`. The workflow contains no deployment or merge step. A normal above-water ride does not establish first-dive behavior or physical M1 iPad compatibility.
+
+## Recorded local validation
+
+Tested runtime commit `71d055c34a6d05ea18d9c42a26f87d0fcea01972` has tree `aa99cda2a88f4bc392220dc4ecb93f346f1d76a9`. TypeScript passed. The complete game test command passed 3,203 aggregate executions, with zero failures and four unchanged skips; all 20 river-specific tests passed. The production-detail build with all six visual flags plus the river opt-in passed its existing lossless packing checks. All 76 expanded shader pairs compiled and linked on Mesa GLES 3.2 / llvmpipe, and the final integration regenerated those exact sources. Detailed results are in `TEST_RESULTS.md`, `PERFORMANCE_BASELINE.json` and `docs/detroit-river-gles-report.json`.
+
+The local runtime has no usable Chrome binary or physical M1 iPad. The GLES check did not render pixels. Native performance and visual acceptance therefore remain pending.
+
+## Required visual and release review
+
+Before enabling the feature in a release, capture actual High and Ultra gameplay on the exact candidate: clear sun, overcast, rain, sunset and night; nadir and grazing surface angles; shoreline, near/far patch seam and bridge pilings; stationary and moving hull foam; shallow/deep water and first waterline crossing; and reduced motion. Compare stable views to ensure unaffected scenery, architecture, shadows, reflections, contact geometry and collisions remain correct. Water itself intentionally changes.
+
+Retain the original 90-second foreground run, desktop p95 at most 50 ms (preferred 40 ms), zero intervals over 250 ms, strict startup checks, physical M1 iPad evidence, and final complete Pages package at most 1,024 MiB. No local software GLES result certifies any of those native limits. First-submersion capture allocation/draw cost, High/Ultra pixel review, and later vehicle/light topology changes need native evidence.
+
+## Environmental references and calibration limits
+
+- [Detroit River Canadian Cleanup aesthetics assessment](https://detroitriver.ca/wp-content/uploads/2022/02/BUI-11_FINAL_DR-Aesthetics-Assessment-Report_withappendix-FINAL-ua.pdf), published 2014, observations from 2011–2013: describes blue/blue-green water in sunny conditions, grey under overcast skies, and variable turbidity. Natural foam can be tan/brown or white. The report did not find a consistent local rainfall/wind relationship in its measured turbidity series. The candidate's bounded weather response is an artistic control, not a fitted forecast model.
+- [USGS measured and modeled velocities near Belle Isle, 2014–2017](https://www.usgs.gov/data/measured-and-modeled-water-velocities-detroit-river-near-belle-isle-2014-2017): supplies measured depths and velocities plus modeled shear/vorticity around reef remediation. These data have not been imported into this candidate. A surveyed spatial current or bathymetry update needs a separate source/coordinate/collision review.
+- [Physically Based Rendering, transmittance](https://pbr-book.org/4ed/Volume_Scattering/Transmittance): basis for exponential attenuation. The implementation is a bounded artistic approximation of an absorbing/scattering medium, not a full multiple-scattering or hydrodynamic solver.
+
+Industrial surroundings influence the rendered reflections through the existing scene and sky. No blanket pollution tint or invented contamination classification is applied.

@@ -1,5 +1,23 @@
 # Belle Isle test evidence
 
+## Detroit River realism · opt-in candidate · 2026-12-12
+
+Runtime commit: `71d055c34a6d05ea18d9c42a26f87d0fcea01972`, tree `aa99cda2a88f4bc392220dc4ecb93f346f1d76a9`, based on main `2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`. The published runtime tree exactly matches the tested local tree. Subsequent evidence files change documentation only. Actual integration/review model: **GPT-6 Astra Pro**; underwater and bed/foam implementation agents: **GPT-6 Sol High**. See [implementation and calibration notes](docs/detroit-river-realism.md).
+
+| Check | Observed result |
+| --- | --- |
+| TypeScript | `npm run check` passed. |
+| Complete game test command | `npm test` exited 0: **3,203 passes, zero failures, four unchanged skips**, across 14 invocations / 3,207 aggregate test executions. This includes the new 20/20 river-specific cases. Counts include repeated groups, not 3,207 distinct tests. |
+| Actual shader compilation | **76/76** expanded Three r185 GLSL program pairs compiled and linked on Mesa GLES 3.2 / llvmpipe. Covers screen and linear capture output, original and realistic standard/wildlife water, shelf/offshore, bed, foam and underwater post. Final integration regenerates identical expanded programs. [Machine-readable report](docs/detroit-river-gles-report.json). This check produces no pixels and is not native performance evidence. |
+| Production-detail build | `npm run build` passed with all six Pages visual flags, district assets, and `VITE_BELLE_RIVER_REALISM=1`. Existing lossless landmark and startup packagers passed their round-trip checks. Tracked generated asset bytes are unchanged; the only generated metadata difference was `buildMs`, whose exact original bytes were restored. |
+| Native / physical device / visual / complete Pages package | **Pending.** No new native p95, stall count, screenshot, physical M1 iPad result or complete Pages package size is claimed. |
+
+The first full test attempt stopped at three missing sibling hero-model fixture errors in the sparse checkout. The exact tracked model directories were restored; all affected tests then passed and the complete command above was rerun successfully. No original assertion or skip was changed.
+
+Implementation review corrected the production wildlife renderer path, legacy swimmer double attenuation, no-weather reduced motion/pause behavior, true grazing-angle shoreline Fresnel, and first-submersion capture-output shader preparation. Capture and lightless post variants use the actual full-resolution target and existing GPU preparation lane within one original 90-second startup ceiling. The original three-second strict draw fence and acceptance driver remain unchanged.
+
+The feature defaults off. `.github/workflows/belle-detroit-river.yml` enables it with full production detail and uses the unchanged native desktop 90-second driver, blob `c722b5810a7693e5ece72ed00b4401e7cde7267a`. This workflow is validation only. Full first-dive coverage, later lighting/vehicle variants, matched High/Ultra review, physical M1 iPad, the original p95/stall limits and final 1,024 MiB package ceiling still require evidence. No merge or deployment is part of this candidate.
+
 ## #401 → #403 → #404 · current-main reconciliation · 2026-12-11
 
 The user explicitly retained verification before release. The integration owner is the ordered-release session on `upgrade-redesign-release-main-reconcile-20261211`; actual model: **GPT-6 Astra Pro**. No PR in this sequence has been merged or deployed by this work.

@@ -132,5 +132,162 @@
         "scope": "Local functional/build evidence. Final #403 evidence and this #404 record change documentation only; native and physical acceptance remain unqualified."
       }
     ]
+  },
+  "detroitRiverRealismCandidate": {
+    "recordedAt": "2026-12-12T00:40:11-05:00",
+    "status": "opt-in implementation; native and physical-device acceptance pending",
+    "baseCommit": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "testedRuntimeCommit": "71d055c34a6d05ea18d9c42a26f87d0fcea01972",
+    "testedRuntimeTree": "aa99cda2a88f4bc392220dc4ecb93f346f1d76a9",
+    "featureFlag": "VITE_BELLE_RIVER_REALISM=1",
+    "enabledInProduction": false,
+    "models": {
+      "integrationAndReview": "GPT-6 Astra Pro",
+      "underwaterAndBedFoam": "GPT-6 Sol High"
+    },
+    "environment": {
+      "node": "24.24.0",
+      "three": "0.185.1",
+      "lockfileSHA256": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2"
+    },
+    "typecheck": {
+      "command": "npm run check",
+      "exitCode": 0
+    },
+    "fullGameTests": {
+      "command": "npm test",
+      "exitCode": 0,
+      "groups": 14,
+      "aggregateExecutions": true,
+      "tests": 3207,
+      "pass": 3203,
+      "fail": 0,
+      "skipped": 4,
+      "cancelled": 0,
+      "riverTests": 20,
+      "groupCounts": {
+        "tests": [
+          24,
+          1,
+          144,
+          2285,
+          7,
+          257,
+          51,
+          36,
+          50,
+          19,
+          174,
+          134,
+          5,
+          20
+        ],
+        "pass": [
+          24,
+          1,
+          144,
+          2281,
+          7,
+          257,
+          51,
+          36,
+          50,
+          19,
+          174,
+          134,
+          5,
+          20
+        ],
+        "fail": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "skipped": [
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cancelled": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "shaderCompilation": {
+      "report": "docs/detroit-river-gles-report.json",
+      "reportSHA256": "9add05bfe4abc3f108d10aa0b617baad003c4f9e22da1c5c4d7688cb9d5dedb0",
+      "passed": 76,
+      "failed": 0,
+      "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "api": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+      "expandedSourcesReconfirmedAfterIntegration": true,
+      "renderedPixels": false,
+      "nativePerformance": false
+    },
+    "productionDetailBuild": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "flags": {
+        "BELLE_PAGES_DISTRICT_ASSETS": "1",
+        "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+        "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+        "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+        "VITE_BELLE_RIVER_REALISM": "1"
+      },
+      "existingLosslessPackagersPassed": true,
+      "trackedGeneratedAssetChanges": [],
+      "timingOnlyMetadataRestored": true
+    },
+    "nativePerformance": {
+      "status": "pending",
+      "workflow": "belle-detroit-river.yml",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "p95Ms": null,
+      "stallsOver250Ms": null,
+      "seconds": null,
+      "physicalM1iPadVerified": false,
+      "highUltraVisualReview": null,
+      "finalPagesPackageMiB": null
+    },
+    "releaseQualified": false,
+    "calibration": "Optical coefficients and southwest visual drift are authored. No surveyed current force or new bathymetric collision geometry is claimed."
   }
 }
