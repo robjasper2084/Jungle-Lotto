@@ -12,7 +12,8 @@ const makeButton=(label:string,accessibleLabel=label)=>{
  return button;
 };
 
-export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocked:()=>boolean){
+export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocked:()=>boolean,
+ audio:{readonly effectsEnabled:boolean;setVehicleEffects:(enabled:boolean,event:Event)=>void}){
  const panel=get('cadillac-hydraulic-panel'),hop=get('hop');
  const touchDrive=get('cadillac-touch-drive'),wheel=get('cadillac-touch-wheel'),arrows=get('cadillac-touch-arrows');
  const stickMode=get<HTMLSelectElement>('cadillac-steering-mode');
@@ -76,20 +77,40 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
  hold(get<HTMLButtonElement>('cadillac-lower'),'lower');
  const targets=hydraulicGroups.map(group=>{
   const button=makeButton(group.short,group.label);
-  button.onclick=()=>{const suspension=current()?.hydraulics;if(suspension&&!blocked()){suspension.group=group.key;refreshSelection();}};
+  button.onclick=()=>{const suspension=current()?.hydraulics;if(suspension&&!blocked()){suspension.select(group.key);refreshSelection();}};
   get('cadillac-hydraulic-targets').append(button);
   return {key:group.key,button};
  });
  const status=get('cadillac-hydraulic-status'),height=get('cadillac-hydraulic-height');
+ const threeWheel=(['left','right'] as const).map(side=>{
+  const button=get('cadillac-three-'+side);
+  button.onclick=()=>{
+   const ride=current();if(!ride?.hydraulics||blocked())return;
+   ride.hydraulics.toggleThreeWheel(side);refreshSelection();
+  };
+  return {side,button};
+ });
+ const sound=get('cadillac-pump-sound');
+ sound.onclick=event=>{
+  if(blocked()||!current()?.hydraulics)return;
+  audio.setVehicleEffects(!audio.effectsEnabled,event);refreshSelection();
+ };
  function refreshSelection(){
-  const hydraulics=current()?.hydraulics,selection=hydraulics?.group;
-  if(hydraulics&&!panel.hidden){
-   const cm=Math.round(hydraulics.selectedHeight*100);
-   const label=(cm>0?'+':'')+cm+' cm';
-   if(height.textContent!==label)height.textContent=label;
+  const hydraulics=current()?.hydraulics;
+  if(!hydraulics||panel.hidden)return;
+  const cm=Math.round(hydraulics.selectedHeight*100);
+  const label=hydraulics.threeWheel?'3-wheel · '+hydraulics.threeWheel:(cm>0?'+':'')+cm+' cm';
+  if(height.textContent!==label)height.textContent=label;
+  if(status.textContent!==hydraulics.feedback)status.textContent=hydraulics.feedback;
+  for(const {side,button} of threeWheel){
+   const pressed=String(hydraulics.threeWheel===side);
+   if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
   }
+  const name=audio.effectsEnabled?'Sound on':'Sound off';
+  if(sound.textContent!==name)sound.textContent=name;
+  if(sound.getAttribute('aria-pressed')!==String(audio.effectsEnabled))sound.setAttribute('aria-pressed',String(audio.effectsEnabled));
   for(const {key,button} of targets){
-   const pressed=String(key===selection);
+   const pressed=String(!hydraulics.threeWheel&&key===hydraulics.group);
    if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
   }
  }
@@ -111,13 +132,13 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
  get('cadillac-hydraulic-close').onclick=()=>show(false);
  get('cadillac-level').onclick=()=>{
   if(blocked())return;
-  current()?.hydraulics?.stance('cruise');status.textContent='Leveling all wheels.';
+  current()?.hydraulics?.stance('cruise');refreshSelection();
  };
  for(const [id,front] of [['cadillac-front-hop',true],['cadillac-rear-hop',false]] as const){
   get(id).onclick=()=>{
    const ride=current();
    if(!ride?.hydraulics||blocked())return;
-   status.textContent=ride.hydraulics.hop(front,ride.sim.pose.speed)?'':'Slow down and allow the suspension to settle.';
+   ride.hydraulics.hop(front,ride.sim.pose.speed);refreshSelection();
   };
  }
  try{
@@ -151,10 +172,16 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   }
   const alternate=!!active&&stickMode.value!=='joystick';
   document.body.classList.toggle('cadillac-alternate-steering',alternate);
-  touchDrive.hidden=!alternate;wheel.hidden=stickMode.value!=='wheel';arrows.hidden=stickMode.value!=='buttons';
+  if(touchDrive.hidden===alternate)touchDrive.hidden=!alternate;
+  const hideWheel=stickMode.value!=='wheel',hideArrows=stickMode.value!=='buttons';
+  if(wheel.hidden!==hideWheel)wheel.hidden=hideWheel;
+  if(arrows.hidden!==hideArrows)arrows.hidden=hideArrows;
   const hasHydraulics=!!active?.hydraulics;
   if(hasHydraulics){
-   hop.setAttribute('aria-controls',panel.id);hop.setAttribute('aria-expanded',String(!panel.hidden));refreshSelection();
+   if(hop.getAttribute('aria-controls')!==panel.id)hop.setAttribute('aria-controls',panel.id);
+   const expanded=String(!panel.hidden);
+   if(hop.getAttribute('aria-expanded')!==expanded)hop.setAttribute('aria-expanded',expanded);
+   if(!panel.hidden)refreshSelection();
   }else{
    if(!panel.hidden)show(false);
    hop.removeAttribute('aria-controls');hop.removeAttribute('aria-expanded');

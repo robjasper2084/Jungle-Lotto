@@ -51,6 +51,41 @@ function fakeContext(){
  const c={state:'suspended',sampleRate:100,currentTime:1,destination:{},createGain(){const g={...node(),gain:param()};gains.push(g);return g;},createOscillator(){metrics.oscillators++;return {...node(),frequency:param()};},createBuffer(){return {getChannelData:()=>new Float32Array(100)};},createBufferSource(){metrics.noises++;return node();},createBiquadFilter(){return {...node(),frequency:param(),Q:param()};},async resume(){metrics.resumes++;c.state='running';},async close(){metrics.closes++;c.state='closed';}};
  return{c,metrics,gains};
 }
+
+test('hydraulic pump changes pitch and releases without any one-shot switch sounds',async t=>{
+ const {c,metrics,gains}=fakeContext(),pitches=[],clicks=[];
+ const oscillator=c.createOscillator,buffer=c.createBufferSource;
+ c.createPeriodicWave=()=>({});
+ c.createOscillator=()=>{
+  const o=oscillator();o.setPeriodicWave=()=>{};pitches.push(o.frequency);return o;
+ };
+ c.createBufferSource=()=>{
+  const b=buffer();b.playbackRate={value:1};b.start=time=>{if(!b.loop)clicks.push(time);};return b;
+ };
+ const mixer=new BelleWheelAudio(()=>c);
+ await mixer.unlock();
+ const frame={pressure:0};
+ mixer.hydraulicFrame(frame,{...prefs,effects:false});
+ const base=metrics.oscillators,output=gains.length;
+ mixer.hydraulicFrame(frame,prefs);
+ const volume=t.mock.method(gains[output].gain,'setValueAtTime');
+ assert.equal(metrics.oscillators,base+2);assert.deepEqual(clicks,[]);
+ c.currentTime=2;frame.pressure=.25;mixer.hydraulicFrame(frame,prefs);
+ const low=pitches[base].value;
+ frame.pressure=1;
+ for(let i=0;i<120;i++)mixer.hydraulicFrame(frame,prefs);
+ assert.equal(volume.mock.callCount(),0,'unchanged volume needs no new automation events');
+ assert(pitches[base].value>low);assert.equal(metrics.oscillators,base+2);
+ c.currentTime=3;frame.pressure=-.7;mixer.hydraulicFrame(frame,prefs);
+ frame.pressure=0;mixer.hydraulicFrame(frame,prefs);
+ assert.deepEqual(clicks,[],'raising and lowering use only the motor and valve');
+ assert.equal(gains[output].gain.value,prefs.effectsVolume);
+ mixer.silence();assert.equal(gains[output].gain.value,0);
+ mixer.hydraulicFrame(frame,prefs);assert.equal(gains[output].gain.value,prefs.effectsVolume);
+ mixer.hydraulicFrame(frame,{...prefs,effectsVolume:.65});assert.equal(gains[output].gain.value,.65);
+ mixer.hydraulicFrame(frame,{...prefs,effects:false});assert.equal(gains[output].gain.value,0);
+ await mixer.dispose();assert.equal(metrics.closes,1);
+});
 test('wheel context is lazy and a thousand frames allocate no new voices',async()=>{const f=fakeContext();let created=0;const a=new BelleWheelAudio(()=>{created++;return f.c;});a.update(p,true,prefs);assert.equal(created,0);await a.unlock();for(let i=0;i<1000;i++)a.update(p,true,prefs);assert.equal(created,1);assert.equal(f.metrics.oscillators,2);assert.equal(f.metrics.noises,1);await a.unlock();assert.equal(f.metrics.resumes,1);});
 test('wheel silence immediately zeros master and disposal stops every source once',async()=>{const f=fakeContext(),a=new BelleWheelAudio(()=>f.c);await a.unlock();a.update(p,true,prefs);assert.equal(f.gains[0].gain.value,1);a.silence();assert.equal(f.gains[0].gain.value,0);await a.dispose();await a.dispose();assert.equal(f.metrics.stopped,3);assert.equal(f.metrics.closes,1);});
 test('unavailable AudioContext does not crash the game',async()=>{const a=new BelleWheelAudio(()=>undefined);assert.equal(await a.unlock(),false);a.update(p,true,prefs);a.silence();await a.dispose();});

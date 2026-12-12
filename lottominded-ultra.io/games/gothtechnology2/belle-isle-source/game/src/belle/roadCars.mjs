@@ -1,11 +1,32 @@
 import * as T from 'three';
+import {loadChryslerCabin,chryslerCabin,partitionChrysler} from './chryslerCabin.mjs';
 import {anchor,shadowFor} from './carShade.mjs';
 import {armSiren,sirenSound,sirenMuted} from './patrolAudio.mjs';
 import {styles} from './carNames.mjs';
 const cache={},pending={};
 const bytes=async a=>new Response(new Blob([Uint8Array.from(atob(a),v=>v.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 const type=k=>k==='patrol'?k:'chrysler';
-export function loadCar(id){
+const chryslerAxle=new T.Vector4(.389,1.655,-1.528,1);
+// The dark discs behind the spokes share role 0 with the wheel-well liners.
+// Tag just the 264 mm radius discs once, before player and traffic share the mesh.
+export function tagChryslerWheelDiscs({position,role}){
+ for(let i=0;i<position.count;i++){
+  if(role.getX(i)!==0)continue;
+  const x=Math.abs(position.getX(i));
+  if(x<.918||x>.939)continue;
+  const z=position.getZ(i),dy=position.getY(i)-chryslerAxle.x,dz=z-(z>0?chryslerAxle.y:chryslerAxle.z);
+  if(dy*dy+dz*dz<=.265*.265)role.setX(i,7);
+ }
+}
+export async function loadCar(id,player=false){
+ const [data,interior]=await Promise.all([loadShell(id),player?loadChryslerCabin():undefined]);
+ if(interior&&!data.cabin){
+  data.parts=partitionChrysler(data.g[0],data.ranges);
+  data.cabin=interior;
+ }
+ return data;
+}
+function loadShell(id){
  const k=type(id);
  if(k==='patrol')throw Error('Unsupported car');
  return pending[k]??=fetch(import.meta.env.VITE_REEL_BASE+'chrysler.json').then(r=>{if(!r.ok)throw Error('Car unavailable');return r.json()}).then(async data=>{
@@ -14,9 +35,10 @@ export function loadCar(id){
   const g=await Promise.all(data.levels.map(async ([p,i])=>{
    const geom=new T.BufferGeometry(),a=new T.InterleavedBuffer(new Float32Array(await bytes(p)),9);
    for(const [n,w,j]of [['position',3,0],['normal',3,3],['role',1,6],['uv',2,7]])geom.setAttribute(n,new T.InterleavedBufferAttribute(a,w,j));
+   tagChryslerWheelDiscs(geom.attributes);
    geom.setIndex(new T.BufferAttribute(new Uint32Array(await bytes(i)),1));return geom
   }));
-  return cache[k]={g,atlas}
+  return cache[k]={g,atlas,ranges:data.playerParts}
  }).catch(e=>{delete pending[k];throw e})
 }
 const vertex=`
@@ -26,7 +48,7 @@ varying vec3 localP;
 varying vec2 mapping;
 uniform vec4 axle,motion;
 vec3 rollWheel(vec3 v,bool point){
- if(role!=7.&&role!=8.&&!(axle.w>0. && role==0.&&abs(position.x)>.918&&abs(position.x)<.939&&position.y<.66))return v;
+ if(role!=7.&&role!=8.&&role!=16.)return v;
  bool front=position.z>0.;
  vec3 hub=vec3(.788*sign(position.x),axle.x,front?axle.y:axle.z);
  if(point)v-=hub;
@@ -44,18 +66,25 @@ varying vec2 mapping;
 uniform vec4 lamps,motion,axle;
 uniform vec3 paint,trim;
 uniform sampler2D sheet;
-uniform float splitDoor,openDoor,parked;
+uniform float parked;
 `;
 const coat=`
 int k=int(part+0.5);
 vec3 p=localP;
-bool panel=p.x>.55&&p.z>-.25&&p.z<.97&&p.y>.30&&p.y<1.48&&k!=7&&k!=8;
-if(openDoor>.001&&(panel!=(splitDoor>.5)))discard;
 vec3 ink=vec3(.013,.016,.021);
 vec3 light=vec3(0.);
 if(k==1)ink=paint;
 if(k==2)ink=vec3(.026,.048,.067);
-if(k==3||k==8)ink=trim;
+if(k==3)ink=trim;
+if(k==8)ink=mix(trim,vec3(.41,.44,.48),.7);
+if(k==15)ink=vec3(.8,.83,.85);
+if(k==14){
+ vec2 diamond=vec2(p.x+p.y,p.x-p.y)*23.;
+ vec2 aa=clamp(fwidth(diamond)*.5,.001,.34);
+ vec2 coverage=1.-smoothstep(vec2(.09)-aa,vec2(.09)+aa,abs(fract(diamond)-.5));
+ float fade=1.-smoothstep(.5,1.1,length(fwidth(diamond)));
+ ink=vec3(.004,.005,.006)+vec3(.19)*mix(.24,max(coverage.x,coverage.y),fade);
+}
 if(k==9){
  vec2 st=mapping;
  if(st.y<0.)st.y+=.333333;
@@ -79,7 +108,12 @@ if(k==4){
  light=vec3(1.,.014,.009)*(.15+.29*motion.w+1.9*lamps.y);
  if(lamps.z>.5 && p.y>.69&&p.y<.79) light=vec3(1.5);
 }
-if(k==5)light=vec3(.78,.92,1.)*(.73+motion.w);
+if(k==5){
+ float r=length(vec2((abs(p.x)-(abs(p.x)<.66?.594:.732))*1.08,p.y-.802))/.056;
+ float ring=smoothstep(.70,.78,r)*(1.-smoothstep(.88,.97,r));
+ float lens=.12+.68*ring+.26*(1.-smoothstep(.15,.57,r));
+ light=vec3(.78,.92,1.)*(lens+motion.w);
+}
 if(k==6)ink=vec3(.36,.092,.001);
 if((k==6||(k==4&&p.y>.87)||(k==5&&abs(p.x)>.76))&&(lamps.x*p.x>0.||lamps.x>1.5)&&motion.z<.50)light=vec3(2.2,.53,.003);
 if(k==10||k==11){
@@ -89,65 +123,15 @@ if(k==10||k==11){
 diffuseColor.rgb=ink;
 totalEmissiveRadiance+=light*(1.-parked);
 `;
-function shell(uniforms,door){
- const m=new T.MeshStandardMaterial({side:T.DoubleSide});
+function shell(uniforms,player){
+ const m=player?new T.MeshPhysicalMaterial({side:T.DoubleSide,clearcoat:.48,clearcoatRoughness:.19}):new T.MeshStandardMaterial({side:T.DoubleSide});
  m.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,uniforms,{splitDoor:{value:+door}});
+  Object.assign(s.uniforms,uniforms);
   s.vertexShader=vertex+s.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=rollWheel(objectNormal,false);').replace('#include <begin_vertex>','part=role;mapping=uv;localP=position;vec3 transformed=rollWheel(position,true);');
-  s.fragmentShader=fragment+s.fragmentShader.replace('#include <color_fragment>',coat).replace('#include <roughnessmap_fragment>','float roughnessFactor=k==0||k==7?.79:k==2?.12:.25;').replace('#include <metalnessmap_fragment>','float metalnessFactor=k==3||k==8?.57:k==1?.27:.08;')
+  s.fragmentShader=fragment+s.fragmentShader.replace('#include <color_fragment>',coat).replace('#include <roughnessmap_fragment>','float roughnessFactor=k==0||k==7||k==13||k==14?.79:k==2?.12:k==1?.285:.25;').replace('#include <metalnessmap_fragment>','float metalnessFactor=k==3||k==8||k==15?.64:k==1?.32:.08;');
+  if(player)s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nif(k!=1)material.clearcoat=0.;');
  };
  return m
-}
-function cockpit(id){
- const root=new T.Group(),wheel=new T.Group(),mats=new Set(),geo=new Set();
- const mat=(color,metalness=.05)=>new T.MeshStandardMaterial({color,metalness,roughness:.41});
- const soft=mat(0x151924),hide=mat(0x282a32),alloy=mat(0x919dae,.58);
- function piece(parent,g,m,x,y,z){
-  const o=new T.Mesh(g,m);o.position.set(x,y,z);parent.add(o);geo.add(g);mats.add(m);return o
- }
- function box(parent,m,x,y,z,w,h,d){return piece(parent,new T.BoxGeometry(w,h,d),m,x,y,z)}
- box(root,soft,0,.76,.92,1.72,.24,.5);
- box(root,mat(styles[id][1],.34),0,.799,1.57,1.48,.075,1.34).rotation.x=.08;
- box(root,alloy,0,.789,.661,1.71,.012,.012);
- for(const s of [-1,1]){
-  box(root,soft,.82*s,.65,.0,.06,.50,2.26);
-  const post=box(root,hide,.76*s,1.18,.63,.076,.056,.985);post.rotation.set(.68,s*.12,0);
- }
- box(root,soft,0,1.52,-.4,1.5,.06,1.35);
- root.add(wheel);wheel.position.set(.39,.854,.36);wheel.rotation.order='XYZ';wheel.rotation.x=.24;
- piece(wheel,new T.TorusGeometry(.192,.019,10,64),hide,0,0,0);
- box(wheel,alloy,0,0,0,.36,.042,.022);
- box(wheel,alloy,0,-.108,0,.038,.16,.025);
- piece(wheel,new T.SphereGeometry(.093,24,14),soft,0,-.019,-.015).scale.set(1.22,.82,.43);
- box(wheel,alloy,0,0,-.056,.096,.006,.003);
- const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=350;
- const c=canvas.getContext('2d'),tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;
- const dash=piece(root,new T.PlaneGeometry(.421,.144),new T.MeshBasicMaterial({map:tex}),.39,.88,.632);dash.rotation.y=Math.PI;
- box(root,soft,.39,.866,.694,.54,.194,.115);
- for(const x of [-.52,-.26,.76])for(let i=0;i<4;i++)box(root,hide,x,.803+i*.012,.662,.135,.005,.01);
- const text=(t,x,y,size,color='#edfaff')=>{c.font='bold '+size+'px Arial';c.fillStyle=color;c.textAlign='center';c.fillText(t,x,y)};
- let prev='';
- return {root,update(p,gear,l,m){
-  wheel.rotation.z=-p.steering*7;
-  const mph=Math.round(Math.abs(p.speed)*2.237),sign=m.z<.5?l.x:0,key=[gear,mph,sign,l.w,l.y].join();
-  if(key===prev)return;prev=key;
-  c.fillStyle='#101821';c.fillRect(0,0,1024,350);
-  for(const [x,max,val,label]of [[182,80,mph,'MPH'],[842,8,.75+mph*.069,'×1000 RPM']]){
-   c.beginPath();c.arc(x,176,161,0,7);c.lineWidth=8;c.strokeStyle='#8195a1';c.stroke();
-   const at=(t,r)=>[x+r*Math.cos((.75+1.5*t)*Math.PI),176+r*Math.sin((.75+1.5*t)*Math.PI)];
-   for(let j=0;j<=40;j++){
-    c.beginPath();c.moveTo(...at(j/40,150));c.lineTo(...at(j/40,j%5?141:129));c.strokeStyle=j>33?'#ed5555':'#69caff';c.lineWidth=5;c.stroke();
-    if(!(j%5)){const [a,b]=at(j/40,106);text(j*max/40,a,b+8,25)}
-   }
-   c.beginPath();c.moveTo(x,176);c.lineTo(...at(val/max,128));c.lineWidth=8;c.strokeStyle='#f75335';c.stroke();text(label,x,273,22)
-  }
-  text(id==='patrol'?'DETROIT  POLICE':'C H R Y S L E R',512,66,28);
-  text(mph,512,202,111);text(gear+'   /   MPH',512,256,28,'#83deff');
-  if(sign>0)text('◀',389,163,40,'#65ff9f');
-  if(sign<0||sign===2)text('▶',638,163,40,'#65ff9f');
-  if(l.w||l.y)text(l.w?'PATROL':'BRAKE',512,316,24,'#fd775f');
-  tex.needsUpdate=true;
- },dispose(){tex.dispose();for(const m of [...geo,...mats])m.dispose()}}
 }
 function plate(id){
  const canvas=document.createElement('canvas');canvas.width=384;canvas.height=174;
@@ -169,11 +153,11 @@ function pool(beam){
 }
 const headbeam=pool(true);
 export function car(id,player=false){
- const {g,atlas}=cache[type(id)],police=id==='patrol',root=new T.Group(),door=new T.Group();
- const axle=police?new T.Vector4(.3564,1.363,-1.322,0):new T.Vector4(.389,1.655,-1.528,1);
+ const {g,atlas,parts,cabin}=cache[type(id)],police=id==='patrol',root=new T.Group(),door=new T.Group();
+ const axle=police?new T.Vector4(.3564,1.363,-1.322,0):chryslerAxle;
  const motion=new T.Vector4(0,0,0,0),lamps=new T.Vector4(0,0,0,0);
- const u={axle:{value:axle},sheet:{value:atlas},paint:{value:new T.Color(styles[id][1])},trim:{value:new T.Color(styles[id][2])},motion:{value:motion},lamps:{value:lamps},parked:{value:0},openDoor:{value:0}};
- const mesh=new T.Mesh(g[0],shell(u,false)),beam=headbeam.clone(),foot=shadowFor(axle);
+ const u={axle:{value:axle},sheet:{value:atlas},paint:{value:new T.Color(styles[id][1])},trim:{value:new T.Color(styles[id][2])},motion:{value:motion},lamps:{value:lamps},parked:{value:0}};
+ const mesh=new T.Mesh(player?parts[0]:g[0],shell(u,player)),beam=headbeam.clone(),foot=shadowFor(axle);
  mesh.name='Chrysler '+styles[id][0]+' exterior';
  beam.visible=false;root.add(mesh,foot,beam);mesh.castShadow=false;
  let cab,patch,tag,inside=false,beacon=false,indicator=0,tone=0;
@@ -190,8 +174,9 @@ export function car(id,player=false){
  }
  if(player){
   tag=plate(id);root.add(tag);
-  patch=new T.Mesh(g[0],shell(u,true));door.add(patch);root.add(door);
-  door.position.set(.88,.87,.97);patch.position.copy(door.position).negate();door.visible=false;
+  patch=new T.Mesh(parts[1],mesh.material);door.add(patch);root.add(door);
+  door.position.set(.88,.87,.97);patch.position.copy(door.position).negate();
+  cab=chryslerCabin(cabin,door,parts.slice(2));root.add(cab.root);
  }
  return {root,door,exterior:mesh,motion,lamps,
   get siren(){return sirenMuted()?0:tone},
@@ -209,21 +194,20 @@ export function car(id,player=false){
    }
    const v={BracketLeft:1,BracketRight:-1,Backslash:2}[key];if(v)indicator=indicator===v?0:v},
   interior(on){
-   inside=on;if(on&&!cab){cab=cockpit(id);root.add(cab.root)}
-   if(cab)cab.root.visible=on;
-   mesh.visible=!on;if(tag)tag.visible=!on;door.visible=!on&&u.openDoor.value>.001;
+   inside=on;cab?.interior(on);
+   if(tag)tag.visible=!on;
   },
   update(p,dt,night=0,brake=false,gear='D',angle=0,reduced=false,lod=0){
-   mesh.geometry=g[lod];foot.visible=lod<2;
+   if(!player)mesh.geometry=g[lod];
+   foot.visible=lod<2;
    foot.userData.night=night;
    anchor(foot,root,p.groundPitch??p.pitch??root.rotation.x,p.groundRoll??p.roll??0);
    u.parked.value=p.parked?1:0;beam.visible=!p.parked&&night>.3&&lod<2;
    motion.set((motion.x+dt*p.speed/axle.x)%(2*Math.PI),p.steering??0,(p.clock??performance.now()*.001)%1,night);
    lamps.set(p.turn??(indicator||(Math.abs(p.steering)>.18?Math.sign(p.steering):0)),+!!brake,+(gear==='R'),(p.beacon??beacon)?(reduced?2:1):0);
    if(flares.length)for(const [i,disk]of flares.entries())disk.visible=!inside&&!!lamps.w&&(reduced||((motion.z<.50)===(i===1)));
-   u.openDoor.value=angle;door.visible=!inside&&angle>.001;
-   if(cab&&inside)cab.update(p,gear,lamps,motion);
+   cab?.update(p,dt,gear,lamps,motion,reduced);
   },
-  dispose(){sirenSound(root,0);for(const o of flares)o.material.dispose();mesh.material.dispose();tag?.material.map.dispose();tag?.material.dispose();patch?.material.dispose();cab?.dispose()}
+  dispose(){sirenSound(root,0);for(const o of flares)o.material.dispose();mesh.material.dispose();tag?.material.map.dispose();tag?.material.dispose();cab?.dispose()}
  }
 }

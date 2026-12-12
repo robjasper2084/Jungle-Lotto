@@ -4,6 +4,7 @@ import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
 import {CadillacHorn,TrunkMediaOutput,playAcceptedTrunkHorn,type TrunkSpeakerFrame} from './cadillacAudio.ts';
 import './belleAudio.css';
+import type {HydraulicSoundFrame} from './cadillacHydraulics.ts';
 
 export function createBelleAudio(){
  const storage=()=>{try{return localStorage;}catch{return null;}};
@@ -17,7 +18,7 @@ export function createBelleAudio(){
  <label>Music volume <input id="belle-music-volume" type="range" min="0" max="100" step="1"><output></output></label>
  <label>Track <select id="belle-track"></select></label>
  <div class="belle-audio-actions"><button id="belle-music-next" type="button">Next track</button><button id="belle-music-retry" type="button">Retry music</button></div>
- <label><input id="belle-effects" type="checkbox"> Vehicle motor, boat jets, wind, contact sounds and Cadillac trunk horn</label>
+ <label><input id="belle-effects" type="checkbox"> Vehicle motor, boat jets, wind, contact sounds, Cadillac hydraulics and trunk horn</label>
  <label>Vehicle effects volume <input id="belle-effects-volume" type="range" min="0" max="100" step="1"><output></output></label>
  <label><input id="belle-warnings" type="checkbox"> Wheel warning beeps</label>
  <label>Warning volume <input id="belle-warning-volume" type="range" min="0" max="100" step="1"><output></output></label>
@@ -25,7 +26,7 @@ export function createBelleAudio(){
  <p>Checkpoint and finish chimes keep their existing separate Gate sounds setting. Hoverbike engine and nature sound controls are unchanged.</p>
  <p id="belle-audio-status" role="status" aria-live="polite">Press Start to ride with music. Use Music or Mute to turn it off.</p>`;
  const host=document.getElementById('settings');
- if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose},_now?:number){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
+ if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;hydraulics?:HydraulicSoundFrame},_now?:number){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
  host.append(panel);
  const get=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
  const status=get('belle-audio-status'),track=get<HTMLSelectElement>('belle-track');
@@ -62,12 +63,13 @@ export function createBelleAudio(){
  window.addEventListener('blur',suspend);window.addEventListener('pagehide',suspend);document.addEventListener('visibilitychange',visibility);
  synchronize();
  return {
-  update(pose:WheelAudioPose,state:{active:boolean;wheel:boolean;boat?:BoatAudioPose},now=performance.now()){
+  update(pose:WheelAudioPose,state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;hydraulics?:HydraulicSoundFrame},now=performance.now()){
    if(disposed)return;
    const active=state.active&&unlocked&&!document.hidden&&document.hasFocus();
    horn.setActive(active&&!!trunkFrame);
    music.setActive(active);
    if(!active){effects.silence();return;}
+   effects.hydraulicFrame(state.hydraulics,prefs);
    if(now-lastSample<1000/30)return;lastSample=now;
    effects.update(pose,state.wheel,prefs,state.boat);
   },

@@ -6,7 +6,7 @@ import {CadillacCabin} from './cadillacCabin.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
 import {CadillacHydraulics,type HydraulicPose} from './cadillacHydraulics.ts';
-import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
+import {fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius} from './cadillacWireWheels.ts';
 import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
 
@@ -17,7 +17,7 @@ export type CadillacVariant=RoadId|'cadillac'|'hydraulic-cadillac';
 const modelUrls={cadillac:'./belle/vehicles/silver-cadillac.glb','hydraulic-cadillac':'./belle/vehicles/hydraulics-cadillac.glb'};
 const source:Partial<Record<CadillacVariant,Promise<T.Group>>>={};
 export function cadillacModel(variant:CadillacVariant='cadillac'):Promise<T.Group>{
-  if(roadId(variant))return loadCar(variant).then(()=>new T.Group());
+  if(roadId(variant))return loadCar(variant,true).then(()=>new T.Group());
   return source[variant]??=Promise.all([
     new GLTFLoader().loadAsync(modelUrls[variant]),
     variant==='hydraulic-cadillac'?cadillacModel('cadillac'):undefined,
@@ -192,11 +192,11 @@ export class CadillacRide {
   update(dt:number,input:CarInput,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0){
     if(!this.riding)return;
     if(this.road&&input.gas>0)this.doorOpen=false;
-    this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input);
-    this.present(dt,night,reduced,keys,hydraulicDirection);
+    this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input,this.hydraulics?.handling);
+    this.present(dt,night,reduced,keys,hydraulicDirection,undefined,input.gas);
   }
   /** Display local, split-screen, or received car state without advancing physics. */
-  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0,receivedSuspension?:HydraulicPose){
+  present(dt:number,night:number,reduced:boolean,keys:ReadonlySet<string>=emptyKeys,hydraulicDirection=0,receivedSuspension?:HydraulicPose,throttle=0){
     const smooth=1-Math.exp(-dt*8);
     this.doorAngle=T.MathUtils.lerp(this.doorAngle,Number(this.doorOpen),reduced?1:smooth);
     if(Math.abs(this.doorAngle-Number(this.doorOpen))<.0001)this.doorAngle=Number(this.doorOpen);
@@ -214,13 +214,14 @@ export class CadillacRide {
     if(this.hydraulics){
       if(receivedSuspension)this.suspensionPose=receivedSuspension;
       else{
-        const axles=this.hydraulics.update(dt,keys,hydraulicDirection);
+        const axles=this.hydraulics.update(dt,keys,hydraulicDirection,p.speed,p.steering,acceleration);
         const {heave,pitch,roll}=this.hydraulics;
         this.suspensionPose={...axles,heave,pitch,roll};
       }
     }
     const suspension=this.suspensionPose;
-    const wheelRadius=this.hydraulics ? .365164 : radius;
+    const wheelRadius=this.hydraulics ? lowriderRadius : radius;
+    const hubHeight=this.hydraulics ? hydraulicAxleHeight : radius;
     let mean=0;
     for(const {hub,spin,front} of this.hubs){
       const {x,z}=hub.position;
@@ -228,17 +229,20 @@ export class CadillacRide {
       const ground=this.terrain.height(wheelX,wheelZ,p.y);
       const surface=this.terrain.roadContact?.height(wheelX,wheelZ,ground)??ground;
       const dy=clamp(surface-p.y,-.22,.22);
-      hub.position.y=wheelRadius+dy+(suspension?(front?suspension.front:suspension.rear):0);mean+=dy*.25;
+      const lift=suspension?.threeWheelLift??0;
+      const clearance=front?Math.max(0,x>0?lift:-lift):0;
+      hub.position.y=hubHeight+dy+clearance+(suspension?(front?suspension.front:suspension.rear):0);mean+=dy*.25;
       const arc=1-x*curvature;
       hub.rotation.y=front?Math.atan2(wheelbase*curvature,arc):0;
       const distance=p.speed*dt*Math.hypot(arc,front?wheelbase*curvature:0);
-      spin.rotation.x=(spin.rotation.x+distance/wheelRadius)%(Math.PI*2);
+      if(clearance<.002)spin.rotation.x=(spin.rotation.x+distance/wheelRadius)%(Math.PI*2);
     }
     this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
     this.body.position.y=this.heave+(suspension?.heave??0);
-    this.body.rotation.set(p.pitch-this.pitch+(suspension?.pitch??0),0,p.roll+(suspension?.roll??0));
+    const lean=clamp(Math.abs(suspension?.threeWheelLift??0)/.06,0,1);
+    this.body.rotation.set(p.pitch-this.pitch*(1-.85*lean)+(suspension?.pitch??0),0,p.roll+(suspension?.roll??0));
     if(this.road&&this.riding){this.clock+=dt;sprint(this.run,p,this.clock)}
-    this.road?.update({...p,groundRoll:p.roll-clamp(p.speed*p.speed*Math.tan(p.steering)/3.3*.0015,-.035,.035)},dt,night,this.sim.braking,this.sim.gear,this.doorAngle,reduced);
+    this.road?.update({...p,throttle,engine:this.sim.engine,groundRoll:p.roll-clamp(p.speed*p.speed*Math.tan(p.steering)/3.3*.0015,-.035,.035)},dt,night,this.sim.braking,this.sim.gear,this.doorAngle,reduced);
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);
