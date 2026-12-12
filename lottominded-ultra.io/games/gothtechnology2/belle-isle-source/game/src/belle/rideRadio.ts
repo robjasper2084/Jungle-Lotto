@@ -1,7 +1,7 @@
 import {syncRaceRadioDock} from './rideRadioDock.ts';
 import type {CockpitRadioAction} from './cockpitRadio.ts';
 import {TrunkSpeakerBus,type TrunkSpeakerFrame} from './cadillacAudio.ts';
-import {stations,RadioTransport,radioLevel,type Track,type Broadcast} from './detroitRadio.ts';
+import {stations,RadioTransport,radioLevel,refreshStreams,outOfRange,type Track,type Broadcast} from './detroitRadio.ts';
 import './rideMedia.css';
 import {RadioFace} from './radioFace.ts';
 
@@ -27,9 +27,12 @@ export class RideRadio {
  private status=document.createElement('span');
  private remove=document.createElement('button');
  private presets:HTMLButtonElement[]=[];
+ private seek=document.createElement('button');
+ private seekRemaining=0;
  private transport:RadioTransport;
  private hazard=false;
  private mounted=false;
+ private distant=false;
  private submerged=false;
  private sleeping=true;
  private warmed=false;
@@ -54,7 +57,7 @@ export class RideRadio {
   this.list.setAttribute('aria-label','Radio playlist');this.list.onchange=()=>this.select(Number(this.list.value));
   const bank=document.createElement('div');bank.className='detroit-presets';
   this.presets=stations.map((station,i)=>{
-   const preset=button(station.call+'\n'+station.frequency,()=>this.select(i,true),'Listen to '+this.tracks[i].name);
+   const preset=button(station.call+'\n'+station.frequency+(station.call==='WXYT'?' · The Ticket':''),()=>this.select(i,true),'Listen to '+this.tracks[i].name+' '+station.name);
    bank.append(preset);return preset;
   });
   const label=document.createElement('label');label.textContent='Add local music';
@@ -84,9 +87,15 @@ export class RideRadio {
   this.volume.setAttribute('aria-label','Radio volume');this.volume.oninput=()=>this.saveVolume();volumeLabel.append(this.volume);
   this.status.setAttribute('role','status');this.status.className='station-status';
   const stop=button('Stop',()=>this.transport.pause());
+  this.seek=button('Seek',()=>{
+   if(this.seekRemaining){this.transport.pause();return;}
+   if(!this.mounted||this.sleeping)return;
+   this.seekRemaining=stations.length;
+   this.seekNext();
+  },'Seek next available station');
   const close=button('Close',()=>{details.open=false;this.canvas.focus();},'Back to cockpit');
   const heading=document.createElement('strong');heading.textContent='Detroit radio';
-  details.append(summary,heading,bank,this.status,this.list,volumeLabel,label,this.remove,stop,close);
+  details.append(summary,heading,bank,this.status,this.list,volumeLabel,label,this.remove,this.seek,stop,close);
   details.ontoggle=()=>{if(!details.open)this.libraryOpen=false;};
   this.root.onkeydown=e=>{
    if(e.key==='Escape'){e.preventDefault();details.open=false;this.canvas.focus();}
@@ -101,8 +110,19 @@ export class RideRadio {
   this.syncList();this.sync();
  }
  private syncList(){this.list.replaceChildren(...this.tracks.map((t,i)=>new Option(t.name,String(i))));}
+ private seekNext(){
+  this.index=this.index>=stations.length?0:(this.index+1)%stations.length;
+  this.transport.select(this.tracks[this.index],true);
+ }
  private sync(){
   const {signal,identity,track}=this.transport,st=track.station;
+  if(this.seekRemaining&&signal==='Signal lost'&&--this.seekRemaining>0){
+   queueMicrotask(()=>{if(this.seekRemaining)this.seekNext();});
+   return;
+  }
+  if(signal!=='Ready'&&signal!=='Tuning')this.seekRemaining=0;
+  this.seek.textContent=this.seekRemaining?'Cancel':'Seek';
+  this.seek.setAttribute('aria-pressed',String(!!this.seekRemaining));
   this.face.sync(track,signal);
   this.broadcast=st?{station:st,state:signal,identity:identity||st.id}:null;
   this.list.value=String(this.index);this.remove.hidden=!!st;
@@ -119,7 +139,7 @@ export class RideRadio {
    compressor.threshold.value=-18;compressor.knee.value=18;compressor.ratio.value=5;compressor.attack.value=.005;compressor.release.value=.25;
    this.output=this.context.createGain();this.output.gain.value=0;
    this.face.connect(this.context,this.output);
-   this.speaker=new TrunkSpeakerBus(this.context);
+   this.speaker=new TrunkSpeakerBus(this.context,'HRTF');
    source.connect(compressor);compressor.connect(this.output);this.output.connect(this.speaker.input);
    this.speaker.output.connect(this.context.destination);this.speaker.setFrame(this.trunkFrame);this.level();
   }
@@ -129,6 +149,7 @@ export class RideRadio {
  private level(){if(this.context&&this.output)this.output.gain.setTargetAtTime(radioLevel(Number(this.volume.value),this.hazard)*(this.submerged?.64:1),this.context.currentTime,.12);}
  private toggle(){this.transport.toggle();if(!this.root.closest('dialog'))this.canvas.focus();}
  private select(index:number,play?:boolean){
+  this.seekRemaining=0;
   this.index=(index+this.tracks.length)%this.tracks.length;
   this.transport.select(this.tracks[this.index],play);
  }
@@ -155,6 +176,8 @@ export class RideRadio {
   if(this.warmed)return;this.warmed=true;
   const prepare=()=>{
    if(!this.root.isConnected||!this.mounted||this.sleeping){this.warmed=false;return;}
+   void fetch('./belle/detroit-stations.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null)
+    .then(data=>refreshStreams(this.tracks,data)).catch(()=>{});
    for(const station of stations){
     const hint=document.createElement('link');hint.rel='preconnect';hint.crossOrigin='anonymous';
     hint.href=new URL(station.url).origin;document.head.append(hint);this.hints.push(hint);
@@ -176,10 +199,13 @@ export class RideRadio {
   const submerged=sub?.dataset.waterMode==='submerged';
   this.sleeping=!visible||paused||document.hidden;
   if(mounted&&!this.sleeping&&!this.warmed)this.warm();
-  this.transport.suspend(this.sleeping||(!mounted&&!!this.transport.track.station));
+  this.transport.suspend(this.sleeping||((!mounted||this.distant)&&!!this.transport.track.station));
   if(hazard!==this.hazard||submerged!==this.submerged){this.hazard=hazard;this.submerged=submerged;this.level();}
  }
- setTrunkSpeaker(frame:TrunkSpeakerFrame|null){this.trunkFrame=frame;this.speaker?.setFrame(frame);}
+ setTrunkSpeaker(frame:TrunkSpeakerFrame|null){
+  this.distant=!!frame&&outOfRange(frame.source,frame.listener);
+  this.trunkFrame=frame;this.speaker?.setFrame(frame);
+ }
  capture(){return this.speaker?.capture();}
  dispose(){
   this.face.dispose();

@@ -888,7 +888,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   belleAudio.setTrunkSpeaker(frame);
   if(cadillac?.riding)cadillac.road?.setBroadcast(radio.broadcast);
-  if(radio.playing&&(cadillac?.riding||hover?.riding||boat?.riding)&&(!frame||first)){
+  if((radio.playing||radio.broadcast?.state==='Paused')&&(cadillac?.riding||hover?.riding||boat?.riding)&&(!frame||first)){
    if(cadillac?.riding){
     trunkSource.set(0,.9,.56);cadillac.model.localToWorld(trunkSource);
    }else{

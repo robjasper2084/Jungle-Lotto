@@ -2,7 +2,7 @@ import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {CarController,type CarInput} from './carController.ts';
-import {CadillacCabin} from './cadillacCabin.ts';
+import {CadillacCabin,chryslerPassenger} from './cadillacCabin.ts';
 import {carSeats,type CarSeat} from './carSeats.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
@@ -49,6 +49,7 @@ const emptyKeys:ReadonlySet<string>=new Set();
 export class CadillacRide {
   readonly sim:CarController;
   readonly cabin?:CadillacCabin;
+  readonly passenger?:ReturnType<typeof chryslerPassenger>;
   readonly access?:CadillacAccess;
   readonly hydraulics?:CadillacHydraulics;
   private suspensionPose?:HydraulicPose;
@@ -79,9 +80,10 @@ export class CadillacRide {
   get sprint(){return runLabel(this.run,this.clock);}
   get label(){return roadId(this.variant)?carNames[this.variant]:'Cadillac';}
   riding=false;
-  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController){
+  constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero?:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController){
     if(roadId(variant)){
       this.road=car(variant,true);this.body=this.road.root;model.add(this.body);
+      if(occupants&&variant.startsWith('chrysler'))this.passenger=chryslerPassenger(this.body,occupants.dog);
       this.door=this.road.door;this.hubs=[];
       this.sim=controller??new CarController(terrain,roadStart());
       this.interiorEye.position.set(.39,1.23,-.34);
@@ -106,7 +108,7 @@ export class CadillacRide {
     model.traverse(o=>{if(o instanceof T.Mesh){
       for(const m of ([] as T.Material[]).concat(o.material))if(m instanceof T.MeshStandardMaterial)this.lenses.set(m.name,m);
     }});
-    if(occupants&&cabinSource)this.cabin=new CadillacCabin(cabinSource,occupants.hero,occupants.dog,occupants.heroClips,variant==='hydraulic-cadillac');
+    if(occupants?.hero&&cabinSource)this.cabin=new CadillacCabin(cabinSource,occupants.hero,occupants.dog,occupants.heroClips,variant==='hydraulic-cadillac');
     // Cabin fitting preserves the source vertex IDs; partition the fitted index
     // buffers afterward so every door variant retains the steering-column fit.
     if(variant==='cadillac'){
@@ -251,12 +253,14 @@ export class CadillacRide {
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);
+    this.passenger?.update(dt,p.steering,reduced);
     this.travel+=Math.abs(p.speed)*dt;
     this.lenses.get('BrakeLens')?.emissive.setRGB(this.sim.braking?.95:.15,.005,.007);
     this.lenses.get('Headlamp')?.emissive.setRGB(.23+.75*night,.21+.67*night,.15+.51*night);
     this.lenses.get('ReverseLens')?.emissive.setScalar(this.sim.gear==='R'?.9:0);
   }
   private showOccupants(interior:boolean){
+    if(this.passenger)this.passenger.dog.visible=!interior||this.seat!=='Rear right';
     if(!this.cabin)return;
     this.cabin.driver.visible=!interior||this.seat!=='Driver';
     this.cabin.dog.visible=!interior||this.seat!=='Rear right';
@@ -264,9 +268,13 @@ export class CadillacRide {
   private positionSeat(next:CarSeat){
     if(next===this.seat)return;
     if(next==='Cabin'){
-      if(this.road)return;
-      this.interiorEye.position.set(-.61,1.19,.57);
-      this.interiorAim.position.set(.10,1.16,-.28);
+      if(this.road){
+        this.interiorEye.position.set(.54,1.15,-.65);
+        this.interiorAim.position.set(-.28,1.02,-.85);
+      }else{
+        this.interiorEye.position.set(-.61,1.19,.57);
+        this.interiorAim.position.set(.10,1.16,-.28);
+      }
     }else{
       const seat=carSeats.find(s=>s.label===next)!;
       const [x,y,z]=this.road?seat.chrysler:seat.cadillac;
@@ -323,5 +331,5 @@ export class CadillacRide {
     suspensionPitchRad:this.body.rotation.x,suspensionRollRad:this.body.rotation.z,braking:this.sim.braking,collision:this.sim.collided,
     hydraulics:this.hydraulics?.diagnostics(),access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
-  dispose(){this.leave();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
+  dispose(){this.leave();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
 }

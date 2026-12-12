@@ -26,7 +26,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
  let seat:CarSeat='Driver';
  function pickSeat(next:CarSeat){
   const ride=current();
-  if(!ride?.riding||blocked()||(next==='Cabin'&&ride.road))return;
+  if(!ride?.riding||blocked())return;
   seat=next;camera.enter();seats.value=seat;
  }
  seats.onchange=()=>pickSeat(seats.value as CarSeat);
@@ -34,7 +34,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
  function cycleSeat(reverse:boolean){
   const ride=current();
   if(!ride?.riding||blocked())return;
-  const count=carSeats.length+(ride.road?0:1);
+  const count=carSeats.length+1;
   const i=camera.inside()&&!ride.trunkView?seats.selectedIndex-1:reverse?count:-1;
   pickSeat(seats.options[1+(i+(reverse?-1:1)+count)%count].value as CarSeat);
  }
@@ -190,7 +190,6 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   owner=active;
   if(seats.hidden===!!active)seats.hidden=!active;
   if(active){
-   if(cabin.hidden!==!!active.road)cabin.hidden=cabin.disabled=!!active.road;
    const value=camera.inside()&&!active.trunkView?seat:'';
    if(seats.value!==value)seats.value=value;
   }

@@ -37,6 +37,7 @@ body:has(#activity-hud:not([hidden])) #ride-radio:not(.cockpit-library){display:
 #ride-radio:has(details[open]){z-index:36}
 #ride-radio details[open]{max-height:min(68vh,480px);overflow:auto;overscroll-behavior:contain;box-shadow:0 8px 24px #0007}
 #ride-radio .detroit-presets{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:10px}
+#ride-radio .detroit-presets button:last-child:nth-child(odd){grid-column:1/-1}
 #ride-radio{--dial:#81f3dc;--unit:#0a242b;border:1px solid #96b4b7;box-shadow:0 3px 8px #0006,inset 0 1px 1px #eeffff4a;background:linear-gradient(#283940,#0b191e 55%,#12232b);padding:5px;gap:4px}
 #ride-radio[data-receiver="cadillac"],#ride-radio[data-receiver="hydraulic-cadillac"]{--dial:#ffcf85;--unit:#291b11;border-color:#bc9f79;background:linear-gradient(#4e3728,#201614 65%,#33231b)}
 #ride-radio[data-receiver="jetson"],#ride-radio[data-receiver="chrysler"],#ride-radio[data-receiver="silver"]{--dial:#8cd9ff;--unit:#091d32}

@@ -4,7 +4,8 @@ import {audioPreferences,DEFAULT_AUDIO,wheelAudioTargets,musicCatalog} from './b
 import {BelleMusicPlayer} from './belleMusicPlayer.ts';
 import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
-import {RadioTransport,stations,radioLevel} from './detroitRadio.ts';
+import {RadioTransport,stations,radioLevel,refreshStreams,outOfRange} from './detroitRadio.ts';
+import {readFileSync} from 'node:fs';
 import {panelCommand,sonarSection} from './marineConsole.mjs';
 
 test('marine display maps station readout and four buttons to distinct actions',()=>{
@@ -29,7 +30,7 @@ test('radio uses HTTPS, waits for Play, releases on exit and resumes only an opt
  t.mock.method(globalThis,'fetch',async()=>new Response(null,{headers:{'icy-name':'Detroit test'}}));
  const {media,radio,tracks}=tuner();
  assert.deepEqual(tracks.map(t=>[t.station.call,t.station.frequency]),[
-  ['WDET','101.9 FM'],['WJLB','97.9 FM'],['WWJ','950 AM'],['WJR','760 AM']
+  ['WDET','101.9 FM'],['WJLB','97.9 FM'],['WWJ','950 AM'],['WJR','760 AM'],['WXYT','97.1 FM']
  ]);
  assert(tracks.every(track=>track.url.startsWith('https://')));
  assert.equal(media.starts,0);assert.equal(media.src,'');
@@ -39,6 +40,31 @@ test('radio uses HTTPS, waits for Play, releases on exit and resumes only an opt
  radio.suspend(false);radio.suspend(false);await flush();assert.equal(media.starts,2);
  radio.toggle();radio.suspend(true);radio.suspend(false);await flush();
  assert.equal(media.starts,2);assert.equal(media.src,'');radio.dispose();
+});
+test('radio-ready manifest supports HTTPS retuning without interrupting playback',async t=>{
+ const {radio,tracks,media}=tuner();
+ const manifest=JSON.parse(readFileSync(new URL('../../public/belle/detroit-stations.json',import.meta.url),'utf8'));
+ assert.deepEqual(manifest,stations);
+ t.mock.method(globalThis,'fetch',async()=>new Response(null));
+ radio.toggle();await flush();
+ const prior=media.src;
+ refreshStreams(tracks,[{call:'WDET',url:'http://example.org/bad'}]);
+ assert.equal(tracks[0].url,prior);
+ refreshStreams(tracks,[{call:'WDET',url:'https://example.org/new'}]);
+ assert.equal(media.src,prior);
+ radio.select(tracks[0],true);await flush();assert.equal(media.src,'https://example.org/new');
+ radio.dispose();
+ const origin={x:0,y:0,z:0};
+ assert.equal(outOfRange(origin,{x:0,y:0,z:40}),false);
+ assert.equal(outOfRange(origin,{x:0,y:10,z:40}),true);
+});
+test('WJLB exposes current track data only while the chosen broadcast is live',async t=>{
+ const {radio,tracks}=tuner();
+ t.mock.method(globalThis,'fetch',async()=>Response.json({artist:'Artist',title:'Title'}));
+ radio.select(tracks[1],true);await flush();
+ assert.equal(radio.identity,'Artist · Title');
+ radio.select(tracks[2]);await flush();assert.equal(radio.identity,'');
+ radio.dispose();
 });
 test('station changes release stale callbacks and a failed signal can be retried',async t=>{
  t.mock.method(globalThis,'fetch',async()=>{throw Error('metadata offline');});
