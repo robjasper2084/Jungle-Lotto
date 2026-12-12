@@ -1,3 +1,4 @@
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import {carNames,roadId,driverChoices} from './carNames.mjs';
 import {normalizeRideChoice,isCadillacVariant,startupRideChoice,rideName,type RideChoice} from './rideChoice.ts';
 import {SPEED_22,SPEED_22_LABEL} from './wheelProfile.ts';
@@ -26,6 +27,7 @@ export function createRideSetup(screen:HTMLElement){
   setup.querySelector('.ride-options')!.append(card);
  }
  const marine:Record<string,string>={race:'Hydrofest race boat',red:'Seabreacher Z · No. 21',silver:'Silver exploration sub'};
+ if(DETROIT_RIVER_REALISM_ENABLED)Object.assign(marine,{jetski:'Belle Isle 325 · Jet ski',speed:'Offshore speedboat'});
  let water=requested&&Object.hasOwn(marine,requested)?requested:'';
  if(water)choice.vehicle='onewheel';
  for(const [id,title] of Object.entries(marine)){

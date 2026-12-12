@@ -7,3 +7,6 @@ export const BOAT_PROFILES={
  hydroplane:{name:'Unlimited hydroplane',asset:'hydroplane.glb',length:9.2,beam:4.2,height:2.4,mass:3062,powerWatts:2237100,maxThrust:31000,maxSpeed:90,idleRpm:0,maxRpm:16000,drag:4,turnRate:.34,planeStart:10,planeEnd:30}
 } as const;
 export const boatClamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,Number.isFinite(n)?n:0));
+// Original sport ski for the river preview. Dimensions match the Blender
+// mesh. Thrust and drag are game tuning, with a 32.5 m/s speed ceiling.
+export const JET_SKI_PROFILE={name:'Belle Isle 325 jet ski',asset:'jet-ski.glb',length:3.34,beam:1.24,height:1.22,mass:465,powerWatts:242000,maxThrust:4750,maxSpeed:32.5,idleRpm:1400,maxRpm:8250,drag:6,turnRate:1.02,planeStart:3,planeEnd:10} as const;

@@ -94,6 +94,17 @@ test('near/far share one composed program and uniforms with original vertices, m
  }
 });
 
+test('preview river combines rolling sky and bridge reflections with current and pier ripples',()=>{
+ const f=fixture(true,false,false,true),base=fixture(false,false,false,true);
+ const near=f.compile(f.near.material),far=f.compile(f.far.material);
+ for(const marker of ['vec2 swellSlope','swellBI','biMirror','tintBI(bankMixBI)','detroitPierBoil','glint*detroitDirectSun']){
+  assert(near.fragmentShader.includes(marker),marker);
+  assert(far.fragmentShader.includes(marker),marker);
+ }
+ assert(!base.compile(base.near.material).fragmentShader.includes('swellBI'));
+ assert.deepEqual(f.near.geometry.attributes.position.array,base.near.geometry.attributes.position.array);
+});
+
 test('preview open-water bed uses the authored depth and only draws below the river surface',()=>{
  const f=fixture(true,false,false,true),camera=new T.PerspectiveCamera();
  const floor=f.scene.getObjectByName('Swimming riverbed')!;

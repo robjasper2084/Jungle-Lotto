@@ -1,5 +1,27 @@
 # Detroit River realism candidate
 
+## Boat Club cameras and clear water · December 12, 2026
+
+Enable `VITE_BELLE_RIVER_REALISM=1` for the five river rides. Choose a boat in the ride menu or use `?ride=jetski`, `?ride=speed`, `?ride=race`, `?ride=red` or `?ride=silver`. The Belle Isle 325 sits inside the east pier near both submarines. Its bow points away from the floating dock. On the jet ski and boats, W and S control power, A and D steer, Space brakes, R returns to the berth and F goes ashore.
+
+Tap a view at the top of the screen or press its number. V keeps the original camera switching behavior. C recenters. Drag the scene while steering to look around. On the subs, drag in Chase to circle the hull or in Cockpit to look around from the seat. Dragging in Orbit stops the automatic pan. Scroll in Chase or Orbit to adjust distance. The periscope falls back to Chase when the surface is out of reach or blocked.
+
+| Key | Jet ski, hydroplane and offshore boat | Seabreacher and silver sub |
+| --- | --- | --- |
+| 1 | Chase | Chase |
+| 2 | Cockpit | Cockpit |
+| 3 | Wide | Orbit |
+| 4 | Low | Follow |
+| 5 | High | Scope |
+
+The original Blender model combines the supplied jet ski references with a stepped saddle, twin mirrors and adjustable bars. The [Watercraft Zone review](https://watercraftzone.com.au/sea-doo-rxp-x-325-review-speed-tests-prices-and-specifications/) informed its approximate 73 mph game speed. Runtime controls animate the rider, bars, levers, nozzle and impeller independently. The shared foam and spray respond to turns and surface contact. The ambient fleet uses the same foam pattern while underway.
+
+Rebuild the model with `blender --background --factory-startup --python scripts/boat-authoring/build-ski.py -- --render` from this directory using Blender 5.2.1. The script writes the editable six-second animation, preview and neutral-pose GLB alongside itself. Copy the reviewed GLB to `src/belle/jet-ski.glb` to update the playable model.
+
+Q dives and E rises in either sub. Clear turquoise water and open-channel fish are artistic choices. The daylight haze, underwater light and suspended particles still respond to weather and depth. Submerged cameras activate a bounded grid of nearby fish schools with repeatable paths. Beach and lagoon populations remain in place.
+
+The underwater view samples the live surface normal map and sky radiance. Each facet refracts overhead light or reflects the water below it according to the view direction. A depth check preserves nearer fish and the hull. The reflected riverbed is an approximation using the existing scene capture, with a tinted fallback for areas outside the camera frame.
+
 ## River ride follow-up · 2026-12-12
 
 GPT-6 Codex continued the draft locally on `upgrade-redesign` from PR #409 at `0916d3e2de7b27ebfcff7078b8dca088247bb8d1`. The original implementation and its test history are recorded below. The following changes apply to the opt-in river build (`VITE_BELLE_RIVER_REALISM=1`).

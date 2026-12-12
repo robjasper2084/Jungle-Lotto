@@ -51,6 +51,7 @@ import {addShoreBirds} from './shoreBirds.ts';
 import {addLivingFauna,addIslandUtilityAccess} from './livingIsland.ts';
 import {addIslandWildlife} from './islandWildlife.ts';
 import {addNativeFish} from './nativeFish.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import {getDisplayedWater} from './displayedWater.ts';
 import {dressOrganicSoil} from './organicSoil.ts';
 import {addYachtClub} from './yachtClubScene.ts';
@@ -164,7 +165,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
  const shoreStrata=addShoreStrata(scene,data,rockSkins.scree),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
  const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data,livingIslandPreview);await yieldStartupTask();
- const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
+ const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf||DETROIT_RIVER_REALISM_ENABLED?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
  const gravel=mat(0x8d846c),wood=mat(0x81745b),pavers=pathMat.clone();
  gravel.name='Park gravel';wood.name='Timber boardwalk';pavers.name='Concrete pavers';
  function surfaceDetail(m:T.MeshStandardMaterial,kind:PathSurface){const base=m.onBeforeCompile;m.onBeforeCompile=(shader,r)=>{base(shader,r);shader.vertexShader='varying vec2 corridor;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncorridor=(modelMatrix*vec4(transformed,1.)).xz;');shader.fragmentShader='varying vec2 corridor;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -415,7 +416,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  let companionPresence:(()=>{x:number;z:number;chasing?:boolean}|null)|undefined;
  const wildlifeThreats=[{x:0,z:0},{x:0,z:0}];
  function updateWildlife(time:number,x:number,z:number,camera:T.Camera,running:boolean){
-  if(!wildlifePreview)return;
+  if(!wildlifePreview&&!nativeFish)return;
   const reduced=getDisplayedWater(scene)?.snapshot().reducedMotion??false;
   const present=companionPresence?.(),dog=present?.chasing?present:null;wildlifeThreats[0].x=x;wildlifeThreats[0].z=z;
   wildlifeThreats.length=dog?2:1;if(dog){wildlifeThreats[1]??={x:0,z:0};wildlifeThreats[1].x=dog.x;wildlifeThreats[1].z=dog.z;}

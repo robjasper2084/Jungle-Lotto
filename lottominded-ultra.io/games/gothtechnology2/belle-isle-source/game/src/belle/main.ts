@@ -215,7 +215,7 @@ canvas.addEventListener('pointerdown',()=>{if(!blocked())canvas.focus({preventSc
 
 document.addEventListener('click',e=>{if((e.target as HTMLElement).closest('button')&&!blocked())canvas.focus();});
 const zone=el('touch-zone'),touch=el<HTMLInputElement>('touch');
-hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDialog()):inputCaptureBlocked(),movementBlocked:()=>locationFollowing||!!photo?.active||!!hover?.riding||!!slide?.active,clear,move:(x,y)=>{steer=x;throttle=y;},look:(x,y)=>{cameraYaw-=x*.003;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+y*.002));},hop:()=>{if(!blocked()){if(heroWater?.active){heroWater.command('surface');return;}if(cadillac?.hydraulics&&cadillac.riding){cadillacDriveHud.togglePanel();}else if(cadillac?.riding)cadillac.toggleDoor();else hop=true;}}});
+hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDialog()):inputCaptureBlocked(),movementBlocked:()=>locationFollowing||!!photo?.active||!!hover?.riding||!!slide?.active,clear,move:(x,y)=>{steer=x;throttle=y;},look:(x,y)=>{const speed=boat?.riding?2.6:1;cameraYaw-=x*.003*speed;cameraPitch=Math.max(-1.25,Math.min(1.1,cameraPitch+y*.002*speed));},hop:()=>{if(!blocked()){if(heroWater?.active){heroWater.command('surface');return;}if(cadillac?.hydraulics&&cadillac.riding){cadillacDriveHud.togglePanel();}else if(cadillac?.riding)cadillac.toggleDoor();else hop=true;}}});
 const release=()=>hud?.clear();
 el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>reduced=(e.target as HTMLInputElement).checked;
 const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>('fps'),aaSelect=el<HTMLSelectElement>('anti-aliasing');
@@ -282,7 +282,8 @@ const loader=new GLTFLoader();
 const modelTasks=[
  './exports/rigged-heroes/DS_Armored_Rider_01.glb',
  './exports/glb/DS_EUC_01/DS_EUC_01_LOD1.glb',
- './belle/vehicles/hydroplane.glb'
+ './belle/vehicles/hydroplane.glb',
+ ...(DETROIT_RIVER_REALISM_ENABLED?['./belle/vehicles/speedboat.glb',new URL('./jet-ski.glb',import.meta.url).href]:[])
 ].map(url=>{const job=loader.loadAsync(url);void job.catch(()=>{});return job});
 startup.status('Loading island models');
 await startup.prepareGraphics();
@@ -788,28 +789,32 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let boatReturn={x:data.spawn.x,z:data.spawn.z,headingY:data.spawn.heading};
  let waterBusy=false;
  let fleetHost:typeof import('./zHost.mjs')|undefined;
- // Cache the two-spot launch state separately from the island's normal
- // lighting. Both use the same preparation deadlines and context epochs.
+ // Surface rides leave both subs at the dock. A piloted sub leaves just
+ // one. Cache those lighting layouts separately under the same deadlines.
  const riverLaunchWarmup=DETROIT_RIVER_REALISM_ENABLED?new SceneWarmup(renderer,scene,camera,()=>{}):undefined;
+ const clubLaunchWarmup=riverLaunchWarmup?new SceneWarmup(renderer,scene,camera,()=>{}):undefined;
  async function prepareWater(kind:string){
   if(kind==='race')await boat?.prepareRace();
-  if(kind!=='red'&&kind!=='silver')return;
+  const sub=kind==='red'||kind==='silver';
+  const warmup=sub?riverLaunchWarmup:clubLaunchWarmup;
+  if(!sub&&(!warmup||!['race','speed','jetski'].includes(kind)))return;
   await prepareSub();
-  if(!riverLaunchWarmup)return;
+  if(!warmup)return;
   status('Preparing river lighting');
   const wasPreparing=scenePreparing;
   scenePreparing=true;
   try{
-   await fleetHost!.prepareRiverLaunch(scene,kind,camera,()=>world.prepareScene(()=>riverLaunchWarmup.prepare()));
+   await fleetHost!.prepareRiverLaunch(scene,sub?kind:'club',camera,()=>world.prepareScene(()=>warmup.prepare()));
   }finally{scenePreparing=wasPreparing;resetFrameClock=true;}
  }
  function rideWater(kind:string,fp:boolean){
-  if(!active||!boat||!['race','red','silver'].includes(kind))return;
+  if(!active||!boat||!['jetski','speed','race','red','silver'].includes(kind))return;
   el<HTMLDialogElement>('ride-menu').close();clear();release();paused=false;
   realLocation?.stopFollow('Avatar follow stopped for river navigation.');
   cadillac?.leave();hover?.leaveForTravel();
   if(boat.riding)jump(boatReturn.x,boatReturn.z,boatReturn.headingY);
   boat.leave();resetFrameClock=true;chooseView(fp);snap=true;
+  if(kind==='jetski'||kind==='speed'){boat.board(kind==='speed'?'offshore':kind);return}
   if(kind==='race'){boat.boardRace();return}
   seabreacherReview=fleetHost!.boardExplorerSub(data,subHost(fp),kind,()=>{
    seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;
@@ -878,8 +883,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   document.querySelector('header nav')!.append(geographic);
   }
  }
- const hydroplane=await modelTasks[2];
- boat=new BoatRide(scene,terrain,hero.rider,{prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{hydroplane:hydroplane.scene},world.trafficRay);
+ const [hydroplane,offshore,jetski]=await Promise.all(modelTasks.slice(2));
+ boat=new BoatRide(scene,terrain,hero.rider,{view:view=>{
+  if(view!=='center'&&(expandedViews()||view==='fpp'||view==='chase'))selectCameraView(view);
+  cameraYaw=0;cameraPitch=.1;snap=true;gyro?.reset();
+  canvas.focus({preventScroll:true});
+ },prepareMaterial:world.sky.prepareMaterial,allowed:()=>!cadillac?.riding&&!blocked()&&!photo?.active,night:()=>world.sky.nightAmount.value,enter:()=>{realLocation?.stopFollow('Avatar follow stopped for a boat.');boatReturn={x:core.current.x,z:core.current.z,headingY:core.current.headingY};cadillac?.leave();hover?.leaveForTravel();clear();release();cameraYaw=0;cameraPitch=.1;snap=true;},exit:()=>{jump(boatReturn.x,boatReturn.z,boatReturn.headingY);canvas.focus();}},{hydroplane:hydroplane.scene,offshore:offshore?.scene,jetski:jetski?.scene},world.trafficRay);
  const radio=new RideRadio(canvas);hover.setRadio(radio,canvas);
  const trunkSource=new T.Vector3(),trunkListener=new T.Vector3(),trunkForward=new T.Vector3(),trunkUp=new T.Vector3(),trunkRotation=new T.Quaternion();
  const trunkAudioFrame:TrunkSpeakerFrame={source:trunkSource,listener:trunkListener,forward:trunkForward,up:trunkUp,open:0};

@@ -4,7 +4,33 @@ import {boatAudioTargets,DEFAULT_AUDIO} from './belleAudioPolicy.ts';
 import * as T from 'three';
 import {BoatWake} from './boatWake.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
-import type {ParkMap} from './terrain.ts';
+import type {ParkMap,ParkTerrain} from './terrain.ts';
+import {BoatController} from './boatController.ts';
+
+for(const kind of ['jetski','hydroplane','offshore'] as const){
+ test(kind+' sheds a widening, turning wake on contact only, within the fixed strip',t=>{
+  const scene=new T.Scene(),water=registerDisplayedWater(scene,{island:[],mainland:[],water:[]} as unknown as ParkMap);
+  water.adaptive=true;
+  const trail=new BoatWake(scene,true),sim=new BoatController({} as ParkTerrain,undefined,kind,water);
+  t.after(()=>trail.dispose());
+  sim.reset(0,0,0);
+  sim.pose.speed=sim.profile.maxSpeed;sim.telemetry.planing=1;sim.telemetry.yawRate=.3;
+  for(let i=0;i<90;i++){
+   const dist=sim.pose.speed*i*.1;
+   sim.pose.x=.8*dist;sim.pose.z=.6*dist;sim.pose.heading=Math.atan2(.8,.6);
+   water.forView(i,sim.pose.x,sim.pose.z);trail.update(.1,sim,true);
+   assert.equal(trail.diagnostics().omittedTriangles,0,'lost water contact tris at step '+i);
+  }
+  const h=trail.history,last=h.at(h.count-1)!;
+  assert(last.width>sim.profile.beam&&last.fan===1&&(last.carve??0)>0);
+  const mesh=scene.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
+  assert(mesh.material.fragmentShader.includes('wakeFoam('));
+  sim.waveState.airborne=true;sim.pose.z+=2;trail.update(.1,sim,true);
+  assert.equal(h.at(h.count-1),last);
+  sim.waveState.airborne=false;sim.pose.z+=2;trail.update(.1,sim,true);
+  assert.notEqual(h.at(h.count-1)!.chain,last.chain);
+ });
+}
 
 test('river pilot shares the contact strip, stops depositing foam off the surface and resumes without chords',t=>{
  const scene=new T.Scene();

@@ -181,6 +181,21 @@ test('suspended sediment and shafts use the same refracted occluder and bounded 
  f.effect.dispose();
 });
 
+test('underwater surface follows the live ripple texture and only reflects beyond foreground hits',()=>{
+ const f=fixture(true),env=getDetroitRiverEnvironment(f.scene),texture=new T.Texture();
+ env.normalMap=texture;
+ const {uniforms,fragmentShader}=f.draw().post!;
+ assert.strictEqual(uniforms.riverRippleMap.value,texture);
+ assert.strictEqual(uniforms.riverSunDirection.value,env.sunDirection);
+ assert(uniforms.riverRippleStrength.value>0);
+ assert.match(fragmentShader,/reach<path\)\{\s*path=reach;\s*color=riverCeiling\(ray,reach\)/);
+ assert.match(fragmentShader,/refract\(ray,-n,waterIOR\)/);
+ assert.match(fragmentShader,/reflect\(ray,n\)/);
+ assert.match(fragmentShader,/textureLod\(riverSky,skyUV/);
+ assert.doesNotMatch(fragmentShader,/float fold=sin\(dot\(hit/);
+ f.effect.dispose();texture.dispose();
+});
+
 test('realistic optics reuse the full-resolution color/depth target and retain XR bypass',()=>{
  const f=fixture(true),first=f.draw();
  assert(first.capture?.depthTexture instanceof T.DepthTexture);

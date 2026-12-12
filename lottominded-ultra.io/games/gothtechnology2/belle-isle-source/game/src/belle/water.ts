@@ -6,7 +6,7 @@ import {macArthurLampReflection} from './bridgeReflections.ts';
 import {maskDistrictGround} from './detroitWaterMask.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {skyRadiance} from './volumetricSky.ts';
-import {riverWaveGLSL,windDriftGL} from './riverWaves.ts';
+import {riverWaveGLSL,riverSwellSlopeGL} from './riverWaves.ts';
 import {RIVER_BROAD_NORMALS,riverPhotoGlintGLSL} from './riverSurfaceDetail.ts';
 import {flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
@@ -21,7 +21,7 @@ import {inside,type ParkMap,type Point,type ParkTerrain} from './terrain.ts';
 import {islandRenderOrder} from './worldPerformancePolicy.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
-import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverEnvironment,getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
+import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverEnvironment,getDetroitRiverEnvironment,getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {attachDetroitRiverSurface} from './detroitRiverSurface.ts';
 import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
 export function waterLevel(map:ParkMap,x:number,z:number){return map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))?1.05:0;}
@@ -40,6 +40,7 @@ export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,t
  const pixels=new Uint8Array(128*128*4);const field=(x:number,y:number)=>Math.sin(x*.147+y*.196+1.7*Math.sin(y*.098))+Math.sin(x*.294-y*.245+.8*Math.sin(x*.098))*.45+Math.sin(x*.687+y*.54)*.18;
  for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4;pixels[i]=128+Math.round((field(x+1,y)-field(x-1,y))*70);pixels[i+1]=128+Math.round((field(x,y+1)-field(x,y-1))*70);pixels[i+2]=pixels[i+3]=255;}
  const normals=realisticWaterNormal()??new T.DataTexture(pixels,128,128);normals.wrapS=normals.wrapT=T.RepeatWrapping;normals.magFilter=T.LinearFilter;normals.minFilter=T.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
+ if(riverRealism)getDetroitRiverEnvironment(scene).normalMap=normals;
  displayed.adaptive=islandOptics&&typeof renderer.setRenderTarget==='function';
  const heights=displayed.adaptive?waveField(renderer):null;
  const coastWash=heights?coastalWash(scene,map,heights,time,centre,skyLight,riverRealism):null;
@@ -81,10 +82,7 @@ vec2 r2=texture2D(riverNormals,mat2(.55,.835,-.835,.55)*p*.071+warp.yx*.7+r1*.08
 float micro=1.-smoothstep(35.,650.,viewDistance);
 vec2 wave=(r1+r2*.48)*${kind==='lagoon'?'.065':'.15'}*(.18+.82*micro);
 // Sheltered inland lakes retain fine ripples, not the river's rolling swell.
-vec2 drifting=p+${windDriftGL};
-vec2 swellSlope=-cos(dot(drifting,vec2(.48,.34))-riverTime*1.3)*vec2(.04416,.03128)
- -cos(dot(drifting,vec2(-.31,.63))-riverTime*1.06)*vec2(-.01612,.03276)
- -cos(dot(drifting,vec2(.14,-.19))-riverTime*.66)*vec2(.00784,-.01064);
+${riverSwellSlopeGL}
 wave+=swellSlope*${kind==='lagoon'?'.22':'(.06+.34*(1.-smoothstep(35.,220.,viewDistance)))'};
 ${kind==='lagoon'?'':`// Filter subpixel normal detail instead of letting distant ripples form moire.
 // World-space derivatives keep the same finish on both connected river meshes.

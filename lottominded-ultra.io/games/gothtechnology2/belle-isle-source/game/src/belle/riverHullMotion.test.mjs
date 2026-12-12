@@ -42,11 +42,11 @@ test('launch warmup uses the remaining moored lights and restores the island on 
  const before=visibility();
  const loadSlot=async(slot,camera)=>{assert.equal(slot,slots[1]);assert.equal(camera,view);};
  runInNewContext(source.slice(begin,end+5),{scene,slots,launchPreparations,loadSlot});
- for(const index of [0,1]){
+ for(const index of [0,1,-1]){
   const pending=launchPreparations.get(scene)(index,view,async()=>{
    assert.deepEqual(visibility(),[[false,true,true],[true,index!==0,index!==1]]);
    let visible=0;scene.traverseVisible(o=>{if(o.isSpotLight)visible++;});
-   assert.equal(visible,2);
+   assert.equal(visible,index===-1?4:2);
    if(index===1)throw Error('context lost');
   });
   if(index===1)await assert.rejects(pending,/context lost/);
@@ -115,6 +115,20 @@ test('hull float uses the visible wave clock and reduced motion freezes its phas
  updateDetroitRiverPresentation(scene,6,true,true);
  const frame=selectRiverHullView(scene,surface,6,0,0);
  assert(frame.reducedMotion);assert.equal(frame.time,phase);assert.equal(surface.height(0,0),y);
+});
+
+test('a planing hull throws a central stern jet and more spray to the outside of a turn',()=>{
+ const scene=new T.Scene(),spray=createRiverSpray(scene),[points]=scene.children;
+ const pos=points.geometry.getAttribute('position'),velocity=points.geometry.getAttribute('velocity');
+ const p={x:0,z:0,depth:0,heading:0},flow={speed:8,yawRate:.7,sprayIntensity:.85,impactIntensity:0};
+ spray(p,.1,false,0,0,0,flow,false);
+ let stern=0,inside=0,outside=0;
+ for(let i=0;i<points.geometry.drawRange.count;i++){
+  if(pos.getZ(i)<-2&&Math.abs(pos.getX(i))<.4){stern++;continue;}
+  if(pos.getX(i)<0)outside+=velocity.getY(i);else inside+=velocity.getY(i);
+ }
+ assert(stern>30);assert(outside>inside*1.4);
+ spray.dispose();
 });
 
 test('spray pool emits at the shoulders, persists in world space, drains and respects reduced motion',()=>{

@@ -33,7 +33,7 @@ export function riverTransmittance(profile:DetroitRiverProfile,distance:number):
  return profile.absorption.map((a,i)=>Math.exp(-(a+profile.scattering[i])*d)) as RGB;
 }
 export type DetroitRiverPresentation={time:number;lastTime:number;running:boolean;reducedMotion:boolean;configured:boolean};
-export type DetroitRiverEnvironment={profile:DetroitRiverProfile;current:T.Vector2;sunDirection:T.Vector3;light:number;directSun:number;presentation:DetroitRiverPresentation};
+export type DetroitRiverEnvironment={normalMap?:T.Texture;profile:DetroitRiverProfile;current:T.Vector2;sunDirection:T.Vector3;light:number;directSun:number;presentation:DetroitRiverPresentation};
 const environments=new WeakMap<T.Scene,DetroitRiverEnvironment>();
 export function getDetroitRiverEnvironment(scene:T.Scene):DetroitRiverEnvironment{
  let state=environments.get(scene);

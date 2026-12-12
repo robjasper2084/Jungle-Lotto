@@ -4,6 +4,7 @@ import {makeRiverTraffic,vesselPose,type VesselPose} from './riverTrafficPlan.ts
 import {vesselModel} from './riverVessels.ts';
 import {getDisplayedWater,registerDisplayedWater,newWaterPose,sampleWaterPose} from './displayedWater.ts';
 import {WaterWakeGrid} from './waterContactGeometry.ts';
+import {aerationGLSL} from './wakeFoam.ts';
 import {riverWaveGLSL} from './riverWaves.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {DRY_MARITIME_FRAME,observeMaritime} from './maritimePresentation.ts';
@@ -28,13 +29,20 @@ void main(){vec3 p=position;vec2 wp=p.xz;float edge=1.-smoothstep(165.,195.,max(
 p.y+=(${riverWaveGLSL})*edge*(1.-riverFlat);vec2 offset=wp-origin.xy;
 vUv=vec2(dot(offset,vec2(origin.w,-origin.z))/breadth+.5,-dot(offset,origin.zw)/trail);
 gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-   fragmentShader:`uniform float time,light,alpha,trail,breadth,hullWidth;varying vec2 vUv;
+   fragmentShader:`${realism?aerationGLSL:''}uniform float time,light,alpha,trail,breadth,hullWidth;varying vec2 vUv;
 void main(){if(vUv.x<0.||vUv.x>1.||vUv.y<0.||vUv.y>1.)discard;float aft=vUv.y*trail,side=abs((vUv.x-.5)*breadth);float progress=aft/trail;
-float vEdge=hullWidth*.42+aft*.22;float ripple=sin(aft*.8-time*3.+side*.5)*.45;
+${realism?`
+float halfWake=.62*hullWidth+.30*aft+.48;
+float across=(vUv.x-.5)*breadth/halfWake;
+float energy=alpha*(1.-smoothstep(.12,1.,progress));
+vec4 wash=wakeFoam(across,(aft-time*2.2)/max(1.,hullWidth*.18),time,energy);
+float arms=wash.y,churn=wash.z,breakup=wash.w;
+float foam=min(.91,wash.x*energy*smoothstep(0.,min(1.2,.032*trail),aft));
+`:`float vEdge=hullWidth*.42+aft*.22;float ripple=sin(aft*.8-time*3.+side*.5)*.45;
 float arms=exp(-pow((side-vEdge+ripple)/max(.3,hullWidth*.08+aft*.018),2.));
 float churn=exp(-side*side/pow(hullWidth*.35+aft*.055,2.))*exp(-progress*5.);
 float breakup=.4+.6*pow(.5+.5*sin(aft*1.7+side*2.3-time*2.)*sin(side*3.-aft*.7+time),2.);
-float foam=(arms*.4+churn*.48)*breakup*(1.-smoothstep(.35,1.,progress))*smoothstep(0.,.04,progress)*alpha;
+float foam=(arms*.4+churn*.48)*breakup*(1.-smoothstep(.35,1.,progress))*smoothstep(0.,.04,progress)*alpha;`}
 if(foam<.004)discard;gl_FragColor=vec4(vec3(.67,.79,.77)*light,foam);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>

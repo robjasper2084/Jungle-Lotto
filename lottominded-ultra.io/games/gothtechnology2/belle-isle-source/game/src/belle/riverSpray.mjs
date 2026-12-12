@@ -1,10 +1,10 @@
 import * as T from 'three';
 import {getDetroitRiverEnvironment} from './detroitRiverEnvironment.ts';
 
-/** One fixed pool for the two shoulder sheets and the breach fan. Particles
+/** One fixed pool for the shoulder spray, stern jet and breach fan. Particles
  * inherit part of the hull velocity at release, then fall in world space. */
 export function createRiverSpray(scene){
- const capacity=1024,geometry=new T.BufferGeometry(),environment=getDetroitRiverEnvironment(scene);
+ const capacity=2048,geometry=new T.BufferGeometry(),environment=getDetroitRiverEnvironment(scene);
  const position=new T.BufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
  const size=new T.BufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage);
  const velocity=new T.BufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
@@ -40,7 +40,7 @@ export function createRiverSpray(scene){
  spray.name='River hull spray';spray.frustumCulled=false;spray.visible=false;scene.add(spray);
  spray.onBeforeRender=renderer=>{material.uniforms.height.value=renderer.getDrawingBufferSize(viewport).y;};
  const drops=Array.from({length:capacity},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,diameter:0,life:0}));
- let cursor=0,pending=0,seed=7291;
+ let cursor=0,pending=0,serial=0,seed=7291;
  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
  const update=(p,dt,trigger,alt,pitch,level,flow,reduced)=>{
   if(reduced){
@@ -51,23 +51,24 @@ export function createRiverSpray(scene){
   const fx=Math.sin(p.heading),fz=Math.cos(p.heading),speed=flow.speed;
   const strength=!alt&&p.depth<.55&&speed>1.4&&!flow.emergency?flow.sprayIntensity:0;
   const splash=trigger?(alt?.47:.42+.58*flow.impactIntensity):0;
-  if(strength>.1)pending+=dt*strength*2800;
+  if(strength>.1)pending+=dt*strength*3100;
   else pending=0;
-  const burst=Math.round(splash*590),count=burst+Math.floor(pending);
+  const burst=Math.round(splash*820),count=burst+Math.floor(pending);
   pending-=Math.floor(pending);
   for(let i=0;i<count;i++){
    const drop=drops[cursor];cursor=(cursor+1)%capacity;
-   const side=i%2?1:-1,impact=i<burst;
-   const load=impact?splash:strength*Math.max(.55,1-.65*side*flow.yawRate);
-   const along=impact?(random()-.5)*3.8:.67-random()*2.25-.8*pitch;
-   const lateral=side*(.42+.18*random());
-   const jet=side*(.5+load*(.55+random()*2.1));
-   const forward=speed*(.06+random()*.29)-random()*1.7;
+   const n=serial++,side=n%2?1:-1,impact=i<burst;
+   const stern=!impact&&speed>4&&(n%8>=6);
+   const load=impact?splash:strength*Math.max(.48,1-.63*side*flow.yawRate);
+   const along=impact?(random()-.5)*3.8:stern?-2.1-random()*.24:.67-random()*2.25-.8*pitch;
+   const lateral=side*(stern?.19*random():.42+.18*random());
+   const jet=side*(stern?random()*1.12:.58+load*(1.1+random()*3.25));
+   const forward=stern?-1-random()*3:speed*(.06+random()*.29)-random()*1.7;
    drop.x=p.x+fx*along+fz*lateral;drop.z=p.z+fz*along-fx*lateral;
    drop.y=level+.04+.12*random();
    drop.vx=fx*forward+fz*jet;drop.vz=fz*forward-fx*jet;
-   drop.vy=.48+load*(impact?1.5+random()*4:.40+random()**2*2.25);
-   drop.diameter=.035+random()**2*(impact?.24:.185)*load;
+   drop.vy=.52+load*(impact?1.8+random()*5:stern?2.35+random()*2.9:.92+random()**1.65*3.86);
+   drop.diameter=.035+random()**2*(impact?.32:stern?.28:.235)*load;
    drop.life=.08+drop.vy/4.905;
   }
   if(!count&&!spray.visible)return;
@@ -85,7 +86,7 @@ export function createRiverSpray(scene){
   spray.visible=used>0;geometry.setDrawRange(0,used);
   if(!used)return;
   const {profile,light}=environment;
-  material.uniforms.tint.value.fromArray(profile.foamColor).multiplyScalar(1.27*light);
+  material.uniforms.tint.value.fromArray(profile.foamColor).multiplyScalar(1.37*light);
   position.needsUpdate=size.needsUpdate=velocity.needsUpdate=true;
  };
  update.dispose=()=>{spray.removeFromParent();geometry.dispose();material.dispose();};

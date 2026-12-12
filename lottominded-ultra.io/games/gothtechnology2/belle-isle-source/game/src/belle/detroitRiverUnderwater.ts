@@ -1,13 +1,19 @@
 import * as T from 'three';
+import {skyRadiance} from './volumetricSky.ts';
+import {riverSwellSlopeGL} from './riverWaves.ts';
 import {DETROIT_RIVER_IOR,getDetroitRiverEnvironment} from './detroitRiverEnvironment.ts';
 
 export function createDetroitRiverUnderwater(scene:T.Scene){
  const environment=getDetroitRiverEnvironment(scene),{profile,current}=environment;
- const uniforms={riverAbsorption:{value:profile.absorption},riverScattering:{value:profile.scattering},
+ const uniforms={riverSky:skyRadiance.texture,riverSkyReady:skyRadiance.ready,
+  riverRippleMap:{value:environment.normalMap??null},riverRippleStrength:{value:0},riverSunDirection:{value:environment.sunDirection},
+  riverAbsorption:{value:profile.absorption},riverScattering:{value:profile.scattering},
   riverScatterColor:{value:profile.scatterColor},riverDeepColor:{value:profile.deepColor},
   riverTurbidity:{value:profile.turbidity},riverAmbient:{value:1},riverSunlight:{value:0},
   riverSunInWater:{value:new T.Vector3(0,1,0)},riverCurrent:{value:current}};
  return {uniforms,update(){
+  uniforms.riverRippleMap.value=environment.normalMap??null;
+  uniforms.riverRippleStrength.value=environment.normalMap ? .52 : 0;
   const {x,z}=environment.sunDirection;
   const sx=x/DETROIT_RIVER_IOR,sz=z/DETROIT_RIVER_IOR;
   // Snell refraction through the mean water plane. Direction points to the sun.
@@ -21,6 +27,9 @@ export function createDetroitRiverUnderwater(scene:T.Scene){
 export const DETROIT_RIVER_UNDERWATER_GLSL=`
 uniform vec3 riverAbsorption,riverScattering,riverScatterColor,riverDeepColor,riverSunInWater;
 uniform vec2 riverCurrent;
+uniform sampler2D riverRippleMap,riverSky;
+uniform float riverRippleStrength,riverSkyReady;
+uniform vec3 riverSunDirection;
 uniform float riverTurbidity,riverAmbient,riverSunlight;
 
 vec3 riverSedimentHash(vec3 cell){
@@ -71,19 +80,87 @@ vec3 riverShaft(vec3 origin,vec3 ray,float slope,float startDepth,float path,vec
  return vec3(.092,.091,.065)*exp(-extinction*(toSurface+t))*ribbon*facing*fade*riverSunlight;
 }
 
+// The ray first meets the underside of the river. Use the same normal
+// texture and long swells as the topside, tied to the world as the hull turns.
+vec3 riverInterfaceNormal(vec2 hit,float reach){
+ vec2 p=hit;
+ float riverTime=waterTime;
+ ${riverSwellSlopeGL}
+ vec2 warp=vec2(sin(dot(p,vec2(.011,.023))),sin(dot(p,vec2(-.019,.013))+1.7))*.55;
+ vec2 uv1=mat2(.94,-.342,.342,.94)*p*.033+warp+vec2(riverTime*.016,-riverTime*.011);
+ float lod=max(0.,log2(max(1.,reach*.35)));
+ vec2 r1=textureLod(riverRippleMap,uv1,lod).rg*2.-1.;
+ vec2 uv2=mat2(.55,.835,-.835,.55)*p*.071+warp.yx*.7+r1*.08+vec2(-riverTime*.012,riverTime*.008);
+ vec2 r2=textureLod(riverRippleMap,uv2,lod+.5).rg*2.-1.;
+ // Short wind chop should break the edge of the sky into small moving slivers.
+ vec2 chopUV=mat2(.82,.57,-.57,.82)*p*.265+r1*.056+r2*.03+vec2(.036,.018)*riverTime;
+ vec2 chop=textureLod(riverRippleMap,chopUV,lod+1.).rg*2.-1.;
+ vec2 slope=swellSlope+(r1+.67*r2+.61*chop)*riverRippleStrength;
+ return normalize(vec3(slope.x,1.,slope.y));
+}
+
+vec3 riverCeiling(vec3 ray,float reach){
+ vec3 hit=cameraWorld+ray*reach;
+ vec3 n=riverInterfaceNormal(hit.xz,reach);
+ float incident=clamp(dot(n,ray),.0,1.);
+ // Snell's window. Steeper facets admit the sky, grazing facets mirror
+ // the riverbed. Both directions use the same moving interface normal.
+ vec3 air=refract(ray,-n,waterIOR);
+ float cos2=1.-waterIOR*waterIOR*(1.-incident*incident);
+ float transmitted=sqrt(max(0.,cos2));
+ float s=(waterIOR*incident-transmitted)/max(.001,waterIOR*incident+transmitted);
+ float p=(incident-waterIOR*transmitted)/max(.001,incident+waterIOR*transmitted);
+ float through=smoothstep(0.,.080,cos2)*(1.-.5*(s*s+p*p));
+ vec3 sky=vec3(0.);
+ if(through>.001){
+  vec2 skyUV=vec2(atan(air.z,air.x)*.15915494+.5,asin(clamp(air.y,0.,1.))*.318309886+.5);
+  vec3 daylight=mix(vec3(1.02,1.22,1.27),vec3(.36,.68,1.02),max(0.,air.y))*riverAmbient;
+  sky=mix(daylight,textureLod(riverSky,skyUV,0.).rgb,riverSkyReady);
+  float alignment=clamp(dot(air,riverSunDirection),0.,1.);
+  sky+=riverSunlight*vec3(1.,.97,.84)*(.64*pow(alignment,26.)+3.7*pow(alignment,420.));
+  // The extra path through the bright surface film filters the sky and
+  // the refracted sun breaks up into glints on wind-facing wavelets.
+  float light=clamp(.72+dot(n.xz,vec2(1.15,-.83))+.36*air.y,.42,1.35);
+  sky*=vec3(.40,.77,.92)*light;
+  sky+=vec3(.17,.26,.26)*riverSunlight*pow(max(0.,dot(n,riverSunInWater)),12.);
+ }
+ vec3 reflected=reflect(ray,n);
+ float down=clamp(-reflected.y,0.,1.);
+ vec3 mirror=mix(vec3(.016,.17,.225),vec3(.004,.039,.061),smoothstep(.03,.78,down));
+ // Project a point on the reflected ray into the existing sharp scene.
+ // Reject air and near occluders. Outside the frame use the deep water tint.
+ vec4 projected=sourceProjection*sourceView*vec4(hit+reflected*4.5,1.);
+ if(projected.w>.01){
+  vec2 uv=projected.xy/projected.w*.5+.5;
+  vec2 margin=min(uv,1.-uv);
+  float edge=smoothstep(.0,.13,min(margin.x,margin.y));
+  if(edge>0.){
+   vec3 sampleAt=worldPoint(uv,min(textureLod(waterDepth,uv,0.).r,.99999));
+   float valid=smoothstep(.06,.55,hit.y-sampleAt.y)*smoothstep(-.1,.6,dot(sampleAt-hit,ray));
+   vec3 bounced=textureLod(waterColor,uv,0.).rgb;
+   mirror=mix(mirror,vec3(.008,.075,.092)+min(bounced,vec3(1.))*vec3(.11,.36,.39),edge*valid*.80);
+  }
+ }
+ float glancing=1.-smoothstep(.01,.30,down);
+ float rim=1.-smoothstep(.01,.24,abs(cos2));
+ mirror+=glancing*vec3(.044,.18,.21)+rim*vec3(.025,.10,.12);
+ return mix(mirror*riverAmbient,sky,through);
+}
+
 vec3 detroitRiverUnderwater(vec3 color,vec3 delta,float path,float wet){
  if(path<=.005)return color;
  vec3 ray=delta/max(.0001,length(delta));
  float slope=dot(waterNormal,ray);
- // Above the critical angle, the underside reflects the river instead of
- // transmitting a second skyline. Only replace rays that actually exit.
- if(cameraDepth>0.&&slope>0.&&slope*length(delta)>cameraDepth){
-  vec2 hit=(cameraWorld+ray*(cameraDepth/slope)).xz-riverCurrent*waterTime;
-  float fold=sin(dot(hit,vec2(3.1,2.7))+waterTime*1.4)+.52*cos(dot(hit,vec2(5.6,-4.3))-waterTime*2.1);
-  float critical=sqrt(1.-1./(waterIOR*waterIOR));
-  float reflection=1.-smoothstep(critical-.04,critical+.04,slope+.055*fold);
-  vec3 underside=riverScatterColor*riverAmbient*(.81+.17*fold);
-  color=mix(color,underside,reflection);
+ // Do not tilt the distant horizon with a single wave under the eye.
+ // Only replace background rays. Keep fish and the hull in front of the surface.
+ if(cameraDepth>0.){
+  slope=ray.y;
+  float reach=cameraDepth/max(.00001,slope);
+  path=min(45.,length(delta));
+  if(slope>.00001&&reach<path){
+   path=reach;
+   color=riverCeiling(ray,reach);
+  }
  }
  float entry=cameraDepth<0.?cameraDepth/min(-.000001,slope):0.;
  vec3 origin=cameraWorld+ray*entry;
@@ -91,14 +168,20 @@ vec3 detroitRiverUnderwater(vec3 color,vec3 delta,float path,float wet){
  // A broad, map-fixed variation layers over the weather-driven turbidity.
  vec2 reach=origin.xz+ray.xz*min(path*.5,3.);
  float silt=1.+.12*sin(dot(reach,vec2(.051,.037)));
- vec3 scattering=riverScattering*silt;
- vec3 extinction=riverAbsorption+scattering;
- vec3 transmission=exp(-extinction*path);
+ // Clear-water viewing profile for submerged rides. Keep surface reflections,
+ // the wet-path depth test and the original weather response independent.
+ float density=.115+.10*riverTurbidity;
+ vec3 scattering=riverScattering*silt*density;
+ vec3 extinction=riverAbsorption*vec3(1.26,.84,.55)*density+scattering;
+ // Let distant geometry disappear behind the schools without fogging the hull.
+ vec3 transmission=exp(-extinction*(path+max(0.,path-15.)*1.8));
  float meanDepth=max(0.,startDepth-slope*path*.5);
- float downwelling=exp(-meanDepth*.65);
- vec3 ambient=mix(riverDeepColor,riverScatterColor,downwelling)*riverAmbient;
+ float downwelling=exp(-meanDepth*.28);
+ vec3 deep=mix(riverDeepColor,vec3(.012,.095,.17),.89);
+ vec3 shallows=mix(riverScatterColor,vec3(.04,.285,.365),.90);
+ vec3 ambient=mix(deep,shallows,downwelling)*riverAmbient;
  vec3 scattered=ambient*(scattering/extinction)*(1.-transmission)*(1.32+.38*riverSunlight);
- float sediment=riverSediment(origin,ray,path,extinction.g)*mix(.025,.055,riverTurbidity)*riverAmbient*(.28+.72*downwelling);
+ float sediment=riverSediment(origin,ray,path,extinction.g)*mix(.003,.016,riverTurbidity)*riverAmbient*(.28+.72*downwelling);
  scattered+=vec3(1.,.93,.69)*sediment;
  if(riverSunlight>.001)scattered+=riverShaft(origin,ray,slope,startDepth,path,extinction);
  return mix(color,color*transmission+scattered,wet);

@@ -90,14 +90,16 @@ uniform float detroitBedClock,detroitBedSunlight,detroitBedTurbidity;
  vec3 silt=mix(vec3(.29,.231,.154),vec3(.24,.193,.137),detroitBedTurbidity)*siltBands;
  vec3 limestone=mix(vec3(.35,.35,.315),vec3(.47,.461,.411),grain);
  vec3 bedColor=mix(silt,limestone,max(.78*exposed,.94*gravel));
- vec3 downwelling=detroitBedTransmission(bedDepth/max(.54,detroitBedSun.y));
+ float waterDensity=cameraPosition.y<0.?.13+.10*detroitBedTurbidity:1.;
+ vec3 downwelling=detroitBedTransmission(waterDensity*bedDepth/max(.54,detroitBedSun.y));
  diffuseColor.rgb=bedColor*mix(vec3(.11,.18,.16),vec3(1.),downwelling);
  `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
  if(detroitBedSunlight>.002){
   vec2 focus=bedXZ+detroitBedSun.xz*(bedDepth/max(.3,detroitBedSun.y));
+  focus+=.28*sin(focus.yx*vec2(2.12,1.72)+detroitBedClock*vec2(.54,-.39)+sin(focus*1.21));
   float crossing=sin(dot(focus,vec2(5.4,3.2))-detroitBedClock*.92)+.72*cos(dot(focus,vec2(-2.7,4.8))+detroitBedClock*.68);
   float caustic=(1.-smoothstep(.015,.24,abs(crossing)))*(1.-smoothstep(.13,.48,footprint));
-  float clarity=exp(-(1.18+2.8*detroitBedTurbidity)*bedDepth)*(1.-.70*detroitBedTurbidity);
+  float clarity=exp(-(.92+1.9*detroitBedTurbidity)*bedDepth*waterDensity)*(1.-.70*detroitBedTurbidity);
   totalEmissiveRadiance+=vec3(.093,.115,.095)*caustic*clarity*detroitBedSunlight;
  }
  `);

@@ -1,3 +1,4 @@
+import {diveViews,installWaterViews,viewIndex} from './waterCamera.ts';
 import * as T from 'three';
 import {waterBurst} from './waterBurst.mjs';
 import {createRiverSpray} from './riverSpray.mjs';
@@ -55,13 +56,16 @@ export function riverPilot(host,p,home,exit){
  scene.add(cam,v.root);scene.userData.helmedSub={...home};
  const dialog=document.createElement('dialog'),css=document.createElement('style');
  dialog.id='river-pilot';
- css.textContent=`#river-pilot{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
+ css.textContent=`#river-pilot{touch-action:none;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
  #river-pilot::backdrop{background:transparent;backdrop-filter:none}
  body:has(#river-pilot) > :not(#game,#river-pilot,.graphics-recovery,style,script){visibility:hidden}
- #river-pilot #r-dial{top:15px;bottom:auto}`;
+ #river-pilot .river-center{position:absolute;right:12px;top:max(76px,9vh);min-height:44px;padding:8px;background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:12px;touch-action:none}
+ @media(max-height:560px){#river-pilot .river-center{top:12px;right:8px}}`;
  let active=true,first=!!host.first,clock=host.time(0),cameraMode=first?'cockpit':'chase',effectiveMode=cameraMode;
  let acrobatic=false,levelOnBreach=true,haptics=true,lookYaw=0,lookPitch=0,orbitAngle=.85,orbitElevation=.28,lastImpact=false;
- const keys=new Set(),resetLook=()=>{lookYaw=lookPitch=0;orbitAngle=.85;orbitElevation=.28;};
+ let manualOrbit=false,zoom=1,pan=0,tilt=0;
+ const keys=new Set(),resetLook=()=>{lookYaw=lookPitch=pan=tilt=0;orbitAngle=.85;orbitElevation=.28;manualOrbit=false;zoom=1;};
+ const recenter=()=>{resetLook();following=false;gyro.reset();if(cameraMode==='orbit'){manualOrbit=true;orbitAngle=p.heading+Math.PI;}};
  const toggle=()=>setCameraMode(nextAquaticCamera(cameraMode));
  const burst=river?createRiverSpray(scene):waterBurst(scene);
  const leapInput=new RiverLeapInput(),optics=river?null:swimOptics(scene),water=getDisplayedWater(scene);
@@ -89,22 +93,49 @@ export function riverPilot(host,p,home,exit){
  pad.prefs.panel.querySelector('p').before(options);
  const opt=n=>options.querySelector('[name="'+n+'"]'),select=opt('camera'),cameraButton=pad.d.querySelector('#r-camera');
  for(const mode of aquaticCameraModes){const item=document.createElement('option');item.value=mode;item.textContent=aquaticCameraLabels[mode];select.append(item);}
+ const showView=installWaterViews(pad.d,diveViews,mode=>{if(active&&!pad.prefs.panel.open)setCameraMode(mode);});
  function setCameraMode(mode){if(!aquaticCameraModes.includes(mode))return;cameraMode=mode;select.value=mode;resetLook();syncCameraLabel();}
- function syncCameraLabel(){const label=aquaticCameraLabels[cameraMode];cameraButton.querySelector('span').textContent=cameraMode==='orbit'?'Orbit':cameraMode==='follow'?'Follow':label;cameraButton.setAttribute('aria-label','Current view '+label+'. Cycle aquatic camera (V).');}
+ function syncCameraLabel(){showView(cameraMode);const label=aquaticCameraLabels[cameraMode];cameraButton.querySelector('span').textContent=cameraMode==='orbit'?'Orbit':cameraMode==='follow'?'Follow':label;cameraButton.setAttribute('aria-label','Current view '+label+'. Cycle aquatic camera (V).');}
  select.onchange=()=>setCameraMode(select.value);select.value=cameraMode;syncCameraLabel();
  try{const saved=JSON.parse(localStorage.getItem('belle-aquatic-stunts-v1')||'null');if(saved){acrobatic=saved.acrobatic===true;levelOnBreach=saved.levelOnBreach!==false;haptics=saved.haptics!==false;}}catch{}
  opt('acro').checked=acrobatic;opt('level').checked=levelOnBreach;opt('haptic').checked=haptics;
  const change=()=>{acrobatic=opt('acro').checked;levelOnBreach=opt('level').checked;haptics=opt('haptic').checked;reset();try{localStorage.setItem('belle-aquatic-stunts-v1',JSON.stringify({acrobatic,levelOnBreach,haptics}));}catch{}};
  opt('acro').onchange=opt('level').onchange=opt('haptic').onchange=change;
  const gyro=installAquaticGyro(pad.prefs.panel,()=>!active||pad.prefs.panel.open||!dialog.open||document.hidden||!!document.querySelector('.graphics-recovery[open]'),()=>acrobatic);
- const lookPad=document.createElement('button');lookPad.type='button';lookPad.textContent='Drag to look';lookPad.setAttribute('aria-label','Drag to look or orbit; arrow keys adjust; press C to recenter');lookPad.style.cssText='position:absolute;right:12px;top:max(64px,9vh);z-index:5;min-height:44px;padding:8px;background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:12px;touch-action:none';
- dialog.append(lookPad);
+ const lookPad=document.createElement('button');lookPad.type='button';lookPad.className='river-center';
+ lookPad.textContent='Recenter · C';lookPad.title='Drag the scene to look around. Scroll to zoom. Press C to recenter.';
+ lookPad.onclick=recenter;dialog.append(lookPad);
  let lookPointer=null,lastLookX=0,lastLookY=0;
- const adjustLook=(x,y)=>{if(cameraMode==='orbit'){orbitAngle+=x;orbitElevation=Math.max(-.85,Math.min(.85,orbitElevation+y));}else{lookYaw=Math.max(-1.35,Math.min(1.35,lookYaw+x));lookPitch=Math.max(-.85,Math.min(.85,lookPitch+y));}};
- lookPad.onpointerdown=e=>{if(e.button!==0||pad.prefs.panel.open)return;e.preventDefault();lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;lookPad.setPointerCapture(e.pointerId);};
- lookPad.onpointermove=e=>{if(e.pointerId!==lookPointer)return;adjustLook((e.clientX-lastLookX)*.006,(e.clientY-lastLookY)*.005);lastLookX=e.clientX;lastLookY=e.clientY;};
- lookPad.onpointerup=lookPad.onpointercancel=lookPad.onlostpointercapture=()=>{lookPointer=null;};
- lookPad.onkeydown=e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();resetLook();}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)){e.preventDefault();adjustLook(e.code==='ArrowLeft'?-.08:e.code==='ArrowRight'?.08:0,e.code==='ArrowUp'?-.08:e.code==='ArrowDown'?.08:0);}};
+ const adjustLook=(x,y)=>{
+  if(cameraMode==='orbit'){orbitAngle+=x;orbitElevation=T.MathUtils.clamp(orbitElevation+y,-.85,1.2);}
+  else{lookYaw+=x;lookPitch=T.MathUtils.clamp(lookPitch+y,-1.1,1.1);}
+ };
+ // Capture only open water. Steering, throttle and buttons retain their own pointers.
+ const openView=e=>e.target===dialog||e.target===pad.d;
+ dialog.onpointerdown=e=>{
+  if(!openView(e)||lookPointer!==null||e.button!==0||pad.prefs.panel.open)return;
+  e.preventDefault();lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;dialog.setPointerCapture(e.pointerId);
+ };
+ dialog.onpointermove=e=>{
+  if(e.pointerId!==lookPointer||pad.prefs.panel.open)return;
+  const dx=(e.clientX-lastLookX)*Math.max(.0075,Math.PI/Math.max(240,dialog.clientWidth*.58));
+  const dy=(e.clientY-lastLookY)*.006;
+  lastLookX=e.clientX;lastLookY=e.clientY;
+  if(effectiveMode==='chase'){
+   pan-=dx;tilt=T.MathUtils.clamp(tilt+dy,-.78,1.04);following=false;
+  }else if(effectiveMode==='orbit'){manualOrbit=true;adjustLook(-dx,dy);}
+  else adjustLook(dx,-dy);
+ };
+ dialog.onpointerup=dialog.onpointercancel=dialog.onlostpointercapture=e=>{if(e.pointerId===lookPointer)lookPointer=null;};
+ dialog.onwheel=e=>{
+  if(e.ctrlKey||!openView(e)||pad.prefs.panel.open||!['orbit','chase'].includes(effectiveMode))return;
+  e.preventDefault();zoom=T.MathUtils.clamp(zoom*Math.exp(e.deltaY*(e.deltaMode?.035:.001)),.65,1.75);
+ };
+ lookPad.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))return;
+  e.preventDefault();manualOrbit=true;
+  adjustLook(e.code==='ArrowLeft'?-.12:e.code==='ArrowRight'?.12:0,e.code==='ArrowUp'?-.10:e.code==='ArrowDown'?.10:0);
+ };
 
  const jump=document.createElement('button');jump.type='button';jump.textContent='Leap · B';
  jump.title='At speed on the surface, press Leap. At 2.6 m depth or deeper, hold to power up and breach.';
@@ -122,11 +153,14 @@ export function riverPilot(host,p,home,exit){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendInput()},{signal:listener.signal});
  window.addEventListener('keydown',e=>{
   if(!active||!dialog.open||document.hidden||document.querySelector('.graphics-recovery[open]')||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.target?.closest?.('input,select,textarea,[contenteditable=true]'))return;
+  const index=viewIndex(e);
+  if(index>=0){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)setCameraMode(diveViews[index]);return;}
   if(e.target===lookPad&&['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))return;
   if(e.code==='Space'&&e.target?.closest?.('button'))return;
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyV','KeyF','KeyQ','KeyE','KeyI','KeyK','KeyJ','KeyL','KeyZ','KeyX','KeyB','KeyG','KeyC'].includes(e.code))return;
   e.preventDefault();e.stopImmediatePropagation();keys.add(e.code);
-  if(!e.repeat&&e.code==='KeyV')toggle();if(!e.repeat&&e.code==='KeyC')resetLook();if(!e.repeat&&e.code==='KeyF')requestExit();
+  if(!e.repeat&&e.code==='KeyV')toggle();if(!e.repeat&&e.code==='KeyC')recenter();if(!e.repeat&&e.code==='KeyF')requestExit();
  },{capture:true,signal:listener.signal});
  window.addEventListener('keyup',e=>keys.delete(e.code),{signal:listener.signal});
  dialog.showModal();
@@ -213,15 +247,17 @@ export function riverPilot(host,p,home,exit){
    following=false;v.root.getWorldPosition(hullCenter);cam.position.set(p.x,(water?.height(p.x,p.z)??0)+.38,p.z);
    clip(hullCenter,cam.position);const a=p.heading+lookYaw;aim.set(cam.position.x+Math.sin(a)*30,cam.position.y,cam.position.z+Math.cos(a)*30);cam.fov=54;
   }else if(effectiveMode==='orbit'){
-   following=false;if(!reduced)orbitAngle+=dt*.28;v.root.getWorldPosition(hullCenter);aim.copy(hullCenter);
-   const radius=p.depth>1.25?7.8:10.5;cam.position.set(aim.x+Math.sin(orbitAngle)*Math.cos(orbitElevation)*radius,aim.y+Math.sin(orbitElevation)*radius,aim.z+Math.cos(orbitAngle)*Math.cos(orbitElevation)*radius);
+   following=false;if(!reduced&&!manualOrbit)orbitAngle+=dt*.28;v.root.getWorldPosition(hullCenter);aim.copy(hullCenter);
+   const radius=(p.depth>1.25?7.8:10.5)*zoom;cam.position.set(aim.x+Math.sin(orbitAngle)*Math.cos(orbitElevation)*radius,aim.y+Math.sin(orbitElevation)*radius,aim.z+Math.cos(orbitAngle)*Math.cos(orbitElevation)*radius);
    if(p.depth>1.25)cam.position.y=Math.min(cam.position.y,(water?.height(cam.position.x,cam.position.z)??0)-.23);
    constrainBed(cam.position);clip(hullCenter,cam.position);cam.fov=65;
   }else{
    aim.set(p.x,.31+s.heave-p.depth,p.z);
    const underwater=river?T.MathUtils.smoothstep(p.depth,.55,2.25):0;
-   const distance=7-2*underwater;
-   desired.set(p.x-x*distance,2.4-1.37*underwater+s.heave-p.depth,p.z-z*distance);
+   const distance=(7-2*underwater)*zoom,azimuth=p.heading+pan;
+   const horizontal=distance*Math.cos(tilt);
+   desired.set(p.x-Math.sin(azimuth)*horizontal,2.4-1.37*underwater+s.heave-p.depth+distance*Math.sin(tilt),p.z-Math.cos(azimuth)*horizontal);
+   constrainBed(desired);
    if(p.depth>1.25){const floor=volume.bedAt(desired.x,desired.z);desired.y=Math.min((water?.height(desired.x,desired.z)??0)-.23,desired.y);if(Number.isFinite(floor))desired.y=Math.max(-floor+.35,desired.y);}
    const d=desired.clone().sub(aim),length=d.length();d.normalize();
    const contact=terrain.raycastFlight(aim,d,length,.15);
@@ -247,19 +283,20 @@ export function riverPilot(host,p,home,exit){
   lookDirection.copy(focus).sub(cam.position).normalize();if(Math.abs(lookDirection.dot(cam.up))>.9995){hullUp.set(1,0,0);if(Math.abs(lookDirection.dot(hullUp))>.99)hullUp.set(0,0,1);cam.up.copy(hullUp);}
   cam.lookAt(focus);if(first||effectiveMode==='follow'||effectiveMode==='chase'){headEuler.set(lookPitch,lookYaw,0);headRotation.setFromEuler(headEuler);cam.quaternion.multiply(headRotation);}
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
-  world.boatWake(s.alt||p.depth>.55?null:{x:p.x,z:p.z,dx:x,dz:z,width:1.7,length:9,
-   power:Math.min(1.2,Math.abs(h.speed)/h.surfaceSpeedLimit*
-    (.8+.3*Math.abs(s.yawRate||0)+.25*Math.abs(s.pitch||0)))});
+  const foam=river&&!reduced?Math.min(1,s.sprayIntensity):0;
+  world.boatWake(s.alt||p.depth>.55?null:{x:p.x,z:p.z,dx:x,dz:z,width:1.7+.7*foam,length:9+8*foam,
+   power:Math.min(1.2+.5*foam,Math.abs(h.speed)/h.surfaceSpeedLimit*
+    (.8+.74*foam+.3*Math.abs(s.yawRate||0)+.25*Math.abs(s.pitch||0)))});
   scene.userData.waterHelm?.set(p.x,p.z,first&&p.depth<.5?x:0,first&&p.depth<.5?z:0);
   world.update(clock,p.x,p.z,cam);
-  host.boat?.updateSubWake(dt,p,h.speed,s.alt,reduced,s.sprayIntensity);
+  host.boat?.updateSubWake(dt,p,h.speed,s.alt,reduced,s.sprayIntensity,s.yawRate);
   if(river)host.riverOptics.render(r,cam,()=>r.render(scene,cam));
   else{
    const localSurface=water?.height(cam.position.x,cam.position.z)??0,under=cam.position.y<localSurface-.05&&wet(cam.position.x,cam.position.z);
    if(under)optics.begin(cam.position,reduced?0:clock,localSurface);
    try{r.render(scene,cam);}finally{if(under)optics.end();}
   }
-  dialog.wave={alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first,attitude:s.attitude,angularVelocity:s.angularVelocity,inverted:s.inverted,camera:effectiveMode};
+  dialog.wave={pan,tilt,zoom,orbitAngle,manualOrbit,alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first,attitude:s.attitude,angularVelocity:s.angularVelocity,inverted:s.inverted,camera:effectiveMode};
   pad.paint({speed:h.speed,max:h.surfaceSpeedLimit,title:s.emergency?'RECOVERY':hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':p.depth>.1?'DEPTH '+p.depth.toFixed(1)+' m':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit||!!s.emergency,
     info:(red?'No. 21':'Silver sub')+' · '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m depth · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier · '+aquaticCameraLabels[effectiveMode]+(s.inverted?' · INVERTED':''),first});
   if(dialog.dataset.camera!==effectiveMode)dialog.dataset.camera=effectiveMode;if(dialog.dataset.acrobatic!==String(acrobatic))dialog.dataset.acrobatic=String(acrobatic);

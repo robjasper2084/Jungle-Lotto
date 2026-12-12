@@ -2,7 +2,8 @@ import {macArthurLampReflection} from './bridgeReflections.ts';
 import {maskDistrictGround} from './detroitWaterMask.ts';
 import {REFERENCE_STYLE} from './sunsetReferencePolicy.ts';
 import {skyRadiance} from './volumetricSky.ts';
-import {riverWaveGLSL} from './riverWaves.ts';
+import {riverWaveGLSL,riverSwellSlopeGL} from './riverWaves.ts';
+import {prepareOptics} from './islandOptics.mjs';
 import {RIVER_BROAD_NORMALS,riverPhotoGlintGLSL} from './riverSurfaceDetail.ts';
 import {flatRiverPatchIndex,trimRiverWaveRows,riverFarRing,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
@@ -18,7 +19,7 @@ import {registerDisplayedWater} from './displayedWater.ts';
 import {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
 import {createBeachShelf} from './shorelineDepth.ts';
 import {addBeachWater} from './shorelineWater.ts';
-import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverEnvironment,getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
+import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverEnvironment,getDetroitRiverEnvironment,getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {attachDetroitRiverSurface} from './detroitRiverSurface.ts';
 import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
 import {createRiverBottom} from './swimShelf.ts';
@@ -37,10 +38,15 @@ export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,t
  const riverSunDirection={value:new T.Vector3(0,1,0)},riverSunGlint={value:0};
  const time={value:0},centre={value:new T.Vector2()},vehicle={value:new T.Vector4(0,0,0,0)},ripples={value:Array.from({length:12},()=>new T.Vector4(0,0,-100,0))};const shipWake={value:Array.from({length:4},()=>new T.Vector4())},shipShape={value:Array.from({length:4},()=>new T.Vector4())};let active:Vehicle=null,lastRipple=0,cursor=0;
  const activeRipples={value:false};
+ // Restore the original wind spectrum and sky/bridge reflection while
+ // keeping the wildlife beach geometry and its registered contact field.
+ const optics=riverRealism?prepareOptics(scene,renderer,map,time,skyLight,riverSunDirection):null;
  const pixels=new Uint8Array(128*128*4);const field=(x:number,y:number)=>Math.sin(x*.147+y*.196+1.7*Math.sin(y*.098))+Math.sin(x*.294-y*.245+.8*Math.sin(x*.098))*.45+Math.sin(x*.687+y*.54)*.18;
  for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4;pixels[i]=128+Math.round((field(x+1,y)-field(x-1,y))*70);pixels[i+1]=128+Math.round((field(x,y+1)-field(x,y-1))*70);pixels[i+2]=pixels[i+3]=255;}
  const normals=realisticWaterNormal()??new T.DataTexture(pixels,128,128);normals.wrapS=normals.wrapT=T.RepeatWrapping;normals.magFilter=T.LinearFilter;normals.minFilter=T.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
+ if(riverRealism)getDetroitRiverEnvironment(scene).normalMap=normals;
  const uniformHeader='uniform sampler2D tracedSky;uniform float tracedSkyReady;'+FOUNTAIN_COLOR_UNIFORMS+'uniform float fountainNight;uniform vec2 fountainCentre;uniform vec3 riverSkyTint;uniform vec3 riverSunDirection;uniform float riverSunGlint;uniform float riverTime;uniform sampler2D riverNormals;uniform vec2 riverCentre;uniform vec4 hoverWash;uniform vec4 riverRipples[12];uniform bool activeRipples;uniform vec4 shipWake[4];uniform vec4 shipShape[4];varying vec3 riverWorld;';
+ if(optics)normals.anisotropy=optics.aniso;
  function material(kind:'near'|'far'|'lagoon'){
   const m=new T.MeshPhysicalMaterial({color:kind==='lagoon'?0x284b48:0x50859f,roughness:kind==='lagoon'?.12:.28,metalness:kind==='lagoon'?.08:.035,envMapIntensity:kind==='lagoon'?1.15:.85,clearcoat:kind==='lagoon'?.60:0,clearcoatRoughness:.15});
   if(REFERENCE_STYLE){m.color.setHex(kind==='lagoon'?0x335c61:0x2c5966);m.roughness=.20;m.metalness=.015;m.envMapIntensity=.9;m.clearcoat=kind==='lagoon'?.25:0;}
@@ -70,7 +76,7 @@ vec2 r2=texture2D(riverNormals,mat2(.55,.835,-.835,.55)*p*.071+warp.yx*.7+r1*.08
 float micro=1.-smoothstep(35.,650.,viewDistance);
 vec2 wave=(r1+r2*.48)*${kind==='lagoon'?'.065':'.15'}*(.18+.82*micro);
 // Sheltered inland lakes retain fine ripples, not the river's rolling swell.
-wave+=(cos(dot(p,vec2(.48,.34))-riverTime*1.3)*vec2(.036,.0255)+cos(dot(p,vec2(-.31,.63))-riverTime*1.06)*vec2(-.014,.028)+cos(dot(p,vec2(.14,-.19))-riverTime*.66)*vec2(.011,-.015))*${kind==='lagoon'?'.22':'(.06+.34*(1.-smoothstep(35.,220.,viewDistance)))'};
+${optics&&kind!=='lagoon'?riverSwellSlopeGL+'\nwave+=swellSlope*(.06+.34*(1.-smoothstep(35.,220.,viewDistance)));':`wave+=(cos(dot(p,vec2(.48,.34))-riverTime*1.3)*vec2(.036,.0255)+cos(dot(p,vec2(-.31,.63))-riverTime*1.06)*vec2(-.014,.028)+cos(dot(p,vec2(.14,-.19))-riverTime*.66)*vec2(.011,-.015))*${kind==='lagoon'?'.22':'(.06+.34*(1.-smoothstep(35.,220.,viewDistance)))'};`}
 ${kind==='lagoon'?'':`// Filter subpixel normal detail instead of letting distant ripples form moire.
 // World-space derivatives keep the same finish on both connected river meshes.
 float riverFootprint=max(length(dFdx(p)),length(dFdy(p)));
@@ -138,7 +144,12 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  }
  totalEmissiveRadiance+=lightReflection*fountainNight*localPool;
  `);
-  };m.customProgramCacheKey=()=>kind==='lagoon'?'lagoon-reactive-water-multiscale-ring-v11':bridgeLength>0?'river-reactive-water-multiscale-ring-v14-bridge':'river-reactive-water-multiscale-ring-v13';if(kind!=='lagoon')attachDetroitRiverSurface(scene,m,map,riverRealism);return m;
+  };m.customProgramCacheKey=()=>kind==='lagoon'?'lagoon-reactive-water-multiscale-ring-v11':bridgeLength>0?'river-reactive-water-multiscale-ring-v14-bridge':'river-reactive-water-multiscale-ring-v13';
+  if(kind!=='lagoon'){
+   optics?.attach(m,'river');
+   attachDetroitRiverSurface(scene,m,map,riverRealism);
+  }
+  return m;
  }
  const ring=riverFarRing(),farGeometry=new T.BufferGeometry();farGeometry.setAttribute('position',new T.Float32BufferAttribute(ring.positions,3));farGeometry.setAttribute('uv',new T.Float32BufferAttribute(ring.uv,2));farGeometry.setIndex(ring.indices);farGeometry.computeVertexNormals();
  // Smooth mode keeps the same visible river geometry without GPU-heavy
@@ -149,6 +160,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  const beachWater=beachShelf?addBeachWater(scene,beachShelf,()=>{const m=material('near');installWaterWeather(scene,m,'river');return m;},riverRealism):undefined;
  beachWater?.patchMaterial(farShader);beachWater?.patchMaterial(nearShader);
  const calmWater=new T.MeshBasicMaterial({color:0x355f6b,depthWrite:true});
+ optics?.attach(calmWater,'calm');
  maskDistrictGround([farShader,nearShader,calmWater]);
  installWaterWeather(scene,farShader,'river');installWaterWeather(scene,nearShader,'river');installWaterWeather(scene,calmWater,'calm');
  const far:T.Mesh=new T.Mesh(farGeometry,farShader);far.name='Detroit River distant water';scene.add(far);

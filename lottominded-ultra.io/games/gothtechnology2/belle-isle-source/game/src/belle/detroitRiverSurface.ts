@@ -75,7 +75,7 @@ export function attachDetroitRiverSurface(scene:T.Scene,material:T.MeshPhysicalM
   detroitTurbidity:{get value(){return state.profile.turbidity;}},detroitDirectSun:{get value(){return state.profile.sunlight;}}};
  const compile=material.onBeforeCompile,key=material.customProgramCacheKey.call(material);
  material.ior=DETROIT_RIVER_IOR;material.metalness=0;material.specularIntensity=1;
- material.customProgramCacheKey=()=>key+'/detroit-river-sediment-v1';
+ material.customProgramCacheKey=()=>key+'/detroit-river-swell-v2';
  material.onBeforeCompile=function(shader:Shader,renderer:T.WebGLRenderer){
   compile.call(this,shader,renderer);Object.assign(shader.uniforms,uniforms);
   let f=shader.fragmentShader;
@@ -89,25 +89,19 @@ export function attachDetroitRiverSurface(scene:T.Scene,material:T.MeshPhysicalM
   f=replaceRequired(f,'#include <color_fragment>',`#include <color_fragment>
 float detroitPixelFootprint=max(length(dFdx(riverWorld.xz)),length(dFdy(riverWorld.xz)));
 vec3 detroitLocalBoil=detroitPierBoil(riverWorld.xz,riverTime,detroitPixelFootprint);
-// Optically thick body color. Resolved shallow transmission remains owned by
-// the existing shelf depth map; this is not invented river bathymetry.
-diffuseColor.rgb=mix(diffuseColor.rgb,detroitScatterColor,.62+.18*detroitTurbidity);
+// Retain the blue island body color. Sediment is strongest near the bank
+// and below the waterline, leaving open-water reflections clear.
+diffuseColor.rgb=mix(diffuseColor.rgb,detroitScatterColor,.14*detroitTurbidity);
 diffuseColor.rgb=mix(diffuseColor.rgb,detroitFoamTint,detroitLocalBoil.z);
 `);
   f=replaceRequired(f,'normal=normalize(mat3(viewMatrix)*vec3(wave.x,1.,wave.y));',capillaryGLSL+'\nnormal=normalize(mat3(viewMatrix)*vec3(wave.x,1.,wave.y));');
   f=f.replace('vec3(.5,.66,.65),clamp(washFoam','detroitFoamTint,clamp(washFoam');
   f=replaceRequired(f,'float fresnel=.025+.975*pow(',`float fresnel=${f0}+${f1}*pow(`);
   // Existing HDR photographic reflection must share the physical interface.
-  f=f.replace('vec3 body=mix(vec3(.010,.079,.083),vec3(.035,.111,.072),bankBI(biP.xz));',
-    'vec3 body=detroitScatterColor*mix(.70,.94,bankBI(biP.xz));')
-    .replace('float f=pow(1.-clamp(dot(-incident,N),0.,1.),4.);',`float f=${f0}+${f1}*pow(1.-clamp(dot(-incident,N),0.,1.),5.);`)
+  f=f.replace('float f=pow(1.-clamp(dot(-incident,N),0.,1.),4.);',`float f=${f0}+${f1}*pow(1.-clamp(dot(-incident,N),0.,1.),5.);`)
     .replace('env*.56,.045+.76*f','env*.56,f')
     .replace('c+=vec3(3.8,3.1,2.2)*glint;','c+=vec3(3.8,3.1,2.2)*glint*detroitDirectSun;')
-    .replace('vec3 body=vec3(.008,.063,.068);','vec3 body=detroitScatterColor*.74;')
-    .replace('.04+.74*angleWeight*angleWeight',`${f0}+${f1}*pow(clamp(angleWeight,0.,1.),2.5)`)
-    .replace('diffuseColor.rgb*=mix(tintBI(bankMixBI),vec3(.82,.94,1.10),.37*grazingBI);',
-      'diffuseColor.rgb*=mix(vec3(.94,1.,.96),vec3(1.07,1.02,.89),bankMixBI*detroitTurbidity);')
-    .replace('diffuseColor.rgb+=vec3(.005,.042,.041)*bankMixBI*(.45+.55*clamp(biSun.y,0.,1.));','');
+    .replace('.04+.74*angleWeight*angleWeight',`${f0}+${f1}*pow(clamp(angleWeight,0.,1.),2.5)`);
   shader.fragmentShader=DETROIT_PIER_BOIL_GLSL+f;
  };
  material.userData.detroitRiverRealism={ior:DETROIT_RIVER_IOR,f0:DETROIT_RIVER_F0,current:'authored',additionalPasses:0};
