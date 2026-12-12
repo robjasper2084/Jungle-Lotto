@@ -6,7 +6,6 @@ import {stripTypeScriptTypes} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {instrumentWarmup,instrumentMain,instrumentPrograms,instrumentStartupWork,instrumentDetroitAssets} from './warmup-diagnostic-source.mjs';
-import {takePatrolDraw} from '../src/belle/stagePatrol.ts';
 
 const game=resolve(import.meta.dirname,'..');
 const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
@@ -80,7 +79,10 @@ function fixture(observed,scenario,source=warmup){
  }
  const context={console,WeakMap,WeakSet,Map,Set,AbortController,ArrayBuffer,Float32Array,Error,JSON,Reflect,
   performance:{now:()=>clock},setTimeout:(fn,delay)=>{clock+=delay;fn();},
-  WebGL2RenderingContext:NativeGL,OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,GpuFrameGate,takePatrolDraw,
+  WebGL2RenderingContext:NativeGL,OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,GpuFrameGate,
+  // The synthetic orthographic view has no queued patrol. Real camera staging
+  // is exercised by stagePatrol.test.ts after dependencies are installed.
+  takePatrolDraw:()=>undefined,
   preparationEpoch:()=>epoch,assertPreparationEpoch:()=>{if(epoch.aborted)throw Error('epoch lost');},yieldStartupTask:()=>Promise.resolve()};
  context.window=context;vm.createContext(context);
  if(observed)vm.runInContext(probe,context);

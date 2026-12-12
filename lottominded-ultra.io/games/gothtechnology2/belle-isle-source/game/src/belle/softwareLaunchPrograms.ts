@@ -18,7 +18,9 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
   if(performance.now()>=deadline)throw Error('Covered pipeline preparation timed out');
  };
  const stageColour=takePatrolDraw(view);
- const size=24;
+ // Match the eight-draw software launch slices. Larger cold batches can
+ // exceed the original fence window on the small-phone cinematic view.
+ const size=8;
  let end=Infinity;
  for(let offset=0;offset<end;offset+=size){
   check();
