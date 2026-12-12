@@ -322,7 +322,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   window.addEventListener('pagehide',event=>{if(event.persisted)return;weatherControls?.dispose();weather.dispose();Reflect.deleteProperty(window,'__belleWeather');Reflect.deleteProperty(window,'__belleMaritime');});
  }
  if(ecologyModule)setNaturePreviewReplacements(scene,ecologyModule.jeffersonEcologyReplacements);
- const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);
+ const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,desktopMetal);
  const riverGallery=import.meta.env.VITE_BELLE_RIVER_GALLERY==='1'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('riverGallery')==='1'
   ?(await import('./riverFleetGallery.ts')).installRiverFleetGallery(scene,camera):undefined;
  if(riverGallery)window.addEventListener('pagehide',event=>{if(!event.persisted)riverGallery.dispose();});
@@ -1196,7 +1196,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
  if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}
  installBerthLampView(renderer,scene);
- if(desktopMetal&&!softwareStartup){
+ // A touch layout can still use native ANGLE Metal. Its High reload needs
+ // the same early pipeline submission before the first covered view.
+ if(appleMetal&&!softwareStartup){
   status('Preparing bridge materials');
   await world.prepareScene(async()=>{
    const {a,b}=data.bridge,dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);

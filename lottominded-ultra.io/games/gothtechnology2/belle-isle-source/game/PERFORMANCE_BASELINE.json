@@ -14,6 +14,20 @@
     {
       "pr": 408,
       "model": "GPT-6",
+      "testedCommit": "d579900b0bd2c4092bcd8b8102ef502050a8c88c",
+      "device": "Windows Chrome, ANGLE D3D11, RTX 3080, High 1440x900",
+      "secondsPerRun": 90,
+      "runs": [
+        {"p95Ms": 16.8, "maxFrameMs": 250.1, "over250ms": 1, "gpsRegressionPassed": true, "gpsMarkerOver250ms": 4},
+        {"p95Ms": 16.9, "maxFrameMs": 33.6, "over250ms": 0, "gpsRegressionPassed": true, "gpsMarkerOver250ms": 0}
+      ],
+      "accepted": false,
+      "diagnosticRun": 48959861302,
+      "newHypothesis": "Combine repeated opaque landmark and utility draws on desktop Metal. Prime ANGLE Metal before lighting for touch layouts as well to address the High reload timeout in job 150579991854."
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
       "testedCommit": "3c2c1f4394d85d4b12e83aaf96e9f88b8dc3a78c",
       "run": 48932290568,
       "job": 150506907245,

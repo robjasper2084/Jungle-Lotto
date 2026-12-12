@@ -2,6 +2,12 @@
 
 ## PR 408 · Desktop Metal follow-up · 2026-12-12
 
+On the reconciled tree `42d9653e`, [desktop frame-target integration](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48957864780/job/150579991569) completed 30, 60 and 90 FPS selection. The [phone layout](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48957864780/job/150579991854) failed on High reload. Its failure screenshot shows a GPU completion timeout. Apply the early draw on native ANGLE Metal with coarse input as well. This does not change the 3,000 ms fence or the physical iPad renderer selection.
+
+On `d579900b`, Windows Chrome on the RTX 3080 passed both GPS restarts. The first 90-second run had a 250.1 ms bridge frame and four marker stalls. An isolated repeat reached 16.9 ms p95 and 33.6 ms maximum with no stalls. These are Windows regression observations only.
+
+The [parked diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48959861302/job/150586316994) on the earlier Pages artifact still measured 99–100 ms p95 on Mac even when drawing tiny geometry, compared with 18–44 ms when issuing only a quarter of the draws. These reduced workloads cannot qualify a release. Next hypothesis is to reduce submissions by grouping opaque landmark pieces sharing the original material and joining the pavement markings. Local instrumented D3D11 samples on the first 200 metres of the x-axis averaged 369 colour submissions before and 312 after. GPU timing and exact visual equivalence remain unverified on Metal.
+
 GPT-6 investigated the [production run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48932290568/job/150506907245) on `3c2c1f43`. At 1440 × 900 High the 90-second ride reached 135.1 ms p95 with one frame over 250 ms. The second launch lost WebGL during preparation before the GPS watch started. Two instrumented repeats passed GPS but missed timing. The [draw trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48943209020/job/150532866088) recorded no shader compiles or links across 1,440 frames.
 
 Hypothesis for the reconciled source `53b9b083` is that reusing already submitted native geometry on ANGLE Metal avoids duplicate allocation and draw validation. Skip only warmed empty draws and retire the renderer on permanent page exit to limit overlap between launches. Cached pages retain their resources. No claim of a proven memory failure. Retest the unmodified driver, all six Pages switches, 3,000 ms per existing fence, 50 ms p95 maximum and zero frames over 250 ms. Release held pending evidence.

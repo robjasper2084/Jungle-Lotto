@@ -5,15 +5,27 @@ import {preserveStreetBatchOrder} from './streetBatchOrder.ts';
 /** Batch the small rigid pieces of landmarks and houses in ordinary views.
  * Larger forms retain their individual close/far indices and bridge span
  * ordering. Only hardware supporting an actual multi-draw path benefits. */
-export function batchStaticArchitecture(scene:T.Scene,renderer:T.WebGLRenderer,roots:T.Object3D[],splitActive:()=>boolean,bridgeTiles?:T.Object3D,streetSources:T.Mesh[]=[]){
+export function batchStaticArchitecture(scene:T.Scene,renderer:T.WebGLRenderer,roots:T.Object3D[],splitActive:()=>boolean,bridgeTiles?:T.Object3D,streetSources:T.Mesh[]=[],batchLandmarkSurfaces=false){
  if(!renderer.extensions.has('WEBGL_multi_draw'))return;
  const sources:T.Mesh[]=[];
+ const surfaces=new Set<T.Mesh>();
  for(const root of roots)root.traverse(object=>{
   if(!(object instanceof T.Mesh)||object.name.startsWith('MacArthur')||
      object.onBeforeRender!==T.Object3D.prototype.onBeforeRender||object.onAfterRender!==T.Object3D.prototype.onAfterRender||
      object.onBeforeShadow!==T.Object3D.prototype.onBeforeShadow||object.onAfterShadow!==T.Object3D.prototype.onAfterShadow)return;
   const geometry=object.geometry;
-  if((geometry.index?.count??geometry.attributes.position?.count??Infinity)<=6000)sources.push(object);
+  const count=geometry.index?.count??geometry.attributes.position?.count??Infinity;
+  // The island's repeated opaque finishes share a model-space projection.
+  // Preserve the original material (including its live uniforms) and mesh
+  // matrix. Keep photo finishes, mirrored pieces and custom draw ranges out.
+  const m=object.material;
+  if(batchLandmarkSurfaces&&count<=36000&&m instanceof T.MeshStandardMaterial&&
+    m.userData.realisticProfile&&!m.userData.photoSurfaceFinish&&!m.displacementMap&&
+    geometry.drawRange.start===0&&geometry.drawRange.count>=count){
+   object.updateWorldMatrix(true,false);
+   if(object.matrixWorld.determinant()>0)surfaces.add(object);
+  }
+  if(count<=6000||surfaces.has(object))sources.push(object);
  });
  const exact=new Set<T.Mesh>();
  bridgeTiles?.traverse(o=>{if(o instanceof T.Mesh){exact.add(o);sources.push(o);}});
@@ -25,7 +37,7 @@ export function batchStaticArchitecture(scene:T.Scene,renderer:T.WebGLRenderer,r
  }
  const palette=new StaticPaletteBatch(sources,exact,(batch,group)=>{
   if(group.every(source=>streets.has(source)))return preserveStreetBatchOrder(batch,group);
- });
+ },surfaces);
  if(!palette.stats.batches)return;
  palette.root.name='Static architecture material batches';
  palette.root.userData.warmIslandShaders=true;
