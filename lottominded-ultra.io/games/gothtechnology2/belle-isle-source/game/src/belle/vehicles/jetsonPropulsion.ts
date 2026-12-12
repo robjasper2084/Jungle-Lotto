@@ -1,5 +1,16 @@
 import * as T from 'three';
 
+// Each motor owns one translucent material shared by its two spinning blades.
+const fadeMaterials = new WeakMap<T.Mesh, T.Material>();
+export function jetsonBladeFadeDraw(blade: T.Mesh) {
+  const faded = fadeMaterials.get(blade);
+  if (!faded) return;
+  // Compile the live geometry/material pair without swapping a visible blade or advancing the motor.
+  const draw = new T.Mesh(blade.geometry, faded);
+  draw.name = blade.name + ' spin-up';
+  return draw;
+}
+
 const TAU = Math.PI * 2;
 const bounded = (v: number, min = -1, max = 1) =>
   Number.isFinite(v) ? T.MathUtils.clamp(v, min, max) : 0;
@@ -83,6 +94,7 @@ export function createJetsonPropulsion(model: T.Object3D) {
       const faded = blades[0].original.clone();
       faded.transparent = true;
       faded.depthWrite = false;
+      fadeMaterials.set(blades[0].node, faded);
       const front = Math.sign(rotor.position.z);
       const right = -Math.sign(rotor.position.x);
       const direction = front * right * (level === 'Upper' ? 1 : -1);
@@ -166,6 +178,7 @@ export function createJetsonPropulsion(model: T.Object3D) {
           b.node.material = b.original;
           b.node.visible = true;
         }
+        fadeMaterials.delete(m.blades[0].node);
         m.faded.dispose();
       }
     }

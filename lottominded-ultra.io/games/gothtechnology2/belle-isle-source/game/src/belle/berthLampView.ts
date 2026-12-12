@@ -1,0 +1,49 @@
+import {ArrayCamera,Frustum,Layers,Matrix4,PerspectiveCamera,Sphere,SpotLight,WebGLCoordinateSystem,
+ type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
+
+// Three collects lights by layer after it updates the scene and camera matrices.
+// A finite spotlight's distance falloff is zero everywhere outside its sphere.
+// Keep the entire four-lamp layout if even one sphere can touch the view.
+const views=new WeakMap<Scene,{camera:PerspectiveCamera|null}>();
+export function installBerthLampView(renderer:WebGLRenderer,scene:Scene){
+ if(views.has(scene))return;
+ const scope={camera:null as PerspectiveCamera|null};
+ const render=renderer.render;
+ const wrapped:WebGLRenderer['render']=function(this:WebGLRenderer,world,camera:Camera){
+  const previous=scope.camera;
+  scope.camera=this===renderer&&world===scene&&camera instanceof PerspectiveCamera&&!(camera instanceof ArrayCamera)&&
+   !camera.reversedDepth&&camera.coordinateSystem===WebGLCoordinateSystem&&!scene.overrideMaterial&&
+   !renderer.xr.isPresenting&&renderer.getRenderTarget()===null&&!renderer.getScissorTest()?camera:null;
+  try{return render.call(this,world,camera);}finally{scope.camera=previous;}
+ };
+ views.set(scene,scope);
+ renderer.render=wrapped;
+ return ()=>{if(renderer.render===wrapped)renderer.render=render;scope.camera=null;views.delete(scene);};
+}
+
+export function registerBerthLamps(scene:Scene,group:Object3D){
+ const lamps:SpotLight[]=[];
+ group.traverse(o=>{if(o instanceof SpotLight)lamps.push(o);});
+ if(lamps.length!==4||lamps.some(l=>l.layers.test!==Layers.prototype.test))return;
+ const clip=new Matrix4(),frustum=new Frustum(),sphere=new Sphere();
+ function outside(camera:PerspectiveCamera){
+  clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(clip,WebGLCoordinateSystem);
+  for(const lamp of lamps){
+   if(lamp.castShadow||lamp.map||!Number.isFinite(lamp.distance)||lamp.distance<=0)return false;
+   sphere.center.setFromMatrixPosition(lamp.matrixWorld);
+   // Extra space keeps borderline and imprecise positions on the native path.
+   sphere.radius=lamp.distance+2;
+   if(!Number.isFinite(sphere.center.lengthSq())||frustum.intersectsSphere(sphere))return false;
+  }
+  return true;
+ }
+ for(const lamp of lamps){
+  const layers=lamp.layers,original=layers.test;
+  layers.test=function(other){
+   if(!original.call(this,other))return false;
+   const camera=views.get(scene)?.camera;
+   return !camera||camera.layers!==other||group.parent!==scene||!outside(camera);
+  };
+ }
+}

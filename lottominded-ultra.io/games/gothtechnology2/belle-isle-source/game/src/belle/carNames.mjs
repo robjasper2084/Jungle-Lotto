@@ -6,7 +6,7 @@ export const styles={
  'chrysler-black':['300 Sport · Onyx Black',0x171d29,0x8591a2],
 }
 export const carNames=Object.fromEntries(Object.entries(styles).map(([id,v])=>[id,id==='patrol'?v[0]:'Chrysler '+v[0]]));
-export const driverChoices=['chrysler-black','chrysler-red'];
+export const driverChoices=['chrysler-black'];
 export const roadId=k=>typeof k==='string'&&Object.hasOwn(styles,k);
 export const station={x:1223,z:709.05,heading:-1.89};
 export function roadStart(i=0){

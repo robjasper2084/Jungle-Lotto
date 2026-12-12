@@ -128,8 +128,10 @@ jobs:
           npm test
           npm run build
       - name: Validate Pages assembly
-        run: node --test scripts/belle-pages.test.mjs scripts/prune-riding-bundles.test.mjs scripts/share-cinematic-media.test.mjs scripts/share-public-videos.test.mjs scripts/share-game-clips.test.mjs scripts/gothtechnology-pages.test.mjs scripts/game-pages.test.mjs scripts/share-ride-vehicles.test.mjs scripts/share-riding-media.test.mjs scripts/optimize-pages-images.test.mjs scripts/lossless-riding-textures.test.mjs scripts/share-unity-stage.test.mjs scripts/share-city-data.test.mjs
+        run: node --test scripts/belle-pages.test.mjs scripts/pages-reference-audit.test.mjs scripts/prune-riding-bundles.test.mjs scripts/share-cinematic-media.test.mjs scripts/share-public-videos.test.mjs scripts/share-game-clips.test.mjs scripts/gothtechnology-pages.test.mjs scripts/game-pages.test.mjs scripts/share-ride-vehicles.test.mjs scripts/share-riding-media.test.mjs scripts/optimize-pages-images.test.mjs scripts/lossless-riding-textures.test.mjs scripts/share-unity-stage.test.mjs scripts/share-city-data.test.mjs
       - name: Build lean Pages artifact
+        env:
+          PAGES_REFERENCE_AUDIT_FILE: ${{ runner.temp }}/pages-reference-audit.json
         run: |
           node --test scripts/share-published-ride-textures.test.mjs scripts/share-belle-assets.test.mjs
           node scripts/build-pages-artifact.mjs
@@ -139,6 +141,17 @@ jobs:
           node scripts/belle-release-pages.mjs stamp _site
       - name: Verify packaged arcade assets on desktop and mobile
         run: node scripts/gothtechnology-pages-browser.mjs
+      - name: Verify actual packaged file bytes
+        run: node scripts/pages-reference-audit.mjs _site "${{ runner.temp }}/pages-actual-bytes.json"
+      - name: Retain exact Pages media and size receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-media-inventory-audit
+          path: |
+            ${{ runner.temp }}/pages-reference-audit.json
+            ${{ runner.temp }}/pages-actual-bytes.json
+          if-no-files-found: warn
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

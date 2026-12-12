@@ -25,12 +25,12 @@ export function createRideSetup(screen:HTMLElement){
   card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32">'+vehicleIcons.cadillac+'</svg></span><strong>'+title+'</strong><small>MacArthur Bridge · drive or sprint</small></span>';
   setup.querySelector('.ride-options')!.append(card);
  }
- const marine:Record<string,string>={race:'Hydrofest race boat',red:'Seabreacher Z · No. 21',silver:'Silver exploration sub',speed:'Offshore speedboat'};
+ const marine:Record<string,string>={race:'Hydrofest race boat',red:'Seabreacher Z · No. 21',silver:'Silver exploration sub'};
  let water=requested&&Object.hasOwn(marine,requested)?requested:'';
  if(water)choice.vehicle='onewheel';
  for(const [id,title] of Object.entries(marine)){
   const card=document.createElement('label');card.style.order='-1';card.dataset.marine=id;
-  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="M4 17L58 13L49 23H13ZM15 15L25 7H34L43 14M5 27Q10 24 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>Detroit Boat Club · '+(id==='race'||id==='speed'?'Explore and race':'Explore the river surface')+'</small></span>';
+  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="M4 17L58 13L49 23H13ZM15 15L25 7H34L43 14M5 27Q10 24 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>Detroit Boat Club · '+(id==='race'?'Explore and race':'Explore the river surface')+'</small></span>';
   setup.querySelector('.ride-options')!.append(card);
  }
  const fitted=document.createElement('fieldset');fitted.className='fitted-ride-choice';fitted.innerHTML='<legend>Pilot &amp; finish</legend><label>Pilot<select name="startup-pilot" aria-label="Vehicle pilot"><option value="professional">Professional · olive</option><option value="maverick">Maverick · graphite</option></select></label><label data-jetson-livery>Jetson finish<select name="startup-livery" aria-label="Jetson finish"><option value="industrial">Industrial</option><option value="sport_red">Sport red</option><option value="sport_blue">Sport blue</option></select></label>';setup.querySelector('.camera-choice')!.before(fitted);
