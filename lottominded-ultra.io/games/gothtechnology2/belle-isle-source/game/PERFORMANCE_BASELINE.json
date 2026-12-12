@@ -12,6 +12,29 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "scope": "PR 413 integrated dashboard and island patrol runtime",
+      "model": "GPT-6",
+      "testedCommit": "5d175902fe1cc3ebb21a142b875496c0ec1dc349",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080",
+      "bundle": "main-B-RHaP4C.js",
+      "localDistBytes": 325374231,
+      "viewport": [
+        1440,
+        900
+      ],
+      "quality": "high",
+      "seconds": 90,
+      "frames": 5403,
+      "p95Ms": 16.8,
+      "maxFrameMs": 49.9,
+      "over250ms": 0,
+      "gpsPassed": true,
+      "profilePassed": true,
+      "physicalDeviceRun": false,
+      "radioCheck": "Vehicle and input assertions passed. Optional WJLB song metadata returned 410, failing the separate console check."
+    },
+    {
       "scope": "Continuous driving during in-dash radio tuning",
       "model": "GPT-6",
       "date": "2026-12-12",

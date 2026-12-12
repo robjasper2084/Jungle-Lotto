@@ -96,15 +96,20 @@ const accessible=async locator=>locator.evaluate(el=>{
   hit:hit===el||el.contains(hit),tag:hit?.tagName??null};
 });
 const validateFleet=state=>{
- assert.equal(state.fleet?.total,10,'Game must retain exactly ten ambient road cars');
- assert.equal(state.fleet?.chryslers,8);
- assert.equal(state.fleet?.cadillacs,2);
- assert.equal(state.fleet?.islandOnly,true,'All ten road cars must remain on Belle Isle');
+ assert.equal(state.fleet?.total,4,'Game must retain exactly four ambient road cars');
+ assert.equal(state.fleet?.chryslers,1);
+ assert.equal(state.fleet?.cadillacs,1);
+ assert.equal(state.fleet?.patrols,2);
+ assert.deepEqual(state.fleet.cars.map(c=>c.kind).sort(),
+  ['cadillac','chrysler-black','dpd-charger','dpd-utility']);
+ assert.deepEqual(state.fleet.cars.filter(c=>c.patrol).map(c=>c.kind).sort(),
+  ['dpd-charger','dpd-utility']);
+ assert.equal(state.fleet?.islandOnly,true,'All four road cars must remain on Belle Isle');
  assert.ok(state.fleet?.parkingBays>=2,'At least two terrain-validated parking bays are required');
  assert.ok(state.fleet?.parkingDraws<=2,'All parking asphalt and lines must use <=2 static draw meshes');
  assert.ok(state.fleet?.parkingGeometryBytes<=1.5*1024*1024,
   'Parking meshes must remain below 1.5 MiB of geometry buffers');
- assert.ok(state.fleet?.cars?.length===10);
+ assert.ok(state.fleet?.cars?.length===4);
  assert.equal(state.render.contextLost,false,'No WebGL context loss');
  assert.ok(state.render.webgl&&state.render.canvasWidth>0&&state.render.canvasHeight>0);
  assert.equal(state.graphics.quality,'high','Do not silently downgrade the requested High graphics setting');
@@ -212,11 +217,11 @@ try{
  // Test the real gray Cadillac's user-access trunk control with trusted taps.
  await startRide('cadillac');
  await dismissFirstRideOverlay();
- await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===10,
+ await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===4,
   null,{timeout:180000});
  const initial=await snapshot();
  validateFleet(initial);
- pass('Actual mobile game initializes 8 Chrysler 300s, 2 Cadillacs, and one island Jetson patrol',
+ pass('Actual mobile game initializes the black Chrysler, Cadillac, two Detroit patrol cars and one island Jetson patrol',
   {fleet:initial.fleet.total,parkingBays:initial.fleet.parkingBays,
    parkingGeometryBytes:initial.fleet.parkingGeometryBytes,jetsonCircuitM:initial.jetson.routeLength});
  await shot('mobile-cadillac-high');
@@ -288,7 +293,7 @@ try{
  report.jsHeapPeakMiB=maxHeap;
  report.heapGrowthMiB=Math.round((afterBudget.jsHeapUsedMiB-beforeBudget.jsHeapUsedMiB)*100)/100;
  assert.ok(maxHeap<768,'Emulated mobile WebGL JS heap exceeded conservative 768 MiB diagnostic cap');
- pass('Throttled 28-second mobile observation retained ten vehicles and a live WebGL context',
+ pass('Throttled 28-second mobile observation retained four vehicles and a live WebGL context',
   {peakJsHeapMiB:maxHeap,heapGrowthMiB:report.heapGrowthMiB,
    observations:report.samples.length,frames:report.samples.at(-1)?.frame,
    activeTrafficWindow:report.trafficFrameWindow});
@@ -339,7 +344,7 @@ try{
 
  // Move through the player's actual touch Guide to a known island-side
  // landmark. Bridge-start checks alone cannot prove NPC models or active
- // Chrysler LOD choices because the ten island cars are far out of range.
+ // Chrysler LOD choices because the four island cars are far out of range.
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
  await page.locator('#tools-toggle').tap();
  await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});

@@ -54,6 +54,8 @@ function frameClockFixture(){
  const context={hasOpenDialog,recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
+  cadillac:{riding:true},first:true,blocked:()=>false,photo:{active:false},
+  dashboardRadio:{sync(_car:unknown,_inside:boolean){}},
   radio:{setTrunkSpeaker(frame:unknown){assert.equal(frame,null);},update(..._args:unknown[]){}},
   active:true,document:{hidden:false,querySelector:()=>null,getElementById:(_id:string):unknown=>null},vr:undefined,scenePreparing:false,
   riverGallery:undefined,gyroGameplay:false,gyro:undefined,
@@ -67,6 +69,19 @@ function frameClockFixture(){
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
  return {context,run,interiorFrames,reviewFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
+
+test('tuning keeps the driver clock running and yields the dashboard to other views',()=>{
+ const f=frameClockFixture(),inside:boolean[]=[];
+ f.context.dashboardRadio.sync=(car,visible)=>{assert.equal(car,f.context.cadillac);inside.push(visible);};
+ const start=f.run.frame(125)!;
+ assert.equal(start.eligibleFrame,true);
+ assert.ok(start.dt>0);
+ f.context.first=false;f.run.frame(150);
+ f.context.first=true;f.context.photo.active=true;f.run.frame(175);
+ f.context.photo.active=false;f.context.blocked=()=>true;f.run.frame(200);
+ f.context.blocked=()=>false;f.run.frame(225);
+ assert.deepEqual(inside,[true,false,false,false,true]);
+});
 
 test('the river pilot hosts the tuner and suspends it on focus loss and nested dialogs',()=>{
  const f=frameClockFixture(),states:unknown[][]=[];
