@@ -1,5 +1,26 @@
 # Belle Isle project state
 
+## Current assignment · startup menu loading · December 12, 2026
+
+Owner: startup-menu assignment, actual model GPT-6 Astra Pro, isolated local
+`upgrade-redesign` checkout integrated with published parent
+`22e8dd11956d72fcd605fe7bff2d2646ae597a8f`. Scope is the loading-film chooser,
+optional preview scheduling and the exact skyline preload URL. The separate
+#408 owner retains all main-world GPU readiness and stall work.
+
+The chooser is usable during the reel, and Use this ride uses its existing
+decoder-release handoff. Main readiness still owns Start. Optional 3D previews
+wait for Ready and pause during selected-ride preparation. The real packed
+skyline loader and its preload now share a URL resolver. TypeScript and 88
+focused lifecycle/delivery/readiness checks pass. No main/world/preview factory,
+native driver, readiness deadline or quality setting is changed.
+
+A test-only CI job generates seven snapshots from the original preview models.
+No atlas is imported until that renderer succeeds and its output is reviewed.
+Local Chromium is unavailable; HTTP-only fixture checks pass after restoring
+the sparse checkout's original sibling TypeScript inputs. Cold/warm-cache
+browser measurements and release qualification remain pending. Keep #406 a draft.
+
 ## Current canal material realism assignment · December 12, 2026
 
 Owner: `upgrade-redesign`, existing draft PR #406. Runtime

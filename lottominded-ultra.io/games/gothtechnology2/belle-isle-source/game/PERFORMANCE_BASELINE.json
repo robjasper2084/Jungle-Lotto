@@ -673,5 +673,31 @@
       "pagesAssemblyVerified": false
     },
     "scope": "Default ride includes GPS with simulated sensors. Additional ride uses sky controls and trusted W input. No performance delta inferred. The Windows path correction changes a test only."
+  },
+  "startupMenuLoading": {
+    "date": "2026-12-12",
+    "actualModel": "GPT-6 Astra Pro",
+    "parent": "22e8dd11956d72fcd605fe7bff2d2646ae597a8f",
+    "status": "source and focused tests ready; atlas generation and browser measurements pending",
+    "typescript": "passed",
+    "focusedTests": {
+      "passed": 88,
+      "failed": 0,
+      "skipped": 0,
+      "logSHA256": "8513e58c2cf34e7a309fede67c3d0f8035cf1913724a20b0f1b89820c1b496fb"
+    },
+    "fixtureHttpChecks": 6,
+    "nativeGpuDeadlineMs": 3000,
+    "nativePerformanceMeasured": false,
+    "physicalDeviceVerified": false,
+    "startupSpeedupMeasured": false,
+    "atlasIntegrated": false,
+    "preserved": [
+      "original models and textures",
+      "main/world GPU preparation",
+      "High/Ultra quality settings",
+      "original native driver and runner",
+      "existing release gates"
+    ]
   }
 }

@@ -1,5 +1,36 @@
 # Belle Isle test evidence
 
+## Startup menu loading · December 12, 2026
+
+Actual model: GPT-6 Astra Pro. Source is the startup-menu working change over
+`22e8dd11956d72fcd605fe7bff2d2646ae597a8f`; the canal work in that parent is retained.
+
+- Full game TypeScript check: passed after restoring the original sparse-checkout
+  connectionMath, visualStandard and electricVehicles files. The initial missing
+  inputs were workspace failures, not passing results.
+- Six focused groups: **88 passed, zero failed, zero skipped**. These execute
+  asset delivery, actual startup/film lifecycle, existing ride previews, startup
+  resources, original readiness publication and integration assertions.
+- The first expanded run found one original source-order assertion. The
+  implementation retained its original immediate dispose order; the assertion
+  and its negative controls were not edited. The final 88-check run passed.
+- The skyline test gzips the actual GLB, checks every unpacked byte against the
+  original, parses it with GLTFLoader, and verifies that preload and real fetch
+  use the identical URL with compatible request modes. HTTP-predecoded data,
+  corrupt data, failed requests, queries and retries are covered.
+- Generator syntax and six HTTP/dependency checks passed. This checks transform
+  and exact Chrysler JSON bytes only; it does not certify browser rendering.
+- Main/world GPU source, all model assets, preview factory, original runner,
+  native drivers, deadlines and High/Ultra settings remain untouched by this work.
+
+Final focused log SHA-256:
+`8513e58c2cf34e7a309fede67c3d0f8035cf1913724a20b0f1b89820c1b496fb`.
+Browser atlas generation, actual cache reuse, startup timings, full application
+checks on the eventual combined revision and all existing release gates remain
+pending. No speedup, GC cause, native p95 improvement or production deployment
+is claimed. The new startup-menu workflow registers the lifecycle tests without
+changing the protected original runner.
+
 ## Canal material realism candidate · December 12, 2026
 
 Source `19b8cb5bfca37c62c0d5c72d8f5522da6fefc041` / tree `29c0ab6c7b16e50f89b143c17042ae394f5975b1`, based on `upgrade-redesign`
