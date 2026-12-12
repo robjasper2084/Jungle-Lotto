@@ -1,0 +1,148 @@
+name: Belle Isle aquatic packages and Mac desktop
+on:
+  push:
+    branches: [codex/belle-aquatic-desktop-packages]
+    paths: ['.github/workflows/belle-aquatic-desktop-package-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: "Pages package #${{ matrix.pr }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 403
+            revision: 7a9685bfb3c03c65e075c22afd916c58b68987f7
+          - pr: 404
+            revision: 8285ca675f6c9cca586ea6ff70a4c0bdeaf47e81
+    steps:
+      - name: Reserve disk for Pages assembly
+        if: runner.environment == 'github-hosted'
+        run: |
+          df -h /
+          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            lottominded-ultra.io/games/gothtechnology2/package-lock.json
+            lottominded-ultra.io/games/lottomind-313-fortune-grid/package-lock.json
+            lottominded-ultra.io/games/lottomind-jackpot-maze/source/package-lock.json
+      - name: Build Belle Isle with Pages flags
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+        run: |
+          npm ci
+          npm run build
+      - name: Build GothTechnology storefront
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        env:
+          PUBLIC_COMMERCE_MODE: demo
+          PUBLIC_LAUNCH_APPROVED: 'false'
+        run: |
+          npm ci
+          npm run build
+      - name: Check Fortune Grid package inputs
+        working-directory: lottominded-ultra.io/games/lottomind-313-fortune-grid
+        run: |
+          npm ci
+          npm run check
+      - name: Build Jackpot Maze
+        working-directory: lottominded-ultra.io/games/lottomind-jackpot-maze/source
+        run: |
+          npm ci
+          npm run build
+      - name: Assemble the production Pages package
+        env:
+          PAGES_REFERENCE_AUDIT_FILE: ${{ runner.temp }}/pages-reference-audit.json
+        run: |
+          node scripts/build-pages-artifact.mjs
+          node scripts/belle-release-pages.mjs stamp _site
+          node scripts/pages-reference-audit.mjs _site "$RUNNER_TEMP/pages-actual-bytes.json"
+          cp _site/pages-artifact-manifest.json "$RUNNER_TEMP/pages-artifact-manifest.json"
+      - name: Retain packaging receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-package-${{ matrix.pr }}-receipts
+          path: |
+            ${{ runner.temp }}/pages-reference-audit.json
+            ${{ runner.temp }}/pages-actual-bytes.json
+            ${{ runner.temp }}/pages-artifact-manifest.json
+          retention-days: 14
+      - name: Retain the production-configured game for desktop testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: aquatic-game-${{ matrix.pr }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 2
+
+  desktop:
+    needs: package
+    runs-on: macos-15
+    timeout-minutes: 35
+    name: "Mac desktop #${{ matrix.pr }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 403
+            revision: 7a9685bfb3c03c65e075c22afd916c58b68987f7
+          - pr: 404
+            revision: 8285ca675f6c9cca586ea6ff70a4c0bdeaf47e81
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: aquatic-game-${{ matrix.pr }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Verify original native 90-second desktop ride
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_DESKTOP_SOURCE: ${{ matrix.revision }}
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          test "$(git rev-parse HEAD)" = "$BELLE_DESKTOP_SOURCE"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node scripts/sustained-ride-profile.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-desktop-${{ matrix.pr }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop
+          if-no-files-found: warn
+          retention-days: 14
