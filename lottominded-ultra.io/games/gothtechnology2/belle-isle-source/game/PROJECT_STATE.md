@@ -1,5 +1,29 @@
 # Belle Isle project state
 
+## Current assignment · astronomical night sky · December 12, 2026
+
+Owner: this sky assignment (GPT-6 Astra Pro), based on `upgrade-redesign`
+`a66ba374662011d860916985349e0b1e9cc405ab`; production base
+`2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`. Existing draft PR #406 owns
+`upgrade-redesign`. The Pages workflow runs validation for pull requests and
+deploys only production `main`; this assignment does not authorize deployment.
+
+Scope: replace procedural stars with a pinned HYG catalog, geometric astronomical
+coordinates, a calendar shared with room guests, and one persistent star draw.
+Sky/calendar/room date files belong to the root owner; the point-renderer helper
+used an isolated worktree and returned only its new module/tests/fixture. The
+separate GPU warmup investigation retains ownership of startup/stall repairs.
+No GPU readiness implementation, deadline or native driver is changed here.
+
+Validation hypothesis: proper motion plus precession and mean sidereal rotation
+should agree within 0.02 degrees with the stored USNO geometric star directions,
+while retaining all existing scenery and cloud/shadow/reflection settings.
+The independent review found and corrected a modulo-rounding calendar jump and
+a guest date-display mismatch before browser checks. Full native High/Ultra,
+90-second gameplay and physical M1 iPad qualification remain separate gates.
+See `docs/astronomical-night-sky.md` and the latest test/performance records.
+
+
 ## #406 current assignment · deer appearance · December 12, 2026
 
 The normal-gameplay Nature Center herd now uses continuous anatomy, authored
