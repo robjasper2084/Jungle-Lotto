@@ -1,0 +1,88 @@
+name: Belle Isle production Mac desktop startup
+on:
+  push:
+    branches: [codex/belle-mac-pages-3c2c1f43]
+    paths: ['.github/workflows/belle-desktop-metal-verification.yml']
+
+permissions:
+  contents: read
+
+env:
+  BELLE_DESKTOP_SOURCE: 3c2c1f4394d85d4b12e83aaf96e9f88b8dc3a78c
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BELLE_DESKTOP_SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build exact desktop candidate with all six Pages flags
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$BELLE_DESKTOP_SOURCE"
+          npm ci
+          npm run check
+          node --test src/belle/startupIntegration.test.mjs src/belle/rideShadowWarmup.test.ts scripts/warmup-diagnostic.test.mjs src/belle/softwareLaunchPrograms.test.ts src/belle/sceneWarmup.test.ts src/belle/berthLampView.test.ts
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-candidate-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 2
+
+  desktop:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BELLE_DESKTOP_SOURCE }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-candidate-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Verify original native 90-second desktop ride
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          test "$(git rev-parse HEAD)" = "$BELLE_DESKTOP_SOURCE"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node scripts/sustained-ride-profile.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-desktop-evidence
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop
+          if-no-files-found: warn
+          retention-days: 14
