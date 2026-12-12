@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## PR 408 · Selected vehicle on Metal · 2026-12-12
+
+GPT-6 reviewed `b4133a01` after the dashboard merge. The [instrumented desktop start](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49010060857/job/150748600627) finished all 15 views. The longest fence was 960.2 ms. The phone layout finished 14 views with a maximum of 1,013.7 ms. Each view had one 3,000 ms deadline.
+
+The [regular Mac ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49010060912/job/150752599330) reached 116.6 ms p95 with four frames over 250 ms. The [staged Mac ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49010060705/job/150749757880) reached 84.3 ms p95 with none over 250 ms. Both restarted for GPS. Their settings differ from the six-switch Pages build, where an earlier run lost WebGL. The [desktop](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49010060705/job/150749757988) and [phone](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49010060705/job/150749757931) entrance tests separately reached the welcome screen but timed out at (0, 0) after selecting the default vehicle.
+
+Hypothesis for that timeout is that the deferred hoverbike introduces new Metal pipelines after island preparation. Submit only the selected actor's colour bindings before its existing texture and program preparation. Retain all shadow and colour verification and the single original fence. TypeScript and 281 focused checks passed locally. Release held.
+
 ## PR 413 · Driving, radio and Detroit patrols on production after #412 · 2026-12-12
 
 GPT-6 tested runtime commit `5d175902fe1cc3ebb21a142b875496c0ec1dc349` with all six Pages flags. The production preview includes `main-B-RHaP4C.js` and measured 325,374,231 bytes. The original 90-second High profile passed in Windows Chrome on the RTX 3080 at 1440 × 900 with 5,403 frames, 16.8 ms p95, 49.9 ms maximum, no stalls above 250 ms and no page or request errors. All three GPS states passed. No physical tablet was tested.

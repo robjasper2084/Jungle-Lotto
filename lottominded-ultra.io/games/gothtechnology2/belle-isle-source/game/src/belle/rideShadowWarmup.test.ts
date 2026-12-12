@@ -171,12 +171,16 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
-for(const outcome of ['submitted','lost','draw error'])test('Metal bridge priming restores state without a wait or fence on '+outcome,()=>{
+for(const actorOnly of [false,true])for(const outcome of ['submitted','lost','draw error'])test('Metal '+(actorOnly?'vehicle':'bridge')+' priming restores state without a wait or fence on '+outcome,()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),geometry=new BoxGeometry(),material=new MeshBasicMaterial();
  const mesh=new Mesh(geometry,material),prior=new WebGLRenderTarget(),scissor=new Vector4(3,5,700,600);
+ const actor=new Group(),nested=new Group(),other=new Mesh(geometry,material);
+ actor.add(nested);nested.add(mesh);actor.visible=false;scene.add(actor,other);
+ let submissions=0;
  let target:WebGLRenderTarget|null=prior,clipped=false,lost=false,flushes=0;
  const shadowMap={autoUpdate:true,needsUpdate:true};
- const draw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>{
+ const draw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer,_material,object)=>{
+  assert.equal(object,mesh);submissions++;
   assert.deepEqual(buffer.drawRange,{start:18,count:3});
   if(outcome==='draw error')throw Error('draw failed');
  };
@@ -189,15 +193,21 @@ for(const outcome of ['submitted','lost','draw error'])test('Metal bridge primin
   render(){
    assert.equal(target,null);assert(clipped);assert.deepEqual(scissor.toArray(),[0,0,1,1]);
    assert.deepEqual(shadowMap,{autoUpdate:false,needsUpdate:false});
+   if(actorOnly){
+    assert.equal(actor.visible,true);
+    this.renderBufferDirect(view,scene,geometry,material,other,geometry.groups[3]);
+   }
    this.renderBufferDirect(view,scene,geometry,material,mesh,geometry.groups[3]);
   }
  };
  geometry.setDrawRange(9,13);
  try{
-  const submit=()=>primeMetalPipelines(renderer as unknown as WebGLRenderer,scene,view);
+  const submit=()=>primeMetalPipelines(renderer as unknown as WebGLRenderer,scene,view,actorOnly?actor:undefined);
   if(outcome==='submitted')assert.equal(submit(),undefined);
   else assert.throws(submit,outcome==='lost'?/context lost/:/draw failed/);
   assert.equal(flushes,outcome==='draw error'?0:1);
+  assert.equal(actor.visible,false);
+  assert.equal(submissions,1);
   assert.equal(renderer.renderBufferDirect,draw);assert.equal(target,prior);assert.equal(clipped,false);
   assert.deepEqual(scissor.toArray(),[3,5,700,600]);assert.deepEqual(geometry.drawRange,{start:9,count:13});
   assert.deepEqual(shadowMap,{autoUpdate:true,needsUpdate:true});

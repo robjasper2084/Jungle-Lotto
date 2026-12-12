@@ -12,6 +12,20 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "b4133a01324f6c2e6fb44a4e017004e0d5c91f72",
+      "device": "macOS 15 Chrome, ANGLE Metal Apple Paravirtual, desktop High 1440x900",
+      "secondsPerRun": 90,
+      "runs": [
+        {"run": 49010060912, "job": 150752599330, "p95Ms": 116.6, "maxFrameMs": 315.1, "over250ms": 4, "gpsRegressionPassed": true},
+        {"run": 49010060705, "job": 150749757880, "p95Ms": 84.3, "maxFrameMs": 235.1, "over250ms": 0, "gpsRegressionPassed": true}
+      ],
+      "fenceDeadlineMs": 3000,
+      "accepted": false,
+      "newHypothesis": "Submit the selected hoverbike before vehicle shader and texture preparation to avoid cold pipelines on the covered spawn draw."
+    },
+    {
       "scope": "PR 413 integrated dashboard and island patrol runtime",
       "model": "GPT-6",
       "testedCommit": "5d175902fe1cc3ebb21a142b875496c0ec1dc349",
