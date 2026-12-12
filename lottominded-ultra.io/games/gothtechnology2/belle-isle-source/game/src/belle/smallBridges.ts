@@ -64,6 +64,10 @@ export class SmallBridgeCollision{
  readonly plan:SmallBridgePlan;private grid=new Map<string,BridgePart[]>();private readonly cell=32;
  constructor(plan:SmallBridgePlan){this.plan=plan;for(const p of plan.parts){const pad=p.width/2+.1;for(let x=Math.floor((Math.min(p.a[0],p.b[0])-pad)/32);x<=Math.floor((Math.max(p.a[0],p.b[0])+pad)/32);x++)for(let z=Math.floor((Math.min(p.a[1],p.b[1])-pad)/32);z<=Math.floor((Math.max(p.a[1],p.b[1])+pad)/32);z++){const key=x+','+z;if(!this.grid.has(key))this.grid.set(key,[]);this.grid.get(key)!.push(p);}}}
  private nearby(x:number,z:number,x2:number,z2:number,pad:number){const cells=(Math.ceil((Math.abs(x2-x)+pad*2)/this.cell)+2)*(Math.ceil((Math.abs(z2-z)+pad*2)/this.cell)+2);if(cells>4096)return new Set(this.plan.parts);const found=new Set<BridgePart>();for(let gx=Math.floor((Math.min(x,x2)-pad)/this.cell);gx<=Math.floor((Math.max(x,x2)+pad)/this.cell);gx++)for(let gz=Math.floor((Math.min(z,z2)-pad)/this.cell);gz<=Math.floor((Math.max(z,z2)+pad)/this.cell);gz++)for(const p of this.grid.get(gx+','+gz)??[])found.add(p);return found;}
+ /** Both point and ray tests use this same grid. */
+ hasPanelCandidates(x:number,z:number,radius:number){
+  return this.nearby(x,z,x,z,radius).size!==0;
+ }
  blocked(x:number,z:number,margin=0){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(margin)||margin<0)return false;
   const cells=Math.ceil(margin*2/this.cell)+2;

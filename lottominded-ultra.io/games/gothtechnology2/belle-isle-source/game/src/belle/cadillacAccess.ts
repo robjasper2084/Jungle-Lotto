@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {ParkTerrain} from './terrain.ts';
+import {FacilityCollision} from './facilityPlan.ts';
+import {SmallBridgeCollision} from './smallBridges.ts';
 
 /** Preserve the terrain authority and narrow only one synchronous panel sweep. */
 export function panelObstacles(terrain:CarGround,x:number,z:number,radius:number){
@@ -19,10 +21,12 @@ export function panelObstacles(terrain:CarGround,x:number,z:number,radius:number
 
 import type {CarGround} from './carController.ts';
 
+const emptyPanelGrid={blocked:()=>false,ray:()=>null};
+
 /** Use a footprint-local view for one parked panel sweep. All actual point
  * and ray intersections still run on ParkTerrain's reviewed implementations.
- * The view inherits the terrain's live collision structures and owns only
- * the monument candidate list. The world itself is never modified. */
+ * Reuse the live structures except for distant monuments and grids proven
+ * empty for this footprint. The view lasts only for this synchronous sweep. */
 export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:number){
   const full=terrain.footprintClearance?.(x,z,radius);
   const obstructed=full?.obstructed??panelObstacles(terrain,x,z,radius);
@@ -36,8 +40,21 @@ export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:num
     const reach=radius+m.radius+slack;
     return !(m.radius>=0)||!(Math.abs(m.x-x)>reach||Math.abs(m.z-z)>reach);
   });
-  if(monuments.length===terrain.monuments.length)return {obstructed,raycast};
   const view:ParkTerrain=Object.create(terrain,{monuments:{value:monuments}});
+  if(radius<32){
+    for(const key of ['smallBridges','facilities','activityCollision'] as const){
+      const collider=terrain[key];
+      const prototype=key==='smallBridges'?SmallBridgeCollision.prototype:FacilityCollision.prototype;
+      if(Object.getPrototypeOf(collider)===prototype&&collider.blocked===prototype.blocked&&
+         collider.ray===prototype.ray&&collider.hasPanelCandidates===prototype.hasPanelCandidates&&
+         !collider.hasPanelCandidates(x,z,radius)){
+        Object.defineProperty(view,key,{value:emptyPanelGrid});
+      }
+    }
+  }
+  if(monuments.length===terrain.monuments.length&&
+     view.smallBridges===terrain.smallBridges&&view.facilities===terrain.facilities&&
+     view.activityCollision===terrain.activityCollision)return {obstructed,raycast};
   const localBlocked=panelObstacles(view,x,z,radius),localRay=view.footprintClearance(x,z,radius).raycast;
   const within=(sx:number,sz:number,ex:number,ez:number,half:number)=>{
     const slack=16*Number.EPSILON*Math.max(1,Math.abs(sx),Math.abs(sz),Math.abs(ex),Math.abs(ez),Math.abs(half));

@@ -26,6 +26,10 @@ export class FacilityCollision {
  private cells=new Map<string,Set<FacilitySolid>>();readonly solids:FacilitySolid[];
  constructor(map:ParkMap){this.solids=facilityPlan(map).solids;for(const s of this.solids)for(let x=Math.floor((Math.min(s.a[0],s.b[0])-s.radius)/32);x<=Math.floor((Math.max(s.a[0],s.b[0])+s.radius)/32);x++)for(let z=Math.floor((Math.min(s.a[1],s.b[1])-s.radius)/32);z<=Math.floor((Math.max(s.a[1],s.b[1])+s.radius)/32);z++){const k=x+','+z;if(!this.cells.has(k))this.cells.set(k,new Set());this.cells.get(k)!.add(s);}}
  private query(x0:number,z0:number,x1:number,z1:number,r:number){const out=new Set<FacilitySolid>();for(let x=Math.floor((Math.min(x0,x1)-r)/32);x<=Math.floor((Math.max(x0,x1)+r)/32);x++)for(let z=Math.floor((Math.min(z0,z1)-r)/32);z<=Math.floor((Math.max(z0,z1)+r)/32);z++)for(const s of this.cells.get(x+','+z)||[])out.add(s);return out;}
+ /** The panel footprint already includes the clearance margin for every query. */
+ hasPanelCandidates(x:number,z:number,radius:number){
+  return this.query(x,z,x,z,radius).size!==0;
+ }
  blocked(x:number,z:number,margin=0){
   const point:Point=[x,z];
   for(let col=Math.floor((x-margin)/32);col<=Math.floor((x+margin)/32);col++){
