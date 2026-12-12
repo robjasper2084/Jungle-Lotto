@@ -145,3 +145,42 @@ test('scoped monument checks preserve hits at the sweep boundary and use the ful
  terrain.obstructed=()=>true;
  assert.equal(local.obstructed(x,z,0),true);
 });
+
+test('parked panel queries preserve a fence hit across a cell boundary',()=>{
+ const x=100000,z=100000;
+ const terrain=new ParkTerrain({...map,facilities:{version:1,sites:[],gates:[],notes:'',
+  fences:[{id:'panel-edge-fence',a:[x+.2,z-2],b:[x+.2,z+2],style:'stone',height:2}]}},true);
+ terrain.land=()=>true;
+ terrain.boxes=[];
+ const origin={x:x-1,y:3,z},direction={x:1,y:0,z:0};
+ const reaching=panelSweepQueries(terrain,x-2,z,3);
+ assert.equal(reaching.obstructed(x-.01,z,.1),true);
+ assert.equal(reaching.raycast(origin,direction,1.75,.1),terrain.raycastObstacle(origin,direction,1.75,.1));
+ assert.ok(reaching.raycast(origin,direction,1.75,.1)!==null);
+ const empty=panelSweepQueries(terrain,x-5,z,3);
+ assert.equal(empty.obstructed(x-5,z,.1),false);
+ assert.equal(empty.raycast({x:x-5,y:3,z},direction,1,.1),null);
+ assert.equal(empty.obstructed(x-.01,z,.1),true);
+ assert.equal(empty.raycast(origin,direction,1.75,.1),reaching.raycast(origin,direction,1.75,.1));
+ terrain.facilities.blocked=()=>true;
+ terrain.facilities.ray=()=>.125;
+ const custom=panelSweepQueries(terrain,x-5,z,3);
+ assert.equal(custom.obstructed(x-5,z,.1),true);
+ assert.equal(custom.raycast({x:x-5,y:3,z},direction,1,.1),.125);
+});
+
+test('panel footprint rejects only unreachable landmarks and rail slabs',()=>{
+ const terrain=new ParkTerrain(map,true);
+ const centers=[[651.777,1236.503],[100000,100000],...terrain.lagoonRails.map(b=>b.a)];
+ for(const building of [map.aquarium,map.dossin])if(building)centers.push(building.center);
+ for(const [x,z] of centers){
+  const scoped=panelSweepQueries(terrain,x,z,6);
+  for(const dx of [-5.8,-2,0,2,5.8])for(const dz of [-4,0,4])for(const half of [0,.1,.8]){
+   const origin={x:x+dx,y:3,z:z+dz};
+   assert.equal(scoped.obstructed(origin.x,origin.z,half),terrain.obstructed(origin.x,origin.z,half));
+   for(const [direction,max] of [[{x:.8,y:0,z:.6},.12],[{x:0,y:1,z:0},3],[{x:.02,y:0,z:0},18]] as const){
+    assert.equal(scoped.raycast(origin,direction,max,half),terrain.raycastObstacle(origin,direction,max,half));
+   }
+  }
+ }
+});

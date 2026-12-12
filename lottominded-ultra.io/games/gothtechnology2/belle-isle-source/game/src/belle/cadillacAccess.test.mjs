@@ -174,3 +174,16 @@ test('covered trunk preparation keeps the closed car intact and reuses the exact
   }
  }finally{prepared.access.dispose();native.access.dispose();}
 });
+
+test('covered trunk sweep never changes the car and the first toggle rechecks live obstacles',()=>{
+ const {access}=fixture(),initial=access.snapshot();
+ try{
+  let checked=0;
+  const ground={...flat,obstructed:()=>{checked++;return false;}};
+  access.warmTrunkClearance(ground,0);
+  assert.ok(checked>1);
+  assert.deepEqual(access.snapshot(),initial);
+  assert.equal(access.toggle('trunk',{...ground,obstructed:()=>true},0).accepted,false);
+  assert.deepEqual(access.toggle('trunk',ground,0),{accepted:true,opening:true});
+ }finally{access.dispose();}
+});
