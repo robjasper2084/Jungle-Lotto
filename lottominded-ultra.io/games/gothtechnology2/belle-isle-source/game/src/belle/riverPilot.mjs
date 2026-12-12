@@ -124,6 +124,7 @@ export function riverPilot(host,p,home,exit){
  dialog.showModal();
  function dispose(){
   if(!active)return;active=false;reset();gyro.dispose();optics.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
+  host.boat?.endSubWake();
   scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit();
  }
  const down=(...k)=>Number(k.some(i=>keys.has(i)));
@@ -234,6 +235,7 @@ export function riverPilot(host,p,home,exit){
     (.8+.3*Math.abs(s.yawRate||0)+.25*Math.abs(s.pitch||0)))});
   scene.userData.waterHelm?.set(p.x,p.z,first&&p.depth<.5?x:0,first&&p.depth<.5?z:0);
   world.update(clock,p.x,p.z,cam);
+  host.boat?.updateSubWake(dt,p,h.speed,s.alt,reduced);
   const localSurface=water?.height(cam.position.x,cam.position.z)??0,under=cam.position.y<localSurface-.05&&wet(cam.position.x,cam.position.z);
   if(under)optics.begin(cam.position,reduced?0:clock,localSurface);
   try{r.render(scene,cam);}finally{if(under)optics.end();}

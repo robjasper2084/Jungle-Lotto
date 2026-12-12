@@ -29,11 +29,34 @@ export class BoatWake{
   this.mesh=new T.Mesh(this.strip.geometry,this.material);this.mesh.name='Persistent hull wake';this.mesh.frustumCulled=false;this.mesh.visible=false;scene.add(this.mesh);
  }
  break(){this.history.break();}
+ /** The river pilot and the hydroplane are mutually exclusive. Share the
+  * existing contact strip, but never join a new surface run to an old one. */
+ private subDirection=0;
+ updateSub(dt:number,pose:{x:number;z:number;heading:number;depth:number},speed:number,altitude:number,light:number,reduced:boolean){
+  const surface=getDisplayedWater(this.scene);
+  if(!surface)return;
+  const {x,z,heading,depth}=pose;
+  const direction=!reduced&&altitude===0&&depth<.55&&Math.abs(speed)>1.5?Math.sign(speed):0;
+  if(direction!==this.subDirection){this.break();this.subDirection=direction;}
+  this.history.advance(dt);
+  if(direction){
+   const h=heading+(direction<0?Math.PI:0);
+   const contact=1-T.MathUtils.smoothstep(depth,.1,.55);
+   this.history.add(x-Math.sin(h)*1.85,z-Math.cos(h)*1.85,h,1.7,contact*Math.min(1,Math.abs(speed)/8));
+  }
+  this.draw(surface,light);
+ }
+ endSub(){this.subDirection=0;this.break();}
  update(dt:number,sim:BoatController|undefined,running:boolean,waterTime=0,light=1){
   this.surface=getDisplayedWater(this.scene)??sim?.water??this.surface;
   const surface=this.surface,h=this.history;if(!surface)return;
   if(running){h.advance(dt);if(sim&&Math.abs(sim.pose.speed)>1.5){const p=sim.pose,heading=p.heading+(p.speed<0?Math.PI:0);h.add(p.x-Math.sin(heading)*sim.profile.length*.46,p.z-Math.cos(heading)*sim.profile.length*.46,heading,sim.profile.beam,Math.min(1,Math.abs(p.speed)/16));}}
-  const frame=surface.snapshot(),last=h.at(h.count-1),geometryKey=[h.time,h.head,h.count,last?.x,last?.z,frame.time,frame.centreX,frame.centreZ,frame.flat].join(',');this.material.uniforms.time.value=frame.time??waterTime;this.material.uniforms.light.value=light;
+  this.draw(surface,light,waterTime);
+ }
+ private draw(surface:DisplayedWaterSurface,light:number,waterTime=0){
+  const h=this.history;
+  if(h.count<2){this.mesh.visible=false;this.lastGeometryKey='';return;}
+  const frame=surface.snapshot(),last=h.at(h.count-1),geometryKey=[h.time,h.head,h.count,last?.x,last?.z,frame.time,frame.centreX,frame.centreZ,frame.flat,frame.scale].join(',');this.material.uniforms.time.value=frame.time??waterTime;this.material.uniforms.light.value=light;
   if(geometryKey===this.lastGeometryKey)return;this.lastGeometryKey=geometryKey;
   this.strip.begin(surface);
   for(let i=1;i<h.count;i++){

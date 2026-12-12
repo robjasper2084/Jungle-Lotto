@@ -728,7 +728,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   &&!wintergarden?.active&&!trials?.active&&!activities?.active&&!coop?.active&&!race?.active
   &&!cadillac?.riding&&!hover?.riding&&!boat?.riding&&!slide?.active;
  let seabreacherReview:import('./seabreacherZReview.mjs').SeabreacherReview|undefined;
- const subHost=()=>({scene,world,terrain,first,time:(dt:number)=>clock+=dt});
+ const subHost=(view=first)=>({scene,world,terrain,first:view,boat,time:(dt:number)=>clock+=dt});
  async function prepareSub(){
   fleetHost??=await import('./zHost.mjs');
   await fleetHost.ready();
@@ -789,7 +789,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   if(boat.riding)jump(boatReturn.x,boatReturn.z,boatReturn.headingY);
   boat.leave();resetFrameClock=true;chooseView(fp);snap=true;
   if(kind==='race'){boat.boardRace();return}
-  seabreacherReview=fleetHost!.boardExplorerSub(data,{scene,world,terrain,first:fp,time:(dt:number)=>clock+=dt},kind,()=>{
+  seabreacherReview=fleetHost!.boardExplorerSub(data,subHost(fp),kind,()=>{
    seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;
    canvas.focus({preventScroll:true});el('tools-toggle').click();
   });
@@ -826,7 +826,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     if(!allowed()){dock.textContent=name+' · Exit other activities first';return}
     seabreacherLoading=true;clear();release();resetFrameClock=true;
     try{
-     const open=await (await import('./zHost.mjs')).review(data,{scene,world,terrain,time:(dt:number)=>clock+=dt});
+     const open=await (await import('./zHost.mjs')).review(data,subHost(false));
      if(!allowed())return;
      clear();release();resetFrameClock=true;
      seabreacherReview=open(i===1,()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true})});

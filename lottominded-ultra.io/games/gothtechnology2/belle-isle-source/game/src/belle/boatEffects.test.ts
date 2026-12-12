@@ -1,6 +1,40 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {WakeHistory,smoothHelm,jetPower,hullSprayStrength} from './boatEffectsState.ts';
 import {boatAudioTargets,DEFAULT_AUDIO} from './belleAudioPolicy.ts';
+import * as T from 'three';
+import {BoatWake} from './boatWake.ts';
+import {registerDisplayedWater} from './displayedWater.ts';
+import type {ParkMap} from './terrain.ts';
+
+test('river pilot shares the contact strip, stops depositing foam off the surface and resumes without chords',t=>{
+ const scene=new T.Scene();
+ const water=registerDisplayedWater(scene,{island:[],mainland:[],water:[]} as unknown as ParkMap);
+ const trail=new BoatWake(scene),h=trail.history;
+ t.after(()=>trail.dispose());
+ const step=(z:number,depth=0,alt=0,speed=8,reduced=false)=>{
+  water.forView(h.time+.1,0,z);
+  trail.updateSub(.1,{x:0,z,heading:0,depth},speed,alt,1,reduced);
+ };
+ for(let i=0;i<14;i++)step(i*.8);
+ assert.equal(scene.children.length,1);
+ const mesh=scene.children[0] as T.Mesh;
+ assert(mesh.visible&&mesh.geometry.drawRange.count>0);
+ const pos=mesh.geometry.getAttribute('position');
+ for(let i=0;i<mesh.geometry.drawRange.count;i++)
+  assert(Math.abs(pos.getY(i)-water.height(pos.getX(i),pos.getZ(i))-.012)<1e-5);
+ const count=h.count,first=h.at(count-1)!;
+ step(11,.7);step(12,0,2);step(13,0,0,0);step(14,0,0,8,true);
+ assert.equal(h.count,count);
+ step(15,.4);
+ assert.notEqual(h.at(count)!.chain,first.chain);
+ assert(h.at(count)!.power>0&&h.at(count)!.power<first.power);
+ step(14,0,0,-3);
+ assert.notEqual(h.at(count+1)!.chain,h.at(count)!.chain);
+ assert(h.at(count+1)!.z>14);
+ trail.endSub();
+ for(let i=0;i<92;i++)trail.update(.1,undefined,true);
+ assert(!mesh.visible&&h.count===0);
+});
 test('wake stays in world space, bounds memory and expires after the boat leaves',()=>{
  const h=new WakeHistory();for(let i=0;i<500;i++){h.advance(.02);h.add(i,Math.sin(i*.02)*10,0,4,1);}
  assert.equal(h.count,128);assert.equal(h.samples.length,128);const first={...h.at(0)!};h.advance(.02);assert.deepEqual(h.at(0),first);
