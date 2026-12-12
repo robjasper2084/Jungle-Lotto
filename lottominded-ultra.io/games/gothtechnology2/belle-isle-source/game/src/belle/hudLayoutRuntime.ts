@@ -138,7 +138,12 @@ export function installHudCustomization(hooks:{clear:()=>void}){
  function watchPanes(){const overlay=q('#coop-overlay');if(overlay&&!observed.has(overlay)){observed.add(overlay);paneObserver.observe(overlay,{childList:true,attributes:true,attributeFilter:['data-layout','data-players']});}
   for(const p of document.querySelectorAll<HTMLElement>('.coop-player-pane'))if(!observed.has(p)){observed.add(p);paneObserver.observe(p,{attributes:true,attributeFilter:['data-vehicle','data-foot-blend','style']});}
  }
- const toggle=(e:Event)=>{if((e.target as HTMLElement)?.closest('#ride-radio,#navigation,#hover-hud,.coop-player-pane')){clear();schedule();}};document.addEventListener('toggle',toggle,true);
+ const toggle=(e:Event)=>{
+  const target=e.target as HTMLElement;
+  // The car receiver never takes ownership of the driving controls.
+  if(target.closest('#ride-radio.in-dash')){schedule();return;}
+  if(target.closest('#ride-radio,#navigation,#hover-hud,.coop-player-pane')){clear();schedule();}
+ };document.addEventListener('toggle',toggle,true);
  const mapButton=q('#minimap-hide');mapButton?.addEventListener('click',resize);
  const controlsChanged=()=>{clear();schedule();};for(const id of ['touch','control-size','control-opacity','control-layout','joystick-mode','reset-mobile'])q('#'+id)?.addEventListener(id==='reset-mobile'?'click':'change',controlsChanged);
  watchPanes();schedule();if(loaded.notice)announce(loaded.notice);

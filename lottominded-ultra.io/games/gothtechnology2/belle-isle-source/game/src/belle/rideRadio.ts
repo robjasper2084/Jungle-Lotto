@@ -1,12 +1,13 @@
 import {syncRaceRadioDock} from './rideRadioDock.ts';
 import type {CockpitRadioAction} from './cockpitRadio.ts';
 import {TrunkSpeakerBus,type TrunkSpeakerFrame} from './cadillacAudio.ts';
-import {stations,RadioTransport,radioLevel,refreshStreams,outOfRange,type Track,type Broadcast} from './detroitRadio.ts';
+import {stations,RadioTransport,radioLevel,refreshStreams,outOfRange,scannerTrack,detroitDispatchPlayer,type Track,type Broadcast} from './detroitRadio.ts';
 import './rideMedia.css';
 import {RadioFace} from './radioFace.ts';
 
 export class RideRadio {
  private raceDocked=false;
+ private dashboard?:()=>void;
  private menu=document.querySelector<HTMLElement>('#ride-menu nav');
  private cockpit=false;
  private libraryOpen=false;
@@ -25,6 +26,7 @@ export class RideRadio {
  private list=document.createElement('select');
  private volume=document.createElement('input');
  private status=document.createElement('span');
+ private scanner=document.createElement('section');
  private remove=document.createElement('button');
  private presets:HTMLButtonElement[]=[];
  private seek=document.createElement('button');
@@ -48,6 +50,9 @@ export class RideRadio {
   this.transport.ended=()=>this.select(this.index+1<this.tracks.length?this.index+1:stations.length,true);
   this.root.id='ride-radio';this.root.hidden=true;this.root.setAttribute('aria-label','Ride radio');
   const details=this.details,summary=this.face.summary;
+  summary.onclick=e=>{
+   if(this.dashboard&&!details.open){e.preventDefault();this.dashboard();}
+  };
   const button=(label:string,action:()=>void,title=label)=>{
    const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',title);b.onclick=action;return b;
   };
@@ -57,7 +62,7 @@ export class RideRadio {
   this.list.setAttribute('aria-label','Radio playlist');this.list.onchange=()=>this.select(Number(this.list.value));
   const bank=document.createElement('div');bank.className='detroit-presets';
   this.presets=stations.map((station,i)=>{
-   const preset=button(station.call+'\n'+station.frequency+(station.call==='WXYT'?' · The Ticket':''),()=>this.select(i,true),'Listen to '+this.tracks[i].name+' '+station.name);
+   const preset=button(station.call+'\n'+station.frequency+(station.call==='WXYT'?' · The Ticket':''),()=>this.tunePreset(i),'Listen to '+this.tracks[i].name+' '+station.name);
    bank.append(preset);return preset;
   });
   const label=document.createElement('label');label.textContent='Add local music';
@@ -95,9 +100,39 @@ export class RideRadio {
   },'Seek next available station');
   const close=button('Close',()=>{details.open=false;this.canvas.focus();},'Back to cockpit');
   const heading=document.createElement('strong');heading.textContent='Detroit radio';
-  details.append(summary,heading,bank,this.status,this.list,volumeLabel,label,this.remove,this.seek,stop,close);
+  this.scanner.className='dispatch-radio';this.scanner.hidden=true;
+  const dispatch=document.createElement('a');
+  dispatch.href=detroitDispatchPlayer;dispatch.target='_blank';dispatch.rel='noopener noreferrer';
+  dispatch.textContent='Detroit Police Dispatch ↗';
+  dispatch.setAttribute('aria-label','Detroit Police Dispatch · Open Broadcastify in a new tab');
+  dispatch.onclick=()=>{this.seekRemaining=0;this.transport.pause();};
+  const caption=document.createElement('strong');caption.textContent='Police scanner';
+  const help=document.createElement('small');help.textContent='Opens Broadcastify in a new tab. Press Play there.';
+  const form=document.createElement('div');form.hidden=true;form.id='personal-scanner';
+  const url=document.createElement('input');url.type='url';url.placeholder='https://…';url.autocomplete='off';url.spellcheck=false;
+  url.setAttribute('aria-label','Authorized scanner audio URL');
+  const hint=document.createElement('small');hint.textContent='Use your own MP3 or AAC stream with cross-origin playback enabled. Kept in this session only.';
+  const listen=button('Tune',()=>{
+   const track=scannerTrack(url.value);
+   if(!track){url.setCustomValidity('Enter an HTTPS audio URL or a local receiver address.');url.reportValidity();return;}
+   this.seekRemaining=0;this.transport.select(track,true);
+  },'Play scanner through car speakers');
+  url.oninput=()=>url.setCustomValidity('');
+  url.onkeydown=e=>{
+   if(e.key==='Escape')return;
+   e.stopPropagation();if(e.key==='Enter'){e.preventDefault();listen.click();}
+  };
+  const setup=button('My feed',()=>{
+   form.hidden=!form.hidden;setup.setAttribute('aria-expanded',String(!form.hidden));
+   if(!form.hidden)url.focus();
+  },'Use my own scanner feed');
+  setup.setAttribute('aria-expanded','false');setup.setAttribute('aria-controls',form.id);
+  form.append(url,listen,hint);
+  this.scanner.append(caption,dispatch,setup,help,form);
+  details.append(summary,heading,bank,this.scanner,this.status,this.list,volumeLabel,label,this.remove,this.seek,stop,close);
   details.ontoggle=()=>{if(!details.open)this.libraryOpen=false;};
   this.root.onkeydown=e=>{
+   if(this.dashboard)return; // The in-dash controls handle Escape and share driving keys.
    if(e.key==='Escape'){e.preventDefault();details.open=false;this.canvas.focus();}
    if(!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))e.stopPropagation();
   };
@@ -125,12 +160,13 @@ export class RideRadio {
   this.seek.setAttribute('aria-pressed',String(!!this.seekRemaining));
   this.face.sync(track,signal);
   this.broadcast=st?{station:st,state:signal,identity:identity||st.id}:null;
-  this.list.value=String(this.index);this.remove.hidden=!!st;
+  const scanner=st?.call==='SCAN';
+  this.list.hidden=scanner;this.list.value=scanner?'':String(this.index);this.remove.hidden=!!st;
   this.play.textContent=this.playing?'Pause':signal==='Signal lost'?'Retry':'Play';
   this.play.setAttribute('aria-pressed',String(this.playing));
   this.title.textContent=signal==='Signal lost'?signal:track.name;
   this.status.textContent=st?st.call+' · '+st.frequency+' · '+signal+'\n'+(identity||st.name)+' · '+st.id:signal+' · '+track.name;
-  this.presets.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===this.index)));
+  this.presets.forEach((b,i)=>b.setAttribute('aria-pressed',String(!scanner&&i===this.index)));
  }
  private async unlock(){
   if(!this.context){
@@ -153,13 +189,33 @@ export class RideRadio {
   this.index=(index+this.tracks.length)%this.tracks.length;
   this.transport.select(this.tracks[this.index],play);
  }
+ // The car head unit shares playback, scanner selection and the meter with every other receiver.
+ setDashboard(open?:()=>void){
+  if(this.dashboard===open)return;
+  this.dashboard=open;
+  this.root.classList.toggle('in-dash',!!open);
+  this.face.summary.title=open?'Open dashboard controls':'Open radio presets and volume';
+ }
+ get libraryVisible(){return this.details.open;}
+ closeLibrary(){this.details.open=false;this.libraryOpen=false;}
+ get levels(){return this.face.levels;}
+ get signal(){return this.transport.signal;}
+ get trackName(){return this.transport.track.name;}
+ get volumeLevel(){return Number(this.volume.value);}
+ tunePreset(index:number){if(stations[index])this.select(index,true);}
  get playing(){return this.transport.playing;}
- receiver(vehicle:string){this.face.update(vehicle,this.playing);}
+ receiver(vehicle:string){
+  const car=vehicle==='chrysler'||vehicle==='cadillac'||vehicle==='hydraulic-cadillac'||vehicle==='car';
+  if(this.scanner.hidden===car)this.scanner.hidden=!car;
+  if(!car&&this.transport.track.station?.call==='SCAN')this.select(this.index,false);
+  this.face.update(vehicle,this.playing);
+ }
  snapshot(){return{title:this.title.textContent||'',playing:this.playing,volume:Number(this.volume.value),count:this.tracks.length};}
  command(action:CockpitRadioAction){
   if(action==='library'){
    if(!this.root.closest('#river-pilot')){this.libraryOpen=true;this.present(true);}
    this.details.open=true;
+   if(this.dashboard)this.face.summary.focus();
   }
   else if(action==='toggle')this.toggle();
   else if(action==='previous'||action==='next')this.select(this.index+(action==='next'?1:-1));
@@ -167,7 +223,7 @@ export class RideRadio {
  }
  private present(visible:boolean){
   this.raceDocked=syncRaceRadioDock(this.root,this.menu,document.body.classList.contains('island-trial'),this.libraryOpen);
-  this.root.classList.toggle('cockpit-library',this.cockpit&&this.libraryOpen&&!this.raceDocked);
+  this.root.classList.toggle('cockpit-library',(this.cockpit||!!this.dashboard)&&this.libraryOpen&&!this.raceDocked);
   this.root.classList.toggle('cockpit-tuner',this.cockpit&&!this.libraryOpen&&!this.raceDocked);
   const hide=!visible;
   if(this.root.hidden!==hide)this.root.hidden=hide;

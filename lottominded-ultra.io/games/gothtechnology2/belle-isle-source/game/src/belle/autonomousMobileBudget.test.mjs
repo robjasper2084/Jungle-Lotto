@@ -7,11 +7,12 @@ import {test} from 'node:test';
 import {performance,monitorEventLoopDelay} from 'node:perf_hooks';
 import {setImmediate as nextTick,setTimeout as wait} from 'node:timers/promises';
 import {Scene} from 'three';
-import {routes} from './carRoutes.mjs';
+import {routes,patrolCircuit} from './carRoutes.mjs';
 import {traffic} from './roadFlow.mjs';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {insideIsland} from './autonomousRoadFleet.mjs';
 import map from '../../public/belle/map.json' with {type:'json'};
+import street from '../../public/belle/street-details.json' with {type:'json'};
 
 const MB=1024*1024;
 const terrain={map,height:()=>2,land:()=>true,obstructed:()=>false};
@@ -21,13 +22,14 @@ const allocatedGeometryBytes=mesh=>{
 };
 test('160s island traffic: four cars, safe parking phases, bounded static parking assets',async()=>{
  const warm=performance.now();
- const generated=routes(map,[],{signs:[],crossings:[]},[],()=>2);
- const sim=traffic(generated,terrain,map);
+ const generated=routes(map,[],street,[],()=>2);
+ const sim=traffic(generated,terrain,map,patrolCircuit(map,street,()=>2));
  const scene=new Scene(),parking=makeParkingBayScene(scene,terrain);
  for(const car of sim.vehicles)if(car.parkBay)parking.ensure(car.parkBay);
- assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','chrysler-black','chrysler-red']);
+ assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-utility','dpd-charger']);
  assert.equal(sim.diagnostics().cadillacs,1);
- assert.equal(sim.diagnostics().chryslers,3);
+ assert.equal(sim.diagnostics().chryslers,1);
+ assert.equal(sim.diagnostics().patrols,2);
  assert.ok(sim.fleet.bays.length>=2);
  const geometryBytes=parking.group.children.reduce((sum,mesh)=>sum+allocatedGeometryBytes(mesh),0);
  const parkingDraws=parking.group.children.length;

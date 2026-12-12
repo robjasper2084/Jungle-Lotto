@@ -7,8 +7,9 @@ import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
 import {parkingBays,parkingPose,seedAutonomousFleet,seedIslandChryslers,islandTrafficPaths,insideIsland,ISLAND_TRAFFIC_TOTAL} from './autonomousRoadFleet.mjs';
 import {AutonomousJetsonPatrol,preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {traffic} from './roadFlow.mjs';
-import {routes as buildRoadRoutes} from './carRoutes.mjs';
+import {routes as buildRoadRoutes,patrolCircuit,sample} from './carRoutes.mjs';
 import islandMap from '../../public/belle/map.json' with {type:'json'};
+import street from '../../public/belle/street-details.json' with {type:'json'};
 
 const island=[[-200,-100],[400,-100],[400,450],[-200,450]];
 const ground={map:{island},height:()=>2,land:()=>true,obstructed:()=>false};
@@ -238,8 +239,9 @@ test('the silver Cadillac joins Chrysler traffic and automatically enters and le
  const routes=[road('Casino Way',0),road('Strand Drive',250)];
  const mainland=road('East Jefferson Avenue',700);
  const fleet=traffic([...routes,mainland],ground,ground.map);
- assert.equal(fleet.vehicles.length,ISLAND_TRAFFIC_TOTAL);
- assert.equal(fleet.diagnostics().chryslers,3);
+ assert.deepEqual(fleet.vehicles.map(v=>v.kind),['cadillac','chrysler-black']);
+ assert.equal(fleet.diagnostics().chryslers,1);
+ assert.equal(fleet.diagnostics().patrols,0,'no substitute patrols on a map without a safe circuit');
  assert.equal(fleet.diagnostics().cadillacs,1);
  assert.equal(fleet.diagnostics().islandOnly,true);
  assert.ok(fleet.vehicles.every(v=>v.path!==mainland));
@@ -272,19 +274,24 @@ test('Chrysler traffic seeds keep a safe gap from the silver Cadillac',()=>{
  const paths=[road('Casino Way',0),road('Strand Drive',250)];
  const result=seedAutonomousFleet(paths,vehicles,ground);
  assert.equal(result.featured,1);
- assert.equal(seedIslandChryslers(paths,vehicles),3);
+ assert.equal(seedIslandChryslers(paths,vehicles),1);
  const [cadillac,...chryslers]=vehicles;
  assert.ok(chryslers.every(v=>Math.hypot(cadillac.pose.x-v.pose.x,cadillac.pose.z-v.pose.z)>=23));
 });
 
-test('actual Belle Isle road map supports four island-only ambient cars with one parking Cadillac',()=>{
+function islandFleet(){
  const mapGround={...ground,map:islandMap};
- const routed=buildRoadRoutes(islandMap,[],{signs:[],crossings:[]},[],()=>2);
- const sim=traffic(routed,mapGround,islandMap);
- assert.equal(sim.vehicles.length,4,'one silver Cadillac and three Chrysler 300s');
+ const routed=buildRoadRoutes(islandMap,[],street,[],()=>2);
+ return traffic(routed,mapGround,islandMap,patrolCircuit(islandMap,street,()=>2));
+}
+test('actual island traffic keeps two civilians and two distinct DPD units',()=>{
+ const sim=islandFleet();
+ assert.equal(sim.vehicles.length,4);
+ assert.equal(sim.vehicles.length,ISLAND_TRAFFIC_TOTAL);
  assert.equal(sim.diagnostics().islandOnly,true);
- assert.equal(sim.diagnostics().chryslers,3);
- assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','chrysler-black','chrysler-red']);
+ assert.equal(sim.diagnostics().chryslers,1);
+ assert.equal(sim.diagnostics().patrols,2);
+ assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-utility','dpd-charger']);
  const featured=sim.vehicles.filter(v=>v.featured);
  assert.deepEqual(featured.map(v=>v.kind),['cadillac']);
  assert.ok(featured[0].parkBay,'the silver Cadillac retains a valid parking bay');
@@ -292,4 +299,40 @@ test('actual Belle Isle road map supports four island-only ambient cars with one
   assert.ok(islandTrafficPaths([v.path],islandMap.island).includes(v.path));
   assert.ok(!/Jefferson|Grand Boulevard/.test(v.pose.road),'not on mainland');
  }
+});
+
+test('both DPD units finish a full lap without parking, teleporting or leaving Belle Isle',()=>{
+ const sim=islandFleet(),units=sim.vehicles.filter(v=>v.patrol);
+ assert.equal(units.length,2);
+ const visited=units.map(()=>new Set());
+ const observers=[units[0].path.p[0]];
+ for(let n=0;n<33000;n++){
+  const previous=units.map(v=>[v.pose.x,v.pose.z]);
+  sim.step(1/30,n/30,[],observers);
+  for(const [i,v] of units.entries()){
+   visited[i].add(v.pose.road);
+   assert.equal(v.mode,'driving');
+   assert.equal(v.parkBay,undefined);
+   assert.ok(Math.hypot(v.pose.x-previous[i][0],v.pose.z-previous[i][1])<.35);
+   if(n%30===0)assert.ok(insideIsland(v.pose.x,v.pose.z,islandMap.island));
+  }
+ }
+ for(const [i,v] of units.entries()){
+  assert.ok(v.path.loop&&v.spin>v.path.length&&v.path.length>8600);
+  assert.deepEqual([...visited[i]].sort(),['Lakeside Drive','Riverbank Road','Strand Drive','Sunset Drive']);
+ }
+});
+
+test('police yield to a player in their lane and resume when it clears',()=>{
+ const sim=islandFleet(),units=sim.vehicles.filter(v=>v.patrol);
+ assert.equal(units.length,2);
+ const players=units.map(v=>sample(v.path,v.s+18));
+ for(let n=0;n<240;n++)sim.step(1/30,n/30,players);
+ for(const [i,v] of units.entries()){
+  assert.equal(v.speed,0);
+  assert.ok(v.brake&&v.spin>8&&v.spin<11);
+  assert.ok(Math.hypot(v.pose.x-players[i].x,v.pose.z-players[i].z)>=7.95);
+ }
+ for(let n=240;n<390;n++)sim.step(1/30,n/30);
+ assert.ok(units.every(v=>v.speed>3&&v.spin>18));
 });

@@ -12,6 +12,119 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "scope": "PR 413 integrated dashboard and island patrol runtime",
+      "model": "GPT-6",
+      "testedCommit": "5d175902fe1cc3ebb21a142b875496c0ec1dc349",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080",
+      "bundle": "main-B-RHaP4C.js",
+      "localDistBytes": 325374231,
+      "viewport": [
+        1440,
+        900
+      ],
+      "quality": "high",
+      "seconds": 90,
+      "frames": 5403,
+      "p95Ms": 16.8,
+      "maxFrameMs": 49.9,
+      "over250ms": 0,
+      "gpsPassed": true,
+      "profilePassed": true,
+      "physicalDeviceRun": false,
+      "radioCheck": "Vehicle and input assertions passed. Optional WJLB song metadata returned 410, failing the separate console check."
+    },
+    {
+      "scope": "Continuous driving during in-dash radio tuning",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, High, keyboard and emulated multi-touch",
+      "bundle": "main-WWP3vb_M.js",
+      "stylesheet": "style-DjG-xqbK.css",
+      "localDistBytes": 325241371,
+      "focusedTestsPassed": 98,
+      "cars": [
+        "chrysler-black",
+        "hydraulic-cadillac",
+        "cadillac"
+      ],
+      "mphBeforeOpeningAfterWjlbAfterWjr": [
+        [
+          4,
+          11,
+          14
+        ],
+        [
+          3,
+          10,
+          13
+        ],
+        [
+          3,
+          10,
+          12
+        ]
+      ],
+      "brakedToZeroCount": 3,
+      "heldPedalWjlbLiveMph": [
+        11,
+        11,
+        10
+      ],
+      "controlOverlapChecks": 12,
+      "coveredControlCenters": 0,
+      "sustainedProfileRun": false,
+      "physicalDeviceRun": false
+    },
+    {
+      "scope": "In-dash radio interaction and package checks",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, desktop and emulated touch",
+      "bundle": "main-v0B4p1OZ.js",
+      "localDistBytes": 325238188,
+      "focusedTestsPassed": 89,
+      "carsWithWjlbSignal": 3,
+      "chryslerLivePresets": ["WDET", "WJLB", "WWJ", "WJR", "WXYT"],
+      "sustainedProfileRun": false,
+      "physicalDeviceRun": false
+    },
+    {
+      "scope": "Local Detroit patrol paint warmup, full High 1440x900",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080",
+      "bundle": "main-B_xjneis.js",
+      "seconds": 90,
+      "frames": 4850,
+      "observedFPS": 53.729193785135706,
+      "p95Ms": 33.3,
+      "maxFrameMs": 366.6,
+      "over250ms": 2,
+      "stallLocation": "Partners, 602.07, 1087.48",
+      "gpsRegressionPassed": true,
+      "passed": false,
+      "previousBundle": "main-C0gg-6TP.js",
+      "previousOver250ms": 1,
+      "previousMaxFrameMs": 283.4
+    },
+    {
+      "scope": "Local Detroit patrol and civilian traffic simulation",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Node 24, CPU simulation",
+      "seconds": 160,
+      "physicsSteps": 4800,
+      "vehicles": 4,
+      "patrols": 2,
+      "minimumSeparationM": 9.09,
+      "proximityViolations": 0,
+      "minimumVehicleTravelM": 973,
+      "peakStepMs": 0.446,
+      "heapDeltaMiB": -1.69,
+      "physicalDeviceVerified": false
+    },
+    {
       "pr": 412,
       "testedCommit": "8d4de76148392e556c490ba52a87fe1992bc65c4",
       "model": "GPT-6 Codex",
