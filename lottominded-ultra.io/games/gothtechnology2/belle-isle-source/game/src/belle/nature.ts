@@ -93,7 +93,8 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   }
  }
  treeSource.updateMatrixWorld(true);
- const month={value:Math.min(12,Math.max(1,Number(localStorage.getItem('belle-season-month'))||7))},seasons:ReturnType<typeof seasonalMaterial>[]=[];
+ let manualMonth=Math.min(12,Math.max(1,Number(localStorage.getItem('belle-season-month'))||7));
+ const month={value:manualMonth},seasons:ReturnType<typeof seasonalMaterial>[]=[];
  const pools:Pool[]=[],dummy=new T.Object3D(),tint=new T.Color();
  function instance(source:T.Mesh,count:number,name:string,shadow:boolean,rootOffset=0){
   const geometry=source.geometry.clone().applyMatrix4(source.matrixWorld);geometry.translate(0,-rootOffset,0);
@@ -190,7 +191,7 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
  // retained; textures and materials stay shared between instances.
  for(const source of [treeSource,ground.scene])source.traverse(o=>{if((o as T.Mesh).isMesh)(o as T.Mesh).geometry.dispose();});
  const cherry=await loadStartupModel(loader,base+'cherry.glb?v=blossom-20261110');cherry.scene.name='Peacock Sundial flowering cherry';cherry.scene.position.set(cherryTreeSite.x,cherryTreeSite.y,cherryTreeSite.z);cherry.scene.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;const m=o.material as T.MeshStandardMaterial;if(/blossom|leaf/.test(m.name))m.side=T.DoubleSide;}});scene.add(cherry.scene);
- const calendar=document.createElement('label');calendar.textContent='Island season';const monthSelect=document.createElement('select');monthSelect.id='season-month';monthSelect.setAttribute('aria-label','Island season month');['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>monthSelect.add(new Option(name,String(i+1))));monthSelect.value=String(month.value);calendar.append(monthSelect);document.querySelector('#settings .settings-body')?.append(calendar);if(!calendar.isConnected)document.getElementById('settings')?.append(calendar);monthSelect.onchange=()=>{month.value=Number(monthSelect.value);localStorage.setItem('belle-season-month',String(month.value));lastX=Infinity;};
+ const calendar=document.createElement('label');calendar.textContent='Island season';const monthSelect=document.createElement('select');monthSelect.id='season-month';monthSelect.setAttribute('aria-label','Island season month');['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>monthSelect.add(new Option(name,String(i+1))));monthSelect.value=String(month.value);calendar.append(monthSelect);document.querySelector('#settings .settings-body')?.append(calendar);if(!calendar.isConnected)document.getElementById('settings')?.append(calendar);monthSelect.onchange=()=>{manualMonth=Number(monthSelect.value);month.value=manualMonth;localStorage.setItem('belle-season-month',String(manualMonth));lastX=Infinity;};
  const diagnostic=localPerformanceProbe();
  let quality:keyof typeof natureBudget='automatic',lastX=Infinity,lastZ=Infinity,splitDetail=false,lastMonth=-1;
  let tabletFlight=false;
@@ -268,6 +269,9 @@ export async function addNature(scene:T.Scene,status:(s:string)=>void,terrain?:P
   }
  }
  function update(x:number,z:number,night=0,golden=0){
+  const liveMonth=scene.userData.detroitLiveMonth;const nextMonth=Number.isInteger(liveMonth)&&liveMonth>=1&&liveMonth<=12?liveMonth:manualMonth;
+  if(month.value!==nextMonth){month.value=nextMonth;monthSelect.value=String(nextMonth);}
+  const lockSeason=nextMonth===liveMonth;if(monthSelect.disabled!==lockSeason)monthSelect.disabled=lockSeason;
   if(lastMonth!==month.value){lastMonth=month.value;lastX=Infinity;for(const season of seasons)season.update();
    for(const pool of pools)for(const mesh of pool.meshes)if(mesh.userData.seasonalLeaf)mesh.castShadow=month.value>=4&&month.value<=10;
    const look=seasonLook(month.value);cherry.scene.traverse(o=>{if(o instanceof T.Mesh){const name=(o.material as T.Material).name;o.visible=/blossom/i.test(name)?month.value>=3&&month.value<=5:/leaf/i.test(name)?look.density>.25:true;}});
