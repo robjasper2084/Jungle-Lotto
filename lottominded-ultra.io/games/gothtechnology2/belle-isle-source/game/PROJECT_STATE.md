@@ -1,5 +1,34 @@
 # Belle Isle project state
 
+## Current assignment · canal production integration · December 12, 2026
+
+Owner: GPT-6 Astra Pro, `upgrade-redesign`, draft PR #406. Canonical integration
+source `b4259148d6ab03a6acb14798a68939091864b4be` / tree
+`89ba7f4bae1903cf5495761be1ef16e83b5d8d8a` incorporates production `615b0772`
+and preserves the newer startup evidence at `7e6f733e`. All source conflicts are
+resolved: native fish, woodland deer, Live Earth plus catalog/calendar, test
+registration, exact historical source receipts and accumulated evidence.
+
+The frozen source passed TypeScript, all 16 application test groups (3,398 pass,
+4 unchanged skips, no failures), 99 startup checks, 96 canal and two sky GLSL
+compile/link checks, and both canal-off/on production-flags game builds. Each
+build has 284 files / 289,122,755 bytes. Both contain identical 204-file media
+inventories and copied asset manifests. All 246 public input files remain exact.
+See `TEST_RESULTS.md` and `docs/evidence/canal-integration-20261212/validation.json`.
+
+The canal flag remains default off and independent of production river realism.
+Preserve the deliberate legacy fish preview when river realism is disabled.
+Only permanent beach schools consume the existing environmental responses.
+Date/hour edits now keep the other visible Live Earth clock field. No source
+proof helper reaches runtime, and the protected test runner is unchanged.
+
+Release remains gated by current full-scene visual review, native 3,000 ms GPU
+readiness, original 90-second High/Ultra play with p95 <=50 ms (prefer <=40),
+zero intervals >250 ms, physical M1 iPad and complete Pages <=1,024 MiB. Inspect
+canal/freshwater flora overlap in the complete scene. The older f5626141 startup
+browser result is retained as historical evidence; integrated-source capture
+must have its own receipt. This record publishes a draft candidate, not a release.
+
 ## Current assignment · startup menu loading · December 12, 2026
 
 Owner: startup-menu assignment, actual model GPT-6 Astra Pro, isolated

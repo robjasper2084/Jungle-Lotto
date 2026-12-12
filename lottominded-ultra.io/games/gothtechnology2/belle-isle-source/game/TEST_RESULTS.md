@@ -1,5 +1,66 @@
 # Belle Isle test evidence
 
+## Canal production integration · December 12, 2026
+
+Actual models: GPT-6 Astra Pro (integration), GPT-6.3 Astra High (architecture and
+source proof), GPT-6.2 Sol High (native fish), GPT-6.2 Sol Medium (startup audit).
+The canonical source is `b4259148d6ab03a6acb14798a68939091864b4be`, full tree
+`89ba7f4bae1903cf5495761be1ef16e83b5d8d8a`. It combines branch `7e6f733e`
+(including source parent `f5626141`) with production `615b0772`. The following
+checks ran against that frozen tree. The later record commit changes documentation
+and evidence only.
+
+| Check | Observed result |
+| --- | --- |
+| Full application TypeScript | Passed |
+| Complete `npm test` invocation | 16 groups; 3,402 executions; 3,398 passed; 0 failed/cancelled; 4 original skips |
+| Protected original test runner | Unchanged from both parents; blob `3b56571380a6a64ff4c04b53853e226a51fe8f6f` |
+| Exact startup Node checks | 99 passed; 0 failed/skipped |
+| Sky/calendar/live-weather handoff checks | 29 passed, including date-only and hour-only edits |
+| Canal GLSL source compile/link | 96 programs passed in Mesa GLES; both river states and both water constructors |
+| Combined sky GLSL source compile/link | 2 programs passed in Mesa GLES |
+| Production-flags game build, canal off | Passed; 284 files; 289,122,755 bytes |
+| Production-flags game build, canal on | Passed; 284 files; 289,122,755 bytes |
+| Media and copied asset manifest comparison | All 204 media files and the asset manifest are identical between the two modes |
+| Original public input files after both builds | All 246 files / 358,273,418 bytes unchanged |
+
+The source-history worker additionally passed 178 isolated source/terrain checks,
+including 60 deliberate merged-source corruptions. This supporting count is not
+added to the complete application count. Six bounded branch inverse spans and
+four production inverse spans restore both exact parent worlds before the older
+assertions; every older hash and negative control remains. The original four
+skips are the Windows path case and three optional CPU proxy/benchmark cases.
+
+Native fish integrate current/wake inputs with production river pools and scale
+maps. Their response offsets use the permanent school snapshot. River schools
+retain production behavior. River-disabled wildlife previews deliberately retain
+the candidate's pinned legacy geometry and camera visibility rule; the enabled
+river path retains the production detail. This is not a claim that both parents
+have identical off-state output. Live Earth uses one observation instant for the
+Sun, Moon and catalog stars; manual edits keep the other visible date/hour field.
+
+Both builds used the same canonical commit and current production flags, changing
+only `VITE_BELLE_CANAL_REALISM`. Their copied media content is equal, while the
+expected flag-dependent JavaScript chunk names and index references differ.
+The build generator changed only `street-detail-stats.json`'s elapsed `buildMs`;
+its original bytes were restored after each build. These are game-component
+builds, not the complete Pages package.
+
+The previous startup browser workflow passed at `f5626141`, including desktop
+and two phone layouts and seven original-model captures. It does not certify the
+integrated source: three recorded thumbnail inputs changed in production. The
+workflow now watches all recorded source paths for a fresh capture.
+
+No native frame-time, full-scene canal picture, High/Ultra pixel/collision review,
+physical M1 iPad or complete Pages acceptance is established by these source and
+build checks. The 3,000 ms readiness deadline, 90-second ride, desktop p95 at most
+50 ms (preferred 40), zero intervals above 250 ms, physical-device test and
+1,024 MiB complete Pages limit remain. The draft remains opt-in. In the full scene,
+inspect possible overlap between independently placed canal and freshwater flora.
+
+Machine-readable details: `docs/evidence/canal-integration-20261212/validation.json`.
+All prior failures and parent evidence below are retained.
+
 ## Startup menu loading · December 12, 2026
 
 Actual model: GPT-6 Astra Pro. The integrated atlas extends startup commit
