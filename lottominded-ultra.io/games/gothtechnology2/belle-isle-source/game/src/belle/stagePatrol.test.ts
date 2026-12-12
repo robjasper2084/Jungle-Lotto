@@ -13,7 +13,7 @@ test('patrol staging ignores absent, detached, live and matrix-owned actors',()=
  actor.visible=false;actor.matrixAutoUpdate=false;assert.equal(stagePatrolForView(actor,view),undefined);
 });
 
-for(const mode of ['covered','colour'])for(const fail of [false,true]){
+for(const mode of ['covered','colour','full-colour'])for(const fail of [false,true]){
  test('hidden patrol restored before fences and on errors · '+mode+' · '+fail,async()=>{
   const actor=new T.Group(),scene=new T.Scene(),parent=new T.Group(),rider=new T.Group(),view=new T.PerspectiveCamera();
   scene.add(parent,rider);parent.add(actor);parent.position.set(1,3,5);parent.rotation.y=.45;
@@ -34,7 +34,7 @@ for(const mode of ['covered','colour'])for(const fail of [false,true]){
    }
   } as unknown as T.WebGLRenderer;
   queuePatrolDraw(view,actor);assert.equal(takePatrolDraw(new T.PerspectiveCamera()),undefined);
-  const result=mode==='covered'?prepareCoveredLaunchPrograms(renderer,scene,rider,view):warmRideShadows(renderer,scene,rider,0,0,view,false,false);
+  const result=mode==='covered'?prepareCoveredLaunchPrograms(renderer,scene,rider,view):warmRideShadows(renderer,scene,rider,0,0,view,mode==='full-colour',false);
   if(fail)await assert.rejects(result,/draw interrupted/);else await result;
   restored();assert.equal(takePatrolDraw(view),undefined);assert.equal(rendered,1);assert.equal(fences,fail?0:1);
  });

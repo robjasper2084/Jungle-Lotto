@@ -42,5 +42,64 @@
       "programs": 342,
       "usage": "Cumulative activity-smoke diagnostic at failure. It includes pre-arrival frames and is not a native 90-second Beach benchmark."
     }
-  ]
+  ],
+  "orderedReleaseCandidate": {
+    "date": "2026-12-11",
+    "actualModel": "GPT-6 Astra Pro",
+    "releaseOrder": [
+      401,
+      403,
+      404
+    ],
+    "productionBase": "d673a5d0269335fcd8d02ae78dae5e971d1a902d",
+    "status": "reconciled #401 local gates passed; native, physical and final packaging acceptance pending",
+    "nativeGpuDeadlineMs": 3000,
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "newHypothesis": "Preserve current-main rendering work under complete shared GPU transactions; exclude renewed per-batch native deadlines.",
+    "priorPublishedLocalResults": [
+      {
+        "pr": 401,
+        "source": "7a8774d6d701b91b2a0f8646bf47011ebb80578e",
+        "passedExecutions": 3108,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      },
+      {
+        "pr": 403,
+        "source": "2730f27ef3282228acc3a26753c1abebb66421ee",
+        "passedExecutions": 3121,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      },
+      {
+        "pr": 404,
+        "source": "895f7e5f646c18e2d293614884b2c598f355da99",
+        "passedExecutions": 3147,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      }
+    ],
+    "reconciledLocalResults": [
+      {
+        "pr": 401,
+        "testedSource": "87b466bd6ad0cc9279593a7ad24fe9c71f59da6d",
+        "testedTree": "f7ef94eb3e05c0c0bc9c7ffb02ac9851e137b637",
+        "passedExecutions": 3140,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "scope": "Local functional/build evidence. Later evidence-record update changes documentation only; native and physical acceptance remain unqualified."
+      }
+    ]
+  }
 }

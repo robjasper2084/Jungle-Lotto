@@ -5,8 +5,8 @@ import {readFile} from 'node:fs/promises';
 import {stripTypeScriptTypes} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
-import {takePatrolDraw} from '../src/belle/stagePatrol.ts';
 import {instrumentWarmup,instrumentMain,instrumentPrograms,instrumentStartupWork,instrumentDetroitAssets} from './warmup-diagnostic-source.mjs';
+import {takePatrolDraw} from '../src/belle/stagePatrol.ts';
 
 const game=resolve(import.meta.dirname,'..');
 const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([

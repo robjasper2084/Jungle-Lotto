@@ -1,10 +1,10 @@
+import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraView,type ThirdView} from './precisionCamera.ts';
+import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView} from './berthLampView.ts';
 import {installGardenPackets} from './gardenPackets.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
 import {needsBridgePreflight,prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
-import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraView,type ThirdView} from './precisionCamera.ts';
-import {createGyroControls} from './gyroControls.ts';
 import {stagePictureBalustrade} from './macArthurPictureBalustrade.ts';
 import {cinematicRider,glowVehicle} from './referenceActors.ts';
 import {Golf} from './golf.ts';
@@ -22,12 +22,12 @@ import {prepareOnFootRider} from '../../runtime/ride-core/src/onFootRider.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
-import {SceneWarmup} from './sceneWarmup.ts';
-import {riderQueries} from './riderQueries.ts';
-import {queuePatrolDraw} from './stagePatrol.ts';
+import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
-import {bridgeChryslerExteriors,bridgeTrafficDraws,warmTrafficPrograms} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {riderQueries} from './riderQueries.ts';
+import {queuePatrolDraw} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
@@ -424,6 +424,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      view.position.set(x-4.8*sin,y+3.1,z-4.8*cos);
      view.lookAt(x,y+1.4,z);
     }
+    // These are view choices only; mutate the shared rider after acquiring the GPU lane.
+    const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;
+    const touchLanding=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===505&&z===912;
     const softwareLaunch=softwareStartup&&!fullLaunchDraw&&!active&&(warmCrossing||rider!==hero.root);
     selectDrawPools ||= softwareLaunch;
     if(selectDrawPools){
@@ -439,58 +442,60 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // spotlight. The camera moved to the bridge while the rider stayed at spawn.
      let restoreUnicyclist:(()=>void)|undefined;
      const riderVisible=rider.visible;
-     // The first tablet view inside Boat Club range has the four dock lamps
-     // plus the headlamp. Use the real rider here, just as on desktop Metal.
-     const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;
-     // The landing exposes new wheel shadow bindings and garden tiles on Apple touch GPUs.
-     const touchLanding=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===505&&z===912;
-     const stageRider=stageBoatClub||touchLanding||touchBerth||(primeGameplay&&appleMetal&&fullLaunchDraw);
-     const restoreRider=stageRider?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
+     const restoreRider=touchLanding||touchBerth||(primeGameplay&&appleMetal&&fullLaunchDraw)||stageBoatClub?stageBridgeWarmupRider(rider,x,y,z,heading):undefined;
      let restoreCarried:(()=>void)|undefined;
      try{
       if(stageBoatClub)rider.visible=true;
       // The carried camera is a separate scene root, not a child of the staged rider.
       // Use the real gameplay hand attachment and the loaded camera, not a clone.
       if(restoreRider&&rider===hero.root&&photo&&!photo.active)restoreCarried=stageBridgeWarmupCarriedCamera(photo.carried,hero.rider);
-      if(selectDrawPools){
-       // Update the graphical draw pools without advancing gameplay or changing quality.
-       if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
-       world.update(clock,x,z,view,false,false);
-       if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
-        sceneWarmup.primeIsland();
-        const [jetson,cadillac,hoodie]=await Promise.all([
-         preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
-        ]);
-        stagedJetson=jetson;
-        trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
-       }
-       // Prepare the existing patrol under both bridge light layouts without advancing it.
-       if(primeMetalStation||(warmCrossing&&ipad&&appleTouchGpu&&((x===223&&z===406)||touchBerth))){
-        const aircraft=await preloadBridgePatrol(scene,clock);
-        if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
-        if(primeMetalStation)stagedJetson=aircraft;
-       }
-       if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
-       if(softwareLaunch||primeMetalStation)await prepareCoveredLaunchPrograms(renderer,scene,rider,view);
-       if(trafficDraws){
-        const crossingDraws=new Set<T.Object3D>(trafficDraws);
-        scene.traverseVisible(object=>{
-         if('material' in object&&view.layers.test(object.layers))crossingDraws.add(object);
-        });
-        // On Smooth, include the pools that are still empty at this view.
-        if(!renderer.shadowMap.enabled){
-         for(const name of ['Canal and riparian exposed root systems','Dry fallen branches along wooded canals']){
-          const pool=scene.getObjectByName(name);
-          if(pool instanceof T.InstancedMesh&&pool.instanceMatrix.count&&view.layers.test(pool.layers))crossingDraws.add(pool);
-         }
-        }
-        await warmTrafficPrograms(renderer,[...crossingDraws],view,scene);
-       }
-       // Prepare the shared plumage without moving the birds into view.
-       if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[waterfowlWarmupBody(scene)],view,scene);
-       if(touchLanding||(primeGameplay&&appleMetal&&fullLaunchDraw))restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
+     if(selectDrawPools){
+      // Use the draw pools for this camera and location so screen warmup
+      // exercises the pipeline the player will actually see.
+      // Select the displayed-water field for gameplay preparation views,
+      // without advancing the simulation or changing the chosen quality.
+      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
+      world.update(clock,x,z,view,false,false);
+      if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
+       sceneWarmup.primeIsland();
+       const [jetson,cadillac,hoodie]=await Promise.all([
+        preloadBridgePatrol(scene,clock),preloadBridgeCadillac(scene),world.preloadUnicyclist()
+       ]);
+       stagedJetson=jetson;
+       trafficDraws=[...bridgeTrafficDraws(jetson,cadillac,hoodie),...bridgeChryslerExteriors(scene)];
       }
-      await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup);
+      // Preserve the current patrol and tablet coverage under the same GPU owner.
+      if(primeMetalStation||(warmCrossing&&ipad&&appleTouchGpu&&((x===223&&z===406)||touchBerth))){
+       const aircraft=await preloadBridgePatrol(scene,clock);
+       if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
+       if(primeMetalStation)stagedJetson=aircraft;
+      }
+      if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
+      // Native preparation keeps its original single absolute GPU deadline.
+      // The covered batch helper has a longer software-only preparation budget.
+      if(softwareLaunch)await prepareCoveredLaunchPrograms(renderer,scene,rider,view);
+      if(trafficDraws){
+       const crossingDraws=new Set<T.Object3D>(trafficDraws);
+       scene.traverseVisible(object=>{
+        if('material' in object&&view.layers.test(object.layers))crossingDraws.add(object);
+
+    });
+      // The mapped-shadow path already primes the entire island with these
+      // lights. On Smooth, include the pools that are still empty at this view.
+      if(!renderer.shadowMap.enabled){
+       for(const name of ['Canal and riparian exposed root systems','Dry fallen branches along wooded canals']){
+        const pool=scene.getObjectByName(name);
+        if(pool instanceof T.InstancedMesh&&pool.instanceMatrix.count&&view.layers.test(pool.layers))crossingDraws.add(pool);
+       }
+      }
+      await warmTrafficPrograms(renderer,[...crossingDraws],view,scene);
+     }
+     if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[waterfowlWarmupBody(scene)],view,scene);
+     // Use the actual preloaded hoodie/wheel in the existing one- and
+     // five-light gameplay views. No extra view or simulation step.
+     if(touchLanding||(primeGameplay&&appleMetal&&fullLaunchDraw))restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
+    }
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup);
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{try{restoreRider?.();}finally{if(stageBoatClub)rider.visible=riderVisible;}}}}
     });
    };

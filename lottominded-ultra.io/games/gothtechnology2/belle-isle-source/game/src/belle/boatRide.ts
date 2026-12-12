@@ -1,5 +1,5 @@
-import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {cameraFraming,type ThirdView} from './precisionCamera.ts';
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installLaps} from './circuit/view.mjs';
 import {createBoatPad} from './racePad.mjs';
 import {CLUB_BERTHS,clubWorld,clubLocal} from './boatClubPlan.ts';

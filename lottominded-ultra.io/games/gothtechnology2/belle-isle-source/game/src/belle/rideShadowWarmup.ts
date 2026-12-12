@@ -13,11 +13,12 @@ import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
  */
 export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false){
  const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
+ const gl=renderer.getContext() as WebGL2RenderingContext;
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
  if(!light&&!launchView)return;
- const stageColour=launchView&&!fullLaunchDraw?takePatrolDraw(launchView):undefined;
+ const stageColour=launchView?takePatrolDraw(launchView):undefined;
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
  const target=light?new WebGLRenderTarget(1,1):undefined;
@@ -57,7 +58,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.render(scene,launchView??camera);
    // Let the driver process the depth draws while Three prepares the screen
    // draw. The final fence still verifies both passes before accepting input.
-   if(launchView)renderer.getContext().flush();
+   if(launchView)gl.flush();
   }
   if(launchView){
    // A render target uses different color output state from the screen.
