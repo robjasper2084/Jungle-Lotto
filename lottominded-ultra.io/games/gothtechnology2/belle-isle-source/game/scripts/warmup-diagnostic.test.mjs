@@ -17,6 +17,10 @@ const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
  readFile(resolve(game,'src/belle/detroitAssets.ts'),'utf8'),
 ]);
 const executable=source=>stripTypeScriptTypes(source,{mode:'transform'}).replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,'');
+const colorCalls={legacy:'renderer.render(scene,launchView)',scoped:'renderCoveredScreenWarmup(renderer,scene,launchView)'};
+const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>[shape,warmup
+ .replace(/(?:renderer\.render\(scene,launchView\)|renderCoveredScreenWarmup\(renderer,scene,launchView\))/,call)
+ .replace(/(?:renderer\.render\(scene,view\)|renderCoveredScreenWarmup\(renderer,scene,view\))/,call.replace('launchView','view'))]));
 
 test('guarded transforms parse and preserve the completion window and native bridge policy',()=>{
  const candidates=[[warmup,instrumentWarmup],[main,instrumentMain],[programs,instrumentPrograms],
@@ -42,9 +46,34 @@ test('guarded transforms parse and preserve the completion window and native bri
  assert.match(instrumentDetroitAssets(detroitAssets),/labelTextureOwner\(renderer,stage,\{assetUrl:url,caller:"streamDetroitArt.load"\}\);\s*await warmObjectTextures\(renderer,stage,epoch\);/);
 });
 
+test('legacy and scoped color observations parse without substituting either original render call',()=>{
+ for(const [shape,source] of Object.entries(colorSources)){
+  const result=instrumentWarmup(source),call=colorCalls[shape];
+  assert.ok(result.includes('()=>'+call.replace('launchView)','launchView!)')),'observation must forward the selected original call');
+  const softwareCall=call.replace('launchView','view')+';';
+  assert.equal(source.split(softwareCall).length-1,1);
+  assert.equal(result.split(softwareCall).length-1,1,'software draw must remain unmodified');
+  const syntax=spawnSync(process.execPath,['--check','--input-type=module'],{input:stripTypeScriptTypes(result,{mode:'transform'}),encoding:'utf8'});
+  assert.equal(syntax.status,0,syntax.stderr);
+ }
+});
+
+test('color observation refuses missing, duplicate, mixed and malformed render anchors',()=>{
+ for(const [shape,source] of Object.entries(colorSources)){
+  const call=colorCalls[shape],anchor='else '+call+';',other=colorCalls[shape==='legacy'?'scoped':'legacy'];
+  for(const changed of [
+   source.replace(anchor,'else changedColorDraw(renderer,scene,launchView);'),
+   source.replace(anchor,anchor+'\n'+anchor),
+   source.replace(anchor,anchor+'\n'+call+';'),
+   source.replace(anchor,anchor+'\nelse '+other+';'),
+   source.replace(anchor,'else { '+call+'; }'),
+  ])assert.throws(()=>instrumentWarmup(changed),/color preparation call|anchor must occur once/);
+ }
+});
+
 function fixture(observed,scenario,source=warmup){
  let clock=0,polls=0,lost=false;
- const log=[],handles={program:{tag:'program'},sync:{tag:'sync'},texture:{tag:'texture'},buffer:{tag:'buffer'}};
+ const log=[],coveredScreenCalls=[],handles={program:{tag:'program'},sync:{tag:'sync'},texture:{tag:'texture'},buffer:{tag:'buffer'}};
  const encode=value=>value&&typeof value==='object'?(value.tag??(ArrayBuffer.isView(value)?'bytes:'+value.byteLength:'object')):value;
  class NativeGL{}
  const gl=new NativeGL();Object.assign(gl,{ALREADY_SIGNALED:1,TIMEOUT_EXPIRED:2,CONDITION_SATISFIED:3,SYNC_GPU_COMMANDS_COMPLETE:4,LINK_STATUS:5,RENDERER:6});
@@ -83,6 +112,9 @@ function fixture(observed,scenario,source=warmup){
   // The synthetic orthographic view has no queued patrol. Real camera staging
   // is exercised by stagePatrol.test.ts after dependencies are installed.
   takePatrolDraw:()=>undefined,
+  // No berth policy is installed in this dependency-free fixture. Its real
+  // Three.js ownership and lamp selection are covered by berthLampView.test.ts.
+  renderCoveredScreenWarmup:(renderer,scene,view)=>{coveredScreenCalls.push([renderer,scene,view]);return renderer.render(scene,view);},
   preparationEpoch:()=>epoch,assertPreparationEpoch:()=>{if(epoch.aborted)throw Error('epoch lost');},yieldStartupTask:()=>Promise.resolve()};
  context.window=context;vm.createContext(context);
  if(observed)vm.runInContext(probe,context);
@@ -125,12 +157,12 @@ function fixture(observed,scenario,source=warmup){
   },
  };
  const originalDirect=renderer.renderBufferDirect,originalRender=renderer.render,originalInit=Object.getOwnPropertyDescriptor(renderer,'initTexture');
- return {context,log,renderer,rider,scene,view,gl,handles,object,properties,run:()=>context.warmRideShadows(renderer,scene,rider,209.8698,369.5784,view),
+ return {context,log,coveredScreenCalls,renderer,rider,scene,view,gl,handles,object,properties,run:(softwareStartup=false)=>context.warmRideShadows(renderer,scene,rider,209.8698,369.5784,view,false,false,softwareStartup),
   restored:()=>{assert.equal(renderer.renderBufferDirect,originalDirect);assert.equal(renderer.render,originalRender);assert.deepEqual(Object.getOwnPropertyDescriptor(renderer,'initTexture'),originalInit);assert.equal(rider.visible,false);assert.equal(lamp.shadow.autoUpdate,false);assert.equal(target,null);assert.equal(scissorEnabled,false);assert.deepEqual(scissor.toArray(),[2,3,640,480]);}};
 }
 
-for(const scenario of ['success','timeout','late','draw-error','reflection-error','context-loss'])test(`diagnostic preserves exact original GL calls and outcome: ${scenario}`,async()=>{
- const baseline=fixture(false,scenario),observed=fixture(true,scenario);
+for(const [shape,source] of Object.entries(colorSources))for(const scenario of ['success','timeout','late','draw-error','reflection-error','context-loss'])test(`diagnostic preserves exact original GL calls and outcome: ${shape} ${scenario}`,async()=>{
+ const baseline=fixture(false,scenario,source),observed=fixture(true,scenario,source);
  const outcome=async fixture=>{try{await fixture.run();return 'complete';}catch(error){return error.message;}};
  assert.equal(await outcome(observed),await outcome(baseline));
  assert.deepEqual(observed.log,baseline.log,'observer inserted, omitted, or reordered an original operation');
@@ -156,6 +188,23 @@ for(const scenario of ['success','timeout','late','draw-error','reflection-error
   assert.ok(row.phases.scissoredScreenRender.count);assert.ok(row.phases.restoreRenderTarget.count);assert.ok(row.phases.disposeScratchTarget.count);
   const before=observed.log.length;const backend=observed.context.__belleWarmupProbe.backendAfterCapture();assert.match(backend.renderer,/Metal/);
   assert.ok(observed.log.length>before,'identity is explicitly queried only after capture');
+ }
+});
+
+test('legacy and scoped software preparation retain every original GL call and covered draw argument',async()=>{
+ for(const [shape,source] of Object.entries(colorSources)){
+  const baseline=fixture(false,'success',source),observed=fixture(true,'success',source);
+  await baseline.run(true);await observed.run(true);
+  assert.deepEqual(observed.log,baseline.log,'software observation must not insert, omit or reorder native operations');
+  assert.equal(observed.log.filter(([name])=>name==='fenceSync').length,2,'keep the existing software pre-color and final fences');
+  for(const f of [baseline,observed]){
+   assert.equal(f.coveredScreenCalls.length,shape==='scoped'?1:0);
+   for(const args of f.coveredScreenCalls)assert.deepEqual(args,[f.renderer,f.scene,f.view]);
+   f.restored();
+  }
+  const snapshot=observed.context.__belleWarmupProbe.snapshot();
+  assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.records.length,1);
+  for(const fence of snapshot.records[0].fences)assert.equal(fence.deadlineMs-fence.startedMs,3000);
  }
 });
 

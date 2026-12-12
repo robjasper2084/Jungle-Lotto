@@ -30,7 +30,11 @@ export function instrumentWarmup(source){
  if(depthViews.length!==1)throw Error('Unrecognized diagnostic depth preparation view');
  const depthView=depthViews[0];
  source=once(source,'renderer.render(scene,'+depthView+');','warmupDiagnostic.measure("depthPreparationRender",()=>renderer.render(scene,'+depthView+'),'+depthView+');');
- source=once(source,'else renderer.render(scene,launchView);','else warmupDiagnostic.measure(fullLaunchDraw?"fullScreenRender":"scissoredScreenRender",()=>renderer.render(scene,launchView!),launchView);');
+ const colorCalls=['renderer.render(scene,launchView)','renderCoveredScreenWarmup(renderer,scene,launchView)'];
+ const colors=colorCalls.map(call=>({call,count:source.split(call).length-1})).filter(({count})=>count);
+ if(colors.length!==1||colors[0].count!==1)throw Error('Diagnostic color preparation call must occur once in one recognized shape');
+ const colorCall=colors[0].call;
+ source=once(source,'else '+colorCall+';','else warmupDiagnostic.measure(fullLaunchDraw?"fullScreenRender":"scissoredScreenRender",()=>'+colorCall.replace('launchView)','launchView!)')+',launchView);');
  source=once(source,'renderer.setRenderTarget(previousTarget,cube,mip);','warmupDiagnostic.measure("restoreRenderTarget",()=>renderer.setRenderTarget(previousTarget,cube,mip));');
  source=once(source,'target?.dispose();','warmupDiagnostic.measure("disposeScratchTarget",()=>target?.dispose());');
  source=once(source,'await verifyWarmDrawPrograms(renderer,epoch);','await warmupDiagnostic.measureAsync("programVerification",()=>verifyWarmDrawPrograms(renderer,epoch));');
