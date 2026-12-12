@@ -2,6 +2,8 @@ import * as T from 'three';
 import {WakeHistory} from './boatEffectsState.ts';
 import {getDisplayedWater,type DisplayedWaterSurface} from './displayedWater.ts';
 import {WaterContactStrip} from './waterContactGeometry.ts';
+import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import type {BoatController} from './boatController.ts';
 /** One transparent draw with fixed buffers. Its clipped faces match the
  * displayed water triangles, including flat Smooth and inland water. */
@@ -11,7 +13,7 @@ export class BoatWake{
  private lastGeometryKey='';
  private corners=Array.from({length:4},()=>[0,0,0,0,0] as [number,number,number,number,number]);
  private scene:T.Scene;
- constructor(scene:T.Scene){
+ constructor(scene:T.Scene,realism=DETROIT_RIVER_REALISM_ENABLED){
   this.scene=scene;
   this.material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0},light:{value:1}},
    vertexShader:'attribute float opacity;varying vec2 vUv;varying float vAlpha;void main(){vUv=uv;vAlpha=opacity;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -22,6 +24,8 @@ export class BoatWake{
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});
+  attachDetroitRiverFoam(scene,this.material,'vec3(.79,.93,.96)*light',
+   'smoothstep(.1,.64,vAlpha)*max(.42*crest,churn*3.6)*(.6+.4*ripple)','light',realism);
   this.mesh=new T.Mesh(this.strip.geometry,this.material);this.mesh.name='Persistent hull wake';this.mesh.frustumCulled=false;this.mesh.visible=false;scene.add(this.mesh);
  }
  break(){this.history.break();}

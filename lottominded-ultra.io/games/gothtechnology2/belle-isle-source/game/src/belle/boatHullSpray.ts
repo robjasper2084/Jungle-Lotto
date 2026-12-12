@@ -3,6 +3,8 @@ import type {BoatController} from './boatController.ts';
 import {hullSprayStrength} from './boatEffectsState.ts';
 import {getDisplayedWater,type DisplayedWaterSurface} from './displayedWater.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
+import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import type {WeatherSample} from './weatherState.ts';
 /** Fixed particles for the rooster tail and both hull-contact chines. */
 export class BoatSpray{
@@ -11,13 +13,17 @@ export class BoatSpray{
  private surface?:DisplayedWaterSurface;private emitted=0;private lastEmission={x:0,y:0,z:0,waterHeight:0,datum:0};
  private weatherSample:WeatherSample={rain:0,exposure:1,wetness:0,windX:0,windZ:0,fogDensity:0,night:0};
  private scene:T.Scene;
- constructor(scene:T.Scene){
+ constructor(scene:T.Scene,realism=DETROIT_RIVER_REALISM_ENABLED){
   this.scene=scene;
   this.geometry.setAttribute('position',new T.BufferAttribute(this.positions,3).setUsage(T.DynamicDrawUsage));
   this.geometry.setAttribute('opacity',new T.BufferAttribute(this.opacity,1).setUsage(T.DynamicDrawUsage));
   const material=new T.ShaderMaterial({transparent:true,depthWrite:false,
    vertexShader:'attribute float opacity;varying float vAlpha;void main(){vAlpha=opacity;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=clamp(85./max(1.,-p.z),1.,36.);}',
    fragmentShader:'varying float vAlpha;void main(){vec2 p=gl_PointCoord*2.-1.;float d=dot(p,p);float bubbles=.65+.35*sin(p.x*24.)*sin(p.y*19.);gl_FragColor=vec4(.86,.96,1.,(1.-smoothstep(.15,1.,d))*bubbles*vAlpha*.42);}'});
+  if(realism){
+   attachDetroitRiverFoam(scene,material,'.86,.96,1.','smoothstep(.2,.82,vAlpha)*bubbles','max(.1,detroitFoamLight)',realism);
+   material.fragmentShader=material.fragmentShader.replace(/}$/, '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}');
+  }
   this.points=new T.Points(this.geometry,material);this.points.name='Hull contact foam and rooster tail';this.points.frustumCulled=false;this.points.visible=false;scene.add(this.points);
  }
  clear(){this.age.fill(9);this.opacity.fill(0);this.points.visible=false;this.carry=0;}

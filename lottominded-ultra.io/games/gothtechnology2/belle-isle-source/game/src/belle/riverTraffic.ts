@@ -7,10 +7,12 @@ import {WaterWakeGrid} from './waterContactGeometry.ts';
 import {riverWaveGLSL} from './riverWaves.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {DRY_MARITIME_FRAME,observeMaritime} from './maritimePresentation.ts';
+import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import type {WeatherSample} from './weatherState.ts';
 export type ShipWake={x:number;z:number;dx:number;dz:number;length:number;width:number;power:number};
 /** Fixed fleet: no repeated allocations, model loads, or route searches during play. */
-export function createRiverTraffic(scene:T.Scene,map:ParkMap){
+export function createRiverTraffic(scene:T.Scene,map:ParkMap,realism=DETROIT_RIVER_REALISM_ENABLED){
  const fleet=scene.userData.fleetRoom?[]:makeRiverTraffic(map),root=new T.Group();root.name='Detroit River traffic';scene.add(root);
  const surface=getDisplayedWater(scene)??registerDisplayedWater(scene,map);
  const time={value:0},light={value:1},riverTime={value:0},riverCentre={value:new T.Vector2()},riverGridScale={value:1},riverFlat={value:0};let previous:number|undefined,clock=0;
@@ -37,6 +39,8 @@ if(foam<.004)discard;gl_FragColor=vec4(vec3(.67,.79,.77)*light,foam);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`});
+  attachDetroitRiverFoam(scene,material,'vec3(.67,.79,.77)*light',
+   'max(churn,.42*arms)*breakup*(1.-smoothstep(.06,.46,progress))','light',realism);
   const foam=new T.Mesh(grid.geometry,material);foam.name=v.id+' ripple wake';foam.frustumCulled=false;root.add(foam);
   const weatherSample:WeatherSample={rain:0,exposure:1,wetness:0,windX:0,windZ:0,fogDensity:0,night:0};
   return{v,model,pose,wake,foam,alpha,breadth,origin,grid,contact:newWaterPose(),inverse:new T.Matrix4(),weatherSample};

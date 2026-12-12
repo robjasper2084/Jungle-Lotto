@@ -112,6 +112,8 @@ import {dossinWorld,dossinInside,dossinRoom,dossinRay} from './dossin.ts';
 import {HoverRide} from './hover.ts';
 import {createHeroSwimming} from './heroSwimmingIntegration.ts';
 import {createHeroWaterOptics} from './heroWaterOptics.ts';
+import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
+import {prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
 import {BelleVR} from './vr.ts';
 import {aquariumWorld,aquariumInside,aquariumRoom,aquariumRay} from './aquarium.ts';
 import {guardGraphics} from './graphicsGuard.ts';
@@ -755,7 +757,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  pauseCompanionClock=()=>companion.pauseClock();
  let companionLocationFollowing=false;
  let openSeabreacher=()=>{};
- const heroOptics=WILDLIFE_PREVIEW?createHeroWaterOptics(scene):undefined;
+ const heroOptics=WILDLIFE_PREVIEW||DETROIT_RIVER_REALISM_ENABLED?createHeroWaterOptics(scene,{inlandOptics:WILDLIFE_PREVIEW}):undefined;
+ if(DETROIT_RIVER_REALISM_ENABLED)updateDetroitRiverPresentation(scene,clock,reduced,true);
  if(WILDLIFE_PREVIEW)heroWater=createHeroSwimming(scene,terrain,core,hero,{
   allowed:()=>active&&!blocked()&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active&&!locationFollowing,
   visible:()=>active&&!paused&&!hasOpenDialog()&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active&&!locationFollowing,
@@ -1161,7 +1164,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
  if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}
+ const riverWarmupStarted=performance.now();
  status('Warming up island lighting');await sceneWarmup.prepare();
+ if(heroOptics?.preparationRoot)await world.prepareScene(()=>prepareDetroitRiverPost(renderer,heroOptics,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();},riverWarmupStarted));
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
@@ -1335,6 +1340,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  if(slot===null)return;
  const measureFrame=active&&!overlay&&renderFocused;const eligibleFrame=measureFrame&&lastMeasurementEligible;lastMeasurementEligible=measureFrame;const cpuStart=performance.now();const elapsed=(now-previous)/1000;previous=now;lastRender=slot;clock+=Math.min(elapsed,.1);const dt=Math.min(elapsed,.05);world.sky.observeFrame(elapsed*1000,eligibleFrame&&!coop?.paused);const budgetChanged=graphics.value==='automatic'&&!vr?.active&&frameBudget.sample(elapsed,cap,eligibleFrame);world.sky.tick(dt,!!online?.online||(active&&!paused&&!coop?.paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended)),reduced);
  // One weather/water frame is shared by vessel contact and every render view.
+ if(DETROIT_RIVER_REALISM_ENABLED)updateDetroitRiverPresentation(scene,clock,reduced,!overlay&&renderFocused&&!coop?.paused&&!online?.inputBlocked&&(!vr?.active||!vr.suspended));
  // Apply adaptive quality first so geometry and contact use the same flat/wave mode.
  if(budgetChanged)world.setBudget(frameBudget.scale);
  if(ipad){

@@ -2,14 +2,17 @@ import * as T from 'three';
 import type {ParkTerrain} from './terrain.ts';
 import {swimDepth} from './swimDepth.ts';
 import {swimFish} from './swimFish.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
+import {applyDetroitRiverShelfOptics,attachDetroitRiverBed} from './detroitRiverBedFoam.ts';
 
 // One low-resolution depth field per mapped beach. Bed geometry and water
 // transmission sample the same shelf as the buoyancy controller.
-export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysicalMaterial,level:(x:number,z:number)=>number){
+export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysicalMaterial,level:(x:number,z:number)=>number,realism=DETROIT_RIVER_REALISM_ENABLED){
  if(!terrain.beaches?.length)return (_eye:T.Vector3,_time:number,_detail:boolean)=>{};
  const bed=new T.MeshLambertMaterial({color:0xb5a476});
  const clock={value:0};
- bed.onBeforeCompile=s=>{
+ if(realism)attachDetroitRiverBed(scene,bed,clock);
+ else bed.onBeforeCompile=s=>{
   s.uniforms.shelfClock=clock;
   s.vertexShader='varying vec3 bedP;\n'+s.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\nbedP=(modelMatrix*vec4(position,1.)).xyz;');
@@ -41,9 +44,14 @@ export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysical
  const field={value:patches[0]?.tex},bounds={value:new T.Vector4()};
  const originalCompile=river.onBeforeCompile,originalKey=river.customProgramCacheKey;
  const compile=originalCompile.bind(river),cache=originalKey.bind(river);
- const beachKey=()=>cache()+'-swimShelf';
+ const beachKey=()=>cache()+(realism?'-detroitRiverShelf':'-swimShelf');
  const beachCompile:typeof river.onBeforeCompile=(s,r)=>{
   compile(s,r);s.uniforms.shelfMap=field;s.uniforms.shelfBounds=bounds;
+  if(realism){
+   s.fragmentShader='uniform sampler2D shelfMap;uniform vec4 shelfBounds;\n'+s.fragmentShader;
+   applyDetroitRiverShelfOptics(scene,s);
+   return;
+  }
   s.fragmentShader='uniform sampler2D shelfMap;uniform vec4 shelfBounds;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`#include <opaque_fragment>
    if(shelfBounds.z>0.){
     float d=texture2D(shelfMap,(riverWorld.xz-shelfBounds.xy)/shelfBounds.zw).r;

@@ -1,7 +1,9 @@
 import * as T from 'three';
 import {getDisplayedWater,type DisplayedWaterSurface} from './displayedWater.ts';
+import {DETROIT_RIVER_IOR,DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
+import {createDetroitRiverUnderwater,DETROIT_RIVER_UNDERWATER_GLSL} from './detroitRiverUnderwater.ts';
 
-export const HERO_WATER_IOR=1.333;
+export const HERO_WATER_IOR=DETROIT_RIVER_IOR;
 export const HERO_WATER_ABSORPTION=Object.freeze([.19,.085,.035] as const);
 type Point={x:number;y:number;z:number};
 /** Length of the visible ray inside a locally sampled water plane. Camera
@@ -19,12 +21,12 @@ export function waterCameraContact(surface:DisplayedWaterSurface,point:Point){
  if(![point.x,point.y,point.z].every(Number.isFinite)||!surface.isWater(point.x,point.z))return null;
  const water=surface.sample(point.x,point.z),normal=new T.Vector3(-water.dx,1,-water.dz).normalize();
  const depth=(water.height-point.y)*normal.y;
- return {height:water.height,normal,depth,enabled:depth>-.25};
+ return {height:water.height,normal,depth,enabled:depth>-.25,inland:water.inland};
 }
 
 const vertexShader=`varying vec2 waterUv;
 void main(){waterUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
-const fragmentShader=`
+const fragmentHeader=`
 uniform sampler2D waterColor,waterDepth;
 uniform mat4 sourceInverseProjection,sourceWorld,sourceView,sourceProjection;
 uniform vec3 cameraWorld,waterNormal,absorption,shallowColor,deepColor;
@@ -41,7 +43,8 @@ float waterPath(vec3 delta){
  if(cameraDepth>=0.)path=direction>.000001?clamp(cameraDepth/direction,0.,distance):distance;
  else if(direction<-.000001)path=max(0.,distance-cameraDepth/direction);
  return min(path,45.);
-}
+}`;
+const fragmentSample=`
 void main(){
  float depth=texture2D(waterDepth,waterUv).r;
  vec3 world=worldPoint(waterUv,min(depth,.99999));
@@ -62,23 +65,30 @@ void main(){
  // The refracted scene color and its occluder share one bounded screen
  // coordinate. Reconstruct that ray so nearby rocks cannot inherit the
  // absorption distance of the background pixel before displacement.
- float sampledDepth=texture2D(waterDepth,uv).r;
+ float sampledDepth=texture2D(waterDepth,uv).r;`;
+const fragmentOutput=`
+ gl_FragColor=vec4(color,1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+}`;
+const fragmentShader=`${fragmentHeader}${fragmentSample}
  path=waterPath(worldPoint(uv,min(sampledDepth,.99999))-cameraWorld);
  wet=smoothstep(.005,.18,path);
  vec3 transmission=exp(-absorption*path);
  float indigo=1.-exp(-max(max(cameraDepth,0.),path*.20)*.20);
  vec3 scatter=mix(shallowColor,deepColor,indigo);
- color=mix(color,color*transmission+scatter*(vec3(1.)-transmission)*.70,wet);
- gl_FragColor=vec4(color,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
-}`;
+ color=mix(color,color*transmission+scatter*(vec3(1.)-transmission)*.70,wet);${fragmentOutput}`;
+const riverFragmentShader=`${fragmentHeader}${DETROIT_RIVER_UNDERWATER_GLSL}${fragmentSample}
+ vec3 sampledDelta=worldPoint(uv,min(sampledDepth,.99999))-cameraWorld;
+ path=waterPath(sampledDelta);
+ wet=smoothstep(.005,.18,path);
+ color=detroitRiverUnderwater(color,sampledDelta,path,wet);${fragmentOutput}`;
 
 /** One full-resolution color/depth capture and one sharp refraction pass,
  * allocated only near/under a supported water surface. There is no blur/DOF.
  * Scene draws are counted with the post pass, and all renderer state is restored.
  */
-export function createHeroWaterOptics(scene:T.Scene){
+export function createHeroWaterOptics(scene:T.Scene,{riverRealism=DETROIT_RIVER_REALISM_ENABLED,inlandOptics=true}:{riverRealism?:boolean;inlandOptics?:boolean}={}){
  const surface=getDisplayedWater(scene);if(!surface)throw Error('Water optics require displayed water');
  const cameraPosition=new T.Vector3(),size=new T.Vector2();
  const uniforms={waterColor:{value:null as T.Texture|null},waterDepth:{value:null as T.Texture|null},
@@ -86,11 +96,42 @@ export function createHeroWaterOptics(scene:T.Scene){
   cameraWorld:{value:new T.Vector3()},waterNormal:{value:new T.Vector3(0,1,0)},cameraDepth:{value:0},waterTime:{value:0},waterIOR:{value:HERO_WATER_IOR},
   absorption:{value:new T.Vector3(...HERO_WATER_ABSORPTION)},shallowColor:{value:new T.Color(0x235c59)},deepColor:{value:new T.Color(0x172c52)}};
  const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false});
+ const underwater=riverRealism?createDetroitRiverUnderwater(scene):null;
+ const riverMaterial=underwater?new T.ShaderMaterial({uniforms:{...uniforms,...underwater.uniforms},vertexShader,fragmentShader:riverFragmentShader,depthTest:false,depthWrite:false}):null;
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material),postScene=new T.Scene(),postCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false;postScene.add(quad);
+ const preparationRoot=riverMaterial?new T.Scene():null;
+ if(preparationRoot&&riverMaterial){
+  // Match the lightless render scene's program layout without moving the quad.
+  const prepareRiver=quad.clone(false);prepareRiver.material=riverMaterial;preparationRoot.add(prepareRiver);
+  if(inlandOptics)preparationRoot.add(quad.clone(false));
+ }
  let target:T.WebGLRenderTarget|null=null,disposed=false;
  const evidence={enabled:false,depth:0,width:0,height:0,passes:0,ior:HERO_WATER_IOR,blur:false,sceneDepth:true};
  function release(){target?.dispose();target=null;uniforms.waterColor.value=uniforms.waterDepth.value=null;}
+ function captureTarget(renderer:T.WebGLRenderer){
+  renderer.getDrawingBufferSize(size);
+  const width=Math.max(1,Math.floor(size.x)),height=Math.max(1,Math.floor(size.y));
+  if(!target||target.width!==width||target.height!==height){
+   release();target=new T.WebGLRenderTarget(width,height,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false,generateMipmaps:false});
+   target.samples=renderer.getContext().getContextAttributes()?.antialias?Math.min(4,renderer.capabilities.maxSamples):0;
+   target.depthTexture=new T.DepthTexture(width,height,T.UnsignedIntType);target.texture.name='Swimming scene color';target.depthTexture.name='Swimming scene depth';
+   uniforms.waterColor.value=target.texture;uniforms.waterDepth.value=target.depthTexture;
+  }
+  return target;
+ }
  return {
+  preparationRoot,preparationCamera:postCamera,
+  prepareCapture(renderer:T.WebGLRenderer){
+   if(disposed)throw Error('Water optics have been disposed');
+   if(renderer.getRenderTarget()!==null)throw Error('River optics preparation requires the gameplay display target.');
+   const viewport=renderer.getViewport(new T.Vector4()),scissor=renderer.getScissor(new T.Vector4()),scissorTest=renderer.getScissorTest();
+   const restore=()=>{
+    renderer.setRenderTarget(null);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);
+   };
+   try{renderer.setRenderTarget(captureTarget(renderer));}
+   catch(error){try{restore();}finally{release();}throw error;}
+   return restore;
+  },
   render(renderer:T.WebGLRenderer,camera:T.Camera,drawWorld:()=>void){
    if(disposed)throw Error('Water optics have been disposed');
    // getWorldPosition() would update the same camera/parent hierarchy again.
@@ -98,34 +139,32 @@ export function createHeroWaterOptics(scene:T.Scene){
    // exact position from the already-current matrix used by both water passes.
    camera.updateWorldMatrix(true,false);cameraPosition.setFromMatrixPosition(camera.matrixWorld);
    const contact=waterCameraContact(surface,cameraPosition);
-   evidence.enabled=!!contact?.enabled&&!renderer.xr.isPresenting;evidence.depth=contact?.depth??0;
+   evidence.enabled=!!contact?.enabled&&(!contact.inland||inlandOptics)&&!renderer.xr.isPresenting;evidence.depth=contact?.depth??0;
    // Reuse the bounded target across waterline crossings; no framebuffer
    // allocation churn when a wave moves the camera just above the surface.
    if(!evidence.enabled){evidence.passes=0;drawWorld();return;}
-   renderer.getDrawingBufferSize(size);const width=Math.max(1,Math.floor(size.x)),height=Math.max(1,Math.floor(size.y));
-   if(!target||target.width!==width||target.height!==height){
-    release();target=new T.WebGLRenderTarget(width,height,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false,generateMipmaps:false});
-    target.samples=renderer.getContext().getContextAttributes()?.antialias?Math.min(4,renderer.capabilities.maxSamples):0;
-    target.depthTexture=new T.DepthTexture(width,height,T.UnsignedIntType);target.texture.name='Swimming scene color';target.depthTexture.name='Swimming scene depth';
-    uniforms.waterColor.value=target.texture;uniforms.waterDepth.value=target.depthTexture;
-   }
+   const capture=captureTarget(renderer);
    uniforms.sourceInverseProjection.value.copy(camera.projectionMatrixInverse);uniforms.sourceWorld.value.copy(camera.matrixWorld);uniforms.sourceView.value.copy(camera.matrixWorldInverse);uniforms.sourceProjection.value.copy(camera.projectionMatrix);
    uniforms.cameraWorld.value.copy(cameraPosition);uniforms.waterNormal.value.copy(contact!.normal);uniforms.cameraDepth.value=contact!.depth;
    const frame=surface.snapshot();if(!frame.reducedMotion)uniforms.waterTime.value=frame.time;
+   if(underwater&&riverMaterial){
+    quad.material=contact!.inland?material:riverMaterial;
+    if(quad.material===riverMaterial)underwater.update();
+   }
    const originalTarget=renderer.getRenderTarget(),viewport=renderer.getViewport(new T.Vector4()),scissor=renderer.getScissor(new T.Vector4()),scissorTest=renderer.getScissorTest(),autoClear=renderer.autoClear,autoReset=renderer.info.autoReset;
    try{
     if(autoReset)renderer.info.reset();renderer.info.autoReset=false;renderer.autoClear=true;
     // setRenderTarget installs its viewport in physical pixels. setViewport
     // takes logical pixels and would multiply this size by device pixel ratio
     // again, cropping color/depth capture on Retina and scaled displays.
-    renderer.setRenderTarget(target);renderer.setScissorTest(false);drawWorld();
+    renderer.setRenderTarget(capture);renderer.setScissorTest(false);drawWorld();
     renderer.setRenderTarget(originalTarget);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.render(postScene,postCamera);
-    evidence.width=width;evidence.height=height;evidence.passes=2;
+    evidence.width=capture.width;evidence.height=capture.height;evidence.passes=2;
    }finally{
     renderer.setRenderTarget(originalTarget);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.autoClear=autoClear;renderer.info.autoReset=autoReset;
    }
   },
   snapshot(){return Object.freeze({...evidence});},
-  dispose(){if(disposed)return;disposed=true;release();quad.geometry.dispose();material.dispose();postScene.clear();}
+  dispose(){if(disposed)return;disposed=true;release();quad.geometry.dispose();material.dispose();riverMaterial?.dispose();postScene.clear();preparationRoot?.clear();}
  };
 }

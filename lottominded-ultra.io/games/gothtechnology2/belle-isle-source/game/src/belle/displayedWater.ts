@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {DETROIT_RIVER_REALISM_ENABLED,getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {inside,type ParkMap,type ParkTerrain} from './terrain.ts';
 import {riverWaveHeight} from './riverWaves.ts';
 import {RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS} from './riverPatch.ts';
@@ -119,8 +120,8 @@ export function registerDisplayedWater(scene:T.Scene,map:ParkMap,terrain?:WaterT
 export function getDisplayedWater(scene:T.Scene){return surfaces.get(scene);}
 export function prepareDisplayedWaterFrame(scene:T.Scene,camera:T.Camera,fallbackTime:number){
  const surface=surfaces.get(scene);if(!surface)return undefined;
- const weather=getWorldWeather(scene)?.getSnapshot();camera.getWorldPosition(eye);
- const frame=surface.prepare(fallbackTime,eye.x,eye.z,weather?.visualTime??fallbackTime,weather?.running??true,weather?.reducedMotion??false,eye.y);
+ const weather=getWorldWeather(scene)?.getSnapshot(),river=DETROIT_RIVER_REALISM_ENABLED?getDetroitRiverPresentation(scene):undefined;camera.getWorldPosition(eye);
+ const frame=surface.prepare(fallbackTime,eye.x,eye.z,weather?.visualTime??river?.time??fallbackTime,weather?.running??river?.running??true,weather?.reducedMotion??river?.reducedMotion??false,eye.y);
  for(const update of viewContacts.get(scene)??[])update();
  return frame;
 }
