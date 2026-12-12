@@ -13,7 +13,9 @@ export class HydraulicAudio {
   private readonly hiss:GainNode;
   private active=false;
   private volume=0;
-  constructor(private readonly c:BaseAudioContext){
+  private readonly c:BaseAudioContext;
+  constructor(c:BaseAudioContext){
+    this.c=c;
     this.output=c.createGain();this.output.gain.value=0;this.output.connect(c.destination);
     const gain=()=>{const g=c.createGain();g.gain.value=0;g.connect(this.output);return g;};
     this.motorGain=gain();this.whineGain=gain();this.hiss=gain();
