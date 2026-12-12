@@ -8,7 +8,7 @@ import {yieldStartupTask} from './startupWork.ts';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {segment,type ParkTerrain} from './terrain.ts';
-import {applyCanalPlantSway,CANAL_PLANT_MAX_SWAY,canalSiltOptics,installCanalBankFinish,syncCanalPlantSway} from './canalRealism.ts';
+import {applyCanalPlantSway,CANAL_PLANT_MAX_SWAY,canalBankReflection,canalSiltOptics,featherCanalShallows,installCanalBankFinish,mappedCanalEdges,syncCanalPlantSway} from './canalRealism.ts';
 
 type Budget={near:number;far:number};
 type Tier={nearRange:number;range:number;species:Record<CanalFloraSpecies,Budget>};
@@ -54,22 +54,39 @@ export function selectCanalEcology(plants:readonly CanalEcologyPlant[],quality:s
 
 type WaterHooks={compile:T.Material['onBeforeCompile'];key:T.Material['customProgramCacheKey'];wrapped:T.Material['onBeforeCompile'];wrappedKey:T.Material['customProgramCacheKey']};
 const WATER_SEGMENTS=12;
+function marginUniforms(){
+ return {
+  canalMarginSegments:{value:Array.from({length:WATER_SEGMENTS},()=>new T.Vector4())},
+  canalMarginCount:{value:0},canalMarginZones:{value:Array.from({length:3},()=>new T.Vector3())},
+  canalMarginZoneCount:{value:0},canalMarginEye:{value:new T.Vector2()},
+ };
+}
+// Reinstalling on a scene can reuse an already compiled lagoon program.
+// Both finishes use the same uniform layout, including the moving eye.
+const idleMarginUniforms=new WeakMap<T.Scene,ReturnType<typeof marginUniforms>>();
 /** Local shore-distance depth and normal-perturbed sediment are analytical
  * approximations. They do not sample scene depth or refract the rendered scene.
  * The original lagoon wave normals, reflection, colour and alpha still run;
  * outside the three authored margins this wrapper changes no lighting values.
  * No extra draws, samplers, render targets or global transparency are added. */
-export function installCanalMarginWater(scene:T.Scene,margins:readonly CanalEcologyMargin[],zones:readonly CanalEcologyZone[],{realism=false}:{realism?:boolean}={}){
+export function installCanalMarginWater(scene:T.Scene,margins:readonly CanalEcologyMargin[],zones:readonly CanalEcologyZone[],{realism=false,shoreline}:{realism?:boolean;shoreline?:readonly CanalEcologyMargin[]}={}){
  if(margins.length>36||zones.length>3||margins.some(p=>![p.ax,p.az,p.bx,p.bz].every(Number.isFinite)||Math.hypot(p.bx-p.ax,p.bz-p.az)<.01)||zones.some(z=>![z.x,z.z,z.radius].every(Number.isFinite)||z.radius<=0||z.radius>80))throw Error('Invalid bounded canal margins');
- const hooks=new Map<T.Material,WaterHooks>(),uniforms={
-  canalMarginSegments:{value:Array.from({length:WATER_SEGMENTS},()=>new T.Vector4())},
-  canalMarginCount:{value:0},canalMarginZones:{value:Array.from({length:3},(_,i)=>zones[i]?new T.Vector3(zones[i].x,zones[i].z,zones[i].radius):new T.Vector3())},
-  canalMarginZoneCount:{value:zones.length},canalMarginEye:{value:new T.Vector2()},
- };
+ // Reuse the candidate records as the eye moves. Reject distant segments
+ // before ranking nearby ones, including when riding outside a canal zone.
+ const candidates=(realism&&shoreline?.length?shoreline:margins).map((p,index)=>({
+  p,index,distance:0,minX:Math.min(p.ax,p.bx)-90,maxX:Math.max(p.ax,p.bx)+90,
+  minZ:Math.min(p.az,p.bz)-90,maxZ:Math.max(p.az,p.bz)+90,
+  a:[p.ax,p.az] as [number,number],b:[p.bx,p.bz] as [number,number],
+ }));
+ const chosen:typeof candidates=[];
+ const hooks=new Map<T.Material,WaterHooks>(),uniforms=idleMarginUniforms.get(scene)??marginUniforms();
+ idleMarginUniforms.delete(scene);
+ uniforms.canalMarginZoneCount.value=zones.length;
+ zones.forEach((z,i)=>uniforms.canalMarginZones.value[i].set(z.x,z.z,z.radius));
  let disposed=false;
  const stats={mode:'authored-shore-distance-depth' as const,materials:0,activeSegments:0,maxSegments:WATER_SEGMENTS,extraDraws:0,renderTargets:0,
   ...(realism?{finish:'silt-scatter-v1' as const,extraTextures:0}:{}),
-  evidence:realism?'Authored shore-distance depth, silt-weighted absorption and diffuse return with a Fresnel transmission approximation. Existing wave normals and reflected sky remain authoritative.':'Analytical shore-distance attenuation, empirical light scattering and normal-perturbed sediment refraction approximation. No measured bathymetry, scene-depth sampling or physically complete light transport.'};
+  evidence:realism?'Mapped bank distance drives silt and a local bank reflection approximation using the existing wave normals and sky.':'Analytical shore-distance attenuation, empirical light scattering and normal-perturbed sediment refraction approximation. No measured bathymetry, scene-depth sampling or physically complete light transport.'};
  scene.traverse(object=>{
   if(!(object instanceof T.Mesh)||!object.name.startsWith('Lagoon · '))return;
   for(const material of Array.isArray(object.material)?object.material:[object.material]){
@@ -78,25 +95,38 @@ export function installCanalMarginWater(scene:T.Scene,margins:readonly CanalEcol
    const wrapped:T.Material['onBeforeCompile']=(shader,renderer)=>{
     compile.call(material,shader,renderer);Object.assign(shader.uniforms,uniforms);
     shader.vertexShader='varying vec3 canalMarginWorld;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ncanalMarginWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+    // The sky pass runs immediately after lights_fragment_end. Apply bank
+    // occlusion after that pass so traced sky cannot overwrite the return.
+    const stage=realism?'#include <aomap_fragment>':'#include <lights_fragment_end>';
     shader.fragmentShader=`varying vec3 canalMarginWorld;
 uniform vec4 canalMarginSegments[${WATER_SEGMENTS}];uniform int canalMarginCount;
 uniform vec3 canalMarginZones[3];uniform int canalMarginZoneCount;uniform vec2 canalMarginEye;
-`+shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+`+shader.fragmentShader.replace(stage,`${realism?'':stage}
 // Keep the host's normal maps and waves; estimate depth only in planted margins.
 if(canalMarginCount>0){
  float canalZoneWeight=0.;
  for(int zone=0;zone<3;zone++)if(zone<canalMarginZoneCount){vec3 area=canalMarginZones[zone];canalZoneWeight=max(canalZoneWeight,1.-smoothstep(area.z-5.,area.z,length(canalMarginWorld.xz-area.xy)));}
  canalZoneWeight*=1.-smoothstep(80.,90.,length(canalMarginWorld.xz-canalMarginEye));
  if(canalZoneWeight>0.){
-  float canalBank=10000.;
-  for(int edge=0;edge<${WATER_SEGMENTS};edge++)if(edge<canalMarginCount){vec4 bank=canalMarginSegments[edge];vec2 axis=bank.zw-bank.xy;float along=clamp(dot(canalMarginWorld.xz-bank.xy,axis)/max(.0001,dot(axis,axis)),0.,1.);canalBank=min(canalBank,length(canalMarginWorld.xz-(bank.xy+axis*along)));}
+  float canalBank=10000.;${realism?`
+  vec2 canalToBank=vec2(0.);
+  for(int edge=0;edge<${WATER_SEGMENTS};edge++)if(edge<canalMarginCount){
+   vec4 bank=canalMarginSegments[edge];
+   vec2 axis=bank.zw-bank.xy;
+   float along=clamp(dot(canalMarginWorld.xz-bank.xy,axis)/max(.0001,dot(axis,axis)),0.,1.);
+   vec2 delta=bank.xy+axis*along-canalMarginWorld.xz;
+   float distanceSq=dot(delta,delta);
+   if(distanceSq<canalBank){canalBank=distanceSq;canalToBank=delta;}
+  }
+  canalBank=sqrt(canalBank);`:`
+  for(int edge=0;edge<${WATER_SEGMENTS};edge++)if(edge<canalMarginCount){vec4 bank=canalMarginSegments[edge];vec2 axis=bank.zw-bank.xy;float along=clamp(dot(canalMarginWorld.xz-bank.xy,axis)/max(.0001,dot(axis,axis)),0.,1.);canalBank=min(canalBank,length(canalMarginWorld.xz-(bank.xy+axis*along)));}`}
   float canalBlend=(1.-smoothstep(2.2,4.8,canalBank))*canalZoneWeight;
   if(canalBlend>0.){
    float canalDepth=mix(.12,.83,smoothstep(0.,4.8,canalBank));
    vec3 canalNormal=inverseTransformDirection(normal,viewMatrix);
    vec3 canalView=normalize(cameraPosition-canalMarginWorld);
    float canalPath=canalDepth/max(.3,abs(dot(canalView,canalNormal)));
-${realism?canalSiltOptics:`   vec3 canalTransmittance=exp(-vec3(1.15,.68,.44)*canalPath);
+${realism?canalSiltOptics+canalBankReflection:`   vec3 canalTransmittance=exp(-vec3(1.15,.68,.44)*canalPath);
    vec2 canalRefracted=canalMarginWorld.xz-canalNormal.xz*canalDepth*.38;
    float canalGrain=.5+.5*sin(canalRefracted.x*2.1+sin(canalRefracted.y*1.7))*sin(canalRefracted.y*2.3);
    vec3 canalSediment=mix(vec3(.40,.37,.25),vec3(.61,.57,.39),canalGrain);
@@ -107,22 +137,32 @@ ${realism?canalSiltOptics:`   vec3 canalTransmittance=exp(-vec3(1.15,.68,.44)*ca
   }
  }
 }
-`);
+${realism?stage:''}`);
    };
    const wrappedKey=()=>cache+(realism?'-native-canal-margin-silt-optics-v1':'-native-canal-margin-optics-v1');
    hooks.set(material,{compile,key,wrapped,wrappedKey});material.onBeforeCompile=wrapped;material.customProgramCacheKey=wrappedKey;
    inheritAtmosphereProgram(material,compile);registerSharedGeometryShader(material,compile);material.needsUpdate=true;
   }
  });
+ const restoreShallows=realism&&hooks.size?featherCanalShallows(scene,uniforms.canalMarginZones,uniforms.canalMarginZoneCount):undefined;
  stats.materials=hooks.size;
  return {stats,update(x:number,z:number){
   if(disposed||![x,z].every(Number.isFinite))return;
   uniforms.canalMarginEye.value.set(x,z);
-  const chosen=margins.map((p,index)=>({p,index,distance:segment(x,z,[p.ax,p.az],[p.bx,p.bz]).d})).filter(p=>p.distance<90).sort((a,b)=>a.distance-b.distance||a.index-b.index).slice(0,WATER_SEGMENTS);
+  chosen.length=0;
+  for(const edge of candidates){
+   if(x<edge.minX||x>edge.maxX||z<edge.minZ||z>edge.maxZ)continue;
+   edge.distance=segment(x,z,edge.a,edge.b).d;
+   if(edge.distance<90)chosen.push(edge);
+  }
+  chosen.sort((a,b)=>a.distance-b.distance||a.index-b.index);
+  chosen.length=Math.min(chosen.length,WATER_SEGMENTS);
   uniforms.canalMarginCount.value=stats.activeSegments=hooks.size?chosen.length:0;
   chosen.forEach(({p},i)=>uniforms.canalMarginSegments.value[i].set(p.ax,p.az,p.bx,p.bz));
  },dispose(){
   if(disposed)return;disposed=true;uniforms.canalMarginCount.value=stats.activeSegments=0;
+  restoreShallows?.();
+  if(hooks.size)idleMarginUniforms.set(scene,uniforms);
   for(const [material,saved] of hooks){
    if(material.onBeforeCompile===saved.wrapped)material.onBeforeCompile=saved.compile;
    if(material.customProgramCacheKey===saved.wrappedKey)material.customProgramCacheKey=saved.key;
@@ -171,7 +211,8 @@ export async function addCanalEcology(scene:T.Scene,terrain:ParkTerrain,plan:Can
  const selectInput=options.listenToSeason!==false&&typeof document!=='undefined'?document.getElementById('season-month') as HTMLSelectElement|null:null;
  let stored=7;try{if(options.listenToSeason!==false&&typeof localStorage!=='undefined')stored=Number(localStorage.getItem('belle-season-month'))||7;}catch{/* Storage can be unavailable in an embedded preview. */}
  let season=canalSeason(selectInput?Number(selectInput.value):stored);
- const water=installCanalMarginWater(scene,plan.margins,plan.zones,{realism:options.realism});
+ const shoreline=options.realism?mappedCanalEdges(terrain.map,plan):undefined;
+ const water=installCanalMarginWater(scene,plan.margins,plan.zones,{realism:options.realism,shoreline});
  const bank=options.realism?installCanalBankFinish(scene,plan.zones):undefined;
  const motionTime=bank?{value:0}:undefined;
  const realism=bank?{bank:bank.stats,emergentPools:0,maxLocalSway:CANAL_PLANT_MAX_SWAY}:undefined;

@@ -7,6 +7,7 @@ import {addShoreStrata} from '../../src/belle/shoreStrata.ts';
 import {addWoodsideBank} from '../../src/belle/woodsideBank.ts';
 import {addCanalEcology} from '../../src/belle/canalEcology.ts';
 import {getDisplayedWater} from '../../src/belle/displayedWater.ts';
+import {skyRadiance} from '../../src/belle/volumetricSky.ts';
 import {WorldAtmosphere} from '../../src/belle/worldAtmosphere.ts';
 import {loadShoreRockSkins} from '../../src/belle/shoreStone.ts';
 import {ParkTerrain,type ParkMap,type Point} from '../../src/belle/terrain.ts';
@@ -24,6 +25,9 @@ const plan=placements as unknown as CanalEcologyPlan,terrain=new ParkTerrain(map
 const colliderCount=terrain.boxes.length;
 const sky=await new RGBELoader().loadAsync('./belle/environment/kloppenheim-06-2k.hdr');
 sky.mapping=T.EquirectangularReflectionMapping;
+// The full world updates this sampler with its live sky. Hold the same HDR
+// sky and lighting for both sides of the component comparison.
+skyRadiance.texture.value=sky;skyRadiance.ready.value=1;
 const pmrem=new T.PMREMGenerator(renderer),environment=pmrem.fromEquirectangular(sky);pmrem.dispose();
 const skins=await loadShoreRockSkins(renderer);
 const noise=new T.DataTexture(new Uint8Array([128,128,128,255]),1,1);noise.needsUpdate=true;
@@ -59,6 +63,7 @@ let sequence=0,clock=state.seconds;
 const glErrors:number[]=[];
 function aim(){
  if(state.view===3){camera.position.set(2683,3.1,750);camera.lookAt(2698,1.2,754);}
+ else if(state.view===4){camera.position.set(365.3,1.96,957.5);camera.lookAt(363,1.35,954.3);}
  else{const v=plan.views[state.view];camera.position.set(v.x,3.7,v.z);camera.lookAt(v.x+Math.sin(v.heading)*12,3.7-Math.tan(v.pitch)*12,v.z+Math.cos(v.heading)*12);}
  camera.updateMatrixWorld();
 }
@@ -70,7 +75,7 @@ function draw(){
  water.update(key,camera);ecology.update(camera.position.x,camera.position.z);
  atmosphere.update(clock,new T.Vector3(-.5,.8,.2).normalize(),.2,1,0,state.quality,state.reduced,false);
  renderer.render(scene,camera);
- status.textContent=`${state.realism?'Enhanced':'Existing'} · ${state.view===3?'Woodside stone bank':plan.zones[state.view].name} · ${state.quality} · ${renderer.info.render.calls} draws`;
+ status.textContent=`${state.realism?'Enhanced':'Existing'} · ${state.view===3?'Woodside stone bank':state.view===4?'Loop Canal at water level':plan.zones[state.view].name} · ${state.quality} · ${renderer.info.render.calls} draws`;
 }
 function pixels(){const bytes=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,bytes);return bytes;}
 function hash(){let value=2166136261;for(const byte of pixels())value=Math.imul(value^byte,16777619);return(value>>>0).toString(16);}

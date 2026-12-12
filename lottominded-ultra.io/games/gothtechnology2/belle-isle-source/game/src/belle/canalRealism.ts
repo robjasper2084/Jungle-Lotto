@@ -1,9 +1,72 @@
 import * as T from 'three';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
-import type {CanalEcologyZone} from './canalEcologyPlan.ts';
+import type {CanalEcologyMargin, CanalEcologyPlan, CanalEcologyZone} from './canalEcologyPlan.ts';
+import {segment, type ParkMap} from './terrain.ts';
 import {getDisplayedWater, INLAND_WATER_DATUM} from './displayedWater.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
+
+// Authored planting segments are concentrated at the centre of each habitat.
+// Also cover the approach from the Guide and both banks as the player moves.
+// Only the original planted water bodies and zones can contribute.
+export function mappedCanalEdges(map: ParkMap, plan: CanalEcologyPlan) {
+ const result: CanalEcologyMargin[] = [];
+ for (const zone of plan.zones) {
+  const ids = new Set(plan.plants.filter(p => p.zoneId === zone.id).map(p => p.waterId));
+  for (const water of map.water) {
+   if (!ids.has(water.id)) continue;
+   for (const ring of [water.points,...water.holes]) {
+    for (let i = 0; i < ring.length; i++) {
+     const a = ring[i], b = ring[(i+1)%ring.length];
+     if (Math.hypot(b[0]-a[0],b[1]-a[1]) < .01 || segment(zone.x,zone.z,a,b).d >= zone.radius) continue;
+     result.push({ax:a[0],az:a[1],bx:b[0],bz:b[1],zoneId:zone.id});
+    }
+   }
+  }
+ }
+ return result;
+}
+
+// The original overlapping strips end with nonzero opacity. Feather their
+// outer and side edges only in planted zones. The zone test runs per vertex, and the
+// existing fragment shader still owns time, tint, opacity and tone mapping.
+export function featherCanalShallows(scene: T.Scene, zones: T.IUniform<T.Vector3[]>, count: T.IUniform<number>) {
+ const edge = scene.getObjectByName('Lagoon shallow-depth and ripple gradient');
+ if (!(edge instanceof T.Mesh) || !(edge.material instanceof T.ShaderMaterial)) return;
+ const material = edge.material;
+ const compile = material.onBeforeCompile, key = material.customProgramCacheKey, original = key.call(material);
+ const wrapped: Compile = function (this:T.Material,shader,renderer) {
+  compile.call(this,shader,renderer);
+  shader.uniforms.canalMarginZones = zones;
+  shader.uniforms.canalMarginZoneCount = count;
+  // planShallows writes each indexed strip as two independent vertex pairs,
+  // with the two even IDs at the start and the two odd IDs at the end.
+  const varying = 'varying float canalFeather; varying float canalAlong;\n';
+  shader.vertexShader = varying + 'uniform vec3 canalMarginZones[3]; uniform int canalMarginZoneCount;\n'
+   + shader.vertexShader.replace('void main(){',`void main(){
+   canalAlong=float(gl_VertexID%2);
+   canalFeather=0.;
+   for(int i=0;i<3;i++)if(i<canalMarginZoneCount){
+    vec3 zone=canalMarginZones[i];
+    canalFeather=max(canalFeather,1.-smoothstep(zone.z-5.,zone.z,length(position.xz-zone.xy)));
+   }
+  `);
+  shader.fragmentShader = varying + shader.fragmentShader.replace('#include <tonemapping_fragment>',
+   `float featherEnd=smoothstep(0.,.23,min(canalAlong,1.-canalAlong));
+   float featherSide=1.-smoothstep(.16,.97,v.y);
+   gl_FragColor.a*=mix(1.,.72*featherEnd*featherSide,canalFeather);
+   #include <tonemapping_fragment>`);
+ };
+ const wrappedKey=()=>original+'|canal-shoal-fade-v1';
+ material.onBeforeCompile=wrapped;
+ material.customProgramCacheKey=wrappedKey;
+ material.needsUpdate=true;
+ return () => {
+  if(material.onBeforeCompile===wrapped)material.onBeforeCompile=compile;
+  if(material.customProgramCacheKey===wrappedKey)material.customProgramCacheKey=key;
+  material.needsUpdate=true;
+ };
+}
 
 // Replace the preview's diffuse margin treatment. The host still owns the
 // reflected sky, specular lighting and waves. The matching Fresnel factor limits
@@ -22,6 +85,24 @@ export const canalSiltOptics = `   vec2 canalRefracted=canalMarginWorld.xz-canal
    vec3 canalDiffuse=reflectedLight.indirectDiffuse*canalTransmittance+canalLight*(canalBottom+canalScatter);
    reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,canalDiffuse*canalThrough,canalBlend*.40);`;
 
+// Project the wave-reflected sight line onto the closest bank tangent.
+// Its lip is at 2.005 m. This approximates soil and turf radiance without
+// rendering the island a second time or reflecting off-camera objects.
+export const canalBankReflection = `
+   vec3 canalRay=reflect(-canalView,canalNormal);
+   float across=dot(canalRay.xz,canalToBank)/max(.01,canalBank);
+   float reach=canalBank/max(.04,across);
+   float heightAtBank=reach*max(0.,canalRay.y);
+   float lip=2.005-${INLAND_WATER_DATUM};
+   float coverage=smoothstep(.04,.26,across)*(1.-smoothstep(lip-.16,lip+.09,heightAtBank));
+   vec2 hit=canalMarginWorld.xz+canalRay.xz*reach;
+   float mottling=.5+.5*sin(dot(hit,vec2(2.9,1.87)))*sin(dot(hit,vec2(-1.3,4.1)));
+   vec3 earth=mix(vec3(.19,.14,.09),vec3(.33,.47,.19),smoothstep(.48,.91,heightAtBank));
+   vec3 bankLight=canalLight*earth*(.67+.43*mottling);
+   float reflectance=1.-canalThrough;
+   reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,bankLight*reflectance,coverage*canalBlend*.88);`;
+
+
 type BankScope = 'zones' | 'woodside';
 const bankScopes = new Map<string, BankScope>([
  ['Joined canal and lagoon banks', 'zones'],
@@ -30,6 +111,17 @@ const bankScopes = new Map<string, BankScope>([
 type Compile = T.Material['onBeforeCompile'];
 type ProgramKey = T.Material['customProgramCacheKey'];
 const finishedBanks = new WeakSet<T.MeshStandardMaterial>();
+
+// Three r185 skips onBeforeCompile on a program cache hit. Keep the uniform
+// cells seen by the first compile when the same scene switches finishes.
+function bankUniforms() {
+ return {
+  canalFinishEnabled: {value: 0},
+  canalFinishZones: {value: Array.from({length: 3}, () => new T.Vector3())},
+  canalFinishZoneCount: {value: 0},
+ };
+}
+const idleBankUniforms = new WeakMap<T.Scene, ReturnType<typeof bankUniforms>>();
 
 const bankWorld = `#include <project_vertex>
 vec4 canalFinishPosition=vec4(transformed,1.);
@@ -68,6 +160,12 @@ if(canalFinishMask>0.){
  vec3 finish=mix(vec3(1.),vec3(.78,.84,.85),wet*.64);
  finish*=mix(vec3(1.),vec3(1.10,1.02,.85),deposit*.31);
  finish*=mix(vec3(1.),vec3(.66,.79,.48),moss*.55);
+ ${scope === 'woodside' ? `// The upper limestone sits above the wet strip. Give the exposed faces
+ // mineral variation, with the strongest lichen on sheltered, lower stone.
+ float mineral=.5+.5*sin(dot(p,vec3(5.1,8.7,-3.2))+.7*sin(p.z*12.))*sin(dot(p,vec3(2.4,-4.1,6.7)));
+ float lichen=smoothstep(.48,.84,mineral+.14*grain)*(1.-smoothstep(.68,1.31,edge));
+ finish*=mix(vec3(.74,.70,.62),vec3(.98,.96,.89),stain);
+ finish*=mix(vec3(1.),vec3(.49,.61,.32),lichen*.68);` : ''}
  diffuseColor.rgb*=mix(vec3(1.),finish*(1.+.055*grain),canalFinishMask);
  roughnessFactor=mix(roughnessFactor,max(.40,roughnessFactor-.23+.018*grain),canalFinishMask*wet*.72);
 }
@@ -103,13 +201,17 @@ export function installCanalBankFinish(scene: T.Scene, zones: readonly CanalEcol
  });
  const saved = new Map<T.MeshStandardMaterial, {compile: Compile; key: ProgramKey; wrapped: Compile; wrappedKey: ProgramKey}>();
  const meshes = new Set<T.Mesh>();
- const enabled = {value: 1};
- const zoneUniforms = {
-  canalFinishZones: {value: Array.from({length: 3}, (_, i) => zones[i] ? new T.Vector3(zones[i].x, zones[i].z, zones[i].radius) : new T.Vector3())},
-  canalFinishZoneCount: {value: zones.length},
- };
+ const cells = idleBankUniforms.get(scene) ?? bankUniforms();
+ const {canalFinishEnabled: enabled, ...zoneUniforms} = cells;
+ let disposed = false;
  for (const [material, {scope, meshes: owners}] of usage) {
   if (!scope || (scope === 'zones' && !zones.length) || finishedBanks.has(material)) continue;
+  if (!saved.size) {
+   idleBankUniforms.delete(scene);
+   enabled.value = 1;
+   zoneUniforms.canalFinishZoneCount.value = zones.length;
+   zones.forEach((z,i) => zoneUniforms.canalFinishZones.value[i].set(z.x,z.z,z.radius));
+  }
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey;
   const program = key.call(material);
@@ -140,8 +242,10 @@ export function installCanalBankFinish(scene: T.Scene, zones: readonly CanalEcol
  return {
   stats: {meshes: meshes.size, materials: saved.size, extraDraws: 0, extraTextures: 0, renderTargets: 0},
   dispose() {
-   if (!enabled.value) return;
+   if (disposed || !saved.size) return;
+   disposed = true;
    enabled.value = 0;
+   idleBankUniforms.set(scene,cells);
    for (const [material, {compile, key, wrapped, wrappedKey}] of saved) {
     if (material.onBeforeCompile === wrapped) material.onBeforeCompile = compile;
     if (material.customProgramCacheKey === wrappedKey) material.customProgramCacheKey = key;

@@ -7,11 +7,12 @@ import {hasAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import {addCanalEcology, installCanalMarginWater} from './canalEcology.ts';
 import type {CanalEcologyPlan} from './canalEcologyPlan.ts';
 import {createCanalFloraModel, type CanalFloraSpecies} from './canalFloraModels.ts';
-import {CANAL_PLANT_MAX_SWAY, installCanalBankFinish} from './canalRealism.ts';
+import {CANAL_PLANT_MAX_SWAY, installCanalBankFinish, mappedCanalEdges} from './canalRealism.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
+import {addShallowWater} from './shallowWater.ts';
 import {addShoreStrata} from './shoreStrata.ts';
-import {ParkTerrain, type ParkMap} from './terrain.ts';
+import {ParkTerrain, segment, type ParkMap} from './terrain.ts';
 import {addWoodsideBank} from './woodsideBank.ts';
 import {WorldAtmosphere} from './worldAtmosphere.ts';
 import {installWorldWeather} from './worldWeather.ts';
@@ -96,6 +97,8 @@ test('silt optics replace one diffuse treatment within the original bounded lago
  assert.equal(material.transparent,true);
  assert.equal(material.depthWrite,false);
  assert.equal(uniforms.hostReflection,reflections);
+ assert.ok(fragmentShader.indexOf('texture2D(hostReflection') < fragmentShader.indexOf('vec3 canalRay=reflect(-canalView,canalNormal)'));
+ assert.match(fragmentShader,/reflectedLight\.indirectSpecular=mix\(reflectedLight\.indirectSpecular,bankLight\*reflectance/);
  assert.equal(fragmentShader.match(/texture2D\(/g)?.length,1);
  assert.match(vertexShader,/canalMarginWorld=\(modelMatrix\*vec4\(transformed,1\.\)\).xyz/);
  assert.match(fragmentShader,/normal=normalize\(normal\+vec3\(\.01,0\.,0\.\)\)/);
@@ -123,6 +126,58 @@ test('silt optics replace one diffuse treatment within the original bounded lago
  assert.equal(material.onBeforeCompile,host);
  assert.equal(material.customProgramCacheKey,key);
  reflections.value.dispose();
+});
+
+test('every Guide approach uses the nearest mapped bank within the same twelve-segment budget', async () => {
+ const scene = new T.Scene();
+ const lagoon = new T.Mesh(new T.PlaneGeometry(),new T.MeshPhysicalMaterial());
+ lagoon.name = 'Lagoon · mapped';
+ scene.add(lagoon);
+ const edges = mappedCanalEdges(map,plan);
+ const ecology = await addCanalEcology(scene,new ParkTerrain(map,true),plan,{...options,realism:true});
+ const uniforms = compile(lagoon.material).uniforms;
+ for (const view of plan.views) {
+  ecology.update(view.x,view.z);
+  const count = uniforms.canalMarginCount.value;
+  assert.ok(count>0 && count<=12);
+  const distance = (a:number,b:number,c:number,d:number) => segment(view.x,view.z,[a,b],[c,d]).d;
+  const nearest = Math.min(...edges.filter(e=>e.zoneId===view.id).map(e=>distance(e.ax,e.az,e.bx,e.bz)));
+  assert.ok(nearest<2,view.name);
+  const edge:T.Vector4 = uniforms.canalMarginSegments.value[0];
+  assert.equal(distance(edge.x,edge.y,edge.z,edge.w),nearest);
+ }
+ ecology.update(-1000,-1000);
+ assert.equal(uniforms.canalMarginCount.value,0);
+ ecology.dispose();
+});
+
+test('shoal fade uses aligned strip pairs, preserves the ripple clock and restores the gradient', () => {
+ const scene = new T.Scene();
+ addShallowWater(scene,map,()=>new T.PlaneGeometry());
+ const lagoon = new T.Mesh(new T.PlaneGeometry(),new T.MeshPhysicalMaterial());
+ lagoon.name = 'Lagoon · shore';
+ scene.add(lagoon);
+ const edge = scene.getObjectByName('Lagoon shallow-depth and ripple gradient') as T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
+ const {geometry,material} = edge;
+ const original = material.onBeforeCompile;
+ const uv = geometry.getAttribute('uv');
+ assert.equal(uv.count%4,0);
+ for (let i=0;i<uv.count;i+=4) {
+  assert.equal(uv.getX(i),uv.getX(i+2));
+  assert.equal(uv.getX(i+1),uv.getX(i+3));
+  assert.ok(uv.getX(i+1)>uv.getX(i));
+ }
+ const water = installCanalMarginWater(scene,plan.margins,plan.zones,{realism:true});
+ const source = {vertexShader:material.vertexShader,fragmentShader:material.fragmentShader,
+  uniforms:{...material.uniforms}} as T.WebGLProgramParametersWithUniforms;
+ material.onBeforeCompile(source,renderer);
+ assert.equal(source.uniforms.time,material.uniforms.time);
+ assert.equal(source.uniforms.canalMarginZones,compile(lagoon.material).uniforms.canalMarginZones);
+ assert.match(source.vertexShader,/canalAlong=float\(gl_VertexID%2\)/);
+ assert.match(source.fragmentShader,/featherEnd\*featherSide/);
+ water.dispose();
+ assert.equal(material.onBeforeCompile,original);
+ assert.equal(edge.geometry,geometry);
 });
 
 test('bank finish keeps real bank resources, accepts the instance transform, and restores the hooks it owns', () => {
@@ -191,6 +246,44 @@ test('bank finish keeps real bank resources, accepts the instance transform, and
  assert.equal(joined.material.customProgramCacheKey,originals[0].key);
  atmosphere.dispose();
  scree.dispose();
+});
+
+test('reinstalling the canal finish refreshes cached bank and water uniforms without re-compilation', () => {
+ const scene = new T.Scene();
+ const shore = new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial());
+ const lagoon = new T.Mesh(shore.geometry,new T.MeshPhysicalMaterial());
+ shore.name = 'Joined canal and lagoon banks';
+ lagoon.name = 'Lagoon · test';
+ scene.add(shore,lagoon);
+ const bank = installCanalBankFinish(scene,plan.zones);
+ const water = installCanalMarginWater(scene,plan.margins,plan.zones);
+ // Retain just the first compile, as the renderer does on a program cache hit.
+ const stone = compile(shore.material).uniforms;
+ const surface = compile(lagoon.material).uniforms;
+ water.update(plan.views[0].x,plan.views[0].z);
+ assert.ok(surface.canalMarginCount.value>0);
+ bank.dispose();
+ water.dispose();
+ assert.equal(stone.canalFinishEnabled.value,0);
+ assert.equal(surface.canalMarginCount.value,0);
+ const zones = plan.zones.slice(1);
+ const nextBank = installCanalBankFinish(scene,zones);
+ const nextWater = installCanalMarginWater(scene,plan.margins,zones,{realism:true});
+ nextWater.update(plan.views[1].x,plan.views[1].z);
+ bank.dispose();
+ water.dispose();
+ assert.equal(stone.canalFinishEnabled.value,1);
+ assert.equal(stone.canalFinishZoneCount.value,zones.length);
+ assert.equal(surface.canalMarginZoneCount.value,zones.length);
+ for (const cells of [stone.canalFinishZones,surface.canalMarginZones]) {
+  assert.deepEqual(cells.value[0].toArray(),[zones[0].x,zones[0].z,zones[0].radius]);
+ }
+ assert.deepEqual(surface.canalMarginEye.value.toArray(),[plan.views[1].x,plan.views[1].z]);
+ assert.ok(surface.canalMarginCount.value>0);
+ nextBank.dispose();
+ nextWater.dispose();
+ assert.equal(stone.canalFinishEnabled.value,0);
+ assert.equal(surface.canalMarginCount.value,0);
 });
 
 test('a material shared with unrelated geometry is left in its original scope', () => {
