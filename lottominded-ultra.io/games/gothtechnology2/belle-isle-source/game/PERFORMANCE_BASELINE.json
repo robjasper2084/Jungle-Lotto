@@ -102,6 +102,25 @@
       "physicalDeviceVerified": false
     },
     {
+      "pr": 412,
+      "testedCommit": "8d4de76148392e556c490ba52a87fe1992bc65c4",
+      "model": "GPT-6 Codex",
+      "scope": "Woodland and companion integration on production after #411",
+      "environment": "Windows Chrome, RTX 3080, D3D11",
+      "quality": "high",
+      "viewport": [
+        1440,
+        900
+      ],
+      "seconds": 90,
+      "frames": 4612,
+      "p95Ms": 33.3,
+      "maxFrameMs": 416.7,
+      "over250ms": 8,
+      "gpsPassed": true,
+      "releaseQualified": false
+    },
+    {
       "pr": 410,
       "testedCommit": "fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281",
       "model": "GPT-6",

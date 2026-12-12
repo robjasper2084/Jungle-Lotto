@@ -40,7 +40,10 @@ export function decideHerd(herd,time,dog){
  }
 }
 
-export function advanceHerd(herd,dt){
+const pen={x:3078,z:13,left,right,front,back};
+export function advanceHerd(herd,dt,dog,range=pen){
+ const {x:X,z:Z,left,right,front,back}=range;
+ const dogX=dog?.x-X,dogZ=dog?.z-Z;
  for(const a of herd){
   const dx=a.goalX-a.x,dz=a.goalZ-a.z,d=Math.hypot(dx,dz);
   const moving=a.state==='flee'||a.state==='walk';
@@ -52,6 +55,14 @@ export function advanceHerd(herd,dt){
     const bias=(1.2-r/range)*1.5/r;
     vx+=(x-z*.7)*bias;vz+=(z+x*.7)*bias;
    }
+   // Turn across the line of pursuit before a passing deer can run into the dog.
+   if(dog){
+    const x=a.x-dogX,z=a.z-dogZ,r=Math.hypot(x,z);
+    if(r<2.5&&r>0&&x*vx+z*vz<0){
+     const side=x*vz-z*vx<0?-1:1,bias=(2.5-r)/r;
+     vx+=(x-side*z)*bias;vz+=(z+side*x)*bias;
+    }
+   }
    const delta=Math.atan2(-vz,vx)-a.theta;
    const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
    a.theta+=clamp(turn,-7*dt,7*dt);
@@ -61,7 +72,7 @@ export function advanceHerd(herd,dt){
    a.stride+=a.speed*dt;
   }else a.speed=Math.max(0,a.speed-13*dt);
  }
- // Project overlapping centers apart in the small enclosure.
+ // Project overlapping centers apart within the current habitat.
  for(let i=0;i<herd.length;i++){
   const a=herd[i];
   for(let j=i+1;j<herd.length;j++){
@@ -71,6 +82,16 @@ export function advanceHerd(herd,dt){
    a.x-=push*dx;a.z-=push*dz;b.x+=push*dx;b.z+=push*dz;
   }
   a.x=clamp(a.x,left,right);a.z=clamp(a.z,front,back);
-  a.target.x=3078+a.x;a.target.z=13+a.z;
+  // Moving deer also respect the dog's swept-contact separation. If
+  // pushed against a rail, keep the last safe hoof placement.
+  if(dog){
+   const x=a.x-dogX,z=a.z-dogZ,r=Math.hypot(x,z);
+   if(r<1.06){
+    const nx=dogX+x*1.06/(r||1),nz=dogZ+z*1.06/(r||1);
+    if(r&&nx>=left&&nx<=right&&nz>=front&&nz<=back){a.x=nx;a.z=nz;}
+    else{a.x=a.target.x-X;a.z=a.target.z-Z;}
+   }
+  }
+  a.target.x=X+a.x;a.target.z=Z+a.z;
  }
 }
