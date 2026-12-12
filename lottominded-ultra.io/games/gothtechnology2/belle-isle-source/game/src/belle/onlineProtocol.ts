@@ -16,8 +16,8 @@ function hydraulicPose(value:unknown):HydraulicPose|undefined{
  if(!value||typeof value!=='object')return;
  const {heave,pitch,roll,front,rear}=value as HydraulicPose;
  if(![heave,pitch,roll,front,rear].every(Number.isFinite)
-   ||heave<-.12||heave>.26||Math.abs(pitch)>.16||Math.abs(roll)>.16
-   ||front<0||front>.16||rear<0||rear>.16)return;
+   ||heave<-.12||heave>.341||Math.abs(pitch)>.16||Math.abs(roll)>.16
+   ||front<0||front>.46||rear<0||rear>.46)return;
  return {heave,pitch,roll,front,rear};
 }
 export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo'|CadillacVariant;pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue';lights?:boolean;brake?:boolean;energy?:number;cadillac?:CadillacFrame};
