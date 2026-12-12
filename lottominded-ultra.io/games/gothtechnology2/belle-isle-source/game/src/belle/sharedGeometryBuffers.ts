@@ -35,6 +35,8 @@ export function registerSharedGeometryShader(material:T.Material, previousCompil
 }
 
 export type SharedGeometryBufferOptions = Readonly<{
+  /** Keep the original uploads and leave all renderer hooks untouched. */
+  nativeOnly?:boolean;
   /** Audited renderer-lifetime construction contract, not discovered GL state.
    * r185 has no public output-buffer/node-handler getters. The caller must use
    * this output type at construction and never install a node handler. */
@@ -192,7 +194,7 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
   let disposed=false,disposeRequested=false,lost=false,poolBytes=0,preparing=false,directDepth=0,generation=0,readyGeneration=-1,queuedGeneration:number|null=null;
   const preparationScene=new T.Scene(),preparationCamera=new T.PerspectiveCamera(),preparationMaterial=new T.MeshBasicMaterial();
   preparationMaterial.visible=false;
-  let disabledReason:string|null=existing?'scene-already-owned':T.REVISION!=='185'?'unsupported-three-revision':
+  let disabledReason:string|null=options.nativeOnly?'native-buffers':existing?'scene-already-owned':T.REVISION!=='185'?'unsupported-three-revision':
     options.rendererOutput?.type!==T.UnsignedByteType||options.rendererOutput.nodes!==false?'unsupported-renderer-output-contract':
     typeof originalRender!=='function'||typeof originalDirect!=='function'||typeof originalBefore!=='function'||typeof originalAfter!=='function'||typeof method(renderer,'getRenderTarget')!=='function'||!renderer.info?.render||typeof renderer.info.autoReset!=='boolean'||typeof renderer.autoClear!=='boolean'||!Object.isExtensible(scene)||!Object.isExtensible(renderer)?'unsupported-render-hooks':
     (renderDescriptor&&!renderDescriptor.configurable)||(directDescriptor&&!directDescriptor.configurable)||(beforeDescriptor&&!beforeDescriptor.configurable)||(afterDescriptor&&!afterDescriptor.configurable)?'nonconfigurable-render-hooks':

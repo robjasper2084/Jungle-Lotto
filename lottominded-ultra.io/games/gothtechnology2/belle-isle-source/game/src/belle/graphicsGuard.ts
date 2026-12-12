@@ -1,11 +1,11 @@
 // Only the main game canvas owns the recovery flow. Stale render targets
 // cannot be reconstructed just by re-uploading Three's mesh buffers.
 export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>void){
- let failed=false,unlock:(()=>void)|undefined;
+ let failed=false,retired=false,unlock:(()=>void)|undefined;
  const key='belle-gpu-retry',pendingKey='belle-gpu-retry-awaiting-frame';
  const ready=()=>{unlock?.();unlock=undefined};
  function lost(creationFailed=false){
-  if(failed)return;
+  if(failed||retired)return;
   failed=true;ready();
   let automatic=false;
   // Do not repeatedly create contexts after the browser rejects creation.
@@ -19,7 +19,7 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    'Close any extra game tabs, then reopen the island. Your graphics settings will stay the same.';
   let reloading=false;
   const retry=()=>{
-   if(document.hidden||reloading)return;
+   if(document.hidden||reloading||retired)return;
    reloading=true;
    document.removeEventListener('visibilitychange',retry);
    try{sessionStorage.setItem(pendingKey,'1');sessionStorage.setItem(key,String(Date.now()))}catch{}
@@ -46,16 +46,35 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
     const timer=setTimeout(ready,60000);
     unlock=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);release()};
     document.addEventListener('visibilitychange',hidden);
-    if(document.hidden||failed)ready();
+    if(document.hidden||failed||retired)ready();
     resume();
    })).catch(()=>resume());
   });
  }
- return {acquire,ready,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
+ // A replacement tab can start allocating a second island while Chrome
+ // still owns the first drawing buffer. Retire only a departing document.
+ // A persisted page must resume with the same renderer and GPU resources.
+ function releaseOnExit(renderer:{setAnimationLoop:(callback:null)=>void;dispose:()=>void;forceContextLoss:()=>void}){
+  const exit=(event:PageTransitionEvent)=>{
+   if(event.persisted||retired)return;
+   retired=true;
+   window.removeEventListener('pagehide',exit);
+   try{renderer.setAnimationLoop(null);}
+   finally{
+    try{renderer.dispose();}
+    finally{
+     try{if(!failed)renderer.forceContextLoss();}
+     finally{ready();}
+    }
+   }
+  };
+  window.addEventListener('pagehide',exit);
+ }
+ return {acquire,ready,releaseOnExit,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(failed||gl.isContextLost())return;
   try{sessionStorage.removeItem(pendingKey)}catch{}
  },check(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(!failed&&gl.isContextLost())lost();
-  return !failed;
+  return !failed&&!retired;
  }};
 }

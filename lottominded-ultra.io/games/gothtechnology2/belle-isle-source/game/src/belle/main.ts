@@ -298,6 +298,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const stagedArchitecture=(import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env?.VITE_STAGED_BELLE_ARCHITECTURE==='1';
  const appleMetal=nativeAppleMetalRenderer(gpuName);
  const desktopMetal=appleMetal&&!aaDevice.coarsePointer;
+ if(appleMetal)graphicsGuard.releaseOnExit(renderer);
  const appleTouchGpu=aaDevice.coarsePointer&&gpuName==='Apple GPU';
  if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu)installShadowMatrixCache(renderer);
  startup.setSoftwarePreview(softwareStartup);
@@ -1219,10 +1220,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
  if(ipad&&appleTouchGpu)installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
  if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
-  ()=>ipad&&appleTouchGpu&&active&&!scenePreparing,
+  ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
   ()=>active&&!scenePreparing&&world.quality.effective==='high');
  const nativeIpadHigh=()=>ipad&&appleTouchGpu&&world.quality.effective==='high';
  const geometryBuffers=installSharedGeometryBuffers(renderer,scene,{
+  // The early Metal pass has already submitted the original buffers. Retain
+  // those bindings through gameplay instead of uploading a second copy.
+  nativeOnly:appleMetal,
   rendererOutput,preferNativeView:view=>view.userData.tabletFlightView===true||nativeIpadHigh(),validationProbe:sharedValidation,
  });
  if(nativeIpadHigh()){

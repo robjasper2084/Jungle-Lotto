@@ -23,6 +23,23 @@ class Canvas extends EventTarget {
 function camera(){const c=new T.PerspectiveCamera(55,1,.1,200);c.position.set(0,0,20);c.lookAt(0,0,0);c.updateMatrixWorld(true);return c;}
 const rendererOutput=Object.freeze({type:T.UnsignedByteType,nodes:false});
 const flushPreparation=()=>Promise.resolve();
+test('native-only scenes keep original render hooks and allocate no duplicate pages',async()=>{
+  const f=fixture({adapt:false});
+  const {render,renderBufferDirect}=f.renderer,{onBeforeRender,onAfterRender}=f.scene;
+  const buffers=installSharedGeometryBuffers(f.renderer,f.scene,{rendererOutput,nativeOnly:true});
+  buffers.prepare();
+  await flushPreparation();
+  assert.equal(f.renderer.render,render);
+  assert.equal(f.renderer.renderBufferDirect,renderBufferDirect);
+  assert.equal(f.scene.onBeforeRender,onBeforeRender);
+  assert.equal(f.scene.onAfterRender,onAfterRender);
+  const stats=buffers.read();
+  assert.equal(stats.disabledReason,'native-buffers');
+  assert.equal(stats.preparationAttempts,0);
+  assert.equal(stats.poolBytes,0);
+  assert.equal(stats.pageCount,0);
+  buffers.dispose();
+});
 function geometry(seed=0,indexed=true,Index=Uint16Array){
   const g=new T.BufferGeometry();
   const p=[-1+seed,-1,0,1+seed,-1,0,seed,1,0,-.5+seed,-.5,-1,.5+seed,-.5,-1,seed,.5,-1];

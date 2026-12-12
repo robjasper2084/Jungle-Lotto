@@ -12,6 +12,21 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "3c2c1f4394d85d4b12e83aaf96e9f88b8dc3a78c",
+      "run": 48932290568,
+      "job": 150506907245,
+      "device": "macOS 15 desktop ANGLE Metal Apple Paravirtual, Pages build, High 1440x900",
+      "seconds": 90,
+      "p95Ms": 135.1,
+      "over250ms": 1,
+      "gpsRegressionPassed": false,
+      "fenceDeadlineMs": 3000,
+      "accepted": false,
+      "newHypothesis": "Reuse original Metal buffers without a second pool, skip warmed empty draws and retire departing contexts before a subsequent launch."
+    },
+    {
       "pr": 410,
       "testedCommit": "fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281",
       "model": "GPT-6",
