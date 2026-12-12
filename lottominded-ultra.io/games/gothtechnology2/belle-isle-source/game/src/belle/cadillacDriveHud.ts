@@ -1,6 +1,7 @@
 import {hydraulicGroups} from './cadillacHydraulics.ts';
 import {HeldControls,PointerTrack} from './mobileInput.ts';
 import type {CadillacRide} from './cadillacRide.ts';
+import {carSeats,type CarSeat} from './carSeats.ts';
 import './cadillacDriveHud.css';
 
 const touchModes=['joystick','wheel','buttons'] as const;
@@ -13,7 +14,30 @@ const makeButton=(label:string,accessibleLabel=label)=>{
 };
 
 export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocked:()=>boolean,
- audio:{readonly effectsEnabled:boolean;setVehicleEffects:(enabled:boolean,event:Event)=>void}){
+ audio:{readonly effectsEnabled:boolean;setVehicleEffects:(enabled:boolean,event:Event)=>void},
+ camera:{inside:()=>boolean;enter:()=>void}){
+ const seats=document.createElement('select');
+ seats.id='car-seat';seats.hidden=true;seats.title='Seat camera · I to cycle';
+ seats.setAttribute('aria-label','Seat camera');seats.setAttribute('aria-keyshortcuts','I');
+ const outside=new Option('Seat','');outside.disabled=true;seats.add(outside);
+ for(const {label} of carSeats)seats.add(new Option(label,label));
+ const cabin=new Option('Cabin','Cabin');seats.add(cabin);
+ get('view').after(seats);
+ let seat:CarSeat='Driver';
+ function pickSeat(next:CarSeat){
+  const ride=current();
+  if(!ride?.riding||blocked()||(next==='Cabin'&&ride.road))return;
+  seat=next;camera.enter();seats.value=seat;
+ }
+ seats.onchange=()=>pickSeat(seats.value as CarSeat);
+ seats.onkeydown=e=>e.stopPropagation();
+ function cycleSeat(reverse:boolean){
+  const ride=current();
+  if(!ride?.riding||blocked())return;
+  const count=carSeats.length+(ride.road?0:1);
+  const i=camera.inside()&&!ride.trunkView?seats.selectedIndex-1:reverse?count:-1;
+  pickSeat(seats.options[1+(i+(reverse?-1:1)+count)%count].value as CarSeat);
+ }
  const panel=get('cadillac-hydraulic-panel'),hop=get('hop');
  const touchDrive=get('cadillac-touch-drive'),wheel=get('cadillac-touch-wheel'),arrows=get('cadillac-touch-arrows');
  const stickMode=get<HTMLSelectElement>('cadillac-steering-mode');
@@ -162,8 +186,14 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
  });
  function refresh(){
   const ride=current(),active=ride?.riding?ride:undefined;
-  if(owner!==active){clear();show(false);}
+  if(owner!==active){clear();show(false);seat='Driver';}
   owner=active;
+  if(seats.hidden===!!active)seats.hidden=!active;
+  if(active){
+   if(cabin.hidden!==!!active.road)cabin.hidden=cabin.disabled=!!active.road;
+   const value=camera.inside()&&!active.trunkView?seat:'';
+   if(seats.value!==value)seats.value=value;
+  }
   const display=active?.road?'flex':'none';if(lightBar.style.display!==display)lightBar.style.display=display;
   if(active?.road){
    for(let i=3;i<6;i++)if(switches[i].hidden!==(active.variant!=='patrol'))switches[i].hidden=active.variant!=='patrol';
@@ -187,7 +217,7 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
    hop.removeAttribute('aria-controls');hop.removeAttribute('aria-expanded');
   }
  }
- return {clear,refresh,togglePanel,refreshSelection,
+ return {clear,refresh,togglePanel,refreshSelection,cycleSeat,get seat(){return seat;},
   get steering(){return steering+Number(held.has('right'))-Number(held.has('left'));},
   get throttle(){return Number(held.has('accelerator'))-Number(held.has('reverse'));},
   get hydraulicDirection(){return Number(held.has('raise'))-Number(held.has('lower'));},

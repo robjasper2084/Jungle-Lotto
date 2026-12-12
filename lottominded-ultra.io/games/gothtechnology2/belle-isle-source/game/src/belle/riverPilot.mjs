@@ -113,6 +113,7 @@ export function riverPilot(host,p,home,exit){
  window.addEventListener('pagehide',suspendInput,{signal:listener.signal});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendInput()},{signal:listener.signal});
  window.addEventListener('keydown',e=>{
+  if(e.target?.closest?.('#ride-radio')&&!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))return;
   if(!active||!dialog.open||document.hidden||document.querySelector('.graphics-recovery[open]')||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.target===lookPad&&['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))return;
   if(e.code==='Space'&&e.target?.closest?.('button'))return;

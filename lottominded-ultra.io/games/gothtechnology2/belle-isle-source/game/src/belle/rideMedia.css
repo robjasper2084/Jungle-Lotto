@@ -33,3 +33,15 @@ body:has(#activity-hud:not([hidden])) #ride-radio:not(.cockpit-library){display:
 #boat-hud .boat-buttons button{min-height:44px;min-width:44px;touch-action:none}
 @media(max-width:600px){#boat-hud{left:10px;right:10px;bottom:max(8px,env(safe-area-inset-bottom))}#boat-telemetry{font-size:10px}#boat-hud .boat-buttons{gap:4px}#boat-hud .boat-buttons button{padding:6px 8px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){#boat-hud *{animation:none!important;transition:none!important}}
+#ride-radio details[open]{max-height:min(68vh,480px);overflow:auto;overscroll-behavior:contain;box-shadow:0 8px 24px #0007}
+#ride-radio .detroit-presets{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:10px}
+#ride-radio.cockpit-tuner:not(:has(details[open]))>:is(button,.radio-track){display:none}
+#river-pilot #ride-radio{position:fixed!important;inset:max(76px,env(safe-area-inset-top)) auto auto 14px!important;transform:none!important;z-index:40;pointer-events:auto;visibility:visible}
+#river-pilot #ride-radio details[open]{max-height:calc(100dvh - 100px)}
+#ride-radio .detroit-presets button{flex:1;padding:6px 2px;white-space:pre-line;font-size:12px;line-height:1.5;min-height:48px}
+#ride-radio .detroit-presets button[aria-pressed=true]{background:#92e5ce;color:#082a2d}
+#ride-radio .station-status{white-space:pre-line;font-size:12px;line-height:1.55;color:#c9f8ea}
+#ride-radio details[open] select{background:#092329;color:#fff;border:1px solid #638985;border-radius:6px;min-height:38px}
+#ride-radio details[open]>button{margin-right:5px}
+#ride-radio details[open]>button[hidden]{display:none}
+@media(max-height:570px){#ride-radio details[open]{max-height:calc(100dvh - 158px)}}

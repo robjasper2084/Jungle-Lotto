@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
+import {carSeats} from './carSeats.ts';
 import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {ParkTerrain} from './terrain.ts';
@@ -120,6 +121,25 @@ test('cabin view follows suspension and keeps both faces framed in either iPad o
 function flatTerrain(){return{map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,land:()=>true,obstructed:()=>false,
  bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null} as unknown as ParkTerrain;}
 const pedals={gas:1,brake:0,steer:0,handbrake:false};
+test('all five seats stay anchored while looking around and changing suspension pose',()=>{
+ const model=car(),ride=new CadillacRide(model,flatTerrain()),camera=new T.PerspectiveCamera(54,1.6,.04,2000);
+ ride.start();
+ const body=model.getObjectByName('SprungBody')!;
+ model.position.set(155,.8,-74);model.rotation.y=.91;
+ assert.equal(new Set(carSeats.map(s=>s.cadillac.join(','))).size,5);
+ assert.equal(new Set(carSeats.map(s=>s.chrysler.join(','))).size,5);
+ for(const seat of carSeats){
+  body.rotation.z+=.031;
+  ride.camera(camera,true,0,.1,1/60,true,'chase',seat.label);
+  const eye=body.localToWorld(new T.Vector3(...seat.cadillac));
+  assert(camera.position.distanceTo(eye)<1e-7);
+  const direction=camera.getWorldDirection(new T.Vector3());
+  ride.camera(camera,true,.4,.1,1/60,true,'chase',seat.label);
+  assert(camera.position.distanceTo(eye)<1e-7);
+  assert(direction.angleTo(camera.getWorldDirection(new T.Vector3()))>.3);
+ }
+ ride.dispose();
+});
 const idle={gas:0,brake:0,steer:0,handbrake:false};
 test('the Cadillac moves with both rear doors and the trunk open and operates the panels while stopped',()=>{
  const ride=new CadillacRide(car(),flatTerrain());

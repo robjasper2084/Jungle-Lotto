@@ -81,9 +81,9 @@ function instruments(parent){
   }
   // Neither fuel nor temperature is simulated. These two auxiliary dials
   // indicate throttle and brake input instead of inventing vehicle telemetry.
-  let previous='',lastMinute=-1,previousSpeed=-1,previousRpm=-1,previousBrake,previousThrottle;
+  let previous='',lastMinute=-1,previousSpeed=-1,previousRpm=-1,previousBrake,previousThrottle,lastRadio;
   return {
-    update(mph,rpm,gear,signal,brake,night,gas){
+    update(mph,rpm,gear,signal,brake,night,gas,broadcast){
       const key=gear+','+signal+','+brake+','+night;
       if(key!==previous){
         previous=key;
@@ -104,7 +104,8 @@ function instruments(parent){
         positions.needsUpdate=true;previousSpeed=mph;previousRpm=rpm;previousBrake=brake;previousThrottle=gas;
       }
       const minute=Math.floor(Date.now()/60000);
-      if(minute===lastMinute)return;
+      if(minute===lastMinute&&broadcast===lastRadio)return;
+      lastRadio=broadcast;
       lastMinute=minute;
       const time=detroit.format(new Date(minute*60000)),[h,m]=time.split(':').map(Number);
       const c=clock.c;circle(c,96,96,95,ivory);
@@ -121,7 +122,9 @@ function instruments(parent){
       d.fillStyle=gradient;d.fillRect(0,0,384,256);
       text(d,'DETROIT',77,30,22,'#d6edff');text(d,time,309,30,22,'#d6edff');
       line(d,16,52,368,52,2,'#709ec7');
-      text(d,'BELLE ISLE',192,114,39,'#e2f2ff');text(d,'M I C H I G A N',192,161,19,aqua);
+      text(d,broadcast?.station.call??'BELLE ISLE',192,108,44,'#e2f2ff');
+      text(d,broadcast?broadcast.station.frequency+' · '+broadcast.state:'M I C H I G A N',192,152,22,aqua);
+      if(broadcast)text(d,broadcast.identity.slice(0,27),192,181,17,ivory);
       line(d,16,203,368,203,2,'#709ec7');text(d,'C H R Y S L E R',192,230,18,'#acc7df');
       radio.map.needsUpdate=true;
     },
@@ -163,7 +166,7 @@ export function chryslerCabin(scene,hinge,glassParts){
       // and throttle, including the drop after each automatic upshift.
       const ratio=mph<16?130:mph<34?86:mph<55?62:44;
       rpm+=response*((p.engine===false?0:Math.min(6800,720+mph*ratio+gas*1630))-rpm);
-      panel.update(mph,rpm,gear,motion.z<.5?lamps.x:0,lamps.y>0,motion.w>.28,gas);
+      panel.update(mph,rpm,gear,motion.z<.5?lamps.x:0,lamps.y>0,motion.w>.28,gas,this.broadcast);
     },
     dispose(){panel?.dispose();trim.dispose();windowMat.dispose()}
   };

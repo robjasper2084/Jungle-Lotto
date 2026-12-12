@@ -179,6 +179,7 @@ export function car(id,player=false){
   cab=chryslerCabin(cabin,door,parts.slice(2));root.add(cab.root);
  }
  return {root,door,exterior:mesh,motion,lamps,
+  setBroadcast(value){if(cab)cab.broadcast=value;},
   get siren(){return sirenMuted()?0:tone},
   audio(on,remoteMode,dist=0){
    if(!police)return;

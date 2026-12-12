@@ -4,6 +4,43 @@ import {audioPreferences,DEFAULT_AUDIO,wheelAudioTargets,musicCatalog} from './b
 import {BelleMusicPlayer} from './belleMusicPlayer.ts';
 import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
+import {RadioTransport,stations,radioLevel} from './detroitRadio.ts';
+
+function tuner(){
+ const media={starts:0,src:'',hasAttribute(){return !!this.src;},removeAttribute(){this.src='';},load(){},pause(){},
+  async play(){this.starts++;this.onplaying?.();}};
+ const tracks=stations.map(station=>({station,url:station.url,name:station.call}));
+ const radio=new RadioTransport(media,tracks[0],async()=>{},()=>{});
+ return {media,radio,tracks};
+}
+test('radio uses HTTPS, waits for Play, releases on exit and resumes only an opted-in station',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{headers:{'icy-name':'Detroit test'}}));
+ const {media,radio,tracks}=tuner();
+ assert.deepEqual(tracks.map(t=>[t.station.call,t.station.frequency]),[
+  ['WDET','101.9 FM'],['WJLB','97.9 FM'],['WWJ','950 AM'],['WJR','760 AM']
+ ]);
+ assert(tracks.every(track=>track.url.startsWith('https://')));
+ assert.equal(media.starts,0);assert.equal(media.src,'');
+ radio.toggle();await flush();
+ assert.equal(radio.signal,'Live');assert.equal(radio.identity,'Detroit test');
+ radio.suspend(true);assert.equal(media.src,'');assert.equal(radio.playing,false);
+ radio.suspend(false);radio.suspend(false);await flush();assert.equal(media.starts,2);
+ radio.toggle();radio.suspend(true);radio.suspend(false);await flush();
+ assert.equal(media.starts,2);assert.equal(media.src,'');radio.dispose();
+});
+test('station changes release stale callbacks and a failed signal can be retried',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('metadata offline');});
+ const {media,radio,tracks}=tuner();
+ radio.toggle();await flush();const stale=media.onerror;
+ radio.select(tracks[1]);await flush();stale();assert.equal(media.src,tracks[1].url);
+ assert.equal(radio.signal,'Live');media.onerror();assert.equal(radio.signal,'Signal lost');
+ assert.equal(media.src,'');radio.toggle();await flush();assert.equal(radio.signal,'Live');
+ radio.dispose();assert.equal(media.src,'');assert(!radio.playing);
+});
+test('radio level respects mute, slider range and hazard ducking',()=>{
+ assert.equal(radioLevel(0),0);assert.equal(radioLevel(.6),.3);assert.equal(radioLevel(1,true),.15);
+ assert.equal(radioLevel(2),.5);assert.equal(radioLevel(-1),0);assert.equal(radioLevel(NaN),0);
+});
 const p={speed:12,footMode:0,footBlend:0,airHeight:0,crashBlend:0,beepPulse:1,scrape:1,scrapeHard:1,brakeAmount:1};
 const prefs={...DEFAULT_AUDIO,effects:true,warnings:true,effectsVolume:1,warningVolume:1};
 const zero=v=>Object.entries(v).filter(([k])=>k.endsWith('Gain')).every(([,value])=>value===0);

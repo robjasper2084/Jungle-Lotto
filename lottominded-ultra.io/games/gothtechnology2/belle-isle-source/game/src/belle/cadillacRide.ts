@@ -3,6 +3,7 @@ import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {CarController,type CarInput} from './carController.ts';
 import {CadillacCabin} from './cadillacCabin.ts';
+import {carSeats,type CarSeat} from './carSeats.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
 import {CadillacHydraulics,type HydraulicPose} from './cadillacHydraulics.ts';
@@ -64,6 +65,7 @@ export class CadillacRide {
   private readonly wanted=new T.Vector3();
   private readonly steeringAxis=new T.Vector3(0,.42,-.91).normalize();
   private readonly interiorEye=new T.Object3D();
+  private seat:CarSeat='Cabin';
   private readonly interiorAim=new T.Object3D();
   private doorAngle=0;
   private doorOpen=false;
@@ -83,6 +85,7 @@ export class CadillacRide {
       this.door=this.road.door;this.hubs=[];
       this.sim=controller??new CarController(terrain,roadStart());
       this.interiorEye.position.set(.39,1.23,-.34);
+      this.seat='Driver';
       this.interiorAim.position.set(.39,1.09,.66);
       this.body.add(this.interiorEye,this.interiorAim);model.visible=false;
       return;
@@ -146,6 +149,8 @@ export class CadillacRide {
     return true;
   }
   leave(){
+    this.showOccupants(false);
+    this.road?.interior(false);
     this.road?.quiet();
     if(this.model.parent?.userData.hqBorrower===this.model.uuid)delete this.model.parent.userData.hqBorrower;
     this.riding=this.model.visible=this.exiting=this.doorOpen=this.inspectTrunk=false;
@@ -251,9 +256,30 @@ export class CadillacRide {
     this.lenses.get('Headlamp')?.emissive.setRGB(.23+.75*night,.21+.67*night,.15+.51*night);
     this.lenses.get('ReverseLens')?.emissive.setScalar(this.sim.gear==='R'?.9:0);
   }
-  camera(camera:T.PerspectiveCamera,inside:boolean,yaw:number,pitch:number,dt:number,snap:boolean,view:ThirdView='chase'){
+  private showOccupants(interior:boolean){
+    if(!this.cabin)return;
+    this.cabin.driver.visible=!interior||this.seat!=='Driver';
+    this.cabin.dog.visible=!interior||this.seat!=='Rear right';
+  }
+  private positionSeat(next:CarSeat){
+    if(next===this.seat)return;
+    if(next==='Cabin'){
+      if(this.road)return;
+      this.interiorEye.position.set(-.61,1.19,.57);
+      this.interiorAim.position.set(.10,1.16,-.28);
+    }else{
+      const seat=carSeats.find(s=>s.label===next)!;
+      const [x,y,z]=this.road?seat.chrysler:seat.cadillac;
+      this.interiorEye.position.set(x,y,z);
+      this.interiorAim.position.set(x+Math.sin(seat.yaw),y-.14,z+Math.cos(seat.yaw));
+    }
+    this.seat=next;
+  }
+  camera(camera:T.PerspectiveCamera,inside:boolean,yaw:number,pitch:number,dt:number,snap:boolean,view:ThirdView='chase',seat:CarSeat=this.seat){
     const p=this.sim.pose,angle=p.heading+yaw;
     const interior=inside&&!this.inspectTrunk;
+    if(interior)this.positionSeat(seat);
+    this.showOccupants(interior);
     const framing=cameraFraming(interior||this.inspectTrunk?'chase':view,'car');
     this.road?.interior(interior);
     if(this.inspectTrunk){
@@ -287,7 +313,7 @@ export class CadillacRide {
       camera.position.lerp(this.wanted,snap?1:1-Math.exp(-dt*12));
     }
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
-    const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),55,110):54+framing.fovDelta;
+    const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),this.seat==='Cabin'?55:68,110):54+framing.fovDelta;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.up.copy(T.Object3D.DEFAULT_UP);
     camera.lookAt(this.aim);

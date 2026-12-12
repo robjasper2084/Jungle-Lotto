@@ -26,7 +26,7 @@ export function createBelleAudio(){
  <p>Checkpoint and finish chimes keep their existing separate Gate sounds setting. Hoverbike engine and nature sound controls are unchanged.</p>
  <p id="belle-audio-status" role="status" aria-live="polite">Press Start to ride with music. Use Music or Mute to turn it off.</p>`;
  const host=document.getElementById('settings');
- if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;hydraulics?:HydraulicSoundFrame},_now?:number){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
+ if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;radioPlaying?:boolean;hydraulics?:HydraulicSoundFrame},_now?:number){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
  host.append(panel);
  const get=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
  const status=get('belle-audio-status'),track=get<HTMLSelectElement>('belle-track');
@@ -63,11 +63,11 @@ export function createBelleAudio(){
  window.addEventListener('blur',suspend);window.addEventListener('pagehide',suspend);document.addEventListener('visibilitychange',visibility);
  synchronize();
  return {
-  update(pose:WheelAudioPose,state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;hydraulics?:HydraulicSoundFrame},now=performance.now()){
+  update(pose:WheelAudioPose,state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;radioPlaying?:boolean;hydraulics?:HydraulicSoundFrame},now=performance.now()){
    if(disposed)return;
    const active=state.active&&unlocked&&!document.hidden&&document.hasFocus();
    horn.setActive(active&&!!trunkFrame);
-   music.setActive(active);
+   music.setActive(active&&!state.radioPlaying);
    if(!active){effects.silence();return;}
    effects.hydraulicFrame(state.hydraulics,prefs);
    if(now-lastSample<1000/30)return;lastSample=now;
