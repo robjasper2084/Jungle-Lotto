@@ -1,0 +1,10 @@
+# Belle Isle Explorer engineering
+
+These instructions apply within this game directory. Repository-wide guardrails still apply.
+
+- Start with RELEASE_QUEUE.md and PROJECT_STATE.md. Verify the active head, base, workflow and owner before picking up work.
+- Claim one source file per owner and use an isolated worktree per independent assignment. Keep at most three active agents by default. Share findings with any overlapping scheduled task and serialize tests that use the same GPU.
+- Use Sol Medium for routine work, Sol High for complex implementation, Astra High for architecture and final review, and Astra Extra High for demonstrated GPU or recovery complexity. Use Terra Medium for visual review and Luna Low for inventories when available. Record the actual model.
+- Read the failing step, relevant functions and changed sections first. Reduce large reports with deterministic scripts. Reuse evidence only when source tree, locked dependencies, environment, test inputs and settings match. Record each new hypothesis or source change before a retry.
+- Use targeted checks during development and the original 90-second gameplay tests for release. Preserve High and Ultra geometry, textures, shadows, reflections, vegetation and collisions. Desktop p95 must be at most 50 ms, preferably 40 ms, with zero stalls above 250 ms. Verify on a physical M1 iPad where required. Keep the production package at or below 1,024 MiB. Keep the original assertions and deadlines.
+- Record measured results in TEST_RESULTS.md and PERFORMANCE_BASELINE.json. Merge and deploy only verified, authorized releases.

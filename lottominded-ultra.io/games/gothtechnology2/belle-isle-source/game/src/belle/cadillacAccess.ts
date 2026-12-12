@@ -1,5 +1,61 @@
 import * as T from 'three';
+import {ParkTerrain} from './terrain.ts';
+
+/** Preserve the terrain authority and narrow only one synchronous panel sweep. */
+export function panelObstacles(terrain:CarGround,x:number,z:number,radius:number){
+  if(!(terrain instanceof ParkTerrain)||terrain.obstructed!==ParkTerrain.prototype.obstructed)return terrain.obstructed.bind(terrain);
+  const minX=x-radius,maxX=x+radius,minZ=z-radius,maxZ=z+radius;
+  const boxes=terrain.boxes.filter(b=>b.minX<=maxX&&b.maxX>=minX&&b.minZ<=maxZ&&b.maxZ>=minZ);
+  // A moving panel tests solid obstacles even above water. Keep this query
+  // separate from clear(), which also enforces the road travel boundary.
+  const obstructed=(px:number,pz:number,margin:number)=>{
+   const pad=margin+16*Number.EPSILON*Math.max(1,Math.abs(px),Math.abs(pz),Math.abs(margin));
+   const local=terrain.obstructed===ParkTerrain.prototype.obstructed&&margin>=0&&Number.isFinite(pad)&&
+    px-pad>=minX&&px+pad<=maxX&&pz-pad>=minZ&&pz+pad<=maxZ;
+   return local?terrain.obstructed(px,pz,margin,boxes):terrain.obstructed(px,pz,margin);
+  };
+  return obstructed;
+}
+
 import type {CarGround} from './carController.ts';
+
+/** Use a footprint-local view for one parked panel sweep. All actual point
+ * and ray intersections still run on ParkTerrain's reviewed implementations.
+ * The view inherits the terrain's live collision structures and owns only
+ * the monument candidate list. The world itself is never modified. */
+export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:number){
+  const full=terrain.footprintClearance?.(x,z,radius);
+  const obstructed=full?.obstructed??panelObstacles(terrain,x,z,radius);
+  const raycast=full?.raycast??terrain.raycastObstacle.bind(terrain);
+  if(Object.getPrototypeOf(terrain)!==ParkTerrain.prototype||!(terrain instanceof ParkTerrain)||
+     terrain.footprintClearance!==ParkTerrain.prototype.footprintClearance||
+     terrain.obstructed!==ParkTerrain.prototype.obstructed||terrain.raycastObstacle!==ParkTerrain.prototype.raycastObstacle||
+     !Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(radius)||radius<0)return {obstructed,raycast};
+  const monuments=terrain.monuments.filter(m=>{
+    const slack=16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),Math.abs(m.x),Math.abs(m.z),m.radius,radius);
+    const reach=radius+m.radius+slack;
+    return !(m.radius>=0)||!(Math.abs(m.x-x)>reach||Math.abs(m.z-z)>reach);
+  });
+  if(monuments.length===terrain.monuments.length)return {obstructed,raycast};
+  const view:ParkTerrain=Object.create(terrain,{monuments:{value:monuments}});
+  const localBlocked=panelObstacles(view,x,z,radius),localRay=view.footprintClearance(x,z,radius).raycast;
+  const within=(sx:number,sz:number,ex:number,ez:number,half:number)=>{
+    const slack=16*Number.EPSILON*Math.max(1,Math.abs(sx),Math.abs(sz),Math.abs(ex),Math.abs(ez),Math.abs(half));
+    const pad=half+slack;
+    return half>=0&&Math.min(sx,ex)-pad>=x-radius&&Math.max(sx,ex)+pad<=x+radius&&
+      Math.min(sz,ez)-pad>=z-radius&&Math.max(sz,ez)+pad<=z+radius;
+  };
+  return {
+    obstructed:(px:number,pz:number,margin:number)=>
+      terrain.obstructed===ParkTerrain.prototype.obstructed&&within(px,pz,px,pz,margin)
+        ?localBlocked(px,pz,margin):obstructed(px,pz,margin),
+    raycast:(o:Parameters<typeof raycast>[0],d:Parameters<typeof raycast>[1],max:number,half=.4)=>
+      terrain.raycastObstacle===ParkTerrain.prototype.raycastObstacle&&Number.isFinite(max)&&max>=0&&
+      within(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)?localRay(o,d,max,half):raycast(o,d,max,half)
+  };
+}
+
+
 import selections from './cadillacAccessParts.json' with {type:'json'};
 
 export type CadillacPanel='trunk'|'rearLeft'|'rearRight';
@@ -32,7 +88,9 @@ export class CadillacAccess{
   private mask=0;
   private reason:CadillacAccessReason|undefined;
   private disposed=false;
-  constructor(private readonly body:T.Object3D){
+  private readonly body:T.Object3D;
+  constructor(body:T.Object3D){
+    this.body=body;
     const create=(name:CadillacPanel):Panel=>{
       const fit=CADILLAC_ACCESS_FIT[name],group=new T.Group();group.name=fit.name;group.position.fromArray(fit.hinge);group.visible=false;body.add(group);
       return {group,bounds:new T.Box3(),samples:[],radius:0,open:false,progress:0,triangles:0};
@@ -74,26 +132,45 @@ export class CadillacAccess{
         panel.samples.push(new T.Vector3(panel.bounds.min.x+x*spacing[0],panel.bounds.min.y+y*spacing[1],panel.bounds.min.z+z*spacing[2]));
     }
   }
-  private indexGeometry(source:T.BufferGeometry,indices:number[]){
+  private indexGeometry(source:T.BufferGeometry,indices:number[]|Uint16Array|Uint32Array){
     const geometry=new T.BufferGeometry();for(const [name,attribute]of Object.entries(source.attributes))geometry.setAttribute(name,attribute);
-    geometry.setIndex(indices);geometry.name=source.name+' access indices';
+    geometry.setIndex(Array.isArray(indices)?indices:new T.BufferAttribute(indices,1));geometry.name=source.name+' access indices';
     // computeBoundingBox() would include unused shared vertices from the whole
     // car. Bound only referenced vertices so culling follows the actual panel.
-    const bounds=new T.Box3(),point=new T.Vector3();for(const i of new Set(indices))bounds.expandByPoint(point.fromBufferAttribute(source.attributes.position,i));
+    const bounds=new T.Box3(),point=new T.Vector3(),position=source.attributes.position;
+    const visited=new Uint8Array(position.count);
+    for(const i of indices){
+      if(visited[i])continue;
+      visited[i]=1;bounds.expandByPoint(point.fromBufferAttribute(position,i));
+    }
     geometry.boundingBox=bounds;geometry.boundingSphere=bounds.getBoundingSphere(new T.Sphere());this.owned.add(geometry);return geometry;
+  }
+  private bodyVariant(source:Source,relevant:number){
+    let geometry=source.variants.get(relevant);
+    if(!geometry){
+      const index=source.geometry.index!,selected=new Uint32Array(index.count);
+      let count=0,maxIndex=0;
+      for(let i=0;i<index.count;i++)if(!(source.labels[i]&relevant)){
+        const vertex=index.getX(i);
+        selected[count++]=vertex;
+        maxIndex=Math.max(maxIndex,vertex);
+      }
+      const indices=maxIndex>=65535?selected.slice(0,count):new Uint16Array(selected.subarray(0,count));
+      geometry=this.indexGeometry(source.geometry,indices);source.variants.set(relevant,geometry);
+    }
+    return geometry;
+  }
+  /** Prepare the ambient car during covered startup, leaving every panel in its live state. */
+  prepareTrunkGeometry(){
+    if(this.disposed)return;
+    for(const source of this.sources)if(source.mask&bits.trunk)this.bodyVariant(source,bits.trunk);
   }
   private setMask(mask:number){
     if(mask===this.mask)return;this.mask=mask;
     for(const source of this.sources){
       const relevant=mask&source.mask;
       if(!relevant){source.mesh.geometry=source.geometry;continue;}
-      let geometry=source.variants.get(relevant);
-      if(!geometry){
-        const indices:number[]=[],index=source.geometry.index!;
-        for(let i=0;i<index.count;i++)if(!(source.labels[i]&mask))indices.push(index.getX(i));
-        geometry=this.indexGeometry(source.geometry,indices);source.variants.set(relevant,geometry);
-      }
-      source.mesh.geometry=geometry;
+      source.mesh.geometry=this.bodyVariant(source,relevant);
     }
     for(const name of names)this.panels[name].group.visible=!!(mask&bits[name]);
   }
@@ -105,16 +182,20 @@ export class CadillacAccess{
     const from=panel.progress*fit.angle,to=target*fit.angle,steps=Math.max(1,Math.ceil(Math.abs(to-from)/.085));
     const rotation=new T.Matrix4(),transform=new T.Matrix4(),previous=panel.samples.map(()=>new T.Vector3()),point=new T.Vector3(),direction=new T.Vector3();
     const radius=panel.radius+.003;
+    // Scope one synchronous sweep to the car. The terrain falls back to
+    // its complete lists for every point or ray outside the footprint.
+    const center=this.body.matrixWorld.elements;
+    const {obstructed:blocked,raycast:cast}=panelSweepQueries(terrain,center[12],center[14],6);
     for(let step=0;step<=steps;step++){
       const angle=T.MathUtils.lerp(from,to,step/steps);
       if(fit.axis==='x')rotation.makeRotationX(angle);else rotation.makeRotationY(angle);
       transform.makeTranslation(fit.hinge[0],fit.hinge[1],fit.hinge[2]).multiply(rotation).premultiply(this.body.matrixWorld);
       for(let i=0;i<panel.samples.length;i++){
         point.copy(panel.samples[i]).applyMatrix4(transform);
-        if(terrain.obstructed(point.x,point.z,radius)||point.y<terrain.height(point.x,point.z,referenceY)+radius)return false;
+        if(blocked(point.x,point.z,radius)||point.y<terrain.height(point.x,point.z,referenceY)+radius)return false;
         if(step){
           direction.copy(point).sub(previous[i]);const distance=direction.length();
-          if(distance>1e-7){direction.multiplyScalar(1/distance);const hit=terrain.raycastObstacle(previous[i],direction,distance,radius);if(hit!==null&&hit<=distance)return false;}
+          if(distance>1e-7){direction.multiplyScalar(1/distance);const hit=cast(previous[i],direction,distance,radius);if(hit!==null&&hit<=distance)return false;}
         }
         previous[i].copy(point);
       }

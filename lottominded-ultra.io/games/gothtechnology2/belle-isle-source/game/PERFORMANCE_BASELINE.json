@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "scope": "Belle Isle Explorer",
+  "acceptance": {
+    "desktopPreferredP95Ms": 40,
+    "desktopMaximumP95Ms": 50,
+    "maximumStallsOver250Ms": 0,
+    "gameplaySeconds": 90,
+    "packageMaximumMiB": 1024,
+    "physicalM1iPad": "required where specified by the release"
+  },
+  "acceptedNativeBaseline": null,
+  "diagnostics": [
+    {
+      "pr": 398,
+      "source": "a9641b8b8cc012177ad75dfa7a9a27934b24676f",
+      "testedCommit": "80d283757a5420d33a1f0678e8aaf51c25abe3e3",
+      "tree": "e4d80ce4617c3afaea6838d9cbd8c12df6ffa559",
+      "workflowRun": "48521660002",
+      "job": "149065664949",
+      "artifact": "16397303901",
+      "artifactSHA256": "11422fce53008c45969878fc5cd0ff672e4cf8d8e232afcf832e0b6e2021646b",
+      "input": "activity-browser-smoke.mjs desktop failure DOM",
+      "environment": "GitHub Actions Linux, headed Chromium 149.0.7827.55, Xvfb and SwiftShader",
+      "playwright": "1.61.1",
+      "canvas": [
+        1440,
+        960
+      ],
+      "deviceScaleFactor": 1,
+      "quality": "smooth",
+      "fpsSetting": 30,
+      "sampleCount": 31,
+      "p50Ms": 12666.2,
+      "p95Ms": 15566.1,
+      "p99Ms": 18932.5,
+      "maximumMs": 18932.5,
+      "stalledFrames": 31,
+      "severeFrames": 31,
+      "drawCalls": 399,
+      "triangles": 1240909,
+      "programs": 342,
+      "usage": "Cumulative activity-smoke diagnostic at failure. It includes pre-arrival frames and is not a native 90-second Beach benchmark."
+    }
+  ],
+  "orderedReleaseCandidate": {
+    "date": "2026-12-11",
+    "actualModel": "GPT-6 Astra Pro",
+    "releaseOrder": [
+      401,
+      403,
+      404
+    ],
+    "productionBase": "d673a5d0269335fcd8d02ae78dae5e971d1a902d",
+    "status": "reconciled #401/#403/#404 local gates passed; native, physical and final packaging acceptance pending",
+    "nativeGpuDeadlineMs": 3000,
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "newHypothesis": "Preserve current-main rendering work under complete shared GPU transactions; exclude renewed per-batch native deadlines.",
+    "priorPublishedLocalResults": [
+      {
+        "pr": 401,
+        "source": "7a8774d6d701b91b2a0f8646bf47011ebb80578e",
+        "passedExecutions": 3108,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      },
+      {
+        "pr": 403,
+        "source": "2730f27ef3282228acc3a26753c1abebb66421ee",
+        "passedExecutions": 3121,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      },
+      {
+        "pr": 404,
+        "source": "895f7e5f646c18e2d293614884b2c598f355da99",
+        "passedExecutions": 3147,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      }
+    ],
+    "reconciledLocalResults": [
+      {
+        "pr": 401,
+        "testedSource": "87b466bd6ad0cc9279593a7ad24fe9c71f59da6d",
+        "testedTree": "f7ef94eb3e05c0c0bc9c7ffb02ac9851e137b637",
+        "passedExecutions": 3140,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "scope": "Local functional/build evidence. Later evidence-record update changes documentation only; native and physical acceptance remain unqualified."
+      },
+      {
+        "pr": 403,
+        "testedRuntimeTree": "0e416e314443d95b26538babd49295b0239e4495",
+        "buildSource": "f40990a69f8b778667646330e1807014be05ec7f",
+        "buildTree": "191aec701297c2ccf81586807d84872e3c28a846",
+        "passedExecutions": 3153,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "featureDeltaPreservedPaths": 21,
+        "scope": "Local functional/build evidence. Subsequent evidence-record update changes documentation only; native and physical acceptance remain unqualified."
+      },
+      {
+        "pr": 404,
+        "testedRuntimeTree": "da51ce8505b76bd3f457e816c1f780f9cd6a075c",
+        "buildTree": "93f94e05961a33226f271420127b5c8a145163fc",
+        "buildPrimarySource": "71077ac7726451760772c2c2e970b2fc41c436b6",
+        "passedExecutions": 3179,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "featureDeltaPreservedPaths": 28,
+        "exactMainFeatureEdits": 12,
+        "scope": "Local functional/build evidence. Final #403 evidence and this #404 record change documentation only; native and physical acceptance remain unqualified."
+      }
+    ]
+  }
+}
