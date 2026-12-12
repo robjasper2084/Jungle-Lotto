@@ -1,3 +1,4 @@
+import {forestClearings,type ForestClearing} from './forestDeer.ts';
 import {addWoodsideBank} from './woodsideBank.ts';
 import {consumeAnimatedShadowUpdate} from '../../runtime/ride-core/src/shadowBudget.ts';
 import {dressSunsetGround} from './sunsetGround.ts';
@@ -249,22 +250,38 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // desktop validation; no debug controls are installed in ordinary gameplay.
  if(new URLSearchParams(location.search).has('check'))
   (window as Window&{autonomousJetsonStatus?:()=>unknown}).autonomousJetsonStatus=()=>jetsonPatrol.diagnostics;
- let herd:ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>|undefined;
- let preparingHerd=false;
- function updateReleasedWildlife(time:number,x:number,z:number){
+ function deerHabitat(clearing?:ForestClearing){
+  const cx=clearing?.x??3078,cz=clearing?.z??13;
+  type Herd=ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>;
+  let herd:Herd|undefined,staged:Herd|undefined,preparing=false;
+  return (time:number,x:number,z:number,camera:T.Camera)=>{
+   const distanceSq=(x-cx)**2+(z-cz)**2;
+   if(herd){
+    herd.group.visible=distanceSq<130**2;
+    if(herd.group.visible){
+     herd.pose(time,Math.sqrt(distanceSq),{x,z});
+     if(clearing&&distanceSq<60**2)scene.userData.forestTargets=herd.targets;
+    }else if(!clearing)scene.userData.herdTargets=undefined;
+   }else if(!preparing&&distanceSq<235**2){
+    preparing=true;
+    void import('./deerHerd.mjs').then(async({prepareHerd})=>{
+     // Keep the same objects on shader retries, including any fence colliders.
+     const candidate=staged??=await prepareHerd({scene,T,terrain,mergeGeometries,clearing});
+     candidate.group.visible=false;
+     await gpuPreparation.run(async()=>{
+      await warmObjectTextures(renderer,candidate.group);
+      await warmLandmarkPrograms(renderer,candidate.group,camera,scene);
+     });
+     herd=candidate;staged=undefined;
+    }).catch(()=>{setTimeout(()=>{preparing=false},10000)});
+   }
+  };
+ }
+ const habitats=[deerHabitat(),...forestClearings.map(deerHabitat)];
+ function updateReleasedWildlife(time:number,x:number,z:number,camera:T.Camera){
   if(wildlifePreview)return;
-  const distanceSq=(x-3078)**2+(z-13)**2;
-  if(herd){
-   herd.group.visible=distanceSq<130**2;
-   if(herd.group.visible)herd.pose(time,Math.sqrt(distanceSq));
-   else scene.userData.herdTargets=undefined;
-  }else if(!preparingHerd&&distanceSq<235**2){
-   preparingHerd=true;
-   void import('./deerHerd.mjs').then(async({prepareHerd})=>{
-    herd=await prepareHerd({scene,T,terrain,mergeGeometries});
-    herd.group.visible=false;
-   }).catch(()=>{setTimeout(()=>{preparingHerd=false},10000)});
-  }
+  scene.userData.forestTargets=undefined;
+  for(const update of habitats)update(time,x,z,camera);
  }
  const docks=(await import('./zHost.mjs')).dockWorld(scene,data,(root,view)=>gpuPreparation.run(async()=>{
   if(!view)throw Error('Berth preparation requires the live camera');
@@ -426,6 +443,6 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  let playerWake:{x:number;z:number;dx:number;dz:number;length:number;width:number;power:number}|null=null;
  return {prepareScene:<T>(prepare:()=>Promise<T>)=>gpuPreparation.run(prepare),prepareDetroitArt:(x:number,z:number,view:T.Camera)=>updateDetroitArt.prepareAt(x,z,view),preloadUnicyclist:()=>unicyclist.preload(),prepareNearbyBerths:(x:number,z:number,view:T.Camera)=>docks.prepareNear(x,z,view),autonomousUnicyclistDiagnostics:()=>unicyclist.diagnostics,autonomousJetsonDiagnostics:()=>jetsonPatrol.diagnostics,wildlifeInspection:wildlife?.inspection,wildlifeBirdInspection:wildlife?.birdInspection,wildlifeTargets:()=>wildlife?.getTargets()??[],setWildlifeCompanion(get:()=>{x:number;z:number;chasing?:boolean}|null){companionPresence=get;},wildlifeEvidence(){return {...wildlife?.snapshot(),fish:nativeFish?{...nativeFish.stats,species:[...nativeFish.stats.species],visibleSpecies:[...nativeFish.stats.visibleSpecies]}:null,shoreline:water.beachStats};},observeStagedActor:stagedProof?.observeActor,prepareYachtClub,prepareCadillacLandmarks,boatWake:(wake:typeof playerWake)=>{playerWake=wake;},prepareSplitDetail:()=>landmarkDetail.prepare(),splitBatchRoot:()=>landmarkDetail.batchRoot,beginSplitView:(camera:T.Camera)=>landmarkDetail.beginView(camera),endSplitView:()=>landmarkDetail.endView(),splitDetail:(enabled:boolean)=>{landmarkDetail.setActive(enabled);nature.setSplitDetail(enabled);},sky:islandSky,trafficRay:traffic.raycast,waterVehicle:water.setVehicle,contactVehicle(pose:ContactShadowPose|null){contactShadow.update(pose);},quality,setBudget(scale:number){quality.setBudget(scale);},setQuality(q:string){quality.setQuality(q);},update(time:number,x:number,z:number,camera:T.Camera,running=true,allowDeferred=true){stagedStudies?.maintainOwnership();stagedProof?.observeView(time,x,z,camera);const firstWorldView=sharedFrameWork.begin(time);if(renderer.shadowMap.enabled&&dynamicShadowsEnabled(quality.effective)&&shadowCadence.shouldRefresh(time,x,z))renderer.shadowMap.needsUpdate=true;referenceGarden?.update(x,z,camera);localLights.beginFrame(x,z);conservatoryGarden.update(x,z);updateYachtClub(x,z,camera,running&&allowDeferred,time);golfCenterDetail.update(x,z,camera,running&&allowDeferred);referenceArchitectureDetail.update(x,z,camera,running&&allowDeferred);playgroundDetail.update(x,z,camera,running&&allowDeferred);const skyLight=islandSky.update(camera,x,z);if(REFERENCE_STYLE&&islandSky.artStyle==='authentic'&&scene.fog instanceof T.FogExp2)scene.fog.density=.00012;const lampNight=1-smooth(-.12,.08,sunDirection(islandSky.renderHour)[1]);if(firstWorldView){coastGuard.update(time,lampNight);bridgeLights.setMood(islandSky.artStyle);streetLights.setMood(islandSky.artStyle);bridgeLights.setNight(lampNight);streetLights.setNight(lampNight);water.setLighting(skyLight.reflection,skyLight.light,skyLight.sun,skyLight.glint);water.setFountainNight(lampNight);}bridgeLights.update(time,x,z);water.setShipWakes([...(scene.userData.fleetWakes??(playerWake?[playerWake]:[])),...traffic.update(time,x,z,lampNight,skyLight.light,running)].slice(0,4));mirrorBridge(camera,skyLight.sun,quality.effective);scene.userData.roadSun=skyLight.sun;roadTraffic(time,camera.position,x,z,lampNight,firstWorldView);
  unicyclist.update(time,x,z,running&&allowDeferred,scene.userData.roadFleetEnabled===false?[]:scene.userData.roadFleetVehicles??[]);
- jetsonPatrol.update(time,x,z,running&&allowDeferred);water.update(time,camera);updateWildlife(time,x,z,camera,running);waterfront.update(x,z,lampNight);koi.update(time,x,z);waterfowl.update(time,x,z);shoreBirds.update(time,x,z);islandLife?.update(time,x,z);fountainFlow.update(time,x,z,lampNight);birds.update(time,x,z);gulls.update(time,x,z);updateReleasedWildlife(time,x,z);activities.update(islandSky.hour,x,z);nature.update(x,z,skyLight.night,skyLight.golden);shoreDetails.update(x,z);beachStats.update(x,z);if(firstWorldView){gardens.animate(time);}waterBanks.update(x,z);geology.update(x,z,allowDeferred);canalRoots.update(x,z);livingCanals.update(x,z,time);if(firstWorldView)canalReflections.update(time);meadow.update(time,x,z,camera.position.y-1.5);updateDetroitArt(x,z,camera,allowDeferred);jeffersonBuildings.update(x,z);jeffersonSignals.update(time,x,z);aquariumLife?.update(time,x,z);dossinLighting?.update(x,z);localLights.update();if(Math.hypot(x-lastX,z-lastZ)>30){lastX=x;lastZ=z;historic.scene.visible=visibleWithHysteresis(Math.hypot(x-1428,z-1000),900,historic.scene.visible,50);lakeHabitat.update(x,z);lagoonBridge.visible=visibleWithHysteresis(Math.hypot(x-3950,z+200),600,lagoonBridge.visible,40);facilities.update(x,z);streetStats.update(x,z);gardens.update(x,z);oudolf.update(x,z);for(const item of landmarkDraws){const distance=Math.hypot(item.center.x-x,item.center.z-z);item.mesh.visible=!item.mesh.userData.staticSprayReplaced&&(/MacArthur/.test(item.mesh.name)||visibleWithHysteresis(distance,item.range+item.radius,item.mesh.visible,item.range<200?14:45));item.mesh.castShadow=directionalCasterEligible(quality.effective,Math.max(0,distance-(item.mesh.castShadow?12:0)),item.radius,item.shadow);}}},stats:{jefferson:{buildings:jeffersonBuildings.stats,signals:jeffersonSignals.stats,sidewalks:jeffersonSidewalks.stats},performanceDiagnostic:localPerformanceProbe(),bridgePhotoFinish,bridgeRailFinish,water:{shallow:water.shallowStats,beach:water.beachStats},wildlifePreview:{enabled:wildlifePreview,fauna:wildlife?.stats,fish:nativeFish?.stats},groundBatch,conservatoryGarden:conservatoryGarden.stats,splitLandmarks:landmarkDetail.stats,smallBridges:smallBridges.stats,traffic:traffic.stats,waterfowl:waterfowl.stats,gulls:gulls.stats,shoreBirds:shoreBirds.stats,livingIslandPreview:{enabled:livingIslandPreview,fauna:islandLife?.stats,utilityAccess:islandUtilityAccess},activities:activities.stats,meadow:meadow.stats,playgrounds:playgroundStats,golfCenter:golfStats,yachtClub:yachtStats,koi:koi.stats,fountains:fountainFlow.stats,lakeHabitat:lakeHabitat.stats,birds:birds.stats,facilities:facilities.stats,beaches:{triangles:beachStats.triangles,detail:beachStats.stats},shore:{...shoreDetails.stats,lagoonSedges:waterBanks.stats,strata:shoreStrata.stats},geology:geology.stats,canalRoots:canalRoots.stats,livingCanals:livingCanals.stats,canalReflections:canalReflections.stats,gardens:gardens.stats,street:streetStats,nature:nature.stats,trees:nature.stats.trees,landmarks:data.landmarks.length,roads:data.roads.length}};
+ jetsonPatrol.update(time,x,z,running&&allowDeferred);water.update(time,camera);updateWildlife(time,x,z,camera,running);waterfront.update(x,z,lampNight);koi.update(time,x,z);waterfowl.update(time,x,z);shoreBirds.update(time,x,z);islandLife?.update(time,x,z);fountainFlow.update(time,x,z,lampNight);birds.update(time,x,z);gulls.update(time,x,z);updateReleasedWildlife(time,x,z,camera);activities.update(islandSky.hour,x,z);nature.update(x,z,skyLight.night,skyLight.golden);shoreDetails.update(x,z);beachStats.update(x,z);if(firstWorldView){gardens.animate(time);}waterBanks.update(x,z);geology.update(x,z,allowDeferred);canalRoots.update(x,z);livingCanals.update(x,z,time);if(firstWorldView)canalReflections.update(time);meadow.update(time,x,z,camera.position.y-1.5);updateDetroitArt(x,z,camera,allowDeferred);jeffersonBuildings.update(x,z);jeffersonSignals.update(time,x,z);aquariumLife?.update(time,x,z);dossinLighting?.update(x,z);localLights.update();if(Math.hypot(x-lastX,z-lastZ)>30){lastX=x;lastZ=z;historic.scene.visible=visibleWithHysteresis(Math.hypot(x-1428,z-1000),900,historic.scene.visible,50);lakeHabitat.update(x,z);lagoonBridge.visible=visibleWithHysteresis(Math.hypot(x-3950,z+200),600,lagoonBridge.visible,40);facilities.update(x,z);streetStats.update(x,z);gardens.update(x,z);oudolf.update(x,z);for(const item of landmarkDraws){const distance=Math.hypot(item.center.x-x,item.center.z-z);item.mesh.visible=!item.mesh.userData.staticSprayReplaced&&(/MacArthur/.test(item.mesh.name)||visibleWithHysteresis(distance,item.range+item.radius,item.mesh.visible,item.range<200?14:45));item.mesh.castShadow=directionalCasterEligible(quality.effective,Math.max(0,distance-(item.mesh.castShadow?12:0)),item.radius,item.shadow);}}},stats:{jefferson:{buildings:jeffersonBuildings.stats,signals:jeffersonSignals.stats,sidewalks:jeffersonSidewalks.stats},performanceDiagnostic:localPerformanceProbe(),bridgePhotoFinish,bridgeRailFinish,water:{shallow:water.shallowStats,beach:water.beachStats},wildlifePreview:{enabled:wildlifePreview,fauna:wildlife?.stats,fish:nativeFish?.stats},groundBatch,conservatoryGarden:conservatoryGarden.stats,splitLandmarks:landmarkDetail.stats,smallBridges:smallBridges.stats,traffic:traffic.stats,waterfowl:waterfowl.stats,gulls:gulls.stats,shoreBirds:shoreBirds.stats,livingIslandPreview:{enabled:livingIslandPreview,fauna:islandLife?.stats,utilityAccess:islandUtilityAccess},activities:activities.stats,meadow:meadow.stats,playgrounds:playgroundStats,golfCenter:golfStats,yachtClub:yachtStats,koi:koi.stats,fountains:fountainFlow.stats,lakeHabitat:lakeHabitat.stats,birds:birds.stats,facilities:facilities.stats,beaches:{triangles:beachStats.triangles,detail:beachStats.stats},shore:{...shoreDetails.stats,lagoonSedges:waterBanks.stats,strata:shoreStrata.stats},geology:geology.stats,canalRoots:canalRoots.stats,livingCanals:livingCanals.stats,canalReflections:canalReflections.stats,gardens:gardens.stats,street:streetStats,nature:nature.stats,trees:nature.stats.trees,landmarks:data.landmarks.length,roads:data.roads.length}};
 
 }
