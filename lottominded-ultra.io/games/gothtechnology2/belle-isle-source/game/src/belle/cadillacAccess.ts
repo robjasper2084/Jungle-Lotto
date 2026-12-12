@@ -182,6 +182,12 @@ export class CadillacAccess{
     if(this.disposed)return;
     for(const source of this.sources)if(source.mask&bits.trunk)this.bodyVariant(source,bits.trunk);
   }
+  /** Exercise the real sweep during covered startup. The actual toggle
+   * still checks current terrain and never consumes a warmup result. */
+  warmTrunkClearance(terrain:CarGround,referenceY:number){
+    if(this.disposed)return;
+    this.clear('trunk',1,terrain,referenceY);
+  }
   private setMask(mask:number){
     if(mask===this.mask)return;this.mask=mask;
     for(const source of this.sources){
