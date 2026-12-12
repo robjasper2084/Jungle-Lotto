@@ -2,34 +2,73 @@
 
 ## Startup menu loading · December 12, 2026
 
-Actual model: GPT-6 Astra Pro. Source is the startup-menu working change over
-`22e8dd11956d72fcd605fe7bff2d2646ae597a8f`; the canal work in that parent is retained.
+Actual model: GPT-6 Astra Pro. The integrated atlas extends startup commit
+`06541824bce5f366d71f6752cfc222e9ff3f3a75` and CI follow-up
+`fb2fb66cd019b43f044755628982f49f53d6ee0f`, retaining the canal parent.
 
-- Full game TypeScript check: passed after restoring the original sparse-checkout
-  connectionMath, visualStandard and electricVehicles files. The initial missing
-  inputs were workspace failures, not passing results.
-- Six focused groups: **88 passed, zero failed, zero skipped**. These execute
-  asset delivery, actual startup/film lifecycle, existing ride previews, startup
-  resources, original readiness publication and integration assertions.
-- The first expanded run found one original source-order assertion. The
-  implementation retained its original immediate dispose order; the assertion
-  and its negative controls were not edited. The final 88-check run passed.
-- The skyline test gzips the actual GLB, checks every unpacked byte against the
-  original, parses it with GLTFLoader, and verifies that preload and real fetch
-  use the identical URL with compatible request modes. HTTP-predecoded data,
-  corrupt data, failed requests, queries and retries are covered.
-- Generator syntax and six HTTP/dependency checks passed. This checks transform
-  and exact Chrysler JSON bytes only; it does not certify browser rendering.
-- Main/world GPU source, all model assets, preview factory, original runner,
-  native drivers, deadlines and High/Ultra settings remain untouched by this work.
+| Check | Observed result |
+| --- | --- |
+| Full game TypeScript | Passed |
+| Seven focused lifecycle/delivery/readiness/thumbnail groups | **99 pass, 0 fail, 0 skip** |
+| Production-mode game build, all six graphics flags | Passed; **306 files / 326,993,427 bytes**; not final Pages assembly |
+| Emitted image sheet | **134,684 bytes**, content-hashed URL; bytes equal committed WebP |
+| Atlas recovery validation | **11 scenarios pass**, reported as 12 Node results including parent |
+| Generator HTTP fixture | Six transformed dependencies plus both public CORLEO path mappings pass |
+| Startup-menu HTTP fixture | Seven actual HTML/module/asset checks pass; no browser exercised |
+| Integrated desktop / phone browser checks | Pending CI for the new revision |
+| Native, physical M1 iPad, full-world High/Ultra and final Pages | Not established by this change |
 
-Final focused log SHA-256:
-`8513e58c2cf34e7a309fede67c3d0f8035cf1913724a20b0f1b89820c1b496fb`.
-Browser atlas generation, actual cache reuse, startup timings, full application
-checks on the eventual combined revision and all existing release gates remain
-pending. No speedup, GC cause, native p95 improvement or production deployment
-is claimed. The new startup-menu workflow registers the lifecycle tests without
-changing the protected original runner.
+CI run [49027327728](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49027327728)
+used exact source `fb2fb66cd019b43f044755628982f49f53d6ee0f`, Chrome
+159.0.8154.58 and ANGLE SwiftShader. It captured all seven original model previews
+with GPU completion evidence, then failed during post-capture provenance mapping
+of `/public/belle/vehicles/corleo/manifest.json`. It is a failed CI run, not a
+passing browser-menu or native performance result.
+
+Artifact 16639269619 (SHA-256
+`a871d042d2ce7a9209711fafb60b21aae19df14d044751d23d6630d6bec67296`)
+was verified before extraction. All ten recorded source hashes, seven PNG hashes
+and three recorded model-input hashes match. The repaired generator maps both
+public URL forms and can verify/pack captures without a browser. The original
+failed receipt is preserved verbatim; partial original model-input hash coverage
+is explicitly recorded. The new lossless sheet reproduces every captured RGBA
+pixel, has dimensions 1840 × 664, and decodes to 4,887,040 RGBA bytes. The seven
+models and their original framing were visually reviewed.
+
+The production build emitted `assets/ride-thumbnails-nSZ-ddlS.webp` and one
+shared lightweight entry reference. The original source models, preview factory,
+main/world implementation, readiness policy, original test runner and native
+drivers remain unchanged. The protected three-second readiness deadline and
+all earlier release thresholds remain mandatory. Only the generated buildMs
+metadata value changed during build; its exact tracked bytes were restored.
+
+The new browser fixture preserves the exact tested sheet beside screenshots,
+then checks native keyboard/touch controls, film cleanup, one shared decode,
+one cold image transfer, repeated-open reuse and no lightweight-menu WebGL/model
+requests. Warm-cache observations describe its local Vite server, not the public
+hosting cache. Fresh generation follows the committed-asset smoke check.
+
+Hosting audit: the Pages workflow deploys only main and sets no source-controlled
+production Cache-Control policy. The parent site registers a worker that can
+cache same-origin WebP images (80-asset limit; 3 MiB size bound when reported).
+A fresh direct game visit and a worker-controlled return therefore require
+separate deployed verification. The game itself registers no worker. No public
+cache freshness lifetime is asserted for this unpublished candidate.
+
+Earlier source-only verification passed 88 tests. Its first expanded run found
+one original source-order assertion; implementation retained the original
+immediate disposal order, and no assertion or negative control was weakened.
+Initial sparse-checkout input failures were resolved by restoring exact original
+files. The final TypeScript/focused/build results contain no such failures.
+
+Final 99-check log SHA-256:
+`e9c167bb58a68ede462577746a678fa2d34da3056d2c166cf635dd8c0f571b92`.
+Integrated build log SHA-256:
+`cc2d0f2632286682bae78e156122046cbc10149134b7ab99fe25ce4e56166e7e`.
+Atlas SHA-256:
+`74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299`.
+No startup speedup, GC cause, native p95 improvement or production deployment
+is claimed. The supplemental workflow leaves the protected runner untouched.
 
 ## Canal material realism candidate · December 12, 2026
 

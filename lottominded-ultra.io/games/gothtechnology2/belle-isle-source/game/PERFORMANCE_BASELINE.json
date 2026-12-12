@@ -677,27 +677,60 @@
   "startupMenuLoading": {
     "date": "2026-12-12",
     "actualModel": "GPT-6 Astra Pro",
-    "parent": "22e8dd11956d72fcd605fe7bff2d2646ae597a8f",
-    "status": "source and focused tests ready; atlas generation and browser measurements pending",
+    "parent": "fb2fb66cd019b43f044755628982f49f53d6ee0f",
+    "status": "integrated real-model atlas; focused checks and game build passed; browser CI pending",
     "typescript": "passed",
     "focusedTests": {
-      "passed": 88,
+      "passed": 99,
       "failed": 0,
       "skipped": 0,
-      "logSHA256": "8513e58c2cf34e7a309fede67c3d0f8035cf1913724a20b0f1b89820c1b496fb"
+      "logSHA256": "e9c167bb58a68ede462577746a678fa2d34da3056d2c166cf635dd8c0f571b92"
     },
     "fixtureHttpChecks": 6,
     "nativeGpuDeadlineMs": 3000,
     "nativePerformanceMeasured": false,
     "physicalDeviceVerified": false,
     "startupSpeedupMeasured": false,
-    "atlasIntegrated": false,
+    "atlasIntegrated": true,
     "preserved": [
       "original models and textures",
       "main/world GPU preparation",
       "High/Ultra quality settings",
       "original native driver and runner",
       "existing release gates"
-    ]
+    ],
+    "startupMenuHttpChecks": 7,
+    "publicPathMappingChecks": 2,
+    "recoveryValidation": {
+      "scenariosPassed": 11,
+      "nodeResultsPassed": 12,
+      "failed": 0
+    },
+    "gameBuild": {
+      "passed": true,
+      "graphicsFlags": 6,
+      "files": 306,
+      "bytes": 326993427,
+      "finalPagesAssembly": false,
+      "logSHA256": "cc2d0f2632286682bae78e156122046cbc10149134b7ab99fe25ce4e56166e7e"
+    },
+    "captureRun": {
+      "id": 49027327728,
+      "sourceRevision": "fb2fb66cd019b43f044755628982f49f53d6ee0f",
+      "conclusion": "failure after all seven captures; post-capture provenance path mapping",
+      "artifactId": 16639269619,
+      "artifactSHA256": "a871d042d2ce7a9209711fafb60b21aae19df14d044751d23d6630d6bec67296",
+      "nativePerformance": false
+    },
+    "atlas": {
+      "bytes": 134684,
+      "width": 1840,
+      "height": 664,
+      "decodedRgbaBytes": 4887040,
+      "sha256": "74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299",
+      "losslessPixelIdentity": true,
+      "emittedPath": "assets/ride-thumbnails-nSZ-ddlS.webp",
+      "emittedByteIdentity": true
+    }
   }
 }

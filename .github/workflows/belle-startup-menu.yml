@@ -8,8 +8,10 @@ on:
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/loadingFilm*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assetDelivery*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideThumbnail*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/entry.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assets/ride-thumbnails.*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/build-ride-thumbnails.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/build-ride-thumbnails*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/startup-menu-browser-smoke.mjs'
       - '.github/workflows/belle-startup-menu.yml'
   pull_request:
     paths:
@@ -17,8 +19,10 @@ on:
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/loadingFilm*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assetDelivery*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideThumbnail*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/entry.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assets/ride-thumbnails.*'
-      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/build-ride-thumbnails.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/build-ride-thumbnails*.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/startup-menu-browser-smoke.mjs'
       - '.github/workflows/belle-startup-menu.yml'
 
 permissions:
@@ -56,10 +60,16 @@ jobs:
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         run: |
           npm run check
-          node --test src/belle/assetDelivery.test.mjs src/belle/startupMenu.test.mjs src/belle/ridePreview.test.mjs
+          node --test src/belle/assetDelivery.test.mjs src/belle/startupMenu.test.mjs src/belle/ridePreview.test.mjs src/belle/rideThumbnails.test.mjs src/belle/startupStability.test.ts src/belle/startupIntegration.test.mjs src/belle/startupRenderPolicy.test.ts
+      - name: Verify committed startup menu in desktop and phone browsers
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/startup-menu-browser-smoke.mjs --warm-cache
       - name: Generate original-model thumbnail atlas
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         run: node scripts/build-ride-thumbnails.mjs
+      - name: Check capture recovery and corrupt-evidence rejection
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node scripts/build-ride-thumbnails-recovery.test.mjs output/ride-thumbnails
       - name: Preserve exact atlas pixels and generation evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,6 +78,9 @@ jobs:
           path: |
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/ride-thumbnails/*.png
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/ride-thumbnails/*.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/startup-menu/*.png
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/startup-menu/*.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/startup-menu/*.webp
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assets/ride-thumbnails.webp
             lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/assets/ride-thumbnails.json
           if-no-files-found: warn

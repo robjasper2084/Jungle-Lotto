@@ -3,6 +3,7 @@ import {loadingFilm,entryDissolve} from './loadingFilm.ts';
 import type {Object3D} from 'three';
 import {createRidePreview} from './ridePreview.ts';
 import {createRideSetup} from './rideSetup.ts';
+import {installRideThumbnails} from './rideThumbnails.ts';
 import {sampleFlyover,FLYOVER_SHOT_SECONDS,FLYOVER_SHOTS} from './flyover.ts';
 
 export function createStartup(){
@@ -13,7 +14,11 @@ export function createStartup(){
  const film=loadingFilm(screen),entry=entryDissolve();
  const setup=createRideSetup(screen);
  const picker=document.createElement('details');picker.className='cinema-ride-picker';picker.innerHTML='<summary>Choose your ride &amp; view</summary>';
- const rideSetup=screen.querySelector('.ride-setup')!;rideSetup.before(picker);picker.append(rideSetup);
+ const rideSetup=screen.querySelector<HTMLElement>('.ride-setup')!;rideSetup.before(picker);picker.append(rideSetup);
+ void installRideThumbnails(rideSetup);
+ picker.addEventListener('toggle',()=>{
+  if(picker.open&&rideSetup.dataset.rideThumbnails==='unavailable')void installRideThumbnails(rideSetup);
+ });
  const showRide=()=>{picker.querySelector('summary')!.textContent='Choose your ride & view'+((setup.choice.water||/chrysler|patrol/.test(setup.choice.vehicle))?' · '+setup.name:'');};
  picker.addEventListener('change',showRide);showRide();
  const toolbar=screen.querySelector<HTMLElement>('.cinema-top')!;

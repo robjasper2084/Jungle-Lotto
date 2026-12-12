@@ -2,24 +2,32 @@
 
 ## Current assignment · startup menu loading · December 12, 2026
 
-Owner: startup-menu assignment, actual model GPT-6 Astra Pro, isolated local
-`upgrade-redesign` checkout integrated with published parent
-`22e8dd11956d72fcd605fe7bff2d2646ae597a8f`. Scope is the loading-film chooser,
-optional preview scheduling and the exact skyline preload URL. The separate
-#408 owner retains all main-world GPU readiness and stall work.
+Owner: startup-menu assignment, actual model GPT-6 Astra Pro, isolated
+`upgrade-redesign` checkout. This extends published startup changes
+`06541824bce5f366d71f6752cfc222e9ff3f3a75` and workflow follow-up
+`fb2fb66cd019b43f044755628982f49f53d6ee0f`; the existing canal work is retained.
+The separate #408 owner retains main-world GPU readiness and stall work.
 
-The chooser is usable during the reel, and Use this ride uses its existing
-decoder-release handoff. Main readiness still owns Start. Optional 3D previews
-wait for Ready and pause during selected-ride preparation. The real packed
-skyline loader and its preload now share a URL resolver. TypeScript and 88
-focused lifecycle/delivery/readiness checks pass. No main/world/preview factory,
-native driver, readiness deadline or quality setting is changed.
+The loading chooser now receives seven actual vehicle snapshots from one
+134,684-byte lossless image sheet. The lightweight entry primes one asynchronous
+decode before importing the island. Original radio controls, inline fallback
+icons and the later live 3D previews remain. The chooser works during the reel;
+Use this ride invokes the existing decoder-release handoff while main readiness
+still owns Start. Decorative 3D previews wait for Ready and pause during selected
+ride preparation. The skyline preload and packed loader share the exact URL.
 
-A test-only CI job generates seven snapshots from the original preview models.
-No atlas is imported until that renderer succeeds and its output is reviewed.
-Local Chromium is unavailable; HTTP-only fixture checks pass after restoring
-the sparse checkout's original sibling TypeScript inputs. Cold/warm-cache
-browser measurements and release qualification remain pending. Keep #406 a draft.
+TypeScript, 99 focused checks, the six-flag production-mode game build, and both
+HTTP-only component fixtures pass. The build emits one byte-identical,
+content-hashed atlas. Eleven recovery validation scenarios also pass. The first
+CI run captured all seven real models but failed while mapping a provenance
+path; the repaired packer verified source/PNG hashes and every decoded atlas
+pixel. The original failed receipt is preserved beside the recovery receipt.
+
+The new browser CI checks the committed atlas before separately regenerating it,
+covering desktop, portrait/landscape touch layouts, input, readiness and cache
+reuse. Browser results for this integrated revision remain pending. No measured
+startup speedup, native p95, physical-device, full-world visual or final Pages
+qualification is claimed. Keep #406 a draft and all existing release gates.
 
 ## Current canal material realism assignment · December 12, 2026
 
