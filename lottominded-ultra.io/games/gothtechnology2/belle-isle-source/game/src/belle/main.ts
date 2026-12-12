@@ -732,7 +732,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   await fleetHost.ready();
  }
  function exitSub(){
-  seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;
+  seabreacherReview=undefined;clear();gyro?.refreshSettings();release();resetFrameClock=true;snap=true;
   canvas.focus({preventScroll:true});
  }
  if(swimmer)swimmer.board.onclick=async()=>{

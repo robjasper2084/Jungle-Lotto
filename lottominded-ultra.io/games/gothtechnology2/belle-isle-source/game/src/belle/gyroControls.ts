@@ -22,6 +22,13 @@ export function createGyroControls(blocked:()=>boolean,apply:(delta:Readonly<Gyr
   if(delta.yaw!==0||delta.pitch!==0)apply(delta);
  };
  const reset=()=>integrator.reset();
+ // Aquatic controls share these preferences while this controller stays mounted.
+ // Reload at mode exit; sensor samples and ordinary resets never read storage.
+ const refreshSettings=()=>{
+  if(disposed)return;
+  try{settings=readGyroSettings(JSON.parse(localStorage.getItem(storageKey)||'null'));}catch{/* Keep valid session settings if optional storage is unavailable. */}
+  reset();draw();
+ };
  const disable=()=>{enabled=false;observed=false;window.removeEventListener('devicemotion',onMotion);reset();toggle.textContent='Enable gyroscope';toggle.setAttribute('aria-pressed','false');status.textContent='Gyroscope off. Touch and keyboard still work.';};
  toggle.onclick=async()=>{
   if(pending||disposed)return;
@@ -40,5 +47,5 @@ export function createGyroControls(blocked:()=>boolean,apply:(delta:Readonly<Gyr
  get<HTMLButtonElement>('gyro-reset').onclick=()=>{settings={...defaultGyroSettings};reset();draw();save();};
  draw();
  window.addEventListener('orientationchange',reset);window.addEventListener('blur',reset);document.addEventListener('visibilitychange',reset);
- return {reset,dispose(){disposed=true;disable();window.removeEventListener('orientationchange',reset);window.removeEventListener('blur',reset);document.removeEventListener('visibilitychange',reset);}};
+ return {reset,refreshSettings,dispose(){disposed=true;disable();window.removeEventListener('orientationchange',reset);window.removeEventListener('blur',reset);document.removeEventListener('visibilitychange',reset);}};
 }
