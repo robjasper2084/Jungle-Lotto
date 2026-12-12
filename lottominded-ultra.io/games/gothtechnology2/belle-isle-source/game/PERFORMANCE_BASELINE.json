@@ -244,5 +244,118 @@
     "fullGameVisualParityAccepted": false,
     "physicalDeviceVerified": false,
     "productionDeployed": false
+  },
+  "astronomicalNightSky": {
+    "date": "2026-12-12",
+    "actualModel": "GPT-6 Astra Pro",
+    "branch": "upgrade-redesign",
+    "draftPR": 406,
+    "testedCommit": "2bec7b45d0b4df54ec4bfba0847663d00e41b719",
+    "tree": "efd891a3e6ddb357e2a6bcc0689ccc9d5a56166d",
+    "status": "Exact published runtime tree matches the fully tested local tree. Published-revision browser and six-flag game build pass; latest-main integration, native gameplay, physical M1 iPad, full-world visual equivalence and final Pages package gates remain pending.",
+    "fullApplication": {
+      "passedExecutions": 3291,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "invocations": 14,
+      "logSHA256": "5c1d60d7a051084f9cb62697d2de42ea98456605afaf393bdf82247525060e94",
+      "executedCommit": "2bec7b45d0b4df54ec4bfba0847663d00e41b719"
+    },
+    "protectedOriginalRunner": {
+      "passed": 2284,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "runnerBytesUnchanged": true
+    },
+    "typescript": "passed",
+    "astronomy": {
+      "catalog": "HYG v4.1",
+      "stars": 8920,
+      "maximumVMagnitude": 6.5,
+      "catalogSHA256": "3152ae340fe9860a40ba4368506fe0bf0776ca40135edbd1bf99e3d612370ecb",
+      "reproducibleCatalog": true,
+      "independentUSNOStarPositions": 20,
+      "referenceDates": [
+        "2026-12-12T05:00:00Z",
+        "2026-03-21T04:00:00Z"
+      ],
+      "observer": {
+        "latitude": 42.34,
+        "longitude": -82.985
+      },
+      "maximumAngularSeparationDegrees": 0.007954591611816273,
+      "fixtureToleranceDegrees": 0.02,
+      "calendarRoundTripsInIndependentReview": 4464,
+      "scope": "Geometric mean-place stars; authored Sun/Moon retained; no refraction, nutation, annual aberration or local light-pollution calibration."
+    },
+    "browser": {
+      "passedCases": 8,
+      "environment": {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "playwrightVersion": "1.62.1",
+        "browser": "158.0.8127.0",
+        "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "reportSHA256": "b06d8ec0637d1a8442d51f77510e77f8054c73420d22e5a1ae6c9a75fd70d3a7",
+      "inputManifestSHA256": "314b43ffd9b17a95850a5d2cf96bd971ff5241530ddc30bc6d34755df8dc23d4",
+      "hashedInputs": 1132,
+      "cleanSource": true,
+      "nativePerformanceQualification": false,
+      "physicalDeviceQualification": false,
+      "contextRestoration": "passed with identical controlled star pixels",
+      "mobile": "390 by 844 CSS viewport, DPR 2, reduced motion; emulation only",
+      "executedCommit": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7"
+    },
+    "starResources": {
+      "pointsPerView": 8920,
+      "mainStarDraws": 1,
+      "attributeBytes": 392480,
+      "buffersReuploadedDuringDayNightSwitches": 0,
+      "shaderProgramsUnchangedDuringSwitches": true,
+      "extraFullscreenPasses": 0,
+      "sharedProbeGeometry": true
+    },
+    "reflectionProbe": {
+      "size32IntegratedEnergy": 0.008531369130481923,
+      "size64IntegratedEnergy": 0.008516069356262632,
+      "relativeDifference": 0.0017933550858356445,
+      "maximumRelativeDifference": 0.01,
+      "disabledStarEnergy": 0,
+      "mainPointPixelRatioPreserved": true,
+      "scope": "Actual SkyReflections PMREM LOD0 Float32 readback integrated against cubemap solid angle."
+    },
+    "gameBuild": {
+      "result": "passed",
+      "flags": [
+        "BELLE_PAGES_DISTRICT_ASSETS",
+        "VITE_POLYHAVEN_ROCK_PREVIEW",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW",
+        "VITE_STAGED_BELLE_ARCHITECTURE"
+      ],
+      "githubSha": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7",
+      "outputFiles": 280,
+      "outputBytes": 280527796,
+      "logSHA256": "dceaf97b4644570bc120e80486c1ff5be59a4b3e9479ae944a21ea5e67419c47",
+      "losslessRoundtrip": true,
+      "unchangedTrackedPublicAssets": 245,
+      "onlyGeneratedDifference": "research/street-detail-stats.json buildMs; restored exact committed bytes"
+    },
+    "release": {
+      "merged": false,
+      "deployed": false,
+      "native90SecondGameplayPassed": false,
+      "physicalM1iPadVerified": false,
+      "fullWorldHighUltraVisualEquivalenceVerified": false,
+      "finalPagesAssemblyVerified": false,
+      "originalThresholdsPreserved": true,
+      "latestMainObserved": "d09ad95eb7912b3619bd3ef06b9cb23585d2a0d1",
+      "latestMainChange": "Concurrent PR #410 vehicle merge",
+      "latestMainIntegrationVerified": false
+    },
+    "publishedRuntimeCommit": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7",
+    "publishedRuntimeTreeMatchesTestedTree": true
   }
 }

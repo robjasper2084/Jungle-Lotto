@@ -1,5 +1,74 @@
 # Belle Isle test evidence
 
+## #406 · astronomical night sky · December 12, 2026
+
+Owner: `upgrade-redesign`; actual model **GPT-6 Astra Pro**. Published runtime
+`4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7` has the exact same full tree
+`efd891a3e6ddb357e2a6bcc0689ccc9d5a56166d` as local runtime `2bec7b45d0b4df54ec4bfba0847663d00e41b719`.
+The complete application suite and TypeScript ran on the local commit. The eight
+browser cases and six-flag game build were rerun on the clean published commit;
+the latter embeds its published SHA in asset URLs. The subsequent evidence commit
+changes only TEST_RESULTS.md, PERFORMANCE_BASELINE.json and PROJECT_STATE.md;
+runtime, fixtures and build-source bytes remain those of the published runtime.
+
+| Check | Result |
+| --- | --- |
+| Complete application `npm test` | **3,291 pass, 0 fail, 4 unchanged skips**, 14 invocations / 3,295 executions |
+| Protected original runner | **2,284 pass, 0 fail, 4 unchanged skips**; runner bytes unchanged |
+| TypeScript | Pass; controlled browser fixture also typechecked |
+| New astronomy/calendar/renderer group | 26 pass, included in the full-suite total |
+| Independent USNO comparison | 20 star positions across winter/spring; maximum separation **0.0079545916°**, below 0.02° |
+| Calendar review | 4,464 round trips across 2000–2100 and historical/current DST rules |
+| Catalog regeneration | Exact bytes match; 8,920 HYG v4.1 stars through magnitude 6.5 |
+| Real browser component checks | **8 cases passed**, no recorded page/shader/GL errors |
+| Main star submission | One point draw, 8,920 points, 392,480 immutable attribute bytes |
+| Repeated day/night changes | No buffer re-upload or new shader program; geometry/material identities retained |
+| Actual cloud/Moon/scenery masks | Pass in controlled point/sky fixture |
+| Context restoration | Identical controlled star pixels after restoration |
+| Guest clocks | Modern host date/UTC and legacy host hour pass; saved solo date restored |
+| Reflection energy at 32/64 px | **0.1793%** relative difference, below 1%; disabled-star energy exactly zero |
+| Main-view size during probe capture | DPR 2 retained; probe uniforms do not mutate it |
+| Six-flag production-mode game build | Pass; 280 files / 280,527,796 bytes; not a full Pages package |
+| Asset identity / lossless packer | All 245 tracked public files byte-identical; lossless round-trip passes |
+
+Browser: Chromium 158.0.8127.0, ANGLE Vulkan SwiftShader, Playwright 1.62.1,
+Linux / Node 24.24.0. Desktop viewport 1280×900; mobile emulation 390×844
+CSS pixels, DPR 2 and reduced motion. Captures use the actual island sky at High
+with the layered cloud renderer, plus an isolated point mode for deterministic
+negative controls. These are sky-component screenshots, not whole-island or
+physical-device acceptance. The actual reflection test reads linear PMREM LOD0
+radiance through a Float32 copy and integrates against each texel's solid angle.
+
+The first angular-energy GPU check exposed nonfinite output from the two-argument
+GLSL arctangent near cubemap axes. The mathematically equivalent scalar arctangent
+removed it without changing the main Gaussian/halo. Final integrated energies are
+0.008531369130481923 (32 px) and 0.008516069356262632 (64 px).
+
+Full-suite log SHA-256: `5c1d60d7a051084f9cb62697d2de42ea98456605afaf393bdf82247525060e94`.
+Browser report SHA-256: `b06d8ec0637d1a8442d51f77510e77f8054c73420d22e5a1ae6c9a75fd70d3a7`.
+Published game-build log SHA-256: `dceaf97b4644570bc120e80486c1ff5be59a4b3e9479ae944a21ea5e67419c47`.
+The clean-source browser manifest hashes 1,132 inputs:
+`314b43ffd9b17a95850a5d2cf96bd971ff5241530ddc30bc6d34755df8dc23d4`.
+The game build changed only the generated street-detail `buildMs`; its exact
+committed bytes were restored. Earlier incomplete full-suite attempts lacked
+shared rider assets in the sparse checkout; restoring the tracked assets resolved
+those missing-file errors. Three existing UI/source checks now require the new
+catalog/date field while retaining their original lighting/weather assertions.
+
+See docs/astronomical-night-sky.md and docs/star-catalog-provenance.md for the
+coordinate convention, calendar, source/license and explicit accuracy limits.
+Native Chrome/Metal 90-second High/Ultra gameplay, desktop p95 ≤50 ms (preferred
+≤40 ms), zero stalls above 250 ms, physical M1 iPad, whole-world visual equivalence
+and the final ≤1,024 MiB Pages assembly remain required. Existing startup guards,
+deadlines and native acceptance drivers are unchanged. This feature does not
+repair or certify the separate native startup issue. Keep #406 a draft.
+
+During the final publication check, production main advanced independently to
+`d09ad95eb7912b3619bd3ef06b9cb23585d2a0d1` through the #410 vehicle merge. This
+record certifies the published sky candidate above, based on production
+`2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`. Integration with the newer vehicle
+revision and revalidation of the combined candidate remain pending.
+
 ## #406 · natural meadow deer · December 12, 2026
 
 Owner: `upgrade-redesign`; actual model **GPT-6 Astra Pro**. Tested and built source

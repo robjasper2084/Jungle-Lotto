@@ -23,6 +23,20 @@ a guest date-display mismatch before browser checks. Full native High/Ultra,
 90-second gameplay and physical M1 iPad qualification remain separate gates.
 See `docs/astronomical-night-sky.md` and the latest test/performance records.
 
+Published runtime `4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7` and tested local runtime
+`2bec7b45d0b4df54ec4bfba0847663d00e41b719` share exact full tree
+`efd891a3e6ddb357e2a6bcc0689ccc9d5a56166d`. The local commit passes 3,291 full-suite checks,
+zero failures and four original skips; TypeScript passed on that local commit.
+Eight real browser component cases and the six-flag game build were rerun
+successfully on the clean published commit. All 245 tracked public assets retain
+identical bytes. Probe energy differs by 0.1793% between 32/64 px; no main-view
+uniform mutation or extra fullscreen pass is introduced. The evidence follow-up
+changes only the three state/results documents. Native/physical/full-world visual
+and final Pages-package acceptance is still pending; #406 remains a draft.
+Production main advanced independently to `d09ad95eb7912b3619bd3ef06b9cb23585d2a0d1`
+through #410 during the final check. The sky candidate retains its tested base;
+integration with that newer vehicle revision and combined revalidation are pending.
+
 
 ## #406 current assignment · deer appearance · December 12, 2026
 
