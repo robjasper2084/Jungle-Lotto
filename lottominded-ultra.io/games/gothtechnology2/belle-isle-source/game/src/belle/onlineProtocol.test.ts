@@ -33,12 +33,16 @@ test('hydraulic stances and hops survive the network with bounded body and axle 
  const suspension={heave:.14,pitch:-.04,roll:.07,front:.105,rear:0};
  const car={...frame(1),vehicle:'hydraulic-cadillac',cadillac:{steering:0,gear:'D',suspension}};
  assert.deepEqual(explorerFrame(car)?.cadillac?.suspension,suspension);
+ for(const front of [true,false]){
+  const peak={heave:.34,pitch:front?-.125:.125,roll:0,front:front?.46:0,rear:front?0:.46};
+  assert.deepEqual(explorerFrame({...car,cadillac:{...car.cadillac,suspension:peak}})?.cadillac?.suspension,peak);
+ }
  const buffer=new ExplorerBuffer();
  buffer.push(car,100);
  buffer.push({...car,seq:2,cadillac:{...car.cadillac,suspension:{...suspension,heave:0,front:0}}},200);
  assert.equal(buffer.sample(280)?.cadillac?.suspension?.heave,.07);
  assert.equal(buffer.sample(280)?.cadillac?.suspension?.front,.0525);
- for(const invalid of [null,{...suspension,front:-1},{...suspension,heave:12},{...suspension,roll:NaN}]){
+ for(const invalid of [null,{...suspension,front:-1},{...suspension,front:.47},{...suspension,rear:.47},{...suspension,heave:12},{...suspension,roll:NaN}]){
   assert.equal(explorerFrame({...car,cadillac:{...car.cadillac,suspension:invalid}}),undefined);
  }
  assert.equal(explorerFrame({...car,vehicle:'cadillac'}),undefined);

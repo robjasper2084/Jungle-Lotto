@@ -7,6 +7,10 @@ type Profile=readonly (readonly [number,number,number])[];
 const corners=['FL','FR','RL','RR'] as const;
 const gold=0xe6ab46,brightGold=0xffcd6a;
 const chrome=0xc1ccd6,brightChrome=0xf1f5fa;
+// 205/50 R13. Keep the hydraulic attachment points in the GLB's axle space.
+const beadRadius=13*.0254/2,sectionWidth=.205;
+export const lowriderRadius=beadRadius+sectionWidth*.50;
+export const hydraulicAxleHeight=.365164;
 
 function colorize(geometry:T.BufferGeometry,colorAt:(i:number)=>number){
   const count=geometry.getAttribute('position').count,values=new Float32Array(count*3);
@@ -20,6 +24,48 @@ function colorize(geometry:T.BufferGeometry,colorAt:(i:number)=>number){
 function lathe(profile:Profile,segments=40){
   const geometry=new T.LatheGeometry(profile.map(([radius,axle])=>new T.Vector2(radius,axle)),segments);
   return colorize(geometry.rotateZ(-Math.PI/2),i=>profile[i%profile.length][2]);
+}
+
+// A small repeating rubber pattern keeps the circumferential channels and
+// diagonal tread blocks visible when steering without adding more meshes.
+function treadPattern(){
+  const width=32,height=128,texels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const offset=Math.abs(y-63.5);
+    const groove=Math.min(Math.abs(offset-14),Math.abs(offset-41));
+    const cut=(x+offset*.58)%width;
+    const shade=offset>60?255:groove<2||cut<2.5?54:groove<3||cut<3.5?152:255;
+    texels.set([shade,shade,shade,255],4*(y*width+x));
+  }
+  const map=new T.DataTexture(texels,width,height);
+  map.wrapS=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.needsUpdate=true;
+  return map;
+}
+
+function makeWhitewall(){
+  const rubber=0x1e1e20,white=0xfffcf3,half=sectionWidth/2;
+  // Trace the inboard bead across the tread to the outer bead. The white
+  // rubber follows the sidewall crown, with no separate decal or coplanar faces.
+  const profile:Profile=[
+    [beadRadius,-.086,rubber],[.214,-half,rubber],[.248,-.097,rubber],
+    [.264,-.084,rubber],[lowriderRadius,-.067,rubber],[lowriderRadius,.067,rubber],
+    [.264,.084,rubber],[.251,.096,0x242426],[.239,.100,0x141416],
+    [.233,.101,rubber],[.2325,.101,white],[.216,half,white],[.197,.101,0xf3efe6],
+    [.1965,.101,0x111113],[.188,.099,0x29292b],[.182,.096,0x141416],[beadRadius,.089,rubber],
+  ];
+  const geometry=lathe(profile,64);
+  const uv=new T.BufferAttribute(new Float32Array(geometry.getAttribute('position').count*2),2);
+  for(let i=0;i<uv.count;i++){
+    const axle=profile[i%profile.length][1];
+    uv.setXY(i,Math.floor(i/profile.length)*44/64,T.MathUtils.clamp(.5+axle/.174,0,1));
+  }
+  geometry.setAttribute('uv',uv);
+  const material=new T.MeshStandardMaterial({name:'Cadillac 205/50 R13 whitewall',map:treadPattern(),vertexColors:true,roughness:.79});
+  return {geometry,material};
 }
 
 function makeWireRim(){
@@ -54,25 +100,36 @@ function makeWireRim(){
   }
   const geometry=mergeGeometries(parts)!;
   parts.forEach(part=>part.dispose());
+  // Resize the barrel and spokes together. The rolled lip sits 10 mm above the bead.
+  const radialScale=(beadRadius+.010)/.249;
+  geometry.scale(.096/.125,radialScale,radialScale);
   const material=new T.MeshStandardMaterial({name:'Candy red rims with chrome spokes',vertexColors:true,metalness:.77,roughness:.23});
   return new T.Mesh(geometry,material);
 }
 
-/** Replace only the chrome wheel primitive. The rubber and its radius stay in
- * the original wheel's local space, which the existing hydraulics rig animates. */
+/** Fit the wine-red hydraulic car once, before the game clones the model. */
 export function fitCadillacWireWheels(scene:T.Object3D){
+  const chassis=scene.getObjectByName('Cadillac_Model');
+  if(!chassis)throw Error('Hydraulic Cadillac root missing');
   const oldRims=corners.map(corner=>{
     const wheel=scene.getObjectByName('WheelGeometry_'+corner);
     const chrome=wheel?.children.find((part):part is T.Mesh=>
       part instanceof T.Mesh&&!Array.isArray(part.material)&&part.material.name==='Cadillac_Chrome');
-    if(!wheel||!chrome)throw Error('Hydraulic Cadillac wheel fit missing for '+corner);
-    return {corner,wheel,chrome};
+    const tire=wheel?.children.find((part):part is T.Mesh=>
+      part instanceof T.Mesh&&!Array.isArray(part.material)&&part.material.name==='Cadillac_Rubber');
+    if(!wheel||!chrome||!tire)throw Error('Hydraulic Cadillac wheel fit missing for '+corner);
+    return {corner,wheel,chrome,tire};
   });
-  const rim=makeWireRim();
-  for(const {corner,wheel,chrome} of oldRims){
+  const rim=makeWireRim(),whitewall=makeWhitewall();
+  chassis.position.y+=lowriderRadius-hydraulicAxleHeight;
+  for(const {corner,wheel,chrome,tire} of oldRims){
     const replacement=rim.clone();
     replacement.name='Cadillac_Wire_Rim_'+corner;
     if(corner.endsWith('R'))replacement.rotation.y=Math.PI;
+    tire.name='Cadillac_Whitewall_'+corner;
+    tire.geometry=whitewall.geometry;
+    tire.material=whitewall.material;
+    tire.rotation.y=replacement.rotation.y;
     replacement.castShadow=chrome.castShadow;
     replacement.receiveShadow=chrome.receiveShadow;
     wheel.remove(chrome);

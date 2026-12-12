@@ -12,6 +12,24 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "pr": 410,
+      "testedCommit": "fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281",
+      "model": "GPT-6",
+      "platform": "Windows Chrome, ANGLE D3D11, NVIDIA GeForce RTX 3080",
+      "scope": "sustained-ride-profile.mjs full desktop High 1440x900",
+      "seconds": 90,
+      "frames": 5400,
+      "observedFPS": 59.86636496974758,
+      "p95Ms": 16.8,
+      "maxFrameMs": 50,
+      "over250ms": 0,
+      "gpsRegressionPassed": true,
+      "change": "Warm the Fleetwood silver clearcoat in the existing bridge traffic batch",
+      "previousCommit": "a42ea76cde3806696e9200c733306d6845f9865a",
+      "previousMaxFrameMs": 350,
+      "previousOver250ms": 1
+    },
+    {
       "run": 48921211983,
       "job": 150463699558,
       "device": "macOS 15 desktop ANGLE Metal",

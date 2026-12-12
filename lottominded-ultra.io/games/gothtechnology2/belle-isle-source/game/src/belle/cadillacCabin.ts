@@ -73,6 +73,47 @@ function skinBounds(root:T.Object3D,space:T.Object3D){
 }
 const bounds=(box:T.Box3):Bounds=>({min:box.min.toArray(),max:box.max.toArray()});
 
+/** The 300C rear bench tops out at y=.612 between z=-.98 and -.72.
+ * Turn the seated rig across the bench so its tail clears the backrest. */
+export function chryslerPassenger(parent:T.Object3D,asset:GLTF){
+ const sit=asset.animations.find(clip=>clip.name==='Dog_Sit');
+ if(!sit)throw Error('Missing Boerboel Dog_Sit animation');
+ const dog=independentRig(asset.scene),head=required(dog,'head');
+ dog.name='Chrysler_Boerboel';dog.userData.animationSource=sit.name;
+ dog.scale.setScalar(.69);dog.rotation.set(0,1.37,-.04,'ZYX');
+ dog.position.set(-.31,.62,-.834);parent.add(dog);
+ const mixer=new T.AnimationMixer(dog);
+ mixer.clipAction(sit).play();mixer.setTime(0);
+ dog.position.y+=.617-skinBounds(dog,parent).min.y;
+ const base=head.quaternion.clone(),turn=quaternion(),up=vector(),worldQ=quaternion();
+ let t=0;
+ return {
+  dog,
+  bounds:()=>bounds(skinBounds(dog,parent)),
+  update(dt:number,steer:number,reduced:boolean){
+   const step=Number.isFinite(dt)?T.MathUtils.clamp(dt,0,.1):0;
+   head.quaternion.copy(base);
+   if(reduced){t=0;mixer.setTime(0);}else{t+=step;mixer.update(step);}
+   base.copy(head.quaternion);
+   if(!reduced){
+    // Transform cabin up to the authored neck joint's coordinate system.
+    up.set(0,1,0).applyQuaternion(parent.getWorldQuaternion(worldQ));
+    up.applyQuaternion(head.parent!.getWorldQuaternion(worldQ).invert());
+    const glance=-.27*(1-Math.cos(t*.72))+.09*T.MathUtils.clamp(steer,-1,1);
+    head.quaternion.premultiply(turn.setFromAxisAngle(up,glance));
+    head.rotateX(.024*Math.sin(t*1.62));
+   }
+   invalidateAnimatedShadow(dog);
+  },
+  dispose(){
+   mixer.stopAllAction();mixer.uncacheRoot(dog);dog.removeFromParent();
+   const skins=new Set<T.Skeleton>();
+   dog.traverse(o=>{if((o as T.SkinnedMesh).isSkinnedMesh)skins.add((o as T.SkinnedMesh).skeleton);});
+   skins.forEach(skin=>skin.dispose());
+  }
+ };
+}
+
 /** Raise the adjustable wheel to clear the suited driver's thighs. The source
  * GLB merges its open-ended column into the upholstery mesh. Its measured
  * 32-sided shaft is exactly vertices 9387..9450: move only the hub ring, keeping
