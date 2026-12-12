@@ -7,6 +7,48 @@ import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
 
+function sampleDraw(renderer:WebGLRenderer,draw:WebGLRenderer['renderBufferDirect']){
+ return (sampleSize:number,...args:Parameters<WebGLRenderer['renderBufferDirect']>)=>{
+  const [,,geometry,,,group]=args;
+  const {start,count}=geometry.drawRange;
+  // Three intersects the draw range with the current material group.
+  const first=Math.max(start,group?.start??start);
+  const end=Math.min(start+count,group?group.start+group.count:Infinity);
+  geometry.setDrawRange(first,Math.max(0,Math.min(sampleSize,end-first)));
+  try{draw.call(renderer,...args);}
+  finally{geometry.setDrawRange(start,count);}
+ };
+}
+
+// ANGLE specializes Metal pipelines at the first draw, even for linked
+// shaders. Submit the bridge bindings before the island texture and light
+// preparation so the driver can work concurrently. No wait or new fence.
+export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,view:Camera){
+ const epoch=preparationEpoch(renderer);
+ assertPreparationEpoch(renderer,epoch);
+ const draw=renderer.renderBufferDirect,sample=sampleDraw(renderer,draw);
+ const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
+ const scissor=renderer.getScissor(new Vector4()),test=renderer.getScissorTest();
+ const shadow=renderer.shadowMap,auto=shadow.autoUpdate,needs=shadow.needsUpdate;
+ try{
+  shadow.autoUpdate=false;shadow.needsUpdate=false;
+  renderer.setRenderTarget(null);renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
+  renderer.renderBufferDirect=function(camera,world,geometry,material,object,group){
+   if(camera!==view||world!==scene||renderer.getRenderTarget()!==null){
+    draw.call(this,camera,world,geometry,material,object,group);
+    return;
+   }
+   sample('isPoints' in object?1:'isLine' in object?2:3,camera,world,geometry,material,object,group);
+  };
+  renderer.render(scene,view);
+  renderer.getContext().flush();
+  assertPreparationEpoch(renderer,epoch);
+ }finally{
+  renderer.renderBufferDirect=draw;shadow.autoUpdate=auto;shadow.needsUpdate=needs;
+  renderer.setRenderTarget(target,face,level);renderer.setScissor(scissor);renderer.setScissorTest(test);
+ }
+}
+
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
@@ -26,16 +68,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const previousScissor=launchView?renderer.getScissor(new Vector4()):undefined;
  const scissorTest=launchView?renderer.getScissorTest():false;
  const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
- const drawSample=(sampleSize:number,...args:Parameters<WebGLRenderer['renderBufferDirect']>)=>{
-  const [,,geometry,,,group]=args;
-  const {start,count}=geometry.drawRange;
-  // Three intersects the draw range with the current material group.
-  const first=Math.max(start,group?.start??start);
-  const end=Math.min(start+count,group?group.start+group.count:Infinity);
-  geometry.setDrawRange(first,Math.max(0,Math.min(sampleSize,end-first)));
-  try{draw.call(renderer,...args);}
-  finally{geometry.setDrawRange(start,count);}
- };
+ const drawSample=sampleDraw(renderer,draw);
  const offset=light?new Vector3(x-light.target.position.x,0,z-light.target.position.z):undefined;
  if(light&&offset){
   light.position.add(offset);light.target.position.add(offset);

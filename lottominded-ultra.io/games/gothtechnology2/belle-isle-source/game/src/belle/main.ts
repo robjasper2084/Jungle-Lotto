@@ -27,9 +27,9 @@ import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
-import {queuePatrolDraw} from './stagePatrol.ts';
+import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
-import {warmRideShadows} from './rideShadowWarmup.ts';
+import {primeMetalPipelines,warmRideShadows} from './rideShadowWarmup.ts';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
@@ -1161,6 +1161,24 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
  if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}
+ if(desktopMetal&&!softwareStartup){
+  status('Preparing bridge materials');
+  await world.prepareScene(async()=>{
+   const {a,b}=data.bridge,dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
+   const x=a[0]+dx*.34,z=a[1]+dz*.34,y=terrain.height(x,z);
+   const bridgeView=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   bridgeView.position.set(x-4.8*Math.sin(heading),y+3.1,z-4.8*Math.cos(heading));
+   bridgeView.lookAt(x,y+1.4,z);
+   world.update(clock,x,z,bridgeView,false,false);
+   const patrol=await preloadBridgePatrol(scene,clock);
+   const restorePatrol=stagePatrolForView(patrol,bridgeView);
+   try{
+    const restoreCyclist=stageBridgeUnicyclist(scene,x,z,heading);
+    try{primeMetalPipelines(renderer,scene,bridgeView);}
+    finally{restoreCyclist?.();}
+   }finally{restorePatrol?.();}
+  });
+ }
  status('Warming up island lighting');await sceneWarmup.prepare();
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.

@@ -12,6 +12,16 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "run": 48921211983,
+      "job": 150463699558,
+      "device": "macOS 15 desktop ANGLE Metal",
+      "stage": "first covered bridge view before early binding",
+      "fenceDeadlineMs": 3000,
+      "fenceElapsedMs": 3013.6,
+      "polls": 133,
+      "accepted": false
+    },
+    {
       "pr": 398,
       "source": "a9641b8b8cc012177ad75dfa7a9a27934b24676f",
       "testedCommit": "80d283757a5420d33a1f0678e8aaf51c25abe3e3",

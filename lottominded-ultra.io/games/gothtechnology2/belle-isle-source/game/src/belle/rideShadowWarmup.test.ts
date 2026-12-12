@@ -5,7 +5,7 @@ import {
  type WebGLRenderer
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
-import {warmRideShadows} from './rideShadowWarmup.ts';
+import {primeMetalPipelines,warmRideShadows} from './rideShadowWarmup.ts';
 import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 
@@ -169,6 +169,39 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw);
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
+});
+
+for(const outcome of ['submitted','lost','draw error'])test('Metal bridge priming restores state without a wait or fence on '+outcome,()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),geometry=new BoxGeometry(),material=new MeshBasicMaterial();
+ const mesh=new Mesh(geometry,material),prior=new WebGLRenderTarget(),scissor=new Vector4(3,5,700,600);
+ let target:WebGLRenderTarget|null=prior,clipped=false,lost=false,flushes=0;
+ const shadowMap={autoUpdate:true,needsUpdate:true};
+ const draw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>{
+  assert.deepEqual(buffer.drawRange,{start:18,count:3});
+  if(outcome==='draw error')throw Error('draw failed');
+ };
+ const renderer={renderBufferDirect:draw,shadowMap,
+  getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  setRenderTarget(value:WebGLRenderTarget|null){target=value;},
+  getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>clipped,setScissorTest(value:boolean){clipped=value;},
+  setScissor(x:number|Vector4,y:number,w:number,h:number){if(typeof x==='number')scissor.set(x,y,w,h);else scissor.copy(x);},
+  getContext:()=>({isContextLost:()=>lost,flush(){flushes++;lost=outcome==='lost';}}),
+  render(){
+   assert.equal(target,null);assert(clipped);assert.deepEqual(scissor.toArray(),[0,0,1,1]);
+   assert.deepEqual(shadowMap,{autoUpdate:false,needsUpdate:false});
+   this.renderBufferDirect(view,scene,geometry,material,mesh,geometry.groups[3]);
+  }
+ };
+ geometry.setDrawRange(9,13);
+ try{
+  const submit=()=>primeMetalPipelines(renderer as unknown as WebGLRenderer,scene,view);
+  if(outcome==='submitted')assert.equal(submit(),undefined);
+  else assert.throws(submit,outcome==='lost'?/context lost/:/draw failed/);
+  assert.equal(flushes,outcome==='draw error'?0:1);
+  assert.equal(renderer.renderBufferDirect,draw);assert.equal(target,prior);assert.equal(clipped,false);
+  assert.deepEqual(scissor.toArray(),[3,5,700,600]);assert.deepEqual(geometry.drawRange,{start:9,count:13});
+  assert.deepEqual(shadowMap,{autoUpdate:true,needsUpdate:true});
+ }finally{geometry.dispose();material.dispose();prior.dispose();}
 });
 
 for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warmup retains original bindings and uses a single fence`,async()=>{
