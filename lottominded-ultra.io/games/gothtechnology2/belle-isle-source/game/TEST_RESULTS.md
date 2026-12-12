@@ -1,5 +1,55 @@
 # Belle Isle test evidence
 
+## #406 · natural meadow deer · December 12, 2026
+
+Owner: `upgrade-redesign`; actual model **GPT-6 Astra Pro**. Tested and built source
+`a615bc0523f76696681506584d5af909431969f6`, tree `1cd1121fcac42f149433988977fce51551808bfd`.
+The subsequent evidence-record commit changes only this file, PERFORMANCE_BASELINE.json
+and PROJECT_STATE.md; runtime/test/build-source bytes remain the tested revision.
+
+| Check | Result |
+| --- | --- |
+| Full original application command, `npm test` | **3,265 pass, 0 fail, 4 unchanged skips**, 13 invocations / 3,269 executions |
+| Protected original runner within that command | 2,284 pass, 0 fail, the same 4 skips; runner bytes unchanged |
+| TypeScript | Pass |
+| Deer appearance / preparation tests | 12 / 4 pass; included in the full-suite count |
+| New exact-world projection tests | 3 pass; 35 actual-world mutations rejected; all older receipts and controls retained |
+| Deterministic body regeneration | Pass; packed surface SHA-256 `28d8facbb979ab2bbc1190a0a4c67e30dda06a1f2f025d1ae25bd30c16a9c03c` |
+| Matched model views | Six before/after views; no page, console or GL errors |
+| Near/far shaders and context restoration | Pass in Chromium 158 / ANGLE Vulkan SwiftShader |
+| Actual High/Ultra atmosphere composition | Pass in the controlled model fixture; no whole-game visual qualification |
+| Game production build | Pass with all six Pages flags and the tested-source SHA |
+| Lossless asset round-trip | Pass; generated street metadata changed only build timing, then exact source bytes restored |
+| Pages assembly and release stamp | Pass; 56 emitted game files stamped to the tested source |
+| Actual final package | **1,056,453,537 bytes / 1007.51 MiB**, 3,116 files; **16.49 MiB** below 1,024 MiB |
+
+Full-suite log SHA-256: `a4e19ee190f20592e486857a0ef26372cbf91483aa91985a3ac138acf65a16ae`.
+Environment: Linux, Node 24.24.0, locked Three 0.185.1. The extra provenance test
+fails on the prior coat wrapper and passes after retaining the engine's known
+shared-geometry/atmosphere callback identities. Unknown callbacks remain rejected.
+
+Near deer triangles fall from 53,708 to 40,764 (24.1%); six near draws, 66 bones
+and 1,512 far triangles remain. Whole-meadow geometry buffers fall by 577,920 bytes;
+a separate 120,096-byte decoded-body CPU cache leaves a net 457,824-byte reduction
+in the measured arrays. One new material separates fur from the original fence.
+Fence/grass bytes, all 137 colliders and preserve bounds match exactly. The 48 m,
+130 m and 235 m distances remain. All new appearance source is shared across
+High/Ultra; no quality threshold changes.
+
+The executed Pages audit has the identical original media plan
+`f6fe6a56dc09fd705798ccf41c27ffcfe5907c3e6ce5875d69d292aeb74224df`: 1,607 included / 120 omitted files,
+434,464,626 omitted bytes, 568 matching token hits and zero extra/missing hits.
+The current corpus contains 537,400,783 code units across 2,504 reference files.
+The existing undecodable PNG is retained unchanged by the optimizer.
+
+See docs/deer-appearance.md for anatomy, rig, shader, cleanup and staging details.
+The images and shader checks use a model fixture, including deterministic cloud
+noise for atmosphere composition. The original full-island High/Ultra 90-second
+native routes, p95 below 50 ms (preferred 40 ms), zero intervals above 250 ms,
+whole-game visual checks and physical M1 iPad verification remain required.
+No native p95, production deployment or repair of the earlier native startup stall
+is claimed. The earlier packaged-browser media-transport failure is also not waived.
+
 ## #406 · reactive candidate reconciled with production · December 11 evening, 2026
 
 Owner: PR #406 on `upgrade-redesign`. Actual model: **GPT-6 Astra Pro**.

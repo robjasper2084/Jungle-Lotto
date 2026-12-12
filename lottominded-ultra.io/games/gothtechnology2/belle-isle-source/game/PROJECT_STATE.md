@@ -1,5 +1,28 @@
 # Belle Isle project state
 
+## #406 current assignment · deer appearance · December 12, 2026
+
+The normal-gameplay Nature Center herd now uses continuous anatomy, authored
+short fur, cloven hooves and coat-level fawn markings. Source
+`a615bc0523f76696681506584d5af909431969f6` / tree `1cd1121fcac42f149433988977fce51551808bfd`
+passes the complete application suite (3,265 pass, zero fail, four original skips),
+TypeScript, the six-flag game build, deterministic body regeneration and final
+Pages assembly (1007.51 MiB, including release metadata).
+
+The exact original grass, fence and 137 collider records are retained. Six near
+draws / 66 bones remain; near triangles decrease 24.1%. The only world edits stage
+one hidden herd through the existing shared preparation queue and retain it on a
+failed retry. Existing GPU helper implementations, deadlines, native drivers and
+historical rejection controls remain intact. A new exact inverse receipt covers
+these four world spans.
+
+This record update changes only the three evidence/state documents. The separate
+GPU warmup investigation still owns native startup/stall work. Native p95, full-scene
+High/Ultra visual acceptance, physical M1 iPad play/recovery and the remaining
+packaged-browser gate are not certified. Keep PR #406 a draft; no production merge
+or deployment is authorized by these local appearance results. See TEST_RESULTS.md,
+PERFORMANCE_BASELINE.json and docs/deer-appearance.md.
+
 ## #406 current assignment · December 11 evening, 2026
 
 The reactive fish/activity owner is PR #406 on `upgrade-redesign`, integrating
