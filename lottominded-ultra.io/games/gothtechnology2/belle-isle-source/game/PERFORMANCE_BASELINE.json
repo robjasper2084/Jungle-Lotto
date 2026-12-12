@@ -12,6 +12,61 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "distanceMetres": 1243.02,
+      "passed": true,
+      "physicalDeviceVerified": false,
+      "over250ms": 0,
+      "maxMs": 33.5,
+      "p95Ms": 16.8,
+      "syntheticGpsPassed": true,
+      "gpsStallsOver250ms": {
+        "off": 0,
+        "marker": 0,
+        "follow": 0
+      },
+      "scope": "Aquatic atlas and animated foliage",
+      "testedCommit": "a34cf923444ea9c09de563411786b3a943e07c66",
+      "releaseAssetBase": "5a34621e08e744363b100ca0c82e86552e36ccce",
+      "frames": 5356,
+      "seconds": 90.2175,
+      "observedFPS": 59.37,
+      "p99Ms": 33.2,
+      "assetBytes": 5663422
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "distanceMetres": 1243.02,
+      "passed": true,
+      "physicalDeviceVerified": false,
+      "over250ms": 0,
+      "maxMs": 33.5,
+      "p95Ms": 16.8,
+      "syntheticGpsPassed": true,
+      "gpsStallsOver250ms": {
+        "off": 0,
+        "marker": 0,
+        "follow": 0
+      },
+      "scope": "PR 409 river release after Live Earth",
+      "testedCommit": "5a34621e08e744363b100ca0c82e86552e36ccce",
+      "frames": 5394,
+      "seconds": 90.0008,
+      "observedFPS": 59.93,
+      "p99Ms": 16.9,
+      "priorStallsOver250ms": [
+        14,
+        4,
+        5
+      ]
+    },
+    {
       "pr": 409,
       "testedCommit": "4730369d698e79eabd0bcc2d6c9747b99d6885d6",
       "date": "2026-12-12",

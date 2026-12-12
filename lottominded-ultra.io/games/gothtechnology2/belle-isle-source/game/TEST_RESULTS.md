@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## River release and freshwater detail · 2026-12-12
+
+GPT-6 Codex verified the river release at `5a34621e08e744363b100ca0c82e86552e36ccce` on main after the dashboard, patrol and Live Earth updates. Three 90-second High trials recorded 14, 4 and 5 intervals over 250 ms while other test activity overlapped. After waiting for the other headless tests to finish, the original unchanged driver passed on Windows Chrome with RTX 3080 and ANGLE D3D11 at 1440 × 900. The test recorded 5,394 frames over 90.0008 s, 59.93 FPS, p95 of 16.8 ms, p99 of 16.9 ms and a maximum of 33.5 ms. No frames exceeded 250 ms in the ride or any of the three synthetic GPS samples. The red Seabreacher dived to 3.99 m and resurfaced. PR 409 merged at `3825f3f920c4a2b0927385f2f9d075022e430f6c`. Hosted graphics checks have separate results. No Metal or physical iPad certification is claimed.
+
+The follow-up at `a34cf923444ea9c09de563411786b3a943e07c66` uses four generated sheets. The WebP files total 5,663,422 bytes including the derived relief and flex maps. The placement test found 992 plants and 118 floating leaf fragments. The original fish tests, two new aquatic tests, 32 river suite tests, TypeScript and the Pages-flag game build passed. A Three.js inspection at the pond verified ten moving instances in one draw in addition to a reference plane. The game itself completed a red sub dive to 3.99 m, all five views, manual orbit, zoom, recenter and return to the surface with no browser errors. The local build resolves the unchanged external reel assets from the river release branch commit.
+
+The aquatic build passed its own original High profile. It recorded 5,356 frames over 90.2175 s at 59.37 FPS, 16.8 ms p95, 33.2 ms p99 and a 33.5 ms maximum. The ride and all three synthetic GPS samples recorded zero frames over 250 ms. Neither run measures physical iPad performance.
+
 ## PR 409 · Detroit River and Boat Club release · 2026-12-12
 
 GPT-6 Codex tested `4730369d698e79eabd0bcc2d6c9747b99d6885d6` after integrating PR 413. Pages enables `VITE_BELLE_RIVER_REALISM=1`. The local production build used the same detail flags. The river workflow built successfully with TypeScript and npm tests. The historical collision checks retain the exact pier plan and reconstruct the three reviewed world edits.
