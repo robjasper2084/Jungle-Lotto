@@ -1,4 +1,5 @@
 import {takePatrolDraw} from './stagePatrol.ts';
+import {renderCoveredScreenWarmup} from './berthLampView.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
@@ -87,7 +88,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
      };
     }
     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
-    else renderer.render(scene,launchView);
+    else renderCoveredScreenWarmup(renderer,scene,launchView);
    }finally{restore?.();}
   }
  }finally{
@@ -136,7 +137,7 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
     }
     if(slot>=first&&slot<first+batchSize)draw.call(this,camera,drawScene,geometry,material,object,group);
    };
-   renderer.render(scene,view);
+   renderCoveredScreenWarmup(renderer,scene,view);
   }finally{
    renderer.renderBufferDirect=draw;
    renderer.autoClear=autoClear;

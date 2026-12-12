@@ -4,21 +4,36 @@ import {ArrayCamera,Frustum,Layers,Matrix4,PerspectiveCamera,Sphere,SpotLight,We
 // Three collects lights by layer after it updates the scene and camera matrices.
 // A finite spotlight's distance falloff is zero everywhere outside its sphere.
 // Keep the entire four-lamp layout if even one sphere can touch the view.
-const views=new WeakMap<Scene,{camera:PerspectiveCamera|null}>();
+const views=new WeakMap<Scene,{renderer:WebGLRenderer;camera:PerspectiveCamera|null;coveredCamera:Camera|null}>();
 export function installBerthLampView(renderer:WebGLRenderer,scene:Scene){
  if(views.has(scene))return;
- const scope={camera:null as PerspectiveCamera|null};
+ const scope={renderer,camera:null as PerspectiveCamera|null,coveredCamera:null as Camera|null};
  const render=renderer.render;
  const wrapped:WebGLRenderer['render']=function(this:WebGLRenderer,world,camera:Camera){
   const previous=scope.camera;
   scope.camera=this===renderer&&world===scene&&camera instanceof PerspectiveCamera&&!(camera instanceof ArrayCamera)&&
    !camera.reversedDepth&&camera.coordinateSystem===WebGLCoordinateSystem&&!scene.overrideMaterial&&
-   !renderer.xr.isPresenting&&renderer.getRenderTarget()===null&&!renderer.getScissorTest()?camera:null;
+   !renderer.xr.isPresenting&&renderer.getRenderTarget()===null&&
+   (!renderer.getScissorTest()||scope.coveredCamera===camera)?camera:null;
   try{return render.call(this,world,camera);}finally{scope.camera=previous;}
  };
  views.set(scene,scope);
  renderer.render=wrapped;
- return ()=>{if(renderer.render===wrapped)renderer.render=render;scope.camera=null;views.delete(scene);};
+ return ()=>{if(renderer.render===wrapped)renderer.render=render;scope.camera=null;scope.coveredCamera=null;views.delete(scene);};
+}
+
+/** The covered screen draw prepares the same camera's display shaders. A lamp
+ * outside the entire frustum also cannot affect its one-pixel subset. Keep the
+ * ordinary scissor fallback; opt in only for this synchronous, owned render.
+ * Reflections and depth targets still use their original complete light layout.
+ */
+export function renderCoveredScreenWarmup(renderer:WebGLRenderer,scene:Scene,camera:Camera){
+ const scope=views.get(scene);
+ if(!scope||scope.renderer!==renderer)return renderer.render(scene,camera);
+ const previous=scope.coveredCamera;
+ scope.coveredCamera=camera;
+ try{return renderer.render(scene,camera);}
+ finally{scope.coveredCamera=previous;}
 }
 
 export function registerBerthLamps(scene:Scene,group:Object3D){
