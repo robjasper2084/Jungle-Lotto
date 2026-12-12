@@ -36,6 +36,11 @@ test('actual style control selects local palette and preserves host sky when dis
  const controls=Object.fromEntries(names.map(id=>[id,{id,value:'',checked:false,disabled:false,onchange:null as null|(()=>void),oninput:null as null|(()=>void)}])) as Record<string,any>;
  const options:{value:string;textContent:string}[]=[];
  Object.assign(controls['sky-preset'],{querySelector:()=>options.find(x=>x.value==='17.55')??null,append:(x:{value:string;textContent:string})=>options.push(x)});
+ const inserted:any[]=[];
+ const hourLabel={before:(element:unknown)=>inserted.push(element)};
+ Object.assign(controls['sky-hour'],{closest:(selector:string)=>selector==='label'?hourLabel:null});
+ const createElement=(tag:string)=>({tagName:tag.toUpperCase(),value:'',textContent:'',attributes:{} as Record<string,string>,children:[] as unknown[],
+  setAttribute(name:string,value:string){this.attributes[name]=String(value);},append(child:unknown){this.children.push(child);}});
  let state:SkySettings={hour:12,cycle:true,dayMinutes:60,clouds:'overcast'};
  let style:'authentic'|'golden'|'noir'|'detroit2084'='authentic',changes=0;
  const fake={
@@ -46,9 +51,12 @@ test('actual style control selects local palette and preserves host sky when dis
  };
  const prev=Object.getOwnPropertyDescriptor(globalThis,'document');
  const body={dataset:{} as Record<string,string>};
- Object.defineProperty(globalThis,'document',{configurable:true,value:{body,activeElement:null,getElementById:(id:string)=>controls[id],createElement:()=>({value:'',textContent:''})}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{body,activeElement:null,getElementById:(id:string)=>controls[id]??null,createElement}});
  try{
   connectSkySettings(fake);
+  assert.equal(inserted.length,1);assert.equal(inserted[0].tagName,'LABEL');
+  const date=inserted[0].children[0];assert.equal(date.id,'sky-date');assert.equal(date.type,'date');
+  assert.equal(date.attributes['aria-label'],'Star chart date in Detroit');
   assert.equal(changes,0);assert.equal(body.dataset.artStyle,'authentic');
   controls['art-style'].value='golden';controls['art-style'].onchange();
   assert.equal(body.dataset.artStyle,'golden');assert.equal(state.hour,17.55);assert.equal(state.clouds,'wispy');assert.equal(state.cycle,false);

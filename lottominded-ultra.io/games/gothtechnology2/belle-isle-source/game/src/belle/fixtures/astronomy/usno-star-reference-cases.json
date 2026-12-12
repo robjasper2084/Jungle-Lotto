@@ -1,0 +1,131 @@
+{
+  "metadata": {
+    "source": "USNO Astronomical Applications API v4.0.1",
+    "geometricAltitude": "almanac_data.hc; refraction correction is not applied",
+    "azimuthConvention": "degrees clockwise from true north",
+    "dateConvention": "input fields are UT1; Z-form instant is a test identifier with UT1 treated as UTC, not an assertion about DUT1",
+    "comparison": "For a precession + proper-motion + GMST implementation omitting nutation/aberration, compare angular separation on the unit sphere with a 0.02 degree tolerance."
+  },
+  "cases": [
+    {
+      "sourceUrl": "https://aa.usno.navy.mil/api/celnav?date=2026-12-12&time=05:00:00&coords=42.3400,-82.9850",
+      "rawFixture": "usno-celnav-winter.json",
+      "timeScale": "UT1",
+      "isoInstant": "2026-12-12T05:00:00Z",
+      "latitudeDegrees": 42.34,
+      "longitudeDegrees": -82.985,
+      "stars": [
+        {
+          "name": "Schedar",
+          "altitudeDegrees": 48.663648,
+          "azimuthDegrees": 312.528733
+        },
+        {
+          "name": "Rigel",
+          "altitudeDegrees": 39.189517,
+          "azimuthDegrees": 172.283792
+        },
+        {
+          "name": "Bellatrix",
+          "altitudeDegrees": 53.213796,
+          "azimuthDegrees": 165.426094
+        },
+        {
+          "name": "Alnilam",
+          "altitudeDegrees": 45.260732,
+          "azimuthDegrees": 163.590903
+        },
+        {
+          "name": "Betelgeuse",
+          "altitudeDegrees": 52.245893,
+          "azimuthDegrees": 153.077416
+        },
+        {
+          "name": "Sirius",
+          "altitudeDegrees": 25.273407,
+          "azimuthDegrees": 149.478428
+        },
+        {
+          "name": "Dubhe",
+          "altitudeDegrees": 34.855715,
+          "azimuthDegrees": 35.351094
+        },
+        {
+          "name": "Alioth",
+          "altitudeDegrees": 20.119827,
+          "azimuthDegrees": 30.910405
+        },
+        {
+          "name": "Alkaid",
+          "altitudeDegrees": 9.94296,
+          "azimuthDegrees": 28.404869
+        },
+        {
+          "name": "Polaris",
+          "altitudeDegrees": 42.897773,
+          "azimuthDegrees": 359.633425
+        }
+      ]
+    },
+    {
+      "sourceUrl": "https://aa.usno.navy.mil/api/celnav?date=2026-03-21&time=04:00:00&coords=42.3400,-82.9850",
+      "rawFixture": "usno-celnav-spring.json",
+      "timeScale": "UT1",
+      "isoInstant": "2026-03-21T04:00:00Z",
+      "latitudeDegrees": 42.34,
+      "longitudeDegrees": -82.985,
+      "stars": [
+        {
+          "name": "Schedar",
+          "altitudeDegrees": 13.259052,
+          "azimuthDegrees": 341.219441
+        },
+        {
+          "name": "Rigel",
+          "altitudeDegrees": 4.119908,
+          "azimuthDegrees": 255.02026
+        },
+        {
+          "name": "Bellatrix",
+          "altitudeDegrees": 16.042098,
+          "azimuthDegrees": 263.928302
+        },
+        {
+          "name": "Alnilam",
+          "altitudeDegrees": 12.869478,
+          "azimuthDegrees": 256.294456
+        },
+        {
+          "name": "Betelgeuse",
+          "altitudeDegrees": 22.238782,
+          "azimuthDegrees": 259.393867
+        },
+        {
+          "name": "Sirius",
+          "altitudeDegrees": 12.741784,
+          "azimuthDegrees": 232.705624
+        },
+        {
+          "name": "Dubhe",
+          "altitudeDegrees": 69.707909,
+          "azimuthDegrees": 14.663731
+        },
+        {
+          "name": "Alioth",
+          "altitudeDegrees": 62.12687,
+          "azimuthDegrees": 47.865744
+        },
+        {
+          "name": "Alkaid",
+          "altitudeDegrees": 54.178446,
+          "azimuthDegrees": 60.865448
+        },
+        {
+          "name": "Polaris",
+          "altitudeDegrees": 42.128977,
+          "azimuthDegrees": 359.210279
+        }
+      ]
+    }
+  ]
+}

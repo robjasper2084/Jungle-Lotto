@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <base href="/"><title>Belle Isle astronomical sky verification</title>
+ <style>
+  *{box-sizing:border-box}:root{color-scheme:dark;font:14px system-ui,sans-serif;background:#07101c;color:#e9f1fb}
+  body{margin:0;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+  #view{min-height:0;overflow:hidden}#sky{display:block;width:100%;height:100%}
+  #controls{padding:8px 14px;background:#101c2c;max-height:35vh;overflow:auto;border-top:1px solid #35506b}
+  #controls>nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,input,select{font:inherit;min-height:40px;border:1px solid #6a8198;background:#172a40;color:#fff;border-radius:5px;padding:6px 10px}
+  button,summary{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #9cceff;outline-offset:2px}
+  #caption{font-size:12px;color:#b7c8dd;margin:8px 0 0}fieldset{border:0;margin:8px 0;padding:0;display:flex;flex-wrap:wrap;gap:10px}label{display:inline-flex;gap:6px;align-items:center}#cinematic-settings{display:none}
+  #guide{display:none}details{margin-top:8px}summary{min-height:32px;padding:6px 0}
+ </style>
+</head>
+<body>
+ <main id="view"><canvas id="sky" tabindex="0" aria-label="Astronomically positioned Belle Isle night sky"></canvas></main>
+ <section id="controls" aria-label="Sky component review">
+  <nav><button id="south" type="button">South · Orion</button><button id="north" type="button">North · Cassiopeia and Ursa Major</button><span id="status" role="status">Preparing the actual sky renderer…</span></nav>
+  <details id="settings"><summary>Game sky controls</summary><h2>Sky and time</h2><fieldset class="sky-settings">
+   <legend>Actual game controls</legend><label>Time <output id="sky-clock" for="sky-hour">00:00</output><input id="sky-hour" type="range" min="0" max="23.95" step=".05" value="0" aria-label="Time of day"></label>
+   <label>Jump to<select id="sky-preset"><option value="">Choose a time</option><option value="0">Midnight</option><option value="12">Midday</option><option value="22">Night</option></select></label>
+   <label><input id="sky-cycle" type="checkbox">Advance time</label><label>Day length<select id="sky-speed"><option value="10">10 minutes</option><option value="20" selected>20 minutes</option><option value="60">60 minutes</option></select></label>
+   <label>Clouds<select id="sky-clouds"><option value="clear">Mostly clear</option><option value="wispy">Wispy</option><option value="scattered">Scattered</option><option value="layered">Layered</option><option value="overcast">Overcast</option><option value="changing">Changing</option></select></label>
+  </fieldset></details>
+  <p id="caption">Component scene using the game’s sky and catalog shaders. No constellation lines or added stars. This is not a full-island or native-performance test.</p>
+ </section>
+ <section id="guide"><p class="credits"></p></section>
+ <script type="module" src="/scripts/fixtures/astronomical-sky.ts"></script>
+</body>
+</html>

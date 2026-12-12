@@ -9,8 +9,8 @@ import {SkyAircraft} from './skyAircraft.ts';
 export class BroaderPresentation {
  private renderer:T.WebGLRenderer;private clock=0;private liveClock=0;private reduced=false;private running=false;private disposed=false;
  private terrain:CinematicTerrain;private atmosphere:WorldAtmosphere;private reflections:SkyReflections;private aircraft:SkyAircraft;private restoreRider:()=>void;
- constructor(scene:T.Scene,renderer:T.WebGLRenderer,sky:T.ShaderMaterial,noise:T.Texture){
-  this.renderer=renderer;this.terrain=new CinematicTerrain(scene);this.atmosphere=new WorldAtmosphere(scene,noise);this.reflections=new SkyReflections(scene,renderer,sky);this.aircraft=new SkyAircraft(scene);
+ constructor(scene:T.Scene,renderer:T.WebGLRenderer,sky:T.ShaderMaterial,noise:T.Texture,stars?:T.Points<T.BufferGeometry,T.ShaderMaterial>){
+  this.renderer=renderer;this.terrain=new CinematicTerrain(scene);this.atmosphere=new WorldAtmosphere(scene,noise);this.reflections=new SkyReflections(scene,renderer,sky,stars);this.aircraft=new SkyAircraft(scene);
   this.restoreRider=installRiderPresentation((target,pose)=>articulateEuc(target,pose,this.clock,this.reduced));
   window.addEventListener('pagehide',this.hide);
  }

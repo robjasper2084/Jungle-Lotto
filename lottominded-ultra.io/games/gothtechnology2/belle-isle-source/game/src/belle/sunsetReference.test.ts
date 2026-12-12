@@ -93,7 +93,11 @@ test('photo lighting retains the original neutral day/night envelope',()=>{
  assert(sunsetPhotoGrade(.09,0,0).warmth>.95);
  const source=readFileSync(new URL('./islandSky.ts',import.meta.url),'utf8');
  assert(source.includes('photoLook.warmth*.20')&&source.includes('photoLook.warmth*.48'));
- assert(source.includes('meteorOpacity')&&source.includes('starUV')&&source.includes('moonDirection'));
+ assert(source.includes('meteorOpacity')&&source.includes('moonDirection'));
+ assert(source.includes("import {CatalogStarField} from './catalogStarField.ts'"));
+ assert(source.includes('new CatalogStarField(scene,renderer,uniforms,starCatalog.stars)'));
+ assert(source.includes('catalogStars.update(starInstant,latitude,longitude,skyClock,reduceMotion)'));
+ assert(!source.includes('starUV'),'the real catalogue replaces the procedural star field');
 });
 test('river layers share uncoated water normals while lagoons retain their optical finish and wakes',()=>{
  const scene=new T.Scene();
@@ -139,11 +143,18 @@ test('optional reference sky preset holds a clear sunset without overriding save
  const elements=Object.fromEntries(ids.map(id=>[id,{value:'',checked:false,onchange:undefined as undefined|(()=>void)}]));
  const options:{value:string;textContent:string}[]=[];
  Object.assign(elements['sky-preset'],{querySelector:()=>options.find(o=>o.value==='17.55')??null,append:(option:{value:string;textContent:string})=>options.push(option)});
+ const inserted:any[]=[];
+ const hourLabel={before:(element:unknown)=>inserted.push(element)};
+ Object.assign(elements['sky-hour'],{closest:(selector:string)=>selector==='label'?hourLabel:null});
+ const createElement=(tag:string)=>({tagName:tag.toUpperCase(),value:'',textContent:'',attributes:{} as Record<string,string>,children:[] as unknown[],
+  setAttribute(name:string,value:string){this.attributes[name]=String(value);},append(child:unknown){this.children.push(child);}});
  let state:SkySettings={hour:12,cycle:true,dayMinutes:60,clouds:'overcast'};let calls=0;
  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
- Object.defineProperty(globalThis,'document',{configurable:true,value:{activeElement:null,getElementById:(id:string)=>elements[id],createElement:()=>({value:'',textContent:''})}});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{activeElement:null,getElementById:(id:string)=>elements[id]??null,createElement}});
  try{
   connectSkySettings({get settings(){return {...state};},get hour(){return state.hour;},configure(next){state={...state,...next};calls++;}});
+  assert.equal(inserted.length,1);const date=inserted[0].children[0];
+  assert.equal(date.id,'sky-date');assert.equal(date.min,'2000-01-01');assert.equal(date.max,'2100-12-31');
   assert.equal(calls,0);assert.equal(state.clouds,'overcast');assert.equal(options.length,1);assert.equal(options[0].value,'17.55');
   elements['sky-preset'].value='17.55';elements['sky-preset'].onchange!();
   assert.equal(state.hour,17.55);assert.equal(state.cycle,false);assert.equal(state.clouds,'clear');assert.equal(state.dayMinutes,60);

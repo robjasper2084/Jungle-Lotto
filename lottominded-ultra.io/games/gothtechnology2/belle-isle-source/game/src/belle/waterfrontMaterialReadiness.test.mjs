@@ -12,6 +12,9 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
+import {reviewedAquaticWorldSource,CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB} from './aquaticWorldSourceProjection.test-support.ts';
+import {reviewedDeerAppearanceWorldSource} from './deerAppearanceWorldSourceProjection.test-support.ts';
+import {canalWorldParent} from './canalWorldIntegration.test-support.ts';
 import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import {reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
@@ -208,25 +211,30 @@ test('wildlife source projection retains both prior integrated and archived auth
 });
 
 test('wildlife projection rejects undeclared changes in every added world integration region and fur rule',async()=>{
- const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url)),source=world.toString();
- for(const [from,to] of [
-  ["from './islandWildlife.ts'","from './other-wildlife.ts'"],
-  ["from './nativeFish.ts'","from './other-fish.ts'"],
-  ["from './displayedWater.ts'","from './other-water.ts'"],
-  ["VITE_BELLE_WILDLIFE_PREVIEW==='1'","VITE_BELLE_WILDLIFE_PREVIEW!=='0'"],
-  ['{shoreline:true}','{shoreline:false}'],
-  ['addNativeFish(scene,data,terrain,water.beachShelf)','addNativeFish(scene,data,terrain,otherShelf)'],
-  ['addIslandWildlife(scene,data,terrain,nature.treeSites)','addIslandWildlife(scene,data,terrain,[])'],
-  ['nativeFish?.setQuality(q);wildlife?.setQuality(q);','nativeFish?.setQuality(q);'],
-  ['present?.chasing?present:null','present'],
-  ['threats:wildlifeThreats','threats:[]'],
-  ['wildlife?.getTargets()??[]','[]'],
-  ['updateWildlife(time,x,z,camera,running);',''],
-  ['shoreline:water.beachStats','shoreline:null'],
-  ['fauna:wildlife?.stats','fauna:null'],
- ]){
-  const changed=source.replace(from,to);assert.notEqual(changed,source,'Wildlife negative control must mutate '+from);
-  assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world wildlife integration/);
+ const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
+ // The intentional fifth fish-environment argument replaces the old four-argument
+ // literal below. Preserve every historical mutation on the exact verified prior
+ // bytes; aquaticWorldSourceProjection.test.ts rejects edits in the raw new region.
+ for(const source of [reviewedAquaticWorldSource('src/belle/world.ts',world),canalWorldParent('src/belle/world.ts',world,'main')].map(bytes=>bytes.toString())){
+  for(const [from,to] of [
+   ["from './islandWildlife.ts'","from './other-wildlife.ts'"],
+   ["from './nativeFish.ts'","from './other-fish.ts'"],
+   ["from './displayedWater.ts'","from './other-water.ts'"],
+   ["VITE_BELLE_WILDLIFE_PREVIEW==='1'","VITE_BELLE_WILDLIFE_PREVIEW!=='0'"],
+   ['{shoreline:true}','{shoreline:false}'],
+   ['addNativeFish(scene,data,terrain,water.beachShelf)','addNativeFish(scene,data,terrain,otherShelf)'],
+   ['addIslandWildlife(scene,data,terrain,nature.treeSites)','addIslandWildlife(scene,data,terrain,[])'],
+   ['nativeFish?.setQuality(q);wildlife?.setQuality(q);','nativeFish?.setQuality(q);'],
+   ['present?.chasing?present:null','present'],
+   ['threats:wildlifeThreats','threats:[]'],
+   ['wildlife?.getTargets()??[]','[]'],
+   ['updateWildlife(time,x,z,camera,running);',''],
+   ['shoreline:water.beachStats','shoreline:null'],
+   ['fauna:wildlife?.stats','fauna:null'],
+  ]){
+   const changed=source.replace(from,to);assert.notEqual(changed,source,'Wildlife negative control must mutate '+from);
+   assert.throws(()=>originalWorldAuthoritySource(Buffer.from(changed),helper),/Exact reviewed world wildlife integration/);
+  }
  }
  const rules=await readFile(new URL('./realisticMaterialRules.ts',import.meta.url)),changed=rules.toString().replace('|deer fur','|deer');assert.notEqual(changed,rules.toString());
  assert.throws(()=>historicalCollisionSource('src/belle/realisticMaterialRules.ts',Buffer.from(changed)),/Exact reviewed wildlife source/);
@@ -272,8 +280,8 @@ const mergedParentPins=[
 test('the exact merged collision and world bytes recover both parents and the same unchanged historical authority',async()=>{
  for(const [file,mergedPin,branchPin,mainPin,historicalPin]of mergedParentPins){
   const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
-  // Only the exact known additive autonomous world may be projected back to
-  // the previously pinned merged source; unrelated edits remain disallowed.
+  // Each aquatic, production and autonomous stage must recover its exact
+  // prior pinned source; unrelated edits remain disallowed at every stage.
   assert.equal(collisionSourceBlob(reviewedAutonomousWorldSource(file,raw)),mergedPin,file+' exact reviewed merge');
   const historical=historicalCollisionSource(file,raw);
   assert.equal(collisionSourceBlob(historical),historicalPin);
@@ -290,8 +298,7 @@ test('merged source qualification rejects undeclared changes in both companion p
  const mutations={
   'src/belle/flightCollision.ts':[
    ['supportRocks===true','supportRocks===false'],
-   ["if(walkRocks&&(s.kind==='rock'||this.gates.get(s)?.open===1))continue;","if(walkRocks)continue;"],
-   ['this.gates.get(s)?.open===1','this.gates.get(s)?.open!==0'],
+   ["if(walkRocks&&s.kind==='rock')continue;","if(walkRocks)continue;"],
   ],
   'src/belle/terrain.ts':[
    ['this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,true)','this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,false)'],
@@ -301,17 +308,35 @@ test('merged source qualification rejects undeclared changes in both companion p
    ['wildlifePreview?createPreviewWater','true?createPreviewWater'],
    ['createWater(scene,renderer,data,terrain,poly,true)','createWater(scene,renderer,data,terrain,poly,false)'],
    ['mirrorBridge(camera,skyLight.sun,quality.effective);',''],
+   ['updateReleasedWildlife(time,x,z);',''],
+  ],
+ };
+ const productionMutations={
+  'src/belle/flightCollision.ts':[
+   mutations['src/belle/flightCollision.ts'][0],
+   ["if(walkRocks&&(s.kind==='rock'||this.gates.get(s)?.open===1))continue;","if(walkRocks)continue;"],
+   ['this.gates.get(s)?.open===1','this.gates.get(s)?.open!==0'],
+  ],
+  'src/belle/terrain.ts':mutations['src/belle/terrain.ts'],
+  'src/belle/world.ts':[
+   ...mutations['src/belle/world.ts'].slice(0,-1),
    ['updateReleasedWildlife(time,x,z,camera);',''],
   ],
  };
  for(const [file]of mergedParentPins){
-  const raw=await readFile(new URL('../../'+file,import.meta.url)),source=raw.toString();
-  const changed=[Buffer.concat([raw,Buffer.from('\n')])];
-  for(const [from,to]of mutations[file]){const text=source.replace(from,to);assert.notEqual(text,source,'Merged negative control must mutate '+file+' '+from);changed.push(Buffer.from(text));}
-  for(const bytes of changed){
-   for(const parent of ['branch','main'])assert.throws(()=>mergedParentSource(file,bytes,parent),/Exact reviewed merged source/);
-   assert.throws(()=>wildlifeOriginalIntegratedSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
-   assert.throws(()=>historicalCollisionSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
+  const runtime=await readFile(new URL('../../'+file,import.meta.url));
+  // Both historical policies retain their original mutation coordinates.
+  const previous=reviewedWoodlandSource(file,reviewedDeerAppearanceWorldSource(file,runtime));
+  const main=canalWorldParent(file,runtime,'main');
+  for(const [raw,controls] of [[previous,mutations],[main,productionMutations],[runtime,productionMutations]]){
+   const source=raw.toString();
+   const changed=[Buffer.concat([raw,Buffer.from('\n')])];
+   for(const [from,to]of controls[file]){const text=source.replace(from,to);assert.notEqual(text,source,'Merged negative control must mutate '+file+' '+from);changed.push(Buffer.from(text));}
+   for(const bytes of changed){
+    for(const parent of ['branch','main'])assert.throws(()=>mergedParentSource(file,bytes,parent),/Exact reviewed merged source/);
+    assert.throws(()=>wildlifeOriginalIntegratedSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
+    assert.throws(()=>historicalCollisionSource(file,bytes),/Exact reviewed (world wildlife integration|wildlife source)/);
+   }
   }
  }
 });
@@ -319,7 +344,11 @@ test('merged source qualification rejects undeclared changes in both companion p
 test('warmup ownership additions reconstruct exact prior world and reject every edit or unknown byte',async()=>{
  const file='src/belle/world.ts';
  assert.deepEqual(Object.keys(warmupOwner.inputs),[file],'The ownership receipt has no other source authority');
- const pin=warmupOwner.inputs[file],raw=reviewedWoodlandSource(file,await readFile(new URL('../../'+file,import.meta.url))),original=Buffer.from(raw);
+ const runtime=await readFile(new URL('../../'+file,import.meta.url)),savedRuntime=Buffer.from(runtime);
+ // Ownership mutation offsets belong to the exact current-main world. The
+ // separate aquatic test covers all four new raw-source spans and old inputs.
+ const pin=warmupOwner.inputs[file],raw=reviewedAquaticWorldSource(file,runtime),original=Buffer.from(raw);
+ assert.equal(collisionSourceBlob(reviewedDeerAppearanceWorldSource(file,runtime)),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB,'Exact merged aquatic runtime source');
  assert.equal(pin.previousBlob,'f6123b75ea02179f08f5aa3e7fdbf4b12c456833','Previous world authority is immutable');
  assert.equal(pin.previousBlob,productionProjectionInputs[file].integratedBlob,'Ownership/production pin chain');
  assert.equal(gpuCandidate.inputs[file],undefined,'Ownership and GPU receipts have separate raw inputs');
@@ -350,12 +379,16 @@ test('warmup ownership additions reconstruct exact prior world and reject every 
   assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
  }
  assert.deepEqual(raw,original,'Ownership projection cannot mutate the runtime source');
+ assert.deepEqual(runtime,savedRuntime,'Normalization cannot mutate the merged runtime source');
 });
 
 test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
- const world=await readFile(new URL('./world.ts',import.meta.url));
- assert.equal(collisionSourceBlob(reviewedWarmupOwnerSource('src/belle/world.ts',world)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
- const prior=reviewedProductionSource('src/belle/world.ts',world);
+ const world=await readFile(new URL('./world.ts',import.meta.url)),helper=await readFile(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
+ assert.equal(collisionSourceBlob(reviewedDeerAppearanceWorldSource('src/belle/world.ts',world)),CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB);
+ const main=reviewedAquaticWorldSource('src/belle/world.ts',world);
+ assert.equal(collisionSourceBlob(main),warmupOwner.inputs['src/belle/world.ts'].integratedBlob);
+ assert.equal(collisionSourceBlob(reviewedWarmupOwnerSource('src/belle/world.ts',main)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
+ const prior=reviewedProductionSource('src/belle/world.ts',main);
  assert.equal(collisionSourceBlob(prior),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
  const restored=reviewedAutonomousWorldSource('src/belle/world.ts',world);
  assert.equal(collisionSourceBlob(restored),AUTONOMOUS_WORLD_PREVIOUS_BLOB);
@@ -365,7 +398,9 @@ test('autonomous additions reconstruct exact original world and reject every unp
  for(const [from,to] of [
   ['AutonomousUnicyclist','UnauthorizedUnicyclist'],
   ['preloadUnicyclist:()=>unicyclist.preload()','preloadUnicyclist:()=>Promise.resolve()'],
+  ['prepareNearbyBerths:(x:number,z:number,view:T.Camera)=>docks.prepareNear(x,z,view)','prepareNearbyBerths:()=>Promise.resolve()'],
   ['await warmLandmarkPrograms(renderer,root,view,scene);',''],
+  ['docks(x,z,time,camera);','docks(x,z,time);'],
   ["from './autonomousJetsonPatrol.ts'","from './fakePatrol.ts'"],
   ['roadFleetVehicles??[]','[]'],
   ["has('check')","has('ignore-safety')"],
@@ -378,6 +413,9 @@ test('autonomous additions reconstruct exact original world and reject every unp
   const candidate=Buffer.from(changed);
   assert.notEqual(collisionSourceBlob(candidate),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
   assert.throws(()=>mergedParentSource('src/belle/world.ts',candidate,'main'),/Exact reviewed merged source/);
+  assert.throws(()=>wildlifeOriginalIntegratedSource('src/belle/world.ts',candidate),/Exact reviewed world wildlife integration/);
+  assert.throws(()=>historicalCollisionSource('src/belle/world.ts',candidate),/Exact reviewed world wildlife integration/);
+  assert.throws(()=>originalWorldAuthoritySource(candidate,helper),/Exact reviewed world wildlife integration/);
  }
 });
 
@@ -387,7 +425,8 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   // A reviewed candidate must pass both exact historical source identities.
   // Independently reconstruct the intervening bytes before testing the old pin.
   const candidate=gpuCandidate.inputs[file];
-  let productionRaw=reviewedWarmupOwnerSource(file,raw);
+  const main=reviewedAquaticWorldSource(file,raw);
+  let productionRaw=reviewedWarmupOwnerSource(file,main);
   if(candidate){
    assert.equal(collisionSourceBlob(raw),candidate.integratedBlob,'Raw GPU candidate source '+file);
    assert.equal(candidate.previousBlob,pin.integratedBlob,'GPU/production pin chain '+file);
@@ -406,10 +445,11 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   }
   assert.equal(collisionSourceBlob(productionRaw),pin.integratedBlob,'Raw reviewed production source '+file);
   assert.equal(collisionSourceBlob(reviewedProductionSource(file,productionRaw)),pin.previousBlob,'Original production-only projection '+file);
-  const projected=reviewedProductionSource(file,raw);
+  const projected=reviewedProductionSource(file,main);
   assert.equal(collisionSourceBlob(projected),pin.previousBlob,'Original reviewed source '+file);
   assert.deepEqual(raw,original);
   const changed=Buffer.concat([raw,Buffer.from('\n')]);
+  assert.deepEqual(reviewedAquaticWorldSource(file,changed),changed,'Unknown aquatic input must remain unqualified '+file);
   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown input must remain unqualified '+file);
   for(const edit of pin.edits){
    if(!edit.length)continue;
@@ -423,7 +463,7 @@ test('only exact forest staging and gate edits reconstruct the previous producti
  const previous={'src/belle/flightCollision.ts':'cdb6976473be63a7f9ac029ea388b6c4e7778d4d','src/belle/world.ts':warmupOwner.inputs['src/belle/world.ts'].integratedBlob};
  assert.deepEqual(Object.keys(woodland.inputs),Object.keys(previous));
  for(const [file,pin] of Object.entries(woodland.inputs)){
-  const raw=reviewedRiverSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+  const raw=reviewedRiverSource(file,canalWorldParent(file,await readFile(new URL('../../'+file,import.meta.url)),'main'));
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
   assert.equal(pin.previousBlob,previous[file]);
   const restored=reviewedWoodlandSource(file,raw);
@@ -441,7 +481,7 @@ test('only the three reviewed river edits reconstruct the forest world source',a
  const file='src/belle/world.ts',pin=river.inputs[file];
  assert.deepEqual(Object.keys(river.inputs),[file]);
  assert.equal(pin.edits.length,3);
- const raw=await readFile(new URL('../../'+file,import.meta.url));
+ const raw=canalWorldParent(file,await readFile(new URL('../../'+file,import.meta.url)),'main');
  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
  assert.equal(pin.previousBlob,woodland.inputs[file].integratedBlob);
  const restored=reviewedRiverSource(file,raw);

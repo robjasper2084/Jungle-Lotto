@@ -1,4 +1,5 @@
 import {DefaultLoadingManager} from 'three';
+import {packedStartupUrl} from './startupAssets.ts';
 import pins from './assetPins.json' with {type:'json'};
 import vehiclePins from './vehicles/assetPins.json' with {type:'json'};
 import cadillacHeroPins from './cadillacHeroPins.json' with {type:'json'};
@@ -17,7 +18,7 @@ export function configureAssetDelivery(){
 
  // The skyline is a modest, required first-view model. Begin its transfer
  // early; do not preload the 30 MB landmark archive or every selectable vehicle.
- // Reuse exact immutable URLs so the GLTFLoader fetch can share the HTTP cache.
+ // Match the loader's exact request so the browser can reuse its preload.
  const head=document.head;
  if(head){
   const hinted=new Set(Array.from(head.querySelectorAll<HTMLLinkElement>('link[data-belle-asset-hint]')).map(link=>link.href));
@@ -28,7 +29,9 @@ export function configureAssetDelivery(){
    link.dataset.belleAssetHint=rel;head.append(link);hinted.add(href);
   };
   for(const origin of new Set(pinSets.map(group=>new URL(group.base).origin+'/')))hint('preconnect',origin);
-  const skyline=urls.get(new URL('./belle/detroit-skyline.glb',document.baseURI).href);
+  const skylinePath='./belle/detroit-skyline.glb',packedSkyline=packedStartupUrl(skylinePath);
+  // Packed startup assets use fetch directly, bypassing the pinned GLTF URLs.
+  const skyline=packedSkyline?new URL(packedSkyline,document.baseURI).href:urls.get(new URL(skylinePath,document.baseURI).href);
   if(skyline)hint('preload',skyline);
  }
  DefaultLoadingManager.setURLModifier(url=>{const canonical=new URL(url,document.baseURI);canonical.search='';canonical.hash='';return urls.get(canonical.href)??url;});

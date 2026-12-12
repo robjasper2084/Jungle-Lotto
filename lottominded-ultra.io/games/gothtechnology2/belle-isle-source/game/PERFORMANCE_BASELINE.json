@@ -1,4 +1,658 @@
 {
+  "canalProductionIntegration20261212": {
+    "schema": 1,
+    "date": "2026-12-12",
+    "timeZone": "America/New_York",
+    "assignment": "Canal candidate integration with production river, freshwater, woodland and Live Earth changes",
+    "branch": "upgrade-redesign",
+    "pullRequest": 406,
+    "actualModels": {
+      "integration": "GPT-6 Astra Pro",
+      "architectureAndSourceProof": "GPT-6.3 Astra High",
+      "nativeFishIntegration": "GPT-6.2 Sol High",
+      "startupCIAudit": "GPT-6.2 Sol Medium"
+    },
+    "branchParent": "7e6f733ee3272a8253e62de042498b35ec32c93f",
+    "featureSourceParent": "f5626141760dd0e5a7488a93db9807741c4389e7",
+    "productionParent": "615b0772dafd3c1c3a0e3d589c30460461606760",
+    "sourceCommit": "b4259148d6ab03a6acb14798a68939091864b4be",
+    "sourceTree": "89ba7f4bae1903cf5495761be1ef16e83b5d8d8a",
+    "worldBlob": "ae76cd503cebfc32f76dc9204ba995a936ef79b3",
+    "status": "Integrated draft candidate. Frozen-source application, type, shader and both game build checks passed. Release qualification remains incomplete.",
+    "applicationTests": {
+      "groups": 16,
+      "tests": 3402,
+      "pass": 3398,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 4,
+      "groupsDetail": {
+        "tests": [
+          16,
+          32,
+          26,
+          1,
+          212,
+          2326,
+          7,
+          257,
+          51,
+          42,
+          50,
+          19,
+          192,
+          134,
+          5,
+          32
+        ],
+        "pass": [
+          16,
+          32,
+          26,
+          1,
+          212,
+          2322,
+          7,
+          257,
+          51,
+          42,
+          50,
+          19,
+          192,
+          134,
+          5,
+          32
+        ],
+        "fail": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cancelled": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "skipped": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "logSha256": "a8a8bfddecef01326f4d5d830a147fa0e0fe72441f0db5c22f1fa95ef87194db",
+      "sourceTree": "89ba7f4bae1903cf5495761be1ef16e83b5d8d8a",
+      "canonicalCommit": "b4259148d6ab03a6acb14798a68939091864b4be",
+      "singleFullInvocationClean": true
+    },
+    "typeScript": {
+      "command": "npm run check",
+      "passed": true,
+      "logSha256": "292857eef287b010f0874d2b43a053545206c0858aea9b1088322f95cd547f8b"
+    },
+    "protectedRunnerBlob": "3b56571380a6a64ff4c04b53853e226a51fe8f6f",
+    "protectedRunnerUnchangedFromBothParents": true,
+    "startupNodeTests": {
+      "tests": 99,
+      "pass": 99,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "logSha256": "ce3d758ae509486d566f08593b9ce154298c2796049559a3759684083efa7e86"
+    },
+    "skyHandoffFocusedTests": {
+      "tests": 29,
+      "pass": 29,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "logSha256": "981c054c4ce6d1cf600e33cc2f2fb6af746ddc81de3460233e6a9cc68511a296"
+    },
+    "sourceProof": {
+      "isolatedTests": 178,
+      "fail": 0,
+      "skipped": 0,
+      "mergedNegativeControls": 60,
+      "parentInverseSpans": {
+        "branch": 6,
+        "main": 4
+      },
+      "historicalAssertionsAndPinsRetained": true,
+      "isolatedResultNotFullTreeQualification": true
+    },
+    "nativeFishSupport": {
+      "focusedTests": 24,
+      "productionRiverCPUComparisonSamples": 16,
+      "sameRuntimeComparison": true,
+      "browserOrGPUValidation": false,
+      "scope": "Production river=true without environment inputs matches matrices, geometry, phase arrays, capacities and stats. The river=false wildlife preview deliberately preserves the feature branch legacy geometry and camera rule. Only permanent beach schools consume environmental current/wake responses."
+    },
+    "canalShaderCheck": {
+      "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "vendor": "Mesa",
+      "version": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+      "three": "185",
+      "supplementalShaderCheck": true,
+      "nativePerformance": false,
+      "renderedPixels": false,
+      "passed": 96,
+      "failed": 0,
+      "reportSha256": "60afaa57b324ae8c0b9ade78e62acaa7bf56d7344ecbc963eab06849bc124df2",
+      "programSha256": [
+        "f990e3a37977296c552ce1c490202ff59504caa44e56a9a4427f6b2f3b849be7",
+        "506a774f88bed74f749685921542e2b8959247d023d8b78d711334c637e92b0e",
+        "46a5ce94bec94529f5b6362046e0ff8dd6f5f5e25334226bc355c79df4177471",
+        "76019fa519c5c1887c55325d34141f09f8181e8ab5220fcbafd238db1f8639ca",
+        "c92012c55bb53e3f20871652bc19c92765eff1d76c0b9adf65eec56dd121c95c",
+        "8c439cac8231169414f8b04df4cd5ef51dc1609b2aa1d8f499459e5f439a2288",
+        "768c2335249f70ca1dc1b02dc9ec8827711a1ad4e1e80fda3856e86b4daaea58",
+        "5d531705f2f177c7e509d3a41d140e898207eabfb1e3e2c6bea251cdb3097299",
+        "4b3a5da502eeebcc86bc6fb045ffb497980b533b0778222623828e1c21dba7cc",
+        "95d39219d0304c2a8dad5e3e6a8127586faf8ae43ae6869ff2a5bb5241bdb129",
+        "b93682c210b66d093625ffd50531364d9b5d0bb2e71f87f0700852a5ba9d519b",
+        "7a85c3e9bb6e29b291421ee13850406d4df391647f581c81e401b2c9b38d09c5",
+        "84ad3eaa63626d33f2e06561f9c3d2886dc744f062b559f08fd18fad4c5e54e8",
+        "81e20d08815a7cc059d54b5e278d91a8aca8e6e33ced9b4bc59de349b558481f",
+        "3e7c046668b8165ffb4c9b5ef64956a9b109930c3ec066dfb8b1d30daadb2494",
+        "e933577e37374006ca844ee97eee81f6d2d7673c9bf6ff1c286eeec47ab1f9dc",
+        "9e36f9d140c6f322e3989cc6c2ff03a8bc69774d77414473039d5d87040a030d",
+        "5b57101313450e7d5c492cb82467f22ee3978fb5bbc1048bd7d22ce9d95ad628",
+        "4b2450ebd4f9fd3aae8b2aff9f3ba896a91a69966e71ba4967bf0b1aa807e364",
+        "bf1ba28bdf7d1684bd4ef648b6122741141d9d8b182ec1d046c83b5936b3507b",
+        "4d91502c8061514c47c2b780725ac985eb5bfec3d93b996430b23e46adf44a0a",
+        "76e7200ec13d09ac806b783e8fa194065dcffd19bfb2a46ed65234e1501c7136",
+        "effc5c5439854f8ef52cc4f5362ade0526ab17bda3a9ea3abe0ee3eae4c55ae0",
+        "4b2d9cb98c08f8a60b415ab085d4f3f91f257d76ae95ce3be1239ead4aa317bd",
+        "3b85eb38537d22dd8e92beea0e4da71a3d16733b75011a866eabccde1230f9dd",
+        "785ec1674bc2dacd0ab256fa578e454e1434a4f3f8a7d926efbe1baff1a8e0da",
+        "19139967c46afccc037ae8a7a67ab841a6d89239fbb620f948d80a814acf17ec",
+        "7a4fd4f0970ded31b001b2f2b0c8eaecb936df11f2f40f1b6ec0bc35bb2130d8",
+        "5fc1949a88e6ca0de2ea90b94e697a9855779e3698eef492de99a03d026c1fb6",
+        "ccc10f0ac2b1d02accbc97979bad5363e2d5b90f71afb2ab16e9967042b2d7c0",
+        "30c62368f427c61d7e29b33f59a54db3984de9c288b37d65125ede22dd264010",
+        "b20dee88b3ecadb79cf5dfba917b8a52d048b81be04160d3bddd38189ebb73f1",
+        "420a68ad918c49118aaea20cb82d6e4a07291a8571555302e44fedbbd170d43d",
+        "2f828f8f4e7b3b2419233d133ecc8a1dd1f644d3e7c6ed6a1ba8573f0a24b6f5",
+        "def739c4951ac484265267d122e7772ef1f5ae366e022b35cd231c24329c0b3d",
+        "b10be6a99977c055800361490e4a452cccbacf0b48a8ed6544d1380c3e520c56",
+        "289bebd33628aa51f0c2c73f8b3deec409889144d2ebebaa9742acb89e973221",
+        "ac7de219f12653b9bca0366e576d32e4697676cf39f0f5db5580e82b3693bd3a",
+        "a0f8752f6856f1ce0d23f323b44b3a8f33c7be85af7865d834d9b6afd559ec06",
+        "13988c13fc1c131cd1b3a19b3e6135463746a7232614e91457059e8116928a3d",
+        "34d51fb26bb695218c93cc919e310d975622d6d61c04aeeefa9203724e292290",
+        "bd1a2912207784b8ffb89c38299000ef1e85fcc3e11adf53bdaeab5c089abd31",
+        "05c351d862d78c6c788896fc712f6ebefa22cb12459f205022d84ada7dfde0eb",
+        "d199557e72fe737c64e5dfb14870eeeea5f01fe1e783cfc5b201f2a9326d5618",
+        "4a9cd672c81d465f3aad33fc56ddce28bec7968bb386862af9707a8da98ea3ea",
+        "090bba77e32a4edc44ae2577538c889c1cea6991b3e3c82e0ef7562c635ca3d1",
+        "582b5fb1650e1abf461c1bfa8da1eb1517ac89e9f65be7762b3a1ceda57c6640",
+        "30f7ca64d66a89b98b9a854623f67136fa2a1ad177b7fd61036220e6f5e8f34f",
+        "e8ee5ccdd0ba9f4dd6ae0d3ff3bf9f60b7f141b4632143374ec523f0b95a20ba",
+        "a20039b7c0f0850d0b6026d38bcf59adcf255442a22004fc6828fe6597fd7d4b",
+        "6530bddc8583113f88eb3d9f5abcbb29ce7a581172a2f8816912b8f18b80e206",
+        "ea4882e14d44ad392a408462da4f32248d4117e4bec69e5861ddf7531241f1db",
+        "0d3dbc090e8a9d75002194693c6d7ddbf840598ae13609ecdcd0d79126d969e8",
+        "787f2def69477b1ce94a4d785f4417a522930724e2fa1c2c9f3beecbc27ddd4c",
+        "2ef39e4fddb0256240362de112382073c43b9e4dd1f6e2c28eba49c9c2e5f899",
+        "9dde44be52564b72896e3310ec120b12d1f393604361b4510ea74fd61b3d53fb",
+        "ec42785d1db9f7b5602364288530c70efb08480fd6f9c1ad5577fa455d719598",
+        "3c7ae4e6dd78f2fc444775098d6cf0816da70e6b3dc052e6c6159275fd5392e2",
+        "1c77b529fe4c2ecc2b9223cdaa3c9dd142dfd60c9f188c668390b950565eb524",
+        "4536d995acc7bf677a546d644d80a3d489700bb2a58ef3ed9b0f616162a9e410",
+        "b8f890d8b26f4aa6917590f61facd28019e3c26572f004f30dc49dae64f767a2",
+        "aa593eecbe4eb11780c1c3afc6bfe82a7c18d89326333b86589953848e2a31fd",
+        "7f3e7f6e802d7d63c5d72a3b53ccb3a5b7b246599ab3ac86f13d0777ba35c71b",
+        "040b2942de5cc451396b14c8e1c5768e31b2e4869767e3971bfeba9c4c153f1f",
+        "f799255d091b68dad0f49b8e717f5bd0e23baa27f7fa48f5890550fc15f2364b",
+        "e096a13b7b21bef90465307ac59adf076136b28b52e0fb0ce16f936031d2b863",
+        "1e91f9384f9eb9dd2a34b1df809dd22fda78f6207e6663fe44239f1d0cbb84d4",
+        "4e6b31995dd648424f496218bb404f8d640d2e03de31f104e2689f2d3e10280d",
+        "bae36d3d80b23502afb3c4703f0940634895bd3489b228c6c289eae8d442771e",
+        "9391e897dfcb47b6d4823ab8ebb9d93dfe94fc4ef92b2c3a7cd8c9a2ebe12b24",
+        "e33e34e8504e5b6071fd14e345c04ded5d1e3c6bf070c2380e14f9db9a97724b",
+        "32725b6ad79e9a28570e5885ee3f23c7c99b19f55866ae730ebed28e09a3c967",
+        "4c097a5ce53e4ceadf6298f3f625a27bc7595500b62b5acb656f1b161e049757",
+        "4a9bb3127ad5d048ffcbc9191939ad2482c7e9fef57a2b2de0cb45dd11dbeb7c",
+        "4f354343cc2bc1197522f759aa9ce3dcbcdceaa17bd77f86d82c92330e7f8bc8",
+        "1ce1ddd17306305b97b0ea80ce58defd617a39e2a7627f492e3184fde0bba630",
+        "ce787a2a97a4f870cb90f3e028c190db0e3097526af8e84a8f92ced9f9f0794a",
+        "7287a24a38d7ce83685ebbb39a841e112fd4f00c1e2ca1f5a94812816fc13729",
+        "e7577d3e09000804c9db057145ebb7ec3ad2bd58f4ab1e2e862f309d201d7e5c",
+        "95c943280355197b4ecd8cfa25b48c0432f3dbe22c5907afa589e13e87b4b2f1",
+        "6e6dfff84d3d0f42653adbb367919bdbb7b7066de796615267d700fd2b93fc43",
+        "59a399057f9de3ea250345b8e9da910f4b962e3014ca6347877733f91c81a099",
+        "34e26714277598346461d71c0bce64469f0902edc09bcdb7ab069db4cf767262",
+        "eb470eb9513314c8ca3a8ec607df85e275ae2889a3364c54438e2233cd1362ab",
+        "ccd12258453640d2ac0795073fc9c87c598848a18883de0621e333af838e4eb0",
+        "993081fe1cbd8723de1811b904cb3c7bd69d477b6ae5a12e53e1f62d5645b6e0",
+        "c96c5d51d10c844783fcddf67b7c04309b675217487023ca8d99a6968c371808",
+        "7b2be7b3a9d1bc50b1b068bd35cd53166973c33ede2e9d987f8ee2ad807ef46c",
+        "92d33e0fdbe5218c71d8ed0b6b7c48af9b55c8508bfc20c55e49a57d4e53adff",
+        "9113ab65a6de45b7ff6a57ae2d9c0b0d119b6a831edce942e982c13a1376fc66",
+        "edc537a833e7e116475049ab1103d7756638935d74e089bc82ca80322a153fed",
+        "d8db231276fc84c828d418c9f1897250aee938853d2b0d2f9fe8bf4aa83be992",
+        "f7358891dcb82dca5c980330fc68155a4f04d8ab77a32cce13ca6eb96174de73",
+        "aeb90f7477702aa2b82c2ebfd639c31e1054d0903b850f66b872a4df0314ec71",
+        "cf6284d70e5a820fb1b883c5321283ca7df4450f2bd4b1b7fb86b59978062923",
+        "e9e4c4a12b360ae60dfba33dad7b8b8062a27a17db629c2af492cb709cc289db"
+      ]
+    },
+    "skyShaderCheck": {
+      "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "vendor": "Mesa",
+      "version": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+      "three": "185",
+      "supplementalShaderCheck": true,
+      "nativePerformance": false,
+      "renderedPixels": false,
+      "passed": 2,
+      "failed": 0,
+      "reportSha256": "544d83d4bc2065834a460f3ee2acf3ae25f0724d4664162322a755eb42097231",
+      "programSha256": [
+        "35ac71aad34db70e357528b81cc5d832ddcfe3999e9e99acc2862a7dfb93e3d8",
+        "17a56a2ed42e37d030a4945d56af613531f4b9c8e9e9b8e18a68c7d1c0551d36"
+      ]
+    },
+    "shaderScope": "Actual expanded r185 shader sources, compiled and linked by Mesa llvmpipe GLES. Canal capture spans both water constructors, river off/on, canal off/on, zero/five spotlights and display/linear output. It selects lagoon/bank/stone/canal-plant programs, not the new river surface or freshwater atlas materials. Two additional programs compile the actual combined Live Earth/catalog sky. These are not browser or rendered-pixel checks.",
+    "gameBuilds": [
+      {
+        "sourceCommit": "b4259148d6ab03a6acb14798a68939091864b4be",
+        "sourceTree": "89ba7f4bae1903cf5495761be1ef16e83b5d8d8a",
+        "sourceCleanBeforeBuild": true,
+        "mode": "existing",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_RIVER_REALISM": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "0"
+        },
+        "fullPagesPackage": false,
+        "logSha256": "af06d171980c588ec57b7a8522ada3c6d05f06ba82bf861f4114034f5aea1fa8",
+        "files": 284,
+        "bytes": 289122755,
+        "generatedStatsRestored": [
+          "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/research/street-detail-stats.json"
+        ],
+        "publicInputMismatches": [],
+        "assetManifestSha256": "2763f9344ca52de4251970cb66833ed3d28359945767439d1774e99142dc831d"
+      },
+      {
+        "sourceCommit": "b4259148d6ab03a6acb14798a68939091864b4be",
+        "sourceTree": "89ba7f4bae1903cf5495761be1ef16e83b5d8d8a",
+        "sourceCleanBeforeBuild": true,
+        "mode": "enhanced",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_RIVER_REALISM": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "1"
+        },
+        "fullPagesPackage": false,
+        "logSha256": "6bc2ce0e4a4f6341ee566be8cde02c13fa1247c30912d26b9936f291e360b5aa",
+        "files": 284,
+        "bytes": 289122755,
+        "generatedStatsRestored": [
+          "lottominded-ultra.io/games/gothtechnology2/belle-isle-source/research/street-detail-stats.json"
+        ],
+        "publicInputMismatches": [],
+        "assetManifestSha256": "2763f9344ca52de4251970cb66833ed3d28359945767439d1774e99142dc831d"
+      }
+    ],
+    "assetIdentity": {
+      "sourceCommit": "b4259148d6ab03a6acb14798a68939091864b4be",
+      "sourceTree": "89ba7f4bae1903cf5495761be1ef16e83b5d8d8a",
+      "identicalAssetManifest": true,
+      "identicalMediaInventory": true,
+      "mediaFiles": 204,
+      "onlyExisting": [
+        "assets/deerHerd-BBGvcGpm.js",
+        "assets/fleetChoice-jHJKxj49.js",
+        "assets/index-eMYIOdCQ.js",
+        "assets/jeffersonEcology-BxprGLsx.js",
+        "assets/jeffersonPhotoMaterials-DlVYFWqN.js",
+        "assets/main-pKGuACce.js",
+        "assets/onlineRooms-Cka7UUR3.js",
+        "assets/riverPilot-DnIkk_mM.js",
+        "assets/seabreacherZInteriors-DuRrvwza.js",
+        "assets/seabreacherZPreviewReview-NcjHtzdc.js",
+        "assets/spatialAudioSettings-BA-BcyTI.js",
+        "assets/wintergarden-C6r_pjr8.js",
+        "assets/worldWeather-PZBVRdDm.js",
+        "assets/zHost-Crs0YyRf.js"
+      ],
+      "onlyEnhanced": [
+        "assets/deerHerd-CgfChHKw.js",
+        "assets/fleetChoice-VrR_Awlt.js",
+        "assets/index-Cg5x-wD1.js",
+        "assets/jeffersonEcology-Ciw7OyI8.js",
+        "assets/jeffersonPhotoMaterials-BGYltEgG.js",
+        "assets/main-Mbxdr6O1.js",
+        "assets/onlineRooms-Bi6GwG2_.js",
+        "assets/riverPilot-DXHzOwcR.js",
+        "assets/seabreacherZInteriors-CQnNiWDF.js",
+        "assets/seabreacherZPreviewReview-CuGetu2n.js",
+        "assets/spatialAudioSettings-RI5UJ60-.js",
+        "assets/wintergarden-C8s1T3EV.js",
+        "assets/worldWeather-Oq_BUGvP.js",
+        "assets/zHost-C8LYobml.js"
+      ],
+      "changedSharedPaths": [
+        "index.html"
+      ],
+      "publicFiles": 246,
+      "publicBytes": 358273418,
+      "publicInputMismatchesAfterBothBuilds": [],
+      "fullPagesPackage": false
+    },
+    "flags": {
+      "VITE_BELLE_CANAL_REALISM": "Default off; 1 enables the candidate material appearance",
+      "VITE_JEFFERSON_ECOLOGY_PREVIEW": "Required for canal ecology",
+      "VITE_BELLE_RIVER_REALISM": "Independent; production workflow enables it"
+    },
+    "priorStartupBrowserReceipt": {
+      "sourceCommit": "f5626141760dd0e5a7488a93db9807741c4389e7",
+      "workflowRun": 49030258345,
+      "passed": true,
+      "cases": [
+        "desktop",
+        "phone",
+        "phone-landscape"
+      ],
+      "qualifiesThisIntegratedSource": false,
+      "reason": "Production changes three recorded thumbnail source files. The existing startup workflow now watches all recorded source paths and requires fresh evidence for the integrated source."
+    },
+    "qualifiedNativePerformance": false,
+    "physicalM1iPadVerified": false,
+    "fullWorldRenderedVisualAcceptance": false,
+    "fullPagesPackageVerified": false,
+    "requiredReleaseGates": {
+      "nativeGpuReadinessDeadlineMs": 3000,
+      "nativeRideSeconds": 90,
+      "desktopP95MaximumMs": 50,
+      "desktopP95PreferredMs": 40,
+      "intervalsAbove250Ms": 0,
+      "physicalM1iPadRequired": true,
+      "fullPagesMaximumMiB": 1024,
+      "highUltraGraphicsAndCollisionRequirementsRetained": true
+    },
+    "remainingVisualReview": "Inspect complete canal views for foliage overlap between the independently placed canal ecology and freshwater detail pools, plus High/Ultra appearance, shadows, reflections and collisions. No new full-game screenshots or native frame-time result is supplied by this integration.",
+    "evidenceScope": "The frozen working tree exactly matches sourceCommit/sourceTree. Both builds ran from a clean detached checkout of that canonical commit with GITHUB_SHA set to it. Subsequent record updates contain documentation and validation data only."
+  },
+  "canalMaterialRealismCandidate": {
+    "date": "2026-12-12",
+    "assignment": "Opt-in canal material realism and shallow-stone upload reuse",
+    "branch": "upgrade-redesign",
+    "pullRequest": 406,
+    "actualModels": {
+      "integrationAndReview": "GPT-6 Astra Pro",
+      "materialImplementation": "GPT-6.2 Sol High",
+      "poolOptimizationAndSourceAudit": "GPT-6 Astra Pro"
+    },
+    "baseCommit": "0a7fcfc6959e8edd09ee9a4669b2815ca0220338",
+    "productionObserved": "74a3a0617d4215f5e6c360ee075de398db8357db",
+    "sourceCommit": "19b8cb5bfca37c62c0d5c72d8f5522da6fefc041",
+    "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+    "optimizationCommit": "04187745ddbe43b7863f4089a9911c22c0b27729",
+    "status": "Default-off draft preview. Source, unit, shader and build checks complete; rendered appearance, native and physical-device acceptance remain unverified.",
+    "flags": {
+      "VITE_BELLE_CANAL_REALISM": "1 enables appearance; default off",
+      "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1 also required"
+    },
+    "applicationTests": {
+      "scope": "All 14 original npm test groups, retaining successful first ten groups and rerunning the failed wildlife group plus the remaining original commands after restoring tracked sparse-checkout inputs. The single full invocation was not a clean exit.",
+      "groups": 14,
+      "tests": 3318,
+      "pass": 3314,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 4,
+      "singleFullInvocationClean": false,
+      "protectedRunnerUnchanged": true,
+      "newRealismTests": 6,
+      "newShallowPoolTests": 4,
+      "initialInputFailures": [
+        "First attempt: contactGroundCache could not read the original shared Elmwood rider assets from the sparse checkout.",
+        "Second attempt: two wildlife provenance tests could not read the tracked belle-wildlife-evidence.yml workflow."
+      ],
+      "repair": "Restore the exact tracked inputs. No test assertion, runtime source or acceptance threshold was changed to resolve these failures. Rerun wildlife and execute the remaining original Seabreacher, precision-camera and star groups."
+    },
+    "typeScript": {
+      "application": true,
+      "controlledFixture": true
+    },
+    "shaderCheck": {
+      "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "vendor": "Mesa",
+      "version": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+      "three": "185",
+      "supplementalShaderCheck": true,
+      "nativePerformance": false,
+      "renderedPixels": false,
+      "passed": 96,
+      "failed": 0
+    },
+    "gameBuilds": [
+      {
+        "sourceCommit": "19b8cb5bfca37c62c0d5c72d8f5522da6fefc041",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "mode": "existing",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "0"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      },
+      {
+        "sourceCommit": "19b8cb5bfca37c62c0d5c72d8f5522da6fefc041",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "mode": "enhanced",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "1"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      }
+    ],
+    "assetIdentity": {
+      "trackedPublicFiles": 246,
+      "trackedPublicBytes": 358273418,
+      "publicMismatchesAfterBothBuilds": [],
+      "identicalEnabledDisabledAssetManifest": true,
+      "generatedResearchChange": "Only street-detail-stats.json buildMs changed; its exact committed bytes were restored."
+    },
+    "componentFixture": {
+      "typechecked": true,
+      "bundled": true,
+      "actualBrowserPassed": false,
+      "blockedBeforeNavigation": true,
+      "reason": "Chromium launcher has no browser binary. The official Playwright browser installation was denied by the environment (HTTP 403); no browser screenshots or rendered-pixel results were obtained.",
+      "errorRetention": "Source review fixed consumed gl.getError evidence by retaining observed errors cumulatively.",
+      "limits": [
+        "Controlled mapped components omit full-island scenery and native readiness.",
+        "Browser motion assertion observes the combined water/plant image, not isolated plant pixels.",
+        "Fixture uses displayed-water clock fallback; WorldWeather pause/reduced behavior is covered by unit tests."
+      ],
+      "connectedBrowserAttempt": "Connected Chrome could not reach the workspace loopback preview: ERR_CONNECTION_REFUSED.",
+      "cloudBrowserAttempt": "Cloud Chrome also could not reach the workspace loopback preview. Observation/reporting on the internal error page was blocked by URL policy. Automatic approval review then rejected opening the implementation guide on GitHub as an alternate navigation. Browser attempts stopped; no rendered evidence was obtained.",
+      "browserPageMarked": false
+    },
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "fullWorldRenderedPixelEquivalence": false,
+    "fullPagesPackageVerified": false,
+    "nativeGpuDeadlineMs": 3000,
+    "unchangedRequirements": {
+      "gameplaySeconds": 90,
+      "desktopMaximumP95Ms": 50,
+      "desktopPreferredP95Ms": 40,
+      "intervalsOver250Ms": 0,
+      "physicalM1iPad": "required",
+      "fullPagesMaximumMiB": 1024
+    },
+    "outOfScopeNotClaimed": [
+      "Scene-reflected canal trees or new planar reflection pass",
+      "Ray-traced reflections or full dynamic global illumination",
+      "New scanned tree assets",
+      "Virtual texture streaming",
+      "A new Ultra quality mode"
+    ],
+    "logs": [
+      {
+        "name": "canal-full-tests.log",
+        "sha256": "5b8fa5dc0e8ad767efe2a92fcd6ee80e8e0828a7b82149a312d6043d2a3256f3"
+      },
+      {
+        "name": "canal-full-tests-complete.log",
+        "sha256": "3d6d0047ac6e91697ba4e8537802570f3572a4b37ea99a97faced9763f255bce"
+      },
+      {
+        "name": "canal-tail-tests-output.log",
+        "sha256": "3ecd3d1e550db44a2982025c9dc4dca6f3f548dc6b764d9e3d1c083fe8dc7dec"
+      },
+      {
+        "name": "canal-final-typecheck.log",
+        "sha256": "292857eef287b010f0874d2b43a053545206c0858aea9b1088322f95cd547f8b"
+      },
+      {
+        "name": "canal-fixture-final-check.log",
+        "sha256": "94d97acfe319482e585db62abe0e5bbbe313dd1d5f6cdb8bde41f4fcd10bd19f"
+      },
+      {
+        "name": "canal-glsl-generation.log",
+        "sha256": "e5b36c35bcf49969396a25f88d48ad6ed6297be8cf59fc1e1cd9609a6aed933d"
+      },
+      {
+        "name": "canal-gles-check.log",
+        "sha256": "64f794c6918bf84cf22773e675d4f0b77f32f7a0081b9971767b9123499a5cdc"
+      },
+      {
+        "name": "canal-existing-game-build.log",
+        "sha256": "e491bd280eae1dca0f71ea78879d2ee8a578fd17b478db6b0cf32ffb11542c44"
+      },
+      {
+        "name": "canal-enhanced-game-build.log",
+        "sha256": "121796a6db3baba049305bd5e3399e5b069f4b805a4ed0adb42c479402b74f10"
+      },
+      {
+        "name": "canal-published-existing-game-build.log",
+        "sha256": "dff5857799a1172ec28b505c9436cfa709aee31da18ef17910f389db5b5e130c"
+      },
+      {
+        "name": "canal-published-enhanced-game-build.log",
+        "sha256": "3f1fc011218a1d7b59a75f9b5539e01b7644e2d9b21cd5126340bc9cf02431ba"
+      }
+    ],
+    "publishedSourceCommit": "faf71a56ced37f254a5896bd3f72877939f09a71",
+    "publishedOptimizationCommit": "cf2da2d306a241b8d40749316f3162ec972aec9c",
+    "publishedSourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+    "publishedTreeEqualsTestedLocalTree": true,
+    "productionObservedDuringPublication": "3825f3f920c4a2b0927385f2f9d075022e430f6c",
+    "currentProductionIntegrationVerified": false,
+    "publishedGameBuilds": [
+      {
+        "sourceCommit": "faf71a56ced37f254a5896bd3f72877939f09a71",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "sourceCleanBeforeBuild": true,
+        "mode": "existing",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "0"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      },
+      {
+        "sourceCommit": "faf71a56ced37f254a5896bd3f72877939f09a71",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "sourceCleanBeforeBuild": true,
+        "mode": "enhanced",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "1"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      }
+    ]
+  },
   "schemaVersion": 1,
   "scope": "Belle Isle Explorer",
   "acceptance": {
@@ -151,13 +805,49 @@
       "scope": "Local opt-in Detroit River Seabreacher Z surface turns after a functional dive",
       "environment": "Windows headless Chrome, RTX 3080, ANGLE D3D11",
       "quality": "high",
-      "canvas": [1440, 900],
+      "canvas": [
+        1440,
+        900
+      ],
       "reducedMotion": false,
       "method": "90 seconds holding W and D. Observe distinct pilot frames on requestAnimationFrame. Local Vite preview before callback registration order cleanup.",
       "trials": [
-        {"lighting": "original", "turn": "first", "seconds": 90.0012, "frames": 3555, "metres": 487.12, "meanFps": 39.50, "p95Ms": 21.9, "p99Ms": 26.9, "maxMs": 13706.8, "over250Ms": 19},
-        {"lighting": "original", "turn": "warm repeat", "seconds": 90.0081, "frames": 5005, "metres": 704.69, "meanFps": 55.61, "p95Ms": 23.8, "p99Ms": 32.8, "maxMs": 340.9, "over250Ms": 2},
-        {"lighting": "dock prepared", "turn": "first", "seconds": 90.0151, "frames": 5036, "metres": 674.75, "meanFps": 55.95, "p95Ms": 20.3, "p99Ms": 24.4, "maxMs": 1646.6, "over250Ms": 6}
+        {
+          "lighting": "original",
+          "turn": "first",
+          "seconds": 90.0012,
+          "frames": 3555,
+          "metres": 487.12,
+          "meanFps": 39.5,
+          "p95Ms": 21.9,
+          "p99Ms": 26.9,
+          "maxMs": 13706.8,
+          "over250Ms": 19
+        },
+        {
+          "lighting": "original",
+          "turn": "warm repeat",
+          "seconds": 90.0081,
+          "frames": 5005,
+          "metres": 704.69,
+          "meanFps": 55.61,
+          "p95Ms": 23.8,
+          "p99Ms": 32.8,
+          "maxMs": 340.9,
+          "over250Ms": 2
+        },
+        {
+          "lighting": "dock prepared",
+          "turn": "first",
+          "seconds": 90.0151,
+          "frames": 5036,
+          "metres": 674.75,
+          "meanFps": 55.95,
+          "p95Ms": 20.3,
+          "p99Ms": 24.4,
+          "maxMs": 1646.6,
+          "over250Ms": 6
+        }
       ],
       "launchToControlsMs": 11753,
       "accepted": false,
@@ -237,7 +927,13 @@
       "localDistBytes": 325238188,
       "focusedTestsPassed": 89,
       "carsWithWjlbSignal": 3,
-      "chryslerLivePresets": ["WDET", "WJLB", "WWJ", "WJR", "WXYT"],
+      "chryslerLivePresets": [
+        "WDET",
+        "WJLB",
+        "WWJ",
+        "WJR",
+        "WXYT"
+      ],
       "sustainedProfileRun": false,
       "physicalDeviceRun": false
     },
@@ -434,6 +1130,405 @@
         "scope": "Local functional/build evidence. Final #403 evidence and this #404 record change documentation only; native and physical acceptance remain unqualified."
       }
     ]
+  },
+  "reactiveCandidateIntegration": {
+    "recordedAt": "2026-12-11 evening America/New_York",
+    "pr": 406,
+    "branch": "upgrade-redesign",
+    "actualModel": "GPT-6 Astra Pro",
+    "parent": "e7f88cc43d4a899cb9faa21b51dc25da71b56e40",
+    "integratedProduction": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "testedCodeTree": "69f8422fa16d04a2a985c5743457b8b7bdf6d818",
+    "status": "Full application and targeted contracts pass; exact candidate package, native timing and physical device gates remain separate",
+    "fullApplication": {
+      "passedExecutions": 3246,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "invocations": 13,
+      "exitCode": 0,
+      "logSha256": "1157140319834e2ebbd055dcd709d5c9f091b9d73d3b200ea774fce193def44c"
+    },
+    "typescript": "passed",
+    "packagingContractTests": {
+      "passed": 122,
+      "failed": 0
+    },
+    "nativeDriverContractTests": {
+      "passed": 38,
+      "failed": 0
+    },
+    "nativeGpuDeadlineMs": 3000,
+    "nativeP95Ms": null,
+    "qualifiedNativePerformance": false,
+    "fullGameVisualParityAccepted": false,
+    "physicalDeviceVerified": false,
+    "priorNativeRun": "48884513915",
+    "priorNativeResult": "All four hosted Metal profiles failed startup before sampling; no native p95 exists for that run",
+    "latestAquaticControlChecks": {
+      "passed": 26,
+      "failed": 0
+    }
+  },
+  "deerAppearanceCandidate": {
+    "recordedAt": "2026-12-12 America/New_York",
+    "actualModel": "GPT-6 Astra Pro",
+    "pr": 406,
+    "branch": "upgrade-redesign",
+    "testedSource": "a615bc0523f76696681506584d5af909431969f6",
+    "testedTree": "1cd1121fcac42f149433988977fce51551808bfd",
+    "baselineSource": "0ef188353b52c080739012dc07c5c340f0c6743d",
+    "status": "Deer appearance and local full application/build/package checks pass; native and full-game visual/device release gates remain pending",
+    "fullApplication": {
+      "passedExecutions": 3265,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "invocations": 13,
+      "exitCode": 0,
+      "logSha256": "a4e19ee190f20592e486857a0ef26372cbf91483aa91985a3ac138acf65a16ae"
+    },
+    "typescript": "passed",
+    "productionBuild": "passed with all six Pages flags and tested-source GITHUB_SHA",
+    "losslessAssetRoundtrip": true,
+    "pages": {
+      "bytes": 1056453537,
+      "files": 3116,
+      "mebibytes": 1007.5126047134399,
+      "limitBytes": 1073741824,
+      "headroomBytes": 17288287,
+      "stampedGameFiles": 56,
+      "mediaPlanSha256": "f6fe6a56dc09fd705798ccf41c27ffcfe5907c3e6ce5875d69d292aeb74224df",
+      "mediaPlanMatchesPreviousCandidate": true,
+      "includedFiles": 1607,
+      "omittedFiles": 120,
+      "omittedBytes": 434464626
+    },
+    "deer": {
+      "animals": 6,
+      "nearTrianglesBefore": 53708,
+      "nearTrianglesAfter": 40764,
+      "farTrianglesBefore": 1512,
+      "farTrianglesAfter": 1512,
+      "nearDraws": 6,
+      "bones": 66,
+      "wholeMeadowBufferBytesBefore": 3836964,
+      "wholeMeadowBufferBytesAfter": 3259044,
+      "decodedBodyCpuCacheBytes": 120096,
+      "geometryArrayReductionIncludingCacheBytes": 457824,
+      "residentMaterialsBefore": 8,
+      "residentMaterialsAfter": 9,
+      "sceneryHashesMatch": true,
+      "colliders": 137,
+      "nearLodMeters": 48,
+      "visibilityMeters": 130,
+      "prepareMeters": 235,
+      "minimumSampledPreserveClearanceMeters": 0.39051
+    },
+    "modelValidation": {
+      "appearanceTests": 12,
+      "executedPreparationTests": 4,
+      "newProjectionTests": 3,
+      "rejectedNewWorldMutations": 35,
+      "beforeAfterViews": 6,
+      "browser": "Chromium 158.0.8127.0",
+      "renderer": "ANGLE Vulkan SwiftShader",
+      "pageConsoleGlErrors": 0,
+      "nearFarContextRecovery": true,
+      "highUltraAtmosphereComposition": true,
+      "scope": "Controlled model fixture; atmosphere check uses deterministic 1px cloud noise. Not full-game pixel parity or native timing."
+    },
+    "nativeGpuDeadlineMs": 3000,
+    "nativeP95Ms": null,
+    "qualifiedNativePerformance": false,
+    "fullGameVisualParityAccepted": false,
+    "physicalDeviceVerified": false,
+    "productionDeployed": false
+  },
+  "astronomicalNightSky": {
+    "date": "2026-12-12",
+    "actualModel": "GPT-6 Astra Pro",
+    "branch": "upgrade-redesign",
+    "draftPR": 406,
+    "testedCommit": "2bec7b45d0b4df54ec4bfba0847663d00e41b719",
+    "tree": "efd891a3e6ddb357e2a6bcc0689ccc9d5a56166d",
+    "status": "Exact published runtime tree matches the fully tested local tree. Published-revision browser and six-flag game build pass; latest-main integration, native gameplay, physical M1 iPad, full-world visual equivalence and final Pages package gates remain pending.",
+    "fullApplication": {
+      "passedExecutions": 3291,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "invocations": 14,
+      "logSHA256": "5c1d60d7a051084f9cb62697d2de42ea98456605afaf393bdf82247525060e94",
+      "executedCommit": "2bec7b45d0b4df54ec4bfba0847663d00e41b719"
+    },
+    "protectedOriginalRunner": {
+      "passed": 2284,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "runnerBytesUnchanged": true
+    },
+    "typescript": "passed",
+    "astronomy": {
+      "catalog": "HYG v4.1",
+      "stars": 8920,
+      "maximumVMagnitude": 6.5,
+      "catalogSHA256": "3152ae340fe9860a40ba4368506fe0bf0776ca40135edbd1bf99e3d612370ecb",
+      "reproducibleCatalog": true,
+      "independentUSNOStarPositions": 20,
+      "referenceDates": [
+        "2026-12-12T05:00:00Z",
+        "2026-03-21T04:00:00Z"
+      ],
+      "observer": {
+        "latitude": 42.34,
+        "longitude": -82.985
+      },
+      "maximumAngularSeparationDegrees": 0.007954591611816273,
+      "fixtureToleranceDegrees": 0.02,
+      "calendarRoundTripsInIndependentReview": 4464,
+      "scope": "Geometric mean-place stars; authored Sun/Moon retained; no refraction, nutation, annual aberration or local light-pollution calibration."
+    },
+    "browser": {
+      "passedCases": 8,
+      "environment": {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "playwrightVersion": "1.62.1",
+        "browser": "158.0.8127.0",
+        "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "reportSHA256": "b06d8ec0637d1a8442d51f77510e77f8054c73420d22e5a1ae6c9a75fd70d3a7",
+      "inputManifestSHA256": "314b43ffd9b17a95850a5d2cf96bd971ff5241530ddc30bc6d34755df8dc23d4",
+      "hashedInputs": 1132,
+      "cleanSource": true,
+      "nativePerformanceQualification": false,
+      "physicalDeviceQualification": false,
+      "contextRestoration": "passed with identical controlled star pixels",
+      "mobile": "390 by 844 CSS viewport, DPR 2, reduced motion; emulation only",
+      "executedCommit": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7"
+    },
+    "starResources": {
+      "pointsPerView": 8920,
+      "mainStarDraws": 1,
+      "attributeBytes": 392480,
+      "buffersReuploadedDuringDayNightSwitches": 0,
+      "shaderProgramsUnchangedDuringSwitches": true,
+      "extraFullscreenPasses": 0,
+      "sharedProbeGeometry": true
+    },
+    "reflectionProbe": {
+      "size32IntegratedEnergy": 0.008531369130481923,
+      "size64IntegratedEnergy": 0.008516069356262632,
+      "relativeDifference": 0.0017933550858356445,
+      "maximumRelativeDifference": 0.01,
+      "disabledStarEnergy": 0,
+      "mainPointPixelRatioPreserved": true,
+      "scope": "Actual SkyReflections PMREM LOD0 Float32 readback integrated against cubemap solid angle."
+    },
+    "gameBuild": {
+      "result": "passed",
+      "flags": [
+        "BELLE_PAGES_DISTRICT_ASSETS",
+        "VITE_POLYHAVEN_ROCK_PREVIEW",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW",
+        "VITE_STAGED_BELLE_ARCHITECTURE"
+      ],
+      "githubSha": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7",
+      "outputFiles": 280,
+      "outputBytes": 280527796,
+      "logSHA256": "dceaf97b4644570bc120e80486c1ff5be59a4b3e9479ae944a21ea5e67419c47",
+      "losslessRoundtrip": true,
+      "unchangedTrackedPublicAssets": 245,
+      "onlyGeneratedDifference": "research/street-detail-stats.json buildMs; restored exact committed bytes"
+    },
+    "release": {
+      "merged": false,
+      "deployed": false,
+      "native90SecondGameplayPassed": false,
+      "physicalM1iPadVerified": false,
+      "fullWorldHighUltraVisualEquivalenceVerified": false,
+      "finalPagesAssemblyVerified": false,
+      "originalThresholdsPreserved": true,
+      "latestMainObserved": "d09ad95eb7912b3619bd3ef06b9cb23585d2a0d1",
+      "latestMainChange": "Concurrent PR #410 vehicle merge",
+      "latestMainIntegrationVerified": false
+    },
+    "publishedRuntimeCommit": "4ccc31d4078c94b88ad6fbfd412b5189fc6d1bf7",
+    "publishedRuntimeTreeMatchesTestedTree": true
+  },
+  "sky406VehicleIntegration": {
+    "date": "2026-12-12",
+    "owner": "Codex (GPT-6)",
+    "pr": 406,
+    "branch": "upgrade-redesign",
+    "source": "efb7644b12f0c4b0e0c345d36c2e9c4881dadb79",
+    "production": "0e4ede8ef5fe894d34131cce802504a1ebd08509",
+    "tree": "34cbbbbe475bcecfc69f58f98f39c0760c94e3f1",
+    "platform": "Windows Chrome 1440x900, reduced motion",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "originalHigh90s": {
+      "passed": true,
+      "quality": "high",
+      "scale": 1,
+      "cap": 60,
+      "frames": 5061,
+      "fps": 56.11,
+      "metres": 1243.02,
+      "movingSeconds": 67.6,
+      "p95Ms": 33.3,
+      "maxMs": 50,
+      "over250ms": 0,
+      "gps": true,
+      "sha256": "162512a108bba3de4095291e559566cebf32d905274ce7da473dd6ee35e96d15"
+    },
+    "additionalNight90s": {
+      "passed": true,
+      "quality": "high",
+      "scale": 1,
+      "cap": 60,
+      "frames": 5386,
+      "fps": 59.84,
+      "metres": 1243.02,
+      "movingSeconds": 67.6,
+      "p95Ms": 16.9,
+      "maxMs": 33.4,
+      "over250ms": 0,
+      "sky": {
+        "date": "2026-12-12",
+        "hour": 22,
+        "cycle": false,
+        "clouds": "clear"
+      },
+      "sha256": "c8d381d8768887f57d64b34143df86833dc84b7a6dcbb6af4b63de113a1da3dc"
+    },
+    "controlledSky": {
+      "passed": true,
+      "cases": 8,
+      "backend": "SwiftShader",
+      "sha256": "ff8a0ad332aceb6624e17863383b27360bfb583d0742f4d8123519602e0fe333"
+    },
+    "gameBuild": {
+      "files": 303,
+      "bytes": 326258954,
+      "flags": 6,
+      "indexSha256": "23142d5a039b8fe2336b5ae65d5c1a136f532b8f21ba12ce5abd789e3b622ebd"
+    },
+    "verification": {
+      "typecheck": true,
+      "packageTests": 77,
+      "windowsSplitSuite": {
+        "pass": 3302,
+        "symlinkCreationDenied": 3,
+        "skipped": 3
+      },
+      "physicalM1iPadVerified": false,
+      "fullWorldParityVerified": false,
+      "pagesAssemblyVerified": false
+    },
+    "scope": "Default ride includes GPS with simulated sensors. Additional ride uses sky controls and trusted W input. No performance delta inferred. The Windows path correction changes a test only."
+  },
+  "startupMenuLoading": {
+    "date": "2026-12-12",
+    "actualModel": "GPT-6 Astra Pro",
+    "parent": "fb2fb66cd019b43f044755628982f49f53d6ee0f",
+    "status": "exact published source passed desktop/phone menu browser checks, asset generation, focused tests and game build; original release gates remain",
+    "typescript": "passed",
+    "focusedTests": {
+      "passed": 99,
+      "failed": 0,
+      "skipped": 0,
+      "logSHA256": "e9c167bb58a68ede462577746a678fa2d34da3056d2c166cf635dd8c0f571b92"
+    },
+    "fixtureHttpChecks": 6,
+    "nativeGpuDeadlineMs": 3000,
+    "nativePerformanceMeasured": false,
+    "physicalDeviceVerified": false,
+    "startupSpeedupMeasured": false,
+    "atlasIntegrated": true,
+    "preserved": [
+      "original models and textures",
+      "main/world GPU preparation",
+      "High/Ultra quality settings",
+      "original native driver and runner",
+      "existing release gates"
+    ],
+    "startupMenuHttpChecks": 7,
+    "publicPathMappingChecks": 2,
+    "recoveryValidation": {
+      "scenariosPassed": 11,
+      "nodeResultsPassed": 12,
+      "failed": 0
+    },
+    "gameBuild": {
+      "sourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
+      "passed": true,
+      "graphicsFlags": 6,
+      "files": 306,
+      "bytes": 326993427,
+      "finalPagesAssembly": false,
+      "logSHA256": "2ee97e3b0ea7c52e36c3d4220e09d330e2da84d9c4b997dcfc0ab5764dd7956c",
+      "indexHtmlSha256": "bb36168aa9ae1d06e916de7ccc8da8ced69630bad6f55d30b119a3721cf4a686",
+      "atlasByteIdentity": true
+    },
+    "captureRun": {
+      "id": 49027327728,
+      "sourceRevision": "fb2fb66cd019b43f044755628982f49f53d6ee0f",
+      "conclusion": "failure after all seven captures; post-capture provenance path mapping",
+      "artifactId": 16639269619,
+      "artifactSHA256": "a871d042d2ce7a9209711fafb60b21aae19df14d044751d23d6630d6bec67296",
+      "nativePerformance": false
+    },
+    "atlas": {
+      "bytes": 134684,
+      "width": 1840,
+      "height": 664,
+      "decodedRgbaBytes": 4887040,
+      "sha256": "74d095fa1c9fe873c0aa89ec1f2202b034464a700d4ba414385d7558e0906299",
+      "losslessPixelIdentity": true,
+      "emittedPath": "assets/ride-thumbnails-nSZ-ddlS.webp",
+      "emittedByteIdentity": true
+    },
+    "verifiedSourceRevision": "f5626141760dd0e5a7488a93db9807741c4389e7",
+    "verifiedSourceTree": "8aac787efe15ab13f63fd9b3bb7d8eb20055d18d",
+    "browserVerification": {
+      "workflowRun": 49030258345,
+      "conclusion": "success",
+      "viewports": [
+        [
+          1100,
+          800
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          844,
+          390
+        ]
+      ],
+      "passedCases": 3,
+      "oneImageTransferPerCase": true,
+      "oneDecodePerCase": true,
+      "reopenAdditionalTransfer": false,
+      "reopenAdditionalDecode": false,
+      "desktopWarmReloadImageStatus": 304,
+      "desktopWarmReloadImageBodyBytes": 0,
+      "server": "local Vite fixture",
+      "physicalDevice": false,
+      "runtimeWorldLoaded": false,
+      "reportSHA256": "d58c281ae9382ad094c6ea3f57fcda2b02d2b253cccfe044b415d6173940b298",
+      "artifactId": 16640613369,
+      "artifactSHA256": "cbb45c04ee89154038af4a0edad46b3f16f3748b76b88a448cad76c8ffb3da2d"
+    },
+    "freshGeneration": {
+      "passed": true,
+      "modelInputs": 19,
+      "originalPngHashesReproduced": 7,
+      "decodedRgbaIdentical": true,
+      "rgbaSHA256": "3dfa03d741f0dd09f94c6491629467277610772cbadfa9af06732577e50e4cfb"
+    },
+    "productionCacheHeadersVerified": false
   },
   "detroitRiverRealismCandidate": {
     "recordedAt": "2026-12-12T00:40:11-05:00",
