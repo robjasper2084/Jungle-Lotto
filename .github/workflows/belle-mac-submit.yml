@@ -1,0 +1,125 @@
+name: Belle Isle Metal submission timing (diagnostic only)
+on:
+  push:
+    branches: [codex/belle-mac-submit-b23cfcda]
+    paths: ['.github/workflows/belle-mac-submit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b23cfcda3c115f260f023fc9ebffbbd7cc69ecfa
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48964022485
+          github-token: ${{ github.token }}
+          name: desktop-candidate-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install the original Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Isolate parked bridge GPU workload outside qualification
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "b23cfcda3c115f260f023fc9ebffbbd7cc69ecfa"
+          cat > cost.mjs <<'JS'
+          // Standalone cost isolation, not a ride acceptance test.
+          import {createRequire} from 'node:module';
+          import {resolve} from 'node:path';
+          import {appendFileSync} from 'node:fs';
+          import {createCoopStaticServer} from './scripts/coop-static-server.mjs';
+          const game=process.cwd();
+          const {chromium}=createRequire(resolve(game,'../../package.json'))('@playwright/test');
+          const server=createCoopStaticServer(resolve(game,'dist'));
+          await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+          const mac=process.platform==='darwin';
+          const browser=await chromium.launch({channel:'chrome',headless:!mac,args:['--enable-gpu','--use-gl=angle','--use-angle='+(mac?'metal':'d3d11')]});
+          const log=record=>{const s=JSON.stringify(record);console.log(s);appendFileSync('cost.ndjson',s+'\n')};
+          try{
+           const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});
+           page.setDefaultTimeout(180000);
+           page.on('pageerror',e=>log({error:String(e)}));
+           page.on('console',m=>{if(m.type()==='error')log({error:m.text().slice(0,200)})});
+           await page.addInitScript(()=>localStorage.setItem('belle-graphics-v1',JSON.stringify({quality:'high',cap:60,antiAliasing:'automatic'})));
+           await page.goto('http://127.0.0.1:'+server.address().port+'/?locationPerf=1',{waitUntil:'domcontentloaded'});
+           await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state));
+           const initial=await page.evaluate(()=>{
+            const gl=document.getElementById('game').getContext('webgl2');
+            return {ready:document.querySelector('#welcome').dataset.state,name:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),aa:gl.getContextAttributes().antialias,cores:navigator.hardwareConcurrency,timer:!!gl.getExtension('EXT_disjoint_timer_query_webgl2')};
+           });
+           log(initial);
+           if(initial.ready!=='ready'||(mac&&!/ANGLE Metal Renderer: Apple/.test(initial.name)))throw Error('GPU unavailable');
+           await page.locator('.cinema-ride-picker > summary').click();
+           await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();
+           await page.getByRole('button',{name:'Use this ride',exact:true}).click();
+           await page.locator('#start').click();
+           await page.waitForFunction(()=>!document.body.classList.contains('at-start'));
+           await page.keyboard.down('w');await page.waitForTimeout(6200);await page.keyboard.up('w');await page.waitForTimeout(3000);
+           await page.evaluate(()=>{
+            const gl=document.getElementById('game').getContext('webgl2'),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+            let phase='full',calls=0,total=0,timer=null,times=[],waiting=[];
+            for(const name of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){
+             const original=gl[name];
+             gl[name]=function(...args){
+              const result=original.apply(this,args);
+              if(++calls%64===0&&phase==='interleave')gl.flush();
+              return result;
+             };
+            }
+            const query=()=>{
+             if(!ext)return;
+             if(timer){gl.endQuery(ext.TIME_ELAPSED_EXT);waiting.push(timer);timer=null}
+             if(gl.getParameter(ext.GPU_DISJOINT_EXT)){waiting.forEach(q=>gl.deleteQuery(q));waiting.length=0;}
+             while(waiting.length&&gl.getQueryParameter(waiting[0],gl.QUERY_RESULT_AVAILABLE)){
+              const q=waiting.shift();times.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);gl.deleteQuery(q);
+             }
+             if(phase==='timer'&&waiting.length<8){timer=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,timer)}
+            };
+            window.measureCost=async mode=>{
+             phase=mode;
+             const tick=()=>new Promise(resolve=>requestAnimationFrame(t=>{
+              if(calls){
+               if(mode==='retire'||mode==='both')gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH]);
+               if(mode==='flush'||mode==='both')gl.flush();
+               if(mode==='timer'||timer)query();
+              }
+              total+=calls;calls=0;resolve(t);
+             }));
+             let start=await tick(),t=start;
+             while(t-start<1300)t=await tick();
+             start=t;total=0;times=[];
+             const gaps=[];
+             while(t-start<5200){const next=await tick();gaps.push(next-t);t=next}
+             gaps.sort((a,b)=>a-b);times.sort((a,b)=>a-b);
+             const n=gaps.length;
+             return {mode,n,mean:(t-start)/n,p50:gaps[n>>1],p95:gaps[Math.floor(n*.95)],max:gaps.at(-1),calls:total/n,gpuSamples:times.length,gpuMedian:times[times.length>>1],gpu95:times[Math.floor(times.length*.95)],lost:gl.isContextLost(),error:gl.getError()};
+            };
+           });
+           for(const mode of ['full','timer','interleave','retire','flush','both','full','both','flush','retire','interleave','timer','full']){
+            log(await page.evaluate(name=>window.measureCost(name),mode));
+           }
+          }finally{await browser.close();server.close()}
+          JS
+          node cost.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parked-cost-diagnostic-only
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/cost.ndjson
+          if-no-files-found: warn
+          retention-days: 4
