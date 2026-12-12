@@ -120,6 +120,11 @@ export function riverPilot(host,p,home,exit){
   if(!active||!dialog.open||document.hidden||document.querySelector('.graphics-recovery[open]')||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.target===lookPad&&['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))return;
   if(e.code==='Space'&&e.target?.closest?.('button'))return;
+  if(first&&e.code==='KeyN'){
+   e.preventDefault();e.stopImmediatePropagation();
+   if(!e.repeat)electronics.cycleRange();
+   return;
+  }
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyV','KeyF','KeyQ','KeyE','KeyI','KeyK','KeyJ','KeyL','KeyZ','KeyX','KeyB','KeyG','KeyC'].includes(e.code))return;
   e.preventDefault();e.stopImmediatePropagation();keys.add(e.code);
   if(!e.repeat&&e.code==='KeyV')toggle();if(!e.repeat&&e.code==='KeyC')resetLook();if(!e.repeat&&e.code==='KeyF')requestExit();

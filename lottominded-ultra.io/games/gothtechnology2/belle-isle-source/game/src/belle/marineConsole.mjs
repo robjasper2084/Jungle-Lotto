@@ -58,7 +58,7 @@ export function marineConsole(camera,chassis,dialog,red,volume){
   const {start,rect,c,label}=nav;
   const bed=sonarSection(volume,p);
   const heading=(Math.round(180-p.heading*180/Math.PI)%360+360)%360;
-  start('ECHO  /  '+range+' M',String(heading).padStart(3,'0')+'°   '+(Math.abs(s.speed)*1.94384).toFixed(1)+' KN');
+  start('ECHO  /  '+range+' M  [N]',String(heading).padStart(3,'0')+'°   '+(Math.abs(s.speed)*1.94384).toFixed(1)+' KN');
   c.save();c.beginPath();c.rect(12,48,390,187);c.clip();
   for(let i=0;i<=5;i++)rect(12,48+i*36,390,2,'#204355');
   for(let i=0;i<7;i++)rect(12+i*64,48,2,182,'#204355');
@@ -94,18 +94,20 @@ export function marineConsole(camera,chassis,dialog,red,volume){
   });
   com.map.needsUpdate=true;
  }
+ function cycleRange(){range=range===12?24:range===24?6:12;next=0;}
  function press(e){
   if(!group.visible||e.target!==dialog)return;
   const r=dialog.getBoundingClientRect();
   pointer.set((e.clientX-r.left)*2/r.width-1,1-(e.clientY-r.top)*2/r.height);
   ray.setFromCamera(pointer,camera);
   const hit=ray.intersectObjects([nav.screen,com.screen],false)[0];if(!hit)return;
-  if(hit.object===nav.screen)range=range===12?24:range===24?6:12;
+  if(hit.object===nav.screen)cycleRange();
   else dialog.vehicleRadio?.command(panelCommand(hit.uv.x,hit.uv.y));
   next=0;
  }
  dialog.addEventListener('click',press);
  return {
+  cycleRange,
   update(visible,s,p,reduced){
    group.visible=visible;if(!visible)return;
    const narrow=camera.aspect<1.28;
