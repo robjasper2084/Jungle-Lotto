@@ -12,6 +12,44 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "pr": 409,
+      "testedCommit": "4730369d698e79eabd0bcc2d6c9747b99d6885d6",
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "scope": "Pages river and Boat Club fleet integrated after PR 413",
+      "platform": "Windows Chrome, RTX 3080, ANGLE D3D11, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "desktop": {
+        "seconds": 90.0008,
+        "frames": 5228,
+        "distanceMetres": 1243.02,
+        "observedFPS": 58.09,
+        "p95Ms": 16.9,
+        "p99Ms": 33.4,
+        "maxMs": 50,
+        "over250ms": 0,
+        "passed": true
+      },
+      "separateGpsCheck": {
+        "syntheticSensors": true,
+        "functionalPassed": true,
+        "stallsOver250ms": {
+          "off": 8,
+          "marker": 0,
+          "follow": 0
+        }
+      },
+      "priorAttempt": {
+        "testedCommit": "8de25761ccbe1ab324e3b2e3ac65aa394e673f9e",
+        "frames": 5173,
+        "p95Ms": 16.8,
+        "maxMs": 266.7,
+        "over250ms": 1,
+        "passed": false
+      },
+      "physicalDeviceVerified": false
+    },
+    {
       "date": "2026-12-12",
       "source": "de79b3fab7861a733005286b45e86b19ef0673f3",
       "model": "GPT-6 Codex",
