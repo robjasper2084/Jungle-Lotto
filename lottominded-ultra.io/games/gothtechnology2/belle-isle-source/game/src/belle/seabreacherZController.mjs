@@ -75,6 +75,9 @@ class SeabreacherZController{
   if(!motion)this.verticalSpeed=approach(this.verticalSpeed,wantedV,dt*2);
   const heading=motion?.heading??wrapAngle(p.heading+(this.emergency?0:clamp(input.steer,-1,1)*dt*.65));
   let q={x:p.x+Math.sin(heading)*this.speed*dt,z:p.z+Math.cos(heading)*this.speed*dt,depth:Math.max(0,p.depth+this.verticalSpeed*dt),heading};
+  // Optional independent lateral thrust. Existing HydroZ and survey drivers
+  // return no sideSpeed and retain their original exact position calculation.
+  if(Number.isFinite(motion?.sideSpeed)&&motion.sideSpeed!==0){q.x+=Math.cos(heading)*motion.sideSpeed*dt;q.z-=Math.sin(heading)*motion.sideSpeed*dt;}
   if(!motion&&Math.abs(this.targetDepth-q.depth)<.008&&Math.abs(wantedV)<.025){q.depth=this.targetDepth;this.verticalSpeed=0;}
   const dest=env.sample(q.x,q.z);
   const limit=usable(dest)?Math.min(CONFIG.maxDepth,Math.max(0,dest.bottomDepth-CONFIG.bedClearance)):-1;

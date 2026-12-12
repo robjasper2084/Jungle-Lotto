@@ -52,7 +52,7 @@
       404
     ],
     "productionBase": "d673a5d0269335fcd8d02ae78dae5e971d1a902d",
-    "status": "reconciled #401 local gates passed; native, physical and final packaging acceptance pending",
+    "status": "reconciled #401/#403 local gates passed; native, physical and final packaging acceptance pending",
     "nativeGpuDeadlineMs": 3000,
     "qualifiedNativePerformance": false,
     "physicalDeviceVerified": false,
@@ -99,6 +99,21 @@
         "productionBuild": "passed with six Pages flags",
         "losslessRoundtrip": true,
         "scope": "Local functional/build evidence. Later evidence-record update changes documentation only; native and physical acceptance remain unqualified."
+      },
+      {
+        "pr": 403,
+        "testedRuntimeTree": "0e416e314443d95b26538babd49295b0239e4495",
+        "buildSource": "f40990a69f8b778667646330e1807014be05ec7f",
+        "buildTree": "191aec701297c2ccf81586807d84872e3c28a846",
+        "passedExecutions": 3153,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "featureDeltaPreservedPaths": 21,
+        "scope": "Local functional/build evidence. Subsequent evidence-record update changes documentation only; native and physical acceptance remain unqualified."
       }
     ]
   }

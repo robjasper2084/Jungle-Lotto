@@ -40,7 +40,7 @@ export function helmOptions(d,zone,ring,opts){
  `;
  panel.setAttribute('aria-label','Pilot controls');
  panel.innerHTML='<strong>Pilot controls</strong><label>Steering<select name="mode"><option value="float">Floating stick</option><option value="fixed">Fixed stick</option><option value="buttons">Direction buttons</option></select></label><label>Steering hand<select name="hand"><option value="left">Left thumb</option><option value="right">Right thumb</option></select></label><label>Sensitivity<select name="gain"><option value="1">Standard</option><option value="0.72">Fine</option><option value="1.35">Quick</option></select></label><label>Thrust<select name="power"><option value="tap">Tap cruise or hold</option><option value="hold">Hold only</option></select></label><label>Visibility<select name="alpha"><option value="1">Full</option><option value=".75">75%</option><option value=".55">55%</option></select></label><p></p><button type="button">Done</button>';
- panel.querySelector('p').textContent=basin?'Hold Dive or Rise for thrust and pitch together. With thrust on, steer up to dive or down to rise. Surface triggers emergency recovery.':opts.kind==='river'?'Steer up for ahead and down for reverse. Dive basin takes you to deeper practice water. River returns you here.':opts.kind==='air'?'Steer up to climb and down to descend. Thrust controls speed. Cut cancels cruise.':opts.kind==='crewRiver'?'This room is surface-only. Choose Dive Range together in the crew lobby to dive.':opts.kind==='race'?'Thrust powers the hydroplane. Up and down adjust bow trim. Cut releases cruise.':opts.kind==='speed'?'Up for ahead and down for reverse. Cut releases cruise.':opts.race?'Use Thrust for power. Up and down adjust trim in a race. Cut releases cruise. Turn off autopilot in Setup to drive.':'Up for ahead. Down for reverse. Hold Brake to stop.';
+ panel.querySelector('p').textContent=basin?'Hold Dive or Rise for thrust and pitch together. With thrust on, steer up to dive or down to rise. Surface triggers emergency recovery.':opts.kind==='river'?'Steer up for ahead and down for reverse. Dive / Rise change depth in this same river. W/S thrust, A/D yaw, Q/E heave, I/K pitch, J/L strafe, Z/X roll, B dolphin leap, G emergency surface. Depth uses the authored game bed, not surveyed navigation data.':opts.kind==='air'?'Steer up to climb and down to descend. Thrust controls speed. Cut cancels cruise.':opts.kind==='crewRiver'?'This room is surface-only. Choose Dive Range together in the crew lobby to dive.':opts.kind==='race'?'Thrust powers the hydroplane. Up and down adjust bow trim. Cut releases cruise.':opts.kind==='speed'?'Up for ahead and down for reverse. Cut releases cruise.':opts.race?'Use Thrust for power. Up and down adjust trim in a race. Cut releases cruise. Turn off autopilot in Setup to drive.':'Up for ahead. Down for reverse. Hold Brake to stop.';
  const fields=Array.from(panel.querySelectorAll('select')),key='belle-helm-1-'+(opts.seat??0),values={},held=new Map();
  function reset(){
   for(const [id,b] of held){if(typeof id==='number'&&b.hasPointerCapture(id))b.releasePointerCapture(id);b.classList.remove('held')}
@@ -64,7 +64,14 @@ export function helmOptions(d,zone,ring,opts){
   const planes=lab?create('div','helm-bar planes'):bar;
   button(planes,'↓ Dive','dive').classList.add('accent');button(planes,'↑ Rise','rise');
  }else if(opts.kind==='river'){
-  const b=button(bar,'↓ Dive basin','basin',false);b.classList.add('accent');b.onclick=opts.dive;
+  bar.style.flexWrap='wrap';bar.style.maxWidth='calc(100% - 24px)';
+  button(bar,'↓ Dive','dive').classList.add('accent');button(bar,'↑ Rise','rise');button(bar,'Surface','surface');
+  const advanced=button(bar,'6-DOF','axes',false),axes=create('div','helm-axes');
+  axes.hidden=true;axes.setAttribute('aria-label','Independent submerged movement');axes.style.cssText='position:absolute;top:clamp(90px,18vh,155px);right:max(12px,env(safe-area-inset-right));display:none;grid-template-columns:repeat(2,minmax(44px,auto));gap:5px;z-index:4;pointer-events:auto;max-width:44vw';
+  for(const [label,cmd] of [['Pitch ↓','pitchDown'],['Pitch ↑','pitchUp'],['Strafe ←','strafeLeft'],['Strafe →','strafeRight'],['Roll ←','rollLeft'],['Roll →','rollRight']]){
+   const b=button(axes,label,cmd);b.style.cssText='position:static;min-width:44px;min-height:44px;padding:4px;border-radius:12px;background:#09222de6;color:white;border:1px solid #9acbd38c;font:600 11px system-ui;touch-action:none';
+  }
+  advanced.setAttribute('aria-expanded','false');advanced.onclick=()=>{opts.clear();axes.hidden=!axes.hidden;axes.style.display=axes.hidden?'none':'grid';advanced.setAttribute('aria-expanded',String(!axes.hidden));};
  }else if(opts.kind==='crewRiver'){
   button(bar,'Surface only','surfaceOnly',false).onclick=config.onclick;
  }else button(bar,opts.race?'Cut':'Brake','stop');

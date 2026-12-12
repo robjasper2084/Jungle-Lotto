@@ -76,13 +76,13 @@ export function createBoatPad({race=false,camera,action,allowed,kind,seat,dive,v
   axis=prefs.axis(axis);
   const pitch=prefs.down('dive')-prefs.down('rise');
   if(prefs.down('stop')){coast();return {...keys,throttle:0,brake:!race,steer:keys.steer||(race?-axis.x:axis.x),trim:0}}
-  if(pitch&&!keys.brake)return {...keys,throttle:Math.max(keys.throttle||0,.75),steer:keys.steer||-axis.x,trim:pitch};
+  if(pitch&&!keys.brake&&kind!=='river')return {...keys,throttle:Math.max(keys.throttle||0,.75),steer:keys.steer||-axis.x,trim:pitch};
   if(keys.brake||keys.throttle)coast();
   if(!race&&axis.y>.10&&cruise)coast();
   const manual=right!==null||cruise;
   const throttle=cut?0:held?1:cruise?.68:!race&&!manual?-axis.y:0;
   return {...keys,brake:keys.brake||(!race&&cut),throttle:keys.throttle||throttle,
-    steer:keys.steer||(race?-axis.x:axis.x),trim:keys.trim||(race?-axis.y:0)};
+    steer:keys.steer||(race?-axis.x:axis.x),trim:keys.trim||(race?-axis.y:0),...(kind==='river'?{dive:keys.dive||pitch,pitch:keys.pitch||prefs.down('pitchDown')-prefs.down('pitchUp')||undefined,side:keys.side||prefs.down('strafeRight')-prefs.down('strafeLeft'),roll:keys.roll||prefs.down('rollRight')-prefs.down('rollLeft'),emergency:keys.emergency||!!prefs.down('surface')}: {})};
  }
  function paint({speed,max,title,info,danger,auto,first}){
   const now=performance.now(),warn=danger?title:'';
