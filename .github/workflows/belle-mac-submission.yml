@@ -1,0 +1,135 @@
+name: Belle Isle Metal draw submission diagnostic only
+on:
+  push:
+    branches: [codex/belle-metal-submission-3c2c1f43]
+    paths: ['.github/workflows/belle-mac-submission.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3c2c1f4394d85d4b12e83aaf96e9f88b8dc3a78c
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48932290568
+          github-token: ${{ github.token }}
+          name: desktop-candidate-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install the original Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Collect supplemental renderTrace diagnostics with the full 90-second route
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          test "$(git rev-parse HEAD)" = "3c2c1f4394d85d4b12e83aaf96e9f88b8dc3a78c"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          test "$(git hash-object scripts/gps-full-scene-check.mjs)" = 423b39ad3c803b3720f3d8b8c4ba6514bedc4e35
+          cat > "$RUNNER_TEMP/observe.cjs" <<'JS'
+          // Read-only diagnostics for the real 90s ride and the next fresh GPS tab.
+          const {createRequire}=require('node:module'),{resolve}=require('node:path');
+          const {appendFileSync,mkdirSync}=require('node:fs'),{execFile}=require('node:child_process');
+          const root=process.cwd(),out=resolve(root,'output/sustained-profile/full/desktop');
+          const {chromium}=createRequire(resolve(root,'../../package.json'))('@playwright/test');
+          mkdirSync(out,{recursive:true});
+          function log(type,fields={}){appendFileSync(resolve(out,'metal.ndjson'),JSON.stringify({at:Date.now(),type,...fields})+'\n')}
+          const start=chromium.launch;
+          chromium.launch=async function(...options){
+           const browser=await start.apply(this,options);
+           let tick=0;
+           function sample(){
+            execFile('/bin/ps',['-axo','pid=,rss=,%cpu=,command='],{maxBuffer:8*1024*1024},(err,out)=>{
+             if(err){log('ps-error',{code:err.code});return}
+             const processes=[];
+             for(const line of out.split('\n')){
+              const m=line.match(/^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)$/);
+              if(!m||!m[4].includes('/Google Chrome'))continue;
+              const role=m[4].match(/--type=(\S+)/)?.[1]||'browser';
+              if(!['gpu-process','renderer','browser'].includes(role))continue;
+              processes.push({pid:+m[1],kib:+m[2],cpu:+m[3],role});
+             }
+             log('processes',{processes})
+            });
+            if(++tick%3===0){
+             execFile('/usr/bin/vm_stat',[],(e,out)=>{if(!e)log('vm',{stats:out.split('\n').filter(x=>/free|compress|swap|page size/i.test(x))})});
+             execFile('/usr/sbin/sysctl',['-n','vm.swapusage'],(e,out)=>{if(!e)log('swap',{value:out.trim()})});
+            }
+           }
+           sample();
+           const clock=setInterval(sample,2000);clock.unref();
+           browser.on('disconnected',()=>{clearInterval(clock);log('end')});
+           const seen=new WeakSet();let next=0;
+           async function observe(page){
+            if(seen.has(page))return page;
+            seen.add(page);const tab=++next;
+            const goto=page.goto.bind(page);
+             page.goto=(dest,...args)=>{
+              const u=new URL(dest);
+              if(u.hostname==='127.0.0.1'&&u.searchParams.get('profile')==='1'){
+               u.searchParams.set('renderTrace','1');
+               log('supplemental-render-trace',{tab})
+              }
+              return goto(u.href,...args);
+             };
+             log('tab',{tab});
+            page.on('crash',()=>log('crash',{tab}));page.on('close',()=>log('close',{tab}));
+            page.on('console',m=>{
+             const msg=m.text();
+             if(msg.startsWith('BELLE_OBSERVER '))log('marker',{tab,data:JSON.parse(msg.slice(15))});
+             else if(/context lost|could not be created|gpu stall|graphics warmup|gpu process/i.test(msg))log('browser',{tab,msg:msg.slice(0,250)});
+            });
+            await page.addInitScript(()=>{
+             if(window!==window.top)return;
+             let last='';
+             const mark=(event,detail)=>{
+              const phase=window.__belleStartupProfile?.()?.currentPhase||'';
+              const welcome=document.getElementById('welcome')?.dataset?.state||'';
+              const key=phase+' '+welcome;
+              if(event==='sample'&&last===key)return;
+              last=key;
+              console.debug('BELLE_OBSERVER '+JSON.stringify({event,phase,welcome,detail,ms:Math.round(performance.now()),heap:performance.memory?.usedJSHeapSize}));
+             };
+             for(const event of ['webglcontextlost','webglcontextcreationerror','webglcontextrestored','pagehide','pageshow']){
+              addEventListener(event,e=>mark(event,{canvas:e.target?.id||e.target?.className||'',status:e.statusMessage||'',persisted:e.persisted}),true)
+             }
+             let interval=setInterval(()=>{mark('sample');if(document.getElementById('welcome')?.dataset.state==='ready')clearInterval(interval)},750)
+            });
+            return page;
+           }
+           const openPage=browser.newPage.bind(browser);
+           browser.newPage=async(...args)=>observe(await openPage(...args));
+           const openContext=browser.newContext.bind(browser);
+           browser.newContext=async(...args)=>{
+            const ctx=await openContext(...args),open=ctx.newPage.bind(ctx);
+            ctx.newPage=async(...a)=>observe(await open(...a));
+            return ctx;
+           };
+           return browser
+          };
+          JS
+          node --require "$RUNNER_TEMP/observe.cjs" scripts/sustained-ride-profile.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metal-submission-only
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop
+          if-no-files-found: warn
+          retention-days: 4
