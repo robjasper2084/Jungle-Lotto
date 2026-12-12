@@ -1,6 +1,6 @@
 import type {ParkTerrain} from './terrain.ts';
 import type {FlightObstacle} from './hoverController.ts';
-import {BOAT_PROFILES,boatClamp,type BoatKind} from './boatProfiles.ts';
+import {BOAT_PROFILES,JET_SKI_PROFILE,boatClamp,type BoatKind} from './boatProfiles.ts';
 import {DisplayedWaterSurface,newWaterPose,sampleWaterPose} from './displayedWater.ts';
 import {impact,friction,type Impact} from './waveContact.mjs';
 export class BoatController {
@@ -9,10 +9,10 @@ export class BoatController {
  pose={x:0,y:0,z:0,heading:0,speed:0,pitch:0,roll:0};collision=false;
  telemetry={rpm:600,torqueNm:0,powerPercent:0,throttle:0,steer:0,acceleration:0,verticalAcceleration:0,gForce:1,planing:0,yawRate:0};
  private engine=0;private time=0;private verticalSpeed=0;private trimVelocity=0;private bankVelocity=0;
- readonly terrain:ParkTerrain;private traffic?:FlightObstacle;readonly kind:BoatKind;readonly water:DisplayedWaterSurface;
+ readonly terrain:ParkTerrain;private traffic?:FlightObstacle;readonly kind:BoatKind|'jetski';readonly water:DisplayedWaterSurface;
  private sharedWater:boolean;private contact=newWaterPose();
- constructor(terrain:ParkTerrain,traffic?:FlightObstacle,kind:BoatKind='offshore',water?:DisplayedWaterSurface){this.terrain=terrain;this.traffic=traffic;this.kind=kind;this.sharedWater=!!water;this.water=water??new DisplayedWaterSurface(terrain.map??{water:[],island:[],mainland:[]},terrain);}
- get profile(){return BOAT_PROFILES[this.kind];}
+ constructor(terrain:ParkTerrain,traffic?:FlightObstacle,kind:BoatKind|'jetski'='offshore',water?:DisplayedWaterSurface){this.terrain=terrain;this.traffic=traffic;this.kind=kind;this.sharedWater=!!water;this.water=water??new DisplayedWaterSurface(terrain.map??{water:[],island:[],mainland:[]},terrain);}
+ get profile(){return this.kind==='jetski'?JET_SKI_PROFILE:BOAT_PROFILES[this.kind];}
  reset(x:number,z:number,heading:number){const contact=sampleWaterPose(this.water,x,z,heading,this.profile.length,this.profile.beam,this.contact);this.pose={x,y:contact.height,z,heading,speed:0,pitch:contact.pitch,roll:contact.roll};this.stop();this.patches=[];Object.assign(this.waveState,{slamLevel:0,wetFraction:1,dragScale:1,airborne:false,slamImpulse:0});this.time=0;this.verticalSpeed=0;this.trimVelocity=0;this.bankVelocity=0;this.collision=false;}
  stop(){this.pose.speed=0;this.engine=0;Object.assign(this.telemetry,{rpm:this.profile.idleRpm,torqueNm:0,powerPercent:0,throttle:0,steer:0,acceleration:0,verticalAcceleration:0,gForce:1,planing:0,yawRate:0});}
  advance(dt:number,throttle:number,steer:number,brake:boolean,waterTime?:number){
@@ -53,7 +53,7 @@ export class BoatController {
   if(!this.patches.length&&!p.speed&&!info.planing&&p.y===contact.height&&p.pitch===contact.pitch&&p.roll===contact.roll)return;
   // +Y up. In this controller a negative pitch raises the bow.
   const L=c.length*.4,B=c.beam*.4,trim=.035*info.planing+boatClamp(acceleration,-5,8)*.003;
-  const bank=boatClamp(yawRate*p.speed/9.81,-.6,.6)*.09;
+  const bank=boatClamp(yawRate*p.speed/9.81,-.6,.6)*(this.kind==='jetski'?-.54:.09);
   const rays=[
    [L,0,contact.bow,.27],[-L,0,contact.stern,.27],[0,0,contact.height,.10],
    [0,B,contact.positiveSide,.18],[0,-B,contact.negativeSide,.18]];

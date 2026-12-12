@@ -9,6 +9,12 @@ import {boatLayout,openMarina,installBerths} from './zMarina.mjs';
 let model,club;
 // Scene-owned readiness for the original dockWorld instance.
 const dockPreparations=new WeakMap();
+const launchPreparations=new WeakMap();
+export async function prepareRiverLaunch(scene,kind,view,compile){
+ const prepare=launchPreparations.get(scene);
+ if(!prepare)throw Error('River launch requires a registered dock world');
+ await prepare(kind==='club'?-1:kind==='red'?0:1,view,compile);
+}
 export async function prepareBridgeDocks(scene,x,z,view){
  const prepare=dockPreparations.get(scene);
  if(!prepare)throw Error('Bridge berth preparation has no registered world');
@@ -86,11 +92,28 @@ export function dockWorld(scene,map,prepare=async()=>{}){
     const t=time??performance.now()*.001;
     if(!q.last||t-q.last>=1/30){q.dock.crafts.forEach(c=>c.root.visible=true);q.dock.update(Math.min(.1,t-(q.last??t-.033)),t);q.last=t;
      const pilot=scene.userData.helmedSub;
-     if(pilot?.club===q.index)q.dock.crafts[pilot.index].root.visible=false;
+     if(pilot?.club===q.index)q.dock.release(pilot.index);
      document.documentElement.dataset['berth'+q.index]='moored'}
    }
   }
  };
+ // A surface boat leaves all four berth spots in view. A sub leaves
+ // only the other two. Prepare that exact arrangement
+ // while the launch screen owns rendering. Restore it even on GPU loss.
+ launchPreparations.set(scene,async(index,view,compile)=>{
+  const club=slots[1];
+  await loadSlot(club,view);
+  const roots=club.dock.crafts.map(craft=>craft.root);
+  const objects=[...slots.map(q=>q.group).filter(Boolean),...roots];
+  const visibility=objects.map(o=>o.visible);
+  try{
+   for(const q of slots)if(q.group)q.group.visible=q===club;
+   roots.forEach((root,i)=>root.visible=i!==index);
+   await compile();
+  }finally{
+   objects.forEach((o,i)=>o.visible=visibility[i]);
+  }
+ });
  // Both callers share the same scene-owned preparation and load promises.
  dockPreparations.set(scene,async(x,z,view)=>{
   await Promise.all(slots.filter(q=>nearSlot(q,x,z)).map(q=>loadSlot(q,view)));

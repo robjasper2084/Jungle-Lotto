@@ -54,4 +54,24 @@ body.on-boat #ridehud .speed-readout,body.on-boat #boat-exit{display:none!import
  .hydro2.race-board nav :is(#red,#next-session):not([hidden]){top:127px}
  #r-pad.free #r-dial{bottom:calc(var(--foot) + var(--orb) + var(--step) + 18px)}
 }
+#r-pad .water-views{position:absolute;display:flex;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:3px;border:1px solid var(--line);border-radius:14px;background:#061d29da;gap:2px}
+#r-pad .water-views button{position:static;border:0;border-radius:10px;display:flex;align-items:center;width:auto;min-width:44px;height:44px;padding:0 12px;background:none;box-shadow:none;gap:5px;font-size:12px;touch-action:manipulation}
+#r-pad .water-views button:hover{background:#649ba54a}
+#r-pad .water-views button[aria-pressed=true]{background:var(--lime);color:#02232d}
+#r-pad .water-views kbd{font:600 11px system-ui;opacity:.75}
+@media(max-width:960px),(pointer:coarse){
+ #r-pad .water-views kbd{display:none}
+ #r-pad .water-views button{padding:0 7px;font-size:11px}
+}
+@media(max-width:800px){
+ body.on-boat #r-pad .water-views{left:auto;right:var(--right);transform:none}
+}
+@media(max-width:580px){
+ body.on-boat #r-pad .water-views{top:calc(62px + env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%)}
+ #r-pad .water-views button{padding:0 5px}
+}
+@media(max-width:580px) and (min-height:660px){
+ body.on-boat #r-pad .water-views{top:calc(178px + env(safe-area-inset-top));left:var(--inset);transform:none;flex-direction:column}
+ body.on-boat #r-pad .water-views button{width:65px}
+}
 `;

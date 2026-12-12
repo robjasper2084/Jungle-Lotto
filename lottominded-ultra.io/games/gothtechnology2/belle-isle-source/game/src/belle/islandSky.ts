@@ -5,6 +5,7 @@ import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
 import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
+import {DETROIT_RIVER_REALISM_ENABLED,setDetroitRiverLighting} from './detroitRiverEnvironment.ts';
 
 import * as T from 'three';
 import {ShadowMapCadence,directionalShadowResolution,islandRenderOrder,softwareWebGLRenderer,type WorldPerformanceTier} from './worldPerformancePolicy.ts';
@@ -288,7 +289,9 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
    broader.update(visualHour,shape.coverage,day,shape.overcast,uniforms.sunDirection.value,quality,titlePreview,traced);
   }
   lighting.reflection.copy(reflectionTint).lerp(artColors[artStyle].reflection,chosenLook.reflectionMix);lighting.light=.12+day*.88;lighting.night=night;
-  lighting.sun.copy(uniforms.sunDirection.value);lighting.glint=photoLook.glint;lighting.golden=photoLook.foliage;return lighting;
+  lighting.sun.copy(uniforms.sunDirection.value);lighting.glint=photoLook.glint;lighting.golden=photoLook.foliage;
+  if(DETROIT_RIVER_REALISM_ENABLED)setDetroitRiverLighting(scene,lighting.light,lighting.sun,day*(1-.85*shape.overcast)*cloudLighting);
+  return lighting;
  }
  async function prepareReflections(camera:T.Camera,x:number,z:number){
   const preview=titlePreview;
