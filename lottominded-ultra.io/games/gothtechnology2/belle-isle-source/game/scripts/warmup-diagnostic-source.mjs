@@ -22,7 +22,9 @@ function fresh(source){
 
 export function instrumentWarmup(source){
  source=fresh(source);
- const signature='export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false){';
+ const desktopMetal=source.includes('softwareStartup=false,desktopMetal=false){');
+ const declaration='export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false';
+ const signature=declaration+(desktopMetal?',desktopMetal=false':'')+'){';
  source=once(source,signature,signature.replace('export async function warmRideShadows','async function warmRideShadowsObserved'));
  const depthViews=['camera','launchView??camera'].filter(view=>source.includes('renderer.render(scene,'+view+');'));
  if(depthViews.length!==1)throw Error('Unrecognized diagnostic depth preparation view');
@@ -37,7 +39,7 @@ export function instrumentWarmup(source){
  source=once(source,'const complete=gate.ready();','const complete=warmupDiagnostic.measure("fencePoll",()=>gate.ready());');
  source=once(source,'}finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}',
   '}finally{warmupDiagnostic.fenceDone();if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}');
- const args='renderer,scene,rider,x,z,launchView,fullLaunchDraw,forceAuthoredRoot,softwareStartup';
+ const args='renderer,scene,rider,x,z,launchView,fullLaunchDraw,forceAuthoredRoot,softwareStartup'+(desktopMetal?',desktopMetal':'');
  return prefix+source+'\n'+signature+'\n return warmupDiagnostic.capture(['+args+'],()=>warmRideShadowsObserved('+args+'),"draw");\n}\n';
 }
 

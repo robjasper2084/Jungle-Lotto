@@ -495,7 +495,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      // five-light gameplay views. No extra view or simulation step.
      if(touchLanding||(primeGameplay&&appleMetal&&fullLaunchDraw))restoreUnicyclist=stageBridgeUnicyclist(scene,x,z,heading);
     }
-    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup);
+    await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup,desktopMetal);
     }finally{try{restoreUnicyclist?.();}finally{try{restoreCarried?.();}finally{try{restoreRider?.();}finally{if(stageBoatClub)rider.visible=riderVisible;}}}}
     });
    };
@@ -539,7 +539,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       const authoredRoot=authoredUnicyclistWarmRoot;
       await world.prepareScene(async()=>{
        const restore=stageBridgeUnicyclist(scene,483,879,heading);
-       try{await warmRideShadows(renderer,scene,authoredRoot,483,879,view,false,true);}
+       try{await warmRideShadows(renderer,scene,authoredRoot,483,879,view,false,true,false,desktopMetal);}
        finally{restore?.();}
       });
      }
