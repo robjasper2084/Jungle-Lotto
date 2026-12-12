@@ -1,5 +1,41 @@
 # Belle Isle project state
 
+## Current canal material realism assignment · December 12, 2026
+
+Owner: `upgrade-redesign`, existing draft PR #406. Runtime
+`19b8cb5bfca37c62c0d5c72d8f5522da6fefc041` / tree `29c0ab6c7b16e50f89b143c17042ae394f5975b1` adds opt-in canal sediment optics,
+existing-bank material weathering and bounded, root-pinned aquatic-plant sway.
+The independent `04187745ddbe43b7863f4089a9911c22c0b27729` change avoids repeated submerged-stone
+instance writes while preserving exact selected matrices, budgets and order.
+No new textures, reflection pass, scene geometry or collision objects are added
+by the material finish. Both existing water constructors and the current native
+plant pools remain in use. Actual models are recorded in the test/performance
+receipts and `docs/canal-realism.md`.
+
+All 14 original application groups are now covered: 3,314 passes, no remaining
+failures, four unchanged skips, combining the successful full-run prefix with
+the original remaining commands after restoring missing tracked checkout inputs.
+The one full invocation was not a clean exit; its input failures remain recorded.
+TypeScript, the controlled fixture bundle, 96 supplemental GLES shader programs
+and both six-flag game builds (finish off/on) pass. All 246 public inputs remain
+byte-identical and both builds copy the same asset manifest.
+
+Published runtime `faf71a56ced37f254a5896bd3f72877939f09a71` shares the exact
+full tree with the tested local runtime above. Both off/on game builds were
+repeated from its clean published checkout and embed the published SHA.
+Production advanced independently during this work; integration with the new
+production head and combined verification remain pending. The source update
+uses an expected-head check on the existing draft branch.
+
+The component browser attempt is blocked by the missing Chromium binary and a
+denied official browser download. Both connected and cloud browsers also failed
+to reach the loopback preview; an alternate cloud navigation was rejected by
+automatic approval review. Browser attempts stopped. Rendered appearance, full-world High/Ultra
+pixel/collision review, native 90-second gates, physical M1 iPad and the final
+Pages assembly have not been qualified for this source. The feature remains
+default off; native GPU readiness code, thresholds and the protected runner are
+unchanged. Keep the draft and the verification-before-release requirement.
+
 ## PR #406 with production #411 · December 12, 2026
 
 Codex (GPT-6) integrated the #410 vehicle work and #411 delivery correction on upgrade-redesign. The original High desktop ride and an additional night ride passed. See TEST_RESULTS.md and PERFORMANCE_BASELINE.json for measurements and outstanding release checks. No production deployment was performed.

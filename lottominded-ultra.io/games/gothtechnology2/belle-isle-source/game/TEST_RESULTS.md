@@ -1,5 +1,78 @@
 # Belle Isle test evidence
 
+## Canal material realism candidate · December 12, 2026
+
+Source `19b8cb5bfca37c62c0d5c72d8f5522da6fefc041` / tree `29c0ab6c7b16e50f89b143c17042ae394f5975b1`, based on `upgrade-redesign`
+`0a7fcfc6959e8edd09ee9a4669b2815ca0220338`. The separate stone optimization is
+`04187745ddbe43b7863f4089a9911c22c0b27729`. Actual models: GPT-6 Astra Pro for integration,
+pool optimization and independent review; GPT-6.2 Sol High for material implementation.
+The source was committed without changing the tested runtime bytes.
+
+Published runtime `faf71a56ced37f254a5896bd3f72877939f09a71` and tested local
+runtime `19b8cb5bfca37c62c0d5c72d8f5522da6fefc041` have the exact same full
+tree `29c0ab6c7b16e50f89b143c17042ae394f5975b1`. Published optimization
+`cf2da2d306a241b8d40749316f3162ec972aec9c` similarly retains the local
+optimization tree. Both off/on game builds were repeated from a clean checkout
+of the published runtime, with its actual SHA embedded in release asset URLs;
+both retain 282 files / 282,204,475 bytes and the same asset manifest.
+
+| Check | Result |
+| --- | --- |
+| All 14 original application test groups | **3,314 pass, 0 remaining fail, 4 unchanged skips** / 3,318 executions |
+| Protected original runner | 2,301 pass, 0 fail, 4 unchanged skips; runner bytes unchanged |
+| New regression coverage | Six material/clock/bounds tests in `test:ecology`; four pool tests in the existing runner |
+| TypeScript | Application and final controlled fixture pass |
+| Supplemental r185 GLSL | **96 distinct vertex/fragment programs compile and link**, zero failures, Mesa llvmpipe GLES 3.2 |
+| Six-flag production-mode game build, realism disabled | Pass; 282 files / 282,204,475 bytes |
+| Same game build, realism enabled | Pass; 282 files / 282,204,475 bytes; identical copied-asset manifest |
+| Public asset identity | All 246 tracked public files / 358,273,418 bytes remain exact through both builds |
+| Browser rendering and screenshots | Blocked before page navigation; no valid browser binary and official download denied |
+| Native, physical iPad, whole-world pixels and full Pages | **Not established for this candidate** |
+
+The all-group total combines the first ten successful groups from the complete
+`npm test` attempt with the exact original wildlife, Seabreacher, precision-camera
+and star commands run after restoring checkout inputs. It is **not** a claim
+that one full invocation exited cleanly. The first attempt stopped on missing
+shared Elmwood rider assets; the next reached two wildlife provenance failures
+because the sparse checkout lacked the tracked workflow. Restoring those exact
+repository files resolved both input problems. No assertion, deadline or runtime
+code was changed for these failures. The original runner and all previous
+failure/negative-control records are preserved.
+
+The material regression retains exact old default lagoon and eight aquatic-plant
+shader bytes/cache keys. Stone tests compare complete Float32 instance matrices
+with the original writer, including quality changes, hidden-slot reuse, pending
+upload ranges and moving reed clocks. This is source/buffer equivalence; it does
+not certify whole-game rendered pixels or a native frame-time improvement.
+
+The GLSL capture is source-only and the compiler is Mesa llvmpipe
+`OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1`; neither is a browser/native performance test.
+The 96 programs cover the standard and wildlife water paths, enabled/disabled
+finish, zero/five spotlights, and display/linear scene-capture variants with
+existing shadows and atmosphere composition. The controlled fixture passed its
+Vite build. Review corrected its consumed WebGL-error reporting by retaining
+errors cumulatively; the fixture still has no executed browser evidence.
+
+Connected Chrome and cloud Chrome each returned `ERR_CONNECTION_REFUSED` for
+the workspace loopback preview. The cloud browser could not inspect/report its
+internal error page under URL policy; automatic approval review also rejected
+opening GitHub as an alternate browser destination. Browser attempts stopped.
+No screenshots, pixel comparisons or visual acceptance are inferred from these
+attempts. Repository publication uses its existing authorized connector.
+
+Both builds used the six existing workflow flags and this source SHA, varying
+only `VITE_BELLE_CANAL_REALISM`. Generated research `buildMs` was the only tracked
+build change, and its exact original bytes were restored. These are game builds,
+not the complete Pages assembly. Log hashes and explicit limits are retained in
+`PERFORMANCE_BASELINE.json`.
+
+Keep PR #406 a draft. The new appearance requires both
+`VITE_BELLE_CANAL_REALISM=1` and `VITE_JEFFERSON_ECOLOGY_PREVIEW=1`; the default
+retains the prior appearance. Original 3,000 ms GPU readiness, 90-second native
+High/Ultra, desktop p95 ≤50 ms (preferred ≤40), zero intervals above 250 ms,
+physical M1 iPad and final Pages ≤1,024 MiB gates remain unchanged. No merge
+or production deployment is qualified by this record. See `docs/canal-realism.md`.
+
 ## PR #406 with production #411 · December 12, 2026
 
 Codex (GPT-6) tested efb7644b12f0c4b0e0c345d36c2e9c4881dadb79 on upgrade-redesign. The source tree 34cbbbbe475bcecfc69f58f98f39c0760c94e3f1 matched the GitHub test merge of the sky and vehicle integration with #411. Only the test fixture path and records changed after the build.

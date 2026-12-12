@@ -1,4 +1,231 @@
 {
+  "canalMaterialRealismCandidate": {
+    "date": "2026-12-12",
+    "assignment": "Opt-in canal material realism and shallow-stone upload reuse",
+    "branch": "upgrade-redesign",
+    "pullRequest": 406,
+    "actualModels": {
+      "integrationAndReview": "GPT-6 Astra Pro",
+      "materialImplementation": "GPT-6.2 Sol High",
+      "poolOptimizationAndSourceAudit": "GPT-6 Astra Pro"
+    },
+    "baseCommit": "0a7fcfc6959e8edd09ee9a4669b2815ca0220338",
+    "productionObserved": "74a3a0617d4215f5e6c360ee075de398db8357db",
+    "sourceCommit": "19b8cb5bfca37c62c0d5c72d8f5522da6fefc041",
+    "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+    "optimizationCommit": "04187745ddbe43b7863f4089a9911c22c0b27729",
+    "status": "Default-off draft preview. Source, unit, shader and build checks complete; rendered appearance, native and physical-device acceptance remain unverified.",
+    "flags": {
+      "VITE_BELLE_CANAL_REALISM": "1 enables appearance; default off",
+      "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1 also required"
+    },
+    "applicationTests": {
+      "scope": "All 14 original npm test groups, retaining successful first ten groups and rerunning the failed wildlife group plus the remaining original commands after restoring tracked sparse-checkout inputs. The single full invocation was not a clean exit.",
+      "groups": 14,
+      "tests": 3318,
+      "pass": 3314,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 4,
+      "singleFullInvocationClean": false,
+      "protectedRunnerUnchanged": true,
+      "newRealismTests": 6,
+      "newShallowPoolTests": 4,
+      "initialInputFailures": [
+        "First attempt: contactGroundCache could not read the original shared Elmwood rider assets from the sparse checkout.",
+        "Second attempt: two wildlife provenance tests could not read the tracked belle-wildlife-evidence.yml workflow."
+      ],
+      "repair": "Restore the exact tracked inputs. No test assertion, runtime source or acceptance threshold was changed to resolve these failures. Rerun wildlife and execute the remaining original Seabreacher, precision-camera and star groups."
+    },
+    "typeScript": {
+      "application": true,
+      "controlledFixture": true
+    },
+    "shaderCheck": {
+      "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "vendor": "Mesa",
+      "version": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+      "three": "185",
+      "supplementalShaderCheck": true,
+      "nativePerformance": false,
+      "renderedPixels": false,
+      "passed": 96,
+      "failed": 0
+    },
+    "gameBuilds": [
+      {
+        "sourceCommit": "19b8cb5bfca37c62c0d5c72d8f5522da6fefc041",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "mode": "existing",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "0"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      },
+      {
+        "sourceCommit": "19b8cb5bfca37c62c0d5c72d8f5522da6fefc041",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "mode": "enhanced",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "1"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      }
+    ],
+    "assetIdentity": {
+      "trackedPublicFiles": 246,
+      "trackedPublicBytes": 358273418,
+      "publicMismatchesAfterBothBuilds": [],
+      "identicalEnabledDisabledAssetManifest": true,
+      "generatedResearchChange": "Only street-detail-stats.json buildMs changed; its exact committed bytes were restored."
+    },
+    "componentFixture": {
+      "typechecked": true,
+      "bundled": true,
+      "actualBrowserPassed": false,
+      "blockedBeforeNavigation": true,
+      "reason": "Chromium launcher has no browser binary. The official Playwright browser installation was denied by the environment (HTTP 403); no browser screenshots or rendered-pixel results were obtained.",
+      "errorRetention": "Source review fixed consumed gl.getError evidence by retaining observed errors cumulatively.",
+      "limits": [
+        "Controlled mapped components omit full-island scenery and native readiness.",
+        "Browser motion assertion observes the combined water/plant image, not isolated plant pixels.",
+        "Fixture uses displayed-water clock fallback; WorldWeather pause/reduced behavior is covered by unit tests."
+      ],
+      "connectedBrowserAttempt": "Connected Chrome could not reach the workspace loopback preview: ERR_CONNECTION_REFUSED.",
+      "cloudBrowserAttempt": "Cloud Chrome also could not reach the workspace loopback preview. Observation/reporting on the internal error page was blocked by URL policy. Automatic approval review then rejected opening the implementation guide on GitHub as an alternate navigation. Browser attempts stopped; no rendered evidence was obtained.",
+      "browserPageMarked": false
+    },
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "fullWorldRenderedPixelEquivalence": false,
+    "fullPagesPackageVerified": false,
+    "nativeGpuDeadlineMs": 3000,
+    "unchangedRequirements": {
+      "gameplaySeconds": 90,
+      "desktopMaximumP95Ms": 50,
+      "desktopPreferredP95Ms": 40,
+      "intervalsOver250Ms": 0,
+      "physicalM1iPad": "required",
+      "fullPagesMaximumMiB": 1024
+    },
+    "outOfScopeNotClaimed": [
+      "Scene-reflected canal trees or new planar reflection pass",
+      "Ray-traced reflections or full dynamic global illumination",
+      "New scanned tree assets",
+      "Virtual texture streaming",
+      "A new Ultra quality mode"
+    ],
+    "logs": [
+      {
+        "name": "canal-full-tests.log",
+        "sha256": "5b8fa5dc0e8ad767efe2a92fcd6ee80e8e0828a7b82149a312d6043d2a3256f3"
+      },
+      {
+        "name": "canal-full-tests-complete.log",
+        "sha256": "3d6d0047ac6e91697ba4e8537802570f3572a4b37ea99a97faced9763f255bce"
+      },
+      {
+        "name": "canal-tail-tests-output.log",
+        "sha256": "3ecd3d1e550db44a2982025c9dc4dca6f3f548dc6b764d9e3d1c083fe8dc7dec"
+      },
+      {
+        "name": "canal-final-typecheck.log",
+        "sha256": "292857eef287b010f0874d2b43a053545206c0858aea9b1088322f95cd547f8b"
+      },
+      {
+        "name": "canal-fixture-final-check.log",
+        "sha256": "94d97acfe319482e585db62abe0e5bbbe313dd1d5f6cdb8bde41f4fcd10bd19f"
+      },
+      {
+        "name": "canal-glsl-generation.log",
+        "sha256": "e5b36c35bcf49969396a25f88d48ad6ed6297be8cf59fc1e1cd9609a6aed933d"
+      },
+      {
+        "name": "canal-gles-check.log",
+        "sha256": "64f794c6918bf84cf22773e675d4f0b77f32f7a0081b9971767b9123499a5cdc"
+      },
+      {
+        "name": "canal-existing-game-build.log",
+        "sha256": "e491bd280eae1dca0f71ea78879d2ee8a578fd17b478db6b0cf32ffb11542c44"
+      },
+      {
+        "name": "canal-enhanced-game-build.log",
+        "sha256": "121796a6db3baba049305bd5e3399e5b069f4b805a4ed0adb42c479402b74f10"
+      },
+      {
+        "name": "canal-published-existing-game-build.log",
+        "sha256": "dff5857799a1172ec28b505c9436cfa709aee31da18ef17910f389db5b5e130c"
+      },
+      {
+        "name": "canal-published-enhanced-game-build.log",
+        "sha256": "3f1fc011218a1d7b59a75f9b5539e01b7644e2d9b21cd5126340bc9cf02431ba"
+      }
+    ],
+    "publishedSourceCommit": "faf71a56ced37f254a5896bd3f72877939f09a71",
+    "publishedOptimizationCommit": "cf2da2d306a241b8d40749316f3162ec972aec9c",
+    "publishedSourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+    "publishedTreeEqualsTestedLocalTree": true,
+    "productionObservedDuringPublication": "3825f3f920c4a2b0927385f2f9d075022e430f6c",
+    "currentProductionIntegrationVerified": false,
+    "publishedGameBuilds": [
+      {
+        "sourceCommit": "faf71a56ced37f254a5896bd3f72877939f09a71",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "sourceCleanBeforeBuild": true,
+        "mode": "existing",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "0"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      },
+      {
+        "sourceCommit": "faf71a56ced37f254a5896bd3f72877939f09a71",
+        "sourceTree": "29c0ab6c7b16e50f89b143c17042ae394f5975b1",
+        "sourceCleanBeforeBuild": true,
+        "mode": "enhanced",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+          "VITE_BELLE_CANAL_REALISM": "1"
+        },
+        "fullPagesPackage": false,
+        "files": 282,
+        "bytes": 282204475
+      }
+    ]
+  },
   "schemaVersion": 1,
   "scope": "Belle Isle Explorer",
   "acceptance": {
