@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {stripTypeScriptTypes} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
+import {takePatrolDraw} from '../src/belle/stagePatrol.ts';
 import {instrumentWarmup,instrumentMain,instrumentPrograms,instrumentStartupWork,instrumentDetroitAssets} from './warmup-diagnostic-source.mjs';
 
 const game=resolve(import.meta.dirname,'..');
@@ -79,7 +80,7 @@ function fixture(observed,scenario,source=warmup){
  }
  const context={console,WeakMap,WeakSet,Map,Set,AbortController,ArrayBuffer,Float32Array,Error,JSON,Reflect,
   performance:{now:()=>clock},setTimeout:(fn,delay)=>{clock+=delay;fn();},
-  WebGL2RenderingContext:NativeGL,OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,GpuFrameGate,
+  WebGL2RenderingContext:NativeGL,OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,GpuFrameGate,takePatrolDraw,
   preparationEpoch:()=>epoch,assertPreparationEpoch:()=>{if(epoch.aborted)throw Error('epoch lost');},yieldStartupTask:()=>Promise.resolve()};
  context.window=context;vm.createContext(context);
  if(observed)vm.runInContext(probe,context);

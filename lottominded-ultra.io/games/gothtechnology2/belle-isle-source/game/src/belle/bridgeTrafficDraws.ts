@@ -1,5 +1,6 @@
+import {jetsonBladeFadeDraw} from './vehicles/jetsonPropulsion.ts';
 import {Mesh,type Object3D,type Scene} from 'three';
-import type {car} from './roadCars.mjs';
+export {warmTrafficPrograms} from './sceneWarmup.ts';
 
 /** Identify the authored drawables measured at the bridge, including ordinary and batched vehicle parts. */
 export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclist?:Object3D):Mesh[]{
@@ -9,6 +10,7 @@ export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclis
    if(!(object instanceof Mesh))return;
    const materials=Array.isArray(object.material)?object.material:[object.material];
    if(materials.some(material=>accept(object,material.name)))meshes.push(object);
+   if(root===jetson){const fade=jetsonBladeFadeDraw(object);if(fade)meshes.push(fade);}
   });
  }
  collect(jetson,(mesh,name)=>mesh.name==='Jetson_Rotor_Blur'||mesh.name==='JetsonCanopyGlass'||mesh.name==='Dash_Dynamic_Surface'||/Carbon fiber 2x2 twill|Master_Standard_Industrial_Paint|06 \| Ivory seat upholstery|Pilot_Armor/i.test(name));
@@ -17,8 +19,9 @@ export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclis
  return meshes;
 }
 
+/** Road traffic owns the per-car paint uniforms. Compile only existing fleet exteriors. */
 export function bridgeChryslerExteriors(scene:Scene):Mesh[]{
  if(!scene.userData.roadFleetEnabled)return [];
- const fleet:{model?:ReturnType<typeof car>}[]=scene.userData.roadFleetVehicles??[];
+ const fleet:{model?:{exterior:Mesh}}[]=scene.userData.roadFleetVehicles??[];
  return fleet.flatMap(vehicle=>vehicle.model?[vehicle.model.exterior]:[]);
 }

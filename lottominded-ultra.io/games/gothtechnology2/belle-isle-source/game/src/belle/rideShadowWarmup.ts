@@ -1,3 +1,4 @@
+import {takePatrolDraw} from './stagePatrol.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
@@ -16,6 +17,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
  if(!light&&!launchView)return;
+ const stageColour=launchView&&!fullLaunchDraw?takePatrolDraw(launchView):undefined;
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
  const target=light?new WebGLRenderTarget(1,1):undefined;
@@ -53,6 +55,9 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    // overhead selection immediately before replacing it for the color pass.
    // Three still renders depth with each light's own shadow camera.
    renderer.render(scene,launchView??camera);
+   // Let the driver process the depth draws while Three prepares the screen
+   // draw. The final fence still verifies both passes before accepting input.
+   if(launchView)renderer.getContext().flush();
   }
   if(launchView){
    // A render target uses different color output state from the screen.
@@ -62,8 +67,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.setRenderTarget(null);
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
-   if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
-   else renderer.render(scene,launchView);
+   const restore=stageColour?.();
+   try{
+    if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
+    else renderer.render(scene,launchView);
+   }finally{restore?.();}
   }
  }finally{
   renderer.renderBufferDirect=draw;rider.visible=visible;

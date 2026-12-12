@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "scope": "Belle Isle Explorer",
+  "acceptance": {
+    "desktopPreferredP95Ms": 40,
+    "desktopMaximumP95Ms": 50,
+    "maximumStallsOver250Ms": 0,
+    "gameplaySeconds": 90,
+    "packageMaximumMiB": 1024,
+    "physicalM1iPad": "required where specified by the release"
+  },
+  "acceptedNativeBaseline": null,
+  "diagnostics": [
+    {
+      "pr": 398,
+      "source": "a9641b8b8cc012177ad75dfa7a9a27934b24676f",
+      "testedCommit": "80d283757a5420d33a1f0678e8aaf51c25abe3e3",
+      "tree": "e4d80ce4617c3afaea6838d9cbd8c12df6ffa559",
+      "workflowRun": "48521660002",
+      "job": "149065664949",
+      "artifact": "16397303901",
+      "artifactSHA256": "11422fce53008c45969878fc5cd0ff672e4cf8d8e232afcf832e0b6e2021646b",
+      "input": "activity-browser-smoke.mjs desktop failure DOM",
+      "environment": "GitHub Actions Linux, headed Chromium 149.0.7827.55, Xvfb and SwiftShader",
+      "playwright": "1.61.1",
+      "canvas": [
+        1440,
+        960
+      ],
+      "deviceScaleFactor": 1,
+      "quality": "smooth",
+      "fpsSetting": 30,
+      "sampleCount": 31,
+      "p50Ms": 12666.2,
+      "p95Ms": 15566.1,
+      "p99Ms": 18932.5,
+      "maximumMs": 18932.5,
+      "stalledFrames": 31,
+      "severeFrames": 31,
+      "drawCalls": 399,
+      "triangles": 1240909,
+      "programs": 342,
+      "usage": "Cumulative activity-smoke diagnostic at failure. It includes pre-arrival frames and is not a native 90-second Beach benchmark."
+    }
+  ]
+}

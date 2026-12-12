@@ -1,3 +1,4 @@
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import {installLaps} from './circuit/view.mjs';
 import {createBoatPad} from './racePad.mjs';
@@ -48,13 +49,16 @@ function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<ty
  });
  const lamps=['Nav_Port','Nav_Starboard'].map(required),cockpit=new BoatCockpit(panel);applyRealisticMaterials(group,'boat',prepareBase);const jets=new BoatJets(group),appearance=new MaritimeHullAppearance(group);return{group,rider,wheel,eye,lamps,cockpit,arms,jets,appearance};
 }
+type ClubBoat=ReturnType<typeof prepareBoat>&{sim:BoatController};
+type ClubBoatAssets={hydroplane:T.Object3D;offshore?:T.Object3D};
+
 export class BoatRide{
  private racer?:import('./fleetChoice.mjs').Racer;
  private racingHull=false;
  async prepareRace(){this.racer??=await (await import('./fleetChoice.mjs')).prepareRacer(this.scene);}
  boardRace(){this.board('hydroplane');if(this.riding&&this.racer){this.racingHull=true;document.body.dataset.boatKind='race';this.vessel.group.visible=false;this.racer.show(this.sim,false,0)}}
  laps?:ReturnType<typeof installLaps>;
- riding=false;private kind:BoatKind='hydroplane';private sims:Record<BoatKind,BoatController>;private boats:Record<BoatKind,ReturnType<typeof prepareBoat>>;
+ riding=false;private kind:BoatKind='hydroplane';private readonly boats=new Map<BoatKind,ClubBoat>();
  private mooringLines=new Map<BoatKind,T.LineSegments>();private waterViewCleanup:()=>void;
  private scene:T.Scene;private maritime=new Map<BoatKind,ReturnType<typeof installBoatMaritime>>();private mooredContact=newWaterPose();private ropePoint=new T.Vector3();
  private pad:ReturnType<typeof createBoatPad>;
@@ -62,12 +66,14 @@ export class BoatRide{
  private readonly skins=loadBoatSkins((()=>{try{return localStorage;}catch{return undefined;}})());
  private sharedSkins:SkyEnvironment|null=null;
  private skinSettings?:ReturnType<typeof installBoatSkinSettings>;
- get sim(){return this.sims[this.kind];}private get vessel(){return this.boats[this.kind];}
+ get sim(){return this.vessel.sim;}private get vessel(){return this.boats.get(this.kind)!;}
  private applySkin(kind:BoatKind){
+  const boat=this.boats.get(kind);
+  if(!boat)return;
   const shared=this.sharedSkins;
   const selected=resolveBoatSkin(this.skins,kind,shared?.hulls[kind]??null,!!shared);
-  if(selected.source==='shared')this.boats[kind].appearance.set(selected.appearance);
-  else this.boats[kind].appearance.setLocal(selected.appearance);
+  if(selected.source==='shared')boat.appearance.set(selected.appearance);
+  else boat.appearance.setLocal(selected.appearance);
   if(kind===this.kind)this.refreshSkinHud();
  }
  private refreshSkinHud(){
@@ -75,44 +81,64 @@ export class BoatRide{
   this.hud.dataset.livery=this.sharedSkins?.hulls[this.kind].livery??local.livery;
   this.hud.dataset.finish=this.sharedSkins?'shared':local.finish;
  }
- setSharedEnvironment(environment:SkyEnvironment|null){this.sharedSkins=parseSkyEnvironment(environment);for(const kind of ['hydroplane','offshore'] as const)this.applySkin(kind);this.skinSettings?.refresh(!!this.sharedSkins);}
- constructor(scene:T.Scene,terrain:ParkTerrain,hero:T.Object3D,private hooks:Hooks,assets:Record<BoatKind,T.Object3D>,traffic?:FlightObstacle){
+ setSharedEnvironment(environment:SkyEnvironment|null){this.sharedSkins=parseSkyEnvironment(environment);for(const kind of this.boats.keys())this.applySkin(kind);this.skinSettings?.refresh(!!this.sharedSkins);}
+ constructor(scene:T.Scene,terrain:ParkTerrain,hero:T.Object3D,private hooks:Hooks,assets:ClubBoatAssets,traffic?:FlightObstacle){
   this.scene=scene;const water=getDisplayedWater(scene);
-  this.sims={offshore:new BoatController(terrain,traffic,'offshore',water),hydroplane:new BoatController(terrain,traffic,'hydroplane',water)};this.boats={offshore:prepareBoat(assets.offshore,hero,hooks.prepareMaterial),hydroplane:prepareBoat(assets.hydroplane,hero,hooks.prepareMaterial)};
-  for(const kind of ['offshore','hydroplane'] as const){const value=this.boats[kind];scene.add(value.group);const berth=CLUB_BERTHS[kind],u=clubLocal(berth.x,berth.z).u,pierU=kind==='offshore'?-22.2:22.2,points:T.Vector3[]=[];for(const v of [20,28]){const b=clubWorld(u,v),p=clubWorld(pierU,v);points.push(new T.Vector3(b.x,.95,b.z),new T.Vector3(p.x,1,p.z));}const rope=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color:0xc3b18a}));rope.name='Boat Club '+kind+' mooring ropes';this.mooringLines.set(kind,rope);scene.add(rope);value.group.userData.berth=berth;}
   for(const kind of ['offshore','hydroplane'] as const){
-   if(getWorldWeather(scene))this.maritime.set(kind,installBoatMaritime(this.boats[kind].group,scene,{kind,exclude:[this.boats[kind].rider]}));
-   const berth=CLUB_BERTHS[kind],c=Math.cos(berth.heading),s=Math.sin(berth.heading),line=this.mooringLines.get(kind)!,position=line.geometry.getAttribute('position');
-   line.userData.attachments=[0,2].map(i=>{const dx=position.getX(i)-berth.x,dz=position.getZ(i)-berth.z;return new T.Vector3(c*dx-s*dz,.9,s*dx+c*dz);});
+   const asset=assets[kind];
+   if(!asset)continue;
+   const boat={...prepareBoat(asset,hero,hooks.prepareMaterial),sim:new BoatController(terrain,traffic,kind,water)};
+   this.boats.set(kind,boat);
+   const {group,rider}=boat;
+   const berth=CLUB_BERTHS[kind];
+   const u=clubLocal(berth.x,berth.z).u,pierU=kind==='offshore'?-22.2:22.2;
+   const points:T.Vector3[]=[];
+   for(const v of [20,28]){
+    const b=clubWorld(u,v),p=clubWorld(pierU,v);
+    points.push(new T.Vector3(b.x,.95,b.z),new T.Vector3(p.x,1,p.z));
+   }
+   const rope=new T.LineSegments(new T.BufferGeometry().setFromPoints(points),new T.LineBasicMaterial({color:0xc3b18a}));
+   rope.name='Boat Club '+kind+' mooring ropes';
+   this.mooringLines.set(kind,rope);
+   group.userData.berth=berth;
+   scene.add(group,rope);
+   cacheIdleVehicleMatrices(rider,group,()=>this.riding&&kind===this.kind,true);
+   if(getWorldWeather(scene))this.maritime.set(kind,installBoatMaritime(group,scene,{kind,exclude:[rider]}));
+   const c=Math.cos(berth.heading),s=Math.sin(berth.heading),position=rope.geometry.getAttribute('position');
+   rope.userData.attachments=[0,2].map(i=>{
+    const dx=position.getX(i)-berth.x,dz=position.getZ(i)-berth.z;
+    return new T.Vector3(c*dx-s*dz,.9,s*dx+c*dz);
+   });
   }
   this.pad=hooks.pad??createBoatPad({allowed:()=>this.riding&&this.hooks.allowed(),camera:()=>document.getElementById('view')?.click(),action:()=>this.exit()});
   this.spray=new BoatSpray(scene);this.trail=new BoatWake(scene);
   this.hud.id='boat-hud';this.hud.hidden=true;this.hud.innerHTML='<strong id="boat-name"></strong><p>W / S throttle · A / D steer · Space brake assist · V cockpit</p><div class="boat-buttons"><button data-boat="KeyA" aria-label="Steer boat left">←</button><button data-boat="KeyW">Throttle</button><button data-boat="KeyS">Reverse assist</button><button data-boat="KeyD" aria-label="Steer boat right">→</button><button data-boat="Space">Brake</button><button id="boat-exit">Return to shore · F</button></div>';this.telemetry.id='boat-telemetry';this.telemetry.setAttribute('aria-label','Live boat telemetry');this.hud.prepend(this.info,this.telemetry);document.body.append(this.hud);
   this.hud.querySelectorAll<HTMLButtonElement>('[data-boat]').forEach(b=>{b.onpointerdown=e=>{if(!this.hooks.allowed())return;e.preventDefault();b.setPointerCapture(e.pointerId);this.keys.add(b.dataset.boat!);};const up=()=>this.keys.delete(b.dataset.boat!);b.onpointerup=b.onpointercancel=b.onlostpointercapture=up;b.onkeydown=e=>{if(['Space','Enter'].includes(e.code)){e.preventDefault();e.stopPropagation();if(this.hooks.allowed())this.keys.add(b.dataset.boat!);}};b.onkeyup=e=>{e.stopPropagation();up();};b.onblur=up;});this.hud.querySelector<HTMLButtonElement>('#boat-exit')!.onclick=()=>this.exit();
-  for(const kind of ['hydroplane','offshore'] as const){const button=document.createElement('button');button.id=kind==='hydroplane'?'boat-enter':'speedboat-enter';button.textContent=BOAT_PROFILES[kind].name+' · Boat Club dock';button.onclick=()=>{document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());this.board(kind);};document.querySelector('header nav')!.append(button);}
+  const available=(['hydroplane','offshore'] as const).filter(kind=>this.boats.has(kind));
+  for(const kind of available){const button=document.createElement('button');button.id=kind==='hydroplane'?'boat-enter':'speedboat-enter';button.textContent=BOAT_PROFILES[kind].name+' · Boat Club dock';button.onclick=()=>{document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close());this.board(kind);};document.querySelector('header nav')!.append(button);}
   if(!hooks.pad)this.laps=installLaps(scene,this,this.pad);
   this.skinSettings=installBoatSkinSettings(this.skins,(kind,livery,finish)=>{
    if(!this.sharedSkins&&this.skins.set(kind,{livery,finish})){this.applySkin(kind);try{saveBoatSkins(localStorage,this.skins);}catch{}}
    this.skinSettings?.refresh(!!this.sharedSkins);
-  });
-  for(const kind of ['hydroplane','offshore'] as const)this.applySkin(kind);
+  },available);
+  for(const kind of available)this.applySkin(kind);
   this.dockBoats();this.waterViewCleanup=observeDisplayedWaterView(scene,()=>this.prepareMooredWaterView());
  }
- board(kind:BoatKind=this.kind){if(!this.hooks.allowed())return;this.leave();this.kind=kind;this.laps?.reset();this.refreshSkinHud();this.hooks.enter();const berth=CLUB_BERTHS[kind];this.sim.reset(berth.x,berth.z,berth.heading);this.riding=true;this.pad.d.hidden=false;this.hud.hidden=false;this.vessel.group.visible=true;this.vessel.rider.visible=true;this.mooringLines.get(kind)!.visible=false;this.hud.querySelector('#boat-name')!.textContent='LOTTOMIND 2084 · '+BOAT_PROFILES[kind].name.toUpperCase();document.body.classList.add('on-boat');document.body.dataset.boatKind=kind;this.nextHud=0;this.vessel.cockpit.update(this.sim,0,true);document.getElementById('game')?.focus();}
+ board(kind:BoatKind=this.kind){if(!this.boats.has(kind)||!this.hooks.allowed())return;this.leave();this.kind=kind;this.laps?.reset();this.refreshSkinHud();this.hooks.enter();const berth=CLUB_BERTHS[kind];this.sim.reset(berth.x,berth.z,berth.heading);this.riding=true;this.pad.d.hidden=false;this.hud.hidden=false;this.vessel.group.visible=true;this.vessel.rider.visible=true;this.mooringLines.get(kind)!.visible=false;this.hud.querySelector('#boat-name')!.textContent='LOTTOMIND 2084 · '+BOAT_PROFILES[kind].name.toUpperCase();document.body.classList.add('on-boat');document.body.dataset.boatKind=kind;this.nextHud=0;this.vessel.cockpit.update(this.sim,0,true);document.getElementById('game')?.focus();}
  key(e:KeyboardEvent){if(!this.riding||!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyF','KeyR'].includes(e.code))return false;e.preventDefault();this.keys.add(e.code);if(e.code==='KeyF'&&!e.repeat)this.exit();if(e.code==='KeyR'&&!e.repeat){if(this.racingHull)this.boardRace();else this.board()};return true;}
  keyUp(code:string){this.keys.delete(code);}
  clear(){this.pad.reset();this.keys.clear();this.sim.stop();}
  leave(){this.racingHull=false;if(this.racer)this.racer.root.visible=false;this.clear();this.trail.break();this.riding=false;this.pad.d.hidden=true;this.hud.hidden=true;this.dockBoats();document.body.classList.remove('on-boat');delete document.body.dataset.boatKind;}
- private dockBoats(){for(const kind of ['offshore','hydroplane'] as const){const b=this.boats[kind],p=CLUB_BERTHS[kind],sim=this.sims[kind];sim.reset(p.x,p.z,p.heading);b.group.position.set(p.x,sim.pose.y+.05,p.z);b.group.rotation.set(sim.pose.pitch,p.heading,sim.pose.roll,'YXZ');b.group.visible=true;b.rider.visible=false;b.wheel.rotation.z=0;b.jets.update(0,sim,false,true);this.mooringLines.get(kind)!.visible=true;this.updateMooring(kind);}}
+ private dockBoats(){for(const [kind,b] of this.boats){const p=CLUB_BERTHS[kind],sim=b.sim;sim.reset(p.x,p.z,p.heading);b.group.position.set(p.x,sim.pose.y+.05,p.z);b.group.rotation.set(sim.pose.pitch,p.heading,sim.pose.roll,'YXZ');b.group.visible=true;b.rider.visible=false;b.wheel.rotation.z=0;b.jets.update(0,sim,false,true);this.mooringLines.get(kind)!.visible=true;this.updateMooring(kind);}}
  private updateMooring(kind:BoatKind){
-  const b=this.boats[kind],line=this.mooringLines.get(kind)!,points=line.userData.attachments as T.Vector3[]|undefined;if(!points)return;
+  const b=this.boats.get(kind)!,line=this.mooringLines.get(kind)!,points=line.userData.attachments as T.Vector3[]|undefined;if(!points)return;
   b.group.updateWorldMatrix(true,false);const position=line.geometry.getAttribute('position');for(let i=0;i<points.length;i++){this.ropePoint.copy(points[i]).applyMatrix4(b.group.matrixWorld);position.setXYZ(i*2,this.ropePoint.x,this.ropePoint.y,this.ropePoint.z);}position.needsUpdate=true;
  }
  private exit(){if(!this.hooks.allowed())return;this.leave();this.hooks.exit();}
  private prepareMooredWaterView(){
   const weather=getWorldWeather(this.scene),frame=weather?.getSnapshot();
-  for(const kind of ['offshore','hydroplane'] as const){const b=this.boats[kind],moored=!this.riding||kind!==this.kind;
-   if(moored){const p=CLUB_BERTHS[kind],contact=sampleWaterPose(this.sims[kind].water,p.x,p.z,p.heading,BOAT_PROFILES[kind].length,BOAT_PROFILES[kind].beam,this.mooredContact);b.group.position.set(p.x,contact.height+.05,p.z);b.group.rotation.set(contact.pitch,p.heading,contact.roll,'YXZ');this.updateMooring(kind);}
+  for(const [kind,b] of this.boats){const moored=!this.riding||kind!==this.kind;
+   if(moored){const p=CLUB_BERTHS[kind],contact=sampleWaterPose(b.sim.water,p.x,p.z,p.heading,BOAT_PROFILES[kind].length,BOAT_PROFILES[kind].beam,this.mooredContact);b.group.position.set(p.x,contact.height+.05,p.z);b.group.rotation.set(contact.pitch,p.heading,contact.roll,'YXZ');this.updateMooring(kind);}
    if(frame&&moored)this.maritime.get(kind)?.update(frame,weather!.sample(b.group.position.x,b.group.position.y+1,b.group.position.z),{moored,night:this.hooks.night()});
    else if(moored)for(const lamp of b.lamps)lamp.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){o.material.emissive.copy(o.material.color);o.material.emissiveIntensity=this.hooks.night()>.2?1.8:.15;}});
   }
@@ -155,6 +181,6 @@ export class BoatRide{
   camera.position.lerp(at,first||snap?1:1-Math.exp(-dt*8));camera.lookAt(look);const fov=first?68:60+framing.fovDelta;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
  }
  get wake(){const p=this.sim.pose,t=this.sim.telemetry,heading=p.heading+(p.speed<0?Math.PI:0);return this.riding?{x:p.x,z:p.z,dx:Math.sin(heading),dz:Math.cos(heading),length:this.kind==='hydroplane'?36+55*t.planing:24+15*t.planing,width:this.kind==='hydroplane'?4.5:3,power:Math.min(.95,Math.abs(p.speed)/18)}:null;}
- diagnostics(){return{riding:this.riding,...this.sim.diagnostics(),renderPose:{x:this.vessel.group.position.x,y:this.vessel.group.position.y,z:this.vessel.group.position.z,pitch:this.vessel.group.rotation.x,roll:this.vessel.group.rotation.z},modelWaterlineOffset:.05,wake:this.trail.diagnostics(),spray:this.spray.diagnostics(),moored:(['offshore','hydroplane'] as const).filter(k=>!this.riding||k!==this.kind).map(k=>({kind:k,y:this.boats[k].group.position.y,pitch:this.boats[k].group.rotation.x,roll:this.boats[k].group.rotation.z,ropeAttached:this.mooringLines.get(k)!.visible}))};}
- dispose(){this.pad.dispose();this.skinSettings?.dispose();this.waterViewCleanup();this.spray.dispose();this.trail.dispose();for(const boat of Object.values(this.boats))boat.appearance.dispose();for(const value of this.maritime.values())value.dispose();for(const line of this.mooringLines.values()){line.removeFromParent();line.geometry.dispose();(line.material as T.Material).dispose();}this.hud.remove();}
+ diagnostics(){return{riding:this.riding,...this.sim.diagnostics(),renderPose:{x:this.vessel.group.position.x,y:this.vessel.group.position.y,z:this.vessel.group.position.z,pitch:this.vessel.group.rotation.x,roll:this.vessel.group.rotation.z},modelWaterlineOffset:.05,wake:this.trail.diagnostics(),spray:this.spray.diagnostics(),moored:[...this.boats].filter(([kind])=>!this.riding||kind!==this.kind).map(([kind,boat])=>({kind,y:boat.group.position.y,pitch:boat.group.rotation.x,roll:boat.group.rotation.z,ropeAttached:this.mooringLines.get(kind)!.visible}))};}
+ dispose(){this.pad.dispose();this.skinSettings?.dispose();this.waterViewCleanup();this.spray.dispose();this.trail.dispose();for(const boat of this.boats.values())boat.appearance.dispose();for(const value of this.maritime.values())value.dispose();for(const line of this.mooringLines.values()){line.removeFromParent();line.geometry.dispose();(line.material as T.Material).dispose();}this.hud.remove();}
 }

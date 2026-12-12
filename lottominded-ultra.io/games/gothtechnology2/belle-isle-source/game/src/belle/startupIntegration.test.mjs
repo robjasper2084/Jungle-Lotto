@@ -12,7 +12,7 @@ test('the Metal OneWheel launch warms the selected gameplay scene on touch devic
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
  assert.match(prepare,/const prepareView=async\(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,stageBoatClub=false\)=>/);
- assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);[\s\S]*?if\(primeGameplay&&appleMetal&&fullLaunchDraw\)restoreUnicyclist=stageBridgeUnicyclist\(scene,x,z,heading\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup\)/);
+ assert.match(prepare,/if\(selectDrawPools\)\{[\s\S]*?world\.update\(clock,x,z,view,false,false\);[\s\S]*?if\(touchLanding\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\)\)restoreUnicyclist=stageBridgeUnicyclist\(scene,x,z,heading\);\s*\}\s*await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup\)/);
  assert.match(prepare,/const warmApproach=warmCrossing&&appleMetal;\s*if\(warmApproach\)\{/);
  assert.match(prepare,/{fraction:\.8,fullScreen:true},{fraction:\.94,fullScreen:true},{fraction:1\+55\/Math\.hypot\(dx,dz\),fullScreen:true}/);
  assert.match(prepare,/graphics.value==='high'\?\[\{fraction:1\+285\/Math\.hypot\(dx,dz\),fullScreen:true\}\]/);
@@ -104,7 +104,7 @@ test('the native gameplay bridge view stages the real render root and restores i
  assert.deepEqual(root.matrixWorld.toArray(),matrix);
  assert.deepEqual(child.matrixWorld.toArray(),childMatrix);
  const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
- assert.match(view,/const restoreRider=\(primeGameplay&&appleMetal&&fullLaunchDraw\)\|\|stageBoatClub\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{try\{restoreRider\?\.\(\);\}finally\{if\(stageBoatClub\)rider\.visible=riderVisible;\}\}\}\}/);
+ assert.match(view,/const stageRider=stageBoatClub\|\|touchLanding\|\|touchBerth\|\|\(primeGameplay&&appleMetal&&fullLaunchDraw\);\s*const restoreRider=stageRider\?stageBridgeWarmupRider\(rider,x,y,z,heading\):undefined;\s*let restoreCarried:\(\(\)=>void\)\|undefined;\s*try\{[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup\);\s*\}finally\{try\{restoreUnicyclist\?\.\(\);\}finally\{try\{restoreCarried\?\.\(\);\}finally\{try\{restoreRider\?\.\(\);\}finally\{if\(stageBoatClub\)rider\.visible=riderVisible;\}\}\}\}/);
  assert.doesNotMatch(view,/core\.(?:reset|advance)\(/);
 });
 
@@ -171,7 +171,7 @@ test('Jetson bridge warmup submits the selected elevated full-quality views befo
 test('bridge warmup prepares the same nearby berth models and authored rider before the first visible draw',()=>{
  const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs'),actor=read('autonomousUnicyclist.ts');
  assert(main.indexOf('await world.preloadUnicyclist()')<main.indexOf('await sceneWarmup.prepare();'));
- assert.match(main,/for\(const \[sx,sz\] of \[\[223,406\],\[399,708\],\[472,871\],\[483,879\]\]\)/);
+ assert.match(main,/const stations=\[\[223,406\],\[399,708\],\[472,871\],\[483,879\]\];\s*if\(ipad&&appleTouchGpu&&graphics.value==='high'\)stations.push\(\[505,912\]\);\s*for\(const \[sx,sz\] of stations\)/);
  assert.match(main,/await world\.prepareNearbyBerths\(x,z,view\);\s*await world\.prepareDetroitArt\(x,z,view\);\s*\}\s*await world\.prepareScene\(async\(\)=>\{/);
  assert.match(main,/if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\)/);
  assert.match(world,/await warmObjectTextures\(renderer,root\);\s*await warmLandmarkPrograms\(renderer,root,view,scene\)/);
@@ -194,6 +194,35 @@ test('authored Flight V2 preparation is opt-in and the original ride preparation
  assert.match(main, /import \{verticalFlightPreview\} from '\.\/verticalFlightController\.ts';/);
  assert.match(main, /\{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false\}=\{\}/);
  assert.match(main, /forceFlightRoot:verticalFlightPreview\(window\.location\.search\)&&\(hover\?\.vehicle==='jetson'\|\|hover\?\.vehicle==='hoverbike'\)/);
+});
+
+test('iPad crossing prepares the actual rider and shared plumage in the existing five-light view',()=>{
+ const main=read('main.ts'),view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
+ const select=view.indexOf('const touchBerth=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===399&&z===708;');
+ assert(view.includes('const touchLanding=warmCrossing&&ipad&&appleTouchGpu&&fullLaunchDraw&&rider===hero.root&&x===505&&z===912;'));
+ const dock=view.indexOf('await world.prepareNearbyBerths(x,z,view)');
+ const update=view.indexOf('world.update(clock,x,z,view,false,false)');
+ const compile=view.indexOf('if(touchBerth||(primeMetalStation&&fullLaunchDraw))await warmTrafficPrograms(renderer,[waterfowlWarmupBody(scene)],view,scene)');
+ const submit=view.indexOf('await warmRideShadows(renderer,scene,rider');
+ assert(dock>=0&&dock<select&&select<update&&update<compile&&compile<submit);
+ assert.equal(view.split('waterfowlWarmupBody(scene)').length,2);
+ assert(view.slice(submit).includes('restoreRider?.()'));
+ assert(read('waterfowl.ts').includes('warmupBodies.set(scene,birds[0].body)'));
+});
+
+test('the native bridge preflight stays inside covered Metal views and retains the full draw',()=>{
+ const main=read('main.ts'),start=main.indexOf('const warmApproach=warmCrossing&&appleMetal;');
+ const end=main.indexOf('const {y,headingY}=core.current;',start);
+ assert(start>0&&end>start);
+ const approach=main.slice(start,end);
+ const prime=approach.indexOf('primeMetalStation=needsBridgePreflight(fraction);');
+ const draw=approach.indexOf('await prepareView(stationX,terrain.height(stationX,stationZ),stationZ,heading,true,fullScreen);');
+ const release=approach.indexOf('primeMetalStation=false;',draw);
+ assert(prime>=0&&prime<draw&&draw<release);
+ const view=main.slice(main.indexOf('const prepareView=async'),start);
+ const preflight=view.indexOf('if(softwareLaunch||primeMetalStation)await prepareCoveredLaunchPrograms(renderer,scene,rider,view);');
+ assert(preflight>0&&preflight<view.indexOf('await warmRideShadows(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup)'));
+ assert.equal(main.split('primeMetalStation=needsBridgePreflight').length,2);
 });
 
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
@@ -230,7 +259,9 @@ function preparationViewFixture({appleMetal=true,boatClubWarmup}={}){
   async preloadUnicyclist(){assert.equal(owner,'view');events.push('hoodie');return unicyclist;}};
  const context={T,view,renderer,scene,rider,hero:{root:rider,rider:actor},photo:{carried,active:false},world,
   primeGameplay:true,appleMetal,forceFlightRoot:false,softwareStartup:false,startup:{choice:{camera:'tpp'}},clock:7,
-  boatClubWarmup,trafficDraws:undefined,berthHost:{prepareBridgeDocks:(_scene,...args)=>{assert.equal(_scene,scene);return world.prepareNearbyBerths(...args);}},
+  boatClubWarmup,trafficDraws:undefined,stagedJetson:undefined,primeMetalStation:false,
+  warmCrossing:false,ipad:false,appleTouchGpu:false,active:false,
+  berthHost:{prepareBridgeDocks:(_scene,...args)=>{assert.equal(_scene,scene);return world.prepareNearbyBerths(...args);}},
   stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,
   stageBridgeUnicyclist:(_scene,x,z,heading)=>{assert.equal(owner,'view');events.push('stage-unicyclist');return stageBridgeWarmupActor(unicyclist,[wheel,hoodie],fallback,x+5,8,z+5,heading);},
   prepareDisplayedWaterFrame:()=>{assert.equal(owner,'view');events.push('water');},

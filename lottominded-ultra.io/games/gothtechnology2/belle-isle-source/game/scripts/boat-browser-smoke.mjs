@@ -32,7 +32,11 @@ try{
  if(await page.locator('#startup-motion').getAttribute('aria-pressed')!=='true')await tap('#startup-motion');
  await tap('.cinema-ride-picker > summary');await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();await page.getByRole('button',{name:'Use this ride',exact:true}).click();await tap('#start');
  await settings();await page.locator('#quality').selectOption(process.env.BOAT_QUALITY||'smooth');await page.locator('#fps').selectOption('30');await tap('[data-close="settings"]');
- for(const [kind,selector]of [['hydroplane','#boat-enter'],['offshore','#speedboat-enter']]){
+ await expect(page.locator('#speedboat-enter')).toHaveCount(0);
+ await expect(page.locator('[data-skin-boat="offshore"]')).toHaveCount(0);
+ assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname.endsWith('/speedboat.glb'))),false);
+ report.checks.push({offshoreBoarding:false,offshoreSkin:false,offshoreAssetRequested:false});
+ for(const [kind,selector]of [['hydroplane','#boat-enter']]){
   console.log('Boarding',kind);await menu();await tap(selector);await assertBoatPad(kind);
   if(await page.locator('#boat-hud').getAttribute('data-view')==='cockpit')await page.keyboard.press('v');await capture(kind+'-chase');
   // Software WebGL may deliver fewer than two frames per second. The simulation

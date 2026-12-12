@@ -39,3 +39,19 @@ test('bounded diagnostic samples preserve full-capture counts, maxima and worst 
  assert.equal(report.metrics.frameMs?.max,4000);assert.equal(report.metrics.frameMs?.mean,1225);
  assert.deepEqual(report.slowFrames.map(s=>s.place),['Place 2','Place 3']);assert.equal(report.places.length,2);assert.equal(report.placesTruncated,true);
 });
+
+test('local slow-frame phases distinguish the previous callback from the callback after the gap',()=>{
+ const stats=new RideProfileStats({},true);
+ stats.sample(frame({x:102,z:185,times:[1,2,55,65,4]}));
+ stats.sample(frame({dt:.289,x:103,z:186,times:[2,4,6,21,1]}));
+ stats.breakCallback();
+ stats.sample(frame({dt:.125,x:105,z:188}));
+ const report=stats.report();
+ assert.equal(report.over250ms,1);
+ const phases=report.slowFrames[0].phaseTiming!;
+ assert.deepEqual(phases.previousCallback,{sample:1,x:102,z:185,simulationCpuMs:1,presentationCpuMs:2,worldAndActivityCpuMs:55,renderSubmitCpuMs:65,hudCpuMs:4});
+ assert.equal(phases.currentCallback.renderSubmitCpuMs,21);
+ assert.equal(report.slowFrames[1].phaseTiming?.previousCallback,null);
+ phases.currentCallback.renderSubmitCpuMs=999;
+ assert.equal(stats.report().slowFrames[0].phaseTiming?.currentCallback.renderSubmitCpuMs,21);
+});
