@@ -44,6 +44,23 @@ The first full test attempt stopped at three missing sibling hero-model fixture 
 Implementation review corrected the production wildlife renderer path, legacy swimmer double attenuation, no-weather reduced motion/pause behavior, true grazing-angle shoreline Fresnel, and first-submersion capture-output shader preparation. Capture and lightless post variants use the actual full-resolution target and existing GPU preparation lane within one original 90-second startup ceiling. The original three-second strict draw fence and acceptance driver remain unchanged.
 
 The feature defaults off. `.github/workflows/belle-detroit-river.yml` enables it with full production detail and uses the unchanged native desktop 90-second driver, blob `c722b5810a7693e5ece72ed00b4401e7cde7267a`. This workflow is validation only. Full first-dive coverage, later lighting/vehicle variants, matched High/Ultra review, physical M1 iPad, the original p95/stall limits and final 1,024 MiB package ceiling still require evidence. No merge or deployment is part of this candidate.
+## PR 412 · Forest deer and meadow pursuit · 2026-12-12
+
+GPT-6 Codex integrated the wildlife work onto production after #411. Local runtime source `8d4de76148392e556c490ba52a87fe1992bc65c4` passed TypeScript, 108 targeted tests and the production build with Pages flags. The earlier feature preview showed eight forest deer across four Guide locations, the six Nature Center deer and the Boerboel entering and leaving the gate.
+
+The first hosted run exposed 24 failures in historical source checks. Two files changed since #411. The woodland receipt verifies their complete current blobs and reverses only the exact forest loader, camera argument and companion gate changes in the historical tests. The earlier world and collision hashes remain unchanged. The 27 local aquarium and waterfront checks passed, including mutation rejection.
+
+Chrome on the RTX 3080 completed a 90-second 1440 × 900 High ride. The first sample measured 33.3 ms p95, a 416.7 ms maximum and eight frames over 250 ms near MacArthur Bridge. GPS passed. This sample failed the frame gate. A separate run without concurrent local qualification work will distinguish sustained stalls from transient load. No physical tablet was tested.
+
+## PR 410 · Vehicle interiors, radio and bridge traffic · 2026-12-12
+
+GPT-6 tested gameplay source `fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281` on Windows desktop Chrome with an RTX 3080 and ANGLE D3D11. The six production flags were enabled. TypeScript, production build and 176 focused tests passed. The original 90-second High ride at 1440 × 900 recorded 5,400 frames, 59.87 FPS, 16.8 ms p95, 50 ms maximum, zero frames over 250 ms and a passing GPS regression. This result covers the desktop route only.
+
+The previous build `a42ea76` recorded one 350 ms frame. A separate diagnostic measured 336 ms in getProgramInfoLog for the Fleetwood paint at the bridge. The revised warmup includes the existing silver clearcoat drawable alongside the tire. The test and quality settings were unchanged.
+
+Chrome exercised the Cadillac and Chrysler seat choices, the seated 300 passenger, all five Detroit stations and WJLB in the cars, Hoverbike, Jetson ONE, Hydrofest and both river craft. In the Chrysler an injected WDET disconnect displayed Signal lost. Seek reached WJLB and a 457-frame sample measured 30 ms p95, a 41 ms maximum and no WebGL context loss. Both sub dashboards opened the station panel, paused and resumed. The optional WJLB title endpoint returned HTTP 410 when metadata was absent. Both sub runs flagged the console response while live audio continued with station identification. Recorded streams are excluded from the package.
+
+Windows denied creation of symlinks in the separate frame-target provenance fixtures. The Linux candidate build and tests passed on `a42ea76`. The local checks above do not certify a public package or a physical tablet.
 
 ## #401 → #403 → #404 · current-main reconciliation · 2026-12-11
 

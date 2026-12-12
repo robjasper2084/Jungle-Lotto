@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 const directory=fileURLToPath(new URL('.',import.meta.url));
+test('the authored hydraulic Cadillac matches its Pages delivery pin',async()=>{
+ const pins=JSON.parse(await readFile(new URL('./hydraulicCadillacPins.json',import.meta.url),'utf8'));
+ const model=pins.files.find(entry=>entry.path==='belle/vehicles/hydraulics-cadillac.glb');
+ const bytes=await readFile(new URL('../../public/belle/vehicles/hydraulics-cadillac.glb',import.meta.url));
+ assert.equal(model.bytes,bytes.length);
+ assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
+});
 const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
 const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':'true','import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
 const client=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));

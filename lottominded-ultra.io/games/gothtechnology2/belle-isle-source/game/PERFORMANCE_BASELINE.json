@@ -71,6 +71,43 @@
       "reason": "All three trials exceeded the stall budget. Cache and route differences prevent causal comparison. Original release and physical iPad checks pending."
     },
     {
+      "pr": 412,
+      "testedCommit": "8d4de76148392e556c490ba52a87fe1992bc65c4",
+      "model": "GPT-6 Codex",
+      "scope": "Woodland and companion integration on production after #411",
+      "environment": "Windows Chrome, RTX 3080, D3D11",
+      "quality": "high",
+      "viewport": [
+        1440,
+        900
+      ],
+      "seconds": 90,
+      "frames": 4612,
+      "p95Ms": 33.3,
+      "maxFrameMs": 416.7,
+      "over250ms": 8,
+      "gpsPassed": true,
+      "releaseQualified": false
+    },
+    {
+      "pr": 410,
+      "testedCommit": "fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281",
+      "model": "GPT-6",
+      "platform": "Windows Chrome, ANGLE D3D11, NVIDIA GeForce RTX 3080",
+      "scope": "sustained-ride-profile.mjs full desktop High 1440x900",
+      "seconds": 90,
+      "frames": 5400,
+      "observedFPS": 59.86636496974758,
+      "p95Ms": 16.8,
+      "maxFrameMs": 50,
+      "over250ms": 0,
+      "gpsRegressionPassed": true,
+      "change": "Warm the Fleetwood silver clearcoat in the existing bridge traffic batch",
+      "previousCommit": "a42ea76cde3806696e9200c733306d6845f9865a",
+      "previousMaxFrameMs": 350,
+      "previousOver250ms": 1
+    },
+    {
       "pr": 398,
       "source": "a9641b8b8cc012177ad75dfa7a9a27934b24676f",
       "testedCommit": "80d283757a5420d33a1f0678e8aaf51c25abe3e3",

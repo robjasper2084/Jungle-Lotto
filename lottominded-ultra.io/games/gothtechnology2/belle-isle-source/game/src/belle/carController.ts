@@ -12,6 +12,7 @@ export interface CarGround {
   raycastObstacle:CarObstacleRay;
 }
 export interface CarInput {gas:number;brake:number;steer:number;handbrake:boolean}
+type Handling={torque:number;steering:number};
 export interface CarPose {x:number;y:number;z:number;heading:number;speed:number;steering:number;pitch:number;roll:number;distance:number}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const approach=(v:number,target:number,amount:number)=>v<target?Math.min(target,v+amount):Math.max(target,v-amount);
@@ -63,7 +64,7 @@ export class CarController {
   }
   cancelCruise(){this.cruise=0;this.reverseHold=0;}
   /** Fixed-size substeps prevent tunnelling and make braking independent of display FPS. */
-  advance(seconds:number,input:CarInput) {
+  advance(seconds:number,input:CarInput,handling?:Handling) {
     const elapsed=clamp(Number.isFinite(seconds)?seconds:0,0,.12);
     // Idle substeps sample the same footprint. Steering and slope settling
     // still advance through the full elapsed time.
@@ -76,10 +77,10 @@ export class CarController {
     const width=Math.max(Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin,CAR.halfLength+CAR.halfWidth+.15);
     const reach=CAR.topSpeed*elapsed+width+1e-8;
     const clearance=this.terrain.footprintClearance?.(this.pose.x,this.pose.z,reach);
-    for(let i=0;i<steps;i++)this.step(dt,input,clearance);
+    for(let i=0;i<steps;i++)this.step(dt,input,clearance,handling);
     return this.pose;
   }
-  private step(dt:number,input:CarInput,clearance?:FootprintClearance) {
+  private step(dt:number,input:CarInput,clearance?:FootprintClearance,handling?:Handling) {
     const p=this.pose;
     let gas=clamp(input.gas,0,1),brake=clamp(input.brake,0,1);
     if(this.autoReverse){
@@ -96,11 +97,11 @@ export class CarController {
     if(this.gear==='P')brake=1;
     this.braking=brake>.02||input.handbrake||this.gear==='P';
     const steeringInput=clamp(input.steer,-1,1);
-    const steeringLimit=.43/(1+Math.abs(p.speed)*.085);
+    const steeringLimit=.43*(handling?.steering??1)/(1+Math.abs(p.speed)*.085);
     const steeringTarget=-steeringInput*(.65+.35*steeringInput*steeringInput)*steeringLimit;
     p.steering=approach(p.steering,steeringTarget,dt*(steeringInput?.88:1.20));
     const sign=this.gear==='R'?-1:1,top=sign<0?CAR.reverseSpeed:CAR.topSpeed;
-    let next=p.speed+sign*gas*(.72+.28*gas)*3.15*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
+    let next=p.speed+sign*gas*(.72+.28*gas)*3.15*(handling?.torque??1)*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
     const resistance=.16+Math.abs(p.speed)*.025+p.speed*p.speed*.0014;
     next=approach(next,0,(resistance+brake*8.5+(input.handbrake?13:0))*dt);
     next=clamp(next,-CAR.reverseSpeed,CAR.topSpeed);

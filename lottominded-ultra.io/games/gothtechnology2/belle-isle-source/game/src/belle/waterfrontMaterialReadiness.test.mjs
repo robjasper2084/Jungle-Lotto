@@ -12,7 +12,8 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
-import {reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
+import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
+import {reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 
@@ -288,7 +289,8 @@ test('merged source qualification rejects undeclared changes in both companion p
  const mutations={
   'src/belle/flightCollision.ts':[
    ['supportRocks===true','supportRocks===false'],
-   ["if(walkRocks&&s.kind==='rock')continue;","if(walkRocks)continue;"],
+   ["if(walkRocks&&(s.kind==='rock'||this.gates.get(s)?.open===1))continue;","if(walkRocks)continue;"],
+   ['this.gates.get(s)?.open===1','this.gates.get(s)?.open!==0'],
   ],
   'src/belle/terrain.ts':[
    ['this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,true)','this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,false)'],
@@ -298,7 +300,7 @@ test('merged source qualification rejects undeclared changes in both companion p
    ['wildlifePreview?createPreviewWater','true?createPreviewWater'],
    ['createWater(scene,renderer,data,terrain,poly,true)','createWater(scene,renderer,data,terrain,poly,false)'],
    ['mirrorBridge(camera,skyLight.sun,quality.effective);',''],
-   ['updateReleasedWildlife(time,x,z);',''],
+   ['updateReleasedWildlife(time,x,z,camera);',''],
   ],
  };
  for(const [file]of mergedParentPins){
@@ -316,7 +318,7 @@ test('merged source qualification rejects undeclared changes in both companion p
 test('warmup ownership additions reconstruct exact prior world and reject every edit or unknown byte',async()=>{
  const file='src/belle/world.ts';
  assert.deepEqual(Object.keys(warmupOwner.inputs),[file],'The ownership receipt has no other source authority');
- const pin=warmupOwner.inputs[file],raw=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(raw);
+ const pin=warmupOwner.inputs[file],raw=reviewedWoodlandSource(file,await readFile(new URL('../../'+file,import.meta.url))),original=Buffer.from(raw);
  assert.equal(pin.previousBlob,'f6123b75ea02179f08f5aa3e7fdbf4b12c456833','Previous world authority is immutable');
  assert.equal(pin.previousBlob,productionProjectionInputs[file].integratedBlob,'Ownership/production pin chain');
  assert.equal(gpuCandidate.inputs[file],undefined,'Ownership and GPU receipts have separate raw inputs');
@@ -412,6 +414,24 @@ test('exact production additions reconstruct their prior pinned bytes and never 
    if(!edit.length)continue;
    const mutated=Buffer.from(productionRaw);mutated[edit.offset]^=1;
    assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Changed preimage cannot qualify '+file);
+  }
+ }
+});
+
+test('only exact forest staging and gate edits reconstruct the previous production sources',async()=>{
+ const previous={'src/belle/flightCollision.ts':'cdb6976473be63a7f9ac029ea388b6c4e7778d4d','src/belle/world.ts':warmupOwner.inputs['src/belle/world.ts'].integratedBlob};
+ assert.deepEqual(Object.keys(woodland.inputs),Object.keys(previous));
+ for(const [file,pin] of Object.entries(woodland.inputs)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url));
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+  assert.equal(pin.previousBlob,previous[file]);
+  const restored=reviewedWoodlandSource(file,raw);
+  assert.equal(collisionSourceBlob(restored),previous[file]);
+  assert.deepEqual(reviewedWoodlandSource(file,restored),restored);
+  for(const offset of [...pin.edits.map(e=>e.offset),raw.length-1]){
+   const mutated=Buffer.from(raw);mutated[offset]^=1;
+   assert.deepEqual(reviewedWoodlandSource(file,mutated),mutated);
+   assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
   }
  }
 });

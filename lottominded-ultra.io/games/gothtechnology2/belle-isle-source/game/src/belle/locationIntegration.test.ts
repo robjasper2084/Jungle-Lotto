@@ -54,7 +54,8 @@ function frameClockFixture(){
  const context={hasOpenDialog,recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
-  active:true,document:{hidden:false,querySelector:()=>null},vr:undefined,scenePreparing:false,
+  radio:{setTrunkSpeaker(frame:unknown){assert.equal(frame,null);},update(..._args:unknown[]){}},
+  active:true,document:{hidden:false,querySelector:()=>null,getElementById:(_id:string):unknown=>null},vr:undefined,scenePreparing:false,
   riverGallery:undefined,gyroGameplay:false,gyro:undefined,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
@@ -66,6 +67,19 @@ function frameClockFixture(){
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
  return {context,run,interiorFrames,reviewFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
+
+test('the river pilot hosts the tuner and suspends it on focus loss and nested dialogs',()=>{
+ const f=frameClockFixture(),states:unknown[][]=[];
+ let modal=false;
+ const pilot={querySelector:(s:string)=>s==='dialog[open]'&&modal?{}:null};
+ f.context.document.getElementById=id=>id==='river-pilot'?pilot:null;
+ f.context.radio.update=(...args)=>{states.push(args);};
+ f.context.seabreacherReview.active=true;
+ f.run.frame(125);f.context.renderFocused=false;f.run.frame(160);
+ f.context.renderFocused=true;modal=true;f.run.frame(185);
+ modal=false;f.run.frame(210);
+ assert.deepEqual(states,[false,true,true,false].map(paused=>[true,paused,false,false,true,pilot]));
+});
 
 test('Z pilot honors reduced motion, suspends regular riding and reanchors on return',()=>{
  const f=frameClockFixture(),frames:number[]=[];

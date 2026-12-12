@@ -1,0 +1,53 @@
+{
+  "base": "0e4ede8ef5fe894d34131cce802504a1ebd08509",
+  "inputs": {
+    "src/belle/flightCollision.ts": {
+      "integratedBlob": "6fbfbe5d86d92702f633183eb22c0dab09e63498",
+      "previousBlob": "cdb6976473be63a7f9ac029ea388b6c4e7778d4d",
+      "edits": [
+        {
+          "offset": 428,
+          "length": 261,
+          "currentText": "// Only a companion ray can use a fully retracted meadow gate. Keep\n // the closed fence volume for the rider, cameras and other vehicles.\n private gates=new WeakMap<Solid,{open:number}>();\n add(s:Solid,gate?:{open:number}){\n  if(gate)this.gates.set(s,gate);\n  ",
+          "previousText": "add(s:Solid){"
+        },
+        {
+          "offset": 1322,
+          "length": 46,
+          "currentText": "(s.kind==='rock'||this.gates.get(s)?.open===1)",
+          "previousText": "s.kind==='rock'"
+        }
+      ]
+    },
+    "src/belle/world.ts": {
+      "integratedBlob": "5940c919b91ecac90e3ec379c477c03aeddf8c74",
+      "previousBlob": "e71334441f8cf897e607572f53cd4a41f4e78f53",
+      "edits": [
+        {
+          "offset": 0,
+          "length": 69,
+          "currentText": "import {forestClearings,type ForestClearing} from './forestDeer.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 23146,
+          "length": 1380,
+          "currentText": "function deerHabitat(clearing?:ForestClearing){\n  const cx=clearing?.x??3078,cz=clearing?.z??13;\n  type Herd=ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>;\n  let herd:Herd|undefined,staged:Herd|undefined,preparing=false;\n  return (time:number,x:number,z:number,camera:T.Camera)=>{\n   const distanceSq=(x-cx)**2+(z-cz)**2;\n   if(herd){\n    herd.group.visible=distanceSq<130**2;\n    if(herd.group.visible){\n     herd.pose(time,Math.sqrt(distanceSq),{x,z});\n     if(clearing&&distanceSq<60**2)scene.userData.forestTargets=herd.targets;\n    }else if(!clearing)scene.userData.herdTargets=undefined;\n   }else if(!preparing&&distanceSq<235**2){\n    preparing=true;\n    void import('./deerHerd.mjs').then(async({prepareHerd})=>{\n     // Keep the same objects on shader retries, including any fence colliders.\n     const candidate=staged??=await prepareHerd({scene,T,terrain,mergeGeometries,clearing});\n     candidate.group.visible=false;\n     await gpuPreparation.run(async()=>{\n      await warmObjectTextures(renderer,candidate.group);\n      await warmLandmarkPrograms(renderer,candidate.group,camera,scene);\n     });\n     herd=candidate;staged=undefined;\n    }).catch(()=>{setTimeout(()=>{preparing=false},10000)});\n   }\n  };\n }\n const habitats=[deerHabitat(),...forestClearings.map(deerHabitat)];\n function updateReleasedWildlife(time:number,x:number,z:number,camera:T.Camera",
+          "previousText": "let herd:ReturnType<typeof import('./deerHerd.mjs')['makeHerd']>|undefined;\n let preparingHerd=false;\n function updateReleasedWildlife(time:number,x:number,z:number"
+        },
+        {
+          "offset": 24560,
+          "length": 95,
+          "currentText": "scene.userData.forestTargets=undefined;\n  for(const update of habitats)update(time,x,z,camera);",
+          "previousText": "const distanceSq=(x-3078)**2+(z-13)**2;\n  if(herd){\n   herd.group.visible=distanceSq<130**2;\n   if(herd.group.visible)herd.pose(time,Math.sqrt(distanceSq));\n   else scene.userData.herdTargets=undefined;\n  }else if(!preparingHerd&&distanceSq<235**2){\n   preparingHerd=true;\n   void import('./deerHerd.mjs').then(async({prepareHerd})=>{\n    herd=await prepareHerd({scene,T,terrain,mergeGeometries});\n    herd.group.visible=false;\n   }).catch(()=>{setTimeout(()=>{preparingHerd=false},10000)});\n  }"
+        },
+        {
+          "offset": 40912,
+          "length": 7,
+          "currentText": ",camera",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}
