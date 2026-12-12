@@ -1,4 +1,5 @@
 import {takePatrolDraw} from './stagePatrol.ts';
+import {renderCoveredScreenWarmup} from './berthLampView.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
@@ -23,7 +24,7 @@ function sampleDraw(renderer:WebGLRenderer,draw:WebGLRenderer['renderBufferDirec
 // ANGLE specializes Metal pipelines at the first draw, even for linked
 // shaders. Submit the bridge bindings before the island texture and light
 // preparation so the driver can work concurrently. No wait or new fence.
-export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,view:Camera){
+export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,bridgeView:Camera){
  const epoch=preparationEpoch(renderer);
  assertPreparationEpoch(renderer,epoch);
  const draw=renderer.renderBufferDirect,sample=sampleDraw(renderer,draw);
@@ -34,13 +35,13 @@ export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,view:Came
   shadow.autoUpdate=false;shadow.needsUpdate=false;
   renderer.setRenderTarget(null);renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
   renderer.renderBufferDirect=function(camera,world,geometry,material,object,group){
-   if(camera!==view||world!==scene||renderer.getRenderTarget()!==null){
+   if(camera!==bridgeView||world!==scene||renderer.getRenderTarget()!==null){
     draw.call(this,camera,world,geometry,material,object,group);
     return;
    }
    sample('isPoints' in object?1:'isLine' in object?2:3,camera,world,geometry,material,object,group);
   };
-  renderer.render(scene,view);
+  renderCoveredScreenWarmup(renderer,scene,bridgeView);
   renderer.getContext().flush();
   assertPreparationEpoch(renderer,epoch);
  }finally{
@@ -120,7 +121,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
      };
     }
     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
-    else renderer.render(scene,launchView);
+    else renderCoveredScreenWarmup(renderer,scene,launchView);
    }finally{restore?.();}
   }
  }finally{
@@ -169,7 +170,7 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
     }
     if(slot>=first&&slot<first+batchSize)draw.call(this,camera,drawScene,geometry,material,object,group);
    };
-   renderer.render(scene,view);
+   renderCoveredScreenWarmup(renderer,scene,view);
   }finally{
    renderer.renderBufferDirect=draw;
    renderer.autoClear=autoClear;

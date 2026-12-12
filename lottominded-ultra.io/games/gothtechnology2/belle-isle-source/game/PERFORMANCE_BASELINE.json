@@ -142,5 +142,114 @@
         "scope": "Local functional/build evidence. Final #403 evidence and this #404 record change documentation only; native and physical acceptance remain unqualified."
       }
     ]
+  },
+  "nativeWarmupRepair": {
+    "date": "2026-12-11",
+    "actualModel": "GPT-6 Astra Pro",
+    "productionBase": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "productionBaseTree": "043e9e061bc29868641bd961b08de165f309d9e7",
+    "diagnosedSource": "a54c36e90e477770c50893748a4ddaad81f6260e",
+    "diagnosedTree": "1acdd785763166c4ad8db6783205c8019201804c",
+    "workflowRun": "48922614933",
+    "hypothesis": "A one-pixel covered color draw disabled the display-camera berth-light policy and recompiled existing materials from one to five spotlights.",
+    "observedFailures": [
+      {
+        "device": "desktop High",
+        "job": "150466115900",
+        "artifact": "16595833550",
+        "firstFailedView": [
+          483,
+          879
+        ],
+        "newPrograms": 73,
+        "fenceMs": 3004.9,
+        "polls": 129,
+        "artifactSHA256": "f2912384c0c0f2a8924512182c2ccead5a36a199bb54ef95db50c9be0ae2fe3c",
+        "jobURL": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48922614933/job/150466115900"
+      },
+      {
+        "device": "emulated phone Smooth",
+        "job": "150466115922",
+        "artifact": "16594762288",
+        "firstFailedView": [
+          483,
+          879
+        ],
+        "newPrograms": 56,
+        "fenceMs": 3002.3,
+        "polls": 133,
+        "artifactSHA256": "55e3f42104a38e9e5427602c441972d81c2b93ab4573a52b3fc5cfcde08df6fd",
+        "jobURL": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48922614933/job/150466115922"
+      }
+    ],
+    "observedContext": "native ANGLE Metal Apple Paravirtual device; not a physical iPad",
+    "capturedPostFenceTextureUploads": 0,
+    "diagnosticCaptureComplete": true,
+    "change": "Explicit synchronous renderer/scene/camera scope for known covered screen warmup; preserve authored light properties and conservative depth, reflection and unsupported-view fallbacks.",
+    "nativeGpuDeadlineMs": 3000,
+    "regressionBefore": {
+      "tests": 7,
+      "passed": 5,
+      "failed": 2,
+      "actualSpotCounts": [
+        1,
+        5
+      ],
+      "expectedSpotCounts": [
+        1,
+        1
+      ]
+    },
+    "focusedLocal": {
+      "tests": 162,
+      "passed": 162,
+      "failed": 0,
+      "skipped": 0
+    },
+    "cleanRunnerDiagnostics": {
+      "tests": 31,
+      "passed": 31,
+      "failed": 0
+    },
+    "typescript": "passed",
+    "fullApplication": {
+      "command": "npm test",
+      "invocations": 13,
+      "tests": 3187,
+      "passedExecutions": 3183,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "exitCode": 0,
+      "logSHA256": "24724e3dfeb1ca806d2e11d8e259247833561b3b56b32d391eba726ebd89dfd8"
+    },
+    "productionBuild": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "flags": [
+        "BELLE_PAGES_DISTRICT_ASSETS",
+        "VITE_POLYHAVEN_ROCK_PREVIEW",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW",
+        "VITE_STAGED_BELLE_ARCHITECTURE"
+      ],
+      "losslessRoundtrip": true,
+      "generatedDifference": "Only buildMs; original metadata bytes restored.",
+      "logSHA256": "06101ff377c756db1614a718d72c96eee187ac9b65f85c735a3fd46c6d1c4d1d"
+    },
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "visualEquivalenceVerified": false,
+    "limitations": [
+      "No repaired native GPU run is claimed by local adapter tests.",
+      "Earlier first-view High timeout is a separate unqualified risk.",
+      "Original full 90-second acceptance and physical M1 iPad validation remain required."
+    ],
+    "original90SecondDriverSHA256": "8f6af949083800c491b65e0709c04cc29eb5712634f744c5b912f76ce651fcf5",
+    "runtimeFiles": {
+      "src/belle/berthLampView.ts": "7c17365309c0c1f96c9edb0801887f9e8b6150f5",
+      "src/belle/rideShadowWarmup.ts": "5ba0409498ae65e25a92492fdc9ba55c3c15985b"
+    },
+    "status": "Local gates passed; exact-source native verification pending."
   }
 }
