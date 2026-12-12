@@ -27,12 +27,18 @@
   <output id="cadillac-hydraulic-height" aria-label="Selected suspension height"></output>
   <button type="button" id="cadillac-hydraulic-close">Close</button>
  </div>
+ <div class="cadillac-suspension-actions" role="group" aria-label="Three-wheel stance and sound">
+  <button type="button" id="cadillac-three-left" aria-pressed="false" aria-keyshortcuts="7">3-wheel left</button>
+  <button type="button" id="cadillac-three-right" aria-pressed="false" aria-keyshortcuts="9">3-wheel right</button>
+  <button type="button" id="cadillac-pump-sound" aria-pressed="false" title="Toggle vehicle effects">Sound off</button>
+ </div>
+ <p>Lift a front tire at any speed. Tap again to level.</p>
  <div id="cadillac-hydraulic-targets" role="group" aria-label="Wheels to adjust"></div>
  <div class="cadillac-suspension-actions">
   <button type="button" id="cadillac-raise">Hold to raise</button><button type="button" id="cadillac-lower">Hold to lower</button><button type="button" id="cadillac-level">Level all</button>
   <button type="button" id="cadillac-front-hop">Front hop</button><button type="button" id="cadillac-rear-hop">Rear hop</button>
  </div>
- <p class="cadillac-keypad-help">Keypad 8 / 2 raise or lower. 0 all, 4 front, 6 rear, 7 / 9 / 1 / 3 select corners. 5 levels. + / − hop.</p>
+ <p class="cadillac-keypad-help">Top row 7 / 9 for three wheels, 5 to level.<br>Keypad 8 / 2 raise or lower. 0 all, 4 front, 6 rear, 7 / 9 / 1 / 3 select corners. + / − hop.</p>
  <output id="cadillac-hydraulic-status" aria-live="polite"></output>
 </section>
 <div id="cadillac-touch-drive" role="group" aria-label="Cadillac touch driving" hidden>

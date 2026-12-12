@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
+import {carSeats} from './carSeats.ts';
+import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {ParkTerrain} from './terrain.ts';
 
@@ -119,6 +121,25 @@ test('cabin view follows suspension and keeps both faces framed in either iPad o
 function flatTerrain(){return{map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,land:()=>true,obstructed:()=>false,
  bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null} as unknown as ParkTerrain;}
 const pedals={gas:1,brake:0,steer:0,handbrake:false};
+test('all five seats stay anchored while looking around and changing suspension pose',()=>{
+ const model=car(),ride=new CadillacRide(model,flatTerrain()),camera=new T.PerspectiveCamera(54,1.6,.04,2000);
+ ride.start();
+ const body=model.getObjectByName('SprungBody')!;
+ model.position.set(155,.8,-74);model.rotation.y=.91;
+ assert.equal(new Set(carSeats.map(s=>s.cadillac.join(','))).size,5);
+ assert.equal(new Set(carSeats.map(s=>s.chrysler.join(','))).size,5);
+ for(const seat of carSeats){
+  body.rotation.z+=.031;
+  ride.camera(camera,true,0,.1,1/60,true,'chase',seat.label);
+  const eye=body.localToWorld(new T.Vector3(...seat.cadillac));
+  assert(camera.position.distanceTo(eye)<1e-7);
+  const direction=camera.getWorldDirection(new T.Vector3());
+  ride.camera(camera,true,.4,.1,1/60,true,'chase',seat.label);
+  assert(camera.position.distanceTo(eye)<1e-7);
+  assert(direction.angleTo(camera.getWorldDirection(new T.Vector3()))>.3);
+ }
+ ride.dispose();
+});
 const idle={gas:0,brake:0,steer:0,handbrake:false};
 test('the Cadillac moves with both rear doors and the trunk open and operates the panels while stopped',()=>{
  const ride=new CadillacRide(car(),flatTerrain());
@@ -182,11 +203,77 @@ test('parked trunk camera frames the actual lid and subwoofers and retains look 
  }finally{ride.dispose();}
 });
 
-test('hydraulic Cadillac fits shared wire rims to the original tires and completes a front hop',async t=>{
+test('the red Cadillac holds and switches three-wheel stances above 15 mph until leveled',async()=>{
+ const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+ fitCadillacWireWheels(scene);
+ const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac'),rig=ride.hydraulics!;
+ const floors=()=>rig.hubs.map(w=>w.hub.getWorldPosition(new T.Vector3()).y-.2676);
+ try{
+  for(const hz of [15,30,60,120]){
+   ride.start();
+   const tick=(seconds:number,input=idle)=>{
+    for(let i=0;i<Math.round(seconds*hz);i++)ride.update(1/hz,input,0,false);
+   };
+   assert(rig.key('Digit7',false,false,0));
+   rig.key('Digit7',false,true,0);tick(.2);
+   assert.equal(rig.threeWheel,'left');assert(rig.audio.pressure>0);
+   tick(1);
+   for(const side of ['left','right'] as const){
+    const lifted=side==='left'?0:1;
+    if(lifted===1){
+     assert(rig.key('Digit9',false,false,ride.sim.pose.speed));
+     for(let i=0;i<hz;i++){
+      tick(1/hz);assert(floors().filter(y=>y>.001).length<=1);
+     }
+    }
+    const state=rig.diagnostics();
+    assert.equal(state.threeWheel,side);
+    assert(Math.abs(state.loads.reduce((a,b)=>a+b)-1)<1e-7);
+    assert.equal(state.loads[lifted],0);
+    assert(state.loads.every((load,i)=>i===lifted||load>.025));
+    assert(state.torque<1&&state.steering<1);
+    assert.equal(rig.audio.pressure,0);
+    const check=()=>floors().forEach((y,i)=>assert(i===lifted?y>.12&&y<=.181:Math.abs(y)<.0001,
+     `${hz} Hz ${side} corner ${i} gap ${y}`));
+    check();
+    const yaw=ride.sim.pose.heading;
+    tick(.7,{...pedals,steer:side==='left'?.65:-.65});
+    check();assert(Math.abs(ride.sim.pose.heading-yaw)>.002);
+    assert(!rig.hop(true,ride.sim.pose.speed));
+   }
+   for(let i=0;i<hz*13;i++){
+    tick(1/hz,pedals);
+    assert.equal(rig.threeWheel,'right');
+    assert(floors()[1]>.12,'front right stays up through acceleration');
+   }
+   assert(ride.sim.pose.speed>13.42,'pass 30 mph on three wheels');
+   const heading=ride.sim.pose.heading;
+   tick(1,{...pedals,steer:-.42});
+   assert(Math.abs(ride.sim.pose.heading-heading)>.05);
+   assert(rig.key('Digit7',false,false,ride.sim.pose.speed));tick(1,pedals);
+   assert.equal(rig.threeWheel,'left');
+   assert(floors().every((y,i)=>i===0?y>.12:Math.abs(y)<.0001));
+   rig.key('Digit5',false,false,ride.sim.pose.speed);tick(1,pedals);
+   assert.equal(rig.threeWheel,null);
+   assert(floors().every(y=>Math.abs(y)<.0001));
+   assert.deepEqual(rig.handling,{torque:1,steering:1});
+   assert(rig.toggleThreeWheel('right'));tick(1,pedals);
+   assert(ride.sim.pose.speed>13.42&&floors()[1]>.12);
+   assert(rig.toggleThreeWheel('right'));tick(1,pedals);
+   assert(floors().every(y=>Math.abs(y)<.0001));
+   ride.start();rig.key('Digit9',false,false,0);tick(1);
+   rig.key('Digit5',false,false,0);tick(.1);assert(rig.audio.pressure<0);
+   tick(1);assert(floors().every(y=>Math.abs(y)<.0001));
+   assert.equal(rig.audio.pressure,0);
+  }
+ }finally{ride.dispose();}
+});
+
+test('hydraulic Cadillac runs shared 205/50 R13 whitewalls through tall front and rear hops',async t=>{
   const asset=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
   const tireMeshes=['FL','FR','RL','RR'].map(corner=>{
     const wheel=asset.scene.getObjectByName('WheelGeometry_'+corner)!;
-    return wheel.children.find(part=>(part as T.Mesh<T.BufferGeometry,T.Material>).material?.name==='Cadillac_Rubber')!;
+    return wheel.children.find(part=>(part as T.Mesh<T.BufferGeometry,T.Material>).material?.name==='Cadillac_Rubber') as T.Mesh;
   });
   const silver=await loadFixture(readFileSync('public/belle/vehicles/silver-cadillac.glb'));
   t.mock.method(GLTFLoader.prototype,'loadAsync',async(url:string)=>url.endsWith('silver-cadillac.glb')?silver:asset);
@@ -198,11 +285,28 @@ test('hydraulic Cadillac fits shared wire rims to the original tires and complet
   assert.equal(fittedSeats.geometry.getAttribute('position'),silverSeats.geometry.getAttribute('position'));
   assert(fittedSeats.geometry.index!.count<silverSeats.geometry.index!.count,'exclude the silver exterior');
   assert.notEqual(redCabin.getObjectByName('SteeringWheel'),silver.scene.getObjectByName('SteeringWheel'));
+  assert(!silver.scene.getObjectByName('Cadillac_Whitewall_FL'));
+  assert.equal(new Set(tireMeshes.map(tire=>tire.geometry)).size,1);
+  assert.equal(new Set(tireMeshes.map(tire=>tire.material)).size,1);
+  const rubber=tireMeshes[0].geometry;
+  assert(rubber.index!.count/3<=2048,'retain the authored tire triangle budget');
+  const pos=rubber.getAttribute('position'),color=rubber.getAttribute('color');
+  const vertices=Array.from({length:pos.count},(_,i)=>i);
+  const radii=vertices.map(i=>Math.hypot(pos.getY(i),pos.getZ(i)));
+  assert(Math.abs(2*Math.min(...radii)/.0254-13)<.0001,'13-inch bead seat');
+  assert(Math.abs(Math.max(...radii)-.2676)<1e-6,'205/50 sidewall');
+  rubber.computeBoundingBox();
+  assert(Math.abs(rubber.boundingBox!.getSize(new T.Vector3()).x-.205)<1e-6);
+  const stripe=vertices.filter(i=>color.getX(i)>.8&&color.getY(i)>.8&&color.getZ(i)>.7);
+  assert(stripe.length>128&&stripe.every(i=>pos.getX(i)>.100&&radii[i]>.196&&radii[i]<.234));
   const rims=['FL','FR','RL','RR'].map((corner,index)=>{
     const rim=model.getObjectByName('Cadillac_Wire_Rim_'+corner) as T.Mesh;
     assert.equal(rim.parent,tireMeshes[index].parent);
-    assert.equal(rim.parent!.children.length,2,'the original tire and a single rim draw remain');
+    assert.equal(rim.parent!.children.length,2,'one tire and one rim draw per corner');
     assert.equal(rim.rotation.y,corner.endsWith('R')?Math.PI:0);
+    assert.equal(tireMeshes[index].rotation.y,rim.rotation.y,'whitewall faces outboard');
+    rim.geometry.computeBoundingBox();
+    assert(Math.abs(rim.geometry.boundingBox!.max.y-.1751)<1e-6,'10 mm rolled lip');
     return rim;
   });
   assert.equal(new Set(rims.map(rim=>rim.geometry)).size,1);
@@ -217,6 +321,32 @@ test('hydraulic Cadillac fits shared wire rims to the original tires and complet
     for(let i=0;i<frames;i++)ride.update(1/60,{gas:0,brake:0,steer:0,handbrake:false},0,true,keys);
   };
   const body=asset.scene.getObjectByName('ChassisGeometry')!;
+  const cabinUpdate=t.mock.method(redCabin,'updateWorldMatrix');
+  hydraulics.updateCylinders();
+  assert.equal(cabinUpdate.mock.callCount(),0,'updating the cylinders must skip the cabin');
+  cabinUpdate.mock.restore();
+  const root=model.getObjectByName('Cadillac_Model')!;
+  const cylinders=['FL','FR','RL','RR'].map(corner=>{
+    const part=(name:string)=>root.getObjectByName('Hydraulic_'+corner+'_'+name)!;
+    return {chassis:part('ChassisMount'),wheel:part('HubMount'),barrel:part('Barrel'),rod:part('Rod')};
+  });
+  const contact=(frontLift=0,rearLift=0)=>{
+    for(const {chassis,wheel,barrel,rod} of cylinders){
+      const start=root.worldToLocal(chassis.getWorldPosition(new T.Vector3()));
+      const end=root.worldToLocal(wheel.getWorldPosition(new T.Vector3()));
+      assert(barrel.position.distanceTo(start.clone().lerp(end,.32))<1e-9);
+      assert(rod.position.distanceTo(start.lerp(end,.78))<1e-9);
+    }
+    tireMeshes.forEach((tire,i)=>{
+      const y=new T.Box3().setFromObject(tire,true).min.y;
+      assert(Math.abs(y-(i<2?frontLift:rearLift))<.0001,'tire bottom follows pavement and hop');
+    });
+    assert(new T.Box3().setFromObject(body,true).min.y>.03,'body clears pavement');
+  };
+  contact();
+  hydraulics.stance('low');advance(60);contact();
+  hydraulics.stance('raised');advance(60);contact();
+  hydraulics.stance('cruise');advance(60);contact();
   advance(60,new Set(['PageUp','KeyU']));
   assert(body.position.y>0&&body.rotation.z>0);
   assert.equal(ride.accessSnapshot(),undefined);
@@ -232,11 +362,27 @@ test('hydraulic Cadillac fits shared wire rims to the original tires and complet
   hydraulics.stance('cruise');advance(60);
   assert(Math.abs(body.position.y)<.001);
   assert.equal(hydraulics.hop(true,3),false);
-  assert.equal(hydraulics.hop(true,0),true);
-  advance(30);
-  assert(hydraulics.hubs[0].hub.position.y>hydraulics.hubs[2].hub.position.y+.1);
-  advance(70);
+  for(const stance of ['cruise','low','raised'] as const){
+   hydraulics.stance(stance);advance(60);
+   const height=body.position.y;
+   for(const front of [true,false]){
+    assert(hydraulics.hop(front,0));
+    assert(!hydraulics.toggleThreeWheel('right'));
+    for(let frame=1;frame<=60;frame++){
+     advance(1);
+     if(frame%10===0){
+      const lift=.46*Math.sin(Math.PI*frame/60)**2;
+      contact(front?lift:0,front?0:lift);
+     }
+    }
+    advance(40);contact();
+    assert(Math.abs(body.position.y-height)<.001,'resume pre-hop stance');
+   }
+  }
   assert(Math.abs(hydraulics.hubs[0].hub.position.y-hydraulics.hubs[2].hub.position.y)<.001);
+  const before=hydraulics.hubs[0].spin.rotation.x;
+  ride.sim.pose.speed=2.676;ride.present(.1,0,true);
+  assert(Math.abs(hydraulics.hubs[0].spin.rotation.x-(before+1)%(2*Math.PI))<1e-6,'travel divided by tire radius');
   ride.leave();ride.start();
   assert(Math.abs(body.position.y)<.001);
   assert.equal(ride.diagnostics().vehicle,'hydraulic-cadillac');

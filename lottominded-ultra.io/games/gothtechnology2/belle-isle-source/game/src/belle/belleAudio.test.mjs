@@ -4,6 +4,81 @@ import {audioPreferences,DEFAULT_AUDIO,wheelAudioTargets,musicCatalog} from './b
 import {BelleMusicPlayer} from './belleMusicPlayer.ts';
 import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
+import {RadioTransport,stations,radioLevel,refreshStreams,outOfRange} from './detroitRadio.ts';
+import {readFileSync} from 'node:fs';
+import {panelCommand,sonarSection} from './marineConsole.mjs';
+
+test('marine display maps station readout and four buttons to distinct actions',()=>{
+ assert.equal(panelCommand(.45,.8),'library');
+ assert.deepEqual([0,.28,.6,1].map(u=>panelCommand(u,.15)),['previous','toggle','next','library']);
+});
+test('sounder follows the vessel through the authored bed and keeps gaps unknown',()=>{
+ const p={x:4,z:9,heading:0},volume={bedAt:(x,z)=>z>25?null:x+z};
+ assert.deepEqual(sonarSection(volume,p,3),[13,25,null]);
+ p.heading=Math.PI/2;
+ assert.deepEqual(sonarSection(volume,p,3),[13,25,37]);
+});
+
+function tuner(){
+ const media={starts:0,src:'',hasAttribute(){return !!this.src;},removeAttribute(){this.src='';},load(){},pause(){},
+  async play(){this.starts++;this.onplaying?.();}};
+ const tracks=stations.map(station=>({station,url:station.url,name:station.call}));
+ const radio=new RadioTransport(media,tracks[0],async()=>{},()=>{});
+ return {media,radio,tracks};
+}
+test('radio uses HTTPS, waits for Play, releases on exit and resumes only an opted-in station',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{headers:{'icy-name':'Detroit test'}}));
+ const {media,radio,tracks}=tuner();
+ assert.deepEqual(tracks.map(t=>[t.station.call,t.station.frequency]),[
+  ['WDET','101.9 FM'],['WJLB','97.9 FM'],['WWJ','950 AM'],['WJR','760 AM'],['WXYT','97.1 FM']
+ ]);
+ assert(tracks.every(track=>track.url.startsWith('https://')));
+ assert.equal(media.starts,0);assert.equal(media.src,'');
+ radio.toggle();await flush();
+ assert.equal(radio.signal,'Live');assert.equal(radio.identity,'Detroit test');
+ radio.suspend(true);assert.equal(media.src,'');assert.equal(radio.playing,false);
+ radio.suspend(false);radio.suspend(false);await flush();assert.equal(media.starts,2);
+ radio.toggle();radio.suspend(true);radio.suspend(false);await flush();
+ assert.equal(media.starts,2);assert.equal(media.src,'');radio.dispose();
+});
+test('radio-ready manifest supports HTTPS retuning without interrupting playback',async t=>{
+ const {radio,tracks,media}=tuner();
+ const manifest=JSON.parse(readFileSync(new URL('../../public/belle/detroit-stations.json',import.meta.url),'utf8'));
+ assert.deepEqual(manifest,stations);
+ t.mock.method(globalThis,'fetch',async()=>new Response(null));
+ radio.toggle();await flush();
+ const prior=media.src;
+ refreshStreams(tracks,[{call:'WDET',url:'http://example.org/bad'}]);
+ assert.equal(tracks[0].url,prior);
+ refreshStreams(tracks,[{call:'WDET',url:'https://example.org/new'}]);
+ assert.equal(media.src,prior);
+ radio.select(tracks[0],true);await flush();assert.equal(media.src,'https://example.org/new');
+ radio.dispose();
+ const origin={x:0,y:0,z:0};
+ assert.equal(outOfRange(origin,{x:0,y:0,z:40}),false);
+ assert.equal(outOfRange(origin,{x:0,y:10,z:40}),true);
+});
+test('WJLB exposes current track data only while the chosen broadcast is live',async t=>{
+ const {radio,tracks}=tuner();
+ t.mock.method(globalThis,'fetch',async()=>Response.json({artist:'Artist',title:'Title'}));
+ radio.select(tracks[1],true);await flush();
+ assert.equal(radio.identity,'Artist · Title');
+ radio.select(tracks[2]);await flush();assert.equal(radio.identity,'');
+ radio.dispose();
+});
+test('station changes release stale callbacks and a failed signal can be retried',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('metadata offline');});
+ const {media,radio,tracks}=tuner();
+ radio.toggle();await flush();const stale=media.onerror;
+ radio.select(tracks[1]);await flush();stale();assert.equal(media.src,tracks[1].url);
+ assert.equal(radio.signal,'Live');media.onerror();assert.equal(radio.signal,'Signal lost');
+ assert.equal(media.src,'');radio.toggle();await flush();assert.equal(radio.signal,'Live');
+ radio.dispose();assert.equal(media.src,'');assert(!radio.playing);
+});
+test('radio level respects mute, slider range and hazard ducking',()=>{
+ assert.equal(radioLevel(0),0);assert.equal(radioLevel(.6),.3);assert.equal(radioLevel(1,true),.15);
+ assert.equal(radioLevel(2),.5);assert.equal(radioLevel(-1),0);assert.equal(radioLevel(NaN),0);
+});
 const p={speed:12,footMode:0,footBlend:0,airHeight:0,crashBlend:0,beepPulse:1,scrape:1,scrapeHard:1,brakeAmount:1};
 const prefs={...DEFAULT_AUDIO,effects:true,warnings:true,effectsVolume:1,warningVolume:1};
 const zero=v=>Object.entries(v).filter(([k])=>k.endsWith('Gain')).every(([,value])=>value===0);
@@ -51,6 +126,41 @@ function fakeContext(){
  const c={state:'suspended',sampleRate:100,currentTime:1,destination:{},createGain(){const g={...node(),gain:param()};gains.push(g);return g;},createOscillator(){metrics.oscillators++;return {...node(),frequency:param()};},createBuffer(){return {getChannelData:()=>new Float32Array(100)};},createBufferSource(){metrics.noises++;return node();},createBiquadFilter(){return {...node(),frequency:param(),Q:param()};},async resume(){metrics.resumes++;c.state='running';},async close(){metrics.closes++;c.state='closed';}};
  return{c,metrics,gains};
 }
+
+test('hydraulic pump changes pitch and releases without any one-shot switch sounds',async t=>{
+ const {c,metrics,gains}=fakeContext(),pitches=[],clicks=[];
+ const oscillator=c.createOscillator,buffer=c.createBufferSource;
+ c.createPeriodicWave=()=>({});
+ c.createOscillator=()=>{
+  const o=oscillator();o.setPeriodicWave=()=>{};pitches.push(o.frequency);return o;
+ };
+ c.createBufferSource=()=>{
+  const b=buffer();b.playbackRate={value:1};b.start=time=>{if(!b.loop)clicks.push(time);};return b;
+ };
+ const mixer=new BelleWheelAudio(()=>c);
+ await mixer.unlock();
+ const frame={pressure:0};
+ mixer.hydraulicFrame(frame,{...prefs,effects:false});
+ const base=metrics.oscillators,output=gains.length;
+ mixer.hydraulicFrame(frame,prefs);
+ const volume=t.mock.method(gains[output].gain,'setValueAtTime');
+ assert.equal(metrics.oscillators,base+2);assert.deepEqual(clicks,[]);
+ c.currentTime=2;frame.pressure=.25;mixer.hydraulicFrame(frame,prefs);
+ const low=pitches[base].value;
+ frame.pressure=1;
+ for(let i=0;i<120;i++)mixer.hydraulicFrame(frame,prefs);
+ assert.equal(volume.mock.callCount(),0,'unchanged volume needs no new automation events');
+ assert(pitches[base].value>low);assert.equal(metrics.oscillators,base+2);
+ c.currentTime=3;frame.pressure=-.7;mixer.hydraulicFrame(frame,prefs);
+ frame.pressure=0;mixer.hydraulicFrame(frame,prefs);
+ assert.deepEqual(clicks,[],'raising and lowering use only the motor and valve');
+ assert.equal(gains[output].gain.value,prefs.effectsVolume);
+ mixer.silence();assert.equal(gains[output].gain.value,0);
+ mixer.hydraulicFrame(frame,prefs);assert.equal(gains[output].gain.value,prefs.effectsVolume);
+ mixer.hydraulicFrame(frame,{...prefs,effectsVolume:.65});assert.equal(gains[output].gain.value,.65);
+ mixer.hydraulicFrame(frame,{...prefs,effects:false});assert.equal(gains[output].gain.value,0);
+ await mixer.dispose();assert.equal(metrics.closes,1);
+});
 test('wheel context is lazy and a thousand frames allocate no new voices',async()=>{const f=fakeContext();let created=0;const a=new BelleWheelAudio(()=>{created++;return f.c;});a.update(p,true,prefs);assert.equal(created,0);await a.unlock();for(let i=0;i<1000;i++)a.update(p,true,prefs);assert.equal(created,1);assert.equal(f.metrics.oscillators,2);assert.equal(f.metrics.noises,1);await a.unlock();assert.equal(f.metrics.resumes,1);});
 test('wheel silence immediately zeros master and disposal stops every source once',async()=>{const f=fakeContext(),a=new BelleWheelAudio(()=>f.c);await a.unlock();a.update(p,true,prefs);assert.equal(f.gains[0].gain.value,1);a.silence();assert.equal(f.gains[0].gain.value,0);await a.dispose();await a.dispose();assert.equal(f.metrics.stopped,3);assert.equal(f.metrics.closes,1);});
 test('unavailable AudioContext does not crash the game',async()=>{const a=new BelleWheelAudio(()=>undefined);assert.equal(await a.unlock(),false);a.update(p,true,prefs);a.silence();await a.dispose();});
