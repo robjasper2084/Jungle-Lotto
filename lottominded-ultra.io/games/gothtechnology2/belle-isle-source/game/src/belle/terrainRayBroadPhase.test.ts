@@ -170,3 +170,19 @@ test('a parked panel skips empty collision grids and still hits a fence across a
  assert.equal(custom.obstructed(x-5,z,.1),true);
  assert.equal(custom.raycast({x:x-5,y:3,z},direction,1,.1),.125);
 });
+
+test('panel footprint rejects only unreachable landmarks and rail slabs',()=>{
+ const terrain=new ParkTerrain(map,true);
+ const centers=[[651.777,1236.503],[100000,100000],...terrain.lagoonRails.map(b=>b.a)];
+ for(const building of [map.aquarium,map.dossin])if(building)centers.push(building.center);
+ for(const [x,z] of centers){
+  const scoped=panelSweepQueries(terrain,x,z,6);
+  for(const dx of [-5.8,-2,0,2,5.8])for(const dz of [-4,0,4])for(const half of [0,.1,.8]){
+   const origin={x:x+dx,y:3,z:z+dz};
+   assert.equal(scoped.obstructed(origin.x,origin.z,half),terrain.obstructed(origin.x,origin.z,half));
+   for(const [direction,max] of [[{x:.8,y:0,z:.6},.12],[{x:0,y:1,z:0},3],[{x:.02,y:0,z:0},18]] as const){
+    assert.equal(scoped.raycast(origin,direction,max,half),terrain.raycastObstacle(origin,direction,max,half));
+   }
+  }
+ }
+});

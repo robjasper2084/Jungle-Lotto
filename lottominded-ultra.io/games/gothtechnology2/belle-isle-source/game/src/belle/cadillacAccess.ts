@@ -41,6 +41,25 @@ export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:num
     return !(m.radius>=0)||!(Math.abs(m.x-x)>reach||Math.abs(m.z-z)>reach);
   });
   const view:ParkTerrain=Object.create(terrain,{monuments:{value:monuments}});
+  // The unexpanded ray footprint is already within radius. Keep extra room
+  // for the rotated rail slab's diagonal margin, including rounding at joins.
+  const slack=16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),radius);
+  const railReach=2*radius+1+slack;
+  const rails=terrain.lagoonRails.filter(({bounds:b})=>!b||
+    !(b.minX>x+railReach||b.maxX<x-railReach||b.minZ>z+railReach||b.maxZ<z-railReach));
+  if(rails.length!==terrain.lagoonRails.length)Object.defineProperty(view,'lagoonRails',{value:rails});
+  // Outside these envelopes both original building point tests reject. The
+  // original ray tests also reject by origin distance for max <= 2 * radius.
+  const map=terrain.map;
+  const far=(center:number[])=>{
+    const reach=52+3*radius+16*Math.sqrt(Number.EPSILON)*Math.max(1,Math.abs(x),Math.abs(z),Math.abs(center[0]),Math.abs(center[1]),radius);
+    return Number.isFinite(reach)&&(Math.abs(center[0]-x)>reach||Math.abs(center[1]-z)>reach);
+  };
+  const nativeLand=terrain.land===ParkTerrain.prototype.land;
+  const dossin=nativeLand&&map.dossin&&far(map.dossin.center)?undefined:map.dossin;
+  const aquarium=nativeLand&&map.aquarium&&far(map.aquarium.center)?undefined:map.aquarium;
+  const localBuildings=dossin!==map.dossin||aquarium!==map.aquarium;
+  if(localBuildings)Object.defineProperty(view,'map',{value:{...map,dossin,aquarium}});
   if(radius<32){
     for(const key of ['smallBridges','facilities','activityCollision'] as const){
       const collider=terrain[key];
@@ -52,7 +71,7 @@ export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:num
       }
     }
   }
-  if(monuments.length===terrain.monuments.length&&
+  if(!localBuildings&&view.lagoonRails===terrain.lagoonRails&&monuments.length===terrain.monuments.length&&
      view.smallBridges===terrain.smallBridges&&view.facilities===terrain.facilities&&
      view.activityCollision===terrain.activityCollision)return {obstructed,raycast};
   const localBlocked=panelObstacles(view,x,z,radius),localRay=view.footprintClearance(x,z,radius).raycast;
@@ -67,7 +86,7 @@ export function panelSweepQueries(terrain:CarGround,x:number,z:number,radius:num
       terrain.obstructed===ParkTerrain.prototype.obstructed&&within(px,pz,px,pz,margin)
         ?localBlocked(px,pz,margin):obstructed(px,pz,margin),
     raycast:(o:Parameters<typeof raycast>[0],d:Parameters<typeof raycast>[1],max:number,half=.4)=>
-      terrain.raycastObstacle===ParkTerrain.prototype.raycastObstacle&&Number.isFinite(max)&&max>=0&&
+      terrain.raycastObstacle===ParkTerrain.prototype.raycastObstacle&&Number.isFinite(max)&&max>=0&&(!localBuildings||(max<=2*radius&&terrain.land===ParkTerrain.prototype.land))&&
       within(o.x,o.z,o.x+d.x*max,o.z+d.z*max,half)?localRay(o,d,max,half):raycast(o,d,max,half)
   };
 }
