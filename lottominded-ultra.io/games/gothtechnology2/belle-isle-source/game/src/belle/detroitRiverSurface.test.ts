@@ -94,6 +94,17 @@ test('near/far share one composed program and uniforms with original vertices, m
  }
 });
 
+test('preview open-water bed uses the authored depth and only draws below the river surface',()=>{
+ const f=fixture(true,false,false,true),camera=new T.PerspectiveCamera();
+ const floor=f.scene.getObjectByName('Swimming riverbed')!;
+ assert(floor&&!floor.visible);
+ assert(!fixture(false,false,false,true).scene.getObjectByName('Swimming riverbed'));
+ camera.position.set(10,-1,37);f.water.update(1,camera);
+ assert(floor.visible);assert.deepEqual(floor.position.toArray(),[10,-5.52,37]);
+ camera.position.y=.5;f.water.update(2,camera);
+ assert(!floor.visible);
+});
+
 test('weather and quality updates reuse uniforms and preserve existing wave clocks',()=>{
  const f=fixture(true),shader=f.compile(f.near.material),camera=new T.PerspectiveCamera();camera.position.set(10,2,10);
  const current=shader.uniforms.detroitCurrent.value,absorption=shader.uniforms.detroitAbsorption.value;

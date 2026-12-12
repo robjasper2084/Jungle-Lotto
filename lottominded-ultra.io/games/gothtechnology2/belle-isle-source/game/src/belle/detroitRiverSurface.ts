@@ -43,10 +43,13 @@ vec3 detroitPierBoil(vec2 position,float clock,float pixelFootprint){
 const capillaryGLSL=`
 // Capillary bands are normals only; the displayed wave/boat surface is intact.
 vec2 detroitFlowP=p-detroitCurrent*riverTime;
-float detroitCapA=dot(detroitFlowP,vec2(22.,9.))+r1.x*1.7-riverTime*2.8;
-float detroitCapB=dot(detroitFlowP,vec2(-13.,31.))+r2.y*1.2-riverTime*3.4;
+// Short wind chop at sqrt(g * |k|) rad/s, riding through slower gust fronts.
+// Advect the phase and envelope in the same frame as the pier wakes.
+float detroitGroup=.78+.22*sin(dot(detroitFlowP,vec2(.71,.46))-riverTime*.87+r2.y);
+float detroitCapA=dot(detroitFlowP,vec2(22.,9.))+r1.x*1.7-riverTime*15.27;
+float detroitCapB=dot(detroitFlowP,vec2(-13.,31.))+r2.y*1.2-riverTime*18.16;
 vec2 detroitFootprint=vec2(fwidth(detroitCapA),fwidth(detroitCapB));
-vec2 detroitFilter=exp(-.25*detroitFootprint*detroitFootprint);
+vec2 detroitFilter=detroitGroup*exp(-.25*detroitFootprint*detroitFootprint);
 wave+=vec2(.010,.004)*cos(detroitCapA)*detroitFilter.x
      +vec2(-.003,.008)*cos(detroitCapB)*detroitFilter.y;
 wave+=detroitLocalBoil.xy;

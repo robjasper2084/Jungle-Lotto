@@ -1,5 +1,23 @@
 # Detroit River realism candidate
 
+## River ride follow-up · 2026-12-12
+
+GPT-6 Codex continued the draft locally on `upgrade-redesign` from PR #409 at `0916d3e2de7b27ebfcff7078b8dca088247bb8d1`. The original implementation and its test history are recorded below. The following changes apply to the opt-in river build (`VITE_BELLE_RIVER_REALISM=1`).
+
+Use `?ride=red` and start in Chase view. Accelerate with W, steer with A or D, tap B at speed, then release it. Q dives and E rises. From 2.6 m or deeper, hold B for a powered breach in clear water. V cycles the cameras. The ride menu now launches the actual river even when wildlife preview is enabled. The separate dive basin is outside this work. Its simulation and assets are unchanged.
+
+| Visual reference | River behavior |
+| --- | --- |
+| [Low skip and spreading wake](https://www.youtube.com/watch?v=E41kFAL0UUo&t=19s) | A tapped surface jump has a shorter arc. The wake widens behind the shoulders, separates at takeoff and restarts on impact. |
+| [Dolphin jump and re-entry](https://www.youtube.com/watch?v=BG4MY_O9jQc&t=2s) | The hull dips after touchdown. A damped lift response restores the planing attitude and forward trim. Dive or pitch input cancels assisted resurfacing. |
+| [Model Z on plane](https://www.youtube.com/watch?v=FLF23jkmkPk&t=459s) | Bow lift builds with relative forward flow. The stern slips outward under turning load, while the spray fans farther on the outside of the turn. |
+
+The clips inform appearance and timing qualitatively. The 8 m/s game speed limit, collision sweeps, authored bed and clearance checks remain in place. The current is an authored game vector. Short wind waves use two filtered normal bands at 15.27 and 18.16 radians per second in the moving water frame. The five existing buoyancy samples still follow the rendered swells. No wave measurements were extracted from the edited footage.
+
+The camera and hull now use the same water clock during the ride. Submerged chase view moves closer to keep the craft visible through the silt. A critical-angle approximation replaces skyline leakage with a lit underside where the refracted view would be outside the image. The wildlife renderer uses the same two-triangle offshore floor at −5.52 m as the standard renderer. It draws only underwater. Spray uses a fixed pool and a single draw while active. The surface trail reuses the existing boat strip. Reduced motion suppresses new spray and trail deposits. A zero-power lamp no longer requests a new lighting variant for the whole island.
+
+## Original draft
+
 Status: isolated opt-in implementation; native and physical-device release verification is pending. The feature flag defaults off; the new validation build explicitly enables it. Do not infer a release approval from these implementation or software-compiler results.
 
 ## Source and scope

@@ -75,6 +75,16 @@ vec3 detroitRiverUnderwater(vec3 color,vec3 delta,float path,float wet){
  if(path<=.005)return color;
  vec3 ray=delta/max(.0001,length(delta));
  float slope=dot(waterNormal,ray);
+ // Above the critical angle, the underside reflects the river instead of
+ // transmitting a second skyline. Only replace rays that actually exit.
+ if(cameraDepth>0.&&slope>0.&&slope*length(delta)>cameraDepth){
+  vec2 hit=(cameraWorld+ray*(cameraDepth/slope)).xz-riverCurrent*waterTime;
+  float fold=sin(dot(hit,vec2(3.1,2.7))+waterTime*1.4)+.52*cos(dot(hit,vec2(5.6,-4.3))-waterTime*2.1);
+  float critical=sqrt(1.-1./(waterIOR*waterIOR));
+  float reflection=1.-smoothstep(critical-.04,critical+.04,slope+.055*fold);
+  vec3 underside=riverScatterColor*riverAmbient*(.81+.17*fold);
+  color=mix(color,underside,reflection);
+ }
  float entry=cameraDepth<0.?cameraDepth/min(-.000001,slope):0.;
  vec3 origin=cameraWorld+ray*entry;
  float startDepth=max(0.,cameraDepth);
@@ -87,7 +97,7 @@ vec3 detroitRiverUnderwater(vec3 color,vec3 delta,float path,float wet){
  float meanDepth=max(0.,startDepth-slope*path*.5);
  float downwelling=exp(-meanDepth*.65);
  vec3 ambient=mix(riverDeepColor,riverScatterColor,downwelling)*riverAmbient;
- vec3 scattered=ambient*(scattering/extinction)*(1.-transmission);
+ vec3 scattered=ambient*(scattering/extinction)*(1.-transmission)*(1.32+.38*riverSunlight);
  float sediment=riverSediment(origin,ray,path,extinction.g)*mix(.025,.055,riverTurbidity)*riverAmbient*(.28+.72*downwelling);
  scattered+=vec3(1.,.93,.69)*sediment;
  if(riverSunlight>.001)scattered+=riverShaft(origin,ray,slope,startDepth,path,extinction);

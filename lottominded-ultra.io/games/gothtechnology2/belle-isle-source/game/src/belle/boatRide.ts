@@ -143,8 +143,8 @@ export class BoatRide{
    else if(moored)for(const lamp of b.lamps)lamp.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){o.material.emissive.copy(o.material.color);o.material.emissiveIntensity=this.hooks.night()>.2?1.8:.15;}});
   }
  }
- updateSubWake(dt:number,pose:Parameters<BoatWake['updateSub']>[1],speed:number,altitude:number,reduced:boolean){
-  this.trail.updateSub(dt,pose,speed,altitude,1-this.hooks.night()*.7,reduced);
+ updateSubWake(dt:number,pose:Parameters<BoatWake['updateSub']>[1],speed:number,altitude:number,reduced:boolean,load:number){
+  this.trail.updateSub(dt,pose,speed,altitude,1-this.hooks.night()*.7,reduced,load);
  }
  endSubWake(){this.trail.endSub();}
  update(dt:number,running:boolean,time:number,reduced=false){

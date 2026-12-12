@@ -21,11 +21,13 @@ import {addBeachWater} from './shorelineWater.ts';
 import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverEnvironment,getDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {attachDetroitRiverSurface} from './detroitRiverSurface.ts';
 import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
+import {createRiverBottom} from './swimShelf.ts';
 export function waterLevel(map:ParkMap,x:number,z:number){return map.water.some(w=>inside(x,z,w.points)&&!w.holes.some(h=>inside(x,z,h)))?1.05:0;}
 type Vehicle={x:number;y:number;z:number;speed:number;rpm:number}|null;
 /** Geographic water surfaces with a bounded near-field mesh and vehicle displacement. */
 export function createWater(scene:T.Scene,renderer:T.WebGLRenderer,map:ParkMap,terrain:ParkTerrain,polygon:(p:Point[],y:number,holes?:Point[][])=>T.BufferGeometry,options:{shoreline?:boolean;riverRealism?:boolean}={}){
  const riverRealism=options.riverRealism??DETROIT_RIVER_REALISM_ENABLED;
+ const bottom=riverRealism?createRiverBottom(scene,true):undefined;
  const displayed=registerDisplayedWater(scene,map,terrain),waterEye=new T.Vector3();
  const fountainNight={value:0},fountain=scottLayout(map),fountainLighting=createFountainLighting();const reflectionTint={value:new T.Color(1,1,1)},skyLight={value:1};
  const bridge=map.bridge,bridgeLength=bridge?.length??0;
@@ -188,6 +190,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
    far.material=lightweight?calmWater:farShader;
   },update(t:number,camera:T.Camera){const weather=getWorldWeather(scene)?.getSnapshot(),presentation=riverRealism?getDetroitRiverPresentation(scene):undefined;if(riverRealism)updateDetroitRiverEnvironment(scene,weather);camera.getWorldPosition(waterEye);const frame=displayed.forView(t,waterEye.x,waterEye.z,weather?.visualTime??presentation?.time??t,weather?.running??presentation?.running??true,weather?.reducedMotion??presentation?.reducedMotion??false);fountainLighting.update(t);t=frame.time;time.value=t;near.position.set(frame.centreX,0,frame.centreZ);far.position.copy(near.position);centre.value.set(near.position.x,near.position.z);shallow.update(waterEye.x,waterEye.z,t);beachWater?.update(camera);
    if(active&&!terrain.land(active.x,active.z)){const level=waterLevel(map,active.x,active.z),power=active.rpm*Math.max(0,1-Math.max(0,active.y-level)/7);vehicle.value.set(active.x,active.z,power,level);if(power>.05&&t-lastRipple>.32){ripples.value[cursor].set(active.x,active.z,t,power);cursor=(cursor+1)%12;lastRipple=t;}}else vehicle.value.z=0;
+   bottom?.update(waterEye,t);
    // Match the five-second lifetime in the shader, including on a clock reset.
    activeRipples.value=ripples.value.some(r=>r.w!==0&&t-r.z<5);
   }};

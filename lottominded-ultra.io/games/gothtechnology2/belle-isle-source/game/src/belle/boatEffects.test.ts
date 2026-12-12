@@ -9,7 +9,7 @@ import type {ParkMap} from './terrain.ts';
 test('river pilot shares the contact strip, stops depositing foam off the surface and resumes without chords',t=>{
  const scene=new T.Scene();
  const water=registerDisplayedWater(scene,{island:[],mainland:[],water:[]} as unknown as ParkMap);
- const trail=new BoatWake(scene),h=trail.history;
+ const trail=new BoatWake(scene,true),h=trail.history;
  t.after(()=>trail.dispose());
  const step=(z:number,depth=0,alt=0,speed=8,reduced=false)=>{
   water.forView(h.time+.1,0,z);
@@ -34,6 +34,30 @@ test('river pilot shares the contact strip, stops depositing foam off the surfac
  trail.endSub();
  for(let i=0;i<92;i++)trail.update(.1,undefined,true);
  assert(!mesh.visible&&h.count===0);
+});
+test('full-speed turn spray stays inside the contact allocation and tapers after a breach',t=>{
+ const scene=new T.Scene(),water=registerDisplayedWater(scene,{island:[],mainland:[],water:[]} as unknown as ParkMap);
+ water.adaptive=true;
+ const trail=new BoatWake(scene,true);
+ t.after(()=>trail.dispose());
+ const mesh=scene.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
+ const opacity=mesh.geometry.getAttribute('opacity');
+ for(let i=0;i<110;i++){
+  const x=.64*i,z=.48*i;
+  water.forView(i,x,z);
+  trail.updateSub(.1,{x,z,heading:Math.atan2(.64,.48),depth:0},8,i>=90&&i<99?1:0,1,false,.9);
+  assert.equal(trail.diagnostics().omittedTriangles,0);
+ }
+ assert.equal(mesh.geometry.getAttribute('opacity'),opacity);
+ assert(mesh.material.uniforms.subWake.value);
+ const positions=mesh.geometry.getAttribute('position');
+ let nose=-Infinity,alpha=1;
+ for(let i=0;i<mesh.geometry.drawRange.count;i++){
+  const dist=positions.getX(i)*.8+positions.getZ(i)*.6;
+  if(dist>nose){nose=dist;alpha=opacity.getX(i);}
+  assert(dist<73||dist>76,'wake bridged the airborne interval');
+ }
+ assert.equal(alpha,0);
 });
 test('wake stays in world space, bounds memory and expires after the boat leaves',()=>{
  const h=new WakeHistory();for(let i=0;i<500;i++){h.advance(.02);h.add(i,Math.sin(i*.02)*10,0,4,1);}

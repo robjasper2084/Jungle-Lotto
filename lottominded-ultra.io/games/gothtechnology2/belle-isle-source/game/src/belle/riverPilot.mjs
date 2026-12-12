@@ -1,7 +1,10 @@
 import * as T from 'three';
 import {waterBurst} from './waterBurst.mjs';
+import {createRiverSpray} from './riverSpray.mjs';
 import {RiverLeapInput} from './unifiedRiverHydro.mjs';
 import {AcrobaticRiverHydro} from './acrobaticRiverHydro.mjs';
+import {RiverHullMotion} from './riverHullMotion.mjs';
+import {getDetroitRiverEnvironment} from './detroitRiverEnvironment.ts';
 import {aquaticCameraModes,aquaticCameraLabels,nextAquaticCamera,availableAquaticCamera} from './aquaticAttitude.mjs';
 import {installAquaticGyro} from './aquaticGyro.mjs';
 import {createUnifiedRiverVolume} from './unifiedRiverVolume.mjs';
@@ -16,7 +19,7 @@ import {createSeabreacherZVisual} from './seabreacherZVisual.mjs';
 import {detailCraft} from './zDetail.mjs';
 import {liveZ} from './zLive.mjs';
 import {createZCockpit} from './seabreacherZInteriors.mjs';
-import {getDisplayedWater} from './displayedWater.ts';
+import {getDisplayedWater,selectRiverHullView} from './displayedWater.ts';
 export function afloat(terrain,p,q){
  const r=3;
  if(p.depth!==0||q.depth!==0||terrain.land(q.x,q.z,0))return false;
@@ -41,8 +44,13 @@ export function riverPilot(host,p,home,exit){
  const {scene,world,terrain}=host,red=p.kind==='red',v=red?liveZ():createSeabreacherZVisual();
  if(!v)throw Error('Seabreacher model unavailable — retry asset preparation');
  const trim=red?null:detailCraft(v.root);
- // Faster open-river planing, without changing the confined training-basin profile.
- const h=new AcrobaticRiverHydro(p.x,p.z,p.heading,{surfaceSpeedLimit:8});
+ const river=!!host.riverOptics;
+ // Three includes even zero-intensity spots in the program key for every
+ // lit material. Keep both off lamps out of the island's lighting set.
+ const lamps=[];
+ if(river)v.root.traverse(o=>{if(o.isSpotLight)lamps.push(o);});
+ const h=river?new RiverHullMotion(p.x,p.z,p.heading,getDetroitRiverEnvironment(scene).current):
+  new AcrobaticRiverHydro(p.x,p.z,p.heading,{surfaceSpeedLimit:8});
  const cam=new T.PerspectiveCamera(60,1,.04,20000),dash=createZCockpit(cam);
  scene.add(cam,v.root);scene.userData.helmedSub={...home};
  const dialog=document.createElement('dialog'),css=document.createElement('style');
@@ -55,8 +63,8 @@ export function riverPilot(host,p,home,exit){
  let acrobatic=false,levelOnBreach=true,haptics=true,lookYaw=0,lookPitch=0,orbitAngle=.85,orbitElevation=.28,lastImpact=false;
  const keys=new Set(),resetLook=()=>{lookYaw=lookPitch=0;orbitAngle=.85;orbitElevation=.28;};
  const toggle=()=>setCameraMode(nextAquaticCamera(cameraMode));
- const burst=waterBurst(scene);
- const leapInput=new RiverLeapInput(),optics=swimOptics(scene),water=getDisplayedWater(scene);
+ const burst=river?createRiverSpray(scene):waterBurst(scene);
+ const leapInput=new RiverLeapInput(),optics=river?null:swimOptics(scene),water=getDisplayedWater(scene);
  const bed=createAuthoredRiverBed(terrain),map=terrain.map;
  const exclusions=mappedExclusions({...map,outerIslets:map.outerIslets??[],landPolygons:map.landPolygons??[]});
  const excluded=b=>exclusions.some(({bounds,ring})=>bounds.minX<=b.maxX&&bounds.maxX>=b.minX&&bounds.minZ<=b.maxZ&&bounds.maxZ>=b.minZ&&polygonTouchesRect(ring,b));
@@ -123,7 +131,7 @@ export function riverPilot(host,p,home,exit){
  window.addEventListener('keyup',e=>keys.delete(e.code),{signal:listener.signal});
  dialog.showModal();
  function dispose(){
-  if(!active)return;active=false;reset();gyro.dispose();optics.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
+  if(!active)return;active=false;reset();gyro.dispose();optics?.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
   host.boat?.endSubWake();
   scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit();
  }
@@ -150,7 +158,11 @@ export function riverPilot(host,p,home,exit){
   const leap=leapInput.apply(demand,h.snapshot(),heldLeap||!!down('KeyB'));
   if(leap.surfaceLeap){
    note=h.speed<3?'Reach 7 mph':volume.breachClearance(h.pose,h.speed*1.7+1)?'':'Find clear water';
-   noteUntil=clock+2;if(!note&&!h.emergency){h.alt=.001;h.up=Math.min(10.5,Math.max(8.1,5.8+h.speed*.35));}
+   noteUntil=clock+2;
+   if(!note&&!h.emergency){
+    if(river)h.surfaceLaunch(acrobatic);
+    else{h.alt=.001;h.up=Math.min(10.5,Math.max(8.1,5.8+h.speed*.35));}
+   }
   }
   // The same controller owns horizontal, vertical, lateral and airborne poses.
   // Use fixed 60 Hz-or-smaller steps and sweep the actual height of every step.
@@ -167,10 +179,12 @@ export function riverPilot(host,p,home,exit){
   if(h.mode==='emergency-surface'&&!command.emergency&&!document.hidden&&(h.emergency==='manual'||h.emergency==='dead-man')){
    h.emergency=null;h.distress=false;h.mode='surface';deadMan=false;
   }
-  water?.forView(clock,p.x,p.z);
+  if(river&&water)selectRiverHullView(scene,water,clock,p.x,p.z);
+  else water?.forView(clock,p.x,p.z);
   const s=surfaced(h.snapshot(),h,dt,clock,(x,z)=>water?.height(x,z)||0);
+  if(river)h.contact(s);
   const x=Math.sin(p.heading),z=Math.cos(p.heading);
-  burst(p,dt,airborne!==!!s.alt,s.alt,s.pitch,water?.height(p.x,p.z)||0,s);
+  burst(p,dt,airborne!==!!s.alt,s.alt,s.pitch,water?.height(p.x,p.z)||0,s,reduced);
   jump.textContent=s.alt?'Air · '+s.alt.toFixed(1)+' m':h.recovery?'Splash':leapInput.armed?'Powered rise': 'Leap · B';
   effectiveMode=availableAquaticCamera(cameraMode,p.depth,s.alt);
   if(effectiveMode==='periscope'){
@@ -180,6 +194,7 @@ export function riverPilot(host,p,home,exit){
   first=effectiveMode==='cockpit';
   const message=leapInput.reason||note&&clock<noteUntil&&note||(command.dive>0&&s.depthLimit<=.05?'Diving unavailable here · move into clear water.':cameraMode!==effectiveMode?'Periscope needs shallow, unobstructed surface access · chase view temporarily active.':'');if(status.textContent!==message){status.textContent=message;status.hidden=!message;}
   v.apply(s,s.heave,dt,clock,first,false,leap.input);trim?.update();
+  for(const lamp of lamps)lamp.visible=lamp.intensity!==0;
   if(s.attitude){v.root.quaternion.fromArray(s.attitude);const body=v.root.children[0];body.rotation.x=0;body.rotation.z=0;}
   if(previousCamera!==effectiveMode){following=false;previousCamera=effectiveMode;}
   const impact=!!s.recovery;if(impact&&!lastImpact&&haptics&&!reduced){try{navigator.vibrate?.(s.impactIntensity>.6?[35,25,50]:25);}catch{}}lastImpact=impact;
@@ -204,7 +219,9 @@ export function riverPilot(host,p,home,exit){
    constrainBed(cam.position);clip(hullCenter,cam.position);cam.fov=65;
   }else{
    aim.set(p.x,.31+s.heave-p.depth,p.z);
-   desired.set(p.x-x*7,2.4+s.heave-p.depth,p.z-z*7);
+   const underwater=river?T.MathUtils.smoothstep(p.depth,.55,2.25):0;
+   const distance=7-2*underwater;
+   desired.set(p.x-x*distance,2.4-1.37*underwater+s.heave-p.depth,p.z-z*distance);
    if(p.depth>1.25){const floor=volume.bedAt(desired.x,desired.z);desired.y=Math.min((water?.height(desired.x,desired.z)??0)-.23,desired.y);if(Number.isFinite(floor))desired.y=Math.max(-floor+.35,desired.y);}
    const d=desired.clone().sub(aim),length=d.length();d.normalize();
    const contact=terrain.raycastFlight(aim,d,length,.15);
@@ -235,10 +252,13 @@ export function riverPilot(host,p,home,exit){
     (.8+.3*Math.abs(s.yawRate||0)+.25*Math.abs(s.pitch||0)))});
   scene.userData.waterHelm?.set(p.x,p.z,first&&p.depth<.5?x:0,first&&p.depth<.5?z:0);
   world.update(clock,p.x,p.z,cam);
-  host.boat?.updateSubWake(dt,p,h.speed,s.alt,reduced);
-  const localSurface=water?.height(cam.position.x,cam.position.z)??0,under=cam.position.y<localSurface-.05&&wet(cam.position.x,cam.position.z);
-  if(under)optics.begin(cam.position,reduced?0:clock,localSurface);
-  try{r.render(scene,cam);}finally{if(under)optics.end();}
+  host.boat?.updateSubWake(dt,p,h.speed,s.alt,reduced,s.sprayIntensity);
+  if(river)host.riverOptics.render(r,cam,()=>r.render(scene,cam));
+  else{
+   const localSurface=water?.height(cam.position.x,cam.position.z)??0,under=cam.position.y<localSurface-.05&&wet(cam.position.x,cam.position.z);
+   if(under)optics.begin(cam.position,reduced?0:clock,localSurface);
+   try{r.render(scene,cam);}finally{if(under)optics.end();}
+  }
   dialog.wave={alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first,attitude:s.attitude,angularVelocity:s.angularVelocity,inverted:s.inverted,camera:effectiveMode};
   pad.paint({speed:h.speed,max:h.surfaceSpeedLimit,title:s.emergency?'RECOVERY':hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':p.depth>.1?'DEPTH '+p.depth.toFixed(1)+' m':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit||!!s.emergency,
     info:(red?'No. 21':'Silver sub')+' · '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m depth · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier · '+aquaticCameraLabels[effectiveMode]+(s.inverted?' · INVERTED':''),first});

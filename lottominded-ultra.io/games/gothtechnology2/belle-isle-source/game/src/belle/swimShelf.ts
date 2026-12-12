@@ -5,10 +5,8 @@ import {swimFish} from './swimFish.ts';
 import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import {applyDetroitRiverShelfOptics,attachDetroitRiverBed} from './detroitRiverBedFoam.ts';
 
-// One low-resolution depth field per mapped beach. Bed geometry and water
-// transmission sample the same shelf as the buoyancy controller.
-export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysicalMaterial,level:(x:number,z:number)=>number,realism=DETROIT_RIVER_REALISM_ENABLED){
- if(!terrain.beaches?.length)return (_eye:T.Vector3,_time:number,_detail:boolean)=>{};
+/** The two water renderers share the authored open-river floor. */
+export function createRiverBottom(scene:T.Scene,realism:boolean){
  const bed=new T.MeshLambertMaterial({color:0xb5a476});
  const clock={value:0};
  if(realism)attachDetroitRiverBed(scene,bed,clock);
@@ -25,7 +23,18 @@ export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysical
   `);
  };
  const bottom=new T.Mesh(new T.PlaneGeometry(180,180).rotateX(-Math.PI/2),bed);
- bottom.name='Swimming riverbed';scene.add(bottom);
+ bottom.name='Swimming riverbed';bottom.visible=false;scene.add(bottom);
+ return {bed,update(eye:T.Vector3,t:number){
+  clock.value=t;bottom.visible=eye.y<0;
+  if(bottom.visible)bottom.position.set(eye.x,-5.52,eye.z);
+ }};
+}
+
+// One low-resolution depth field per mapped beach. Bed geometry and water
+// transmission sample the same shelf as the buoyancy controller.
+export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysicalMaterial,level:(x:number,z:number)=>number,realism=DETROIT_RIVER_REALISM_ENABLED){
+ if(!terrain.beaches?.length)return (_eye:T.Vector3,_time:number,_detail:boolean)=>{};
+ const bottom=createRiverBottom(scene,realism),{bed}=bottom;
  const patches=(terrain.beaches??[]).filter(b=>b.waterside.length).map(b=>{
   const x=b.minX-27,z=b.minZ-27;
   const nx=Math.ceil((b.maxX+27-x)/2),nz=Math.ceil((b.maxZ+27-z)/2);
@@ -65,7 +74,6 @@ export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysical
  let fish:ReturnType<typeof swimFish>|undefined,cell='';
  let schools:Parameters<ReturnType<typeof swimFish>>[1]=[];
  return (eye:T.Vector3,t:number,detail:boolean)=>{
-  clock.value=t;
   let beach=false;
   for(const p of patches){
    const v=p.shelf.position;
@@ -79,7 +87,7 @@ export function swimShelf(scene:T.Scene,terrain:ParkTerrain,river:T.MeshPhysical
    river.customProgramCacheKey=beach?beachKey:originalKey;
    river.needsUpdate=true;
   }
-  bottom.visible=eye.y<0;bottom.position.set(eye.x,-5.52,eye.z);
+  bottom.update(eye,t);
   if(eye.y>6||(!beach&&eye.y>1.1)||(!detail&&eye.y>0)){
    if(cell){cell='';schools=[];fish?.(t,schools)}
    return;

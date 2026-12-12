@@ -728,7 +728,18 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   &&!wintergarden?.active&&!trials?.active&&!activities?.active&&!coop?.active&&!race?.active
   &&!cadillac?.riding&&!hover?.riding&&!boat?.riding&&!slide?.active;
  let seabreacherReview:import('./seabreacherZReview.mjs').SeabreacherReview|undefined;
- const subHost=(view=first)=>({scene,world,terrain,first:view,boat,time:(dt:number)=>clock+=dt});
+ const subHost=(view=first)=>({scene,world,terrain,first:view,
+  boat:DETROIT_RIVER_REALISM_ENABLED?boat:undefined,
+  riverOptics:DETROIT_RIVER_REALISM_ENABLED?heroOptics:undefined,
+  time(dt:number){
+   clock+=dt;
+   // This ride owns its render loop and returns before the island clock tick.
+   if(DETROIT_RIVER_REALISM_ENABLED&&dt>0){
+    updateDetroitRiverPresentation(scene,clock,reduced,true);
+    weather?.update(dt,{running:true,reducedMotion:reduced,quality:world.quality.effective,xr:renderer.xr.isPresenting,night:world.sky.nightAmount.value});
+   }
+   return clock;
+  }});
  async function prepareSub(){
   fleetHost??=await import('./zHost.mjs');
   await fleetHost.ready();
@@ -795,7 +806,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   });
  }
  let seabreacherLoading=false;
- const SEABREACHER_PREVIEW=WILDLIFE_PREVIEW||new URLSearchParams(location.search).get('seabreacher-review')==='1';
+ const SEABREACHER_PREVIEW=!DETROIT_RIVER_REALISM_ENABLED&&(WILDLIFE_PREVIEW||new URLSearchParams(location.search).get('seabreacher-review')==='1');
  const loadSeabreacherReview=()=>import('./seabreacherZPreviewReview.mjs');
  {
   const entry=document.createElement('button');entry.type='button';entry.id=SEABREACHER_PREVIEW?'seabreacher-review-enter':'seabreacher-live-enter';entry.textContent=SEABREACHER_PREVIEW?'Seabreacher Z · QA reference':'Seabreacher Z · Dive & explore';

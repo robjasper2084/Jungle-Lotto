@@ -11,7 +11,7 @@ export function hullSprayStrength(p:BoatEffectInput){
  const speed=boatClamp(Math.abs(p.speed)/28,0,1);
  return boatClamp(speed*(.2+Math.abs(p.yawRate)*2)+Math.max(0,p.verticalAcceleration)*speed*.12+Math.abs(p.acceleration)*speed*.025,0,1);
 }
-export type WakeSample={x:number;z:number;dx:number;dz:number;width:number;power:number;time:number;distance:number;chain:number};
+export type WakeSample={x:number;z:number;dx:number;dz:number;width:number;power:number;time:number;distance:number;chain:number;fan?:number};
 /** Fixed ring: samples are world-space and never move with the boat. */
 export class WakeHistory{
  readonly capacity=128;readonly lifetime=9;
@@ -21,7 +21,7 @@ export class WakeHistory{
  at(i:number){return i>=0&&i<this.count?this.samples[(this.head+i)%this.capacity]:undefined;}
  break(){this.chain++;}
  clear(){this.samples.fill(undefined);this.count=this.head=this.time=this.distance=0;this.chain++;}
- add(x:number,z:number,heading:number,width:number,power:number){
+ add(x:number,z:number,heading:number,width:number,power:number,fan?:number){
   if(![x,z,heading,width,power].every(Number.isFinite))return;
   const last=this.at(this.count-1),distance=last?Math.hypot(x-last.x,z-last.z):0;
   if(last&&last.chain===this.chain){
@@ -31,6 +31,6 @@ export class WakeHistory{
   }
   this.distance+=Math.min(distance,20);
   if(this.count===this.capacity){this.head=(this.head+1)%this.capacity;this.count--;}
-  this.samples[(this.head+this.count++)%this.capacity]={x,z,dx:Math.sin(heading),dz:Math.cos(heading),width,power:boatClamp(power,0,1),time:this.time,distance:this.distance,chain:this.chain};
+  this.samples[(this.head+this.count++)%this.capacity]={x,z,dx:Math.sin(heading),dz:Math.cos(heading),width,power:boatClamp(power,0,1),time:this.time,distance:this.distance,chain:this.chain,fan};
  }
 }
