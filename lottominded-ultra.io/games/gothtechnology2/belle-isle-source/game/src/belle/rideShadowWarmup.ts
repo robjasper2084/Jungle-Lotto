@@ -11,14 +11,14 @@ import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false){
  const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
  if(!light&&!launchView)return;
- const stageColour=launchView&&!fullLaunchDraw?takePatrolDraw(launchView):undefined;
+ const stageColour=launchView?takePatrolDraw(launchView):undefined;
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
  const target=light?new WebGLRenderTarget(1,1):undefined;
@@ -51,7 +51,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     finally{geometry.setDrawRange(start,count);}
    };
    renderer.setRenderTarget(target);
-   renderer.render(scene,camera);
+   // Scene hooks select and upload vegetation for the active view. Use the
+   // actual launch view so the depth pass does not upload an unrelated
+   // overhead selection immediately before replacing it for the color pass.
+   // Three still renders depth with each light's own shadow camera.
+   renderer.render(scene,launchView??camera);
    // Let the driver process the depth draws while Three prepares the screen
    // draw. The final fence still verifies both passes before accepting input.
    if(launchView)gl.flush();
@@ -65,7 +69,10 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
    const restore=stageColour?.();
-   try{renderer.render(scene,launchView);}finally{restore?.();}
+   try{
+    if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
+    else renderer.render(scene,launchView);
+   }finally{restore?.();}
   }
  }finally{
   renderer.renderBufferDirect=draw;rider.visible=visible;
@@ -79,6 +86,55 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   target?.dispose();
  }
  if(renderer.info?.programs?.length)await verifyWarmDrawPrograms(renderer,epoch);
+ await waitForWarmupGpu(renderer,epoch,x,z,fullLaunchDraw,!!launchView);
+}
+
+// SwiftShader queues a large amount of CPU work even for a one-pixel scissor.
+// Submit each original color draw exactly once, in order. Keep the same target
+// and depth contents across slices. Full-screen and hardware draws stay atomic.
+async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera,epoch:AbortSignal,x:number,z:number){
+ const draw=renderer.renderBufferDirect;
+ const autoClear=renderer.autoClear;
+ // On cold CPU renderers the selector and depth pass can still be in flight
+ // at Start. Drain those commands separately from the first shader bindings.
+ await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-color'});
+ const batchSize=8;
+ const order:{object:Object3D;material:unknown;geometry:unknown;group:unknown}[]=[];
+ for(let first=0;;first+=batchSize){
+  assertPreparationEpoch(renderer,epoch);
+  let index=0;
+  try{
+   if(first>0)renderer.autoClear=false;
+   renderer.renderBufferDirect=function(camera,drawScene,geometry,material,object,group){
+    if(camera!==view||!drawScene){
+     draw.call(this,camera,drawScene,geometry,material,object,group);
+     return;
+    }
+    const slot=index++;
+    if(first===0)order.push({object,material,geometry,group});
+    else{
+     const expected=order[slot];
+     if(expected?.object!==object||expected.material!==material||expected.geometry!==geometry||expected.group!==group){
+      throw Error('Launch scene changed during software preparation');
+     }
+    }
+    if(slot>=first&&slot<first+batchSize)draw.call(this,camera,drawScene,geometry,material,object,group);
+   };
+   renderer.render(scene,view);
+  }finally{
+   renderer.renderBufferDirect=draw;
+   renderer.autoClear=autoClear;
+  }
+  if(index!==order.length)throw Error('Launch draw count changed during software preparation');
+  if(first+batchSize>=index)return;
+  // The caller verifies every program and fences the last slice.
+  await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'color',first,draws:batchSize,total:index});
+ }
+}
+
+type SoftwareBatch={phase:'before-color'}|{phase:'color';first:number;draws:number;total:number};
+async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch){
+ const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
@@ -102,7 +158,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   assertPreparationEpoch(renderer,epoch);
   const error=Error('Graphics warmup GPU completion timed out');
   // Preserve the player-facing message and expose the failed view in native CI.
-  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt});
+  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,software});
   throw error;
  }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
 }

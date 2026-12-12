@@ -1,3 +1,4 @@
+import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {HoverIdleMotion,idleHoverInputActive} from './hoverIdleMotion.ts';
 import {circuitCameraOffset} from './skyCircuitMotion.ts';
@@ -431,7 +432,8 @@ installHoverPresentation(this.hud);
    this.refresh(refreshCockpit);
   }
  }
- camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false){
+ camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false,view:ThirdView='chase'){
+  const framing=cameraFraming(first||photo?'chase':view,'flight');
   if(!this.riding)return;
   this.idleFirstPerson=first; // Camera remains anchored to physics; only model heave is attenuated.
   this.cockpit?.setVisible(!photo);this.cockpit?.setInteraction(camera,first&&!photo&&this.riding&&!this.hooks.blocked());
@@ -442,7 +444,7 @@ installHoverPresentation(this.hud);
   const team=circuitCameraOffset(p,!first&&!photo&&!reduced?this.circuitTeammate:null),blend=1-Math.exp(-Math.max(0,Math.min(.1,dt))*3.5);
   this.teamCameraOffset.lerp(new T.Vector3(team.x,team.y,team.z),blend);this.teamCameraBack=T.MathUtils.lerp(this.teamCameraBack,team.back,blend);
   if(first){desired.set(p.x-Math.sin(p.heading)*.40,p.y+1.58,p.z-Math.cos(p.heading)*.40);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:.12)))*12;}
-  else{look.add(this.teamCameraOffset);desired.copy(look).addScaledVector(forward,-5.4-this.teamCameraBack);desired.y+=2.2+pitch*3+this.teamCameraBack*.22;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
+  else{look.add(this.teamCameraOffset);desired.copy(look).addScaledVector(forward,(-5.4-this.teamCameraBack)*framing.distanceScale);desired.x+=Math.cos(angle)*framing.side;desired.z-=Math.sin(angle)*framing.side;desired.y+=2.2+pitch*3+this.teamCameraBack*.22+framing.heightDelta;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
    const dir=desired.clone().sub(look),length=dir.length();dir.normalize();const hit=this.terrain.raycastFlight(look,dir,length,.2);if(hit!==null)desired.copy(look).addScaledVector(dir,Math.max(.5,hit-.3));
   }
   if(this.authored){if(first){this.authored.eye(desired);desired.addScaledVector(new T.Vector3(Math.sin(p.heading),0,Math.cos(p.heading)),.1);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:this.vehicle==='corleo'?.35:.12)))*12;}else if(this.vehicle==='corleo'){look.y+=.15;desired.y+=.15;}}
@@ -452,7 +454,7 @@ installHoverPresentation(this.hud);
   if(this.thrustPreview&&!photo&&!reduced&&!snap&&!this.motionPreference.matches&&!this.motionCheckbox?.checked&&!this.hooks.blocked()&&!document.hidden&&document.hasFocus()){
    const vibration=this.sim.engineVibration;if(vibration!==0){camera.rotateZ(vibration);camera.rotateX(vibration*.55);}
   }
-  const fov=(first?72:63)+(!photo&&!reduced&&this.sim.boostActive?6:0),next=T.MathUtils.damp(camera.fov,fov,4,dt);
+  const fov=(first?72:63+framing.fovDelta)+(!photo&&!reduced&&this.sim.boostActive?6:0),next=T.MathUtils.damp(camera.fov,fov,4,dt);
   if(Math.abs(camera.fov-fov)>.01){camera.fov=snap?fov:next;camera.updateProjectionMatrix();}
  }
 }

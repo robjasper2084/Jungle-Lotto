@@ -1,3 +1,4 @@
+import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installLaps} from './circuit/view.mjs';
 import {createBoatPad} from './racePad.mjs';
@@ -170,13 +171,14 @@ export class BoatRide{
   this.hud.dataset.helm=angle.toFixed(4);this.hud.dataset.jet=v.jets.intensity.toFixed(3);this.hud.dataset.wake=String(this.trail.history.count);
   if(time>=this.nextHud){this.nextHud=time+.1;this.info.textContent=speedMph(p.speed)+' MPH · '+(this.sim.collision?'Hull contact — steer clear':t.planing>.8?'On plane':'Boat Club waterfront');this.telemetry.textContent=Math.abs(p.speed).toFixed(1)+' m/s · '+(this.kind==='hydroplane'?'N2 '+t.powerPercent.toFixed(0)+'%':Math.round(t.rpm)+' RPM')+' · Power '+t.powerPercent.toFixed(0)+'% · '+t.gForce.toFixed(2)+' G';this.hud.dataset.speed=p.speed.toFixed(3);this.hud.dataset.heading=p.heading.toFixed(4);this.hud.dataset.power=t.powerPercent.toFixed(1);this.hud.dataset.collision=String(this.sim.collision);}
  }
- camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean){
+ camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,view:ThirdView='chase'){
+  const framing=cameraFraming(first?'chase':view,'boat');
   const p=this.sim.pose,v=this.vessel,lead=this.reduced?0:this.sim.telemetry.yawRate*.20,a=p.heading+yaw+lead,look=new T.Vector3(p.x,p.y+.9,p.z),at=look.clone();v.rider.visible=!first;this.hud.dataset.view=first?'cockpit':'chase';v.group.updateMatrixWorld(true);
   camera.up.set(0,1,0);
   if(this.racingHull){v.group.visible=false;this.racer!.show(this.sim,first,dt)}
   if(first){(this.racingHull?this.racer!.eye:v.eye).getWorldPosition(at);look.copy(at).add(new T.Vector3(Math.sin(a)*10,-Math.tan(pitch+(this.reduced?0:p.pitch))*10,Math.cos(a)*10));}
-  else{const follow=this.kind==='hydroplane'?12:10;at.add(new T.Vector3(-Math.sin(a)*follow,3.6+pitch*3,-Math.cos(a)*follow));const d=at.clone().sub(look),l=d.length();d.normalize();const h=this.sim.terrain.raycastCamera(look,d,l,.2);if(h!==null)at.copy(look).addScaledVector(d,Math.max(.3,h-.2));}
-  camera.position.lerp(at,first||snap?1:1-Math.exp(-dt*8));camera.lookAt(look);const fov=first?68:60;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+  else{const follow=(this.kind==='hydroplane'?12:10)*framing.distanceScale;at.add(new T.Vector3(-Math.sin(a)*follow+Math.cos(a)*framing.side,3.6+pitch*3+framing.heightDelta,-Math.cos(a)*follow-Math.sin(a)*framing.side));const d=at.clone().sub(look),l=d.length();d.normalize();const h=this.sim.terrain.raycastCamera(look,d,l,.2);if(h!==null)at.copy(look).addScaledVector(d,Math.max(.3,h-.2));}
+  camera.position.lerp(at,first||snap?1:1-Math.exp(-dt*8));camera.lookAt(look);const fov=first?68:60+framing.fovDelta;if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
  }
  get wake(){const p=this.sim.pose,t=this.sim.telemetry,heading=p.heading+(p.speed<0?Math.PI:0);return this.riding?{x:p.x,z:p.z,dx:Math.sin(heading),dz:Math.cos(heading),length:this.kind==='hydroplane'?36+55*t.planing:24+15*t.planing,width:this.kind==='hydroplane'?4.5:3,power:Math.min(.95,Math.abs(p.speed)/18)}:null;}
  diagnostics(){return{riding:this.riding,...this.sim.diagnostics(),renderPose:{x:this.vessel.group.position.x,y:this.vessel.group.position.y,z:this.vessel.group.position.z,pitch:this.vessel.group.rotation.x,roll:this.vessel.group.rotation.z},modelWaterlineOffset:.05,wake:this.trail.diagnostics(),spray:this.spray.diagnostics(),moored:[...this.boats].filter(([kind])=>!this.riding||kind!==this.kind).map(([kind,boat])=>({kind,y:boat.group.position.y,pitch:boat.group.rotation.x,roll:boat.group.rotation.z,ropeAttached:this.mooringLines.get(kind)!.visible}))};}

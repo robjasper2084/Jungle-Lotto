@@ -1,3 +1,4 @@
+import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {CarController,type CarInput} from './carController.ts';
@@ -246,9 +247,10 @@ export class CadillacRide {
     this.lenses.get('Headlamp')?.emissive.setRGB(.23+.75*night,.21+.67*night,.15+.51*night);
     this.lenses.get('ReverseLens')?.emissive.setScalar(this.sim.gear==='R'?.9:0);
   }
-  camera(camera:T.PerspectiveCamera,inside:boolean,yaw:number,pitch:number,dt:number,snap:boolean){
+  camera(camera:T.PerspectiveCamera,inside:boolean,yaw:number,pitch:number,dt:number,snap:boolean,view:ThirdView='chase'){
     const p=this.sim.pose,angle=p.heading+yaw;
     const interior=inside&&!this.inspectTrunk;
+    const framing=cameraFraming(interior||this.inspectTrunk?'chase':view,'car');
     this.road?.interior(interior);
     if(this.inspectTrunk){
       // Rear three-quarter view exposes the lid lettering and all three cones.
@@ -272,8 +274,8 @@ export class CadillacRide {
       camera.position.copy(this.eye);
     }else{
       this.aim.set(p.x,p.y+1.03,p.z);
-      const d=7.1,h=clamp(2.3+pitch*4,1.05,6.2);
-      this.wanted.set(-Math.sin(angle)*d,h,-Math.cos(angle)*d);
+      const d=7.1*framing.distanceScale,h=clamp(2.3+pitch*4,1.05,6.2)+framing.heightDelta;
+      this.wanted.set(-Math.sin(angle)*d+Math.cos(angle)*framing.side,h,-Math.cos(angle)*d-Math.sin(angle)*framing.side);
       const length=this.wanted.length();this.wanted.normalize();
       const obstacle=this.terrain.raycastObstacle(this.aim,this.wanted,length,.15);
       this.wanted.multiplyScalar(obstacle===null?length:Math.max(1,obstacle-.2)).add(this.aim);
@@ -281,7 +283,7 @@ export class CadillacRide {
       camera.position.lerp(this.wanted,snap?1:1-Math.exp(-dt*12));
     }
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
-    const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),55,110):54;
+    const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),55,110):54+framing.fovDelta;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.up.copy(T.Object3D.DEFAULT_UP);
     camera.lookAt(this.aim);

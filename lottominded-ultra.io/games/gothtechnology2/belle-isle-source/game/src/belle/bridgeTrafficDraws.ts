@@ -1,19 +1,6 @@
 import {jetsonBladeFadeDraw} from './vehicles/jetsonPropulsion.ts';
-import {Group,Mesh,type Camera,type Object3D,type Scene,type WebGLRenderer} from 'three';
-import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
-
-// Visit only the selected live meshes without reparenting them or altering
-// visibility. Three collects the light layout from the supplied scene.
-class TrafficWarmupRoot extends Group {
- private draws:Object3D[];
- constructor(draws:Object3D[]){super();this.draws=draws;this.name='Bridge traffic shader preparation';}
- override traverse(callback:(object:Object3D)=>void){for(const draw of this.draws)callback(draw);}
-}
-export async function warmTrafficPrograms(renderer:WebGLRenderer,meshes:Object3D[],camera:Camera,scene:Scene){
- if(!meshes.length)return;
- renderer.compile(new TrafficWarmupRoot(meshes),camera,scene);
- await verifyWarmDrawPrograms(renderer);
-}
+import {Mesh,type Object3D,type Scene} from 'three';
+import type {car} from './roadCars.mjs';
 
 /** Identify the authored drawables measured at the bridge, including ordinary and batched vehicle parts. */
 export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclist?:Object3D):Mesh[]{
@@ -35,6 +22,6 @@ export function bridgeTrafficDraws(jetson?:Object3D,cadillac?:Object3D,unicyclis
 /** Road traffic owns the per-car paint uniforms. Compile only existing fleet exteriors. */
 export function bridgeChryslerExteriors(scene:Scene):Mesh[]{
  if(!scene.userData.roadFleetEnabled)return [];
- const fleet:{model?:{exterior:Mesh}}[]=scene.userData.roadFleetVehicles??[];
+ const fleet:{model?:ReturnType<typeof car>}[]=scene.userData.roadFleetVehicles??[];
  return fleet.flatMap(vehicle=>vehicle.model?[vehicle.model.exterior]:[]);
 }
