@@ -1,6 +1,8 @@
+import {decideWoodland} from './woodlandBehaviour.mjs';
 import {meadow,advanceHerd,decideHerd} from './preserve.mjs';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
 import {createDeerCoat} from './deerAppearance.mjs';
+import {legProfile,poseLegs,prepareHooves,soleRadius} from './deerLegs.mjs';
 import {makeDeerBody} from './deerBodyGeometry.mjs';
 export function makeHerd(w){
  const build=buildHerd(w);
@@ -15,7 +17,7 @@ export async function prepareHerd(w){
  }
 }
 function* buildHerd(w){
- const {scene,T,terrain}=w,X=3078,Z=13,Y=terrain.height(X,Z);
+ const {scene,T,terrain,clearing}=w,X=clearing?.x??3078,Z=clearing?.z??13,Y=terrain.height(X,Z);
  const G=new T.Group();G.position.set(X,Y,Z);
  const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
  let seed=289;const rand=()=>((seed=seed*48271%2147483647)/2147483647);
@@ -97,6 +99,38 @@ function* buildHerd(w){
   G.add(skin);
   return skin;
  }
+ // Two tapered claws per hoof with a rounded heel, sloping toe and a
+ // narrow cleft. All three rings are relative to the same contact point.
+ function hoofClaw(profile,side){
+  const {joint,sole}=profile,positions=[],indices=[];
+  for(const [height,radius,halfWidth,shift] of [[0,soleRadius,.014,0],[.016,.044,.015,-.003],[.055,.029,.011,-.016]]){
+   for(let i=0;i<6;i++){
+    const angle=i*Math.PI/3,forward=Math.cos(angle);
+    positions.push(sole[0]-joint[0]+shift+radius*forward,height-joint[1],
+     sole[2]-joint[2]+side*(.014+forward*.002)+halfWidth*Math.sin(angle));
+   }
+  }
+  for(let i=0;i<6;i++){
+   for(const start of [0,6]){
+    const a=start+i,b=start+(i+1)%6;
+    indices.push(a,a+6,b,b,a+6,b+6);
+   }
+  }
+  for(let i=1;i<5;i++)indices.push(0,i,i+1,12,13+i,12+i);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setIndex(indices);g.computeVertexNormals();return g;
+ }
+ function distantLeg({hip,elbow,joint,sole}){
+  // Four triangular sections retain the hock silhouette at the 48 m switch.
+  const g=new T.CylinderGeometry(0,1,1,3,3,true),p=g.attributes.position;
+  const rings=[hip,elbow,joint,sole],radii=[0,.068,.031,.025];
+  for(let i=0;i<p.count;i++){
+   const ring=Math.floor(i/4),[x,y,z]=rings[ring],r=radii[ring];
+   p.setXYZ(i,x+p.getX(i)*r,y,z+p.getZ(i)*r);
+  }
+  g.computeVertexNormals();return g;
+ }
  function deer(x,z,s,theta,buck=false,albino=false){
   const fur=mat(albino?0xdedbd2:0x76614e,.89,1),cream=mat(albino?0xeee9df:0xd9d3bf,.93,1);
   const black=mat(albino?0x9b8d7e:0x302b25,.47),ant=mat(0x9a876a,.64);ant.userData.antler=true;
@@ -105,7 +139,7 @@ function* buildHerd(w){
   const eyeRim=mat(albino?0xd1bdb5:0x8a7457,.88,1);
   const region=(o,name)=>{o.userData.deerRegion=name;o.userData.albino=albino;return o;};
   const body=new T.Bone(),neck=new T.Bone(),head=new T.Bone(),legs=[];G.add(body);body.add(neck);neck.add(head);
-  body.name=buck?"Albino buck":albino?"Albino fawn":s<.89?"Spotted fawn":"Doe";
+  body.name=buck?(albino?"Albino buck":"Buck"):albino?"Albino fawn":s<.89?"Spotted fawn":"Doe";
 
   const torso=region(mesh(body,makeDeerBody(T),fur),'surface');torso.userData.deerBlendedSkin=true;
   torso.userData.deerSpots=s<.89&&!albino;
@@ -125,15 +159,13 @@ function* buildHerd(w){
     for(const [x,y,z,L] of [[-.043,.205,.102,.12],[-.071,.291,.213,.23],[.012,.36,.29,.175],[.136,.393,.31,.10]])
      branch([[x,y,z,.013],[x-.03,y+L*.62,z+.006,.008],[x-.009,y+L,z-.02,0]]);
    }
-   const zz=.13*d;
-   for(const f of [-1,1]){
-    const hind=f<0,xx=.414*f,knee=hind?xx-.088:xx,heel=knee+(hind?.072:.012);
+   for(const front of [false,true]){
+    const profile=legProfile(front,d),[x,y,z]=profile.hip,[jx,jy,jz]=profile.joint;
     const hip=new T.Bone(),lower=new T.Bone();
     body.add(hip);hip.add(lower);
-    hip.position.set(xx,.75,zz);lower.position.set(knee-xx,-.431,0);
-    // Two tapered, flat-soled toes leave the real cloven-hoof cleft.
-    for(const toe of [-1,1]){const g=new T.CylinderGeometry(.76,1,.071,6,1);g.scale(.044,1,.013);g.rotateY(Math.PI/6);g.translate(heel-knee+.033,-.282,toe*.015);mesh(lower,g,black);}
-    legs.push({hip,lower,f,d});
+    hip.position.set(x,y,z);lower.position.set(jx-x,jy-y,jz-z);
+    for(const toe of [-1,1])mesh(lower,hoofClaw(profile,toe),black);
+    legs.push({hip,lower,profile});
    }
    // Markings are part of the coat, not 26 raised spheres. Retain the exact
    // original RNG consumption so the separate meadow grass is unchanged.
@@ -150,7 +182,7 @@ function* buildHerd(w){
   };
   ball(fur,0,.85,0,.66,.28,.22);ball(fur,.41,1.16,0,.135,.35,.12);
   ball(fur,.57,1.40,0,.22,.105,.085);
-  for(const {f,d} of legs){const g=new T.CylinderGeometry(.033,.023,.77,4,1);g.translate(.414*f,.423,.13*d);mesh(far,g,fur);}
+  for(const {profile} of legs)mesh(far,distantLeg(profile),fur);
   const small=(m,x,y,z,a,b,c)=>{const g=new T.SphereGeometry(1,4,3);g.scale(a,b,c);g.translate(x,y,z);mesh(far,g,m);};
   for(const d of [-1,1])small(fur,.43,1.57,d*.10,.035,.12,.045);
   small(cream,-.67,.92,0,.04,.11,.04);small(rose,.765,1.36,0,.035,.025,.04);
@@ -160,71 +192,102 @@ function* buildHerd(w){
    for(const a of [points[1],points[2]]){const g=new T.ConeGeometry(.012,.17,3,1);g.translate(a[0],a[1]+.075,a[2]);mesh(far,g,ant);}
   }}
   const distant=mergeModel(far,false,deerCoat);distant.scale.setScalar(s);distant.visible=false;
-  const target={id:'deer-'+animals.length,x:X+x,z:Z+z};
-  animals.push({root,distant,neck,head,legs,shadow,s,target,x,z,theta,homeX:x,homeZ:z,
-   goalX:x,goalZ:z,state:'graze',speed:0,stride:0,wait:0});
+  const target={id:(clearing?.id??'deer')+'-'+animals.length,x:X+x,z:Z+z};
+  animals.push({root,poseHooves:prepareHooves(root,legs),distant,neck,head,legs,shadow,s,target,x,z,theta,homeX:x,homeZ:z,
+   goalX:x,goalZ:z,state:'graze',speed:0,stride:0,lastStride:0,gait:0,wait:0});
  }
- deer(-.98,.42,1.05,.39,true,true);yield;deer(1.42,2.14,.96,2.73);yield;deer(.49,.82,.57,2.56,false,true);
- yield;deer(-3.7,2.5,.99,.82);yield;deer(4,.1,.92,2.46);yield;deer(3.6,3.9,.63,2.9);
- yield;
- const fence=new T.Group(),wood=mat(0x806245),iron=mat(0x364547);
- // Shared fence dimensions place the rails on the actual collision boundary.
- const rail=(a,b,r,m)=>tube(fence,m,[[...a,r],[...b,r]]);
- const {minX,maxX,minZ,maxZ}=meadow;
- const lo=minX-X,hi=maxX-X,front=minZ-Z,back=maxZ-Z;
- function panel(x,z,u,v,gate=false){
-  const length=Math.hypot(u-x,v-z),count=Math.ceil(length/2.5);
-  const at=(t,h)=>[x+(u-x)*t,h,z+(v-z)*t];
-  for(let i=0;i<count;i++)rail(at(i/count,0),at(i/count,1.4),.072,wood);
-  for(const h of [.27,.64,1.12])rail(at(0,h),at(1,h),gate?.025:.044,gate?iron:wood);
-  if(gate){
-   rail(at(0,.27),at(1,1.12),.021,iron);
-   for(const t of [.05,.95])rail(at(t,.27),at(t,1.12),.025,iron);
+ const range=clearing&&{x:X,z:Z,left:-6,right:6,front:-6,back:6};
+ let slideGate;
+ if(clearing){
+  for(const {x,z,scale,yaw,buck} of clearing.deer){
+   deer(x,z,scale,yaw,buck);
+   yield;
   }
-  const n=Math.ceil(length/.32);
-  for(let i=0;i<n;i++){
-   const [cx,,cz]=at(i/n,0);
-   terrain.flightSolids?.add({x:X+cx,z:Z+cz,top:Y+1.4,bottom:Y-.12,radius:.17,kind:'sign'});
+ }else{
+  deer(-.98,.42,1.05,.39,true,true);yield;deer(1.42,2.14,.96,2.73);yield;deer(.49,.82,.57,2.56,false,true);
+  yield;deer(-3.7,2.5,.99,.82);yield;deer(4,.1,.92,2.46);yield;deer(3.6,3.9,.63,2.9);
+  yield;
+  const fence=new T.Group(),wood=mat(0x806245),iron=mat(0x364547);
+  // Shared fence dimensions place the rails on the actual collision boundary.
+  const rail=(a,b,r,m)=>tube(fence,m,[[...a,r],[...b,r]]);
+  const {minX,maxX,minZ,maxZ}=meadow;
+  const lo=minX-X,hi=maxX-X,front=minZ-Z,back=maxZ-Z;
+  const passage={x:X,z:minZ,requested:false,open:0};
+  let firstBar=0,afterBars=0;
+  const vertexCount=()=>fence.children.reduce((n,o)=>n+o.geometry.attributes.position.count,0);
+  function panel(x,z,u,v,gate=false){
+   const length=Math.hypot(u-x,v-z),count=Math.ceil(length/2.5);
+   const at=(t,h)=>[x+(u-x)*t,h,z+(v-z)*t];
+   for(let i=0;i<count;i++)rail(at(i/count,0),at(i/count,1.4),.072,wood);
+   if(gate)firstBar=vertexCount();
+   for(const h of [.27,.64,1.12])rail(at(0,h),at(1,h),gate?.025:.044,gate?iron:wood);
+   if(gate){
+    rail(at(0,.27),at(1,1.12),.021,iron);
+    for(const t of [.05,.95])rail(at(t,.27),at(t,1.12),.025,iron);
+    afterBars=vertexCount();
+   }
+   const n=Math.ceil(length/.32);
+   for(let i=0;i<n;i++){
+    const [cx,,cz]=at(i/n,0);
+    terrain.flightSolids?.add({x:X+cx,z:Z+cz,top:Y+1.4,bottom:Y-.12,radius:.17,kind:'sign'},gate&&i>0?passage:undefined);
+   }
   }
+  panel(lo,front,-1.2,front);panel(-1.2,front,1.2,front,true);panel(1.2,front,hi,front);
+  panel(hi,front,hi,back);panel(hi,back,lo,back);panel(lo,back,lo,front);
+  const enclosure=mergeModel(fence);
+  enclosure.name='Nature Center preserve · closed gate';
+  // Slide only the metal panel, leaving both posts and the wood rails
+  // fixed. Use the original vertices for every cycle to avoid drift.
+  const bars=enclosure.geometry.attributes.position;
+  const closed=bars.array.slice(3*firstBar,3*afterBars);
+  slideGate=function(dt){
+   const next=Math.max(0,Math.min(1,passage.open+(passage.requested?1:-1)*dt*2));
+   if(next===passage.open)return;
+   passage.open=next;
+   const shift=2.45*next*next*(3-2*next);
+   for(let i=firstBar;i<afterBars;i++)bars.setX(i,closed[3*(i-firstBar)]+shift);
+   bars.clearUpdateRanges();bars.addUpdateRange(3*firstBar,closed.length);bars.needsUpdate=true;
+  };
+  scene.userData.meadowGate=passage;
+  scene.userData.preserveBounds=meadow;
+  const budget=16000;
+  const blades=new Float32Array(budget*9),colors=new Float32Array(budget*9);
+  let used=0;
+  for(let i=0;i<budget;i++){
+   const x=rand()*16-8,z=rand()*14-7,h=.05+rand()*.16,a=rand()*.4;
+   if(x*x/56+z*z/46+rand()*.45>1)continue;
+   blades.set([x-.015,0,z,x+.015,0,z,x+a*.24-.051,h,z+.05],used);
+   colors.set([.046,.06,.018,.048,.075,.027,.188+a,.27+a,.076+a*.34],used);used+=9;
+  }
+  const grass=new T.BufferGeometry();grass.setAttribute('position',new T.BufferAttribute(blades.subarray(0,used),3));grass.setAttribute('color',new T.BufferAttribute(colors.subarray(0,used),3));grass.computeVertexNormals();
+  mesh(G,grass,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})).castShadow=false;
  }
- panel(lo,front,-1.2,front);panel(-1.2,front,1.2,front,true);panel(1.2,front,hi,front);
- panel(hi,front,hi,back);panel(hi,back,lo,back);panel(lo,back,lo,front);
- mergeModel(fence).name='Nature Center preserve · closed gate';
- scene.userData.preserveBounds=meadow;
- const budget=16000;
- const blades=new Float32Array(budget*9),colors=new Float32Array(budget*9);
- let used=0;
- for(let i=0;i<budget;i++){
-  const x=rand()*16-8,z=rand()*14-7,h=.05+rand()*.16,a=rand()*.4;
-  if(x*x/56+z*z/46+rand()*.45>1)continue;
-  blades.set([x-.015,0,z,x+.015,0,z,x+a*.24-.051,h,z+.05],used);
-  colors.set([.046,.06,.018,.048,.075,.027,.188+a,.27+a,.076+a*.34],used);used+=9;
- }
- const grass=new T.BufferGeometry();grass.setAttribute('position',new T.BufferAttribute(blades.subarray(0,used),3));grass.setAttribute('color',new T.BufferAttribute(colors.subarray(0,used),3));grass.computeVertexNormals();
- mesh(G,grass,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})).castShadow=false;
  sphere.dispose();
  const retained=new Set();G.traverse(o=>{if(o.isMesh)retained.add(o.material);});for(const m of temporaryMaterials)if(!retained.has(m))m.dispose();
- scene.add(G);G.name='Nature Center deer';
+ scene.add(G);G.name=clearing?clearing.name+' deer':'Nature Center deer';
  const targets=animals.map(a=>a.target);
  let last=-Infinity,decision=-Infinity;
- return {group:G,pose(t,distance=0){
+ return {group:G,targets,pose(t,distance=0,visitor){
   const dt=Math.min(.08,Math.max(0,t-last)),near=distance<48;
+  slideGate?.(dt);
   if(t<last||t-decision>=1/15){
-   decideHerd(animals,t,scene.userData.chasingDog);
+   if(clearing)decideWoodland(animals,t,visitor,scene.userData.chasingDog);
+   else decideHerd(animals,t,scene.userData.chasingDog);
    decision=t;
   }
   last=t;
-  scene.userData.herdTargets=distance<60?targets:undefined;
-  advanceHerd(animals,dt);
+  if(!clearing)scene.userData.herdTargets=distance<60?targets:undefined;
+  advanceHerd(animals,dt,scene.userData.chasingDog,range);
   for(const a of animals){
-   const {root,distant,neck,head,legs,shadow,s,x,z,theta,speed,stride,state}=a;
+   const {root,distant,neck,head,shadow,s,x,z,theta,speed,state}=a;
    const y=terrain.height(X+x,Z+z)-Y;
    root.userData.state=state;
    root.visible=shadow.visible=near;distant.visible=!near;
    distant.position.set(x,y,z);distant.rotation.y=theta;
    if(!near)continue;
-   const run=Math.min(1,speed/3),cycle=stride*4/s,phase=t*.56+a.homeX;
-   root.position.set(x,y+s*.11*run*(.5+.5*Math.sin(cycle)),z);
+   const run=Math.min(1,speed/3),phase=t*.56+a.homeX;
+   root.position.set(x,y+s*poseLegs(a),z);
+   a.poseHooves();
    root.rotation.y=shadow.rotation.y=theta;
    shadow.position.set(x,y+.013,z);
    const graze=state==='graze'?T.MathUtils.smoothstep(Math.sin(phase),-.36,.2):0;
@@ -232,12 +295,6 @@ function* buildHerd(w){
    neck.rotation.z+=(-.08-2.0*graze-.35*run+.045*Math.sin(phase*3)-neck.rotation.z)*blend;
    head.rotation.z+=(.8*graze+.18*run+.06*Math.sin(phase*7)-head.rotation.z)*blend;
    head.rotation.y=.28*Math.sin(phase)*(1-graze);
-   for(const {hip,lower,d,f} of legs){
-    const step=cycle+(f>0?0:Math.PI)+d*(1.54-1.1*run);
-    const pace=Math.min(1,speed*.58);
-    hip.rotation.z=pace*(.31+.43*run)*Math.sin(step);
-    lower.rotation.z=-f*pace*(.32+.85*run)*Math.max(0,Math.cos(step));
-   }
   }
  }};
 }

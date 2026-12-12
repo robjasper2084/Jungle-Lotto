@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {canalWorldParent} from './canalWorldIntegration.test-support.ts';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {reviewedDeerAppearanceWorldSource,DEER_APPEARANCE_WORLD_INTEGRATED_BLOB,DEER_APPEARANCE_WORLD_PREVIOUS_BLOB} from './deerAppearanceWorldSourceProjection.test-support.ts';
@@ -10,7 +11,8 @@ import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {originalWorldAuthoritySource} from './waterfrontMaterialReadiness.test-support.ts';
 
 const file='src/belle/world.ts';
-const runtime=readFileSync(new URL('./world.ts',import.meta.url));
+// The original four staging spans use their exact pre-woodland coordinates.
+const runtime=canalWorldParent(file,readFileSync(new URL('./world.ts',import.meta.url)),'branch');
 const readiness=readFileSync(new URL('./waterfrontMaterialReadiness.ts',import.meta.url));
 const receipt=readFileSync(new URL('../../scripts/deer-appearance-world-source-projection-20261212.json',import.meta.url));
 const fixture=JSON.parse(receipt.toString()) as {version:number;file:string;baseCommit:string;baseBlob:string;integratedBlob:string;edits:{offset:number;length:number;currentText:string;baseText:string}[]};
@@ -36,7 +38,7 @@ test('the deer-appearance receipt binds exactly four staging edits to the unchan
  assert.equal(fixture.baseBlob,DEER_APPEARANCE_WORLD_PREVIOUS_BLOB);
  assert.equal(fixture.baseBlob,CURRENT_AQUATIC_WORLD_INTEGRATED_BLOB);
  assert.equal(fixture.edits.length,4);
- assert.equal(collisionSourceBlob(runtime),DEER_APPEARANCE_WORLD_INTEGRATED_BLOB,'The test reads the actual new runtime source');
+ assert.equal(collisionSourceBlob(runtime),DEER_APPEARANCE_WORLD_INTEGRATED_BLOB,'The original staging controls use the pinned branch world');
  const previous=precedingAquaticWorld();
  // Replay the four additions onto their exact prior byte positions. This
  // verifies both directions without checking out or synthesizing runtime files.

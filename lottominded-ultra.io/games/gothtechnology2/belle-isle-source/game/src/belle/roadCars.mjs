@@ -152,6 +152,7 @@ function pool(beam){
  const o=new T.Mesh(quad,m);o.rotation.x=-Math.PI/2;o.position.set(0,.13,beam?10.8:0);o.scale.set(beam?8:2.56,beam?17:5.8,1);return o
 }
 const headbeam=pool(true);
+export function trafficHeadlights(){return headbeam.clone();}
 export function car(id,player=false){
  const {g,atlas,parts,cabin}=cache[type(id)],police=id==='patrol',root=new T.Group(),door=new T.Group();
  const axle=police?new T.Vector4(.3564,1.363,-1.322,0):chryslerAxle;
@@ -179,7 +180,6 @@ export function car(id,player=false){
   cab=chryslerCabin(cabin,door,parts.slice(2));root.add(cab.root);
  }
  return {root,door,exterior:mesh,motion,lamps,
-  setBroadcast(value){if(cab)cab.broadcast=value;},
   get siren(){return sirenMuted()?0:tone},
   audio(on,remoteMode,dist=0){
    if(!police)return;

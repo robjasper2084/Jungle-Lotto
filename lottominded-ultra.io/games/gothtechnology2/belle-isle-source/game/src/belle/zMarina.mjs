@@ -94,6 +94,7 @@ export function installBerths(scene,layout,map,waterHeight){
  }
  update(0,0);
  return {plan,crafts,state,goals,positions,where,update,
+  release(i){crafts[i].root.visible=false;for(const {line} of lines[i])line.visible=false;},
   move(i){if(i===0)opening=false;goals[i]=1-goals[i]},
   hatch(){if(!positions[0]&&!goals[0])opening=!opening;return opening},
   dispose(){trim.dispose();silver.dispose();red.dispose();clear(dock)}};

@@ -78,6 +78,8 @@ export class CadillacRide {
   readonly road?:ReturnType<typeof car>;
   private run={best:0}; private clock=0;
   get sprint(){return runLabel(this.run,this.clock);}
+  // Both camera and stereo use the fitted cabin's sprung coordinate system.
+  get dashboardMount(){return this.interiorEye.parent!;}
   get label(){return roadId(this.variant)?carNames[this.variant]:'Cadillac';}
   riding=false;
   constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero?:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController){
@@ -321,7 +323,11 @@ export class CadillacRide {
       camera.position.lerp(this.wanted,snap?1:1-Math.exp(-dt*12));
     }
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
-    const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),this.seat==='Cabin'?55:68,110):54+framing.fovDelta;
+    // Make room for the wide Fleetwood receiver beside the wheel and
+    // the right-hand pedals. Preserve the eye point and road heading.
+    const minFov=this.seat==='Cabin'?55:!this.road&&this.seat==='Driver'
+      ?clamp(T.MathUtils.radToDeg(2*Math.atan(.96/Math.max(.1,camera.aspect-.51))),68,98):68;
+    const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),minFov,110):54+framing.fovDelta;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.up.copy(T.Object3D.DEFAULT_UP);
     camera.lookAt(this.aim);

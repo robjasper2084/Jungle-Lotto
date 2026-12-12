@@ -3,6 +3,8 @@ import type {ShoreInstance} from './shoreDetail.ts';
 import type {DisplayedWaterFrame} from './displayedWater.ts';
 import {waveReadGL} from './waveField.ts';
 import {riverWaveGLSL} from './riverWaves.ts';
+import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 
 export type BreakRock={stone:ShoreInstance;nx:number;nz:number;contact?:number[]|null};
 const grid=new WeakMap<T.Scene,{cells:Map<number,BreakRock[]>;contact:(rock:BreakRock)=>number[]|null}>();
@@ -126,7 +128,7 @@ void main(){
  #include <colorspace_fragment>
 }`;
 
-export function attachBreakers(scene:T.Scene,height:T.Texture,gridScale:{value:number},time:{value:number},centre:{value:T.Vector2},day:{value:number}){
+export function attachBreakers(scene:T.Scene,height:T.Texture,gridScale:{value:number},time:{value:number},centre:{value:T.Vector2},day:{value:number},realism=DETROIT_RIVER_REALISM_ENABLED){
  const index=grid.get(scene);if(!index)return;
  const capacity=216,geometry=new T.InstancedBufferGeometry(),v:number[]=[],tri:number[]=[];
  // A small tessellated foam sheet plus 48 ballistic droplets in one instanced draw.
@@ -143,6 +145,8 @@ export function attachBreakers(scene:T.Scene,height:T.Texture,gridScale:{value:n
  geometry.setAttribute('contact',contacts);geometry.setAttribute('radius',radii);
  const material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,transparent:true,
   uniforms:{gridScale,heightBI:{value:height},clockBI:time,riverCentre:centre,day},depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
+ attachDetroitRiverFoam(scene,material,'vec3(.80,.97,1.04)*(.09+.91*day)',
+  'drop>.5 ? .87+.13*strength : smoothstep(.05,.47,alpha)', '.09+.91*day',realism);
  const mesh=new T.Mesh(geometry,material);mesh.name='Riprap wave impacts';mesh.frustumCulled=false;mesh.visible=false;
  scene.add(mesh);
  const nearby:BreakRock[]=[];

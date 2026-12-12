@@ -159,3 +159,76 @@ test('fish buffers, material appearance, shader clocks and visibility match the 
  assert.deepEqual(nativeFishBaselineSequence(),expected);
  assert.notDeepEqual(nativeFishBaselineSequence(addNativeFish,true),expected,'negative control detects changed instance transforms');
 });
+
+test('open river dive shows nearby fish, keeps schools fixed to the river and drops them above water',()=>{
+ const {scene,terrain,surface,shelf}=setup(),camera=new T.PerspectiveCamera(58,16/10,.04,2000);
+ const fish=addNativeFish(scene,map,terrain,shelf,true),baseline=fish.schools.length;
+ const view=(x:number,y:number,time:number)=>{
+  camera.position.set(x,y,661);camera.lookAt(589,-2.1,654);camera.updateMatrixWorld();
+  surface.prepare(time,x,661,time);fish.update(time,x,661,camera);
+ };
+ view(594,-2.3,0);assert(fish.stats.visible>0&&fish.stats.draws<=4);
+ assert(fish.schools.length>baseline&&fish.schools.length<=baseline+25);
+ const paths=new Map(fish.schools.slice(baseline).map(s=>[s.id,nativeFishPose(s,0,0)]));
+ for(const p of paths.values())assert(p.y<-.75&&p.y>-4.5);
+ for(const m of scene.children)if(m instanceof T.InstancedMesh&&m.visible){
+  assert.match(m.name,/LOD 0$/);assert(m.count<=m.instanceMatrix.count);
+ }
+ view(593,-2.3,0);
+ const shared=fish.schools.slice(baseline).filter(s=>paths.has(s.id));
+ assert(shared.length>0);
+ for(const s of shared)assert.deepEqual(nativeFishPose(s,0,0),paths.get(s.id));
+ view(594,3,.1);assert.equal(fish.schools.length,baseline);assert.equal(fish.stats.visible,0);
+ fish.dispose();
+});
+
+test('a timed river dive keeps current responses on the permanent schools',()=>{
+ const {scene,terrain,surface,shelf}=setup(),camera=new T.PerspectiveCamera(58,16/10,.04,2000);
+ const sampled=new Set<string>();
+ const fish=addNativeFish(scene,map,terrain,shelf,{
+  sampleCurrent(x,z,_waterY,_time,out){sampled.add(x+','+z);out.x=1.7;out.z=.8;}
+ },true);
+ const permanent=new Set(fish.schools.map(s=>s.x+','+s.z));
+ assert(permanent.size>0);
+ const dive=(x:number,time:number)=>{
+  camera.position.set(x,-2.3,661);camera.lookAt(589,-2.1,654);
+  surface.prepare(time,x,661,time);fish.update(time,x,661,camera);
+  assert(fish.schools.length>permanent.size);assert(fish.stats.visible>0);
+  for(const mesh of fishMeshes(scene).filter(m=>m.visible)){
+   assert.match(mesh.name,/LOD 0$/);assert(mesh.count<=mesh.instanceMatrix.count);
+   assert(mesh.instanceMatrix.array.slice(0,mesh.count*16).every(Number.isFinite));
+  }
+ };
+ dive(594,0);dive(594,.1);dive(592,.2);
+ assert.equal(fish.stats.clock,.2);
+ assert.deepEqual(sampled,permanent);fish.dispose();
+});
+
+test('the river scale maps and atlas shader apply only to LOD 0',t=>{
+ const priorDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{}});
+ t.after(()=>{
+  if(priorDocument)Object.defineProperty(globalThis,'document',priorDocument);
+  else Reflect.deleteProperty(globalThis,'document');
+ });
+ const textures:T.Texture[]=[];
+ t.mock.method(T.TextureLoader.prototype,'load',()=>{
+  const texture=new T.Texture();textures.push(texture);return texture;
+ });
+ const {scene,terrain,shelf}=setup(),fish=addNativeFish(scene,map,terrain,shelf,true);
+ const meshes=fishMeshes(scene).filter(m=>m.name.includes(' · LOD '));
+ assert.equal(meshes.length,12);assert.equal(textures.length,4);
+ for(const mesh of meshes){
+  const near=mesh.name.endsWith('LOD 0');
+  assert.equal(mesh.material.map,near?textures[0]:null);
+  assert.equal(mesh.material.normalMap,near?textures[1]:null);
+  assert.match(mesh.material.customProgramCacheKey(),/^native-fish-tail-v2-/);
+  assert.equal(mesh.material.customProgramCacheKey().endsWith('-scales'),near);
+  const shader={uniforms:{},vertexShader:'#include <uv_vertex>\n#include <begin_vertex>',fragmentShader:''} as unknown as Parameters<T.Material['onBeforeCompile']>[0];
+  mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+  assert.equal(shader.vertexShader.includes('atlasOffset'),near);
+ }
+ const disposals=new Map(textures.map(texture=>[texture,0]));
+ for(const texture of textures)texture.addEventListener('dispose',()=>disposals.set(texture,disposals.get(texture)!+1));
+ fish.dispose();assert.equal(scene.children.length,0);assert.deepEqual([...disposals.values()],[1,1,1,1]);
+});

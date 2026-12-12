@@ -1,3 +1,4 @@
+import {fitBoerboelClip} from '../detroit/dog-motion.ts';
 import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -260,7 +261,7 @@ export class CadillacCabin{
   // sculpted cushion. The measured bolster is higher than its centre plateau.
   this.dog.rotation.set(0,CADILLAC_CABIN_FIT.dogYaw,CADILLAC_CABIN_FIT.dogRoll,'ZYX');
   this.dog.position.fromArray(CADILLAC_CABIN_FIT.dogPosition);
-  this.mixer=new T.AnimationMixer(this.dog);this.sit=this.mixer.clipAction(clip);this.sit.play();this.mixer.setTime(0);
+  this.mixer=new T.AnimationMixer(this.dog);this.sit=this.mixer.clipAction(fitBoerboelClip(clip));this.sit.play();this.mixer.setTime(0);
   this.dogHeadBase.copy(this.dogHead.quaternion);
   // Scan the full posed skin once, including the tail, and ground it to the
   // measured bench. Continuous motion is bounded at the head; no frame scans.

@@ -13,6 +13,7 @@ export class RadioFace{
  private line=document.createElement('span');
  private state=document.createElement('span');
  private bars:HTMLElement[]=[];
+ readonly levels=new Uint8Array(7);
  private bins=new Uint8Array(128);
  private analyser?:AnalyserNode;
  private motion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -48,13 +49,17 @@ export class RadioFace{
    this.vehicle=vehicle;this.root.dataset.receiver=vehicle;
    this.name.textContent=identities[vehicle]??'Detroit';
   }
-  if(!playing||!this.analyser||this.motion.matches||this.root.hidden)return;
+  if(!playing||!this.analyser||this.motion.matches||this.root.hidden){
+   if(this.levels.some(Boolean))this.levels.fill(0);
+   return;
+  }
   const now=performance.now();if(now<this.next)return;this.next=now+80;
   this.analyser.getByteFrequencyData(this.bins);
   let start=0;
   for(let i=0;i<this.bars.length;i++){
    const end=1<<i;let peak=0;
    for(;start<end;start++)peak=Math.max(peak,this.bins[start]);
+   this.levels[i]=peak;
    this.bars[i].style.transform='scaleY('+(.12+.88*peak/255).toFixed(2)+')';
   }
  }

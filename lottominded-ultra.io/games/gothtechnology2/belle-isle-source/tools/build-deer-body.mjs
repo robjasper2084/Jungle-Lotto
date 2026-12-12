@@ -6,6 +6,7 @@ import {mergeVertices} from '../game/node_modules/three/examples/jsm/utils/Buffe
 import {MeshoptSimplifier} from '../game/node_modules/meshoptimizer/index.js';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {legProfile} from '../game/src/belle/deerLegs.mjs';
 import {deerBodyWeights} from '../game/src/belle/deerBodySkinning.mjs';
 
 const smoothMin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25;};
@@ -37,14 +38,21 @@ ellipsoid(.64,1.37,0,.174,.055,.05,-.23,.031);
 ellipsoid(.574,1.371,0,.101,.055,.067,-.18,.029);
 for(const side of [-1,1]){
  const z=.13*side;
- ellipsoid(-.414,.755,z,.133,.216,.088,-.25,.05);
- ellipsoid(.414,.735,z,.074,.221,.068,.035,.045);
- for(const hind of [true,false]){
-  const x=hind?-.414:.414,knee=hind?x-.088:x,heel=knee+(hind?.072:.012);
-  tendon([x,.75,z],[hind?x+.096:x-.013,.558,z],.067,.039,.03);
-  tendon([hind?x+.096:x-.013,.558,z],[knee,.319,z],.039,.027,.022);
-  tendon([knee,.319,z],[heel,.084,z],.026,.019,.016);
-  tendon([heel,.084,z],[heel+.024,.042,z],.019,.023,.013);
+ // The haunch sweeps forward to the stifle. The calf tapers back to the
+ // hock. The shoulder and forearm form the opposite, gentler curve.
+ ellipsoid(-.449,.79,z,.147,.231,.095,.39,.056);
+ ellipsoid(.363,.768,z,.091,.215,.074,-.14,.046);
+ for(const front of [false,true]){
+  const {hip,elbow,joint,ankle,heel}=legProfile(front,side);
+  tendon(hip,elbow,front?.072:.106,front?.054:.072,.037);
+  const calf=elbow.map((n,i)=>n*.56+joint[i]*.44);
+  calf[0]-=front?.003:.023;
+  tendon(elbow,calf,front?.052:.068,front?.036:.045,.027);
+  tendon(calf,joint,front?.035:.044,.023,.019);
+  ellipsoid(joint[0]-(front?0:.008),joint[1]+.012,z,front?.029:.034,.046,.026,front?.17:-.28,.012);
+  tendon(joint,ankle,.023,.017,.012);
+  ellipsoid(...ankle,.023,.026,.021,0,.011);
+  tendon(ankle,heel,.017,.021,.009);
  }
 }
 function distance(x,y,z){let d=Infinity;for(const shape of shapes)d=smoothMin(d,shape.distance(x,y,z),shape.blend);return d;}

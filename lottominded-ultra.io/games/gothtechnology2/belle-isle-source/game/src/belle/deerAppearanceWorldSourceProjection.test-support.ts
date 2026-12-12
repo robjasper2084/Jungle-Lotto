@@ -2,6 +2,7 @@
  * Runtime and native drivers execute the actual world source. Only its exact
  * whole-file pin can recover the preceding aquatic world; unknown bytes are
  * left untouched for the unchanged historical authorities to reject. */
+import {canalWorldParent} from './canalWorldIntegration.test-support.ts';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/deer-appearance-world-source-projection-20261212.json' with {type:'json'};
@@ -16,7 +17,8 @@ assert.equal(fixture.integratedBlob,DEER_APPEARANCE_WORLD_INTEGRATED_BLOB);
 assert.equal(fixture.baseBlob,DEER_APPEARANCE_WORLD_PREVIOUS_BLOB);
 assert.equal(fixture.edits.length,4);
 
-export function reviewedDeerAppearanceWorldSource<Backing extends ArrayBufferLike>(file:string,bytes:Buffer<Backing>):Buffer<Backing|ArrayBuffer>{
+export function reviewedDeerAppearanceWorldSource<Backing extends ArrayBufferLike>(file:string,runtime:Buffer<Backing>):Buffer<Backing|ArrayBuffer>{
+ const bytes=canalWorldParent(file,runtime,'branch');
  if(file!==fixture.file||blob(bytes)!==DEER_APPEARANCE_WORLD_INTEGRATED_BLOB)return bytes;
  let cursor=0;const sections:Buffer[]=[];
  for(const edit of fixture.edits){

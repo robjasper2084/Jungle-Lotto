@@ -1,6 +1,7 @@
-import {routes} from './carRoutes.mjs';
+import {routes,patrolCircuit} from './carRoutes.mjs';
+import {detroitPoliceCar} from './detroitPoliceCar.mjs';
 import {traffic} from './roadFlow.mjs';
-import {car,loadCar} from './roadCars.mjs';
+import {car,loadCar,trafficHeadlights} from './roadCars.mjs';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
 import {CadillacRide,cadillacModel,cloneCadillacModel} from './cadillacRide.ts';
 
@@ -25,7 +26,8 @@ export function streets(scene,map,terrain,city,street,junctions){
    return total+Object.values(g.attributes).reduce((n,a)=>n+(a.array?.byteLength??0),0)+(g.index?.array?.byteLength??0);
   },0)??0,
   cars:sim?.vehicles.map((v,id)=>({
-   id,kind:v.kind,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,
+   id,kind:v.kind,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,road:v.pose.road,
+   patrol:!!v.patrol,speed:v.speed,travel:v.spin,dx:v.pose.dx,dz:v.pose.dz,
    distance:Number.isFinite(v.d)?v.d:null,
    lod:v.renderLod??null,modelReady:!!(v.actor||v.model),
    trunkOpened:!!v.trunkOpened,trunkStowed:!!v.trunkStowed,
@@ -36,6 +38,7 @@ export function streets(scene,map,terrain,city,street,junctions){
  let sim,ready=false,then=0,dt=0,loading=false;
  let parking;
  const views=new Set(),players=new Map(),preparedTrunks=new WeakSet();
+ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  let shaderPreload;
  bridgeCadillacs.set(scene,async()=>{
   if(!sim||localStorage.getItem('belle-car-traffic')==='off')return;
@@ -116,10 +119,11 @@ export function streets(scene,map,terrain,city,street,junctions){
   if(!loading){
    loading=true;
    loadCar('chrysler').then(()=>{
-    sim=traffic(routes(map,city,street,junctions,(x,z)=>{
+    const height=(x,z)=>{
      const bridge=terrain.bridge(x,z);
      return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
-    }),terrain,map);
+    };
+    sim=traffic(routes(map,city,street,junctions,height),terrain,map,patrolCircuit(map,street,height));
     parking=makeParkingBayScene(scene,terrain);
     parking.ensureMany(sim.vehicles.map(v=>v.parkBay));
     ready=true;scene.userData.carCount=sim.vehicles.length;
@@ -152,6 +156,24 @@ export function streets(scene,map,terrain,city,street,junctions){
   for(const v of list.slice(0,10)){
    const p=v.pose;
    if(isCadillac(v)){paintCadillac(v,p,night,time);continue;}
+   if(v.patrol){
+    // Keep the same exterior handle as civilian vehicles so bridge warmup
+    // retains it when the camera returns from the Boat Club to spawn.
+    if(!v.model){
+     v.model=detroitPoliceCar(v.kind);
+     v.model.beam=trafficHeadlights();
+     v.model.root.add(v.model.beam);
+     scene.add(v.model.root);
+    }
+    v.model.beam.visible=v.d<108&&night>.3;
+    const {root,update}=v.model;
+    views.add(root);root.visible=true;
+    root.position.set(p.x,terrain.height(p.x,p.z)+.055,p.z);
+    root.rotation.set(p.pitch,Math.atan2(p.dx,p.dz),0,'YXZ');
+    v.renderLod=v.d<108?0:1;
+    update(v,time,night,reducedMotion.matches);
+    continue;
+   }
    if(!v.model){v.model=car(v.kind);scene.add(v.model.root);}
    const m=v.model;
    views.add(m.root);m.root.visible=true;
@@ -160,7 +182,7 @@ export function streets(scene,map,terrain,city,street,junctions){
    }
    m.root.position.set(p.x,v.ground,p.z);
    m.root.rotation.set(p.pitch,Math.atan2(p.dx,p.dz),0,'YXZ');
-   m.motion.x=v.spin/(v.kind==='patrol'?.356:.389);
+   m.motion.x=v.spin/.389;
    v.renderLod=v.d<35?0:v.d<105?1:2;
    m.update({speed:v.speed,steering:v.steer,turn:v.turn,clock:time,parked:v.mode==='parked'||v.mode==='predepart'},
     0,night,v.brake,v.mode==='parked'?'P':'D',0,false,v.renderLod);

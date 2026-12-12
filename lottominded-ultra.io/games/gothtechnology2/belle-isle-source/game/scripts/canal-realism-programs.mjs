@@ -41,17 +41,17 @@ function capture(scene,object,label,lights){
  const id=String(sources.length).padStart(3,'0');writeFileSync(resolve(output,id+'.vert'),vertex);writeFileSync(resolve(output,id+'.frag'),fragment);
  seen.set(hash,sources.length);sources.push({id,sha256:hash,uses:[label],vertex:id+'.vert',fragment:id+'.frag'});
 }
-for(const wildlife of [false,true])for(const realism of [false,true]){
+for(const wildlife of [false,true])for(const riverRealism of [false,true])for(const realism of [false,true]){
  const scene=new T.Scene();scene.fog=new T.FogExp2(0x84959c,.0001);
  const environment=new T.Texture({width:1024,height:1024});environment.mapping=T.CubeUVReflectionMapping;scene.environment=environment;
  const terrain=new ParkTerrain(map,true),weather=installWorldWeather(scene,terrain),noise=new T.Texture(),atmosphere=new WorldAtmosphere(scene,noise);
  addShoreStrata(scene,map,new T.Texture());addWoodsideBank(scene,map);
  const polygon=(_points,y)=>new T.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,y,0);
- const water=wildlife?createWildlifeWater(scene,renderer,map,terrain,polygon,{shoreline:true}):createWater(scene,renderer,map,terrain,polygon,true);
+ const water=wildlife?createWildlifeWater(scene,renderer,map,terrain,polygon,{shoreline:true,riverRealism}):createWater(scene,renderer,map,terrain,polygon,true,riverRealism);
  const ecology=await addCanalEcology(scene,terrain,plan,{yieldStartup:false,listenToSeason:false,realism});
  const camera=new T.PerspectiveCamera(60,16/9,.08,22000);camera.position.set(plan.views[1].x,3.7,plan.views[1].z);camera.updateMatrixWorld();
  water.setQuality('high');water.update(2,camera);ecology.setMonth(7);ecology.setQuality('high');ecology.update(camera.position.x,camera.position.z);atmosphere.flush();
- const key=(wildlife?'wildlife':'standard')+'-'+(realism?'enhanced':'existing');
+ const key=(wildlife?'wildlife':'standard')+'-'+(riverRealism?'river-realism':'river-original')+'-'+(realism?'enhanced':'existing');
  const selected=[];scene.traverse(object=>{if(object.isMesh&&(/^(Lagoon · |Native canal )/.test(object.name)||['Joined canal and lagoon banks','Nashua Canal · Woodside stone banks','Submerged lagoon sediment bed','Visible submerged lagoon stones'].includes(object.name)))selected.push(object);});
  for(const spots of [0,5])for(const outputMode of ['display','linear-scene-capture']){
   target=outputMode==='display'?null:linearCapture;

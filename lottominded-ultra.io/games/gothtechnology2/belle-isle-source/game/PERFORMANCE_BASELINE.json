@@ -239,6 +239,332 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "distanceMetres": 1243.02,
+      "passed": true,
+      "physicalDeviceVerified": false,
+      "over250ms": 0,
+      "maxMs": 33.5,
+      "p95Ms": 16.8,
+      "syntheticGpsPassed": true,
+      "gpsStallsOver250ms": {
+        "off": 0,
+        "marker": 0,
+        "follow": 0
+      },
+      "scope": "Aquatic atlas and animated foliage",
+      "testedCommit": "a34cf923444ea9c09de563411786b3a943e07c66",
+      "releaseAssetBase": "5a34621e08e744363b100ca0c82e86552e36ccce",
+      "frames": 5356,
+      "seconds": 90.2175,
+      "observedFPS": 59.37,
+      "p99Ms": 33.2,
+      "assetBytes": 5663422
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "distanceMetres": 1243.02,
+      "passed": true,
+      "physicalDeviceVerified": false,
+      "over250ms": 0,
+      "maxMs": 33.5,
+      "p95Ms": 16.8,
+      "syntheticGpsPassed": true,
+      "gpsStallsOver250ms": {
+        "off": 0,
+        "marker": 0,
+        "follow": 0
+      },
+      "scope": "PR 409 river release after Live Earth",
+      "testedCommit": "5a34621e08e744363b100ca0c82e86552e36ccce",
+      "frames": 5394,
+      "seconds": 90.0008,
+      "observedFPS": 59.93,
+      "p99Ms": 16.9,
+      "priorStallsOver250ms": [
+        14,
+        4,
+        5
+      ]
+    },
+    {
+      "pr": 409,
+      "testedCommit": "4730369d698e79eabd0bcc2d6c9747b99d6885d6",
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "scope": "Pages river and Boat Club fleet integrated after PR 413",
+      "platform": "Windows Chrome, RTX 3080, ANGLE D3D11, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "desktop": {
+        "seconds": 90.0008,
+        "frames": 5228,
+        "distanceMetres": 1243.02,
+        "observedFPS": 58.09,
+        "p95Ms": 16.9,
+        "p99Ms": 33.4,
+        "maxMs": 50,
+        "over250ms": 0,
+        "passed": true
+      },
+      "separateGpsCheck": {
+        "syntheticSensors": true,
+        "functionalPassed": true,
+        "stallsOver250ms": {
+          "off": 8,
+          "marker": 0,
+          "follow": 0
+        }
+      },
+      "priorAttempt": {
+        "testedCommit": "8de25761ccbe1ab324e3b2e3ac65aa394e673f9e",
+        "frames": 5173,
+        "p95Ms": 16.8,
+        "maxMs": 266.7,
+        "over250ms": 1,
+        "passed": false
+      },
+      "physicalDeviceVerified": false
+    },
+    {
+      "date": "2026-12-12",
+      "source": "de79b3fab7861a733005286b45e86b19ef0673f3",
+      "model": "GPT-6 Codex",
+      "scope": "Local opt-in river, camera and water diagnostics",
+      "environment": "Windows headless Chrome, RTX 3080, ANGLE D3D11",
+      "quality": "high",
+      "canvas": [
+        1440,
+        900
+      ],
+      "reducedMotion": false,
+      "method": "Distinct river pilot frames during turns, motion enabled. Surface trial preceded reflection and mooring refinements. Dive trial on the recorded source.",
+      "runs": [
+        {
+          "mode": "surface, early preview",
+          "seconds": 90.0143,
+          "frames": 4708,
+          "metres": 675.78,
+          "meanFps": 52.3,
+          "p95Ms": 25.2,
+          "p99Ms": 29.2,
+          "maxMs": 2405.2,
+          "over250Ms": 3
+        },
+        {
+          "mode": "submerged, W + D + Q",
+          "seconds": 90.0091,
+          "frames": 3436,
+          "metres": 202.18,
+          "meanFps": 38.17,
+          "p95Ms": 31.8,
+          "p99Ms": 260.9,
+          "maxMs": 1520.1,
+          "over250Ms": 36
+        }
+      ],
+      "accepted": false,
+      "reason": "Both runs exceeded the stall budget. The local trials cover different routes and rendering conditions. Release packaging and physical iPad validation remain open."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "58de26a9a4349e70369785ce224fd72f78efd1a6",
+      "model": "GPT-6 Codex",
+      "scope": "Local opt-in Detroit River Seabreacher Z surface turns after a functional dive",
+      "environment": "Windows headless Chrome, RTX 3080, ANGLE D3D11",
+      "quality": "high",
+      "canvas": [
+        1440,
+        900
+      ],
+      "reducedMotion": false,
+      "method": "90 seconds holding W and D. Observe distinct pilot frames on requestAnimationFrame. Local Vite preview before callback registration order cleanup.",
+      "trials": [
+        {
+          "lighting": "original",
+          "turn": "first",
+          "seconds": 90.0012,
+          "frames": 3555,
+          "metres": 487.12,
+          "meanFps": 39.5,
+          "p95Ms": 21.9,
+          "p99Ms": 26.9,
+          "maxMs": 13706.8,
+          "over250Ms": 19
+        },
+        {
+          "lighting": "original",
+          "turn": "warm repeat",
+          "seconds": 90.0081,
+          "frames": 5005,
+          "metres": 704.69,
+          "meanFps": 55.61,
+          "p95Ms": 23.8,
+          "p99Ms": 32.8,
+          "maxMs": 340.9,
+          "over250Ms": 2
+        },
+        {
+          "lighting": "dock prepared",
+          "turn": "first",
+          "seconds": 90.0151,
+          "frames": 5036,
+          "metres": 674.75,
+          "meanFps": 55.95,
+          "p95Ms": 20.3,
+          "p99Ms": 24.4,
+          "maxMs": 1646.6,
+          "over250Ms": 6
+        }
+      ],
+      "launchToControlsMs": 11753,
+      "accepted": false,
+      "reason": "All three trials exceeded the stall budget. Cache and route differences prevent causal comparison. Original release and physical iPad checks pending."
+    },
+    {
+      "scope": "PR 413 integrated dashboard and island patrol runtime",
+      "model": "GPT-6",
+      "testedCommit": "5d175902fe1cc3ebb21a142b875496c0ec1dc349",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080",
+      "bundle": "main-B-RHaP4C.js",
+      "localDistBytes": 325374231,
+      "viewport": [
+        1440,
+        900
+      ],
+      "quality": "high",
+      "seconds": 90,
+      "frames": 5403,
+      "p95Ms": 16.8,
+      "maxFrameMs": 49.9,
+      "over250ms": 0,
+      "gpsPassed": true,
+      "profilePassed": true,
+      "physicalDeviceRun": false,
+      "radioCheck": "Vehicle and input assertions passed. Optional WJLB song metadata returned 410, failing the separate console check."
+    },
+    {
+      "scope": "Continuous driving during in-dash radio tuning",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, High, keyboard and emulated multi-touch",
+      "bundle": "main-WWP3vb_M.js",
+      "stylesheet": "style-DjG-xqbK.css",
+      "localDistBytes": 325241371,
+      "focusedTestsPassed": 98,
+      "cars": [
+        "chrysler-black",
+        "hydraulic-cadillac",
+        "cadillac"
+      ],
+      "mphBeforeOpeningAfterWjlbAfterWjr": [
+        [
+          4,
+          11,
+          14
+        ],
+        [
+          3,
+          10,
+          13
+        ],
+        [
+          3,
+          10,
+          12
+        ]
+      ],
+      "brakedToZeroCount": 3,
+      "heldPedalWjlbLiveMph": [
+        11,
+        11,
+        10
+      ],
+      "controlOverlapChecks": 12,
+      "coveredControlCenters": 0,
+      "sustainedProfileRun": false,
+      "physicalDeviceRun": false
+    },
+    {
+      "scope": "In-dash radio interaction and package checks",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, desktop and emulated touch",
+      "bundle": "main-v0B4p1OZ.js",
+      "localDistBytes": 325238188,
+      "focusedTestsPassed": 89,
+      "carsWithWjlbSignal": 3,
+      "chryslerLivePresets": [
+        "WDET",
+        "WJLB",
+        "WWJ",
+        "WJR",
+        "WXYT"
+      ],
+      "sustainedProfileRun": false,
+      "physicalDeviceRun": false
+    },
+    {
+      "scope": "Local Detroit patrol paint warmup, full High 1440x900",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080",
+      "bundle": "main-B_xjneis.js",
+      "seconds": 90,
+      "frames": 4850,
+      "observedFPS": 53.729193785135706,
+      "p95Ms": 33.3,
+      "maxFrameMs": 366.6,
+      "over250ms": 2,
+      "stallLocation": "Partners, 602.07, 1087.48",
+      "gpsRegressionPassed": true,
+      "passed": false,
+      "previousBundle": "main-C0gg-6TP.js",
+      "previousOver250ms": 1,
+      "previousMaxFrameMs": 283.4
+    },
+    {
+      "scope": "Local Detroit patrol and civilian traffic simulation",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Node 24, CPU simulation",
+      "seconds": 160,
+      "physicsSteps": 4800,
+      "vehicles": 4,
+      "patrols": 2,
+      "minimumSeparationM": 9.09,
+      "proximityViolations": 0,
+      "minimumVehicleTravelM": 973,
+      "peakStepMs": 0.446,
+      "heapDeltaMiB": -1.69,
+      "physicalDeviceVerified": false
+    },
+    {
+      "pr": 412,
+      "testedCommit": "8d4de76148392e556c490ba52a87fe1992bc65c4",
+      "model": "GPT-6 Codex",
+      "scope": "Woodland and companion integration on production after #411",
+      "environment": "Windows Chrome, RTX 3080, D3D11",
+      "quality": "high",
+      "viewport": [
+        1440,
+        900
+      ],
+      "seconds": 90,
+      "frames": 4612,
+      "p95Ms": 33.3,
+      "maxFrameMs": 416.7,
+      "over250ms": 8,
+      "gpsPassed": true,
+      "releaseQualified": false
+    },
+    {
       "pr": 410,
       "testedCommit": "fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281",
       "model": "GPT-6",
@@ -776,5 +1102,162 @@
       "rgbaSHA256": "3dfa03d741f0dd09f94c6491629467277610772cbadfa9af06732577e50e4cfb"
     },
     "productionCacheHeadersVerified": false
+  },
+  "detroitRiverRealismCandidate": {
+    "recordedAt": "2026-12-12T00:40:11-05:00",
+    "status": "opt-in implementation; native and physical-device acceptance pending",
+    "baseCommit": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "testedRuntimeCommit": "71d055c34a6d05ea18d9c42a26f87d0fcea01972",
+    "testedRuntimeTree": "aa99cda2a88f4bc392220dc4ecb93f346f1d76a9",
+    "featureFlag": "VITE_BELLE_RIVER_REALISM=1",
+    "enabledInProduction": false,
+    "models": {
+      "integrationAndReview": "GPT-6 Astra Pro",
+      "underwaterAndBedFoam": "GPT-6 Sol High"
+    },
+    "environment": {
+      "node": "24.24.0",
+      "three": "0.185.1",
+      "lockfileSHA256": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2"
+    },
+    "typecheck": {
+      "command": "npm run check",
+      "exitCode": 0
+    },
+    "fullGameTests": {
+      "command": "npm test",
+      "exitCode": 0,
+      "groups": 14,
+      "aggregateExecutions": true,
+      "tests": 3207,
+      "pass": 3203,
+      "fail": 0,
+      "skipped": 4,
+      "cancelled": 0,
+      "riverTests": 20,
+      "groupCounts": {
+        "tests": [
+          24,
+          1,
+          144,
+          2285,
+          7,
+          257,
+          51,
+          36,
+          50,
+          19,
+          174,
+          134,
+          5,
+          20
+        ],
+        "pass": [
+          24,
+          1,
+          144,
+          2281,
+          7,
+          257,
+          51,
+          36,
+          50,
+          19,
+          174,
+          134,
+          5,
+          20
+        ],
+        "fail": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "skipped": [
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cancelled": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "shaderCompilation": {
+      "report": "docs/detroit-river-gles-report.json",
+      "reportSHA256": "9add05bfe4abc3f108d10aa0b617baad003c4f9e22da1c5c4d7688cb9d5dedb0",
+      "passed": 76,
+      "failed": 0,
+      "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "api": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+      "expandedSourcesReconfirmedAfterIntegration": true,
+      "renderedPixels": false,
+      "nativePerformance": false
+    },
+    "productionDetailBuild": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "flags": {
+        "BELLE_PAGES_DISTRICT_ASSETS": "1",
+        "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+        "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+        "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+        "VITE_BELLE_RIVER_REALISM": "1"
+      },
+      "existingLosslessPackagersPassed": true,
+      "trackedGeneratedAssetChanges": [],
+      "timingOnlyMetadataRestored": true
+    },
+    "nativePerformance": {
+      "status": "pending",
+      "workflow": "belle-detroit-river.yml",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "p95Ms": null,
+      "stallsOver250Ms": null,
+      "seconds": null,
+      "physicalM1iPadVerified": false,
+      "highUltraVisualReview": null,
+      "finalPagesPackageMiB": null
+    },
+    "releaseQualified": false,
+    "calibration": "Optical coefficients and southwest visual drift are authored. No surveyed current force or new bathymetric collision geometry is claimed."
   }
 }

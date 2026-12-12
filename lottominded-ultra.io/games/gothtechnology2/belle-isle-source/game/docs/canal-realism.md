@@ -108,3 +108,44 @@ navigation: the installed Chromium launcher has no browser binary, and the
 official Playwright Chromium download was denied by the environment. No
 rendered screenshot, visual improvement, browser pixel equality, native frame
 time or physical-device result is claimed from the source/GLSL checks.
+
+## Production integration · December 12, 2026
+
+The combined candidate incorporates production `615b0772` (river rendering,
+freshwater texture atlases, woodland deer, vehicle and Live Earth changes) into
+the canal/star/activity branch based on `f5626141`. The later startup evidence
+commit `7e6f733e` is retained. River and canal appearance keep their separate
+feature flags. Production's river flag does not enable the canal candidate.
+
+Native fish retain the environmental current and wake inputs, while accepting
+production's river schools and detailed LOD 0 materials. The original beach
+shelf remains a creation condition; its presence does not turn on river
+rendering when the river flag is off. Environmental response storage is sized
+from the permanent schools before recyclable river schools are appended.
+Only the permanent beach schools use those environmental responses. The
+recyclable river schools retain production's behavior. Wildlife-only previews
+with river realism disabled keep the candidate's pinned legacy geometry and
+camera visibility rules; the enabled river path keeps production's newer
+silhouettes, close-camera exclusion and scale maps. These deliberately different
+states cannot be described as pixel-identical to both parents.
+
+Live Earth supplies the same sampled timestamp to the Sun, Moon and catalog
+stars. Manual date/time changes leave live mode, shared rooms retain precedence,
+and the displayed date uses Detroit's calendar. Changing only the date retains
+the visible live hour; changing only the hour retains the visible live date.
+The calendar and Live Earth controls remain available together.
+
+The source-history tests verify two independent, bounded inverse receipts for
+the combined world. They reconstruct both pinned parent files, replay their
+edits to reproduce the actual runtime, and retain all older source hashes,
+assertions and negative controls. These receipts are test-only; runtime code
+never imports them. They protect source lineage, not a claim that intentional
+deer, river or material appearance changes have identical rendered pixels.
+
+The shader capture now covers both river-flag states as well as both water
+constructors, both canal-flag states, zero/five spotlights, and display/linear
+capture outputs. The startup workflow watches the thumbnail generator's
+recorded source inputs so changed vehicle models require fresh capture evidence.
+The canal flora and freshwater detail system have separate placement rules;
+possible overlap or crowding where both are enabled still needs visual review
+in the complete scene.

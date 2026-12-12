@@ -5,10 +5,11 @@ import type {DogCompanion} from './companion.ts';
 import {DogPawIK} from '../belle/dogPawIK.ts';
 import type {DogPawSurface} from '../belle/dogGroundContacts.ts';
 
+import {fitBoerboelClip,pawSupportIndices,seatedHindPose,strideTravel} from './dog-motion.ts';
 import {DogFooting} from './dog-footing.ts';
 
 export type WaterFooting={paddle:number;wet:number;rock:boolean;floor:(x:number,z:number)=>number;reduced?:boolean;
-  last?:{x:number;y:number;z:number;heading:number};alpha?:number};
+  last?:{x:number;y:number;z:number;heading:number;sit?:number};alpha?:number};
 
 export class DogView {
   root=new T.Group();model:T.Object3D;mixer:T.AnimationMixer;
@@ -16,8 +17,9 @@ export class DogView {
   private phase=0;private seated?:T.AnimationAction;private lying?:T.AnimationAction;
   private accents:{node:T.Object3D;base:T.Quaternion;kind:string}[]=[];
   private paddles:{node:T.Object3D;base:T.Quaternion;kind:string;side:number}[]=[];
-  private supports:{mesh:T.SkinnedMesh;indices:number[]}[]=[];
+  private supports:{mesh:T.SkinnedMesh;indices:number[];pad:number[]}[]=[];
   private supportPoint=new T.Vector3();private supportMatrix=new T.Matrix4();private groundInverse=new T.Matrix4();
+  private hind:{sign:number;upper:T.Object3D;lower:T.Object3D;paw:T.Object3D}[]=[];
   private supportAge=1;private supportSit=-1;private supportLie=-1;private supportLift=0;
   private pawIK?:DogPawIK;
   gait='idle';
@@ -51,17 +53,21 @@ export class DogView {
     this.mixer=new T.AnimationMixer(this.model);
     this.actions=['Dog_Idle','Dog_Trot','Dog_Run'].map(name=>{
       const clip=asset.animations.find(c=>c.name===name);if(!clip)throw new Error('Missing companion animation: '+name);
-      const fixed=clip.clone();fixed.tracks=fixed.tracks.filter(t=>!t.name.startsWith('tail.'));
+      const fixed=fitBoerboelClip(clip);fixed.tracks=fixed.tracks.filter(t=>!t.name.startsWith('tail.'));
       return this.mixer.clipAction(fixed).setEffectiveWeight(name==='Dog_Idle'?1:0).play();
     });
     this.mixer.update(0);
-    for(const [name,key]of [['Dog_Sit','seated'],['Dog_Down','lying']] as const){const clip=asset.animations.find(c=>c.name===name);if(clip){const fixed=clip.clone();fixed.tracks=fixed.tracks.filter(t=>!t.name.startsWith('tail.'));this[key]=this.mixer.clipAction(fixed).setEffectiveWeight(0).play();}}
+    for(const [name,key]of [['Dog_Sit','seated'],['Dog_Down','lying']] as const){const clip=asset.animations.find(c=>c.name===name);if(clip){const fixed=fitBoerboelClip(clip);fixed.tracks=fixed.tracks.filter(t=>!t.name.startsWith('tail.'));this[key]=this.mixer.clipAction(fixed).setEffectiveWeight(0).play();}}
     for(const kind of ['head','jaw']){const node=this.model.getObjectByName(kind);if(node)this.accents.push({node,base:node.quaternion.clone(),kind});}
     for(const kind of ['front_upper','front_lower','front_paw','hind_upper','hind_lower','hind_paw'])for(const side of [-1,1]){
       const node=this.model.getObjectByName(kind+(side<0?'_L':'_R'));if(node)this.paddles.push({node,base:node.quaternion.clone(),kind,side});
     }
+    for(const side of ['L','R']){
+      const upper=this.model.getObjectByName('hind_upper_'+side),lower=this.model.getObjectByName('hind_lower_'+side),paw=this.model.getObjectByName('hind_paw_'+side);
+      if(upper&&lower&&paw)this.hind.push({upper,lower,paw,sign:side==='L'?1:-1});
+    }
     const neck=this.model.getObjectByName('neck');if(neck)this.paddles.push({node:neck,base:neck.quaternion.clone(),kind:'neck',side:0});
-    this.model.traverse(o=>{const mesh=o as T.SkinnedMesh;if(!mesh.isSkinnedMesh)return;const p=mesh.geometry.getAttribute('position');this.supports.push({mesh,indices:Array.from({length:p.count},(_,i)=>i).filter(i=>p.getY(i)<.7)});});
+    this.model.traverse(o=>{const mesh=o as T.SkinnedMesh;if(!mesh.isSkinnedMesh)return;const p=mesh.geometry.getAttribute('position');this.supports.push({mesh,pad:pawSupportIndices(mesh),indices:Array.from({length:p.count},(_,i)=>i).filter(i=>p.getY(i)<.7)});});
   }
   setPawSurface(surface:DogPawSurface|null){this.pawIK?.restore();this.pawIK=surface?new DogPawIK(this.model,surface):undefined;}
   resetPaws(){this.pawIK?.reset();}
@@ -73,20 +79,11 @@ export class DogView {
     this.ground.rotation.set(dog.groundPitch,0,dog.groundRoll);
     const move=T.MathUtils.smoothstep(dog.speed,.05,.55),run=T.MathUtils.smoothstep(dog.speed,2.2,4.5);
     const pose=dog as DogCompanion&{sit?:number;lie?:number;excitement?:number;barking?:number;lookYaw?:number;swimBlend?:number;paddlePhase?:number;waterMode?:string;reducedMotion?:boolean;clamberBlend?:number};
-    const swim=T.MathUtils.clamp(pose.swimBlend??0,0,1),goals=[1-move*(1-swim),move*(1-run)*(1-swim),move*run*(1-swim)],blend=1-Math.exp(-dt*9);
+    const swim=T.MathUtils.clamp(pose.swimBlend??0,0,1),goals=[1-move*(1-swim),move*(1-run)*(1-swim),move*run*(1-swim)],blend=this.gaitBlend(dog.speed,dt);
     const supportPose=swim<.08&&(pose.sit??0)+(pose.lie??0)<.12?this.pawIK?.bodyPose(dog.x,dog.y,dog.z,dog.heading):null;
     if(supportPose)this.ground.rotation.set(supportPose.pitch,0,supportPose.roll);
-    const lie=this.lying?Math.max(0,Math.min(1,pose.lie??0))*(1-swim):0,sit=this.seated?Math.max(0,Math.min(1-lie,pose.sit??0))*(1-swim):0;
-    this.seated?.setEffectiveWeight(sit);this.lying?.setEffectiveWeight(lie);
-    for(let i=0;i<3;i++){this.weights[i]+=(goals[i]-this.weights[i])*blend;this.actions[i].setEffectiveWeight(this.weights[i]*(1-sit-lie));}
-    // Share a stride phase so switching gaits cannot randomly cross the legs.
-    // Cycle travel is stride length / stance fraction from the baked Blender clips.
-    const cycleTravel=T.MathUtils.lerp(.38/.55,.46/.24,run);
-    this.phase=(this.phase+dog.speed*dt/cycleTravel)%1;
-    for(const action of this.actions.slice(1)){
-      action.setEffectiveTimeScale(0);
-      action.time=this.phase*action.getClip().duration;
-    }
+    const lie=this.lying?Math.max(0,Math.min(1,pose.lie??0))*(1-swim):0,sit=this.seated?this.movingSit(Math.max(0,Math.min(1-lie,pose.sit??0)),dog.speed)*(1-swim):0;
+    this.mixGaits(goals,blend,sit,lie,dog.speed,run,dt);
     this.gait=swim>.5?'swim':pose.waterMode==='wading'?'wade':(pose.clamberBlend??0)>.1?'clamber':lie>.5?'down':sit>.5?'sit':dog.speed<.15?'idle':dog.speed<3.2?'trot':'run';
     // Remove last frame's additive pose before the mixer (also when paused).
     this.pawIK?.restore();
@@ -109,16 +106,79 @@ export class DogView {
       if(accent.kind==='head')accent.node.rotateZ(pose.lookYaw??0);
       if(accent.kind==='jaw'&&pose.barking)accent.node.rotateX(Math.max(0,Math.sin((1.3-pose.barking)*Math.PI*5))*.16);
     }
+    this.groundPose(sit,lie,dt,swim);
+    this.pawIK?.update({speed:dog.speed,phase:this.phase,run,swim,sit,lie,reducedMotion:pose.reducedMotion??false,clamber:pose.clamberBlend??0});
+  }
+  private gaitBlend(speed:number,dt:number){
+    // Ease out of the last stride as the feet lock. A rapid transition
+    // to idle pulls the body away from feet fixed on uneven ground.
+    const rate=T.MathUtils.lerp(7,9,T.MathUtils.smoothstep(speed,0,.55));
+    return 1-Math.exp(-dt*rate);
+  }
+  // Finish rising before the first long stride. The simulation eases sit
+  // exponentially, so its final fraction can otherwise pull a sprinting
+  // dog's hips down for several strides.
+  private movingSit(sit:number,speed:number){
+    return T.MathUtils.lerp(sit,Math.max(0,(sit-.14)/.86),T.MathUtils.smoothstep(speed,0,1));
+  }
+  private mixGaits(goals:number[],blend:number,sit:number,lie:number,speed:number,run:number,dt:number){
+    this.seated?.setEffectiveWeight(sit);this.lying?.setEffectiveWeight(lie);
+    const rising=T.MathUtils.smoothstep(sit,0,.42);
+    for(let i=0;i<3;i++){
+      this.weights[i]+=(goals[i]-this.weights[i])*blend;
+      const weight=T.MathUtils.lerp(this.weights[i],i===0?1:0,rising);
+      this.actions[i].setEffectiveWeight(weight*(1-sit-lie));
+    }
+    // Share a stride phase so switching gaits cannot randomly cross the legs.
+    // Catch-up alongside fast vehicles may exceed a dog's normal speed.
+    // Limit visual cadence only. Navigation still owns the actual speed.
+    const cadence=Math.min(3.8,speed/strideTravel(run));
+    this.phase=(this.phase+cadence*dt)%1;
+    for(const action of this.actions.slice(1)){
+      action.setEffectiveTimeScale(0);
+      action.time=this.phase*action.getClip().duration;
+    }
+  }
+  private supportFloor(pawsOnly:boolean){
+    this.root.updateMatrixWorld(true);
+    this.groundInverse.copy(this.ground.matrixWorld).invert();
+    let floor=Infinity;
+    for(const {mesh,indices,pad} of this.supports){
+      this.supportMatrix.multiplyMatrices(this.groundInverse,mesh.matrixWorld);
+      for(const index of pawsOnly?pad:indices){
+        mesh.getVertexPosition(index,this.supportPoint).applyMatrix4(this.supportMatrix);
+        floor=Math.min(floor,this.supportPoint.y);
+      }
+    }
+    return floor;
+  }
+  private groundPose(sit:number,lie:number,dt:number,swim:number){
+    if(sit>.001&&sit<.999){
+      // Even the first few degrees of a standing sit need full contact.
+      // Fade out only when another pose is actively carrying the body.
+      const weight=sit/(sit+lie+this.actions[1].getEffectiveWeight()+this.actions[2].getEffectiveWeight());
+      for(const limb of this.hind){
+        const pose=seatedHindPose(sit,limb.sign);
+        limb.upper.quaternion.slerp(pose.upper,weight);
+        limb.lower.quaternion.slerp(pose.lower,weight);
+        limb.paw.quaternion.slerp(pose.paw,weight);
+      }
+    }
     // Ground the visible skin, including the seated haunch, not only the rig origin.
     this.supportAge+=dt;this.ground.position.y=0;
     if(sit+lie>.001&&(this.supportAge>.2||Math.abs(sit-this.supportSit)>.02||Math.abs(lie-this.supportLie)>.02)){
-      this.root.updateMatrixWorld(true);this.groundInverse.copy(this.ground.matrixWorld).invert();let floor=Infinity;
-      for(const {mesh,indices}of this.supports){mesh.skeleton.update();this.supportMatrix.multiplyMatrices(this.groundInverse,mesh.matrixWorld);const p=mesh.geometry.getAttribute('position');for(const index of indices){this.supportPoint.fromBufferAttribute(p,index);mesh.applyBoneTransform(index,this.supportPoint);this.supportPoint.applyMatrix4(this.supportMatrix);floor=Math.min(floor,this.supportPoint.y);}}
-      if(Number.isFinite(floor))this.supportLift=Math.max(0,.02-floor);
+      const floor=this.supportFloor(false);
+      if(Number.isFinite(floor))this.supportLift=Math.max(-.04,.02*lie-.01*sit-floor);
       this.supportSit=sit;this.supportLie=lie;this.supportAge=0;
     }
-    if(sit+lie>.001)this.ground.position.y=this.supportLift;else this.supportLift=0;
-    this.pawIK?.update({speed:dog.speed,phase:this.phase,run,swim,sit,lie,reducedMotion:pose.reducedMotion??false,clamber:pose.clamberBlend??0});
+    if(sit+lie>.001)this.ground.position.y=this.supportLift;
+    else {
+      this.supportLift=0;this.supportSit=-1;this.supportLie=-1;
+      if(swim<.001&&Math.max(...this.weights)<.999){
+        // Match the 10 mm clearance of both actions above the 18 mm root offset.
+        this.ground.position.y=Math.max(0,-.008-this.supportFloor(true));
+      }
+    }
   }
   private updateWaterFooting(dog:DogCompanion,dt:number,surface:WaterFooting){
     this.footing?.restore();
@@ -138,37 +198,23 @@ export class DogView {
     if(surface&&near)this.root.position.y=T.MathUtils.clamp(this.root.position.y,oldY-6*dt,oldY+8*dt);
     this.ground.rotation.set(T.MathUtils.lerp(dog.groundPitch,-.14,this.paddling),0,dog.groundRoll*(1-this.paddling));
     const move=T.MathUtils.smoothstep(dog.speed,.05,.55)*(1-this.paddling),run=T.MathUtils.smoothstep(dog.speed,2.2,4.5);
-    const goals=[1-move,move*(1-run),move*run],blend=1-Math.exp(-dt*9);
-    const pose=dog as DogCompanion&{sit?:number;lie?:number;excitement?:number;barking?:number;lookYaw?:number},lie=this.lying?Math.max(0,Math.min(1,pose.lie??0)):0,sit=this.seated?Math.max(0,Math.min(1-lie,pose.sit??0)):0;
-    this.seated?.setEffectiveWeight(sit);this.lying?.setEffectiveWeight(lie);
-    for(let i=0;i<3;i++){this.weights[i]+=(goals[i]-this.weights[i])*blend;this.actions[i].setEffectiveWeight(this.weights[i]*(1-sit-lie));}
-    // Share a stride phase so switching gaits cannot randomly cross the legs.
-    // Cycle travel is stride length / stance fraction from the baked Blender clips.
-    const cycleTravel=T.MathUtils.lerp(.38/.55,.46/.24,run);
-    this.phase=(this.phase+dog.speed*dt/cycleTravel)%1;
-    for(const action of this.actions.slice(1)){
-      action.setEffectiveTimeScale(0);
-      action.time=this.phase*action.getClip().duration;
-    }
+    const goals=[1-move,move*(1-run),move*run],blend=this.gaitBlend(dog.speed,dt);
+    const pose=dog as DogCompanion&{sit?:number;lie?:number;excitement?:number;barking?:number;lookYaw?:number},lie=this.lying?Math.max(0,Math.min(1,pose.lie??0)):0,sitting=T.MathUtils.lerp(last?.sit??pose.sit??0,pose.sit??0,surface.alpha??1);
+    const sit=this.seated?this.movingSit(Math.max(0,Math.min(1-lie,sitting)),dog.speed):0;
+    this.mixGaits(goals,blend,sit,lie,dog.speed,run,dt);
     this.gait=lie>.5?'down':sit>.5?'sit':dog.speed<.15?'idle':dog.speed<3.2?'trot':'run';
     // Remove last frame's additive pose before the mixer (also when paused).
     for(const accent of this.accents)accent.node.quaternion.copy(accent.base);
+    for(const limb of this.paddles)limb.node.quaternion.copy(limb.base);
     this.mixer.update(dt);
+    for(const limb of this.paddles)limb.base.copy(limb.node.quaternion);
     for(const accent of this.accents){
       accent.base.copy(accent.node.quaternion);
       if(pose.excitement===undefined)continue;
       if(accent.kind==='head')accent.node.rotateZ(pose.lookYaw??0);
       if(accent.kind==='jaw'&&pose.barking)accent.node.rotateX(Math.max(0,Math.sin((1.3-pose.barking)*Math.PI*5))*.16);
     }
-    // Ground the visible skin, including the seated haunch, not only the rig origin.
-    this.supportAge+=dt;this.ground.position.y=0;
-    if(sit+lie>.001&&(this.supportAge>.2||Math.abs(sit-this.supportSit)>.02||Math.abs(lie-this.supportLie)>.02)){
-      this.root.updateMatrixWorld(true);this.groundInverse.copy(this.ground.matrixWorld).invert();let floor=Infinity;
-      for(const {mesh,indices}of this.supports){mesh.skeleton.update();this.supportMatrix.multiplyMatrices(this.groundInverse,mesh.matrixWorld);const p=mesh.geometry.getAttribute('position');for(const index of indices){this.supportPoint.fromBufferAttribute(p,index);mesh.applyBoneTransform(index,this.supportPoint);this.supportPoint.applyMatrix4(this.supportMatrix);floor=Math.min(floor,this.supportPoint.y);}}
-      if(Number.isFinite(floor))this.supportLift=Math.max(0,.02-floor);
-      this.supportSit=sit;this.supportLie=lie;this.supportAge=0;
-    }
-    if(sit+lie>.001)this.ground.position.y=this.supportLift;else this.supportLift=0;
+    this.groundPose(sit,lie,dt,this.paddling);
     if(surface&&(surface.rock||this.paddling>.002)){
       this.footing??=new DogFooting(this.model);
       this.footing.update(this.root,this.ground.rotation.x,this.ground.rotation.z,this.paddling,this.swimPhase,surface.floor);

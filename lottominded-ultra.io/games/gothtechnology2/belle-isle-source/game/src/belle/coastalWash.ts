@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {riverBankFrames,shoreTextureNoise} from './riverBank.ts';
 import {waveReadGL} from './waveField.ts';
+import {attachDetroitRiverFoam} from './detroitRiverBedFoam.ts';
+import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import type {ParkMap} from './terrain.ts';
 import type {DisplayedWaterFrame} from './displayedWater.ts';
 
@@ -45,7 +47,7 @@ export function coastPlan(map:Pick<ParkMap,'island'|'outerIslets'>){
  return {rings,near,max};
 }
 
-export function coastalWash(scene:T.Scene,map:ParkMap,field:{texture:T.Texture;gridScale:{value:number}},time:{value:number},centre:{value:T.Vector2},day:{value:number}){
+export function coastalWash(scene:T.Scene,map:ParkMap,field:{texture:T.Texture;gridScale:{value:number}},time:{value:number},centre:{value:T.Vector2},day:{value:number},realism=DETROIT_RIVER_REALISM_ENABLED){
  const plan=coastPlan(map);
  const patch=new T.PlaneGeometry(1,1,10,5);
  const geometry=new T.InstancedBufferGeometry();
@@ -90,6 +92,8 @@ export function coastalWash(scene:T.Scene,map:ParkMap,field:{texture:T.Texture;g
    #include <colorspace_fragment>
   }`
  });
+ attachDetroitRiverFoam(scene,material,'vec3(.65,.86,.92)*(.08+.92*day)',
+  'energy*(.22*lace+.78*edge)*smoothstep(.74,1.39,froth)', '.08+.92*day',realism);
  const mesh=new T.Mesh(geometry,material);mesh.name='Island shoreline wash';mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);
  let x=Infinity,z=Infinity;
  const list:Strip[]=[];
