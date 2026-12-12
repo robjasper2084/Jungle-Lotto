@@ -5,7 +5,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {BoatController} from './boatController.ts';
 import {JET_SKI_PROFILE} from './boatProfiles.ts';
-import {JET_SKI_BERTH} from './boatClubPlan.ts';
+import {JET_SKI_BERTH} from './rideBerths.ts';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {BoatSpray} from './boatHullSpray.ts';
 
