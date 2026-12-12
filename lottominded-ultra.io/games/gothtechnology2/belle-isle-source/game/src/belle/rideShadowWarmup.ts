@@ -1,3 +1,4 @@
+import {takePatrolDraw} from './stagePatrol.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
  type Camera,type DirectionalLight,type Object3D,type Scene,type WebGLRenderer
@@ -10,13 +11,14 @@ import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
  * compile() only visits color materials. The shadow pass chooses its own
  * programs based on the caster, including skinning and the material's maps.
  */
-export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false){
+export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:Object3D,x:number,z:number,launchView?:Camera,fullLaunchDraw=false,forceAuthoredRoot=false,softwareStartup=false,desktopMetal=false){
  const epoch=preparationEpoch(renderer);assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext() as WebGL2RenderingContext;
  const light=renderer.shadowMap.enabled
   ?scene.children.find(object=>(object as DirectionalLight).isDirectionalLight&&object.castShadow) as DirectionalLight|undefined
   :undefined;
  if(!light&&!launchView)return;
+ const stageColour=launchView?takePatrolDraw(launchView):undefined;
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
  const target=light?new WebGLRenderTarget(1,1):undefined;
@@ -24,6 +26,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  const previousScissor=launchView?renderer.getScissor(new Vector4()):undefined;
  const scissorTest=launchView?renderer.getScissorTest():false;
  const draw=renderer.renderBufferDirect,visible=rider.visible,autoUpdate=light?.shadow.autoUpdate;
+ const drawSample=(sampleSize:number,...args:Parameters<WebGLRenderer['renderBufferDirect']>)=>{
+  const [,,geometry,,,group]=args;
+  const {start,count}=geometry.drawRange;
+  // Three intersects the draw range with the current material group.
+  const first=Math.max(start,group?.start??start);
+  const end=Math.min(start+count,group?group.start+group.count:Infinity);
+  geometry.setDrawRange(first,Math.max(0,Math.min(sampleSize,end-first)));
+  try{draw.call(renderer,...args);}
+  finally{geometry.setDrawRange(start,count);}
+ };
  const offset=light?new Vector3(x-light.target.position.x,0,z-light.target.position.z):undefined;
  if(light&&offset){
   light.position.add(offset);light.target.position.add(offset);
@@ -40,13 +52,17 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     // Three r185 passes a null scene for a depth draw. Submit only the first
     // triangle so the driver prepares the actual vertex and depth pipeline.
     if(drawScene!==null)return;
-    const {start,count}=geometry.drawRange;
-    geometry.setDrawRange(start,Math.min(count,3));
-    try{draw.call(this,view,drawScene,geometry,material,object,group);}
-    finally{geometry.setDrawRange(start,count);}
+    drawSample(3,view,drawScene,geometry,material,object,group);
    };
    renderer.setRenderTarget(target);
-   renderer.render(scene,camera);
+   // Scene hooks select and upload vegetation for the active view. Use the
+   // actual launch view so the depth pass does not upload an unrelated
+   // overhead selection immediately before replacing it for the color pass.
+   // Three still renders depth with each light's own shadow camera.
+   renderer.render(scene,launchView??camera);
+   // Let the driver process the depth draws while Three prepares the screen
+   // draw. The final fence still verifies both passes before accepting input.
+   if(launchView)gl.flush();
   }
   if(launchView){
    // A render target uses different color output state from the screen.
@@ -56,7 +72,23 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.setRenderTarget(null);
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
-   renderer.render(scene,launchView);
+   const restore=stageColour?.();
+   try{
+    // The covered one-pixel Metal pass only needs each original program and
+    // vertex binding. Full-screen views and auxiliary passes render normally.
+    if(desktopMetal&&!softwareStartup&&!fullLaunchDraw){
+     renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
+      if(view!==launchView||drawScene!==scene){
+       draw.call(this,view,drawScene,geometry,material,object,group);
+       return;
+      }
+      const primitiveSize='isPoints' in object?1:'isLine' in object?2:3;
+      drawSample(primitiveSize,view,drawScene,geometry,material,object,group);
+     };
+    }
+    if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);
+    else renderer.render(scene,launchView);
+   }finally{restore?.();}
   }
  }finally{
   renderer.renderBufferDirect=draw;rider.visible=visible;
@@ -70,20 +102,80 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   target?.dispose();
  }
  if(renderer.info?.programs?.length)await verifyWarmDrawPrograms(renderer,epoch);
+ await waitForWarmupGpu(renderer,epoch,x,z,fullLaunchDraw,!!launchView);
+}
+
+// SwiftShader queues a large amount of CPU work even for a one-pixel scissor.
+// Submit each original color draw exactly once, in order. Keep the same target
+// and depth contents across slices. Full-screen and hardware draws stay atomic.
+async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera,epoch:AbortSignal,x:number,z:number){
+ const draw=renderer.renderBufferDirect;
+ const autoClear=renderer.autoClear;
+ // On cold CPU renderers the selector and depth pass can still be in flight
+ // at Start. Drain those commands separately from the first shader bindings.
+ await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'before-color'});
+ const batchSize=8;
+ const order:{object:Object3D;material:unknown;geometry:unknown;group:unknown}[]=[];
+ for(let first=0;;first+=batchSize){
+  assertPreparationEpoch(renderer,epoch);
+  let index=0;
+  try{
+   if(first>0)renderer.autoClear=false;
+   renderer.renderBufferDirect=function(camera,drawScene,geometry,material,object,group){
+    if(camera!==view||!drawScene){
+     draw.call(this,camera,drawScene,geometry,material,object,group);
+     return;
+    }
+    const slot=index++;
+    if(first===0)order.push({object,material,geometry,group});
+    else{
+     const expected=order[slot];
+     if(expected?.object!==object||expected.material!==material||expected.geometry!==geometry||expected.group!==group){
+      throw Error('Launch scene changed during software preparation');
+     }
+    }
+    if(slot>=first&&slot<first+batchSize)draw.call(this,camera,drawScene,geometry,material,object,group);
+   };
+   renderer.render(scene,view);
+  }finally{
+   renderer.renderBufferDirect=draw;
+   renderer.autoClear=autoClear;
+  }
+  if(index!==order.length)throw Error('Launch draw count changed during software preparation');
+  if(first+batchSize>=index)return;
+  // The caller verifies every program and fences the last slice.
+  await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'color',first,draws:batchSize,total:index});
+ }
+}
+
+type SoftwareBatch={phase:'before-color'}|{phase:'color';first:number;draws:number;total:number};
+async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch){
+ const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
- const deadline=performance.now()+3000;
+ const startedAt=performance.now(),deadline=startedAt+3000;
+ let polls=0;
  try{
   assertPreparationEpoch(renderer,epoch);
   if(!gate.submitted())throw Error('Graphics context lost before warmup submission');
-  let complete=gate.ready();
-  while(!complete&&!gl.isContextLost()&&performance.now()<deadline){
-   await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
-   assertPreparationEpoch(renderer,epoch);complete=gate.ready();
+  while(performance.now()<deadline){
+   assertPreparationEpoch(renderer,epoch);
+   const complete=gate.ready();
+   polls++;
+   assertPreparationEpoch(renderer,epoch);
+   const remaining=deadline-performance.now();
+   if(remaining<=0)break;
+   if(complete)return;
+   // A busy compositor can withhold animation callbacks even after the GPU
+   // signals. Yield between zero-timeout polls while the loading screen paints.
+   await new Promise<void>(resolve=>setTimeout(resolve,Math.min(16,remaining)));
   }
   assertPreparationEpoch(renderer,epoch);
-  if(!complete)throw Error('Graphics warmup GPU completion timed out');
+  const error=Error('Graphics warmup GPU completion timed out');
+  // Preserve the player-facing message and expose the failed view in native CI.
+  error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,software});
+  throw error;
  }finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}
 }
 

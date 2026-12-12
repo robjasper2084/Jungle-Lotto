@@ -1,3 +1,4 @@
+import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import {skin as coatFish} from './zSkins.mjs';
 import * as T from 'three';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
@@ -30,7 +31,8 @@ export function fishingReel(){
 /** Species-shaped fish with coloured flank markings, translucent rayed fins and scale relief. */
 export function caughtFish(school=false){
  const nx=school?24:64,ny=school?10:32;
- const group=new T.Group();group.name='Freshwater catch';
+ // Only the catch root moves. Its four species switch visibility.
+ const group=school?new T.Group():new FixedSceneryGroup();group.name='Freshwater catch';
  const shapes=FISH.map((species,index)=>{
   const fish=new T.Group(),verts:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
   const bluegill=index===2,depth=bluegill?.225:index===0?.135:.165,thickness=bluegill?.08:.095;

@@ -1,5 +1,22 @@
 # Reactive fish, fishing and golf candidate
 
+## Current integration checkpoint
+
+The candidate now includes production `2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`
+and its #401/#403/#404 packaging, startup, camera and aquatic-control changes. The
+complete integrated application suite passes **3,246 tests, zero failures and
+four existing skips**. The [validation report](full-application-validation-repair.md)
+records the reconciliation and retained rejection controls. Earlier image and
+UI results below remain scoped to their original feature commit; they do not
+qualify the newly integrated full scene.
+
+Ordinary Seabreacher launch follows the production unified-river path. The
+legacy isolated basin's fish tests and 28-fish count are retained evidence for
+that isolated component, not a count or acceptance result for the main river.
+Native performance, whole-game High/Ultra parity and physical iPad verification
+remain release requirements. This draft does not claim that production's
+startup changes have passed those gates for the reactive candidate.
+
 ## Scope and integration
 
 This draft extends the resource-only wildlife work in PR #406. It preserves the

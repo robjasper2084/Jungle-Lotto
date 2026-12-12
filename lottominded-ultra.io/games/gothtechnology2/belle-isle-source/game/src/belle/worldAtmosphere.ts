@@ -92,7 +92,9 @@ export class WorldAtmosphere {
    Object.assign(shader.uniforms,this.uniforms);
    shader.fragmentShader=physicalLighting(shader.fragmentShader);
    if(!shader.vertexShader.includes('varying vec3 belleAtmosphereWorld;')){
-    const result=atmosphereShader(shader.vertexShader,shader.fragmentShader,T.ShaderChunk.lights_fragment_begin,shader.numPointLightShadows===0&&shader.numPointLights>1);
+    const pointPool=shader.numPointLightShadows===0&&shader.numPointLights>1;
+    const guardSpotLighting=shader.numSpotLightShadows===0&&shader.numSpotLightMaps===0&&shader.numSpotLights>1;
+    const result=atmosphereShader(shader.vertexShader,shader.fragmentShader,T.ShaderChunk.lights_fragment_begin,pointPool,guardSpotLighting);
     shader.vertexShader=result.vertex;shader.fragmentShader=result.fragment;
    }
    const weather=getWorldWeather(this.scene);if(weather){Object.assign(shader.uniforms,weather.uniforms);shader.fragmentShader=weatherAtmosphereShader(shader.fragmentShader);}

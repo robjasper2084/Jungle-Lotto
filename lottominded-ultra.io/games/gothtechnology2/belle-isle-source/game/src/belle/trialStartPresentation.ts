@@ -39,7 +39,7 @@ export class TrialStartPresentation {
   private readonly timing: Timing;
   private readonly previousAfter: Scene['onAfterRender'];
   private readonly after: Scene['onAfterRender'];
-  private renderer?: WebGLRenderer;
+  private readonly renderer: WebGLRenderer;
   private originalRender?: WebGLRenderer['render'];
   private wrappedRender?: WebGLRenderer['render'];
   private pending?: Pending;
@@ -49,14 +49,18 @@ export class TrialStartPresentation {
   private disposed = false;
   private evidence = {state: 'idle', submittedAtMs: 0, gpuReadyAtMs: 0, readyAtMs: 0, heldFrames: 0};
 
-  constructor(scene: Scene, countdown: () => boolean, timing: Timing = browserTiming) {
-    this.scene = scene; this.countdown = countdown; this.timing = timing;
+  constructor(scene: Scene, renderer: WebGLRenderer, countdown: () => boolean, timing: Timing = browserTiming) {
+    this.scene = scene; this.renderer = renderer; this.countdown = countdown; this.timing = timing;
     this.previousAfter = scene.onAfterRender;
     this.after = (...args) => {
       try { this.previousAfter.apply(scene, args); this.afterScene(args[0]); }
       catch (error) { this.fail(error); throw error; }
     };
     scene.onAfterRender = this.after;
+    // Own the forwarding wrapper before the first draw. Attaching from a
+    // scene callback can capture a temporary warmup/observer wrapper and
+    // replace the public renderer method while that same render is in flight.
+    this.attach(renderer);
   }
 
   prepare(signal: AbortSignal): Promise<void> {
@@ -81,8 +85,7 @@ export class TrialStartPresentation {
 
   private afterScene(renderer: WebGLRenderer) {
     if (this.disposed || renderer.xr.isPresenting || renderer.getRenderTarget() !== null) return;
-    if (this.renderer && this.renderer !== renderer) { this.fail(Error('Starting-line renderer changed')); return; }
-    if (!this.renderer) this.attach(renderer);
+    if (this.renderer !== renderer) { this.fail(Error('Starting-line renderer changed')); return; }
     const pending = this.pending;
     if (!pending || pending.submitted) return;
     const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -97,7 +100,7 @@ export class TrialStartPresentation {
   }
 
   private attach(renderer: WebGLRenderer) {
-    this.renderer = renderer; this.originalRender = renderer.render;
+    this.originalRender = renderer.render;
     const original = renderer.render;
     this.wrappedRender = (scene, camera) => {
       const sameSurface = scene === this.scene && renderer.getRenderTarget() === null && !renderer.xr.isPresenting;

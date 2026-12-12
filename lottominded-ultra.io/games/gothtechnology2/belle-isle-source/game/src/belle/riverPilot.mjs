@@ -1,6 +1,14 @@
 import * as T from 'three';
 import {waterBurst} from './waterBurst.mjs';
-import {HydroZ} from './zHydro.mjs';
+import {RiverLeapInput} from './unifiedRiverHydro.mjs';
+import {AcrobaticRiverHydro} from './acrobaticRiverHydro.mjs';
+import {aquaticCameraModes,aquaticCameraLabels,nextAquaticCamera,availableAquaticCamera} from './aquaticAttitude.mjs';
+import {installAquaticGyro} from './aquaticGyro.mjs';
+import {createUnifiedRiverVolume} from './unifiedRiverVolume.mjs';
+import {createAuthoredRiverBed} from './authoredRiverBed.ts';
+import {mappedExclusions,polygonTouchesRect} from './seabreacherZGeography.mjs';
+import {swimOptics} from './swimOptics.ts';
+import {skinStatus,retryFailedSkins} from './zSkins.mjs';
 import {springFollow} from './zCameraSpring.mjs';
 import {surfaced} from './zFloat.mjs';
 import {createBoatPad} from './racePad.mjs';
@@ -31,112 +39,149 @@ export function launchPoint(terrain,berth,kind){
 }
 export function riverPilot(host,p,home,exit){
  const {scene,world,terrain}=host,red=p.kind==='red',v=red?liveZ():createSeabreacherZVisual();
+ if(!v)throw Error('Seabreacher model unavailable — retry asset preparation');
  const trim=red?null:detailCraft(v.root);
  // Faster open-river planing, without changing the confined training-basin profile.
- const h=new HydroZ(p.x,p.z,p.heading,{surfaceSpeedLimit:8});
+ const h=new AcrobaticRiverHydro(p.x,p.z,p.heading,{surfaceSpeedLimit:8});
  const cam=new T.PerspectiveCamera(60,1,.04,20000),dash=createZCockpit(cam);
  scene.add(cam,v.root);scene.userData.helmedSub={...home};
  const dialog=document.createElement('dialog'),css=document.createElement('style');
  dialog.id='river-pilot';
  css.textContent=`#river-pilot{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;background:none;border:0;box-shadow:none;backdrop-filter:none}
  #river-pilot::backdrop{background:transparent;backdrop-filter:none}
- body:has(#river-pilot) > :not(#game,#river-pilot,#seabreacher-review,style,script){visibility:hidden}
+ body:has(#river-pilot) > :not(#game,#river-pilot,.graphics-recovery,style,script){visibility:hidden}
  #river-pilot #r-dial{top:15px;bottom:auto}`;
- let active=true,first=!!host.first,clock=host.time(0);
- const keys=new Set(),toggle=()=>first=!first;
+ let active=true,first=!!host.first,clock=host.time(0),cameraMode=first?'cockpit':'chase',effectiveMode=cameraMode;
+ let acrobatic=false,levelOnBreach=true,haptics=true,lookYaw=0,lookPitch=0,orbitAngle=.85,orbitElevation=.28,lastImpact=false;
+ const keys=new Set(),resetLook=()=>{lookYaw=lookPitch=0;orbitAngle=.85;orbitElevation=.28;};
+ const toggle=()=>setCameraMode(nextAquaticCamera(cameraMode));
  const burst=waterBurst(scene);
- let lab,loading=false,leap=false,note='',noteUntil=0;
- // The charted river supports surface travel only. Preflight the full
- // above-water arc, then retain the regular per-step horizontal sweep.
- function clearArc(){
-  const d={x:Math.sin(p.heading),z:Math.cos(p.heading),y:0};
-  const dist=h.speed*1.7+1;
-  for(const y of [1,3,5,6.5]){
-   const o={x:p.x,z:p.z,y};
-   if(terrain.raycastFlight(o,d,dist,3)!=null||world.trafficRay(o,d,dist,3)!=null)return false;
-  }
-  for(let i=1;i<=Math.ceil(dist);i++)
-   if(!afloat(terrain,p,{...p,x:p.x+i*d.x,z:p.z+i*d.z}))return false;
-  return true;
- }
- async function dive(){
-  if(h.alt||lab||loading||!active)return;
-  loading=true;reset();h.speed=h.drive=h.helm=0;
-  const b=pad.d.querySelector('[data-cmd=basin]');b.textContent='Loading…';
-  try{
-   const {openSeabreacherReview}=await import('./seabreacherZReview.mjs');
-   if(!active)return;
-   dialog.close();
-   lab=openSeabreacherReview({river:true,silver:!red,first,closed(){
-    lab=undefined;reset();
-    if(active){dialog.showModal();pad.prefs.load();b.focus()}
-   }});
-   b.textContent='↓ Dive basin';
-  }catch(err){
-   console.error(err);if(active&&!dialog.open)dialog.showModal();b.textContent='Retry dive';
-  }finally{loading=false}
- }
- const pad=createBoatPad({kind:'river',dive,camera:toggle,action:()=>dispose(),allowed:()=>active});
+ const leapInput=new RiverLeapInput(),optics=swimOptics(scene),water=getDisplayedWater(scene);
+ const bed=createAuthoredRiverBed(terrain),map=terrain.map;
+ const exclusions=mappedExclusions({...map,outerIslets:map.outerIslets??[],landPolygons:map.landPolygons??[]});
+ const excluded=b=>exclusions.some(({bounds,ring})=>bounds.minX<=b.maxX&&bounds.maxX>=b.minX&&bounds.minZ<=b.maxZ&&bounds.maxZ>=b.minZ&&polygonTouchesRect(ring,b));
+ const wet=(x,z)=>!!water&&water.datum(x,z)===0&&!terrain.land(x,z,0);
+ const surfaceSweep=(a,b)=>{
+  if(!afloat(terrain,a,b))return false;
+  const dist=Math.hypot(b.x-a.x,b.z-a.z),d=dist>1e-8?{x:(b.x-a.x)/dist,y:0,z:(b.z-a.z)/dist}:{x:Math.sin(b.heading),y:0,z:Math.cos(b.heading)};
+  return world.trafficRay({x:a.x,y:1,z:a.z},d,dist+.01,3)==null;
+ };
+ const volume=createUnifiedRiverVolume({wet,bed,excluded,solidRay:terrain.raycastFlight.bind(terrain),trafficRay:world.trafficRay,surfaceSweep});
+ let note='',noteUntil=0,heldLeap=false,deadMan=false,lastSkin='',lastSkinRead=-Infinity;
+ const status=document.createElement('output');status.setAttribute('role','status');status.style.cssText='position:absolute;top:142px;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;color:white;background:#103946ed;border-radius:8px;padding:6px;font:12px system-ui;pointer-events:none';status.hidden=true;
+ const requestExit=()=>{if(h.alt>0){reset();note='Land before leaving the vessel.';noteUntil=clock+4;return;}if(h.pose.depth>.05){deadMan=true;reset();note='Surface before leaving the vessel.';noteUntil=clock+4;return;}dispose();};
+ const pad=createBoatPad({kind:'river',camera:toggle,action:requestExit,allowed:()=>active&&!document.querySelector('.graphics-recovery[open]'),vibrate:()=>haptics});
  pad.d.hidden=false;pad.board.textContent=home.swimmer?'Swim':home.menu?'Island':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
- dialog.oncancel=e=>{e.preventDefault();dispose()};
- const jump=document.createElement('button');jump.textContent='Leap · E';
- jump.title='Leap in clear water, or hold full thrust with bow-up trim for a powered breach';
- jump.style.cssText='position:absolute;left:50%;top:94px;transform:translateX(-50%);background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:18px;padding:10px 18px;min-height:42px;font:bold 14px system-ui;pointer-events:auto';
- dialog.append(jump);jump.onclick=()=>{leap=true};
- const reset=()=>{leap=false;keys.clear();pad.reset()};
+ dialog.oncancel=e=>{e.preventDefault();requestExit()};
+ const skinReport=document.createElement('p'),retry=document.createElement('button');
+ retry.type='button';retry.textContent='Retry missing skins';retry.hidden=true;retry.onclick=retryFailedSkins;
+ pad.prefs.panel.querySelector('p').after(skinReport,retry);
+ const options=document.createElement('fieldset');options.style.cssText='border:1px solid #63969f;border-radius:8px;margin:8px 0;padding:8px';
+ options.innerHTML='<legend>Aquatic stunt & camera settings</legend><label><input type="checkbox" name="acro"> Acrobatic Mode · raw controls</label><label><input type="checkbox" name="level" checked> Level hull at breach</label><label><input type="checkbox" name="haptic" checked> Impact vibration</label><label>Camera <select name="camera"></select></label><p>Acrobatic Mode bypasses extra stabilization, but hull inertia and collision checks remain. Periscope is available only near the surface. Use C to recenter.</p>';
+ pad.prefs.panel.querySelector('p').before(options);
+ const opt=n=>options.querySelector('[name="'+n+'"]'),select=opt('camera'),cameraButton=pad.d.querySelector('#r-camera');
+ for(const mode of aquaticCameraModes){const item=document.createElement('option');item.value=mode;item.textContent=aquaticCameraLabels[mode];select.append(item);}
+ function setCameraMode(mode){if(!aquaticCameraModes.includes(mode))return;cameraMode=mode;select.value=mode;resetLook();syncCameraLabel();}
+ function syncCameraLabel(){const label=aquaticCameraLabels[cameraMode];cameraButton.querySelector('span').textContent=cameraMode==='orbit'?'Orbit':cameraMode==='follow'?'Follow':label;cameraButton.setAttribute('aria-label','Current view '+label+'. Cycle aquatic camera (V).');}
+ select.onchange=()=>setCameraMode(select.value);select.value=cameraMode;syncCameraLabel();
+ try{const saved=JSON.parse(localStorage.getItem('belle-aquatic-stunts-v1')||'null');if(saved){acrobatic=saved.acrobatic===true;levelOnBreach=saved.levelOnBreach!==false;haptics=saved.haptics!==false;}}catch{}
+ opt('acro').checked=acrobatic;opt('level').checked=levelOnBreach;opt('haptic').checked=haptics;
+ const change=()=>{acrobatic=opt('acro').checked;levelOnBreach=opt('level').checked;haptics=opt('haptic').checked;reset();try{localStorage.setItem('belle-aquatic-stunts-v1',JSON.stringify({acrobatic,levelOnBreach,haptics}));}catch{}};
+ opt('acro').onchange=opt('level').onchange=opt('haptic').onchange=change;
+ const gyro=installAquaticGyro(pad.prefs.panel,()=>!active||pad.prefs.panel.open||!dialog.open||document.hidden||!!document.querySelector('.graphics-recovery[open]'),()=>acrobatic);
+ const lookPad=document.createElement('button');lookPad.type='button';lookPad.textContent='Drag to look';lookPad.setAttribute('aria-label','Drag to look or orbit; arrow keys adjust; press C to recenter');lookPad.style.cssText='position:absolute;right:12px;top:max(64px,9vh);z-index:5;min-height:44px;padding:8px;background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:12px;touch-action:none';
+ dialog.append(lookPad);
+ let lookPointer=null,lastLookX=0,lastLookY=0;
+ const adjustLook=(x,y)=>{if(cameraMode==='orbit'){orbitAngle+=x;orbitElevation=Math.max(-.85,Math.min(.85,orbitElevation+y));}else{lookYaw=Math.max(-1.35,Math.min(1.35,lookYaw+x));lookPitch=Math.max(-.85,Math.min(.85,lookPitch+y));}};
+ lookPad.onpointerdown=e=>{if(e.button!==0||pad.prefs.panel.open)return;e.preventDefault();lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;lookPad.setPointerCapture(e.pointerId);};
+ lookPad.onpointermove=e=>{if(e.pointerId!==lookPointer)return;adjustLook((e.clientX-lastLookX)*.006,(e.clientY-lastLookY)*.005);lastLookX=e.clientX;lastLookY=e.clientY;};
+ lookPad.onpointerup=lookPad.onpointercancel=lookPad.onlostpointercapture=()=>{lookPointer=null;};
+ lookPad.onkeydown=e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();resetLook();}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)){e.preventDefault();adjustLook(e.code==='ArrowLeft'?-.08:e.code==='ArrowRight'?.08:0,e.code==='ArrowUp'?-.08:e.code==='ArrowDown'?.08:0);}};
+
+ const jump=document.createElement('button');jump.type='button';jump.textContent='Leap · B';
+ jump.title='At speed on the surface, press Leap. At 2.6 m depth or deeper, hold to power up and breach.';
+ jump.style.cssText='position:absolute;left:50%;top:94px;transform:translateX(-50%);background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:18px;padding:10px 18px;min-height:44px;font:bold 14px system-ui;pointer-events:auto;touch-action:none';
+ dialog.append(jump,status);
+ jump.onpointerdown=e=>{if(!active||pad.prefs.panel.open||e.button!==0)return;e.preventDefault();jump.setPointerCapture(e.pointerId);heldLeap=true;};
+ jump.onpointerup=jump.onpointercancel=jump.onlostpointercapture=()=>{heldLeap=false;};
+ jump.onkeydown=e=>{if(['Space','Enter'].includes(e.code)){e.preventDefault();heldLeap=true;}};
+ jump.onkeyup=jump.onblur=()=>{heldLeap=false;};
+ const reset=()=>{heldLeap=false;lookPointer=null;leapInput.reset();keys.clear();pad.reset();gyro.reset();};
+ const suspendInput=()=>{reset();if(h.pose.depth>.05)deadMan=true;};
  const listener=new AbortController();
- window.addEventListener('blur',reset,{signal:listener.signal});
+ window.addEventListener('blur',suspendInput,{signal:listener.signal});
+ window.addEventListener('pagehide',suspendInput,{signal:listener.signal});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendInput()},{signal:listener.signal});
  window.addEventListener('keydown',e=>{
-  if(lab||loading||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
-  if(e.code==='KeyE'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)leap=true;return}
-  if(e.code==='KeyQ'&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();void dive();return}
-  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyV','KeyF'].includes(e.code))return;
+  if(!active||!dialog.open||document.hidden||document.querySelector('.graphics-recovery[open]')||pad.prefs.panel.open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.target===lookPad&&['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))return;
+  if(e.code==='Space'&&e.target?.closest?.('button'))return;
+  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyV','KeyF','KeyQ','KeyE','KeyI','KeyK','KeyJ','KeyL','KeyZ','KeyX','KeyB','KeyG','KeyC'].includes(e.code))return;
   e.preventDefault();e.stopImmediatePropagation();keys.add(e.code);
-  if(!e.repeat&&e.code==='KeyV')toggle();if(!e.repeat&&e.code==='KeyF')dispose();
+  if(!e.repeat&&e.code==='KeyV')toggle();if(!e.repeat&&e.code==='KeyC')resetLook();if(!e.repeat&&e.code==='KeyF')requestExit();
  },{capture:true,signal:listener.signal});
  window.addEventListener('keyup',e=>keys.delete(e.code),{signal:listener.signal});
  dialog.showModal();
  function dispose(){
-  if(!active)return;active=false;burst.dispose();lab?.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
-  scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit()
+  if(!active)return;active=false;reset();gyro.dispose();optics.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
+  scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit();
  }
  const down=(...k)=>Number(k.some(i=>keys.has(i)));
  const aim=new T.Vector3(),desired=new T.Vector3(),chaseAim=new T.Vector3();
  const chaseVelocity=new T.Vector3(),aimVelocity=new T.Vector3();
- let following=false;
- const water=getDisplayedWater(scene);
- return {get active(){return active},dispose,frame(r,dt,reduced){
-  if(lab){lab.frame(r,dt,reduced);return}
-  if(loading||pad.prefs.panel.open)return;
+ let following=false,previousCamera='';
+ const hullCenter=new T.Vector3(),camRay=new T.Vector3(),hullUp=new T.Vector3(),lookDirection=new T.Vector3(),headRotation=new T.Quaternion(),headEuler=new T.Euler(0,0,0,'YXZ');
+ const clip=(origin,point)=>{camRay.copy(point).sub(origin);const length=camRay.length();if(length<.01)return;camRay.multiplyScalar(1/length);const a=terrain.raycastFlight(origin,camRay,length,.15),b=world.trafficRay(origin,camRay,length,.15),hit=Math.min(a??Infinity,b??Infinity);if(hit<length)point.copy(origin).addScaledVector(camRay,Math.max(.15,hit-.2));};
+ const constrainBed=point=>{if(wet(point.x,point.z)){const floor=volume.bedAt(point.x,point.z);if(Number.isFinite(floor))point.y=Math.max(-floor+.35,point.y);}};
+ return {get active(){return active},dispose,suspendInput,frame(r,dt,reduced){
+  if(document.hidden||document.querySelector('.graphics-recovery[open]')){suspendInput();return;}
+  if(performance.now()-lastSkinRead>500){lastSkinRead=performance.now();const skins=skinStatus(),skinText=skins.map(s=>s.name+' '+s.status).join(' · ');if(skinText!==lastSkin){lastSkin=skinText;skinReport.textContent='Skins: '+(skinText||'pending');retry.hidden=!skins.some(s=>s.status==='failed');dialog.dataset.skinStatus=JSON.stringify(skins);}}
+  if(pad.prefs.panel.open){reset();return;}
   clock=host.time(dt);
+  const pitch=down('KeyI')-down('KeyK');
   const command=pad.read({throttle:down('KeyW','ArrowUp')-down('KeyS','ArrowDown'),
-   steer:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),brake:!!down('Space')});
+   steer:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),brake:!!down('Space'),
+   dive:down('KeyQ')-down('KeyE'),pitch:pitch||undefined,side:down('KeyL')-down('KeyJ'),roll:down('KeyX')-down('KeyZ'),emergency:!!down('KeyG')});
   const airborne=h.alt>0;
-  const autoLeap=!leap&&command.trim<=-.92&&command.throttle>=.95&&
-   h.speed>=5.5&&h.pitch>.045;
-  if((leap||autoLeap)&&!airborne&&!h.recovery){
-   note=h.speed<3?'Reach 7 mph':clearArc()?'':'Find open water';
-   noteUntil=clock+2;
-   if(!note){h.alt=.001;h.up=Math.min(10.5,Math.max(8.1,5.8+h.speed*.35))}
+  const motion=gyro.read();adjustLook(motion.lookYaw,motion.lookPitch);
+  const pilotGyro=acrobatic&&(airborne||h.pose.depth>=1.25),gyroYaw=pilotGyro?motion.yaw:0,gyroPitch=pilotGyro?motion.pitch:0;
+  const demand={...command,throttle:command.brake?0:command.throttle,steer:Math.max(-1,Math.min(1,-command.steer+gyroYaw)),pitch:gyroPitch?Math.max(-1,Math.min(1,(command.pitch||0)+gyroPitch)):command.pitch,heave:command.dive,emergency:!airborne&&command.emergency,deadMan:!airborne&&deadMan,acrobatic,rawStunts:acrobatic,levelOnBreach};
+  const leap=leapInput.apply(demand,h.snapshot(),heldLeap||!!down('KeyB'));
+  if(leap.surfaceLeap){
+   note=h.speed<3?'Reach 7 mph':volume.breachClearance(h.pose,h.speed*1.7+1)?'':'Find clear water';
+   noteUntil=clock+2;if(!note&&!h.emergency){h.alt=.001;h.up=Math.min(10.5,Math.max(8.1,5.8+h.speed*.35));}
   }
-  leap=false;
+  // The same controller owns horizontal, vertical, lateral and airborne poses.
+  // Use fixed 60 Hz-or-smaller steps and sweep the actual height of every step.
   let hit=false;
-  for(let n=0,steps=Math.ceil(dt*60);n<steps;n++){
-   const t=dt/steps;h.depthLimit=0;
-   const {heading}=h.freeMotion(t,{throttle:command.brake?0:command.throttle,steer:-command.steer});
-   if(command.brake&&!h.alt)h.speed*=Math.exp(-3*t);
-   const sign=Math.sign(h.speed)||1,d={x:sign*Math.sin(heading),z:sign*Math.cos(heading),y:0},dist=Math.abs(h.speed)*t;
-   const next={...p,x:p.x+d.x*dist,z:p.z+d.z*dist,heading};
-   if(Math.max(Math.abs(next.x),Math.abs(next.z))>7397||!afloat(terrain,p,next)||world.trafficRay({...p,y:1},d,dist+.01,3)!=null){
-    h.speed=0;hit=true;
-   }else{p=next;Object.assign(h.pose,p)}
+  const steps=Math.max(1,Math.ceil(Math.max(0,dt)*60)),step=Math.max(0,dt)/steps;
+  for(let n=0;n<steps;n++){
+   const previousAlt=h.alt;
+   const env={sample:volume.sample,breachClearance:volume.breachClearance,sweep:(a,b)=>volume.sweep(a,b,previousAlt,h.alt,h.pitch,h.sweepExtent)};
+   const state=h.advance(step,leap.input,env);hit||=state.collision;
+   if(command.brake&&!h.alt)h.speed*=Math.exp(-3*step);
+   if(hit)break;
+  }
+  p=h.pose;
+  if(h.mode==='emergency-surface'&&!command.emergency&&!document.hidden&&(h.emergency==='manual'||h.emergency==='dead-man')){
+   h.emergency=null;h.distress=false;h.mode='surface';deadMan=false;
   }
   water?.forView(clock,p.x,p.z);
   const s=surfaced(h.snapshot(),h,dt,clock,(x,z)=>water?.height(x,z)||0);
   const x=Math.sin(p.heading),z=Math.cos(p.heading);
   burst(p,dt,airborne!==!!s.alt,s.alt,s.pitch,water?.height(p.x,p.z)||0,s);
-  jump.textContent=s.alt?'Air · '+s.alt.toFixed(1)+' m':h.recovery?'Splash':note&&clock<noteUntil?note:'Leap · E';
-  v.apply(s,s.heave,dt,clock,first,false,{steer:-command.steer,throttle:command.throttle});trim?.update();
+  jump.textContent=s.alt?'Air · '+s.alt.toFixed(1)+' m':h.recovery?'Splash':leapInput.armed?'Powered rise': 'Leap · B';
+  effectiveMode=availableAquaticCamera(cameraMode,p.depth,s.alt);
+  if(effectiveMode==='periscope'){
+   const height=(water?.height(p.x,p.z)??0)+.38,origin={x:p.x,y:s.heave-p.depth,z:p.z},distance=Math.max(0,height-origin.y),up={x:0,y:1,z:0};
+   if(terrain.raycastFlight(origin,up,distance,.15)!=null||world.trafficRay(origin,up,distance,.15)!=null)effectiveMode='chase';
+  }
+  first=effectiveMode==='cockpit';
+  const message=leapInput.reason||note&&clock<noteUntil&&note||(command.dive>0&&s.depthLimit<=.05?'Diving unavailable here · move into clear water.':cameraMode!==effectiveMode?'Periscope needs shallow, unobstructed surface access · chase view temporarily active.':'');if(status.textContent!==message){status.textContent=message;status.hidden=!message;}
+  v.apply(s,s.heave,dt,clock,first,false,leap.input);trim?.update();
+  if(s.attitude){v.root.quaternion.fromArray(s.attitude);const body=v.root.children[0];body.rotation.x=0;body.rotation.z=0;}
+  if(previousCamera!==effectiveMode){following=false;previousCamera=effectiveMode;}
+  const impact=!!s.recovery;if(impact&&!lastImpact&&haptics&&!reduced){try{navigator.vibrate?.(s.impactIntensity>.6?[35,25,50]:25);}catch{}}lastImpact=impact;
   if(!red)v.root.visible=!first;dash.update(s,!red&&first);
   cam.up.set(0,1,0);cam.aspect=r.domElement.clientWidth/r.domElement.clientHeight;
   if(first){
@@ -144,9 +189,22 @@ export function riverPilot(host,p,home,exit){
    v.root.updateMatrixWorld(true);
    const chassis=v.root.children[0];chassis.localToWorld(cam.position.set(0,.30,red?.03:.65));
    chassis.localToWorld(aim.set(0,-.77,8.4));if(!reduced)cam.up.transformDirection(chassis.matrixWorld);cam.fov=72;
+  }else if(effectiveMode==='follow'){
+   following=false;v.root.updateMatrixWorld(true);const chassis=v.root.children[0];v.root.getWorldPosition(hullCenter);
+   chassis.localToWorld(cam.position.set(0,1.35,-7.2));chassis.localToWorld(aim.set(0,.35,1.2));if(!reduced)cam.up.transformDirection(chassis.matrixWorld);
+   constrainBed(cam.position);clip(hullCenter,cam.position);cam.fov=68;
+  }else if(effectiveMode==='periscope'){
+   following=false;v.root.getWorldPosition(hullCenter);cam.position.set(p.x,(water?.height(p.x,p.z)??0)+.38,p.z);
+   clip(hullCenter,cam.position);const a=p.heading+lookYaw;aim.set(cam.position.x+Math.sin(a)*30,cam.position.y,cam.position.z+Math.cos(a)*30);cam.fov=54;
+  }else if(effectiveMode==='orbit'){
+   following=false;if(!reduced)orbitAngle+=dt*.28;v.root.getWorldPosition(hullCenter);aim.copy(hullCenter);
+   const radius=p.depth>1.25?7.8:10.5;cam.position.set(aim.x+Math.sin(orbitAngle)*Math.cos(orbitElevation)*radius,aim.y+Math.sin(orbitElevation)*radius,aim.z+Math.cos(orbitAngle)*Math.cos(orbitElevation)*radius);
+   if(p.depth>1.25)cam.position.y=Math.min(cam.position.y,(water?.height(cam.position.x,cam.position.z)??0)-.23);
+   constrainBed(cam.position);clip(hullCenter,cam.position);cam.fov=65;
   }else{
-   aim.set(p.x,.31+s.heave,p.z);
-   desired.set(p.x-x*7,2.4+s.heave,p.z-z*7);
+   aim.set(p.x,.31+s.heave-p.depth,p.z);
+   desired.set(p.x-x*7,2.4+s.heave-p.depth,p.z-z*7);
+   if(p.depth>1.25){const floor=volume.bedAt(desired.x,desired.z);desired.y=Math.min((water?.height(desired.x,desired.z)??0)-.23,desired.y);if(Number.isFinite(floor))desired.y=Math.max(-floor+.35,desired.y);}
    const d=desired.clone().sub(aim),length=d.length();d.normalize();
    const contact=terrain.raycastFlight(aim,d,length,.15);
    if(contact!=null)desired.copy(aim).addScaledVector(d,Math.max(.25,contact-.2));
@@ -167,14 +225,22 @@ export function riverPilot(host,p,home,exit){
    }
    cam.fov=58;
   }
-  cam.lookAt(first?aim:chaseAim);cam.updateProjectionMatrix();cam.updateMatrixWorld();
-  world.boatWake(s.alt?null:{x:p.x,z:p.z,dx:x,dz:z,width:1.7,length:9,
+  const focus=effectiveMode==='chase'?chaseAim:aim;
+  lookDirection.copy(focus).sub(cam.position).normalize();if(Math.abs(lookDirection.dot(cam.up))>.9995){hullUp.set(1,0,0);if(Math.abs(lookDirection.dot(hullUp))>.99)hullUp.set(0,0,1);cam.up.copy(hullUp);}
+  cam.lookAt(focus);if(first||effectiveMode==='follow'||effectiveMode==='chase'){headEuler.set(lookPitch,lookYaw,0);headRotation.setFromEuler(headEuler);cam.quaternion.multiply(headRotation);}
+  cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  world.boatWake(s.alt||p.depth>.55?null:{x:p.x,z:p.z,dx:x,dz:z,width:1.7,length:9,
    power:Math.min(1.2,Math.abs(h.speed)/h.surfaceSpeedLimit*
     (.8+.3*Math.abs(s.yawRate||0)+.25*Math.abs(s.pitch||0)))});
-  scene.userData.waterHelm?.set(p.x,p.z,first?x:0,first?z:0);
-  world.update(clock,p.x,p.z,cam);r.render(scene,cam);
-  dialog.wave={alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first};
-  pad.paint({speed:h.speed,max:h.surfaceSpeedLimit,title:hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit,
-    info:(red?'No. 21':'Silver sub')+' · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier',first});
+  scene.userData.waterHelm?.set(p.x,p.z,first&&p.depth<.5?x:0,first&&p.depth<.5?z:0);
+  world.update(clock,p.x,p.z,cam);
+  const localSurface=water?.height(cam.position.x,cam.position.z)??0,under=cam.position.y<localSurface-.05&&wet(cam.position.x,cam.position.z);
+  if(under)optics.begin(cam.position,reduced?0:clock,localSurface);
+  try{r.render(scene,cam);}finally{if(under)optics.end();}
+  dialog.wave={alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first,attitude:s.attitude,angularVelocity:s.angularVelocity,inverted:s.inverted,camera:effectiveMode};
+  pad.paint({speed:h.speed,max:h.surfaceSpeedLimit,title:s.emergency?'RECOVERY':hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':p.depth>.1?'DEPTH '+p.depth.toFixed(1)+' m':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit||!!s.emergency,
+    info:(red?'No. 21':'Silver sub')+' · '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m depth · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier · '+aquaticCameraLabels[effectiveMode]+(s.inverted?' · INVERTED':''),first});
+  if(dialog.dataset.camera!==effectiveMode)dialog.dataset.camera=effectiveMode;if(dialog.dataset.acrobatic!==String(acrobatic))dialog.dataset.acrobatic=String(acrobatic);
+  const mode=p.depth>.1?'submerged':s.alt?'airborne':'surface';if(dialog.dataset.waterMode!==mode)dialog.dataset.waterMode=mode;if(!dialog.dataset.depthSource)dialog.dataset.depthSource='authored-game-bed';
  }};
 }

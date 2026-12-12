@@ -32,7 +32,14 @@ export function bridgePoolData(map:ParkMap,mac:Lamp[]){
 export class BridgeLightSlots {
  readonly slots=Array.from({length:4},()=>({index:-1,level:0}));
  update(lamps:Lamp[],x:number,z:number,dt:number){
-  const nearest=lamps.map((l,index)=>({index,d:Math.hypot(l.p[0]-x,l.p[2]-z)})).filter(p=>p.d<65).sort((a,b)=>a.d-b.d).slice(0,this.slots.length);
+  const nearby:{index:number;d:number}[]=[];
+  for(let index=0;index<lamps.length;index++){
+   const position=lamps[index].p,dx=position[0]-x,dz=position[2]-z;
+   if(Math.abs(dx)>=65||Math.abs(dz)>=65)continue;
+   const d=Math.hypot(dx,dz);
+   if(d<65)nearby.push({index,d});
+  }
+  const nearest=nearby.sort((a,b)=>a.d-b.d).slice(0,this.slots.length);
   const desired=new Map(nearest.map(p=>[p.index,1-clamp((p.d-30)/35,0,1)]));
   const step=Math.min(Math.max(dt,0),.1)*2;
   for(const slot of this.slots){const target=desired.get(slot.index)??0;slot.level+=clamp(target-slot.level,-step,step);}

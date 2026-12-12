@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
- BoxGeometry,DirectionalLight,Group,Mesh,MeshBasicMaterial,MeshDepthMaterial,PerspectiveCamera,Scene,Vector4,WebGLRenderTarget,
+ BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector3,Vector4,WebGLRenderTarget,
  type WebGLRenderer
 } from 'three';
+import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
 import {warmRideShadows} from './rideShadowWarmup.ts';
+import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
+import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 
 test('ride warmup submits a bounded depth draw and restores the live renderer',async()=>{
  const scene=new Scene();
@@ -17,8 +20,8 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
  const depth=new MeshDepthMaterial();
  const previousTarget=new WebGLRenderTarget(8,8);
  let target=previousTarget,deleted=false;
- const draws:number[]=[];
- const nativeDraw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>draws.push(buffer.drawRange.count);
+ const ranges:{start:number;count:number}[]=[];
+ const nativeDraw:WebGLRenderer['renderBufferDirect']=(_camera,_scene,buffer)=>{ranges.push({...buffer.drawRange});};
  const fake={
   renderBufferDirect:nativeDraw,shadowMap:{enabled:true,needsUpdate:false},
   getContext:()=>({
@@ -29,19 +32,114 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
   setRenderTarget:(value:WebGLRenderTarget)=>{target=value;},
   render(value:Scene,camera:Parameters<WebGLRenderer['render']>[1]){
    assert.equal(value,scene);assert.ok(rider.visible);assert.equal(target.width,1);
+   assert.equal(camera.type,'OrthographicCamera','depth-only calls retain the existing fallback viewpoint');
    assert.equal(lamp.target.position.x,433);
    this.renderBufferDirect(camera,scene,geometry,mesh.material,mesh,null!);
    this.renderBufferDirect(camera,null!,geometry,depth,mesh,null!);
+   geometry.setDrawRange(9,13);
+   // The fourth box face begins at index 18, beyond the first triangle of this range.
+   this.renderBufferDirect(camera,null!,geometry,depth,mesh,geometry.groups[3]);
+   assert.deepEqual(geometry.drawRange,{start:9,count:13});
+   this.renderBufferDirect(camera,null!,geometry,depth,mesh,geometry.groups[4]);
+   geometry.setDrawRange(9,11);
+   this.renderBufferDirect(camera,null!,geometry,depth,mesh,geometry.groups[3]);
+   assert.deepEqual(geometry.drawRange,{start:9,count:11});
+   geometry.setDrawRange(0,Infinity);
   }
  };
  try{
   await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,433,773);
-  assert.deepEqual(draws,[3]);assert.equal(geometry.drawRange.count,Infinity);
+  assert.deepEqual(ranges,[{start:0,count:3},{start:18,count:3},{start:24,count:0},{start:18,count:2}]);assert.equal(geometry.drawRange.count,Infinity);
   assert.equal(fake.renderBufferDirect,nativeDraw);assert.equal(target,previousTarget);
   assert.equal(rider.visible,false);assert.equal(lamp.shadow.autoUpdate,false);
   assert.deepEqual(lamp.position.toArray(),[4,6,9]);assert.deepEqual(lamp.target.position.toArray(),[3,0,5]);
   assert.ok(deleted&&fake.shadowMap.needsUpdate);
  }finally{previousTarget.dispose();geometry.dispose();mesh.material.dispose();depth.dispose();}
+});
+
+for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scissored'} launch retains real shadow casters without reselecting an overhead vegetation pool`,async()=>{
+ // Use Three's actual shadow traversal and the production tree selection /
+ // camera-shadow union. The GL adapter records submissions, not GPU timing.
+ function fixture(){
+  const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(20,1,.1,200);
+  view.position.set(0,4,-10);view.lookAt(0,0,10);view.layers.set(2);view.updateMatrixWorld(true);
+  const lamp=new DirectionalLight();lamp.castShadow=true;lamp.layers.set(2);
+  lamp.position.set(0,20,0);lamp.target.position.set(0,0,0);
+  Object.assign(lamp.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:.1,far:100});
+  lamp.shadow.camera.updateProjectionMatrix();
+  const geometry=new BoxGeometry(1,3,1),material=new MeshStandardMaterial();
+  const pool=new InstancedMesh(geometry,material,3);pool.name='Launch tree pool';
+  pool.layers.set(2);pool.castShadow=true;pool.frustumCulled=false;
+  rider.visible=false;scene.add(rider,lamp,lamp.target,pool);scene.updateMatrixWorld(true);
+  const visibility=new TreeInstanceVisibility([pool],undefined,'near'),shadowVisibility=new TreeShadowVisibility();
+  const eye=new Vector3(),matrix=new Matrix4();
+  let lastX=Infinity,lastZ=Infinity,refreshes=0;
+  const selection=new NatureViewSelection((x,z)=>{
+   if(Math.hypot(x-lastX,z-lastZ)<NATURE_VIEW_REFRESH_METRES)return;
+   lastX=x;lastZ=z;refreshes++;
+   // Tree 0 is in the camera; tree 10 is only in the light's shadow
+   // frustum; tree 100 is in neither. All remain authored source instances.
+   pool.count=3;
+   for(const [i,sx] of [0,10,100].entries())pool.setMatrixAt(i,matrix.makeTranslation(sx,0,0));
+   pool.instanceMatrix.needsUpdate=true;visibility.capture();
+  });
+  selection.render(view.position.x,view.position.z);
+  scene.onBeforeRender=(renderer,_scene,camera)=>{
+   camera.getWorldPosition(eye);selection.render(eye.x,eye.z);
+   visibility.render(camera,shadowVisibility.forRender(scene,renderer,camera));
+  };
+  let target:WebGLRenderTarget|null=null,scissorTest=false;
+  const scissor=new Vector4(4,5,640,480);
+  const submitted:{kind:string;instances:number[][];count:number;material:string;cameraIsLight:boolean}[]=[];
+  const draw:WebGLRenderer['renderBufferDirect']=(camera,drawScene,buffer,drawMaterial,object)=>{
+   assert.equal(object,pool);
+   const instances=Array.from({length:pool.count},(_,i)=>Array.from(pool.instanceMatrix.array.slice(i*16,i*16+16)));
+   submitted.push({kind:drawScene===null?'depth':'color',instances,count:buffer.drawRange.count,
+    material:drawMaterial.type,cameraIsLight:camera===lamp.shadow.camera});
+  };
+  const renderer={
+   shadowMap:null as unknown as WebGLShadowMap,renderBufferDirect:draw,
+   capabilities:{reversedDepthBuffer:false},xr:{isPresenting:false},localClippingEnabled:false,
+   state:{setBlending(){},setScissorTest(){},viewport(){},buffers:{depth:{getReversed:()=>false,setTest(){}},color:{setClear(){}}}},
+   getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+   getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+   setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},clear(){},
+   getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>scissorTest,
+   setScissor:(v:Vector4|number,y:number,w:number,h:number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(v,y,w,h);},
+   setScissorTest:(value:boolean)=>{scissorTest=value;},
+   render(active:Scene,camera:Parameters<WebGLRenderer['render']>[1]){
+    active.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+    Reflect.apply(active.onBeforeRender,active,[this,active,camera,target]);
+    this.shadowMap.render([lamp],active,camera);
+    if(pool.layers.test(camera.layers)){
+     pool.onBeforeRender(this as unknown as WebGLRenderer,active,camera,geometry,material,null!);
+     try{this.renderBufferDirect(camera,active,geometry,material,pool,null!);}
+     finally{pool.onAfterRender(this as unknown as WebGLRenderer,active,camera,geometry,material,null!);}
+    }
+   }
+  };
+  renderer.shadowMap=new WebGLShadowMap(renderer as unknown as WebGLRenderer,
+   {update:(object:Mesh)=>object.geometry} as never,{maxTextureSize:4096} as never);
+  renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+  return {scene,rider,view,lamp,pool,renderer,submitted,refreshes:()=>refreshes,
+   dispose(){geometry.dispose();material.dispose();lamp.shadow.map?.dispose();}};
+ }
+ const reference=fixture(),candidate=fixture();
+ try{
+  reference.renderer.render(reference.scene,reference.view);
+  await warmRideShadows(candidate.renderer as unknown as WebGLRenderer,candidate.scene,candidate.rider,0,0,candidate.view,fullLaunchDraw);
+  assert.equal(reference.refreshes(),1);assert.equal(candidate.refreshes(),1,'preparation rewrote an unrelated overhead selection');
+  assert.deepEqual(candidate.submitted,reference.submitted.map(draw=>({...draw,count:draw.kind==='depth'?3:draw.count})));
+  assert.deepEqual(candidate.submitted.map(draw=>({kind:draw.kind,x:draw.instances.map(matrix=>matrix[12])})),
+   [{kind:'depth',x:[0,10]},{kind:'color',x:[0]}]);
+  assert.equal(candidate.submitted[0].cameraIsLight,true,'depth must retain the light projection');
+  assert.equal(candidate.submitted[1].cameraIsLight,false);
+  assert.equal(candidate.pool.geometry.drawRange.count,Infinity);
+  assert.equal(candidate.rider.visible,false);
+  assert.deepEqual(candidate.lamp.position.toArray(),[0,20,0]);
+  assert.deepEqual(candidate.lamp.target.position.toArray(),[0,0,0]);
+  assert.equal(candidate.renderer.shadowMap.needsUpdate,true,'gameplay still refreshes its original complete shadow map');
+ }finally{reference.dispose();candidate.dispose();}
 });
 
 for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scissored'} launch draw warms the Smooth screen and restores clipping`,async()=>{
@@ -73,6 +171,98 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
+for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warmup retains original bindings and uses a single fence`,async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),auxiliary=new PerspectiveCamera();
+ const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
+ const ranges:{camera:unknown;start:number;count:number}[]=[];
+ const draw:WebGLRenderer['renderBufferDirect']=(camera,drawScene,buffer,surface,object,group)=>{
+  assert.equal(drawScene,scene);assert.equal(buffer,geometry);
+  assert.equal(surface,material);assert.equal(object,mesh);assert.equal(group,geometry.groups[3]);
+  ranges.push({camera,...buffer.drawRange});
+ };
+ let fences=0;
+ const renderer={
+  renderBufferDirect:draw,shadowMap:{enabled:false},getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},setRenderTarget(){},
+  getContext:()=>({isContextLost:()=>false,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  render(){
+   this.renderBufferDirect(view,scene,geometry,material,mesh,geometry.groups[3]);
+   assert.deepEqual(geometry.drawRange,{start:9,count:13});
+   this.renderBufferDirect(auxiliary,scene,geometry,material,mesh,geometry.groups[3]);
+  }
+ };
+ geometry.setDrawRange(9,13);
+ try{
+  await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,full,false,false,true);
+  assert.deepEqual(ranges,[{camera:view,start:full?9:18,count:full?13:3},{camera:auxiliary,start:9,count:13}]);
+  assert.equal(fences,1);assert.equal(renderer.renderBufferDirect,draw);
+  assert.deepEqual(geometry.drawRange,{start:9,count:13});
+ }finally{material.dispose();geometry.dispose();}
+});
+
+test('software startup submits every original draw in order once and fences each bounded batch',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();
+ const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
+ const gl={isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,
+  flush(){},deleteSync(){completed++;}};
+ const calls:number[][]=[];
+ let slot=0,completed=0;
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{
+  assert.equal(geometry.drawRange.count,Infinity);
+  calls.at(-1)!.push(slot);
+ };
+ const r={
+  shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){
+   assert.equal(completed,calls.length+1,'prior GPU work retires before the first color batch');
+   assert.equal(this.autoClear,calls.length===0);
+   calls.push([]);
+   for(slot=0;slot<67;slot++)this.renderBufferDirect(view,scene,geometry,material,mesh,null!);
+  }
+ };
+ try{
+  await warmRideShadows(r as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
+  const expected=Array.from({length:67},(_,i)=>i);
+  assert.deepEqual(calls.flat(),expected);
+  assert.deepEqual(calls.map(batch=>batch.length),[8,8,8,8,8,8,8,8,3]);
+  assert.equal(completed,calls.length+1);
+  assert.equal(r.renderBufferDirect,draw);
+  assert.equal(r.autoClear,true);
+ }finally{geometry.dispose();material.dispose();}
+});
+
+for(const phase of ['before-color','color'] as const)test(`software ${phase} timeout stops submission and restores the renderer`,async t=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
+ const original=new Vector4(1,2,640,480),scissor=original.clone();
+ let now=0,retired=0,drawn=0,clipping=false;
+ t.mock.method(performance,'now',()=>now);
+ const gl={isContextLost:()=>false,fenceSync:()=>({}),flush(){},deleteSync(){retired++;},
+  ALREADY_SIGNALED:1,clientWaitSync(){if(phase==='before-color'||retired>0)now+=3001;return 1;}};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{drawn++;};
+ const renderer={
+  autoClear:true,shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect:draw,
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>clipping,setScissorTest:(enabled:boolean)=>{clipping=enabled;},
+  setScissor:(v:Vector4|number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(0,0,1,1);},
+  render(){for(let i=0;i<17;i++)this.renderBufferDirect(view,scene,mesh.geometry,mesh.material,mesh,null!);}
+ };
+ rider.visible=false;
+ try{
+  await assert.rejects(warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true),(e:Error)=>{
+   assert.equal(e.message,'Graphics warmup GPU completion timed out');
+   const details=JSON.parse(e.stack!.split('\nGPU warmup ')[1]);
+   assert.deepEqual(details.software,phase==='color'?{phase,first:0,draws:8,total:17}:{phase});
+   return true;
+  });
+  assert.equal(drawn,phase==='before-color'?0:8);
+  assert.equal(retired,phase==='before-color'?1:2);
+  assert.equal(renderer.autoClear,true);assert.equal(renderer.renderBufferDirect,draw);
+  assert.equal(rider.visible,false);assert.equal(clipping,false);assert.deepEqual(scissor,original);
+ }finally{mesh.geometry.dispose();mesh.material.dispose();}
+});
+
 test('explicit authored actor preparation restores culling and visibility even when a draw fails',async()=>{
  const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera(),mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial());
  rider.add(mesh);rider.visible=false;scene.add(rider);mesh.frustumCulled=true;
@@ -92,16 +282,61 @@ test('authored aircraft mesh preparation submits out-of-frustum depth and color 
  const scissor=new Vector4(7,8,900,600);let scissorTest=false;
  let target:WebGLRenderTarget|null=null;
  const calls:{depth:boolean;count:number}[]=[];
+ let flushes=0;
  const draw:WebGLRenderer['renderBufferDirect']=(_camera,drawScene,geometry)=>{calls.push({depth:drawScene===null,count:geometry.drawRange.count});};
  const fake={shadowMap:{enabled:true,needsUpdate:false},renderBufferDirect:draw,
-  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){flushes++;},deleteSync(){}}),
   getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget:(v:WebGLRenderTarget|null)=>{target=v;},
   getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>scissorTest,setScissor:(v:Vector4|number,y:number,w:number,h:number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(v,y,w,h);},setScissorTest:(v:boolean)=>{scissorTest=v;},
-  render(active:Scene,camera:PerspectiveCamera){assert.equal(active,scene);assert.equal(rider.visible,true);assert.equal(mesh.frustumCulled,false);this.renderBufferDirect(camera,target?null!:scene,mesh.geometry,target?depth:mesh.material,mesh,null!);}
+  render(active:Scene,camera:PerspectiveCamera){assert.equal(active,scene);assert.equal(rider.visible,true);assert.equal(mesh.frustumCulled,false);
+   if(!target)assert.equal(flushes,1,'submit scratch depth before preparing the launch view');
+   this.renderBufferDirect(camera,target?null!:scene,mesh.geometry,target?depth:mesh.material,mesh,null!);}
  };
  try{
   await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,421,628,view,true,true);
   assert.deepEqual(calls,[{depth:true,count:3},{depth:false,count:Infinity}]);assert.equal(mesh.geometry.drawRange.count,Infinity);
   assert.equal(rider.visible,false);assert.equal(mesh.frustumCulled,true);assert.equal(fake.renderBufferDirect,draw);assert.equal(target,null);assert.equal(scissorTest,false);assert.deepEqual(scissor.toArray(),[7,8,900,600]);
  }finally{mesh.geometry.dispose();mesh.material.dispose();depth.dispose();}
+});
+
+for(const [scenario,title] of [
+ ['on-time','a ready fence can be observed before a delayed compositor callback'],
+ ['late','a fence first observed after the three-second deadline fails and is released'],
+ ['pending','a fence still pending at the deadline fails with its view and poll count']
+])test(title,async t=>{
+ let now=0,polls=0,deletes=0;
+ t.mock.method(performance,'now',()=>now);
+ // A busy compositor can deliver the next animation callback after our deadline.
+ const original=Object.getOwnPropertyDescriptor(globalThis,'requestAnimationFrame');
+ Object.defineProperty(globalThis,'requestAnimationFrame',{configurable:true,value:(callback:FrameRequestCallback)=>{
+  setImmediate(()=>{now=3100;callback(now);});return 1;
+ }});
+ t.after(()=>{if(original)Object.defineProperty(globalThis,'requestAnimationFrame',original);else Reflect.deleteProperty(globalThis,'requestAnimationFrame');});
+ const gl={
+  isContextLost:()=>false,flush(){},fenceSync:()=>({}),deleteSync:()=>{deletes++;},
+  TIMEOUT_EXPIRED:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,
+  clientWaitSync:(_sync:object,flags:number,timeout:number)=>{
+   assert.equal(flags,0);assert.equal(timeout,0);
+   if(++polls===1)return 1;
+   now=Math.max(now,scenario==='on-time'?16:3001);
+   return scenario==='pending'?1:2;
+  }
+ };
+ const renderer={
+  shadowMap:{enabled:false},getContext:()=>gl,renderBufferDirect(){},
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(){},
+  getScissor:(target:Vector4)=>target,getScissorTest:()=>false,setScissor(){},setScissorTest(){},render(){}
+ };
+ const completion=warmRideShadows(renderer as unknown as WebGLRenderer,new Scene(),new Group(),421,628,new PerspectiveCamera());
+ if(scenario==='on-time'){
+  await completion;assert.ok(now<3000,'fence observation waited for a late compositor callback');
+ }else{
+  await assert.rejects(completion,(error:Error)=>{
+   assert.equal(error.message,'Graphics warmup GPU completion timed out');
+   const receipt=JSON.parse(error.stack!.split('\nGPU warmup ')[1]);
+   assert.deepEqual(receipt,{x:421,z:628,fullLaunchDraw:false,launchView:true,polls:2,elapsedMs:3001});
+   return true;
+  });
+ }
+ assert.equal(polls,2);assert.equal(deletes,1);
 });

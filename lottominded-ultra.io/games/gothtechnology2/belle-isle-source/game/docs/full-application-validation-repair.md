@@ -1,5 +1,47 @@
 # Full-application validation repair — 2026-12-11
 
+## Current-main integration — December 11 evening, 2026
+
+The original repair below remains historical evidence for `e7f88cc4`. Its remote
+Pages run passed application and browser validation, then failed while joining
+the reference corpus into one oversized JavaScript string. The associated native
+rides subsequently failed at GPU startup before collecting frame-time samples.
+
+This continuation integrates production
+`2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`, which contains #401, #403 and #404,
+into the reactive candidate. Six textual conflicts are resolved. The existing
+bounded reference scanner and independent inventory audit are retained directly
+from production. Its startup ownership, shader-link checks, covered preparation,
+classic acceptance driver and separate Flight V3 driver are also retained. The
+original native GPU completion deadline remains 3,000 ms.
+
+The later #404 aquatic-control delta integrates cleanly and its focused controls
+pass 26 tests. Its world bytes match the #403 base. The same four aquatic world
+edits are replayed onto that base. A new, separate
+whole-file-pinned receipt maps merged world `4ce702dc75c2c24814921c1b0e82e36c4f35450d`
+back to current-main world `e71334441f8cf897e607572f53cd4a41f4e78f53`.
+The old aquatic receipt and all production/GPU/ownership receipts remain byte
+identical. Tests exercise both the legacy and merged inputs, 42 aquatic mutation
+cases, all 36 original production-region controls and 18 whole-file controls.
+Runtime and native drivers always execute the actual source.
+
+On Linux, Node 24.24.0, the complete `npm test` command exits 0 with
+**3,246 passes, zero failures and four unchanged skips** across 13 invocations
+(3,250 executions). The protected original runner contributes 2,284 passes and
+the four existing skips; its original Git blob remains
+`3b56571380a6a64ff4c04b53853e226a51fe8f6f`.
+TypeScript passes. Separate checks pass: 26 projection/readiness tests,
+7 startup tests, 40 reactive/aquatic/camera tests, 38 driver/diagnostic tests,
+122 packaging/release-contract tests and 37 shared graphics-policy tests plus
+their typecheck. The storefront production build also passes.
+
+The tested pre-documentation tree is
+`69f8422fa16d04a2a985c5743457b8b7bdf6d818`. Subsequent changes before publication
+record these results in documentation only. Full exact-commit package assembly,
+native timings, whole-game High/Ultra comparisons and physical iPad checks are
+separate gates; their latest receipts are linked from PR #406. No native startup
+or p95 pass is inferred from these functional tests.
+
 ## Purpose and evidence
 
 This repair resolves the 21 application-test failures recorded for the reactive

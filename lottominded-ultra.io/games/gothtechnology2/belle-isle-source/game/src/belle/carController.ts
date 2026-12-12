@@ -2,7 +2,7 @@
 export type CarGear = 'P' | 'R' | 'N' | 'D';
 const footprintMargin=.23;
 type CarObstacleRay=(origin:{x:number;y:number;z:number},direction:{x:number;y:number;z:number},max:number,half?:number)=>number|null;
-type FootprintClearance=((x:number,z:number,referenceY:number,margin:number)=>boolean)&{raycast?:CarObstacleRay};
+type FootprintClearance=((x:number,z:number,referenceY:number,margin:number)=>boolean)&{raycast?:CarObstacleRay;obstructed?:(x:number,z:number,margin:number)=>unknown};
 export interface CarGround {
   footprintClearance?(x:number,z:number,radius:number):FootprintClearance;
   height(x:number,z:number,referenceY?:number):number;

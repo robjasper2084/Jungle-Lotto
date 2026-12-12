@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
+import {addMeadow} from './meadow.ts';
 import {trimOffscreenInstanceRows,type InstanceRow} from './instanceRowCulling.ts';
 import {ParkTerrain,inside,segment,type ParkMap} from './terrain.ts';
 import {MEADOW_CELL,meadowBudget,meadowRandom,type MeadowPlan} from './meadowPlan.ts';
@@ -53,4 +54,49 @@ test('mature tree dimensions are consistent between close meshes and distant car
  const metres=plants.trees.map(p=>(heights.get(p.id)??0)*p.scale*(p.heightScale??1));
  assert(metres.every(h=>h>14&&h<33));assert(metres.filter(h=>h>20).length>plants.trees.length*.45);
  assert(plants.trees.every(p=>!map.areas.some(a=>['pitch','playground'].includes(a.kind)&&inside(p.x,p.z,a.points))));
+});
+
+test('cell streaming preserves ordered matrices, colors and wind data through partial clipping and refill',async()=>{
+ const saved=['matchMedia','document','fetch'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)] as const);
+ try{
+  // At equal distance the native grid visits x first, then z.
+  const cells=[[0,0,2,1],[0,1,2,2],[1,0,2,0],[1,1,2,1]];
+  Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:false})});
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{getElementById:()=>null}});
+  globalThis.fetch=async()=>new Response(JSON.stringify({version:1,cellSize:MEADOW_CELL,cells}));
+  const scene=new T.Scene(),garden=await addMeadow(scene);
+  garden.setQuality('high');garden.update(0,0,0);
+  const mesh=scene.children[0] as T.InstancedMesh;
+  assert.equal(scene.children.length,1);
+  const attrs=[mesh.instanceMatrix,mesh.instanceColor!,mesh.geometry.attributes.meadowWindPhase as T.InstancedBufferAttribute];
+  const source=attrs.map(a=>a.array.slice()),points:{x:number;z:number;slot:number;cell:number[]}[]=[];
+  for(const cell of cells){
+   const [cx,cz,,zone]=cell;
+   for(let i=0;i<(zone===2?70:zone===0?96:124);i++){
+    points.push({cell,slot:points.length,x:(cx+meadowRandom(cx,cz,i*5)-.5)*MEADOW_CELL,z:(cz+meadowRandom(cx,cz,i*5+1)-.5)*MEADOW_CELL});
+   }
+  }
+  assert.equal(mesh.count,points.length);
+  let previous=points.map(p=>p.slot);
+  for(const x of [49,53,46,0,-48,-44,6,0]){
+   const distance=(c:number[])=>Math.hypot(c[0]*MEADOW_CELL-x,c[1]*MEADOW_CELL);
+   const indices=points.filter(p=>Math.hypot(p.x-x,p.z)<=meadowBudget.high.radius)
+    .sort((a,b)=>distance(a.cell)-distance(b.cell)).map(p=>p.slot);
+   const dirty=indices.flatMap((id,i)=>previous[i]===id?[]:[i]);
+   for(const a of attrs)a.clearUpdateRanges();
+   garden.update(0,x,0);
+   assert.equal(mesh.count,indices.length);
+   for(const [j,a]of attrs.entries()){
+    const size=a.itemSize;
+    const expected=dirty.length?[{start:dirty[0]*size,count:(dirty[dirty.length-1]+1-dirty[0])*size}]:[];
+    assert.deepEqual(a.updateRanges,expected);
+    for(const [i,id]of indices.entries()){
+     assert.deepEqual(a.array.subarray(i*size,i*size+size),source[j].subarray(id*size,id*size+size));
+    }
+   }
+   for(const [i,id]of indices.entries())previous[i]=id;
+  }
+ }finally{
+  for(const [key,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);
+ }
 });

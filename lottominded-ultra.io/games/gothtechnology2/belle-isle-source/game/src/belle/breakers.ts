@@ -5,7 +5,7 @@ import {waveReadGL} from './waveField.ts';
 import {riverWaveGLSL} from './riverWaves.ts';
 
 export type BreakRock={stone:ShoreInstance;nx:number;nz:number;contact?:number[]|null};
-const grid=new WeakMap<T.Scene,{cells:Map<number,BreakRock[]>;geometry:T.BufferGeometry}>();
+const grid=new WeakMap<T.Scene,{cells:Map<number,BreakRock[]>;contact:(rock:BreakRock)=>number[]|null}>();
 const key=(x:number,z:number)=>Math.floor(x/64)*4096+Math.floor(z/64);
 export function indexBreakers(scene:T.Scene,rocks:BreakRock[],geometry:T.BufferGeometry){
  const cells=new Map<number,BreakRock[]>();
@@ -16,29 +16,52 @@ export function indexBreakers(scene:T.Scene,rocks:BreakRock[],geometry:T.BufferG
   if(!cells.has(k))cells.set(k,[]);
   cells.get(k)!.push(rock);
  }
- grid.set(scene,{cells,geometry});
+ grid.set(scene,{cells,contact:prepareStrikePoint(geometry)});
 }
 
-// Intersect the transformed, fractured triangle edges with the waterline.
-// Cache the most exposed point. No tests against interior fieldstones or sand.
-export function strikePoint(rock:BreakRock,geometry:T.BufferGeometry){
- const {stone:s,nx,nz}=rock,m=new T.Object3D();
- m.rotation.set(.25*Math.sin(s.x*.78+s.z),s.yaw,.31*Math.sin(s.z*.83-s.x), 'YXZ');
- m.scale.set(s.sx,s.sy,s.sz);m.position.y=s.y;m.updateMatrix();
- const p=geometry.attributes.position,idx=geometry.index;
- const a=new T.Vector3(),b=new T.Vector3(),hit=new T.Vector3();
- let best=-Infinity,top=-Infinity;
- for(let i=0;i<(idx?.count??p.count);i++){
-  const j=i%3===2?i-2:i+1;
-  a.fromBufferAttribute(p,idx?idx.getX(i):i).applyMatrix4(m.matrix);
-  b.fromBufferAttribute(p,idx?idx.getX(j):j).applyMatrix4(m.matrix);
-  top=Math.max(top,a.y);
-  if((a.y>0)===(b.y>0))continue;
-  a.lerp(b,a.y/(a.y-b.y));
-  const d=a.x*nx+a.z*nz-.19*Math.abs(a.x*nz-a.z*nx);
-  if(d>best){best=d;hit.copy(a);}
+// Build a CPU-only index for repeated positions. The original directed edges
+// and their order still decide the contact, including ties.
+export function prepareStrikePoint(geometry:T.BufferGeometry){
+ const position=geometry.attributes.position,index=geometry.index;
+ const points:number[]=[],pointIds=new Map<string,number>();
+ const ids=new Uint32Array(index?.count??position.count);
+ const coordinate=(value:number)=>Object.is(value,-0)?'-0':String(value);
+ for(let i=0;i<ids.length;i++){
+  const vertex=index?index.getX(i):i;
+  const x=position.getX(vertex),y=position.getY(vertex),z=position.getZ(vertex);
+  const key=coordinate(x)+','+coordinate(y)+','+coordinate(z);
+  let slot=pointIds.get(key);
+  if(slot===undefined){slot=points.length;points.push(x,y,z);pointIds.set(key,slot);}
+  ids[i]=slot;
  }
- return best>0&&top>.13?[s.x+hit.x,s.z+hit.z,nx,nz]:null;
+ const transformed=new Float64Array(points.length);
+ const transform=new T.Object3D(),point=new T.Vector3();
+ return (rock:BreakRock)=>{
+  const {stone:s,nx,nz}=rock;
+  transform.rotation.set(.25*Math.sin(s.x*.78+s.z),s.yaw,.31*Math.sin(s.z*.83-s.x),'YXZ');
+  transform.scale.set(s.sx,s.sy,s.sz);
+  transform.position.y=s.y;
+  transform.updateMatrix();
+  for(let i=0;i<points.length;i+=3){
+   point.set(points[i],points[i+1],points[i+2]).applyMatrix4(transform.matrix);
+   transformed[i]=point.x;transformed[i+1]=point.y;transformed[i+2]=point.z;
+  }
+  let best=-Infinity,top=-Infinity,hitX=0,hitZ=0;
+  for(let i=0;i<ids.length;i++){
+   const a=ids[i],b=ids[i%3===2?i-2:i+1],ay=transformed[a+1],by=transformed[b+1];
+   top=Math.max(top,ay);
+   if((ay>0)===(by>0))continue;
+   const t=ay/(ay-by),ax=transformed[a],az=transformed[a+2];
+   const x=ax+(transformed[b]-ax)*t,z=az+(transformed[b+2]-az)*t;
+   const d=x*nx+z*nz-.19*Math.abs(x*nz-z*nx);
+   if(d>best){best=d;hitX=x;hitZ=z;}
+  }
+  return best>0&&top>.13?[s.x+hitX,s.z+hitZ,nx,nz]:null;
+ };
+}
+
+export function strikePoint(rock:BreakRock,geometry:T.BufferGeometry){
+ return prepareStrikePoint(geometry)(rock);
 }
 
 const vertex=`
@@ -147,7 +170,7 @@ export function attachBreakers(scene:T.Scene,height:T.Texture,gridScale:{value:n
      if(count===capacity)break;
      if(rock.contact===undefined){
       if(!budget){pending=true;continue;}
-      budget--;rock.contact=strikePoint(rock,index.geometry);
+      budget--;rock.contact=index.contact(rock);
      }
      if(!rock.contact)continue;
      contacts.array.set(rock.contact,4*count);radii.setX(count++,s.sx);

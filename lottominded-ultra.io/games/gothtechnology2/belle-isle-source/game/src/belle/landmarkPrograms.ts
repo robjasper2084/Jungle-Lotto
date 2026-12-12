@@ -2,13 +2,33 @@ import type {Camera, Object3D, Scene, WebGLRenderer} from 'three';
 import {yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
-type LandmarkProgram = {
+export type LandmarkProgram = {
  program: WebGLProgram;
  getUniforms(): unknown;
 };
 // Cache only successfully linked/reflected Three program wrappers with the
 // exact GL handle in the current GPU lifetime. New variants still compile.
-const verifiedPrograms=new WeakMap<AbortSignal,WeakMap<LandmarkProgram,WebGLProgram>>();
+type ProgramReceipt={handle:WebGLProgram;reflect:LandmarkProgram['getUniforms']};
+const verifiedPrograms=new WeakMap<AbortSignal,WeakMap<LandmarkProgram,ProgramReceipt>>();
+export function assertWarmProgramIdentity(entry:LandmarkProgram,handle:WebGLProgram,reflect:LandmarkProgram['getUniforms']){
+ if(entry.program!==handle||entry.getUniforms!==reflect)throw Error('Shader program changed during preparation');
+}
+
+/** A receipt is valid only for this exact Three wrapper and linked GL handle
+ * in the current, non-aborted GPU lifetime. It is not a material/cache-key
+ * substitute and cannot authorize skipping a required render or compile. */
+export function hasVerifiedWarmProgram(epoch:AbortSignal,entry:LandmarkProgram,handle:WebGLProgram){
+ const receipt=verifiedPrograms.get(epoch)?.get(entry);
+ return !epoch.aborted&&entry.program===handle&&receipt?.handle===handle&&receipt.reflect===entry.getUniforms;
+}
+/** Call only after successful link status, Three reflection and deadline /
+ * context checks. Never record a failed, replaced or cancelled program. */
+export function rememberVerifiedWarmProgram(epoch:AbortSignal,entry:LandmarkProgram,handle:WebGLProgram,reflect:LandmarkProgram['getUniforms']){
+ if(epoch.aborted)throw epoch.reason;
+ assertWarmProgramIdentity(entry,handle,reflect);
+ let verified=verifiedPrograms.get(epoch);if(!verified){verified=new WeakMap();verifiedPrograms.set(epoch,verified);}
+ verified.set(entry,{handle,reflect});
+}
 
 /** Three r185 compileAsync polls only the last program of each material. A
  * material shared by ordinary and batched meshes can own several programs.
@@ -54,31 +74,43 @@ export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=prepar
 async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal){
  assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext(),parallel=gl.getExtension('KHR_parallel_shader_compile');
- let verified=verifiedPrograms.get(epoch);if(!verified){verified=new WeakMap();verifiedPrograms.set(epoch,verified);}
- const programs=new Set<LandmarkProgram>();
- for(const program of entries)if(verified.get(program)!==program.program||!verified.has(program))programs.add(program);
- if(!programs.size)return;
+ const inventory=new Map<LandmarkProgram,ProgramReceipt>();
+ for(const entry of entries)inventory.set(entry,{handle:entry.program,reflect:entry.getUniforms});
+ const programs=new Map([...inventory].filter(([entry,{handle}])=>!hasVerifiedWarmProgram(epoch,entry,handle)));
+ if(!programs.size){assertPreparationEpoch(renderer,epoch);return;}
  gl.flush();
- const deadline = performance.now() + 45000;
- let sliceStart = performance.now();
- while (programs.size) {
+ const deadline=performance.now()+45000;
+ const checkCurrent=()=>{
   assertPreparationEpoch(renderer,epoch);
-  if (gl.isContextLost()) throw new Error('WebGL context lost while preparing landmark shaders');
-  if (performance.now() >= deadline) throw new Error('Landmark shader preparation timed out');
-  for (const entry of programs) {
-   if (parallel && !gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR)) continue;
-   if (!gl.getProgramParameter(entry.program, gl.LINK_STATUS)) throw new Error('Landmark shader failed to link');
-   // In r185 getUniforms() also initializes the attribute cache on first use.
-   const handle=entry.program;
-   entry.getUniforms();assertPreparationEpoch(renderer,epoch);
-   if(entry.program!==handle)throw Error('Landmark program changed during reflection');
-   verified.set(entry,handle);programs.delete(entry);
-   if (performance.now() - sliceStart >= 8) {
-    await yieldStartupTask();assertPreparationEpoch(renderer,epoch);
-    sliceStart = performance.now();
+  if(gl.isContextLost())throw Error('WebGL context lost while preparing landmark shaders');
+  if(performance.now()>=deadline)throw Error('Landmark shader preparation timed out');
+ };
+ const checkEntry=(entry:LandmarkProgram,{handle,reflect}:ProgramReceipt)=>{checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);};
+ let sliceStart=performance.now();
+ while(programs.size){
+  checkCurrent();
+  for(const [entry,receipt] of programs){
+   const {handle,reflect}=receipt;checkEntry(entry,receipt);
+   if(parallel){
+    const complete=gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR);
+    checkEntry(entry,receipt);if(!complete)continue;
+   }
+   const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);
+   checkEntry(entry,receipt);
+   if(!linked)throw Error('Landmark shader failed to link');
+   // Check the exact handle and reflection method before and after each
+   // synchronous driver call. A timer cannot interrupt native blocking.
+   reflect.call(entry);checkEntry(entry,receipt);
+   rememberVerifiedWarmProgram(epoch,entry,handle,reflect);programs.delete(entry);
+   if(performance.now()-sliceStart>=8){
+    await yieldStartupTask();checkCurrent();sliceStart=performance.now();
    }
   }
-  if (programs.size) await new Promise(resolve => setTimeout(resolve, 10));
+  if(programs.size)await new Promise(resolve=>setTimeout(resolve,10));
  }
- assertPreparationEpoch(renderer,epoch);
+ checkCurrent();
+ for(const [entry,receipt] of inventory){
+  checkEntry(entry,receipt);
+  if(!hasVerifiedWarmProgram(epoch,entry,receipt.handle))throw Error('Shader readiness changed before handoff');
+ }
 }

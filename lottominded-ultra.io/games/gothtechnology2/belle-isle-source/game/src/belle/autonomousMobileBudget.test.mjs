@@ -19,15 +19,15 @@ const allocatedGeometryBytes=mesh=>{
  const g=mesh.geometry;
  return Object.values(g.attributes).reduce((n,a)=>n+(a.array?.byteLength??0),0)+(g.index?.array?.byteLength??0);
 };
-test('160s island traffic: ten cars, safe parking phases, bounded static parking assets',async()=>{
+test('160s island traffic: four cars, safe parking phases, bounded static parking assets',async()=>{
  const warm=performance.now();
  const generated=routes(map,[],{signs:[],crossings:[]},[],()=>2);
  const sim=traffic(generated,terrain,map);
  const scene=new Scene(),parking=makeParkingBayScene(scene,terrain);
  for(const car of sim.vehicles)if(car.parkBay)parking.ensure(car.parkBay);
- assert.equal(sim.vehicles.length,10);
- assert.equal(sim.diagnostics().cadillacs,2);
- assert.equal(sim.diagnostics().chryslers,8);
+ assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','chrysler-black','chrysler-red']);
+ assert.equal(sim.diagnostics().cadillacs,1);
+ assert.equal(sim.diagnostics().chryslers,3);
  assert.ok(sim.fleet.bays.length>=2);
  const geometryBytes=parking.group.children.reduce((sum,mesh)=>sum+allocatedGeometryBytes(mesh),0);
  const parkingDraws=parking.group.children.length;
@@ -100,16 +100,16 @@ test('160s island traffic: ten cars, safe parking phases, bounded static parking
   roadsVisited:[...routed].length,
   note:'Node host CPU, V8 heap and event-loop proxy; not thermal, battery, physical iPhone, or GPU memory evidence.'};
  console.log('AUTONOMOUS_MOBILE_BUDGET='+JSON.stringify(report));
- assert.deepEqual([...counts],[10]);
+ assert.deepEqual([...counts],[4]);
  assert.equal(collisionProximity,0,'ambient cars must not overlap closer than 1.5m');
  assert.ok(Math.max(0,...longestStopSeconds.values())<20,
   'no autonomous car may stay clogged in the moving lane for 20 seconds');
  assert.ok(sim.vehicles.every(v=>v.spin-(initialTravel.get(v)??0)>150),
-  'all ten autonomous cars must continue traveling, not become permanently stationary');
+  'all four autonomous cars must continue traveling, not become permanently stationary');
 
  assert.ok(seen.get('cadillac')?.has('parked'),'gray Cadillac must autonomously park');
  assert.ok(seen.get('cadillac')?.has('predepart'),'gray Cadillac must prepare to leave');
- assert.ok(seen.get('hydraulic-cadillac')?.has('parked'),'second Cadillac must park');
+ assert.equal(seen.has('hydraulic-cadillac'),false,'the red hydraulic Cadillac stays out of the ambient fleet');
  assert.ok(maxStepMs<1000,'no single unthrottled physics step may stall for one whole second');
  assert.ok(endHeap-initialHeap<256*MB,'160s traffic heap growth must stay below 256 MiB');
  parking.dispose();
