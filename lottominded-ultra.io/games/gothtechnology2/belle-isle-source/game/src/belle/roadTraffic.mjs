@@ -47,7 +47,7 @@ export function streets(scene,map,terrain,city,street,junctions){
   access?.prepareTrunkGeometry();
   // Prime the JS collision path at the actual parking bay under cover.
   // Leave the live car state, panel masks and parking schedule untouched.
-  if(ride&&access&&bay&&!ride.model.visible&&!preparedTrunks.has(ride)){
+  if(ride&&access&&bay&&!preparedTrunks.has(ride)){
    preparedTrunks.add(ride);
    const model=ride.model,position=model.position.clone(),heading=model.rotation.y;
    const ground=terrain.height(bay.x,bay.z);

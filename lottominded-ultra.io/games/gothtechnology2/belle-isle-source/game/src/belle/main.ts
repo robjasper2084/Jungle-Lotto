@@ -444,6 +444,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      else await world.prepareNearbyBerths(x,z,view);
      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
      world.update(clock,x,z,view,false,false);
+     // Use the existing covered tablet view to prime the parked car on High.
+     if(touchBerth&&graphics.value==='high')await preloadBridgeCadillac(scene);
      if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
       sceneWarmup.primeIsland();
       const [jetson,cadillac,hoodie]=await Promise.all([
