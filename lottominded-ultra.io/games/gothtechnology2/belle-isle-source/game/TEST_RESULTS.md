@@ -16,6 +16,8 @@ GPT-6 tested the paired iPad13,4 running iPadOS 27.0.1 with Safari Remote Automa
 
 Both drives reached 41 MPH. The first two windows together averaged 18.22 Hz over 180.030 seconds. They passed startup without automatic graphics recovery. The 40 ms p95 goal remains unmet. Loader animation still paused for up to 4.976 and 5.009 seconds. Lighting preparation varied from 25.464 s in the intermediate run to 2.130 and 2.020 s in these runs. The small sample does not isolate the cause of the timing variation.
 
+The release branch integrated these changes with production base 2e21f3445. GPT-6.2 Sol checked TypeScript and ran 235 targeted tests against the integrated source, including the exact historical replay and mutation checks. The physical iPad measurements above were taken before this integration.
+
 ### Leave and reopen failure
 
 The additional run navigated to about:blank, then to a new game document. Safari reported a persisted first page with an intact context. The new document lost WebGL during rider shadows at 139.890 s. The automatic retry spent 45.585 s in lighting preparation and reported a graphics warmup GPU completion timeout when checked at 201.331 s on its own clock. This path failed, with no valid driving sample. The test demonstrates intermittent startup failure despite the two successful entries above. The material and shader changes are local and unqualified for release.

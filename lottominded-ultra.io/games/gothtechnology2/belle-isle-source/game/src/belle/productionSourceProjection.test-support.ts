@@ -35,8 +35,11 @@ const riverInputs:Readonly<Partial<Record<string,Projection>>>=river.inputs;
 const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
 const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
 const ipadStartupInputs:Readonly<Partial<Record<string,Projection>>>=ipadStartup.inputs;
+export function reviewedIpadStartupSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,ipadStartupInputs[file]);
+}
 export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,reverseExact(file,bytes,ipadStartupInputs[file]),explorationInputs[file]);
+ return reverseExact(file,reviewedIpadStartupSource(file,bytes),explorationInputs[file]);
 }
 export function reviewedShoreSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedExplorationSource(file,bytes),shoreInputs[file]);
