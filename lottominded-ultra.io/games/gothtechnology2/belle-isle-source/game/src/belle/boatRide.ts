@@ -27,7 +27,7 @@ import {MaritimeHullAppearance} from './maritimeAppearance.ts';
 import {loadBoatSkins,saveBoatSkins,resolveBoatSkin} from './boatSkinPreferences.ts';
 import {installBoatSkinSettings} from './boatSkinSettings.ts';
 import {parseSkyEnvironment,type SkyEnvironment} from './skyEnvironment.ts';
-type Hooks={view?:(view:SurfaceView|'center')=>void;pad?:ReturnType<typeof createBoatPad>;allowed:()=>boolean;enter:()=>void;exit:()=>void;night:()=>number;prepareMaterial?:Parameters<typeof applyRealisticMaterials>[2]};
+type Hooks={view?:(view:SurfaceView|'center')=>void;pad?:ReturnType<typeof createBoatPad>;allowed:()=>boolean;enter:()=>void;exit:()=>void;mainMenu?:()=>void;night:()=>number;prepareMaterial?:Parameters<typeof applyRealisticMaterials>[2]};
 function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<typeof applyRealisticMaterials>[2],ski=false){
  const required=(name:string)=>{const node=group.getObjectByName(name);if(!node)throw Error('Boat asset is missing '+name);return node;};
  const eye=required('Driver_Eye'),hip=required('Driver_Hip'),wheel=required('Helm_Wheel'),panel=required('Cockpit_Display');if(!(panel instanceof T.Mesh))throw Error('Boat instrument panel must be a mesh');
@@ -119,7 +119,7 @@ export class BoatRide{
     return new T.Vector3(c*dx-s*dz,.9,s*dx+c*dz);
    });
   }
-  this.pad=hooks.pad??createBoatPad({allowed:()=>this.riding&&this.hooks.allowed(),camera:()=>document.getElementById('view')?.click(),action:()=>this.exit()});
+  this.pad=hooks.pad??createBoatPad({allowed:()=>this.riding&&this.hooks.allowed(),camera:()=>document.getElementById('view')?.click(),action:()=>this.exit(),mainMenu:hooks.mainMenu});
   if(hooks.view)this.showView=installWaterViews(this.pad.d,surfaceViews,view=>{
    if(this.riding&&this.hooks.allowed())hooks.view!(view);
   });

@@ -102,7 +102,7 @@ export function createMobileHud(h:Hooks){
  const syncLayout=()=>{
   const body=document.body;
   const enabled=floating.checked&&body.classList.contains('touch-controls')&&
-   !body.matches('.at-start,.coop-playing,.royale-camera-mode,.island-trial,.is-fishing,.on-boat,.sunset-showcase,.dashboard-tuning');
+   !body.matches('.at-start,.coop-playing,.royale-camera-mode,.island-trial,.is-fishing,.sunset-showcase,.dashboard-tuning');
   body.classList.toggle('belle-float',enabled);
   if(edit instanceof HTMLButtonElement)edit.disabled=body.classList.contains('at-start');
  };
