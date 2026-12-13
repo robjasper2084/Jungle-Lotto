@@ -15,19 +15,19 @@ test('the four island scenes keep a location-aware order',()=>{
   assert.notEqual(shuffle('river',previous,()=>seed)[0],'grove');
  }
 });
-test('successive visits rotate the lead dive and retain every chapter once',()=>{
+test('every visit opens on MacArthur Bridge, rotates the first dive and retains every chapter once',()=>{
  let previous='';
  for(const first of ['launch-dive','perch-patrol','surface-run','launch-dive']){
   const order=loadingPlaylist('marina','grove',new URLSearchParams(),previous);
-  assert.equal(order[0],first);
-  assert.deepEqual(order.slice(3,6),['bridge-approach','onboard','harbor']);
+  assert.deepEqual(order.slice(0,2),['bridge-approach',first]);
+  assert.deepEqual(order.slice(4,6),['onboard','harbor']);
   assert.deepEqual(order.slice().sort(),Object.keys(shots).sort());
   assert.equal(order.length*chapterSeconds,63);
   previous=first;
  }
 });
 test('short and preserve previews retain their requested first shot',()=>{
- assert.deepEqual(loadingPlaylist('marina','sprint',new URLSearchParams('reel=short')),['harbor']);
+ assert.deepEqual(loadingPlaylist('marina','sprint',new URLSearchParams('reel=short')),['bridge-approach']);
  assert.deepEqual(loadingPlaylist('marina','grove',new URLSearchParams('loading=preserve&reel=short')),['grove']);
  assert.equal(loadingPlaylist('marina','grove',new URLSearchParams('loading=preserve'))[0],'grove');
 });

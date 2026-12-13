@@ -26,12 +26,13 @@ export function shuffle(area:string,previous:string,random=Math.random):LocalSho
 export function loadingPlaylist(area:string,previous:string,query:URLSearchParams,lastDive=''){
  const preserve=query.get('loading')==='preserve';
  const locations=shuffle(preserve?'preserve':area,preserve?'':previous);
- if(query.get('reel')==='short')return locations.slice(0,1);
  const diveOrder=Object.keys(dives) as (keyof typeof dives)[];
  const next=(diveOrder.findIndex(id=>id===lastDive)+1)%diveOrder.length;
  const opening=diveOrder.slice(next).concat(diveOrder.slice(0,next));
- const island:Shot[]=['bridge-approach','onboard',...locations];
- return preserve?['grove' as const,...opening,...island.filter(id=>id!=='grove')]:[...opening,...island];
+ const reel:Shot[]=['bridge-approach',...opening,'onboard',...locations];
+ // Only the explicit nature preview should override the bridge opener.
+ const ordered=preserve?['grove' as const,...reel.filter(id=>id!=='grove')]:reel;
+ return query.get('reel')==='short'?ordered.slice(0,1):ordered;
 }
 export function loadingArea(map:ParkMap,x:number,z:number,marine:boolean):Area{
  if(marine)return 'course';

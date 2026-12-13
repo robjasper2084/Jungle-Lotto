@@ -17,6 +17,7 @@ export function loadingFilm(screen:HTMLElement){
  const query=new URLSearchParams(location.search);
  const order=loadingPlaylist(read(zoneKey),read('belle-last-shot'),query,read('belle-last-dive'));
  const firstLocal=order.find(isLocalShot);
+ const firstDive=order.find(isDive);
  let recovering=false;
  try{recovering=Date.now()-Number(sessionStorage.getItem('belle-gpu-retry'))<15000}catch{}
  const count=order.length;
@@ -35,7 +36,7 @@ export function loadingFilm(screen:HTMLElement){
   title.textContent=shots[order[i]];
   screen.dataset.shot=order[i];
   if(started&&order[i]===firstLocal)write('belle-last-shot',order[i]);
-  if(started&&i===0&&isDive(order[i]))write('belle-last-dive',order[i]);
+  if(started&&order[i]===firstDive)write('belle-last-dive',order[i]);
  }
  function play(){
   if(!video||done)return;
