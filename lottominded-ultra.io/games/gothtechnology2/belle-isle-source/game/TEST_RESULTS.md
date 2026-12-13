@@ -1,5 +1,14 @@
 # Belle Isle test evidence
 
+## iPad renderer on reopen and opening video · 2026-12-13 · local
+
+GPT-6.2 Sol tested the physical M1 iPad with Safari Remote Automation. The gameplay source was based on `9ca1c2e7` with the released opening media from `923357f73`. TypeScript and 111 targeted tests passed. The build retained the authored render settings and deadlines. The Cadillac cabin reuses frame transforms and one cabin inverse for both head anchors.
+
+- On iPad, leaving the document releases WebGL even when Safari caches the page. Back loads a new document when the old renderer was retired. Changing tab visibility alone leaves the current ride active.
+- This local test used two automatic iPad chapters. The merged version retains the full reel and overlapping world assembly from #437. The existing full-reel and story links still play their selected cuts. The menu videos wait for the picker. The drone shot plays once and keeps its last frame visible. In an isolated menu check on the iPad, the actual video ended at 9.959 s and held that frame across a two-second check, with its loop property false.
+- The previous local candidate `main-C_G-xQ_6.js` reached the picker at 228.208 s, beyond the 180 s limit. Its 90.035 s Cadillac drive averaged 17.06 FPS with p95 82 ms and one 2,268 ms stall.
+- The final candidate `main-BC8CYuvz.js` failed fresh startup during river optics preparation at 227.015 s. On leave and reopen, Safari retained the old page and reported its GPU context released. The new page retained an active WebGL context and hit the GPU warmup timeout during rider shadows at 134.869 s. No final-build FPS measurement was possible. The result remains unqualified for release.
+
 ## Detroit Live Earth on M1 iPad · December 12, 2026
 
 GPT-6 tested Pages #418 (665172a94f50e9d0e546f659a3638596eb5f3ed1) and two private builds via Safari Remote Automation on a physical iPad13,4 running iPadOS 27.0.1. All three 90-second forward rides ran with Live Earth active, High graphics, 30 fps cap, automatic AA, pixel ratio 1.5 and scale 1. All samples were retained. The full 28 seconds of footage played in every run.

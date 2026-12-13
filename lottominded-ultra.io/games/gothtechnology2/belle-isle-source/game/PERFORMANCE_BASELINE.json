@@ -134,6 +134,49 @@
   "acceptedNativeBaseline": null,
   "diagnostics": [
     {
+      "scope": "Physical iPad navigation, opening reel and Cadillac cabin",
+      "model": "GPT-6.2 Sol",
+      "date": "2026-12-13",
+      "baseCommit": "9ca1c2e772c8e9c3cf7140a8811a0162802a9c67",
+      "openingMediaCommit": "923357f73ae8c05fb74fcc44cdc4a6741939ec85",
+      "build": "main-BC8CYuvz.js",
+      "distBytes": 295007769,
+      "distFiles": 296,
+      "distManifestSha256": "01faa355b13aa8b6eff48296b5efdc85e7c664b6b59304fd00db88df7491912b",
+      "device": "iPad13,4",
+      "os": "27.0.1",
+      "testsPassed": 111,
+      "loop": {
+        "isolatedMenu": true,
+        "loop": false,
+        "ended": true,
+        "timeSeconds": 9.959,
+        "observedHoldSeconds": 2
+      },
+      "first": {
+        "riverOpticsErrorPageMs": 227015,
+        "pass": false
+      },
+      "reopen": {
+        "oldPagePersisted": true,
+        "oldWebGLContextLostIntentionally": true,
+        "newWebGLContextLost": false,
+        "shadowGpuTimeoutPageMs": 134869,
+        "pass": false
+      },
+      "previousTrial": {
+        "build": "main-C_G-xQ_6.js",
+        "selectorMs": 228208,
+        "fps": 17.06,
+        "p95Ms": 82,
+        "maxFrameMs": 2268,
+        "framesOver250Ms": 1
+      },
+      "finalDrive": null,
+      "qualified": false,
+      "localOnly": true
+    },
+    {
       "scope": "Tablet shader verification, texture sharing and 90 second hydraulic Cadillac drive",
       "model": "GPT-6",
       "date": "2026-12-12",

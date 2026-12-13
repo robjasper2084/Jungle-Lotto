@@ -32,6 +32,7 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   return video;
  }
  const flight=movie('island-flight'),logo=movie('explorer-chrome');
+ flight.loop=false;
  // The flight dissolves from sunrise to blue hour in a single stream.
  // Keep its last frame visible when playback ends, including on view changes.
  logo.onended=()=>logo.classList.remove('playing');
@@ -40,6 +41,7 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   title.setAttribute('aria-label','Belle Isle Explorer');
   title.replaceChildren(mark,logo);title.classList.add('chrome-title');sync();
  }).catch(()=>{}); // Keep the accessible text title if its artwork is unavailable.
+ const tablet=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
  const saveData=(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData;
  function playback(video:HTMLVideoElement,file:string,active:boolean){
   if(screen.hidden||screen.dataset.state==='leaving'){
@@ -53,6 +55,8 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   if(!video.hasAttribute('src'))video.src=new URL(import.meta.env.VITE_REEL_BASE+file,document.baseURI).href;
   if(video.paused)void video.play().catch(()=>{/* Posters remain usable if autoplay is blocked. */});
  }
+ // Let the iPad finish compiling before decoding the menu videos.
+ // The same posters cover startup and both animations remain in the ready menu.
  function sync(){
   const ready=screen.dataset.state==='ready';
   const above=!ready||select.value==='above';
@@ -60,7 +64,7 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   layer.hidden=!above;
   if(above)screen.dataset.landscape='above';else delete screen.dataset.landscape;
   next.title=above?'Show 3D flyover':'Next flyover view';
-  const moving=!saveData&&!document.hidden&&(ready||screen.dataset.state==='loading')&&
+  const moving=!saveData&&!document.hidden&&(ready||(!tablet&&screen.dataset.state==='loading'))&&
    !screen.classList.contains('motion-off')&&!document.querySelector('dialog[open]');
   playback(flight,'island-flight.mp4',moving&&above);
   playback(logo,'explorer-chrome.mp4',moving&&logo.isConnected&&!screen.classList.contains('scenic')&&title.offsetHeight>0);
