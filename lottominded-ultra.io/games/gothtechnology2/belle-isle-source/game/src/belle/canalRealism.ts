@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {inheritAtmosphereProgram} from './atmosphereProgramIdentity.ts';
 import type {CanalEcologyMargin, CanalEcologyPlan, CanalEcologyZone} from './canalEcologyPlan.ts';
+import {getShoreSurfaces} from './shoreStone.ts';
 import {segment, type ParkMap} from './terrain.ts';
 import {getDisplayedWater, INLAND_WATER_DATUM} from './displayedWater.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
@@ -142,12 +143,39 @@ for(int zone=0;zone<3;zone++)if(zone<canalFinishZoneCount){
  canalFinishMask=max(canalFinishMask,1.-smoothstep(max(0.,area.z-5.),area.z,distanceToZone));
 }`;
 
-function bankFinish(scope: BankScope) {
+// World-space UVs stay fixed while the camera moves. Sample the mapped
+// zones only, with screen derivatives taken before the varying mask.
+const surfaceFinish = {
+ zones: `
+ vec2 shoreUV=mat2(.8,.6,-.6,.8)*p.xz*.68;
+ vec2 shadeU=mat2(.8,.6,-.6,.8)*bankDX.xz*.68;
+ vec2 shadeV=mat2(.8,.6,-.6,.8)*bankDY.xz*.68;
+ vec3 loam=textureGrad(bankSoil,shoreUV,shadeU,shadeV).rgb;
+ vec3 fines=textureGrad(bankSand,p.xz*.51,bankDX.xz*.51,bankDY.xz*.51).rgb;
+ float toe=1.-smoothstep(.03,.43,edge+(stain-.5)*.20);
+ float bare=1.-smoothstep(.64,.96,edge);
+ vec3 soil=mix(loam*1.12,fines*vec3(.66,.71,.72),toe);
+ diffuseColor.rgb=mix(diffuseColor.rgb,soil,canalFinishMask*bare*.87);`,
+ woodside: `
+ // The color pass precedes Three's normal setup. Project from the
+ // actual transformed triangle, including its instance rotation.
+ vec3 face=cross(bankDX,bankDY);
+ vec3 weights=face*face/max(1e-24,dot(face,face));
+ weights*=weights;
+ weights/=max(.0001,weights.x+weights.y+weights.z);
+ vec3 stone=weights.x*textureGrad(bankRock,p.zy,bankDX.zy,bankDY.zy).rgb
+           +weights.y*textureGrad(bankRock,p.xz,bankDX.xz,bankDY.xz).rgb
+           +weights.z*textureGrad(bankRock,p.xy,bankDX.xy,bankDY.xy).rgb;
+ diffuseColor.rgb=mix(diffuseColor.rgb,stone,canalFinishMask*.88);`,
+};
+
+function bankFinish(scope: BankScope, textured:boolean) {
  return `${scope === 'zones' ? bankZoneMask : 'float canalFinishMask=1.;'}
 // Derivatives stay outside the branch so pixels at the edge of a zone
 // use the same filter as their active neighbours.
 vec3 canalFinishFootprint=fwidth(canalFinishWorld);
 canalFinishMask*=canalFinishEnabled;
+${textured?'vec3 bankDX=dFdx(canalFinishWorld),bankDY=dFdy(canalFinishWorld);':''}
 if(canalFinishMask>0.){
  vec3 p=canalFinishWorld;
  float stain=.5+.5*sin(dot(p.xz,vec2(1.47,.93)))*sin(dot(p.xz,vec2(.68,-1.96)));
@@ -157,6 +185,7 @@ if(canalFinishMask>0.){
  float deposit=(1.-smoothstep(.16,.56,abs(edge-.15)))*(.30+.70*stain);
  float grainFilter=1.-smoothstep(.45,2.3,dot(canalFinishFootprint,vec3(34.,58.,30.)));
  float grain=sin(dot(p,vec3(34.,17.,13.)))*sin(dot(p,vec3(-16.,58.,30.)))*grainFilter;
+ ${textured?surfaceFinish[scope]:''}
  vec3 finish=mix(vec3(1.),vec3(.78,.84,.85),wet*.64);
  finish*=mix(vec3(1.),vec3(1.10,1.02,.85),deposit*.31);
  finish*=mix(vec3(1.),vec3(.66,.79,.48),moss*.55);
@@ -179,6 +208,7 @@ export function installCanalBankFinish(scene: T.Scene, zones: readonly CanalEcol
  if (zones.length > 3 || zones.some(z => ![z.x,z.z,z.radius].every(Number.isFinite) || z.radius <= 0 || z.radius > 80)) {
   throw Error('Invalid bounded canal bank zones');
  }
+ const skins=getShoreSurfaces(scene);
  const usage = new Map<T.MeshStandardMaterial, {scope: BankScope | undefined; meshes: Set<T.Mesh>}>();
  scene.traverse(object => {
   if (!(object instanceof T.Mesh)) return;
@@ -215,7 +245,8 @@ export function installCanalBankFinish(scene: T.Scene, zones: readonly CanalEcol
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey;
   const program = key.call(material);
-  const finish = bankFinish(scope);
+  const finish = bankFinish(scope,!!skins);
+  const samplers = !skins ? '' : scope==='zones' ? 'uniform sampler2D bankSoil,bankSand;\n' : 'uniform sampler2D bankRock;\n';
   const varying = 'varying vec3 canalFinishWorld;\n';
   const wrapped: Compile = function (this: T.Material, shader, renderer) {
    compile.call(this, shader, renderer);
@@ -224,12 +255,16 @@ export function installCanalBankFinish(scene: T.Scene, zones: readonly CanalEcol
    const alreadyComposed = shader.uniforms.canalFinishEnabled != null;
    shader.uniforms.canalFinishEnabled = enabled;
    if (scope === 'zones') Object.assign(shader.uniforms, zoneUniforms);
+   if(skins){
+    if(scope==='zones')Object.assign(shader.uniforms,{bankSoil:{value:skins.soil},bankSand:{value:skins.sediment}});
+    else shader.uniforms.bankRock={value:skins.limestone};
+   }
    if (alreadyComposed) return;
    shader.vertexShader = varying + shader.vertexShader.replace('#include <project_vertex>', bankWorld);
-   shader.fragmentShader = varying + 'uniform float canalFinishEnabled;\n' + (scope === 'zones' ? bankZoneUniforms : '')
+   shader.fragmentShader = varying + samplers + 'uniform float canalFinishEnabled;\n' + (scope === 'zones' ? bankZoneUniforms : '')
     + shader.fragmentShader.replace('#include <metalnessmap_fragment>', finish);
   };
-  const wrappedKey = () => program + '|native-canal-bank-finish-v1-' + scope;
+  const wrappedKey = () => program + '|native-canal-bank-finish-v1-' + scope + (skins?'|hf-v1':'');
   saved.set(material, {compile, key, wrapped, wrappedKey});
   material.onBeforeCompile = wrapped;
   material.customProgramCacheKey = wrappedKey;
@@ -240,7 +275,7 @@ export function installCanalBankFinish(scene: T.Scene, zones: readonly CanalEcol
   for (const mesh of owners) meshes.add(mesh);
  }
  return {
-  stats: {meshes: meshes.size, materials: saved.size, extraDraws: 0, extraTextures: 0, renderTargets: 0},
+  stats: {meshes: meshes.size, materials: saved.size, extraDraws: 0, extraTextures: skins ? 3 : 0, renderTargets: 0},
   dispose() {
    if (disposed || !saved.size) return;
    disposed = true;

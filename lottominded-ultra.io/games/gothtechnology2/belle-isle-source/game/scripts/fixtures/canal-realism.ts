@@ -29,13 +29,14 @@ sky.mapping=T.EquirectangularReflectionMapping;
 // sky and lighting for both sides of the component comparison.
 skyRadiance.texture.value=sky;skyRadiance.ready.value=1;
 const pmrem=new T.PMREMGenerator(renderer),environment=pmrem.fromEquirectangular(sky);pmrem.dispose();
-const skins=await loadShoreRockSkins(renderer);
 const noise=new T.DataTexture(new Uint8Array([128,128,128,255]),1,1);noise.needsUpdate=true;
 const camera=new T.PerspectiveCamera(60,1,.1,12000);
 type State={realism:boolean;view:number;quality:string;seconds:number;reduced:boolean;running:boolean};
 const state:State={realism:false,view:0,quality:'high',seconds:4,reduced:matchMedia('(prefers-reduced-motion:reduce)').matches,running:true};
 const wildlife=new URLSearchParams(location.search).get('water')==='wildlife';
-const scene=new T.Scene();scene.background=sky;scene.environment=environment.texture;
+const scene=new T.Scene();
+const skins=await loadShoreRockSkins(renderer,scene);
+scene.background=sky;scene.environment=environment.texture;
 scene.userData.dayProbe={islandDayHDR:{value:sky},islandPhoto:{value:0}};
 scene.userData.bridgeReflection={biMirror:{value:noise},biUV:{value:new T.Matrix4()},biReflect:{value:0}};
 scene.add(new T.HemisphereLight(0xc1d9ee,0x52533b,1.1));
