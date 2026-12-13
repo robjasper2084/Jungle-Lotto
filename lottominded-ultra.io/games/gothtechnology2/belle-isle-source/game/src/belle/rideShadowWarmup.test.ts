@@ -398,3 +398,22 @@ test('tablet bridge view flushes bounded submissions in one full render and stil
  assert.deepEqual(draws,Array.from({length:39},(_,i)=>i));assert.equal(renders,1);
  assert.deepEqual(flushes,[16,32,39]);assert.equal(fences,1);assert.equal(renderer.renderBufferDirect,draw);
 });
+
+test('cold tablet station primes bounded batches once before the unchanged full draw',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();scene.add(rider);
+ const frames:number[][]=[];let clipped=false,fences=0;
+ const gl={isContextLost:()=>false,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}};
+ const draw=(_v:unknown,_s:unknown,_g:unknown,_m:unknown,id:number)=>{frames.at(-1)!.push(id);};
+ const renderer={getContext:()=>gl,shadowMap:{enabled:false},getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>clipped,setScissorTest(v:boolean){clipped=v;},setScissor(){},setRenderTarget(){},
+  renderBufferDirect:draw,render(){
+   assert.equal(clipped,frames.length<3);
+   frames.push([]);
+   for(let i=0;i<78;i++)this.renderBufferDirect(view,scene,null,null,i);
+  }};
+ queueLaunchPrelink(view,true);
+ for(const x of [223,399])await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,x,406,view,true);
+ const all=Array.from({length:78},(_,i)=>i);
+ assert.deepEqual(frames,[all.slice(0,32),all.slice(32,64),all.slice(64),all,all]);
+ assert.equal(fences,5);assert.equal(renderer.renderBufferDirect,draw);assert.equal(clipped,false);
+});

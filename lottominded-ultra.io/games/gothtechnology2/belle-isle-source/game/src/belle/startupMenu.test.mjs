@@ -407,6 +407,29 @@ test('island assembly can start at a native chapter boundary, while full warmup 
  }
 });
 
+test('automatic iPad assembly starts under the trace without ending playback',async()=>{
+ const f=tabletFilm(),v=f.video;
+ let handedOff=false;
+ const ready=f.film.prepareGraphics().then(()=>{handedOff=true;});
+ await f.waitForIslandAssembly(v,ready,true);
+ assert.equal(handedOff,false);assert.equal(v.loads,0);
+ f.film.skip();await new Promise(resolve=>setImmediate(resolve));f.runDelay(80);
+ await ready;assert.equal(handedOff,true);
+});
+
+test('automatic iPad handoff waits for a shot boundary and preserves requested cuts',async()=>{
+ for(const search of ['', '?reel=full','?story=wild-tracks','?loading=preserve']){
+  const f=tabletFilm(search),v=f.video;
+  const ready=f.film.prepareGraphics();
+  f.film.islandAssembled();
+  assert.equal(v.loads,0);
+  v.onended();
+  assert.equal(v.loads,search?0:1);
+  f.film.skip();await new Promise(resolve=>setImmediate(resolve));f.runDelay(80);
+  await ready;
+ }
+});
+
 test('iPad starts on a direct MP4, keeps one decoder and queues one complete original shot at a time',async()=>{
  const f=tabletFilm(),v=f.video,order=[];
  assert.equal(f.workers.length,0);assert.equal(f.requested.length,0);

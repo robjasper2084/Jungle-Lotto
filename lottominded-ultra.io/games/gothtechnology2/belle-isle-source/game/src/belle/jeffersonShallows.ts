@@ -1,3 +1,4 @@
+import {calmSurfaceByRiver,prepareCalmShoal} from './bridgeWaterPrograms.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {districts} from './detroitGround.ts';
@@ -167,6 +168,17 @@ export function installJeffersonShallows(scene:T.Scene,terrain:Terrain,sites:rea
   patch.material=surface(nearMaterial);
  }
  setQuality();
+ if(patch&&near){
+  const live=patch;
+  prepareCalmShoal.set(live,()=>{
+   const calm=calmSurfaceByRiver.get(near);
+   if(!calm||disposed)return;
+   clip(calm);
+   const material=surface(calm);
+   // Never switch the displayed patch or change the current quality.
+   if(live.material!==material)return new T.Mesh(live.geometry,material);
+  });
+ }
  return {stats,setQuality,update(x:number,z:number){
   if(disposed||!patch||!bed||![x,z].every(Number.isFinite))return;
   const visible=plan.accepted.some(p=>Math.hypot(p.x-x,p.z-z)<90);
@@ -180,7 +192,7 @@ export function installJeffersonShallows(scene:T.Scene,terrain:Terrain,sites:rea
    material.needsUpdate=true;
   }
   for(const m of surfaces.values())m.dispose();
-  if(patch){patch.removeFromParent();patch.geometry.dispose();}
+  if(patch){prepareCalmShoal.delete(patch);patch.removeFromParent();patch.geometry.dispose();}
   if(bed){bed.removeFromParent();bed.geometry.dispose();(bed.material as T.Material).dispose();}
  }};
 }

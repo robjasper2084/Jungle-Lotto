@@ -1,5 +1,24 @@
 # Belle Isle test evidence
 
+## M1 iPad Cadillac driving stalls · local · 2026-12-13
+
+Physical iPad13,4 (iPadOS 27.0.1), Safari Remote Automation over LAN. Same Pages flags, release media and Automatic quality policy as the preceding comparison. No timeouts or graphics settings changed.
+
+- A diagnostic drive traced the long bridge stall to first use of six moored boat programs. Draw calls took 2,567 ms on that frame. The retained build prepares the hulls, approaching traffic and shallow water during covered car entry. Automatic car starts defer the underwater pass until a non-car or water launch. The first such switch still needs device timing.
+- main-BfKmsoBl.js reached the picker in 202.506 s, 22.506 s over target. The largest opening frame gap was 11.516 s during rider shadow preparation. Car entry took a further 35.778 s versus 11.619 s before. Combined wait increased from 220.904 to 238.284 s, excluding user input time.
+- First-person hydraulic Cadillac with the radio open, up to 41 mph. 1,567 intervals in 90.059 s averaged 17.40 FPS, p95 85 ms and p99 96 ms. One interval exceeded 250 ms, peaking at 455 ms at 55.712 s versus 2,675 ms before. All five station selections responded. WebGL stayed active. A single comparison against 17.16 FPS does not establish a sustained improvement.
+- Reverted a follow-up with eager river preparation and patrol lights after the river optics deadline expired. TypeScript and 196 targeted tests passed. All 296 rebuilt files matched the tested manifest (4b8d80f6cf51916bda08e9d58a6f63850c0fc04f11490163d16a5621bff51941). Physical evidence is under Detroit-Live-Earth-Panels/review/ipad-m1w-physical in drive-summary.json and result.json.
+
+## iPad bridge warmup and Automatic opening · local · 2026-12-13
+
+Safari Remote Automation on iPad13,4 (iPadOS 27.0.1), LAN build with Pages flags and release media from b45130f6. The default Automatic preset used its existing adaptive settings. Neither the three-second fence nor the island deadline changed.
+
+- Baseline main-C6CvPWsI.js reached the first full bridge station (223,406) but timed out at 314.840 seconds. GPU submission took 3,377 ms before the first poll.
+- Retained main-CyjSrYpG.js overlapped Automatic assembly with the reel, finished the current chapter, primed cold pipelines in covered batches and rendered the original full view. The picker appeared at 209.285 seconds, missing the 180-second target. Rider shadow preparation included a 7.163-second frame gap.
+- In the first-person hydraulic Cadillac with radio open, 1,545 frame intervals over 90.028 seconds averaged 17.16 FPS. The p95 was 86 ms and the maximum 2,675 ms at about 55 seconds. Speed reached 41 mph. The WebGL context remained active. The earlier 17.06 FPS run used a different build and does not establish a significant gain.
+- Rejected main-BlSbjlIQ.js added another cabin and rider view at the landing. The picker appeared at 217.087 seconds. The drive averaged 16.99 FPS with an 85 ms p95 and a 2,685 ms maximum. Removed this extra pass.
+- TypeScript and 169 targeted tests passed on the retained version. All 296 rebuilt files matched the tested SHA-256 manifest (9a5fc71faab3c28953fbf3be88add421d05a186e9b57637ab42b1fee65e799b6). Further work is needed on startup and frame pacing.
+
 ## iPad renderer on reopen and opening video · 2026-12-13 · local
 
 GPT-6.2 Sol tested the physical M1 iPad with Safari Remote Automation. The gameplay source was based on `9ca1c2e7` with the released opening media from `923357f73`. TypeScript and 111 targeted tests passed. The build retained the authored render settings and deadlines. The Cadillac cabin reuses frame transforms and one cabin inverse for both head anchors.

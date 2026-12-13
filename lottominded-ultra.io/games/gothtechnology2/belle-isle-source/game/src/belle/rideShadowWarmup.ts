@@ -1,3 +1,4 @@
+import {prepareCoveredLaunchPrograms} from './softwareLaunchPrograms.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 import {yieldStartupTask} from './startupWork.ts';
 import {takePatrolDraw} from './stagePatrol.ts';
@@ -11,8 +12,8 @@ import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
 
 // A private preparation camera can request prelinking for one covered view.
 // Consume it before yielding so the restore-to-spawn pass stays unchanged.
-const prelinkViews=new WeakSet<Camera>();
-export function queueLaunchPrelink(view:Camera){prelinkViews.add(view);}
+const prelinkViews=new WeakMap<Camera,{coldView:boolean;extra:Object3D[]}>();
+export function queueLaunchPrelink(view:Camera,coldView=false,extra:Object3D[]=[]){prelinkViews.set(view,{coldView,extra});}
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
@@ -26,7 +27,9 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   :undefined;
  if(!light&&!launchView)return;
  const stageColour=launchView?takePatrolDraw(launchView):undefined;
- const prelink=launchView&&prelinkViews.delete(launchView)?new Set<Object3D>():undefined;
+ const queued=launchView&&prelinkViews.get(launchView);
+ const prelink=queued&&new Set(queued.extra);
+ if(launchView)prelinkViews.delete(launchView);
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
  const target=light?new WebGLRenderTarget(1,1):undefined;
@@ -88,6 +91,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     await yieldStartupTask();
     assertPreparationEpoch(renderer,epoch);
     await warmTrafficPrograms(renderer,[...prelink],launchView,scene,true);
+    // On cold bridge and berth views Metal can defer pipeline creation until the
+    // full draw's fence. Prime native bindings in covered batches only here.
+    if(queued?.coldView){
+     await prepareCoveredLaunchPrograms(renderer,scene,rider,launchView,true,queued.extra);
+    }
     await yieldStartupTask();
     assertPreparationEpoch(renderer,epoch);
    }

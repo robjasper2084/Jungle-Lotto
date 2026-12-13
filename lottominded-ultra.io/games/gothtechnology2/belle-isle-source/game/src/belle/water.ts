@@ -1,3 +1,4 @@
+import {calmSurfaceByRiver} from './bridgeWaterPrograms.ts';
 import {waveField,waveReadGL} from './waveField.ts';
 import {coastalWash} from './coastalWash.ts';
 import {attachBreakers} from './breakers.ts';
@@ -165,6 +166,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.66,.65),clamp(washFoam*.4+rippleF
  attachDetroitRiverSurface(scene,farShader,map,riverRealism);attachDetroitRiverSurface(scene,nearShader,map,riverRealism);
  const far:T.Mesh=new T.Mesh(farGeometry,farShader);far.name='Detroit River distant water';scene.add(far);
  const near:T.Mesh=new T.Mesh(new T.PlaneGeometry(RIVER_PATCH_SIZE,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,RIVER_PATCH_SEGMENTS).rotateX(-Math.PI/2),nearShader);near.name='Detroit River rolling waves';near.frustumCulled=false;scene.add(near);
+ calmSurfaceByRiver.set(near,calmWater);
  trimRiverWaveRows(near);
  const waveIndex=near.geometry.getIndex()!,flatIndex=new T.BufferAttribute(flatRiverPatchIndex(),1);
  // Both river materials are opaque. The deck can reject covered river samples,
