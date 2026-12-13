@@ -2,6 +2,8 @@ import {chapterSeconds,loadingStory,type Shot} from './loadingDirector.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'three-wheel':new URL(base+'three-wheel.mp4',document.baseURI).href,
+ formation:new URL(base+'formation.mp4',document.baseURI).href,
  'meadow-gate':new URL(base+'meadow-gate.mp4',document.baseURI).href,
  'club-docks':new URL(base+'club-docks.mp4',document.baseURI).href,
  'park-bike':new URL(base+'park-bike.mp4',document.baseURI).href,
