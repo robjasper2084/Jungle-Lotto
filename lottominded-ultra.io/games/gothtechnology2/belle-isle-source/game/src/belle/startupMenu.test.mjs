@@ -276,7 +276,7 @@ test('an optional preview failure does not block the ready menu',()=>{
  for(const slot of f.setupNode.querySelectorAll('.ride-preview-slot'))assert.equal(slot.getAttribute('data-status'),'Preview unavailable');
 });
 
-function filmFixture(search=''){
+function filmFixture(search='',saved){
  const dom=surface(),{document,window,element}=dom,screen=element('section','welcome');
  document.body.append(screen);screen.append(element('button','startup-motion'));
  const videos=[],workers=[];
@@ -297,7 +297,7 @@ function filmFixture(search=''){
  filmScript.runInNewContext({
   module,exports:module.exports,document,window,URL,URLSearchParams,MediaSource,Worker,performance:{now:()=>now},
   cancelAnimationFrame:dom.clearTimeout,
-  navigator:{connection:{saveData:false}},location:{search},localStorage:storage,sessionStorage:storage,
+  navigator:{connection:{saveData:false}},location:{search},localStorage:saved??storage,sessionStorage:storage,
   setTimeout:dom.setTimeout,clearTimeout:dom.clearTimeout,requestAnimationFrame:callback=>dom.setTimeout(()=>callback(0),16),
  },{timeout:1000});
  return {...dom,screen,videos,workers,advance:ms=>{now+=ms},film:module.exports.loadingFilm(screen)};
@@ -330,8 +330,23 @@ test('a late first frame leaves the coastline visible until playback is ready',(
  f.film.skip();
 });
 
+test('a normal opening advances the story once, with no extra turn on pause, skip or previews',()=>{
+ let previous='',writes=0;
+ const saved={getItem:()=>previous,setItem:(_,value)=>{previous=value;writes++}};
+ for(const id of ['race-day','wild-tracks','below-detroit','sky-circuit','race-day']){
+  const f=filmFixture('',saved);f.film.motion(false);
+  assert.equal(f.screen.dataset.story,id);
+  f.film.motion(true);f.film.motion(false);f.film.skip();
+  for(const query of ['?reel=short','?story=wild-tracks','?loading=preserve']){
+   const preview=filmFixture(query,saved);preview.film.motion(false);preview.film.skip();
+  }
+  assert.equal(previous,id);
+ }
+ assert.equal(writes,5);
+});
+
 test('streaming and native playback tell the same story with titles timed to the video',()=>{
- const story=['bridge-approach','cadillac','one-wheel','meadow-gate','grove','club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run','sprint','onboard','park-bike','lift-off','bridge-flight','fountain-flight','fountain-jet','jetson','glasshouse','last-light'];
+ const story=['bridge-approach','chrysler','one-wheel','meadow-gate','grove','club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run','sprint','onboard','park-bike','lift-off','bridge-flight','fountain-flight','fountain-jet','jetson','glasshouse','last-light'];
  for(const native of [false,true]){
   const f=filmFixture();f.film.motion(false);
   const video=f.videos[0],title=f.screen.querySelector('.loading-take');
@@ -364,7 +379,7 @@ test('default and preserve play the full reel, with the existing short link and 
   if(count===23){
    const files=Array.from(f.workers[0].message,url=>new URL(url).pathname.split('/').pop());
    assert.deepEqual([...files].sort(),[
-    'bridge-approach.mp4','bridge-flight.mp4','cadillac.mp4','city.mp4','club-docks.mp4',
+    'bridge-approach.mp4','bridge-flight.mp4','chrysler.mp4','city.mp4','club-docks.mp4',
     'fountain-flight.mp4','fountain-jet.mp4','glasshouse.mp4',
     'grove.mp4','harbor.mp4','jet-ski.mp4','jetson.mp4','last-light.mp4',
     'launch-dive.mp4','lift-off.mp4','meadow-gate.mp4','onboard.mp4','one-wheel.mp4','park-bike.mp4',

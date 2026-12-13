@@ -1,4 +1,4 @@
-import {chapterSeconds,loadingPlaylist,titles,type Shot} from './loadingDirector.ts';
+import {chapterSeconds,loadingStory,type Shot} from './loadingDirector.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
@@ -11,7 +11,7 @@ const assets:Record<Shot,string>={
  'glasshouse':new URL(base+'glasshouse.mp4',document.baseURI).href,
  'last-light':new URL(base+'last-light.mp4',document.baseURI).href,
  'lift-off':new URL(base+'lift-off.mp4',document.baseURI).href,
- 'cadillac':new URL(base+'cadillac.mp4',document.baseURI).href,
+ 'chrysler':new URL(base+'chrysler.mp4',document.baseURI).href,
  'jet-ski':new URL(base+'jet-ski.mp4',document.baseURI).href,
  'one-wheel':new URL(base+'one-wheel.mp4',document.baseURI).href,
  'speedboat':new URL(base+'speedboat.mp4',document.baseURI).href,
@@ -29,7 +29,11 @@ const assets:Record<Shot,string>={
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
- const order=loadingPlaylist(query);
+ const historyKey='belle-opening-story';
+ let previous='';
+ try{previous=localStorage.getItem(historyKey)??''}
+ catch{try{previous=sessionStorage.getItem(historyKey)??''}catch{/* Private browsing. */}}
+ const {id,titles,order,rotate}=loadingStory(query,previous);
  // MediaSource concatenates the clips. Native playback restarts the clock
  // for each file. Build cue points from this cut, including preview links.
  const starts=[0];
@@ -129,6 +133,12 @@ export function loadingFilm(screen:HTMLElement){
  }
  function begin(){
   if(recovering||ended||done||video||paused||prefs.connection?.saveData)return;
+  // Advance once per launch, never on resume, decoder fallback or preview.
+  screen.dataset.story=id;
+  if(rotate){
+   try{localStorage.setItem(historyKey,id)}
+   catch{try{sessionStorage.setItem(historyKey,id)}catch{/* Storage is optional. */}}
+  }
   video=document.createElement('video');video.className='loading-film';
   video.crossOrigin='anonymous';video.muted=true;video.playsInline=true;video.preload='auto';video.disablePictureInPicture=true;
   video.setAttribute('aria-hidden','true');
