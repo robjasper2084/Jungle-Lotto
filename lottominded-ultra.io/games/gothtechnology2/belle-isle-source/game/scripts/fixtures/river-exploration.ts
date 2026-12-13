@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {skinStatus} from '../../src/belle/zSkins.mjs';
 import {createRiverExploration} from '../../src/belle/riverExploration.ts';
 import {ParkTerrain,type ParkMap} from '../../src/belle/terrain.ts';
 import {LocalLightPool} from '../../src/belle/localLighting.ts';
@@ -28,7 +29,29 @@ function read(){const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debu
 function advance(seconds:number){const end=time+seconds;while(time<end-1e-7){time=Math.min(end,time+.05);exploration.update(time,camera,running,reduced);}draw();return read();}
 async function encounter(){running=true;reduced=false;draw();let frames=0;while(exploration.controller.pose.state!=='sighting'&&frames++<5000){time+=.05;exploration.update(time,camera,true,false);if(frames%400===0)await new Promise(resolve=>setTimeout(resolve,0));}draw();return read();}
 function setState(value:{site?:number;running?:boolean;reduced?:boolean;surface?:boolean}){if(value.site!==undefined)site=value.site;running=value.running??running;reduced=value.reduced??reduced;surface=value.surface??surface;aim();draw();return read();}
-Object.assign(window,{riverExplorationFixture:{read,draw,advance,encounter,setState}});
+// Hold camera, lights and simulation fixed. A visible scene node can still be
+// off screen, occluded by the bed or completely hidden by underwater fog.
+function sightingPixels(){
+ const gl=renderer.getContext(),root=exploration.root,visible=root.visible;
+ const renderPixels=()=>{
+  optics.render(renderer,camera,()=>renderer.render(scene,camera));
+  const pixels=new Uint8Array(canvas.width*canvas.height*4);
+  gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  return pixels;
+ };
+ try{
+  root.visible=false;
+  const background=renderPixels();
+  root.visible=visible;
+  const sighting=renderPixels();
+  let changed=0;
+  for(let i=0;i<background.length;i+=4){
+   if(Math.abs(background[i]-sighting[i])+Math.abs(background[i+1]-sighting[i+1])+Math.abs(background[i+2]-sighting[i+2])>12)changed++;
+  }
+  return changed;
+ }finally{root.visible=visible;}
+}
+Object.assign(window,{riverExplorationFixture:{read,draw,advance,encounter,setState,skinStatus,sightingPixels}});
 document.querySelector<HTMLSelectElement>('#site')!.onchange=e=>setState({site:Number((e.target as HTMLSelectElement).value)});
 document.querySelector<HTMLButtonElement>('#surface')!.onclick=()=>setState({surface:!surface});
 document.querySelector<HTMLButtonElement>('#pause')!.onclick=e=>{setState({running:!running});(e.target as HTMLButtonElement).textContent=running?'Pause':'Resume';};

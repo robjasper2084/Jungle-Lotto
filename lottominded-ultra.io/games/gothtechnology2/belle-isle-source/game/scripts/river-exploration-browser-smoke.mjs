@@ -11,7 +11,13 @@ const require=createRequire(process.env.BELLE_PLAYWRIGHT_PACKAGE||
  (process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?resolve(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES,'package.json'):resolve(game,'../../package.json')));
 const {chromium}=require('playwright');
 const report={scope:'Blender asset and canyon component correctness; software WebGL; not full-island native performance or physical M1 iPad verification',passed:false,cases:[],errors:[]};
-const server=await createServer({configFile:false,root:game,base:'/',publicDir:'public',resolve:{alias:{'@digital-static/ridecore':resolve(game,'runtime/ride-core/src/index.ts')}},server:{host:'127.0.0.1',port:0,watch:null,hmr:false,fs:{allow:[resolve(game,'../../..')]}}});
+const server=await createServer({
+ configFile:false,root:game,base:'/',publicDir:'public',
+ // This nested fixture bypasses vite.config.ts. Use a root-relative reel URL for zSkins.
+ define:{'import.meta.env.VITE_REEL_BASE':JSON.stringify('/src/belle/loadingShots/')},
+ resolve:{alias:{'@digital-static/ridecore':resolve(game,'runtime/ride-core/src/index.ts')}},
+ server:{host:'127.0.0.1',port:0,watch:null,hmr:false,fs:{allow:[resolve(game,'../../..')]}}
+});
 let browser;
 try{
  const executablePath=process.env.BELLE_BROWSER_EXECUTABLE||(existsSync('/usr/lib/chromium/chromium')?'/usr/lib/chromium/chromium':chromium.executablePath());
@@ -20,6 +26,9 @@ try{
  page.on('pageerror',error=>report.errors.push(error.message));page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
  await page.goto(server.resolvedUrls.local[0]+'scripts/fixtures/river-exploration.html?manual=1');
  await page.bringToFront();await page.waitForSelector('body[data-ready=true]',{timeout:60000});
+ await page.waitForFunction(()=>window.riverExplorationFixture.skinStatus().every(s=>s.status!=='loading'));
+ report.skins=await page.evaluate(()=>window.riverExplorationFixture.skinStatus());
+ assert(report.skins.some(s=>s.name==='Perch'&&s.status==='ready'),'Perch texture must decode before capture');
  const call=(method,...args)=>page.evaluate(({method,args})=>window.riverExplorationFixture[method](...args),{method,args});
  const capture=async name=>{const url=await page.locator('#river').evaluate(canvas=>canvas.toDataURL());await writeFile(resolve(output,name),Buffer.from(url.split(',')[1],'base64'));};
  for(const site of [0,1,2]){
@@ -33,6 +42,8 @@ try{
  await page.locator('#pause').focus();
  const sighting=await call('encounter');assert.equal(sighting.state.creature.state,'sighting');assert.equal(sighting.state.creature.sightings,1);assert(sighting.state.creature.visible);assert.equal(sighting.glError,0);
  await capture('river-monster-sighting.png');report.cases.push({name:'deterministic rare sighting with real terrain and asset',state:sighting});
+ report.sightingPixels=await call('sightingPixels');
+ assert(report.sightingPixels>100,'The creature must be visible in the rendered image');
  const paused=await call('setState',{running:false}),afterPause=await call('advance',40);assert.deepEqual(afterPause.state.creature.position,paused.state.creature.position);assert.equal(afterPause.state.creature.rolls,paused.state.creature.rolls);
  const reduced=await call('setState',{running:true,reduced:true}),afterReduced=await call('advance',40);assert.deepEqual(afterReduced.state.creature.position,reduced.state.creature.position);assert.equal(afterReduced.state.creature.rolls,reduced.state.creature.rolls);
  report.cases.push({name:'pause and reduced motion freeze simulation'});
