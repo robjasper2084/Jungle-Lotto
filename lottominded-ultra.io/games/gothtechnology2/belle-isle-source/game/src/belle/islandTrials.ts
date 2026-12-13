@@ -353,7 +353,7 @@ export class IslandTrials {
     const online = this.hooks.online?.(); if (!online?.online) return;
     return new SkyCircuitRace(plan, course, online.self, message => online.sendCircuit(message), (a, b) => {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, distance = Math.hypot(dx, dy, dz);
-      return distance > 0 && this.terrain.raycastFlight({x: a.x, y: a.y + .7, z: a.z}, {x: dx / distance, y: dy / distance, z: dz / distance}, distance, .5) === null;
+      return distance > 0 && this.terrain.raycastFlight({x: a.x, y: a.y + .7, z: a.z}, {x: dx / distance, y: dy / distance, z: dz / distance}, distance, .5, 'aircraft') === null;
     });
   }
 

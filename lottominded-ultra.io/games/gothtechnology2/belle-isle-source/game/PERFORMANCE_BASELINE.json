@@ -1,5 +1,107 @@
 {
   "schemaVersion": 1,
+  "greenhouseFlightClearanceCandidate20261212": {
+    "dateLocal": "2026-12-12",
+    "timezone": "America/New_York",
+    "sourceBase": "8b511b87e599b73bebd3b18ddde71f3188e16f58",
+    "owner": "Greenhouse flight-clearance task; isolated upgrade-redesign checkout",
+    "model": "GPT-6 Astra Pro; regression worker configured as gpt-6.2-sol, medium",
+    "environment": "Linux x64; Node 24.24.0; Three 0.185.1; TypeScript 5.9.3; Vite 7.3.7; esbuild 0.28.2",
+    "packageLockSha256": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2",
+    "sourceSha256": {
+      "src/belle/terrain.ts": "25ad0eb909207fa7286bf2c81a7dd5e997229f031e46d637fdeaa71197dae8f0",
+      "src/belle/conservatory.ts": "68984a7d5034e9e893256947b7d4e7988f60d9cb2e091b1cf95aba515b0105bf",
+      "src/belle/hoverController.ts": "58e2806b7091067703b0711222b800b5b5bbd8c9f31a0d256b32c7471ed65ff2",
+      "src/belle/hover.ts": "65fd7a579c06730d8aeb89a6e5398d147ca1368dc96fe143e4879e01ff703083",
+      "src/belle/coop/simulation.ts": "16703c4fb55e8b555a68427228b95abf62aad58f2b44838b01183c01e6306bdf",
+      "src/belle/coop/session.ts": "d2731cf423201abcb7dc7d0bfa473ce7d76d155a124ee7cd16617525bb7bbb86",
+      "src/belle/islandTrials.ts": "3a2406f605d7644536ef84383efc7b4e97807c9003a9ae5f222cef30c9900821",
+      "src/belle/flightCollision.test.ts": "3a78241f50cb95cc3483fd84015e73f8e922c1215b7a47d901b67378fb4a6858"
+    },
+    "reproduction": {
+      "conservatoryCenter": [
+        1330.8,
+        1174.7
+      ],
+      "horizontalLocalSegment": [
+        [
+          -24,
+          3
+        ],
+        [
+          -9,
+          3
+        ]
+      ],
+      "worldYMetres": [
+        3,
+        30,
+        80,
+        399
+      ],
+      "solidHitMetres": 6.534653465346643,
+      "aircraftHit": null,
+      "upwardOrigin": [
+        1333.73,
+        80,
+        1206.065
+      ],
+      "upwardSolidHitMetres": 0,
+      "upwardAircraftHit": null
+    },
+    "negativeControlBeforePatch": {
+      "tests": 19,
+      "passed": 10,
+      "failed": 9,
+      "note": "Nine initial aircraft regressions fail on unchanged base; two additional transition/placement cases were added afterward."
+    },
+    "functionalTests": {
+      "passed": 199,
+      "failed": 0,
+      "skipped": 0,
+      "addedTests": 15,
+      "runs": [
+        {
+          "group": "flight collision and real walking",
+          "command": "node --test src/belle/flightCollision.test.ts .test/greenhouseOpenDrive.test.mjs",
+          "preparation": "Bundle greenhouseOpenDrive.test.ts with the unchanged run-tests.mjs esbuild settings.",
+          "passed": 23,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "group": "existing flight, terrain and conservatory regressions",
+          "command": "node --test src/belle/hoverController.test.ts src/belle/droneFlight.test.ts src/belle/hoverThrustProfile.test.ts src/belle/hoverTransmission.test.ts src/belle/verticalFlightController.test.ts src/belle/hoverCruise.test.ts src/belle/terrainRayBroadPhase.test.ts src/belle/conservatory.test.ts src/belle/conservatoryGarden.test.ts src/belle/greenhouseOpenLayout.test.ts src/belle/boatController.test.ts src/belle/terrain.test.ts src/belle/coop/cameraRig.test.ts",
+          "passed": 105,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "group": "co-op, wingman, weather and Jetson integration",
+          "command": "node --test src/belle/coop/simulation.test.mjs src/belle/coop/wingman.test.mjs src/belle/skyCircuitNetwork.test.ts src/belle/skyCircuitMotion.test.ts src/belle/worldWeather.test.ts src/belle/vehicles/jetsonFootprint.test.ts",
+          "passed": 71,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    "typecheck": "npm run check: passed",
+    "build": {
+      "npmRunBuild": "passed",
+      "finalViteAndStandardPacking": "passed after materializing both tracked sibling avatar GLBs",
+      "flags": "default local game build; not a Pages deployment",
+      "landmarkLosslessRoundtrip": true,
+      "landmarkInputBytes": 59618460,
+      "landmarkPackedBytes": 30417032,
+      "setupRecovery": "Restored tracked Corleo manifest and sibling avatars; created existing research/qa report directories omitted by sparse checkout. No build-source repair was needed."
+    },
+    "releasePerformanceVerified": false,
+    "native90SecondGameplay": "not measured for this candidate",
+    "physicalM1iPad": "not verified for this candidate",
+    "highUltraGameplayComparison": "not captured for this candidate",
+    "pagesPackageAudit": "not performed for this candidate",
+    "scope": "Functional flight-collision repair only. Existing acceptance limits, flight ceilings, ground/vehicle/boat/weather defaults, visuals and geometry remain unchanged."
+  },
   "fullReelStartupRelease20261212": {
     "profiledSource": "47a0756e2cb685c9ae5f81fb18e0b80dd3164d99",
     "environment": "Windows Chrome 158, RTX 3080 D3D11, 1440 x 900 High, Pages flags, local media",

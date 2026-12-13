@@ -130,7 +130,7 @@ export class HoverRide {
   this.jarvs=new JarvsAvionics({
    floor:(x,z)=>this.sim.floor(x,z),
    obstacle:(origin,direction,distance)=>{
-    const terrainHit=this.terrain.raycastFlight(origin,direction,distance,1.02);
+    const terrainHit=this.terrain.raycastFlight(origin,direction,distance,1.02,this.sim.collisionLayer);
     const trafficHit=this.hooks.obstacle?.(origin,direction,distance,1.02);
     if(terrainHit===null)return trafficHit??null;
     return trafficHit===null||trafficHit===undefined?terrainHit:Math.min(terrainHit,trafficHit);
@@ -468,7 +468,7 @@ installHoverPresentation(this.hud);
   this.teamCameraOffset.lerp(new T.Vector3(team.x,team.y,team.z),blend);this.teamCameraBack=T.MathUtils.lerp(this.teamCameraBack,team.back,blend);
   if(first){desired.set(p.x-Math.sin(p.heading)*.40,p.y+1.58,p.z-Math.cos(p.heading)*.40);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:.12)))*12;}
   else{look.add(this.teamCameraOffset);desired.copy(look).addScaledVector(forward,(-5.4-this.teamCameraBack)*framing.distanceScale);desired.x+=Math.cos(angle)*framing.side;desired.z-=Math.sin(angle)*framing.side;desired.y+=2.2+pitch*3+this.teamCameraBack*.22+framing.heightDelta;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
-   const dir=desired.clone().sub(look),length=dir.length();dir.normalize();const hit=this.terrain.raycastFlight(look,dir,length,.2);if(hit!==null)desired.copy(look).addScaledVector(dir,Math.max(.5,hit-.3));
+   const dir=desired.clone().sub(look),length=dir.length();dir.normalize();const hit=this.terrain.raycastFlight(look,dir,length,.2,this.sim.collisionLayer);if(hit!==null)desired.copy(look).addScaledVector(dir,Math.max(.5,hit-.3));
   }
   if(this.authored){if(first){this.authored.eye(desired);desired.addScaledVector(new T.Vector3(Math.sin(p.heading),0,Math.cos(p.heading)),.1);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:this.vehicle==='corleo'?.35:.12)))*12;}else if(this.vehicle==='corleo'){look.y+=.15;desired.y+=.15;}}
   // A cockpit camera must move with the vehicle: chase lag moves it metres behind at road speed.

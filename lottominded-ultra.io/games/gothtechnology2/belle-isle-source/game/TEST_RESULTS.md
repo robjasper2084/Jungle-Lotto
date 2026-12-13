@@ -1,5 +1,76 @@
 # Belle Isle test evidence
 
+## Greenhouse flight clearance candidate · December 12, 2026
+
+Implementation and architecture review: GPT-6 Astra Pro. The regression worker
+was configured as `gpt-6.2-sol` with medium reasoning. Work is isolated on
+`upgrade-redesign`, based on production `8b511b87e599b73bebd3b18ddde71f3188e16f58`.
+This task owns the seven collision/controller/camera source changes listed in
+`PERFORMANCE_BASELINE.json`; existing release and GPU work remains separate.
+
+### Verified cause and correction
+
+The Conservatory is centered at X 1330.8 / Z 1174.7. Its wall, plant-bed,
+furniture and legacy garden-wall collision tests use two-dimensional ground
+footprints. Applying those footprints to airborne sweeps creates obstacles
+without a height limit. On the exact base above, a 15 m sweep from greenhouse
+local [-24, 3] toward [-9, 3] reports the same 6.534653465346643 m collision at
+world Y 3, 30, 80 and 399. An upward sweep from X 1333.73 / Y 80 / Z 1206.065
+reports an immediate zero-distance collision.
+
+`raycastFlight` now accepts an explicit `solid` or `aircraft` collision layer,
+with the original solid behavior as its default. Airborne Hoverbike, Jetson
+and drone movement, hazard checks, solo/co-op cameras and wingman clearance
+use the aircraft layer. The same measured sweeps return no hit in that layer.
+Default solid queries retain their original distances.
+
+Only the unbounded Conservatory ground footprints are pass-through for flight.
+The height-bounded gazebo, sign and pond gate remain physical. Ground riders,
+Corleo, boats, weather shelter, companion and ordinary camera queries retain
+their original behavior. The aircraft policy persists through landing descent
+and returns to solid at touchdown; Jetson placement and exit probes explicitly
+request solid collision, including when an earlier flight left stale state.
+
+This implementation uses analytic collision queries. No flight NavMesh,
+Force Land/Hard Stop trigger or GreenhouseGlass tag exists in these paths.
+The diagnosed obstruction does not require changing the terrain height
+function, mesh, bridge geometry or existing 399 m exploration ceiling.
+
+### Measured checks
+
+On Linux x64 with Node 24.24.0, the initial regression run on the unchanged
+base produced 10 passes and nine expected failures. The final targeted runs
+passed **199 tests, with zero failures and zero skips**:
+
+| Group | Passed |
+| --- | ---: |
+| Flight collision, including 15 added regressions, and real walking through all five greenhouse rooms | 23 |
+| Existing flight, terrain, bridge, building and Conservatory regressions | 105 |
+| Co-op, wingman, weather shelter and Jetson integration | 71 |
+
+The added cases exercise horizontal movement with reduced motion both on and
+off, upward/downward motion, touchdown/relaunch, ground query isolation, Corleo
+blocking and retained exterior/bridge/tree/building collision. Existing flight
+ceiling tests still complete the 399 m climb and descent. Original test runner
+registrations, assertions, acceptance drivers and deadlines were not changed.
+
+`npm run check` and the default `npm run build` passed. After restoring the two
+tracked sibling avatar assets, the final Vite build and standard landmark/startup
+packing also passed. Landmark packing reports `losslessRoundtrip: true` for
+59,618,460 input bytes and 30,417,032 packed bytes. The sparse checkout initially
+lacked a tracked Corleo manifest and the generators' research/qa output
+directories; those setup issues were resolved without changing build code.
+Only the generator's `buildMs` report changed, and it was restored to the base.
+Exact test commands and source hashes are recorded in PERFORMANCE_BASELINE.json.
+
+### Release scope
+
+These results verify the functional repair and local build. They do not
+establish a new native 90-second performance result, a matched High/Ultra
+visual review, physical M1 iPad verification or the complete Pages inventory
+and 1,024 MiB package gate. Existing release requirements remain in force.
+This candidate has not been merged or deployed.
+
 ## Full-reel startup release · December 12, 2026
 
 GPT-6 Codex isolated the ride chooser and preload changes from the development

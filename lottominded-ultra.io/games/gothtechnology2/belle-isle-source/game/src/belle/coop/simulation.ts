@@ -16,7 +16,7 @@ import type {TerrainSampler,Vec3,ObstacleHit,NavigationObstacle} from '../../../
 import {setWheelProfile} from '../wheelProfile.ts';
 import {findPairSpawns,type PlayerManifest,type InputFrame,type Spawn,type Ground,type Seat} from './coop.ts';
 
-export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;raycastFlight?:FlightObstacle;bridge?:CarGround['bridge'];map?:{spawn?:Omit<Spawn,'y'>}};
+export type CoopTerrainSource=TerrainSampler&{land(x:number,z:number,referenceY?:number):boolean;height(x:number,z:number,referenceY?:number):number;obstructed(x:number,z:number,radius:number):boolean;raycastFlight?:ParkTerrain['raycastFlight'];bridge?:CarGround['bridge'];map?:{spawn?:Omit<Spawn,'y'>}};
 export const COOP_RADIUS=.66;
 const STEP=1/120;
 const neutral=():InputFrame=>({throttle:0,steer:0,brake:false,hop:false,recover:false,interact:false});
@@ -215,7 +215,7 @@ export class PairSimulation{
   return this.wingman.advance(STEP,riders,false,(follower,leader)=>{
    const dx=leader.x-follower.x,dy=leader.y-follower.y,dz=leader.z-follower.z,d=Math.hypot(dx,dy,dz);
    if(d<.001)return false;const origin={x:follower.x,y:follower.y+1,z:follower.z},direction={x:dx/d,y:dy/d,z:dz/d};
-   const hit=this.terrain.raycastFlight?this.terrain.raycastFlight(origin,direction,d,.35):this.terrain.raycastObstacle(origin,direction,d,.35);
+   const hit=this.terrain.raycastFlight?this.terrain.raycastFlight(origin,direction,d,.35,'aircraft'):this.terrain.raycastObstacle(origin,direction,d,.35);
    return hit===null;
   }).boost;
  }
