@@ -114,6 +114,7 @@ export class HoverRide {
  private lastUI=0;
  private lastCockpitRefresh=0;
  private sound=new HoverAudio();
+ private greetingPending=false;
  private readonly jasper:JasperAvionics;
  private jasperDisplay!:HTMLElement;
  private enterButton:HTMLButtonElement;
@@ -291,7 +292,7 @@ installHoverPresentation(this.hud);
    document.body.classList.add('on-hoverbike');this.hud.hidden=false;this.hooks.entered();if(this.sim instanceof CorleoController)this.sim.beginMount();
    this.say(this.vehicle==='corleo'?'Mounting CORLEO · W/S move, Shift run, C crawl, J jump, Space brake.':'Press G to take off. E / Q changes height.');this.refresh();
    this.mountState('ready','mounted');
-   if(this.vehicle!=='corleo')this.sound.introduce();
+   this.greetingPending=this.vehicle!=='corleo';
   }catch(e){if(generation===this.mountGeneration&&!preparation.signal.aborted){
    this.mountState('failed',this.hud.dataset.mountStage??'mount',e);console.error('Hoverbike load failed',vehicleFailure(e),e);this.enterButton.textContent='Retry hoverbike';
   }}
@@ -350,7 +351,7 @@ installHoverPresentation(this.hud);
   }
   this.leaveForTravel();this.hooks.exited(point);
  }
- leaveForTravel(){const wasPreparing=this.mountPreparing;this.jetsonExiting=false;++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jasper.reset();this.hud.hidden=true;this.mountState(wasPreparing?'cancelled':'idle',wasPreparing?'mount-cancelled':'idle');if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
+ leaveForTravel(){this.greetingPending=false;const wasPreparing=this.mountPreparing;this.jetsonExiting=false;++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jasper.reset();this.hud.hidden=true;this.mountState(wasPreparing?'cancelled':'idle',wasPreparing?'mount-cancelled':'idle');if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
  private say(message:string){this.notice.textContent=message;this.messageUntil=performance.now()+4500;}
  private refresh(refreshCockpit=true){
   this.sportSteering.hidden=this.sim.activeThrustProfile!=='jetson';
@@ -412,6 +413,11 @@ installHoverPresentation(this.hud);
   const avionics=this.jasper.update({now:performance.now(),x:p.x,y:p.y,z:p.z,heading:p.heading,speed:p.speed,
    clearance:this.sim.clearance,flying:this.sim.flying,landed:this.sim.landed,collision:this.sim.collision,hazard:this.sim.hazard,
    mode:this.sim.mode,blocked:!running||this.hooks.blocked(),racing:!!this.hooks.vehicleLocked?.()});
+  // Mounting can finish while the welcome screen still pauses the mixer.
+  if(this.greetingPending&&running&&document.hasFocus()&&!this.jetsonExiting){
+   this.greetingPending=false;
+   this.sound.introduce();
+  }
   if(running&&avionics.announcement)this.sound.announce(avionics.announcement.text,avionics.announcement.priority);
   // V3 heave is already reflected in the swept physics pose.
   const idleY=mode!=='legacy'?this.idleHover.reset():this.idleHover.update(dt,p,{
