@@ -2,11 +2,11 @@
 
 ## PR #429 · river browser verification · 2026-12-12
 
-GPT-6 Codex tested `d9a24428` with main through #431 (`a38606f5`). The component server previously skipped the reel URL definition, causing a Perch image decode error. The corrected fixture requires the decoded skin and checks that the sighting changes visible pixels.
+GPT-6 Codex integrated main through #419 (`6c386b0a`), including the #431 startup changes. The component server previously skipped the reel URL definition, causing a Perch image decode error. The corrected fixture requires the decoded skin and checks that the sighting changes visible pixels.
 
-- Windows, Node 24.16.0, matching game and parent lockfiles. TypeScript passed. All 55 river tests, 23 startup tests and 55 related tests passed with no skips. The additional suite covered spatial and weather audio, hull motion, river patches, traffic, vessel geometry, displayed water and hero water optics.
+- Windows, Node 24.16.0, matching game and parent lockfiles. TypeScript passed. All 167 tests passed without skips on `0afa939a`, covering 55 river, 23 startup, 55 related audio, vessel and water checks, plus 34 canal and waterfront tests. The byte checks used the repository's LF files. Removing exactly five exploration additions restored the shoreline world byte for byte. Mutations inside or adjacent to the additions failed to qualify.
 - Chromium 149.0.7827.55 with SwiftShader passed all seven cases without page or console errors. All three sites rendered with the old bed hidden. The sighting changed 10,465 pixels at 1280 × 850. Surface, pause, reduced motion and a 390 × 844 viewport passed. The phone viewport is emulated.
-- The build with both river flags enabled passed, including lossless landmark packing. The game output measured 388,851,563 bytes. The complete Pages package remains unmeasured.
+- The build with both river flags enabled passed on `f2b84505`, including lossless landmark packing. The game output measured 391,924,606 bytes. Subsequent changes affected only tests, workflow and documentation. The complete Pages package remains unmeasured.
 
 **Release remains on hold.** The earlier full 90-second High ride at `bad64704` (through #428) on RTX 3080 / D3D11 recorded 3,630 frames, p95 33.5 ms, 12 intervals above 250 ms and a 1,433.4 ms maximum at MacArthur Bridge. Synthetic GPS functional checks passed. Free storage briefly reached zero during the subsequent GPS checks. This run does not establish the cause of the stalls. Repeat the original profile with adequate space on the latest candidate.
 

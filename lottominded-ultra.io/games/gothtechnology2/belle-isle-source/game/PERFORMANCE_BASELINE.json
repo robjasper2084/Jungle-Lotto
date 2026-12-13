@@ -3,10 +3,11 @@
   "riverExplorationReview429": {
     "model": "GPT-6 Codex",
     "date": "2026-12-12",
-    "testedSource": "d9a24428f2f8025539a84a534d7923fff4891a2c",
-    "main": "a38606f582e76d38cd96edf75c01884a6de4df6e",
+    "testedSource": "0afa939aa55401fef3eeb78054572eb462e98e90",
+    "buildSource": "f2b845056787d7572c7a3b8136e718e02ef7c976",
+    "main": "6c386b0a722068c968027ad2da351ae49197d43e",
     "typeScript": "passed",
-    "testsPassed": { "river": 55, "startup": 23, "related": 55 },
+    "testsPassed": { "river": 55, "startup": 23, "related": 55, "canalAndWaterfront": 34 },
     "browser": {
       "environment": "Windows Chromium 149.0.7827.55 SwiftShader",
       "componentCasesPassed": 7,
@@ -16,7 +17,7 @@
       "phoneEmulated": true
     },
     "candidateBuildFlags": ["VITE_BELLE_RIVER_REALISM=1", "VITE_BELLE_RIVER_EXPLORATION=1"],
-    "gameComponentDistBytes": 388851563,
+    "gameComponentDistBytes": 391924606,
     "earlierDesktopRide": {
       "source": "bad647045d43a10deadb68f4c79294da37aa4898",
       "device": "Windows RTX 3080 D3D11 High",
