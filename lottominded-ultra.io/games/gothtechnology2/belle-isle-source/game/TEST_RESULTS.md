@@ -1,5 +1,17 @@
 # Belle Isle test evidence
 
+## PR #429 · river browser verification · 2026-12-12
+
+GPT-6 Codex tested `d9a24428` with main through #431 (`a38606f5`). The component server previously skipped the reel URL definition, causing a Perch image decode error. The corrected fixture requires the decoded skin and checks that the sighting changes visible pixels.
+
+- Windows, Node 24.16.0, matching game and parent lockfiles. TypeScript passed. All 55 river tests, 23 startup tests and 55 related tests passed with no skips. The additional suite covered spatial and weather audio, hull motion, river patches, traffic, vessel geometry, displayed water and hero water optics.
+- Chromium 149.0.7827.55 with SwiftShader passed all seven cases without page or console errors. All three sites rendered with the old bed hidden. The sighting changed 10,465 pixels at 1280 × 850. Surface, pause, reduced motion and a 390 × 844 viewport passed. The phone viewport is emulated.
+- The build with both river flags enabled passed, including lossless landmark packing. The game output measured 388,851,563 bytes. The complete Pages package remains unmeasured.
+
+**Release remains on hold.** The earlier full 90-second High ride at `bad64704` (through #428) on RTX 3080 / D3D11 recorded 3,630 frames, p95 33.5 ms, 12 intervals above 250 ms and a 1,433.4 ms maximum at MacArthur Bridge. Synthetic GPS functional checks passed. Free storage briefly reached zero during the subsequent GPS checks. This run does not establish the cause of the stalls. Repeat the original profile with adequate space on the latest candidate.
+
+The paired iPad's Safari automation session was occupied, so there is no physical-device result. Matched High/Ultra views remain outstanding. The current candidate's graphics menu offers Automatic, Smooth and High.
+
 ## River canyons and rare creature · isolated candidate · 2026-12-12
 
 GPT-6 Astra Pro implemented the corrected underwater canyons/valleys request on base `9f0717c1946be1c9b68c20c4f9425f812c3f2f99`, in an isolated local `upgrade-redesign` checkout. The new feature remains opt-in (`VITE_BELLE_RIVER_EXPLORATION=1`). See [implementation, materials and review commands](docs/detroit-river-canyons.md). Blender 4.3.2 produced the editable terrain, rigged creature and four-second swim loop; Higgsfield supplied the two base-color maps.

@@ -1,5 +1,40 @@
 {
   "schemaVersion": 1,
+  "riverExplorationReview429": {
+    "model": "GPT-6 Codex",
+    "date": "2026-12-12",
+    "testedSource": "d9a24428f2f8025539a84a534d7923fff4891a2c",
+    "main": "a38606f582e76d38cd96edf75c01884a6de4df6e",
+    "typeScript": "passed",
+    "testsPassed": { "river": 55, "startup": 23, "related": 55 },
+    "browser": {
+      "environment": "Windows Chromium 149.0.7827.55 SwiftShader",
+      "componentCasesPassed": 7,
+      "errors": 0,
+      "perchSkin": "ready",
+      "sightingChangedPixels": 10465,
+      "phoneEmulated": true
+    },
+    "candidateBuildFlags": ["VITE_BELLE_RIVER_REALISM=1", "VITE_BELLE_RIVER_EXPLORATION=1"],
+    "gameComponentDistBytes": 388851563,
+    "earlierDesktopRide": {
+      "source": "bad647045d43a10deadb68f4c79294da37aa4898",
+      "device": "Windows RTX 3080 D3D11 High",
+      "requestedSeconds": 90,
+      "frames": 3630,
+      "p95Ms": 33.5,
+      "maxMs": 1433.4,
+      "over250ms": 12,
+      "syntheticGpsFunctionalPassed": true,
+      "storageExhaustedDuringGpsChecks": true,
+      "passed": false
+    },
+    "latestNativeRidePassed": false,
+    "physicalM1iPadTested": false,
+    "matchedHighUltraTested": false,
+    "completePagesPackageTested": false,
+    "releaseQualified": false
+  },
   "riverCanyonCandidate20261212": {
     "date": "2026-12-12",
     "model": "GPT-6 Astra Pro",
