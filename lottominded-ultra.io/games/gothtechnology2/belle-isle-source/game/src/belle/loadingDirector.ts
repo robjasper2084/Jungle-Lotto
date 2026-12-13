@@ -64,15 +64,12 @@ export const stories:readonly Story[]=[
  }
 ];
 
-export function loadingStory(query:URLSearchParams,previous='',tablet=false){
+export function loadingStory(query:URLSearchParams,previous=''){
  const pinned=stories.find(story=>story.id===query.get('story'));
  const preserveFirst=query.get('loading')==='preserve',short=query.get('reel')==='short';
  const rotate=!pinned&&!preserveFirst&&!short;
  const next=(stories.findIndex(story=>story.id===previous)+1)%stories.length;
  const story=rotate?stories[next]:pinned??stories[0];
  const order:Shot[]=preserveFirst?['grove',...story.cut.filter(id=>id!=='grove')]:[...story.cut];
- // Keep selected stories and full reels intact. The automatic iPad opening
- // uses the first two chapters before yielding the device to graphics setup.
- const automaticTabletReel=tablet&&rotate&&!query.has('reel');
- return {id:story.id,titles:story.titles,order:short?order.slice(0,1):automaticTabletReel?order.slice(0,2):order,rotate};
+ return {id:story.id,titles:story.titles,order:short?order.slice(0,1):order,rotate};
 }

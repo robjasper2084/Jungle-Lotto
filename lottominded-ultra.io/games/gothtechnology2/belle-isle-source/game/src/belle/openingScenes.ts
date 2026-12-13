@@ -32,8 +32,9 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   return video;
  }
  const flight=movie('island-flight'),logo=movie('explorer-chrome');
- // The drone shot plays once and stays visible on its final frame.
  flight.loop=false;
+ // The flight dissolves from sunrise to blue hour in a single stream.
+ // Keep its last frame visible when playback ends, including on view changes.
  logo.onended=()=>logo.classList.remove('playing');
  layer.append(dawn,flight);screen.prepend(layer);next.before(select);locationPanel.append(caption);
  void mark.decode().then(()=>{
@@ -54,7 +55,7 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   if(!video.hasAttribute('src'))video.src=new URL(import.meta.env.VITE_REEL_BASE+file,document.baseURI).href;
   if(video.paused)void video.play().catch(()=>{/* Posters remain usable if autoplay is blocked. */});
  }
- // Let the iPad finish compiling before decoding the looping menu videos.
+ // Let the iPad finish compiling before decoding the menu videos.
  // The same posters cover startup and both animations remain in the ready menu.
  function sync(){
   const ready=screen.dataset.state==='ready';

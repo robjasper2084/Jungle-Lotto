@@ -5,10 +5,23 @@
 GPT-6.2 Sol tested the physical M1 iPad with Safari Remote Automation. The gameplay source was based on `9ca1c2e7` with the released opening media from `923357f73`. TypeScript and 111 targeted tests passed. The build retained the authored render settings and deadlines. The Cadillac cabin reuses frame transforms and one cabin inverse for both head anchors.
 
 - On iPad, leaving the document releases WebGL even when Safari caches the page. Back loads a new document when the old renderer was retired. Changing tab visibility alone leaves the current ride active.
-- The automatic iPad opening plays two chapters. The existing full-reel and story links still play their selected cuts. The looping menu videos wait for the picker. The drone shot plays once and keeps its last frame visible. In an isolated menu check on the iPad, the actual video ended at 9.959 s and held that frame across a two-second check, with its loop property false.
+- This local test used two automatic iPad chapters. The merged version retains the full reel and overlapping world assembly from #437. The existing full-reel and story links still play their selected cuts. The menu videos wait for the picker. The drone shot plays once and keeps its last frame visible. In an isolated menu check on the iPad, the actual video ended at 9.959 s and held that frame across a two-second check, with its loop property false.
 - The previous local candidate `main-C_G-xQ_6.js` reached the picker at 228.208 s, beyond the 180 s limit. Its 90.035 s Cadillac drive averaged 17.06 FPS with p95 82 ms and one 2,268 ms stall.
 - The final candidate `main-BC8CYuvz.js` failed fresh startup during river optics preparation at 227.015 s. On leave and reopen, Safari retained the old page and reported its GPU context released. The new page retained an active WebGL context and hit the GPU warmup timeout during rider shadows at 134.869 s. No final-build FPS measurement was possible. The result remains unqualified for release.
 
+## Detroit Live Earth on M1 iPad · December 12, 2026
+
+GPT-6 tested Pages #418 (665172a94f50e9d0e546f659a3638596eb5f3ed1) and two private builds via Safari Remote Automation on a physical iPad13,4 running iPadOS 27.0.1. All three 90-second forward rides ran with Live Earth active, High graphics, 30 fps cap, automatic AA, pixel ratio 1.5 and scale 1. All samples were retained. The full 28 seconds of footage played in every run.
+
+| Build | Ready (s) | Ride view (s) | FPS | p95 (ms) | Max (ms) | Frames over 250 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Pages #418 | 86.812 | 88.031 | 29.9902 | 44 | 81 | 0 |
+| Extra shader warmup (removed) | 85.031 | 88.453 | 28.2465 | 44 | 76 | 0 |
+| Startup only | 96.719 | 97.906 | 28.3101 | 44 | 73 | 0 |
+
+The extra shader warmup added five startup programs without preventing the four new traffic links during the ride. The retained iPad patch uses native playback with one chapter buffered ahead. On High it starts island assembly after the opening chapter and waits for the film before full island shader preparation. No changes to quality settings, frame cap, shader deadlines or the public marker check.
+
+Each timing starts at document launch. Private modules were staged before timing, so these single runs cannot establish a cold network improvement. Private builds lacked a public release marker. No new performance baseline was accepted. Local Pages build, TypeScript and 233 focused tests passed.
 
 ## M1 iPad shader startup and Cadillac retest · 2026-12-12 · local only
 

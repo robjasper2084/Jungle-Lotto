@@ -57,18 +57,3 @@ test('short and preserve previews retain their requested first shot',()=>{
  assert.deepEqual(loadingPlaylist(new URLSearchParams('loading=preserve&reel=short')),['grove']);
  assert.deepEqual(loadingPlaylist(new URLSearchParams('loading=preserve')),['grove',...story.filter(id=>id!=='grove')]);
 });
-
-test('iPad automatic opening keeps two chapters and rotates through all stories',()=>{
- for(const previous of ['',...stories.map(story=>story.id)]){
-  const automatic=new URLSearchParams();
-  const full=loadingStory(automatic,previous);
-  const tablet=loadingStory(automatic,previous,true);
-  assert.equal(tablet.id,full.id);
-  assert.equal(tablet.rotate,true);
-  assert.deepEqual(tablet.order,full.order.slice(0,2));
-  for(const selection of ['reel=full','reel=short','story=wild-tracks','loading=preserve']){
-   const query=new URLSearchParams(selection);
-   assert.deepEqual(loadingStory(query,previous,true),loadingStory(query,previous));
-  }
- }
-});
