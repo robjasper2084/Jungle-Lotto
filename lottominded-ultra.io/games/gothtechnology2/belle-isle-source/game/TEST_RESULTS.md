@@ -8,6 +8,7 @@ GPT-6 Astra Pro implemented the corrected underwater canyons/valleys request on 
 - The candidate build with both river flags passed. Lossless landmark packing reported a successful round trip. This is a game-component build, not the complete Pages inventory. The generated build-duration-only change was restored.
 - All **38,993** exported Blender terrain vertices match the authoritative float32 grid with **0 m** height error; all triangles face up. The four-second loop endpoint error is approximately `1.04e-18`. [Geometry evidence](docs/river-exploration-geometry-verification.json).
 - Local browser rendering is unverified: Chromium is absent, and its standard Playwright download returned network HTTP 403. The new `belle-river-exploration.yml` workflow renders the actual component, assets and shaders without deploying. Blender previews are labelled asset renders.
+- Reconciled current main `0db39b44242bade70a3fc069fe07c831283f8e1e` after trailer PRs #426/#427. Kept its startup presentation behavior and the new aquatic audio update. TypeScript, the same 55 river checks, **21/21** trailer/startup tests and the candidate build passed again.
 - No native 90-second performance result, matched complete-island High/Ultra result, physical M1 iPad pass or complete ≤1,024 MiB Pages qualification is claimed. Original release limits and existing acceptance drivers are unchanged.
 
 

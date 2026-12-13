@@ -5,6 +5,8 @@
     "model": "GPT-6 Astra Pro",
     "scope": "Isolated opt-in canyon and creature candidate; local source and asset validation only",
     "baseCommit": "9f0717c1946be1c9b68c20c4f9425f812c3f2f99",
+    "reconciledMain": "0db39b44242bade70a3fc069fe07c831283f8e1e",
+    "startupIntegrationTestsPassed": 21,
     "typeScript": "passed",
     "targetedTests": {
       "passed": 55,
@@ -16,7 +18,7 @@
       "VITE_BELLE_RIVER_REALISM=1",
       "VITE_BELLE_RIVER_EXPLORATION=1"
     ],
-    "gameComponentDistBytes": 343662290,
+    "gameComponentDistBytes": 360023995,
     "runtimeSourceAssetBytes": {
       "detroit-river-monster.glb": 1319808,
       "river-canyon-limestone-basecolor.jpg": 1060457,

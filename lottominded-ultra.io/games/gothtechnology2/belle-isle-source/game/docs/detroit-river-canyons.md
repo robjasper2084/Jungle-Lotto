@@ -2,7 +2,7 @@
 
 This candidate implements the corrected request for **underwater canyons and valleys**. Terrain and creature assets were authored and rendered in Blender 4.3.2; Higgsfield generated the limestone/silt and creature-skin base colors. This is authored game geography and an original fictional creature, not surveyed bathymetry or a claim about real wildlife.
 
-Base: `9f0717c1946be1c9b68c20c4f9425f812c3f2f99`. Implementation, asset authoring and review used GPT-6 Astra Pro. The runtime is opt-in with `VITE_BELLE_RIVER_EXPLORATION=1`, alongside the existing `VITE_BELLE_RIVER_REALISM=1`. No deployment workflow is changed.
+Base: `9f0717c1946be1c9b68c20c4f9425f812c3f2f99`; reconciled main `0db39b44242bade70a3fc069fe07c831283f8e1e` after trailer PRs #426/#427. Implementation, asset authoring and review used GPT-6 Astra Pro. The runtime is opt-in with `VITE_BELLE_RIVER_EXPLORATION=1`, alongside the existing `VITE_BELLE_RIVER_REALISM=1`. No deployment workflow is changed.
 
 ## Terrain and navigation
 
