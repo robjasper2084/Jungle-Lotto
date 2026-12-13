@@ -127,12 +127,7 @@ export class CadillacRide {
     this.run={best:this.run.best};
     const spawn=this.terrain.map.spawn;
     // Spawn along a real road tangent with clear pavement ahead of the bumper.
-    const lanes=this.terrain.map.roads.flatMap(road=>road.points.slice(1).map((b,i)=>{
-      const a=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1];
-      return {x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,heading:Math.atan2(dx,dz),length:Math.hypot(dx,dz)};
-    })).filter(lane=>lane.length>=25).sort((a,b)=>Math.hypot(a.x-spawn.x,a.z-spawn.z)-Math.hypot(b.x-spawn.x,b.z-spawn.z));
-    const lane=lanes.find(p=>[0,4,10].every(d=>this.sim.valid(p.x+d*Math.sin(p.heading),p.z+d*Math.cos(p.heading),p.heading,this.terrain.height(p.x,p.z))));
-    const p=this.fromStation?station:this.road?roadStart():lane??spawn;
+    const p=this.fromStation?station:this.road?roadStart():this.findClearLane(spawn);
     if(!this.sim.reset(p.x,p.z,p.heading))throw Error('No clear pavement for Cadillac');
     if(this.fromStation&&this.model.parent)this.model.parent.userData.hqBorrower=this.model.uuid;
     this.sim.engine=true;this.sim.selectGear('D');this.riding=this.model.visible=true;
@@ -141,6 +136,15 @@ export class CadillacRide {
     this.suspensionPose=undefined;
     this.cabin?.reset();
     this.update(0,{gas:0,brake:0,steer:0,handbrake:false},0,false);
+  }
+  private findClearLane(spawn:{x:number;z:number;heading:number}){
+    const lanes=this.terrain.map.roads.flatMap(road=>road.points.slice(1).map((b,i)=>{
+      const a=road.points[i],dx=b[0]-a[0],dz=b[1]-a[1];
+      return {x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,heading:Math.atan2(dx,dz),length:Math.hypot(dx,dz)};
+    })).filter(lane=>lane.length>=25)
+      .map(lane=>({...lane,distance:Math.hypot(lane.x-spawn.x,lane.z-spawn.z)})).sort((a,b)=>a.distance-b.distance);
+    const lane=lanes.find(p=>[0,4,10].every(d=>this.sim.valid(p.x+d*Math.sin(p.heading),p.z+d*Math.cos(p.heading),p.heading,this.terrain.height(p.x,p.z))));
+    return lane??spawn;
   }
   /** Park on the Nature Center service road facing along its straight section. */
   travelToNatureCenter(){

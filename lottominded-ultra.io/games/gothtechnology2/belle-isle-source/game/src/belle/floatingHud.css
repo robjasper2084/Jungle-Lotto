@@ -69,7 +69,7 @@ body.belle-float #ridehud .actions .touch-action:not(.belle-hud-control){
 }
 body.belle-float #ridehud .actions #hop:not(.belle-hud-control){right:0;bottom:0;width:var(--major);height:var(--major)}
 body.belle-float #ridehud #brake:not(.belle-hud-control){right:calc(var(--major) + 9px);bottom:0}
-body.belle-float #ridehud #recover:not(.belle-hud-control){right:calc(var(--step) * 1.03);bottom:calc(var(--step) * 1.03)}
+body.belle-float #ridehud #recover:not(.belle-hud-control){right:calc(var(--major) + 4px);bottom:calc(var(--major) + 4px)}
 body.belle-float #ridehud #mount:not(.belle-hud-control){right:0;bottom:calc(var(--major) + 9px)}
 body.belle-float #ridehud .touch-action span{font-size:clamp(9px,1.3vw,11px)}
 body.belle-float #ridehud .touch-action svg{width:21px;height:21px}
@@ -84,6 +84,8 @@ body.belle-float .quick-tools button:active,body.belle-float #camera-capture>#he
 }
 body.belle-float #ridehud .touch-action:is(:active,.is-held,[aria-pressed=true]) svg{stroke:currentColor}
 body.belle-float #settings #belle-hud-customize{background:#ffce62;color:#0b1a29;border:none}
+/* Fixed flight controls no longer contribute to the panel's intrinsic height. */
+body.belle-float #hover-hud:not([data-vehicle=corleo]){min-height:var(--pad-w)}
 body.belle-float #hover-hud .hover-stick-holder{width:var(--pad-w);height:var(--pad-w)}
 body.belle-float[data-joystick-mode=fixed] #hover-move-zone:not([data-hud-move-zone]){
  position:fixed;left:var(--stick-x);bottom:var(--floor);width:var(--pad-w);height:var(--pad-w)
@@ -99,7 +101,7 @@ body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-touch :is([data-ho
  position:fixed;inset:auto var(--right-edge) calc(var(--floor) + var(--major) + 9px) auto
 }
 body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-touch [data-hold=KeyQ]:not(.belle-hud-control){
- right:calc(var(--right-edge) + var(--step)*1.03);bottom:calc(var(--floor) + var(--step)*1.03)
+ right:calc(var(--right-edge) + var(--major) + 4px);bottom:calc(var(--floor) + var(--major) + 4px)
 }
 body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-touch [data-hold=Space]:not(.belle-hud-control){
  right:calc(var(--right-edge) + var(--major) + 9px);bottom:var(--floor)

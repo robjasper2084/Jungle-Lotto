@@ -5,7 +5,7 @@ import {
  type WebGLRenderer
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
-import {warmRideShadows} from './rideShadowWarmup.ts';
+import {queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
 import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 
@@ -57,7 +57,7 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
  }finally{previousTarget.dispose();geometry.dispose();mesh.material.dispose();depth.dispose();}
 });
 
-for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scissored'} launch retains real shadow casters without reselecting an overhead vegetation pool`,async()=>{
+for(const prelink of [false,true])for(const fullLaunchDraw of [false,true])test(`the ${prelink?'prelinked':'native'} ${fullLaunchDraw?'full':'scissored'} launch retains real shadow casters without reselecting an overhead vegetation pool`,async()=>{
  // Use Three's actual shadow traversal and the production tree selection /
  // camera-shadow union. The GL adapter records submissions, not GPU timing.
  function fixture(){
@@ -99,9 +99,16 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
   };
   const renderer={
    shadowMap:null as unknown as WebGLShadowMap,renderBufferDirect:draw,
+   compiled:[] as unknown[],
+   compile(batch:Group,camera:PerspectiveCamera,world:Scene){
+    assert.equal(target,null);assert.equal(camera,view);assert.equal(world,scene);
+    assert.equal(this.renderBufferDirect,draw);
+    assert.deepEqual(submitted.map(s=>s.kind),['depth']);
+    batch.traverse(o=>{this.compiled.push(o);});
+   },
    capabilities:{reversedDepthBuffer:false},xr:{isPresenting:false},localClippingEnabled:false,
    state:{setBlending(){},setScissorTest(){},viewport(){},buffers:{depth:{getReversed:()=>false,setTest(){}},color:{setClear(){}}}},
-   getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+   getContext:()=>({getExtension:()=>null,isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
    getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
    setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},clear(){},
    getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>scissorTest,
@@ -127,7 +134,9 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  const reference=fixture(),candidate=fixture();
  try{
   reference.renderer.render(reference.scene,reference.view);
+  if(prelink)queueLaunchPrelink(candidate.view);
   await warmRideShadows(candidate.renderer as unknown as WebGLRenderer,candidate.scene,candidate.rider,0,0,candidate.view,fullLaunchDraw);
+  assert.deepEqual(candidate.renderer.compiled,prelink?[candidate.pool]:[]);
   assert.equal(reference.refreshes(),1);assert.equal(candidate.refreshes(),1,'preparation rewrote an unrelated overhead selection');
   assert.deepEqual(candidate.submitted,reference.submitted.map(draw=>({...draw,count:draw.kind==='depth'?3:draw.count})));
   assert.deepEqual(candidate.submitted.map(draw=>({kind:draw.kind,x:draw.instances.map(matrix=>matrix[12])})),
@@ -169,6 +178,37 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw);
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
+});
+
+test('a failed Smooth prelink restores the renderer and is not inherited by the next draw',async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera();
+ const mesh=new Mesh(new BoxGeometry(),new MeshBasicMaterial()),hidden=mesh.clone();
+ hidden.visible=false;rider.add(mesh,hidden);rider.visible=false;scene.add(rider);
+ const original=new WebGLRenderTarget(4,4);
+ let target:WebGLRenderTarget|null=original,draws=0,links=0;
+ const direct=()=>{};
+ const renderer={
+  shadowMap:{enabled:false},renderBufferDirect:direct,
+  getContext:()=>({isContextLost:()=>false,fenceSync:()=>({}),clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+  getRenderTarget:()=>target,setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},
+  getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  compile(batch:Group){
+   links++;
+   const selected:unknown[]=[];batch.traverse(object=>selected.push(object));
+   assert.deepEqual(selected,[mesh]);throw Error('link failed');
+  },
+  render(){draws++;}
+ };
+ try{
+  const run=()=>warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view);
+  queueLaunchPrelink(view);
+  await assert.rejects(run(),/link failed/);
+  assert.equal(target,original);assert.equal(renderer.renderBufferDirect,direct);assert.equal(rider.visible,false);
+  assert.equal(draws,0);
+  await run();
+  assert.equal(links,1);assert.equal(draws,1);
+ }finally{original.dispose();mesh.geometry.dispose();mesh.material.dispose();}
 });
 
 for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warmup retains original bindings and uses a single fence`,async()=>{
@@ -339,4 +379,22 @@ for(const [scenario,title] of [
   });
  }
  assert.equal(polls,2);assert.equal(deletes,1);
+});
+
+test('tablet bridge view flushes bounded submissions in one full render and still fences the tail',async()=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();scene.add(rider);
+ const draws:number[]=[],flushes:number[]=[];let renders=0,fences=0;
+ const gl={isContextLost:()=>false,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,
+  flush(){flushes.push(draws.length);},deleteSync(){}};
+ const draw=(_v:unknown,_s:unknown,_g:unknown,_m:unknown,id:number)=>{draws.push(id);};
+ const renderer={getContext:()=>gl,shadowMap:{enabled:false},getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissorTest(){},setScissor(){},setRenderTarget(){},
+  renderBufferDirect:draw,render(){
+   renders++;
+   for(let i=0;i<39;i++)this.renderBufferDirect(view,scene,null,null,i);
+  }};
+ queueLaunchPrelink(view);
+ await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,223,406,view,true);
+ assert.deepEqual(draws,Array.from({length:39},(_,i)=>i));assert.equal(renders,1);
+ assert.deepEqual(flushes,[16,32,39]);assert.equal(fences,1);assert.equal(renderer.renderBufferDirect,draw);
 });

@@ -3,6 +3,7 @@ import {DetroitLiveClock,DetroitCloudObservations,cloudTransition} from './detro
 import {ART_STYLE_IDS,ART_DIRECTIONS,ART_STYLE_KEY,ART_ROAD_WETNESS,normalizeArtStyle,artStyleSkyPreset,type ArtStyleId} from './artDirection.ts';
 import {VolumetricSky,skyRadiance} from './volumetricSky.ts';
 import {dressDetroitSkyline} from './skylineMaterials.ts';
+import {DAY_HDR,takeTabletSky} from './tabletSky.ts';
 import {boundedSkyProbe} from './skyProbe.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {DETROIT_RIVER_REALISM_ENABLED,setDetroitRiverLighting} from './detroitRiverEnvironment.ts';
@@ -158,9 +159,10 @@ export async function createIslandSky(scene:T.Scene,renderer:T.WebGLRenderer,sta
  const hemi=new T.HemisphereLight(0xd5e8f8,0x63513a,1.3),key=new T.DirectionalLight(0xffdfb0,2.1);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:.1,far:450});key.shadow.bias=-.0003;key.shadow.normalBias=.035;scene.add(hemi,key,key.target);scene.fog=new T.FogExp2(0xb8c4c9,.00007);
  // The initial HDR remains a fallback; bounded sky-only probes follow live weather.
  try{
-  status('Preparing sky reflections');const hdr=await new HDRLoader().setDataType(T.HalfFloatType).loadAsync('./belle/environment/kloppenheim-06-2k.hdr');
+  status('Preparing sky reflections');const prepared=await takeTabletSky();
+  const hdr=prepared?.hdr??await new HDRLoader().setDataType(T.HalfFloatType).loadAsync(DAY_HDR);
   let bounded:T.DataTexture|undefined,generator:T.PMREMGenerator|undefined;
-  try{bounded=boundedSkyProbe(hdr);generator=new T.PMREMGenerator(renderer);scene.environment=generator.fromEquirectangular(bounded).texture;}
+  try{bounded=prepared?.bounded??boundedSkyProbe(hdr);generator=new T.PMREMGenerator(renderer);scene.environment=generator.fromEquirectangular(bounded).texture;}
   finally{generator?.dispose();bounded?.dispose();hdr.wrapS=T.RepeatWrapping;dayProbe.islandDayHDR.value=hdr;}
  }catch(e){console.warn('Sky reflection probe unavailable',e);}
  key.userData.fixedShadowLayout=true;

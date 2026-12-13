@@ -3,6 +3,7 @@ import {loadingFilm,entryDissolve} from './loadingFilm.ts';
 import type {Object3D} from 'three';
 import type {createRidePreview} from './ridePreview.ts';
 import {createRideSetup} from './rideSetup.ts';
+import {installRideFilters} from './rideFilters.ts';
 import {installRideThumbnails} from './rideThumbnails.ts';
 import {sampleFlyover,FLYOVER_SHOT_SECONDS,FLYOVER_SHOTS} from './flyover.ts';
 
@@ -19,6 +20,8 @@ export function createStartup(){
  const setup=createRideSetup(screen);
  const picker=document.createElement('details');picker.className='cinema-ride-picker';picker.innerHTML='<summary>Choose your ride &amp; view</summary>';
  const rideSetup=screen.querySelector<HTMLElement>('.ride-setup')!;rideSetup.before(picker);picker.append(rideSetup);
+ // Only the interactive menu needs filters. Keep the model capture stage at its native origin.
+ installRideFilters(rideSetup,picker);
  void installRideThumbnails(rideSetup);
  picker.addEventListener('toggle',()=>{
   if(picker.open&&rideSetup.dataset.rideThumbnails==='unavailable')void installRideThumbnails(rideSetup);
@@ -123,10 +126,11 @@ export function createStartup(){
  updateStages();setMotion(motionOff);
  return {
   prepareGraphics(){
-   // The large cover is only needed at graphics handoff. Keep it out of the
-   // initial transfer alongside the picker, the island code and the map.
-   void import('./bridgePlate.ts').then(m=>m.installBridgePlate()).catch(()=>{});
-   return film.prepareGraphics();
+   // Fetch only the posters during the reel. Release its decoder before
+   // starting menu motion. Neither menu video gates graphics or controls.
+   const handoff=film.prepareGraphics();
+   void import('./openingScenes.ts').then(m=>m.installOpeningScenes(screen,handoff)).catch(()=>{});
+   return handoff;
   },
   get choice(){return setup.choice;},
   get pickerOpen(){return picker.open;},

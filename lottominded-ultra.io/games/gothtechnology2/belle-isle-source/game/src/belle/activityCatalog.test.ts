@@ -15,6 +15,23 @@ import {createDispatchContracts} from './dispatchRules.ts';
 const data = JSON.parse(readFileSync('public/belle/map.json', 'utf8')) as ParkMap;
 const terrain = new ParkTerrain(data);
 
+test('nearest-first search preserves exhaustive mapped stops and limits unnecessary terrain queries', () => {
+  const probe = new ParkTerrain(data);
+  const check = probe.obstructed.bind(probe);
+  let calls = 0;
+  probe.obstructed = (...args) => { calls++; return check(...args); };
+  const {hub, stops} = createDispatchStops(data, probe);
+  assert.deepEqual([hub, ...stops].map(p => [p.id, p.x, p.y, p.z]), [
+    ['dispatch-hub', 433.21, 6.010531294875471, 773.21],
+    ['106948123', 519.242, 2, 1378.154],
+    ['107227742', 1356.34, 2, 1174.8],
+    ['659605208', 1088.41, 2, 1286.89],
+    ['107205459', 1357.93, 2, 1359.08],
+    ['107208288', 3882.05, 2, -17.91],
+  ]);
+  assert(calls >= 6 && calls < 100);
+});
+
 test('actual-map dispatch anchors stay on clear island paths at real terrain height', () => {
   const catalog = createDispatchStops(data, terrain);
   assert.equal(catalog.stops.length, 5);

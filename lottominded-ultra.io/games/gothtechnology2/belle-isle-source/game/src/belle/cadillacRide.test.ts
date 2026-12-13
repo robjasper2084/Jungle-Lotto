@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
+import {CarController} from './carController.ts';
 import {carSeats} from './carSeats.ts';
 import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -22,6 +23,47 @@ return await new GLTFLoader().parseAsync(fixtureGlb.buffer.slice(fixtureGlb.byte
 }
 const actual=await loadFixture(glb);
 const car=()=>actual.scene.clone(true);
+function steeringFixture(speed:number,hz=60){
+  const sim=new CarController({height:()=>0,land:()=>true,obstructed:()=>false,
+    bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null},{x:0,z:0,heading:0});
+  sim.engine=true;sim.gear='D';sim.pose.speed=speed;
+  return (seconds:number,steer:number)=>{
+    for(let frame=0;frame<Math.round(seconds*hz);frame++){
+      sim.advance(1/hz,{gas:0,brake:0,steer,handbrake:false});
+    }
+    return {...sim.pose};
+  };
+}
+test('Car steering ignores thumb jitter and retains tight parking turns',()=>{
+  const drive=steeringFixture(22);
+  assert.equal(drive(1,.05).heading,0);
+  assert.equal(drive(1,-.05).heading,0);
+  assert(drive(.2,.15).heading<0);
+  assert.equal(steeringFixture(0)(1,1).steering,-.43);
+  assert.equal(steeringFixture(0)(1,-1).steering,.43);
+});
+test('Brief highway steering taps settle without drift across display rates',()=>{
+  const changes=[30,60,90,120].map(hz=>{
+    const drive=steeringFixture(22,hz);
+    const tap=drive(.1,1);
+    assert(tap.steering<0&&tap.steering>-.045);
+    const released=drive(.3,0);
+    assert.equal(released.steering,0);
+    assert.equal(drive(.5,0).heading,released.heading);
+    assert(released.heading<-.01&&released.heading>-.03);
+    return released.heading;
+  });
+  assert(Math.max(...changes)-Math.min(...changes)<.0001);
+});
+test('Countersteering crosses center promptly without snapping to opposite lock',()=>{
+  const drive=steeringFixture(22);
+  const turn=drive(.6,1);
+  assert(turn.steering<-.08);
+  const first=drive(1/60,-1);
+  assert(first.steering>turn.steering&&first.steering<0);
+  assert(drive(.2,-1).steering>0);
+  assert.equal(drive(.3,0).steering,0);
+});
 test('Fleetwood retains four shared wheel meshes and its mobile rendering budget',()=>{
   assert.equal(glb.toString('ascii',0,4),'glTF');
   assert.equal(glb.readUInt32LE(8),glb.length);
@@ -89,6 +131,26 @@ test('swept Cadillac clearance matches individual checks and observes newly adde
   assert.equal(terrain.footprintClearance(x,z,radius)(x,z,2,.23),false);
 });
 
+test('chassis samples reuse rock buckets but recheck each point, margin and streamed collider',()=>{
+ const terrain=new ParkTerrain(JSON.parse(readFileSync('public/belle/map.json','utf8')));
+ const boulder=(x:number,z:number)=>({x,z,radius:.5,bottom:0,top:2});
+ const blocks=(x:number,z:number,margin=0)=>terrain.obstructed(x,z,margin);
+ // Clear coordinates on both sides of the negative grid boundary.
+ const x=-8192,z=-8192;
+ assert.equal(blocks(x,z),false);
+ terrain.registerBoulders([boulder(x-.25,z)]);
+ assert.equal(blocks(x,z),true);
+ assert.equal(blocks(x+.25,z),false);
+ assert.equal(blocks(x+.25,z,.01),true);
+ assert.equal(blocks(x+20,z),false);
+ assert.equal(blocks(x-.25,z),true);
+ assert.equal(blocks(x+64,z),false);
+ terrain.registerBoulders([boulder(x+64,z)]);
+ assert.equal(blocks(x+64,z),true);
+ assert.equal(blocks(x+32,z),false);
+ assert.equal(blocks(x+32,z,32),true);
+});
+
 test('cabin view follows suspension and keeps both faces framed in either iPad orientation',()=>{
   const group=car();
   const terrain={map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},
@@ -120,6 +182,21 @@ test('cabin view follows suspension and keeps both faces framed in either iPad o
 
 function flatTerrain(){return{map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,land:()=>true,obstructed:()=>false,
  bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null} as unknown as ParkTerrain;}
+test('spawn search keeps road order on distance ties, ignores short spans and recomputes after a map edit',()=>{
+ const terrain=flatTerrain();
+ const points=(x:number,length=40)=>[[x,-length/2],[x,length/2]];
+ const roads=[{points:points(7)},{points:points(0,24)},{points:points(-4)},{points:points(4)}];
+ Object.assign(terrain.map,{roads});
+ const ride=new CadillacRide(car(),terrain);
+ ride.start();
+ assert.equal(ride.sim.pose.x,-4);
+ roads[0].points=points(2);
+ ride.start();
+ assert.equal(ride.sim.pose.x,2);
+ roads.length=0;
+ ride.start();
+ assert.equal(ride.sim.pose.x,0);
+});
 const pedals={gas:1,brake:0,steer:0,handbrake:false};
 test('all five seats stay anchored while looking around and changing suspension pose',()=>{
  const model=car(),ride=new CadillacRide(model,flatTerrain()),camera=new T.PerspectiveCamera(54,1.6,.04,2000);

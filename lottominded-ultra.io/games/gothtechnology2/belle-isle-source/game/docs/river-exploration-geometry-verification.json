@@ -1,0 +1,44 @@
+{
+  "terrain_glb_vs_authoritative_grid": [
+    {
+      "id": "east-channel-valleys",
+      "exported_vertices": 13741,
+      "matched_to_grid": 13741,
+      "max_height_difference_metres": 0.0,
+      "triangles_face_up": true,
+      "flat_outer_8m": true
+    },
+    {
+      "id": "macarthur-channel",
+      "exported_vertices": 8991,
+      "matched_to_grid": 8991,
+      "max_height_difference_metres": 0.0,
+      "triangles_face_up": true,
+      "flat_outer_8m": true
+    },
+    {
+      "id": "south-channel-canyon",
+      "exported_vertices": 16261,
+      "matched_to_grid": 16261,
+      "max_height_difference_metres": 0.0,
+      "triangles_face_up": true,
+      "flat_outer_8m": true
+    }
+  ],
+  "terrain_exact_height_match": true,
+  "animations": [
+    {
+      "name": "Deep_Channel_Swim",
+      "first_time": 0.0,
+      "last_time": 4.0,
+      "duration_seconds": 4.0,
+      "channels": 21,
+      "maximum_endpoint_component_difference": 1.0391471954833896e-18
+    }
+  ],
+  "sha256": {
+    "detroit-river-monster.glb": "f7beca553b6d3bdf8a16d9d2b0fae4c6e16bc16b97ff5dcc4835f792d2aa30cb",
+    "detroit-river-canyons.json": "eae60c38459627a6669223e519f1b1675b6ceb7f7da4ef6db0b8642d3a91059d",
+    "river-canyon-limestone-basecolor.jpg": "9be063d4bcde554fb79e096a8cb22f6b8366f50a4b15874138427b8807567155"
+  }
+}

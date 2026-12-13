@@ -147,7 +147,7 @@ export function addLivingFauna(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,tre
 }
 
 /** Cosmetic access plates fitted to sampled pavement, not raised collision solids. */
-export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTerrain){
+export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,singleDraw=false){
  const occupied=roadIndex(map.roads),crossings=mappedCrossings(map);
  const surface=(x:number,z:number)=>terrain.roadContact.height(x,z,terrain.height(x,z));
  const clear=(s:UtilitySite)=>{
@@ -180,7 +180,10 @@ export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTer
    add(s,new T.PlaneGeometry(s.radius*1.7,s.radius*1.7),0x636863);
   }
  }
- for(const list of groups.values()){
+ // At most 96 small markings (6,912 triangles). Keep every tile's vertex
+ // order and original attributes, but submit them together on Apple tablets.
+ const tiles=[...groups.values()];
+ for(const list of singleDraw&&tiles.length?[tiles.flat()]:tiles){
   const geometry=mergeGeometries(list)!;list.forEach(g=>g.dispose());geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,mat);mesh.name='Preview pavement utility access';mesh.receiveShadow=true;scene.add(mesh);
  }

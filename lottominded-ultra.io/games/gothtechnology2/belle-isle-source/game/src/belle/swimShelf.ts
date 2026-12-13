@@ -4,6 +4,7 @@ import {swimDepth} from './swimDepth.ts';
 import {swimFish} from './swimFish.ts';
 import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import {applyDetroitRiverShelfOptics,attachDetroitRiverBed} from './detroitRiverBedFoam.ts';
+import {createRiverCanyonBottom} from './riverCanyonBed.ts';
 
 /** The two water renderers share the authored open-river floor. */
 export function createRiverBottom(scene:T.Scene,realism:boolean){
@@ -24,8 +25,9 @@ export function createRiverBottom(scene:T.Scene,realism:boolean){
  };
  const bottom=new T.Mesh(new T.PlaneGeometry(180,180).rotateX(-Math.PI/2),bed);
  bottom.name='Swimming riverbed';bottom.visible=false;scene.add(bottom);
+ const canyon=createRiverCanyonBottom(scene);
  return {bed,update(eye:T.Vector3,t:number){
-  clock.value=t;bottom.visible=eye.y<0;
+  clock.value=t;const carved=canyon?.update(eye,t)??false;bottom.visible=eye.y<0&&!carved;
   if(bottom.visible)bottom.position.set(eye.x,-5.52,eye.z);
  }};
 }

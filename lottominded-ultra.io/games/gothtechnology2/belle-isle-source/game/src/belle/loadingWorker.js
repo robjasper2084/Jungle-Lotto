@@ -1,5 +1,5 @@
 // Chromium can own the MediaSource off the main thread. One compressed
-// 28 s timeline, one hardware decoder, no second 3D context or raw frames.
+// 105 s timeline, one hardware decoder, no second 3D context or raw frames.
 self.onmessage=({data:urls})=>{
  const fail=()=>postMessage({failed:true});
  try{

@@ -28,7 +28,7 @@ function environment(t){
 }
 
 // Exercise the actual mode-exit body without booting the island renderer.
-const exitSource=readFileSync(new URL('./main.ts',import.meta.url),'utf8').match(/ function exitSub\(\)\{\n[\s\S]*?\n \}/)?.[0];
+const exitSource=readFileSync(new URL('./main.ts',import.meta.url),'utf8').match(/ function exitSub\(\)\{\r?\n[\s\S]*?\r?\n \}/)?.[0];
 assert.ok(exitSource,'The island return boundary must be available to this regression');
 function exitAquatic(gyro){
  let refreshes=0,focuses=0;

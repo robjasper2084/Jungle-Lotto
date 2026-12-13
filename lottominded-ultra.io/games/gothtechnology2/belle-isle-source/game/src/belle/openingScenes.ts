@@ -1,89 +1,82 @@
 import './openingScenes.css';
 
-const views={
- above:{title:'From Above',caption:'Belle Isle Park',src:new URL('./assets/from-above.webp',import.meta.url).href},
- bloom:{title:'In Bloom',caption:'Belle Isle Conservatory',src:new URL('./assets/in-bloom.webp',import.meta.url).href}
-};
-type View=keyof typeof views;
-
-export function installOpeningScenes(screen:HTMLElement){
+export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<void>){
  const query=new URLSearchParams(location.search);
  if(query.has('water-check')||query.has('scenic')||screen.querySelector('#opening-view'))return;
+ const dawn=new Image(),mark=new Image();
+ dawn.alt=mark.alt='';
+ dawn.src=new URL('./assets/island-flight.webp',import.meta.url).href;
+ mark.src=new URL('./assets/explorer-chrome.webp',import.meta.url).href;
+ document.body.style.setProperty('--belle-cover','url("'+dawn.src+'")');
+ await handoff;
  const next=screen.querySelector<HTMLButtonElement>('#startup-next')!;
  const locationPanel=screen.querySelector<HTMLElement>('.cinema-location')!;
  const caption=document.createElement('span');caption.className='opening-caption';
+ caption.textContent='Belle Isle Park';
  const select=document.createElement('select');
  select.id='opening-view';select.setAttribute('aria-label','Opening background');
- for(const [id,name] of [['pair','Both views'],['above',views.above.title],['bloom',views.bloom.title],['live','3D flyover']]){
-  select.add(new Option(name,id));
- }
+ select.add(new Option('From Above','above'));
+ select.add(new Option('3D flyover','live'));
  let preferred='';
  try{preferred=localStorage.getItem('belle-opening-view')??'';}catch{}
- const choice=query.get('opening')||preferred;
- select.value=['above','bloom','live'].includes(choice)?choice:'pair';
- const layer=document.createElement('div');layer.className='opening-landscapes';layer.setAttribute('aria-hidden','true');
- const clock=document.createElement('i');clock.className='opening-clock';layer.append(clock);
- screen.prepend(layer);next.before(select);locationPanel.append(caption);
- const pictures=new Map<View,Promise<HTMLElement>>();
- function load(key:View){
-  const prior=pictures.get(key);
-  if(prior)return prior;
-  const node=document.createElement('div');node.className='opening-photo '+key;
-  const image=new Image();image.alt='';image.fetchPriority='low';image.src=views[key].src;
-  node.append(image);
-  // Small motion layers use transforms only. The landscape itself stays still.
-  const count=key==='above'?6:18;
-  for(let i=0;i<count;i++){
-   const dot=document.createElement('i');
-   dot.style.left=(key==='above'?54+i*3:(i*37)%100)+'%';
-   dot.style.top=(key==='above'?16+(i*13)%11:(i*47)%90)+'%';
-   dot.style.animationDelay=(-i*.91)+'s';
-   node.append(dot);
+ select.value=(query.get('opening')||preferred)==='live'?'live':'above';
+ const layer=document.createElement('div');layer.className='opening-landscapes';
+ layer.setAttribute('aria-hidden','true');
+ const title=screen.querySelector('h1')!;
+ function movie(name:string){
+  const video=document.createElement('video');
+  video.className=name;video.muted=true;video.playsInline=true;
+  video.setAttribute('aria-hidden','true');
+  video.onplaying=()=>video.classList.add('playing');
+  video.onerror=()=>video.classList.remove('playing');
+  return video;
+ }
+ const flight=movie('island-flight'),logo=movie('explorer-chrome');
+ // The flight dissolves from sunrise to blue hour in a single stream.
+ // Keep its last frame visible when playback ends, including on view changes.
+ logo.onended=()=>logo.classList.remove('playing');
+ layer.append(dawn,flight);screen.prepend(layer);next.before(select);locationPanel.append(caption);
+ void mark.decode().then(()=>{
+  title.setAttribute('aria-label','Belle Isle Explorer');
+  title.replaceChildren(mark,logo);title.classList.add('chrome-title');sync();
+ }).catch(()=>{}); // Keep the accessible text title if its artwork is unavailable.
+ const saveData=(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData;
+ function playback(video:HTMLVideoElement,file:string,active:boolean){
+  if(screen.hidden||screen.dataset.state==='leaving'){
+   if(video.hasAttribute('src')){
+    video.pause();video.removeAttribute('src');video.load();
+    video.classList.remove('playing');
+   }
+   return;
   }
-  const result=image.decode().then(()=>{layer.append(node);return node;});
-  pictures.set(key,result);
-  return result;
+  if(!active||video.ended||video.error){video.pause();return;}
+  if(!video.hasAttribute('src'))video.src=new URL(import.meta.env.VITE_REEL_BASE+file,document.baseURI).href;
+  if(video.paused)void video.play().catch(()=>{/* Posters remain usable if autoplay is blocked. */});
  }
- let current:View|undefined,revision=0;
- const live=()=>{
-  ++revision;current=undefined;
-  layer.querySelector('.present')?.classList.remove('present');
-  delete screen.dataset.landscape;
-  next.title='Next flyover view';
- };
- async function show(key:View){
-  const request=++revision;
-  try{
-   const node=await load(key);
-   if(request!==revision)return;
-   layer.querySelector('.present')?.classList.remove('present');
-   node.classList.add('present');
-   current=key;screen.dataset.landscape=key;
-   caption.textContent=views[key].caption;
-   next.title='Switch island scene';
-  }catch{
-   pictures.delete(key);
-   if(request!==revision)return;
-   if(current){select.value=current;layer.classList.remove('cycling');}
-   else{select.value='live';live();}
-  }
+ function sync(){
+  const ready=screen.dataset.state==='ready';
+  const above=!ready||select.value==='above';
+  select.hidden=!ready;
+  layer.hidden=!above;
+  if(above)screen.dataset.landscape='above';else delete screen.dataset.landscape;
+  next.title=above?'Show 3D flyover':'Next flyover view';
+  const moving=!saveData&&!document.hidden&&(ready||screen.dataset.state==='loading')&&
+   !screen.classList.contains('motion-off')&&!document.querySelector('dialog[open]');
+  playback(flight,'island-flight.mp4',moving&&above);
+  playback(logo,'explorer-chrome.mp4',moving&&logo.isConnected&&!screen.classList.contains('scenic')&&title.offsetHeight>0);
  }
- function apply(){
-  layer.classList.toggle('cycling',select.value==='pair');
-  if(select.value==='live'){live();return;}
-  void show(select.value==='bloom'?'bloom':'above');
- }
- function remember(){
+ function changeView(){
+  sync();
   try{localStorage.setItem('belle-opening-view',select.value);}catch{}
  }
- select.onchange=()=>{apply();remember();if(select.value==='live')next.click();};
- function advance(){void show(current==='above'?'bloom':'above');}
- clock.onanimationiteration=()=>{if(select.value==='pair'&&current&&!screen.hidden)advance();};
- next.addEventListener('click',e=>{
-  if(select.value==='live')return;
-  e.stopImmediatePropagation();
-  if(select.value!=='pair'){select.value=current==='above'?'bloom':'above';remember();}
-  advance();
+ select.onchange=()=>{changeView();if(select.value==='live')next.click();};
+ next.addEventListener('click',()=>{
+  if(select.value==='above'){select.value='live';changeView();}
  },true);
- apply();
+ const observer=new MutationObserver(sync);
+ observer.observe(screen,{attributes:true,attributeFilter:['class','hidden','data-state']});
+ observer.observe(document.body,{attributes:true,attributeFilter:['open'],subtree:true});
+ document.addEventListener('visibilitychange',sync);
+ window.addEventListener('resize',sync);
+ sync();
 }

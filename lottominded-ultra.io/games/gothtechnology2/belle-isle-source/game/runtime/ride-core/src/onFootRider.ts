@@ -66,8 +66,8 @@ function point(bone:T.Object3D,child:T.Object3D,target:T.Vector3){
  const a=bone.getWorldPosition(v()),from=child.getWorldPosition(v()).sub(a).normalize(),to=target.clone().sub(a).normalize();
  worldRotation(bone,bone.getWorldQuaternion(q()).premultiply(q().setFromUnitVectors(from,to)));
 }
-function fit(h:Rig):Fit{
- const bottom=new T.Box3().setFromObject(h.rider,true).min.y-h.root.getWorldPosition(v()).y;
+function fit(h:Rig,measured?:{vertices:Float64Array;minimum:number}):Fit{
+ const bottom=(measured?.minimum??new T.Box3().setFromObject(h.rider,true).min.y)-h.root.getWorldPosition(v()).y;
  const inverse=h.root.getWorldQuaternion(q()).invert(),bone=(n:string)=>h.rider.getObjectByName(n)!;
  const position=(n:string)=>h.root.worldToLocal(bone(n).getWorldPosition(v()));
  const direction=(a:string,b:string)=>position(b).sub(position(a)).normalize();
@@ -89,10 +89,17 @@ function fit(h:Rig):Fit{
  h.root.updateWorldMatrix(true,false);
  const worldToRig=h.root.matrixWorld.clone().invert(),vertex=new T.Vector3();
  const soleCeiling=bottom+.12*Math.max(.45,h.motionScale);
- h.rider.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh)return;for(let i=0;i<m.geometry.attributes.position.count;i++){
-  m.getVertexPosition(i,vertex).applyMatrix4(m.matrixWorld).applyMatrix4(worldToRig);
-  if(vertex.y>soleCeiling)continue;
+ const addSole=()=>{
+  if(vertex.y>soleCeiling)return;
   const l=legs.reduce((a,b)=>Math.abs(vertex.x-a.rest.x)<Math.abs(vertex.x-b.rest.x)?a:b);l.sole.push(vertex.clone().sub(l.rest));
+ };
+ if(measured){
+  for(let i=0;i<measured.vertices.length;i+=3){
+   vertex.fromArray(measured.vertices,i).applyMatrix4(worldToRig);addSole();
+  }
+ }else h.rider.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh)return;for(let i=0;i<m.geometry.attributes.position.count;i++){
+  m.getVertexPosition(i,vertex).applyMatrix4(m.matrixWorld).applyMatrix4(worldToRig);
+  addSole();
  }});
  for(const l of legs)if(!l.sole.length)l.sole.push(new T.Vector3(0,-.05,0));
  // Pedal spacing is a riding stance, not a walking track. Bring the feet
@@ -113,11 +120,50 @@ function standingBindPose(h:Rig){
 /** Cache measurements without advancing gait history or changing the current pose. */
 export function prepareOnFootRider(h:Rig){
  if(rigs.has(h))return;
+ const restore=savePose(h);
+ try{standingBindPose(h);rigs.set(h,fit(h));}
+ finally{restore();}
+}
+function savePose(h:Rig){
  const nodes=new Set([h.ground,h.lean,h.rider,...h.bones.map(b=>b.o)]);
  const saved=[...nodes].map(o=>({o,p:o.position.clone(),q:o.quaternion.clone()}));
- try{standingBindPose(h);rigs.set(h,fit(h));}
- finally{for(const {o,p,q}of saved){o.position.copy(p);o.quaternion.copy(q);}h.root.updateMatrixWorld(true);}
+ return ()=>{for(const {o,p,q}of saved){o.position.copy(p);o.quaternion.copy(q);}h.root.updateMatrixWorld(true);};
 }
+// During tablet startup the rider is still private to the loader. Skin once,
+// reusing the exact world positions for both the precise bounds and the soles.
+// Keep doubles until the minimum is known. Quantizing here changes boot contact.
+async function measureStandingRig(h:Rig,yieldTask:()=>Promise<void>){
+ const meshes:T.Mesh[]=[];
+ let count=0,unsupported=false;
+ h.rider.traverse(o=>{
+  const mesh=o as T.Mesh;
+  if(!mesh.geometry)return;
+  if(!mesh.isMesh||(mesh as T.InstancedMesh).isInstancedMesh||!mesh.geometry.attributes.position){unsupported=true;return;}
+  count+=mesh.geometry.attributes.position.count;meshes.push(mesh);
+ });
+ if(unsupported)return;
+ const vertices=new Float64Array(count*3),vertex=v();
+ let minimum=Infinity,index=0,deadline=performance.now()+8;
+ for(const mesh of meshes){
+  for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+   mesh.getVertexPosition(i,vertex).applyMatrix4(mesh.matrixWorld);
+   minimum=Math.min(minimum,vertex.y);
+   vertex.toArray(vertices,index*3);index++;
+   if(index%256===0&&performance.now()>=deadline){await yieldTask();deadline=performance.now()+8;}
+  }
+ }
+ return {vertices,minimum};
+}
+export async function prepareLoadingRider(h:Rig,yieldTask:()=>Promise<void>){
+ if(rigs.has(h))return;
+ const restore=savePose(h);
+ try{
+  standingBindPose(h);
+  const measured=await measureStandingRig(h,yieldTask);
+  rigs.set(h,fit(h,measured));
+ }finally{restore();}
+}
+
 /** Existing TacticalOnFoot clips drive body and limb timing.
  * Contact IK fits the captured pose to each hero without changing bone lengths. */
 export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:number;crashRecovery?:number;bodyChestRoll?:number;bodyTwist?:number;bodyPitch?:number}){

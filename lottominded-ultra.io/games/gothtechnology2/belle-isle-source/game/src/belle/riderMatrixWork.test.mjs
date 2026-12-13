@@ -16,15 +16,17 @@ const eagerRotation=`function rotateWorld(bone:T.Object3D|undefined,axis:T.Vecto
 const eagerCamera="  if(this.carried.visible){hero.updateWorldMatrix(true,true);const hand=hero.getObjectByName('RightHand')??hero.getObjectByName('Hand_R');if(hand){this.carried.position.copy(hand.getWorldPosition(new T.Vector3()));this.carried.quaternion.copy(hero.getWorldQuaternion(new T.Quaternion()));this.carried.position.y-=.08;}else this.carried.visible=false;}";
 async function implementation(eager){
  const outfile=path.join(game,'.test',`rider-matrix-${eager?'eager':'current'}.mjs`);
- await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {prepareOnFootRider} from './runtime/ride-core/src/onFootRider.ts';export {Photography} from './src/belle/photography.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'rig-verification',setup(b){
+ await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {prepareLoadingRider,prepareOnFootRider,shoeMeasurements} from './runtime/ride-core/src/onFootRider.ts';export {Photography} from './src/belle/photography.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'rig-verification',setup(b){
   // Browser-only cosmetic images/CSS are not needed for transform verification.
   b.onResolve({filter:/\.(?:css|webp)(?:\?.*)?$/},args=>({path:args.path,namespace:'test-browser-assets'}));
   b.onLoad({filter:/.*/,namespace:'test-browser-assets'},()=>({contents:'export default "";',loader:'js'}));
+  const measurements="\nexport function shoeMeasurements(h){const {bottom,legs}=rigs.get(h);return [bottom,...legs.map(l=>[l.strideX,l.sole])];}";
+  if(!eager)b.onLoad({filter:/onFootRider\.ts$/},async args=>({contents:await fs.readFile(args.path,'utf8')+measurements,loader:'ts'}));
   if(eager)b.onLoad({filter:/(?:threeRiderView|photography|onFootRider)\.ts$/},async args=>{
    let source=await fs.readFile(args.path,'utf8');
    if(args.path.endsWith('threeRiderView.ts')){const start=source.indexOf('function rotateWorld('),end=source.indexOf('function prepare(',start);assert(start>=0&&end>start);source=source.slice(0,start)+eagerRotation+source.slice(end);}
    else if(args.path.endsWith('onFootRider.ts')){
-    const scan='m.getVertexPosition(i,vertex).applyMatrix4(m.matrixWorld).applyMatrix4(worldToRig);';assert(source.includes(scan));
+    const scan='m.getVertexPosition(i,vertex).applyMatrix4(m.matrixWorld).applyMatrix4(worldToRig);';assert(source.includes(scan));source+=measurements;
     source=source.replace(' h.root.updateWorldMatrix(true,false);\n','').replace(scan,'h.root.worldToLocal(m.getVertexPosition(i,vertex).applyMatrix4(m.matrixWorld));');
    }else{const expression=/^  if\(this\.carried\.visible\)\{.*\}$/m;assert(expression.test(source));source=source.replace(expression,eagerCamera);}
    return{contents:source,loader:'ts'};
@@ -135,6 +137,33 @@ test('cached fitting inverse preserves every shipped rider vertex and removes re
   a.root.parent.position.set(0,0,0);a.root.parent.rotation.set(0,0,0);a.root.position.set(0,0,0);a.root.rotation.set(0,0,0);a.root.parent.updateMatrixWorld(true);
   const x=audit(()=>current.prepareOnFootRider(a)),y=audit(()=>eager.prepareOnFootRider(b));compareQueries(x.queries,y.queries,'cold fit');compareActors(a,b,'cold fit');assert(x.visits<y.visits*.1,'one fitting inverse avoids per-vertex ancestor work');
   console.log(JSON.stringify({measurement:'cold rig fitting matrix compositions',vertices,eager:y.visits,cached:x.visits,reduction:1-x.visits/y.visits}));
+ }finally{a?.dispose();b?.dispose();browser.restore();}
+});
+test('sliced tablet fit skins once and matches the original contact points and poses',async t=>{
+ const browser=browserFixture();let a,b;
+ try{
+  a=actor(current);b=actor(current);
+  for(const rig of [a,b]){
+   rig.root.position.set(464,4.2,880);rig.root.rotation.y=.6;
+   rig.root.parent.updateMatrixWorld(true);
+  }
+  let reads=0,vertices=0;
+  a.rider.traverse(m=>{
+   if(!m.isMesh)return;
+   vertices+=m.geometry.attributes.position.count;
+   const read=m.getVertexPosition;
+   m.getVertexPosition=function(...args){reads++;return read.apply(this,args);};
+  });
+  current.prepareOnFootRider(b);
+  let ticks=0,time=0;
+  const clock=t.mock.method(performance,'now',()=>time+=10);
+  try{await current.prepareLoadingRider(a,async()=>{ticks++;});}finally{clock.mock.restore();}
+  assert.equal(reads,vertices);assert(ticks>1);
+  assert.deepEqual(current.shoeMeasurements(a),current.shoeMeasurements(b));
+  compareActors(a,b,'pose restored after sliced fit');
+  for(const [label,p] of cases().filter(([,p])=>p.footBlend>0)){
+   browser.step();a.apply({...p});b.apply({...p});compareActors(a,b,label+' after sliced fit');
+  }
  }finally{a?.dispose();b?.dispose();browser.restore();}
 });
 function photo(api){const value=Object.create(api.Photography.prototype);Object.assign(value,{capture:{active:false,finder:false,update(){}},rig:new T.Group(),carried:new T.Group()});return value;}

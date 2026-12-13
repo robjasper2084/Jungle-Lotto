@@ -1,46 +1,75 @@
-import type {ParkMap} from './terrain.ts';
-export type Shot='harbor'|'sprint'|'grove'|'city';
-export type Area='marina'|'course'|'preserve'|'river'|'island';
-export const zoneKey='belle-loading-area';
-export const shots:Record<Shot,string>={
- harbor:'Harbor Vista',grove:'Nature Preserve Morning',sprint:'Hydroplane Sprint',city:'Detroit to the Riverbed'
-};
-export function shuffle(area:string,previous:string,random=Math.random):Shot[]{
- const ids=(Object.keys(shots) as Shot[]);
- for(let i=ids.length-1;i>0;i--){
-  const j=Math.floor(random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]];
+// Keep each journey continuous within a story, especially the dive and takeoff.
+const preserve=['one-wheel','meadow-gate','grove'] as const;
+const boats=['club-docks','jet-ski','speedboat'] as const;
+const dive=['city','harbor','launch-dive','perch-patrol','surface-run'] as const;
+const race=['sprint','onboard'] as const;
+const bike=['park-bike','lift-off','bridge-flight','fountain-flight','three-wheel'] as const;
+const jet=['fountain-jet','formation','bridge-chase','jetson','glasshouse','last-light'] as const;
+const raceDay=['bridge-approach','chrysler',...preserve,...boats,...dive,...race,...bike,...jet] as const;
+export type Shot=typeof raceDay[number];
+const transitions=new Set<Shot>(['meadow-gate','club-docks','park-bike','fountain-jet']);
+export function chapterSeconds(shot:Shot){return transitions.has(shot)?4:7;}
+
+type Cards=Partial<Record<Shot,[place:string,line:string]>>;
+type Story={id:string;cut:readonly Shot[];titles:Cards};
+const endCard:Cards={'last-light':['Swoop   /   Explorer','Belle Isle']};
+export const stories:readonly Story[]=[
+ {
+  id:'race-day',cut:raceDay,
+  titles:{
+   'bridge-approach':['Race Day · MacArthur Bridge','We came for Hydrofest.'],
+   grove:['Nature Preserve · Morning','The race was hours away.'],
+   'jet-ski':['Detroit River','So we took the long way.'],
+   'launch-dive':['Aboard the Seabreacher','How deep could we go?'],
+   'surface-run':['Back on the river','Just in time for the race.'],
+   'lift-off':['After the finish','One last ride before dark.'],
+   ...endCard
+  }
+ },{
+  id:'wild-tracks',cut:[...preserve,...dive,...boats,...race,'bridge-approach','chrysler',...bike,...jet],
+  titles:{
+   'one-wheel':['Wild Tracks · Belle Isle','We followed a trail of hoofprints.'],
+   grove:['At the meadow gate','There was the white buck.'],
+   city:['Detroit River','What lived below the waves?'],
+   'perch-patrol':['Over the riverbed','A flash of gold gave it away.'],
+   'jet-ski':['Back at the docks','We followed a different trail.'],
+   sprint:['Hydrofest','It led straight to the race.'],
+   'bridge-flight':['Above MacArthur Bridge','Every wake left a trail.'],
+   ...endCard
+  }
+ },{
+  id:'below-detroit',cut:[...dive,...boats,'bridge-approach',...race,'chrysler',...preserve,...bike,...jet],
+  titles:{
+   city:['Below Detroit · The river','We watched the skyline disappear.'],
+   'launch-dive':['Seabreacher · First dive','Down we went.'],
+   'perch-patrol':['Below the boats','A perch kept us company.'],
+   'surface-run':['On the way up','Daylight broke through.'],
+   sprint:['Hydrofest','Above us, the race was on.'],
+   grove:['The preserve','The engines faded behind us.'],
+   'lift-off':['Before sunset','One more view of Detroit.'],
+   ...endCard
+  }
+ },{
+  id:'sky-circuit',cut:[...bike,'bridge-approach',...race,...boats,...dive,'chrysler',...preserve,...jet],
+  titles:{
+   'park-bike':['Sky Circuit · Belle Isle','We had a race to find.'],
+   'bridge-flight':['Over the river','We spotted a wake.'],
+   sprint:['Detroit Hydrofest','There was our racer.'],
+   'jet-ski':['Off the docks','Could we keep up?'],
+   'launch-dive':['Seabreacher','We tried a shortcut.'],
+   grove:['The long way back','A quiet stop before takeoff.'],
+   jetson:['Jetson ONE','We flew home over the river.'],
+   ...endCard
+  }
  }
- const local:Shot|undefined=area==='preserve'?'grove':area==='course'?'sprint':area==='marina'?'harbor':undefined;
- const first=local&&local!==previous?local:
-  ids.find(s=>s!==previous&&(area!=='river'||s!=='grove'))!;
- // Keep the nearby scene early without repeating the last opener.
- const lead:Shot[]=local&&local!==first?[first,local]:[first];
- return [...lead,...ids.filter(s=>!lead.includes(s))];
-}
-export function loadingArea(map:ParkMap,x:number,z:number,marine:boolean):Area{
- if(marine)return 'course';
- if(Math.hypot(x-3127.02,z+9.59)<265)return 'preserve';
- if(Math.hypot(x-657.085,z-737.947)<105)return 'marina';
- // Compare squared distance to full segments, including a non-repeated seam.
- const close=(points:ParkMap['island'])=>{
-  for(let i=0,j=points.length-1;i<points.length;j=i++){
-   const [a,b]=points[j],[u,v]=points[i],dx=u-a,dz=v-b;
-   if(x<Math.min(a,u)-85||x>Math.max(a,u)+85||z<Math.min(b,v)-85||z>Math.max(b,v)+85)continue;
-   const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
-   if((x-a-t*dx)**2+(z-b-t*dz)**2<=85**2)return true;
-  }return false;
- };
- if(map.outerIslets?.some(islet=>close(islet.points)))return 'marina';
- return close(map.island)||close(map.shoreline)||map.water.some(l=>close(l.points))?'river':'island';
-}
-export function read(key:string){try{return localStorage.getItem(key)||''}catch{return ''}}
-export function write(key:string,value:string){try{localStorage.setItem(key,value)}catch{/* Storage is optional. */}}
-export function rememberArea(map:ParkMap){
- let previous=read(zoneKey),next=0;
- return (ms:number,x:number,z:number,boat:boolean,sub=false)=>{
-  if(!sub&&ms<next)return;
-  next=ms+1800;
-  const area=sub?'marina':loadingArea(map,x,z,boat);
-  if(area!==previous){previous=area;write(zoneKey,area)}
- };
+];
+
+export function loadingStory(query:URLSearchParams,previous=''){
+ const pinned=stories.find(story=>story.id===query.get('story'));
+ const preserveFirst=query.get('loading')==='preserve',short=query.get('reel')==='short';
+ const rotate=!pinned&&!preserveFirst&&!short;
+ const next=(stories.findIndex(story=>story.id===previous)+1)%stories.length;
+ const story=rotate?stories[next]:pinned??stories[0];
+ const order:Shot[]=preserveFirst?['grove',...story.cut.filter(id=>id!=='grove')]:[...story.cut];
+ return {id:story.id,titles:story.titles,order:short?order.slice(0,1):order,rotate};
 }

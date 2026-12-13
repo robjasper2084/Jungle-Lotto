@@ -1,25 +1,59 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {loadingArea,shuffle,shots} from './loadingDirector.ts';
-import type {ParkMap} from './terrain.ts';
+import {chapterSeconds,loadingStory,stories} from './loadingDirector.ts';
 
-test('each loading reel visits all four scenes with a location-aware opener',()=>{
- for(const previous of Object.keys(shots))for(const seed of [0,.25,.5,.99]){
-  for(const [area,first] of [['course','sprint'],['marina','harbor'],['preserve','grove']]){
-   const order=shuffle(area,previous,()=>seed);
-   assert.notEqual(order[0],previous);
-   assert.equal(order[first===previous?1:0],first);
-   assert.equal(new Set(order).size,4);
-  }
-  assert.notEqual(shuffle('island',previous,()=>seed)[0],previous);
-  assert.notEqual(shuffle('river',previous,()=>seed)[0],'grove');
+const story=[
+ 'bridge-approach','chrysler','one-wheel','meadow-gate','grove',
+ 'club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run',
+ 'sprint','onboard','park-bike','lift-off','bridge-flight','fountain-flight','three-wheel',
+ 'fountain-jet','formation','bridge-chase','jetson','glasshouse','last-light'
+];
+
+test('the first visit follows the race-day route from bridge through dive, race and flight',()=>{
+ for(const query of ['','reel=full','opening=pair','opening=live','']){
+  const {order}=loadingStory(new URLSearchParams(query));
+  assert.deepEqual(order,story);
+  assert.equal(new Set(order).size,26);
+  assert.equal(order.reduce((seconds,id)=>seconds+chapterSeconds(id),0),170);
+  order.reverse(); // A caller cannot change the next visit.
  }
 });
-test('classify a closed coastline, preserve, marina and active boat',()=>{
- const m={island:[[0,0],[500,0],[500,500],[0,500]],shoreline:[],water:[]} as unknown as ParkMap;
- assert.equal(loadingArea(m,0,250,false),'river');
- assert.equal(loadingArea(m,250,250,false),'island');
- assert.equal(loadingArea(m,3078,13,false),'preserve');
- assert.equal(loadingArea(m,657,738,false),'marina');
- assert.equal(loadingArea(m,657,738,true),'course');
+test('visits cycle through complete stories with distinct openers and captions',()=>{
+ let previous='';
+ const openings=[],lines=new Set();
+ for(let i=0;i<8;i++){
+  const {id,order,titles,rotate}=loadingStory(new URLSearchParams('opening=pair'),previous);
+  assert.ok(rotate);
+  assert.notEqual(id,previous);
+  openings.push(order[0]);
+  lines.add(titles[order[0]]?.[1]);
+  assert.deepEqual([...order].sort(),[...story].sort());
+  assert.deepEqual(order.slice(order.indexOf('harbor'),order.indexOf('surface-run')+1),
+   ['harbor','launch-dive','perch-patrol','surface-run']);
+  assert.equal(order.at(-1),'last-light');
+  assert.equal(order[order.indexOf('fountain-flight')+1],'three-wheel');
+  assert.equal(order[order.indexOf('fountain-jet')+1],'formation');
+  assert.equal(order[order.indexOf('formation')+1],'bridge-chase');
+  assert.ok(order.includes('chrysler'));
+  assert.ok(!order.some(shot=>String(shot)==='cadillac'));
+  assert.deepEqual(loadingStory(new URLSearchParams('story='+id)).order,order);
+  previous=id;
+ }
+ assert.deepEqual(openings,['bridge-approach','one-wheel','city','park-bike','bridge-approach','one-wheel','city','park-bike']);
+ assert.equal(lines.size,4);
+ assert.equal(stories.length,4);
+ assert.equal(loadingStory(new URLSearchParams(),'retired-id').order[0],'bridge-approach');
+});
+test('trailer titles mark the turns in the story and leave the action clear',()=>{
+ const {titles}=loadingStory(new URLSearchParams());
+ assert.deepEqual(story.filter(id=>Object.hasOwn(titles,id)),[
+  'bridge-approach','grove','jet-ski','launch-dive','surface-run','lift-off','last-light'
+ ]);
+ assert.equal(titles['last-light']?.[1],'Belle Isle');
+});
+test('short and preserve previews retain their requested first shot',()=>{
+ const loadingPlaylist=(query:URLSearchParams)=>loadingStory(query,'race-day').order;
+ assert.deepEqual(loadingPlaylist(new URLSearchParams('reel=short')),['bridge-approach']);
+ assert.deepEqual(loadingPlaylist(new URLSearchParams('loading=preserve&reel=short')),['grove']);
+ assert.deepEqual(loadingPlaylist(new URLSearchParams('loading=preserve')),['grove',...story.filter(id=>id!=='grove')]);
 });

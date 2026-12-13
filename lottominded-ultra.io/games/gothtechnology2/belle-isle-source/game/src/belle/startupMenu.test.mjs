@@ -59,8 +59,8 @@ const startupBuild=await build({
  external:['./loadingFilm.ts','./rideSetup.ts','./rideThumbnails.ts','./flyover.ts'],
  loader:{'.css':'empty'},
  plugins:[{name:'unused-cover-fixture',setup(build){
-  build.onResolve({filter:/\/?bridgePlate\.ts$/},()=>({path:'cover',namespace:'fixture'}));
-  build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export function installBridgePlate(){}',loader:'js'}));
+  build.onResolve({filter:/\/?openingScenes\.ts$/},()=>({path:'cover',namespace:'fixture'}));
+  build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export function installOpeningScenes(){}',loader:'js'}));
  }}],
 });
 const startupScript=new Script(startupBuild.outputFiles[0].text,{filename:'startup-menu.factory.cjs'});
@@ -276,7 +276,7 @@ test('an optional preview failure does not block the ready menu',()=>{
  for(const slot of f.setupNode.querySelectorAll('.ride-preview-slot'))assert.equal(slot.getAttribute('data-status'),'Preview unavailable');
 });
 
-function filmFixture(search='',platform={}){
+function filmFixture(search='',saved,platform={}){
  const dom=surface(),{document,window,element}=dom,screen=element('section','welcome');
  document.body.append(screen);screen.append(element('button','startup-motion'));
  const videos=[],workers=[];
@@ -293,13 +293,83 @@ function filmFixture(search='',platform={}){
  class MediaSource{static canConstructInDedicatedWorker=true;static isTypeSupported(){return true;}}
  window.MediaSource=MediaSource;window.setTimeout=dom.setTimeout;
  const storage={getItem:()=>'',setItem(){}},module={exports:{}};
+ let now=0;
  filmScript.runInNewContext({
-  module,exports:module.exports,document,window,URL,URLSearchParams,MediaSource,Worker,
-  navigator:{connection:{saveData:false}},location:{search},localStorage:storage,sessionStorage:storage,...platform,
+  module,exports:module.exports,document,window,URL,URLSearchParams,MediaSource,Worker,performance:{now:()=>now},
+  cancelAnimationFrame:dom.clearTimeout,
+  navigator:{connection:{saveData:false}},location:{search},localStorage:saved??storage,sessionStorage:storage,...platform,
   setTimeout:dom.setTimeout,clearTimeout:dom.clearTimeout,requestAnimationFrame:callback=>dom.setTimeout(()=>callback(0),16),
  },{timeout:1000});
- return {...dom,screen,videos,workers,film:module.exports.loadingFilm(screen),waitForIslandAssembly:module.exports.waitForIslandAssembly};
+ return {...dom,screen,videos,workers,advance:ms=>{now+=ms},film:module.exports.loadingFilm(screen),waitForIslandAssembly:module.exports.waitForIslandAssembly};
 }
+
+test('the coastline gets fifteen visible seconds even when the bridge buffers immediately',()=>{
+ const f=filmFixture();f.film.motion(false);
+ const video=f.videos[0];video.readyState=4;video.oncanplay();
+ assert.equal([...f.tasks.values()].some(task=>task.delay===15000),false);
+ f.runDelay(16);
+ assert.equal([...f.tasks.values()].some(task=>task.delay===15000),true);
+ assert.equal(f.screen.classList.contains('film-visible'),false);
+ f.advance(3000);f.document.hidden=true;f.document.emit('visibilitychange');
+ f.advance(20000);f.runDelay(15000);
+ assert.equal(f.screen.classList.contains('film-visible'),false);
+ f.document.hidden=false;f.document.emit('visibilitychange');f.runDelay(7000);
+ assert.equal(f.screen.classList.contains('film-visible'),false);
+ f.runDelay(12000);
+ assert.equal(f.screen.classList.contains('film-visible'),true);
+ assert.equal(f.screen.dataset.shot,'bridge-approach');
+ f.film.skip();
+});
+
+test('a late first frame leaves the coastline visible until playback is ready',()=>{
+ const f=filmFixture();f.film.motion(false);
+ const video=f.videos[0];video.readyState=1;f.runDelay(16);f.runDelay(15000);
+ assert.equal(f.screen.classList.contains('film-visible'),false);
+ video.readyState=3;video.oncanplay();
+ assert.equal(f.screen.classList.contains('film-visible'),true);
+ f.film.skip();
+});
+
+test('a normal opening advances the story once, with no extra turn on pause, skip or previews',()=>{
+ let previous='',writes=0;
+ const saved={getItem:()=>previous,setItem:(_,value)=>{previous=value;writes++}};
+ for(const id of ['race-day','wild-tracks','below-detroit','sky-circuit','race-day']){
+  const f=filmFixture('',saved);f.film.motion(false);
+  assert.equal(f.screen.dataset.story,id);
+  f.film.motion(true);f.film.motion(false);f.film.skip();
+  for(const query of ['?reel=short','?story=wild-tracks','?loading=preserve']){
+   const preview=filmFixture(query,saved);preview.film.motion(false);preview.film.skip();
+  }
+  assert.equal(previous,id);
+ }
+ assert.equal(writes,5);
+});
+
+test('streaming and native playback tell the same story with titles timed to the video',()=>{
+ const story=['bridge-approach','chrysler','one-wheel','meadow-gate','grove','club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run','sprint','onboard','park-bike','lift-off','bridge-flight','fountain-flight','three-wheel','fountain-jet','formation','bridge-chase','jetson','glasshouse','last-light'];
+ for(const native of [false,true]){
+  const f=filmFixture();f.film.motion(false);
+  const video=f.videos[0],title=f.screen.querySelector('.loading-take');
+  if(native)f.workers[0].onerror();
+  video.readyState=4;f.runDelay(16);f.runDelay(15000);
+  let elapsed=0;
+  for(const [i,id] of story.entries()){
+   if(native&&i>0){video.onended();video.oncanplay();}
+   const start=native?0:elapsed;
+   const duration=[3,5,15,20].includes(i)?4:7;
+   elapsed+=duration;
+   video.currentTime=start+1;video.ontimeupdate();
+   assert.equal(f.screen.dataset.shot,id);
+   if(native)assert.ok(video.src.endsWith('/'+id+'.mp4'));
+   assert.equal(title.classList.contains('on-screen'),[0,4,6,10,12,16,25].includes(i));
+   video.currentTime=start+duration-.1;video.ontimeupdate();
+   assert.equal(f.screen.dataset.shot,id);
+   assert.equal(title.classList.contains('on-screen'),id==='last-light');
+  }
+  assert.equal(title.textContent,'Belle Isle');
+  f.film.skip();
+ }
+});
 
 function tabletFilm(search='',network){
  const requested=[],created=[],released=[];
@@ -307,7 +377,7 @@ function tabletFilm(search='',network){
   static createObjectURL(blob){created.push(blob);return 'blob:chapter-'+created.length;}
   static revokeObjectURL(url){released.push(url);}
  }
- const f=filmFixture(search,{
+ const f=filmFixture(search,undefined,{
   navigator:{maxTouchPoints:5,platform:'MacIntel',userAgent:'Macintosh'},URL:ClipUrl,AbortController,
   fetch:(url,{signal})=>{
    requested.push({url,signal});
@@ -341,7 +411,7 @@ test('iPad starts on a direct MP4, keeps one decoder and queues one complete ori
  const f=tabletFilm(),v=f.video,order=[];
  assert.equal(f.workers.length,0);assert.equal(f.requested.length,0);
  assert.match(v.src,/\.mp4$/);
- for(let i=0;i<4;i++){
+ for(let i=0;i<26;i++){
   const url='https://example.test/game/reel/'+f.screen.dataset.shot+'.mp4';
   order.push(url);
   if(i===0)assert.equal(v.src,url);
@@ -352,12 +422,12 @@ test('iPad starts on a direct MP4, keeps one decoder and queues one complete ori
   }
   v.onplaying();v.onplaying();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(f.requested.length,Math.min(i+1,3));
+  assert.equal(f.requested.length,Math.min(i+1,25));
   v.onended();
  }
- assert.equal(new Set(order).size,4);assert.equal(f.videos.length,1);
+ assert.equal(new Set(order).size,26);assert.equal(f.videos.length,1);
  assert.deepEqual(f.requested.map(r=>r.url),order.slice(1));
- assert.deepEqual(f.released,['blob:chapter-1','blob:chapter-2','blob:chapter-3']);
+ assert.deepEqual(f.released,Array.from({length:25},(_,i)=>'blob:chapter-'+(i+1)));
  assert.equal(v.parentElement,null);assert.equal(f.tasks.size,0);
 });
 
@@ -383,17 +453,28 @@ test('iPad retains direct playback on failed prefetch, decode failure or short r
 });
 
 test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
- for(const [search,count] of [['',4],['?reel=full',4],['?reel=short',1],['?loading=preserve',4]]){
+ for(const [search,count] of [['',26],['?reel=full',26],['?reel=short',1],['?loading=preserve',26]]){
   const f=filmFixture(search);f.film.motion(true);
   assert.equal(f.videos.length,0);assert.equal(f.workers.length,0);
   f.film.motion(false);assert.equal(f.workers[0].message.length,count);
+  if(count===26){
+   const files=Array.from(f.workers[0].message,url=>new URL(url).pathname.split('/').pop());
+   assert.deepEqual([...files].sort(),[
+    'bridge-approach.mp4','bridge-chase.mp4','bridge-flight.mp4','chrysler.mp4','city.mp4','club-docks.mp4',
+    'formation.mp4','fountain-flight.mp4','fountain-jet.mp4','glasshouse.mp4',
+    'grove.mp4','harbor.mp4','jet-ski.mp4','jetson.mp4','last-light.mp4',
+    'launch-dive.mp4','lift-off.mp4','meadow-gate.mp4','onboard.mp4','one-wheel.mp4','park-bike.mp4',
+    'perch-patrol.mp4','speedboat.mp4','sprint.mp4','surface-run.mp4','three-wheel.mp4'
+   ]);
+   assert.equal(files[0],search==='?loading=preserve'?'grove.mp4':'bridge-approach.mp4');
+  }
   f.screen.querySelector('#skip-scenes').click();assert.equal(f.workers[0].terminations,1);
  }
 });
 
 test('actual film skip releases its worker, decoder and listeners before the existing cover-paint handoff',async()=>{
  const f=filmFixture();f.film.motion(false);
- assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,4);
+ assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,26);
  const video=f.videos[0],worker=f.workers[0],lateMessage=worker.onmessage;
  let graphicsReady=false;const preparation=f.film.prepareGraphics().then(()=>graphicsReady=true);
  await Promise.resolve();assert.equal(graphicsReady,false);

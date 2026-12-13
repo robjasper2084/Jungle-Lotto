@@ -1,4 +1,4 @@
-/* The reel has already handed off by the time this optional sheet loads. */
+/* The two menu videos share the same layer across game loading and readiness. */
 #welcome.startup #opening-view{
  appearance:auto;max-width:130px;min-width:0;min-height:44px;margin:0;padding:6px 9px;
  border:1px solid #ffffff54;border-radius:5px;background:#071923b8;color:#fff9ec;
@@ -9,14 +9,32 @@
  background:#07192399;border:1px solid #fff4;border-radius:5px;padding:7px 10px;gap:6px
 }
 #welcome.startup #opening-view option{background:#0d232f}
-.opening-landscapes,.opening-photo,.opening-photo img{
+.opening-landscapes,.opening-landscapes>*{
  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden
 }
-#welcome.startup .opening-landscapes{z-index:-2;visibility:visible}
-.opening-photo{opacity:0;transition:opacity 1s ease}
-.opening-photo.present{opacity:1}
-.opening-photo img{object-fit:cover;object-position:58% center}
-.opening-photo.bloom img{object-position:73% center}
+#welcome.startup .opening-landscapes{z-index:-2;visibility:visible;background:#071923}
+#welcome.startup .opening-landscapes[hidden],#welcome.startup #opening-view[hidden]{display:none}
+#welcome.startup.bridge-cover[data-landscape][data-state=loading]:after{opacity:0}
+.opening-landscapes>*{object-fit:cover;object-position:63% center}
+.opening-landscapes video,.chrome-title video{opacity:0;transition:opacity .6s ease}
+.opening-landscapes video.playing,.chrome-title video.playing{opacity:1}
+#welcome.startup h1.chrome-title{
+ position:relative;width:min(100%,clamp(254px,31vw,475px));height:auto;aspect-ratio:1080/488;
+ pointer-events:none;line-height:0;overflow:visible
+}
+.chrome-title img{display:block;width:100%;height:100%;filter:drop-shadow(0 3px 7px #00101caa)}
+#welcome:not(.motion-off) .chrome-title:has(.playing) img{opacity:0}
+#welcome.motion-off .chrome-title video{opacity:0}
+.chrome-title video{
+ position:absolute;width:126%;height:auto;max-width:none;top:-19%;left:-13%;
+ filter:url(#chrome-key) drop-shadow(0 3px 5px #00101c77);
+ mask-image:linear-gradient(transparent,#000 13%,#000 71%,transparent 78%),linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+ mask-composite:intersect;
+}
+#welcome.startup:has(.chrome-title) .cinema-kicker{display:none}
+#welcome.startup:has(.chrome-title) .cinema-description{margin-top:12px}
+@media(max-height:680px){#welcome.startup h1.chrome-title{width:min(100%,46vh)}}
+@media(max-width:760px) and (min-height:681px){#welcome.startup h1.chrome-title{width:min(100%,36vh)}}
 #welcome.startup[data-landscape] .cinema-shutter,
 #welcome.startup[data-landscape] .cinema-location>:not(.opening-caption){display:none}
 .opening-caption{display:none}
@@ -24,38 +42,11 @@
  display:block;text-shadow:0 2px 6px #06131c;color:#fff;font:500 17px Georgia,serif
 }
 #welcome.startup[data-landscape=above]{--gold:#a7e1ce}
-#welcome.startup[data-landscape=bloom]{--gold:#f5d791}
 #welcome.startup[data-landscape][data-state=ready] #start{background:var(--gold);color:#06131b;border-radius:5px}
 #welcome.startup[data-landscape] .cinema-shade{box-shadow:inset 0 0 120px #0004}
 #welcome.startup[data-landscape] :is(.cinema-top,.cinema-description,.cinema-actions>button:not(#start),.cinema-ride-picker>summary){text-shadow:0 1px 5px #03101a}
 #welcome.startup[data-landscape] .cinema-description{color:#fff}
 #welcome.startup[data-landscape] .cinema-location{bottom:clamp(138px,19vh,205px)}
-#welcome.startup[data-landscape] .opening-landscapes.cycling .opening-clock{
- position:absolute;width:1px;height:1px;animation:island-interval 12s linear infinite
-}
-@keyframes island-interval{from{opacity:0}to{opacity:1}}
-.opening-photo.present i{position:absolute}
-.opening-photo.above.present i{
- width:14px;height:6px;background:#172328b0;clip-path:polygon(0 0,46% 42%,53% 43%,100% 0,58% 77%,49% 100%,39% 72%);
- animation:island-glide 13s linear infinite,island-wings 1.3s ease-in-out alternate infinite
-}
-@keyframes island-glide{from{translate:-95vw 4vh}to{translate:65vw -5vh}}
-@keyframes island-wings{from{scale:1 .4}to{scale:1 1.05}}
-.opening-photo.bloom.present i{
- width:5px;height:3px;background:#ffead6bc;border-radius:80% 20%;
- animation:island-petal 9s ease-in-out infinite
-}
-@keyframes island-petal{
- 0%{opacity:0;transform:translate(-6vw,-18vh)}
- 23%{opacity:.9}
- 48%{transform:translate(2vw,0) rotate(140deg)}
- 80%{opacity:.72}
- 100%{opacity:0;transform:translate(6vw,20vh) rotate(320deg)}
-}
-#welcome.startup.motion-off .opening-landscapes i,
-#welcome.startup:not([data-state=ready]) .opening-landscapes i,
-body:has(dialog[open]) #welcome.startup .opening-landscapes i{animation-play-state:paused!important}
-#welcome.startup.motion-off .opening-photo{transition:none}
 @media(max-width:900px){
  #welcome.startup[data-landscape] .cinema-location{display:none}
  #welcome.startup:has(#opening-view) .cinema-top{gap:5px}

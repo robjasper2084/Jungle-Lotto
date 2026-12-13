@@ -14,6 +14,150 @@ The extra shader warmup added five startup programs without preventing the four 
 
 Each timing starts at document launch. Private modules were staged before timing, so these single runs cannot establish a cold network improvement. Private builds lacked a public release marker. No new performance baseline was accepted. Local Pages build, TypeScript and 233 focused tests passed.
 
+## M1 iPad shader startup and Cadillac retest · 2026-12-12 · local only
+
+GPT-6 tested the paired iPad13,4 running iPadOS 27.0.1 with Safari Remote Automation and the local LAN SHA-256 helper. All drives used the same 90-second driver-seat hydraulic Cadillac scenario, Up Arrow, five dashboard preset taps and active island traffic. FPS measures animation callbacks over the full window including stops. Each preset displayed Live during the first two final runs. This does not measure physical sound output.
+
+- The previous package timed out waiting for shaders or GPU completion. On iPad the shader verifier now checks up to 16 pending entries per sweep, rotating unfinished links to the back. It still requires every original handle, link, reflection and context check. Prelinked bridge views submit a flush every 16 color draws in the same render. They retain the final GPU fence, three-second completion limit, render order, full draw sizes and all material bindings.
+- The shader change alone (`main-D7Vs6ODL.js`) reached the selector in 173.151 s. The 90.028 s driving sample averaged 15.27 Hz with p95 98 ms and a 265 ms maximum. One gap exceeded 250 ms. After the drive, a local 1 MiB digest took 1,076 and 1,032 ms on the tablet versus 24 ms in each direct word comparison. The LAN helper runs in JavaScript. HTTPS Web Crypto timing is not established by this comparison.
+- The final build (`main-GZmVjwv0.js`) compares equal-length embedded rock images with the same MIME type and sampler byte for byte, including their unaligned tails. The test confirmed exactly three shared pairs and distinguished every single-byte mutation on buffers of length 1–12. This replaces a deduplication hash only. The longest callback gap during rock loading went from 8,495 ms to 1,114 ms on a fresh launch and 609 ms on reload.
+- TypeScript and 533 tests passed. Three optional CPU benchmarks were skipped. The full production build and both asset packers completed. All 304 file digests matched the device test package, totaling 325,449,379 bytes. No quality settings, timing thresholds or game assets were changed. The original Automatic mode used the 60 FPS setting and adapted to Smooth at scale 0.65.
+
+| Navigation | Selector | Start to entry | Longest entry gap | Mean FPS | p95 | Worst frame | Over 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fresh launch | 136.472 s | 7.071 s | 975 ms | 18.38 | 80 ms | 209 ms | 0 |
+| Direct reload | 136.028 s | 8.528 s | 861 ms | 18.06 | 84 ms | 212 ms | 0 |
+
+Both drives reached 41 MPH. The first two windows together averaged 18.22 Hz over 180.030 seconds. They passed startup without automatic graphics recovery. The 40 ms p95 goal remains unmet. Loader animation still paused for up to 4.976 and 5.009 seconds. Lighting preparation varied from 25.464 s in the intermediate run to 2.130 and 2.020 s in these runs. The small sample does not isolate the cause of the timing variation.
+
+The release branch integrated these changes with production base 2e21f3445. GPT-6.2 Sol checked TypeScript and ran 235 targeted tests against the integrated source, including the exact historical replay and mutation checks. The physical iPad measurements above were taken before this integration.
+
+### Leave and reopen failure
+
+The additional run navigated to about:blank, then to a new game document. Safari reported a persisted first page with an intact context. The new document lost WebGL during rider shadows at 139.890 s. The automatic retry spent 45.585 s in lighting preparation and reported a graphics warmup GPU completion timeout when checked at 201.331 s on its own clock. This path failed, with no valid driving sample. The test demonstrates intermittent startup failure despite the two successful entries above. The material and shader changes are local and unqualified for release.
+
+## M1 iPad startup profiling and lossless preparation · 2026-12-12 · local only
+
+GPT-6 used Safari Remote Automation on the paired iPad13,4 with iPadOS 27.0.1, the Pages build flags and the local LAN SHA-256 helper. All drives used the first-person hydraulic Cadillac, Automatic graphics, the 60 FPS setting, held Up Arrow and trusted touches on WJLB, WJR, WDET, WXYT and WWJ. Rates are requestAnimationFrame callbacks including stationary time. Radio status is a UI observation. No physical audio measurement or screenshot occurred in the driving window.
+
+- A diagnostic load of `main-RY_NViWZ.js` took 152.007 s. The sky through shoreline phase lasted 29.276 s. The instrumented renderer counted about 153 MB of buffer data and an estimated 634 MB of texture storage at the selector. Storage is an approximation that includes uncompressed equivalents, not a reading of physical GPU memory. The production tests below omit the graphics instrumentation.
+- `main-BrkGxWS2.js` started HDR work during the film and overlapped serial KTX2 decoding with surface setup. The iPad requested the worker and the sky through shoreline phase took 21.408 s. The selector appeared in 154.511 s. The 90.000 s drive averaged 18.46 Hz with p95 82 ms and maximum 203 ms. The second navigation lost WebGL at 101.251 s during meadow preparation and missed 180 s after automatic recovery began.
+- `main-DFirRRFw.js` reused exact polygon queries, bounded beach proximity checks and split skinned vertex measurement into short tasks. The sky through shoreline phase fell to 17.082 s with a 4.242 s maximum gap. A later gap under the rider label reached 15.751 s and lighting preparation took 39.349 s. The selector was observed at 193.674 s in the page clock, failing the 180 s check. The subsequent 90.045 s observation averaged 17.40 Hz with p95 89 ms and maximum 176 ms. Reopening lost WebGL at 139.334 s during shadow preparation. All 304 build file digests matched after the run.
+- In both repeat tests Safari reported a persisted page with an intact context at pagehide. The test navigates through about:blank to a new game document. This differs from a direct reload or Back. These runs establish a repeat-navigation failure. They do not establish its cause.
+- The final local build `main-CCFFs2Ay.js` also splits subsystem setup across tasks and checks road samples in distance, X, Z order. On the shipped map, obstacle calls fell from 16,727 to 9 and median local catalog time fell from 174 ms to 27 ms over five calls per version. All six stop coordinates and heights matched. Median shoreline plan time fell from 667 to 214 ms across four local calls per version, with identical serialized SHA-256 `91ea235f66f4c7bfb6e88a9df8f0a63e52fe0ccaf3ce7064e6bf1de7bc09b4b2`.
+- TypeScript passed. 521 targeted tests passed and three optional CPU benchmarks were skipped. The worker test compares the original HDR and filtered pixels, sampling flags and loader fallback. The shipped rider test compares sole samples, stance and poses after sliced preparation. Asset packers passed, including lossless landmark verification. The package totals 325,448,780 bytes. No quality, frame cap, physics or GPU deadline changes were made.
+
+### Final build startup checks
+
+- First load and direct reload both missed 180 s and then reported `Graphics warmup GPU completion timed out` at page times 210.291 s and 208.070 s. The previous document reported non-persisted pagehide and a released context. The new tab stayed visible and focused with an intact WebGL context after the reload failed. Neither attempt produced a driving sample.
+- The sky through shoreline stage lasted 17.533 and 17.571 s. Maximum callback gaps in that stage were 4.382 and 4.182 s. The longest gaps under the broad rider fitting and subsystem setup label were 5.074 and 4.766 s. Both still had about 8.5 s without an animation callback under the rocks, grass and flowers label. Lighting preparation lasted about 46 s in each run.
+- A separate diagnostic reload wrapped the existing WebGL2 calls after navigation. It reproduced the timeout at 197.298 s. The observed synchronous fenceSync call alone took 5,826 ms during rider shadow preparation. A later getProgramParameter call took 2,304 ms. A fence on the idle context after the previous failed run took 1–10 ms to complete across six probes. The instrumented measurements are diagnostic only. The unchanged GPU submission deadline is 3,000 ms.
+- A new Safari session without instrumentation missed 180 s and stopped at page time 182.539 s with 172 of 197 island shader programs verified. All 304 packaged files matched the digest list after testing. The final build has no valid driving FPS sample. Startup, repeat navigation and the 40 ms frame p95 target remain unqualified. No merge or public deployment.
+
+## M1 iPad startup and dashboard driving · 2026-12-12 · local only
+
+GPT-6 tested the hydraulic Cadillac in first person on the paired iPad13,4 running iPadOS 27.0.1 with Safari Remote Automation. The local LAN server used the previously verified SHA-256 helper. No screenshots were taken during the timing windows. The driver used the Up Arrow and trusted touch taps on all five dashboard presets. Frame rates below measure animation callbacks over 90 seconds including time stopped. This test did not measure physical audio output.
+
+- The earlier `main-D0T_pD5T.js` diagnostic took 145.6 s to reach the selector and 7.2 s from Start to entry. The largest observed gap during vehicle entry was 1,593 ms. A Safari screenshot separately caused a 526 ms gap. The prior two comparable driving windows averaged 19.26 and 19.31 Hz with p95 of 77 ms.
+- Fixed scenery now avoids redundant matrix walks. A local replay preserved the local and world matrix digest on 231 nodes from the three authored hierarchies. All 1,246 eligible road segments kept the original spawn ordering. Across 1,000 controller advances and 25,920 obstacle comparisons, results matched the prior terrain implementation. Median local Node time per 50 ms simulated advance fell from 0.347 ms to 0.181 ms over eight alternating runs. This isolated benchmark does not predict GPU frame time.
+- `main-hclFpua5.js` prelinked the Cadillac view. The first navigation missed the 180 s selector check, including a 44.628 s gap during rider preparation. The start label changed at 244.622 s. The first car start returned to the selector with a retry prompt. A second tap succeeded. The first drive measured 20.96 Hz, p95 67 ms, with four gaps above 250 ms and a maximum of 2,865 ms. The repeat with Recover measured 21.46 Hz, p95 69 ms and a maximum of 113 ms with no gaps above 250 ms. Both reached 41 MPH, reported Live on all five presets and retained WebGL.
+- `main-DFLzDtAf.js` added prelinking to the first iPad bridge views. One navigation was interrupted and produced no result. A fresh session reloaded after WebGL context loss, reached the selector in 161.811 s and completed the drive at 24.65 Hz with p95 64 ms, maximum 124 ms and no gaps over 250 ms. A subsequent load lost WebGL during rider shadows at 142.835 s. Both reloads count as startup failures.
+- `main-Dqu-o7ri.js` split early iPad shader submissions into groups of at most 48 drawables and yielded between major scenery tasks. The first launch reached the selector in 134.719 s with no recovery. The 90-second window averaged 22.66 Hz with p95 93 ms and a 132 ms maximum. Another navigation via a blank page lost WebGL during rider shadows after 143.65 s and recovered automatically. It failed the initial startup check.
+- `main-RY_NViWZ.js` additionally stops rendering and releases WebGL on a discarded iPad page. A page saved in the back/forward cache retains its resources. The device logged a non-persisted page and a released context on a deliberate reload. The reload and the blank-page navigation were measured separately.
+- The original 60 FPS setting, automatic graphics behavior, render sizes, shadow policy, simulation steps, input handling, shader checks and GPU deadlines remain in place. These tests cover Automatic. TypeScript and 482 targeted tests passed. Three optional CPU benchmarks were skipped. The MacArthur shadow fixture now awaits the real asynchronous world construction step and retains its geometry and shader assertions.
+
+### Retained local build on the physical iPad
+
+| Navigation | Selector ready | Start to entry | Longest entry gap | Mean FPS | p95 | Worst frame | Frames over 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fresh launch | 138.875 s | 6.220 s | 494 ms | 24.86 | 64 ms | 123 ms | 0 |
+| Direct reload | 147.832 s | 4.935 s | 590 ms | 20.38 | 75 ms | 173 ms | 0 |
+
+Both starts succeeded on the first tap without graphics recovery. Each 90-second window reached 41 MPH and all five presets displayed Live. HUD samples indicated approximately 61 and 64 seconds in motion. Automatic adapted to Smooth at 0.65 scale on both drives. The combined 4,073 intervals in 180.071 seconds averaged 22.62 Hz. This is a small sample, with a slower repeat. The 40 ms p95 target remains unmet.
+
+The selector timings include the opening film. The largest loading pauses were 8.498 s during scenery preparation and 8.801 s during the sky stage. Rider shadow preparation had individual pauses of 3.358 s and 2.492 s. A separate 3.167 s pause occurred between choosing the seat and pressing Start on the reload. These are animation frame gaps and do not identify the cost of an individual GPU call.
+
+**Remaining failure.** Navigating to a blank page and reopening the local game retained the old page in Safari's back/forward cache. WebGL was lost on the new page at 128.866 s while preparing the unicyclist. The new document missed the 180 s startup check. Automatic recovery returned it to the selector. The recorded cache state establishes the sequence, not the underlying cause of the loss.
+
+A discarded experiment (`main-Bd46sxFl.js`) evicted source-backed GPU textures on cached page hides. The cold launch and a drive both experienced WebGL loss before exercising the cache change. A subsequent completed drive averaged 19.18 Hz. On re-entry, a context loss at 196.915 s followed the missed deadline and Back required a new load. The trial did not establish a fix and was removed. The retained configuration leaves cached pages intact.
+
+The six-flag production build and both packers passed. The final local package totals 325,376,966 bytes. All 303 file hashes matched the iPad-tested output after rebuilding with independent copies. The landmark packer verified a lossless round trip.
+
+
+## M1 iPad car frame times · 2026-12-12 · local only
+
+GPT-6 tested the hydraulic Cadillac in the driver seat with the tuner open on a paired iPad13,4 running iPadOS 27.0.1. Safari Remote Automation held Up Arrow while trusted touchscreen actions changed the station. The route ran straight along MacArthur Bridge toward Floral Clock Hill. The 90-second observation includes time stopped at the end. Animation frame intervals measure browser cadence. They do not establish 90 seconds of motion, simultaneous two-finger input or physical audio output. The LAN test used the previously verified SHA-256 helper. No quality controls, driver deadlines or acceptance limits changed.
+
+- The original local drive on `main-B8vTgpEr.js` measured 13.93 Hz, p95 90 ms, five gaps above 250 ms and a longest gap of 16,821 ms. Two instrumented repeats reached 22.04 and 22.30 Hz, p95 68 and 69 ms. Each had a hitch near 52 seconds (564 and 557 ms). The shader trace recorded 48 shader submissions as the four dock lights entered the scene. This identifies one repeatable hitch. It does not establish the cause of every long gap.
+- A rejected broad shader preload (`main-AHQKx91o.js`) incurred a graphics recovery, missed the recovery readiness wait, then reached 17.25 Hz with p95 79 ms and 13 gaps above 250 ms, worst 4,943 ms. The renderer ended at 502 programs.
+- The replacement uses a covered car view with the existing warmup fence and restores the launch pools. Apple tablets also use the original geometry buffers at all presets. The pavement check on the island map and road surface retained 55 road covers, 41 walk markings and all 533,544 bytes of vertex attributes across 34 source tiles. Six modeled bridge viewpoints changed from 16–28 draws to one, submitting 4,042 triangles instead of 2,440–3,530 for this material.
+- TypeScript and 283 targeted tests passed. The six-flag Vite build and both packers succeeded. The local package is 325,375,267 bytes, including `main-D0T_pD5T.js`. Landmark packing passed its lossless round trip.
+- On the intermediate `main-CRo6CuHA.js` build, two 90-second runs reached 24.26 and 22.82 Hz, p95 67 and 68 ms and zero gaps over 250 ms. A third, including Recover, ran at 18.10 Hz and had 11 gaps over 250 ms (longest 300 ms), all in the first 35 seconds when the driver requested repeated fleet diagnostics. A fourth used the same preset taps without the intermediate status reads and recorded 18.81 Hz with a 99 ms maximum. These slower runs remain part of the record.
+- Four isolated fleet status reads on Safari took 215, 204, 196 and 215 ms. The detector previously tested every shoreline edge for each coordinate on all four routes. The final revision builds a temporary row index for each query and runs the exact crossing predicate against candidate edges in the original order. Tests compared the result with the original full polygon test on the 3,233-point patrol circuit, shoreline vertices and row boundaries, including a moved outline.
+- The final local session reached the dashboard without a recovery reload. Automatic graphics kept the 60 FPS cap and adapted to Smooth at 0.65 scale. Both windows included the original fleet status reads while tuning. The second included Recover without screenshots. Motion estimates use the last observed HUD speed sampled about every 500 ms. All five presets reported Live. Both patrols advanced and WebGL remained available.
+
+| Run | Seconds | Intervals | Mean FPS | p95 ms | p99 ms | Worst ms | Over 250 ms | Estimated seconds moving |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| window | 90.035 | 1734 | 19.26 | 77 | 89 | 183 | 0 | 64.5 |
+| continuous | 90.038 | 1739 | 19.31 | 77 | 87 | 115 | 0 | 63.4 |
+
+Four isolated traffic status reads after the timed drives took 12, 11, 11, 12 ms. The game recorded 1 gaps above 250 ms before the first timer, 2 before the second and 2 by its end. Session maximum 752.0 ms. The cumulative counts include periods outside the timed samples. Frame p95 remains above 50 ms. This local build is not qualified for sustained frame rate or release. The raw frame logs and summary are in `review/ipad-m1-verify`.
+
+## Fountain Drive traffic · local follow-up to PR 413 · 2026-12-12
+
+GPT-6 tested local changes based on `23c82225ec882ce7826643df48e68f3caf57e9fd`. The previous route kept the black Chrysler beyond the Guide test's 300 m limit. The car now cruises Fountain Drive. Closed lanes carry speed and remaining distance through the lap boundary, while a driver in the lane still has priority. Open routes retain their existing restart checks.
+
+- All 31 targeted tests passed, including two laps with an observer and braking and resuming for a driver. The 160-second simulation kept four cars through 4,800 updates with zero proximity violations, 144.96 m minimum separation, at least 1,173 m travel per car and a 0.508 ms peak Node simulation step.
+- TypeScript, the Vite build with all six Pages flags, lossless landmark packing and startup packing passed. Local output `main-B8vTgpEr.js` belongs to a 325,374,306-byte game build.
+- The unchanged Windows Chrome desktop High test passed all nine checks at 1440 × 900 with SwiftShader. Normal Guide travel loaded the black 300 at 117 m. The four cars advanced and the Jetson patrol was visible. No errors, warnings or WebGL context loss were reported.
+- Supplemental Windows Chrome D3D11 captures at the bend used the normal Guide and mouse look. The black Chrysler rendered at LOD 0 at 32.0, 22.8, 15.9 and 11.0 m. Speed fell from 8.93 to 3.84 m/s as it approached the player. No game or asset errors were recorded.
+- All nine functional checks passed in the original Chrome touch test at 393 × 852, DPR 2, High. Guide travel loaded the Chrysler at 92.77 m with LOD 1. The 3× CPU-throttled SwiftShader window recorded 134 animation frames over 28.75 s (4.66 Hz) with 47 intervals above 250 ms. No browser errors occurred. This leaves native phone smoothness unverified.
+- All 52 audio and dashboard tests passed. A new test covers the sequence from a valid WJLB title to a 410 response and back. The receiver clears stale text, keeps one audio stream playing, recovers on the next poll and stops polling on suspension.
+- In local Chrome all three cars accelerated with the tuner open, retuned by keyboard and touch and braked to zero. Both police vehicles moved at least 114 m in each check. WJLB reached Live, but the browser runs failed the final clean-console assertion. The optional iHeart currentTrackMeta endpoint returned HTTP 410 on both attempts in each car and reported no metadata for station 1141.
+- The original 90-second desktop High test ran on Windows Chrome, RTX 3080, D3D11. Run 1 passed (16.9 ms p95, 216.7 ms maximum, 18 frames above 100 ms). Run 2 failed (66.6 ms p95, 683.3 ms maximum, seven stalls above 250 ms). GPS passed in both.
+- The next comparison used the same unmodified tests, CPU and GPU sampling, and the same packed media. Rebuilding the original traffic code reproduced `main-B-RHaP4C.js` and 325,374,231 bytes. This control failed with 50 ms p95 and eight stalls. The candidate passed with 17 ms p95 and 50.1 ms maximum. Median host CPU usage differed (42% versus 25%). Both passed GPS. The runs show intermittent stalls on both versions and do not establish a cause.
+- Physical iPad13,4, iPadOS 27.0.1, 1194 × 740 CSS pixels, DPR 2. A paired USB Safari Remote Automation session used the production build `main-DQvTrxby.js`. The Chrysler in driver view reached 12 mph using the touch joystick with the dashboard open. With Up Arrow held, trusted taps on WJLB and WJR kept acceleration going from 9 to 25 mph. Both stations reached Live and Pause worked. Safari delivered the second simulated touch as movement of the first contact, so simultaneous two-finger operation remains unverified. These checks read playback state without recording speaker output.
+- The iPad rejected model verification on plain LAN HTTP because Web Crypto was unavailable. The temporary test page then loaded the existing Flight345-iPad/digest.js SHA-256 implementation. It matched Node for all 12 staged GLBs. The game bundle and asset checks stayed unchanged. The Caddy startup triggered a graphics recovery reload before reaching the driver view on retry.
+- During a 90.014-second Safari observation of the local hydraulic Cadillac, the player held Up Arrow and tapped the dashboard presets. Each station reached Live with the tuner open (WJLB at 29 mph, WJR at 36, WDET at 39, WXYT at 40 and WWJ at 41). Both Detroit patrols accumulated distance. The game remained visible and WebGL was available at the end. Automatic graphics with a 60 FPS target produced 1,254 animation frame intervals (13.93 Hz), 90 ms p95, 200 ms p99 and five gaps above 250 ms. The longest gap was 16,821 ms at 57.39 s with WWJ already Live. The car finished stopped near Floral Clock Hill. This supplemental test failed the smoothness target. It does not isolate the cause or represent a full 90 seconds of continuous motion.
+- On the same iPad, normal Guide travel to James Scott Memorial Fountain loaded the Chrysler at 98 m with LOD 1. Its odometer advanced from 1,310 to 2,085 m on Fountain Drive. A 55.12-second sample within that visit recorded 318.29 m of travel, distance 3.96–112.15 m, one lap boundary at 6.60 m/s and no stopped samples. The silver Cadillac and both Detroit patrols continued moving.
+- Separately, the public PR 413 build passed driving and tuning in the black Chrysler and both playable Cadillacs with the radio open. WJLB metadata returned successfully on this run. Availability depends on the upstream feed.
+- No deployment was performed for this change. Twenty jobs across seven earlier hosted workflows reported a GPU startup timeout on the release candidate. The three-second deadline and original assertions are unchanged. The iPad radio checks do not certify Mac Metal or sustained iPad performance.
+
+
+## PR #429 · native desktop and physical Safari · 2026-12-12
+
+GPT-6 Codex tested the two-flag candidate at `b0440801` on the #419 base. The later #433 trailer update was outside this build.
+
+- The original 90-second full desktop ride passed on Windows Chrome, RTX 3080, D3D11, High, One wheel. It recorded 5,350 frames over 89.98 active seconds, p95 16.8 ms, maximum 33.5 ms and zero intervals above 250 ms. The synthetic GPS checks passed with zero such stalls in the off, marker and follow windows. Free space stayed above 590 MiB in two-second samples. This single pass does not explain the earlier stalls.
+- Physical Safari on iPad13,4 (27.0.1) rendered all three canyon sites on Apple GPU with the flat bed hidden, no WebGL errors and no context loss. The Perch skin decoded. The deterministic sighting changed 7,950 pixels against its hidden control.
+- The full-island Safari test did not reach a measured ride. The default opening remained on the model-loading label for 150 polls. Selecting One wheel early advanced to rider-shadow preparation before the USB observer timed out. The follow-up could not acquire Safari automation. These observations do not establish the cause.
+
+Release remains on hold pending full physical gameplay, matched High/Ultra views, complete Pages sizing and CI.
+
+## PR #429 · river browser verification · 2026-12-12
+
+GPT-6 Codex integrated main through #419 (`6c386b0a`), including the #431 startup changes. The component server previously skipped the reel URL definition, causing a Perch image decode error. The corrected fixture requires the decoded skin and checks that the sighting changes visible pixels.
+
+- Windows, Node 24.16.0, matching game and parent lockfiles. TypeScript passed. All 167 tests passed without skips on `0afa939a`, covering 55 river, 23 startup, 55 related audio, vessel and water checks, plus 34 canal and waterfront tests. The byte checks used the repository's LF files. Removing exactly five exploration additions restored the shoreline world byte for byte. Mutations inside or adjacent to the additions failed to qualify.
+- Chromium 149.0.7827.55 with SwiftShader passed all seven cases without page or console errors. All three sites rendered with the old bed hidden. The sighting changed 10,465 pixels at 1280 × 850. Surface, pause, reduced motion and a 390 × 844 viewport passed. The phone viewport is emulated.
+- The build with both river flags enabled passed on `f2b84505`, including lossless landmark packing. The game output measured 391,924,606 bytes. Subsequent changes affected only tests, workflow and documentation. The complete Pages package remains unmeasured.
+
+**Release remains on hold.** The earlier full 90-second High ride at `bad64704` (through #428) on RTX 3080 / D3D11 recorded 3,630 frames, p95 33.5 ms, 12 intervals above 250 ms and a 1,433.4 ms maximum at MacArthur Bridge. Synthetic GPS functional checks passed. Free storage briefly reached zero during the subsequent GPS checks. This run does not establish the cause of the stalls. Repeat the original profile with adequate space on the latest candidate.
+
+The paired iPad's Safari automation session was occupied, so there is no physical-device result. Matched High/Ultra views remain outstanding. The current candidate's graphics menu offers Automatic, Smooth and High.
+
+## River canyons and rare creature · isolated candidate · 2026-12-12
+
+GPT-6 Astra Pro implemented the corrected underwater canyons/valleys request on base `9f0717c1946be1c9b68c20c4f9425f812c3f2f99`, in an isolated local `upgrade-redesign` checkout. The new feature remains opt-in (`VITE_BELLE_RIVER_EXPLORATION=1`). See [implementation, materials and review commands](docs/detroit-river-canyons.md). Blender 4.3.2 produced the editable terrain, rigged creature and four-second swim loop; Higgsfield supplied the two base-color maps.
+
+- TypeScript passed. `npm run test:river-exploration` passed **55/55**, zero failures or skips, covering exact triangular floor sampling, visible/collidable floor agreement, conservative vessel clearance, actual-terrain route validity, rare encounter timing, pause/reduced motion and bounded gesture-owned audio.
+- The candidate build with both river flags passed. Lossless landmark packing reported a successful round trip. This is a game-component build, not the complete Pages inventory. The generated build-duration-only change was restored.
+- All **38,993** exported Blender terrain vertices match the authoritative float32 grid with **0 m** height error; all triangles face up. The four-second loop endpoint error is approximately `1.04e-18`. [Geometry evidence](docs/river-exploration-geometry-verification.json).
+- Local browser rendering is unverified: Chromium is absent, and its standard Playwright download returned network HTTP 403. The new `belle-river-exploration.yml` workflow renders the actual component, assets and shaders without deploying. Blender previews are labelled asset renders.
+- Reconciled current main `0db39b44242bade70a3fc069fe07c831283f8e1e` after trailer PRs #426/#427. Kept its startup presentation behavior and the new aquatic audio update. TypeScript, the same 55 river checks, **21/21** trailer/startup tests and the candidate build passed again.
+- No native 90-second performance result, matched complete-island High/Ultra result, physical M1 iPad pass or complete ≤1,024 MiB Pages qualification is claimed. Original release limits and existing acceptance drivers are unchanged.
+
+
 ## Full-reel startup release · December 12, 2026
 
 GPT-6 Codex isolated the ride chooser and preload changes from the development
@@ -37,6 +181,36 @@ The local client used all seven Pages flags with matching local media.
 The HTML hook now also supports packaging checks without a Vite context.
 All 49 emitted client files matched the profiled build byte for byte after
 that correction. TypeScript and all 117 focused tests passed.
+
+## Higgsfield shoreline materials · 2026-12-12
+
+GPT-6 Codex tested four new color maps totaling 3,071,940 bytes. Earlier shader compilation exposed a reference to a normal before Three made it available. Deriving the limestone projection from world position derivatives fixed that error. The canal comparison passed 13 cases in Chrome on the RTX 3080 and 13 with SwiftShader, including the emulated phone. The focused suites passed 69 tests.
+
+The first desktop High ride on `1f385af7` recorded two 283 ms frames at MacArthur Bridge. The slow steps varied between render submission and a mix of simulation, HUD and submission. Transient host contention was suspected but unconfirmed. All three synthetic GPS checks passed.
+
+The second build on `a9e1d6ee` incorporated the new menus and HUD from #418. Its tree is identical to `153e8ffd` after integrating #416. The local production client used the Pages flags and unchanged packed media. The original 90-second full High ride on Windows Chrome 158 with RTX 3080 D3D11 at 1440 × 900 passed at 59.79 FPS with a 16.8 ms p95, 16.9 ms p99 and 49.9 ms maximum. No frames exceeded 250 ms in the ride or GPS checks. No thresholds or deadlines changed. These results cover Windows desktop only.
+
+Guide travel to Loop, Nashua, Sylvan and Beach loaded all four maps. The banks used three additional textures and no extra draws or render targets. No plants were rejected and the browser reported no errors.
+
+## Canal comparison on the aquatic release · 2026-12-12
+
+GPT-6 Codex integrated only the two canal commits on `615b0772` and tested the code committed as `89e43ac26d8ed63efe9b3561bfe7f5c4b37da15b`. The reports were captured before the local implementation commit. Both recorded the same instrumented input hashes, which match the final source.
+
+The initial standard renderer comparison found zero changed pixels at Woodside. Repeating the same camera on the RTX 3080 showed that the renderer reused a program whose finish uniform remained zero. The correction reuses scene-specific bindings for the banks and water. A later wildlife capture at Sylvan showed a one-unit difference in one color channel on one pixel when a compositor screenshot separated comparisons. The desktop images now come directly from the preserved WebGL canvas. The exact repeat and round-trip hash checks, error assertions, draw counts and collision checks all remain in force.
+
+Loop Canal’s nearest authored margin was 25.36 m from the Guide view. Mapped bank selection finds an edge within 2 m for each Guide camera and sends at most 12 segments. The waterline view exposed sharp intersections between shoal strips. Feathering their ends and sides uses the existing indexed vertex pairs. A test checks their ordering, the existing clock and restoration of the original shader.
+
+With the river and canal flags active, Chrome 158 passed 13 cases on ANGLE D3D11 with the RTX 3080 and 13 on SwiftShader. Each run covered two water renderers, five views, pause and reduced motion, three quality settings and an emulated DPR 2 phone. In all ten camera comparisons per run, the original and enhanced images differed, returning to each finish restored its hash, and the draws, triangle counts and 905 collider records remained unchanged. Neither run reported WebGL or browser errors.
+
+All 45 ecology and 13 shallow water, native fish and aquatic detail tests passed, as did TypeScript. The in-memory production Vite check produced 16 chunks and located the bank, silt, reflection and shoal code. It skipped the runtime asset copy. The local offline slider passed five image-pair checks, keyboard input, pointer dragging and layout checks at widths 390 and 1440. These are component results only. Full Pages package size, gameplay timing, High and Ultra island review and physical iPad checks remain open. There was no publication.
+
+### Initial release test before the startup reel merge
+
+The unchanged 90-second desktop High test passed at `e4fb8bd3` on Windows Chrome, RTX 3080, ANGLE D3D11, 1440 × 900. Across 4,994 frames the game averaged 55.39 FPS with a 33.3 ms p95, 33.4 ms p99 and 66.7 ms maximum. The ride and all three synthetic GPS windows recorded zero intervals above 250 ms. Browser GPS behavior passed separately.
+
+The full game’s Guide reached Loop, Nashua and Sylvan with 12, 11 and 12 nearby bank segments respectively. All three used the new silt and bank shaders with no placement rejections or browser errors. This Windows run used a fresh Vite build with Pages settings and unchanged packed media from the aquatic release. It does not establish physical iPad or Mac performance.
+
+The first Guide check requested an unavailable manual profiling marker. Running the same three destinations through the ordinary game with the ecology observer passed without browser errors. Recheck the combined startup and canal runtime after merging the new base.
 
 ## River release and freshwater detail · 2026-12-12
 
