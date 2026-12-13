@@ -5,7 +5,7 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
  const key='belle-gpu-retry',pendingKey='belle-gpu-retry-awaiting-frame';
  const ready=()=>{unlock?.();unlock=undefined};
  function lost(creationFailed=false){
-  if(failed)return;
+  if(failed||retired)return;
   failed=true;ready();
   let automatic=false;
   // Do not repeatedly create contexts after the browser rejects creation.
@@ -46,20 +46,36 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
     const timer=setTimeout(ready,60000);
     unlock=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);release()};
     document.addEventListener('visibilitychange',hidden);
-    if(document.hidden||failed)ready();
+    if(document.hidden||failed||retired)ready();
     resume();
    })).catch(()=>resume());
   });
+ }
+ // A replacement tab can start allocating a second island while Chrome
+ // still owns the first drawing buffer. Retire only a departing document.
+ // A persisted page must resume with the same renderer and GPU resources.
+ function releaseOnExit(renderer:{setAnimationLoop:(callback:null)=>void;dispose:()=>void;forceContextLoss:()=>void}){
+  const exit=(event:PageTransitionEvent)=>{
+   if(event.persisted||retired)return;
+   window.removeEventListener('pagehide',exit);
+   pageHidden(renderer);
+  };
+  window.addEventListener('pagehide',exit);
  }
  // Safari can keep the old document and its GPU allocations when leaving
  // through the back/forward cache. Retire the context on actual navigation.
  // A visibility change alone must not interrupt the current ride.
  function pageHidden(renderer:Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>){
   if(retired)return;
-  retired=failed=true;
-  ready();
+  retired=true;
   try{renderer.setAnimationLoop(null);}
-  finally{try{renderer.dispose();}finally{renderer.forceContextLoss();}}
+  finally{
+   try{renderer.dispose();}
+   finally{
+    try{if(!failed)renderer.forceContextLoss();}
+    finally{ready();}
+   }
+  }
  }
  let reopening=false;
  function pageShown(persisted:boolean,reload=()=>location.reload()){
@@ -67,11 +83,11 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
   reopening=true;
   reload();
  }
- return {acquire,ready,pageHidden,pageShown,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
+ return {acquire,ready,releaseOnExit,pageHidden,pageShown,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(failed||gl.isContextLost())return;
   try{sessionStorage.removeItem(pendingKey)}catch{}
  },check(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(!failed&&gl.isContextLost())lost();
-  return !failed;
+  return !failed&&!retired;
  }};
 }

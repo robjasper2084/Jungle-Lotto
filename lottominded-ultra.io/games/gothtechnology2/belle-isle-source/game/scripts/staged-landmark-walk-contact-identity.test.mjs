@@ -166,8 +166,35 @@ test('the original contact function is frozen and the selected verifier conserve
  }
 });
 
+// Undo only the three exact passive diagnostic edits from 32f5eaba.
+// The historical hash below still protects every original assertion and deadline.
+const startupDiagnosticEdits=[
+  ["  phase:'setup',scope,layout,viewport,deviceScaleFactor:1,requestedRenderer,stagedFlag:STAGED_FLAG,caseBudgetMs:CASE_MS,snapshots:[],captures:[],passages:[],contacts:[],entranceTurns:[],errors:[],failedRequests:[],consoleWarnings:[],droppedConsoleWarnings:0,lastSelectedRideWarning:null,",
+   "  phase:'setup',scope,layout,viewport,deviceScaleFactor:1,requestedRenderer,stagedFlag:STAGED_FLAG,caseBudgetMs:CASE_MS,snapshots:[],captures:[],passages:[],contacts:[],entranceTurns:[],errors:[],failedRequests:[],"],
+  ["  page.on('console',message=>{\n   if(message.type()==='error')report.errors.push(message.text());\n   if(message.type()==='warning'){\n    // Retain bounded passive diagnostics, even when the document reloads.\n    const entry={phase:report.phase,at:new Date().toISOString(),text:message.text().slice(0,4096)};\n    if(entry.text.includes('Selected ride preparation failed'))report.lastSelectedRideWarning=entry;\n    if(report.consoleWarnings.length>=64){report.consoleWarnings.shift();report.droppedConsoleWarnings++;}\n    report.consoleWarnings.push(entry);\n   }\n  });",
+   "  page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});"],
+  ["   try{\n    const receipt=await bounded(page.evaluate(()=>{\n     const nativeEvidence=window.__stagedWalkNativeEvidence;\n     let startupState;\n     try{\n      const read=id=>{\n       const element=document.getElementById(id);\n       return element?{state:element.dataset.state??null,hidden:element.hidden,disabled:element.disabled??null,\n        className:element.className,text:(element.textContent??'').trim().slice(0,2048)}:null;\n      };\n      startupState={bodyClass:document.body?.className??null,readyState:document.readyState,timeOrigin:performance.timeOrigin,\n       welcome:read('welcome'),loading:read('loading'),start:read('start'),\n       recoveryDialogs:[...document.querySelectorAll('dialog.graphics-recovery')].map(dialog=>({open:dialog.open,text:(dialog.textContent??'').trim().slice(0,2048)}))};\n     }catch(error){startupState={collectionError:String(error)};}\n     return{nativeEvidence,startupState};\n    }),10_000,'Native evidence collection');\n    report.nativeEvidence=receipt.nativeEvidence;report.failureStartupState=receipt.startupState;\n   }catch(error){report.errors.push(String(error));report.passed=false;}",
+   "   try{report.nativeEvidence=await bounded(page.evaluate(()=>window.__stagedWalkNativeEvidence),10_000,'Native evidence collection');}catch(error){report.errors.push(String(error));report.passed=false;}"],
+];
+function projectStartupDiagnostics(source){
+ for(const [from,to] of startupDiagnosticEdits){
+  assert.equal(source.split(from).length,2,'Expected exactly one declared startup diagnostic edit');
+  source=source.replace(from,()=>to);
+ }
+ return source;
+}
+
+test('startup diagnostic projection rejects missing, duplicated and modified evidence collection',async()=>{
+ const source=await readFile(new URL('./staged-landmark-walk-proof.mjs',import.meta.url),'utf8');
+ for(const [from,to] of startupDiagnosticEdits){
+  assert.throws(()=>projectStartupDiagnostics(source.replace(from,()=>to)));
+  assert.throws(()=>projectStartupDiagnostics(source.replace(from,()=>from+'\n'+from)));
+  assert.throws(()=>projectStartupDiagnostics(source.replace(from,()=>from.replace(/\S/,'!'))));
+ }
+});
+
 function originalHarnessProjection(source){
- source=projectWalkDriver(source);
+ source=projectWalkDriver(projectStartupDiagnostics(source));
  const replacements=[
   ["\nimport {readBrowserContactSnapshot,readContactIdentityBinding,assertBrowserContact} from './staged-landmark-walk-contact-identity.mjs';",''],
   ["\n const contactIdentityBinding=scope==='entrances'?readContactIdentityBinding(game,source):null;",''],

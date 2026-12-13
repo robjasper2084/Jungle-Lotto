@@ -6,6 +6,7 @@ on:
       - '.github/workflows/belle-warmup-diagnostic.yml'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/rideShadowWarmup.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/berthLampView*.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riderInkBatch.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/trialStartPresentation.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
@@ -30,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [baseline, candidate]
+        revision: [baseline, candidate, staged-hover]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,10 +60,17 @@ jobs:
           npm ci
           npm run check
           node --test src/belle/rideShadowWarmup.test.ts src/belle/sceneWarmup.test.ts src/belle/sceneWarmupRecovery.test.ts src/belle/riderInkBatch.test.ts src/belle/trialStartPresentation.test.mjs
+      - name: Verify covered-screen lighting against the candidate's actual warmup
+        if: matrix.revision != 'baseline'
+        working-directory: ${{ runner.temp }}/belle-warmup-diagnostic/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: node --test src/belle/berthLampView.test.ts
       - name: Apply guarded observations only in the diagnostic copy
         run: node lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/warmup-diagnostic-source.mjs prepare "$RUNNER_TEMP/belle-warmup-diagnostic" "$BELLE_WARMUP_SOURCE_SHA"
       - name: Typecheck and build only the diagnostic copy
+        env:
+          REVISION: ${{ matrix.revision }}
         run: |
+          if [ "$REVISION" = staged-hover ]; then export VITE_STAGED_BELLE_ARCHITECTURE=1; fi
           cd "$RUNNER_TEMP/belle-warmup-diagnostic/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game"
           npm run check
           npm run build
@@ -82,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [baseline, candidate]
+        revision: [baseline, candidate, staged-hover]
         device: [desktop, phone]
     steps:
       - uses: actions/checkout@v4
@@ -103,7 +111,7 @@ jobs:
         run: |
           npm ci
           npx playwright install chrome
-      - name: Observe original startup views on Metal (desktop High or phone Smooth)
+      - name: Observe original startup views or staged default Hoverbike Start on Metal
         working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
         env:
           BELLE_WARMUP_DEVICE: ${{ matrix.device }}

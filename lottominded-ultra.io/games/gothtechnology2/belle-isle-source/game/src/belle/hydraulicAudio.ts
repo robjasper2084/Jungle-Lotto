@@ -1,8 +1,11 @@
+import {VehicleLoop} from './vehicleSamples.ts';
 import type {HydraulicSoundFrame} from './cadillacHydraulics.ts';
 
 /** One shared Web Audio clock for pump spooling and valve release.
  * The mixer is created only for an audible hydraulic car. */
 export class HydraulicAudio {
+  private pump:VehicleLoop;
+  private release:VehicleLoop;
   private readonly output:GainNode;
   private readonly motor:OscillatorNode;
   private readonly motorGain:GainNode;
@@ -17,6 +20,8 @@ export class HydraulicAudio {
   constructor(c:BaseAudioContext){
     this.c=c;
     this.output=c.createGain();this.output.gain.value=0;this.output.connect(c.destination);
+    this.pump=new VehicleLoop(c,new URL('./audio/pump.mp3',import.meta.url).href,this.output);
+    this.release=new VehicleLoop(c,new URL('./audio/valve.mp3',import.meta.url).href,this.output);
     const gain=()=>{const g=c.createGain();g.gain.value=0;g.connect(this.output);return g;};
     this.motorGain=gain();this.whineGain=gain();this.hiss=gain();
     this.motor=c.createOscillator();this.motor.frequency.value=96;
@@ -45,6 +50,8 @@ export class HydraulicAudio {
     const power=Math.max(0,frame.pressure),release=Math.max(0,-frame.pressure);
     if(!this.active&&!power&&!release)return;
     this.active=!!frame.pressure;
+    this.pump.update(.31*power,.82+power*.28);
+    this.release.update(.35*release,.95+release*.12);
     const hz=power?132+power*60:107;
     this.motor.frequency.setTargetAtTime(hz,now,power?.032:.065);
     this.whine.frequency.setTargetAtTime(6.97*hz+31,now,.032);
@@ -60,6 +67,7 @@ export class HydraulicAudio {
     envelope(this.hiss,power*.152+release*.24,.053);
   }
   silence(){
+    this.pump.silence();this.release.silence();
     const now=this.c.currentTime;
     this.output.gain.setValueAtTime(0,now);this.volume=0;this.active=false;
     for(const node of [this.hiss,this.motorGain,this.whineGain]){
@@ -67,6 +75,7 @@ export class HydraulicAudio {
     }
   }
   dispose(){
+    this.pump.dispose();this.release.dispose();
     this.silence();
     for(const source of [this.motor,this.whine,this.noise]){source.stop();source.disconnect();}
     this.output.disconnect();

@@ -5,14 +5,23 @@ import type {Object3D} from 'three';
  * launch lane's lateral offset, bounded to the central half of the deck.
  * This is a loading-screen view plan, not a ride route or physics change.
  */
-export function bridgeGameplayWarmupPlan(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
+function bridgeLane(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
  const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
  if(!Number.isFinite(length)||length<=0||!Number.isFinite(width)||width<=0||!Number.isFinite(launch[0])||!Number.isFinite(launch[1]))throw Error('Invalid bridge preparation geometry');
  const heading=Math.atan2(dx,dz),nx=dz/length,nz=-dx/length;
  const offset=Math.max(-width/4,Math.min(width/4,(launch[0]-a[0])*nx+(launch[1]-a[1])*nz));
- return [.76,.895,.91,1+18/length].map(fraction=>({
+ return {length,at:(fraction:number)=>({
   x:a[0]+dx*fraction+offset*nx,z:a[1]+dz*fraction+offset*nz,heading
- }));
+ })};
+}
+export function bridgeGameplayWarmupPlan(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
+ const lane=bridgeLane(a,b,launch,width);
+ return [.76,.895,.91,1+18/lane.length].map(lane.at);
+}
+
+/** The first Sunset Point tiles become visible before the late-span views. */
+export function bridgeGardenEntry(a:readonly number[],b:readonly number[],launch:readonly number[],width:number){
+ return bridgeLane(a,b,launch,width).at(.66);
 }
 
 /** The camera alone can leave the real rider hundreds of metres behind it.

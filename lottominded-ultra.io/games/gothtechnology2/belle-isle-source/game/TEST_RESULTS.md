@@ -19,6 +19,12 @@ Safari Remote Automation on iPad13,4 (iPadOS 27.0.1), LAN build with Pages flags
 - Rejected main-BlSbjlIQ.js added another cabin and rider view at the landing. The picker appeared at 217.087 seconds. The drive averaged 16.99 FPS with an 85 ms p95 and a 2,685 ms maximum. Removed this extra pass.
 - TypeScript and 169 targeted tests passed on the retained version. All 296 rebuilt files matched the tested SHA-256 manifest (9a5fc71faab3c28953fbf3be88add421d05a186e9b57637ab42b1fee65e799b6). Further work is needed on startup and frame pacing.
 
+## PR 408 · MacArthur Bridge and GPU restart · 2026-12-12
+
+GPT-6 reviewed the [reel build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49046498511/job/150871476678) and [canal build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49051672217/job/150891427835). The former lost WebGL during the GPS restart and the latter restarted successfully. Both stalled on the bridge. The latter recorded a 283.2 ms interval around (313, 566) after 264.5 ms of rendering submission.
+
+Test the first garden view before the original late bridge views, group eligible static garden tiles on desktop Metal and submit the initial island materials in smaller groups. TypeScript and 438 targeted checks passed locally on the changes based on `3d21371b`. The original 90-second driver and 3,000 ms GPU deadline remain unchanged. This is a candidate pending native comparison. Release held.
+
 ## iPad renderer on reopen and opening video · 2026-12-13 · local
 
 GPT-6.2 Sol tested the physical M1 iPad with Safari Remote Automation. The gameplay source was based on `9ca1c2e7` with the released opening media from `923357f73`. TypeScript and 111 targeted tests passed. The build retained the authored render settings and deadlines. The Cadillac cabin reuses frame transforms and one cabin inverse for both head anchors.
@@ -162,6 +168,19 @@ GPT-6 Codex tested the two-flag candidate at `b0440801` on the #419 base. The la
 
 Release remains on hold pending full physical gameplay, matched High/Ultra views, complete Pages sizing and CI.
 
+## Jasper flight recordings · 2026-12-12
+
+GPT-6 Codex tested 509e9070 with 159 passing focused checks. All six Jasper announcements produced audio in the Chrome flight mixer. Browser checks confirmed that the clips match the production files and that muting clears speech. The first 90-second High ride passed at 53.83 FPS with no stalls above 250 ms. The separate GPS marker and follow simulations recorded six and five stalls. A repeat overlapped other GPU profiles and failed with five ride stalls while all GPS states were clear. Both results are retained in PERFORMANCE_BASELINE.json.
+
+Integrating main through 6c386b0a preserved the shoreline and flight records. All 182 focused checks passed with the updated startup. See PR #430 for the final integrated ride and Pages results. Physical devices remain unverified.
+
+## Jasper, vehicle sounds and Boerboel commands · 2026-12-12
+
+GPT-6 Codex worked from 23e3edc8 on a separate local branch. TypeScript and 122 focused tests passed. The first shoreline excursion test showed that arrival tolerance could leave the dog just short of land. Requiring a dry approach to the landing point fixed the same test without adjusting its assertions.
+
+The Pages-configured Vite client included 19 MP3 files totaling 1,340,392 bytes. Local Chrome used existing packaged game media. It recorded both horn activations (key and button) and indicator ticks in the Chrysler, motor and suspension sources in the hydraulic Cadillac, Jasper and lift sounds on Jetson ONE and the hoverbike, and the wheel, pedal and bark sources during the unicycle ride. All five rides loaded the river, canal and fountain recordings. The Cadillac check required restoring the original mascot model in the sparse checkout. The five successful runs reported no page or HTTP errors. A separate phone-width playback check played all 19 files one at a time and stopped on Escape.
+
+The measurements cover browser playback and behavior. No physical device, listening-room calibration, sustained frame profile or deployment was part of this local change.
 ## PR #429 · river browser verification · 2026-12-12
 
 GPT-6 Codex integrated main through #419 (`6c386b0a`), including the #431 startup changes. The component server previously skipped the reel URL definition, causing a Perch image decode error. The corrected fixture requires the decoded skin and checks that the sighting changes visible pixels.
@@ -185,6 +204,26 @@ GPT-6 Astra Pro implemented the corrected underwater canyons/valleys request on 
 - Reconciled current main `0db39b44242bade70a3fc069fe07c831283f8e1e` after trailer PRs #426/#427. Kept its startup presentation behavior and the new aquatic audio update. TypeScript, the same 55 river checks, **21/21** trailer/startup tests and the candidate build passed again.
 - No native 90-second performance result, matched complete-island High/Ultra result, physical M1 iPad pass or complete ≤1,024 MiB Pages qualification is claimed. Original release limits and existing acceptance drivers are unchanged.
 
+
+## PR 408 · Prepare the selected vehicle lighting · 2026-12-12
+
+GPT-6 isolated the effect of the default bike lights on surrounding materials. The new covered pass submits the selected bike and its surroundings before normal vehicle preparation, restoring visibility and renderer state even if the context is lost. No timers, lighting choices, full validation passes or release thresholds changed.
+
+The [original staged desktop walk](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49038345209/job/150840980903) on isolated commit `a2970e35` advanced past the previous timeout, completing two passages, two contacts and eight captures without errors. With #417's startup reel restored, TypeScript and 388 focused checks passed locally. This evidence does not establish sustained gameplay performance or GPS restart reliability. Repeat the original native checks on the combined source. Release held.
+
+## PR 408 · Startup reel integration · 2026-12-12
+
+GPT-6 combined the startup reel in #417 with the existing Metal work. TypeScript and 385 focused checks passed locally. Windows denied symlink creation for the separate thumbnail recovery fixture. The [upstream Linux fixture](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49040507165) passed on #417.
+
+The following results belong to the earlier `4f4fd0b0` build. The [desktop](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305818/job/150817722618) and [phone-layout](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305818/job/150817722594) startup probes completed 15 and 14 views. Every view kept one 3,000 ms deadline. The longest waits were 883.7 and 559.4 ms. The [staged hoverbike](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305818/job/150817722555) timed out after Start, with two more visible spotlights and 475 programs before the launch draw versus 248 after the previous view.
+
+The [Mac production settings](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026738853/job/150806670504) reached 133.2 ms p95 with two stalls above 250 ms on the original 90-second ride. GPS restarted successfully. The [regular build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305880/job/150803951097) and [river validation](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305785/job/150805513363) both lost WebGL during the second launch. Windows RTX 3080 passed at 16.8 ms p95 with a 33.5 ms maximum. The [Pages package](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49026305781/job/150810355412) measured 1,015.5 MiB. Deployment was skipped. Repeat verification on the combined revision. Release held.
+
+## PR 408 · Detroit River integration · 2026-12-12
+
+GPT-6 reconciled `000aaa2e` with `615b0772` including #409 and #415. The Metal bridge pass keeps the berth light selection. The river timer still starts immediately before island lighting and includes river post-processing. The GPU deadline remains 3,000 ms. Local TypeScript and 325 focused tests passed. Repeat startup, the staged hoverbike entrance, the original 90-second ride and the GPS restart on the combined source. Release remains on hold.
+
+An isolated [earlier production test](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49019311630/job/150777791173) of `1e17b8bd` measured 117.1 ms p95 and six frames above 250 ms. GPS restarted without context loss. [Submitting the hoverbike colour bindings early](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49019265134/job/150788035289) still timed out on the launch draw at (0, 0) after 3,004.9 ms. That experimental change is excluded. The results predate the Detroit River merge.
 
 ## Full-reel startup release · December 12, 2026
 
@@ -340,6 +379,24 @@ Chrome verified the scanner controls on the black Chrysler and hydraulic Cadilla
 
 The first full 90-second desktop High run on the RTX 3080 with ANGLE D3D11 failed the stall limit. Bundle `main-C0gg-6TP.js` produced 5,363 frames at 59.42 FPS with p95 of 16.8 ms, one 283.4 ms interval at the utility's 820 m visibility boundary on MacArthur Bridge, and passing GPS checks. A separate WebGL trace recorded 507 ms in getProgramInfoLog for the textured, vertex-colored exterior at 18 seconds. The patrol root had left the visible pool before the return to spawn. The follow-up uses the same exterior handle as the Chrysler so both light layouts include the patrol paint, with no change to the driving test or deadlines.
 
+## PR 408 · Desktop Metal follow-up · 2026-12-12
+
+Reconciled with #412 (`2d3038a0`) after the previous runs. The combined source retains the woodland visit selection, deferred wildlife preparation, the reviewed world and buffer implementations, and the original ride and GPS drivers. The earlier 2,297-pass game suite with three skips predates the woodland merge. The combined version passed TypeScript and 332 focused tests including source reconstruction, deer, companion and startup cases. Rerun native verification on this tree before any release.
+
+The [native-buffer run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48959195443/job/150590071676) and [grouped scenery run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48964022485/job/150600310515) both reached gameplay with the original deadline. On hosted Apple Metal the first recorded 137.7 ms p95 and two stalls, then lost its context on the second launch. The second recorded 133.9 ms p95 and four stalls with a 617.3 ms maximum. It passed GPS restart with two stalls in the off state and one with the marker visible. Median draws fell from 413 to 360. Neither result qualifies. Windows Chrome on the second source passed with 16.8 ms p95, 33.4 ms maximum and no ride or GPS stalls.
+
+Reconciliation after the full test run restores `world.ts` and `sharedGeometryBuffers.ts` to the exact reviewed sources. Select display policy at the renderer boundary and retain the original asset-loading and geometry contracts. TypeScript and 300 targeted checks passed locally, including the source reconstruction tests. The next comparison measures frame submission with full geometry, materials and render resolution.
+
+On the reconciled tree `42d9653e`, [desktop frame-target integration](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48957864780/job/150579991569) completed 30, 60 and 90 FPS selection. The [phone layout](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48957864780/job/150579991854) failed on High reload. Its failure screenshot shows a GPU completion timeout. Apply the early draw on native ANGLE Metal with coarse input as well. This does not change the 3,000 ms fence or the physical iPad renderer selection.
+
+On `d579900b`, Windows Chrome on the RTX 3080 passed both GPS restarts. The first 90-second run had a 250.1 ms bridge frame and four marker stalls. An isolated repeat reached 16.9 ms p95 and 33.6 ms maximum with no stalls. These are Windows regression observations only.
+
+The [parked diagnostic](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48959861302/job/150586316994) on the earlier Pages artifact still measured 99–100 ms p95 on Mac even when drawing tiny geometry, compared with 18–44 ms when issuing only a quarter of the draws. These reduced workloads cannot qualify a release. Next hypothesis is to reduce submissions by grouping opaque landmark pieces sharing the original material and joining the pavement markings. Local instrumented D3D11 samples on the first 200 metres of the x-axis averaged 369 colour submissions before and 312 after. GPU timing and exact visual equivalence remain unverified on Metal.
+
+GPT-6 investigated the [production run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48932290568/job/150506907245) on `3c2c1f43`. At 1440 × 900 High the 90-second ride reached 135.1 ms p95 with one frame over 250 ms. The second launch lost WebGL during preparation before the GPS watch started. Two instrumented repeats passed GPS but missed timing. The [draw trace](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48943209020/job/150532866088) recorded no shader compiles or links across 1,440 frames.
+
+Hypothesis for the reconciled source `53b9b083` is that reusing already submitted native geometry on ANGLE Metal avoids duplicate allocation and draw validation. Skip only warmed empty draws and retire the renderer on permanent page exit to limit overlap between launches. Cached pages retain their resources. No claim of a proven memory failure. Retest the unmodified driver, all six Pages switches, 3,000 ms per existing fence, 50 ms p95 maximum and zero frames over 250 ms. Release held pending evidence.
+
 ## PR 412 · Forest deer and meadow pursuit · 2026-12-12
 
 GPT-6 Codex integrated the wildlife work onto production after #411. Local runtime source `8d4de76148392e556c490ba52a87fe1992bc65c4` passed TypeScript, 108 targeted tests and the production build with Pages flags. The earlier feature preview showed eight forest deer across four Guide locations, the six Nature Center deer and the Boerboel entering and leaving the gate.
@@ -357,6 +414,28 @@ The previous build `a42ea76` recorded one 350 ms frame. A separate diagnostic me
 Chrome exercised the Cadillac and Chrysler seat choices, the seated 300 passenger, all five Detroit stations and WJLB in the cars, Hoverbike, Jetson ONE, Hydrofest and both river craft. In the Chrysler an injected WDET disconnect displayed Signal lost. Seek reached WJLB and a 457-frame sample measured 30 ms p95, a 41 ms maximum and no WebGL context loss. Both sub dashboards opened the station panel, paused and resumed. The optional WJLB title endpoint returned HTTP 410 when metadata was absent. Both sub runs flagged the console response while live audio continued with station identification. Recorded streams are excluded from the package.
 
 Windows denied creation of symlinks in the separate frame-target provenance fixtures. The Linux candidate build and tests passed on `a42ea76`. The local checks above do not certify a public package or a physical tablet.
+
+## Desktop Metal bridge startup · 2026-12-11
+
+Owner is the Mac startup session on `upgrade-redesign-belle-mac-native-20261212` (GPT-6). Base `2b1deecc`. Native job 150463699558 timed out on the first covered bridge view after 133 polls and 3013.6 ms. Reducing the covered draw range alone was insufficient.
+
+Hypothesis for the first retry: Metal specializes draw pipelines on first use even after shader linking. Submit the bridge, patrol and cyclist bindings once before island preparation so that work overlaps texture and lighting preparation. Keep the normal depth, screen and program checks, the original single 3000 ms fence window and the unchanged 90-second driver. TypeScript and 98 focused tests passed locally, including state restoration after driver failure, context loss, and the late and pending fence controls. Native acceptance remains pending.
+
+For the second retry, integrate the covered lamp selection from #407. Match the camera lighting during early binding, the landing and the normal covered views to prevent cold five-spotlight variants at the unicyclist.
+
+## Native covered-view lighting repair · 2026-12-11
+
+Owner: the native-warmup continuation on `upgrade-redesign-belle-native-warmup-20261212`; actual model: **GPT-6 Astra Pro**. Diagnosis started at main `4eebef698c5137ca32510789f02a411d20925fb8`, tree `1acdd785763166c4ad8db6783205c8019201804c`. The #403 synthetic merge tested by [native diagnostics](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48922614933) has that exact tree. The repair was then fast-forwarded onto the #404 production merge `2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca`, tree `043e9e061bc29868641bd961b08de165f309d9e7`, preserving its aquatic changes. None of these production merges was performed by this repair.
+
+Recorded hypothesis before changing runtime source: the ordinary full-screen view at `(483,879)` excludes four finite Boat Club lamps whose influence cannot touch the view, but the next covered unicyclist draw enables a 1×1 scissor. The conservative berth-lamp wrapper then stops applying its view selection, so the same materials change from one to five spotlights. The native reports show 73 new programs on desktop High and 56 on phone Smooth, followed by the original three-second fence timeout. Earlier GPU ownership and late-upload faults are absent in these captured candidates. CPU diagnostic timings include observation overhead and do not measure GPU execution time.
+
+The correction gives only the known covered screen preparation the same conservative full-camera lamp selection. The opt-in matches the renderer, scene, and camera, lasts for one synchronous render, and restores nested state even after an exception. It retains every light's authored state, offscreen/reflection and shadow behavior, full-screen rendering, scene resources, original assertions, and the absolute 3,000 ms native fence. Ordinary scissored rendering keeps its original conservative behavior.
+
+Before the runtime edit, the combined Smooth and mapped-shadow regressions both failed with full/covered spotlight counts `[1,5]` instead of `[1,1]`; the other five tests passed. After the correction, all 28 berth/ride tests passed, including five-spot coverage, nested and failed renders, complete state restoration, and rejection when a fence is first observed at 3,001 ms. On the updated #404 source, the complete focused preparation/ownership/diagnostic selection passed **162/162 with zero skips**. The diagnostic suite also passed **31/31 without installed dependencies**, and its five guarded transforms parsed the pinned historical baseline and previous release heads. The new candidate-only CI step runs the combined lighting regressions without changing the historical baseline or original acceptance drivers.
+
+The final complete `npm test` run on that updated source passed **3,183 test executions, zero failures and four unchanged skips** across 13 invocations. Shared model and QA fixtures absent from the initial sparse checkout were restored from the exact base commit before this successful full run. Strict TypeScript checking passed. The production build passed with all six Pages flags; landmark compression reported `losslessRoundtrip: true`. The only generated metadata difference was `buildMs`; its original bytes were restored, and all other generated source assets remained unchanged. The original 90-second sampler and historical test runner are byte-identical to the base.
+
+Exact-source native results remain pending. The separate occasional cold first-view High timeout, original 90-second acceptance, High/Ultra visual equivalence, physical iPad checks, and final Pages package verification remain unqualified. This isolated repair is for review and native verification; no release acceptance is claimed from local tests.
 
 ## #401 → #403 → #404 · current-main reconciliation · 2026-12-11
 

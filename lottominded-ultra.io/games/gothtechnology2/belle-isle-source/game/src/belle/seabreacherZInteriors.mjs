@@ -3,7 +3,7 @@ const standard=(color)=>new T.MeshStandardMaterial({color,metalness:.3,roughness
 const glow=(color)=>new T.MeshBasicMaterial({color});
 function part(parent,name,geometry,material,x,y,z){const m=new T.Mesh(geometry,material);m.name=name;m.position.set(x,y,z);parent.add(m);return m;}
 export function createZCockpit(camera){
- const root=new T.Group();root.name='JARVS Z cockpit';camera.add(root);root.visible=false;
+ const root=new T.Group();root.name='JASPER Z cockpit';camera.add(root);root.visible=false;
  const shell=standard(0x263840),frame=standard(0x627b84),screen=glow(0x102e34),teal=glow(0x45e0c3),amber=glow(0xffa14e);
  const grips=[];
  const lining=standard(0x152027);
@@ -28,7 +28,7 @@ export function createZCockpit(camera){
  nose.scale.set(.6,.21,.63);nose.rotation.x=-.12;
  const hood=part(root,'Instrument cowl',new T.SphereGeometry(1,32,18),lining,0,-.324,-.85);
  hood.scale.set(.54,.19,.10);
- const panel=part(root,'JARVS instrument panel',new T.BoxGeometry(.60,.19,.025),screen,0,-.29,-.714);panel.rotation.x=-.12;
+ const panel=part(root,'JASPER instrument panel',new T.BoxGeometry(.60,.19,.025),screen,0,-.29,-.714);panel.rotation.x=-.12;
  const indicators=[];
  for(let i=0;i<6;i++){
   const x=-.24+i*.096;

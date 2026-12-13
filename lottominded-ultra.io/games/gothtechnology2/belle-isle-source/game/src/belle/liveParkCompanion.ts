@@ -27,21 +27,38 @@ export class LiveParkCompanion {
  private last={x:Infinity,z:Infinity,y:0,heading:0,sit:0};
  private depth=0;
  private rock=false;
+ private outing?:{kind:'swim'|'shore'|'rocks';point:{x:number;z:number};seconds:number};
+ private feedback='';private feedbackTime=0;
+ private explore(kind:'swim'|'shore'|'rocks'){
+  if(!this.enabled||!this.view||this.inVehicle)return;
+  const point=this.meadow?undefined:this.surface.excursion(this.dog,kind);
+  if(!point){
+   this.feedback=this.meadow?'Recall from the meadow first':kind==='rocks'?'Move closer to shoreline rocks':kind==='shore'?'Move closer to shore':'Move closer to shallow water';
+   this.feedbackTime=3;this.report();return;
+  }
+  this.order('follow');this.outing={kind,point,seconds:0};this.report();
+ }
  constructor(private scene:T.Scene,private terrain:ParkTerrain,private loadModel:()=>Promise<GLTF>){
   this.surface=new CompanionSurface(terrain,(x,z)=>getDisplayedWater(scene)?.height(x,z)??0);
   this.dog=new ElmwoodCompanion(this.surface);this.dog.stepHeight=2.6;
   this.anchor={...terrain.map.spawn,headingY:terrain.map.spawn.heading,speed:0};
   const field=document.createElement('fieldset');field.className='vr-settings';const legend=document.createElement('legend');legend.textContent='Boerboel companion';const label=document.createElement('label');this.toggle.type='checkbox';this.toggle.id='boerboel-enabled';label.append(this.toggle,document.createTextNode('Bring your Boerboel'));this.status.id='companion-status';this.status.setAttribute('role','status');this.status.textContent='A fawn Boerboel with a black mask. Swims with you and waits when you fly. Use Chase near birds or the deer preserve.';field.append(legend,label,this.status);document.querySelector('#settings')!.insertBefore(field,document.querySelector('#restart'));
-  this.tray.id='companion-tray';this.tray.hidden=true;this.summary.textContent='Boerboel · Following';this.tray.append(this.summary);const commands=document.createElement('div');commands.className='companion-commands';for(const [command,title] of [['follow','Follow'],['sit','Sit'],['stay','Stay'],['down','Lie down'],['come','Come'],['chase','Chase'],['bark','Bark']] as [DogCommand,string][]){const button=document.createElement('button');button.textContent=title;button.dataset.dog=command;button.onclick=()=>{this.order(command);if(command==='bark')void this.audio.bark().catch(()=>{this.status.textContent='Bark audio unavailable';});this.report();};commands.append(button);}this.tray.append(commands);document.body.append(this.tray);
+  this.tray.id='companion-tray';this.tray.hidden=true;this.summary.textContent='Boerboel · Following';this.tray.append(this.summary);const commands=document.createElement('div');commands.className='companion-commands';for(const [command,title] of [['follow','Follow'],['sit','Sit'],['stay','Stay'],['down','Lie down'],['come','Come'],['chase','Chase'],['bark','Bark']] as [DogCommand,string][]){const button=document.createElement('button');button.textContent=title;button.dataset.dog=command;button.onclick=()=>{this.order(command);if(command==='bark')void this.audio.bark().catch(()=>{this.status.textContent='Bark audio unavailable';});this.report();};commands.append(button);}
+  for(const [kind,label] of [['swim','Swim'],['shore','Return to shore'],['rocks','Run on rocks']] as const){
+   const button=document.createElement('button');button.type='button';button.dataset.dog=kind;button.textContent=label;
+   button.onclick=()=>this.explore(kind);commands.append(button);
+  }
+  this.tray.append(commands);document.body.append(this.tray);
   this.toggle.onchange=()=>void this.setEnabled(this.toggle.checked);try{if(localStorage.getItem('belle-boerboel')==='on'){this.toggle.checked=true;void this.setEnabled(true);}}catch{}
  }
- private async setEnabled(value:boolean){this.enabled=value;this.toggle.checked=value;try{localStorage.setItem('belle-boerboel',value?'on':'off');}catch{}if(!value){if(this.meadow){this.leaveMeadow();this.dog.reset(this.anchor);}if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();return;}this.status.textContent='Preparing your Boerboel…';try{if(!this.loading)this.loading=(async()=>{const asset=await this.loadModel();this.view=new DogView(asset);this.view.root.visible=this.enabled&&!this.inVehicle;this.scene.add(this.view.root);this.dog.reset(this.anchor);})();await this.loading;this.report();}catch(e){this.loading=undefined;this.enabled=false;this.toggle.checked=false;this.status.textContent='Companion could not load. Try the switch again.';console.warn(e);}}
+ private async setEnabled(value:boolean){this.enabled=value;this.toggle.checked=value;try{localStorage.setItem('belle-boerboel',value?'on':'off');}catch{}if(!value){this.outing=undefined;if(this.meadow){this.leaveMeadow();this.dog.reset(this.anchor);}if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();return;}this.status.textContent='Preparing your Boerboel…';try{if(!this.loading)this.loading=(async()=>{const asset=await this.loadModel();this.view=new DogView(asset);this.view.root.visible=this.enabled&&!this.inVehicle;this.scene.add(this.view.root);this.dog.reset(this.anchor);})();await this.loading;this.report();}catch(e){this.loading=undefined;this.enabled=false;this.toggle.checked=false;this.status.textContent='Companion could not load. Try the switch again.';console.warn(e);}}
  private leaveMeadow(){
   this.meadow?.close();this.meadow=undefined;
   this.scene.userData.chasingDog=null;
  }
  private order(command:DogCommand){
   if(command!=='bark'){
+   this.outing=undefined;this.feedbackTime=0;
    this.epoch++;
    this.targets=[];
    this.scene.userData.chasingDog=null;
@@ -85,7 +102,9 @@ export class LiveParkCompanion {
  private report(waiting=false){
   const d=this.dog;
   const held=d.command==='sit'||d.command==='down'||d.command==='stay';
-  const text=this.inVehicle?'Riding in the Cadillac':this.swimming?
+  const text=this.feedbackTime>0?this.feedback:this.outing?.kind==='rocks'?(this.rock?'Running on rocks':'Heading to the rocks'):
+   this.outing?.kind==='shore'?'Returning to shore':this.outing?.kind==='swim'?(this.swimming?'Swimming':'Going for a swim'):
+   this.inVehicle?'Riding in the Cadillac':this.swimming?
    held?'Holding in water':d.command==='chase'?'Swimming in pursuit':'Paddling':
    waiting?'Waiting on shore':d.note.replace('say come','choose Come');
   this.tray.dataset.command=d.command;
@@ -97,7 +116,7 @@ export class LiveParkCompanion {
   const next=companionAnchor(this.anchor,rider,land||swimmer,height);
   const waiting=next.x!==rider.x||next.z!==rider.z;this.anchor=next;
   if(!waiting)this.surface.referenceY=rider.y;
-  if(vehiclePassenger&&!this.inVehicle){this.leaveMeadow();this.audio.stop();}
+  if(vehiclePassenger&&!this.inVehicle){this.outing=undefined;this.leaveMeadow();this.audio.stop();}
   if(this.inVehicle&&!vehiclePassenger)this.dog.reset(this.anchor);
   this.inVehicle=vehiclePassenger;
   this.scene.userData.chasingDog=null;
@@ -106,6 +125,7 @@ export class LiveParkCompanion {
   if(vehiclePassenger){if(this.enabled)this.report();return;}
   if(!this.enabled||!active)return;
   const d=this.dog,t=running?dt:0;
+  this.feedbackTime-=t;
   const period=1/15;
   this.elapsed=Math.min(this.elapsed+t,2*period);
   if(running){
@@ -117,12 +137,21 @@ export class LiveParkCompanion {
     Object.assign(this.last,{x,y,z,heading,sit:d.sit});
     if(!this.meadow?.step(d,this.anchor,this.scene.userData.herdTargets??[],period)){
      this.meadow=undefined;
-     d.update(this.anchor,period,d.command==='chase'?this.targets:undefined);
+     const trip=this.outing;
+     if(trip){
+      trip.seconds+=period;
+      const arrived=Math.hypot(d.x-trip.point.x,d.z-trip.point.z)<.22;
+      if(arrived||trip.seconds>10||Math.hypot(d.x-this.anchor.x,d.z-this.anchor.z)>22){
+       this.outing=undefined;
+       d.order(arrived&&trip.kind!=='rocks'?'stay':'come');
+      }
+     }
+     d.update(this.anchor,period,d.command==='chase'?this.targets:undefined,this.outing?.point);
     }
     d.y=this.surface.floor(d.x,d.z);
     this.depth=this.surface.depth;this.rock=this.surface.rock;
     this.swimming=this.depth>=.46;
-    d.maxSpeed=this.swimming?2.65:this.rock?3.5:Infinity;
+    d.maxSpeed=this.swimming?2.65:this.rock?4.8:Infinity;
    }
   }
   if(d.command==='chase'||(this.meadow&&d.command==='follow'))this.scene.userData.chasingDog={x:d.x,z:d.z};
@@ -134,7 +163,7 @@ export class LiveParkCompanion {
    last:this.last,alpha:this.elapsed/period});
   this.report(waiting);this.tray.dataset.gait=this.view.gait;
  }
- relocate(){this.leaveMeadow();if(this.enabled)this.dog.reset(this.anchor);}
+ relocate(){this.outing=undefined;this.leaveMeadow();if(this.enabled)this.dog.reset(this.anchor);}
  dispose(){
   this.leaveMeadow();this.epoch++;this.worker?.terminate();this.worker=undefined;
   this.audio.stop();this.view?.mixer.stopAllAction();
