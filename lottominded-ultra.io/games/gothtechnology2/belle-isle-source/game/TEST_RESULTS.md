@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## PR 408 · MacArthur Bridge and GPU restart · 2026-12-12
+
+GPT-6 reviewed the [reel build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49046498511/job/150871476678) and [canal build](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49051672217/job/150891427835). The former lost WebGL during the GPS restart and the latter restarted successfully. Both stalled on the bridge. The latter recorded a 283.2 ms interval around (313, 566) after 264.5 ms of rendering submission.
+
+Test the first garden view before the original late bridge views, group eligible static garden tiles on desktop Metal and submit the initial island materials in smaller groups. TypeScript and 438 targeted checks passed locally on the changes based on `3d21371b`. The original 90-second driver and 3,000 ms GPU deadline remain unchanged. This is a candidate pending native comparison. Release held.
+
 ## PR 408 · Prepare the selected vehicle lighting · 2026-12-12
 
 GPT-6 isolated the effect of the default bike lights on surrounding materials. The new covered pass submits the selected bike and its surroundings before normal vehicle preparation, restoring visibility and renderer state even if the context is lost. No timers, lighting choices, full validation passes or release thresholds changed.

@@ -25,6 +25,7 @@ import {StartupTelemetry} from './startupTelemetry.ts';
 import {CoopSession} from './coop/session.ts';
 import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
+import {primeMetalIsland} from './metalIslandPrime.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
 import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
@@ -32,7 +33,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -635,6 +636,24 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     return;
    }
    if(primeGameplay&&appleMetal){
+    if(desktopMetal){
+     // Submit the first garden bindings before the existing late-span draws.
+     // Their original fences also cover these commands. No extra wait.
+     const entry=bridgeGardenEntry(data.bridge.a,data.bridge.b,[x,z],data.bridge.width);
+     const ground=terrain.height(entry.x,entry.z),sin=Math.sin(entry.heading),cos=Math.cos(entry.heading);
+     await world.prepareScene(async()=>{
+      if(startup.choice.camera==='fpp'){
+       view.position.set(entry.x,ground+1.8,entry.z);
+       view.lookAt(entry.x+15*sin,ground+.3,entry.z+15*cos);
+      }else{
+       view.position.set(entry.x-4.8*sin,ground+3.1,entry.z-4.8*cos);
+       view.lookAt(entry.x,ground+1.4,entry.z);
+      }
+      prepareDisplayedWaterFrame(scene,view,clock);
+      world.update(clock,entry.x,entry.z,view,false,false);
+      primeMetalPipelines(renderer,scene,view);
+     });
+    }
     // The title flyover primes different lighting and visible pools.
     // Exercise the late spans and island landing with selected gameplay
     // lighting, full screen rasterization and original shadow policy
@@ -661,7 +680,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  status('Preparing your rider');
  const [rider,wheel]=await Promise.all([
   modelTasks[0],modelTasks[1],
-  Promise.resolve().then(()=>sceneWarmup.primeIsland())
+  Promise.resolve().then(()=>appleMetal?primeMetalIsland(renderer,scene,camera):sceneWarmup.primeIsland())
  ]);
  const hero=new ThreeRiderView(rider,wheel,terrain,{...HUMAN_PROFILE,id:'DS_Armored_Rider_01'});scene.add(hero.root);applyRealisticMaterials(hero.vehicle,'actor',world.sky.prepareMaterial);applyRealisticMaterials(hero.root,'actor');if(REFERENCE_STYLE){cinematicRider(hero.rider,renderer);glowVehicle(hero.vehicle,'wheel');}hero.apply(core.current);
  // The first acceleration uses the fitted riding rig, including its skinned
@@ -1284,7 +1303,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
- if(ipad&&appleTouchGpu)installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
+ if(desktopMetal||(ipad&&appleTouchGpu))installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
  if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
   ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
   ()=>active&&!scenePreparing&&world.quality.effective==='high');
