@@ -1,0 +1,41 @@
+{
+  "base": "6c386b0a722068c968027ad2da351ae49197d43e",
+  "inputs": {
+    "src/belle/world.ts": {
+      "integratedBlob": "c096a274d6783a846f47a406b3390ff244acc476",
+      "previousBlob": "e7eda07a09141c713c297bd465cb91acd952a504",
+      "edits": [
+        {
+          "offset": 3399,
+          "length": 69,
+          "currentText": "import {RIVER_EXPLORATION_ENABLED} from './riverExplorationFlag.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 13869,
+          "length": 166,
+          "currentText": " const riverExploration=RIVER_EXPLORATION_ENABLED?await (await import('./riverExploration.ts')).createRiverExploration(scene,renderer,terrain,localLights):undefined;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 33738,
+          "length": 51,
+          "currentText": " riverExploration?.setTrafficRay(traffic.raycast);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 37700,
+          "length": 17,
+          "currentText": "riverExploration,",
+          "previousText": ""
+        },
+        {
+          "offset": 41899,
+          "length": 104,
+          "currentText": "riverExploration?.update(time,camera,running,getDisplayedWater(scene)?.snapshot().reducedMotion??false);",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}

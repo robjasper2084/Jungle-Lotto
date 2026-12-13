@@ -17,7 +17,8 @@ for(const path of [process.env.BELLE_PLAYWRIGHT_PACKAGE,resolve(game,'../../pack
 assert.ok(playwright,'Playwright must be available through BELLE_PLAYWRIGHT_PACKAGE or the primary runtime');
 const root=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:game,encoding:'utf8'}).trim();
 const head=execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'}).trim();
-const names=['src/belle/canalEcology.ts','src/belle/canalRealism.ts','src/belle/jeffersonEcology.ts','src/belle/shallowWater.ts','src/belle/water.ts','src/belle/waterPreview.ts','src/belle/shoreStrata.ts','src/belle/woodsideBank.ts','src/belle/worldAtmosphere.ts','src/belle/canalFloraModels.ts','src/belle/canalEcologyPlacements.json','package.json','package-lock.json','scripts/fixtures/canal-realism.ts','scripts/fixtures/canal-realism.html','scripts/canal-realism-browser-smoke.mjs','src/belle/volumetricSky.ts','src/belle/shoreTextures/scree.webp','public/belle/beach-land.json','public/belle/map.json','public/belle/environment/kloppenheim-06-2k.hdr'];
+const shoreFiles=['hf-bank-soil','hf-canal-sand','hf-limestone','hf-beach-sand'].map(name=>'src/belle/shoreTextures/'+name+'.webp');
+const names=[...shoreFiles,'src/belle/shoreStone.ts','src/belle/canalEcology.ts','src/belle/canalRealism.ts','src/belle/jeffersonEcology.ts','src/belle/shallowWater.ts','src/belle/water.ts','src/belle/waterPreview.ts','src/belle/shoreStrata.ts','src/belle/woodsideBank.ts','src/belle/worldAtmosphere.ts','src/belle/canalFloraModels.ts','src/belle/canalEcologyPlacements.json','package.json','package-lock.json','scripts/fixtures/canal-realism.ts','scripts/fixtures/canal-realism.html','scripts/canal-realism-browser-smoke.mjs','src/belle/volumetricSky.ts','src/belle/shoreTextures/scree.webp','public/belle/beach-land.json','public/belle/map.json','public/belle/environment/kloppenheim-06-2k.hdr'];
 const inputs=await Promise.all(names.map(async name=>{const bytes=await readFile(resolve(game,name));return {path:name,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};}));
 const hardware=process.env.BELLE_CANAL_NATIVE==='1';
 const report={scope:'Actual mapped canal component constructors, Chromium WebGL correctness and screenshots only. No full island, native frame timing, physical iPad, production release or package acceptance.',head,passed:false,
@@ -51,6 +52,7 @@ try{
    assert.equal(comparison.enhanced.colliders,comparison.baseline.colliders);assert.equal(comparison.enhanced.colliders,comparison.enhanced.colliderCount);
    assert.equal(comparison.enhanced.render.calls,comparison.baseline.render.calls,'Material finish adds no draw call');
    assert.equal(comparison.enhanced.render.triangles,comparison.baseline.render.triangles,'Material finish retains submitted geometry at pinned view');
+   if(process.env.VITE_BELLE_CANAL_REALISM==='1')assert.equal(comparison.enhanced.ecology.realism.bank.extraTextures,3,'The three mapped canal textures are bound');
    assert.equal(comparison.enhanced.glError,0);assert.equal(comparison.enhanced.contextLost,false);
    assert.equal(comparison.baseline.hash,before.hash,'Comparison uses the original frame');
    assert.equal((await call('read')).hash,before.hash,'Switching back restores the original frame');

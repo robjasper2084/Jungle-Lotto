@@ -7,6 +7,8 @@ import {createHash} from 'node:crypto';
 import fixture from '../../scripts/production-source-projection-20261209.json' with {type:'json'};
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
+import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
+import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 type Projection={integratedBlob:string;previousBlob:string;edits:{offset:number;length:number;currentText:string;previousText:string}[]};
@@ -29,8 +31,16 @@ function reverseExact(file:string,bytes:Buffer,projection:Projection|undefined):
 const gpuInputs:Readonly<Partial<Record<string,Projection>>>=gpuCandidate.inputs;
 const ownerInputs:Readonly<Partial<Record<string,Projection>>>=warmupOwner.inputs;
 const riverInputs:Readonly<Partial<Record<string,Projection>>>=river.inputs;
+const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
+const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
+export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,explorationInputs[file]);
+}
+export function reviewedShoreSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,reviewedExplorationSource(file,bytes),shoreInputs[file]);
+}
 export function reviewedRiverSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,riverInputs[file]);
+ return reverseExact(file,reviewedShoreSource(file,bytes),riverInputs[file]);
 }
 const woodlandInputs:Readonly<Partial<Record<string,Projection>>>=woodland.inputs;
 export function reviewedWoodlandSource(file:string,bytes:Buffer):Buffer{

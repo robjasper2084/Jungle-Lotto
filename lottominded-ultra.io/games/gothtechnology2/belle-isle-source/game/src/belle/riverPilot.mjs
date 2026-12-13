@@ -76,7 +76,7 @@ export function riverPilot(host,p,home,exit){
  const toggle=()=>setCameraMode(nextAquaticCamera(cameraMode));
  const burst=river?createRiverSpray(scene):waterBurst(scene);
  const leapInput=new RiverLeapInput(),optics=river?null:swimOptics(scene),water=getDisplayedWater(scene);
- const bed=createAuthoredRiverBed(terrain),map=terrain.map;
+ const bed=createAuthoredRiverBed(terrain,world.riverExploration?.bed),map=terrain.map;
  const exclusions=mappedExclusions({...map,outerIslets:map.outerIslets??[],landPolygons:map.landPolygons??[]});
  const excluded=b=>exclusions.some(({bounds,ring})=>bounds.minX<=b.maxX&&bounds.maxX>=b.minX&&bounds.minZ<=b.maxZ&&bounds.maxZ>=b.minZ&&polygonTouchesRect(ring,b));
  const wet=(x,z)=>!!water&&water.datum(x,z)===0&&!terrain.land(x,z,0);
@@ -184,7 +184,7 @@ export function riverPilot(host,p,home,exit){
  function dispose(){finish(exit);}
  function finish(after){
   if(!active)return;active=false;reset();electronics.dispose();gyro.dispose();optics?.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
-  host.boat?.endSubWake();
+  host.boat?.endSubWake();world.riverExploration?.silence();
   scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();after();
  }
  const down=(...k)=>Number(k.some(i=>keys.has(i)));
