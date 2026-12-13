@@ -439,7 +439,7 @@ test('tablet bridge view flushes bounded submissions in one full render and stil
  assert.deepEqual(flushes,[16,32,39]);assert.equal(fences,1);assert.equal(renderer.renderBufferDirect,draw);
 });
 
-test('cold tablet station primes bounded batches once before the unchanged full draw',async()=>{
+test('cold native tablet station submits all covered draws and retains one final fence per view',async()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();scene.add(rider);
  const frames:number[][]=[];let clipped=false,fences=0;
  const gl={isContextLost:()=>false,fenceSync(){fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}};
@@ -447,13 +447,55 @@ test('cold tablet station primes bounded batches once before the unchanged full 
  const renderer={getContext:()=>gl,shadowMap:{enabled:false},getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
   getScissor:(v:Vector4)=>v,getScissorTest:()=>clipped,setScissorTest(v:boolean){clipped=v;},setScissor(){},setRenderTarget(){},
   renderBufferDirect:draw,render(){
-   assert.equal(clipped,frames.length<3);
+   assert.equal(clipped,frames.length===0);
    frames.push([]);
    for(let i=0;i<78;i++)this.renderBufferDirect(view,scene,null,null,i);
   }};
  queueLaunchPrelink(view,true);
  for(const x of [223,399])await warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,x,406,view,true);
  const all=Array.from({length:78},(_,i)=>i);
- assert.deepEqual(frames,[all.slice(0,32),all.slice(32,64),all.slice(64),all,all]);
- assert.equal(fences,5);assert.equal(renderer.renderBufferDirect,draw);assert.equal(clipped,false);
+ assert.deepEqual(frames,[all,all,all]);
+ assert.equal(fences,2);assert.equal(renderer.renderBufferDirect,draw);assert.equal(clipped,false);
+});
+
+for(const outcome of ['ready','draw error','late'] as const)test('native cold berth keeps authored hull draws and original completion · '+outcome,async t=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),hull=new Mesh(),unculled=new Mesh(),detached=new Mesh();
+ const previousTarget=new WebGLRenderTarget(4,4),original=new Vector4(2,3,80,60),scissor=original.clone();
+ scene.add(rider,hull,unculled);rider.visible=false;unculled.frustumCulled=false;
+ let target:WebGLRenderTarget|null=previousTarget,clipped=false,now=0,fences=0,deletes=0,polls=0;
+ t.mock.method(performance,'now',()=>now);
+ const shadowMap={enabled:false,autoUpdate:true,needsUpdate:true};
+ const frames:Object3D[][]=[];
+ const draw:WebGLRenderer['renderBufferDirect']=(_v,_s,_g,_m,object)=>{frames.at(-1)!.push(object);};
+ const gl={isContextLost:()=>false,flush(){},fenceSync(){fences++;return {};},deleteSync(){deletes++;},
+  ALREADY_SIGNALED:1,clientWaitSync(){polls++;if(outcome==='late')now=3001;return 1;}};
+ const renderer={getContext:()=>gl,shadowMap,renderBufferDirect:draw,
+  getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  setRenderTarget:(value:WebGLRenderTarget|null)=>{target=value;},
+  getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>clipped,
+  setScissorTest:(value:boolean)=>{clipped=value;},
+  setScissor:(v:Vector4|number,y:number,w:number,h:number)=>{if(v instanceof Vector4)scissor.copy(v);else scissor.set(v,y,w,h);},
+  compile(){},
+  render(){
+   assert.equal(fences,0);assert.equal(target,null);assert.equal(rider.visible,true);
+   frames.push([]);
+   const cold=frames.length===1;
+   assert.equal(clipped,cold);assert.equal(hull.frustumCulled,!cold);
+   assert.equal(unculled.frustumCulled,false);assert.equal(detached.frustumCulled,true);
+   if(cold){assert.equal(shadowMap.autoUpdate,false);assert.equal(shadowMap.needsUpdate,false);}
+   if(cold)this.renderBufferDirect(view,scene,hull.geometry,hull.material as MeshBasicMaterial,hull,null!);
+   this.renderBufferDirect(view,scene,unculled.geometry,unculled.material as MeshBasicMaterial,unculled,null!);
+   if(cold&&outcome==='draw error')throw Error('cold draw failed');
+  }};
+ try{
+  queueLaunchPrelink(view,true,[hull,unculled,detached]);
+  const work=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,true);
+  if(outcome==='ready')await work;
+  else await assert.rejects(work,outcome==='draw error'?/cold draw failed/:/Graphics warmup GPU completion timed out/);
+  assert.deepEqual(frames,outcome==='draw error'?[[hull,unculled]]:[[hull,unculled],[unculled]]);
+  assert.equal(fences,outcome==='draw error'?0:1);assert.equal(deletes,fences);assert.equal(polls,fences);
+  assert.equal(hull.frustumCulled,true);assert.equal(unculled.frustumCulled,false);assert.equal(detached.frustumCulled,true);
+  assert.equal(rider.visible,false);assert.equal(renderer.renderBufferDirect,draw);assert.equal(target,previousTarget);
+  assert.equal(clipped,false);assert.deepEqual(scissor,original);assert.deepEqual(shadowMap,{enabled:false,autoUpdate:true,needsUpdate:true});
+ }finally{previousTarget.dispose();for(const mesh of [hull,unculled,detached]){mesh.geometry.dispose();(mesh.material as MeshBasicMaterial).dispose();}}
 });
