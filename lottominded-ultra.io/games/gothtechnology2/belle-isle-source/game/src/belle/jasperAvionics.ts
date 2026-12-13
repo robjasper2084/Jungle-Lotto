@@ -1,10 +1,11 @@
+import {jasperLines,type JasperLine} from './jasperLines.ts';
 /** JASPER flight advisor. No models, requests, DOM, timers or extra render targets.
  * This is an optional, bounded heuristic copilot; HoverController remains the
  * authoritative collision/flight simulator. Never run it during a race start.
  */
 export type JasperStatus='STANDBY'|'SCANNING'|'CAUTION'|'CRITICAL';
 export type JasperPriority='info'|'warning'|'critical';
-export type JasperVoice={text:string;priority:JasperPriority};
+export type JasperVoice={text:JasperLine;priority:JasperPriority};
 export type JasperInput={
  now:number;x:number;y:number;z:number;heading:number;speed:number;clearance:number;
  flying:boolean;landed:boolean;collision:boolean;hazard:boolean;
@@ -89,10 +90,10 @@ export class JasperAvionics {
   const change=status!==this.lastStatus;
   const interval=status==='CRITICAL'?1800:6500;
   if(change&&s.now-this.lastVoice>=interval){
-   if(status==='CRITICAL')announcement={text:'Jasper. Contact detected. Stabilize now.',priority:'critical'};
-   else if(warning)announcement={text:'Jasper. Obstacle ahead. Steer clear or brake.',priority:'warning'};
-   else if(climb)announcement={text:'Jasper. Ground rising ahead. Increase altitude.',priority:'warning'};
-   else if(this.lastStatus==='CAUTION')announcement={text:'Jasper. Flight path clear.',priority:'info'};
+   if(status==='CRITICAL')announcement={text:jasperLines.impact,priority:'critical'};
+   else if(warning)announcement={text:jasperLines.obstacle,priority:'warning'};
+   else if(climb)announcement={text:jasperLines.terrain,priority:'warning'};
+   else if(this.lastStatus==='CAUTION')announcement={text:jasperLines.clear,priority:'info'};
    if(announcement)this.lastVoice=s.now;
   }
   this.lastStatus=status;

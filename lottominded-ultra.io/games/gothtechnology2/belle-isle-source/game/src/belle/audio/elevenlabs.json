@@ -4,7 +4,51 @@
     "file": "jasper.mp3",
     "id": "gTdcSjHIngiLvIYkxUhQ",
     "line": "Detroit, this is Jasper. Systems online. From the river to the skyline, I’ve got your back. Let’s fly.",
-    "selection": 3
+    "selection": 3,
+    "alerts": [
+      {
+        "key": "impact",
+        "text": "Jasper. Contact detected. Stabilize now.",
+        "id": "JBSMVCovM5P8l4BF2DZF",
+        "model": "eleven_v4",
+        "seconds": 3.6
+      },
+      {
+        "key": "obstacle",
+        "text": "Jasper. Obstacle ahead. Steer clear or brake.",
+        "id": "VKDLOLfrXkuS3l9sKPiy",
+        "model": "eleven_v4",
+        "seconds": 4
+      },
+      {
+        "key": "terrain",
+        "text": "Jasper. Ground rising ahead. Increase altitude.",
+        "id": "4a1W61cxmzmFPFNKbt22",
+        "model": "eleven_v4",
+        "seconds": 3.92
+      },
+      {
+        "key": "clear",
+        "text": "Jasper. Flight path clear.",
+        "id": "rz1PDwv81VPRybWrb2oB",
+        "model": "eleven_v4",
+        "seconds": 2.24
+      },
+      {
+        "key": "stabilizing",
+        "text": "Jasper. Contact. Stabilizing.",
+        "id": "fyCoHy5GfW0wetsgqf1d",
+        "model": "eleven_v4",
+        "seconds": 3.12
+      },
+      {
+        "key": "caution",
+        "text": "Jasper. Caution. Obstacle ahead.",
+        "id": "FUFxFu42Q1jOUW9mO5vv",
+        "model": "eleven_v4",
+        "seconds": 3.28
+      }
+    ]
   },
   "effects": [
     {
