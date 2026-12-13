@@ -6,7 +6,11 @@ const localShots={
 };
 type LocalShot=keyof typeof localShots;
 const dives={'launch-dive':'Seabreacher · First Dive','perch-patrol':'Perch Patrol','surface-run':'Back to the Surface'};
-export const shots={...dives,'bridge-approach':'MacArthur Bridge',onboard:'On Board at Hydrofest',...localShots};
+const rides={
+ 'lift-off':'Hoverbike Takeoff',cadillac:'Cadillac Cruise','jet-ski':'Jet Ski · Boat Club Run',
+ 'one-wheel':'One Wheel Across MacArthur',speedboat:'Speedboat on the Detroit River',jetson:'Jetson ONE · Over Belle Isle'
+};
+export const shots={...dives,'bridge-approach':'MacArthur Bridge',onboard:'On Board at Hydrofest',...localShots,...rides};
 export type Shot=keyof typeof shots;
 export const isLocalShot=(shot:Shot)=>Object.hasOwn(localShots,shot);
 export const isDive=(shot:Shot)=>Object.hasOwn(dives,shot);
@@ -29,7 +33,11 @@ export function loadingPlaylist(area:string,previous:string,query:URLSearchParam
  const diveOrder=Object.keys(dives) as (keyof typeof dives)[];
  const next=(diveOrder.findIndex(id=>id===lastDive)+1)%diveOrder.length;
  const opening=diveOrder.slice(next).concat(diveOrder.slice(0,next));
- const reel:Shot[]=['bridge-approach',...opening,'onboard',...locations];
+ // Keep the three-part dive together and alternate rides with the island views.
+ const reel:Shot[]=[
+  'bridge-approach','lift-off',...opening,'cadillac','onboard',locations[0],
+  'jet-ski',locations[1],'one-wheel',locations[2],'speedboat',locations[3],'jetson'
+ ];
  // Only the explicit nature preview should override the bridge opener.
  const ordered=preserve?['grove' as const,...reel.filter(id=>id!=='grove')]:reel;
  return query.get('reel')==='short'?ordered.slice(0,1):ordered;

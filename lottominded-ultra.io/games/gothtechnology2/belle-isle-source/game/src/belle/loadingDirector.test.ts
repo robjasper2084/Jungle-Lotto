@@ -19,10 +19,10 @@ test('every visit opens on MacArthur Bridge, rotates the first dive and retains 
  let previous='';
  for(const first of ['launch-dive','perch-patrol','surface-run','launch-dive']){
   const order=loadingPlaylist('marina','grove',new URLSearchParams(),previous);
-  assert.deepEqual(order.slice(0,2),['bridge-approach',first]);
-  assert.deepEqual(order.slice(4,6),['onboard','harbor']);
+  assert.deepEqual(order.slice(0,3),['bridge-approach','lift-off',first]);
+  assert.deepEqual(order.slice(5,8),['cadillac','onboard','harbor']);
   assert.deepEqual(order.slice().sort(),Object.keys(shots).sort());
-  assert.equal(order.length*chapterSeconds,63);
+  assert.equal(order.length*chapterSeconds,105);
   previous=first;
  }
 });
