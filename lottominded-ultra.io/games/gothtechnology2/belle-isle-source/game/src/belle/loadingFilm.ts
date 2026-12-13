@@ -4,6 +4,7 @@ const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
  'three-wheel':new URL(base+'three-wheel.mp4',document.baseURI).href,
  formation:new URL(base+'formation.mp4',document.baseURI).href,
+ 'bridge-chase':new URL(base+'bridge-chase.mp4',document.baseURI).href,
  'meadow-gate':new URL(base+'meadow-gate.mp4',document.baseURI).href,
  'club-docks':new URL(base+'club-docks.mp4',document.baseURI).href,
  'park-bike':new URL(base+'park-bike.mp4',document.baseURI).href,
@@ -191,7 +192,7 @@ export function loadingFilm(screen:HTMLElement){
    waiting=true;
    if(!video||paused||document.hidden)handoff();
    await complete;
-   // Give the bridge plate a paint before allocating the main GPU context.
+   // Paint the menu cover before allocating the main GPU context.
    if(!document.hidden)await new Promise<void>(r=>setTimeout(r,80));
   },
   motion(off:boolean){
