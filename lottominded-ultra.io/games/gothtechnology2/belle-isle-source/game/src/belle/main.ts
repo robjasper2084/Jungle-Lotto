@@ -96,6 +96,7 @@ import {GIANT_SLIDE,SLIDE_ENTRY,SLIDE_HEADING} from './giantSlide.ts';
 import {configureAssetDelivery} from './assetDelivery.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
 import {preloadIslandAssets} from './islandPreload.ts';
+import {waitForIslandAssembly} from './loadingFilm.ts';
 import {connectSkySettings} from './skySettings.ts';
 import {BRIDGE_PICTURE_VIEW_ID,BRIDGE_PICTURE_VIEW_NAME,bridgePictureView} from './bridgePictureView.ts';
 import {setSharedSolarCalibration} from './skyModel.ts';
@@ -289,7 +290,7 @@ if(new URLSearchParams(location.search).has('gds-capture')){
  },configurable:false});
 }
 // Decode the original models while the media compositor owns the screen.
-// Keep all context creation, texture upload and shader links out of playback.
+// On iPad High, overlap world assembly only after the first native shot.
 const loader=new GLTFLoader();
 const modelTasks=[
  './exports/rigged-heroes/DS_Armored_Rider_01.glb',
@@ -299,8 +300,13 @@ const modelTasks=[
 ].map(url=>{const job=loader.loadAsync(url);void job.catch(()=>{});return job});
 if(ipad)primeTabletSky();
 startup.status('Loading island models');
-const stopIslandPreload=preloadIslandAssets(document.querySelector<HTMLVideoElement>('video.loading-film'));
-try{await startup.prepareGraphics();}finally{stopIslandPreload();}
+const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
+const stopIslandPreload=preloadIslandAssets(filmVideo);
+const filmReady=startup.prepareGraphics();
+try{
+ if(ipad&&aaDevice.coarsePointer&&graphics.value==='high')await waitForIslandAssembly(filmVideo,filmReady);
+ else await filmReady;
+}finally{stopIslandPreload();}
 await graphicsGuard.acquire();
 const rendererOutput={type:T.UnsignedByteType,nodes:false} as const;
 const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreference:'high-performance',outputBufferType:rendererOutput.type});
@@ -342,6 +348,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
+ await filmReady;
  const riverGallery=import.meta.env.VITE_BELLE_RIVER_GALLERY==='1'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('riverGallery')==='1'
   ?(await import('./riverFleetGallery.ts')).installRiverFleetGallery(scene,camera):undefined;
  if(riverGallery)window.addEventListener('pagehide',event=>{if(!event.persisted)riverGallery.dispose();});

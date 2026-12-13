@@ -1,5 +1,19 @@
 # Belle Isle test evidence
 
+## Detroit Live Earth on M1 iPad · December 12, 2026
+
+GPT-6 tested Pages #418 (665172a94f50e9d0e546f659a3638596eb5f3ed1) and two private builds via Safari Remote Automation on a physical iPad13,4 running iPadOS 27.0.1. All three 90-second forward rides ran with Live Earth active, High graphics, 30 fps cap, automatic AA, pixel ratio 1.5 and scale 1. All samples were retained. The full 28 seconds of footage played in every run.
+
+| Build | Ready (s) | Ride view (s) | FPS | p95 (ms) | Max (ms) | Frames over 250 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Pages #418 | 86.812 | 88.031 | 29.9902 | 44 | 81 | 0 |
+| Extra shader warmup (removed) | 85.031 | 88.453 | 28.2465 | 44 | 76 | 0 |
+| Startup only | 96.719 | 97.906 | 28.3101 | 44 | 73 | 0 |
+
+The extra shader warmup added five startup programs without preventing the four new traffic links during the ride. The retained iPad patch uses native playback with one chapter buffered ahead. On High it starts island assembly after the opening chapter and waits for the film before full island shader preparation. No changes to quality settings, frame cap, shader deadlines or the public marker check.
+
+Each timing starts at document launch. Private modules were staged before timing, so these single runs cannot establish a cold network improvement. Private builds lacked a public release marker. No new performance baseline was accepted. Local Pages build, TypeScript and 233 focused tests passed.
+
 ## M1 iPad shader startup and Cadillac retest · 2026-12-12 · local only
 
 GPT-6 tested the paired iPad13,4 running iPadOS 27.0.1 with Safari Remote Automation and the local LAN SHA-256 helper. All drives used the same 90-second driver-seat hydraulic Cadillac scenario, Up Arrow, five dashboard preset taps and active island traffic. FPS measures animation callbacks over the full window including stops. Each preset displayed Live during the first two final runs. This does not measure physical sound output.

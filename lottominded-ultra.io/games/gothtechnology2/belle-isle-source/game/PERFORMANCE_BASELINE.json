@@ -1240,6 +1240,60 @@
     },
     {
       "date": "2026-12-12",
+      "model": "GPT-6",
+      "scope": "Detroit Live Earth #418 physical iPad startup and bridge",
+      "source": "665172a94f50e9d0e546f659a3638596eb5f3ed1",
+      "patchSha256": "43e5f524f52062c31997b4d5132abd363a4de64beb15f638f2871ab65f0e1aae",
+      "payloadSha256": "f428e749c680753cc36832042119c4a77c6c95a88a0c39602e9356be66b98c20",
+      "platform": "Safari Remote Automation on iPad13,4 / iPadOS 27.0.1 / Apple GPU",
+      "settings": "High, 30 fps cap, automatic AA, 1.5 pixel ratio, full scale, no diagnostic reduction",
+      "accepted": false,
+      "rows": [
+        {
+          "label": "surface418",
+          "readySeconds": 86.812,
+          "rideSeconds": 88.031,
+          "sampledFrames": 2699,
+          "fps": 29.990221787634336,
+          "p95Ms": 44,
+          "maxMs": 81,
+          "over50ms": 3,
+          "over250ms": 0,
+          "linksAfterReady": 4,
+          "rawSha256": "225e6cd24ded318193ca421cd7083194e4b3e17da047c1fa2fc5e5476801ad2f"
+        },
+        {
+          "label": "optimized418",
+          "readySeconds": 85.031,
+          "rideSeconds": 88.453,
+          "sampledFrames": 2541,
+          "fps": 28.24651504035208,
+          "p95Ms": 44,
+          "maxMs": 76,
+          "over50ms": 17,
+          "over250ms": 0,
+          "linksAfterReady": 4,
+          "rawSha256": "89364135bc74869c72a2e8c22982b545c1e9a333135874e22d62760db7d04284"
+        },
+        {
+          "label": "startup418",
+          "readySeconds": 96.719,
+          "rideSeconds": 97.906,
+          "sampledFrames": 2547,
+          "fps": 28.31006580117365,
+          "p95Ms": 44,
+          "maxMs": 73,
+          "over50ms": 4,
+          "over250ms": 0,
+          "linksAfterReady": 4,
+          "rawSha256": "8c2ce5116bf17da4044234d59c8efa9fff86bffa05836699b1c24904ea36231a"
+        }
+      ],
+      "physicalDeviceVerified": true,
+      "passed": false
+    },
+    {
+      "date": "2026-12-12",
       "model": "GPT-6 Codex",
       "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
       "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
