@@ -303,17 +303,19 @@ function filmFixture(search=''){
  return {...dom,screen,videos,workers,advance:ms=>{now+=ms},film:module.exports.loadingFilm(screen)};
 }
 
-test('the coastline gets ten visible seconds even when the bridge buffers immediately',()=>{
+test('the coastline gets fifteen visible seconds even when the bridge buffers immediately',()=>{
  const f=filmFixture();f.film.motion(false);
  const video=f.videos[0];video.readyState=4;video.oncanplay();
- assert.equal([...f.tasks.values()].some(task=>task.delay===10000),false);
+ assert.equal([...f.tasks.values()].some(task=>task.delay===15000),false);
  f.runDelay(16);
- assert.equal([...f.tasks.values()].some(task=>task.delay===10000),true);
+ assert.equal([...f.tasks.values()].some(task=>task.delay===15000),true);
  assert.equal(f.screen.classList.contains('film-visible'),false);
  f.advance(3000);f.document.hidden=true;f.document.emit('visibilitychange');
- f.advance(20000);f.runDelay(10000);
+ f.advance(20000);f.runDelay(15000);
  assert.equal(f.screen.classList.contains('film-visible'),false);
  f.document.hidden=false;f.document.emit('visibilitychange');f.runDelay(7000);
+ assert.equal(f.screen.classList.contains('film-visible'),false);
+ f.runDelay(12000);
  assert.equal(f.screen.classList.contains('film-visible'),true);
  assert.equal(f.screen.dataset.shot,'bridge-approach');
  f.film.skip();
@@ -321,7 +323,7 @@ test('the coastline gets ten visible seconds even when the bridge buffers immedi
 
 test('a late first frame leaves the coastline visible until playback is ready',()=>{
  const f=filmFixture();f.film.motion(false);
- const video=f.videos[0];video.readyState=1;f.runDelay(16);f.runDelay(10000);
+ const video=f.videos[0];video.readyState=1;f.runDelay(16);f.runDelay(15000);
  assert.equal(f.screen.classList.contains('film-visible'),false);
  video.readyState=3;video.oncanplay();
  assert.equal(f.screen.classList.contains('film-visible'),true);
@@ -334,7 +336,7 @@ test('streaming and native playback tell the same story with titles timed to the
   const f=filmFixture();f.film.motion(false);
   const video=f.videos[0],title=f.screen.querySelector('.loading-take');
   if(native)f.workers[0].onerror();
-  video.readyState=4;f.runDelay(16);f.runDelay(10000);
+  video.readyState=4;f.runDelay(16);f.runDelay(15000);
   let elapsed=0;
   for(const [i,id] of story.entries()){
    if(native&&i>0){video.onended();video.oncanplay();}

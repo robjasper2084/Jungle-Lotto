@@ -42,9 +42,9 @@ export function loadingFilm(screen:HTMLElement){
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  let watchdog=0,resolve!:()=>void;
  const complete=new Promise<void>(r=>{resolve=r});
- // Two five-second sweeps of the original SVG coastline. Buffer the bridge
+ // Three five-second sweeps of the original SVG coastline. Buffer the bridge
  // concurrently, counting only time spent in the visible, running opening.
- let traceRemaining=10000,traceTimer=0,traceStart=0,firstPaint=0;
+ let traceRemaining=15000,traceTimer=0,traceStart=0,firstPaint=0;
  function updateTrace(){
   if(traceTimer){
    clearTimeout(traceTimer);traceTimer=0;
