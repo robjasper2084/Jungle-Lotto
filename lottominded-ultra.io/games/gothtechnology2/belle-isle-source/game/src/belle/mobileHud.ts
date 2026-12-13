@@ -2,6 +2,7 @@ import {closesRideMenu} from './rideRadioDock.ts';
 import {PointerTrack,HeldControls,stickAxes} from './mobileInput.ts';
 import './mobileHud.css';
 import './hudFocus.css';
+import './floatingHud.css';
 import {installHudCustomization} from './hudLayoutRuntime.ts';
 
 type Hooks={blocked:()=>boolean;movementBlocked:()=>boolean;clear:()=>void;move:(steer:number,throttle:number)=>void;look:(x:number,y:number)=>void;hop:()=>void};
@@ -62,7 +63,7 @@ export function createMobileHud(h:Hooks){
   const update=()=>{const v=Number(input.value);out.value=Math.round(v*100)+'%';apply(v);};
   input.oninput=()=>{update();save(key,input.value);clear();};update();return ()=>{input.value=String(fallback);input.oninput!(new Event('input'));};
  }
- const resets=[slider('control-opacity','belle-control-opacity',.45,.2,.85,v=>document.body.style.setProperty('--control-alpha',String(v))),slider('control-size','belle-control-size',1,.85,1.2,v=>document.body.style.setProperty('--control-scale',String(v))),slider('look-sensitivity','belle-look-sensitivity',1,.4,1.8,v=>sensitivity=v)];
+ const resets=[slider('control-opacity','belle-control-opacity',.65,.2,.85,v=>document.body.style.setProperty('--control-alpha',String(v))),slider('control-size','belle-control-size',1,.85,1.2,v=>document.body.style.setProperty('--control-scale',String(v))),slider('look-sensitivity','belle-look-sensitivity',1,.4,1.8,v=>sensitivity=v)];
  const spacing=get<HTMLSelectElement>('control-layout');spacing.value=read('belle-control-layout')==='wide'?'wide':'standard';
  const applySpacing=()=>document.body.dataset.controlLayout=spacing.value;
  spacing.onchange=()=>{save('belle-control-layout',spacing.value);applySpacing();clear();};applySpacing();
@@ -87,6 +88,27 @@ export function createMobileHud(h:Hooks){
  const observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'&&(r.target as HTMLDialogElement).open))h.clear();});
  for(const dialog of document.querySelectorAll('dialog'))observer.observe(dialog,{attributes:true,attributeFilter:['open']});
  layouts=installHudCustomization({clear:()=>h.clear()});
+ const controls=get('touch').closest('fieldset')!;
+ const toggleLayout=document.createElement('label');
+ toggleLayout.className='check-row';
+ const floating=document.createElement('input');
+ floating.id='floating-hud';floating.type='checkbox';floating.checked=read('belle-floating-hud')!=='false';
+ toggleLayout.append(floating,'Floating ride controls');
+ const note=document.createElement('p');note.id='floating-help';
+ note.textContent='Move with your left thumb and look with your right. On foot, tap Sprint lock to keep running while you move. During a ride, open Customize HUD to move a button and set its size and opacity.';
+ floating.setAttribute('aria-describedby',note.id);
+ const edit=get('belle-hud-customize');
+ controls.querySelector('legend')!.after(toggleLayout,note,edit);
+ const syncLayout=()=>{
+  const body=document.body;
+  const enabled=floating.checked&&body.classList.contains('touch-controls')&&
+   !body.matches('.at-start,.coop-playing,.royale-camera-mode,.island-trial,.is-fishing,.on-boat,.sunset-showcase,.dashboard-tuning');
+  body.classList.toggle('belle-float',enabled);
+  if(edit instanceof HTMLButtonElement)edit.disabled=body.classList.contains('at-start');
+ };
+ floating.onchange=()=>{save('belle-floating-hud',String(floating.checked));clear();syncLayout();layouts?.refresh();};
+ new MutationObserver(syncLayout).observe(document.body,{attributes:true,attributeFilter:['class']});
+ syncLayout();
  return {clear,held, get running(){return running;},mode(onFoot:boolean){
   layouts?.mode(onFoot);
   get('mount-label').textContent=onFoot?'Ride':'Dismount';get('mount').setAttribute('aria-label',onFoot?'Get on wheel (F)':'Get off wheel (F)');

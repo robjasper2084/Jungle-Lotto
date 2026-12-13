@@ -3,6 +3,7 @@ import {carNames,roadId,driverChoices} from './carNames.mjs';
 import {normalizeRideChoice,isCadillacVariant,startupRideChoice,rideName,type RideChoice} from './rideChoice.ts';
 import {SPEED_22,SPEED_22_LABEL} from './wheelProfile.ts';
 import './rideSetup.css';
+import {installRideFilters} from './rideFilters.ts';
 const storageKey='belle-ride-setup-v1';
 const vehicleIcons:Record<string,string>={
  jetson:'<path d="M23 20V9h18v11M26 8l6-4 6 4M18 25h28M10 12h13m18 0h13M10 22h13m18 0h13"/><ellipse cx="10" cy="9" rx="8" ry="3"/><ellipse cx="10" cy="15" rx="8" ry="3"/><ellipse cx="54" cy="9" rx="8" ry="3"/><ellipse cx="54" cy="15" rx="8" ry="3"/><ellipse cx="10" cy="21" rx="8" ry="3"/><ellipse cx="10" cy="27" rx="8" ry="3"/><ellipse cx="54" cy="21" rx="8" ry="3"/><ellipse cx="54" cy="27" rx="8" ry="3"/>',
@@ -41,6 +42,7 @@ export function createRideSetup(screen:HTMLElement){
  const model=wheel.querySelector('select')!;
  model.add(new Option('Classic','euc'));model.add(new Option(SPEED_22_LABEL,SPEED_22));
  setup.querySelector('[value="hoverbike"]')!.closest('label')!.after(wheel);
+ installRideFilters(setup);
  const persist=()=>{try{localStorage.setItem(storageKey,JSON.stringify(choice));}catch{}};
  const sync=()=>{wheel.hidden=!!water||choice.vehicle!=='onewheel';model.value=choice.wheelModel??'euc';setup.querySelectorAll<HTMLInputElement>('input').forEach(input=>{input.checked=input.value===(input.name==='startup-vehicle'?(water||choice.vehicle):choice.camera);});fitted.hidden=choice.vehicle!=='jetson'&&choice.vehicle!=='corleo';fitted.querySelector<HTMLElement>('[data-jetson-livery]')!.hidden=choice.vehicle!=='jetson';setup.querySelector<HTMLSelectElement>('[name=startup-pilot]')!.value=choice.pilot??'professional';setup.querySelector<HTMLSelectElement>('[name=startup-livery]')!.value=choice.livery??'industrial';screen.dataset.vehicle=water||choice.vehicle;screen.dataset.camera=choice.camera;};
  setup.addEventListener('change',()=>{const selected=setup.querySelector<HTMLInputElement>('input[name="startup-vehicle"]:checked')?.value||'';
