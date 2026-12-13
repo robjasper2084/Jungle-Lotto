@@ -1,41 +1,30 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {chapterSeconds,loadingArea,loadingPlaylist,shuffle,shots} from './loadingDirector.ts';
-import type {ParkMap} from './terrain.ts';
+import {chapterSeconds,loadingPlaylist,titles} from './loadingDirector.ts';
 
-test('the four island scenes keep a location-aware order',()=>{
- for(const previous of Object.keys(shots))for(const seed of [0,.25,.5,.99]){
-  for(const [area,first] of [['course','sprint'],['marina','harbor'],['preserve','grove']]){
-   const order=shuffle(area,previous,()=>seed);
-   assert.notEqual(order[0],previous);
-   assert.equal(order[first===previous?1:0],first);
-   assert.equal(new Set(order).size,4);
-  }
-  assert.notEqual(shuffle('island',previous,()=>seed)[0],previous);
-  assert.notEqual(shuffle('river',previous,()=>seed)[0],'grove');
+const story=[
+ 'bridge-approach','cadillac','one-wheel','grove',
+ 'harbor','launch-dive','city','perch-patrol','surface-run',
+ 'jet-ski','speedboat','sprint','onboard','lift-off','jetson'
+];
+
+test('each visit follows the same route from the bridge through the dive, race and flight',()=>{
+ for(const query of ['','reel=full','opening=pair','opening=live','']){
+  const order=loadingPlaylist(new URLSearchParams(query));
+  assert.deepEqual(order,story);
+  assert.equal(new Set(order).size,15);
+  assert.equal(order.length*chapterSeconds,105);
+  order.reverse(); // A caller cannot change the next visit.
  }
 });
-test('every visit opens on MacArthur Bridge, rotates the first dive and retains every chapter once',()=>{
- let previous='';
- for(const first of ['launch-dive','perch-patrol','surface-run','launch-dive']){
-  const order=loadingPlaylist('marina','grove',new URLSearchParams(),previous);
-  assert.deepEqual(order.slice(0,3),['bridge-approach','lift-off',first]);
-  assert.deepEqual(order.slice(5,8),['cadillac','onboard','harbor']);
-  assert.deepEqual(order.slice().sort(),Object.keys(shots).sort());
-  assert.equal(order.length*chapterSeconds,105);
-  previous=first;
- }
+test('trailer titles mark the turns in the story and leave the action clear',()=>{
+ assert.deepEqual(story.filter(id=>Object.hasOwn(titles,id)),[
+  'bridge-approach','grove','launch-dive','surface-run','sprint','jetson'
+ ]);
+ assert.equal(titles.jetson?.[1],'Belle Isle');
 });
 test('short and preserve previews retain their requested first shot',()=>{
- assert.deepEqual(loadingPlaylist('marina','sprint',new URLSearchParams('reel=short')),['bridge-approach']);
- assert.deepEqual(loadingPlaylist('marina','grove',new URLSearchParams('loading=preserve&reel=short')),['grove']);
- assert.equal(loadingPlaylist('marina','grove',new URLSearchParams('loading=preserve'))[0],'grove');
-});
-test('classify a closed coastline, preserve, marina and active boat',()=>{
- const m={island:[[0,0],[500,0],[500,500],[0,500]],shoreline:[],water:[]} as unknown as ParkMap;
- assert.equal(loadingArea(m,0,250,false),'river');
- assert.equal(loadingArea(m,250,250,false),'island');
- assert.equal(loadingArea(m,3078,13,false),'preserve');
- assert.equal(loadingArea(m,657,738,false),'marina');
- assert.equal(loadingArea(m,657,738,true),'course');
+ assert.deepEqual(loadingPlaylist(new URLSearchParams('reel=short')),['bridge-approach']);
+ assert.deepEqual(loadingPlaylist(new URLSearchParams('loading=preserve&reel=short')),['grove']);
+ assert.deepEqual(loadingPlaylist(new URLSearchParams('loading=preserve')),['grove',...story.filter(id=>id!=='grove')]);
 });
