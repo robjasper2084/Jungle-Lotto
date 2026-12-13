@@ -6,7 +6,7 @@ const trailer=[
  'bridge-approach','cadillac','one-wheel','grove',
  'harbor','launch-dive','city','perch-patrol','surface-run',
  'jet-ski','speedboat','sprint','onboard',
- 'lift-off','jetson'
+ 'lift-off','jetson','bridge-flight','fountain-flight','glasshouse','last-light'
 ] as const;
 export type Shot=typeof trailer[number];
 
@@ -16,7 +16,8 @@ export const titles:Partial<Record<Shot,[place:string,line:string]>>={
  'launch-dive':['Detroit River','Below the surface'],
  'surface-run':['Belle Isle Boat Club','Back into daylight'],
  sprint:['Detroit Hydrofest','Race day'],
- jetson:['Swoop   /   Explorer','Belle Isle']
+ 'lift-off':['Belle Isle','Taking flight'],
+ 'last-light':['Swoop   /   Explorer','Belle Isle']
 };
 
 export function loadingPlaylist(query:URLSearchParams):Shot[]{

@@ -5,23 +5,24 @@ import {chapterSeconds,loadingPlaylist,titles} from './loadingDirector.ts';
 const story=[
  'bridge-approach','cadillac','one-wheel','grove',
  'harbor','launch-dive','city','perch-patrol','surface-run',
- 'jet-ski','speedboat','sprint','onboard','lift-off','jetson'
+ 'jet-ski','speedboat','sprint','onboard',
+ 'lift-off','jetson','bridge-flight','fountain-flight','glasshouse','last-light'
 ];
 
 test('each visit follows the same route from the bridge through the dive, race and flight',()=>{
  for(const query of ['','reel=full','opening=pair','opening=live','']){
   const order=loadingPlaylist(new URLSearchParams(query));
   assert.deepEqual(order,story);
-  assert.equal(new Set(order).size,15);
-  assert.equal(order.length*chapterSeconds,105);
+  assert.equal(new Set(order).size,19);
+  assert.equal(order.length*chapterSeconds,133);
   order.reverse(); // A caller cannot change the next visit.
  }
 });
 test('trailer titles mark the turns in the story and leave the action clear',()=>{
  assert.deepEqual(story.filter(id=>Object.hasOwn(titles,id)),[
-  'bridge-approach','grove','launch-dive','surface-run','sprint','jetson'
+  'bridge-approach','grove','launch-dive','surface-run','sprint','lift-off','last-light'
  ]);
- assert.equal(titles.jetson?.[1],'Belle Isle');
+ assert.equal(titles['last-light']?.[1],'Belle Isle');
 });
 test('short and preserve previews retain their requested first shot',()=>{
  assert.deepEqual(loadingPlaylist(new URLSearchParams('reel=short')),['bridge-approach']);

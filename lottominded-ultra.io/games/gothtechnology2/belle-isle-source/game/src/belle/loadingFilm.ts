@@ -2,6 +2,10 @@ import {chapterSeconds,loadingPlaylist,titles,type Shot} from './loadingDirector
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'bridge-flight':new URL(base+'bridge-flight.mp4',document.baseURI).href,
+ 'fountain-flight':new URL(base+'fountain-flight.mp4',document.baseURI).href,
+ 'glasshouse':new URL(base+'glasshouse.mp4',document.baseURI).href,
+ 'last-light':new URL(base+'last-light.mp4',document.baseURI).href,
  'lift-off':new URL(base+'lift-off.mp4',document.baseURI).href,
  'cadillac':new URL(base+'cadillac.mp4',document.baseURI).href,
  'jet-ski':new URL(base+'jet-ski.mp4',document.baseURI).href,
@@ -135,7 +139,7 @@ export function loadingFilm(screen:HTMLElement){
    // The closing title holds through the aerial shot into the menu.
    const seconds=video.currentTime-(native?0:index*chapterSeconds);
    title?.classList.toggle('on-screen',!!titles[order[index]]&&seconds>=.5&&
-    (seconds<4.8||order[index]==='jetson'));
+    (seconds<4.8||order[index]==='last-light'));
   };
   video.onended=handoff;video.onerror=fallback;
   document.addEventListener('visibilitychange',play);
