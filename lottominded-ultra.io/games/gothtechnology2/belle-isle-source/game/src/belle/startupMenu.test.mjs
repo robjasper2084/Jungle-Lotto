@@ -59,8 +59,8 @@ const startupBuild=await build({
  external:['./loadingFilm.ts','./rideSetup.ts','./rideThumbnails.ts','./flyover.ts'],
  loader:{'.css':'empty'},
  plugins:[{name:'unused-cover-fixture',setup(build){
-  build.onResolve({filter:/\/?bridgePlate\.ts$/},()=>({path:'cover',namespace:'fixture'}));
-  build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export function installBridgePlate(){}',loader:'js'}));
+  build.onResolve({filter:/\/?openingScenes\.ts$/},()=>({path:'cover',namespace:'fixture'}));
+  build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export function installOpeningScenes(){}',loader:'js'}));
  }}],
 });
 const startupScript=new Script(startupBuild.outputFiles[0].text,{filename:'startup-menu.factory.cjs'});
@@ -346,7 +346,7 @@ test('a normal opening advances the story once, with no extra turn on pause, ski
 });
 
 test('streaming and native playback tell the same story with titles timed to the video',()=>{
- const story=['bridge-approach','chrysler','one-wheel','meadow-gate','grove','club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run','sprint','onboard','park-bike','lift-off','bridge-flight','fountain-flight','three-wheel','fountain-jet','formation','jetson','glasshouse','last-light'];
+ const story=['bridge-approach','chrysler','one-wheel','meadow-gate','grove','club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run','sprint','onboard','park-bike','lift-off','bridge-flight','fountain-flight','three-wheel','fountain-jet','formation','bridge-chase','jetson','glasshouse','last-light'];
  for(const native of [false,true]){
   const f=filmFixture();f.film.motion(false);
   const video=f.videos[0],title=f.screen.querySelector('.loading-take');
@@ -361,7 +361,7 @@ test('streaming and native playback tell the same story with titles timed to the
    video.currentTime=start+1;video.ontimeupdate();
    assert.equal(f.screen.dataset.shot,id);
    if(native)assert.ok(video.src.endsWith('/'+id+'.mp4'));
-   assert.equal(title.classList.contains('on-screen'),[0,4,6,10,12,16,24].includes(i));
+   assert.equal(title.classList.contains('on-screen'),[0,4,6,10,12,16,25].includes(i));
    video.currentTime=start+duration-.1;video.ontimeupdate();
    assert.equal(f.screen.dataset.shot,id);
    assert.equal(title.classList.contains('on-screen'),id==='last-light');
@@ -372,14 +372,14 @@ test('streaming and native playback tell the same story with titles timed to the
 });
 
 test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
- for(const [search,count] of [['',25],['?reel=full',25],['?reel=short',1],['?loading=preserve',25]]){
+ for(const [search,count] of [['',26],['?reel=full',26],['?reel=short',1],['?loading=preserve',26]]){
   const f=filmFixture(search);f.film.motion(true);
   assert.equal(f.videos.length,0);assert.equal(f.workers.length,0);
   f.film.motion(false);assert.equal(f.workers[0].message.length,count);
-  if(count===25){
+  if(count===26){
    const files=Array.from(f.workers[0].message,url=>new URL(url).pathname.split('/').pop());
    assert.deepEqual([...files].sort(),[
-    'bridge-approach.mp4','bridge-flight.mp4','chrysler.mp4','city.mp4','club-docks.mp4',
+    'bridge-approach.mp4','bridge-chase.mp4','bridge-flight.mp4','chrysler.mp4','city.mp4','club-docks.mp4',
     'formation.mp4','fountain-flight.mp4','fountain-jet.mp4','glasshouse.mp4',
     'grove.mp4','harbor.mp4','jet-ski.mp4','jetson.mp4','last-light.mp4',
     'launch-dive.mp4','lift-off.mp4','meadow-gate.mp4','onboard.mp4','one-wheel.mp4','park-bike.mp4',
@@ -393,7 +393,7 @@ test('default and preserve play the full reel, with the existing short link and 
 
 test('actual film skip releases its worker, decoder and listeners before the existing cover-paint handoff',async()=>{
  const f=filmFixture();f.film.motion(false);
- assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,25);
+ assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,26);
  const video=f.videos[0],worker=f.workers[0],lateMessage=worker.onmessage;
  let graphicsReady=false;const preparation=f.film.prepareGraphics().then(()=>graphicsReady=true);
  await Promise.resolve();assert.equal(graphicsReady,false);

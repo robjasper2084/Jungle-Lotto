@@ -1479,8 +1479,6 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   startup.presented(canvas);
   if(!prepared&&!graphicsGuard.check(gameGl))return;
   if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
-   // Decorative scenes never gate the reel, the vehicle chooser or the first playable frame.
-   void import('./openingScenes.ts').then(m=>m.installOpeningScenes(el('welcome'))).catch(()=>{});
    activities?.refreshAvailability();
    trials?.refreshAvailability();
    coop?.refreshAvailability();
