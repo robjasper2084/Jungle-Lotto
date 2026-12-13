@@ -159,7 +159,7 @@ body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.b
 }
 body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) .hover-energy label{grid-column:auto;margin:0;font-size:8px}
 body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) .hover-energy meter{width:100%;margin:0}
-body.belle-float.on-hoverbike #jarvs-avionics:not(.belle-hud-control),body.belle-float.on-hoverbike #hover-notice{
+body.belle-float.on-hoverbike #jasper-avionics:not(.belle-hud-control),body.belle-float.on-hoverbike #hover-notice{
  position:fixed;bottom:calc(var(--floor) + 51px);top:auto;left:50%;right:auto;transform:translateX(-50%);max-width:42vw;
  width:max-content;box-sizing:border-box;font-size:10px;margin:0
 }
@@ -172,7 +172,7 @@ body.belle-float.on-hoverbike #hover-notice{bottom:calc(var(--floor) + 94px);lin
  }
  body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) #hover-drive{grid-column:1/-1}
  body.belle-float #reference-hud .reference-readout :is(.reference-place,.reference-objective){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
- body.belle-float.on-hoverbike #jarvs-avionics:not(.belle-hud-control),body.belle-float.on-hoverbike #hover-notice{
+ body.belle-float.on-hoverbike #jasper-avionics:not(.belle-hud-control),body.belle-float.on-hoverbike #hover-notice{
   bottom:calc(var(--floor) + var(--pad-w) + 65px);max-width:91vw
  }
  body.belle-float.on-hoverbike #hover-notice{bottom:calc(var(--floor) + var(--pad-w) + 112px)}

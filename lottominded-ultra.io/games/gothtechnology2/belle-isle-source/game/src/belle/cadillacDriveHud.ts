@@ -14,7 +14,7 @@ const makeButton=(label:string,accessibleLabel=label)=>{
 };
 
 export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocked:()=>boolean,
- audio:{readonly effectsEnabled:boolean;setVehicleEffects:(enabled:boolean,event:Event)=>void},
+ audio:{horn:(cadillac:boolean)=>void;readonly effectsEnabled:boolean;setVehicleEffects:(enabled:boolean,event:Event)=>void},
  camera:{inside:()=>boolean;enter:()=>void}){
  const seats=document.createElement('select');
  seats.id='car-seat';seats.hidden=true;seats.title='Seat camera · I to cycle';
@@ -184,6 +184,11 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
   b.style.cssText='min-width:38px;height:38px;border:1px solid #a4c2db55;border-radius:12px;background:#0b2031df;font-size:13px';
   b.onclick=()=>{if(!blocked())current()?.road?.action(key);b.blur()};lightBar.append(b);return b;
  });
+ const horn=makeButton('Horn','Sound car horn');
+ horn.title='Horn · H';horn.setAttribute('aria-keyshortcuts','H');
+ horn.style.cssText=switches[0].style.cssText;
+ horn.onclick=()=>{const car=current();if(car?.riding&&!blocked())audio.horn(!car.road);horn.blur();};
+ lightBar.append(horn);
  function refresh(){
   const ride=current(),active=ride?.riding?ride:undefined;
   if(owner!==active){clear();show(false);seat='Driver';}
@@ -193,9 +198,12 @@ export function createCadillacDriveHud(current:()=>CadillacRide|undefined,blocke
    const value=camera.inside()&&!active.trunkView?seat:'';
    if(seats.value!==value)seats.value=value;
   }
-  const display=active?.road?'flex':'none';if(lightBar.style.display!==display)lightBar.style.display=display;
+  const display=active?'flex':'none';if(lightBar.style.display!==display)lightBar.style.display=display;
+  for(let i=0;i<switches.length;i++){
+   const hidden=!active?.road||(i>=3&&active.variant!=='patrol');
+   if(switches[i].hidden!==hidden)switches[i].hidden=hidden;
+  }
   if(active?.road){
-   for(let i=3;i<6;i++)if(switches[i].hidden!==(active.variant!=='patrol'))switches[i].hidden=active.variant!=='patrol';
    const lamps=active.road.lamps;
    switches.forEach((b,i)=>{const on=i>3?active.road!.siren===i-3:i===3?lamps.w>0:lamps.x===[1,2,-1][i];if(b.getAttribute('aria-pressed')===String(on))return;b.style.color=on?'#ffc060':'#fff';b.setAttribute('aria-pressed',String(on))});
   }

@@ -3,7 +3,15 @@ import {HydraulicAudio} from './hydraulicAudio.ts';
 import type {HydraulicSoundFrame} from './cadillacHydraulics.ts';
 /** Original Swoop synthesis: sine motor, 1560 Hz warning, filtered metal scrape.
  * Resource count is constant during riding; no effects are allocated per frame. */
+import {VehicleLoop,CarCues,CarEngine,type CarSound} from './vehicleSamples.ts';
 export class BelleWheelAudio {
+ private engine=new CarEngine();
+ private cues=new CarCues();
+ private wheel?:VehicleLoop;
+ private concrete?:VehicleLoop;
+ horn(cadillac:boolean,volume:number){
+  if(this.context&&this.ready&&!this.disposed)this.cues.horn(this.context,cadillac,volume);
+ }
  private hydraulics?:HydraulicAudio;
  private context?:AudioContext;private master?:GainNode;
  private motor?:OscillatorNode;private motorGain?:GainNode;
@@ -45,10 +53,19 @@ export class BelleWheelAudio {
    return false;
   }
  }
- update(p:WheelAudioPose,active:boolean,prefs:AudioPreferences,boat?:BoatAudioPose){
+ update(p:WheelAudioPose,active:boolean,prefs:AudioPreferences,boat?:BoatAudioPose,car?:CarSound){
   const c=this.context;if(!c||!this.ready||this.disposed)return;
+  this.engine.update(c,car,prefs.effects?prefs.effectsVolume:0);
+  if(car&&prefs.effects)this.cues.signal(c,car.signal,prefs.effectsVolume);
+  else this.cues.silence();
   const t=c.currentTime,v=boat?boatAudioTargets(boat,true,prefs):wheelAudioTargets(p,active,prefs);
   this.master!.gain.setTargetAtTime(active||boat?1:0,t,.012);
+  if(active&&!boat&&prefs.effects&&prefs.effectsVolume){
+   this.wheel??=new VehicleLoop(c,new URL('./audio/wheel.mp3',import.meta.url).href,this.master!);
+   this.concrete??=new VehicleLoop(c,new URL('./audio/scrape.mp3',import.meta.url).href,this.master!);
+  }
+  this.wheel?.update(boat?0:v.motorGain*7,.63+v.motorHz/235);
+  this.concrete?.update(v.scrapeGain*4,p.scrapeHard>0?1.14:.89);
   this.motor!.frequency.setTargetAtTime(v.motorHz,t,.08);this.motorGain!.gain.setTargetAtTime(v.motorGain,t,.08);
   this.wind!.gain.setTargetAtTime(v.windGain,t,.14);this.windFilter!.frequency.setTargetAtTime(v.windHz,t,.14);
   this.beep!.gain.setTargetAtTime(v.beepGain,t,.004);
@@ -64,13 +81,13 @@ export class BelleWheelAudio {
   (this.hydraulics??=new HydraulicAudio(this.context)).update(frame,prefs.effectsVolume);
  }
  silence(){
-  this.hydraulics?.silence();
+  this.engine.silence();this.cues.silence();this.wheel?.silence();this.concrete?.silence();this.hydraulics?.silence();
   if(!this.context||!this.master)return;
   const t=this.context.currentTime;this.master.gain.cancelScheduledValues(t);this.master.gain.setValueAtTime(0,t);
  }
  async dispose(){
   if(this.disposed)return;this.disposed=true;this.silence();
-  this.hydraulics?.dispose();this.hydraulics=undefined;
+  this.engine.dispose();this.wheel?.dispose();this.concrete?.dispose();this.hydraulics?.dispose();this.hydraulics=undefined;
   for(const source of this.sources){try{source.stop();source.disconnect();}catch{/* Already stopped. */}}
   this.sources=[];const c=this.context;this.context=undefined;this.ready=false;
   if(c&&c.state!=='closed'){try{await c.close();}catch{/* Page teardown. */}}

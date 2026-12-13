@@ -152,7 +152,7 @@ def main():
     shader.write_text(s)
     pathlib.Path(BELLE+'cinematicCloning.test.mjs').write_text(templates['cinematicCloning.test.mjs'])
     register('src/belle/cinematicCloning.test.mjs')
-    lcd=pathlib.Path(BELLE+'cockpitLcd.ts').read_text();assert all(x in lcd for x in ['cockpitScale','Math.min(6,','this.togglePage()','jarvsLcdReading','Show JARVS display'])
+    lcd=pathlib.Path(BELLE+'cockpitLcd.ts').read_text();assert all(x in lcd for x in ['cockpitScale','Math.min(6,','this.togglePage()','jasperLcdReading','Show JASPER display'])
     runner=pathlib.Path(RUNNER).read_text()
     for ref in PINS.values():
         old=read_at(ref,RUNNER)
