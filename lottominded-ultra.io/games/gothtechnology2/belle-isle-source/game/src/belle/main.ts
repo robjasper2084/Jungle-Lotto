@@ -338,7 +338,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  }
  if(ecologyModule)setNaturePreviewReplacements(scene,ecologyModule.jeffersonEcologyReplacements);
  const appleTablet=ipad&&appleTouchGpu;
- if(appleTablet)window.addEventListener('pagehide',event=>graphicsGuard.pageHidden(event.persisted,renderer));
+ if(appleTablet){
+  window.addEventListener('pagehide',()=>graphicsGuard.pageHidden(renderer));
+  window.addEventListener('pageshow',event=>graphicsGuard.pageShown(event.persisted));
+ }
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});

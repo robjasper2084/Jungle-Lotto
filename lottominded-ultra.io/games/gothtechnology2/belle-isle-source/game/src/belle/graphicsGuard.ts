@@ -51,16 +51,23 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    })).catch(()=>resume());
   });
  }
- // A discarded iPad document may still own a full island context when
- // its replacement starts. A cached page must keep everything for Back.
- function pageHidden(persisted:boolean,renderer:Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>){
-  if(persisted||retired)return;
+ // Safari can keep the old document and its GPU allocations when leaving
+ // through the back/forward cache. Retire the context on actual navigation.
+ // A visibility change alone must not interrupt the current ride.
+ function pageHidden(renderer:Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>){
+  if(retired)return;
   retired=failed=true;
   ready();
   try{renderer.setAnimationLoop(null);}
   finally{try{renderer.dispose();}finally{renderer.forceContextLoss();}}
  }
- return {acquire,ready,pageHidden,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
+ let reopening=false;
+ function pageShown(persisted:boolean,reload=()=>location.reload()){
+  if(!persisted||!retired||reopening)return;
+  reopening=true;
+  reload();
+ }
+ return {acquire,ready,pageHidden,pageShown,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(failed||gl.isContextLost())return;
   try{sessionStorage.removeItem(pendingKey)}catch{}
  },check(gl:WebGLRenderingContext|WebGL2RenderingContext){

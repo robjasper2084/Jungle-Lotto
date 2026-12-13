@@ -36,7 +36,8 @@ export function loadingFilm(screen:HTMLElement){
  let previous='';
  try{previous=localStorage.getItem(historyKey)??''}
  catch{try{previous=sessionStorage.getItem(historyKey)??''}catch{/* Private browsing. */}}
- const {id,titles,order,rotate}=loadingStory(query,previous);
+ const tablet=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
+ const {id,titles,order,rotate}=loadingStory(query,previous,tablet);
  // MediaSource concatenates the clips. Native playback restarts the clock
  // for each file. Build cue points from this cut, including preview links.
  const starts=[0];
