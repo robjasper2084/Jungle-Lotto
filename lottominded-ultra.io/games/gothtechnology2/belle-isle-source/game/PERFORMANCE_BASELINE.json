@@ -1,5 +1,38 @@
 {
   "schemaVersion": 1,
+  "riverCanyonCandidate20261212": {
+    "date": "2026-12-12",
+    "model": "GPT-6 Astra Pro",
+    "scope": "Isolated opt-in canyon and creature candidate; local source and asset validation only",
+    "baseCommit": "9f0717c1946be1c9b68c20c4f9425f812c3f2f99",
+    "typeScript": "passed",
+    "targetedTests": {
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0
+    },
+    "candidateBuild": "passed",
+    "candidateBuildFlags": [
+      "VITE_BELLE_RIVER_REALISM=1",
+      "VITE_BELLE_RIVER_EXPLORATION=1"
+    ],
+    "gameComponentDistBytes": 343662290,
+    "runtimeSourceAssetBytes": {
+      "detroit-river-monster.glb": 1319808,
+      "river-canyon-limestone-basecolor.jpg": 1060457,
+      "detroit-river-canyons.json": 751102,
+      "asset-manifest.json": 2825
+    },
+    "blender": "4.3.2",
+    "canonicalTerrainVertices": 38993,
+    "terrainExportMaximumHeightErrorMetres": 0,
+    "localBrowserVerification": "blocked: Chromium executable absent; standard Playwright download returned network HTTP 403",
+    "ciWorkflow": ".github/workflows/belle-river-exploration.yml",
+    "nativeNinetySecondTested": false,
+    "physicalM1iPadTested": false,
+    "completePagesPackageTested": false,
+    "releaseQualified": false
+  },
   "fullReelStartupRelease20261212": {
     "profiledSource": "47a0756e2cb685c9ae5f81fb18e0b80dd3164d99",
     "environment": "Windows Chrome 158, RTX 3080 D3D11, 1440 x 900 High, Pages flags, local media",

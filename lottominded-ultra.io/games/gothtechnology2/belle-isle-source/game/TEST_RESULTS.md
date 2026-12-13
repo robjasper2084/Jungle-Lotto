@@ -1,5 +1,16 @@
 # Belle Isle test evidence
 
+## River canyons and rare creature · isolated candidate · 2026-12-12
+
+GPT-6 Astra Pro implemented the corrected underwater canyons/valleys request on base `9f0717c1946be1c9b68c20c4f9425f812c3f2f99`, in an isolated local `upgrade-redesign` checkout. The new feature remains opt-in (`VITE_BELLE_RIVER_EXPLORATION=1`). See [implementation, materials and review commands](docs/detroit-river-canyons.md). Blender 4.3.2 produced the editable terrain, rigged creature and four-second swim loop; Higgsfield supplied the two base-color maps.
+
+- TypeScript passed. `npm run test:river-exploration` passed **55/55**, zero failures or skips, covering exact triangular floor sampling, visible/collidable floor agreement, conservative vessel clearance, actual-terrain route validity, rare encounter timing, pause/reduced motion and bounded gesture-owned audio.
+- The candidate build with both river flags passed. Lossless landmark packing reported a successful round trip. This is a game-component build, not the complete Pages inventory. The generated build-duration-only change was restored.
+- All **38,993** exported Blender terrain vertices match the authoritative float32 grid with **0 m** height error; all triangles face up. The four-second loop endpoint error is approximately `1.04e-18`. [Geometry evidence](docs/river-exploration-geometry-verification.json).
+- Local browser rendering is unverified: Chromium is absent, and its standard Playwright download returned network HTTP 403. The new `belle-river-exploration.yml` workflow renders the actual component, assets and shaders without deploying. Blender previews are labelled asset renders.
+- No native 90-second performance result, matched complete-island High/Ultra result, physical M1 iPad pass or complete ≤1,024 MiB Pages qualification is claimed. Original release limits and existing acceptance drivers are unchanged.
+
+
 ## Full-reel startup release · December 12, 2026
 
 GPT-6 Codex isolated the ride chooser and preload changes from the development
