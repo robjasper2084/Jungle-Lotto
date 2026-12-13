@@ -54,6 +54,13 @@ try{
  for(const command of ['stop','config'])assert(boxes.some(b=>b.command===command),'Missing visible helm control: '+command);
  for(const b of boxes)assert(b.width>=44&&b.height>=44&&b.inBounds&&b.hit,JSON.stringify(b));
  const client=await context.newCDPSession(page),touch=createNativeTouchSequence((m,p)=>client.send(m,p)),r=await pad.locator('#r-gas').boundingBox();await touch.dispatch('touchStart',[{id:1,x:r.x+r.width/2,y:r.y+r.height/2,radiusX:2,radiusY:2,force:1}]);await expect.poll(speed).toBeGreaterThan(.5);await touch.dispatch('touchEnd',[]);await page.keyboard.down('Space');await expect.poll(speed).toBeLessThan(.2);await page.keyboard.up('Space');await capture('hydroplane-phone');await tap('#r-pad #r-board');await expect(page.locator('body')).not.toHaveClass(/on-boat/);await expect(pad).toBeHidden();report.checks.push({phoneTargets:boxes,touchThrottle:true,reducedMotion:process.env.BOAT_MOTION||'reduce'});
+ await menu();await tap('#boat-enter');await assertBoatPad('hydroplane');
+ const session=await page.evaluate(()=>performance.timeOrigin);
+ await pad.getByRole('button',{name:'Main menu',exact:true}).click();
+ await expect(page.locator('body.at-start #welcome[data-state=ready] #start')).toBeEnabled();
+ await expect(pad).toBeHidden();
+ assert.equal(await page.evaluate(()=>performance.timeOrigin),session);
+ report.checks.push({waterMainMenu:true});
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.requests,[]);report.passed=true;
 }catch(e){report.errors.push(e.stack||String(e));try{await page.screenshot({path:resolve(out,'failure.png'),timeout:30000});}catch{}}
 finally{await browser.close();await new Promise(r=>server.close(r));await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(!report.passed)process.exitCode=1;}

@@ -17,7 +17,8 @@ const sourceFiles=['src/belle/ridePreview.ts','src/belle/rideSetup.ts','src/bell
 async function sourceHashes(){return Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,hash(await readFile(resolve(game,file)))])));}
 const baseline=process.env.BELLE_PREVIEW_COMPARE_BASE;
 if(baseline)assert.match(baseline,/^[0-9a-f]{40}$/);
-const baselineSource=baseline?execFileSync('git',['show',baseline+':lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview.ts','--'],{cwd:game,encoding:'utf8'}).replace(/from '\.\/([^']+)'/g,"from '/src/belle/$1'"):null;
+// The virtual baseline has no directory for Vite to resolve lazy car and boat imports against.
+const baselineSource=baseline?execFileSync('git',['show',baseline+':lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview.ts','--'],{cwd:game,encoding:'utf8'}).replace(/(\bfrom\s+|\bimport\(\s*)(['"])\.\//g,'$1$2/src/belle/'):null;
 const baselineModule=baselineSource?(await transform(baselineSource,{loader:'ts',format:'esm',target:'es2022'})).code:null;
 await mkdir(out,{recursive:true});
 const report={scope:'Isolated chooser component; real production preview/setup modules, actual GLBs, native input and real SwiftShader WebGL. No full island, gameplay, production deployment or device-speed certification.',checkout:execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'}).trim(),workingTreeSources:await sourceHashes(),baselineFactoryCommit:baseline??null,baselineFactoryHash:baselineSource?hash(baselineSource):null,startedAt:new Date().toISOString(),passed:false,cases:[],errors:[]};

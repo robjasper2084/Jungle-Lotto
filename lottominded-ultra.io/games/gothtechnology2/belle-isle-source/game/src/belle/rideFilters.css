@@ -31,18 +31,17 @@
  height:100%;background:radial-gradient(ellipse at 50% 26%,#1c475d 2%,transparent 73%),#102535;
  border:1px solid #39546b;border-radius:7px;overflow:hidden;gap:4px;padding:7px 12px 12px;color:#f2f9ff
 }
-#welcome .ride-options label[data-marine]>span{background:linear-gradient(#071015 46%,#102739)}
 #welcome .ride-options label input:checked+span{border-color:#ffcc59;box-shadow:inset 0 0 0 1px #ffcc59;background-color:#273846;color:#ffdf90}
 #welcome .ride-options label input:checked+span:after{color:#132436;background:#ffcf60;left:0;top:0;padding:5px 9px 5px 8px;border-radius:6px 0 6px 0;letter-spacing:.09em;font-size:9px;z-index:4}
 #welcome .ride-options strong{font:700 15px/1.22 'Segoe UI',system-ui,sans-serif;letter-spacing:-.01em}
 #welcome .ride-options small{font:500 12px/1.3 'Segoe UI',system-ui,sans-serif;letter-spacing:.01em;color:#aec9db}
 #welcome .ride-options .ride-preview-slot{height:clamp(100px,16dvh,148px)}
 #welcome .ride-options [data-marine] .ride-preview-slot{height:clamp(93px,15dvh,140px);align-self:center;justify-content:center}
-#welcome .water-ready [data-marine] .ride-preview-slot svg{visibility:hidden}
+#welcome .water-ready [data-marine] .ride-preview-slot{container-type:size}
+#welcome .water-ready [data-marine] .ride-preview-slot svg{display:none}
 #welcome .water-ready [data-marine] .ride-preview-slot:before{
- content:"";height:100%;aspect-ratio:320/270;
+ content:"";width:min(100%,145.45cqh);aspect-ratio:480/330;filter:drop-shadow(0 8px 5px #0008);
  background:var(--watercraft) var(--cell-x,0%) var(--cell-y,0%)/300% 200% no-repeat;
- mask-image:radial-gradient(ellipse 60% 58%,black 68%,transparent 100%)
 }
 #welcome .water-ready :is([data-marine=red],[data-marine=speed]){--cell-x:50%}
 #welcome .water-ready [data-marine=silver]{--cell-x:100%}

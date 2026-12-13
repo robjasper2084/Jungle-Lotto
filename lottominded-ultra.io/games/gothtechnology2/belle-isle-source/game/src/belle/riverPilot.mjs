@@ -62,7 +62,11 @@ export function riverPilot(host,p,home,exit){
  #river-pilot::backdrop{background:transparent;backdrop-filter:none}
  body:has(#river-pilot) > :not(#game,#river-pilot,.graphics-recovery,style,script){visibility:hidden}
  #river-pilot .river-center{position:absolute;right:12px;top:max(76px,9vh);min-height:44px;padding:8px;background:#103946ed;color:white;border:1px solid #72dbc9;border-radius:12px;touch-action:none}
- @media(max-width:580px){#river-pilot #r-pad.free #r-dial{top:8px;bottom:auto}}
+ @media(max-width:580px) and (orientation:portrait){
+  #river-pilot #r-pad.free #r-dial{top:146px;bottom:auto}
+  #river-pilot .river-center{top:76px;max-width:27vw}
+  #river-pilot>output{top:230px!important}
+ }
  @media(max-height:560px){#river-pilot .river-center{top:12px;right:8px}}`;
  let active=true,first=!!host.first,clock=host.time(0),cameraMode=first?'cockpit':'chase',effectiveMode=cameraMode;
  let acrobatic=false,levelOnBreach=true,haptics=true,lookYaw=0,lookPitch=0,orbitAngle=.85,orbitElevation=.28,lastImpact=false;
@@ -86,7 +90,9 @@ export function riverPilot(host,p,home,exit){
  let note='',noteUntil=0,heldLeap=false,deadMan=false,lastSkin='',lastSkinRead=-Infinity;
  const status=document.createElement('output');status.setAttribute('role','status');status.style.cssText='position:absolute;top:142px;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;color:white;background:#103946ed;border-radius:8px;padding:6px;font:12px system-ui;pointer-events:none';status.hidden=true;
  const requestExit=()=>{if(h.alt>0){reset();note='Land before leaving the vessel.';noteUntil=clock+4;return;}if(h.pose.depth>.05){deadMan=true;reset();note='Surface before leaving the vessel.';noteUntil=clock+4;return;}dispose();};
- const pad=createBoatPad({kind:'river',camera:toggle,action:requestExit,allowed:()=>active&&!document.querySelector('.graphics-recovery[open]'),vibrate:()=>haptics});
+ const pad=createBoatPad({kind:'river',camera:toggle,action:requestExit,
+  mainMenu:host.mainMenu?()=>finish(host.mainMenu):undefined,
+  allowed:()=>active&&!document.querySelector('.graphics-recovery[open]'),vibrate:()=>haptics});
  pad.d.hidden=false;pad.board.textContent=home.swimmer?'Swim':home.menu?'Island':'Berth';dialog.append(css,pad.d);document.body.append(dialog);
  dialog.oncancel=e=>{e.preventDefault();requestExit()};
  const skinReport=document.createElement('p'),retry=document.createElement('button');
@@ -174,10 +180,12 @@ export function riverPilot(host,p,home,exit){
  },{capture:true,signal:listener.signal});
  window.addEventListener('keyup',e=>keys.delete(e.code),{signal:listener.signal});
  dialog.showModal();
- function dispose(){
+ // Ending the ride from Main menu must not reopen the marina or start swimming.
+ function dispose(){finish(exit);}
+ function finish(after){
   if(!active)return;active=false;reset();electronics.dispose();gyro.dispose();optics?.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
   host.boat?.endSubWake();
-  scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();exit();
+  scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();after();
  }
  const down=(...k)=>Number(k.some(i=>keys.has(i)));
  const aim=new T.Vector3(),desired=new T.Vector3(),chaseAim=new T.Vector3();

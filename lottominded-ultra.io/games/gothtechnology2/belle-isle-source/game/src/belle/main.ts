@@ -770,6 +770,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   &&!cadillac?.riding&&!hover?.riding&&!boat?.riding&&!slide?.active;
  let seabreacherReview:import('./seabreacherZReview.mjs').SeabreacherReview|undefined;
  const subHost=(view=first)=>({scene,world,terrain,first:view,
+  mainMenu(){exitSub();home.click();},
   boat:DETROIT_RIVER_REALISM_ENABLED?boat:undefined,
   riverOptics:DETROIT_RIVER_REALISM_ENABLED?heroOptics:undefined,
   time(dt:number){
@@ -924,7 +925,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
  }
  const [hydroplane,offshore,jetski]=await Promise.all(modelTasks.slice(2));
- boat=new BoatRide(scene,terrain,hero.rider,{view:view=>{
+ boat=new BoatRide(scene,terrain,hero.rider,{mainMenu:()=>home.click(),view:view=>{
   if(view!=='center'&&(expandedViews()||view==='fpp'||view==='chase'))selectCameraView(view);
   cameraYaw=0;cameraPitch=.1;snap=true;gyro?.reset();
   canvas.focus({preventScroll:true});

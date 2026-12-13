@@ -302,17 +302,22 @@ function filmFixture(search=''){
 }
 
 test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
- for(const [search,count] of [['',4],['?reel=full',4],['?reel=short',1],['?loading=preserve',4]]){
+ for(const [search,count] of [['',9],['?reel=full',9],['?reel=short',1],['?loading=preserve',9]]){
   const f=filmFixture(search);f.film.motion(true);
   assert.equal(f.videos.length,0);assert.equal(f.workers.length,0);
   f.film.motion(false);assert.equal(f.workers[0].message.length,count);
+  if(count===9){
+   const files=Array.from(f.workers[0].message,url=>new URL(url).pathname.split('/').pop());
+   assert.deepEqual([...files].sort(),['bridge-approach.mp4','city.mp4','grove.mp4','harbor.mp4','launch-dive.mp4','onboard.mp4','perch-patrol.mp4','sprint.mp4','surface-run.mp4']);
+   assert.equal(files[0],search==='?loading=preserve'?'grove.mp4':'bridge-approach.mp4');
+  }
   f.screen.querySelector('#skip-scenes').click();assert.equal(f.workers[0].terminations,1);
  }
 });
 
 test('actual film skip releases its worker, decoder and listeners before the existing cover-paint handoff',async()=>{
  const f=filmFixture();f.film.motion(false);
- assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,4);
+ assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,9);
  const video=f.videos[0],worker=f.workers[0],lateMessage=worker.onmessage;
  let graphicsReady=false;const preparation=f.film.prepareGraphics().then(()=>graphicsReady=true);
  await Promise.resolve();assert.equal(graphicsReady,false);

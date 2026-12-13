@@ -1,21 +1,38 @@
 import type {ParkMap} from './terrain.ts';
-export type Shot='harbor'|'sprint'|'grove'|'city';
 export type Area='marina'|'course'|'preserve'|'river'|'island';
 export const zoneKey='belle-loading-area';
-export const shots:Record<Shot,string>={
+const localShots={
  harbor:'Harbor Vista',grove:'Nature Preserve Morning',sprint:'Hydroplane Sprint',city:'Detroit to the Riverbed'
 };
-export function shuffle(area:string,previous:string,random=Math.random):Shot[]{
- const ids=(Object.keys(shots) as Shot[]);
+type LocalShot=keyof typeof localShots;
+const dives={'launch-dive':'Seabreacher · First Dive','perch-patrol':'Perch Patrol','surface-run':'Back to the Surface'};
+export const shots={...dives,'bridge-approach':'MacArthur Bridge',onboard:'On Board at Hydrofest',...localShots};
+export type Shot=keyof typeof shots;
+export const isLocalShot=(shot:Shot)=>Object.hasOwn(localShots,shot);
+export const isDive=(shot:Shot)=>Object.hasOwn(dives,shot);
+export const chapterSeconds=7;
+export function shuffle(area:string,previous:string,random=Math.random):LocalShot[]{
+ const ids=(Object.keys(localShots) as LocalShot[]);
  for(let i=ids.length-1;i>0;i--){
   const j=Math.floor(random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]];
  }
- const local:Shot|undefined=area==='preserve'?'grove':area==='course'?'sprint':area==='marina'?'harbor':undefined;
+ const local:LocalShot|undefined=area==='preserve'?'grove':area==='course'?'sprint':area==='marina'?'harbor':undefined;
  const first=local&&local!==previous?local:
   ids.find(s=>s!==previous&&(area!=='river'||s!=='grove'))!;
  // Keep the nearby scene early without repeating the last opener.
- const lead:Shot[]=local&&local!==first?[first,local]:[first];
+ const lead:LocalShot[]=local&&local!==first?[first,local]:[first];
  return [...lead,...ids.filter(s=>!lead.includes(s))];
+}
+export function loadingPlaylist(area:string,previous:string,query:URLSearchParams,lastDive=''){
+ const preserve=query.get('loading')==='preserve';
+ const locations=shuffle(preserve?'preserve':area,preserve?'':previous);
+ const diveOrder=Object.keys(dives) as (keyof typeof dives)[];
+ const next=(diveOrder.findIndex(id=>id===lastDive)+1)%diveOrder.length;
+ const opening=diveOrder.slice(next).concat(diveOrder.slice(0,next));
+ const reel:Shot[]=['bridge-approach',...opening,'onboard',...locations];
+ // Only the explicit nature preview should override the bridge opener.
+ const ordered=preserve?['grove' as const,...reel.filter(id=>id!=='grove')]:reel;
+ return query.get('reel')==='short'?ordered.slice(0,1):ordered;
 }
 export function loadingArea(map:ParkMap,x:number,z:number,marine:boolean):Area{
  if(marine)return 'course';
