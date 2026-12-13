@@ -225,7 +225,7 @@ export async function run(){
  if(requireMetal)assert.equal(requestedRenderer,'metal','The native Metal lane cannot select software rendering');
  if(requestedRenderer==='metal')assert.equal(process.platform,'darwin','The strict Metal proof requires macOS');
  const report={version:1,passed:false,source,checkout,run:process.env.GITHUB_RUN_ID||null,startedAt:new Date(started).toISOString(),
-  phase:'setup',scope,layout,viewport,deviceScaleFactor:1,requestedRenderer,stagedFlag:STAGED_FLAG,caseBudgetMs:CASE_MS,snapshots:[],captures:[],passages:[],contacts:[],entranceTurns:[],errors:[],failedRequests:[],
+  phase:'setup',scope,layout,viewport,deviceScaleFactor:1,requestedRenderer,stagedFlag:STAGED_FLAG,caseBudgetMs:CASE_MS,snapshots:[],captures:[],passages:[],contacts:[],entranceTurns:[],errors:[],failedRequests:[],consoleWarnings:[],droppedConsoleWarnings:0,lastSelectedRideWarning:null,
   contactIdentity:contactIdentityBinding?{...contactIdentityBinding,browserCallbackSource:readBrowserContactSnapshot.toString()}:null,
   limitations:'Actual staged full island, original terrain/colliders, normal default graphics, reduced motion, trusted native browser controls and genuine compositor PNGs. Functional evidence on the recorded renderer; not hardware FPS, physical-device certification, full collision parity or human visual approval.'};
  await mkdir(out,{recursive:true});
@@ -416,7 +416,16 @@ export async function run(){
   },scope);
   page=await context.newPage();page.setDefaultTimeout(90_000);client=await context.newCDPSession(page);
   page.on('pageerror',error=>report.errors.push(String(error)));
-  page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
+  page.on('console',message=>{
+   if(message.type()==='error')report.errors.push(message.text());
+   if(message.type()==='warning'){
+    // Retain bounded passive diagnostics, even when the document reloads.
+    const entry={phase:report.phase,at:new Date().toISOString(),text:message.text().slice(0,4096)};
+    if(entry.text.includes('Selected ride preparation failed'))report.lastSelectedRideWarning=entry;
+    if(report.consoleWarnings.length>=64){report.consoleWarnings.shift();report.droppedConsoleWarnings++;}
+    report.consoleWarnings.push(entry);
+   }
+  });
   page.on('response',response=>{if(response.status()>=400)report.errors.push('HTTP '+response.status()+' '+response.url());});
   page.on('requestfailed',request=>report.failedRequests.push({url:request.url(),error:request.failure()?.errorText}));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?stagedArchitectureProof=1&profile=1',{waitUntil:'domcontentloaded',timeout:30_000});
@@ -473,7 +482,24 @@ export async function run(){
   // A completed proof already validated this native record after the final
   // capture. Avoid serializing it again immediately before Chromium exits.
   if(page&&!report.passed){
-   try{report.nativeEvidence=await bounded(page.evaluate(()=>window.__stagedWalkNativeEvidence),10_000,'Native evidence collection');}catch(error){report.errors.push(String(error));report.passed=false;}
+   try{
+    const receipt=await bounded(page.evaluate(()=>{
+     const nativeEvidence=window.__stagedWalkNativeEvidence;
+     let startupState;
+     try{
+      const read=id=>{
+       const element=document.getElementById(id);
+       return element?{state:element.dataset.state??null,hidden:element.hidden,disabled:element.disabled??null,
+        className:element.className,text:(element.textContent??'').trim().slice(0,2048)}:null;
+      };
+      startupState={bodyClass:document.body?.className??null,readyState:document.readyState,timeOrigin:performance.timeOrigin,
+       welcome:read('welcome'),loading:read('loading'),start:read('start'),
+       recoveryDialogs:[...document.querySelectorAll('dialog.graphics-recovery')].map(dialog=>({open:dialog.open,text:(dialog.textContent??'').trim().slice(0,2048)}))};
+     }catch(error){startupState={collectionError:String(error)};}
+     return{nativeEvidence,startupState};
+    }),10_000,'Native evidence collection');
+    report.nativeEvidence=receipt.nativeEvidence;report.failureStartupState=receipt.startupState;
+   }catch(error){report.errors.push(String(error));report.passed=false;}
   }
   await bounded(browser?.close(),30_000,'Browser cleanup').catch(error=>{report.errors.push(String(error));report.passed=false;});
   server.closeAllConnections();await new Promise(yes=>server.close(()=>yes()));

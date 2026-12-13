@@ -11,12 +11,12 @@ export class StaticPaletteBatch {
  private active=false;
  private ownedMaterials:T.Material[]=[];
  private lods:T.LOD[]=[];
- constructor(sources:T.Mesh[],selection?:number|ReadonlySet<T.Mesh>,prepareBatch?:(batch:T.BatchedMesh,sources:T.Mesh[])=>void|false){
+ constructor(sources:T.Mesh[],selection?:number|ReadonlySet<T.Mesh>,prepareBatch?:(batch:T.BatchedMesh,sources:T.Mesh[])=>void|false,modelSpace?:ReadonlySet<T.Mesh>){
   const sameMaterial=typeof selection==='number'?undefined:selection;
   this.root.name='Split static material batches';this.root.visible=false;
   const groups=new Map<string,T.Mesh[]>(),materials=new Map<T.Material,string>();
   for(const mesh of sources){
-   const m=mesh.material,g=mesh.geometry,exact=sameMaterial?.has(mesh)??false;
+   const m=mesh.material,g=mesh.geometry,local=modelSpace?.has(mesh),exact=local||sameMaterial?.has(mesh);
    // Native LOD.update writes a level root's own visible flag after the scene
    // callback. Keep mesh roots native; descendants of grouped levels can batch.
    if(mesh.parent instanceof T.LOD&&mesh.parent.levels.some(level=>level.object===mesh))continue;
@@ -25,7 +25,7 @@ export class StaticPaletteBatch {
    // The generated bridge tile positions are already in world coordinates.
    // With identical source transforms and the exact material object, even
    // custom local-position shader inputs and night uniforms remain identical.
-   if((exact||m.userData.photoSurfaceFinish)&&!mesh.matrixWorld.equals(identity))continue;
+   if(((exact&&!local)||m.userData.photoSurfaceFinish)&&!mesh.matrixWorld.equals(identity))continue;
    // An unrelated chained shader may add pigment independent of diffuse or
    // read per-object uniforms. Such finishes must retain their original draw.
    if(!exact&&m.userData.realisticBaseIsStandard===false)continue;
@@ -47,7 +47,7 @@ export class StaticPaletteBatch {
   }
   for(const sources of groups.values()){
    if(sources.length<2)continue;
-   const first=sources[0],original=first.material as T.MeshStandardMaterial,exact=sameMaterial?.has(first),material=exact?original:original.clone();
+   const first=sources[0],original=first.material as T.MeshStandardMaterial,exact=modelSpace?.has(first)||sameMaterial?.has(first),material=exact?original:original.clone();
    // Preserve the source-space procedural surface shader. BatchedMesh transforms
    // positions after begin_vertex, so no world-space texture rebaking is needed.
    if(!exact){

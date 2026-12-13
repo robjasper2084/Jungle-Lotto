@@ -180,10 +180,11 @@ export function addIslandUtilityAccess(scene:T.Scene,map:ParkMap,terrain:ParkTer
    add(s,new T.PlaneGeometry(s.radius*1.7,s.radius*1.7),0x636863);
   }
  }
- // At most 96 small markings (6,912 triangles). Keep every tile's vertex
- // order and original attributes, but submit them together on Apple tablets.
- const tiles=[...groups.values()];
- for(const list of singleDraw&&tiles.length?[tiles.flat()]:tiles){
+ // The whole island has only a few thousand plate triangles. On Metal a
+ // single opaque draw is cheaper than separate submissions for every tile.
+ // Keep the original tile and vertex order, elevations, normals and tints.
+ const batches=(singleDraw||scene.userData.batchOpaqueLandmarks===true)&&groups.size?[Array.from(groups.values()).flat()]:groups.values();
+ for(const list of batches){
   const geometry=mergeGeometries(list)!;list.forEach(g=>g.dispose());geometry.computeBoundingSphere();
   const mesh=new T.Mesh(geometry,mat);mesh.name='Preview pavement utility access';mesh.receiveShadow=true;scene.add(mesh);
  }
