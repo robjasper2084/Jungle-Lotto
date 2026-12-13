@@ -3,20 +3,24 @@ export const chapterSeconds=7;
 // The cut is the same on every visit. Uncaptioned shots carry the action
 // between title beats without covering the vehicles or wildlife.
 const trailer=[
+ // Coming to Belle Isle for Hydrofest, with a morning to spare.
  'bridge-approach','cadillac','one-wheel','grove',
- 'harbor','launch-dive','city','perch-patrol','surface-run',
- 'jet-ski','speedboat','sprint','onboard',
- 'lift-off','jetson','bridge-flight','fountain-flight','glasshouse','last-light'
+ // Follow the river to the docked Seabreacher. Stay underwater until the climb.
+ 'jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run',
+ // See the race from shore, then from the cockpit.
+ 'sprint','onboard',
+ // Ride the bike over the bridge and fountain. Follow the Jetson to sunset.
+ 'lift-off','bridge-flight','fountain-flight','jetson','glasshouse','last-light'
 ] as const;
 export type Shot=typeof trailer[number];
 
 export const titles:Partial<Record<Shot,[place:string,line:string]>>={
- 'bridge-approach':['Detroit, Michigan','MacArthur Bridge'],
- grove:['Nature Preserve','Before the crowds'],
- 'launch-dive':['Detroit River','Below the surface'],
- 'surface-run':['Belle Isle Boat Club','Back into daylight'],
- sprint:['Detroit Hydrofest','Race day'],
- 'lift-off':['Belle Isle','Taking flight'],
+ 'bridge-approach':['MacArthur Bridge · Detroit','We came for Hydrofest.'],
+ grove:['Nature Preserve · Morning','The race was hours away.'],
+ 'jet-ski':['Detroit River','So we took the long way.'],
+ 'launch-dive':['Aboard the Seabreacher','How deep could we go?'],
+ 'surface-run':['Back on the river','Just in time for the race.'],
+ 'lift-off':['After the finish','One last ride before dark.'],
  'last-light':['Swoop   /   Explorer','Belle Isle']
 };
 

@@ -329,7 +329,7 @@ test('a late first frame leaves the coastline visible until playback is ready',(
 });
 
 test('streaming and native playback tell the same story with titles timed to the video',()=>{
- const story=['bridge-approach','cadillac','one-wheel','grove','harbor','launch-dive','city','perch-patrol','surface-run','jet-ski','speedboat','sprint','onboard','lift-off','jetson','bridge-flight','fountain-flight','glasshouse','last-light'];
+ const story=['bridge-approach','cadillac','one-wheel','grove','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run','sprint','onboard','lift-off','bridge-flight','fountain-flight','jetson','glasshouse','last-light'];
  for(const native of [false,true]){
   const f=filmFixture();f.film.motion(false);
   const video=f.videos[0],title=f.screen.querySelector('.loading-take');
@@ -341,7 +341,7 @@ test('streaming and native playback tell the same story with titles timed to the
    video.currentTime=start+1;video.ontimeupdate();
    assert.equal(f.screen.dataset.shot,id);
    if(native)assert.ok(video.src.endsWith('/'+id+'.mp4'));
-   assert.equal(title.classList.contains('on-screen'),[0,3,5,8,11,13,18].includes(i));
+   assert.equal(title.classList.contains('on-screen'),[0,3,4,8,10,13,18].includes(i));
    video.currentTime=start+6;video.ontimeupdate();
    assert.equal(title.classList.contains('on-screen'),id==='last-light');
   }
