@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
  BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshStandardMaterial,PerspectiveCamera,Scene,Vector3,Vector4,WebGLRenderTarget,
- PointLight,SpotLight,type WebGLRenderer
+ PointLight,SpotLight,type Object3D,type WebGLRenderer
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
@@ -467,7 +467,7 @@ for(const outcome of ['ready','draw error','late'] as const)test('native cold be
  const shadowMap={enabled:false,autoUpdate:true,needsUpdate:true};
  const frames:Object3D[][]=[];
  const draw:WebGLRenderer['renderBufferDirect']=(_v,_s,_g,_m,object)=>{frames.at(-1)!.push(object);};
- const gl={isContextLost:()=>false,flush(){},fenceSync(){fences++;return {};},deleteSync(){deletes++;},
+ const gl={getExtension:()=>null,isContextLost:()=>false,flush(){},fenceSync(){fences++;return {};},deleteSync(){deletes++;},
   ALREADY_SIGNALED:1,clientWaitSync(){polls++;if(outcome==='late')now=3001;return 1;}};
  const renderer={getContext:()=>gl,shadowMap,renderBufferDirect:draw,
   getRenderTarget:()=>target,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
