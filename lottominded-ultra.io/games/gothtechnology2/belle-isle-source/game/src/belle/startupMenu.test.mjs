@@ -276,7 +276,7 @@ test('an optional preview failure does not block the ready menu',()=>{
  for(const slot of f.setupNode.querySelectorAll('.ride-preview-slot'))assert.equal(slot.getAttribute('data-status'),'Preview unavailable');
 });
 
-function filmFixture(search=''){
+function filmFixture(search='',platform={}){
  const dom=surface(),{document,window,element}=dom,screen=element('section','welcome');
  document.body.append(screen);screen.append(element('button','startup-motion'));
  const videos=[],workers=[];
@@ -295,11 +295,92 @@ function filmFixture(search=''){
  const storage={getItem:()=>'',setItem(){}},module={exports:{}};
  filmScript.runInNewContext({
   module,exports:module.exports,document,window,URL,URLSearchParams,MediaSource,Worker,
-  navigator:{connection:{saveData:false}},location:{search},localStorage:storage,sessionStorage:storage,
+  navigator:{connection:{saveData:false}},location:{search},localStorage:storage,sessionStorage:storage,...platform,
   setTimeout:dom.setTimeout,clearTimeout:dom.clearTimeout,requestAnimationFrame:callback=>dom.setTimeout(()=>callback(0),16),
  },{timeout:1000});
- return {...dom,screen,videos,workers,film:module.exports.loadingFilm(screen)};
+ return {...dom,screen,videos,workers,film:module.exports.loadingFilm(screen),waitForIslandAssembly:module.exports.waitForIslandAssembly};
 }
+
+function tabletFilm(search='',network){
+ const requested=[],created=[],released=[];
+ class ClipUrl extends URL{
+  static createObjectURL(blob){created.push(blob);return 'blob:chapter-'+created.length;}
+  static revokeObjectURL(url){released.push(url);}
+ }
+ const f=filmFixture(search,{
+  navigator:{maxTouchPoints:5,platform:'MacIntel',userAgent:'Macintosh'},URL:ClipUrl,AbortController,
+  fetch:(url,{signal})=>{
+   requested.push({url,signal});
+   return network?network(url):Promise.resolve({ok:true,blob:async()=>new Blob([url])});
+  },
+ });
+ f.film.motion(false);
+ return {...f,requested,created,released,video:f.videos[0]};
+}
+
+test('island assembly can start at a native chapter boundary, while full warmup waits for handoff',async()=>{
+ for(const skip of [false,true]){
+  const f=tabletFilm(),v=f.video;
+  let assembly=false,ready=false;
+  const handoff=f.film.prepareGraphics().then(()=>{ready=true;});
+  const gate=f.waitForIslandAssembly(v,handoff).then(()=>{assembly=true;});
+  await Promise.resolve();assert.equal(assembly,false);
+  if(!skip){
+   v.onended();v.emit('ended');await gate;
+   assert.equal(ready,false);assert.equal(v.loads,0);
+  }
+  f.film.skip();await new Promise(resolve=>setImmediate(resolve));f.runDelay(80);
+  await Promise.all([gate,handoff]);
+  assert.equal(assembly,true);assert.equal(ready,true);
+  assert.equal(v.listeners.get('ended').size,0);
+  await f.waitForIslandAssembly(null,handoff);
+ }
+});
+
+test('iPad starts on a direct MP4, keeps one decoder and queues one complete original shot at a time',async()=>{
+ const f=tabletFilm(),v=f.video,order=[];
+ assert.equal(f.workers.length,0);assert.equal(f.requested.length,0);
+ assert.match(v.src,/\.mp4$/);
+ for(let i=0;i<4;i++){
+  const url='https://example.test/game/reel/'+f.screen.dataset.shot+'.mp4';
+  order.push(url);
+  if(i===0)assert.equal(v.src,url);
+  else{
+   assert.equal(v.src,'blob:chapter-'+i);
+   assert.equal(f.created[i-1].type,'video/mp4');
+   assert.equal(await f.created[i-1].text(),url);
+  }
+  v.onplaying();v.onplaying();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.requested.length,Math.min(i+1,3));
+  v.onended();
+ }
+ assert.equal(new Set(order).size,4);assert.equal(f.videos.length,1);
+ assert.deepEqual(f.requested.map(r=>r.url),order.slice(1));
+ assert.deepEqual(f.released,['blob:chapter-1','blob:chapter-2','blob:chapter-3']);
+ assert.equal(v.parentElement,null);assert.equal(f.tasks.size,0);
+});
+
+test('iPad skip aborts a pending chapter and a late response cannot replace the video',async()=>{
+ let deliver;
+ const f=tabletFilm('',()=>new Promise(resolve=>{deliver=resolve;}));
+ f.video.onplaying();const original=f.video.src;
+ f.film.skip();assert.equal(f.requested[0].signal.aborted,true);
+ deliver({ok:true,blob:async()=>new Blob(['late'])});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.video.src,original);assert.equal(f.video.onplaying,null);assert.equal(f.created.length,0);
+});
+
+test('iPad retains direct playback on failed prefetch, decode failure or short reel',async()=>{
+ const short=tabletFilm('?reel=short');short.video.onplaying();short.video.onended();
+ assert.equal(short.requested.length,0);assert.equal(short.video.parentElement,null);
+ const offline=tabletFilm('',async()=>{throw Error('unavailable')});
+ offline.video.onplaying();await new Promise(resolve=>setImmediate(resolve));offline.video.onended();
+ assert.equal(offline.video.src,offline.requested[0].url);offline.film.skip();
+ const f=tabletFilm();f.video.onplaying();await new Promise(resolve=>setImmediate(resolve));
+ f.video.onended();assert.equal(f.video.src,'blob:chapter-1');
+ f.video.onerror();assert.equal(f.video.src,f.requested[0].url);
+ assert.deepEqual(f.released,['blob:chapter-1']);f.film.skip();
+});
 
 test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
  for(const [search,count] of [['',4],['?reel=full',4],['?reel=short',1],['?loading=preserve',4]]){
