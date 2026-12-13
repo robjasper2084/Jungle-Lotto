@@ -89,6 +89,50 @@
     {
       "date": "2026-12-12",
       "model": "GPT-6 Codex",
+      "sourceCommit": "e4fb8bd3263475c79316ed2b658b3f056bf4a0b3",
+      "scope": "Canal release before startup merge",
+      "platform": "Chrome 158, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "seconds": 90.1676,
+      "frames": 4994,
+      "observedFPS": 55.39,
+      "p95Ms": 33.3,
+      "p99Ms": 33.4,
+      "maxFrameMs": 66.7,
+      "stallsOver250ms": 0,
+      "syntheticGpsStallsOver250ms": [
+        0,
+        0,
+        0
+      ],
+      "activeCanalSegments": [
+        12,
+        11,
+        12
+      ],
+      "physicalDeviceTested": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "scope": "Canal components only, fixed HDR, no gameplay timing or release qualification",
+      "sourceCommit": "89e43ac26d8ed63efe9b3561bfe7f5c4b37da15b",
+      "baseCommit": "615b0772dafd3c1c3a0e3d589c30460461606760",
+      "platform": "Windows Chrome 158.0.8127.88, Playwright 1.61.1",
+      "casesPassed": {"rtx3080D3D11": 13, "swiftShader": 13},
+      "pairedViewsPerRenderer": 10,
+      "maxExtraDraws": 0,
+      "maxExtraTriangles": 0,
+      "colliderCount": 905,
+      "maxActiveSegments": 12,
+      "webGlErrors": 0,
+      "phoneEmulated": true,
+      "physicalDeviceTested": false,
+      "nativeRideTested": false,
+      "completePackageTested": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
       "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
       "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
       "distanceMetres": 1243.02,
