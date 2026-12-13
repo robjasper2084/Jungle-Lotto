@@ -43,6 +43,30 @@
     {
       "date": "2026-12-12",
       "model": "GPT-6 Codex",
+      "sourceCommit": "a9e1d6ee35c410b890c11841af4602c03094a660",
+      "scope": "Higgsfield canal and beach textures with menus from #418",
+      "platform": "Windows Chrome 158, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "seconds": 90.0342,
+      "frames": 5383,
+      "observedFPS": 59.79,
+      "p95Ms": 16.8,
+      "p99Ms": 16.9,
+      "maxFrameMs": 49.9,
+      "stallsOver250ms": 0,
+      "syntheticGpsStallsOver250ms": [0, 0, 0],
+      "activeCanalSegments": [12, 11, 12],
+      "shoreTextureBytes": 3071940,
+      "physicalDeviceTested": false,
+      "priorRide": {
+        "sourceCommit": "1f385af7317b822c5b8fcf24102d04a0dde3f64e",
+        "stallsOver250ms": 2,
+        "maxFrameMs": 283.4,
+        "place": "MacArthur Bridge"
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
       "sourceCommit": "e4fb8bd3263475c79316ed2b658b3f056bf4a0b3",
       "scope": "Canal release before startup merge",
       "platform": "Chrome 158, ANGLE D3D11, RTX 3080, 1440x900 High",
