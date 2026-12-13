@@ -1,4 +1,4 @@
-import {chapterSeconds,isDive,isLocalShot,loadingPlaylist,shots,read,write,zoneKey,type Shot} from './loadingDirector.ts';
+import {chapterSeconds,loadingPlaylist,titles,type Shot} from './loadingDirector.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
@@ -21,9 +21,7 @@ const assets:Record<Shot,string>={
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
- const order=loadingPlaylist(read(zoneKey),read('belle-last-shot'),query,read('belle-last-dive'));
- const firstLocal=order.find(isLocalShot);
- const firstDive=order.find(isDive);
+ const order=loadingPlaylist(query);
  let recovering=false;
  try{recovering=Date.now()-Number(sessionStorage.getItem('belle-gpu-retry'))<15000}catch{}
  const count=order.length;
@@ -34,7 +32,7 @@ export function loadingFilm(screen:HTMLElement){
  const complete=new Promise<void>(r=>{resolve=r});
  // Two five-second sweeps of the original SVG coastline. Buffer the bridge
  // concurrently, counting only time spent in the visible, running opening.
- let traceRemaining=10000,traceTimer=0,traceStart=0;
+ let traceRemaining=10000,traceTimer=0,traceStart=0,firstPaint=0;
  function updateTrace(){
   if(traceTimer){
    clearTimeout(traceTimer);traceTimer=0;
@@ -55,10 +53,11 @@ export function loadingFilm(screen:HTMLElement){
  function label(i:number){
   if(!title||!order[i])return;
   index=i;
-  title.textContent=shots[order[i]];
+  const card=titles[order[i]];
+  title.classList.remove('on-screen');
+  title.dataset.place=card?.[0]??'';
+  title.textContent=card?.[1]??'';
   screen.dataset.shot=order[i];
-  if(started&&order[i]===firstLocal)write('belle-last-shot',order[i]);
-  if(started&&order[i]===firstDive)write('belle-last-dive',order[i]);
  }
  function play(){
   if(!video||done)return;
@@ -68,6 +67,7 @@ export function loadingFilm(screen:HTMLElement){
   else if(started)void video.play().catch(error=>{if(error.name!=='AbortError')handoff();});
  }
  function release(){
+  if(firstPaint)cancelAnimationFrame(firstPaint);
   clearTimeout(traceTimer);
   worker?.terminate();worker=undefined;
   if(video){
@@ -129,13 +129,19 @@ export function loadingFilm(screen:HTMLElement){
   video.ontimeupdate=()=>{
    if(!video||done)return;
    watchProgress();
-   if(native)return;
-   const next=Math.min(count-1,Math.floor(video.currentTime/chapterSeconds));
+   const next=native?index:Math.min(count-1,Math.floor(video.currentTime/chapterSeconds));
    if(index!==next)label(next);
+   // Use playback time for both the continuous stream and native iPad clips.
+   // The closing title holds through the aerial shot into the menu.
+   const seconds=video.currentTime-(native?0:index*chapterSeconds);
+   title?.classList.toggle('on-screen',!!titles[order[index]]&&seconds>=.5&&
+    (seconds<4.8||order[index]==='jetson'));
   };
   video.onended=handoff;video.onerror=fallback;
   document.addEventListener('visibilitychange',play);
-  updateTrace();
+  // Start counting on the map's first paint. Synchronous menu setup can
+  // otherwise consume part of the first sweep on a cold launch.
+  firstPaint=requestAnimationFrame(()=>{firstPaint=0;updateTrace()});
   try{
    if(!('MediaSource' in window)||!Reflect.get(MediaSource,'canConstructInDedicatedWorker')||
       !MediaSource.isTypeSupported('video/mp4; codecs="avc1.64002a"')){fallback();return}

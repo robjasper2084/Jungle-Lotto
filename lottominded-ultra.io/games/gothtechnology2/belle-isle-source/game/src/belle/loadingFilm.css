@@ -33,12 +33,18 @@ dialog.graphics-recovery[open]{
 }
 #welcome .loading-take{display:none}
 #welcome.film-visible[data-state=loading] .loading-take{
- display:block;position:absolute;left:4.5vw;bottom:151px;max-width:90%;
+ display:block;position:absolute;left:4.5vw;bottom:max(174px,28vh);max-width:90%;
  font:clamp(27px,4.1vw,63px)/1.07 Georgia,serif;letter-spacing:-.038em;
  text-shadow:0 2px 12px #061421b3;pointer-events:none;
+ opacity:0;transform:translateY(8px);transition:opacity .6s ease,transform .8s ease;
+}
+#welcome.film-visible[data-state=loading] .loading-take.on-screen{opacity:1;transform:none}
+#welcome.film-visible[data-shot=jetson] .loading-take{
+ left:5%;width:90%;bottom:57%;text-align:center;font-size:clamp(40px,min(9vw,12vh),128px);
+ text-shadow:0 2px 8px #07151d99,0 3px 28px #07151d;
 }
 #welcome .loading-take:before{
- content:'BELLE ISLE   /   DETROIT';display:block;font:700 10px Arial,sans-serif;letter-spacing:.27em;
+ content:attr(data-place);display:block;font:700 10px Arial,sans-serif;letter-spacing:.27em;text-transform:uppercase;
  color:#ffda97;margin-bottom:10px;
 }
 #welcome.film-visible[data-state=loading] .cinema-title,
@@ -48,7 +54,7 @@ dialog.graphics-recovery[open]{
    Its image sheet needs no second WebGL context or full vehicle model loads. */
 #welcome.film-visible[data-state=loading] .cinema-ride-picker{visibility:visible}
 #welcome.film-visible[data-state=loading]:has(.cinema-ride-picker[open]) .loading-take{visibility:hidden}
-@media(max-height:500px){#welcome.film-visible[data-state=loading] .loading-take{bottom:84px;font-size:28px}}
+@media(max-height:500px){#welcome.film-visible[data-state=loading]:not([data-shot=jetson]) .loading-take{bottom:108px;font-size:28px}}
 .entry-dissolve #welcome.startup[data-state=leaving]:after{opacity:0}
 .entry-frame{position:fixed;inset:0;z-index:28;width:100%;height:100%;pointer-events:none;opacity:1;transition:opacity .46s ease}
 .entry-out{opacity:0}

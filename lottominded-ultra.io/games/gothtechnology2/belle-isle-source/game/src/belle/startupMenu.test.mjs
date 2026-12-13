@@ -296,6 +296,7 @@ function filmFixture(search=''){
  let now=0;
  filmScript.runInNewContext({
   module,exports:module.exports,document,window,URL,URLSearchParams,MediaSource,Worker,performance:{now:()=>now},
+  cancelAnimationFrame:dom.clearTimeout,
   navigator:{connection:{saveData:false}},location:{search},localStorage:storage,sessionStorage:storage,
   setTimeout:dom.setTimeout,clearTimeout:dom.clearTimeout,requestAnimationFrame:callback=>dom.setTimeout(()=>callback(0),16),
  },{timeout:1000});
@@ -305,6 +306,9 @@ function filmFixture(search=''){
 test('the coastline gets ten visible seconds even when the bridge buffers immediately',()=>{
  const f=filmFixture();f.film.motion(false);
  const video=f.videos[0];video.readyState=4;video.oncanplay();
+ assert.equal([...f.tasks.values()].some(task=>task.delay===10000),false);
+ f.runDelay(16);
+ assert.equal([...f.tasks.values()].some(task=>task.delay===10000),true);
  assert.equal(f.screen.classList.contains('film-visible'),false);
  f.advance(3000);f.document.hidden=true;f.document.emit('visibilitychange');
  f.advance(20000);f.runDelay(10000);
@@ -317,11 +321,33 @@ test('the coastline gets ten visible seconds even when the bridge buffers immedi
 
 test('a late first frame leaves the coastline visible until playback is ready',()=>{
  const f=filmFixture();f.film.motion(false);
- const video=f.videos[0];video.readyState=1;f.runDelay(10000);
+ const video=f.videos[0];video.readyState=1;f.runDelay(16);f.runDelay(10000);
  assert.equal(f.screen.classList.contains('film-visible'),false);
  video.readyState=3;video.oncanplay();
  assert.equal(f.screen.classList.contains('film-visible'),true);
  f.film.skip();
+});
+
+test('streaming and native playback tell the same story with titles timed to the video',()=>{
+ const story=['bridge-approach','cadillac','one-wheel','grove','harbor','launch-dive','city','perch-patrol','surface-run','jet-ski','speedboat','sprint','onboard','lift-off','jetson'];
+ for(const native of [false,true]){
+  const f=filmFixture();f.film.motion(false);
+  const video=f.videos[0],title=f.screen.querySelector('.loading-take');
+  if(native)f.workers[0].onerror();
+  video.readyState=4;f.runDelay(16);f.runDelay(10000);
+  for(const [i,id] of story.entries()){
+   if(native&&i>0){video.onended();video.oncanplay();}
+   const start=native?0:i*7;
+   video.currentTime=start+1;video.ontimeupdate();
+   assert.equal(f.screen.dataset.shot,id);
+   if(native)assert.ok(video.src.endsWith('/'+id+'.mp4'));
+   assert.equal(title.classList.contains('on-screen'),[0,3,5,8,11,14].includes(i));
+   video.currentTime=start+6;video.ontimeupdate();
+   assert.equal(title.classList.contains('on-screen'),id==='jetson');
+  }
+  assert.equal(title.textContent,'Belle Isle');
+  f.film.skip();
+ }
 });
 
 test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
