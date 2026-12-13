@@ -1,7 +1,12 @@
-import {shots,shuffle,read,write,zoneKey} from './loadingDirector.ts';
+import {chapterSeconds,isDive,isLocalShot,loadingPlaylist,shots,read,write,zoneKey,type Shot} from './loadingDirector.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
-const assets={
+const assets:Record<Shot,string>={
+ 'launch-dive':new URL(base+'launch-dive.mp4',document.baseURI).href,
+ 'perch-patrol':new URL(base+'perch-patrol.mp4',document.baseURI).href,
+ 'surface-run':new URL(base+'surface-run.mp4',document.baseURI).href,
+ 'bridge-approach':new URL(base+'bridge-approach.mp4',document.baseURI).href,
+ onboard:new URL(base+'onboard.mp4',document.baseURI).href,
  harbor:new URL(base+'harbor.mp4',document.baseURI).href,
  grove:new URL(base+'grove.mp4',document.baseURI).href,
  sprint:new URL(base+'sprint.mp4',document.baseURI).href,
@@ -10,26 +15,33 @@ const assets={
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
- const meadow=query.get('loading')==='preserve';
- const order=shuffle(meadow?'preserve':read(zoneKey),meadow?'':read('belle-last-shot'));
+ const order=loadingPlaylist(read(zoneKey),read('belle-last-shot'),query,read('belle-last-dive'));
+ const firstLocal=order.find(isLocalShot);
  let recovering=false;
  try{recovering=Date.now()-Number(sessionStorage.getItem('belle-gpu-retry'))<15000}catch{}
- const count=query.get('reel')==='short'?1:order.length;
+ const count=order.length;
  let worker:Worker|undefined,video:HTMLVideoElement|undefined,title:HTMLElement|undefined;
  let skip:HTMLButtonElement|undefined;
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  let watchdog=0,resolve!:()=>void;
  const complete=new Promise<void>(r=>{resolve=r});
+ function watchProgress(){
+  clearTimeout(watchdog);
+  if(video&&!done&&!paused&&!document.hidden)watchdog=window.setTimeout(handoff,16000);
+ }
  function label(i:number){
   if(!title||!order[i])return;
   index=i;
   title.textContent=shots[order[i]];
   screen.dataset.shot=order[i];
+  if(started&&order[i]===firstLocal)write('belle-last-shot',order[i]);
+  if(started&&i===0&&isDive(order[i]))write('belle-last-dive',order[i]);
  }
  function play(){
   if(!video||done)return;
+  watchProgress();
   if(paused||document.hidden)video.pause();
-  else if(started)void video.play().catch(()=>handoff());
+  else if(started)void video.play().catch(error=>{if(error.name!=='AbortError')handoff();});
  }
  function release(){
   worker?.terminate();worker=undefined;
@@ -78,7 +90,7 @@ export function loadingFilm(screen:HTMLElement){
   video.oncanplay=()=>{
    if(!video||done||started)return;
    // Establish a visible composited video layer before starting the media clock.
-   screen.classList.add('film-visible');started=true;write('belle-last-shot',order[0]);
+   screen.classList.add('film-visible');started=true;label(index);
    // Let the decoder prime at frame zero, then start late in a display
    // interval. Starting at the paint boundary can skip frame one in Chrome.
    // Keep the encoded timestamps and playback rate untouched.
@@ -91,14 +103,16 @@ export function loadingFilm(screen:HTMLElement){
    })),180);
   };
   video.ontimeupdate=()=>{
-   if(!video||done||native)return;
-   const next=Math.min(count-1,Math.floor(video.currentTime/7));
+   if(!video||done)return;
+   watchProgress();
+   if(native)return;
+   const next=Math.min(count-1,Math.floor(video.currentTime/chapterSeconds));
    if(index!==next)label(next);
   };
   video.onended=handoff;video.onerror=fallback;
   document.addEventListener('visibilitychange',play);
-  // No decoder, background suspension or stalled transfer may hold play hostage.
-  watchdog=window.setTimeout(handoff,count*7000+16000);
+  // Match the iPad reel's stall protection, independent of playlist length.
+  watchProgress();
   try{
    if(!('MediaSource' in window)||!Reflect.get(MediaSource,'canConstructInDedicatedWorker')||
       !MediaSource.isTypeSupported('video/mp4; codecs="avc1.64002a"')){fallback();return}
