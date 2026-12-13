@@ -2,6 +2,10 @@ import {chapterSeconds,loadingPlaylist,titles,type Shot} from './loadingDirector
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'meadow-gate':new URL(base+'meadow-gate.mp4',document.baseURI).href,
+ 'club-docks':new URL(base+'club-docks.mp4',document.baseURI).href,
+ 'park-bike':new URL(base+'park-bike.mp4',document.baseURI).href,
+ 'fountain-jet':new URL(base+'fountain-jet.mp4',document.baseURI).href,
  'bridge-flight':new URL(base+'bridge-flight.mp4',document.baseURI).href,
  'fountain-flight':new URL(base+'fountain-flight.mp4',document.baseURI).href,
  'glasshouse':new URL(base+'glasshouse.mp4',document.baseURI).href,
@@ -26,6 +30,10 @@ export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
  const order=loadingPlaylist(query);
+ // MediaSource concatenates the clips. Native playback restarts the clock
+ // for each file. Build cue points from this cut, including preview links.
+ const starts=[0];
+ for(let i=1;i<order.length;i++)starts.push(starts[i-1]+chapterSeconds(order[i-1]));
  let recovering=false;
  try{recovering=Date.now()-Number(sessionStorage.getItem('belle-gpu-retry'))<15000}catch{}
  const count=order.length;
@@ -133,11 +141,15 @@ export function loadingFilm(screen:HTMLElement){
   video.ontimeupdate=()=>{
    if(!video||done)return;
    watchProgress();
-   const next=native?index:Math.min(count-1,Math.floor(video.currentTime/chapterSeconds));
-   if(index!==next)label(next);
+   if(!native){
+    let next=index;
+    while(next+1<count&&video.currentTime>=starts[next+1])next++;
+    while(next>0&&video.currentTime<starts[next])next--;
+    if(index!==next)label(next);
+   }
    // Use playback time for both the continuous stream and native iPad clips.
    // The closing title holds through the aerial shot into the menu.
-   const seconds=video.currentTime-(native?0:index*chapterSeconds);
+   const seconds=video.currentTime-(native?0:starts[index]);
    title?.classList.toggle('on-screen',!!titles[order[index]]&&seconds>=.5&&
     (seconds<4.8||order[index]==='last-light'));
   };

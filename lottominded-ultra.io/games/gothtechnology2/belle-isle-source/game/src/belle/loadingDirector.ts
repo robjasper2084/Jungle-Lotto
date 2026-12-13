@@ -1,18 +1,18 @@
-export const chapterSeconds=7;
-
 // The cut is the same on every visit. Uncaptioned shots carry the action
 // between title beats without covering the vehicles or wildlife.
 const trailer=[
  // Coming to Belle Isle for Hydrofest, with a morning to spare.
- 'bridge-approach','cadillac','one-wheel','grove',
+ 'bridge-approach','cadillac','one-wheel','meadow-gate','grove',
  // Follow the river to the docked Seabreacher. Stay underwater until the climb.
- 'jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run',
+ 'club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run',
  // See the race from shore, then from the cockpit.
  'sprint','onboard',
  // Ride the bike over the bridge and fountain. Follow the Jetson to sunset.
- 'lift-off','bridge-flight','fountain-flight','jetson','glasshouse','last-light'
+ 'park-bike','lift-off','bridge-flight','fountain-flight','fountain-jet','jetson','glasshouse','last-light'
 ] as const;
 export type Shot=typeof trailer[number];
+const transitions=new Set<Shot>(['meadow-gate','club-docks','park-bike','fountain-jet']);
+export function chapterSeconds(shot:Shot){return transitions.has(shot)?4:7;}
 
 export const titles:Partial<Record<Shot,[place:string,line:string]>>={
  'bridge-approach':['MacArthur Bridge · Detroit','We came for Hydrofest.'],
