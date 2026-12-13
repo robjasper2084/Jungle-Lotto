@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## PR 408 · Prepare the selected vehicle lighting · 2026-12-12
+
+GPT-6 isolated the effect of the default bike lights on surrounding materials. The new covered pass submits the selected bike and its surroundings before normal vehicle preparation, restoring visibility and renderer state even if the context is lost. No timers, lighting choices, full validation passes or release thresholds changed.
+
+The [original staged desktop walk](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49038345209/job/150840980903) on isolated commit `a2970e35` advanced past the previous timeout, completing two passages, two contacts and eight captures without errors. With #417's startup reel restored, TypeScript and 388 focused checks passed locally. This evidence does not establish sustained gameplay performance or GPS restart reliability. Repeat the original native checks on the combined source. Release held.
+
 ## PR 408 · Startup reel integration · 2026-12-12
 
 GPT-6 combined the startup reel in #417 with the existing Metal work. TypeScript and 385 focused checks passed locally. Windows denied symlink creation for the separate thumbnail recovery fixture. The [upstream Linux fixture](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/49040507165) passed on #417.

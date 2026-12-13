@@ -43,6 +43,19 @@
     {
       "pr": 408,
       "model": "GPT-6",
+      "testedCommit": "a2970e35e1c337e2efdd7c57de0da5204b44db78",
+      "scope": "Isolated selected vehicle lighting before the #417 startup reel",
+      "stagedEntranceJob": 150840980903,
+      "layout": "desktop",
+      "passages": 2,
+      "contacts": 2,
+      "captures": 8,
+      "fenceDeadlineMs": 3000,
+      "accepted": false
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
       "testedCommit": "4f4fd0b0d1c04ba7911aca12d44e11eea478967d",
       "device": "macOS 15 Chrome on ANGLE Metal Apple Paravirtual, desktop High 1440x900",
       "secondsPerRun": 90,
