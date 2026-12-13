@@ -30,8 +30,30 @@
       "storageExhaustedDuringGpsChecks": true,
       "passed": false
     },
-    "latestNativeRidePassed": false,
-    "physicalM1iPadTested": false,
+    "nativeReviewSource": "b0440801fe9562abd03af741006b17c9337d2de7",
+    "latestNativeRidePassed": true,
+    "nativeDesktop": {
+      "device": "Windows Chrome RTX 3080 D3D11 High",
+      "requestedSeconds": 90,
+      "frames": 5350,
+      "p95Ms": 16.8,
+      "maxMs": 33.5,
+      "over250ms": 0,
+      "minimumSampledFreeBytes": 619782144,
+      "syntheticGpsFunctionalPassed": true,
+      "gpsStallsOver250ms": { "off": 0, "marker": 0, "follow": 0 }
+    },
+    "physicalM1iPadTested": true,
+    "physicalSafari": {
+      "model": "iPad13,4",
+      "version": "27.0.1",
+      "renderer": "Apple GPU",
+      "canyonSitesRendered": 3,
+      "perchSkin": "ready",
+      "sightingChangedPixels": 7950,
+      "fullRideMeasured": false,
+      "lastObservedStage": "Preparing rider shadows"
+    },
     "matchedHighUltraTested": false,
     "completePagesPackageTested": false,
     "releaseQualified": false

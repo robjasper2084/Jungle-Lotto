@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## PR #429 · native desktop and physical Safari · 2026-12-12
+
+GPT-6 Codex tested the two-flag candidate at `b0440801` on the #419 base. The later #433 trailer update was outside this build.
+
+- The original 90-second full desktop ride passed on Windows Chrome, RTX 3080, D3D11, High, One wheel. It recorded 5,350 frames over 89.98 active seconds, p95 16.8 ms, maximum 33.5 ms and zero intervals above 250 ms. The synthetic GPS checks passed with zero such stalls in the off, marker and follow windows. Free space stayed above 590 MiB in two-second samples. This single pass does not explain the earlier stalls.
+- Physical Safari on iPad13,4 (27.0.1) rendered all three canyon sites on Apple GPU with the flat bed hidden, no WebGL errors and no context loss. The Perch skin decoded. The deterministic sighting changed 7,950 pixels against its hidden control.
+- The full-island Safari test did not reach a measured ride. The default opening remained on the model-loading label for 150 polls. Selecting One wheel early advanced to rider-shadow preparation before the USB observer timed out. The follow-up could not acquire Safari automation. These observations do not establish the cause.
+
+Release remains on hold pending full physical gameplay, matched High/Ultra views, complete Pages sizing and CI.
+
 ## PR #429 · river browser verification · 2026-12-12
 
 GPT-6 Codex integrated main through #419 (`6c386b0a`), including the #431 startup changes. The component server previously skipped the reel URL definition, causing a Perch image decode error. The corrected fixture requires the decoded skin and checks that the sighting changes visible pixels.
