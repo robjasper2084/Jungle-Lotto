@@ -1,0 +1,135 @@
+/* The artwork exists only in the first-open header, never in the loading view. */
+dialog#settings.tune {
+ --ice:#74e9ff; --sun:#ffca58; --line:#81b5d036; --sub:#b0c9d9;
+ --pad:clamp(14px,3vw,36px); --hero:clamp(115px,18dvh,184px); --nav:62px;
+ box-sizing:border-box; width:min(960px,calc(100vw - 38px)); max-width:none;
+ height:min(940px,93dvh);max-height:calc(100dvh - 16px); padding:0 var(--pad) 38px;
+ background:radial-gradient(ellipse at 86% 32%,#10344960,transparent 60%),#081623;
+ color:#f1f8ff; color-scheme:dark; border:1px solid #72b5d287; border-radius:9px;
+ box-shadow:0 24px 85px #000b,0 0 48px #12bef317;
+ font:500 16px/1.4 'Segoe UI',system-ui,sans-serif; text-align:left;
+ overscroll-behavior:contain; overflow-y:auto;overflow-x:hidden;
+ scrollbar-width:thin;scrollbar-color:#52758c #0a1926;
+ scroll-padding-bottom:20px;
+}
+#settings.tune :is(input,select,button,a,textarea):not(.tune-bar *){scroll-margin-top:calc(var(--hero) + var(--nav) + 10px)}
+#settings.tune::backdrop{background:#000916c4;backdrop-filter:blur(8px)}
+#settings.tune *{box-sizing:border-box}
+#settings.tune [hidden]{display:none!important}
+#settings.tune #tune-title{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden;margin:0}
+#settings.tune .tune-bar{position:sticky;top:0;z-index:9;background:#081724;margin-inline:calc(-1 * var(--pad));box-shadow:0 8px 20px #020b155e}
+#settings.tune .tune-hero{height:var(--hero);position:relative;isolation:isolate;display:flex;align-items:center;padding:0 var(--pad);overflow:hidden}
+#settings.tune .tune-art{
+ position:absolute;inset:0;z-index:-1;overflow:hidden;
+ background:linear-gradient(90deg,#03101ef0 0%,#061525b8 18%,transparent 61%),linear-gradient(0deg,#051421bb,transparent 36%),
+ url('./assets/settings-detroit.webp') 50% 66%/cover no-repeat;
+}
+#settings.tune .tune-art i{position:absolute;top:76%;left:0;width:23%;height:2px;background:linear-gradient(90deg,transparent,#fff1cb55,#fff9,transparent);
+ box-shadow:2px 1px 9px #ffefd636;animation:tune-wake 10s ease-in-out infinite;opacity:0}
+#settings.tune .tune-art i:nth-child(2){top:81%;animation-delay:-4s;width:30%;height:1px}
+#settings.tune .tune-art i:nth-child(3){top:69%;animation-delay:-1s;height:1px;filter:hue-rotate(190deg)}
+@keyframes tune-wake{0%{transform:translateX(-110%)}16%,56%{opacity:.85}76%,100%{opacity:0;transform:translateX(460%)}}
+#settings.tune .is-still .tune-art i{animation:none}
+#settings.tune .tune-brand{text-transform:uppercase;display:grid;gap:7px;line-height:1;text-shadow:0 3px 14px #0009}
+#settings.tune .tune-brand small{display:flex;align-items:center;gap:12px;color:var(--ice);font-size:12px;font-weight:800;letter-spacing:.24em}
+#settings.tune .tune-brand small:before{content:"";display:block;width:29px;height:11px;transform:skew(-26deg);background:repeating-linear-gradient(90deg,var(--ice) 0 7px,transparent 7px 11px)}
+#settings.tune .tune-brand strong{font:italic 950 clamp(36px,5.6vw,62px)/1 'Arial Black','Segoe UI',sans-serif;letter-spacing:-.045em}
+#settings.tune .tune-tools{position:absolute;top:15px;right:16px;display:flex;gap:7px}
+#settings.tune :where(button,select,input[type=date],input[type=number]){
+ min-height:44px;max-width:100%;padding:10px 15px;
+ border:1px solid #557589;border-radius:5px;
+ background-color:#142c40;color:#f0f8ff; font:600 15px/1.28 'Segoe UI',system-ui,sans-serif;
+ text-align:left;letter-spacing:normal;white-space:normal;cursor:pointer;touch-action:manipulation;
+}
+#settings.tune button{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin:4px 6px 4px 0;text-align:center;background:#153849;color:#a8edff;border-color:#3d829a}
+#settings.tune .tune-tools button{display:inline-flex;position:static;float:none;inset:auto;transform:none;margin:0;padding:0 12px;height:44px;color:white;border-color:#94c3d987;background:#081725e8}
+#settings.tune .tune-tools :is(.tune-pause,.close){padding:0;width:44px}
+#settings.tune .tune-tools .close{color:#0c1b29;background:var(--sun);border:0}
+#settings.tune .tune-tools .close svg{stroke-width:2.6}
+#settings.tune .tune-tools [aria-expanded=true]{background:var(--ice);color:#061926}
+#settings.tune nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:var(--nav);width:100%;max-width:none;gap:0;align-items:stretch;border-bottom:1px solid var(--line);background:#0b1c2b}
+#settings.tune nav button{position:relative;width:100%;height:100%;margin:0;padding:0 2px;border:0;border-radius:0;border-right:1px solid #85bde317;color:#b7cddb;background:none;font-size:14px}
+#settings.tune nav button[aria-current]{color:var(--sun);background:linear-gradient(0deg,#ffbd4330,transparent)}
+#settings.tune nav button[aria-current]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;background:var(--sun);box-shadow:0 -4px 16px #ffca584d}
+#settings.tune .tune-section{margin:0;padding:26px 0 12px;display:flex;align-items:center;gap:12px;font:bold 23px/1.15 'Segoe UI',system-ui,sans-serif;letter-spacing:-.025em;outline:none}
+#settings.tune .tune-section:before{content:"";width:5px;height:20px;background:var(--ice);transform:skew(-17deg)}
+#settings.tune .tune-section:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--line),transparent)}
+#settings.tune fieldset,#settings.tune #ride-profile-launcher,#settings.tune #ride-profile{
+ display:block;min-width:0;max-width:100%; margin:18px 0 8px!important;
+ padding:14px clamp(12px,2vw,22px) 18px!important;
+ border:1px solid var(--line)!important;border-radius:6px!important;background:#102636a6!important;color:inherit;
+}
+#settings.tune fieldset legend{max-width:100%;font-size:16px;font-weight:700;padding:0 7px;letter-spacing:.01em;color:var(--ice)}
+#settings.tune label{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:space-between;gap:12px;
+ padding:10px 0;margin:0;min-height:58px;font-size:15px;font-weight:600;line-height:1.38;color:#edf6ff;border-bottom:1px solid #b2d7ef18}
+#settings.tune label:has(select),#settings.tune label:has(input[type=date]){display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,53%)}
+#settings.tune select,#settings.tune input[type=date]{width:100%;min-width:0;max-width:100%;padding-inline:12px 6px;white-space:nowrap;text-overflow:ellipsis}
+#settings.tune select option{background:#112739;color:white}
+#settings.tune label:has(input[type=checkbox]){flex-direction:row-reverse;cursor:pointer}
+#settings.tune input[type=checkbox]{
+ appearance:none;margin:0;flex:0 0 50px;width:50px;height:28px;border:1px solid #617d92;border-radius:30px;cursor:pointer;
+ background:#21364a;position:relative;vertical-align:middle;
+}
+#settings.tune input[type=checkbox]:before{content:"";position:absolute;inset:3px auto auto 3px;width:20px;height:20px;border-radius:50%;background:#bcd0de}
+#settings.tune input[type=checkbox]:checked{background:var(--ice);border-color:var(--ice)}
+#settings.tune input[type=checkbox]:checked:before{transform:translateX(22px);background:#092336}
+#settings.tune label:has(input[type=range]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+#settings.tune input[type=range]{grid-column:1/-1;width:100%;max-width:100%;height:36px;min-height:36px;margin:0;accent-color:var(--ice);cursor:pointer;touch-action:pan-y}
+#settings.tune output{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--sun)}
+#settings.tune p,#settings.tune dd{font-size:14px;line-height:1.52;color:var(--sub);margin:10px 0;overflow-wrap:anywhere}
+#settings.tune a{color:var(--ice);font-size:14px;display:inline-block;padding-block:8px}
+#settings.tune :is(button,select,input):disabled{cursor:default;opacity:.62}
+#settings.tune :is(input,button,select,a,textarea):focus-visible{outline:3px solid #ffdf8f;outline-offset:2px}
+#settings.tune nav button:focus-visible{outline-offset:-4px}
+#settings.tune .tune-times{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#settings.tune .tune-times button{margin:0;padding:10px 3px;background:linear-gradient(120deg,#553742,#182940);color:#ffda91;border-color:#926750}
+#settings.tune .tune-times button:nth-child(2){background:linear-gradient(120deg,#174864,#182940);color:#adf2ff;border-color:#367797}
+#settings.tune .tune-times button:nth-child(3){background:linear-gradient(120deg,#653144,#182940);color:#ffc6a5;border-color:#97566b}
+#settings.tune .tune-times button:nth-child(4){background:linear-gradient(120deg,#292e61,#182940);color:#ced1ff;border-color:#656cae}
+#settings.tune .tune-times button[aria-pressed=true]{background:var(--sun);color:#081422;border-color:var(--sun)}
+#settings.tune #tune-time-tip{color:#e1f1fa;border-left:2px solid var(--ice);padding-left:10px}
+#settings.tune #tune-guide{position:absolute;top:calc(var(--hero) + var(--nav) + 4px);right:10px;left:auto;z-index:4;overflow:auto;overscroll-behavior:contain;
+ width:min(420px,calc(100% - 20px));max-height:calc(min(940px,93dvh) - var(--hero) - var(--nav) - 22px);
+ padding:20px;background:#0e2639;border:1px solid #61c4e8;border-radius:6px;box-shadow:0 18px 70px #000b}
+#settings.tune #tune-guide strong{font-size:21px;color:var(--ice)}
+#settings.tune #tune-guide p{margin:9px 0;color:#d3e5ef}
+#settings.tune #tune-guide b{display:block;color:white}
+@media(hover:hover){
+ #settings.tune :is(select,button):enabled:hover{background-color:#235272;box-shadow:inset 0 0 0 1px #7fd5ed;color:#fff}
+ #settings.tune .tune-tools .close:hover{background:#ffe7af;color:#07121c}
+}
+@media(max-width:760px){
+ dialog#settings.tune{width:calc(100vw - 16px);height:calc(100dvh - 20px);--nav:62px;--hero:clamp(98px,15dvh,138px)}
+ #settings.tune nav button{flex-direction:column;font-size:12px;gap:3px}
+ #settings.tune .tune-times button{font-size:13px;flex-direction:column;gap:4px}
+ #settings.tune .tune-tools{right:10px;top:10px;gap:5px}
+ #settings.tune .tune-section{font-size:21px}
+}
+@media(max-width:520px){
+ dialog#settings.tune{--pad:14px;--hero:123px;--nav:60px;scrollbar-width:none}
+ #settings.tune .tune-brand{align-self:end;margin-bottom:16px;gap:6px}
+ #settings.tune .tune-brand small{font-size:10px}
+ #settings.tune .tune-art{background-position:50% 64%}
+ #settings.tune .tune-tools button{font-size:13px;padding-inline:8px;gap:5px}
+ #settings.tune .tune-times{gap:4px}
+ #settings.tune .tune-times button{font-size:11px}
+ #settings.tune label:has(select),#settings.tune label:has(input[type=date]){grid-template-columns:minmax(0,1fr);gap:6px}
+ #settings.tune label,#settings.tune select{font-size:14px}
+ #settings.tune fieldset{padding:11px!important}
+ #settings.tune nav button{font-size:clamp(10px,2.85vw,12px)}
+ #settings.tune .tune-section{padding-top:20px}
+}
+@media(max-height:540px){
+ dialog#settings.tune{--hero:55px;--nav:46px;--pad:14px;height:calc(100dvh - 8px);width:calc(100vw - 10px);max-height:calc(100dvh - 8px)}
+ #settings.tune .tune-tools{top:5px;right:7px}
+ #settings.tune .tune-brand{margin:0;align-self:center}
+ #settings.tune .tune-brand small{display:none}
+ #settings.tune .tune-brand strong{font-size:25px}
+ #settings.tune nav button{flex-direction:row;font-size:12px;gap:4px}
+ #settings.tune nav button svg{width:17px}
+ #settings.tune .tune-section{padding-top:13px;font-size:19px}
+ #settings.tune .tune-times button{flex-direction:row}
+}
+@media(max-width:540px) and (max-height:540px){#settings.tune nav button svg{display:none}}
+@media(prefers-reduced-motion:reduce){#settings.tune .tune-art i{animation:none}}
+@media(forced-colors:active){#settings.tune input[type=checkbox]{appearance:auto}}

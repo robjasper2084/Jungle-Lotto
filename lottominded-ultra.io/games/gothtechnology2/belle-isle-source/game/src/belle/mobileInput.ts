@@ -1,4 +1,11 @@
 /** Pointer ownership is independent for steering, looking and held buttons. */
+// Leave a narrow outer rim inert on larger buttons. Small targets keep their
+// full hit area, and a held action stays owned even after the thumb slides out.
+export function insideAction(x:number,y:number,width:number,height:number){
+ const inset=Math.max(0,Math.min(3,(Math.min(width,height)-44)/2));
+ return x>=inset&&x<=width-inset&&y>=inset&&y<=height-inset;
+}
+
 export class PointerTrack {
  id:number|null=null;x=0;y=0;
  begin(id:number,x:number,y:number){if(this.id!==null)return false;this.id=id;this.x=x;this.y=y;return true;}

@@ -1,5 +1,5 @@
 /* Belle Isle riding HUD: keep the horizon and route unobstructed. */
-:root{--hud-ink:#f1f7f3;--hud-muted:#d0dfda;--hud-accent:#9ceadd;--control-alpha:.45;--control-scale:1;--hud-edge:18px;--action-gap:12px;--action-size:68px}
+:root{--hud-ink:#f1f7f3;--hud-muted:#d0dfda;--hud-accent:#9ceadd;--control-alpha:.65;--control-scale:1;--hud-edge:18px;--action-gap:12px;--action-size:68px}
 body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}#game{touch-action:none;outline:none}
 .ride-header{inset:max(12px,env(safe-area-inset-top)) max(var(--hud-edge),env(safe-area-inset-right)) auto max(var(--hud-edge),env(safe-area-inset-left));gap:12px;align-items:flex-start}
 .ride-header>.location-chip{padding:10px 13px;border:1px solid #d2eae32e;border-left:2px solid var(--hud-accent);border-radius:4px;background:#102a3066;backdrop-filter:none;width:230px;max-width:calc(100vw - 240px);min-width:0;gap:3px;text-shadow:0 1px 3px #000b}
