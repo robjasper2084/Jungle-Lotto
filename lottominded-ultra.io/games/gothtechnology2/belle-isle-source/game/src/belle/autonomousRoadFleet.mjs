@@ -5,7 +5,8 @@ import {sample} from './carRoutes.mjs';
 // stationary cars in a moving lane or the mapped bicycle corridor.
 const PARKING_ROADS=new Set(['Casino Way','Strand Drive','Lakeside Drive','Sunset Drive','Riverbank Road','Fountain Drive','Picnic Way','Loiter Way','Muse Road','Vista Avenue','Central Avenue','Conservatory Drive']);
 const CHRYSLER_TRAFFIC=[
- {kind:'chrysler-black',x:850,z:1290}
+ // Cruise the north arc of Fountain Drive, separate from the Cadillac's Muse Road approach.
+ {kind:'chrysler-black',x:178,z:1260}
 ];
 export const ISLAND_CHRYSLERS=CHRYSLER_TRAFFIC.length;
 export const ISLAND_CADILLACS=1;
@@ -44,9 +45,37 @@ export function insideIsland(x,z,outline){
  }
  return inside;
 }
+// Group shoreline edges by their vertical extent for this query only. The
+// patrol circuit has thousands of samples. Test the same ray crossings, in
+// polygon order, without revisiting distant edges for every point.
+function shorelineTest(outline){
+ if(!Array.isArray(outline)||outline.length<32)return (x,z)=>insideIsland(x,z,outline);
+ let low=Infinity,high=-Infinity;
+ for(const p of outline){low=Math.min(low,p[1]);high=Math.max(high,p[1]);}
+ const step=(high-low)/128;
+ if(!(step>0&&Number.isFinite(step)))return (x,z)=>insideIsland(x,z,outline);
+ const rows=Array.from({length:128},()=>[]);
+ const row=z=>Math.min(127,Math.floor((z-low)/step));
+ for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+  const a=outline[i],b=outline[j];
+  if(a[1]===b[1])continue;
+  const first=row(Math.min(a[1],b[1])),last=row(Math.max(a[1],b[1]));
+  for(let k=first;k<=last;k++)rows[k].push(i);
+ }
+ return (x,z)=>{
+  if(!(z>=low&&z<high))return false;
+  let inside=false;
+  for(const i of rows[row(z)]){
+   const a=outline[i],b=outline[i===0?outline.length-1:i-1];
+   if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+  }
+  return inside;
+ };
+}
 export function islandTrafficPaths(paths,outline){
+ const contains=shorelineTest(outline);
  return paths.filter(path=>path.length>=160&&path.p?.length>2&&
-  path.p.every(p=>insideIsland(p.x,p.z,outline)));
+  path.p.every(p=>contains(p.x,p.z)));
 }
 const cadillacParkingPreference={x:515.56,z:1359.85};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

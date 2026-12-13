@@ -16,7 +16,8 @@ import river from '../../scripts/river-source-projection-20261212.json' with {ty
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
-import {reviewedExplorationSource} from './productionSourceProjection.test-support.ts';
+import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
+import {reviewedExplorationSource,reviewedIpadStartupSource} from './productionSourceProjection.test-support.ts';
 import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -386,7 +387,8 @@ test('autonomous additions reconstruct exact original world and reject every unp
 
 test('exact production additions reconstruct their prior pinned bytes and never accept unknown source',async()=>{
  for(const [file,pin] of Object.entries(productionProjectionInputs)){
-  const raw=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(raw);
+  const current=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(current);
+  const raw=reviewedIpadStartupSource(file,current);
   // A reviewed candidate must pass both exact historical source identities.
   // Independently reconstruct the intervening bytes before testing the old pin.
   const candidate=gpuCandidate.inputs[file];
@@ -409,10 +411,10 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   }
   assert.equal(collisionSourceBlob(productionRaw),pin.integratedBlob,'Raw reviewed production source '+file);
   assert.equal(collisionSourceBlob(reviewedProductionSource(file,productionRaw)),pin.previousBlob,'Original production-only projection '+file);
-  const projected=reviewedProductionSource(file,raw);
+  const projected=reviewedProductionSource(file,current);
   assert.equal(collisionSourceBlob(projected),pin.previousBlob,'Original reviewed source '+file);
-  assert.deepEqual(raw,original);
-  const changed=Buffer.concat([raw,Buffer.from('\n')]);
+  assert.deepEqual(current,original);
+  const changed=Buffer.concat([current,Buffer.from('\n')]);
   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown input must remain unqualified '+file);
   for(const edit of pin.edits){
    if(!edit.length)continue;
@@ -440,9 +442,23 @@ test('only exact forest staging and gate edits reconstruct the previous producti
  }
 });
 
+test('the iPad startup edits preserve exact historical inputs and reject mutations',async()=>{
+ for(const [file,pin] of Object.entries(ipadStartup.inputs)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url));
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
+  const previous=reviewedIpadStartupSource(file,raw);
+  assert.equal(collisionSourceBlob(previous),pin.previousBlob,file);
+  assert.deepEqual(reviewedIpadStartupSource(file,previous),previous);
+  for(const offset of [0,...pin.edits.map(edit=>edit.offset),raw.length-1]){
+   const mutated=Buffer.from(raw);mutated[offset]^=1;
+   assert.deepEqual(reviewedIpadStartupSource(file,mutated),mutated);
+  }
+ }
+});
+
 test('only the five river exploration additions reconstruct the exact shoreline world',async()=>{
  const file='src/belle/world.ts',pin=exploration.inputs[file];
- const raw=await readFile(new URL('../../'+file,import.meta.url));
+ const raw=reviewedIpadStartupSource(file,await readFile(new URL('../../'+file,import.meta.url)));
  assert.deepEqual(Object.keys(exploration.inputs),[file]);
  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
  assert.equal(pin.previousBlob,shore.inputs[file].integratedBlob);

@@ -1,3 +1,5 @@
+import {warmTrafficPrograms} from './sceneWarmup.ts';
+import {yieldStartupTask} from './startupWork.ts';
 import {takePatrolDraw} from './stagePatrol.ts';
 import {
  OrthographicCamera,Vector3,Vector4,WebGLRenderTarget,
@@ -6,6 +8,11 @@ import {
 import {GpuFrameGate} from './gpuFramePacing.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 import {verifyWarmDrawPrograms} from './landmarkPrograms.ts';
+
+// A private preparation camera can request prelinking for one covered view.
+// Consume it before yielding so the restore-to-spawn pass stays unchanged.
+const prelinkViews=new WeakSet<Camera>();
+export function queueLaunchPrelink(view:Camera){prelinkViews.add(view);}
 
 /** Prepare Three's real depth programs while the ride selector covers the view.
  * compile() only visits color materials. The shadow pass chooses its own
@@ -19,6 +26,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
   :undefined;
  if(!light&&!launchView)return;
  const stageColour=launchView?takePatrolDraw(launchView):undefined;
+ const prelink=launchView&&prelinkViews.delete(launchView)?new Set<Object3D>():undefined;
  const camera=new OrthographicCamera(-20,20,20,-20,.1,300);
  camera.position.set(x,120,z+12);camera.lookAt(x,0,z);
  const target=light?new WebGLRenderTarget(1,1):undefined;
@@ -51,7 +59,11 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    renderer.renderBufferDirect=function(view,drawScene,geometry,material,object,group){
     // Three r185 passes a null scene for a depth draw. Submit only the first
     // triangle so the driver prepares the actual vertex and depth pipeline.
-    if(drawScene!==null)return;
+    if(drawScene!==null){
+     // Three has already applied LOD, layers, visibility and frustum tests.
+     if(drawScene===scene&&view===launchView)prelink?.add(object);
+     return;
+    }
     drawSample(3,view,drawScene,geometry,material,object,group);
    };
    renderer.setRenderTarget(target);
@@ -70,6 +82,15 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
    // launch view can also exercise full-viewport rasterization and resolve.
    renderer.renderBufferDirect=draw;
    renderer.setRenderTarget(null);
+   if(prelink){
+    // Smooth has no depth traversal. Limit that case to the selected model.
+    if(!target)rider.traverseVisible(o=>{if('material' in o&&launchView.layers.test(o.layers))prelink.add(o);});
+    await yieldStartupTask();
+    assertPreparationEpoch(renderer,epoch);
+    await warmTrafficPrograms(renderer,[...prelink],launchView,scene,true);
+    await yieldStartupTask();
+    assertPreparationEpoch(renderer,epoch);
+   }
    if(!fullLaunchDraw)renderer.setScissor(0,0,1,1);
    renderer.setScissorTest(!fullLaunchDraw);
    const restore=stageColour?.();
@@ -84,6 +105,16 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
       }
       const primitiveSize='isPoints' in object?1:'isLine' in object?2:3;
       drawSample(primitiveSize,view,drawScene,geometry,material,object,group);
+     };
+    }
+    if(prelink&&!softwareStartup&&!desktopMetal){
+     // WebKit can otherwise accumulate the entire cold bridge view up to
+     // fenceSync. Flush inside the same render, preserving every draw, its
+     // order, target, coverage and hooks. The final GPU gate is unchanged.
+     let submitted=0;
+     renderer.renderBufferDirect=function(view,world,geometry,material,object,group){
+      draw.call(this,view,world,geometry,material,object,group);
+      if(view===launchView&&world===scene&&++submitted%16===0)gl.flush();
      };
     }
     if(softwareStartup&&!fullLaunchDraw)await submitSoftwareView(renderer,scene,launchView,epoch,x,z);

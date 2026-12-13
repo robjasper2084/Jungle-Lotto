@@ -80,6 +80,24 @@ test('WJLB exposes current track data only while the chosen broadcast is live',a
  radio.select(tracks[2]);await flush();assert.equal(radio.identity,'');
  radio.dispose();
 });
+test('a WJLB metadata gap clears the old title and recovers without restarting audio',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {media,radio,tracks}=tuner();
+ t.after(()=>radio.dispose());
+ const responses=[Response.json({title:'First'}),new Response(null,{status:410}),Response.json({title:'Next'})];
+ const fetches=t.mock.method(globalThis,'fetch',async()=>responses.shift());
+ radio.select(tracks[1],true);await flush();
+ assert.equal(radio.identity,'First');
+ for(const title of ['','Next']){
+  t.mock.timers.tick(30000);await flush();
+  assert.equal(radio.identity,title);
+  assert.equal(radio.signal,'Live');
+  assert.equal(media.src,tracks[1].url);
+  assert.equal(media.starts,1);
+ }
+ radio.suspend(true);t.mock.timers.tick(30000);await flush();
+ assert.equal(fetches.mock.callCount(),3);
+});
 test('station changes release stale callbacks and a failed signal can be retried',async t=>{
  t.mock.method(globalThis,'fetch',async()=>{throw Error('metadata offline');});
  const {media,radio,tracks}=tuner();

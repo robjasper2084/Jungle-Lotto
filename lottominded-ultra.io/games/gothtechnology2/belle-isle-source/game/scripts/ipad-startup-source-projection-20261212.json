@@ -1,0 +1,209 @@
+{
+  "description": "Reverse the exact iPad startup edits for historical replays only. Runtime and current release checks use the integrated source.",
+  "inputs": {
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "9e21de15712ed280b67aa436900509fbd46fec22",
+      "previousBlob": "bc112581e1c7c32f4598a6677ed0140d448ad49e",
+      "edits": [
+        {
+          "offset": 2146,
+          "length": 566,
+          "currentText": "// Avoid putting the entire island's cold shader queue into one WebKit task.\n// Preserve submission order and keep the live scene as the sole light source.\nasync function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Camera,scene:Scene){\n const epoch=preparationEpoch(renderer);\n for(let i=0;i<meshes.length;i+=48){\n  if(i)await yieldStartupTask();\n  assertPreparationEpoch(renderer,epoch);\n  renderer.compile!(new IslandWarmupRoot(meshes.slice(i,i+48)),camera,scene);\n  renderer.getContext!().flush();\n }\n assertPreparationEpoch(renderer,epoch);\n}\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2796,
+          "length": 124,
+          "currentText": "export async function warmTrafficPrograms(renderer:WebGLRenderer,meshes:Object3D[],camera:Camera,scene:Scene,tablet=false){\n",
+          "previousText": "export async function warmTrafficPrograms(renderer:WebGLRenderer,meshes:Object3D[],camera:Camera,scene:Scene){\n"
+        },
+        {
+          "offset": 2947,
+          "length": 193,
+          "currentText": " if(tablet&&meshes.length>48){\n  const epoch=preparationEpoch(renderer);\n  await submitTabletBatches(renderer,meshes,camera,scene);\n  await verifyWarmDrawPrograms(renderer,epoch);\n  return;\n }\n",
+          "previousText": ""
+        },
+        {
+          "offset": 3737,
+          "length": 175,
+          "currentText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false){\n",
+          "previousText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D){\n"
+        },
+        {
+          "offset": 6440,
+          "length": 397,
+          "currentText": "  // A long-running WebKit link must not hide unrelated completed programs.\n  // Rotate a bounded snapshot of the queue so one poll never spins on a\n  // handle, and a driver without parallel compilation stays serial.\n  let remaining=tablet&&extension?Math.min(16,pending.size):pending.size;\n  for(const [entry,receipt] of pending){\n   if(remaining--===0)break;\n   const {handle,reflect}=receipt;\n",
+          "previousText": "  for(const [entry,{handle,reflect}] of pending){\n"
+        },
+        {
+          "offset": 7235,
+          "length": 233,
+          "currentText": "    checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n    if(!complete){\n     if(!tablet)break;\n     pending.delete(entry);pending.set(entry,receipt);\n     if(performance.now()-sliceStart>=8)break;\n     continue;\n    }\n",
+          "previousText": "    checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);if(!complete)break;\n"
+        },
+        {
+          "offset": 9165,
+          "length": 23,
+          "currentText": " private tablet=false;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 10071,
+          "length": 58,
+          "currentText": " primeIsland(tablet=false){\n  if(tablet)this.tablet=true;\n",
+          "previousText": " primeIsland(){\n"
+        },
+        {
+          "offset": 10315,
+          "length": 205,
+          "currentText": "  if(tablet){\n   const meshes:Object3D[]=[];\n   this.scene.traverse(object=>{if('material' in object)meshes.push(object);});\n   return submitTabletBatches(this.renderer,meshes,this.camera,this.scene);\n  }\n",
+          "previousText": ""
+        },
+        {
+          "offset": 14538,
+          "length": 146,
+          "currentText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,this.tablet),cancel.signal);\n",
+          "previousText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model),cancel.signal);\n"
+        }
+      ]
+    },
+    "src/belle/terrain.ts": {
+      "integratedBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
+      "previousBlob": "a9e34bcec9fd80bc8681871989df80401efb8d49",
+      "edits": [
+        {
+          "offset": 7027,
+          "length": 82,
+          "currentText": "   list.push(b);this.boulderCells.set(key,list);this.rockNeighbourhood=undefined;\n",
+          "previousText": "   list.push(b);this.boulderCells.set(key,list);\n"
+        },
+        {
+          "offset": 7895,
+          "length": 240,
+          "currentText": " // The fifteen chassis samples and their substeps usually share one grid\n // neighbourhood. Cache its exact bucket order, never the collision result.\n private rockNeighbourhood?:{ix:number;iz:number;pad:number;cells:BoulderCollision[][]};\n",
+          "previousText": ""
+        },
+        {
+          "offset": 8280,
+          "length": 343,
+          "currentText": "  let nearby=this.rockNeighbourhood;\n  if(!nearby||nearby.ix!==ix||nearby.iz!==iz||nearby.pad!==pad){\n   const cells:BoulderCollision[][]=[];\n   for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++){\n    const cell=this.boulderCells.get(i+','+j);\n    if(cell)cells.push(cell);\n   }\n   this.rockNeighbourhood=nearby={ix,iz,pad,cells};\n",
+          "previousText": "  for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++){\n   for(const b of this.boulderCells.get(i+','+j)||[])if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;\n"
+        },
+        {
+          "offset": 8627,
+          "length": 109,
+          "currentText": "  for(const cell of nearby.cells)for(const b of cell)if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 11590,
+          "length": 819,
+          "currentText": " obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.abs(x-m.x)<=m.radius+margin&&Math.hypot(x-m.x,z-m.z)<m.radius+margin); }\n",
+          "previousText": " obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin); }\n"
+        }
+      ]
+    },
+    "src/belle/world.ts": {
+      "integratedBlob": "3dffde18f27b00f0f51abcba8ee9b91872694d88",
+      "previousBlob": "c096a274d6783a846f47a406b3390ff244acc476",
+      "edits": [
+        {
+          "offset": 922,
+          "length": 233,
+          "currentText": "import {WorldFrameWork,freezeStaticWorldTransforms,ShadowMapCadence,directionalCasterEligible,ScenePreparationQueue,prepareSceneAsset,softwareWebGLRenderer,deferredSceneryRadius,islandRenderOrder} from './worldPerformancePolicy.ts';\n",
+          "previousText": "import {WorldFrameWork,ShadowMapCadence,directionalCasterEligible,ScenePreparationQueue,prepareSceneAsset,softwareWebGLRenderer,deferredSceneryRadius,islandRenderOrder} from './worldPerformancePolicy.ts';\n"
+        },
+        {
+          "offset": 8462,
+          "length": 181,
+          "currentText": "export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:ParkMap,terrain:ParkTerrain,status:(s:string)=>void,renderProbe?:NatureRenderProbe,appleTablet=false){\n",
+          "previousText": "export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:ParkMap,terrain:ParkTerrain,status:(s:string)=>void,renderProbe?:NatureRenderProbe){\n"
+        },
+        {
+          "offset": 9521,
+          "length": 569,
+          "currentText": " const photoMode=import.meta.env.VITE_JEFFERSON_PHOTO_PREVIEW;\n // A missing optional facade must never prevent the rest of the island from loading.\n const loadWalls=()=>import('./jeffersonPhotoMaterials.ts')\n  .then(({loadJeffersonPhotoMaterials})=>loadJeffersonPhotoMaterials(renderer,photoMode))\n  .catch((error:unknown)=>{console.warn('Using the original Jefferson masonry.',error);return undefined;});\n // Overlap the serial KTX2 worker with sky and surface setup. Attach in original order.\n const earlyWalls=appleTablet&&photoMode==='ktx2'?loadWalls():undefined;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 10301,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 13056,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 13207,
+          "length": 93,
+          "currentText": " const photoWalls=await (earlyWalls??loadWalls());\n if(appleTablet)await yieldStartupTask();\n",
+          "previousText": " const photoMode=import.meta.env.VITE_JEFFERSON_PHOTO_PREVIEW;\n // A missing optional facade must never prevent the rest of the island from loading.\n const photoWalls=await import('./jeffersonPhotoMaterials.ts')\n  .then(({loadJeffersonPhotoMaterials})=>loadJeffersonPhotoMaterials(renderer,photoMode))\n  .catch((error:unknown)=>{console.warn('Using the original Jefferson masonry.',error);return undefined;});\n"
+        },
+        {
+          "offset": 13857,
+          "length": 382,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n const shoreStrata=addShoreStrata(scene,data,rockSkins.scree);\n if(appleTablet)await yieldStartupTask();\n const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);\n if(appleTablet)await yieldStartupTask();\n",
+          "previousText": " const shoreStrata=addShoreStrata(scene,data,rockSkins.scree),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);\n"
+        },
+        {
+          "offset": 18215,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 18432,
+          "length": 829,
+          "currentText": " status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0;await yieldStartupTask();\n",
+          "previousText": " status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain):undefined;streetPlan.boxes.length=0;await yieldStartupTask();\n"
+        },
+        {
+          "offset": 31431,
+          "length": 1232,
+          "currentText": " status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false);\n if(appleTablet)await yieldStartupTask();\n const islandLife=(!wildlifePreview||livingIslandPreview)?addLivingFauna(scene,data,terrain,nature.treeSites):undefined;const wildlife=wildlifePreview?addIslandWildlife(scene,data,terrain,nature.treeSites):undefined;\n if(appleTablet)await yieldStartupTask();\n const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await loadRockReview():undefined;\n if(appleTablet)await yieldStartupTask();\n const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene);\n if(appleTablet)await yieldStartupTask();\n const oudolf=addOudolfDetails(scene,data,grass);const lakeHabitat=await addLakeHabitat(scene);let lastX=Infinity,lastZ=Infinity;\n",
+          "previousText": " status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false);const islandLife=(!wildlifePreview||livingIslandPreview)?addLivingFauna(scene,data,terrain,nature.treeSites):undefined;const wildlife=wildlifePreview?addIslandWildlife(scene,data,terrain,nature.treeSites):undefined;const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await loadRockReview():undefined;const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene);const oudolf=addOudolfDetails(scene,data,grass);const lakeHabitat=await addLakeHabitat(scene);let lastX=Infinity,lastZ=Infinity;\n"
+        },
+        {
+          "offset": 33035,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 33130,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 33308,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 34414,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 35607,
+          "length": 42,
+          "currentText": " if(appleTablet)await yieldStartupTask();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 36150,
+          "length": 78,
+          "currentText": " freezeStaticWorldTransforms([landmarks.scene,skyline.scene,historic.scene]);\n",
+          "previousText": " for(const staticRoot of [landmarks.scene,skyline.scene,historic.scene]){staticRoot.updateMatrixWorld(true);staticRoot.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false;});}\n"
+        }
+      ]
+    }
+  }
+}
