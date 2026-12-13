@@ -312,7 +312,9 @@ export class CoopSession{
     }
     this.cameraEye.copy(this.cameraTarget).add(new T.Vector3(-Math.sin(yaw)*distance,height,-Math.cos(yaw)*distance));
     this.cameraEye.y=Math.max(this.cameraEye.y,this.terrain.height(this.cameraEye.x,this.cameraEye.z,p.y)+.6);
-    const delta=this.cameraEye.clone().sub(this.cameraTarget),rayDistance=delta.length();delta.normalize();const hit=this.terrain.raycastObstacle(this.cameraTarget,delta,rayDistance,.18);
+    const delta=this.cameraEye.clone().sub(this.cameraTarget),rayDistance=delta.length();delta.normalize();
+    const airborne=this.simulation.mounted[seat]&&this.simulation.hovers[seat]?.collisionLayer==='aircraft';
+    const hit=airborne&&this.terrain.raycastFlight?this.terrain.raycastFlight(this.cameraTarget,delta,rayDistance,.18,'aircraft'):this.terrain.raycastObstacle(this.cameraTarget,delta,rayDistance,.18);
     if(hit!==null)this.cameraEye.copy(this.cameraTarget).addScaledVector(delta,Math.max(.2,hit-.2));
    }
    placeCoopCamera(actor.camera,this.cameraEye,this.cameraTarget,seconds,actor.firstPerson,actor.snap,!!reduced,Boolean(this.simulation.mounted[seat]&&actor.vehicleModel));

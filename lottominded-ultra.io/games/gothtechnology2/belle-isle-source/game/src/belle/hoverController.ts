@@ -3,7 +3,7 @@ import {JETSON_EXIT_DISTANCE,JETSON_PAD_POSITIONS,JETSON_RADIUS,JETSON_SCALE,JET
 import {LEGACY_FLIGHT_CEILING,verticalFlight,flightDensity} from './verticalFlightController.ts';
 import {THRUST_PROFILES,thrustAcceleration,groundWindScale,levelToward,thrustCameraVibration,type HoverThrustMode,type HoverThrustProfile} from './hoverThrustProfile.ts';
 import {inside} from './terrain.ts';
-import type {ParkTerrain} from './terrain.ts';
+import type {ParkTerrain,FlightCollisionLayer} from './terrain.ts';
 import {HOVER_TOP_SPEED,mphToMps,speedMph} from './speedUnits.ts';
 import {WINGMAN} from './wingman.ts';
 import type {CorleoAnimationState} from './vehicles/corleoState.ts';
@@ -72,6 +72,7 @@ export class HoverController {
   pose:HoverPose;
   clearance=.18;
   flying=false;
+  get collisionLayer():FlightCollisionLayer{return this.flying?'aircraft':'solid';}
   landed=true;
   collision=false;
   impactSpeed=0;hazard=false;private hazardClock=0;
@@ -151,7 +152,7 @@ export class HoverController {
       const px=x+JETSON_SCALE*(c*u+s*v),pz=z+JETSON_SCALE*(c*v-s*u);
       if(!this.terrain.land(px,pz)||Math.abs(this.terrain.height(px,pz)-y)>.22)return false;
     }
-    return this.verticalRay(true,{x,y:y+.12,z},{x:0,y:1,z:0},JETSON_TOP+1.4,JETSON_RADIUS)===null;
+    return this.verticalRay(true,{x,y:y+.12,z},{x:0,y:1,z:0},JETSON_TOP+1.4,JETSON_RADIUS,'solid')===null;
   }
   private liftAcceleration(dt:number,input:HoverInput,supportHeight:number,profile?:HoverThrustProfile){
     const p=this.pose;
@@ -178,8 +179,8 @@ export class HoverController {
     const damping=groundFollow*7.8+(1-groundFollow)*2*profile.altitudeRate*profile.altitudeDamping;
     return (height-p.y)*stiffness-(this.verticalSpeed-terrainRise*groundFollow)*damping;
   }
-  private verticalRay(includePeers:boolean,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number){
-    const terrainHit=this.terrain.raycastFlight(o,d,max,half);
+  private verticalRay(includePeers:boolean,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half:number,layer:FlightCollisionLayer=this.collisionLayer){
+    const terrainHit=this.terrain.raycastFlight(o,d,max,half,layer);
     if(!includePeers)return terrainHit;
     const obstacleHit=this.obstacle?.(o,d,max,half)??null;
     return terrainHit===null?obstacleHit:obstacleHit===null?terrainHit:Math.min(terrainHit,obstacleHit);
@@ -327,12 +328,12 @@ export class HoverController {
       const reach=distance+1.3;
       for(const h of hull?[-.10,.65,1.35,JETSON_TOP]:[.22,.95,1.85]){
         const origin={x:p.x,y:p.y+h,z:p.z};
-        const hit=this.terrain.raycastFlight(origin,direction,reach,radius);
+        const hit=this.terrain.raycastFlight(origin,direction,reach,radius,this.collisionLayer);
         if(hit!==null||this.obstacle?.(origin,direction,reach,radius)!=null){blocked=true;break;}
       }
     }
     if(blocked){this.impactSpeed=Math.max(this.impactSpeed,Math.hypot(this.vx,this.vz));this.vx=this.vz=this.windX=this.windZ=0;this.clearDriveInput();this.collision=true;this.cancelCruise();this.throttleDemand=this.wingmanBoost=0;}else{p.x+=dx;p.z+=dz;}
-    if(this.hazardClock<=0){this.hazardClock=.18;this.hazard=!blocked&&distance>.001&&this.terrain.raycastFlight({x:p.x,y:p.y+.95,z:p.z},{x:dx/distance,y:0,z:dz/distance},Math.min(18,Math.hypot(this.vx,this.vz)*.65+2),radius)!==null;}
+    if(this.hazardClock<=0){this.hazardClock=.18;this.hazard=!blocked&&distance>.001&&this.terrain.raycastFlight({x:p.x,y:p.y+.95,z:p.z},{x:dx/distance,y:0,z:dz/distance},Math.min(18,Math.hypot(this.vx,this.vz)*.65+2),radius,this.collisionLayer)!==null;}
     p.heading=heading;p.speed=Math.hypot(this.vx,this.vz)*((this.vx*sin+this.vz*cos)<-.05?-1:1);
     // Keep the complete craft above the support surface at ramps and bridge transitions.
     const contact=this.support();p.y=Math.max(p.y,contact.height+.15);
@@ -357,7 +358,7 @@ export class HoverController {
     if(!this.landed||Math.abs(this.pose.speed)>.1||!this.terrain.land(this.pose.x,this.pose.z))return null;
     const p=this.pose;
     // The hinged canopy reaches 2.75 m above the origin when fully open.
-    if(this.jetsonHull&&this.verticalRay(true,{x:p.x,y:p.y+1.6,z:p.z},{x:0,y:1,z:0},1.3,1.65)!==null)return null;
+    if(this.jetsonHull&&this.verticalRay(true,{x:p.x,y:p.y+1.6,z:p.z},{x:0,y:1,z:0},1.3,1.65,'solid')!==null)return null;
     for(const side of [1,-1]){
       const distance=this.jetsonHull?JETSON_EXIT_DISTANCE:2;
       const d={x:Math.cos(p.heading)*side,y:0,z:-Math.sin(p.heading)*side};
@@ -365,8 +366,8 @@ export class HoverController {
       if(this.jetsonHull){
         const y=this.terrain.height(x,z);
         if(Math.abs(y-(p.y-.18))>.5)continue;
-        if(this.verticalRay(true,{x,y:y+.1,z},{x:0,y:1,z:0},1.9,.5)!==null)continue;
-        if(this.verticalRay(true,{x:p.x,y:p.y+.75,z:p.z},d,distance,.45)!==null)continue;
+        if(this.verticalRay(true,{x,y:y+.1,z},{x:0,y:1,z:0},1.9,.5,'solid')!==null)continue;
+        if(this.verticalRay(true,{x:p.x,y:p.y+.75,z:p.z},d,distance,.45,'solid')!==null)continue;
       }
       if(this.terrain.land(x,z)&&!this.terrain.obstructed(x,z,.5))return{x,y:this.terrain.height(x,z),z,heading:p.heading};
     }

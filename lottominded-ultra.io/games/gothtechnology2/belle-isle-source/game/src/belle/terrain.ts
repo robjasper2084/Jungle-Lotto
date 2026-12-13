@@ -28,6 +28,7 @@ export type ParkMap={lagoonHabitat?:{id:string;view:Point;look:Point;description
 /** Cached bounds reject distant geometry before the exact, unchanged point/segment tests. */
 type Bounds={minX:number;maxX:number;minZ:number;maxZ:number};
 type ObstacleVector={x:number;y:number;z:number};
+export type FlightCollisionLayer='solid'|'aircraft';
 function bounds(points:Point[],padding=0):Bounds{let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;for(const [x,z]of points){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}return{minX:minX-padding,maxX:maxX+padding,minZ:minZ-padding,maxZ:maxZ+padding};}
 function inBounds(b:Bounds,x:number,z:number){return x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;}
 const POLYGON_BAND_METRES=32,MAX_POLYGON_BANDS=4096,MAX_POLYGON_EDGE_REFERENCES=65536;
@@ -168,9 +169,11 @@ export class ParkTerrain implements TerrainSampler{
  /** Exact support geometry is checked by the actor before excluding its broad
   * rock cylinder. Buildings, gates, trees and every other rock remain solid. */
  raycastWithRockSupport(o:ObstacleVector,d:ObstacleVector,max:number,half:number,supportRocks:readonly RockSupportCenter[]){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,supportRocks);}
- raycastFlight(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1.35){return this.obstacleRay(o,d,max,half,true);}
+ // This query is also used by boats, Corleo and weather. Only an explicitly
+ // airborne aircraft may pass through the conservatory's ground footprints.
+ raycastFlight(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1.35,layer:FlightCollisionLayer='solid'){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,undefined,layer);}
  raycastCompanion(o:ObstacleVector,d:ObstacleVector,max:number,half=.24){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,true);}
- private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]|boolean){
+ private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]|boolean,layer:FlightCollisionLayer='solid'){
   // Conservative swept bounds only reject buildings the ray cannot reach. Keep
   // the existing slab/polygon tests and their order, including appended towers.
   const endX=o.x+d.x*max,endZ=o.z+d.z*max;
@@ -180,7 +183,7 @@ export class ParkTerrain implements TerrainSampler{
   let hit=Math.min(this.smallBridges.ray(o,d,max,half)??max+1,bridgeRay(this.map,o,d,max,half)??max+1, this.flightSolids.ray(o,d,max,half,supportRocks)??max+1,playgroundRay(o,d,max,half,flight)??max+1,yachtRay(o,d,max,half,flight)??max+1,this.facilities.ray(o,d,max,half)??max+1,this.activityCollision.ray(o,d,max,half)??max+1,lagoonBridgeRay(this.lagoonRails,o,d,max,half)??max+1);for(const b of boxes){if(bounded&&(maxX<b.minX-half||minX>b.maxX+half||maxZ<b.minZ-half||minZ>b.maxZ+half))continue;const base=b.base??2;if(Math.min(o.y,o.y+d.y*max)>base+b.height+.2||Math.max(o.y,o.y+d.y*max)<base)continue;let t0=0,t1=max;for(const [p,v,lo,hi]of [[o.x,d.x,b.minX-half,b.maxX+half],[o.z,d.z,b.minZ-half,b.maxZ+half],[o.y,d.y,base,base+b.height]]){if(Math.abs(v)<1e-7){if(p<lo||p>hi){t0=max+1;break;}}else{const a=(lo-p)/v,c=(hi-p)/v;t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));}}if(t0<=t1&&t0<hit){if(!b.points)hit=t0;else{const end=Math.min(t1,max),steps=Math.max(1,Math.ceil((end-t0)/.15));for(let i=0;i<=steps;i++){const t=t0+(end-t0)*i/steps,x=o.x+d.x*t,z=o.z+d.z*t;if(inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=half)){hit=t;break;}}}}}
 
  for(const m of this.monuments){const t=rayMonument(o,d,max,m,half);if(t!==null&&t<hit)hit=t;}
- if(this.map.conservatory){const t=greenhouseRay(this.map.conservatory,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
+ if(this.map.conservatory){const t=greenhouseRay(this.map.conservatory,o,d,Math.min(max,hit),half,layer==='aircraft');if(t!==null&&t<hit)hit=t;}
  if(this.map.aquarium){const t=aquariumRay(this.map.aquarium,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
  if(this.map.dossin){const t=dossinRay(this.map.dossin,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}
  // Keep riders on the bridge deck and out of river/lagoon water.

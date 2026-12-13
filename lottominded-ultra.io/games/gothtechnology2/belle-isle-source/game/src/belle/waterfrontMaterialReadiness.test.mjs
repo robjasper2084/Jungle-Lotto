@@ -16,6 +16,8 @@ import river from '../../scripts/river-source-projection-20261212.json' with {ty
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
+import flight from '../../scripts/flight-source-projection-20261212.json' with {type:'json'};
+import {reviewedFlightSource} from './productionSourceProjection.test-support.ts';
 import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
 import {reviewedExplorationSource,reviewedIpadStartupSource} from './productionSourceProjection.test-support.ts';
 import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
@@ -444,7 +446,7 @@ test('only exact forest staging and gate edits reconstruct the previous producti
 
 test('the iPad startup edits preserve exact historical inputs and reject mutations',async()=>{
  for(const [file,pin] of Object.entries(ipadStartup.inputs)){
-  const raw=await readFile(new URL('../../'+file,import.meta.url));
+  const raw=reviewedFlightSource(file,await readFile(new URL('../../'+file,import.meta.url)));
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const previous=reviewedIpadStartupSource(file,raw);
   assert.equal(collisionSourceBlob(previous),pin.previousBlob,file);
@@ -506,5 +508,69 @@ test('only the three reviewed river edits reconstruct the forest world source',a
   const mutated=Buffer.from(raw);mutated[offset]^=1;
   assert.deepEqual(reviewedRiverSource(file,mutated),mutated);
   assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+});
+
+test('only exact flight-layer edits reconstruct both previous ground collision authorities',async()=>{
+ const previous={
+  'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
+  'src/belle/conservatory.ts':'53ae65b524885e030fab6ae9ab3c989d7ddd638c',
+ };
+ const beforeIpad={
+  'src/belle/terrain.ts':'a9e34bcec9fd80bc8681871989df80401efb8d49',
+  'src/belle/conservatory.ts':'53ae65b524885e030fab6ae9ab3c989d7ddd638c',
+ };
+ const archived={
+  'src/belle/terrain.ts':'41726e77171ac9e866510b169927e935d6dfefaf',
+  'src/belle/conservatory.ts':'4248bea127d6ef895f2c4b92c7720ec4f2aa9182',
+ };
+ assert.equal(flight.base,'923357f73ae8c05fb74fcc44cdc4a6741939ec85');
+ assert.deepEqual(Object.keys(flight.inputs),Object.keys(previous),'Only the two changed historical collision authorities are projected');
+ for(const [file,pin]of Object.entries(flight.inputs)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,'Exact reviewed flight source '+file);
+  assert.equal(pin.previousBlob,previous[file],'Prior collision authority is immutable '+file);
+  assert.equal(pin.edits.length,4,'Four exact source spans implement the reviewed flight policy '+file);
+  let cursor=0;const sections=[];
+  for(const [index,edit]of pin.edits.entries()){
+   assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>0&&edit.offset>=cursor&&edit.offset+edit.length<=raw.length,'Valid flight edit '+file+' '+index);
+   assert.equal(Buffer.byteLength(edit.currentText),edit.length,'Exact flight edit byte length '+file+' '+index);
+   assert.deepEqual(raw.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText),'Exact flight preimage '+file+' '+index);
+   sections.push(raw.subarray(cursor,edit.offset),Buffer.from(edit.previousText));cursor=edit.offset+edit.length;
+  }
+  sections.push(raw.subarray(cursor));const restored=Buffer.concat(sections);
+  assert.equal(collisionSourceBlob(restored),previous[file],'Independent reverse projection preserves every prior byte '+file);
+  assert.deepEqual(reviewedFlightSource(file,raw),restored);
+  if(file==='src/belle/terrain.ts')assert.equal(pin.previousBlob,ipadStartup.inputs[file].integratedBlob,'Flight and iPad terrain receipts form an exact chain');
+  assert.equal(collisionSourceBlob(reviewedIpadStartupSource(file,restored)),beforeIpad[file],'Original pre-iPad collision authority remains immutable '+file);
+  assert.deepEqual(reviewedProductionSource(file,raw),reviewedProductionSource(file,restored));
+  assert.deepEqual(reviewedFlightSource(file,restored),restored,'Previous input is not projected twice '+file);
+  assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),archived[file],'Archived route loads its original authority '+file);
+  assert.deepEqual(historicalCollisionSource(file,raw),historicalCollisionSource(file,restored));
+  assert.deepEqual(reviewedFlightSource('src/belle/unreviewed.ts',raw),raw,'Unknown file cannot use a flight receipt');
+  assert.deepEqual(raw,saved,'Projection cannot mutate current runtime source '+file);
+ }
+});
+
+test('flight projection rejects changed spans, adjacent bytes, unknown bytes and extra source',async()=>{
+ for(const [file,pin]of Object.entries(flight.inputs)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url));
+  const offsets=new Set([0,raw.length-1,...pin.edits.flatMap(edit=>[edit.offset-1,edit.offset,edit.offset+edit.length-1,edit.offset+edit.length])]);
+  const mutations=[Buffer.concat([raw,Buffer.from('\n')])];
+  for(const offset of offsets){
+   assert(offset>=0&&offset<raw.length,'Negative control addresses an existing byte '+file);
+   const changed=Buffer.from(raw);changed[offset]^=1;mutations.push(changed);
+  }
+  for(const edit of pin.edits){
+   mutations.push(Buffer.concat([raw.subarray(0,edit.offset),raw.subarray(edit.offset+edit.length)]));
+   mutations.push(Buffer.concat([raw.subarray(0,edit.offset),Buffer.from(edit.currentText),raw.subarray(edit.offset)]));
+  }
+  for(const changed of mutations){
+   assert.notDeepEqual(changed,raw,'Negative control changes reviewed flight bytes '+file);
+   assert.deepEqual(reviewedFlightSource(file,changed),changed,'Unknown input cannot qualify for flight projection '+file);
+   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown flight input cannot enter prior projections '+file);
+   assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed (wildlife source|integrated collision source)/);
+   if(file==='src/belle/terrain.ts')for(const parent of ['branch','main'])assert.throws(()=>mergedParentSource(file,changed,parent),/Exact reviewed merged source/);
+  }
  }
 });

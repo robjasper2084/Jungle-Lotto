@@ -360,3 +360,121 @@ The hosted activity archive ID is `16397303901`. Its SHA-256 and diagnostic read
 The native reports are from artifacts `16402732163` (desktop, SHA-256 `77f7adc5152683c8d0af173415cc1393a8af6a3f1e325e15ef7233b952ab72b3`) and `16402535086` (emulated phone, SHA-256 `eff02bb9aac59aff1b3086651e17cabee8e40b652818ad118e0b2ff103f26aa8`). In each, the link observer had two unconfirmed programs. Those counts alone do not identify the cause of the fence timeout. The same warmup source file is present in #400.
 
 The local Pages build used the six flags in `.github/workflows/pages.yml`, the PR merge SHA for release URLs, and the game lockfile SHA-256 `8c3c44d95844bb254dba2d5deb9ebac2ebb4bc57b177f47f51f53fd4edfc9345`. The historical and local environments differ. The original 90-second ride, physical M1 iPad checks and final packaged-byte measurement remain outstanding.
+
+## Greenhouse flight clearance candidate · December 12, 2026
+
+Implementation and architecture review: GPT-6 Astra Pro. The regression worker
+was configured as `gpt-6.2-sol` with medium reasoning. Work is isolated on
+`upgrade-redesign`, based on production `8b511b87e599b73bebd3b18ddde71f3188e16f58`.
+This task owns the seven collision/controller/camera source changes listed in
+`PERFORMANCE_BASELINE.json`; existing release and GPU work remains separate.
+
+### Verified cause and correction
+
+The Conservatory is centered at X 1330.8 / Z 1174.7. Its wall, plant-bed,
+furniture and legacy garden-wall collision tests use two-dimensional ground
+footprints. Applying those footprints to airborne sweeps creates obstacles
+without a height limit. On the exact base above, a 15 m sweep from greenhouse
+local [-24, 3] toward [-9, 3] reports the same 6.534653465346643 m collision at
+world Y 3, 30, 80 and 399. An upward sweep from X 1333.73 / Y 80 / Z 1206.065
+reports an immediate zero-distance collision.
+
+`raycastFlight` now accepts an explicit `solid` or `aircraft` collision layer,
+with the original solid behavior as its default. Airborne Hoverbike, Jetson
+and drone movement, hazard checks, solo/co-op cameras and wingman clearance
+use the aircraft layer. The same measured sweeps return no hit in that layer.
+Default solid queries retain their original distances.
+
+Only the unbounded Conservatory ground footprints are pass-through for flight.
+The height-bounded gazebo, sign and pond gate remain physical. Ground riders,
+Corleo, boats, weather shelter, companion and ordinary camera queries retain
+their original behavior. The aircraft policy persists through landing descent
+and returns to solid at touchdown; Jetson placement and exit probes explicitly
+request solid collision, including when an earlier flight left stale state.
+
+This implementation uses analytic collision queries. No flight NavMesh,
+Force Land/Hard Stop trigger or GreenhouseGlass tag exists in these paths.
+The diagnosed obstruction does not require changing the terrain height
+function, mesh, bridge geometry or existing 399 m exploration ceiling.
+
+### Measured checks
+
+On Linux x64 with Node 24.24.0, the initial regression run on the unchanged
+base produced 10 passes and nine expected failures. The final targeted runs
+passed **199 tests, with zero failures and zero skips**:
+
+| Group | Passed |
+| --- | ---: |
+| Flight collision, including 15 added regressions, and real walking through all five greenhouse rooms | 23 |
+| Existing flight, terrain, bridge, building and Conservatory regressions | 105 |
+| Co-op, wingman, weather shelter and Jetson integration | 71 |
+
+The added cases exercise horizontal movement with reduced motion both on and
+off, upward/downward motion, touchdown/relaunch, ground query isolation, Corleo
+blocking and retained exterior/bridge/tree/building collision. Existing flight
+ceiling tests still complete the 399 m climb and descent. Original test runner
+registrations, assertions, acceptance drivers and deadlines were not changed.
+
+`npm run check` and the default `npm run build` passed. After restoring the two
+tracked sibling avatar assets, the final Vite build and standard landmark/startup
+packing also passed. Landmark packing reports `losslessRoundtrip: true` for
+59,618,460 input bytes and 30,417,032 packed bytes. The sparse checkout initially
+lacked a tracked Corleo manifest and the generators' research/qa output
+directories; those setup issues were resolved without changing build code.
+Only the generator's `buildMs` report changed, and it was restored to the base.
+Exact test commands and source hashes are recorded in PERFORMANCE_BASELINE.json.
+
+### Release scope
+
+These results verify the functional repair and local build. They do not
+establish a new native 90-second performance result, a matched High/Ultra
+visual review, physical M1 iPad verification or the complete Pages inventory
+and 1,024 MiB package gate. Existing release requirements remain in force.
+This candidate has not been merged or deployed.
+### Production reconciliation and full validation
+
+Reconciled the candidate with production `923357f73ae8c05fb74fcc44cdc4a6741939ec85`,
+including the latest iPad startup, river exploration and cinematic changes.
+The validated tree before this evidence-only update is
+`66f8a1f1a2a3c96b2184f973dd26c46d99ac7310`. The iPad terrain cache and monument
+prefilter remain intact; all other original flight source/test files are
+byte-identical to published candidate `e9172a11957ba3887763a6e52986e07819a38f01`.
+All production evidence entries were preserved, with this task's entries
+appended to avoid conflicts with concurrently added records.
+
+The unchanged full `npm test` command passed **3,321 tests, zero failures,
+zero cancellations and four existing skips**, across 15 test invocations
+(3,325 total tests). TypeScript passed. An independent integration review also
+passed 43 flight, terrain, rock and boat tests. The test runner and original
+acceptance drivers, limits and deadlines remain unchanged.
+
+The first full run identified exact-source historical replay checks that
+could not recognize the authorized flight change. A test-only receipt now
+reverses four exact source spans each in terrain and Conservatory code to
+recover their exact previous production bytes before the existing iPad and
+historical projections run. Every historical pin and assertion remains in
+place. Two added tests verify the reconstruction and reject mutations in
+reviewed spans, adjacent or unrelated bytes, duplicated spans, deleted spans,
+and extra source. This helper is not imported by live gameplay or native
+capture paths. The final full suite includes all these historical replay
+and rejection checks.
+
+The complete game build with all nine current Pages environment settings
+passed, including river exploration, staged architecture and district asset
+delivery. The local build uses production SHA `923357f` for the unchanged
+cinematic media URLs; it is not an exact-head native capture. Standard
+packing again passed the lossless round-trip check: 59,618,460 landmark input
+bytes became 30,417,032 packed bytes. Startup packing changed 71,136,906 input
+bytes to 26,100,124 packed bytes. Only the generator's build-time measurement
+changed; its exact production bytes were restored.
+
+Earlier local setup failures came from sparse-checkout omissions. The exact
+tracked public assets, sibling rigs and authoring/QA fixtures were restored;
+no assets, assertions or build gates were removed. The interrupted targeted
+historical-route run is not counted as a completed test run; the final full
+suite supplies the complete result above.
+
+These are local functional and build results. Exact-candidate native
+90-second gameplay/startup recovery, physical M1 iPad qualification, matched
+High/Ultra gameplay review and the complete Pages inventory/1,024 MiB audit
+remain unverified. No merge or deployment is established by this record.

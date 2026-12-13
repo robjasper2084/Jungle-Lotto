@@ -1,0 +1,65 @@
+{
+  "base": "923357f73ae8c05fb74fcc44cdc4a6741939ec85",
+  "inputs": {
+    "src/belle/terrain.ts": {
+      "integratedBlob": "3e9a4b9a9d6058b875b5bf86237da667239a84d6",
+      "previousBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
+      "edits": [
+        {
+          "offset": 3913,
+          "length": 53,
+          "currentText": "export type FlightCollisionLayer='solid'|'aircraft';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 18675,
+          "length": 378,
+          "currentText": " // This query is also used by boats, Corleo and weather. Only an explicitly\n // airborne aircraft may pass through the conservatory's ground footprints.\n raycastFlight(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1.35,layer:FlightCollisionLayer='solid'){return this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,undefined,layer);}\n",
+          "previousText": " raycastFlight(o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=1.35){return this.obstacleRay(o,d,max,half,true);}\n"
+        },
+        {
+          "offset": 19205,
+          "length": 222,
+          "currentText": " private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]|boolean,layer:FlightCollisionLayer='solid'){\n",
+          "previousText": " private obstacleRay(o:ObstacleVector,d:ObstacleVector,max:number,half:number,flight:boolean,boxes=this.boxes,decks=this.deckSegments,supportRocks?:readonly RockSupportCenter[]|boolean){\n"
+        },
+        {
+          "offset": 21264,
+          "length": 145,
+          "currentText": " if(this.map.conservatory){const t=greenhouseRay(this.map.conservatory,o,d,Math.min(max,hit),half,layer==='aircraft');if(t!==null&&t<hit)hit=t;}\n",
+          "previousText": " if(this.map.conservatory){const t=greenhouseRay(this.map.conservatory,o,d,Math.min(max,hit),half);if(t!==null&&t<hit)hit=t;}\n"
+        }
+      ]
+    },
+    "src/belle/conservatory.ts": {
+      "integratedBlob": "32301b89f53389a1997d5e4946de5c04941b72b3",
+      "previousBlob": "53ae65b524885e030fab6ae9ab3c989d7ddd638c",
+      "edits": [
+        {
+          "offset": 1060,
+          "length": 110,
+          "currentText": "export function greenhouseBlocked(c:ConservatoryLayout,x:number,z:number,margin=.4,y?:number,aircraft=false){\n",
+          "previousText": "export function greenhouseBlocked(c:ConservatoryLayout,x:number,z:number,margin=.4,y?:number){\n"
+        },
+        {
+          "offset": 1485,
+          "length": 595,
+          "currentText": " // These are two-dimensional walking footprints, not volumes extending into\n // the sky. Aircraft pass through them; the bounded gazebo, sign and gate\n // remain physical. Ground queries retain the original panes, beds and seats.\n if(!aircraft&&c.walls.some(w=>distance(u,v,w.a,w.b)<.14+margin))return true;\n if(c.id===POND_GATE_SITE?pondGateBlocked(u,v,margin,y):!aircraft&&(c.gardenWalls||[]).some(w=>distance(u,v,w.a,w.b)<.06+margin))return true;\n return !aircraft&&(conservatoryFurnitureBlocked(u,v,margin)||c.beds.some(b=>((u-b.u)/(b.rx+.16+margin))**2+((v-b.v)/(b.ry+.16+margin))**2<1));\n",
+          "previousText": " if(c.walls.some(w=>distance(u,v,w.a,w.b)<.14+margin))return true;\n if(c.id===POND_GATE_SITE?pondGateBlocked(u,v,margin,y):(c.gardenWalls||[]).some(w=>distance(u,v,w.a,w.b)<.06+margin))return true;\n return conservatoryFurnitureBlocked(u,v,margin)||c.beds.some(b=>((u-b.u)/(b.rx+.16+margin))**2+((v-b.v)/(b.ry+.16+margin))**2<1);\n"
+        },
+        {
+          "offset": 2676,
+          "length": 149,
+          "currentText": "export function greenhouseRay(c:ConservatoryLayout,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4,aircraft=false){\n",
+          "previousText": "export function greenhouseRay(c:ConservatoryLayout,o:{x:number;y:number;z:number},d:{x:number;y:number;z:number},max:number,half=.4){\n"
+        },
+        {
+          "offset": 3121,
+          "length": 100,
+          "currentText": "  const t=max*i/count;if(greenhouseBlocked(c,o.x+d.x*t,o.z+d.z*t,half,o.y+d.y*t,aircraft))return t;\n",
+          "previousText": "  const t=max*i/count;if(greenhouseBlocked(c,o.x+d.x*t,o.z+d.z*t,half,o.y+d.y*t))return t;\n"
+        }
+      ]
+    }
+  }
+}

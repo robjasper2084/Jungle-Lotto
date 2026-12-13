@@ -10,6 +10,7 @@ import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210
 import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
+import flight from '../../scripts/flight-source-projection-20261212.json' with {type:'json'};
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 type Projection={integratedBlob:string;previousBlob:string;edits:{offset:number;length:number;currentText:string;previousText:string}[]};
@@ -34,9 +35,15 @@ const ownerInputs:Readonly<Partial<Record<string,Projection>>>=warmupOwner.input
 const riverInputs:Readonly<Partial<Record<string,Projection>>>=river.inputs;
 const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
 const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
+const flightInputs:Readonly<Partial<Record<string,Projection>>>=flight.inputs;
+/** Flight-specific pass-through is reversed only for exact historical fixtures.
+ * The live game and native captures continue to execute the aircraft policy. */
+export function reviewedFlightSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,flightInputs[file]);
+}
 const ipadStartupInputs:Readonly<Partial<Record<string,Projection>>>=ipadStartup.inputs;
 export function reviewedIpadStartupSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,ipadStartupInputs[file]);
+ return reverseExact(file,reviewedFlightSource(file,bytes),ipadStartupInputs[file]);
 }
 export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedIpadStartupSource(file,bytes),explorationInputs[file]);

@@ -1818,5 +1818,331 @@
     },
     "releaseQualified": false,
     "calibration": "Optical coefficients and southwest visual drift are authored. No surveyed current force or new bathymetric collision geometry is claimed."
+  },
+  "greenhouseFlightClearanceCandidate20261212": {
+    "dateLocal": "2026-12-12",
+    "timezone": "America/New_York",
+    "sourceBase": "8b511b87e599b73bebd3b18ddde71f3188e16f58",
+    "owner": "Greenhouse flight-clearance task; isolated upgrade-redesign checkout",
+    "model": "GPT-6 Astra Pro; regression worker configured as gpt-6.2-sol, medium",
+    "environment": "Linux x64; Node 24.24.0; Three 0.185.1; TypeScript 5.9.3; Vite 7.3.7; esbuild 0.28.2",
+    "packageLockSha256": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2",
+    "sourceSha256": {
+      "src/belle/terrain.ts": "25ad0eb909207fa7286bf2c81a7dd5e997229f031e46d637fdeaa71197dae8f0",
+      "src/belle/conservatory.ts": "68984a7d5034e9e893256947b7d4e7988f60d9cb2e091b1cf95aba515b0105bf",
+      "src/belle/hoverController.ts": "58e2806b7091067703b0711222b800b5b5bbd8c9f31a0d256b32c7471ed65ff2",
+      "src/belle/hover.ts": "65fd7a579c06730d8aeb89a6e5398d147ca1368dc96fe143e4879e01ff703083",
+      "src/belle/coop/simulation.ts": "16703c4fb55e8b555a68427228b95abf62aad58f2b44838b01183c01e6306bdf",
+      "src/belle/coop/session.ts": "d2731cf423201abcb7dc7d0bfa473ce7d76d155a124ee7cd16617525bb7bbb86",
+      "src/belle/islandTrials.ts": "3a2406f605d7644536ef84383efc7b4e97807c9003a9ae5f222cef30c9900821",
+      "src/belle/flightCollision.test.ts": "3a78241f50cb95cc3483fd84015e73f8e922c1215b7a47d901b67378fb4a6858"
+    },
+    "reproduction": {
+      "conservatoryCenter": [
+        1330.8,
+        1174.7
+      ],
+      "horizontalLocalSegment": [
+        [
+          -24,
+          3
+        ],
+        [
+          -9,
+          3
+        ]
+      ],
+      "worldYMetres": [
+        3,
+        30,
+        80,
+        399
+      ],
+      "solidHitMetres": 6.534653465346643,
+      "aircraftHit": null,
+      "upwardOrigin": [
+        1333.73,
+        80,
+        1206.065
+      ],
+      "upwardSolidHitMetres": 0,
+      "upwardAircraftHit": null
+    },
+    "negativeControlBeforePatch": {
+      "tests": 19,
+      "passed": 10,
+      "failed": 9,
+      "note": "Nine initial aircraft regressions fail on unchanged base; two additional transition/placement cases were added afterward."
+    },
+    "functionalTests": {
+      "passed": 199,
+      "failed": 0,
+      "skipped": 0,
+      "addedTests": 15,
+      "runs": [
+        {
+          "group": "flight collision and real walking",
+          "command": "node --test src/belle/flightCollision.test.ts .test/greenhouseOpenDrive.test.mjs",
+          "preparation": "Bundle greenhouseOpenDrive.test.ts with the unchanged run-tests.mjs esbuild settings.",
+          "passed": 23,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "group": "existing flight, terrain and conservatory regressions",
+          "command": "node --test src/belle/hoverController.test.ts src/belle/droneFlight.test.ts src/belle/hoverThrustProfile.test.ts src/belle/hoverTransmission.test.ts src/belle/verticalFlightController.test.ts src/belle/hoverCruise.test.ts src/belle/terrainRayBroadPhase.test.ts src/belle/conservatory.test.ts src/belle/conservatoryGarden.test.ts src/belle/greenhouseOpenLayout.test.ts src/belle/boatController.test.ts src/belle/terrain.test.ts src/belle/coop/cameraRig.test.ts",
+          "passed": 105,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "group": "co-op, wingman, weather and Jetson integration",
+          "command": "node --test src/belle/coop/simulation.test.mjs src/belle/coop/wingman.test.mjs src/belle/skyCircuitNetwork.test.ts src/belle/skyCircuitMotion.test.ts src/belle/worldWeather.test.ts src/belle/vehicles/jetsonFootprint.test.ts",
+          "passed": 71,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    "typecheck": "npm run check: passed",
+    "build": {
+      "npmRunBuild": "passed",
+      "finalViteAndStandardPacking": "passed after materializing both tracked sibling avatar GLBs",
+      "flags": "default local game build; not a Pages deployment",
+      "landmarkLosslessRoundtrip": true,
+      "landmarkInputBytes": 59618460,
+      "landmarkPackedBytes": 30417032,
+      "setupRecovery": "Restored tracked Corleo manifest and sibling avatars; created existing research/qa report directories omitted by sparse checkout. No build-source repair was needed."
+    },
+    "releasePerformanceVerified": false,
+    "native90SecondGameplay": "not measured for this candidate",
+    "physicalM1iPad": "not verified for this candidate",
+    "highUltraGameplayComparison": "not captured for this candidate",
+    "pagesPackageAudit": "not performed for this candidate",
+    "scope": "Functional flight-collision repair only. Existing acceptance limits, flight ceilings, ground/vehicle/boat/weather defaults, visuals and geometry remain unchanged.",
+    "productionReconciliation": {
+      "productionBase": "923357f73ae8c05fb74fcc44cdc4a6741939ec85",
+      "previousPublishedCandidate": "e9172a11957ba3887763a6e52986e07819a38f01",
+      "validatedTreeBeforeEvidenceUpdate": "66f8a1f1a2a3c96b2184f973dd26c46d99ac7310",
+      "scope": "Preserves latest production iPad startup, river exploration and cinematic updates. Only terrain overlaps runtime flight changes; all other original flight source/test files remain byte-identical to e9172a1.",
+      "sourceSha256": {
+        "src/belle/terrain.ts": "e90bf3bd642d0694f29f6e8d093dfd0e3179ba94f4643e9564eadd6cab23227d",
+        "src/belle/conservatory.ts": "68984a7d5034e9e893256947b7d4e7988f60d9cb2e091b1cf95aba515b0105bf",
+        "src/belle/hoverController.ts": "58e2806b7091067703b0711222b800b5b5bbd8c9f31a0d256b32c7471ed65ff2",
+        "src/belle/hover.ts": "65fd7a579c06730d8aeb89a6e5398d147ca1368dc96fe143e4879e01ff703083",
+        "src/belle/coop/simulation.ts": "16703c4fb55e8b555a68427228b95abf62aad58f2b44838b01183c01e6306bdf",
+        "src/belle/coop/session.ts": "d2731cf423201abcb7dc7d0bfa473ce7d76d155a124ee7cd16617525bb7bbb86",
+        "src/belle/islandTrials.ts": "3a2406f605d7644536ef84383efc7b4e97807c9003a9ae5f222cef30c9900821",
+        "src/belle/flightCollision.test.ts": "3a78241f50cb95cc3483fd84015e73f8e922c1215b7a47d901b67378fb4a6858",
+        "src/belle/productionSourceProjection.test-support.ts": "d8abf11f10e6149df514cd6391d9cabcd789718966da8b7fbe0a8215cd72cb61",
+        "src/belle/waterfrontMaterialReadiness.test.mjs": "e281652e875ac350fcba75f747152b978325aedcdf2ce39670f09cb6089d7c91",
+        "scripts/flight-source-projection-20261212.json": "61e6a9a55c34b3efb27a9427608c2921a9e3e3d10b777b6848b85db2ce1d60f3"
+      },
+      "historicalReconstruction": {
+        "receipt": "scripts/flight-source-projection-20261212.json",
+        "testOnly": true,
+        "terrainCombinedBlob": "3e9a4b9a9d6058b875b5bf86237da667239a84d6",
+        "terrainPreviousMainBlob": "cd9dfde54ce7295293045639f7c731c76d0a53f0",
+        "conservatoryCombinedBlob": "32301b89f53389a1997d5e4946de5c04941b72b3",
+        "conservatoryPreviousBlob": "53ae65b524885e030fab6ae9ab3c989d7ddd638c",
+        "note": "Four exact reversed spans per file; flight reconstruction precedes the existing iPad chain. Historical pins and assertions are retained, with two added mutation/reconstruction tests. Live runtime and native captures never import the test-only projection."
+      },
+      "fullTestSuite": {
+        "command": "npm test",
+        "exitCode": 0,
+        "invocations": 15,
+        "tests": 3325,
+        "pass": 3321,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 4,
+        "todo": 0,
+        "logSha256": "c2358762d72656f8b6c27627373324d22cc28796e993ebae8a8b2ec78b82d267",
+        "groups": [
+          {
+            "tests": 16,
+            "pass": 16,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 285.615011
+          },
+          {
+            "tests": 32,
+            "pass": 32,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 2093.984372
+          },
+          {
+            "tests": 29,
+            "pass": 29,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 1037.484672
+          },
+          {
+            "tests": 1,
+            "pass": 1,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 434.559821
+          },
+          {
+            "tests": 144,
+            "pass": 144,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 2014.649037
+          },
+          {
+            "tests": 2358,
+            "pass": 2354,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 4,
+            "todo": 0,
+            "durationMs": 154003.619573
+          },
+          {
+            "tests": 7,
+            "pass": 7,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 379.158907
+          },
+          {
+            "tests": 258,
+            "pass": 258,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 12414.488479
+          },
+          {
+            "tests": 51,
+            "pass": 51,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 797.175201
+          },
+          {
+            "tests": 46,
+            "pass": 46,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 32953.001275
+          },
+          {
+            "tests": 50,
+            "pass": 50,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 1144.354329
+          },
+          {
+            "tests": 19,
+            "pass": 19,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 194.025924
+          },
+          {
+            "tests": 175,
+            "pass": 175,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 23336.996854
+          },
+          {
+            "tests": 134,
+            "pass": 134,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 1877.651054
+          },
+          {
+            "tests": 5,
+            "pass": 5,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "durationMs": 175.6229
+          }
+        ],
+        "skips": [
+          "﹣ Windows root spelling and canonical file spelling can differ without rejecting valid media (0.167343ms) # SKIP",
+          "﹣ optional CPU benchmark of actual contact methods and full fallen pose updates (0.216988ms) # SKIP",
+          "﹣ optional Linux CPU proxy for the shipped rider pose update (0.159801ms) # SKIP",
+          "﹣ optional Linux CPU proxy for cold rig fitting (0.083165ms) # SKIP"
+        ]
+      },
+      "focusedIntegration": {
+        "command": "node --test src/belle/flightCollision.test.ts src/belle/terrainRayBroadPhase.test.ts src/belle/rockContacts.test.ts src/belle/boatController.test.ts",
+        "passed": 43,
+        "failed": 0,
+        "note": "Independent reviewer also checked late rock registration after a warmed empty cache, support exclusion and solid/aircraft rock-ray parity."
+      },
+      "typecheck": {
+        "command": "npm run check",
+        "exitCode": 0
+      },
+      "productionConfiguredGameBuild": {
+        "command": "npm run build",
+        "exitCode": 0,
+        "flags": {
+          "BELLE_PAGES_DISTRICT_ASSETS": "1",
+          "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+          "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+          "VITE_BELLE_CANAL_REALISM": "1",
+          "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+          "VITE_BELLE_RIVER_REALISM": "1",
+          "VITE_BELLE_RIVER_EXPLORATION": "1",
+          "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+          "VITE_STAGED_BELLE_ARCHITECTURE": "1"
+        },
+        "GITHUB_SHA": "923357f73ae8c05fb74fcc44cdc4a6741939ec85",
+        "sourceIdentityNote": "Local combined runtime source; the production base SHA supplies unchanged cinematic media URLs. This is a local compilation/packing check, not an exact-head native capture or full Pages package audit.",
+        "landmarkLosslessRoundtrip": true,
+        "landmarkInputBytes": 59618460,
+        "landmarkPackedBytes": 30417032,
+        "startupInputBytes": 71136906,
+        "startupPackedBytes": 26100124
+      },
+      "checkoutRecovery": "Restored 248 exact tracked assets/fixtures omitted by sparse checkout, including sibling avatars and authoring/QA inputs. Restored the generated street-detail buildMs to its exact production value; no build or test gates were removed.",
+      "releaseQualified": false,
+      "pending": [
+        "exact-candidate native 90-second gameplay and startup recovery",
+        "physical M1 iPad qualification",
+        "matched High/Ultra gameplay review",
+        "complete Pages inventory and <=1024 MiB package audit"
+      ],
+      "ciObservation": "Original e9172a1 native and Pages runs remained queued with no substantive result at the release review; local unit tests do not replace those gates."
+    }
   }
 }
