@@ -44,7 +44,7 @@ dialog.graphics-recovery[open]{
 #welcome.film-visible[data-state=loading] .cinema-title,
 #welcome.film-visible[data-state=loading] .cinema-loading-art,
 #welcome.film-visible[data-state=loading] .cinema-location{visibility:hidden}
-/* The lightweight chooser is useful while the four-scene reel is playing.
+/* The lightweight chooser is useful while the reel is playing.
    Its image sheet needs no second WebGL context or full vehicle model loads. */
 #welcome.film-visible[data-state=loading] .cinema-ride-picker{visibility:visible}
 #welcome.film-visible[data-state=loading]:has(.cinema-ride-picker[open]) .loading-take{visibility:hidden}
