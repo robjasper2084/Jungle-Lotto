@@ -66,7 +66,7 @@ export class ParkTerrain implements TerrainSampler{
    if(![b.x,b.z,b.bottom,b.top,b.radius].every(Number.isFinite)||b.radius<=0||b.top<=b.bottom)throw Error('Invalid rock collider');
    const key=Math.floor(b.x/32)+','+Math.floor(b.z/32),list=this.boulderCells.get(key)||[];
    if(list.some(p=>p.x===b.x&&p.z===b.z))continue;
-   list.push(b);this.boulderCells.set(key,list);
+   list.push(b);this.boulderCells.set(key,list);this.rockNeighbourhood=undefined;
    this.flightSolids.add({...b,kind:'rock'});
   }
  }
@@ -88,11 +88,21 @@ export class ParkTerrain implements TerrainSampler{
    }
   return top;
  }
+ // The fifteen chassis samples and their substeps usually share one grid
+ // neighbourhood. Cache its exact bucket order, never the collision result.
+ private rockNeighbourhood?:{ix:number;iz:number;pad:number;cells:BoulderCollision[][]};
  private boulderBlocked(x:number,z:number,margin=0){
   const ix=Math.floor(x/32),iz=Math.floor(z/32),pad=Math.ceil((Math.max(0,margin)+2.5)/32);
-  for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++){
-   for(const b of this.boulderCells.get(i+','+j)||[])if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;
+  let nearby=this.rockNeighbourhood;
+  if(!nearby||nearby.ix!==ix||nearby.iz!==iz||nearby.pad!==pad){
+   const cells:BoulderCollision[][]=[];
+   for(let i=ix-pad;i<=ix+pad;i++)for(let j=iz-pad;j<=iz+pad;j++){
+    const cell=this.boulderCells.get(i+','+j);
+    if(cell)cells.push(cell);
+   }
+   this.rockNeighbourhood=nearby={ix,iz,pad,cells};
   }
+  for(const cell of nearby.cells)for(const b of cell)if(Math.hypot(x-b.x,z-b.z)<b.radius+margin)return true;
   return false;
  }
  /** Only exact, reachable support triangles may authorize these centers. This
@@ -139,7 +149,7 @@ export class ParkTerrain implements TerrainSampler{
   };
   return Object.assign(clear,{raycast});
  }
- obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
+ obstructed(x:number,z:number,margin=0,boxes=this.boxes){return this.boulderBlocked(x,z,margin)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.abs(x-m.x)<=m.radius+margin&&Math.hypot(x-m.x,z-m.z)<m.radius+margin); }
  obstructedWithRockSupport(x:number,z:number,margin:number,supportRocks:readonly RockSupportCenter[]){
   return this.boulderBlockedWithSupport(x,z,margin,supportRocks)||this.smallBridges.blocked(x,z,margin)||this.activityCollision.blocked(x,z,margin)||playgroundBlocked(x,z,margin)||yachtBlocked(x,z,margin)||lagoonBridgeBlocked(this.lagoonRails,x,z,margin)||this.facilities.blocked(x,z,margin)||(this.map.dossin&&dossinBlocked(this.map.dossin,x,z,margin))||(this.map.aquarium&&aquariumBlocked(this.map.aquarium,x,z,margin))||(this.map.conservatory&&greenhouseBlocked(this.map.conservatory,x,z,margin))||this.boxes.some(b=>x>b.minX-margin&&x<b.maxX+margin&&z>b.minZ-margin&&z<b.maxZ+margin&&(!b.points||inside(x,z,b.points)||b.points.some((p,j)=>j>0&&segment(x,z,b.points![j-1],p).d<=margin)))||this.monuments.some(m=>Math.hypot(x-m.x,z-m.z)<m.radius+margin);
  }

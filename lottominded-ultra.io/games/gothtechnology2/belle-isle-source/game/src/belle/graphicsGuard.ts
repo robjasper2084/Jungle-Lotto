@@ -1,7 +1,7 @@
 // Only the main game canvas owns the recovery flow. Stale render targets
 // cannot be reconstructed just by re-uploading Three's mesh buffers.
 export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>void){
- let failed=false,unlock:(()=>void)|undefined;
+ let failed=false,retired=false,unlock:(()=>void)|undefined;
  const key='belle-gpu-retry',pendingKey='belle-gpu-retry-awaiting-frame';
  const ready=()=>{unlock?.();unlock=undefined};
  function lost(creationFailed=false){
@@ -19,7 +19,7 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    'Close any extra game tabs, then reopen the island. Your graphics settings will stay the same.';
   let reloading=false;
   const retry=()=>{
-   if(document.hidden||reloading)return;
+   if(retired||document.hidden||reloading)return;
    reloading=true;
    document.removeEventListener('visibilitychange',retry);
    try{sessionStorage.setItem(pendingKey,'1');sessionStorage.setItem(key,String(Date.now()))}catch{}
@@ -51,7 +51,16 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    })).catch(()=>resume());
   });
  }
- return {acquire,ready,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
+ // A discarded iPad document may still own a full island context when
+ // its replacement starts. A cached page must keep everything for Back.
+ function pageHidden(persisted:boolean,renderer:Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>){
+  if(persisted||retired)return;
+  retired=failed=true;
+  ready();
+  try{renderer.setAnimationLoop(null);}
+  finally{try{renderer.dispose();}finally{renderer.forceContextLoss();}}
+ }
+ return {acquire,ready,pageHidden,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(failed||gl.isContextLost())return;
   try{sessionStorage.removeItem(pendingKey)}catch{}
  },check(gl:WebGLRenderingContext|WebGL2RenderingContext){

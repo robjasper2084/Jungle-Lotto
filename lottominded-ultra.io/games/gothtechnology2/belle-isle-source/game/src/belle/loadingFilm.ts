@@ -1,7 +1,10 @@
-import {chapterSeconds,loadingPlaylist,titles,type Shot} from './loadingDirector.ts';
+import {chapterSeconds,loadingStory,type Shot} from './loadingDirector.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'three-wheel':new URL(base+'three-wheel.mp4',document.baseURI).href,
+ formation:new URL(base+'formation.mp4',document.baseURI).href,
+ 'bridge-chase':new URL(base+'bridge-chase.mp4',document.baseURI).href,
  'meadow-gate':new URL(base+'meadow-gate.mp4',document.baseURI).href,
  'club-docks':new URL(base+'club-docks.mp4',document.baseURI).href,
  'park-bike':new URL(base+'park-bike.mp4',document.baseURI).href,
@@ -11,7 +14,7 @@ const assets:Record<Shot,string>={
  'glasshouse':new URL(base+'glasshouse.mp4',document.baseURI).href,
  'last-light':new URL(base+'last-light.mp4',document.baseURI).href,
  'lift-off':new URL(base+'lift-off.mp4',document.baseURI).href,
- 'cadillac':new URL(base+'cadillac.mp4',document.baseURI).href,
+ 'chrysler':new URL(base+'chrysler.mp4',document.baseURI).href,
  'jet-ski':new URL(base+'jet-ski.mp4',document.baseURI).href,
  'one-wheel':new URL(base+'one-wheel.mp4',document.baseURI).href,
  'speedboat':new URL(base+'speedboat.mp4',document.baseURI).href,
@@ -29,7 +32,11 @@ const assets:Record<Shot,string>={
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
- const order=loadingPlaylist(query);
+ const historyKey='belle-opening-story';
+ let previous='';
+ try{previous=localStorage.getItem(historyKey)??''}
+ catch{try{previous=sessionStorage.getItem(historyKey)??''}catch{/* Private browsing. */}}
+ const {id,titles,order,rotate}=loadingStory(query,previous);
  // MediaSource concatenates the clips. Native playback restarts the clock
  // for each file. Build cue points from this cut, including preview links.
  const starts=[0];
@@ -42,9 +49,9 @@ export function loadingFilm(screen:HTMLElement){
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  let watchdog=0,resolve!:()=>void;
  const complete=new Promise<void>(r=>{resolve=r});
- // Two five-second sweeps of the original SVG coastline. Buffer the bridge
+ // Three five-second sweeps of the original SVG coastline. Buffer the bridge
  // concurrently, counting only time spent in the visible, running opening.
- let traceRemaining=10000,traceTimer=0,traceStart=0,firstPaint=0;
+ let traceRemaining=15000,traceTimer=0,traceStart=0,firstPaint=0;
  function updateTrace(){
   if(traceTimer){
    clearTimeout(traceTimer);traceTimer=0;
@@ -129,6 +136,12 @@ export function loadingFilm(screen:HTMLElement){
  }
  function begin(){
   if(recovering||ended||done||video||paused||prefs.connection?.saveData)return;
+  // Advance once per launch, never on resume, decoder fallback or preview.
+  screen.dataset.story=id;
+  if(rotate){
+   try{localStorage.setItem(historyKey,id)}
+   catch{try{sessionStorage.setItem(historyKey,id)}catch{/* Storage is optional. */}}
+  }
   video=document.createElement('video');video.className='loading-film';
   video.crossOrigin='anonymous';video.muted=true;video.playsInline=true;video.preload='auto';video.disablePictureInPicture=true;
   video.setAttribute('aria-hidden','true');
@@ -179,7 +192,7 @@ export function loadingFilm(screen:HTMLElement){
    waiting=true;
    if(!video||paused||document.hidden)handoff();
    await complete;
-   // Give the bridge plate a paint before allocating the main GPU context.
+   // Paint the menu cover before allocating the main GPU context.
    if(!document.hidden)await new Promise<void>(r=>setTimeout(r,80));
   },
   motion(off:boolean){

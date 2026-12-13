@@ -14,7 +14,13 @@ import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
 import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
-import {reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
+import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
+import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
+import flight from '../../scripts/flight-source-projection-20261212.json' with {type:'json'};
+import {reviewedFlightSource} from './productionSourceProjection.test-support.ts';
+import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
+import {reviewedExplorationSource,reviewedIpadStartupSource} from './productionSourceProjection.test-support.ts';
+import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 
@@ -383,7 +389,8 @@ test('autonomous additions reconstruct exact original world and reject every unp
 
 test('exact production additions reconstruct their prior pinned bytes and never accept unknown source',async()=>{
  for(const [file,pin] of Object.entries(productionProjectionInputs)){
-  const raw=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(raw);
+  const current=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(current);
+  const raw=reviewedIpadStartupSource(file,current);
   // A reviewed candidate must pass both exact historical source identities.
   // Independently reconstruct the intervening bytes before testing the old pin.
   const candidate=gpuCandidate.inputs[file];
@@ -406,10 +413,10 @@ test('exact production additions reconstruct their prior pinned bytes and never 
   }
   assert.equal(collisionSourceBlob(productionRaw),pin.integratedBlob,'Raw reviewed production source '+file);
   assert.equal(collisionSourceBlob(reviewedProductionSource(file,productionRaw)),pin.previousBlob,'Original production-only projection '+file);
-  const projected=reviewedProductionSource(file,raw);
+  const projected=reviewedProductionSource(file,current);
   assert.equal(collisionSourceBlob(projected),pin.previousBlob,'Original reviewed source '+file);
-  assert.deepEqual(raw,original);
-  const changed=Buffer.concat([raw,Buffer.from('\n')]);
+  assert.deepEqual(current,original);
+  const changed=Buffer.concat([current,Buffer.from('\n')]);
   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown input must remain unqualified '+file);
   for(const edit of pin.edits){
    if(!edit.length)continue;
@@ -437,11 +444,62 @@ test('only exact forest staging and gate edits reconstruct the previous producti
  }
 });
 
+test('the iPad startup edits preserve exact historical inputs and reject mutations',async()=>{
+ for(const [file,pin] of Object.entries(ipadStartup.inputs)){
+  const raw=reviewedFlightSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
+  const previous=reviewedIpadStartupSource(file,raw);
+  assert.equal(collisionSourceBlob(previous),pin.previousBlob,file);
+  assert.deepEqual(reviewedIpadStartupSource(file,previous),previous);
+  for(const offset of [0,...pin.edits.map(edit=>edit.offset),raw.length-1]){
+   const mutated=Buffer.from(raw);mutated[offset]^=1;
+   assert.deepEqual(reviewedIpadStartupSource(file,mutated),mutated);
+  }
+ }
+});
+
+test('only the five river exploration additions reconstruct the exact shoreline world',async()=>{
+ const file='src/belle/world.ts',pin=exploration.inputs[file];
+ const raw=reviewedIpadStartupSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+ assert.deepEqual(Object.keys(exploration.inputs),[file]);
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+ assert.equal(pin.previousBlob,shore.inputs[file].integratedBlob);
+ assert.equal(pin.edits.length,5);
+ assert(pin.edits.every(edit=>edit.previousText===''&&edit.length>0));
+ const restored=reviewedExplorationSource(file,raw);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ assert.deepEqual(reviewedExplorationSource(file,restored),restored);
+ for(const offset of [0,...pin.edits.flatMap(e=>[e.offset-1,e.offset,e.offset+e.length-1,e.offset+e.length]),raw.length-1]){
+  const mutated=Buffer.from(raw);mutated[offset]^=1;
+  assert.deepEqual(reviewedExplorationSource(file,mutated),mutated);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+});
+
+test('only the shoreline loader scene argument reconstructs the exact river source',async()=>{
+ const file='src/belle/world.ts',pin=shore.inputs[file];
+ assert.deepEqual(Object.keys(shore.inputs),[file]);
+ assert.deepEqual(pin.edits,[{offset:9520,length:6,currentText:',scene',previousText:''}]);
+ const raw=reviewedExplorationSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+ assert.equal(pin.previousBlob,river.inputs[file].integratedBlob);
+ const restored=reviewedShoreSource(file,raw);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ assert.deepEqual(restored,Buffer.from(raw.toString().replace('loadShoreRockSkins(renderer,scene)','loadShoreRockSkins(renderer)')));
+ for(const offset of [0,9519,9520,9521,9522,9523,9524,9525,9526,raw.length-1]){
+  const mutated=Buffer.from(raw);mutated[offset]^=1;
+  assert.deepEqual(reviewedShoreSource(file,mutated),mutated);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+});
+
 test('only the three reviewed river edits reconstruct the forest world source',async()=>{
  const file='src/belle/world.ts',pin=river.inputs[file];
  assert.deepEqual(Object.keys(river.inputs),[file]);
  assert.equal(pin.edits.length,3);
- const raw=await readFile(new URL('../../'+file,import.meta.url));
+ const raw=reviewedShoreSource(file,await readFile(new URL('../../'+file,import.meta.url)));
  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
  assert.equal(pin.previousBlob,woodland.inputs[file].integratedBlob);
  const restored=reviewedRiverSource(file,raw);
@@ -450,5 +508,69 @@ test('only the three reviewed river edits reconstruct the forest world source',a
   const mutated=Buffer.from(raw);mutated[offset]^=1;
   assert.deepEqual(reviewedRiverSource(file,mutated),mutated);
   assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+});
+
+test('only exact flight-layer edits reconstruct both previous ground collision authorities',async()=>{
+ const previous={
+  'src/belle/terrain.ts':'cd9dfde54ce7295293045639f7c731c76d0a53f0',
+  'src/belle/conservatory.ts':'53ae65b524885e030fab6ae9ab3c989d7ddd638c',
+ };
+ const beforeIpad={
+  'src/belle/terrain.ts':'a9e34bcec9fd80bc8681871989df80401efb8d49',
+  'src/belle/conservatory.ts':'53ae65b524885e030fab6ae9ab3c989d7ddd638c',
+ };
+ const archived={
+  'src/belle/terrain.ts':'41726e77171ac9e866510b169927e935d6dfefaf',
+  'src/belle/conservatory.ts':'4248bea127d6ef895f2c4b92c7720ec4f2aa9182',
+ };
+ assert.equal(flight.base,'923357f73ae8c05fb74fcc44cdc4a6741939ec85');
+ assert.deepEqual(Object.keys(flight.inputs),Object.keys(previous),'Only the two changed historical collision authorities are projected');
+ for(const [file,pin]of Object.entries(flight.inputs)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,'Exact reviewed flight source '+file);
+  assert.equal(pin.previousBlob,previous[file],'Prior collision authority is immutable '+file);
+  assert.equal(pin.edits.length,4,'Four exact source spans implement the reviewed flight policy '+file);
+  let cursor=0;const sections=[];
+  for(const [index,edit]of pin.edits.entries()){
+   assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>0&&edit.offset>=cursor&&edit.offset+edit.length<=raw.length,'Valid flight edit '+file+' '+index);
+   assert.equal(Buffer.byteLength(edit.currentText),edit.length,'Exact flight edit byte length '+file+' '+index);
+   assert.deepEqual(raw.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText),'Exact flight preimage '+file+' '+index);
+   sections.push(raw.subarray(cursor,edit.offset),Buffer.from(edit.previousText));cursor=edit.offset+edit.length;
+  }
+  sections.push(raw.subarray(cursor));const restored=Buffer.concat(sections);
+  assert.equal(collisionSourceBlob(restored),previous[file],'Independent reverse projection preserves every prior byte '+file);
+  assert.deepEqual(reviewedFlightSource(file,raw),restored);
+  if(file==='src/belle/terrain.ts')assert.equal(pin.previousBlob,ipadStartup.inputs[file].integratedBlob,'Flight and iPad terrain receipts form an exact chain');
+  assert.equal(collisionSourceBlob(reviewedIpadStartupSource(file,restored)),beforeIpad[file],'Original pre-iPad collision authority remains immutable '+file);
+  assert.deepEqual(reviewedProductionSource(file,raw),reviewedProductionSource(file,restored));
+  assert.deepEqual(reviewedFlightSource(file,restored),restored,'Previous input is not projected twice '+file);
+  assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),archived[file],'Archived route loads its original authority '+file);
+  assert.deepEqual(historicalCollisionSource(file,raw),historicalCollisionSource(file,restored));
+  assert.deepEqual(reviewedFlightSource('src/belle/unreviewed.ts',raw),raw,'Unknown file cannot use a flight receipt');
+  assert.deepEqual(raw,saved,'Projection cannot mutate current runtime source '+file);
+ }
+});
+
+test('flight projection rejects changed spans, adjacent bytes, unknown bytes and extra source',async()=>{
+ for(const [file,pin]of Object.entries(flight.inputs)){
+  const raw=await readFile(new URL('../../'+file,import.meta.url));
+  const offsets=new Set([0,raw.length-1,...pin.edits.flatMap(edit=>[edit.offset-1,edit.offset,edit.offset+edit.length-1,edit.offset+edit.length])]);
+  const mutations=[Buffer.concat([raw,Buffer.from('\n')])];
+  for(const offset of offsets){
+   assert(offset>=0&&offset<raw.length,'Negative control addresses an existing byte '+file);
+   const changed=Buffer.from(raw);changed[offset]^=1;mutations.push(changed);
+  }
+  for(const edit of pin.edits){
+   mutations.push(Buffer.concat([raw.subarray(0,edit.offset),raw.subarray(edit.offset+edit.length)]));
+   mutations.push(Buffer.concat([raw.subarray(0,edit.offset),Buffer.from(edit.currentText),raw.subarray(edit.offset)]));
+  }
+  for(const changed of mutations){
+   assert.notDeepEqual(changed,raw,'Negative control changes reviewed flight bytes '+file);
+   assert.deepEqual(reviewedFlightSource(file,changed),changed,'Unknown input cannot qualify for flight projection '+file);
+   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown flight input cannot enter prior projections '+file);
+   assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed (wildlife source|integrated collision source)/);
+   if(file==='src/belle/terrain.ts')for(const parent of ['branch','main'])assert.throws(()=>mergedParentSource(file,changed,parent),/Exact reviewed merged source/);
+  }
  }
 });

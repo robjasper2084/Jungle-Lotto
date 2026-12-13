@@ -34,6 +34,28 @@ const legacyPlantFragment = {
  far:'3986e7853cca00a943b86d3ca4dfc5258fb5ab43dc54240d3a3a03b0c2bc7343',
 };
 
+test('Higgsfield shore maps match their provenance, dimensions and distinct approved jobs', () => {
+ const manifest = JSON.parse(readFileSync(new URL('./shoreTextures/hf-source.json',import.meta.url),'utf8'));
+ assert.equal(manifest.provider,'Higgsfield');
+ assert.equal(manifest.textures.length,4);
+ const jobs = new Set<string>();
+ for (const name of ['bank-soil','limestone','canal-sand','beach-sand']) {
+  const file='hf-'+name+'.webp';
+  const receipt=manifest.textures.find((row:{file:string})=>row.file===file);
+  assert.ok(receipt);
+  const data=readFileSync(new URL('./shoreTextures/'+file,import.meta.url));
+  assert.equal(data.toString('ascii',8,16),'WEBPVP8 ');
+  assert.equal(data.readUInt16LE(26),receipt.gameEdge);
+  assert.equal(data.readUInt16LE(28),receipt.gameEdge);
+  assert.equal(receipt.gameEdge,name==='beach-sand'?2048:1024);
+  assert.equal(data.length,receipt.bytes);
+  assert.equal(createHash('sha256').update(data).digest('hex'),receipt.sha256);
+  assert.match(receipt.job,/^[a-f0-9-]{36}$/);
+  jobs.add(receipt.job);
+ }
+ assert.equal(jobs.size,4);
+});
+
 test('default and explicit off lagoon shaders retain their r185 byte digests', () => {
  const scene = new T.Scene();
  const lagoon = new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial());

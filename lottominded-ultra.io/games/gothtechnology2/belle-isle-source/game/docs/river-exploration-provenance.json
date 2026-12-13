@@ -1,0 +1,53 @@
+{
+  "generator": "Higgsfield",
+  "requested_model": "auto",
+  "reported_model": "gpt_image_2_6",
+  "requested_resolution_tier": "4k",
+  "actual_dimensions": [
+    2880,
+    2880
+  ],
+  "runtime_dimensions": [
+    2048,
+    2048
+  ],
+  "source_use": "Base color only; physical material parameters authored in Blender/runtime",
+  "jobs": [
+    {
+      "job_id": "81f9ac5a-9f11-493f-90df-7d6b4b461228",
+      "params": {
+        "model": "auto",
+        "aspect_ratio": "1:1",
+        "resolution": "4k",
+        "quality": "medium",
+        "output_format": "png",
+        "background": "opaque",
+        "count": 1,
+        "prompt": "Create a production-quality seamless tileable PBR BASE COLOR / ALBEDO texture swatch for the skin of a fictional elusive Detroit River cryptid: a natural dark olive-brown eel/sturgeon creature. Entire square is a single flat material texture, orthographic surface only. Small irregular overlapping dermal scales, subtle long soft organic micro-wrinkles, muted dark olive and brown charcoal coloration with restrained gray-green mottling. Biological, aged, aquatic, naturalistic and physically plausible; neither glossy nor alien nor crocodilian. Fine scale pattern, roughly dozens of small scales across each edge, no large bony plates. Diffuse color ONLY: even neutral shadowless illumination, no highlights, no directional shadows, no reflections, no baked ambient occlusion, no water caustics. Repeat seamlessly across opposite edges. Texture fills every pixel. No creature silhouette, no animal, no face, no eyes, no body parts, no scene, no water, no border, no letters, no labels, no logo. Photoreal natural material scan style."
+      },
+      "actual_dimensions": [
+        2880,
+        2880
+      ],
+      "sha256": "998b1d92b17dc7bc070c442eddce327a42b3d88a1ca175990cde6f25ecb110bc"
+    },
+    {
+      "job_id": "adb323ae-c20d-4ef8-a73d-662302361077",
+      "params": {
+        "model": "auto",
+        "aspect_ratio": "1:1",
+        "resolution": "4k",
+        "quality": "medium",
+        "output_format": "png",
+        "background": "opaque",
+        "count": 1,
+        "prompt": "Create a production-quality seamless tileable PBR BASE COLOR / ALBEDO texture for natural submerged limestone and stratified dolomite on the floor and walls of Detroit River underwater canyons and valleys. Entire square is a flat top-down orthographic stone material swatch filling every pixel. Naturally eroded gray limestone and dolomite slabs, muted beige and pale gray mineral variation, thin irregular olive-brown sediment and silt ribbons within subtle fine fractures. Broad low-contrast rock areas with restrained non-directional fine crack detail; no repeating brick or paving pattern. Authentic submerged natural geology. Diffuse color ONLY, fully even neutral shadowless lighting, no highlights, no directional shadows, no reflections, no depth shading, no ambient occlusion, no water caustics. Match left-right and top-bottom edges seamlessly. No canyon scene or landscape, no horizon, no underwater scene, no objects, no cannons, no metal, no vegetation, no text, no labels, no borders. Photoreal physically plausible natural rock material scan style."
+      },
+      "actual_dimensions": [
+        2880,
+        2880
+      ],
+      "sha256": "93b0fc10bb23d83b6103d9f6c18b87a0c8e24d52343e2292586439fc69f00de5"
+    }
+  ]
+}

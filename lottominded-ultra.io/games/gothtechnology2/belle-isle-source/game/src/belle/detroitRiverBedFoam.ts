@@ -51,7 +51,7 @@ float detroitBedFresnel(float viewCos){
 `;
 
 /** Wet silt and limestone detail on the authored shelf and its existing distant bed. */
-export function attachDetroitRiverBed(scene:T.Scene,material:T.MeshLambertMaterial|T.MeshStandardMaterial,clock:{value:number},worldPosition?:string){
+export function attachDetroitRiverBed(scene:T.Scene,material:T.MeshLambertMaterial|T.MeshStandardMaterial,clock:{value:number},worldPosition?:string,authoredBaseColor=false){
  const environment=getDetroitRiverEnvironment(scene);
  const position=worldPosition??'detroitBedPosition';
  const uniforms={
@@ -59,7 +59,7 @@ export function attachDetroitRiverBed(scene:T.Scene,material:T.MeshLambertMateri
   detroitBedSunlight:{get value(){return environment.profile.sunlight;}},
   detroitBedTurbidity:{get value(){return environment.profile.turbidity;}}
  };
- material.customProgramCacheKey=()=> 'detroit-river-bed-v1';
+ material.customProgramCacheKey=()=> authoredBaseColor?'detroit-river-bed-authored-v1':'detroit-river-bed-v1';
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
   if(!worldPosition)shader.vertexShader='varying vec3 detroitBedPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -92,7 +92,7 @@ uniform float detroitBedClock,detroitBedSunlight,detroitBedTurbidity;
  vec3 bedColor=mix(silt,limestone,max(.78*exposed,.94*gravel));
  float waterDensity=cameraPosition.y<0.?.13+.10*detroitBedTurbidity:1.;
  vec3 downwelling=detroitBedTransmission(waterDensity*bedDepth/max(.54,detroitBedSun.y));
- diffuseColor.rgb=bedColor*mix(vec3(.11,.18,.16),vec3(1.),downwelling);
+ diffuseColor.rgb=${authoredBaseColor?'diffuseColor.rgb':'bedColor'}*mix(vec3(.11,.18,.16),vec3(1.),downwelling);
  `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
  if(detroitBedSunlight>.002){
   vec2 focus=bedXZ+detroitBedSun.xz*(bedDepth/max(.3,detroitBedSun.y));

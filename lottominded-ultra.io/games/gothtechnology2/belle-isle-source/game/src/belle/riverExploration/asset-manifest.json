@@ -1,0 +1,115 @@
+{
+  "generator": "Blender 4.3.2",
+  "script": "build_detroit_river_assets.py",
+  "fictional_design": true,
+  "asset_units": "metres",
+  "gltf_up": "+Y",
+  "gltf_forward": "+Z",
+  "blender_up": "+Z",
+  "blender_forward": "-Y",
+  "terrain": {
+    "triangles": 76600,
+    "vertices": 38993,
+    "bounds_blender_metres": {
+      "min": [
+        -30.0,
+        -1770.0,
+        -14.0392
+      ],
+      "max": [
+        3650.0,
+        -510.0,
+        -5.52
+      ]
+    },
+    "file": "detroit-river-canyons-authoring.glb",
+    "runtime_heightfield": "detroit-river-canyons.json",
+    "tile_count": 3,
+    "upward_triangles": [
+      [
+        "a",
+        "d",
+        "b"
+      ],
+      [
+        "b",
+        "d",
+        "c"
+      ]
+    ],
+    "grid_spacing_metres": 2,
+    "outer_flat_band_metres": 8,
+    "base_color_source": "Higgsfield job adb323ae-c20d-4ef8-a73d-662302361077",
+    "source_texture_dimensions": [
+      2880,
+      2880
+    ],
+    "runtime_texture_dimensions": [
+      2048,
+      2048
+    ],
+    "runtime_uv": "u=worldX/8, v=worldZ/8",
+    "pbr": {
+      "metallic": 0,
+      "roughness": 0.94
+    },
+    "note": "Authoring GLB preserves exact heightfield triangles. Runtime consumes the JSON once and replaces the original floor in these footprints.",
+    "bytes": 2771568
+  },
+  "monster": {
+    "triangles": 11524,
+    "vertices": 5991,
+    "bounds_blender_metres": {
+      "min": [
+        -1.5483,
+        -4.1,
+        -0.8181
+      ],
+      "max": [
+        1.6094,
+        4.8507,
+        1.3162
+      ]
+    },
+    "file": "detroit-river-monster.glb",
+    "root": "Detroit_River_Monster_Root",
+    "rig": "River_Monster_Rig",
+    "bones": [
+      "Head",
+      "Forebody",
+      "Midbody",
+      "Hindbody",
+      "TailBase",
+      "TailMid",
+      "TailTip"
+    ],
+    "animations": [
+      {
+        "name": "Deep_Channel_Swim",
+        "duration_seconds": 4,
+        "loop": true
+      }
+    ],
+    "base_color_source": "Higgsfield job 81f9ac5a-9f11-493f-90df-7d6b4b461228",
+    "source_texture_dimensions": [
+      2880,
+      2880
+    ],
+    "runtime_texture_dimensions": [
+      2048,
+      2048
+    ],
+    "pbr": {
+      "metallic": 0,
+      "roughness": 0.55
+    },
+    "bytes": 1319808
+  },
+  "integration": {
+    "turbidity": "Use existing scene fog / depth-dependent water extinction. No creature-specific glow or fog exemption.",
+    "lights": "No dynamic lights exported. Runtime site markers should use a fixed small light pool.",
+    "draws": "One shared limestone material across three terrain tiles. One skinned creature instance with six physical material groups.",
+    "terrain": "Canyons and valleys use a sampled height grid, with the same mesh triangles as the runtime collision surface.",
+    "preview": "Blender asset staging render only; not an in-game screenshot."
+  }
+}
