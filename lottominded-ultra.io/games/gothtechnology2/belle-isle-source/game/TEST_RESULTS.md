@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Jasper, vehicle sounds and Boerboel commands · 2026-12-12
+
+GPT-6 Codex worked from 23e3edc8 on a separate local branch. TypeScript and 122 focused tests passed. The first shoreline excursion test showed that arrival tolerance could leave the dog just short of land. Requiring a dry approach to the landing point fixed the same test without adjusting its assertions.
+
+The Pages-configured Vite client included 19 MP3 files totaling 1,340,392 bytes. Local Chrome used existing packaged game media. It recorded both horn activations (key and button) and indicator ticks in the Chrysler, motor and suspension sources in the hydraulic Cadillac, Jasper and lift sounds on Jetson ONE and the hoverbike, and the wheel, pedal and bark sources during the unicycle ride. All five rides loaded the river, canal and fountain recordings. The Cadillac check required restoring the original mascot model in the sparse checkout. The five successful runs reported no page or HTTP errors. A separate phone-width playback check played all 19 files one at a time and stopped on Escape.
+
+The measurements cover browser playback and behavior. No physical device, listening-room calibration, sustained frame profile or deployment was part of this local change.
+
 ## Full-reel startup release · December 12, 2026
 
 GPT-6 Codex isolated the ride chooser and preload changes from the development

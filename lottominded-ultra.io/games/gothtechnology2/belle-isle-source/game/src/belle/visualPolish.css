@@ -30,7 +30,7 @@
 
 /* Cinematic layout: existing hit targets, safety alerts and compact-phone rules win. */
 body[data-hud-preset]{--cinematic-panel:rgba(7,24,31,.87);--cinematic-edge:rgba(153,224,224,.38)}
-body[data-hud-preset] :is(.location-chip,#navigation,#trial-hud,#jarvs-avionics){background-color:var(--cinematic-panel);border-color:var(--cinematic-edge)}
+body[data-hud-preset] :is(.location-chip,#navigation,#trial-hud,#jasper-avionics){background-color:var(--cinematic-panel);border-color:var(--cinematic-edge)}
 body[data-hud-preset] :is(#hover-speed,#hover-altitude,.trial-time,#speed){font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 body[data-hud-preset] :is(button,summary,select,a):focus-visible{outline:2px solid #b3fff0;outline-offset:3px}
 #cinematic-settings{border:1px solid #9edbd04d;border-radius:10px;padding:16px;display:grid;gap:10px}
@@ -50,7 +50,7 @@ body[data-hud-preset=cinematic]:not(.island-trial) :is(.location-chip,#navigatio
 body[data-hud-preset=racing] .hover-help,body[data-hud-preset].island-trial .hover-help{display:none}
 body[data-hud-preset] #trial-hud .trial-direction{font-weight:700;color:#d6fff5}
 body[data-hud-preset] #trial-hud[data-off-course=true] .trial-direction{color:#ffdb8b}
-body[data-hud-preset] #jarvs-avionics[data-status=CRITICAL]{border-color:#ff9582;background-color:#351b20}
+body[data-hud-preset] #jasper-avionics[data-status=CRITICAL]{border-color:#ff9582;background-color:#351b20}
 @media(min-width:900px) and (min-height:600px){
  body[data-hud-preset] .location-chip{width:190px;padding:9px 12px;border-radius:8px}
  body[data-hud-preset] .location-chip strong{font:700 15px/1.2 system-ui,sans-serif;letter-spacing:.10em}
@@ -117,7 +117,7 @@ body[data-presentation-motion=reduced] :is(.location-chip,#navigation){backdrop-
  body.island-trial.on-hoverbike.touch-controls[data-joystick-mode=fixed] #trial-hud{--trial-top:calc(var(--island-safe-top,0px) + 78px)}
  /* The action row occupies the right 70%; reserve its entire lane even when
   * Linux font metrics keep the six buttons on one row. */
- body.on-hoverbike.touch-controls #jarvs-avionics:not(.belle-hud-control){box-sizing:border-box;max-width:calc(30dvw - 40px)}
+ body.on-hoverbike.touch-controls #jasper-avionics:not(.belle-hud-control){box-sizing:border-box;max-width:calc(30dvw - 40px)}
 }
 @media(min-width:401px) and (max-height:520px){
  body.on-hoverbike.touch-controls:not(.island-trial):not(.royale-camera-mode) #camera-capture{top:calc(var(--island-safe-top,0px) + 125px)}
@@ -125,7 +125,7 @@ body[data-presentation-motion=reduced] :is(.location-chip,#navigation){backdrop-
 @media(max-width:400px) and (max-height:520px){
  /* Race actions leave the lower-left half free. Let avionics use that space
   * instead of wrapping into the fixed joystick above it. */
- body.island-trial.on-hoverbike.touch-controls #jarvs-avionics:not(.belle-hud-control){max-width:min(calc(50dvw - 25px),calc(100dvw - 225px))}
+ body.island-trial.on-hoverbike.touch-controls #jasper-avionics:not(.belle-hud-control){max-width:min(calc(50dvw - 25px),calc(100dvw - 225px))}
  body.island-trial.on-hoverbike.touch-controls[data-joystick-mode=fixed] .hover-stick-holder:has(#hover-flight-stick:not(.belle-hud-control)){position:relative;top:-16px}
  body[data-hud-preset].touch-controls:not(.island-trial) #hover-hud .hover-touch{bottom:100px}
  body[data-hud-preset].touch-controls:not(.island-trial) #hover-hud .hover-cruise:not(.belle-hud-control){bottom:158px}
@@ -133,19 +133,19 @@ body[data-presentation-motion=reduced] :is(.location-chip,#navigation){backdrop-
  body[data-hud-preset].touch-controls:not(.island-trial) #hover-hud[data-visual-polish=v1] .hover-instruments:not(.belle-hud-control){width:108px;grid-template-columns:44px minmax(0,1fr)}
  body[data-hud-preset].touch-controls:not(.island-trial) #hover-hud[data-visual-polish=v1] .hover-instruments:not(.belle-hud-control) b{font-size:22px}
  body[data-hud-preset].touch-controls:not(.island-trial) #hover-hud[data-visual-polish=v1] .hover-instruments:not(.belle-hud-control) :is(span,output){font-size:8px}
- body[data-hud-preset].touch-controls:not(.island-trial) #jarvs-avionics:not(.belle-hud-control){box-sizing:border-box;max-width:108px}
- body.on-hoverbike.touch-controls[data-joystick-mode=fixed]:not(.coop-playing):not(.island-trial) #jarvs-avionics:not(.belle-hud-control){position:fixed;left:calc(var(--hover-safe-left,0px) + 15px);bottom:calc(var(--hover-safe-bottom,0px) + 41px)}
+ body[data-hud-preset].touch-controls:not(.island-trial) #jasper-avionics:not(.belle-hud-control){box-sizing:border-box;max-width:108px}
+ body.on-hoverbike.touch-controls[data-joystick-mode=fixed]:not(.coop-playing):not(.island-trial) #jasper-avionics:not(.belle-hud-control){position:fixed;left:calc(var(--hover-safe-left,0px) + 15px);bottom:calc(var(--hover-safe-bottom,0px) + 41px)}
  body.on-hoverbike.touch-controls[data-joystick-mode=fixed]:not(.coop-playing):not(.island-trial) #hover-notice{max-width:108px;overflow-wrap:anywhere}
  body.on-hoverbike.touch-controls[data-joystick-mode=fixed]:not(.coop-playing):not(.island-trial) .hover-stick-holder:has(#hover-flight-stick:not(.belle-hud-control)){position:relative;top:16px;width:calc(64px * var(--control-scale,1));height:calc(64px * var(--control-scale,1))}
  body.on-hoverbike.touch-controls[data-joystick-mode=fixed]:not(.coop-playing):not(.island-trial) #hover-flight-stick:not(.belle-hud-control){width:calc(64px * var(--control-scale,1));height:calc(64px * var(--control-scale,1))}
 }
 @media(max-width:350px) and (max-height:520px){
- body.island-trial.on-hoverbike.touch-controls #jarvs-avionics[data-intensity=high] #jarvs-radar{min-width:0;font-size:9px}
+ body.island-trial.on-hoverbike.touch-controls #jasper-avionics[data-intensity=high] #jasper-radar{min-width:0;font-size:9px}
 }
 
 /* Fast flight under an authored HUD preset: 40% less decorative backing.
    Ink, hit targets, dialogs, and CRITICAL avionics stay fully legible. */
-body.on-hoverbike[data-hud-preset]:not(.coop-playing) :is(.location-chip,#navigation,#jarvs-avionics:not([data-status=CRITICAL])){
+body.on-hoverbike[data-hud-preset]:not(.coop-playing) :is(.location-chip,#navigation,#jasper-avionics:not([data-status=CRITICAL])){
  background-color:rgb(7 24 31 / var(--belle-flight-hud-alpha,.87));
 }
 

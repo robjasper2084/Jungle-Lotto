@@ -80,6 +80,7 @@ export class CadillacRide {
   get sprint(){return runLabel(this.run,this.clock);}
   // Both camera and stereo use the fitted cabin's sprung coordinate system.
   get dashboardMount(){return this.interiorEye.parent!;}
+  audioThrottle=0;
   get label(){return roadId(this.variant)?carNames[this.variant]:'Cadillac';}
   riding=false;
   constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero?:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController){
@@ -202,6 +203,7 @@ export class CadillacRide {
     if(!this.riding)return;
     if(this.road&&input.gas>0)this.doorOpen=false;
     this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input,this.hydraulics?.handling);
+    this.audioThrottle=this.exiting?0:input.gas;
     this.present(dt,night,reduced,keys,hydraulicDirection,undefined,input.gas);
   }
   /** Display local, split-screen, or received car state without advancing physics. */

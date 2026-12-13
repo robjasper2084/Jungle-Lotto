@@ -43,6 +43,25 @@
     {
       "date": "2026-12-12",
       "model": "GPT-6 Codex",
+      "scope": "Jasper and ElevenLabs audio, local playback and Boerboel excursions",
+      "base": "23e3edc86b8552576fb4a20dbab283b7440ef370",
+      "clips": 19,
+      "mp3Bytes": 1340392,
+      "focusedTests": 122,
+      "browser": "Windows desktop Chrome, reduced motion",
+      "testedRides": [
+        "chrysler-black",
+        "hydraulic-cadillac",
+        "hoverbike",
+        "jetson",
+        "onewheel"
+      ],
+      "physicalDeviceTested": false,
+      "sustainedProfile": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
       "sourceCommit": "e4fb8bd3263475c79316ed2b658b3f056bf4a0b3",
       "scope": "Canal release before startup merge",
       "platform": "Chrome 158, ANGLE D3D11, RTX 3080, 1440x900 High",
