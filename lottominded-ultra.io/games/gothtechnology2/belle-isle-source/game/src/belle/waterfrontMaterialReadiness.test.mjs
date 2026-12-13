@@ -15,6 +15,8 @@ import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOU
 import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
+import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
+import {reviewedExplorationSource} from './productionSourceProjection.test-support.ts';
 import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -438,11 +440,30 @@ test('only exact forest staging and gate edits reconstruct the previous producti
  }
 });
 
+test('only the five river exploration additions reconstruct the exact shoreline world',async()=>{
+ const file='src/belle/world.ts',pin=exploration.inputs[file];
+ const raw=await readFile(new URL('../../'+file,import.meta.url));
+ assert.deepEqual(Object.keys(exploration.inputs),[file]);
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+ assert.equal(pin.previousBlob,shore.inputs[file].integratedBlob);
+ assert.equal(pin.edits.length,5);
+ assert(pin.edits.every(edit=>edit.previousText===''&&edit.length>0));
+ const restored=reviewedExplorationSource(file,raw);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ assert.deepEqual(reviewedExplorationSource(file,restored),restored);
+ for(const offset of [0,...pin.edits.flatMap(e=>[e.offset-1,e.offset,e.offset+e.length-1,e.offset+e.length]),raw.length-1]){
+  const mutated=Buffer.from(raw);mutated[offset]^=1;
+  assert.deepEqual(reviewedExplorationSource(file,mutated),mutated);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+});
+
 test('only the shoreline loader scene argument reconstructs the exact river source',async()=>{
  const file='src/belle/world.ts',pin=shore.inputs[file];
  assert.deepEqual(Object.keys(shore.inputs),[file]);
  assert.deepEqual(pin.edits,[{offset:9520,length:6,currentText:',scene',previousText:''}]);
- const raw=await readFile(new URL('../../'+file,import.meta.url));
+ const raw=reviewedExplorationSource(file,await readFile(new URL('../../'+file,import.meta.url)));
  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
  assert.equal(pin.previousBlob,river.inputs[file].integratedBlob);
  const restored=reviewedShoreSource(file,raw);

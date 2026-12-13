@@ -12,6 +12,9 @@ on:
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverPilot.mjs'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/swimShelf.ts'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/productionSourceProjection.test-support.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterfrontMaterialReadiness.test.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/river-exploration-source-projection-20261212.json'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverExploration*'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverExploration/**'
       - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverCanyonBed*'
@@ -44,6 +47,7 @@ jobs:
         run: |
           npm run check
           npm run test:river-exploration
+          node --test src/belle/canalRealism.test.ts src/belle/waterfrontMaterialReadiness.test.mjs
       - name: Render the actual canyon and creature component
         env:
           BELLE_PLAYWRIGHT_PACKAGE: ${{ github.workspace }}/lottominded-ultra.io/games/gothtechnology2/package.json
