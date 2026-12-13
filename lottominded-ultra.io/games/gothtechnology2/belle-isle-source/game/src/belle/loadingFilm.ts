@@ -2,6 +2,12 @@ import {chapterSeconds,isDive,isLocalShot,loadingPlaylist,shots,read,write,zoneK
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'lift-off':new URL(base+'lift-off.mp4',document.baseURI).href,
+ 'cadillac':new URL(base+'cadillac.mp4',document.baseURI).href,
+ 'jet-ski':new URL(base+'jet-ski.mp4',document.baseURI).href,
+ 'one-wheel':new URL(base+'one-wheel.mp4',document.baseURI).href,
+ 'speedboat':new URL(base+'speedboat.mp4',document.baseURI).href,
+ 'jetson':new URL(base+'jetson.mp4',document.baseURI).href,
  'launch-dive':new URL(base+'launch-dive.mp4',document.baseURI).href,
  'perch-patrol':new URL(base+'perch-patrol.mp4',document.baseURI).href,
  'surface-run':new URL(base+'surface-run.mp4',document.baseURI).href,
@@ -26,9 +32,25 @@ export function loadingFilm(screen:HTMLElement){
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  let watchdog=0,resolve!:()=>void;
  const complete=new Promise<void>(r=>{resolve=r});
+ // Two five-second sweeps of the original SVG coastline. Buffer the bridge
+ // concurrently, counting only time spent in the visible, running opening.
+ let traceRemaining=10000,traceTimer=0,traceStart=0;
+ function updateTrace(){
+  if(traceTimer){
+   clearTimeout(traceTimer);traceTimer=0;
+   traceRemaining=Math.max(0,traceRemaining-(performance.now()-traceStart));
+  }
+  if(!video||done||paused||document.hidden)return;
+  if(!traceRemaining){showChapter();return;}
+  traceStart=performance.now();
+  traceTimer=window.setTimeout(()=>{
+   traceTimer=0;traceRemaining=0;
+   watchProgress();showChapter();
+  },traceRemaining);
+ }
  function watchProgress(){
   clearTimeout(watchdog);
-  if(video&&!done&&!paused&&!document.hidden)watchdog=window.setTimeout(handoff,16000);
+  if(video&&!done&&!paused&&!document.hidden&&!traceRemaining)watchdog=window.setTimeout(handoff,16000);
  }
  function label(i:number){
   if(!title||!order[i])return;
@@ -40,11 +62,13 @@ export function loadingFilm(screen:HTMLElement){
  }
  function play(){
   if(!video||done)return;
+  if(traceRemaining)updateTrace();
   watchProgress();
   if(paused||document.hidden)video.pause();
   else if(started)void video.play().catch(error=>{if(error.name!=='AbortError')handoff();});
  }
  function release(){
+  clearTimeout(traceTimer);
   worker?.terminate();worker=undefined;
   if(video){
    video.onerror=null;video.onended=null;
@@ -78,6 +102,19 @@ export function loadingFilm(screen:HTMLElement){
   video.onended=()=>next(index+1);
   next(index);
  }
+ function showChapter(){
+  if(!video||done||started||traceRemaining||video.readyState<3)return;
+  // Establish a visible composited video layer before starting the media clock.
+  screen.classList.add('film-visible');started=true;label(index);
+  // Let the decoder prime at frame zero, then start late in a display interval.
+  const source=video,chapter=index;
+  setTimeout(()=>requestAnimationFrame(a=>requestAnimationFrame(b=>{
+   const interval=b>a?Math.min(1000/60,b-a):1000/60;
+   setTimeout(()=>{
+    if(video===source&&index===chapter)play();
+   },Math.round(interval*2/3));
+  })),180);
+ }
  function begin(){
   if(recovering||ended||done||video||paused||prefs.connection?.saveData)return;
   video=document.createElement('video');video.className='loading-film';
@@ -88,21 +125,7 @@ export function loadingFilm(screen:HTMLElement){
   skip=document.createElement('button');skip.type='button';skip.textContent='Skip scenes';
   skip.id='skip-scenes';skip.onclick=handoff;
   screen.querySelector('#startup-motion')?.before(skip);
-  video.oncanplay=()=>{
-   if(!video||done||started)return;
-   // Establish a visible composited video layer before starting the media clock.
-   screen.classList.add('film-visible');started=true;label(index);
-   // Let the decoder prime at frame zero, then start late in a display
-   // interval. Starting at the paint boundary can skip frame one in Chrome.
-   // Keep the encoded timestamps and playback rate untouched.
-   const source=video,chapter=index;
-   setTimeout(()=>requestAnimationFrame(a=>requestAnimationFrame(b=>{
-    const interval=b>a?Math.min(1000/60,b-a):1000/60;
-    setTimeout(()=>{
-     if(video===source&&index===chapter)play();
-    },Math.round(interval*2/3));
-   })),180);
-  };
+  video.oncanplay=showChapter;
   video.ontimeupdate=()=>{
    if(!video||done)return;
    watchProgress();
@@ -112,8 +135,7 @@ export function loadingFilm(screen:HTMLElement){
   };
   video.onended=handoff;video.onerror=fallback;
   document.addEventListener('visibilitychange',play);
-  // Match the iPad reel's stall protection, independent of playlist length.
-  watchProgress();
+  updateTrace();
   try{
    if(!('MediaSource' in window)||!Reflect.get(MediaSource,'canConstructInDedicatedWorker')||
       !MediaSource.isTypeSupported('video/mp4; codecs="avc1.64002a"')){fallback();return}
