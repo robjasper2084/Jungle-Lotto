@@ -16,7 +16,6 @@
 .opening-photo{opacity:0;transition:opacity 1s ease}
 .opening-photo.present{opacity:1}
 .opening-photo img{object-fit:cover;object-position:58% center}
-.opening-photo.bloom img{object-position:73% center}
 #welcome.startup[data-landscape] .cinema-shutter,
 #welcome.startup[data-landscape] .cinema-location>:not(.opening-caption){display:none}
 .opening-caption{display:none}
@@ -24,16 +23,11 @@
  display:block;text-shadow:0 2px 6px #06131c;color:#fff;font:500 17px Georgia,serif
 }
 #welcome.startup[data-landscape=above]{--gold:#a7e1ce}
-#welcome.startup[data-landscape=bloom]{--gold:#f5d791}
 #welcome.startup[data-landscape][data-state=ready] #start{background:var(--gold);color:#06131b;border-radius:5px}
 #welcome.startup[data-landscape] .cinema-shade{box-shadow:inset 0 0 120px #0004}
 #welcome.startup[data-landscape] :is(.cinema-top,.cinema-description,.cinema-actions>button:not(#start),.cinema-ride-picker>summary){text-shadow:0 1px 5px #03101a}
 #welcome.startup[data-landscape] .cinema-description{color:#fff}
 #welcome.startup[data-landscape] .cinema-location{bottom:clamp(138px,19vh,205px)}
-#welcome.startup[data-landscape] .opening-landscapes.cycling .opening-clock{
- position:absolute;width:1px;height:1px;animation:island-interval 12s linear infinite
-}
-@keyframes island-interval{from{opacity:0}to{opacity:1}}
 .opening-photo.present i{position:absolute}
 .opening-photo.above.present i{
  width:14px;height:6px;background:#172328b0;clip-path:polygon(0 0,46% 42%,53% 43%,100% 0,58% 77%,49% 100%,39% 72%);
@@ -41,17 +35,6 @@
 }
 @keyframes island-glide{from{translate:-95vw 4vh}to{translate:65vw -5vh}}
 @keyframes island-wings{from{scale:1 .4}to{scale:1 1.05}}
-.opening-photo.bloom.present i{
- width:5px;height:3px;background:#ffead6bc;border-radius:80% 20%;
- animation:island-petal 9s ease-in-out infinite
-}
-@keyframes island-petal{
- 0%{opacity:0;transform:translate(-6vw,-18vh)}
- 23%{opacity:.9}
- 48%{transform:translate(2vw,0) rotate(140deg)}
- 80%{opacity:.72}
- 100%{opacity:0;transform:translate(6vw,20vh) rotate(320deg)}
-}
 #welcome.startup.motion-off .opening-landscapes i,
 #welcome.startup:not([data-state=ready]) .opening-landscapes i,
 body:has(dialog[open]) #welcome.startup .opening-landscapes i{animation-play-state:paused!important}
