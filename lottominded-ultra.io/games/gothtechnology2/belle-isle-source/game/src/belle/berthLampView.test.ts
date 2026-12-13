@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {installBerthLampView,registerBerthLamps,renderCoveredScreenWarmup} from './berthLampView.ts';
+import {markBerthForCompilation,compileBerth,reserveBerthLights,installBerthLampView,registerBerthLamps,renderCoveredScreenWarmup} from './berthLampView.ts';
 import {warmRideShadows} from './rideShadowWarmup.ts';
 
 function fixture(count=4){
@@ -240,4 +240,26 @@ test('a different renderer cannot grant a covered-light scope to the installed o
   f.state.scissor=true;renderCoveredScreenWarmup(foreign,f.scene,f.camera);
   assert.equal(f.passes.at(-1)!.spots,5);f.state.scissor=false;f.assertRestored();
  }finally{f.dispose();}
+});
+
+test('tablet car launch keeps four dark slots until the dock supplies its real lights',()=>{
+ const scene=new T.Scene(),group=new T.Group(),camera=new T.PerspectiveCamera();
+ const lamps=Array.from({length:4},()=>new T.SpotLight(0xffffff,10,14));
+ const active=()=>{const spots:T.SpotLight[]=[];scene.traverseVisible(o=>{
+  if(o instanceof T.SpotLight&&o.layers.test(camera.layers))spots.push(o);
+ });return spots;};
+ reserveBerthLights(scene);reserveBerthLights(scene);
+ const slots=active();
+ assert.equal(slots.length,4);
+ assert.ok(slots.every(l=>l.intensity===0&&l.color.getHex()===0&&!l.castShadow&&!l.map));
+ assert.deepEqual(compileBerth(scene,group,active),slots);
+ markBerthForCompilation(group);
+ assert.throws(()=>compileBerth(scene,group,()=>{assert.equal(active().length,0);throw Error('link');}),/link/);
+ assert.deepEqual(active(),slots);
+ group.add(...lamps);scene.add(group);registerBerthLamps(scene,group);
+ assert.deepEqual(active(),lamps);
+ group.visible=false;assert.deepEqual(active(),slots);
+ group.visible=true;lamps[0].visible=false;assert.deepEqual(active(),lamps.slice(1));
+ group.removeFromParent();assert.deepEqual(active(),slots);
+ camera.layers.set(2);assert.deepEqual(active(),[]);
 });

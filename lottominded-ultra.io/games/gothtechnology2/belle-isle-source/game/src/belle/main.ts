@@ -3,7 +3,7 @@ import {forestClearings} from './forestDeer.ts';
 import {installSettingsPanel} from './settingsPanel.ts';
 import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraView,type ThirdView} from './precisionCamera.ts';
 import {createGyroControls} from './gyroControls.ts';
-import {installBerthLampView} from './berthLampView.ts';
+import {installBerthLampView,reserveBerthLights} from './berthLampView.ts';
 import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installGardenPackets} from './gardenPackets.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
@@ -719,6 +719,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
  const headlamp=new VehicleHeadlamp(scene);
+ if(appleTablet&&graphics.value==='automatic'&&!startup.choice.water&&isCadillacVariant(startup.choice.vehicle))reserveBerthLights(scene);
  status('Preparing stable sky reflections');await world.sky.prepareReflections(camera,core.current.x,core.current.z);
  status('Preparing your rider');
  const [rider,wheel]=await Promise.all([

@@ -40,6 +40,12 @@ export function registerBerthLamps(scene:Scene,group:Object3D){
  const lamps:SpotLight[]=[];
  group.traverse(o=>{if(o instanceof SpotLight)lamps.push(o);});
  if(lamps.length!==4||lamps.some(l=>l.layers.test!==Layers.prototype.test))return;
+ const reservation=reservations.get(scene);
+ if(reservation){
+  // Keep native visibility below the group, including released submarines.
+  reservation.group=group;
+  return;
+ }
  const clip=new Matrix4(),frustum=new Frustum(),sphere=new Sphere();
  function outside(camera:PerspectiveCamera){
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -61,4 +67,38 @@ export function registerBerthLamps(scene:Scene,group:Object3D){
    return !camera||camera.layers!==other||group.parent!==scene||!outside(camera);
   };
  }
+}
+
+// Changing the number of spotlights makes Three compile a second set of
+// island shaders. Reserve the berth's four slots until the real group enters
+// the scene. A black, zero intensity lamp has no map or shadow contribution.
+const reservations=new WeakMap<Scene,{group?:Object3D;compiling?:boolean}>();
+export function reserveBerthLights(scene:Scene){
+ if(reservations.has(scene))return;
+ const state:{group?:Object3D;compiling?:boolean}={};
+ reservations.set(scene,state);
+ scene.userData.tabletBerths=true;
+ for(let i=0;i<4;i++){
+  const slot=new SpotLight(0,0,1,.37,.72);
+  slot.position.set(0,-1000,0);
+  slot.name='Inactive berth light '+i;
+  slot.layers.test=function(other){
+   const group=state.group;
+   return !state.compiling&&!(group?.parent===scene&&group.visible)&&Layers.prototype.test.call(this,other);
+  };
+  scene.add(slot);
+ }
+}
+
+// Three combines detached root lights with the live scene in compile().
+// Count the incoming berth once, including while it is still unpublished.
+const incoming=new WeakSet<Object3D>();
+export function markBerthForCompilation(root:Object3D){incoming.add(root);}
+export function compileBerth<T>(scene:Scene,root:Object3D,compile:()=>T){
+ if(!incoming.has(root))return compile();
+ const state=reservations.get(scene);
+ if(!state)return compile();
+ const previous=state.compiling;
+ state.compiling=true;
+ try{return compile();}finally{state.compiling=previous;}
 }
