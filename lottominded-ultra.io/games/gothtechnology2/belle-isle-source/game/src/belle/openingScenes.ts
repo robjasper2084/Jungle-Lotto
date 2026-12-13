@@ -32,10 +32,8 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   return video;
  }
  const flight=movie('island-flight'),logo=movie('explorer-chrome');
- flight.loop=true;
- // The last frames of the original drone shot fade to black. Dissolve
- // through the matching first frame instead, including at the loop point.
- flight.ontimeupdate=()=>flight.classList.toggle('loop-end',flight.currentTime>5.85);
+ // The flight dissolves from sunrise to blue hour in a single stream.
+ // Keep its last frame visible when playback ends, including on view changes.
  logo.onended=()=>logo.classList.remove('playing');
  layer.append(dawn,flight);screen.prepend(layer);next.before(select);locationPanel.append(caption);
  void mark.decode().then(()=>{
@@ -47,7 +45,7 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
   if(screen.hidden||screen.dataset.state==='leaving'){
    if(video.hasAttribute('src')){
     video.pause();video.removeAttribute('src');video.load();
-    video.classList.remove('playing','loop-end');
+    video.classList.remove('playing');
    }
    return;
   }

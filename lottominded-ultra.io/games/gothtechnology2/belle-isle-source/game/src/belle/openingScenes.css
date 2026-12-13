@@ -17,7 +17,7 @@
 #welcome.startup.bridge-cover[data-landscape][data-state=loading]:after{opacity:0}
 .opening-landscapes>*{object-fit:cover;object-position:63% center}
 .opening-landscapes video,.chrome-title video{opacity:0;transition:opacity .6s ease}
-.opening-landscapes video.playing:not(.loop-end),.chrome-title video.playing{opacity:1}
+.opening-landscapes video.playing,.chrome-title video.playing{opacity:1}
 #welcome.startup h1.chrome-title{
  position:relative;width:min(100%,clamp(254px,31vw,475px));height:auto;aspect-ratio:1080/488;
  pointer-events:none;line-height:0;overflow:visible
