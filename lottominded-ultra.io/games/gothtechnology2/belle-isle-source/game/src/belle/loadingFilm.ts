@@ -1,7 +1,17 @@
-import {chapterSeconds,isDive,isLocalShot,loadingPlaylist,shots,read,write,zoneKey,type Shot} from './loadingDirector.ts';
+import {chapterSeconds,loadingPlaylist,titles,type Shot} from './loadingDirector.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'bridge-flight':new URL(base+'bridge-flight.mp4',document.baseURI).href,
+ 'fountain-flight':new URL(base+'fountain-flight.mp4',document.baseURI).href,
+ 'glasshouse':new URL(base+'glasshouse.mp4',document.baseURI).href,
+ 'last-light':new URL(base+'last-light.mp4',document.baseURI).href,
+ 'lift-off':new URL(base+'lift-off.mp4',document.baseURI).href,
+ 'cadillac':new URL(base+'cadillac.mp4',document.baseURI).href,
+ 'jet-ski':new URL(base+'jet-ski.mp4',document.baseURI).href,
+ 'one-wheel':new URL(base+'one-wheel.mp4',document.baseURI).href,
+ 'speedboat':new URL(base+'speedboat.mp4',document.baseURI).href,
+ 'jetson':new URL(base+'jetson.mp4',document.baseURI).href,
  'launch-dive':new URL(base+'launch-dive.mp4',document.baseURI).href,
  'perch-patrol':new URL(base+'perch-patrol.mp4',document.baseURI).href,
  'surface-run':new URL(base+'surface-run.mp4',document.baseURI).href,
@@ -15,9 +25,7 @@ const assets:Record<Shot,string>={
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
- const order=loadingPlaylist(read(zoneKey),read('belle-last-shot'),query,read('belle-last-dive'));
- const firstLocal=order.find(isLocalShot);
- const firstDive=order.find(isDive);
+ const order=loadingPlaylist(query);
  let recovering=false;
  try{recovering=Date.now()-Number(sessionStorage.getItem('belle-gpu-retry'))<15000}catch{}
  const count=order.length;
@@ -26,25 +34,45 @@ export function loadingFilm(screen:HTMLElement){
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  let watchdog=0,resolve!:()=>void;
  const complete=new Promise<void>(r=>{resolve=r});
+ // Two five-second sweeps of the original SVG coastline. Buffer the bridge
+ // concurrently, counting only time spent in the visible, running opening.
+ let traceRemaining=10000,traceTimer=0,traceStart=0,firstPaint=0;
+ function updateTrace(){
+  if(traceTimer){
+   clearTimeout(traceTimer);traceTimer=0;
+   traceRemaining=Math.max(0,traceRemaining-(performance.now()-traceStart));
+  }
+  if(!video||done||paused||document.hidden)return;
+  if(!traceRemaining){showChapter();return;}
+  traceStart=performance.now();
+  traceTimer=window.setTimeout(()=>{
+   traceTimer=0;traceRemaining=0;
+   watchProgress();showChapter();
+  },traceRemaining);
+ }
  function watchProgress(){
   clearTimeout(watchdog);
-  if(video&&!done&&!paused&&!document.hidden)watchdog=window.setTimeout(handoff,16000);
+  if(video&&!done&&!paused&&!document.hidden&&!traceRemaining)watchdog=window.setTimeout(handoff,16000);
  }
  function label(i:number){
   if(!title||!order[i])return;
   index=i;
-  title.textContent=shots[order[i]];
+  const card=titles[order[i]];
+  title.classList.remove('on-screen');
+  title.dataset.place=card?.[0]??'';
+  title.textContent=card?.[1]??'';
   screen.dataset.shot=order[i];
-  if(started&&order[i]===firstLocal)write('belle-last-shot',order[i]);
-  if(started&&order[i]===firstDive)write('belle-last-dive',order[i]);
  }
  function play(){
   if(!video||done)return;
+  if(traceRemaining)updateTrace();
   watchProgress();
   if(paused||document.hidden)video.pause();
   else if(started)void video.play().catch(error=>{if(error.name!=='AbortError')handoff();});
  }
  function release(){
+  if(firstPaint)cancelAnimationFrame(firstPaint);
+  clearTimeout(traceTimer);
   worker?.terminate();worker=undefined;
   if(video){
    video.onerror=null;video.onended=null;
@@ -78,6 +106,19 @@ export function loadingFilm(screen:HTMLElement){
   video.onended=()=>next(index+1);
   next(index);
  }
+ function showChapter(){
+  if(!video||done||started||traceRemaining||video.readyState<3)return;
+  // Establish a visible composited video layer before starting the media clock.
+  screen.classList.add('film-visible');started=true;label(index);
+  // Let the decoder prime at frame zero, then start late in a display interval.
+  const source=video,chapter=index;
+  setTimeout(()=>requestAnimationFrame(a=>requestAnimationFrame(b=>{
+   const interval=b>a?Math.min(1000/60,b-a):1000/60;
+   setTimeout(()=>{
+    if(video===source&&index===chapter)play();
+   },Math.round(interval*2/3));
+  })),180);
+ }
  function begin(){
   if(recovering||ended||done||video||paused||prefs.connection?.saveData)return;
   video=document.createElement('video');video.className='loading-film';
@@ -88,32 +129,23 @@ export function loadingFilm(screen:HTMLElement){
   skip=document.createElement('button');skip.type='button';skip.textContent='Skip scenes';
   skip.id='skip-scenes';skip.onclick=handoff;
   screen.querySelector('#startup-motion')?.before(skip);
-  video.oncanplay=()=>{
-   if(!video||done||started)return;
-   // Establish a visible composited video layer before starting the media clock.
-   screen.classList.add('film-visible');started=true;label(index);
-   // Let the decoder prime at frame zero, then start late in a display
-   // interval. Starting at the paint boundary can skip frame one in Chrome.
-   // Keep the encoded timestamps and playback rate untouched.
-   const source=video,chapter=index;
-   setTimeout(()=>requestAnimationFrame(a=>requestAnimationFrame(b=>{
-    const interval=b>a?Math.min(1000/60,b-a):1000/60;
-    setTimeout(()=>{
-     if(video===source&&index===chapter)play();
-    },Math.round(interval*2/3));
-   })),180);
-  };
+  video.oncanplay=showChapter;
   video.ontimeupdate=()=>{
    if(!video||done)return;
    watchProgress();
-   if(native)return;
-   const next=Math.min(count-1,Math.floor(video.currentTime/chapterSeconds));
+   const next=native?index:Math.min(count-1,Math.floor(video.currentTime/chapterSeconds));
    if(index!==next)label(next);
+   // Use playback time for both the continuous stream and native iPad clips.
+   // The closing title holds through the aerial shot into the menu.
+   const seconds=video.currentTime-(native?0:index*chapterSeconds);
+   title?.classList.toggle('on-screen',!!titles[order[index]]&&seconds>=.5&&
+    (seconds<4.8||order[index]==='last-light'));
   };
   video.onended=handoff;video.onerror=fallback;
   document.addEventListener('visibilitychange',play);
-  // Match the iPad reel's stall protection, independent of playlist length.
-  watchProgress();
+  // Start counting on the map's first paint. Synchronous menu setup can
+  // otherwise consume part of the first sweep on a cold launch.
+  firstPaint=requestAnimationFrame(()=>{firstPaint=0;updateTrace()});
   try{
    if(!('MediaSource' in window)||!Reflect.get(MediaSource,'canConstructInDedicatedWorker')||
       !MediaSource.isTypeSupported('video/mp4; codecs="avc1.64002a"')){fallback();return}
