@@ -309,7 +309,7 @@ test('default and preserve play the full reel, with the existing short link and 
   if(count===9){
    const files=Array.from(f.workers[0].message,url=>new URL(url).pathname.split('/').pop());
    assert.deepEqual([...files].sort(),['bridge-approach.mp4','city.mp4','grove.mp4','harbor.mp4','launch-dive.mp4','onboard.mp4','perch-patrol.mp4','sprint.mp4','surface-run.mp4']);
-   assert.equal(files[0],search==='?loading=preserve'?'grove.mp4':'launch-dive.mp4');
+   assert.equal(files[0],search==='?loading=preserve'?'grove.mp4':'bridge-approach.mp4');
   }
   f.screen.querySelector('#skip-scenes').click();assert.equal(f.workers[0].terminations,1);
  }
