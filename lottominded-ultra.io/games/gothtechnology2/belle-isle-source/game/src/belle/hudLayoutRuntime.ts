@@ -1,6 +1,7 @@
 import {clone,profileOf,contains,layoutProblems,normalizedPosition,placementRect,type ControlId,type HudLayout,type Rect,type HudMode} from './hudLayoutModel.ts';
 import {availableHudStorage,loadHudArchive,saveHudArchive,legacyHudPreferences} from './hudLayoutStore.ts';
 import {mountHudLayoutEditor,type HudEditScope} from './hudLayoutEditor.ts';
+import {insideAction} from './mobileInput.ts';
 import {backgroundTouchRole,customMovementZone,TouchOwnership,type TouchRole} from './touchZones.ts';
 type Spec={id:ControlId;selector:string;label:string;kind:'button'|'stick'|'group'|'info';essential:boolean};
 type Binding={element:HTMLElement;spec:Spec;width:number;height:number};
@@ -111,6 +112,11 @@ export function installHudCustomization(hooks:{clear:()=>void}){
   let role:TouchRole=action?'action':movement?'move':'look';
   const blocked=editor.isOpen||!!document.querySelector('dialog[open]');
   if(blocked||(action instanceof HTMLButtonElement&&action.disabled))role='ignored';
+  if(action&&role==='action'&&document.body.classList.contains('belle-float')&&
+     action.matches('#ridehud .touch-action,.hover-touch button,#hover-boost,.quick-tools button')){
+   const r=action.getBoundingClientRect();
+   if(!insideAction(e.clientX-r.left,e.clientY-r.top,r.width,r.height))role='ignored';
+  }
   if(!action&&!blocked){const background=backgroundTouchRole(s.view,e.clientX,e.clientY,s.layout.handedness,s.layout.centerGuardFraction);
    if(movement){const fixed=document.body.dataset.joystickMode==='fixed'||s.key.startsWith('coop-');const stick=movement.matches('.coop-touch-stick')?movement:q(s.key.includes(':hover:')?'#hover-flight-stick':'#stick');
     // A moved fixed joystick has explicit control priority, even across the guard.

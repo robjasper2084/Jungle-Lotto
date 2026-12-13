@@ -14,5 +14,5 @@ export function saveHudArchive(storage:HudStorage|undefined,value:HudArchive):{a
 export function legacyHudPreferences(storage:HudStorage|undefined){
  const read=(key:string)=>{try{return storage?.getItem(key)??null;}catch{return null;}};
  const numeric=(key:string,fallback:number,min:number,max:number)=>{const raw=read(key),n=raw===null?fallback:Number(raw);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;};
- return {joystick:read('belle-joystick-mode')==='fixed'?'fixed':'floating',sensitivity:numeric('belle-look-sensitivity',1,.4,1.8),scale:numeric('belle-control-size',1,.85,1.2),opacity:numeric('belle-control-opacity',.45,.2,.85),spacing:read('belle-control-layout')==='wide'?'wide':'standard'};
+ return {joystick:read('belle-joystick-mode')==='fixed'?'fixed':'floating',sensitivity:numeric('belle-look-sensitivity',1,.4,1.8),scale:numeric('belle-control-size',1,.85,1.2),opacity:numeric('belle-control-opacity',.65,.2,.85),spacing:read('belle-control-layout')==='wide'?'wide':'standard'};
 }
