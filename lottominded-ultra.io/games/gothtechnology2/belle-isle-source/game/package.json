@@ -23,7 +23,9 @@
     "test:autonomous-fleet": "node --test src/belle/autonomousFleet.test.mjs src/belle/unicycleWayfinding.test.mjs src/belle/unicycleHoodie.test.mjs",
     "test:autonomous-mobile": "node --expose-gc --test src/belle/autonomousMobileBudget.test.mjs",
     "test:precision-camera": "node --test src/belle/precisionCamera.test.ts",
-    "test:canal-realism:browser": "node scripts/canal-realism-browser-smoke.mjs"
+    "test:canal-realism:browser": "node scripts/canal-realism-browser-smoke.mjs",
+    "test:river-exploration": "node --test src/belle/riverExplorationPlan.test.ts src/belle/riverMonsterController.test.ts src/belle/riverCanyonBed.test.ts src/belle/riverMonsterAudio.test.ts src/belle/swimShelf.test.ts src/belle/seabreacherZUnifiedRiver.test.mjs src/belle/seabreacherZController.test.mjs src/belle/detroitRiverBedFoam.test.ts src/belle/detroitRiverUnderwater.test.ts",
+    "test:river-exploration:browser": "node scripts/river-exploration-browser-smoke.mjs"
   },
   "dependencies": {
     "@supabase/realtime-js": "^2.117.2",

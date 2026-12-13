@@ -1,5 +1,98 @@
 {
   "schemaVersion": 1,
+  "riverExplorationReview429": {
+    "model": "GPT-6 Codex",
+    "date": "2026-12-12",
+    "testedSource": "0afa939aa55401fef3eeb78054572eb462e98e90",
+    "buildSource": "f2b845056787d7572c7a3b8136e718e02ef7c976",
+    "main": "6c386b0a722068c968027ad2da351ae49197d43e",
+    "typeScript": "passed",
+    "testsPassed": { "river": 55, "startup": 23, "related": 55, "canalAndWaterfront": 34 },
+    "browser": {
+      "environment": "Windows Chromium 149.0.7827.55 SwiftShader",
+      "componentCasesPassed": 7,
+      "errors": 0,
+      "perchSkin": "ready",
+      "sightingChangedPixels": 10465,
+      "phoneEmulated": true
+    },
+    "candidateBuildFlags": ["VITE_BELLE_RIVER_REALISM=1", "VITE_BELLE_RIVER_EXPLORATION=1"],
+    "gameComponentDistBytes": 391924606,
+    "earlierDesktopRide": {
+      "source": "bad647045d43a10deadb68f4c79294da37aa4898",
+      "device": "Windows RTX 3080 D3D11 High",
+      "requestedSeconds": 90,
+      "frames": 3630,
+      "p95Ms": 33.5,
+      "maxMs": 1433.4,
+      "over250ms": 12,
+      "syntheticGpsFunctionalPassed": true,
+      "storageExhaustedDuringGpsChecks": true,
+      "passed": false
+    },
+    "nativeReviewSource": "b0440801fe9562abd03af741006b17c9337d2de7",
+    "latestNativeRidePassed": true,
+    "nativeDesktop": {
+      "device": "Windows Chrome RTX 3080 D3D11 High",
+      "requestedSeconds": 90,
+      "frames": 5350,
+      "p95Ms": 16.8,
+      "maxMs": 33.5,
+      "over250ms": 0,
+      "minimumSampledFreeBytes": 619782144,
+      "syntheticGpsFunctionalPassed": true,
+      "gpsStallsOver250ms": { "off": 0, "marker": 0, "follow": 0 }
+    },
+    "physicalM1iPadTested": true,
+    "physicalSafari": {
+      "model": "iPad13,4",
+      "version": "27.0.1",
+      "renderer": "Apple GPU",
+      "canyonSitesRendered": 3,
+      "perchSkin": "ready",
+      "sightingChangedPixels": 7950,
+      "fullRideMeasured": false,
+      "lastObservedStage": "Preparing rider shadows"
+    },
+    "matchedHighUltraTested": false,
+    "completePagesPackageTested": false,
+    "releaseQualified": false
+  },
+  "riverCanyonCandidate20261212": {
+    "date": "2026-12-12",
+    "model": "GPT-6 Astra Pro",
+    "scope": "Isolated opt-in canyon and creature candidate; local source and asset validation only",
+    "baseCommit": "9f0717c1946be1c9b68c20c4f9425f812c3f2f99",
+    "reconciledMain": "0db39b44242bade70a3fc069fe07c831283f8e1e",
+    "startupIntegrationTestsPassed": 21,
+    "typeScript": "passed",
+    "targetedTests": {
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0
+    },
+    "candidateBuild": "passed",
+    "candidateBuildFlags": [
+      "VITE_BELLE_RIVER_REALISM=1",
+      "VITE_BELLE_RIVER_EXPLORATION=1"
+    ],
+    "gameComponentDistBytes": 360023995,
+    "runtimeSourceAssetBytes": {
+      "detroit-river-monster.glb": 1319808,
+      "river-canyon-limestone-basecolor.jpg": 1060457,
+      "detroit-river-canyons.json": 751102,
+      "asset-manifest.json": 2825
+    },
+    "blender": "4.3.2",
+    "canonicalTerrainVertices": 38993,
+    "terrainExportMaximumHeightErrorMetres": 0,
+    "localBrowserVerification": "blocked: Chromium executable absent; standard Playwright download returned network HTTP 403",
+    "ciWorkflow": ".github/workflows/belle-river-exploration.yml",
+    "nativeNinetySecondTested": false,
+    "physicalM1iPadTested": false,
+    "completePagesPackageTested": false,
+    "releaseQualified": false
+  },
   "fullReelStartupRelease20261212": {
     "profiledSource": "47a0756e2cb685c9ae5f81fb18e0b80dd3164d99",
     "environment": "Windows Chrome 158, RTX 3080 D3D11, 1440 x 900 High, Pages flags, local media",

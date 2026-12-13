@@ -1,5 +1,39 @@
 # Belle Isle test evidence
 
+## PR #429 · native desktop and physical Safari · 2026-12-12
+
+GPT-6 Codex tested the two-flag candidate at `b0440801` on the #419 base. The later #433 trailer update was outside this build.
+
+- The original 90-second full desktop ride passed on Windows Chrome, RTX 3080, D3D11, High, One wheel. It recorded 5,350 frames over 89.98 active seconds, p95 16.8 ms, maximum 33.5 ms and zero intervals above 250 ms. The synthetic GPS checks passed with zero such stalls in the off, marker and follow windows. Free space stayed above 590 MiB in two-second samples. This single pass does not explain the earlier stalls.
+- Physical Safari on iPad13,4 (27.0.1) rendered all three canyon sites on Apple GPU with the flat bed hidden, no WebGL errors and no context loss. The Perch skin decoded. The deterministic sighting changed 7,950 pixels against its hidden control.
+- The full-island Safari test did not reach a measured ride. The default opening remained on the model-loading label for 150 polls. Selecting One wheel early advanced to rider-shadow preparation before the USB observer timed out. The follow-up could not acquire Safari automation. These observations do not establish the cause.
+
+Release remains on hold pending full physical gameplay, matched High/Ultra views, complete Pages sizing and CI.
+
+## PR #429 · river browser verification · 2026-12-12
+
+GPT-6 Codex integrated main through #419 (`6c386b0a`), including the #431 startup changes. The component server previously skipped the reel URL definition, causing a Perch image decode error. The corrected fixture requires the decoded skin and checks that the sighting changes visible pixels.
+
+- Windows, Node 24.16.0, matching game and parent lockfiles. TypeScript passed. All 167 tests passed without skips on `0afa939a`, covering 55 river, 23 startup, 55 related audio, vessel and water checks, plus 34 canal and waterfront tests. The byte checks used the repository's LF files. Removing exactly five exploration additions restored the shoreline world byte for byte. Mutations inside or adjacent to the additions failed to qualify.
+- Chromium 149.0.7827.55 with SwiftShader passed all seven cases without page or console errors. All three sites rendered with the old bed hidden. The sighting changed 10,465 pixels at 1280 × 850. Surface, pause, reduced motion and a 390 × 844 viewport passed. The phone viewport is emulated.
+- The build with both river flags enabled passed on `f2b84505`, including lossless landmark packing. The game output measured 391,924,606 bytes. Subsequent changes affected only tests, workflow and documentation. The complete Pages package remains unmeasured.
+
+**Release remains on hold.** The earlier full 90-second High ride at `bad64704` (through #428) on RTX 3080 / D3D11 recorded 3,630 frames, p95 33.5 ms, 12 intervals above 250 ms and a 1,433.4 ms maximum at MacArthur Bridge. Synthetic GPS functional checks passed. Free storage briefly reached zero during the subsequent GPS checks. This run does not establish the cause of the stalls. Repeat the original profile with adequate space on the latest candidate.
+
+The paired iPad's Safari automation session was occupied, so there is no physical-device result. Matched High/Ultra views remain outstanding. The current candidate's graphics menu offers Automatic, Smooth and High.
+
+## River canyons and rare creature · isolated candidate · 2026-12-12
+
+GPT-6 Astra Pro implemented the corrected underwater canyons/valleys request on base `9f0717c1946be1c9b68c20c4f9425f812c3f2f99`, in an isolated local `upgrade-redesign` checkout. The new feature remains opt-in (`VITE_BELLE_RIVER_EXPLORATION=1`). See [implementation, materials and review commands](docs/detroit-river-canyons.md). Blender 4.3.2 produced the editable terrain, rigged creature and four-second swim loop; Higgsfield supplied the two base-color maps.
+
+- TypeScript passed. `npm run test:river-exploration` passed **55/55**, zero failures or skips, covering exact triangular floor sampling, visible/collidable floor agreement, conservative vessel clearance, actual-terrain route validity, rare encounter timing, pause/reduced motion and bounded gesture-owned audio.
+- The candidate build with both river flags passed. Lossless landmark packing reported a successful round trip. This is a game-component build, not the complete Pages inventory. The generated build-duration-only change was restored.
+- All **38,993** exported Blender terrain vertices match the authoritative float32 grid with **0 m** height error; all triangles face up. The four-second loop endpoint error is approximately `1.04e-18`. [Geometry evidence](docs/river-exploration-geometry-verification.json).
+- Local browser rendering is unverified: Chromium is absent, and its standard Playwright download returned network HTTP 403. The new `belle-river-exploration.yml` workflow renders the actual component, assets and shaders without deploying. Blender previews are labelled asset renders.
+- Reconciled current main `0db39b44242bade70a3fc069fe07c831283f8e1e` after trailer PRs #426/#427. Kept its startup presentation behavior and the new aquatic audio update. TypeScript, the same 55 river checks, **21/21** trailer/startup tests and the candidate build passed again.
+- No native 90-second performance result, matched complete-island High/Ultra result, physical M1 iPad pass or complete ≤1,024 MiB Pages qualification is claimed. Original release limits and existing acceptance drivers are unchanged.
+
+
 ## Full-reel startup release · December 12, 2026
 
 GPT-6 Codex isolated the ride chooser and preload changes from the development
