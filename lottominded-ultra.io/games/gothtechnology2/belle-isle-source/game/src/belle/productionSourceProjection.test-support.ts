@@ -3,6 +3,7 @@
  * reconstructed output is pinned; an unreviewed edit is returned unchanged so
  * the original historical or merged-source assertion rejects it. */
 import assert from 'node:assert/strict';
+import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/production-source-projection-20261209.json' with {type:'json'};
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
@@ -33,8 +34,12 @@ const ownerInputs:Readonly<Partial<Record<string,Projection>>>=warmupOwner.input
 const riverInputs:Readonly<Partial<Record<string,Projection>>>=river.inputs;
 const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
 const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
+const ipadStartupInputs:Readonly<Partial<Record<string,Projection>>>=ipadStartup.inputs;
+export function reviewedIpadStartupSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,ipadStartupInputs[file]);
+}
 export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,explorationInputs[file]);
+ return reverseExact(file,reviewedIpadStartupSource(file,bytes),explorationInputs[file]);
 }
 export function reviewedShoreSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedExplorationSource(file,bytes),shoreInputs[file]);

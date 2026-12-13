@@ -279,6 +279,23 @@ test('Chrysler traffic seeds keep a safe gap from the silver Cadillac',()=>{
  assert.ok(chryslers.every(v=>Math.hypot(cadillac.pose.x-v.pose.x,cadillac.pose.z-v.pose.z)>=23));
 });
 
+test('indexed shoreline matches the full crossing test at patrol points, vertices and row boundaries',()=>{
+ const outline=islandMap.island.map(p=>p.slice());
+ const points=patrolCircuit(islandMap,street,()=>2).p.slice();
+ const low=Math.min(...outline.map(p=>p[1])),high=Math.max(...outline.map(p=>p[1]));
+ for(const [x,z] of outline)for(const delta of [-1e-8,0,1e-8])points.push({x:x+delta,z});
+ for(let i=0;i<=128;i++)for(const delta of [-1e-8,0,1e-8]){
+  const z=low+(high-low)*i/128+delta;
+  for(const x of [100,900,1700,2750,3600])points.push({x,z});
+ }
+ const paths=points.map(p=>({length:200,p:[p,p,p]}));
+ const expected=paths.filter(({p:[p]})=>insideIsland(p.x,p.z,outline));
+ assert.deepEqual(islandTrafficPaths(paths,outline),expected);
+ assert.ok(expected.length&&expected.length<paths.length);
+ for(const p of outline)p[1]+=10000;
+ assert.deepEqual(islandTrafficPaths(paths,outline),[]);
+});
+
 function islandFleet(){
  const mapGround={...ground,map:islandMap};
  const routed=buildRoadRoutes(islandMap,[],street,[],()=>2);
@@ -299,6 +316,32 @@ test('actual island traffic keeps two civilians and two distinct DPD units',()=>
   assert.ok(islandTrafficPaths([v.path],islandMap.island).includes(v.path));
   assert.ok(!/Jefferson|Grand Boulevard/.test(v.pose.road),'not on mainland');
  }
+});
+
+test('the black 300 keeps cruising past the fountain with a player watching across lap boundaries',()=>{
+ const sim=islandFleet(),car=sim.vehicles.find(v=>v.kind==='chrysler-black');
+ const fountain=islandMap.landmarks.find(l=>l.name==='James Scott Memorial Fountain');
+ const player={x:fountain.x,z:fountain.z,y:2};
+ let laps=0;
+ for(let step=0;step<3600;step++){
+  const {x,z}=car.pose,previous=car.s;
+  sim.step(1/30,step/30,[player],[player]);
+  assert.equal(car.pose.road,'Fountain Drive');
+  assert.ok(Math.hypot(car.pose.x-player.x,car.pose.z-player.z)<300);
+  assert.ok(Math.hypot(car.pose.x-x,car.pose.z-z)<.35,'no jumps at the seam');
+  if(car.s<previous){laps++;assert.ok(car.speed>0);}
+ }
+ assert.ok(laps>=2,'an onlooker must not strand the Chrysler at the route seam');
+});
+
+test('the 300 yields to a driver on Fountain Drive and resumes when they move',()=>{
+ const sim=islandFleet(),car=sim.vehicles.find(v=>v.kind==='chrysler-black');
+ const driver=sample(car.path,car.s+15);
+ for(let n=0;n<210;n++)sim.step(1/30,n/30,[driver],[driver]);
+ assert.equal(car.speed,0);
+ assert.ok(car.brake&&car.spin>0&&Math.hypot(car.pose.x-driver.x,car.pose.z-driver.z)>=7.95);
+ for(let n=210;n<360;n++)sim.step(1/30,n/30,[],[driver]);
+ assert.ok(car.speed>3&&car.spin>15);
 });
 
 test('both DPD units finish a full lap without parking, teleporting or leaving Belle Isle',()=>{

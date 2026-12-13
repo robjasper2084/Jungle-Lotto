@@ -197,7 +197,7 @@ test('authored Flight V2 preparation is opt-in and the original ride preparation
 });
 
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
-function preparationViewFixture({appleMetal=true,boatClubWarmup,warmCrossing=false,ipad=false,appleTouchGpu=false,softwareStartup=false,active=false,primeMetalStation=false,primeGameplay=true}={}){
+function preparationViewFixture({car=false,appleMetal=true,boatClubWarmup,warmCrossing=false,ipad=false,appleTouchGpu=false,softwareStartup=false,active=false,primeMetalStation=false,primeGameplay=true}={}){
  const main=read('main.ts');
  let source=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
  // Execute the production closure. Only its dynamic module import is replaced
@@ -229,7 +229,7 @@ function preparationViewFixture({appleMetal=true,boatClubWarmup,warmCrossing=fal
  const world={prepareNearbyBerths:prerequisite('berths'),prepareDetroitArt:prerequisite('detroit'),prepareScene:work=>owned('view',work),
   update(_clock,_x,_z,camera,running,allowDeferred){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(running,false);assert.equal(allowDeferred,false);events.push('world');},
   async preloadUnicyclist(){assert.equal(owner,'view');events.push('hoodie');return unicyclist;}};
- const context={T,view,renderer,scene,rider,hero:{root:rider,rider:actor},photo:{carried,active:false},world,
+ const context={T,view,renderer,scene,rider,hero:{root:car?new Group():rider,rider:actor},photo:{carried,active:false},world,
   primeGameplay,appleMetal,desktopMetal:appleMetal&&!ipad,warmCrossing,ipad,appleTouchGpu,active,primeMetalStation,forceFlightRoot:false,softwareStartup,startup:{choice:{camera:'tpp'}},clock:7,
   boatClubWarmup,trafficDraws:undefined,stagedJetson:undefined,berthHost:{prepareBridgeDocks:(_scene,...args)=>{assert.equal(_scene,scene);return world.prepareNearbyBerths(...args);}},
   stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,
@@ -286,6 +286,20 @@ test('actual prepareView restores every staged root and releases its lane after 
  assert.equal(nextRan,true);f.assertRestored();
  assert(!f.events.includes('fence-complete'));
  assert(f.events.indexOf('view:end')<f.events.indexOf('after-failure:start'));
+});
+
+test('iPad car warms the covered five-light view under the GPU lock and restores the rig on failure',async()=>{
+ const f=preparationViewFixture({appleMetal:false,primeGameplay:false,ipad:true,appleTouchGpu:true,car:true});
+ const fence=deferred();
+ f.setWarmup(()=>fence.promise);
+ const pending=f.prepare(399,12,708,.51,true,false,true);
+ const args=await f.enteredWarmup.promise;
+ assert.deepEqual(f.rider.position.toArray(),[399,12,708]);assert.equal(f.rider.visible,true);
+ assert.equal(f.carried.visible,false);assert.deepEqual(args.slice(6),[false,false,false,false]);
+ assert(f.events.indexOf('berths:end')<f.events.indexOf('view:start'));
+ assert(f.events.indexOf('world')<f.events.indexOf('warmup'));
+ assert(!f.events.includes('traffic-programs'));assert(!f.events.includes('covered-software'));
+ fence.reject(Error('lost context'));await assert.rejects(pending,/lost context/);f.assertRestored();
 });
 
 test('Direct3D boat-club staging is inside the same lane and retains the original partial-view/traffic preparation',async()=>{

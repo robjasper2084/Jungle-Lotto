@@ -183,3 +183,25 @@ test('authored static world batches keep exact transforms, native ray hits and d
  for(let frame=0;frame<5;frame++){mesh.visible=frame%2===0;lamps.count=frame%2+1;scene.updateMatrixWorld(true);assert.equal(dynamic.matrixWorld.elements[12],7);nodes.forEach((object,i)=>{assert.deepEqual(object.matrix.toArray(),matrices[i].local);assert.deepEqual(object.matrixWorld.toArray(),matrices[i].world);});}
  mesh.visible=true;assert.deepEqual(hits(),before);assert.deepEqual(lamps.instanceMatrix.array,instanceBytes);assert.deepEqual(geometry.getAttribute('position').array,positions);assert.equal(mesh.material,material);assert(mesh.castShadow&&mesh.receiveShadow);geometry.dispose();material.dispose();
 });
+
+test('fixed scenery skips only redundant walks and resumes on nested changes',()=>{
+ const scene=new T.Scene(),root=new T.Group(),branch=new T.Group(),leaf=new T.Object3D();
+ scene.add(root);root.add(branch);branch.add(leaf);scene.matrixAutoUpdate=false;
+ root.position.x=4;branch.position.y=2;
+ freezeStaticWorldTransforms([root]);
+ let visits=0;
+ const update=leaf.updateMatrixWorld;
+ leaf.updateMatrixWorld=function(force){visits++;update.call(this,force);};
+ scene.updateMatrixWorld();
+ assert.equal(visits,0);
+ scene.updateMatrixWorld(true);
+ assert.equal(visits,1);
+ const moving=new T.Object3D();
+ branch.add(moving);
+ for(const z of [3,7]){
+  moving.position.z=z;
+  scene.updateMatrixWorld();
+  assert.deepEqual(new T.Vector3().setFromMatrixPosition(moving.matrixWorld).toArray(),[4,2,z]);
+ }
+ assert.equal(visits,3);
+});

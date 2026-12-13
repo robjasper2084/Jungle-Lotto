@@ -13,7 +13,7 @@ import {batchStaticArchitecture} from './staticArchitectureBatch.ts';
 import {cullMacArthurSpans,type MacArthurUvReceipt} from './macArthurSpanCulling.ts';
 import {addCoastGuard} from './coastGuard.ts';
 import {WorldQuality,dynamicShadowsEnabled} from './worldQuality.ts';
-import {WorldFrameWork,ShadowMapCadence,directionalCasterEligible,ScenePreparationQueue,prepareSceneAsset,softwareWebGLRenderer,deferredSceneryRadius,islandRenderOrder} from './worldPerformancePolicy.ts';
+import {WorldFrameWork,freezeStaticWorldTransforms,ShadowMapCadence,directionalCasterEligible,ScenePreparationQueue,prepareSceneAsset,softwareWebGLRenderer,deferredSceneryRadius,islandRenderOrder} from './worldPerformancePolicy.ts';
 import {LocalLightPool} from './localLighting.ts';
 import {createRiverTraffic} from './riverTraffic.ts';
 import {addWoodlandFloor} from './woodland.ts';
@@ -113,7 +113,7 @@ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(waterfr
 function poly(p:Point[],y:number,holes:Point[][]=[]){const s=new T.Shape(p.map(v=>new T.Vector2(v[0],-v[1])));for(const h of holes)s.holes.push(new T.Path(h.map(v=>new T.Vector2(v[0],-v[1]))));const g=new T.ShapeGeometry(s);g.rotateX(-Math.PI/2);g.translate(0,y,0);const a=g.attributes.position,uv=g.attributes.uv;for(let i=0;i<a.count;i++)uv.setXY(i,a.getX(i)/8,a.getZ(i)/8);return g;}
 function road(points:Point[],width:number,height:(x:number,z:number)=>number){const p:number[]=[],uv:number[]=[],routeUV:number[]=[],idx:number[]=[];let len=0;for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(i+1,points.length-1)],before=new T.Vector2(points[i][0]-a[0],points[i][1]-a[1]).normalize(),after=new T.Vector2(b[0]-points[i][0],b[1]-points[i][1]).normalize(),v=before.clone().add(after).normalize(),miter=Math.min(1.8,1/Math.max(.56,v.dot(i===points.length-1?before:after)));if(i)len+=Math.hypot(points[i][0]-a[0],points[i][1]-a[1]);for(const side of[-1,1]){const x=points[i][0]+v.y*width*.5*side*miter,z=points[i][1]-v.x*width*.5*side*miter;p.push(x,height(x,z),z);uv.push(x/8,z/8);routeUV.push(side*width*.5,len);}if(i){const j=i*2;idx.push(j-2,j,j-1,j,j+1,j-1);}}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('routeCoord',new T.Float32BufferAttribute(routeUV,2));g.setIndex(idx);g.computeVertexNormals();return g;}
 const mat=(color:number,roughness=.8)=>new T.MeshStandardMaterial({color,roughness});
-export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:ParkMap,terrain:ParkTerrain,status:(s:string)=>void,renderProbe?:NatureRenderProbe){
+export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:ParkMap,terrain:ParkTerrain,status:(s:string)=>void,renderProbe?:NatureRenderProbe,appleTablet=false){
  status('Preparing island surfaces and sky');
  // Optional downloads retain their own serial lane. Only decoded assets acquire
  // the GPU lane shared with Detroit, berths and strict ride view preparation.
@@ -127,7 +127,15 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  let decodedBuildings:Awaited<ReturnType<typeof addReferenceArchitecture>>|undefined;
  const buildingLoad=addReferenceArchitecture(referenceBuildings,loader).then(
   buildings=>decodedBuildings=buildings,()=>undefined);
+ const photoMode=import.meta.env.VITE_JEFFERSON_PHOTO_PREVIEW;
+ // A missing optional facade must never prevent the rest of the island from loading.
+ const loadWalls=()=>import('./jeffersonPhotoMaterials.ts')
+  .then(({loadJeffersonPhotoMaterials})=>loadJeffersonPhotoMaterials(renderer,photoMode))
+  .catch((error:unknown)=>{console.warn('Using the original Jefferson masonry.',error);return undefined;});
+ // Overlap the serial KTX2 worker with sky and surface setup. Attach in original order.
+ const earlyWalls=appleTablet&&photoMode==='ktx2'?loadWalls():undefined;
  const [islandSky,rockSkins]=await Promise.all([createIslandSky(scene,renderer,status),loadShoreRockSkins(renderer,scene),loadRealisticMaterials(renderer)]);if(REFERENCE_STYLE)renderer.toneMappingExposure=1.02;
+ if(appleTablet)await yieldStartupTask();
  const localLights=new LocalLightPool(scene);
  // Surface skins are ready before world creation. Do not fetch the discarded PNG fallback atlases.
  const grass=mat(0x8f9b7e);grass.onBeforeCompile=shader=>{shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nterrainXZ=(modelMatrix*vec4(transformed,1.)).xz;');shader.fragmentShader='varying vec2 terrainXZ;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat meadowVariation=.5+.25*sin(terrainXZ.x*.037+sin(terrainXZ.y*.043)*2.)+.25*sin(terrainXZ.y*.077+terrainXZ.x*.019);diffuseColor.rgb*=mix(vec3(.31,.43,.35),vec3(.70,.78,.58),meadowVariation);diffuseColor.rgb*=mix(vec3(1.),vec3(.61,.69,.87),smoothstep(150.,600.,distance(terrainXZ,cameraPosition.xz)));');};const pavement=mat(0x979b99);finishAsphalt(pavement);const pathMat=mat(0x948f81),concrete=mat(0xbebdb2),sand=mat(0xc3b28c);
@@ -155,17 +163,19 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  }
  const dryLand:Point[][][]=await fetch('./belle/beach-land.json').then(r=>r.json());for(const p of dryLand)add(poly(p[0],2,p.slice(1)),grass);const beachStats=await addBeach(scene,data,terrain);
  add(buildRiverBank(data,terrain),[riverBankMaterial(rockSkins.scree),beachStats.material]);
+ if(appleTablet)await yieldStartupTask();
  const updateDetroitArt=addDetroitDistricts(scene,renderer,terrain,poly,road,grass,pavement,gpuPreparation);
- const photoMode=import.meta.env.VITE_JEFFERSON_PHOTO_PREVIEW;
- // A missing optional facade must never prevent the rest of the island from loading.
- const photoWalls=await import('./jeffersonPhotoMaterials.ts')
-  .then(({loadJeffersonPhotoMaterials})=>loadJeffersonPhotoMaterials(renderer,photoMode))
-  .catch((error:unknown)=>{console.warn('Using the original Jefferson masonry.',error);return undefined;});
+ const photoWalls=await (earlyWalls??loadWalls());
+ if(appleTablet)await yieldStartupTask();
  const jeffersonBuildings=addJeffersonBuildings(scene,terrain,photoWalls);
  const jeffersonSidewalks=createJeffersonSidewalkSurface(jeffersonSidewalkData as unknown as JeffersonSidewalkData,(x,z)=>terrain.height(x,z));
  jeffersonSidewalks.addToScene(scene,renderer.extensions.has('WEBGL_multi_draw'));terrain.registerPedestrianSupport(jeffersonSidewalks);
  const jeffersonSignals=createJeffersonSignals(scene,terrain,{pedestrianClearance:createJeffersonPedestrianClearance(jeffersonSidewalkData.walkingCorridors as unknown as JeffersonWalkingCorridor[])});
- const shoreStrata=addShoreStrata(scene,data,rockSkins.scree),shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
+ if(appleTablet)await yieldStartupTask();
+ const shoreStrata=addShoreStrata(scene,data,rockSkins.scree);
+ if(appleTablet)await yieldStartupTask();
+ const shoreDetails=addShoreDetails(scene,data,terrain,grass,concrete,rockSkins,shoreStrata.stones);if(!data.landPolygons)for(const w of data.water)for(const h of w.holes)add(poly(h,2),grass);
+ if(appleTablet)await yieldStartupTask();
  const waterBanks=addWaterBanks(scene,data,terrain,shoreStrata.sedges);addWoodlandFloor(scene,data,livingIslandPreview);await yieldStartupTask();
  const riverExploration=RIVER_EXPLORATION_ENABLED?await (await import('./riverExploration.ts')).createRiverExploration(scene,renderer,terrain,localLights):undefined;
  const water=wildlifePreview?createPreviewWater(scene,renderer,data,terrain,poly,{shoreline:true}):{...createWater(scene,renderer,data,terrain,poly,true),beachShelf:undefined,beachStats:undefined};const nativeFish=water.beachShelf||DETROIT_RIVER_REALISM_ENABLED?addNativeFish(scene,data,terrain,water.beachShelf):undefined;const koi=addKoi(scene);const waterfowl=addWaterfowl(scene);const gulls=addGulls(scene);const shoreBirds=addShoreBirds(scene,terrain);
@@ -196,8 +206,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
   if(a.kind==='garden')add(poly(a.points,2.012,a.holes),a.id==='107227702'?gardenLawn:gardenSoil);
  }
  const lagoonBridge=addLagoonBridge(scene,data);await yieldStartupTask();const smallBridges=await addSmallBridgesStaged(scene,terrain.smallBridges.plan);await yieldStartupTask();
+ if(appleTablet)await yieldStartupTask();
  addServiceBuildings(scene,data,islandSky.nightAmount);const facilities=addParkFacilities(scene,data,renderer.extensions.has('WEBGL_multi_draw'));addWoodsideBank(scene,data);
- status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain):undefined;streetPlan.boxes.length=0;await yieldStartupTask();
+ status('Adding road markings and wayfinding');const streetPlan=await fetch('./belle/street-details.json').then(r=>{if(!r.ok)throw new Error('Street details '+r.status);return r.json();});const streetBuffer:ArrayBuffer=await loadStartupBytes('./belle/street-details.bin');const streetData=new Float32Array(streetBuffer);streetPlan.boxes=[];for(let i=0;i<streetData.length;i+=streetPlan.stride)streetPlan.boxes.push({x:streetData[i],y:streetData[i+1],z:streetData[i+2],w:streetData[i+3],h:streetData[i+4],l:streetData[i+5],yaw:streetData[i+6],material:streetPlan.materials[streetData[i+7]],grade:streetData[i+8]});const streetStats=addStreetDetails(scene,streetPlan);const islandUtilityAccess=livingIslandPreview?addIslandUtilityAccess(scene,data,terrain,appleTablet):undefined;streetPlan.boxes.length=0;await yieldStartupTask();
  addEntrance(scene,data,terrain);await yieldStartupTask();
  status('Loading Detroit skyline');const skyline=await loadStartupModel(loader,'./belle/detroit-skyline.glb');skyline.scene.name='Detroit skyline · Renaissance Center';skyline.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});scene.add(skyline.scene);islandSky.dressSkyline(skyline.scene);if(REFERENCE_STYLE)addReferenceSkyline(scene);const windsor=addWaterfrontSkyline(scene,data.landmarks);islandSky.dressSkyline(windsor);
  status('Loading landmark architecture');const landmarks=await loadStartupModel(loader,'./belle/landmarks.glb?v=walkthrough-20261103');scene.add(landmarks.scene);const bridgePhotoFinish=finishMacArthurConcrete(landmarks.scene);const bridgeRailFinish=finishMacArthurRailings(landmarks.scene);landmarks.scene.traverse(o=>{if((o as T.Mesh).isMesh){o.castShadow=true;o.receiveShadow=true;(o as T.Mesh).geometry.computeBoundingSphere();for(const m of(Array.isArray((o as T.Mesh).material)?(o as T.Mesh).material:[(o as T.Mesh).material]) as T.MeshStandardMaterial[]){if(tuneConservatoryMaterial(m)==='glazing')o.castShadow=false;if(m.name==='Casino buff masonry'){m.color.setRGB(.72,.66,.53);m.bumpMap=m.map;m.bumpScale=.012;}if(m.map&&/limestone/i.test(m.name)){m.bumpMap=m.map;m.bumpScale=.018;m.roughness=.88;}};}});
@@ -369,7 +380,15 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  prepareDossinMaterials(landmarks.scene);const dossinLighting=data.dossin?addDossinLighting(scene,data.dossin,localLights):null;prepareAquariumMaterials(landmarks.scene);const aquariumLife=data.aquarium?addAquariumLife(scene,data.aquarium,localLights):null;
  for(const l of data.landmarks.filter(l=>/Yacht Club/.test(l.name))){const b=data.buildings.find(b=>b.id===l.id);if(b)add(poly(b.points,2),concrete);}
  status('Loading White House and stable yard');const historic=await loader.loadAsync('./belle/historic-houses.glb');historic.scene.name='White House and former stable yard';historic.scene.traverse(o=>{if((o as T.Mesh).isMesh){const mesh=o as T.Mesh;mesh.castShadow=!o.name.startsWith('Stable flower');mesh.receiveShadow=true;mesh.geometry.computeBoundingSphere();if(o.name.startsWith('Stable flower'))(mesh.material as T.MeshStandardMaterial).side=T.DoubleSide;}});scene.add(historic.scene);
- status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false);const islandLife=(!wildlifePreview||livingIslandPreview)?addLivingFauna(scene,data,terrain,nature.treeSites):undefined;const wildlife=wildlifePreview?addIslandWildlife(scene,data,terrain,nature.treeSites):undefined;const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await loadRockReview():undefined;const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene);const oudolf=addOudolfDetails(scene,data,grass);const lakeHabitat=await addLakeHabitat(scene);let lastX=Infinity,lastZ=Infinity;
+ status('Adding park birds');const birds=await addBirds(scene,data,terrain);const activities=addActivities(scene,data,terrain,grass);const nature=await addNature(scene,status,terrain,renderProbe,renderer.getContextAttributes().antialias===false);
+ if(appleTablet)await yieldStartupTask();
+ const islandLife=(!wildlifePreview||livingIslandPreview)?addLivingFauna(scene,data,terrain,nature.treeSites):undefined;const wildlife=wildlifePreview?addIslandWildlife(scene,data,terrain,nature.treeSites):undefined;
+ if(appleTablet)await yieldStartupTask();
+ const canalRoots=addCanalRoots(scene,data,terrain,nature.treeSites);const livingCanals=addLivingCanals(scene,data,terrain);const canalReflections=addCanalReflections(scene,data);const rockReview=import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW==='1'?await loadRockReview():undefined;
+ if(appleTablet)await yieldStartupTask();
+ const geology=addGeology(scene,data,terrain,rockReview,islandSky.prepareMaterial);status('Planting meadow grass');const meadow=await addMeadow(scene);const gardens=await addGardens(scene);
+ if(appleTablet)await yieldStartupTask();
+ const oudolf=addOudolfDetails(scene,data,grass);const lakeHabitat=await addLakeHabitat(scene);let lastX=Infinity,lastZ=Infinity;
 
  addMacArthurSpandrels(landmarks.scene,data.bridge);
  finishLivingstoneMarble(landmarks.scene);
@@ -377,8 +396,11 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  if(data.conservatory)lightConservatoryAtNight(landmarks.scene,islandSky.nightAmount,data.conservatory);
  const conservatoryGarden=addConservatoryGarden(scene,data);
  if(data.conservatory)letterFormalGardenSign(conservatoryGarden.root);
+ if(appleTablet)await yieldStartupTask();
  const groundBatch=batchStaticGround(groundPatches);
+ if(appleTablet)await yieldStartupTask();
  const coastGuard=addCoastGuard(scene,islandSky.prepareMaterial);applyRealisticMaterials(coastGuard.root,'',islandSky.prepareMaterial);
+ if(appleTablet)await yieldStartupTask();
  const streetLights=addStreetLighting(scene,data),bridgeLights=addBridgeLighting(scene,data,streetLights.lamps,localLights);for(const l of streetLights.plan)terrain.flightSolids.add({x:l.x,z:l.z,bottom:l.y,top:l.y+l.height,radius:.15,kind:'lamp'});applyRealisticMaterials(scene);applyPhotoReferenceSurfaces(scene);if(REFERENCE_STYLE)dressSunsetGround(scene);
  // Only this audited asset/decorator path approves the four opaque bridge
  // materials. Later geometry, material or shader replacements invalidate it.
@@ -390,6 +412,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
    macArthurShadowUvReceipts.set(mesh,{geometry:mesh.geometry,material,compile:material.onBeforeCompile,key:material.customProgramCacheKey});
   }
  }
+ if(appleTablet)await yieldStartupTask();
  const referenceGarden=REFERENCE_STYLE?await addReferenceIsland(scene,data,terrain):undefined;const traffic=createRiverTraffic(scene,data),contactShadow=createVehicleContactShadow(scene,terrain);
  riverExploration?.setTrafficRay(traffic.raycast);
 
@@ -404,6 +427,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  await landmarkDetail.prepareDistant(scene);
  const mirrorBridge=spanMirror(scene,landmarks.scene,renderer);
  cullMacArthurSpans(landmarks.scene,macArthurShadowUvReceipts);
+ if(appleTablet)await yieldStartupTask();
  batchStaticArchitecture(scene,renderer,[landmarks.scene,historic.scene],()=>landmarkDetail.isSplitActive,smallBridges.root,streetStats.batchSources());
  stagedStudies?.sealOwnership();
  // Static architecture transforms are fixed after the fountain is placed.
@@ -411,7 +435,7 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa
  // recomputation on every camera and reflection pass. Animated objects
  // retain Three's normal automatic updates.
  scene.updateMatrix();scene.matrixAutoUpdate=false;
- for(const staticRoot of [landmarks.scene,skyline.scene,historic.scene]){staticRoot.updateMatrixWorld(true);staticRoot.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false;});}
+ freezeStaticWorldTransforms([landmarks.scene,skyline.scene,historic.scene]);
  // Keep full quality shadow maps, but avoid redrawing identical static shadows at 60 Hz.
  const shadowCadence=new ShadowMapCadence();
  renderer.shadowMap.autoUpdate=false;

@@ -375,3 +375,41 @@ test('final synchronous reflection that overruns the original landmark deadline 
  assert.equal(links,1);assert.equal(reflections,1);overrun=false;
  await verifyWarmDrawPrograms(renderer);await verifyWarmDrawPrograms(renderer);assert.equal(links,2);assert.equal(reflections,2);
 });
+
+test('tablet submission yields between bounded batches without losing hidden meshes or changing lights',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),sun=new DirectionalLight();
+ const meshes=Array.from({length:113},()=>new Mesh());
+ meshes[72].visible=false;scene.add(sun,...meshes);
+ const received:Object3D[]=[],sizes:number[]=[];
+ let flushes=0;
+ const gl={getExtension:()=>({}),isContextLost:()=>false,flush(){flushes++;}};
+ const renderer={shadowMap:{enabled:true},getContext:()=>gl,
+  compile(batch:Group,view:PerspectiveCamera,world:Scene){
+   assert.equal(view,camera);assert.equal(world,scene);
+   const before=received.length;batch.traverse(o=>received.push(o));
+   sizes.push(received.length-before);
+  }};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{});
+ const pending=warmup.primeIsland(true);
+ assert.deepEqual(sizes,[48]);
+ await pending;
+ assert.deepEqual(sizes,[48,48,17]);assert.equal(flushes,3);
+ assert.deepEqual(received,meshes);assert.equal(meshes[72].visible,false);
+ assert.equal(sun.parent,scene);assert.ok(meshes.every(m=>m.parent===scene));
+});
+
+test('tablet verification moves past pending links but still checks every exact handle',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera();scene.add(new Mesh());
+ const reflected:number[]=[],linked:number[]=[];
+ const programs=Array.from({length:37},(_,i)=>({program:{i},getUniforms(){reflected.push(i);}}));
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,isContextLost:()=>false,flush(){},
+  getProgramParameter({i}:{i:number},key:number){
+   if(key===1)return i!==0||reflected.includes(36);
+   linked.push(i);return true;
+  }};
+ const renderer={shadowMap:{enabled:true},getContext:()=>gl,info:{programs},compile(){}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{},1000);
+ await warmup.primeIsland(true);await warmup.prepare();
+ assert.deepEqual(reflected,[...programs.slice(1).map(p=>p.program.i),0]);
+ assert.deepEqual(linked,reflected);
+});
