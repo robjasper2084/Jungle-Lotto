@@ -336,6 +336,8 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  }
  if(ecologyModule)setNaturePreviewReplacements(scene,ecologyModule.jeffersonEcologyReplacements);
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe);
+ natureAudio.setRiverExploration(world.riverExploration);
+ if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
  const riverGallery=import.meta.env.VITE_BELLE_RIVER_GALLERY==='1'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('riverGallery')==='1'
   ?(await import('./riverFleetGallery.ts')).installRiverFleetGallery(scene,camera):undefined;
  if(riverGallery)window.addEventListener('pagehide',event=>{if(!event.persisted)riverGallery.dispose();});
@@ -1363,7 +1365,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  let renderedPausedRevision:number|undefined;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
-  if(!graphicsGuard.check(gameGl)){gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}
+  if(!graphicsGuard.check(gameGl)){world.riverExploration?.silence();gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}
   gyroGameplay=active&&!seabreacherLoading&&!seabreacherReview?.active&&!wintergarden?.active&&!riverGallery;
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
@@ -1398,7 +1400,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    if(reviewSlot===null)return;
    const reviewDt=Math.min(.05,Math.max(0,(now-previous)/1000));
    previous=now;lastRender=reviewSlot;
-   seabreacherReview.frame(renderer,reviewDt,reduced);startup.presented(canvas);
+   seabreacherReview.frame(renderer,reviewDt,reduced);
+   if(world.riverExploration){const aquaticPaused=!!sub?.querySelector('dialog[open]')||!!document.querySelector('.graphics-recovery[open]');
+    if(aquaticPaused)world.riverExploration.silence();
+    const aquaticAudio=world.riverExploration.audioFrame();natureAudio.update(aquaticAudio.x,aquaticAudio.z,false,!!sub&&!aquaticPaused&&aquaticAudio.playing,world.sky.hour);}
+   startup.presented(canvas);
    return;
   }
  // Keep the actual first island frame. A paused flyover redraws on Next,
@@ -1484,8 +1490,6 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   startup.presented(canvas);
   if(!prepared&&!graphicsGuard.check(gameGl))return;
   if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
-   // Decorative scenes never gate the reel, the vehicle chooser or the first playable frame.
-   void import('./openingScenes.ts').then(m=>m.installOpeningScenes(el('welcome'))).catch(()=>{});
    activities?.refreshAvailability();
    trials?.refreshAvailability();
    coop?.refreshAvailability();
