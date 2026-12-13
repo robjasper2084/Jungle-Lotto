@@ -1,0 +1,17 @@
+{
+  "base": "aab0e1ef5bb61009a45c712b7f104feecc1cba1a",
+  "inputs": {
+    "src/belle/world.ts": {
+      "integratedBlob": "e7eda07a09141c713c297bd465cb91acd952a504",
+      "previousBlob": "1c42ef761509a21da7b32b32c7d0c2ae67615dc5",
+      "edits": [
+        {
+          "offset": 9520,
+          "length": 6,
+          "currentText": ",scene",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}

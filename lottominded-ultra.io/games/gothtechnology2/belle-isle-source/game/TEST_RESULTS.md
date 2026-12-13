@@ -48,6 +48,16 @@ The HTML hook now also supports packaging checks without a Vite context.
 All 49 emitted client files matched the profiled build byte for byte after
 that correction. TypeScript and all 117 focused tests passed.
 
+## Higgsfield shoreline materials · 2026-12-12
+
+GPT-6 Codex tested four new color maps totaling 3,071,940 bytes. Earlier shader compilation exposed a reference to a normal before Three made it available. Deriving the limestone projection from world position derivatives fixed that error. The canal comparison passed 13 cases in Chrome on the RTX 3080 and 13 with SwiftShader, including the emulated phone. The focused suites passed 69 tests.
+
+The first desktop High ride on `1f385af7` recorded two 283 ms frames at MacArthur Bridge. The slow steps varied between render submission and a mix of simulation, HUD and submission. Transient host contention was suspected but unconfirmed. All three synthetic GPS checks passed.
+
+The second build on `a9e1d6ee` incorporated the new menus and HUD from #418. Its tree is identical to `153e8ffd` after integrating #416. The local production client used the Pages flags and unchanged packed media. The original 90-second full High ride on Windows Chrome 158 with RTX 3080 D3D11 at 1440 × 900 passed at 59.79 FPS with a 16.8 ms p95, 16.9 ms p99 and 49.9 ms maximum. No frames exceeded 250 ms in the ride or GPS checks. No thresholds or deadlines changed. These results cover Windows desktop only.
+
+Guide travel to Loop, Nashua, Sylvan and Beach loaded all four maps. The banks used three additional textures and no extra draws or render targets. No plants were rejected and the browser reported no errors.
+
 ## Canal comparison on the aquatic release · 2026-12-12
 
 GPT-6 Codex integrated only the two canal commits on `615b0772` and tested the code committed as `89e43ac26d8ed63efe9b3561bfe7f5c4b37da15b`. The reports were captured before the local implementation commit. Both recorded the same instrumented input hashes, which match the final source.
