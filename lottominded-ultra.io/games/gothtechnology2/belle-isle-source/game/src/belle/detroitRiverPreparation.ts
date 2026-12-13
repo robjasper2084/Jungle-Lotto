@@ -32,3 +32,18 @@ export async function prepareDetroitRiverPost(renderer:T.WebGLRenderer,optics:Ri
   checkDeadline();
  }finally{clearTimeout(timeout);}
 }
+
+/** Share one capture pass per graphics lifetime. A failed launch can retry,
+ * and a replaced context never inherits a previous renderer’s readiness. */
+export function riverPreparationOnce(run:(started:number)=>Promise<void>){
+ let pending:Promise<void>|undefined,epoch:AbortSignal|undefined;
+ return (current:AbortSignal,started:number)=>{
+  current.throwIfAborted();
+  if(current===epoch&&pending)return pending;
+  epoch=current;
+  const task=run(started);
+  pending=task;
+  void task.catch(()=>{if(pending===task)pending=undefined;});
+  return task;
+ };
+}

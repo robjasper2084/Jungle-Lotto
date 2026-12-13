@@ -31,8 +31,11 @@ const assets:Record<Shot,string>={
 };
 // Native iPad playback emits ended once per shot. Only overlap the island
 // assembly, and keep the full handoff as the fallback for Skip or no motion.
-export async function waitForIslandAssembly(video:HTMLVideoElement|null,handoff:Promise<void>){
+export async function waitForIslandAssembly(video:HTMLVideoElement|null,handoff:Promise<void>,automatic=false){
  if(!video)return handoff;
+ // The visible coastline already covers assembly. The decoder still hands
+ // off at a chapter boundary before the main warmup.
+ if(automatic&&!document.hidden)return;
  let next!:()=>void;
  const chapter=new Promise<void>(resolve=>{next=()=>resolve();});
  video.addEventListener('ended',next);
@@ -42,6 +45,7 @@ export async function waitForIslandAssembly(video:HTMLVideoElement|null,handoff:
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
+ let finishChapter=false;
  const historyKey='belle-opening-story';
  let previous='';
  try{previous=localStorage.getItem(historyKey)??''}
@@ -153,7 +157,7 @@ export function loadingFilm(screen:HTMLElement){
    if(clip)currentUrl=URL.createObjectURL(clip);
    video.src=currentUrl??assets[order[i]];
   };
-  video.onended=()=>next(index+1);
+  video.onended=()=>finishChapter?handoff():next(index+1);
   next(index);
  }
  function showChapter(){
@@ -226,6 +230,11 @@ export function loadingFilm(screen:HTMLElement){
   // Choosing a ride during the splash uses the same decoder cleanup as Skip.
   // Full island shader preparation still waits for the cover paint.
   skip:handoff,
+  // Only the automatic native loading reel follows island readiness.
+  // Finish the current shot, keeping explicitly requested cuts intact.
+  islandAssembled(){
+   if(ipad&&native&&!query.has('story')&&!query.has('reel')&&query.get('loading')!=='preserve')finishChapter=true;
+  },
   async prepareGraphics(){
    waiting=true;
    if(!video||paused||document.hidden)handoff();

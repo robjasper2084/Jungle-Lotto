@@ -10,7 +10,7 @@ export const needsBridgePreflight=(fraction:number)=>fraction===.34||fraction===
  * launch draw, its program validation, or its three-second completion check.
  * The caller holds the preparation lock. No scene state spans an async wait.
  */
-export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:Scene,rider:Object3D,view:Camera){
+export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:Scene,rider:Object3D,view:Camera,tablet=false,extra:Object3D[]=[]){
  const gl=renderer.getContext() as WebGL2RenderingContext,epoch=preparationEpoch(renderer);
  const deadline=performance.now()+45000;
  const check=()=>{
@@ -20,7 +20,9 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
  const stageColour=takePatrolDraw(view);
  // Match the eight-draw software launch slices. Larger cold batches can
  // exceed the original fence window on the small-phone cinematic view.
- const size=8;
+ // The tablet has already prelinked the station. Group its covered draws
+ // to avoid traversing the island for every eight objects on native Metal.
+ const size=tablet?32:8;
  let end=Infinity;
  for(let offset=0;offset<end;offset+=size){
   check();
@@ -40,7 +42,16 @@ export async function prepareCoveredLaunchPrograms(renderer:WebGLRenderer,scene:
     draw.call(this,camera,world,geometry,material,object,group);
    };
    const restore=stageColour?.();
-   try{renderer.render(scene,view);}finally{restore?.();}
+   // A car may look past the club during startup. Submit the original
+   // hull bindings under the covered scissor before the first passing view.
+   const forced=extra.filter(o=>o.parent&&o.frustumCulled);
+   try{
+    for(const object of forced)object.frustumCulled=false;
+    renderer.render(scene,view);
+   }finally{
+    for(const object of forced)object.frustumCulled=true;
+    restore?.();
+   }
    // The cold pass fixes the amount of speculative work even if a late
    // asset arrives. The normal launch draw still covers the complete view.
    end=Math.min(end,index);

@@ -1,8 +1,10 @@
+import {preparationEpoch} from './gpuPreparationEpoch.ts';
 import {forestClearings} from './forestDeer.ts';
 import {installSettingsPanel} from './settingsPanel.ts';
 import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraView,type ThirdView} from './precisionCamera.ts';
 import {createGyroControls} from './gyroControls.ts';
 import {installBerthLampView} from './berthLampView.ts';
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {installGardenPackets} from './gardenPackets.ts';
 import {skipEmptyColourDraws} from './emptyColourDraws.ts';
 import {waterfowlWarmupBody} from './waterfowl.ts';
@@ -29,7 +31,7 @@ import {primeMetalIsland} from './metalIslandPrime.ts';
 import {primeTabletSky} from './tabletSky.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
-import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
@@ -119,7 +121,7 @@ import {HoverRide} from './hover.ts';
 import {createHeroSwimming} from './heroSwimmingIntegration.ts';
 import {createHeroWaterOptics} from './heroWaterOptics.ts';
 import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
-import {prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
+import {riverPreparationOnce,prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
 import {BelleVR} from './vr.ts';
 import {aquariumWorld,aquariumInside,aquariumRoom,aquariumRay} from './aquarium.ts';
 import {guardGraphics} from './graphicsGuard.ts';
@@ -291,7 +293,7 @@ if(new URLSearchParams(location.search).has('gds-capture')){
  },configurable:false});
 }
 // Decode the original models while the media compositor owns the screen.
-// On iPad High, overlap world assembly only after the first native shot.
+// Let Automatic assemble under the coastline while High waits for its first shot.
 const loader=new GLTFLoader();
 const modelTasks=[
  './exports/rigged-heroes/DS_Armored_Rider_01.glb',
@@ -305,7 +307,7 @@ const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
 const stopIslandPreload=preloadIslandAssets(filmVideo);
 const filmReady=startup.prepareGraphics();
 try{
- if(ipad&&aaDevice.coarsePointer&&graphics.value==='high')await waitForIslandAssembly(filmVideo,filmReady);
+ if(ipad&&aaDevice.coarsePointer&&(graphics.value==='high'||graphics.value==='automatic'))await waitForIslandAssembly(filmVideo,filmReady,graphics.value==='automatic');
  else await filmReady;
 }finally{stopIslandPreload();}
 await graphicsGuard.acquire();
@@ -356,6 +358,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
+ if(appleTablet&&graphics.value==='automatic')startup.islandAssembled();
  await filmReady;
  const riverGallery=import.meta.env.VITE_BELLE_RIVER_GALLERY==='1'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('riverGallery')==='1'
   ?(await import('./riverFleetGallery.ts')).installRiverFleetGallery(scene,camera):undefined;
@@ -573,7 +576,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      for(const [sx,sz] of stations){
       // The first rider pass encounters cold materials before the selector.
       // Prelink only objects submitted by this station's depth traversal.
-      if(appleTablet)queueLaunchPrelink(view);
+      if(appleTablet)queueLaunchPrelink(view,sx===stations[0][0]&&sz===stations[0][1]);
       await prepareView(sx,terrain.height(sx,sz),sz,heading,true,true);
      }
      if(authoredUnicyclistWarmRoot){
@@ -598,7 +601,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
     world.sky.preview(false);
     try{
      world.sky.tick(0,false,reduced);
-     queueLaunchPrelink(view);
+     // Compile the approaching road traffic before selecting the moored
+     // lamps, then prepare the same live meshes under the club layout.
+     const roadDraws=bridgeRoadDraws(scene);
+     if(roadDraws.length)await world.prepareScene(()=>warmTrafficPrograms(renderer,roadDraws,view,scene,true));
+     queueLaunchPrelink(view,true,[...bridgeMooredDraws(scene),...roadDraws]);
      await prepareView(399,terrain.height(399,708),708,heading,true,false,true);
     }finally{
      world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
@@ -839,6 +846,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    return clock;
   }});
  async function prepareSub(){
+  await ensureRiverOptics();
   fleetHost??=await import('./zHost.mjs');
   await fleetHost.ready();
  }
@@ -1321,6 +1329,20 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ctx.strokeStyle='#c3c98e';ctx.lineWidth=.65;
   for(const l of data.landmarks){ctx.fillStyle=l===destination?'#ffd98b':l.kind==='monument'?'#96e7dc':'#e8deaa';ctx.beginPath();ctx.arc(px(l.x),pz(l.z),l===destination?4:2,0,Math.PI*2);ctx.fill();}for(const [i,m]of (online?.members??[]).entries()){if(m.id===online?.self)continue;const p=online?.buffers.get(m.id)?.sample(performance.now());if(!p)continue;ctx.fillStyle=PLAYER_COLORS[i];ctx.strokeStyle='#10252c';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(px(p.pose.x),pz(p.pose.z),4,0,Math.PI*2);ctx.fill();ctx.stroke();}race?.drawMap(ctx,px,pz);activities?.drawMap(ctx,px,pz);ctx.save();ctx.translate(px(x),pz(z));ctx.rotate(-heading);ctx.fillStyle='#a5fff0';ctx.beginPath();ctx.moveTo(0,7);ctx.lineTo(-4,-4);ctx.lineTo(4,-4);ctx.fill();ctx.restore();ctx.fillStyle='#f2f4e6';ctx.font='12px system-ui';ctx.fillText('N ↑',10,18);realLocation?.drawMap(ctx,px,pz);}
  if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}
+ // Keep the land selector independent of the second, linear underwater
+ // pipeline. A water launch (or a switch away from the car in the picker)
+ // owns the same full capture and post checks before taking control.
+ const warmRiver=riverPreparationOnce(async started=>{
+  if(!heroOptics?.preparationRoot)return;
+  await world.prepareScene(async()=>{
+   const wasPreparing=scenePreparing;
+   scenePreparing=true;resetFrameClock=true;clear();
+   try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started);}
+   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  });
+ });
+ const ensureRiverOptics=(started=performance.now())=>warmRiver(preparationEpoch(renderer),started);
+ const deferRiver=appleTablet&&graphics.value==='automatic'&&!startup.choice.water&&isCadillacVariant(startup.choice.vehicle);
  installBerthLampView(renderer,scene);
  // A touch layout can still use native ANGLE Metal. Its High reload needs
  // the same early pipeline submission before the first covered view.
@@ -1344,10 +1366,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }
  const riverWarmupStarted=performance.now();
  status('Warming up island lighting');await sceneWarmup.prepare();
- if(heroOptics?.preparationRoot)await world.prepareScene(()=>prepareDetroitRiverPost(renderer,heroOptics,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();},riverWarmupStarted));
+ if(!deferRiver)await ensureRiverOptics(riverWarmupStarted);
  // Pack immutable display buffers at this preparation boundary. Meshes keep
  // their authored materials, transforms and draw order; later assets fall back.
  const sharedValidation=renderProbe?new SharedGeometryValidationProbe(renderProbe):undefined;
+ // The on-foot rig receives no pose updates in the car. Its seated driver
+ // is a separate skeleton. Resume native traversal immediately on exit.
+ if(appleTablet)cacheIdleVehicleMatrices(hero.root,scene,()=>!active||scenePreparing||!cadillac?.riding);
  if(desktopMetal||(ipad&&appleTouchGpu))installGardenPackets(renderer,scene,()=>active&&!scenePreparing);
  if(!softwareStartup)skipEmptyColourDraws(renderer,scene,
   ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
@@ -1357,6 +1382,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   rendererOutput,preferNativeView:view=>appleTablet||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
  },appleMetal||appleTablet,()=>appleTablet,graphics);
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
+  if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();
   if(choice.water)await prepareWater(choice.water);
   // Decode the exact deferred actor concurrently with existing ride-selector
   // work, only for the native OneWheel path whose cold variants were measured.

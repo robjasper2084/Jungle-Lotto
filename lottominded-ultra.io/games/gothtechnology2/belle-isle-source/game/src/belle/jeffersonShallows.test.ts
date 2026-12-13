@@ -1,3 +1,4 @@
+import {calmSurfaceByRiver,prepareCalmShoal} from './bridgeWaterPrograms.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -37,7 +38,11 @@ test('only actual river materials receive spatially bounded cutouts and matching
  const bed=scene.getObjectByName('Jefferson underwater shoal beds') as T.Mesh;bed.geometry.computeBoundingBox();assert(bed.geometry.boundingBox!.min.y< -1.3);assert(bed.geometry.boundingBox!.max.y<-.23);
  water.update(10400,10400);assert(patch.visible&&bed.visible);assert.equal(host.uniforms.jeffersonShoalCount.value,1);
  water.update(0,0);assert(!patch.visible&&!bed.visible);assert.equal(host.uniforms.jeffersonShoalCount.value,0);
- const calm=new T.MeshBasicMaterial();near.material=far.material=calm;water.setQuality();const calmShader=shader();calm.onBeforeCompile(calmShader,{} as T.WebGLRenderer);assert.match(calmShader.fragmentShader,/discard/);
+ const calm=new T.MeshBasicMaterial();calmSurfaceByRiver.set(near,calm);
+ const initial=patch.material,preview=prepareCalmShoal.get(patch)!()!;
+ assert.equal(patch.material,initial);assert.equal(preview.geometry,patch.geometry);
+ assert.equal(preview.parent,null);assert.equal(near.material,nearMat);
+ near.material=far.material=calm;water.setQuality();assert.equal(patch.material,preview.material);const calmShader=shader();calm.onBeforeCompile(calmShader,{} as T.WebGLRenderer);assert.match(calmShader.fragmentShader,/discard/);
  assert((patch.material as T.Material).transparent);assert.equal((patch.material as T.Material).depthWrite,false);
  water.dispose();assert.equal(nearMat.onBeforeCompile,original);assert.equal(nearMat.customProgramCacheKey,originalKey);assert.equal(scene.children.length,3);water.dispose();
 });

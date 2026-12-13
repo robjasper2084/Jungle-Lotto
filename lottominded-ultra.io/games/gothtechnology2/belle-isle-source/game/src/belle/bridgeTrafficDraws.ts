@@ -1,3 +1,4 @@
+import {prepareCalmShoal} from './bridgeWaterPrograms.ts';
 import {jetsonBladeFadeDraw} from './vehicles/jetsonPropulsion.ts';
 import {Mesh,type Object3D,type Scene} from 'three';
 
@@ -26,4 +27,28 @@ export function bridgeChryslerExteriors(scene:Scene):Mesh[]{
  if(!scene.userData.roadFleetEnabled)return [];
  const fleet:{model?:{exterior:Mesh}}[]=scene.userData.roadFleetVehicles??[];
  return fleet.flatMap(vehicle=>vehicle.model?[vehicle.model.exterior]:[]);
+}
+
+/** The boat club lights can reach the camera before the hulls enter the
+ * preparation frustum. Include the live moored surfaces, never hidden pilots. */
+export function bridgeMooredDraws(scene:Scene):Mesh[]{
+ const meshes:Mesh[]=[];
+ for(const root of scene.children){
+  if(!root.userData.berth)continue;
+  root.traverseVisible(object=>{if(object instanceof Mesh)meshes.push(object);});
+ }
+ return meshes;
+}
+
+/** Use the live bridge models in both the approach and club light layouts.
+ * Some vehicles leave the camera's active pool between these two views. */
+export function bridgeRoadDraws(scene:Scene):Mesh[]{
+ const meshes=bridgeChryslerExteriors(scene);
+ const shoals=scene.getObjectByName('Jefferson transparent water shoals');
+ if(shoals instanceof Mesh){
+  meshes.push(shoals);
+  const calm=prepareCalmShoal.get(shoals)?.();
+  if(calm)meshes.push(calm);
+ }
+ return meshes;
 }

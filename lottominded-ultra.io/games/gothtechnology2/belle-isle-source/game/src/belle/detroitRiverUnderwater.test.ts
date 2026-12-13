@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module';
 import test,{type TestContext} from 'node:test';
 import * as T from 'three';
 import {getDetroitRiverEnvironment,riverTransmittance,setDetroitRiverLighting,updateDetroitRiverEnvironment} from './detroitRiverEnvironment.ts';
-import {prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
+import {prepareDetroitRiverPost,riverPreparationOnce} from './detroitRiverPreparation.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {createHeroWaterOptics,waterRayLength} from './heroWaterOptics.ts';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
@@ -237,4 +237,17 @@ test('wet weather raises bounded extinction, darkness removes sunlight and reduc
  }
  assert.notEqual(storm[0],storm[1]);assert.notEqual(storm[1],storm[2]);
  f.effect.dispose();
+});
+
+test('water readiness coalesces launches, retries failure and invalidates on context replacement',async()=>{
+ const calls:number[]=[];
+ const warm=riverPreparationOnce(async started=>{calls.push(started);if(started===1)throw Error('capture failed');});
+ const first=new AbortController(),second=new AbortController();
+ await assert.rejects(warm(first.signal,1),/capture failed/);
+ const active=warm(first.signal,2);
+ assert.equal(warm(first.signal,3),active);await active;
+ assert.equal(warm(first.signal,4),active);
+ first.abort();assert.throws(()=>warm(first.signal,5));
+ await warm(second.signal,6);
+ assert.deepEqual(calls,[1,2,6]);
 });

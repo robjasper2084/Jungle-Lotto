@@ -125,6 +125,7 @@ export function createStartup(){
  });
  updateStages();setMotion(motionOff);
  return {
+  islandAssembled:film.islandAssembled,
   prepareGraphics(){
    // Fetch only the posters during the reel. Release its decoder before
    // starting menu motion. Neither menu video gates graphics or controls.

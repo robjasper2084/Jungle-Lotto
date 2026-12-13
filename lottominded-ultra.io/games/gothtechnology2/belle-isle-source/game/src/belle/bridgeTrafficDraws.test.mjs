@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
-import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 
 test('only the measured actor drawables compile in their live lighting scene',async()=>{
@@ -42,4 +42,22 @@ test('bridge preparation selects only existing Chrysler exteriors in the enabled
  assert.equal(root.visible,false);assert.equal(patrol.parent,root);
  scene.userData.roadFleetEnabled=false;
  assert.deepEqual(bridgeChryslerExteriors(scene),[]);
+});
+
+test('berth prelink includes original hull and mast but excludes hidden riders and other traffic',()=>{
+ const scene=new Scene(),group=new Group(),pilot=new Group(),hull=new Mesh(),mast=new Mesh();
+ group.userData.berth={};pilot.visible=false;pilot.add(new SkinnedMesh());hull.add(mast);
+ group.add(hull,pilot);scene.add(group,new Mesh());
+ assert.deepEqual(bridgeMooredDraws(scene),[hull,mast]);
+ assert.equal(hull.parent,group);assert.equal(pilot.visible,false);
+ group.visible=false;assert.deepEqual(bridgeMooredDraws(scene),[]);
+});
+
+test('approach prelink retains the transparent shoals independently of car traffic',()=>{
+ const scene=new Scene(),shoals=new Mesh(),exterior=new Mesh();
+ shoals.name='Jefferson transparent water shoals';scene.add(shoals);
+ scene.userData.roadFleetVehicles=[{model:{exterior}}];
+ assert.deepEqual(bridgeRoadDraws(scene),[shoals]);
+ scene.userData.roadFleetEnabled=true;
+ assert.deepEqual(bridgeRoadDraws(scene),[exterior,shoals]);
 });

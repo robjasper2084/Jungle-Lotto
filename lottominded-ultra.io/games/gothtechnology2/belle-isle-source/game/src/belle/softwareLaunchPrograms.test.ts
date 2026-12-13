@@ -44,3 +44,17 @@ test('only the two recorded native bridge stations get a preflight',()=>{
  const stations=[.34,.46,.5,.8,.94,1+55/700,1+285/700];
  assert.deepEqual(stations.filter(needsBridgePreflight),[.34,.94]);
 });
+
+test('tablet covered draws restore offscreen hull culling even on failure',async()=>{
+ const view=new PerspectiveCamera(),scene=new Scene(),actor=new Group(),hull=new Mesh(),hidden=new Mesh(),detached=new Mesh();
+ hidden.frustumCulled=false;scene.add(actor,hull,hidden);
+ const renderer={getContext:()=>({isContextLost:()=>false}),shadowMap:{autoUpdate:true,needsUpdate:true},
+  getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissorTest(){},setScissor(){},setRenderTarget(){},
+  renderBufferDirect(){},render(){
+   assert.equal(hull.frustumCulled,false);assert.equal(hidden.frustumCulled,false);assert.equal(detached.frustumCulled,true);
+   throw Error('test abort');
+  }};
+ await assert.rejects(prepareCoveredLaunchPrograms(renderer as unknown as WebGLRenderer,scene,actor,view,true,[hull,hidden,detached]),/test abort/);
+ assert.equal(hull.frustumCulled,true);assert.equal(hidden.frustumCulled,false);
+});
