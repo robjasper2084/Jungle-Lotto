@@ -4,6 +4,42 @@ import * as T from 'three';
 import {addIslandUtilityAccess} from './livingIsland.ts';
 import {batchStaticArchitecture} from './staticArchitectureBatch.ts';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
+import {bridgeGardenEntry,bridgeGameplayWarmupPlan} from './bridgeGameplayWarmupPlan.ts';
+import {primeMetalIsland} from './metalIslandPrime.ts';
+
+test('garden entry follows the launch lane before all original bridge views',()=>{
+ const a=[94.62,161.41],b=[433.59,773.67],spawn=[0,0];
+ const entry=bridgeGardenEntry(a,b,spawn,26),plan=bridgeGameplayWarmupPlan(a,b,spawn,26);
+ assert.equal(plan.length,4);
+ assert(entry.x>311&&entry.x<321&&entry.z>562&&entry.z<580);
+ assert.equal(entry.heading,plan[0].heading);
+ assert(Math.abs((plan[0].x-entry.x)*Math.cos(entry.heading)-(plan[0].z-entry.z)*Math.sin(entry.heading))<1e-6);
+ assert.throws(()=>bridgeGardenEntry(a,a,spawn,26),/Invalid bridge/);
+});
+
+for(const lose of [false,true])test('Metal island priming preserves hidden materials and stops on a lost GPU epoch, loss='+lose,async()=>{
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(),lamp=new T.SpotLight(),hidden=new T.Group();
+ hidden.visible=false;scene.add(lamp,hidden);
+ const meshes=Array.from({length:265},()=>new T.Mesh());
+ hidden.add(...meshes.slice(0,100));scene.add(...meshes.slice(100));
+ const submitted:T.Object3D[]=[],sizes:number[]=[];
+ let flushes=0;
+ const gl={isContextLost:()=>lose&&flushes===1,getExtension:()=>({}),flush(){flushes++;}};
+ const renderer={shadowMap:{enabled:true},getContext:()=>gl,compile(root:T.Object3D,view:T.Camera,target:T.Scene){
+  assert.equal(target,scene);assert.equal(view,camera);
+  const prior=submitted.length;
+  root.traverse(object=>submitted.push(object));
+  root.traverseVisible(object=>assert.notEqual(object,lamp));
+  sizes.push(submitted.length-prior);
+ }};
+ const prime=()=>primeMetalIsland(renderer as unknown as T.WebGLRenderer,scene,camera);
+ if(lose)await assert.rejects(prime(),/context lost/);
+ else await prime();
+ assert.deepEqual(sizes,lose?[128]:[128,128,9]);
+ assert.equal(flushes,sizes.length);
+ assert.deepEqual(submitted.map(o=>o.uuid),meshes.slice(0,lose?128:265).map(o=>o.uuid));
+ assert.equal(hidden.visible,false);assert.equal(meshes[0].parent,hidden);
+});
 
 test('one pavement submission retains the tiled triangle order and each source attribute',()=>{
  const roads=[0,300,600].map((x,i)=>({id:String(i),points:[[x,0],[x+90,0]],width:8,foot:i===1,bridge:false,

@@ -2,7 +2,7 @@ import {shorelineFooting} from './companionRocks.ts';
 import * as T from 'three';
 import {placementQuery} from './placementQuery.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {inside,segment,type ParkMap,ParkTerrain,type Point} from './terrain.ts';
+import {segment,type ParkMap,ParkTerrain,type Point} from './terrain.ts';
 import {clubPierDeck,clubQuay} from './boatClubPlan.ts';
 import {pierDeck} from './waterfrontPlan.ts';
 import {yachtDeck} from './yachtClub.ts';
@@ -21,7 +21,22 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
  const impacts:BreakRock[]=[];
  const blocked=placementQuery(terrain);
  const occupied=roadIndex(data.roads),beaches=data.areas.filter(a=>a.kind==='beach'),woods=data.areas.filter(a=>a.kind==='wood'||a.kind==='forest'),tint=new T.Color();
- const sandy=(x:number,z:number)=>beaches.some(a=>inside(x,z,a.points)||a.points.slice(1).some((p,i)=>segment(x,z,a.points[i],p).d<9));
+ // Reject distant beaches before testing every edge for each stone or sedge.
+ // Keep the authored polyline open for proximity, closed for containment.
+ const beachZones=beaches.map(({points})=>{
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const [x,z] of points){
+   left=Math.min(left,x-9);right=Math.max(right,x+9);
+   top=Math.min(top,z-9);bottom=Math.max(bottom,z+9);
+  }
+  return {points,left,right,top,bottom};
+ });
+ const sandy=(x:number,z:number)=>beachZones.some(({points,left,right,top,bottom})=>{
+  if(x<left||x>right||z<top||z>bottom)return false;
+  if(terrain.contains(x,z,points))return true;
+  for(let i=1;i<points.length;i++)if(segment(x,z,points[i-1],points[i]).d<9)return true;
+  return false;
+ });
  let seed=174;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};
  let armorSeed=93617;
  const armorRandom=()=>{armorSeed=(Math.imul(armorSeed,1664525)+1013904223)>>>0;return armorSeed/4294967296;};
@@ -40,9 +55,9 @@ export function planShoreClutter(data:ParkMap,terrain:ParkTerrain){
    const t=(j+.5)/n,x=T.MathUtils.lerp(a[0],b[0],t),z=T.MathUtils.lerp(a[1],b[1],t),bp=terrain.bridge(x,z);
    if(Math.abs(bp.side)<15&&bp.t>-.03&&bp.t<1.03)continue;
    if(!closed)walls.push({x,z,length:length/n+.06,heading:Math.atan2(tx,tz)});
-   const outward=inside(x+nx,z+nz,land)?-1:1;
+   const outward=terrain.contains(x+nx,z+nz,land)?-1:1;
    const nearBridge=bp.t>-.08&&bp.t<1.08&&Math.abs(bp.side)<40;
-   const wooded=woods.some(a=>inside(x-nx*7*outward,z-nz*7*outward,a.points));
+   const wooded=woods.some(a=>terrain.contains(x-nx*7*outward,z-nz*7*outward,a.points));
    const zone:ShoreZone=sandy(x,z)?'swim-beach':!closed&&!nearBridge?'formal-edge':nearBridge?'bridge-approach':wooded?'wooded-bank':'natural-riprap';
    const style=shoreStyle(x,z,zone);
    const count=random()<style.rockChance?style.minStones+Math.floor(random()*(style.maxStones-style.minStones+1)):0;

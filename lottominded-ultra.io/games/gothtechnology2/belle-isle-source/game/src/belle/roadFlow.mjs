@@ -21,7 +21,12 @@ export function traffic(paths,terrain,map=terrain?.map,circuit){
  }
  // Update the spatial neighbor list only after a 10 m displacement.
  // Curbside cars stay in the list, but cars in the moving lane may pass them.
- for(const v of vehicles){v.near=[];v.next={};v.event=0;v.stuckTime=0}
+ for(const v of vehicles){
+  v.near=[];v.next={};v.event=0;v.stuckTime=0;
+  // Only a geometrically closed lane can wrap in view. The usual
+  // following and player clearance checks still apply on both sides.
+  v.closedLane=v.path.loop&&distance(v.path.p[0],v.path.p.at(-1))<.01;
+ }
  function relist(v){
   v.ox=v.pose.x;v.oz=v.pose.z;
   for(const other of vehicles){
@@ -57,7 +62,7 @@ export function traffic(paths,terrain,map=terrain?.map,circuit){
   for(const v of vehicles){
    if(parkIdle(v,t,actors))continue;
    const {path,pose:p,s}=v;
-   let limit=v.patrol?Math.min(9.8,p.limit):p.limit,room=v.patrol?Infinity:path.length-s,regulated=false;v.turn=0;
+   let limit=v.patrol?Math.min(9.8,p.limit):p.limit,room=v.closedLane?Infinity:path.length-s,regulated=false;v.turn=0;
    while(v.event<path.events.length&&path.events[v.event].at+4<s)v.event++;
    for(let i=v.event;i<path.events.length;i++){
     const e=path.events[i];
@@ -88,7 +93,10 @@ export function traffic(paths,terrain,map=terrain?.map,circuit){
     const along=p.dx*x+p.dz*z,lateral=Math.abs(x*p.dz-z*p.dx);
     if(along>0&&lateral<(isPlayer?2.7:2.55)){
      const buffer=isPlayer?8.0:cruiseGap(v,other)+v.speed*.55;
-     room=Math.min(room,Math.max(0,along-buffer));
+     // Snap sub-micrometre clearance to zero. On curved lanes the final
+     // projection can leave a residual too small to advance the position.
+     const clearance=along-buffer;
+     room=Math.min(room,clearance<1e-6?0:clearance);
     }
    }
    for(const b of v.near)yieldTo(b.pose,false,b);
@@ -113,9 +121,8 @@ export function traffic(paths,terrain,map=terrain?.map,circuit){
    v.brake=v.speed<.05||v.speed<prev-.003;
    const ds=Math.max(0,Math.min(room,v.speed*dt));
    v.spin+=ds;v.s+=ds;
-   // The patrol lane closes on itself. Carry momentum across the seam even
-   // when a player is watching, and re-arm signs for the following lap.
-   if(v.patrol&&v.s>=path.length){
+   // Carry residual distance and speed through the seam on each lap.
+   if(v.closedLane&&v.s>=path.length){
     v.s-=path.length;v.i=0;v.event=0;v.done.clear();v.pause=0;
    }
    const next=sample(path,v.s,v.next,v);
@@ -136,7 +143,7 @@ export function traffic(paths,terrain,map=terrain?.map,circuit){
     parkingPose(at,bay,1,at);v.pose=at;v.next=p;
    }
    if(Math.abs(v.ox-v.pose.x)>=10||Math.abs(v.oz-v.pose.z)>=10)relist(v);
-   if(!v.patrol&&path.length-v.s<.03){
+   if(!v.closedLane&&path.length-v.s<.03){
     const first=sample(path,0,{});
     const continuous=path.loop&&distance(first,v.pose)<4;
     const outOfSight=watchers.every(a=>distance(a,v.pose)>145&&distance(a,first)>145);

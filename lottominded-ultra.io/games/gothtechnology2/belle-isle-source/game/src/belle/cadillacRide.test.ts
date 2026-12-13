@@ -131,6 +131,26 @@ test('swept Cadillac clearance matches individual checks and observes newly adde
   assert.equal(terrain.footprintClearance(x,z,radius)(x,z,2,.23),false);
 });
 
+test('chassis samples reuse rock buckets but recheck each point, margin and streamed collider',()=>{
+ const terrain=new ParkTerrain(JSON.parse(readFileSync('public/belle/map.json','utf8')));
+ const boulder=(x:number,z:number)=>({x,z,radius:.5,bottom:0,top:2});
+ const blocks=(x:number,z:number,margin=0)=>terrain.obstructed(x,z,margin);
+ // Clear coordinates on both sides of the negative grid boundary.
+ const x=-8192,z=-8192;
+ assert.equal(blocks(x,z),false);
+ terrain.registerBoulders([boulder(x-.25,z)]);
+ assert.equal(blocks(x,z),true);
+ assert.equal(blocks(x+.25,z),false);
+ assert.equal(blocks(x+.25,z,.01),true);
+ assert.equal(blocks(x+20,z),false);
+ assert.equal(blocks(x-.25,z),true);
+ assert.equal(blocks(x+64,z),false);
+ terrain.registerBoulders([boulder(x+64,z)]);
+ assert.equal(blocks(x+64,z),true);
+ assert.equal(blocks(x+32,z),false);
+ assert.equal(blocks(x+32,z,32),true);
+});
+
 test('cabin view follows suspension and keeps both faces framed in either iPad orientation',()=>{
   const group=car();
   const terrain={map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},
@@ -162,6 +182,21 @@ test('cabin view follows suspension and keeps both faces framed in either iPad o
 
 function flatTerrain(){return{map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,land:()=>true,obstructed:()=>false,
  bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null} as unknown as ParkTerrain;}
+test('spawn search keeps road order on distance ties, ignores short spans and recomputes after a map edit',()=>{
+ const terrain=flatTerrain();
+ const points=(x:number,length=40)=>[[x,-length/2],[x,length/2]];
+ const roads=[{points:points(7)},{points:points(0,24)},{points:points(-4)},{points:points(4)}];
+ Object.assign(terrain.map,{roads});
+ const ride=new CadillacRide(car(),terrain);
+ ride.start();
+ assert.equal(ride.sim.pose.x,-4);
+ roads[0].points=points(2);
+ ride.start();
+ assert.equal(ride.sim.pose.x,2);
+ roads.length=0;
+ ride.start();
+ assert.equal(ride.sim.pose.x,0);
+});
 const pedals={gas:1,brake:0,steer:0,handbrake:false};
 test('all five seats stay anchored while looking around and changing suspension pose',()=>{
  const model=car(),ride=new CadillacRide(model,flatTerrain()),camera=new T.PerspectiveCamera(54,1.6,.04,2000);

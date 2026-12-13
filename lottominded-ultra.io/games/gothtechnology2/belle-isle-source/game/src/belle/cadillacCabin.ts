@@ -183,6 +183,8 @@ export class CadillacCabin{
  private readonly point=vector();
  private readonly pole=vector();
  private readonly axis=vector();
+ private readonly cabinInverse=new T.Matrix4();
+ private readonly frameScale=vector();
  private readonly frameQuaternion=quaternion();
  private readonly rotation=quaternion();
  private readonly parentRotation=quaternion();
@@ -290,11 +292,12 @@ export class CadillacCabin{
   const handTurn=T.MathUtils.clamp(this.steering*.65,-.35,.35);
   this.root.updateWorldMatrix(true,false);
   this.gripFrame.quaternion.copy(this.wheel.quaternion).invert().multiply(this.wheelRest).multiply(this.deltaRotation.setFromAxisAngle(steeringAxis,handTurn));
-  this.gripFrame.updateWorldMatrix(true,false);
+  this.wheel.updateWorldMatrix(true,false);
+  this.gripFrame.updateWorldMatrix(false,true);
+  this.gripFrame.matrixWorld.decompose(this.point,this.frameQuaternion,this.frameScale);
   for(const arm of this.arms){
-   this.gripFrame.getWorldQuaternion(this.frameQuaternion);
    this.rotation.copy(this.frameQuaternion).multiply(arm.rotation);
-   arm.target.getWorldPosition(this.point);
+   this.point.setFromMatrixPosition(arm.target.matrixWorld);
    this.axis.copy(arm.palm).multiplyScalar(this.driver.scale.x).applyQuaternion(this.rotation);
    this.point.sub(this.axis);
    this.pole.set(arm.sign,-.45,-.25).transformDirection(this.root.matrixWorld);
@@ -303,8 +306,11 @@ export class CadillacCabin{
  }
  private updateTargets(){
   this.root.updateWorldMatrix(true,false);
-  this.driverHead.getWorldPosition(this.point);this.anchors.driverHead.position.copy(this.root.worldToLocal(this.point));
-  this.dogHead.getWorldPosition(this.point);this.anchors.dogHead.position.copy(this.root.worldToLocal(this.point));
+  this.cabinInverse.copy(this.root.matrixWorld).invert();
+  this.driverHead.getWorldPosition(this.point);
+  this.anchors.driverHead.position.copy(this.point).applyMatrix4(this.cabinInverse);
+  this.dogHead.getWorldPosition(this.point);
+  this.anchors.dogHead.position.copy(this.point).applyMatrix4(this.cabinInverse);
  }
  update(dt:number,steering:number,reduced=false){
   if(this.disposed)return;

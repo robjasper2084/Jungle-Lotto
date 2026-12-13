@@ -4,6 +4,7 @@ const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
  'three-wheel':new URL(base+'three-wheel.mp4',document.baseURI).href,
  formation:new URL(base+'formation.mp4',document.baseURI).href,
+ 'bridge-chase':new URL(base+'bridge-chase.mp4',document.baseURI).href,
  'meadow-gate':new URL(base+'meadow-gate.mp4',document.baseURI).href,
  'club-docks':new URL(base+'club-docks.mp4',document.baseURI).href,
  'park-bike':new URL(base+'park-bike.mp4',document.baseURI).href,
@@ -28,6 +29,16 @@ const assets:Record<Shot,string>={
  sprint:new URL(base+'sprint.mp4',document.baseURI).href,
  city:new URL(base+'city.mp4',document.baseURI).href
 };
+// Native iPad playback emits ended once per shot. Only overlap the island
+// assembly, and keep the full handoff as the fallback for Skip or no motion.
+export async function waitForIslandAssembly(video:HTMLVideoElement|null,handoff:Promise<void>){
+ if(!video)return handoff;
+ let next!:()=>void;
+ const chapter=new Promise<void>(resolve=>{next=()=>resolve();});
+ video.addEventListener('ended',next);
+ try{await Promise.race([chapter,handoff]);}
+ finally{video.removeEventListener('ended',next);}
+}
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
@@ -46,6 +57,23 @@ export function loadingFilm(screen:HTMLElement){
  let worker:Worker|undefined,video:HTMLVideoElement|undefined,title:HTMLElement|undefined;
  let skip:HTMLButtonElement|undefined;
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
+ const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
+ let nextFetch:AbortController|undefined,nextClip:Blob|undefined,currentUrl:string|undefined;
+ function clearChapter(){
+  nextFetch?.abort();nextFetch=undefined;nextClip=undefined;
+  if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=undefined;}
+ }
+ // Use a single native decoder. Fetch only the next compressed chapter once
+ // playback starts. A slow or failed prefetch falls back to its original URL.
+ function bufferNext(){
+  if(done||!video||paused||document.hidden||nextFetch||index+1>=count)return;
+  const job=nextFetch=new AbortController();
+  void fetch(assets[order[index+1]],{signal:job.signal,priority:'low'}).then(async response=>{
+   if(!response.ok)return;
+   const clip=await response.blob();
+   if(job===nextFetch&&clip.size)nextClip=clip.slice(0,clip.size,'video/mp4');
+  }).catch(()=>{/* Optional prefetch. The native player can request the file. */});
+ }
  let watchdog=0,resolve!:()=>void;
  const complete=new Promise<void>(r=>{resolve=r});
  // Three five-second sweeps of the original SVG coastline. Buffer the bridge
@@ -89,9 +117,10 @@ export function loadingFilm(screen:HTMLElement){
   clearTimeout(traceTimer);
   worker?.terminate();worker=undefined;
   if(video){
-   video.onerror=null;video.onended=null;
+   video.onerror=null;video.onended=null;video.onplaying=null;
    video.pause();video.removeAttribute('src');video.srcObject=null;video.load();video.remove();video=undefined;
   }
+  clearChapter();
   title?.remove();title=undefined;screen.classList.remove('film-visible');
   delete screen.dataset.shot;document.removeEventListener('visibilitychange',play);
  }
@@ -109,13 +138,20 @@ export function loadingFilm(screen:HTMLElement){
  }
  function fallback(){
   if(!video||done)return;
+  if(currentUrl){
+   clearChapter();started=false;video.src=assets[order[index]];return;
+  }
   if(native){handoff();return;}
   native=true;worker?.terminate();worker=undefined;
-  video.srcObject=null;
+  if(video.srcObject)video.srcObject=null;
+  if(ipad)video.onplaying=bufferNext;
   const next=(i:number)=>{
    if(!video||done)return;
    if(i>=count){handoff();return}
-   started=false;label(i);video.src=assets[order[i]];
+   const clip=nextClip;clearChapter();
+   started=false;label(i);
+   if(clip)currentUrl=URL.createObjectURL(clip);
+   video.src=currentUrl??assets[order[i]];
   };
   video.onended=()=>next(index+1);
   next(index);
@@ -170,6 +206,9 @@ export function loadingFilm(screen:HTMLElement){
   // Start counting on the map's first paint. Synchronous menu setup can
   // otherwise consume part of the first sweep on a cold launch.
   firstPaint=requestAnimationFrame(()=>{firstPaint=0;updateTrace()});
+  // iPad Safari can advertise worker MSE but leave the replacement MP4
+  // stuck at HAVE_NOTHING. Start with the original file on a fresh element.
+  if(ipad){fallback();return;}
   try{
    if(!('MediaSource' in window)||!Reflect.get(MediaSource,'canConstructInDedicatedWorker')||
       !MediaSource.isTypeSupported('video/mp4; codecs="avc1.64002a"')){fallback();return}
@@ -185,13 +224,13 @@ export function loadingFilm(screen:HTMLElement){
  }
  return {
   // Choosing a ride during the splash uses the same decoder cleanup as Skip.
-  // Main GPU allocation still waits for prepareGraphics() and its cover paint.
+  // Full island shader preparation still waits for the cover paint.
   skip:handoff,
   async prepareGraphics(){
    waiting=true;
    if(!video||paused||document.hidden)handoff();
    await complete;
-   // Give the bridge plate a paint before allocating the main GPU context.
+   // Give the bridge plate a paint before the full island warmup.
    if(!document.hidden)await new Promise<void>(r=>setTimeout(r,80));
   },
   motion(off:boolean){

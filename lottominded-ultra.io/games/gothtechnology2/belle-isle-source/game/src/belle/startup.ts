@@ -126,10 +126,11 @@ export function createStartup(){
  updateStages();setMotion(motionOff);
  return {
   prepareGraphics(){
-   // The large cover is only needed at graphics handoff. Keep it out of the
-   // initial transfer alongside the picker, the island code and the map.
-   void import('./bridgePlate.ts').then(m=>m.installBridgePlate()).catch(()=>{});
-   return film.prepareGraphics();
+   // Fetch only the posters during the reel. Release its decoder before
+   // starting menu motion. Neither menu video gates graphics or controls.
+   const handoff=film.prepareGraphics();
+   void import('./openingScenes.ts').then(m=>m.installOpeningScenes(screen,handoff)).catch(()=>{});
+   return handoff;
   },
   get choice(){return setup.choice;},
   get pickerOpen(){return picker.open;},

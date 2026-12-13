@@ -19,7 +19,7 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
    'Close any extra game tabs, then reopen the island. Your graphics settings will stay the same.';
   let reloading=false;
   const retry=()=>{
-   if(document.hidden||reloading||retired)return;
+   if(retired||document.hidden||reloading)return;
    reloading=true;
    document.removeEventListener('visibilitychange',retry);
    try{sessionStorage.setItem(pendingKey,'1');sessionStorage.setItem(key,String(Date.now()))}catch{}
@@ -57,20 +57,33 @@ export function guardGraphics(canvas:HTMLCanvasElement,status:(message:string)=>
  function releaseOnExit(renderer:{setAnimationLoop:(callback:null)=>void;dispose:()=>void;forceContextLoss:()=>void}){
   const exit=(event:PageTransitionEvent)=>{
    if(event.persisted||retired)return;
-   retired=true;
    window.removeEventListener('pagehide',exit);
-   try{renderer.setAnimationLoop(null);}
-   finally{
-    try{renderer.dispose();}
-    finally{
-     try{if(!failed)renderer.forceContextLoss();}
-     finally{ready();}
-    }
-   }
+   pageHidden(renderer);
   };
   window.addEventListener('pagehide',exit);
  }
- return {acquire,ready,releaseOnExit,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
+ // Safari can keep the old document and its GPU allocations when leaving
+ // through the back/forward cache. Retire the context on actual navigation.
+ // A visibility change alone must not interrupt the current ride.
+ function pageHidden(renderer:Pick<import('three').WebGLRenderer,'setAnimationLoop'|'dispose'|'forceContextLoss'>){
+  if(retired)return;
+  retired=true;
+  try{renderer.setAnimationLoop(null);}
+  finally{
+   try{renderer.dispose();}
+   finally{
+    try{if(!failed)renderer.forceContextLoss();}
+    finally{ready();}
+   }
+  }
+ }
+ let reopening=false;
+ function pageShown(persisted:boolean,reload=()=>location.reload()){
+  if(!persisted||!retired||reopening)return;
+  reopening=true;
+  reload();
+ }
+ return {acquire,ready,releaseOnExit,pageHidden,pageShown,presented(gl:WebGLRenderingContext|WebGL2RenderingContext){
   if(failed||gl.isContextLost())return;
   try{sessionStorage.removeItem(pendingKey)}catch{}
  },check(gl:WebGLRenderingContext|WebGL2RenderingContext){
