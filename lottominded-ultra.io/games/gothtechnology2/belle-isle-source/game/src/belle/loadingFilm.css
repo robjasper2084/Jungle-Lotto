@@ -34,7 +34,7 @@ dialog.graphics-recovery[open]{
 #welcome .loading-take{display:none}
 #welcome.film-visible[data-state=loading] .loading-take{
  display:block;position:absolute;left:4.5vw;bottom:max(174px,28vh);max-width:90%;
- font:clamp(27px,4.1vw,63px)/1.07 Georgia,serif;letter-spacing:-.038em;
+ font:clamp(27px,4.1vw,63px)/1.07 Georgia,serif;letter-spacing:-.038em;text-wrap:balance;
  text-shadow:0 2px 12px #061421b3;pointer-events:none;
  opacity:0;transform:translateY(8px);transition:opacity .6s ease,transform .8s ease;
 }

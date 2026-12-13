@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Jasper flight recordings · 2026-12-12
+
+GPT-6 Codex tested 509e9070 with 159 passing focused checks. All six Jasper announcements produced audio in the Chrome flight mixer. Browser checks confirmed that the clips match the production files and that muting clears speech. The first 90-second High ride passed at 53.83 FPS with no stalls above 250 ms. The separate GPS marker and follow simulations recorded six and five stalls. A repeat overlapped other GPU profiles and failed with five ride stalls while all GPS states were clear. Both results are retained in PERFORMANCE_BASELINE.json.
+
+Integrating main through 6c386b0a preserved the shoreline and flight records. All 182 focused checks passed with the updated startup. See PR #430 for the final integrated ride and Pages results. Physical devices remain unverified.
+
 ## Jasper, vehicle sounds and Boerboel commands · 2026-12-12
 
 GPT-6 Codex worked from 23e3edc8 on a separate local branch. TypeScript and 122 focused tests passed. The first shoreline excursion test showed that arrival tolerance could leave the dog just short of land. Requiring a dry approach to the landing point fixed the same test without adjusting its assertions.
