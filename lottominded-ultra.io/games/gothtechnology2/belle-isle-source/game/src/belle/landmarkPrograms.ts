@@ -1,3 +1,4 @@
+import {compileBerth} from './berthLampView.ts';
 import type {Camera, Object3D, Scene, WebGLRenderer} from 'three';
 import {yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
@@ -50,7 +51,7 @@ export async function warmLandmarkPrograms(renderer: WebGLRenderer, root: Object
  }
  assertPreparationEpoch(renderer,epoch);
  const programs = new Set<LandmarkProgram>();
- for (const material of renderer.compile(root, camera, scene)) {
+ for (const material of compileBerth(scene,root,()=>renderer.compile(root,camera,scene))) {
   const properties = renderer.properties.get(material) as {programs: Map<string, LandmarkProgram>};
   for (const program of properties.programs.values()) programs.add(program);
  }

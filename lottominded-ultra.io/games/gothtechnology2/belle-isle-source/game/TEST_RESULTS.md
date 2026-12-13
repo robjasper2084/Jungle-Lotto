@@ -1,5 +1,20 @@
 # Belle Isle test evidence
 
+## iPad Boat Club driving stall · local · 2026-12-13
+
+Physical iPad13,4 (iPadOS 27.0.1) through Safari Remote Automation over LAN. Pages flags, hydraulic Cadillac, first-person driver, radio open, five station changes, 90 seconds at up to 41 mph. Each run used the existing Automatic policy, ending on Smooth at 0.65 adaptive scale and 0.813 pixel ratio. No deadline changes. Results are individual observations. Device temperature and power state were uncontrolled.
+
+| Build | Selector | Entry | Average FPS | p95 | Worst driving frame | Over 250 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Merged baseline 96a189de | 196.975 s | 45.424 s | 17.24 | 86 ms | 1,484 ms | 1 |
+| Four reserved slots | 233.324 s | 24.338 s | 16.86 | 88 ms | 273 ms | 1 |
+| Retained main-CMNCEcdN.js | 225.416 s | 23.476 s | 16.95 | 88 ms | 229 ms | 0 |
+| Reverted early architecture pass | 243.931 s | 23.319 s | 16.64 | 90 ms | 227 ms | 0 |
+
+The retained car startup keeps the island's spotlight count stable as the club enters view. It avoids counting incoming dock lights twice while compiling and loops over unshadowed spots without maps. The baseline driving spike at 57.2 seconds did not recur. The remaining peak came at 17.45 seconds. The retained run had no context loss or logged errors. It missed the 180-second selector target and did not raise mean FPS. Excluding user input, combined wait rose from 242.399 to 248.892 seconds. Earlier preparation of architecture and expanded batching coincided with a 14.453-second gap and were reverted.
+
+All 509 targeted tests and TypeScript passed on the restored source. All 321 rebuilt files matched the device package by SHA-256. All 296 files other than JS and HTML matched the baseline. The package manifest digest was 85ea1ce1845138e914e6feff17eeda075e79adbbcc6b758994ddd3110f785c52. Local evidence is in Detroit-Live-Earth-Panels/review/ipad-drive-{a,b,e,f}-physical.
+
 ## M1 iPad Cadillac driving stalls · local · 2026-12-13
 
 Physical iPad13,4 (iPadOS 27.0.1), Safari Remote Automation over LAN. Same Pages flags, release media and Automatic quality policy as the preceding comparison. No timeouts or graphics settings changed.

@@ -63,7 +63,22 @@ const pooledPointLights=`
   }
  }
 `;
-export function atmosphereShader(vertex:string,fragment:string,directionalChunk='',usePointPool=false,guardSpotLighting=false){
+
+// Without projected maps or shadow samplers the spot array is ordinary
+// uniform data. Use a WebGL2 loop so the physical BRDF has one copy even
+// while four inactive berth slots are present. Retain Three's light order.
+const unrolledSpots=/#pragma unroll_loop_start\s+for \( int i = 0; i < NUM_SPOT_LIGHTS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/;
+const pooledSpots=`
+ for (int i = 0; i < NUM_SPOT_LIGHTS; ++i) {
+  spotLight = spotLights[i];
+  if (spotLight.color == vec3(0.0)) continue;
+  getSpotLightInfo(spotLight, geometryPosition, directLight);
+  if (directLight.visible) {
+   RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  }
+ }
+`;
+export function atmosphereShader(vertex:string,fragment:string,directionalChunk='',usePointPool=false,guardSpotLighting=false,tabletBerths=false){
  if(!vertex.includes('#include <worldpos_vertex>'))return {vertex,fragment,applied:false};
  // The four permanent road and interior light slots are often black. The
  // uniform guard skips their attenuation, shadow and BRDF work together.
@@ -81,6 +96,7 @@ export function atmosphereShader(vertex:string,fragment:string,directionalChunk=
    });
  let directional=localLights.replace(/getDirectionalLightInfo\(\s*directionalLight,\s*directLight\s*\);/g,'$&\n directLight.color*=belleCloudShade();');
  if(usePointPool)directional=directional.replace(unrolledPointLights,pooledPointLights);
+ if(guardSpotLighting&&tabletBerths)directional=directional.replace(unrolledSpots,pooledSpots);
  if(directional!==directionalChunk)fragment=fragment.replace('#include <lights_fragment_begin>',directional);
  return {vertex:WORLD_VERTEX+vertex.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\n'+WORLD_POSITION),
   fragment:WORLD_FRAGMENT+fragment.replace('#include <fog_fragment>',HEIGHT_FOG),applied:true};
