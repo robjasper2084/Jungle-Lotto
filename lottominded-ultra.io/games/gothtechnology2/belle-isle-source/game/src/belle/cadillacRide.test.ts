@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
+import {CarController} from './carController.ts';
 import {carSeats} from './carSeats.ts';
 import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -22,6 +23,47 @@ return await new GLTFLoader().parseAsync(fixtureGlb.buffer.slice(fixtureGlb.byte
 }
 const actual=await loadFixture(glb);
 const car=()=>actual.scene.clone(true);
+function steeringFixture(speed:number,hz=60){
+  const sim=new CarController({height:()=>0,land:()=>true,obstructed:()=>false,
+    bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null},{x:0,z:0,heading:0});
+  sim.engine=true;sim.gear='D';sim.pose.speed=speed;
+  return (seconds:number,steer:number)=>{
+    for(let frame=0;frame<Math.round(seconds*hz);frame++){
+      sim.advance(1/hz,{gas:0,brake:0,steer,handbrake:false});
+    }
+    return {...sim.pose};
+  };
+}
+test('Car steering ignores thumb jitter and retains tight parking turns',()=>{
+  const drive=steeringFixture(22);
+  assert.equal(drive(1,.05).heading,0);
+  assert.equal(drive(1,-.05).heading,0);
+  assert(drive(.2,.15).heading<0);
+  assert.equal(steeringFixture(0)(1,1).steering,-.43);
+  assert.equal(steeringFixture(0)(1,-1).steering,.43);
+});
+test('Brief highway steering taps settle without drift across display rates',()=>{
+  const changes=[30,60,90,120].map(hz=>{
+    const drive=steeringFixture(22,hz);
+    const tap=drive(.1,1);
+    assert(tap.steering<0&&tap.steering>-.045);
+    const released=drive(.3,0);
+    assert.equal(released.steering,0);
+    assert.equal(drive(.5,0).heading,released.heading);
+    assert(released.heading<-.01&&released.heading>-.03);
+    return released.heading;
+  });
+  assert(Math.max(...changes)-Math.min(...changes)<.0001);
+});
+test('Countersteering crosses center promptly without snapping to opposite lock',()=>{
+  const drive=steeringFixture(22);
+  const turn=drive(.6,1);
+  assert(turn.steering<-.08);
+  const first=drive(1/60,-1);
+  assert(first.steering>turn.steering&&first.steering<0);
+  assert(drive(.2,-1).steering>0);
+  assert.equal(drive(.3,0).steering,0);
+});
 test('Fleetwood retains four shared wheel meshes and its mobile rendering budget',()=>{
   assert.equal(glb.toString('ascii',0,4),'glTF');
   assert.equal(glb.readUInt32LE(8),glb.length);

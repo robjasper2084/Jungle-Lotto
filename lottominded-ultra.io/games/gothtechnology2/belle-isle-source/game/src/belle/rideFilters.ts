@@ -7,8 +7,9 @@ function fleetOf(label:HTMLLabelElement):Fleet{
  return label.dataset.road||id==='cadillac'||id==='hydraulic-cadillac'?'Cars':'Air & land';
 }
 
-export function installRideFilters(setup:HTMLElement){
- const row=setup.querySelector<HTMLElement>('.ride-options')!;
+export function installRideFilters(setup:HTMLElement,picker:HTMLDetailsElement){
+ const row=setup.querySelector<HTMLElement>('.ride-options');
+ if(!row)return;
  const cards=[...row.querySelectorAll<HTMLLabelElement>(':scope > label')];
  const bar=document.createElement('div');
  bar.className='ride-filters';
@@ -19,8 +20,7 @@ export function installRideFilters(setup:HTMLElement){
   setup.dataset.fleet=fleet;
   for(const [name,button] of buttons)button.setAttribute('aria-pressed',String(name===fleet));
   for(const card of cards)card.hidden=fleet!=='All'&&fleetOf(card)!==fleet;
-  const picker=setup.closest('details');
-  if(picker)picker.scrollTop=0;
+  picker.scrollTop=0;
   // Filtering can swap rows of equal height. Refresh only the preview view.
   row.dispatchEvent(new Event('scroll'));
  };
@@ -34,7 +34,7 @@ export function installRideFilters(setup:HTMLElement){
  // sheet is a single request, only while the player is browsing watercraft.
  let fetching=false;
  const load=()=>{
-  if(fetching||setup.classList.contains('water-ready')||!setup.closest('details[open]')||
+  if(fetching||setup.classList.contains('water-ready')||!picker.open||
     !cards.some(card=>card.dataset.marine&&!card.hidden))return;
   fetching=true;
   void fetch(new URL('./assets/watercraft.webp',import.meta.url)).then(async response=>{
@@ -50,13 +50,9 @@ export function installRideFilters(setup:HTMLElement){
   }).catch(()=>{}).finally(()=>{fetching=false;});
  };
  bar.addEventListener('click',load);
- // The startup controller mounts the settings under its <details> this turn.
- queueMicrotask(()=>{
-  const picker=setup.closest('details');if(!picker)return;
-  picker.addEventListener('toggle',()=>{
-   if(picker.open)load();
-   else filter('All');
-  });
+ picker.addEventListener('toggle',()=>{
   if(picker.open)load();
+  else filter('All');
  });
+ if(picker.open)load();
 }

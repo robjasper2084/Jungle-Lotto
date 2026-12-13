@@ -9,7 +9,7 @@ const paths={
  shore:'M3 10l9-7 9 7M6 9v11h12V9'
 };
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
-export function createBoatPad({race=false,camera,action,allowed,kind,seat,dive,vibrate=()=>true}){
+export function createBoatPad({race=false,camera,action,allowed,kind,seat,dive,mainMenu,vibrate=()=>true}){
  const style=document.createElement('style'),d=document.createElement('section');
  style.textContent=raceStyle;document.head.append(style);d.id='r-pad';d.hidden=!race;
  d.classList.toggle('free',!race);d.setAttribute('aria-label','Boat controls');
@@ -36,6 +36,12 @@ export function createBoatPad({race=false,camera,action,allowed,kind,seat,dive,v
  const reset=()=>{neutral();coast();prefs.reset()};
  const enabled=()=>!d.hidden&&!prefs.panel.open&&allowed()&&!document.hidden;
  const prefs=helmOptions(d,zone,ring,{race,kind,seat,enabled,dive,clear:reset});
+ if(mainMenu){
+  const home=document.createElement('button');
+  home.type='button';home.className='water-home';home.textContent='Main menu';
+  home.onclick=()=>{if(!enabled())return;reset();mainMenu();};
+  prefs.bar.append(home);
+ }
  listen(zone,'pointerdown',e=>{
   if(prefs.values.mode==='buttons'||!enabled()||e.button!==0||left!==null)return;
   e.preventDefault();left=e.pointerId;zone.setPointerCapture(left);
