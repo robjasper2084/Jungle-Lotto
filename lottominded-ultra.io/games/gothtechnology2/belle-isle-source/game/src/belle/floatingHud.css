@@ -126,6 +126,8 @@ body.belle-float #hover-hud .hover-cruise #hover-cruise[aria-pressed=true]{backg
  body.belle-float #reference-hud :is(.map-zoom-in,.map-zoom-out){left:calc(100% + 4px);right:auto}
  body.belle-float #reference-hud .map-zoom-in{top:0;bottom:auto}
  body.belle-float #reference-hud .map-zoom-out{top:auto;bottom:0}
+ /* Sprint stays above the center of the unchanged 48%-height movement area. */
+ body.belle-float #ridehud #sprint:not(.belle-hud-control){bottom:max(calc(var(--floor) + var(--pad-w) + 10px),calc(24vh + 10px))}
  body.belle-float .ride-header>.quick-tools{right:var(--right-edge);left:auto}
  body.belle-float.touch-controls #camera-capture{left:auto!important;right:var(--right-edge)!important}
  body.belle-float.touch-controls #ride-radio:not(.in-dash):not(:has(details[open])){left:auto!important;right:calc(var(--right-edge) + 103px)!important}
