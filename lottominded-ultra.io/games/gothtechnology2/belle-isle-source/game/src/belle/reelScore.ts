@@ -126,10 +126,10 @@ export function reelSound(shot:Cue,voice?:Int16Array){
    birds();air(.15,duration,.065,.027,.57,-.2,.4,.86);break;
   case 'one-wheel':
    birds();note(.13,duration,221,440,.023);air(.18,duration,.14,.008,.33);break;
-  case 'chrysler':case 'motorcade':case 'night-crossing':case 'bridge-convoy':case 'first-frame':
+  case 'motorcade':case 'night-crossing':case 'bridge-convoy':case 'first-frame':
   case 'fountain-turn':case 'homebound':
-   engine(72,.125,-.47,.86,shot!=='chrysler');engine(95,.07,.25,-.54);
-   if(shot!=='chrysler')rotors();
+   engine(72,.125,-.47,.86,true);engine(95,.07,.25,-.54);
+   rotors();
    break;
   case 'caddy-camera':case 'hydraulics':case 'three-wheel':
    engine(49,.084,0,.14);river();
@@ -148,7 +148,7 @@ export function reelSound(shot:Cue,voice?:Int16Array){
     air(i*2.5,3.2,.091,.005,.067,-.6,1.2,.6);
    }
    break;
-  case 'twin-dive':case 'perch-patrol':case 'river-depths':case 'surface-run':submerged();break;
+  case 'twin-dive':case 'river-depths':case 'surface-run':submerged();break;
   case 'starting-line':case 'tower-run':case 'golden-hour':case 'rendezvous':
   case 'cast-off':case 'wake-pack':case 'speedboat':case 'race-camera':case 'sprint':
   case 'jet-ski':case 'onboard':case 'photo-finish':case 'river-escort':

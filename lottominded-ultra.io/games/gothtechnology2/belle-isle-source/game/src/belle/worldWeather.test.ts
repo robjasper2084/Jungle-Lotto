@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {installWorldWeather} from './worldWeather.ts';
+import {parseObservedWeather} from './detroitObservedWeather.ts';
 import {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
 import {WorldAtmosphere} from './worldAtmosphere.ts';
 import {finishAsphalt} from './surfaceFinish.ts';
@@ -20,8 +21,49 @@ test('render pools obey quality caps, use one clock across views and hide for re
  const time=weather.getSnapshot().visualTime;weather.prepareView(camera(2200,5,500),'smooth');assert.equal(weather.getSnapshot().visualTime,time);assert(weather.getDiagnostics().rain.active<=180);assert.equal(weather.getDiagnostics().air.active,9);
  weather.update(.1,{...live,reducedMotion:true});weather.prepareView(c);assert.equal(weather.getDiagnostics().draws,0);assert.equal(weather.getSnapshot().visualTime,time);weather.dispose();
 });
+test('mist follows sustained wind and rough weather, clearing on the first calm view',()=>{
+ const scene=new T.Scene(),weather=installWorldWeather(scene,terrain()),c=camera();
+ const air=scene.getObjectByName('Windborne mist particles') as T.Mesh<T.InstancedBufferGeometry>;
+ const check=(count:number)=>{
+  weather.update(.1,live);weather.prepareView(c);
+  assert.equal(air.visible,count>0);assert.equal(air.geometry.instanceCount,count);
+  assert.equal(weather.getDiagnostics().air.draws,count?1:0);
+ };
+ check(0);
+ weather.configure({windSpeed:5.5,rain:1});check(0);
+ weather.configure({windSpeed:6});check(32);
+ weather.configure({windSpeed:0,mode:'fog'});check(0);
+ weather.configure({mode:'rain',rain:.35});check(0);assert(weather.getDiagnostics().rain.active>0);
+ weather.configure({rain:.8});check(32);
+ weather.configure({mode:'storm',rain:0});check(32);
+ weather.configure({windSpeed:15,particles:false});check(0);
+ weather.dispose();
+});
+test('calm views skip particle terrain queries over water, including after wind dies down',()=>{
+ let queries=0;
+ const water={height:()=>{queries++;return 0;},land:()=>{queries++;return false;},raycastFlight:()=>{queries++;return null;}} as unknown as ParkTerrain;
+ const weather=installWorldWeather(new T.Scene(),water);
+ weather.update(.1,live);weather.prepareView(camera());
+ assert.equal(queries,0);assert.equal(weather.getDiagnostics().air.active,0);
+ weather.configure({windSpeed:8});weather.prepareView(camera());
+ assert.equal(queries,3);assert.equal(weather.getDiagnostics().air.active,64);
+ weather.configure({windSpeed:2});weather.prepareView(camera(350,4,80));
+ assert.equal(queries,3);assert.equal(weather.getDiagnostics().air.active,0);
+ weather.dispose();
+});
+test('live weather can suppress or restore mist without changing the manual preference',()=>{
+ const weather=installWorldWeather(new T.Scene(),terrain(),true),c=camera();
+ const count=()=>{weather.update(.1,live);weather.prepareView(c);return weather.getDiagnostics().air.active;};
+ weather.configure({windSpeed:8});assert.equal(count(),32);
+ const calm=parseObservedWeather({textDescription:'Clear',windSpeed:{value:0,unitCode:'wmoUnit:m_s-1'}});
+ weather.setLiveObservation(calm);assert.equal(count(),0);
+ weather.setLiveObservation({...calm,windSpeed:7,windFrom:90});assert.equal(count(),32);
+ weather.setLiveObservation({...calm,precipitation:'snow',intensity:1});assert.equal(count(),32);
+ weather.setLiveObservation(calm);assert.equal(count(),0);
+ weather.clearLiveObservation();assert.equal(count(),32);weather.dispose();
+});
 test('overhead shelter suppresses near precipitation and airborne particles',()=>{
- const scene=new T.Scene(),weather=installWorldWeather(scene,terrain(true));weather.configure({mode:'rain'});weather.update(.1,live);weather.prepareView(camera());assert.equal(weather.getDiagnostics().draws,0);assert.equal(weather.getDiagnostics().coverageChecks,1);weather.prepareView(camera());assert.equal(weather.getDiagnostics().coverageChecks,1);weather.dispose();
+ const scene=new T.Scene(),weather=installWorldWeather(scene,terrain(true));weather.configure({mode:'rain',windSpeed:8});weather.update(.1,live);weather.prepareView(camera());assert.equal(weather.getDiagnostics().draws,0);assert.equal(weather.getDiagnostics().coverageChecks,1);weather.prepareView(camera());assert.equal(weather.getDiagnostics().coverageChecks,1);weather.dispose();
 });
 test('startup warms only three weather programs and preserves scene ownership and live effect counts',async()=>{
  const scene=new T.Scene(),weather=installWorldWeather(scene,terrain()),c=camera();
@@ -36,8 +78,11 @@ test('startup warms only three weather programs and preserves scene ownership an
  const after=weather.getDiagnostics();assert.equal(after.prepared,true);assert.equal(after.rain.active,before.rain.active);assert.equal(after.air.active,before.air.active);assert.equal(after.reflectionTargets,0);
  weather.dispose();scenery.geometry.dispose();(scenery.material as T.Material).dispose();
 });
-test('high-altitude particulates replace ground leaves within the same fixed pool',()=>{
- const scene=new T.Scene(),weather=installWorldWeather(scene,terrain());weather.update(.1,live);weather.prepareView(camera(170,250,80));const d=weather.getDiagnostics();assert.equal(d.air.leaves,0);assert.equal(d.air.aerosols,64);assert.equal(d.air.maxDraws,1);weather.dispose();
+test('high-altitude mist stays off on calm days and uses the full fixed pool in wind',()=>{
+ const scene=new T.Scene(),weather=installWorldWeather(scene,terrain()),c=camera(170,250,80);
+ weather.update(.1,live);weather.prepareView(c);assert.equal(weather.getDiagnostics().air.active,0);
+ weather.configure({windSpeed:8});weather.prepareView(c);
+ const d=weather.getDiagnostics();assert.equal(d.air.leaves,0);assert.equal(d.air.aerosols,64);assert.equal(d.air.maxDraws,1);weather.dispose();
 });
 test('lightning is a fixed tapered 3D mesh with no new light or render target',()=>{
  const scene=new T.Scene(),weather=installWorldWeather(scene,terrain());weather.configure({mode:'storm'});
