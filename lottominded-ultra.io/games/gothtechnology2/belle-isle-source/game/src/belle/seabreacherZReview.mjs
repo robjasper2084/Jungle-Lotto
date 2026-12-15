@@ -64,7 +64,7 @@ export function openSeabreacherReview(hooks){
  const pressed=new Set(),pointers=new Map(),dialog=document.createElement('dialog'),style=document.createElement('style');
  style.textContent='#seabreacher-review::backdrop{background:transparent} #seabreacher-review button:focus-visible{outline:2px solid #b4ffee;outline-offset:2px}';
  dialog.id='seabreacher-review';dialog.setAttribute('aria-labelledby','seabreacher-title');dialog.style.cssText='position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(730px,calc(100vw - 18px));max-height:48dvh;overflow:auto;box-sizing:border-box;background:#081f26ed;color:#def8f3;border:1px solid #508f94;border-radius:12px;padding:10px;font:13px system-ui;';
- dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEABREACHER Z · DIVE LAB</strong><span style="color:#a7d9d2">Training basin · Below 4 m, hold full forward + rise (W + E) to leap</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-emergency">Emergency surface</button><button id="z-reset">Reset simulation</button></div>';
+ dialog.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="seabreacher-title">SEA CREATURE · DIVE LAB</strong><span style="color:#a7d9d2">Training basin · Below 4 m, hold full forward + rise (W + E) to leap</span><button id="z-exit" style="margin-left:auto">Return to Belle Isle</button></div><output id="z-telemetry" style="display:block;line-height:1.5;font-variant-numeric:tabular-nums;margin:5px 0" aria-label="Submarine telemetry"></output><p id="z-status" role="status" style="margin:4px 0;color:#ffdba3"></p><div style="display:flex;flex-wrap:wrap;gap:4px"><button data-hold="KeyW">Forward W</button><button data-hold="KeyS">Reverse S</button><button data-hold="KeyA">Left A</button><button data-hold="KeyD">Right D</button><button data-hold="KeyQ">Dive Q</button><button data-hold="KeyE">Rise E</button><button data-hold="KeyZ">Trim bow Z</button><button data-hold="KeyX">Trim stern X</button><button id="z-observe" aria-pressed="false">Observe L</button><button id="z-dock">Dock / release F</button><button id="z-view" aria-pressed="false">Cockpit V</button><button id="z-visit" disabled>Enter station</button><button id="z-emergency">Emergency surface</button><button id="z-reset">Reset simulation</button></div>';
  const angles=document.createElement('button');
  angles.id='side';angles.textContent=portrait?'Chase':'Side view';
  angles.onclick=()=>{observing=false;if(first)toggleView();portrait=!portrait;angles.textContent=portrait?'Chase':'Side view'};
@@ -79,12 +79,12 @@ export function openSeabreacherReview(hooks){
  angles.after(shoal,skins);
  shoal.onclick=()=>{if(first)toggleView();tour=-1;observing=!observing};
  const swap=document.createElement('button');swap.id='z-swap';swap.hidden=!red;
- swap.textContent='Pilot silver sub';angles.before(swap);
+ swap.textContent='Pilot Detroit Rise';angles.before(swap);
  function switchPilot(){
   observing=false;pad.reset();pressed.clear();pointers.clear();tour=-1;hatch=false;look=0;up.textContent='Look up';
   vessel.root.removeFromParent();live=!live;vessel=live?red:silver;scene.add(vessel.root);
-  swap.textContent=live?'Pilot silver sub':'Pilot red No. 21';door.hidden=!live;
-  dialog.querySelector('#seabreacher-title').textContent=(live?'SEABREACHER Z':'SILVER SUB')+' · DIVE LAB';
+  swap.textContent=live?'Pilot Detroit Rise':'Pilot Sea Creature';door.hidden=!live;
+  dialog.querySelector('#seabreacher-title').textContent=(live?'SEA CREATURE':'DETROIT RISE')+' · DIVE LAB';
   dialog.rig=null;dialog.dataset.craft=live?'red':'silver';
  }
  swap.onclick=switchPilot;

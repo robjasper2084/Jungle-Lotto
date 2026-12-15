@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {BoatController} from './boatController.ts';
 /** One 1024x256 instrument texture, refreshed at 10 Hz while occupied. */
 export class BoatCockpit{
+ ghoulies=false;
  private canvas=document.createElement('canvas');private context:CanvasRenderingContext2D;private texture:T.CanvasTexture;private next=0;
  constructor(panel:T.Mesh){this.canvas.width=1024;this.canvas.height=256;this.context=this.canvas.getContext('2d')!;this.texture=new T.CanvasTexture(this.canvas);this.texture.flipY=false;this.texture.colorSpace=T.SRGBColorSpace;this.texture.anisotropy=4;panel.material=new T.MeshBasicMaterial({map:this.texture,side:T.DoubleSide,toneMapped:false});}
  update(sim:BoatController,time:number,force=false){if(!force&&time<this.next)return;this.next=time+.1;const c=this.context,t=sim.telemetry,p=sim.pose;
@@ -15,7 +16,7 @@ export class BoatCockpit{
   text(Math.abs(p.speed).toFixed(1)+' m/s',714,57,28);text(Math.round(heading).toString().padStart(3,'0')+'°',714,94,24);text(t.gForce.toFixed(2)+' G',714,132,23);text(Math.round(t.torqueNm)+' Nm',714,169,22);
   text('POWER',928,51,15);text(Math.round(t.powerPercent)+'%',928,86,30);c.fillStyle='#29404a';c.fillRect(866,104,124,12);c.fillStyle='#ef4f58';c.fillRect(866,104,124*t.powerPercent/100,12);
   const state=sim.collision?'CONTACT':Math.abs(p.speed)<.2?'IDLE':t.planing>.8?'ON PLANE':'ACCELERATING';text(state,914,164,15,sim.collision?'#ff8975':t.planing>.8?'#8ce7ba':'#e8c578');
-  text(sim.profile.name.toUpperCase(),225,232,16);text('LOTTOMIND 2084 · LIVE MOTION',824,232,13,'#8eafb7');this.texture.needsUpdate=true;
+  text(sim.profile.name.toUpperCase(),225,232,16);text(this.ghoulies?'GOTHTECH GHOULIES · TWIN JET':'LOTTOMIND 2084 · LIVE MOTION',824,232,13,'#8eafb7');this.texture.needsUpdate=true;
  }
  dispose(){this.texture.dispose();}
 }

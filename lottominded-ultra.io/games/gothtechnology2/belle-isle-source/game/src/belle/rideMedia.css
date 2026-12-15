@@ -171,3 +171,45 @@ body.dashboard-tuning #ride-radio.in-dash details[open]{position:relative;width:
 @media(max-height:640px) and (max-width:659px){
  body.dashboard-tuning #ride-radio.in-dash:has(details[open]){top:56px!important;bottom:auto!important}
 }
+
+/* Cadillac only. In the expanded receiver the same six levers stay below
+   the presets. Leave the existing driving buttons on either side. */
+#dashboard-radio .hydraulic-switches{
+ display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:60px;
+ border-block:2px solid #8c969a;background:linear-gradient(171deg,#080e17,#303740 42%,#0c1118 95%);
+ --grip:linear-gradient(90deg,#404956,#d2d8df 26%,white 45%,#748290 75%,#e6ecf2);
+}
+#dashboard-radio .hydraulic-switches.silver{--grip:linear-gradient(90deg,#0e2549,#438cea 32%,#194e9c 70%,#12254f)}
+#dashboard-radio .hydraulic-switches button{
+ background:none;min-width:0;min-height:0;position:relative;color:#f9eedf;font:bold 10px system-ui;
+ box-shadow:none;padding:39px 0 0;border:none;border-radius:3px;touch-action:none;cursor:pointer;
+}
+#dashboard-radio .hydraulic-switches button:focus-visible{outline:2px solid white;outline-offset:-3px}
+#dashboard-radio .hydraulic-switches i{
+ display:block;position:absolute;top:12px;left:50%;width:18px;height:18px;transform:translateX(-50%);
+ border-radius:50%;background:radial-gradient(#090a11 43%,#a6926d 48%,#fefeff 59%,#2f3132 68%);
+ box-shadow:0 2px 3px #000c;
+}
+#dashboard-radio .hydraulic-switches i:after{
+ content:'';position:absolute;left:4px;top:calc(5px - 12px * var(--travel));width:10px;height:20px;
+ border-radius:5px;background:var(--grip);box-shadow:inset 0 -3px 1px #1b273b88,1px 3px 4px #0009;
+}
+#dashboard-radio .hydraulic-switches button:is(:nth-child(3),:nth-child(4)) i:after{border-top:3px solid #ffb15a}
+#dashboard-radio .hydraulic-switches button:active{color:#a8f3fe;background:#badfff21}
+#dashboard-radio.short:has(.hydraulic-switches){display:grid;grid-template-columns:1fr auto}
+#dashboard-radio.short .hydraulic-switches{grid-area:2/1}
+#dashboard-radio.short:has(.hydraulic-switches) .deck-tools{grid-area:1/2/3/3}
+@media(max-height:420px){
+ #dashboard-radio.short:has(.hydraulic-switches) .deck-keys{margin-top:-46px}
+ #dashboard-radio.narrow.short:has(.hydraulic-switches) .deck-keys{margin-top:-91px}
+}
+
+/* Keep the stock floating pad clear of the right rear lever. Custom
+   placements still use the player's own geometry. */
+body.belle-float.cadillac-switches #ridehud .actions{
+ --tap:54px;--major:66px;--step:58px;
+}
+
+#r-pad #offshore-hatch{position:absolute;pointer-events:auto;top:calc(33% + 22px);right:var(--right);height:38px;min-width:83px;padding:0 11px;border:1px solid #8caaa9;border-radius:20px;color:#e6f8ed;background:#091923dc;font:600 12px system-ui;touch-action:manipulation}
+#r-pad #offshore-hatch[hidden]{display:none}#r-pad #offshore-hatch:disabled{opacity:.48}
+#r-pad #offshore-hatch[aria-pressed=true]{color:#131811;background:#ede814}

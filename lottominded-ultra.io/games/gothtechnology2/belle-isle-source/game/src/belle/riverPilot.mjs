@@ -1,6 +1,7 @@
 import {diveViews,installWaterViews,viewIndex} from './waterCamera.ts';
 import * as T from 'three';
 import {marineConsole} from './marineConsole.mjs';
+import {drawMirrors} from './liveMirrors.ts';
 import {waterBurst} from './waterBurst.mjs';
 import {createRiverSpray} from './riverSpray.mjs';
 import {RiverLeapInput} from './unifiedRiverHydro.mjs';
@@ -44,7 +45,7 @@ export function launchPoint(terrain,berth,kind){
 }
 export function riverPilot(host,p,home,exit){
  const {scene,world,terrain}=host,red=p.kind==='red',v=red?liveZ():createSeabreacherZVisual();
- if(!v)throw Error('Seabreacher model unavailable — retry asset preparation');
+ if(!v)throw Error('Sea Creature model unavailable — retry asset preparation');
  const trim=red?null:detailCraft(v.root);
  const river=!!host.riverOptics;
  // Three includes even zero-intensity spots in the program key for every
@@ -316,9 +317,10 @@ export function riverPilot(host,p,home,exit){
    if(under)optics.begin(cam.position,reduced?0:clock,localSurface);
    try{r.render(scene,cam);}finally{if(under)optics.end();}
   }
+  drawMirrors(r,scene,{x:p.x,y:s.heave-p.depth,z:p.z,headingY:p.heading},red?'sea-creature':'detroit-rise',3.9,p.depth>.55?0:1);
   dialog.wave={pan,tilt,zoom,orbitAngle,manualOrbit,alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first,attitude:s.attitude,angularVelocity:s.angularVelocity,inverted:s.inverted,camera:effectiveMode};
   pad.paint({speed:h.speed,max:h.surfaceSpeedLimit,title:s.emergency?'RECOVERY':hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':p.depth>.1?'DEPTH '+p.depth.toFixed(1)+' m':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit||!!s.emergency,
-    info:(red?'No. 21':'Silver sub')+' · '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m depth · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier · '+aquaticCameraLabels[effectiveMode]+(s.inverted?' · INVERTED':''),first});
+    info:(red?'Sea Creature':'Detroit Rise')+' · '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m depth · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier · '+aquaticCameraLabels[effectiveMode]+(s.inverted?' · INVERTED':''),first});
   if(dialog.dataset.camera!==effectiveMode)dialog.dataset.camera=effectiveMode;if(dialog.dataset.acrobatic!==String(acrobatic))dialog.dataset.acrobatic=String(acrobatic);
   const mode=p.depth>.1?'submerged':s.alt?'airborne':'surface';if(dialog.dataset.waterMode!==mode)dialog.dataset.waterMode=mode;if(!dialog.dataset.depthSource)dialog.dataset.depthSource='authored-game-bed';
  }};

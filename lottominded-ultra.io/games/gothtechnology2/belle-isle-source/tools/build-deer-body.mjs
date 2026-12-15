@@ -33,9 +33,17 @@ ellipsoid(-.443,.87,0,.215,.25,.194,-.12,.07);
 ellipsoid(.313,.88,0,.223,.273,.183,.04,.07);
 ellipsoid(.34,1.035,0,.163,.223,.132,-.22,.075);
 ellipsoid(.447,1.258,0,.094,.236,.081,-.23,.065);
-ellipsoid(.5,1.421,0,.11,.104,.075,.20,.036);
-ellipsoid(.64,1.37,0,.174,.055,.05,-.23,.031);
-ellipsoid(.574,1.371,0,.101,.055,.067,-.18,.029);
+// Continuous poll, cheek, nasal bridge, jaw and chin. The brow is wide
+// enough to carry the forward-turned orbits. The bridge falls away to a
+// blunt muzzle, with the jaw tucked under it instead of a pointed snout.
+ellipsoid(.498,1.431,0,.104,.097,.079,-.18,.035);
+ellipsoid(.547,1.389,0,.095,.093,.076,-.46,.027);
+ellipsoid(.557,1.449,0,.073,.063,.080,-.49,.024);
+ellipsoid(.582,1.463,0,.045,.027,.073,-.29,.014);
+ellipsoid(.639,1.380,0,.148,.060,.053,-.608,.035);
+ellipsoid(.636,1.320,0,.139,.050,.048,-.267,.025);
+ellipsoid(.718,1.308,0,.059,.046,.045,-.42,.021);
+ellipsoid(.721,1.273,0,.043,.024,.038,-.22,.012);
 for(const side of [-1,1]){
  const z=.13*side;
  // The haunch sweeps forward to the stifle. The calf tapers back to the
@@ -68,7 +76,7 @@ const welded=mergeVertices(raw,1e-5),positions=welded.attributes.position.array;
 await MeshoptSimplifier.ready;
 const weights=new Float32Array(welded.attributes.position.count*11);
 for(let i=0;i<welded.attributes.position.count;i++)weights.set(deerBodyWeights(...positions.subarray(i*3,i*3+3)),i*11);
-const [indices,error]=MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(welded.index.array),positions,3,weights,11,Array(11).fill(.2),null,12000,.006);
+const [indices,error]=MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(welded.index.array),positions,3,weights,11,Array(11).fill(.2),null,13740,.006);
 const [remap,count]=MeshoptSimplifier.compactMesh(indices),points=new Float32Array(count*3);
 for(let i=0;i<remap.length;i++)if(remap[i]!==0xffffffff)points.set(positions.subarray(i*3,i*3+3),remap[i]*3);
 if(indices.length>18000||count>65535)throw Error(`Deer surface exceeded its authoring budget: ${indices.length/3} triangles, ${count} vertices`);

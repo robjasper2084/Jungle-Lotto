@@ -41,7 +41,7 @@ export class Swimmer extends SwimMotion{
   this.datum=(x,z)=>getDisplayedWater(scene)?.datum(x,z)??0;
   this.burst=waterBurst(scene);
   this.tray.id='swimmer';this.tray.hidden=true;
-  this.board.textContent='Board Z';this.board.setAttribute('aria-label','Call and board the Seabreacher Z');
+  this.board.textContent='Board Sea Creature';this.board.setAttribute('aria-label','Call and board the Sea Creature');
   for(const [b,axis,label] of [[this.down,1,'↓ Depth'],[this.up,-1,'↑ Depth']] as const){
    b.type='button';b.textContent=label;b.hidden=true;b.style.minHeight='44px';b.setAttribute('aria-label',axis>0?'Hold to descend':'Hold to ascend');
    b.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);this.verticalHeld.add(axis);};
