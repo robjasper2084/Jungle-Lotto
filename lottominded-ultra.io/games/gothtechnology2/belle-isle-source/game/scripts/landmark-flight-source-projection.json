@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "sourceRevision": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+  "inputs": {
+    "src/belle/conservatory.ts": {
+      "integratedBlob": "2a3e70f774da930da8aa3c822b04178ca82bb95b",
+      "previousBlob": "53ae65b524885e030fab6ae9ab3c989d7ddd638c",
+      "edits": [
+        {
+          "offset": 1060,
+          "length": 380,
+          "currentText": "// World Y includes the 2 m foundation. Cover both the original and staged\n// glazing without projecting the Palm House lantern over the lower wings.\nconst WING_RIDGE=10, PALM_PEAK=28;\nfunction palmRoof(u:number,v:number,margin:number){\n const r=Math.max(0,Math.hypot(u,v)-margin);\n if(r>11.25)return WING_RIDGE;\n return Math.min(PALM_PEAK,10.6+18.2*Math.sqrt(1-(r/11.25)**2));\n}\n",
+          "previousText": ""
+        },
+        {
+          "offset": 1535,
+          "length": 203,
+          "currentText": " if(y!==undefined&&y>PALM_PEAK)return false;\n const {u,v}=greenhouseLocal(c,x,z);\n if(y!==undefined&&y>WING_RIDGE)return y<=palmRoof(u,v,margin);\n if(conservatoryGazeboBlocked(u,v,margin,y))return true;\n",
+          "previousText": " const {u,v}=greenhouseLocal(c,x,z);if(conservatoryGazeboBlocked(u,v,margin,y))return true;\n"
+        },
+        {
+          "offset": 1961,
+          "length": 140,
+          "currentText": " // Close the roof over the open aisles, keeping the walkable entrance below it.\n if(y!==undefined&&y>=7&&insideOutline(c,u,v))return true;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2506,
+          "length": 150,
+          "currentText": " const {u,v}=greenhouseLocal(c,x,z);return insideOutline(c,u,v);\n}\nfunction insideOutline(c:ConservatoryLayout,u:number,v:number){\n let inside=false;\n",
+          "previousText": " const {u,v}=greenhouseLocal(c,x,z);let inside=false;\n"
+        },
+        {
+          "offset": 3256,
+          "length": 53,
+          "currentText": " if(Math.min(o.y,o.y+d.y*max)>PALM_PEAK)return null;\n",
+          "previousText": ""
+        }
+      ]
+    },
+    "src/belle/aquarium.ts": {
+      "integratedBlob": "1aebb164f9d761d7d8dea5171196f2a86638283f",
+      "previousBlob": "bf0a11d5ef23d963c03055cde6683c6ba97db5d8",
+      "edits": [
+        {
+          "offset": 1158,
+          "length": 108,
+          "currentText": "// World-space tops of the gallery ridge and central copper dome.\nconst GALLERY_RIDGE=11.9, DOME_PEAK=13.6;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 1443,
+          "length": 346,
+          "currentText": " // The eaves end at 6.95 m and the upper brickwork at 7.01 m. Using the\n // full ground bounds here snags Jetson rotors over the adjacent service road.\n if(y>=8&&Math.abs(u)<=7.05+margin&&Math.abs(v)<=38.3+margin){\n  if(y<=GALLERY_RIDGE)return true;\n  const r=Math.max(0,Math.hypot(u,v)-margin);\n  return r<=7.5&&y<=DOME_PEAK-1.7*(r/7.5)**2;\n }\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2554,
+          "length": 53,
+          "currentText": " if(Math.min(o.y,o.y+d.y*max)>DOME_PEAK)return null;\n",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}
