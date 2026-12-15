@@ -1,9 +1,9 @@
+import {hullArt} from './hullArt.mjs';
 import * as T from 'three';
-// Higgsfield originals, stored locally. Vite fingerprints the two hulls
-// independently of the optional cinematic reel host. Load on demand.
+// The dive craft share the release media base and load on demand.
 const wraps={
- 'Sea Creature':new URL('./hulls/sea-creature.webp',import.meta.url).href,
- 'Detroit Rise':new URL('./hulls/detroit-rise.webp',import.meta.url).href
+ 'Sea Creature':hullArt('sea-creature.webp'),
+ 'Detroit Rise':hullArt('detroit-rise.webp')
 };
 const assets=new Map(),patched=new WeakSet();
 export const skinMix={value:1};
@@ -33,12 +33,12 @@ function raceMark(){
  if(numberPanel)return numberPanel;
  const c=document.createElement('canvas');c.width=1024;c.height=192;
  const ctx=c.getContext('2d');
- ctx.strokeStyle='#081122';ctx.lineWidth=15;ctx.lineJoin='round';
+ ctx.strokeStyle='#021122';ctx.lineWidth=15;ctx.lineJoin='round';
  ctx.font='italic 900 102px Arial';ctx.textAlign='center';
  ctx.strokeText('SEA CREATURE',432,130,769);
- ctx.fillStyle='#fff9ee';ctx.fillText('SEA CREATURE',432,130,769);
- ctx.font='italic 900 155px Arial';ctx.lineWidth=13;ctx.strokeStyle='#f8f4ea';
- ctx.strokeText('21',909,146,167);ctx.fillStyle='#101823';ctx.fillText('21',909,146,167);
+ ctx.fillStyle='#e8feff';ctx.fillText('SEA CREATURE',432,130,769);
+ ctx.font='italic 900 155px Arial';ctx.lineWidth=13;ctx.strokeStyle='#6bf9ff';
+ ctx.strokeText('21',909,146,167);ctx.fillStyle='#081932';ctx.fillText('21',909,146,167);
  numberPanel=new T.CanvasTexture(c);numberPanel.colorSpace=T.SRGBColorSpace;numberPanel.anisotropy=8;
  return numberPanel;
 }
@@ -47,35 +47,38 @@ export function skin(m,name,axis='z',anatomy=false){
  const {tex,ready}=load(name);
  patched.add(m);
  const old=m.onBeforeCompile,key=m.customProgramCacheKey();
- const fish=name==='Perch',red=name==='Sea Creature';
- m.customProgramCacheKey=()=>key+'/higgsfield-v2/'+name+axis+anatomy;
+ const fish=name==='Perch',creature=name==='Sea Creature',flank=creature&&/Race enamel/.test(m.name);
+ m.customProgramCacheKey=()=>key+'/hull-v3/'+name+axis+anatomy+flank;
  m.onBeforeCompile=function(s,r){
   old.call(this,s,r);
-  if(red)s.uniforms.raceNumber={value:raceMark()};
+  if(flank)s.uniforms.raceNumber={value:raceMark()};
   s.uniforms.skinTile={value:tex};s.uniforms.skinActive=ready;s.uniforms.skinLevel=skinMix;
   s.vertexShader='varying vec3 bodySkin;\n'+s.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\n bodySkin=position;');
   // Undeformed local coordinates travel with swimming instances and control surfaces.
   const uv=fish?
     'vec2(bodySkin.'+axis+',bodySkin.y+.38*abs(bodySkin.'+(axis==='x'?'z':'x')+'))*3.35+.5':
-    red?'vec2(.5+.194*bodySkin.z,clamp(.5+1.68*(bodySkin.y-.036),.001,.999))':
+    // Compress the face lengthwise to keep its eye round under the narrow canopy.
+    flank?'vec2(.49+.163*bodySkin.z+.168*smoothstep(.865,1.33,bodySkin.z),clamp(.5+(bodySkin.y-.014)*mix(1.88,3.9,smoothstep(.41,2.22,bodySkin.z)),.003,.997))':
+    creature?'vec2(.25+.087*bodySkin.z,.42+.31*bodySkin.y)':
     'vec2(.5+.194*bodySkin.z,.5+.85*bodySkin.y)';
-  const mask=fish?(anatomy?'(1.-abs(part-1.))*(1.-.76*smoothstep(.21,.37,bodySkin.x))':'1.'):red?'smoothstep(.026,.27,diffuseColor.r-max(diffuseColor.b,diffuseColor.g))':
+  const mask=fish?(anatomy?'(1.-abs(part-1.))*(1.-.76*smoothstep(.21,.37,bodySkin.x))':'1.'):creature?'1.':
     'smoothstep(.09,.3,min(diffuseColor.r,diffuseColor.b))';
   const coat=fish?'clamp(vec3(.43)+pigment*vec3(1.66,1.78,2.19),.49,1.66)':
-    red?'pigment*1.24+vec3(.028,.006,.008)':'pigment*1.32+vec3(.012,.018,.026)';
-  s.fragmentShader=(red?'uniform sampler2D raceNumber;':'')+'varying vec3 bodySkin;uniform sampler2D skinTile;uniform float skinActive,skinLevel;\n'+
+    creature?'pigment*1.38+vec3(.001,.006,.018)':'pigment*1.32+vec3(.012,.018,.026)';
+  s.fragmentShader=(flank?'uniform sampler2D raceNumber;':'')+'varying vec3 bodySkin;uniform sampler2D skinTile;uniform float skinActive,skinLevel;\n'+
     s.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
      vec3 pigment=texture2D(skinTile,${uv}).rgb;
      float coverage=skinActive*skinLevel*${mask};
      diffuseColor.rgb=mix(diffuseColor.rgb,${fish?'diffuseColor.rgb*':''}${coat},coverage);
-     ${red?`
-     vec2 inkUV=vec2(.5-sign(bodySkin.x)*bodySkin.z/1.23,
-       .5+(bodySkin.y-.036-.03*bodySkin.z)/.241);
+     ${flank?`
+     vec2 inkUV=vec2(.5-sign(bodySkin.x)*(bodySkin.z+.36)/1.05,
+       .5+(bodySkin.y-.036-.03*bodySkin.z)/.205);
      vec4 ink=texture2D(raceNumber,inkUV);
      if(abs(bodySkin.x)>.426&&max(abs(inkUV.x-.5),abs(inkUV.y-.5))<.5){
-      diffuseColor.rgb=mix(mix(vec3(.25,.008,.013),pigment*1.24,skinActive*skinLevel),ink.rgb,ink.a);
+      diffuseColor.rgb=mix(diffuseColor.rgb,ink.rgb,ink.a*coverage);
      }`:''}
+     ${creature?'totalEmissiveRadiance+=coverage*pigment*(.08+.42*smoothstep(.16,.8,max(pigment.g,pigment.r)));':''}
      roughnessFactor=clamp(roughnessFactor+coverage*(.45-pigment.r)*.155,.075,1.);
     `);
  };

@@ -1,10 +1,11 @@
+import {hullArt} from './hullArt.mjs';
 import * as T from 'three';
 
 // Match only the authored wrap materials. Preserve the existing helm,
 // seat, glazing, navigation lights, display and motion controls.
 const finishes=new Map([
- ['2084 crimson marine paint',new URL('./hulls/offshore.webp',import.meta.url).href],
- ['Garnet hull wrap',new URL('./hulls/garnet.webp',import.meta.url).href]
+ ['2084 crimson marine paint',hullArt('offshore.webp')],
+ ['Garnet hull wrap',hullArt('garnet.webp')]
 ]);
 const paint=new Map<string,T.Texture>();
 function texture(url:string,channel=0){
@@ -34,8 +35,8 @@ export function fitRiverFinish<TModel extends T.Object3D>(group:TModel):TModel{
  });
  return group;
 }
-const racing=new URL('./hulls/ghoulies.webp',import.meta.url).href;
-const bow=new URL('./hulls/ghoulies-original.jpg',import.meta.url).href;
+const racing=hullArt('ghoulies.webp');
+const bow=hullArt('ghoulies-original.jpg');
 const shades=new Map<string,number>([
  ['2084 crimson marine paint',0xffffff],['2084 matte carbon fiber',0x101a18],
  ['2084 red accent paint',0xede814],['Pearl white marine gelcoat',0x1e282b],

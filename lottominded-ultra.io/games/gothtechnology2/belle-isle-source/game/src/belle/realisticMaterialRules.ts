@@ -10,7 +10,7 @@ export function surfaceKind(name:string,object:string,metalness=0):Surface|null{
  if(/^pilot_(armor|helmet|accent)/i.test(name)||/^cr_limeaccent/i.test(name))return 'paint';
  if(/^pilot_hardware/i.test(name))return 'metal';
  if(/nav_(port|starboard)|cockpit[ _]display|reactive (instrument|display)/.test(n))return null;
- if(/marine upholstery|pearl bolster upholstery/.test(n))return 'leather';
+ if(/marine upholstery/.test(n))return 'leather';
  // These exact marina batches previously fell through to the concrete skin.
  if(/^DYC navy hull$/i.test(name))return 'paint';
  if(/^DYC marine canvas$/i.test(name))return 'cloth';

@@ -1,9 +1,10 @@
+import {hullArt} from '../hullArt.mjs';
 import * as T from 'three';
 
 // Coordinates in metres, before the common Jetson scale. Geometry follows the
 // lower tub, independently of the moving canopy, yaw arms and landing feet.
-const crest=new URL('../hulls/detroit-1701.webp',import.meta.url).href;
-const mascot=new URL('../hulls/detroit-mascot.webp',import.meta.url).href;
+const crest=hullArt('detroit-1701.webp');
+const mascot=hullArt('detroit-mascot.webp');
 export function detroitPanels(frame:T.Object3D,emblem:T.Texture,character:T.Texture){
  const group=new T.Group();group.name='Detroit 1701 · flight livery';frame.add(group);
  const enamel=(hex:number,map:T.Texture|null=null)=>new T.MeshStandardMaterial({color:hex,map,roughness:map?.57:.28,

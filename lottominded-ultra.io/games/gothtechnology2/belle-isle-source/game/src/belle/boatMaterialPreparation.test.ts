@@ -173,7 +173,7 @@ test('actual offshore and hydroplane constructors preserve every surface and mer
   for(const [kind,name,profile,counts]of [['offshore','Charcoal marine upholstery',[12,0,.001],[1536,12972]],['hydroplane','Hydro cockpit charcoal',[9,0,.002],[1536,1248]]] as const){
    // The wheel retains the charcoal cover. The rebuilt offshore seats use
    // a separate pearl material and fully modeled pleats and headrests.
-   const materials=kind==='offshore'?[name,'Pearl bolster upholstery']:[name];
+   const materials=kind==='offshore'?[name,'Pearl marine upholstery']:[name];
    const current=materials.flatMap(m=>selected(after.assets[kind],m));
    const old=materials.flatMap(m=>selected(before.assets[kind],m));
    assert.equal(current.length,2);assert.deepEqual(current.map(o=>o.geometry.index!.count),counts);
