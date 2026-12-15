@@ -36,11 +36,12 @@ export function createJetsonRide(model:T.Object3D,rider:T.Object3D,cockpit:Jetso
  model.scale.multiplyScalar(JETSON_SCALE);
  const belts=['L','R'].map(s=>model.getObjectByName('CTRL_Harness_'+s)!);
  const offsets=[0,0,0,0],probe=new T.Vector3();
- let closure=1,pitch=0,roll=0,yaw=0,heading:number|undefined,displayClock=1;
+ let closure=1,rotorRpm=0,pitch=0,roll=0,yaw=0,heading:number|undefined,displayClock=1;
  return {
   animated:[...access.animated,...fans.animated],
   get closure(){return closure;},
-  board(){closure=0;heading=undefined;pitch=roll=yaw=0;displayClock=1;},
+  get rotorRpm(){return rotorRpm;},
+  board(){closure=rotorRpm=0;heading=undefined;pitch=roll=yaw=0;displayClock=1;},
   update(p:HoverPose,dt:number,demand:number,energy:number,brake:boolean,interval:number,input:JetsonInput={}){
    const before=closure;
    closure=T.MathUtils.clamp(closure+(input.open?-1:1)*dt/(input.reduced?.35:1.35),0,1);
@@ -72,6 +73,7 @@ export function createJetsonRide(model:T.Object3D,rider:T.Object3D,cockpit:Jetso
    roll+=blend*(axis(.52*steer-p.roll*1.8)-roll);
    const power=input.open?0:Math.min(1,Math.max(0,p.rpm*.64+demand*.16))*locked;
    const rpm=fans.update(power,pitch,roll,yaw,p.speed,dt,input.reduced);
+   rotorRpm=rpm;
    displayClock+=dt;
    const redraw=displayClock>=interval||(before!==closure&&(closure===0||closure===1));
    if(redraw)displayClock=0;

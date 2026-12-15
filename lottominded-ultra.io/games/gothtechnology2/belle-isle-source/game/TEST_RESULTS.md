@@ -1,5 +1,21 @@
 # Belle Isle test evidence
 
+## Chrysler 300 V8 · local · 2026-12-14
+
+Codex (GPT-6). The generic sport loop had one pitch curve and no distinct exhaust under load. Rendered two original clips from synthesized V8 pulses and the existing ElevenLabs sport texture. The user’s references guided the 5.7 HEMI tuning. No video audio was bundled.
+
+- TypeScript and all 99 focused tests passed. The new tests cover ignition, loop timing, shift hysteresis, free revs, automatic reverse, cruise, mute, photo mode, restarts and switching to the Cadillac.
+- Built the changed code with Vite using the prior staged static files. Chrome 158 drove the Onyx Black 300 Sport and the Cadillac control with no page or HTTP errors. The Chrysler fetched both new clips and neither previous car loop. The Cadillac retained its own V8. Combined Chrysler clips add 69210 bytes.
+- A Chrome game capture included ignition, idle, throttle, an upshift from about 3930 to 2853 modeled rpm and lift-off. These estimates come from the playback rate of the 2,700 rpm sample. The local preview played in Chrome and fit a 390-pixel phone viewport. No 90-second High ride or Pages run in this pass.
+
+## Drone rotors and Cadillac ignition · local · 2026-12-14
+
+Codex (GPT-6). Local base 8a9b2e50. Reproduced the three motor clips with Node and FFmpeg using the existing ElevenLabs recordings. The new imports total 218343 bytes, down from 247110 bytes. The original recordings remain render inputs.
+
+- TypeScript passed. All 97 focused tests passed across vehicle motors and cues, Belle audio, Cadillac audio and ride, Jasper speech and avionics, and Jetson mechanics. The sparse checkout needed the tracked radio manifest, aircraft, pilots and hydraulic Cadillac fixtures. Node used TypeScript transformation for parameter properties.
+- Built the game code with Vite and reused the static files from the prior locally staged main build. Chrome 158 started all four rides at 1440 × 900. No page errors or failed HTTP responses were observed. Both Cadillacs started at offset zero and looped from 1.25 s in the 5.75 s clip. The hydraulic car also loaded pump and valve sounds. Both aircraft played the Jasper intro and varied rotor pitch under thrust and boost. See PERFORMANCE_BASELINE.json for measured rates.
+- The first starter sounded too tonal. Added mechanical engagement and a pulsing load, rendered again and checked both cars and flights in Chrome. These are targeted sound checks. The 90-second High ride, physical devices and Pages release were outside this pass.
+
 ## iPad Boat Club driving stall · local · 2026-12-13
 
 Physical iPad13,4 (iPadOS 27.0.1) through Safari Remote Automation over LAN. Pages flags, hydraulic Cadillac, first-person driver, radio open, five station changes, 90 seconds at up to 41 mph. Each run used the existing Automatic policy, ending on Smooth at 0.65 adaptive scale and 0.813 pixel ratio. No deadline changes. Results are individual observations. Device temperature and power state were uncontrolled.

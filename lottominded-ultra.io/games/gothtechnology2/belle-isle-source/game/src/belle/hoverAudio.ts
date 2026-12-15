@@ -27,8 +27,8 @@ export class HoverAudio {
  private async load(){
   const c=this.context!,master=this.master!;
   const clips={
-   'rotor-loop':new URL('./audio/hoverbike.mp3',import.meta.url),
-   jetson:new URL('./audio/jetson.mp3',import.meta.url),
+   'rotor-loop':new URL('./audio/motors/hoverbike.mp3',import.meta.url),
+   jetson:new URL('./audio/motors/jetson.mp3',import.meta.url),
    takeoff:new URL('./audio/lift.mp3',import.meta.url),
    landing:new URL('./audio/touchdown.mp3',import.meta.url),
    airbrake:new URL('./audio/brake.mp3',import.meta.url)
@@ -41,12 +41,42 @@ export class HoverAudio {
   const noise=c.createBuffer(1,c.sampleRate*2,c.sampleRate),channel=noise.getChannelData(0);let brown=0;for(let i=0;i<channel.length;i++){brown=(brown+(Math.random()*2-1)*.035)/1.025;channel[i]=brown*4;}const source=c.createBufferSource();source.buffer=noise;source.loop=true;const filter=c.createBiquadFilter();filter.type='bandpass';filter.frequency.value=600;filter.Q.value=.6;this.wind=c.createGain();this.wind.gain.value=0;source.connect(filter);filter.connect(this.wind);this.wind.connect(master);source.start();
  }
  toggle(){this.enabled=!this.enabled;localStorage.setItem('belle-hover-sound',this.enabled?'on':'off');if(this.enabled)void this.unlock();else this.silence();}
- private play(name:string,volume:number){if(!this.enabled||!this.context||!this.master||!this.buffers.has(name))return;const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=this.buffers.get(name)!;gain.gain.value=volume;source.connect(gain);gain.connect(this.master);this.voices.add(source);source.onended=()=>{this.voices.delete(source);source.disconnect();gain.disconnect();};source.start();}
- update(rpm:number,speed:number,lift:number,flying:boolean,landed:boolean,brake:boolean,running:boolean,jetson=false){
+ private play(name:string,volume:number){
+  const buffer=this.buffers.get(name);
+  if(!this.enabled||!this.context||!this.master||!buffer)return;
+  const source=this.context.createBufferSource(),gain=this.context.createGain();
+  source.buffer=buffer;gain.gain.value=volume;
+  // Leave a short wash underneath the spool-up, without the high whistle.
+  if(name==='takeoff'){
+   const wash=this.context.createBiquadFilter();
+   wash.type='lowpass';wash.frequency.value=720;
+   source.connect(wash);wash.connect(gain);
+  }else source.connect(gain);
+  gain.connect(this.master);this.voices.add(source);
+  source.onended=()=>{this.voices.delete(source);source.disconnect();gain.disconnect();};
+  source.start();
+ }
+ update(rpm:number,speed:number,lift:number,flying:boolean,landed:boolean,brake:boolean,running:boolean,jetson=false,rotorRpm?:number){
   if(this.jetson!==jetson){this.jetson=jetson;this.switchRotor();}
   if(!running)this.speech?.stop();
-  if(running&&flying&&!this.lastFlying)this.play('takeoff',.48);if(running&&landed&&!this.lastLanded)this.play('landing',.55);if(running&&brake&&!this.lastBrake&&Math.abs(speed)>2)this.play('airbrake',.32);this.lastFlying=flying;this.lastLanded=landed;this.lastBrake=brake;
-  if(!this.context||!this.master)return;const t=this.context.currentTime;this.master.gain.setTargetAtTime(this.enabled&&running?.7:0,t,.08);this.motor?.gain.setTargetAtTime(Math.min(1,rpm)*(.25+Math.abs(speed)*.007+Math.abs(lift)*.009),t,.2);this.rotor?.playbackRate.setTargetAtTime(.68+rpm*.28+Math.abs(speed)*.008,t,.15);this.wind?.gain.setTargetAtTime(Math.min(.2,Math.abs(speed)*.006),t,.3);
+  if(running&&flying&&!this.lastFlying)this.play('takeoff',.09);
+  if(running&&landed&&!this.lastLanded)this.play('landing',.55);
+  if(running&&brake&&!this.lastBrake&&Math.abs(speed)>2)this.play('airbrake',.32);
+  this.lastFlying=flying;this.lastLanded=landed;this.lastBrake=brake;
+  if(!this.context||!this.master)return;
+  const t=this.context.currentTime;
+  const cruise=Math.min(1,Math.abs(speed)/35),climb=Math.max(-1,Math.min(1,lift/8));
+  // The Jetson clip is tuned to a two-blade pass at 46.6 Hz. Follow the
+  // mean of all eight shafts, including spin-up and coast after landing.
+  const measured=jetson&&rotorRpm!==undefined;
+  const power=measured?rotorRpm/1398:rpm;
+  const rate=measured?power:.38+.62*Math.min(1,power)+.48*Math.max(0,power-1)+.1*cruise+.065*climb;
+  const level=Math.min(1,Math.max(0,power))*(.42+.1*cruise+.07*Math.abs(climb)+.16*Math.max(0,power-1));
+  const duck=this.speech?.speaking ? .48 : 1;
+  this.master.gain.setTargetAtTime(this.enabled&&running ? .7 : 0,t,.08);
+  this.motor?.gain.setTargetAtTime(duck*level,t,.105);
+  this.rotor?.playbackRate.setTargetAtTime(Math.max(.34,Math.min(1.75,rate)),t,measured ? .065 : .125);
+  this.wind?.gain.setTargetAtTime(duck*.16*cruise,t,.25);
  }
  setVoice(enabled:boolean){
   this.voiceEnabled=enabled;

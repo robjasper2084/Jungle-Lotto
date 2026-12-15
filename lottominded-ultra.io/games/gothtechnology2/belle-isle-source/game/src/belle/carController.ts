@@ -41,6 +41,7 @@ export class CarController {
   pose:CarPose;
   gear:CarGear='P';
   engine=false;
+  engineLoad=0;
   cruise=0;
   braking=false;
   collided=false;
@@ -69,7 +70,7 @@ export class CarController {
     const y=this.terrain.height(x,z);
     if(!this.valid(x,z,heading,y))return false;
     this.pose={x,y,z,heading,speed:0,steering:0,pitch:0,roll:0,distance:this.pose.distance};
-    this.gear='P';this.cruise=0;this.autoReverse=false;this.reverseHold=0;return true;
+    this.gear='P';this.engineLoad=0;this.cruise=0;this.autoReverse=false;this.reverseHold=0;return true;
   }
   selectGear(gear:CarGear) {
     if(Math.abs(this.pose.speed)>.5)return false;
@@ -113,6 +114,9 @@ export class CarController {
     }else this.reverseHold=0;
     if(!this.engine||this.gear==='N'||this.gear==='P')gas=0;
     if(this.cruise&&this.engine&&this.gear==='D')gas=Math.max(gas,clamp((this.cruise-p.speed)*.8+.07,0,1));
+    // The reverse hold and cruise controller can supply gas independently
+    // of the accelerator key. Keep sound in step with the effective input.
+    this.engineLoad=gas;
     if(this.gear==='P')brake=1;
     this.braking=brake>.02||input.handbrake||this.gear==='P';
     p.steering=steerCar(p.steering,input.steer,p.speed,handling?.steering??1,dt);
