@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {livingSkyFragment} from './skyAtmosphere.ts';
 import {LiveCloudMotion} from './liveCloudMotion.ts';
 const run=(m:LiveCloudMotion,wind:Parameters<LiveCloudMotion['tick']>[3],n=600)=>{for(let i=0;i<n;i++)m.tick(.1,true,true,wind);};
 test('station wind advects clouds downwind in both shader paths',()=>{
@@ -24,4 +26,13 @@ test('pause, reduced motion, invalid time, and mode exit do not accumulate trave
 });
 test('frame step is bounded and extreme reported winds are visually capped',()=>{
  const a=new LiveCloudMotion(),b=new LiveCloudMotion();a.tick(60,true,true,{speed:100,fromDegrees:90});b.tick(.1,true,true,{speed:30,fromDegrees:90});assert.deepEqual(a.volume,b.volume);assert.deepEqual(a.layered,b.layered);
+});
+
+test('the sky uses observed drift only in shaders declaring the wind uniform',()=>{
+ const src=readFileSync(new URL('./islandSky.ts',import.meta.url),'utf8');
+ const fragment=src.match(/const fragment=\x60([\s\S]*?)\x60;/)![1];
+ const wind=livingSkyFragment(fragment);
+ assert.equal(wind.split('+liveCloudOffset;').length,2);
+ const calm=livingSkyFragment(fragment.replace('uniform vec2 liveCloudOffset;',''));
+ assert.equal(calm,wind.replace('uniform vec2 liveCloudOffset;','').replace('+liveCloudOffset;',';'));
 });

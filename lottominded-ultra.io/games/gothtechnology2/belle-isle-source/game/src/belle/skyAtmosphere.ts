@@ -1,5 +1,6 @@
 /** Same sky draw and same noise texture; preserve sun/moon/stars and time settings. */
-export function livingSkyFragment(source:string,liveWind=false):string {
+export function livingSkyFragment(source:string):string {
+ const liveWind=source.includes('uniform vec2 liveCloudOffset;');
  const gradient='vec3 color=mix(horizon,zenith,pow(smoothstep(-.045,.85,d.y),.52));';
  const warmth='color=mix(color,warm,towardSun*exp(-h*4.5)*(.18+.72*dusk));';
  const traced=source.includes('if(volumeReady<.5&&d.y>-.02&&coverage>.001){');
