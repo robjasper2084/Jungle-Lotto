@@ -215,7 +215,7 @@ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #camera-capture>
   left:calc(var(--stick-x) + var(--pad-w) + 9px);right:calc(var(--right-edge) + var(--major) + var(--tap) + 11px);width:auto;display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:3px
  }
  body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud .hover-actions>button:not(#hover-boost,.belle-hud-control){width:100%;padding:2px;min-width:44px}
- body.belle-float.on-hoverbike.touch-controls[data-joystick-mode]:not(.island-trial) #jasper-avionics:not(.belle-hud-control){
+ body.belle-float.on-hoverbike.touch-controls[data-joystick-mode]:not(.coop-playing):not(.island-trial) #jasper-avionics:not(.belle-hud-control){
   left:50%;bottom:calc(var(--floor) + 114px);max-width:calc(100vw - 260px);font-size:9px
  }
  body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-notice{bottom:calc(var(--floor) + 94px);max-width:135px;line-height:1}
