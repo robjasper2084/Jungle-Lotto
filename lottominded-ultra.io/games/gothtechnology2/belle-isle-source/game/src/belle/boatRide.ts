@@ -18,7 +18,7 @@ import {BoatWake} from './boatWake.ts';
 import {BoatJets} from './boatJets.ts';
 import {smoothHelm} from './boatEffectsState.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
-import {type BoatKind} from './boatProfiles.ts';
+import {hullWaterline,type BoatKind} from './boatProfiles.ts';
 import {speedMph} from './speedUnits.ts';
 import type {ParkTerrain} from './terrain.ts';
 import type {FlightObstacle} from './hoverController.ts';
@@ -175,7 +175,7 @@ export class BoatRide{
  keyUp(code:string){this.keys.delete(code);}
  clear(){this.pad.reset();this.keys.clear();this.sim.stop();}
  leave(){this.hatch.hidden=true;this.offshore?.reset();this.racingHull=false;if(this.racer)this.racer.root.visible=false;this.clear();this.trail.break();this.riding=false;this.pad.d.hidden=true;this.hud.hidden=true;this.dockBoats();document.body.classList.remove('on-boat');delete document.body.dataset.boatKind;}
- private dockBoats(){for(const [kind,b] of this.boats){const p=RIDE_BERTHS[kind],sim=b.sim;sim.reset(p.x,p.z,p.heading);b.group.position.set(p.x,sim.pose.y+.05,p.z);b.group.rotation.set(sim.pose.pitch,p.heading,sim.pose.roll,'YXZ');b.group.visible=true;b.rider.visible=false;b.wheel.rotation.z=0;b.motion?.reset();b.jets?.update(0,sim,false,true);this.mooringLines.get(kind)!.visible=true;this.updateMooring(kind);}}
+ private dockBoats(){for(const [kind,b] of this.boats){const p=RIDE_BERTHS[kind],sim=b.sim;sim.reset(p.x,p.z,p.heading);b.group.position.set(p.x,sim.pose.y+hullWaterline[kind],p.z);b.group.rotation.set(sim.pose.pitch,p.heading,sim.pose.roll,'YXZ');b.group.visible=true;b.rider.visible=false;b.wheel.rotation.z=0;b.motion?.reset();b.jets?.update(0,sim,false,true);this.mooringLines.get(kind)!.visible=true;this.updateMooring(kind);}}
  private updateMooring(kind:ClubKind){
   const b=this.boats.get(kind)!,line=this.mooringLines.get(kind)!,points=line.userData.attachments as T.Vector3[]|undefined;if(!points)return;
   b.group.updateWorldMatrix(true,false);const position=line.geometry.getAttribute('position');for(let i=0;i<points.length;i++){this.ropePoint.copy(points[i]).applyMatrix4(b.group.matrixWorld);position.setXYZ(i*2,this.ropePoint.x,this.ropePoint.y,this.ropePoint.z);}position.needsUpdate=true;
@@ -184,7 +184,7 @@ export class BoatRide{
  private prepareMooredWaterView(){
   const weather=getWorldWeather(this.scene),frame=weather?.getSnapshot();
   for(const [kind,b] of this.boats){const moored=!this.riding||kind!==this.kind;
-   if(moored){const p=RIDE_BERTHS[kind],contact=sampleWaterPose(b.sim.water,p.x,p.z,p.heading,b.sim.profile.length,b.sim.profile.beam,this.mooredContact);b.group.position.set(p.x,contact.height+.05,p.z);b.group.rotation.set(contact.pitch,p.heading,contact.roll,'YXZ');this.updateMooring(kind);}
+   if(moored){const p=RIDE_BERTHS[kind],contact=sampleWaterPose(b.sim.water,p.x,p.z,p.heading,b.sim.profile.length,b.sim.profile.beam,this.mooredContact);b.group.position.set(p.x,contact.height+hullWaterline[kind],p.z);b.group.rotation.set(contact.pitch,p.heading,contact.roll,'YXZ');this.updateMooring(kind);}
    if(frame&&moored)this.maritime.get(kind)?.update(frame,weather!.sample(b.group.position.x,b.group.position.y+1,b.group.position.z),{moored,night:this.hooks.night()});
    else if(moored)for(const lamp of b.lamps)lamp.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){o.material.emissive.copy(o.material.color);o.material.emissiveIntensity=this.hooks.night()>.2?1.8:.15;}});
   }
@@ -203,7 +203,7 @@ export class BoatRide{
   const cmd=this.pad.read({throttle:Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown')),steer:Number(has('KeyD','ArrowRight'))-Number(has('KeyA','ArrowLeft')),brake:this.keys.has('Space')},running);
   if(running)this.sim.advance(dt,cmd.throttle,cmd.steer,cmd.brake,time);
   else if(frame?.running)this.sim.settleWater(dt);
-  const p=this.sim.pose,t=this.sim.telemetry,v=this.vessel;v.group.position.set(p.x,p.y+.05,p.z);v.group.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
+  const p=this.sim.pose,t=this.sim.telemetry,v=this.vessel;v.group.position.set(p.x,p.y+hullWaterline[this.kind],p.z);v.group.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
   if(frame)this.maritime.get(this.kind)?.update(frame,weather!.sample(p.x,p.y+1,p.z),{night:this.hooks.night()});
   const ski=this.kind==='jetski',axis=ski?'y':'z';
   const angle=running?smoothHelm(v.wheel.rotation[axis],ski?t.steer*.49:t.steer,dt):v.wheel.rotation[axis];
@@ -255,6 +255,6 @@ export class BoatRide{
    length:ski?12+22*t.planing:hydro?36+55*t.planing:24+15*t.planing,
    width:(ski?1.5:hydro?4.5:3)+.65*load,power:Math.min(.95,Math.abs(p.speed)/18)*(1+.52*load)};
  }
- diagnostics(){return{riding:this.riding,...this.sim.diagnostics(),renderPose:{x:this.vessel.group.position.x,y:this.vessel.group.position.y,z:this.vessel.group.position.z,pitch:this.vessel.group.rotation.x,roll:this.vessel.group.rotation.z},modelWaterlineOffset:.05,wake:this.trail.diagnostics(),spray:this.spray.diagnostics(),moored:[...this.boats].filter(([kind])=>!this.riding||kind!==this.kind).map(([kind,boat])=>({kind,y:boat.group.position.y,pitch:boat.group.rotation.x,roll:boat.group.rotation.z,ropeAttached:this.mooringLines.get(kind)!.visible}))};}
+ diagnostics(){return{riding:this.riding,...this.sim.diagnostics(),renderPose:{x:this.vessel.group.position.x,y:this.vessel.group.position.y,z:this.vessel.group.position.z,pitch:this.vessel.group.rotation.x,roll:this.vessel.group.rotation.z},modelWaterlineOffset:hullWaterline[this.kind],wake:this.trail.diagnostics(),spray:this.spray.diagnostics(),moored:[...this.boats].filter(([kind])=>!this.riding||kind!==this.kind).map(([kind,boat])=>({kind,y:boat.group.position.y,pitch:boat.group.rotation.x,roll:boat.group.rotation.z,ropeAttached:this.mooringLines.get(kind)!.visible}))};}
  dispose(){this.hatch.remove();this.pad.dispose();this.skinSettings?.dispose();this.waterViewCleanup();this.spray.dispose();this.trail.dispose();for(const boat of this.boats.values())boat.appearance.dispose();this.offshore?.wrap.dispose();for(const value of this.maritime.values())value.dispose();for(const line of this.mooringLines.values()){line.removeFromParent();line.geometry.dispose();(line.material as T.Material).dispose();}this.hud.remove();}
 }

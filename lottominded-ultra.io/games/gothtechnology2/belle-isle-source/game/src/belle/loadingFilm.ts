@@ -3,6 +3,14 @@ import {reelAudio} from './reelAudio.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'pier-call':new URL(base+'pier-call.mp4',document.baseURI).href,
+ 'starting-line':new URL(base+'starting-line.mp4',document.baseURI).href,
+ 'tower-run':new URL(base+'tower-run.mp4',document.baseURI).href,
+ 'skyward':new URL(base+'skyward.mp4',document.baseURI).href,
+ 'golden-hour':new URL(base+'golden-hour.mp4',document.baseURI).href,
+ 'rendezvous':new URL(base+'rendezvous.mp4',document.baseURI).href,
+ 'night-crossing':new URL(base+'night-crossing.mp4',document.baseURI).href,
+ 'bridge-lights':new URL(base+'bridge-lights.mp4',document.baseURI).href,
  'shutter-rush':new URL(base+'shutter-rush.mp4',document.baseURI).href,
  'river-life':new URL(base+'river-life.mp4',document.baseURI).href,
  'first-frame':new URL(base+'first-frame.mp4',document.baseURI).href,
@@ -263,7 +271,7 @@ export function loadingFilm(screen:HTMLElement){
    sound?.sync();
    const seconds=video.currentTime-(native?0:starts[index]);
    title?.classList.toggle('on-screen',!!titles[order[index]]&&seconds>=.5&&
-    (seconds<4.8||order[index]==='last-light'));
+    (seconds<Math.min(4.8,chapterSeconds(order[index])-.55)||order[index]==='bridge-lights'));
   };
   video.onended=handoff;video.onerror=fallback;
   document.addEventListener('visibilitychange',play);

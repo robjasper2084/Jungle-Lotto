@@ -114,7 +114,7 @@ export function reelSound(shot:Cue,voice?:Int16Array){
     note(frame/24,.36,106,31,.186,0,.004);air(frame/24,.076,.114,.14,.77);
    }
    shutter(8.59);break;
-  case 'map':case 'last-light':case 'city':case 'bridge-approach':
+  case 'map':case 'bridge-lights':case 'last-light':case 'city':case 'bridge-approach':
    river();
    for(const [i,hz] of [73.42,110,146.83,220,329.63].entries()){
     note(.06+i*.22,length-.24*i,hz,hz*1.003,.047-i*.006,(i-2)*.15,.86);
@@ -126,7 +126,7 @@ export function reelSound(shot:Cue,voice?:Int16Array){
    birds();air(.15,duration,.065,.027,.57,-.2,.4,.86);break;
   case 'one-wheel':
    birds();note(.13,duration,221,440,.023);air(.18,duration,.14,.008,.33);break;
-  case 'chrysler':case 'motorcade':case 'bridge-convoy':case 'first-frame':
+  case 'chrysler':case 'motorcade':case 'night-crossing':case 'bridge-convoy':case 'first-frame':
   case 'fountain-turn':case 'homebound':
    engine(72,.125,-.47,.86,shot!=='chrysler');engine(95,.07,.25,-.54);
    if(shot!=='chrysler')rotors();
@@ -137,7 +137,7 @@ export function reelSound(shot:Cue,voice?:Int16Array){
    else if(shot==='caddy-camera'){hydraulics(57/24);hydraulics(103/24)}
    else hydraulics(.82);
    break;
-  case 'club-docks':case 'harbor':river();birds();break;
+  case 'pier-call':case 'club-docks':case 'harbor':river();birds();break;
   case 'launch-dive':case 'surfacing':
    river();submerged();air(shot==='surfacing'?1.46:2.19,2.18,.26,.004,.45,-.18,.36,.21);
    if(shot==='surfacing')rotors();break;
@@ -149,15 +149,16 @@ export function reelSound(shot:Cue,voice?:Int16Array){
    }
    break;
   case 'twin-dive':case 'perch-patrol':case 'river-depths':case 'surface-run':submerged();break;
+  case 'starting-line':case 'tower-run':case 'golden-hour':case 'rendezvous':
   case 'cast-off':case 'wake-pack':case 'speedboat':case 'race-camera':case 'sprint':
   case 'jet-ski':case 'onboard':case 'photo-finish':case 'river-escort':
    river();engine(shot==='jet-ski'?155:108,.126,-.38,.76,shot==='race-camera'||shot==='photo-finish');
    air(.08,duration,.19,.015,.62,-.29,.58,1.1);
-   if(shot==='river-escort'||shot==='wake-pack'||shot==='photo-finish')rotors();
+   if(['river-escort','wake-pack','photo-finish','tower-run','golden-hour','rendezvous','starting-line'].includes(shot))rotors();
    if(shot==='race-camera')note(3.22,.12,1230,1230,.045);
    if(shot==='sprint'){note(.15,.91,262,259,.09);note(.15,.85,330,327,.045)}
    break;
-  case 'lift-off':case 'bridge-flight':case 'fountain-flight':case 'fountain-jet':
+  case 'skyward':case 'lift-off':case 'bridge-flight':case 'fountain-flight':case 'fountain-jet':
   case 'formation':case 'bridge-chase':case 'jetson':case 'glasshouse':case 'island-bank':case 'last-frame':
    rotors(shot==='lift-off');
    if(shot==='bridge-chase'||shot==='last-frame'){river();engine(101,.083,.45,-.87,true)}
