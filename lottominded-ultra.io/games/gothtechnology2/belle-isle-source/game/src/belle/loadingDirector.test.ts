@@ -30,10 +30,10 @@ test('Jasper speaks only during the montage, the fish encounter and the final ph
 });
 
 const story=[
- 'bridge-approach','shutter-rush','chrysler','motorcade','first-frame','bridge-convoy',
+ 'bridge-approach','shutter-rush','motorcade','first-frame','bridge-convoy',
  'one-wheel','meadow-gate','deer-camera','grove','city','pier-call',
  'club-docks','harbor','cast-off','jet-ski','speedboat','wake-pack',
- 'bridge-chase','river-escort','launch-dive','twin-dive','river-depths','perch-patrol',
+ 'bridge-chase','river-escort','launch-dive','twin-dive','river-depths',
  'river-life','surface-run','surfacing','starting-line','race-camera','sprint',
  'onboard','tower-run','photo-finish','skyward','park-bike','lift-off',
  'bridge-flight','jetson','glasshouse','island-bank','last-light','fountain-flight',
@@ -45,8 +45,8 @@ test('the first visit follows the race-day route from bridge through dive, race 
  for(const query of ['','reel=full','opening=pair','opening=live','']){
   const {order}=loadingStory(new URLSearchParams(query));
   assert.deepEqual(order,story);
-  assert.equal(new Set(order).size,54);
-  assert.equal(order.reduce((seconds,id)=>seconds+chapterSeconds(id),0),340);
+  assert.equal(new Set(order).size,52);
+  assert.equal(order.reduce((seconds,id)=>seconds+chapterSeconds(id),0),326);
   order.reverse(); // A caller cannot change the next visit.
  }
 });
@@ -62,7 +62,7 @@ test('visits cycle through complete stories with distinct openers and captions',
   assert.deepEqual([...order].sort(),[...story].sort());
   assert.deepEqual(order.slice(order.indexOf('pier-call'),order.indexOf('surfacing')+1),
    ['pier-call','club-docks','harbor','cast-off','jet-ski','speedboat','wake-pack','bridge-chase',
-    'river-escort','launch-dive','twin-dive','river-depths','perch-patrol','river-life','surface-run','surfacing']);
+    'river-escort','launch-dive','twin-dive','river-depths','river-life','surface-run','surfacing']);
   assert.deepEqual(order.slice(order.indexOf('surfacing')+1,order.indexOf('skyward')+1),
    ['starting-line','race-camera','sprint','onboard','tower-run','photo-finish','skyward']);
   assert.deepEqual(order.slice(-6),['homebound','golden-hour','rendezvous','last-frame','night-crossing','bridge-lights']);
@@ -78,7 +78,8 @@ test('visits cycle through complete stories with distinct openers and captions',
   assert.equal(order[order.indexOf('fountain-flight')+1],'three-wheel');
   assert.equal(order[order.indexOf('fountain-jet')+1],'formation');
   assert.equal(order[order.indexOf('formation')+1],'homebound');
-  assert.ok(order.includes('chrysler'));
+  assert.ok(order.includes('motorcade')&&order.includes('bridge-convoy'));
+  assert.ok(!order.some(shot=>['chrysler','perch-patrol'].includes(shot)));
   assert.ok(!order.some(shot=>String(shot)==='cadillac'));
   assert.deepEqual(loadingStory(new URLSearchParams('story='+id)).order,order);
   previous=id;

@@ -34,6 +34,10 @@ The local Three.js controller comparison ran 5,400 updates per condition at a fi
 
 GPT-6 Codex tested the audio changes based on 3c9d4e0b. TypeScript and 97 focused tests passed. Simulated Web Audio nodes verified recorded calls, delayed decoding, procedural fallback chirps, spatial stereo and eight-channel output. The swimming test covers an above-water chase camera during a dive and the return to the surface. A separate check of the cabin audio branch passed 16 combinations of vessel, depth, pause and river audio availability. No physical speaker or device listening test was performed.
 
+## Detroit hydroplane and Jasper reel · PR #454 · 2026-12-15
+
+GPT-6 Codex tested the game and media at bc9ae1e0. All 123 focused tests and TypeScript passed. FFmpeg decoded all 30 revised clips. Chrome played the 15.059-second map trace, 52 scenes and 12 story cards in order, then opened the menu and entered gameplay. Sound started on request with 53 cues. The two retired clips were never requested. The map appeared left in portrait and right in landscape across five emulated viewport sizes. The full 90-second desktop run on Windows with the RTX 3080 recorded 5347 frames, a 16.8 ms p95 and no frames above 250 ms. GPS regression passed with emulated positions. No physical iPad or Mac measurement was taken.
+
 ## Electric unicycle mirrors · PR #399 · 2026-12-15
 
 GPT-6 Codex tested the mirror changes based on 92099b1c. TypeScript and 117 focused tests passed, including race physics, split-screen mirror captures, co-op seat selection and wheel controls. A separate check of the solo render branch covered all five wheel profiles with reduced motion on and off. The race renderer is unchanged. These were local logic and renderer tests. No new FPS or device measurement was taken.
