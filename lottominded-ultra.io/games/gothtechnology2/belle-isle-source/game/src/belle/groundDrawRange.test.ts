@@ -51,3 +51,36 @@ test('each camera retains all intersecting triangles in one range and restores t
   assert(smallest<indices.length);mesh.material.dispose();g.dispose();
  }
 });
+
+test('joined colour draws skip invisible interior cells and restore source indices for shadows and contact',()=>{
+ const source=new T.BufferGeometry(),bounds:GroundRange[]=[],indices:number[]=[],positions:number[]=[];
+ for(const x of [-1,500,1]){
+  const base=positions.length/3;
+  positions.push(x,0,-4,x+.1,0,-4,x,.1,-4);
+  for(let i=0;i<3600;i++)indices.push(base,base+1,base+2);
+  bounds.push([indices.length,x,0,-4,x+.1,.1,-4]);
+ }
+ source.setAttribute('position',new T.Float32BufferAttribute(positions,3));source.setIndex(indices);
+ const mesh=new T.Mesh(source,new T.MeshBasicMaterial()),original=source.index!;
+ mesh.castShadow=true;
+ const camera=new T.PerspectiveCamera(60,1,.1,1000),scene=new T.Scene();
+ camera.updateMatrixWorld();mesh.updateMatrixWorld();
+ limitGroundDrawRange(mesh,bounds,true);
+ const args=[{xr:{isPresenting:false}},scene,camera,source,mesh.material,null] as unknown as Parameters<typeof mesh.onBeforeRender>;
+ mesh.onBeforeRender(...args);
+ const subset=source.index!,version=subset.version;
+ assert.notEqual(subset,original);assert.equal(source.drawRange.count,21600);
+ assert.deepEqual([...subset.array.slice(0,21600)],[...indices.slice(0,10800),...indices.slice(21600)]);
+ mesh.onAfterRender(...args);
+ assert.equal(source.index,original);assert.equal(source.drawRange.count,Infinity);
+ mesh.onBeforeRender(...args);assert.equal(source.index,subset);assert.equal(subset.version,version);mesh.onAfterRender(...args);
+ const shadowArgs=[args[0],scene,camera,camera,source,mesh.material,args[5]] as Parameters<typeof mesh.onBeforeShadow>;
+ mesh.onBeforeShadow(...shadowArgs);assert.equal(source.index,original);assert.equal(source.drawRange.count,32400);mesh.onAfterShadow(...shadowArgs);
+ camera.position.x=500;camera.updateMatrixWorld();
+ mesh.onBeforeRender(...args);assert.equal(source.index,original);assert.equal(source.drawRange.start,10800);
+ mesh.onAfterRender(...args);
+ camera.position.x=0;camera.updateMatrixWorld();
+ mesh.onBeforeRender(...args);assert.ok(subset.version>version);mesh.onAfterRender(...args);
+ original.needsUpdate=true;
+ mesh.onBeforeRender(...args);assert.equal(source.index,original);mesh.onAfterRender(...args);
+});

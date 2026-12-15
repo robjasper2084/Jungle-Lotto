@@ -317,12 +317,11 @@ startup.status('Loading island models');
 const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
 const stopIslandPreload=preloadIslandAssets(filmVideo);
 const filmReady=startup.prepareGraphics();
-// The rotating reel lasts longer than island assembly. Keep explicit cuts
-// intact and retain iPad's separate High decoder scheduling.
-const overlapOpening=ipad?aaDevice.coarsePointer&&graphics.value==='automatic':automaticOpening(new URLSearchParams(location.search));
+// High on iPad keeps the first chapter boundary before creating the world.
+// End the automatic reel at the next cut once assembly has finished.
+const overlapOpening=ipad?aaDevice.coarsePointer&&(graphics.value==='automatic'||graphics.value==='high'):automaticOpening(new URLSearchParams(location.search));
 try{
- if(overlapOpening)await waitForIslandAssembly(filmVideo,filmReady,true);
- else if(ipad&&aaDevice.coarsePointer&&graphics.value==='high')await waitForIslandAssembly(filmVideo,filmReady);
+ if(overlapOpening)await waitForIslandAssembly(filmVideo,filmReady,!ipad||graphics.value==='automatic');
  else await filmReady;
 }finally{stopIslandPreload();}
 await graphicsGuard.acquire();

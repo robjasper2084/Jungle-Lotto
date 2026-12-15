@@ -18,9 +18,21 @@ const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
 ]);
 const executable=source=>stripTypeScriptTypes(source,{mode:'transform'}).replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,'');
 const colorCalls={legacy:'renderer.render(scene,launchView)',scoped:'renderCoveredScreenWarmup(renderer,scene,launchView)'};
-const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>[shape,warmup
- .replace(/(?:renderer\.render\(scene,launchView\)|renderCoveredScreenWarmup\(renderer,scene,launchView\))/,call)
- .replace(/(?:renderer\.render\(scene,view\)|renderCoveredScreenWarmup\(renderer,scene,view\))/,call.replace('launchView','view'))]));
+// Native cold-view submission also uses renderer.render(scene,view). Select
+// only the software helper when constructing the legacy/scoped test variants.
+const softwareViewStart=source=>{
+ const anchor='async function submitSoftwareView(';
+ assert.equal(source.split(anchor).length-1,1);
+ return source.indexOf(anchor);
+};
+const colorSources=Object.fromEntries(Object.entries(colorCalls).map(([shape,call])=>{
+ const start=softwareViewStart(warmup),software=warmup.slice(start);
+ const softwareCall=/(?:renderer\.render\(scene,view\)|renderCoveredScreenWarmup\(renderer,scene,view\))/g;
+ assert.equal([...software.matchAll(softwareCall)].length,1);
+ return [shape,warmup.slice(0,start)
+  .replace(/(?:renderer\.render\(scene,launchView\)|renderCoveredScreenWarmup\(renderer,scene,launchView\))/,call)
+  +software.replace(softwareCall,call.replace('launchView','view'))];
+}));
 
 test('guarded transforms parse and preserve the completion window and native bridge policy',()=>{
  const candidates=[[warmup,instrumentWarmup],[main,instrumentMain],[programs,instrumentPrograms],
@@ -67,8 +79,17 @@ test('legacy and scoped color observations parse without substituting either ori
   const result=instrumentWarmup(source),call=colorCalls[shape];
   assert.ok(result.includes('()=>'+call.replace('launchView)','launchView!)')),'observation must forward the selected original call');
   const softwareCall=call.replace('launchView','view')+';';
-  assert.equal(source.split(softwareCall).length-1,1);
-  assert.equal(result.split(softwareCall).length-1,1,'software draw must remain unmodified');
+  assert.equal(source.slice(softwareViewStart(source)).split(softwareCall).length-1,1);
+  assert.equal(result.slice(softwareViewStart(result)).split(softwareCall).length-1,1,'software draw must remain unmodified');
+  const coldStart=warmup.indexOf('function submitNativeColdView(');
+  const coldEnd=warmup.indexOf('\n// A private preparation camera',coldStart);
+  if(coldStart!==-1){
+   assert.ok(coldEnd>coldStart,'native cold-view boundary must be present');
+   const cold=warmup.slice(coldStart,coldEnd);
+   assert.equal(cold.split('renderer.render(scene,view);').length-1,1);
+   assert.ok(source.includes(cold),'fixture must retain the exact native cold-view helper');
+   assert.ok(result.includes(cold),'observer must retain the exact native cold-view helper');
+  }
   const syntax=spawnSync(process.execPath,['--check','--input-type=module'],{input:stripTypeScriptTypes(result,{mode:'transform'}),encoding:'utf8'});
   assert.equal(syntax.status,0,syntax.stderr);
  }

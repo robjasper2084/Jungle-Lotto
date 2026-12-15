@@ -33,7 +33,7 @@ export function orderPavementIndices(indices:number[],position:T.BufferAttribute
 
 /** Trim the two ends of a large static index buffer for each camera. Any
  * offscreen geometry between visible runs is left in the single draw. */
-export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){
+export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[],compact=false){
  const g=mesh.geometry;if(!bounds?.length||!g.index||g.groups.length||g.drawRange.start!==0||g.drawRange.count!==Infinity)return;
  const ranges=bounds.map(([end,x,y,z,hx,hy,hz],i)=>({
   start:i?bounds[i-1][0]:0,end,box:new T.Box3(new T.Vector3(x,y,z),new T.Vector3(hx,hy,hz)).expandByScalar(.02)
@@ -46,9 +46,52 @@ export function limitGroundDrawRange(mesh:T.Mesh,bounds?:GroundRange[]){
   const start=first<=last?ranges[first].start:0;
   g.setDrawRange(start,first<=last?ranges[last].end-start:0);
  }
+ // Island-wide joins have many invisible cells between the first and last
+ // visible cells. Reuse a compact colour index until their membership changes.
+ // The original index remains authoritative for shadows and road contact.
+ const source=g.index,version=source.version;
+ const packed=compact&&source.count>=18000?new T.BufferAttribute(source.array.slice(),1).setUsage(T.DynamicDrawUsage):undefined;
+ const flags=new Uint8Array(ranges.length);
+ const slices=packed?ranges.map(r=>source.array.subarray(r.start,r.end)):undefined;
+ let packedCount=0;
+ function selectVisible(camera:T.Camera){
+  if(!packed||!slices||g.index!==source||source.version!==version){select(camera);return;}
+  const frustum=localViewFrustum(camera,mesh.matrixWorld);
+  let changed=false,first=-1,end=0,visible=0;
+  for(let i=0;i<ranges.length;i++){
+   const range=ranges[i],inside=frustum.intersectsBox(range.box)?1:0;
+   if(flags[i]!==inside){flags[i]=inside;changed=true;}
+   if(!inside)continue;
+   if(first<0)first=range.start;
+   end=range.end;
+   visible+=range.end-range.start;
+  }
+  if(first<0){g.setDrawRange(0,0);return;}
+  // Avoid uploads when trimming just the two ends already saves most of the work.
+  if(end-first-visible<9000){g.setDrawRange(first,end-first);return;}
+  if(changed){
+   packedCount=0;
+   for(let i=0;i<slices.length;i++){
+    if(!flags[i])continue;
+    packed.array.set(slices[i],packedCount);
+    packedCount+=slices[i].length;
+   }
+   packed.clearUpdateRanges();packed.addUpdateRange(0,packedCount);packed.needsUpdate=true;
+  }
+  g.setIndex(packed);g.setDrawRange(0,packedCount);
+ }
  const before=mesh.onBeforeRender,after=mesh.onAfterRender;
- mesh.onBeforeRender=function(...args){before.apply(this,args);select(args[2]);};
+ mesh.onBeforeRender=function(...args){
+  before.apply(this,args);
+  const [renderer,scene,camera,geometry,material]=args;
+  if(!packed||geometry!==g||renderer.xr?.isPresenting||camera instanceof T.ArrayCamera||
+     scene.overrideMaterial||material!==mesh.material||('displacementMap' in material&&material.displacementMap)){
+   select(camera);return;
+  }
+  selectVisible(camera);
+ };
  mesh.onAfterRender=function(...args){
+  if(packed&&g.index===packed)g.setIndex(source);
   g.setDrawRange(0,Infinity);
   after.apply(this,args);
  };
