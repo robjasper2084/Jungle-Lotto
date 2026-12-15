@@ -127,11 +127,39 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     drawSample(3,view,drawScene,geometry,material,object,group);
    };
    renderer.setRenderTarget(target);
+   // SwiftShader can compile dozens of depth pipelines before the first
+   // color fence. Prime them in small covered groups. Keep the complete
+   // depth pass below so its final shadow map and draw order are unchanged.
+   let depthComplete=false;
+   if(softwareStartup&&launchView&&!fullLaunchDraw&&!prelink){
+    const submit=renderer.renderBufferDirect,depthCamera=launchView;
+    const size=8;
+    let end=Infinity;
+    try{
+     for(let first=0;first<end;first+=size){
+      let index=0;
+      renderer.renderBufferDirect=function(view,world,geometry,material,object,group){
+       if(world!==null)return;
+       const slot=index++;
+       if(slot>=first&&slot<first+size)submit.call(this,view,world,geometry,material,object,group);
+      };
+      renderer.shadowMap.needsUpdate=true;
+      renderer.render(scene,depthCamera);
+      renderer.renderBufferDirect=submit;
+      if(first===0&&index<=size){depthComplete=true;break;}
+      end=Math.min(end,index);
+      await waitForWarmupGpu(renderer,epoch,x,z,false,true,{phase:'depth',first,draws:Math.max(0,Math.min(size,end-first)),total:end});
+     }
+    }finally{
+     renderer.renderBufferDirect=submit;
+     if(!depthComplete)renderer.shadowMap.needsUpdate=true;
+    }
+   }
    // Scene hooks select and upload vegetation for the active view. Use the
    // actual launch view so the depth pass does not upload an unrelated
    // overhead selection immediately before replacing it for the color pass.
    // Three still renders depth with each light's own shadow camera.
-   renderer.render(scene,launchView??camera);
+   if(!depthComplete)renderer.render(scene,launchView??camera);
    // Let the driver process the depth draws while Three prepares the screen
    // draw. The final fence still verifies both passes before accepting input.
    if(launchView)gl.flush();
@@ -253,7 +281,7 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
  }
 }
 
-type SoftwareBatch={phase:'before-color'}|{phase:'color';first:number;draws:number;total:number};
+type SoftwareBatch={phase:'before-color'}|{phase:'depth'|'color';first:number;draws:number;total:number};
 async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch,receipt?:WarmupReceipt){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the
