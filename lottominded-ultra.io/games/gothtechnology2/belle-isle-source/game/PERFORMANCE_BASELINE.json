@@ -1,4 +1,27 @@
 {
+  "detroitFleet20261214": {
+    "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "model": "GPT-6 Codex",
+    "platform": "Windows Chrome, 1140x700 touch emulation",
+    "focusedTests": {
+      "passed": 327,
+      "skipped": 2,
+      "failed": 0
+    },
+    "mirrors": {
+      "directionCases": 12,
+      "playable": [
+        "speed",
+        "jetski",
+        "jetson",
+        "cadillac",
+        "hydraulic-cadillac",
+        "chrysler-black"
+      ]
+    },
+    "physicalDeviceRun": false,
+    "fpsMeasured": false
+  },
   "detroitGT300S20261214": {
     "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
     "model": "GPT-6 Codex",

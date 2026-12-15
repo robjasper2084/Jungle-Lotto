@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Fleet mirrors and Detroit finishes · local · 2026-12-14
+
+GPT-6 Codex, base 8a9b2e50. The final focused suite passed 327 checks with two skipped. TypeScript and the local river build passed. Chrome at 1140 × 700 verified live mirror frame updates, steering and M on the speedboat, jet ski, Jetson ONE, 300S and both Cadillacs. Twelve view cases showed the correct left, center and right targets. The three views use a single shared rear panorama. Chrome opened the speedboat hatches by touch, closed them with J and checked acceleration, throttle motion and GHOULIES paint selection. The Detroit Jetson loaded both graphics. These checks cover local functionality. They do not establish physical-device performance.
+
+The release branch integrated the #443 and #444 flight and engine changes from 01d9e13b. TypeScript passed again after integration. See the pull request for hosted build results.
+
 ## Mach-E GT, Interceptor Utility and 2010 Chrysler 300S · local · 2026-12-14
 
 GPT-6 Codex, base 8a9b2e50. All 250 focused tests passed. TypeScript and the local build with VITE_BELLE_RIVER_REALISM=1 passed. The prior Lancer preview is superseded. These checks cover desktop behavior only.
