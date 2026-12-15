@@ -56,12 +56,13 @@ function frameClockFixture(){
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   cadillac:{riding:true},first:true,blocked:()=>false,photo:{active:false},
   dashboardRadio:{sync(_car:unknown,_inside:boolean){}},
+  core:{current:{x:18,z:37}},natureAudio:{update(..._args:unknown[]){}},
   radio:{setTrunkSpeaker(frame:unknown){assert.equal(frame,null);},update(..._args:unknown[]){}},
   active:true,document:{hidden:false,querySelector:()=>null,getElementById:(_id:string):unknown=>null},vr:undefined,scenePreparing:false,ultraTexturePreparing:false,
   riverGallery:undefined,gyroGameplay:false,gyro:undefined,
   resetFrameClock:false,previous:100,lastRender:100,lastMeasurementEligible:true,
   rideProfile:{breakFrameAssociation(){associationsBroken++;}},paused:false,renderFocused:true,sceneFrameCap,rideFrameSlot,cap:60,
-  performance:{now:()=>wallNow},clock:0,world:{sky:{nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
+  performance:{now:()=>wallNow},clock:0,world:{sky:{hour:8,nightAmount:{value:0},observeFrame(){},tick(){}}},coop:undefined,
   graphics:{value:'high'},frameBudget:undefined,online:undefined,reduced:true};
  const sandbox=vm.createContext(context);
  const js=ts.transpileModule(`({boundary:${boundary.initializer.getText(ast)},frame(now:number){${prefix}\nreturn {elapsed,dt,eligibleFrame};}})`,
@@ -94,6 +95,20 @@ test('the river pilot hosts the tuner and suspends it on focus loss and nested d
  f.context.renderFocused=true;modal=true;f.run.frame(185);
  modal=false;f.run.frame(210);
  assert.deepEqual(states,[false,true,true,false].map(paused=>[true,paused,false,false,true,pilot]));
+});
+
+test('the pilot blocks birds at the surface, underwater and without the optional river simulation',()=>{
+ for(const underwater of [undefined,false,true]){
+  const f=frameClockFixture(),mixes:unknown[][]=[];
+  f.context.natureAudio.update=(...args)=>{mixes.push(args);};
+  f.context.document.getElementById=id=>id==='river-pilot'?{querySelector:()=>null}:null;
+  f.context.seabreacherReview.active=true;
+  if(underwater!==undefined)Object.assign(f.context.world,{riverExploration:{
+   audioFrame:()=>({x:2,z:4,underwater,playing:true})
+  }});
+  f.run.frame(125);
+  assert.deepEqual(mixes,[[underwater===undefined?18:2,underwater===undefined?37:4,false,true,8,true]]);
+ }
 });
 
 test('Z pilot honors reduced motion, suspends regular riding and reanchors on return',()=>{
