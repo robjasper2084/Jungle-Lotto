@@ -119,7 +119,7 @@ import {fountains,TEMPERANCE_VIEW} from './waterFeatures.ts';
 import {dossinWorld,dossinInside,dossinRoom,dossinRay} from './dossin.ts';
 import {HoverRide} from './hover.ts';
 import {createHeroSwimming} from './heroSwimmingIntegration.ts';
-import {drawMirrors,disposeMirrors,installMirrorSetting} from './liveMirrors.ts';
+import {clearMirrorStatus,drawMirrors,disposeMirrors,installMirrorSetting} from './liveMirrors.ts';
 import {createHeroWaterOptics} from './heroWaterOptics.ts';
 import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {riverPreparationOnce,prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
@@ -1662,7 +1662,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    if(cadillac?.riding)drawMirrors(renderer,scene,pose,'car',3.35,1.22);
    else if(boat?.riding)drawMirrors(renderer,scene,pose,boat.sim.kind,boat.sim.profile.length*.53,boat.sim.kind==='jetski'?.94:1.26);
    else if(hover?.riding)drawMirrors(renderer,scene,pose,hover.vehicle,hover.vehicle==='jetson'?2.2:1.72,1.06);
-   else if(pose.footBlend<.5&&!heroWater?.active)drawMirrors(renderer,scene,pose,'wheel',.84,1.52);
+   else if(!heroWater?.active)clearMirrorStatus(canvas);
   }
   }catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);

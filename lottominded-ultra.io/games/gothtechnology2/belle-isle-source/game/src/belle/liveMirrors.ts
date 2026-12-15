@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type {PlayerManifest} from './coop/coop.ts';
 
 export type MirrorPose={x:number;y:number;z:number;headingY:number};
 const sets=new WeakMap<T.WebGLRenderer,Map<number,MirrorSet>>();
@@ -196,6 +197,17 @@ class MirrorSet{
  }
  dispose(){this.rear.dispose();this.geometry.dispose();this.target.dispose();this.material.dispose();}
 }
+// A split screen shares one canvas. Clear the shortcut only when no seat
+// has mirrors, without changing the player's preference for other vehicles.
+export function clearMirrorStatus(canvas:HTMLCanvasElement){
+ if(canvas.dataset.liveMirrors!==undefined){
+  delete canvas.dataset.liveMirrors;
+  delete canvas.dataset.mirrorFrame;
+ }
+}
+export function crewMirrorsEnabled(controller:PlayerManifest['controller'],footBlend:number,hasModel:boolean){
+ return controller!=='RideCore'&&(footBlend<.5||hasModel);
+}
 export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,mode:string,rear:number,height:number,seat=0,split=false){
  if(!(renderer instanceof T.WebGLRenderer)||renderer.xr?.isPresenting||renderer.getRenderTarget()||!Number.isFinite(p.x+p.y+p.z+p.headingY))return;
  const canvas=renderer.domElement;
@@ -211,7 +223,7 @@ export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,
  const stats=renderer.info.render,calls=stats.calls,triangles=stats.triangles,lines=stats.lines,points=stats.points;
  try{
   renderer.info.autoReset=false;
-  if(now>=rig.next||mode!==rig.lastMode||Math.abs(rig.lastHeading-p.headingY)>.18){
+  if(now>=rig.next||mode!==rig.lastMode||canvas.dataset.liveMirrors!==mode||Math.abs(rig.lastHeading-p.headingY)>.18){
    const cam=rig.camera;
    mirrorPosition(p,rear,height,cam.position);
    cam.rotation.set(-.072,p.headingY,0,'YXZ');cam.updateMatrixWorld();
@@ -231,7 +243,7 @@ export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,
   const narrow=rig.size.z<930;
   const padding=mode==='car'&&!narrow?14:narrow?86:72;
   rig.material.uniforms.inset.value=split?.062:Math.min(.41,2*padding/rig.size.w);
-  rig.material.uniforms.flank.value=split?.48:(mode==='car'||mode==='wheel')?.073:Math.min(.54,Math.max(.17,1-412/rig.size.w));
+  rig.material.uniforms.flank.value=split?.48:mode==='car'?.073:Math.min(.54,Math.max(.17,1-412/rig.size.w));
   renderer.autoClear=false;renderer.render(rig.hud,rig.screen);
  }finally{
   if(renderer.getRenderTarget())renderer.setRenderTarget(null);

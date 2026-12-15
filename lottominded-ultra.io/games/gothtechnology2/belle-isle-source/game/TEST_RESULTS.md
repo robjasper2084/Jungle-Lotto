@@ -1,5 +1,9 @@
 # Belle Isle test evidence
 
+## Electric unicycle mirrors · PR #399 · 2026-12-15
+
+GPT-6 Codex tested the mirror changes based on 92099b1c. TypeScript and 117 focused tests passed, including race physics, split-screen mirror captures, co-op seat selection and wheel controls. A separate check of the solo render branch covered all five wheel profiles with reduced motion on and off. The race renderer is unchanged. These were local logic and renderer tests. No new FPS or device measurement was taken.
+
 ## Sea Creature and rear-camera integration · local · 2026-12-14
 
 GPT-6 Codex on a3c8fa92 with the rear lighting revision. The game build with Pages flags passed. Local Chrome started Sea Creature, the GHOULIES speedboat, Detroit Jetson ONE and the black 300S, accelerated and toggled live mirrors. The speedboat hatches responded to touch and J. The asymmetric amber eye, gills and fangs were checked on both sides. All 27 delivery and sharing checks and five fleet checks passed. See PERFORMANCE_BASELINE.json for the High ride results.

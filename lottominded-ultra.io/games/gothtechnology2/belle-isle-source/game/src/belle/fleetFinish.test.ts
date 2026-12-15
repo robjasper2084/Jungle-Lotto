@@ -7,7 +7,8 @@ import {BoatSkinPreferences,resolveBoatSkin} from './boatSkinPreferences.ts';
 import {fitRiverFinish} from './riverFinish.ts';
 import {installOffshoreRig} from './offshoreRig.ts';
 import type {BoatController} from './boatController.ts';
-import {mirrorPosition,mountCarGlass,drawMirrors,disposeMirrors} from './liveMirrors.ts';
+import {mirrorPosition,mountCarGlass,drawMirrors,disposeMirrors,clearMirrorStatus,crewMirrorsEnabled} from './liveMirrors.ts';
+import {VEHICLES} from './coop/coop.ts';
 import {detroitPanels} from './vehicles/detroitPanels.ts';
 import {normalizeRideChoice} from './rideChoice.ts';
 
@@ -69,6 +70,33 @@ test('mirrors follow vehicle heading, remain independent of camera orbit and rel
  assert(left.getObjectByName('Left mirror glass'));assert(right.getObjectByName('Right mirror glass'));dispose();
  assert(!left.children.length&&!right.children.length);assert.equal(body.children.length,2);
 });
+test('co-op hides mirrors only for electric unicycles, independently for each seat',()=>{
+ for(const {id,adapter} of VEHICLES){
+  const wheel=id==='euc'||id.startsWith('euc:');
+  assert.equal(crewMirrorsEnabled(adapter,0,false),!wheel,id);
+  assert.equal(crewMirrorsEnabled(adapter,0,true),!wheel,id);
+  assert.equal(crewMirrorsEnabled(adapter,1,false),false,id);
+ }
+});
+test('racing keeps rear captures and HUD overlays after returning from free ride',()=>{
+ const scene=new T.Scene(),pose={x:0,y:1,z:0,headingY:0},passes:string[]=[];
+ let target:T.WebGLRenderTarget|null=null;
+ const renderer=Object.assign(Object.create(T.WebGLRenderer.prototype),{
+  domElement:{dataset:{}},autoClear:true,shadowMap:{enabled:true,autoUpdate:true,needsUpdate:true},
+  info:{autoReset:true,render:{calls:0,triangles:0,lines:0,points:0}},
+  getRenderTarget:()=>target,setRenderTarget:(next:T.WebGLRenderTarget|null)=>{target=next;},
+  getViewport:(v:T.Vector4)=>v.set(0,0,720,450),
+  render:()=>passes.push(target?'rear':'hud')
+ });
+ for(const seat of [0,1])drawMirrors(renderer,scene,pose,'race',1,1.49,seat,true);
+ assert.deepEqual(passes,['rear','hud','rear','hud']);
+ clearMirrorStatus(renderer.domElement);
+ assert.deepEqual(renderer.domElement.dataset,{});
+ drawMirrors(renderer,scene,pose,'race',1,1.49,0,true);
+ assert.equal(renderer.domElement.dataset.liveMirrors,'race');
+ assert.deepEqual(passes.slice(4),['rear','hud']);
+ disposeMirrors(renderer);
+});
 test('rear capture restores vehicle paint, live lights and renderer state even if the view fails',()=>{
  const scene=new T.Scene(),lamp=new T.PointLight(),sun=new T.DirectionalLight();
  const art=new T.Texture(),finish=new T.MeshStandardMaterial({map:art,color:0xa04422});
@@ -87,7 +115,7 @@ test('rear capture restores vehicle paint, live lights and renderer state even i
    throw new Error('interrupted capture');
   }
  });
- assert.throws(()=>drawMirrors(renderer,scene,{x:0,y:1,z:0,headingY:0},'wheel',1,1),/interrupted capture/);
+ assert.throws(()=>drawMirrors(renderer,scene,{x:0,y:1,z:0,headingY:0},'car',1,1),/interrupted capture/);
  assert.equal(car.material,finish);assert(lamp.visible&&sun.visible);
  assert.equal(target,null);assert(scene.matrixWorldAutoUpdate);
  assert(renderer.shadowMap.enabled&&renderer.shadowMap.autoUpdate&&renderer.shadowMap.needsUpdate);
