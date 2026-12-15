@@ -5,7 +5,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createDeerCoat} from './deerAppearance.mjs';
 import {makeDeerBody} from './deerBodyGeometry.mjs';
-import {makeHerd} from './deerHerd.mjs';
+import {makeHerd,prepareHerd} from './deerHerd.mjs';
 import {applyRealisticMaterials,loadRealisticMaterials} from './realisticMaterials.ts';
 import {registerSharedGeometryShader} from './sharedGeometryBuffers.ts';
 import {hasAtmosphereProgram,registerAtmosphereProgram} from './atmosphereProgramIdentity.ts';
@@ -348,6 +348,62 @@ describe('meadow deer appearance and resource contracts',{concurrency:false},()=
   const actual={fence:geometryReceipt(fence.geometry),grass:geometryReceipt(grass.geometry),colliders,preserve:scene.userData.preserveBounds};
   for(const [name,value] of Object.entries(actual))assert.equal(sha(JSON.stringify(value)),expected[name],name);
   assert.notEqual(fence.material,fixture.near[0].material,'The photographic deer coat must not redress the fence');
+ });
+
+ test('the nose, eye corners and cupped ears stay on the head through grazing',()=>{
+  for(const animal of fixture.near){
+   const {position,deerPatch,skinIndex,skinWeight}=animal.geometry.attributes;
+   assert(deerPatch.normalized);assert.equal(deerPatch.itemSize,4);
+   const eyes=[[],[]],ears=[[],[]],nose=[];
+   for(let i=0;i<position.count;i++){
+    const role=deerPatch.array[i*4+2],side=Number(position.getZ(i)>0);
+    if(role===64||role===0)continue;
+    assert.equal(skinIndex.getX(i),2);assert.equal(skinWeight.getX(i),1);
+    assert.equal(deerPatch.getW(i),Number(animal.skeleton.bones[0].name.startsWith('Albino')));
+    if(role===128)nose.push(i);
+    if(role===192)eyes[side].push(i);
+    if(role===255)ears[side].push(i);
+   }
+   for(const eye of eyes){
+    assert(eye.length>0);
+    // Inner corners must reach into the brow. A detached sideways bead
+    // never crosses this section of the cheek.
+    assert(eye.some(i=>Math.abs(position.getZ(i))<.058));
+    assert(eye.some(i=>position.getX(i)>.617));
+   }
+   for(const ear of ears){
+    assert(ear.some(i=>position.getY(i)<1.49));
+    assert(ear.some(i=>position.getY(i)>1.60));
+   }
+   assert(nose.some(i=>position.getX(i)>.782&&position.getY(i)<1.32));
+  }
+ });
+
+ test('concurrent habitats share one deer image and retain the prepared fur detail slot',async t=>{
+  const atlas=new T.Texture(),requests=[];
+  t.mock.method(T.TextureLoader.prototype,'loadAsync',async url=>{requests.push(url);return atlas;});
+  const frame=globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame=fn=>setImmediate(fn);
+  t.after(()=>{if(frame)globalThis.requestAnimationFrame=frame;else delete globalThis.requestAnimationFrame;atlas.dispose();});
+  const habitats=await Promise.all(['woods','nashua','shadownook','woodside',null].map(id=>prepareHerd({
+   T,scene:new T.Scene(),terrain:{height:()=>0},mergeGeometries,
+   clearing:id?{id,name:id,x:0,z:0,deer:[{x:0,z:0,yaw:0,scale:1}]}:undefined
+  })));
+  assert.equal(requests.length,1);assert.match(requests[0],/deerWhitetail\.webp$/);
+  assert.equal(atlas.colorSpace,T.SRGBColorSpace);
+  const fallback=compile(fixture.near[0].material);
+  for(const {group} of habitats){
+   t.after(()=>{for(const resources of Object.values(residentResources(group)))for(const item of resources)item.dispose();});
+   const coat=group.children.find(o=>o.isSkinnedMesh).material;
+   const shader=compile(coat);
+   assert.equal(coat.deerSkin,atlas);assert.equal(shader.uniforms.skinColor.value,atlas);
+   assert.equal(shader.uniforms.skinDetail.value,fallback.uniforms.skinDetail.value);
+   assert.deepEqual(Object.keys(shader.uniforms).sort(),Object.keys(fallback.uniforms).sort());
+   assert.notEqual(coat.customProgramCacheKey(),fixture.near[0].material.customProgramCacheKey());
+   assert(shader.vertexShader.includes('vDeerPatch=deerPatch;'));
+   assert(shader.fragmentShader.includes('vDeerModelPosition'));
+  }
+  assert.notEqual(compile(fixture.near[0].material).uniforms.skinColor.value,atlas);
  });
 
  test('construction releases merged source geometries and abandoned materials without disposing resident resources',()=>{

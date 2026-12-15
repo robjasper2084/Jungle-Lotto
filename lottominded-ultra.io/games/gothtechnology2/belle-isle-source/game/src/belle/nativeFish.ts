@@ -1,3 +1,4 @@
+import {fishGeometry,fishMaterial,onFishApproach} from './freshwaterFish.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {inside,segment,type ParkMap,type ParkTerrain} from './terrain.ts';
@@ -174,6 +175,21 @@ export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shel
   const mesh=new T.InstancedMesh(geometry,material,capacity);mesh.name=NATIVE_FISH[species].name+' · LOD '+lod;mesh.count=0;mesh.visible=false;mesh.frustumCulled=true;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.boundingSphere=new T.Sphere(new T.Vector3(),0);scene.add(mesh);
   return {species,lod,mesh,phase};
  }));
+ let disposed=false;
+ const approach=onFishApproach(art=>{
+  if(disposed)return;
+  const near=pools.filter(p=>p.lod===0);
+  const old=new Set(near.map(p=>p.mesh.material));
+  const materials=[fishMaterial(art,0,time,'fishPhase'),fishMaterial(art,1,time,'fishPhase')];
+  for(const p of near){
+   const geometry=fishGeometry(art,NATIVE_FISH[p.species].name,'z');
+   geometry.setAttribute('fishPhase',p.phase);
+   p.mesh.geometry.dispose();p.mesh.geometry=geometry;
+   p.mesh.material=materials[p.species==='perch'?0:1];
+  }
+  for(const material of old)if(!pools.some(p=>p.mesh.material===material))material.dispose();
+  viewKey='';
+ });
  const envelopes=schools.map(s=>new T.Sphere(new T.Vector3(s.x,s.waterY-s.depth*.5,s.z),Math.hypot(s.radius+NATIVE_FISH[s.species].length,s.depth)+.4));
  const stats={plannedFish:schools.reduce((n,s)=>n+s.count,0),plannedSchools:schools.length,visible:0,schools:0,draws:0,triangles:0,species:[...new Set(schools.map(s=>NATIVE_FISH[s.species].name))],visibleSpecies:[] as string[],culledSchools:0,poseUpdates:0,clock:0};
  let quality='high',previous:number|undefined,lastPose=-Infinity,wasRunning=false;
@@ -223,8 +239,9 @@ export function addNativeFish(scene:T.Scene,map:ParkMap,terrain:ParkTerrain,shel
     }
     if(visible){pool.mesh.boundingSphere!.union(envelopes[si]);stats.schools++;stats.visible+=visible;if(!stats.visibleSpecies.includes(NATIVE_FISH[s.species].name))stats.visibleSpecies.push(NATIVE_FISH[s.species].name);}
    }
-   for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.phase.needsUpdate=true;stats.draws++;stats.triangles+=p.mesh.count*p.mesh.geometry.attributes.position.count/3;}}
+   for(const p of pools){p.mesh.visible=p.mesh.count>0;if(p.mesh.visible){p.mesh.instanceMatrix.needsUpdate=true;p.phase.needsUpdate=true;stats.draws++;stats.triangles+=p.mesh.count*(p.mesh.geometry.index?.count??p.mesh.geometry.attributes.position.count)/3;
+    if(p.lod===0)approach();}}
   },
-  dispose(){detail?.dispose();for(const p of pools){p.mesh.removeFromParent();p.mesh.dispose();p.mesh.geometry.dispose();p.mesh.material.dispose();}}
+  dispose(){if(disposed)return;disposed=true;detail?.dispose();for(const p of pools){p.mesh.removeFromParent();p.mesh.dispose();p.mesh.geometry.dispose();}for(const material of new Set(pools.map(p=>p.mesh.material)))material.dispose();}
  };
 }
