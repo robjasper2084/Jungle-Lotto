@@ -30,6 +30,7 @@ export class Swimmer extends SwimMotion{
  readonly state=document.createElement('output');
  private burst:ReturnType<typeof waterBurst>;
  wet=false;
+ private headSubmerged=false;
  readonly submerged:ReturnType<typeof swimOptics>;
  private weight=0;
  private phase=0;
@@ -58,6 +59,7 @@ export class Swimmer extends SwimMotion{
   const level=wet?this.datum(p.x,p.z):0, entered=wet&&p.y<level+.08;
   this.burst(p,dt,entered&&!this.accepted,0,0,level);this.accepted=entered;
   this.wet=wet;
+  this.headSubmerged=wet&&p.y+1.55<level;
   const hidden=!entered||!show;
   if(this.tray.hidden!==hidden)this.tray.hidden=hidden;
   if(!wet){this.weight=0;this.message='';this.clearVertical();return}
@@ -108,5 +110,7 @@ export class Swimmer extends SwimMotion{
    camera.fov=60-depth*(12+(reduced?0:Math.sin(this.phase)*.48));
    camera.updateProjectionMatrix();
   }
+  // The chase camera can be above water while the swimmer is still below it.
+  return below||this.headSubmerged;
  }
 }

@@ -1,5 +1,9 @@
 # Belle Isle test evidence
 
+## Birdsong in submersibles and underwater · PR #399 · 2026-12-15
+
+GPT-6 Codex tested the audio changes based on 3c9d4e0b. TypeScript and 97 focused tests passed. Simulated Web Audio nodes verified recorded calls, delayed decoding, procedural fallback chirps, spatial stereo and eight-channel output. The swimming test covers an above-water chase camera during a dive and the return to the surface. A separate check of the cabin audio branch passed 16 combinations of vessel, depth, pause and river audio availability. No physical speaker or device listening test was performed.
+
 ## Electric unicycle mirrors · PR #399 · 2026-12-15
 
 GPT-6 Codex tested the mirror changes based on 92099b1c. TypeScript and 117 focused tests passed, including race physics, split-screen mirror captures, co-op seat selection and wheel controls. A separate check of the solo render branch covered all five wheel profiles with reduced motion on and off. The race renderer is unchanged. These were local logic and renderer tests. No new FPS or device measurement was taken.

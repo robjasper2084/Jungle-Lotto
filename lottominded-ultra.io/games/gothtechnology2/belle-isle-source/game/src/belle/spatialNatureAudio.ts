@@ -33,6 +33,7 @@ function validListener(listener:SpatialListener|undefined):listener is SpatialLi
 }
 /** Shares NatureAudio's context, gesture, focus, mute and capture lifecycle. */
 export class SpatialNatureAudio{
+ private birdsMuted=false;
  readonly output:GainNode;private voices:Voice[]=[];private last=-Infinity;private lastListener=-Infinity;private disposed=false;private silent=true;
  private readonly c:AudioContext;private readonly field:SpatialField;private speakers?:SpatialSpeakerOutput;private outputRequest:OutputMode='stereo';
  readonly diagnostics={active:0,maxVoices:4,maxRaysPerUpdate:4,intervalMs:250,listenerHz:30,mode:'HRTF stereo preview',outputChannels:2,deviceMaxChannels:0};
@@ -70,9 +71,21 @@ export class SpatialNatureAudio{
   if(!validListener(listener)||!Number.isFinite(volume)||!active||indoors||volume<=0||this.c.state!=='running'){this.silence();return;}
   this.setListener(listener);
   const t=this.c.currentTime;
+  // Bird calls can stop between habitat scans. Flush both stereo and discrete
+  // speaker gains so a head turn cannot bring the previous emitter back.
+  if(this.birdsMuted!==(birds===0)){
+   this.birdsMuted=birds===0;
+   if(this.birdsMuted){
+    const bird=this.voices.find(v=>v.kind==='birds')!;
+    if(bird.level>.001)this.diagnostics.active--;
+    bird.gain.gain.cancelScheduledValues(t);bird.gain.gain.setValueAtTime(0,t);
+    bird.id='';bird.point=undefined;bird.level=0;this.speakers?.silence('birds');
+   }
+  }
   if(t>=this.last&&t-this.last<.25)return;this.last=t;this.silent=false;
   const emitters=this.field.emitters(listener),activity=seasonalBiomeMix(hour,month);this.diagnostics.active=0;
   for(const v of this.voices){
+   if(v.kind==='birds'&&this.birdsMuted)continue;
    const e=emitters.find(s=>s.kind===v.kind);
    if(!e){v.gain.gain.setTargetAtTime(0,t,.08);v.id='';v.point=undefined;v.level=0;this.speakers?.silence(v.kind);continue;}
    const switched=v.id!==e.id;
