@@ -18,4 +18,3 @@ export function bridgePlate(car:'gray'|'red'|'chrysler'){
  face.rotation.set(rake,Math.PI,0);
  return face;
 }
-

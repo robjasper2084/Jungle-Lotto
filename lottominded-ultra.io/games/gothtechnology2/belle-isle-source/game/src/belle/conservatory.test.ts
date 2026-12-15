@@ -1,12 +1,53 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {ENCLOSED_SHELTERS} from './referenceSites.ts';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
+import {HoverController} from './hoverController.ts';
+import {hoverProfileForVehicle} from './hoverThrustProfile.ts';
+import {isJetson} from './vehicles/jetsonFootprint.ts';
+import {aquariumWorld} from './aquarium.ts';
 import {greenhouseWorld,greenhouseInside,greenhouseRoom,greenhouseBlocked} from './conservatory.ts';
 import {POND_GATE as gate,POND_GATE_POSTS,POND_GATE_PANELS} from './pondGatePlan.ts';
 import {repairPondGate,legacyPondFenceIndices,LEGACY_POND_IRON,REPAIRED_POND_IRON} from './pondGateVisual.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const map=JSON.parse(fs.readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap,c=map.conservatory!,terrain=new ParkTerrain(map);
+test('flight sweeps clear the lower glasshouses and still hit both roofs on descent',()=>{
+ const down={x:0,y:-1,z:0};
+ for(const [point,roof] of [[greenhouseWorld(c,0,0),28],[greenhouseWorld(c,0,-20),10],
+   [greenhouseWorld(c,16,0),10],[aquariumWorld(map.aquarium!,0,0),13.6]] as const){
+  const hit=terrain.raycastFlight({...point,y:35},down,35,1.02);
+  assert.ok(hit!==null&&Math.abs(35-hit-roof)<.2,'roof near '+roof+' at '+JSON.stringify(point));
+ }
+ for(const v of [-32,-20,20,35]){
+  const origin=greenhouseWorld(c,-12,v);
+  assert.equal(terrain.raycastFlight({...origin,y:12},{x:Math.cos(c.yaw),y:0,z:-Math.sin(c.yaw)},24,2.8),null);
+ }
+});
+test('Jetson clears the eaves when launching from the road between the two landmarks',()=>{
+ const start={x:1356.595,z:1177.497,heading:-3.047};
+ const sim=new HoverController(terrain,start,undefined,'jetson');
+ assert.ok(sim.canPlaceJetson(start));
+ for(let frame=0;frame<180;frame++){
+  sim.advance(1/30,{throttle:0,steer:0,lift:1,brake:false,boost:false});
+  assert.ok(!sim.collision,'obstruction at '+sim.pose.y);
+ }
+ assert.ok(sim.pose.y>28);
+});
+for(const vehicle of ['hoverbike','jetson','jetson:maverick']){
+ test(vehicle+' flies across the Palm House, Show House and Aquarium without braking',()=>{
+  const start=greenhouseWorld(c,-24,0),end=greenhouseWorld(c,50,0);
+  const heading=Math.atan2(end.x-start.x,end.z-start.z);
+  const sim=new HoverController(terrain,{...start,heading},undefined,hoverProfileForVehicle(vehicle,true),isJetson(vehicle));
+  assert.ok(sim.startFlight({...start,heading,y:terrain.height(start.x,start.z)+28}));
+  const input={throttle:1,steer:0,lift:0,brake:false,boost:true,reducedMotion:true};
+  for(let frame=0;frame<180;frame++){
+   const p=sim.advance(1/30,input);
+   assert.ok(!sim.collision&&!sim.hazard,'unexpected contact or warning at '+p.x+', '+p.y+', '+p.z);
+   if(p.x>=end.x)return;
+  }
+  assert.fail('did not clear both buildings');
+ });
+}
 test('greenhouse main entrance is open in both directions; adjacent glass blocks',()=>{
  for(const [u,v,du,dv,want] of [[-24,0,1,0,false],[-9,0,-1,0,false],[-24,3,1,0,true]] as const){
   const p=greenhouseWorld(c,u,v),q=greenhouseWorld(c,u+du,v+dv);

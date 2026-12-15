@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
 import {createHash} from 'node:crypto';
 import fixture from '../../scripts/production-source-projection-20261209.json' with {type:'json'};
+import landmarkFlight from '../../scripts/landmark-flight-source-projection.json' with {type:'json'};
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
@@ -13,7 +14,7 @@ import exploration from '../../scripts/river-exploration-source-projection-20261
 import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 type Projection={integratedBlob:string;previousBlob:string;edits:{offset:number;length:number;currentText:string;previousText:string}[]};
-const inputs:Readonly<Partial<Record<string,Projection>>>=fixture.inputs;
+const inputs:Readonly<Partial<Record<string,Projection>>>={...fixture.inputs,...landmarkFlight.inputs};
 const blob=(bytes:Buffer)=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
 export const productionProjectionInputs=inputs;
 function reverseExact(file:string,bytes:Buffer,projection:Projection|undefined):Buffer{

@@ -213,4 +213,3 @@ export function chryslerBody(root,parts,material,cabin){
   dispose(){equipment.dispose();roofGlass.dispose()}
  };
 }
-

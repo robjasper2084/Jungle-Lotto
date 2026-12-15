@@ -189,4 +189,3 @@ export function disposeMirrors(renderer:T.WebGLRenderer){
  for(const rig of sets.get(renderer)?.values()??[])rig.dispose();
  sets.delete(renderer);
 }
-

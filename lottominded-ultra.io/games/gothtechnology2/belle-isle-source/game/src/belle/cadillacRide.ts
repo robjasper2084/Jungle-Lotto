@@ -86,6 +86,7 @@ export class CadillacRide {
   // Both camera and stereo use the fitted cabin's sprung coordinate system.
   get dashboardMount(){return this.interiorEye.parent!;}
   audioThrottle=0;
+  audioIgnition=Symbol();
   get label(){return roadId(this.variant)?carNames[this.variant]:'Cadillac';}
   riding=false;
   constructor(readonly model:T.Group,private terrain:ParkTerrain,occupants?:{hero?:T.Object3D;dog:GLTF;heroClips?:T.AnimationClip[]},readonly variant:CadillacVariant='cadillac',controller?:CarController){
@@ -148,6 +149,7 @@ export class CadillacRide {
     const p=this.fromStation?station:this.road?roadStart():this.findClearLane(spawn);
     if(!this.sim.reset(p.x,p.z,p.heading))throw Error('No clear pavement for Cadillac');
     if(this.fromStation&&this.model.parent)this.model.parent.userData.hqBorrower=this.model.uuid;
+    this.audioIgnition=Symbol();
     this.sim.engine=true;this.sim.selectGear('D');this.riding=this.model.visible=true;
     this.doorAngle=0;this.doorOpen=this.exiting=this.inspectTrunk=false;this.pitch=this.heave=this.travel=this.lastSpeed=0;
     this.road?.panels?.reset();this.access?.reset();this.trunk?.setOpen(0);this.followPlate();this.switchHydraulics?.reset();
@@ -242,7 +244,8 @@ export class CadillacRide {
     if(!this.riding)return;
     if(this.road&&input.gas>0&&!this.exiting){this.doorOpen=false;this.road.panels?.closeAll(false);this.inspectTrunk=false;}
     this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input,this.hydraulics?.handling);
-    this.audioThrottle=this.exiting?0:input.gas;
+    const inGear=this.sim.gear==='D'||this.sim.gear==='R';
+    this.audioThrottle=this.exiting?0:this.variant.startsWith('chrysler')&&inGear?this.sim.engineLoad:input.gas;
     this.present(dt,night,reduced,keys,hydraulicDirection,undefined,input.gas);
   }
   /** Display local, split-screen, or received car state without advancing physics. */
