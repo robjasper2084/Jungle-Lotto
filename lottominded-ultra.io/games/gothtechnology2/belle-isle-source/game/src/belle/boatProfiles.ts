@@ -1,4 +1,7 @@
 export type BoatKind='offshore'|'hydroplane';
+// Model origins in metres relative to sampled water. The simulation already
+// adds pitch and planing lift. Keep each stern immersed at cruising speed.
+export const hullWaterline:Record<BoatKind|'jetski',number>={hydroplane:-.19,offshore:-.079,jetski:-.048};
 /** Research-informed game profiles, not a certified marine engineering model.
  * Reverse/brake are exploration assists. Engine output/turning/drag are modeled.
  * Physical reference sources are recorded in boat-provenance.json. */

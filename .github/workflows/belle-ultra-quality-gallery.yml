@@ -1,0 +1,96 @@
+name: Belle Isle Ultra Cinematic matched quality evidence
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-ultra-quality-gallery.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ultra*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/worldQuality.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/realisticMaterials.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/ultra-*'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: belle-ultra-gallery-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  ULTRA_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ULTRA_SOURCE_SHA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build exact candidate and verify compressed asset bytes
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          node --experimental-strip-types --test src/belle/worldQuality.test.ts src/belle/realisticMaterials.test.ts
+          node --check scripts/ultra-quality-gallery.mjs
+          npm run build
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {execFileSync} from 'node:child_process';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {ultraTextureFiles,verifyUltraTexture} from './scripts/ultra-texture-build.mjs';
+          const sourceSha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+          assert.equal(sourceSha,process.env.ULTRA_SOURCE_SHA);
+          const manifest=JSON.parse(await readFile('dist/asset-manifest.json','utf8'));
+          for(const record of ultraTextureFiles){assert(manifest.includes(record.path));verifyUltraTexture(await readFile('dist/'+record.path),record);}
+          const indexSha256=createHash('sha256').update(await readFile('dist/index.html')).digest('hex');
+          await writeFile('dist/ultra-build-receipt.json',JSON.stringify({sourceSha,indexSha256,textures:ultraTextureFiles})+'\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-ultra-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          retention-days: 1
+          if-no-files-found: error
+  matched-native:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [desktop, tablet]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ULTRA_SOURCE_SHA }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-ultra-exact-build
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+      - name: Install native Chrome and the original Playwright harness
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Genuine High, Ultra and restored-High game captures
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          ENV_GALLERY_REQUIRE_METAL: '1'
+          BELLE_ULTRA_LAYOUT: ${{ matrix.layout }}
+        run: node scripts/ultra-quality-gallery.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: belle-ultra-matched-${{ matrix.layout }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/ultra-quality-gallery/${{ matrix.layout }}/
+          if-no-files-found: warn
+          retention-days: 14

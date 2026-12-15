@@ -4,14 +4,13 @@ import {installSharedGeometryBuffers,type SharedGeometryBufferOptions} from './s
 /** The Metal preflight has already submitted the original buffers. Keep
  * those bindings throughout the ride and avoid allocating a second pool. */
 export function prepareDisplayGeometry(renderer:WebGLRenderer,scene:Scene,options:SharedGeometryBufferOptions,
- appleMetal:boolean,nativeIpadHigh:()=>boolean,quality:EventTarget){
+ appleMetal:boolean,nativeDisplay:()=>boolean,quality:EventTarget){
  if(appleMetal)return;
  const buffers=installSharedGeometryBuffers(renderer,scene,options);
- if(nativeIpadHigh()){
-  // The tablet's High preset uses the authored buffers. Prepare shared pages
-  // only when the player first selects a preset that can draw them.
+ if(nativeDisplay()){
+  // Prepare shared pages only when a preset can actually draw them.
   const prepareAfterQualityChange=()=>{
-   if(nativeIpadHigh())return;
+   if(nativeDisplay())return;
    quality.removeEventListener('change',prepareAfterQualityChange);
    buffers.prepare();
   };

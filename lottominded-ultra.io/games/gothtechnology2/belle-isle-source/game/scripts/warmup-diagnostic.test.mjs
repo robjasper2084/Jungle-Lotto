@@ -58,6 +58,22 @@ test('guarded transforms parse and preserve the completion window and native bri
  assert.match(instrumentDetroitAssets(detroitAssets),/labelTextureOwner\(renderer,stage,\{assetUrl:url,caller:"streamDetroitArt.load"\}\);\s*await warmObjectTextures\(renderer,stage,epoch\);/);
 });
 
+test('receipt and legacy diagnostic calls preserve metrics and reject ambiguous sources',()=>{
+ const current="timed(metrics,'reflectionCpuMs',()=>reflect.call(entry));checkEntry(entry,receipt);";
+ const original='reflect.call(entry);checkEntry(entry,receipt);';
+ for(const sample of [original,current]){
+  const tagged=instrumentPrograms(sample);
+  assert.equal(tagged.split('explicitReflection').length,2);
+  assert.equal(tagged.includes('reflectionCpuMs'),sample===current);
+  assert.throws(()=>instrumentPrograms(sample+sample),/anchor/);
+ }
+ assert.throws(()=>instrumentPrograms(current+original),/anchor/);
+ assert.throws(()=>instrumentPrograms(current.replace('reflect.call','changed.call')),/anchor/);
+ const tagged=instrumentWarmup(warmup);
+ assert.equal(tagged.includes('verifyWarmDrawPrograms(renderer,epoch,receipt.programs)'),warmup.includes('verifyWarmDrawPrograms(renderer,epoch,receipt.programs)'));
+ assert.throws(()=>instrumentWarmup(warmup.replace('gate.submitted()','gate.changed()')),/anchor/);
+});
+
 test('legacy and scoped color observations parse without substituting either original render call',()=>{
  for(const [shape,source] of Object.entries(colorSources)){
   const result=instrumentWarmup(source),call=colorCalls[shape];

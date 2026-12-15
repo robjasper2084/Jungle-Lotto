@@ -21,6 +21,7 @@ class Listener extends Position{forwardX=new Param();forwardY=new Param();forwar
 function fixture(){
  const sources:Source[]=[],gains:Gain[]=[],panners:Position[]=[],filters:Filter[]=[];
  const c={sampleRate:8000,currentTime:0,state:'running',destination:Object.assign(new GraphNode(),{maxChannelCount:8}),listener:new Listener(),
+  createChannelMerger:()=>new GraphNode(),
   createGain(){const x=new Gain();gains.push(x);return x;},createBufferSource(){const x=new Source();sources.push(x);return x;},
   createBiquadFilter(){const x=new Filter();filters.push(x);return x;},createPanner(){const x=new Position();panners.push(x);return x;},
   createBuffer(_channels:number,length:number,_rate:number){const data=new Float32Array(length);return {getChannelData:()=>data};}};
@@ -31,6 +32,20 @@ function fixture(){
  const update=(hour=7,active=true,indoors=false)=>audio.update(pose,hour,7,1,1,active,indoors);
  return {audio,c,pose,update,sources,gains,panners,filters,get reads(){return reads;},get rays(){return rays;},setEmitters(v:BiomeEmitter[]){emitters=v;}};
 }
+test('muting birds between habitat scans cuts stereo and surround calls but preserves water',()=>{
+ const f=fixture();f.audio.configureOutput('surround');f.update();
+ assert.equal(f.audio.diagnostics.outputChannels,8);
+ const bird=f.gains[1].gain,channels=f.gains.slice(5,13),water=f.gains[3].gain;
+ assert(bird.value>0&&channels.some(g=>g.gain.value>0)&&water.value>0);
+ f.c.currentTime=.01;f.audio.update(f.pose,7,7,1,0,true,false);
+ assert.equal(f.reads,1);assert.equal(bird.value,0);assert.equal(bird.events.at(-1)?.kind,'set');
+ f.c.currentTime=.07;f.audio.setListener(f.pose);
+ assert(channels.every(g=>g.gain.value===0));assert(water.value>0);
+ f.c.currentTime=.3;f.audio.update(f.pose,7,7,1,0,true,false);
+ assert.equal(bird.value,0);assert(channels.every(g=>g.gain.value===0));
+ f.c.currentTime=.6;f.update();assert(bird.value>0&&channels.some(g=>g.gain.value>0));
+ f.audio.dispose();
+});
 test('four reusable voices, listener movement independent of the four-ray search',()=>{
  const f=fixture();f.update();assert.equal(f.sources.length,4);assert.equal(f.reads,1);assert.equal(f.rays,4);
  f.c.currentTime=.02;f.pose.forward.x=1;f.audio.setListener(f.pose);assert.equal(f.c.listener.forwardX.value,0);

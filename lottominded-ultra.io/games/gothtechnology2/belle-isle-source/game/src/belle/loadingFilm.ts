@@ -1,7 +1,36 @@
-import {chapterSeconds,loadingStory,type Shot} from './loadingDirector.ts';
+import {chapterSeconds,changesLocation,loadingStory,type Shot} from './loadingDirector.ts';
+import {reelAudio} from './reelAudio.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'pier-call':new URL(base+'pier-call.mp4',document.baseURI).href,
+ 'starting-line':new URL(base+'starting-line.mp4',document.baseURI).href,
+ 'tower-run':new URL(base+'tower-run.mp4',document.baseURI).href,
+ 'skyward':new URL(base+'skyward.mp4',document.baseURI).href,
+ 'golden-hour':new URL(base+'golden-hour.mp4',document.baseURI).href,
+ 'rendezvous':new URL(base+'rendezvous.mp4',document.baseURI).href,
+ 'night-crossing':new URL(base+'night-crossing.mp4',document.baseURI).href,
+ 'bridge-lights':new URL(base+'bridge-lights.mp4',document.baseURI).href,
+ 'shutter-rush':new URL(base+'shutter-rush.mp4',document.baseURI).href,
+ 'river-life':new URL(base+'river-life.mp4',document.baseURI).href,
+ 'first-frame':new URL(base+'first-frame.mp4',document.baseURI).href,
+ 'motorcade':new URL(base+'motorcade.mp4',document.baseURI).href,
+ 'bridge-convoy':new URL(base+'bridge-convoy.mp4',document.baseURI).href,
+ 'deer-camera':new URL(base+'deer-camera.mp4',document.baseURI).href,
+ 'cast-off':new URL(base+'cast-off.mp4',document.baseURI).href,
+ 'wake-pack':new URL(base+'wake-pack.mp4',document.baseURI).href,
+ 'river-escort':new URL(base+'river-escort.mp4',document.baseURI).href,
+ 'twin-dive':new URL(base+'twin-dive.mp4',document.baseURI).href,
+ 'river-depths':new URL(base+'river-depths.mp4',document.baseURI).href,
+ 'surfacing':new URL(base+'surfacing.mp4',document.baseURI).href,
+ 'race-camera':new URL(base+'race-camera.mp4',document.baseURI).href,
+ 'photo-finish':new URL(base+'photo-finish.mp4',document.baseURI).href,
+ 'caddy-camera':new URL(base+'caddy-camera.mp4',document.baseURI).href,
+ 'hydraulics':new URL(base+'hydraulics.mp4',document.baseURI).href,
+ 'fountain-turn':new URL(base+'fountain-turn.mp4',document.baseURI).href,
+ 'island-bank':new URL(base+'island-bank.mp4',document.baseURI).href,
+ 'homebound':new URL(base+'homebound.mp4',document.baseURI).href,
+ 'last-frame':new URL(base+'last-frame.mp4',document.baseURI).href,
  'three-wheel':new URL(base+'three-wheel.mp4',document.baseURI).href,
  formation:new URL(base+'formation.mp4',document.baseURI).href,
  'bridge-chase':new URL(base+'bridge-chase.mp4',document.baseURI).href,
@@ -29,8 +58,11 @@ const assets:Record<Shot,string>={
  sprint:new URL(base+'sprint.mp4',document.baseURI).href,
  city:new URL(base+'city.mp4',document.baseURI).href
 };
-// Native iPad playback emits ended once per shot. Only overlap the island
-// assembly, and keep the full handoff as the fallback for Skip or no motion.
+export function automaticOpening(query:URLSearchParams){
+ return !query.has('story')&&!query.has('reel')&&query.get('loading')!=='preserve';
+}
+// Only overlap island assembly. Native iPad playback can also wait one
+// chapter. Skip and reduced motion retain the cover-paint handoff.
 export async function waitForIslandAssembly(video:HTMLVideoElement|null,handoff:Promise<void>,automatic=false){
  if(!video)return handoff;
  // The visible coastline already covers assembly. The decoder still hands
@@ -83,6 +115,25 @@ export function loadingFilm(screen:HTMLElement){
  // Three five-second sweeps of the original SVG coastline. Buffer the bridge
  // concurrently, counting only time spent in the visible, running opening.
  let traceRemaining=15000,traceTimer=0,traceStart=0,firstPaint=0;
+ let sound:ReturnType<typeof reelAudio>|undefined,veil:HTMLElement|undefined,frame=0;
+ function position(){
+  if(traceRemaining)return {shot:'map' as const,seconds:(15000-traceRemaining+(traceTimer?performance.now()-traceStart:0))/1000,
+   next:order[0],playing:!paused&&!document.hidden};
+  return {shot:order[index],seconds:(video?.currentTime??0)-(native?0:starts[index]),next:order[index+1],
+   playing:!!video&&started&&!video.paused&&!paused&&!document.hidden&&video.readyState>=3};
+ }
+ // Dip at changes of location. Keep action cuts continuous with one decoder.
+ function frameCue(_now:number,meta:VideoFrameCallbackMetadata){
+  if(!video||!veil)return;
+  let i=index;
+  if(!native)while(i+1<count&&meta.mediaTime>=starts[i+1])i++;
+  const elapsed=meta.mediaTime-(native?0:starts[i]),remaining=chapterSeconds(order[i])-elapsed;
+  const fadeIn=i>0&&changesLocation(order[i])?1-elapsed/.32:0;
+  const fadeOut=i+1<count&&changesLocation(order[i+1])?1-remaining/.31:0;
+  const opacity=String(Math.max(0,Math.min(.93,Math.max(fadeIn,fadeOut))));
+  if(veil.style.opacity!==opacity)veil.style.opacity=opacity;
+  frame=video.requestVideoFrameCallback(frameCue);
+ }
  function updateTrace(){
   if(traceTimer){
    clearTimeout(traceTimer);traceTimer=0;
@@ -113,14 +164,19 @@ export function loadingFilm(screen:HTMLElement){
   if(!video||done)return;
   if(traceRemaining)updateTrace();
   watchProgress();
-  if(paused||document.hidden)video.pause();
+  if(paused||document.hidden){video.pause();sound?.stop();}
   else if(started)void video.play().catch(error=>{if(error.name!=='AbortError')handoff();});
+  else sound?.sync();
  }
  function release(){
   if(firstPaint)cancelAnimationFrame(firstPaint);
   clearTimeout(traceTimer);
   worker?.terminate();worker=undefined;
+  if(sound&&video)video.removeEventListener('playing',sound.sync);
+  sound?.dispose();sound=undefined;veil?.remove();veil=undefined;
   if(video){
+   if(frame)video.cancelVideoFrameCallback(frame);
+   video.onwaiting=null;video.onpause=null;
    video.onerror=null;video.onended=null;video.onplaying=null;
    video.pause();video.removeAttribute('src');video.srcObject=null;video.load();video.remove();video=undefined;
   }
@@ -189,6 +245,17 @@ export function loadingFilm(screen:HTMLElement){
   skip=document.createElement('button');skip.type='button';skip.textContent='Skip scenes';
   skip.id='skip-scenes';skip.onclick=handoff;
   screen.querySelector('#startup-motion')?.before(skip);
+  if('AudioContext' in window&&'Worker' in window){
+   const button=document.createElement('button');button.type='button';button.id='reel-sound';
+   button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="mute" d="m16 9 6 6m0-6-6 6"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>';
+   skip.before(button);sound=reelAudio(button,position);
+   video.onwaiting=sound.stop;video.onpause=sound.stop;
+   video.addEventListener('playing',sound.sync);
+  }
+  if(typeof video.requestVideoFrameCallback==='function'){
+   veil=document.createElement('div');veil.className='reel-dip';veil.setAttribute('aria-hidden','true');
+   video.after(veil);frame=video.requestVideoFrameCallback(frameCue);
+  }
   video.oncanplay=showChapter;
   video.ontimeupdate=()=>{
    if(!video||done)return;
@@ -197,13 +264,19 @@ export function loadingFilm(screen:HTMLElement){
     let next=index;
     while(next+1<count&&video.currentTime>=starts[next+1])next++;
     while(next>0&&video.currentTime<starts[next])next--;
-    if(index!==next)label(next);
+    // A MediaSource reel has only one ended event for the entire cut.
+    if(finishChapter&&next>index){handoff();return;}
+    if(index!==next){
+     label(next);
+     worker?.postMessage({chapter:next,time:video.currentTime});
+    }
    }
    // Use playback time for both the continuous stream and native iPad clips.
    // The closing title holds through the aerial shot into the menu.
+   sound?.sync();
    const seconds=video.currentTime-(native?0:starts[index]);
    title?.classList.toggle('on-screen',!!titles[order[index]]&&seconds>=.5&&
-    (seconds<4.8||order[index]==='last-light'));
+    (seconds<Math.min(4.8,chapterSeconds(order[index])-.55)||order[index]==='bridge-lights'));
   };
   video.onended=handoff;video.onerror=fallback;
   document.addEventListener('visibilitychange',play);
@@ -230,10 +303,9 @@ export function loadingFilm(screen:HTMLElement){
   // Choosing a ride during the splash uses the same decoder cleanup as Skip.
   // Full island shader preparation still waits for the cover paint.
   skip:handoff,
-  // Only the automatic native loading reel follows island readiness.
   // Finish the current shot, keeping explicitly requested cuts intact.
   islandAssembled(){
-   if(ipad&&native&&!query.has('story')&&!query.has('reel')&&query.get('loading')!=='preserve')finishChapter=true;
+   if(automaticOpening(query))finishChapter=true;
   },
   async prepareGraphics(){
    waiting=true;

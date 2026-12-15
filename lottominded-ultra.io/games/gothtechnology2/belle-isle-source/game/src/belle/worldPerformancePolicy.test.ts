@@ -184,6 +184,13 @@ test('authored static world batches keep exact transforms, native ray hits and d
  mesh.visible=true;assert.deepEqual(hits(),before);assert.deepEqual(lamps.instanceMatrix.array,instanceBytes);assert.deepEqual(geometry.getAttribute('position').array,positions);assert.equal(mesh.material,material);assert(mesh.castShadow&&mesh.receiveShadow);geometry.dispose();material.dispose();
 });
 
+test('Ultra increases native sun map resolution without changing High or software',()=>{
+ assert.equal(directionalShadowResolution('high',false,true),2048);
+ assert.equal(directionalShadowResolution('high',false,false),1536);
+ assert.equal(directionalShadowResolution('high',true,true),768);
+ assert.equal(directionalShadowResolution('automatic',false,true),1024);
+});
+
 test('fixed scenery skips only redundant walks and resumes on nested changes',()=>{
  const scene=new T.Scene(),root=new T.Group(),branch=new T.Group(),leaf=new T.Object3D();
  scene.add(root);root.add(branch);branch.add(leaf);scene.matrixAutoUpdate=false;

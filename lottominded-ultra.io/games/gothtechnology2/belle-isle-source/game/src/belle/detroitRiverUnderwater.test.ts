@@ -146,7 +146,7 @@ test('live river dives keep the swimming FOV and leave scene fog and the legacy 
  const {Swimmer}=await import('./swimmer.ts').finally(()=>css.deregister());
  const previous=Object.getOwnPropertyDescriptor(globalThis,'document'),classes=new Set<string>();
  Object.defineProperty(globalThis,'document',{configurable:true,value:{
-  createElement:()=>({style:{},setAttribute(){},append(){}}),
+  createElement:()=>({style:{},dataset:{},setAttribute(){},append(){}}),
   body:{append(){},classList:{contains:(value:string)=>classes.has(value),toggle(value:string,on:boolean){
    if(on)classes.add(value);else classes.delete(value);
   }}},
@@ -154,18 +154,25 @@ test('live river dives keep the swimming FOV and leave scene fog and the legacy 
  t.after(()=>{if(previous)Object.defineProperty(globalThis,'document',previous);else Reflect.deleteProperty(globalThis,'document');});
  const f=fixture(true),fog=new T.FogExp2(0xa6b7bd,.002);
  f.scene.fog=fog;
- const swimmer=new Swimmer(f.scene,{land:()=>false,raycast:()=>null,raycastCamera:()=>null} as unknown as ParkTerrain);
+ const swimmer=new Swimmer(f.scene,{beaches:[],land:()=>false,raycast:()=>null,raycastCamera:()=>null} as unknown as ParkTerrain);
  t.after(()=>{swimmer.submerged.dispose();f.effect.dispose();});
  swimmer.wet=true;
- swimmer.optics(f.camera,true,false);
+ assert.equal(swimmer.optics(f.camera,true,false),true);
  assert.notEqual(f.scene.fog,fog);assert(classes.has('submerged'));
  const fov=f.camera.fov;assert.equal(fov,48);
  swimmer.submerged.end();
- f.camera.fov=60;swimmer.optics(f.camera,true,true);
+ f.camera.fov=60;assert.equal(swimmer.optics(f.camera,true,true),true);
  assert.equal(f.scene.fog,fog);assert(!classes.has('submerged'));assert.equal(f.camera.fov,fov);
- f.camera.position.set(6,.4,6);swimmer.optics(f.camera,true,true);
+ f.camera.position.set(6,.4,6);assert.equal(swimmer.optics(f.camera,true,true),true);
  assert.notEqual(f.scene.fog,fog);assert(classes.has('submerged'));assert.equal(f.camera.fov,fov);
  swimmer.submerged.end();
+ f.camera.position.set(-5,2,0);
+ assert.equal(swimmer.optics(f.camera,true,true),false);
+ const pose={x:-5,y:-2,z:0,footMode:2,speed:0,headingY:0} as Parameters<typeof swimmer.update>[0];
+ swimmer.update(pose,0,true,true);
+ assert.equal(swimmer.optics(f.camera,false,true),true,'chase camera above a diving swimmer');
+ pose.y=-1.27;swimmer.update(pose,0,true,true);
+ assert.equal(swimmer.optics(f.camera,false,true),false,'head back above water');
 });
 
 test('suspended sediment and shafts use the same refracted occluder and bounded water interval',()=>{

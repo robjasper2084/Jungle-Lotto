@@ -1,3 +1,4 @@
+import {reviewedUltraWorldSource} from './ultraWorldSourceProjection.test-support.ts';
 /** Exact test-only reverse projection of known production additions.
  * No application or native evidence path imports this module. Each input and
  * reconstructed output is pinned; an unreviewed edit is returned unchanged so
@@ -37,7 +38,7 @@ const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
 const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
 const ipadStartupInputs:Readonly<Partial<Record<string,Projection>>>=ipadStartup.inputs;
 export function reviewedIpadStartupSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,bytes,ipadStartupInputs[file]);
+ return reverseExact(file,reviewedUltraWorldSource(file,bytes),ipadStartupInputs[file]);
 }
 export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedIpadStartupSource(file,bytes),explorationInputs[file]);

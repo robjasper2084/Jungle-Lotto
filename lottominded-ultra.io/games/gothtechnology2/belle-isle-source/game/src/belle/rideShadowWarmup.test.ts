@@ -5,7 +5,7 @@ import {
  PointLight,SpotLight,type Object3D,type WebGLRenderer
 } from 'three';
 import {WebGLShadowMap} from 'three/src/renderers/webgl/WebGLShadowMap.js';
-import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
+import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows,rideShadowWarmupReceipts} from './rideShadowWarmup.ts';
 import {NatureViewSelection,NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
 
@@ -54,6 +54,9 @@ test('ride warmup submits a bounded depth draw and restores the live renderer',a
   assert.equal(rider.visible,false);assert.equal(lamp.shadow.autoUpdate,false);
   assert.deepEqual(lamp.position.toArray(),[4,6,9]);assert.deepEqual(lamp.target.position.toArray(),[3,0,5]);
   assert.ok(deleted&&fake.shadowMap.needsUpdate);
+  const receipt=rideShadowWarmupReceipts(fake as unknown as WebGLRenderer).at(-1)!;
+  assert.equal(receipt.status,'complete');assert.equal(receipt.x,433);assert.equal(receipt.z,773);
+  assert.equal(receipt.passCount,1);assert.equal(receipt.passes[0].stage,'depth');assert.equal(receipt.passes[0].target,'1x1');assert.equal(receipt.fencePolls,1);
  }finally{previousTarget.dispose();geometry.dispose();mesh.material.dispose();depth.dispose();}
 });
 
@@ -177,6 +180,8 @@ for(const fullLaunchDraw of [false,true])test(`the ${fullLaunchDraw?'full':'scis
  };
  await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,0,0,view,fullLaunchDraw);
  assert.ok(drawn);assert.equal(rider.visible,false);assert.equal(enabled,fullLaunchDraw);
+ const receipt=rideShadowWarmupReceipts(fake as unknown as WebGLRenderer).at(-1)!;
+ assert.equal(receipt.fullLaunchDraw,fullLaunchDraw);assert.equal(receipt.passCount,1);assert.equal(receipt.passes[0].stage,'screen');assert.equal(receipt.passes[0].target,'screen');assert.equal(receipt.fencePolls,1);
  assert.deepEqual(scissor.toArray(),[7,8,900,600]);
 });
 
@@ -280,6 +285,34 @@ for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warm
  }finally{material.dispose();geometry.dispose();}
 });
 
+for(const late of [false,true])test('software depth groups retain the final complete shadow pass and deadline, late='+late,async t=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
+ lamp.castShadow=true;rider.visible=false;scene.add(lamp,lamp.target,rider);
+ const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial()),batches:number[][]=[];
+ let slot=0,retired=0,now=0,target:WebGLRenderTarget|null=null;
+ t.mock.method(performance,'now',()=>now);
+ const gl={isContextLost:()=>false,flush(){},fenceSync:()=>({}),ALREADY_SIGNALED:1,
+  clientWaitSync(){if(late)now+=3001;return 1;},deleteSync(){retired++;}};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{assert.equal(mesh.geometry.drawRange.count,3);batches.at(-1)!.push(slot);};
+ const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  getRenderTarget:()=>target,setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){
+   if(!target)return;
+   assert.equal(retired,batches.length);
+   batches.push([]);
+   for(slot=0;slot<17;slot++)this.renderBufferDirect(view,null!,mesh.geometry,mesh.material,mesh,null!);
+  }};
+ try{
+  const result=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
+  const all=Array.from({length:17},(_,i)=>i);
+  if(late){await assert.rejects(result,/warmup GPU completion timed out/);assert.deepEqual(batches,[all.slice(0,8)]);}
+  else{await result;assert.deepEqual(batches,[all.slice(0,8),all.slice(8,16),all.slice(16),all]);}
+  assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);assert.equal(rider.visible,false);
+  assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
+ }finally{mesh.geometry.dispose();mesh.material.dispose();}
+});
+
 test('software startup submits every original draw in order once and fences each bounded batch',async()=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group();
  const geometry=new BoxGeometry(),material=new MeshBasicMaterial(),mesh=new Mesh(geometry,material);
@@ -377,6 +410,18 @@ test('authored aircraft mesh preparation submits out-of-frustum depth and color 
   assert.deepEqual(calls,[{depth:true,count:3},{depth:false,count:Infinity}]);assert.equal(mesh.geometry.drawRange.count,Infinity);
   assert.equal(rider.visible,false);assert.equal(mesh.frustumCulled,true);assert.equal(fake.renderBufferDirect,draw);assert.equal(target,null);assert.equal(scissorTest,false);assert.deepEqual(scissor.toArray(),[7,8,900,600]);
  }finally{mesh.geometry.dispose();mesh.material.dispose();depth.dispose();}
+});
+
+test('warmup records nested reflection submissions without issuing another render',async()=>{
+ const scene=new Scene(),rider=new Group(),view=new PerspectiveCamera();scene.add(rider);
+ const target=new WebGLRenderTarget(32,16),scissor=new Vector4();let activeTarget:WebGLRenderTarget|null=null,renders=0,fences=0;
+ const fake={shadowMap:{enabled:false},renderBufferDirect(){},getContext:()=>({isContextLost:()=>false,fenceSync:()=>{fences++;return {};},clientWaitSync:()=>1,ALREADY_SIGNALED:1,flush(){},deleteSync(){}}),
+ getRenderTarget:()=>activeTarget,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget:(v:WebGLRenderTarget|null)=>{activeTarget=v;},getScissor:(v:Vector4)=>v.copy(scissor),getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+ render(s:Scene,c:PerspectiveCamera){renders++;if(renders===1){this.setRenderTarget(target);this.render(s,c);this.setRenderTarget(null);}}};
+ const original=fake.render;try{await warmRideShadows(fake as unknown as WebGLRenderer,scene,rider,1,2,view,true);
+ const receipt=rideShadowWarmupReceipts(fake as unknown as WebGLRenderer).at(-1)!;
+ assert.equal(renders,2);assert.equal(fences,1);assert.equal(receipt.passCount,2);assert.equal(receipt.passes[0].nested,true);assert.equal(receipt.passes[0].target,'32x16');assert.equal(receipt.passes[1].nested,false);assert.equal(fake.render,original);
+ }finally{target.dispose();}
 });
 
 for(const [scenario,title] of [

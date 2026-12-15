@@ -1,6 +1,24 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';import {BoatController} from './boatController.ts';import {BOAT_PROFILES,type BoatKind} from './boatProfiles.ts';import {ParkTerrain,type ParkMap} from './terrain.ts';
+import {hullWaterline} from './boatProfiles.ts';
 const openWater={land:()=>false,raycastFlight:()=>null} as unknown as ParkTerrain;
+test('visible hulls keep contact on flat water at the dock and on plane',()=>{
+ // Keel depths below the local origins of the three club meshes.
+ const keel={hydroplane:.655,offshore:.34,jetski:.219};
+ for(const kind of ['hydroplane','offshore','jetski'] as const){
+  for(const flat of [true,false]){
+   const boat=new BoatController(openWater,undefined,kind);
+   if(flat)boat.water.height=()=>0;
+   boat.reset(0,0,0);
+   for(const running of [false,true]){
+    if(running)for(let i=0;i<1800;i++)boat.advance(1/60,1,0,false);
+    const origin=boat.diagnostics().contact.heaveError+hullWaterline[kind];
+    assert.ok(origin-keel[kind]<(flat?-.12:0),kind+' clears the surface');
+    assert.ok(origin>-.4*keel[kind],kind+' sits too deep');
+   }
+  }
+ }
+});
 for(const kind of ['offshore','hydroplane'] as BoatKind[]){
  test(kind+' accelerates, planes, steers, brakes and reverses with finite telemetry',()=>{
   const c=new BoatController(openWater,undefined,kind);c.reset(0,0,0);

@@ -46,9 +46,9 @@ export type WorldPerformanceTier='smooth'|'automatic'|'high';
 export function softwareWebGLRenderer(description:string):boolean{
  return /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(description);
 }
-export function directionalShadowResolution(quality:WorldPerformanceTier,software=false):number{
+export function directionalShadowResolution(quality:WorldPerformanceTier,software=false,ultra=false):number{
  if(software&&quality!=='smooth')return 768;
- return quality==='high'?1536:1024;
+ return quality==='high'?(ultra?2048:1536):1024;
 }
 export function directionalCasterEligible(quality:WorldPerformanceTier,distance:number,radius:number,authored:boolean):boolean{
  if(!authored||quality==='smooth'||!Number.isFinite(distance)||!Number.isFinite(radius))return false;
