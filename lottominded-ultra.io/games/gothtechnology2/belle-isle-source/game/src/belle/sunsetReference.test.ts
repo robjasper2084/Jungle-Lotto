@@ -82,7 +82,9 @@ test('aerial shadows widen gradually without increasing texture resolution or af
  let previous=55;for(let y=0;y<250;y+=.1){const v=photoShadowExtent(y);assert(v>=previous&&v<=170);previous=v;}
  const source=readFileSync(new URL('./islandSky.ts',import.meta.url),'utf8');
  assert(source.includes('key.shadow.mapSize.set(1024,1024)'), 'startup begins at the low-cost 1024px shadow tier');
- assert(source.includes('directionalShadowResolution(q as WorldPerformanceTier)'), 'quality selection sets the final shadow-map budget');
+ assert(source.includes('directionalShadowResolution(q as WorldPerformanceTier,softwareShadow,ultraRendering&&renderer.capabilities.maxTextureSize>=2048)'), 'quality selection sets the final shadow-map budget with explicit Ultra capability');
+ assert.equal(directionalShadowResolution('high',false,true),2048,'Ultra raises only the supported explicit shadow tier');
+ assert.equal(directionalShadowResolution('high',true,true),768,'software shadows retain their existing budget');
  assert.equal(directionalShadowResolution('high'),1536,'High mode retains detailed close-range shadows with fewer texels');
  assert.equal(directionalShadowResolution('automatic'),1024);
  assert.equal(directionalShadowResolution('smooth'),1024);

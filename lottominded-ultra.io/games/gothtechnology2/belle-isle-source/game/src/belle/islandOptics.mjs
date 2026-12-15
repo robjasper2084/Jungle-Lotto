@@ -1,6 +1,7 @@
 import {riverSkyGL,dayRiver} from './riverDay.mjs';
 import {spanGL,spanLight} from './circuit/span.mjs';
 import * as T from 'three';
+import {ultraSurfaceUniform} from './ultraSurfacePolicy.ts';
 import {flowTexture} from './zDetail.mjs';
 
 // Distance to the mapped shoreline is used only for surface tint. Never bathymetry.
@@ -99,7 +100,7 @@ export function prepareOptics(scene,renderer,map,clock,light,sun){
   const bed=kind==='bed'||kind==='shoal',river=kind==='river'||kind==='calm';
   material.customProgramCacheKey=()=>key+'/belle-optics-1/'+kind;
   material.onBeforeCompile=function(sh,r){
-   prior.call(this,sh,r);Object.assign(sh.uniforms,uniforms);
+   prior.call(this,sh,r);Object.assign(sh.uniforms,uniforms,{belleUltraOptics:ultraSurfaceUniform(r)});
    sh.vertexShader='varying vec3 biP;\n'+sh.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
     vec4 biLocal=vec4(transformed,1.);
     #ifdef USE_INSTANCING
@@ -130,7 +131,7 @@ export function prepareOptics(scene,renderer,map,clock,light,sun){
      if(dot(cabin,cabin)<1.)discard;
     }
    `);
-   const intro='uniform vec4 biHelm;uniform sampler2D biSpectrum; varying vec3 biP; uniform float biClock,biLight; uniform vec3 biSun;\n';
+   const intro='uniform vec4 biHelm;uniform sampler2D biSpectrum; varying vec3 biP; uniform float biClock,biLight,belleUltraOptics; uniform vec3 biSun;\n';
    const stage=kind==='calm'?'#include <opaque_fragment>':'#include <lights_physical_fragment>';
    let code=bed?`
     float levelBI=${kind==='bed'?'1.05':'0.'};
@@ -161,6 +162,11 @@ export function prepareOptics(scene,renderer,map,clock,light,sun){
     diffuseColor.rgb*=mix(tintBI(bankMixBI),vec3(.82,.94,1.10),.37*grazingBI);
     diffuseColor.rgb+=vec3(.005,.042,.041)*bankMixBI*(.45+.55*clamp(biSun.y,0.,1.));
     roughnessFactor=clamp(roughnessFactor-.055*strengthBI,.085,1.);
+    // Sharper water highlights near the rider, from existing wave and light data.
+    if(belleUltraOptics>.5){
+     roughnessFactor=max(.085,roughnessFactor-.035*strengthBI);
+     normal=normalize(normal+mat3(viewMatrix)*vec3(driftBI.x,0.,driftBI.y)*strengthBI*.035);
+    }
    `;
    if(kind==='river'&&map.bridge&&sh.fragmentShader.includes('vec2 wave=')){
     Object.assign(sh.uniforms,scene.userData.bridgeReflection);

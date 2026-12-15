@@ -6,7 +6,7 @@ import {WINGMAN} from '../wingman.ts';
 import {coopMappedShadows} from '../worldPerformancePolicy.ts';
 import {cockpitPresentationState} from '../vehicles/cockpitPresentation.ts';
 import * as T from 'three';
-import {drawMirrors} from '../liveMirrors.ts';
+import {clearMirrorStatus,crewMirrorsEnabled,drawMirrors} from '../liveMirrors.ts';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import type {RidePose} from '../../../runtime/ride-core/src/controller.ts';
 import {mountCoopLobby} from './lobby.ts';
@@ -370,6 +370,7 @@ export class CoopSession{
    if(!mappedShadows)renderer.shadowMap.enabled=false;
    world.splitDetail?.(this.actors.length>=3);
    renderer.setScissorTest(true);renderer.autoClear=true;
+   let hasMirrors=false;
    for(const seat of this.actors.map((_,i)=>i as Seat)){
     const actor=this.actors[seat],p=this.simulation.actors[seat].renderPose,r=glViewport(rects[seat],innerHeight);
     for(const a of this.actors)a.setFirstPerson(a===actor&&actor.firstPerson);
@@ -387,8 +388,12 @@ export class CoopSession{
     const worldStart=performance.now();world.update(clock,p.x,p.z,actor.camera,!this.paused&&!this.hooks.blocked());worldMs+=performance.now()-worldStart;
     if(this.actors.length>=3)world.beginSplitView?.(actor.camera);
     const renderStart=performance.now();const matrixStart=renderStart;this.scene.updateMatrixWorld();matrixMs+=performance.now()-matrixStart;const matrixAuto=this.scene.matrixWorldAutoUpdate;this.scene.matrixWorldAutoUpdate=false;try{renderer.render(this.scene,actor.camera);}finally{this.scene.matrixWorldAutoUpdate=matrixAuto;world.endSplitView?.();}renderMs+=performance.now()-renderStart;this.draws[seat]=renderer.info.render.calls;triangles+=renderer.info.render.triangles;
-    if(p.footBlend<.5||actor.vehicleModel)drawMirrors(renderer,this.scene,p,'crew',actor.vehicleModel?2.25:1.3,1.22,seat,true);
+    if(crewMirrorsEnabled(actor.manifest.controller,p.footBlend,!!actor.vehicleModel)){
+     hasMirrors=true;
+     drawMirrors(renderer,this.scene,p,'crew',actor.vehicleModel?2.25:1.3,1.22,seat,true);
+    }
    }
+   if(!hasMirrors)clearMirrorStatus(renderer.domElement);
   }finally{world.endSplitView?.();world.splitDetail?.(false);if(finishCensus)this.overlay.dataset.drawGroups=JSON.stringify(finishCensus());this.actors.forEach((a,i)=>{a.setFirstPerson(false);a.view.rider.visible=oldVisible[i];});renderer.autoClear=auto;renderer.shadowMap.enabled=shadows;renderer.setScissorTest(scissor);renderer.setScissor(this.savedScissor);renderer.setViewport(this.savedViewport);}
   if(this.collectDiagnostics&&this.frames.length){const sorted=this.frames.slice().sort((a,b)=>a-b);this.overlay.dataset.medianFrameMs=sorted[Math.floor(sorted.length*.5)].toFixed(2);this.overlay.dataset.p95FrameMs=sorted[Math.floor(sorted.length*.95)].toFixed(2);}
   if(this.collectDiagnostics){this.overlay.dataset.triangles=String(triangles);this.overlay.dataset.worldMs=worldMs.toFixed(2);this.overlay.dataset.renderMs=renderMs.toFixed(2);this.overlay.dataset.matrixMs=matrixMs.toFixed(2);this.overlay.dataset.shadows=mappedShadows?'mapped':'contact';}

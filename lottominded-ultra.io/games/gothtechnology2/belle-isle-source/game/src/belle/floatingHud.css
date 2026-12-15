@@ -200,32 +200,29 @@ body.belle-float.on-hoverbike #hover-notice{bottom:calc(var(--floor) + 94px);lin
  body.belle-float #reference-hud .reference-readout{width:clamp(96px,17vw,110px);padding:4px;font-size:10px}
  body.belle-float.on-hoverbike #hover-hud:not([data-vehicle=corleo]) .hover-lighting{left:calc(var(--left-edge) + 162px);top:calc(var(--top-edge) + 59px)}
 }
-/* Keep the solo flight readouts clear of the fixed joystick and toolbar.
- * Saved controls and the timed course have their own layout. */
-@media(orientation:landscape) and (max-height:520px){
- body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
-  left:48%;top:var(--top-edge);transform:translateX(-50%);width:clamp(164px,25vw,218px)
+/* Keep the floating hit area below Lock speed, including on short screens. */
+body.belle-float.on-hoverbike.touch-controls:not(.island-trial)[data-joystick-mode=floating] #hover-move-zone:not([data-hud-move-zone]){
+ height:min(45dvh,calc(var(--floor) + var(--pad-w) + 6px));width:min(43vw,calc(var(--stick-x) + var(--pad-w) + 6px))
+}
+body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #camera-capture>#hero-cam-record:not(.belle-hud-control){box-sizing:border-box;max-width:94px}
+@media(orientation:landscape) and (min-width:541px) and (max-height:520px){
+ body.belle-float.on-hoverbike.touch-controls[data-joystick-mode=fixed]:not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
+  left:48%;top:var(--top-edge);width:clamp(158px,25vw,235px);grid-template-columns:auto 1fr auto
  }
 }
-@media(orientation:landscape) and (max-width:700px){
- body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
-  left:var(--left-edge);top:calc(var(--top-edge) + 102px);transform:none;width:166px;padding:1px 4px
+@media(orientation:landscape) and (max-width:540px){
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
+  top:calc(var(--top-edge) + 102px);left:var(--left-edge);transform:none;width:158px;min-width:0;grid-template-columns:auto 1fr auto;gap:2px
  }
- body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-lighting{
-  left:calc(var(--left-edge) + 174px);top:calc(var(--top-edge) + 111px)
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #reference-hud:not([hidden]):not(.reference-competition) .reference-readout{
+  position:absolute;top:calc(var(--radar) + 4px);right:0;left:auto;width:var(--radar);min-width:0;transform:none;max-height:calc(100dvh - var(--floor) - var(--major) - var(--tap) - var(--radar) - var(--top-edge) - 19px);overflow:auto
  }
- body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-actions{
-  left:calc(48% - 70px);transform:none;width:140px;display:grid;grid-template-columns:repeat(3,44px);gap:4px
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud:not([data-vehicle=corleo]) .hover-actions{
+  left:calc(var(--stick-x) + var(--pad-w) + 9px);right:calc(var(--right-edge) + var(--major) + var(--tap) + 11px);width:auto;display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:3px
  }
- body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial)[data-joystick-mode] #jasper-avionics:not(.belle-hud-control){
-  left:auto;right:var(--right-edge);transform:none;bottom:calc(var(--floor) + 124px);max-width:64vw
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud .hover-actions>button:not(#hover-boost,.belle-hud-control){width:100%;padding:2px;min-width:44px}
+ body.belle-float.on-hoverbike.touch-controls[data-joystick-mode]:not(.coop-playing):not(.island-trial) #jasper-avionics:not(.belle-hud-control){
+  left:50%;bottom:calc(var(--floor) + 114px);max-width:calc(100vw - 260px);font-size:9px
  }
- body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial)[data-joystick-mode] #hover-notice{
-  max-width:140px;bottom:calc(var(--floor) + 95px)
- }
-}
-/* Hit targets take precedence over the transparent floating stick surface. */
-body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud .hover-cruise:not(.belle-hud-control){z-index:6}
-body.belle-float.on-hoverbike.touch-controls #camera-capture>#hero-cam-record{
- box-sizing:border-box;max-width:98px;white-space:normal;overflow-wrap:anywhere;padding-inline:6px
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-notice{bottom:calc(var(--floor) + 94px);max-width:135px;line-height:1}
 }

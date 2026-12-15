@@ -251,11 +251,19 @@ test('abort and immediate restart of the same bike cannot cancel the new prepara
  await warmup.prepare(bike,new AbortController().signal);assert.equal(calls,3);
 });
 
-test('a queued cancelled caller cannot lock the scene and an unready driver times out with retry available',async()=>{
+test('a queued cancelled caller cannot lock the scene and an unready driver times out with retry available',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let now=0;
+ t.mock.method(performance,'now',()=>now);
  const {scene,bike,camera}=fixture(),busy:boolean[]=[];let ready=false,calls=0;
  const warmup=new SceneWarmup({compileAsync:()=>{calls++;return ready?Promise.resolve(scene):new Promise<Scene>(()=>{});}},scene,camera,v=>busy.push(v),async()=>{},15);
- const first=warmup.prepare(),failure=assert.rejects(first,/preparation took too long/);
+ const first=warmup.prepare(),failure=assert.rejects(first,/preparation took too long while compiling shader batch/);
  const signal=new AbortController(),queued=warmup.prepare(bike,signal.signal),cancelled=assert.rejects(queued,{name:'AbortError'});signal.abort();
+ await new Promise(resolve=>setImmediate(resolve));
+ now=14;t.mock.timers.tick(14);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls,1);assert.deepEqual(busy,[true]);
+ now=15;t.mock.timers.tick(1);
  await Promise.all([failure,cancelled]);assert.deepEqual(busy,[true,false]);assert.equal(calls,1);
  ready=true;await warmup.prepare(bike);assert.equal(calls,3);assert.deepEqual(busy,[true,false,true,false]);
 });

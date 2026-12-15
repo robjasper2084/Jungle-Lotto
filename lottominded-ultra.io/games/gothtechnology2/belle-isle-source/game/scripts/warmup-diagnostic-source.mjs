@@ -20,6 +20,14 @@ function fresh(source){
  return source;
 }
 
+// The baseline has no receipt. Keep both versions fail-closed if their
+// instrumentation points are missing, duplicated or mixed.
+function observeOne(source,variants){
+ const matches=variants.filter(([anchor])=>source.includes(anchor));
+ if(matches.length!==1)throw Error('Expected one recognized diagnostic source anchor');
+ return once(source,...matches[0]);
+}
+
 export function instrumentWarmup(source){
  source=fresh(source);
  const desktopMetal=source.includes('softwareStartup=false,desktopMetal=false){');
@@ -37,12 +45,16 @@ export function instrumentWarmup(source){
  source=once(source,'else '+colorCall+';','else warmupDiagnostic.measure(fullLaunchDraw?"fullScreenRender":"scissoredScreenRender",()=>'+colorCall.replace('launchView)','launchView!)')+',launchView);');
  source=once(source,'renderer.setRenderTarget(previousTarget,cube,mip);','warmupDiagnostic.measure("restoreRenderTarget",()=>renderer.setRenderTarget(previousTarget,cube,mip));');
  source=once(source,'target?.dispose();','warmupDiagnostic.measure("disposeScratchTarget",()=>target?.dispose());');
- source=once(source,'await verifyWarmDrawPrograms(renderer,epoch);','await warmupDiagnostic.measureAsync("programVerification",()=>verifyWarmDrawPrograms(renderer,epoch));');
+ source=observeOne(source,['',',receipt.programs'].map(extra=>{
+  const call='verifyWarmDrawPrograms(renderer,epoch'+extra+')';
+  return ['await '+call+';','await warmupDiagnostic.measureAsync("programVerification",()=>'+call+');'];
+ }));
  source=once(source,'const startedAt=performance.now(),deadline=startedAt+3000;','const startedAt=performance.now(),deadline=startedAt+3000;\n warmupDiagnostic.fenceWindow(deadline);');
- source=once(source,'if(!gate.submitted())','if(!warmupDiagnostic.measure("fenceSubmission",()=>gate.submitted()))');
+ source=observeOne(source,['if(!gate.submitted())','const submitted=gate.submitted();'].map(anchor=>
+  [anchor,anchor.replace('gate.submitted()','warmupDiagnostic.measure("fenceSubmission",()=>gate.submitted())')]));
  source=once(source,'const complete=gate.ready();','const complete=warmupDiagnostic.measure("fencePoll",()=>gate.ready());');
- source=once(source,'}finally{if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}',
-  '}finally{warmupDiagnostic.fenceDone();if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();}');
+ const cleanup='if(epoch.aborted||gl.isContextLost())gate.forgetLostContext();else gate.clear();';
+ source=once(source,cleanup,'warmupDiagnostic.fenceDone();'+cleanup);
  const args='renderer,scene,rider,x,z,launchView,fullLaunchDraw,forceAuthoredRoot,softwareStartup'+(desktopMetal?',desktopMetal':'');
  return prefix+source+'\n'+signature+'\n return warmupDiagnostic.capture(['+args+'],()=>warmRideShadowsObserved('+args+'),"draw");\n}\n';
 }
@@ -62,8 +74,10 @@ export function instrumentMain(source){
 
 export function instrumentPrograms(source){
  source=fresh(source);
- source=once(source,'reflect.call(entry);checkEntry(entry,receipt);',
-  'warmupDiagnostic.measure("explicitReflection",()=>reflect.call(entry));checkEntry(entry,receipt);');
+ source=observeOne(source,['reflect.call(entry)',"timed(metrics,'reflectionCpuMs',()=>reflect.call(entry))"].map(call=>{
+  const anchor=call+';checkEntry(entry,receipt);';
+  return [anchor,anchor.replace('reflect.call(entry)','warmupDiagnostic.measure("explicitReflection",()=>reflect.call(entry))')];
+ }));
  return prefix+source;
 }
 

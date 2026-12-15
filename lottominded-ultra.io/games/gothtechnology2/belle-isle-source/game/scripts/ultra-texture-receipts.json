@@ -1,0 +1,110 @@
+{
+  "version": 2,
+  "format": "ktx2",
+  "encoder": "Basis Universal 1.16.3 ETC1S q255, comp_level 1, sRGB mipmaps, Y flip, no alpha",
+  "runtimeBytes": 9883020,
+  "archive": {
+    "filename": "belle-ultra-architecture-ktx2.zip",
+    "mediaId": "7a67697f-d2ef-46b7-a928-826eba8715e4",
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_2vm1zUlZVo7Zg51Fx2ETKBgAmnM/7a67697f-d2ef-46b7-a928-826eba8715e4.zip",
+    "bytes": 9883380,
+    "sha256": "7b791926d16f0e2fa027c1529932de26fe8805721e616633f932ae1d2fedb25a"
+  },
+  "files": [
+    {
+      "kind": "concrete",
+      "filename": "concrete-color.ktx2",
+      "bytes": 3417327,
+      "sha256": "c2f2c5bc191ffe982cdb4d3a9df4f1a8b753de8e3a89d06fe30e053d1780e462",
+      "path": "belle/ultra-skins/concrete-color.ktx2",
+      "width": 4096,
+      "height": 4096,
+      "levels": 13,
+      "supercompression": 1,
+      "srgb": true
+    },
+    {
+      "kind": "limestone",
+      "filename": "limestone-color.ktx2",
+      "bytes": 3264153,
+      "sha256": "ab7f9ebf849d98c16e51068a808ab19eef6f179108a8d77a7b134a8cda0ebfca",
+      "path": "belle/ultra-skins/limestone-color.ktx2",
+      "width": 4096,
+      "height": 4096,
+      "levels": 13,
+      "supercompression": 1,
+      "srgb": true
+    },
+    {
+      "kind": "brick",
+      "filename": "brick-color.ktx2",
+      "bytes": 3201540,
+      "sha256": "e577447f1db9d3d2a32b00b8942c50b548d5f4a1ed894330a0b0ef1c9ee82e5f",
+      "path": "belle/ultra-skins/brick-color.ktx2",
+      "width": 4096,
+      "height": 4096,
+      "levels": 13,
+      "supercompression": 1,
+      "srgb": true
+    }
+  ],
+  "sourceWebP": {
+    "version": 1,
+    "format": "webp",
+    "generation": "Higgsfield GPT Image 2.6; 2880-square sources, Lanczos 4096 upscale, low-frequency correction, mirrored smoothstep edge blend, WebP quality 70",
+    "runtimeBytes": 5607190,
+    "files": [
+      {
+        "kind": "concrete",
+        "filename": "concrete-color.webp",
+        "mediaId": "42164a3e-b8a7-42ba-a814-8e61da5e121b",
+        "bytes": 2246166,
+        "sha256": "5933abd719a72e711c0f2e91ca24a2b7e27a977b07426e906a8aff873d9cd1bf",
+        "edge": [
+          2.9425,
+          3.1557
+        ],
+        "width": 4096,
+        "height": 4096,
+        "sourceWidth": 2880,
+        "sourceHeight": 2880,
+        "path": "belle/ultra-skins/concrete-color.webp",
+        "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_2vm1zUlZVo7Zg51Fx2ETKBgAmnM/42164a3e-b8a7-42ba-a814-8e61da5e121b.webp"
+      },
+      {
+        "kind": "limestone",
+        "filename": "limestone-color.webp",
+        "mediaId": "79b645a1-ce8b-4a93-9a6c-aa4b71cae5d9",
+        "bytes": 1772002,
+        "sha256": "088bfd89c49a6b93a8447e8c7644f0289896d4edd6a6cab3e396a1cd62676bac",
+        "edge": [
+          2.5691,
+          2.519
+        ],
+        "width": 4096,
+        "height": 4096,
+        "sourceWidth": 2880,
+        "sourceHeight": 2880,
+        "path": "belle/ultra-skins/limestone-color.webp",
+        "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_2vm1zUlZVo7Zg51Fx2ETKBgAmnM/79b645a1-ce8b-4a93-9a6c-aa4b71cae5d9.webp"
+      },
+      {
+        "kind": "brick",
+        "filename": "brick-color.webp",
+        "mediaId": "88b3d782-6afb-4468-b199-a633a4a8c80b",
+        "bytes": 1589022,
+        "sha256": "fe27b5b319681ba024bc75ad8dcdfe2b941b8aff5d22963b2fc40fe2e1b20c99",
+        "edge": [
+          2.5125,
+          2.5655
+        ],
+        "width": 4096,
+        "height": 4096,
+        "sourceWidth": 2880,
+        "sourceHeight": 2880,
+        "path": "belle/ultra-skins/brick-color.webp",
+        "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_2vm1zUlZVo7Zg51Fx2ETKBgAmnM/88b3d782-6afb-4468-b199-a633a4a8c80b.webp"
+      }
+    ]
+  }
+}

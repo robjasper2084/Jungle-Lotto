@@ -13,6 +13,16 @@ test('the authored hydraulic Cadillac matches its Pages delivery pin',async()=>{
  assert.equal(model.bytes,bytes.length);
  assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
 });
+test('nature delivery pins match the exact source bytes behind Vite filenames',async()=>{
+ const pins=JSON.parse(await readFile(new URL('./naturePins.json',import.meta.url),'utf8'));
+ assert.equal(new Set(pins.files.map(entry=>entry.path)).size,9);
+ for(const entry of pins.files){
+  assert.match(entry.path,/^assets\/[\w-]+\.(webp|jpg|glb)$/);
+  const bytes=await readFile(new URL(entry.source,import.meta.url));
+  assert.equal(bytes.length,entry.bytes,entry.source);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),entry.sha256,entry.source);
+ }
+});
 test('Detroit fleet pins match both GLBs and the unicyclist texture',async()=>{
  const pins=JSON.parse(await readFile(new URL('./fleetModelPins.json',import.meta.url),'utf8'));
  assert.deepEqual(pins.files.map(model=>model.path),['belle/vehicles/speedboat.glb','belle/vehicles/silver-cadillac.glb','shared-textures/3eb32749f2744030d25fb9f4226623ea7d6363b343195a16e6deb614d43ce109.webp']);
@@ -22,7 +32,7 @@ test('Detroit fleet pins match both GLBs and the unicyclist texture',async()=>{
   assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
  }
 });
-const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
+const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','naturePins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
 async function compileClient(production){
  const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
  return import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));

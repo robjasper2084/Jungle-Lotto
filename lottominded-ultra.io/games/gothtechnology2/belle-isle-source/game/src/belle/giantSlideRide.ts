@@ -26,9 +26,12 @@ export class GiantSlideRide {
  private sync(){this.core.clearPendingActions();this.core.controller.writePose(this.core.current);Object.assign(this.core.previous,this.core.current);Object.assign(this.core.renderPose,this.core.current);}
  update(dt:number,enabled:boolean){
   const p=this.core.current,near=Math.hypot(p.x-SLIDE_ENTRY.x,p.z-SLIDE_ENTRY.z)<6;
-  this.button.hidden=!enabled||(!this.active&&!near);
-  this.button.disabled=this.active?this.motion.stage!=='ready':Math.abs(p.speed)>1||p.crashBlend>0;
-  this.button.textContent=!this.active?(Math.abs(p.speed)>1?'Stop to climb the slide':'Climb Giant Slide · E'):this.motion.stage==='ready'?'Slide down · E':this.motion.stage==='climb'?'Climbing stairs · R to leave':'Sliding · R to leave';
+  const hidden=!enabled||(!this.active&&!near);
+  const disabled=this.active?this.motion.stage!=='ready':Math.abs(p.speed)>1||p.crashBlend>0;
+  const label=!this.active?(Math.abs(p.speed)>1?'Stop to climb the slide':'Climb Giant Slide · E'):this.motion.stage==='ready'?'Slide down · E':this.motion.stage==='climb'?'Climbing stairs · R to leave':'Sliding · R to leave';
+  if(this.button.hidden!==hidden)this.button.hidden=hidden;
+  if(this.button.disabled!==disabled)this.button.disabled=disabled;
+  if(this.button.textContent!==label)this.button.textContent=label;
   if(!this.active)return null;
   if(enabled)this.motion.update(dt);
   const m=this.motion;Object.assign(this.pose,m.position,{headingY:m.heading,speed:m.stage==='climb'?m.speed:0,footTime:m.time,footCycle:m.travel/1.45,footPhase:m.travel/1.45%1});

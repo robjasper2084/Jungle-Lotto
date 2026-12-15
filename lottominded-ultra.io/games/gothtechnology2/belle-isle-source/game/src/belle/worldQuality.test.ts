@@ -104,3 +104,20 @@ test('adaptive shadow passes stop and resume with the prepared light layout',()=
   {draw:false,mapped:true},{draw:false,mapped:false},
  ]);
 });
+
+test('Ultra is opt-in, uses High scene detail and restores exact prior preset policies',()=>{
+ const detail:{q:EnvironmentQuality;ultra:boolean}[]=[],pixels:number[]=[];
+ const quality=new WorldQuality((q,_mapped,ultra)=>detail.push({q,ultra}),ratio=>pixels.push(ratio),()=>2);
+ quality.setQuality('high');quality.setQuality('ultra');quality.setBudget(.25);quality.setQuality('ultra');
+ assert.equal(quality.requested,'ultra');assert.equal(quality.effective,'high');assert.equal(quality.ultraActive,true);
+ assert.equal(quality.scale,1);assert.deepEqual(pixels,[1.5,2]);
+ quality.setTabletFlightView(true);quality.setTabletFlightView(false);quality.setQuality('high');quality.setQuality('smooth');
+ assert.deepEqual(pixels,[1.5,2,.72,2,1.5,1]);assert.deepEqual(detail,[{q:'high',ultra:false},{q:'high',ultra:true},{q:'high',ultra:false},{q:'smooth',ultra:false}]);
+});
+test('Ultra has bounded software, touch and low-DPR policies',()=>{
+ const software=new WorldQuality(()=>{},()=>{},()=>2,true);software.setQuality('ultra');
+ assert.equal(software.ultraActive,false);assert.equal(software.effective,'high');
+ const ratios:number[]=[];const touch=new WorldQuality(()=>{},r=>ratios.push(r),()=>3,false,1.5);
+ touch.setQuality('ultra');assert.deepEqual(ratios,[1.5]);
+ const desktop:number[]=[];new WorldQuality(()=>{},r=>desktop.push(r),()=>1).setQuality('ultra');assert.deepEqual(desktop,[1.25]);
+});
