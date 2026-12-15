@@ -45,6 +45,12 @@ export class CarController {
   cruise=0;
   braking=false;
   collided=false;
+  wheelspin=0;
+  driftAngle=0;
+  private locked=false;
+  get skid(){return Math.max(this.wheelspin,Math.abs(this.driftAngle)/.56,this.locked?.68:0);}
+  get rearSpeed(){return this.locked?0:this.pose.speed+this.wheelspin*23;}
+  clearSlip(){this.wheelspin=this.driftAngle=0;this.locked=false;}
   private reverseHold=0;
   private autoReverse=false;
   readonly terrain:CarGround;
@@ -70,13 +76,14 @@ export class CarController {
     const y=this.terrain.height(x,z);
     if(!this.valid(x,z,heading,y))return false;
     this.pose={x,y,z,heading,speed:0,steering:0,pitch:0,roll:0,distance:this.pose.distance};
+    this.clearSlip();this.braking=this.collided=false;
     this.gear='P';this.engineLoad=0;this.cruise=0;this.autoReverse=false;this.reverseHold=0;return true;
   }
   selectGear(gear:CarGear) {
     if(Math.abs(this.pose.speed)>.5)return false;
-    this.pose.speed=0;this.gear=gear;this.cruise=0;this.autoReverse=false;this.reverseHold=0;return true;
+    this.clearSlip();this.pose.speed=0;this.gear=gear;this.cruise=0;this.autoReverse=false;this.reverseHold=0;return true;
   }
-  toggleEngine(){this.engine=!this.engine;this.cruise=0;}
+  toggleEngine(){this.engine=!this.engine;this.cruise=0;this.clearSlip();}
   toggleCruise(){
     if(this.cruise){this.cruise=0;return false;}
     if(this.engine&&this.gear==='D'&&this.pose.speed>2){this.cruise=this.pose.speed;return true;}
@@ -97,7 +104,10 @@ export class CarController {
     const width=Math.max(Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin,CAR.halfLength+CAR.halfWidth+.15);
     const reach=CAR.topSpeed*elapsed+width+1e-8;
     const clearance=this.terrain.footprintClearance?.(this.pose.x,this.pose.z,reach);
-    for(let i=0;i<steps;i++)this.step(dt,input,clearance,handling);
+    for(let i=0;i<steps;i++){
+      this.step(dt,input,clearance,handling);
+      if(this.collided){this.clearSlip();break;}
+    }
     return this.pose;
   }
   private step(dt:number,input:CarInput,clearance?:FootprintClearance,handling?:Handling) {
@@ -120,15 +130,28 @@ export class CarController {
     if(this.gear==='P')brake=1;
     this.braking=brake>.02||input.handbrake||this.gear==='P';
     p.steering=steerCar(p.steering,input.steer,p.speed,handling?.steering??1,dt);
+    // Pin the front brakes at a standstill. At speed, steering into
+    // the handbrake breaks rear traction while momentum carries the car.
+    const forward=this.engine&&this.gear==='D';
+    const burnout=forward&&input.handbrake&&gas>.3&&Math.abs(p.speed)<.8;
+    const sideways=forward&&input.handbrake&&p.speed>4&&Math.abs(input.steer)>.18;
+    const lock=clamp(-input.steer,-1,1);
+    const slip=sideways?lock*.56*clamp((p.speed-4)/4,0,1):0;
+    const countersteer=lock*this.driftAngle<0;
+    this.driftAngle=approach(this.driftAngle,slip,dt*(countersteer?2.8:sideways?1.85:1.15));
+    this.wheelspin=approach(this.wheelspin,burnout?gas:0,dt*(burnout?3:gas>0?1.45:4));
+    this.locked=input.handbrake&&Math.abs(p.speed)>3&&gas<.1;
     const sign=this.gear==='R'?-1:1,top=sign<0?CAR.reverseSpeed:CAR.topSpeed;
     let next=p.speed+sign*gas*(.72+.28*gas)*3.15*(handling?.torque??1)*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
     const resistance=.16+Math.abs(p.speed)*.025+p.speed*p.speed*.0014;
-    next=approach(next,0,(resistance+brake*8.5+(input.handbrake?13:0))*dt);
+    const handDrag=sideways?3.8:input.handbrake?13:0;
+    next=burnout?0:approach(next,0,(resistance+brake*8.5+handDrag)*dt);
     next=clamp(next,-CAR.reverseSpeed,CAR.topSpeed);
     if(Math.abs(next)<.025&&!gas)next=0;
-    const yawRate=next/CAR.wheelbase*Math.tan(p.steering);
+    if(Math.abs(next)<.25)this.driftAngle=0;
+    const yawRate=next/CAR.wheelbase*Math.tan(p.steering)+this.driftAngle*1.32;
     const heading=p.heading+yawRate*dt;
-    const mid=p.heading+yawRate*dt*.5;
+    const mid=p.heading+yawRate*dt*.5-this.driftAngle;
     const nx=p.x+Math.sin(mid)*next*dt,nz=p.z+Math.cos(mid)*next*dt;
     if(!this.valid(nx,nz,heading,p.y,clearance)){
       p.speed=0;this.cruise=0;this.collided=true;return;

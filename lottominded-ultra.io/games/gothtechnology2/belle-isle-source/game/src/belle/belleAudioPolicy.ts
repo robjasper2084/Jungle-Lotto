@@ -30,7 +30,9 @@ export function wheelAudioTargets(p:WheelAudioPose,active:boolean,prefs:AudioPre
  const hard=finite(p.scrapeHard)>0;
  return {
   motorHz:55+speed*7,
-  motorGain:Math.min(.035,speed*.0018)*(grounded?1:.3)*effects,
+  // Bring up both the electric tone and its sampled whine early, then
+  // taper the rise above 10 m/s so the fast wheel stays below the ceiling.
+  motorGain:Math.min(.112,speed*.008,.04+speed*.004)*(grounded?1:.3)*effects,
   windHz:180+Math.min(500,speed*12),windGain:Math.min(.018,speed*.0006)*effects,
   // Braking hiss is separate from actual contact scrape; neither fires in mid-air.
   brakeGain:grounded?unit(p.brakeAmount)*Math.min(1,speed/6)*.016*effects:0,

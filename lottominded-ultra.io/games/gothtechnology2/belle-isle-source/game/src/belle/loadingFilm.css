@@ -27,6 +27,20 @@ dialog.graphics-recovery[open]{
  visibility:visible;pointer-events:none;opacity:0;background:#07141a;transition:none;
 }
 #welcome.startup.film-visible .loading-film:not(.film-out){opacity:1}
+.reel-dip{position:absolute;inset:0;z-index:-1;pointer-events:none;background:#061419;opacity:0}
+#welcome.startup .cinema-tools #reel-sound{
+ flex:0 0 44px;width:44px;height:44px;justify-content:center;
+ border:1px solid #ffffff54;border-radius:5px;background:#071923b8;color:#fff9ec;
+}
+#reel-sound svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#reel-sound[aria-pressed=true] .mute,#reel-sound[aria-pressed=false] .waves{display:none}
+#welcome.startup .cinema-tools #reel-sound[aria-pressed=true]{color:#a9ecda;border-color:#a9ecdaab}
+@media(max-width:660px){
+ #welcome.startup .cinema-top:has(#reel-sound){gap:4px;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}
+ #welcome.startup .cinema-tools:has(#reel-sound){gap:6px}
+ .cinema-top:has(#reel-sound) .cinema-brand{font-size:0;gap:0;letter-spacing:0}
+ .cinema-top:has(#reel-sound) .cinema-brand span{display:none}
+}
 #welcome.startup.film-visible:after{opacity:0}
 #welcome.startup.film-visible[data-state=loading]:before{
  background:linear-gradient(0deg,#07151dec,#081826a3 19%,transparent 48%,transparent 73%,#0817258f);
