@@ -1,43 +1,51 @@
 // Each cut follows the photographer through the same complete shoots.
 // Keep the viewfinder, the action it captures and the resulting photo together.
-const crossing=['bridge-approach','first-frame','chrysler','motorcade','bridge-convoy'] as const;
+const crossing=['bridge-approach','chrysler','motorcade','first-frame','bridge-convoy'] as const;
 const preserve=['one-wheel','meadow-gate','deer-camera','grove'] as const;
 const boats=['club-docks','cast-off','jet-ski','speedboat','wake-pack'] as const;
-const dive=['city','harbor','river-escort','launch-dive','twin-dive','perch-patrol','river-depths','surface-run','surfacing'] as const;
+const dive=['city','harbor','river-escort','launch-dive','twin-dive','perch-patrol','river-life','river-depths','surface-run','surfacing'] as const;
 const race=['race-camera','sprint','onboard','photo-finish'] as const;
 const bike=['park-bike','lift-off','bridge-flight','fountain-flight','three-wheel','caddy-camera','hydraulics','fountain-turn'] as const;
 const jet=['fountain-jet','formation','bridge-chase','jetson','glasshouse','island-bank','homebound','last-frame','last-light'] as const;
 const raceDay=[...crossing,...preserve,...boats,...dive,...race,...bike,...jet] as const;
-export type Shot=typeof raceDay[number];
+export type Shot=typeof raceDay[number]|'shutter-rush';
+// Give each route its own establishing shot before the preview of the day's action.
+function cut(shots:readonly Shot[]):Shot[]{return [shots[0],'shutter-rush',...shots.slice(1)];}
+const locationChanges=new Set<Shot>([crossing[0],preserve[0],boats[0],dive[0],race[0],bike[0],jet[0]]);
+export function changesLocation(shot:Shot){return locationChanges.has(shot);}
 const transitions=new Set<Shot>(['meadow-gate','club-docks','park-bike','fountain-jet']);
 const sixSecondShots=new Set<Shot>([
  'first-frame','motorcade','bridge-convoy','deer-camera','cast-off','wake-pack',
  'river-escort','twin-dive','river-depths','surfacing','race-camera','photo-finish',
  'caddy-camera','hydraulics','fountain-turn','island-bank','homebound','last-frame'
 ]);
-export function chapterSeconds(shot:Shot){return transitions.has(shot)?4:sixSecondShots.has(shot)?6:7;}
+export function chapterSeconds(shot:Shot){
+ if(shot==='shutter-rush')return 9;
+ if(shot==='river-life')return 14;
+ return transitions.has(shot)?4:sixSecondShots.has(shot)?6:7;
+}
 
 type Cards=Partial<Record<Shot,[place:string,line:string]>>;
 type Story={id:string;cut:readonly Shot[];titles:Cards};
 const endCard:Cards={'last-light':['Swoop   /   Explorer','Belle Isle']};
 export const stories:readonly Story[]=[
  {
-  id:'race-day',cut:raceDay,
+  id:'race-day',cut:cut(raceDay),
   titles:{
    'bridge-approach':['Race Day · MacArthur Bridge','I came to photograph Hydrofest.'],
-   motorcade:['On the bridge','The race was still hours away.'],
+   motorcade:['On the bridge','I heard them before I saw them.'],
    grove:['Nature Preserve','I almost missed the fawn.'],
    'cast-off':['Detroit Boat Club','Then I heard the engines.'],
    harbor:['Aboard the Sea Creature','The sub crew had a spare seat.'],
    'surface-run':['Back to daylight','Just in time for the start.'],
    'photo-finish':['Hydrofest','I had to replay the finish.'],
    'bridge-flight':['After the race','The pilots had one more run.'],
-   'three-wheel':['Scott Fountain','The Cadillac wanted in.'],
+   'three-wheel':['Scott Fountain','I waited for the wheels to lift.'],
    homebound:['Back at the bridge','One chance to get them all.'],
    ...endCard
   }
  },{
-  id:'wild-tracks',cut:[...preserve,...crossing,...boats,...dive,...race,...bike,...jet],
+  id:'wild-tracks',cut:cut([...preserve,...crossing,...boats,...dive,...race,...bike,...jet]),
   titles:{
    'one-wheel':['Wild Tracks · Belle Isle','I came looking for a white buck.'],
    grove:['At the meadow gate','He had company.'],
@@ -52,7 +60,7 @@ export const stories:readonly Story[]=[
    ...endCard
   }
  },{
-  id:'below-detroit',cut:[...dive,...boats,...race,...crossing,...preserve,...bike,...jet],
+  id:'below-detroit',cut:cut([...dive,...boats,...race,...crossing,...preserve,...bike,...jet]),
   titles:{
    city:['Below Detroit · The river','I wanted a view from below the boats.'],
    harbor:['Sea Creature · First dive','The crew handed me a dive camera.'],
@@ -67,7 +75,7 @@ export const stories:readonly Story[]=[
    ...endCard
   }
  },{
-  id:'sky-circuit',cut:[...bike,...crossing,...race,...boats,...dive,...preserve,...jet],
+  id:'sky-circuit',cut:cut([...bike,...crossing,...race,...boats,...dive,...preserve,...jet]),
   titles:{
    'park-bike':['Sky Circuit · Belle Isle','I was filming the island pilots.'],
    'fountain-flight':['Scott Fountain','A flash of red caught my eye.'],
