@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Windborne mist in calm weather · 2026-12-15
+
+GPT-6 Codex compared the local change with 2410df8e. TypeScript, git diff --check and 92 focused tests passed. Coverage included manual and observed weather, calm transitions, ground, water, flight, shelter, reduced motion and the particle preference. Wind at 6 m/s or higher, storms and precipitation of at least 80% intensity qualify for mist.
+
+The local Three.js controller comparison ran 5,400 updates per condition at a fixed 1/60 second step. The camera moved east 0.25 m per update from (170, 3, 80) over exposed land in High. Calm weather went from 32 mist instances per view to zero and avoided 5,400 land queries, 258 height queries and 675 shelter checks. Wind at 6 m/s and storms at 15 m/s retained 32 instances per view. Light rain at 2 m/s retained all 597,714 rain instances across the run. These are controller counts without a GPU timing measurement.
+
 ## Birdsong in submersibles and underwater · PR #399 · 2026-12-15
 
 GPT-6 Codex tested the audio changes based on 3c9d4e0b. TypeScript and 97 focused tests passed. Simulated Web Audio nodes verified recorded calls, delayed decoding, procedural fallback chirps, spatial stereo and eight-channel output. The swimming test covers an above-water chase camera during a dive and the return to the surface. A separate check of the cabin audio branch passed 16 combinations of vessel, depth, pause and river audio availability. No physical speaker or device listening test was performed.

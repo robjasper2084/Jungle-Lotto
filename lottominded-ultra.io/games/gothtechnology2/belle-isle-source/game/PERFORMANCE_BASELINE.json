@@ -1,4 +1,13 @@
 {
+  "windborneMist20261215": {
+    "base": "2410df8e",
+    "model": "GPT-6 Codex",
+    "method": "Local Three.js weather controller counts, High, no GPU timing",
+    "viewsPerCondition": 5400,
+    "calmBefore": { "mistDraws": 5400, "landQueries": 5400, "heightQueries": 258, "shelterChecks": 675 },
+    "calmAfter": { "mistDraws": 0, "landQueries": 0, "heightQueries": 0, "shelterChecks": 0 },
+    "unchanged": { "windyMistDraws": 5400, "stormMistDraws": 5400, "lightRainInstances": 597714 }
+  },
   "rearCamera20261214": {
     "source": "a3c8fa92",
     "model": "GPT-6 Codex",
