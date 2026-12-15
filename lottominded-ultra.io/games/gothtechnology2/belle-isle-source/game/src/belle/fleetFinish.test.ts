@@ -7,7 +7,7 @@ import {BoatSkinPreferences,resolveBoatSkin} from './boatSkinPreferences.ts';
 import {fitRiverFinish} from './riverFinish.ts';
 import {installOffshoreRig} from './offshoreRig.ts';
 import type {BoatController} from './boatController.ts';
-import {mirrorPosition,mountCarGlass} from './liveMirrors.ts';
+import {mirrorPosition,mountCarGlass,drawMirrors,disposeMirrors} from './liveMirrors.ts';
 import {detroitPanels} from './vehicles/detroitPanels.ts';
 import {normalizeRideChoice} from './rideChoice.ts';
 
@@ -68,4 +68,29 @@ test('mirrors follow vehicle heading, remain independent of camera orbit and rel
  const dispose=mountCarGlass(body,true,left,right);assert.equal(body.children.length,3);
  assert(left.getObjectByName('Left mirror glass'));assert(right.getObjectByName('Right mirror glass'));dispose();
  assert(!left.children.length&&!right.children.length);assert.equal(body.children.length,2);
+});
+test('rear capture restores vehicle paint, live lights and renderer state even if the view fails',()=>{
+ const scene=new T.Scene(),lamp=new T.PointLight(),sun=new T.DirectionalLight();
+ const art=new T.Texture(),finish=new T.MeshStandardMaterial({map:art,color:0xa04422});
+ const car=new T.Mesh(new T.BoxGeometry(),finish);
+ scene.add(lamp,sun,car);
+ let target:T.WebGLRenderTarget|null=null;
+ const renderer=Object.assign(Object.create(T.WebGLRenderer.prototype),{
+  domElement:{dataset:{}},autoClear:true,shadowMap:{enabled:true,autoUpdate:true,needsUpdate:true},
+  info:{autoReset:true,render:{calls:4,triangles:12,lines:0,points:0}},
+  getRenderTarget:()=>target,setRenderTarget:(next:T.WebGLRenderTarget|null)=>{target=next;},
+  getViewport:(v:T.Vector4)=>v.set(0,0,1440,900),
+  render:()=>{
+   assert(!lamp.visible&&sun.visible);
+   assert.notEqual(car.material,finish);assert.equal(car.material.map,art);
+   assert(car.material.color.equals(finish.color));
+   throw new Error('interrupted capture');
+  }
+ });
+ assert.throws(()=>drawMirrors(renderer,scene,{x:0,y:1,z:0,headingY:0},'wheel',1,1),/interrupted capture/);
+ assert.equal(car.material,finish);assert(lamp.visible&&sun.visible);
+ assert.equal(target,null);assert(scene.matrixWorldAutoUpdate);
+ assert(renderer.shadowMap.enabled&&renderer.shadowMap.autoUpdate&&renderer.shadowMap.needsUpdate);
+ assert(renderer.autoClear&&renderer.info.autoReset);
+ finish.dispose();art.dispose();car.geometry.dispose();disposeMirrors(renderer);
 });

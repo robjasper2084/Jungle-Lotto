@@ -77,7 +77,62 @@ export function mirrorPosition(p:MirrorPose,rear:number,height:number,out:T.Vect
 }
 // A single wide-angle capture feeds three independently rectified cones.
 // +Z is forward. With heading zero, a driver's left is world +X.
+// The main camera warms physically based programs for its visible lights.
+// A rear capture must not recompile them every time a street light enters
+// range. Reuse geometry, maps, skinning and sky, with stable diffuse lighting.
+class RearLighting{
+ private readonly paints=new Map<T.Material,T.MeshLambertMaterial>();
+ private readonly objects:T.Mesh[]=[];
+ private readonly originals:T.Material[]=[];
+ private readonly lamps:T.Light[]=[];
+ private readonly capture=(object:T.Object3D)=>{
+  if(object instanceof T.Light){
+   if(!(object instanceof T.DirectionalLight||object instanceof T.HemisphereLight||object instanceof T.AmbientLight)){
+    this.lamps.push(object);object.visible=false;
+   }
+   return;
+  }
+  if(!(object instanceof T.Mesh))return;
+  const original=object.material;
+  if(!(original instanceof T.MeshStandardMaterial||original instanceof T.MeshPhongMaterial||original instanceof T.MeshLambertMaterial))return;
+  let paint=this.paints.get(original);
+  if(!paint){
+   paint=new T.MeshLambertMaterial({
+    map:original.map,vertexColors:original.vertexColors,alphaMap:original.alphaMap,alphaTest:original.alphaTest,
+    transparent:original.transparent,side:original.side,depthWrite:original.depthWrite,depthTest:original.depthTest,
+    fog:original.fog,emissiveMap:original.emissiveMap,polygonOffset:original.polygonOffset,
+    polygonOffsetFactor:original.polygonOffsetFactor,polygonOffsetUnits:original.polygonOffsetUnits
+   });
+   this.paints.set(original,paint);
+   original.addEventListener('dispose',this.release);
+  }
+  paint.visible=original.visible;
+  paint.color.copy(original.color);paint.emissive.copy(original.emissive);
+  paint.emissiveIntensity=original.emissiveIntensity;paint.opacity=original.opacity;
+  if(paint.map!==original.map){paint.map=original.map;paint.needsUpdate=true;}
+  this.objects.push(object);this.originals.push(original);object.material=paint;
+ };
+ private readonly release=({target}:{target:T.Material})=>{
+  target.removeEventListener('dispose',this.release);
+  this.paints.get(target)?.dispose();this.paints.delete(target);
+ };
+ draw(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera){
+  const shadows=renderer.shadowMap.enabled;
+  try{
+   renderer.shadowMap.enabled=false;
+   scene.traverseVisible(this.capture);
+   renderer.render(scene,camera);
+  }finally{
+   renderer.shadowMap.enabled=shadows;
+   for(let i=0;i<this.objects.length;i++)this.objects[i].material=this.originals[i];
+   for(const light of this.lamps)light.visible=true;
+   this.objects.length=this.originals.length=this.lamps.length=0;
+  }
+ }
+ dispose(){for(const target of this.paints.keys())this.release({target});}
+}
 class MirrorSet{
+ rear=new RearLighting();
  target=new T.WebGLRenderTarget(896,224,{depthBuffer:true,stencilBuffer:false});
  camera=new T.PerspectiveCamera(T.MathUtils.radToDeg(2*Math.atan(span/4)),4,.16,920);
  hud=new T.Scene();screen=new T.OrthographicCamera(-1,1,1,-1,0,2);
@@ -139,7 +194,7 @@ class MirrorSet{
   const mesh=new T.Mesh(this.geometry,this.material);mesh.frustumCulled=false;this.hud.add(mesh);
   this.target.texture.name='Rear panorama';
  }
- dispose(){this.geometry.dispose();this.target.dispose();this.material.dispose();}
+ dispose(){this.rear.dispose();this.geometry.dispose();this.target.dispose();this.material.dispose();}
 }
 export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,mode:string,rear:number,height:number,seat=0,split=false){
  if(!(renderer instanceof T.WebGLRenderer)||renderer.xr?.isPresenting||renderer.getRenderTarget()||!Number.isFinite(p.x+p.y+p.z+p.headingY))return;
@@ -164,7 +219,7 @@ export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,
    scene.matrixWorldAutoUpdate=false;
    for(const mesh of glass)mesh.visible=false;
    renderer.setRenderTarget(rig.target);renderer.autoClear=true;
-   renderer.render(scene,cam);
+   rig.rear.draw(renderer,scene,cam);
    renderer.setRenderTarget(null);
    rig.next=now+(split?155:rig.size.z<720?105:72);
    rig.lastMode=mode;rig.lastHeading=p.headingY;
@@ -175,7 +230,7 @@ export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,
   const narrow=rig.size.z<930;
   const padding=mode==='car'&&!narrow?14:narrow?86:72;
   rig.material.uniforms.inset.value=split?.062:Math.min(.41,2*padding/rig.size.w);
-  rig.material.uniforms.flank.value=split?.48:mode==='car'?.073:Math.min(.54,Math.max(.17,1-412/rig.size.w));
+  rig.material.uniforms.flank.value=split?.48:(mode==='car'||mode==='wheel')?.073:Math.min(.54,Math.max(.17,1-412/rig.size.w));
   renderer.autoClear=false;renderer.render(rig.hud,rig.screen);
  }finally{
   if(renderer.getRenderTarget())renderer.setRenderTarget(null);

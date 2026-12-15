@@ -13,9 +13,9 @@ test('the authored hydraulic Cadillac matches its Pages delivery pin',async()=>{
  assert.equal(model.bytes,bytes.length);
  assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
 });
-test('Detroit fleet pins match the exact speedboat and silver Cadillac GLBs',async()=>{
+test('Detroit fleet pins match both GLBs and the unicyclist texture',async()=>{
  const pins=JSON.parse(await readFile(new URL('./fleetModelPins.json',import.meta.url),'utf8'));
- assert.deepEqual(pins.files.map(model=>model.path),['belle/vehicles/speedboat.glb','belle/vehicles/silver-cadillac.glb']);
+ assert.deepEqual(pins.files.map(model=>model.path),['belle/vehicles/speedboat.glb','belle/vehicles/silver-cadillac.glb','shared-textures/3eb32749f2744030d25fb9f4226623ea7d6363b343195a16e6deb614d43ce109.webp']);
  for(const model of pins.files){
   const bytes=await readFile(new URL('../../public/'+model.path,import.meta.url));
   assert.equal(model.bytes,bytes.length);
@@ -41,6 +41,12 @@ test('production resolver delivers Belle Isle scenery, vehicles and textures fro
  const previous={document:globalThis.document,location:globalThis.location};globalThis.document={baseURI:'https://robjasper2084.github.io/Jungle-Lotto/game/'};globalThis.location={hostname:'robjasper2084.github.io'};
  try{for(const pins of pinSets)for(const entry of pins.files){const local=new URL('./'+entry.path,document.baseURI).href;assert.equal(client.resolve(local+'?v=1#asset'),pins.base+(entry.source??entry.path));}const unrelated=new URL('./belle/new-local.glb',document.baseURI).href;assert.equal(client.resolve(unrelated),unrelated);}
  finally{Object.assign(globalThis,previous);}
+});
+test('a GLTF image relative to the unicyclist uses the same release pin as a direct texture URL',t=>{
+ deliveryDocument(t);
+ const pins=pinSets.find(group=>group.files.some(entry=>entry.path==='belle/vehicles/speedboat.glb'));
+ const texture=pins.files.find(entry=>entry.path.startsWith('shared-textures/'));
+ assert.equal(client.resolve('./exports/glb/DS_Hoodie_Woman_01/../../../'+texture.path),pins.base+texture.path);
 });
 test('authoring and local acceptance retain self-contained model URLs',()=>{
  const previous={document:globalThis.document,location:globalThis.location};
