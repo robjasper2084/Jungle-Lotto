@@ -47,12 +47,13 @@ varying float part;
 varying vec3 localP;
 varying vec2 mapping;
 uniform vec4 axle,motion;
+uniform float rearSpin;
 vec3 rollWheel(vec3 v,bool point){
  if(role!=7.&&role!=8.&&role!=16.)return v;
  bool front=position.z>0.;
  vec3 hub=vec3(.788*sign(position.x),axle.x,front?axle.y:axle.z);
  if(point)v-=hub;
- float a=motion.x;
+ float a=front?motion.x:rearSpin;
  v.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*v.yz;
  a=front?motion.y:0.;
  v.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*v.xz;
@@ -157,7 +158,7 @@ export function car(id,player=false){
  const {g,atlas,parts,cabin}=cache[type(id)],police=id==='patrol',root=new T.Group(),door=new T.Group();
  const axle=police?new T.Vector4(.3564,1.363,-1.322,0):chryslerAxle;
  const motion=new T.Vector4(0,0,0,0),lamps=new T.Vector4(0,0,0,0);
- const u={axle:{value:axle},sheet:{value:atlas},paint:{value:new T.Color(styles[id][1])},trim:{value:new T.Color(styles[id][2])},motion:{value:motion},lamps:{value:lamps},parked:{value:0}};
+ const u={rearSpin:{value:0},axle:{value:axle},sheet:{value:atlas},paint:{value:new T.Color(styles[id][1])},trim:{value:new T.Color(styles[id][2])},motion:{value:motion},lamps:{value:lamps},parked:{value:0}};
  const mesh=new T.Mesh(player?parts[0]:g[0],shell(u,player)),beam=headbeam.clone(),foot=shadowFor(axle);
  mesh.name='Chrysler '+styles[id][0]+' exterior';
  beam.visible=false;root.add(mesh,foot,beam);mesh.castShadow=false;
@@ -179,7 +180,7 @@ export function car(id,player=false){
   door.position.set(.88,.87,.97);patch.position.copy(door.position).negate();
   cab=chryslerCabin(cabin,door,parts.slice(2));root.add(cab.root);
  }
- return {root,door,exterior:mesh,motion,lamps,
+ return {root,door,exterior:mesh,motion,lamps,get rearSpin(){return u.rearSpin.value;},
   get siren(){return sirenMuted()?0:tone},
   audio(on,remoteMode,dist=0){
    if(!police)return;
@@ -204,6 +205,7 @@ export function car(id,player=false){
    foot.userData.night=night;
    anchor(foot,root,p.groundPitch??p.pitch??root.rotation.x,p.groundRoll??p.roll??0);
    u.parked.value=p.parked?1:0;beam.visible=!p.parked&&night>.3&&lod<2;
+   u.rearSpin.value=(u.rearSpin.value+dt*(p.rearSpeed??p.speed)/axle.x)%(2*Math.PI);
    motion.set((motion.x+dt*p.speed/axle.x)%(2*Math.PI),p.steering??0,(p.clock??performance.now()*.001)%1,night);
    lamps.set(p.turn??(indicator||(Math.abs(p.steering)>.18?Math.sign(p.steering):0)),+!!brake,+(gear==='R'),(p.beacon??beacon)?(reduced?2:1):0);
    if(flares.length)for(const [i,disk]of flares.entries())disk.visible=!inside&&!!lamps.w&&(reduced||((motion.z<.50)===(i===1)));

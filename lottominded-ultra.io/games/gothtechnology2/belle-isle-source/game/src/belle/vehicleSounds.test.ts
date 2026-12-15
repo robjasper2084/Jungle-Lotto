@@ -42,7 +42,7 @@ test('sampled engines stop on exit and signal clicks only follow lamp changes',a
  const old=globalThis.fetch;let starts=0,stops=0;
  const gain={setTargetAtTime(){},cancelScheduledValues(){},setValueAtTime(){}};
  const node={connect(){},disconnect(){},gain,playbackRate:{...gain,value:1},start(){starts++},stop(){stops++}};
- const context={currentTime:1,createGain:()=>({...node}),createBufferSource:()=>({...node}),decodeAudioData:async()=>({}),destination:{}} as unknown as BaseAudioContext;
+ const context={currentTime:1,createWaveShaper:()=>({...node}),createGain:()=>({...node}),createBufferSource:()=>({...node}),decodeAudioData:async()=>({}),destination:{}} as unknown as BaseAudioContext;
  const flush=()=>new Promise(ok=>setTimeout(ok,0));
  globalThis.fetch=async()=>new Response(new Uint8Array([1]));
  try{

@@ -15,7 +15,7 @@ export function sample(context:BaseAudioContext,url:string){
  }
  return result;
 }
-export type CarSound={cadillac:boolean;chrysler?:boolean;gear?:CarGear;speed:number;throttle:number;signal:number;engine:boolean;ignition?:symbol};
+export type CarSound={cadillac:boolean;chrysler?:boolean;gear?:CarGear;speed:number;throttle:number;signal:number;engine:boolean;braking?:boolean;skid?:number;spin?:number;ignition?:symbol};
 export class VehicleLoop {
  private source?:AudioBufferSourceNode;
  private gain?:GainNode;
@@ -90,13 +90,24 @@ export class CarCues {
 // ratios and shift points are audio tuning for the game's 28 m/s speed cap.
 const upshift=[6.5,9.5,13,16.5,19.8,23.4,26.2];
 const ratio=[4.71,3.14,2.11,1.67,1.29,1,.84,.67];
+// Leave quieter detail linear and round only the loudest V8 peaks so
+// there is headroom for braking, tire squeal and other simultaneous cues.
+function v8Output(c:BaseAudioContext){
+ const output=c.createWaveShaper();
+ output.curve=Float32Array.from({length:1025},(_,i)=>{
+  const x=i/512-1;
+  return Math.abs(x)<=.5?x:Math.sign(x)*(.5+.25*Math.tanh((Math.abs(x)-.5)*4));
+ });
+ output.connect(c.destination);
+ return output;
+}
 class ChryslerV8 {
  private idle:VehicleLoop;
  private pull:VehicleLoop;
  private gear=0;
- constructor(c:BaseAudioContext,skipIntro:boolean){
-  this.idle=new VehicleLoop(c,new URL('./audio/motors/chrysler-idle.mp3',import.meta.url).href,c.destination,1.6,skipIntro);
-  this.pull=new VehicleLoop(c,new URL('./audio/motors/chrysler-pull.mp3',import.meta.url).href,c.destination);
+ constructor(c:BaseAudioContext,skipIntro:boolean,output:AudioNode){
+  this.idle=new VehicleLoop(c,new URL('./audio/motors/chrysler-idle.mp3',import.meta.url).href,output,1.6,skipIntro);
+  this.pull=new VehicleLoop(c,new URL('./audio/motors/chrysler-pull.mp3',import.meta.url).href,output);
  }
  update(car:CarSound,volume:number,load:number){
   const speed=Math.abs(car.speed),shiftSpeed=speed/(1+.59*load);
@@ -106,11 +117,11 @@ class ChryslerV8 {
   const free=car.gear==='P'||car.gear==='N';
   const drive=car.gear==='R'?3.3:ratio[this.gear];
   const coupled=Math.max(675+load*800,speed*drive*76+load*315);
-  const rpm=free?675+load*3525:Math.min(5450,coupled);
+  const rpm=free?675+load*3525:Math.min(5450,coupled+3100*(car.spin??0));
   const blend=Math.min(1,(rpm-675)/1620+.48*load);
-  // Keep a little of the low bank audible under the open exhaust.
-  this.idle.update(volume*(.45-.36*blend),Math.min(3.4,rpm/675),.145);
-  this.pull.update(volume*blend*(.34+.43*load),rpm/2700,load>.1 ? .11 : .21);
+  // Lift idle and light cruising more than the already louder full-throttle exhaust.
+  this.idle.update(volume*(1.35-1.17*blend),Math.min(3.4,rpm/675),.145);
+  this.pull.update(volume*blend*(.97+.57*load),rpm/2700,load>.1 ? .11 : .21);
  }
  silence(){this.idle.silence();this.pull.silence();}
  dispose(){this.idle.dispose();this.pull.dispose();}
@@ -123,6 +134,7 @@ export class CarEngine {
  private wasOn=false;
  private loop?:VehicleLoop;
  private chrysler?:ChryslerV8;
+ private output?:WaveShaperNode;
  private kind?:'cadillac'|'chrysler'|'sport';
  update(c:BaseAudioContext,car:CarSound|undefined,volume:number){
   // Photo mode removes the pose temporarily. Only a fresh mount or a real
@@ -135,14 +147,15 @@ export class CarEngine {
   if(start)this.dispose();
   const load=Math.min(1,Math.max(0,car.throttle));
   const skipIntro=!start||Math.abs(car.speed)>.5;
+  const output=kind==='sport'?c.destination:(this.output??=v8Output(c));
   if(kind==='chrysler'){
-   this.chrysler??=new ChryslerV8(c,skipIntro);
+   this.chrysler??=new ChryslerV8(c,skipIntro,output);
    this.chrysler.update(car,volume,load);
    return;
   }
   if(!this.loop){
    const url=car.cadillac?new URL('./audio/motors/v8.mp3',import.meta.url):new URL('./audio/sport.mp3',import.meta.url);
-   this.loop=new VehicleLoop(c,url.href,c.destination,car.cadillac?v8Intro:0,skipIntro);
+   this.loop=new VehicleLoop(c,url.href,output,car.cadillac?v8Intro:0,skipIntro);
   }
   const speed=Math.min(1,Math.abs(car.speed)/36);
   if(car.cadillac){
@@ -150,12 +163,13 @@ export class CarEngine {
    // drops engine speed, then the next ratio pulls from a lower register.
    const v=Math.min(30,Math.abs(car.speed));
    const revs=v<9?v*.14:v<18?.65+(v-9)*.093:v<25?.94+(v-18)*.089:1.08+(v-25)*.076;
-   this.loop.update(volume*(.38+.2*speed+.32*load),1+revs+.53*load,.17);
+   this.loop.update(volume*(1.14+.28*speed+.49*load),1+revs+.53*load+1.72*(car.spin??0),.17);
   }else this.loop.update(volume*.45*(.27+.32*speed+.35*load),.68+.83*speed+.23*load);
  }
  silence(){this.loop?.silence();this.chrysler?.silence();}
  dispose(){
   this.loop?.dispose();this.loop=undefined;
   this.chrysler?.dispose();this.chrysler=undefined;
+  this.output?.disconnect();this.output=undefined;
  }
 }

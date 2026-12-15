@@ -1,6 +1,7 @@
 import {cameraFraming,type ThirdView} from './precisionCamera.ts';
 import * as T from 'three';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
+import {TireTrails} from './tireTrails.ts';
 import {CarController,type CarInput} from './carController.ts';
 import {CadillacCabin,chryslerPassenger} from './cadillacCabin.ts';
 import {carSeats,type CarSeat} from './carSeats.ts';
@@ -75,6 +76,7 @@ export class CadillacRide {
   private heave=0;
   private travel=0;
   private lastSpeed=0;
+  private trails?:TireTrails;
   readonly road?:ReturnType<typeof car>;
   private run={best:0}; private clock=0;
   get sprint(){return runLabel(this.run,this.clock);}
@@ -123,7 +125,11 @@ export class CadillacRide {
     model.visible=false;
   }
   fromStation=false;
+  private clearTrails(){
+    this.trails?.dispose();this.trails=undefined;this.sim.clearSlip();
+  }
   start(atStation=this.fromStation){
+    this.clearTrails();
     this.fromStation=this.variant==='patrol'&&atStation;
     this.road?.quiet();
     this.run={best:this.run.best};
@@ -155,11 +161,12 @@ export class CadillacRide {
     const gear=this.sim.gear;
     const heading=Math.atan2(3052.76-3093.39,-40.25+26.23);
     if(!this.sim.reset(3089.327,-27.632,heading))return false;
-    this.sim.selectGear(gear);
+    this.clearTrails();this.sim.selectGear(gear);
     this.pitch=this.heave=this.lastSpeed=0;
     return true;
   }
   leave(){
+    this.clearTrails();
     this.showOccupants(false);
     this.road?.interior(false);
     this.road?.quiet();
@@ -210,7 +217,7 @@ export class CadillacRide {
     if(this.road&&input.gas>0)this.doorOpen=false;
     this.sim.advance(dt,this.exiting?{...input,gas:0,brake:1,handbrake:true}:input,this.hydraulics?.handling);
     const inGear=this.sim.gear==='D'||this.sim.gear==='R';
-    this.audioThrottle=this.exiting?0:this.variant.startsWith('chrysler')&&inGear?this.sim.engineLoad:input.gas;
+    this.audioThrottle=this.exiting?0:inGear?this.sim.engineLoad:input.gas;
     this.present(dt,night,reduced,keys,hydraulicDirection,undefined,input.gas);
   }
   /** Display local, split-screen, or received car state without advancing physics. */
@@ -252,7 +259,7 @@ export class CadillacRide {
       hub.position.y=hubHeight+dy+clearance+(suspension?(front?suspension.front:suspension.rear):0);mean+=dy*.25;
       const arc=1-x*curvature;
       hub.rotation.y=front?Math.atan2(wheelbase*curvature,arc):0;
-      const distance=p.speed*dt*Math.hypot(arc,front?wheelbase*curvature:0);
+      const distance=(front?p.speed:this.sim.rearSpeed)*dt*Math.hypot(arc,front?wheelbase*curvature:0);
       if(clearance<.002)spin.rotation.x=(spin.rotation.x+distance/wheelRadius)%(Math.PI*2);
     }
     this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
@@ -260,7 +267,11 @@ export class CadillacRide {
     const lean=clamp(Math.abs(suspension?.threeWheelLift??0)/.06,0,1);
     this.body.rotation.set(p.pitch-this.pitch*(1-.85*lean)+(suspension?.pitch??0),0,p.roll+(suspension?.roll??0));
     if(this.road&&this.riding){this.clock+=dt;sprint(this.run,p,this.clock)}
-    this.road?.update({...p,throttle,engine:this.sim.engine,groundRoll:p.roll-clamp(p.speed*p.speed*Math.tan(p.steering)/3.3*.0015,-.035,.035)},dt,night,this.sim.braking,this.sim.gear,this.doorAngle,reduced);
+    const skid=(suspension?.rear??0)>.025?0:this.sim.skid;
+    if(skid>.09&&this.model.parent)this.trails??=new TireTrails(this.model.parent);
+    const axle=this.hubs[2]?.hub.position;
+    this.trails?.update(dt,p,this.terrain,Math.abs(axle?.x??.788),axle?.z??-1.528,skid,reduced);
+    this.road?.update({...p,rearSpeed:this.sim.rearSpeed,throttle,engine:this.sim.engine,groundRoll:p.roll-clamp(p.speed*p.speed*Math.tan(p.steering)/3.3*.0015,-.035,.035)},dt,night,this.sim.braking,this.sim.gear,this.doorAngle,reduced);
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);
@@ -342,7 +353,8 @@ export class CadillacRide {
     camera.lookAt(this.aim);
   }
   diagnostics(){return {vehicle:this.variant==='cadillac'?'silver-cadillac':this.variant,gear:this.sim.gear,speedMps:this.sim.pose.speed,distanceM:this.travel,
-    steeringRad:this.sim.pose.steering,wheelPhaseRad:this.road?Array(4).fill(this.road.motion.x):this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
+    wheelspin:this.sim.wheelspin,driftAngle:this.sim.driftAngle,skid:this.sim.skid,
+    steeringRad:this.sim.pose.steering,wheelPhaseRad:this.road?[this.road.motion.x,this.road.motion.x,this.road.rearSpin,this.road.rearSpin]:this.hubs.map(w=>w.spin.rotation.x),driverDoorRad:this.door?.rotation.y??0,
     suspensionPitchRad:this.body.rotation.x,suspensionRollRad:this.body.rotation.z,braking:this.sim.braking,collision:this.sim.collided,
     hydraulics:this.hydraulics?.diagnostics(),access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
