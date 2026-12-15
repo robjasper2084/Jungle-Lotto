@@ -25,6 +25,21 @@ test('worker transfers unchanged day HDR and filtered half floats with identical
    assert.equal(actual[k],expected[k],k);
  }
 });
+test('tablet preload requests the same pinned or local HDR as the main loader',async t=>{
+ const baseURI='https://example.org/game/',pinned='https://example.org/pinned/sky.hdr';
+ const requests:string[]=[];
+ class TestWorker {
+  onmessage?: (event:{data:undefined})=>void;
+  postMessage(url:string){requests.push(url);this.onmessage?.({data:undefined});}
+  terminate(){}
+ }
+ Object.assign(globalThis,{document:{baseURI},Worker:TestWorker});
+ t.after(()=>{Reflect.deleteProperty(globalThis,'document');Reflect.deleteProperty(globalThis,'Worker');});
+ primeTabletSky();await takeTabletSky();
+ t.mock.method(T.DefaultLoadingManager,'resolveURL',(url:string)=>url===DAY_HDR?pinned:url);
+ primeTabletSky();await takeTabletSky();
+ assert.deepEqual(requests,[new URL(DAY_HDR,baseURI).href,pinned]);
+});
 test('blocked worker falls back to standard loader and consumes pending job',async t=>{
  let calls=0;
  Object.assign(globalThis,{Worker:class {constructor(){calls++;throw Error('blocked');}}});

@@ -31,7 +31,8 @@ export function primeTabletSky(){
    worker=new Worker(new URL('./tabletSky.worker.ts',import.meta.url),{type:'module'});
    worker.onmessage=({data}:MessageEvent<SkyPixels|undefined>)=>finish(data);
    worker.onerror=worker.onmessageerror=()=>finish();
-   worker.postMessage(new URL(DAY_HDR,document.baseURI).href);
+   // Worker fetch bypasses Three's URL modifier. Resolve the same asset as the fallback loader.
+   worker.postMessage(new URL(T.DefaultLoadingManager.resolveURL(DAY_HDR),document.baseURI).href);
   }catch{finish();}
  });
 }

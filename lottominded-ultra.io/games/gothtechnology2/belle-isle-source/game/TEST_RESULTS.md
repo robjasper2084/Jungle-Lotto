@@ -1,8 +1,42 @@
 # Belle Isle test evidence
 
+## M1 iPad weather and sky verification · 2026-12-15
+
+GPT-6 Codex ran 90-second Onewheel rides on a physical iPad13,4 in Safari on iPadOS 27.0.1. Private builds used the Pages flags and public game assets. All 24 original Vite JavaScript and CSS assets matched the public hashes. The local HTML lacked the Pages music destination. A local SHA-256 implementation verified the GLBs on HTTP. All rides used Ultra with the 60 FPS cap, 1791 × 1110 drawing buffer at startup, full adaptive scale, shadows and all three Ultra architecture textures. The test restored the saved settings.
+
+| Local build | Distance | Average FPS | p95 | Longest frame | Calm mist |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Particle fix 6dbb90aa | 1,243 m | 17.54 | 82 ms | 158 ms | 0 |
+| Original 2410df8e | 1,042 m | 12.52 | 107 ms | 219 ms | 32 |
+| Particle and sky fixes ebfc0167 | 1,042 m | 12.51 | 109 ms | 253 ms | 0 |
+
+The last two rides covered the same four locations in 1,129 frames each. Median draws fell from 440 to 439. Both spent a median of 40 ms in CPU render submission alone. One frame exceeded 250 ms in the combined build. These rides missed 60 FPS. The earlier public result and the longer local route cannot isolate the effect of either change.
+
+On both updated builds, 8 m/s wind and a storm with no wind each submitted 32 mist instances. Clear weather at 2 and 3 m/s and fog at 1.5 m/s submitted none. Rain stayed visible during the storm.
+
+The public relative HDR path returned 404. The worker now resolves the same pinned file as the main loader. The pinned response matched the expected hash and size of 4,434,394 bytes. A separate Safari startup check observed the worker returning the 2048 × 1024 sky and 512 × 256 reflection probe while island models loaded. The local sky tests compared the pixels and texture sampling with the fallback. No startup speedup was established.
+
+TypeScript and all 36 focused weather, sky and asset checks passed. The full Windows suite encountered three frame-target fixture failures at symbolic link creation (EPERM) and a separate wildlife test that assumes a Unix path for a synthetic profile. Three optional CPU benchmarks were skipped. The original checks and performance limits remain in place.
+
+## Ultra Cinematic on the live M1 iPad · 2026-12-15
+
+GPT-6 Codex tested public build 2410df8e before the local mist change. Safari on the physical iPad13,4 verified the deployment manifest and HTML hash, then loaded main-BctWvtMU.js. The game was playable in 44.41 seconds with the opening scenes skipped. The automated Onewheel ride started at Jefferson Avenue with the 60 FPS cap. Ultra was active with all three architecture textures resident at both endpoints. The test restored the previous graphics preference.
+
+The 90.234 seconds of foreground gameplay included 68.021 seconds moving and 1,243 m of travel. The game recorded 2,625 frames at 29.09 FPS, below the 60 FPS target. Frame time was 40 ms at p95, 58 ms at p99 and 143 ms at worst. One frame exceeded 100 ms. There were zero visibility interruptions, dropped samples or context losses.
+
+## Windborne mist in calm weather · 2026-12-15
+
+GPT-6 Codex compared the local change with 2410df8e. TypeScript, git diff --check and 92 focused tests passed. Coverage included manual and observed weather, calm transitions, ground, water, flight, shelter, reduced motion and the particle preference. Wind at 6 m/s or higher, storms and precipitation of at least 80% intensity qualify for mist.
+
+The local Three.js controller comparison ran 5,400 updates per condition at a fixed 1/60 second step. The camera moved east 0.25 m per update from (170, 3, 80) over exposed land in High. Calm weather went from 32 mist instances per view to zero and avoided 5,400 land queries, 258 height queries and 675 shelter checks. Wind at 6 m/s and storms at 15 m/s retained 32 instances per view. Light rain at 2 m/s retained all 597,714 rain instances across the run. These are controller counts without a GPU timing measurement.
+
 ## Birdsong in submersibles and underwater · PR #399 · 2026-12-15
 
 GPT-6 Codex tested the audio changes based on 3c9d4e0b. TypeScript and 97 focused tests passed. Simulated Web Audio nodes verified recorded calls, delayed decoding, procedural fallback chirps, spatial stereo and eight-channel output. The swimming test covers an above-water chase camera during a dive and the return to the surface. A separate check of the cabin audio branch passed 16 combinations of vessel, depth, pause and river audio availability. No physical speaker or device listening test was performed.
+
+## Detroit hydroplane and Jasper reel · PR #454 · 2026-12-15
+
+GPT-6 Codex tested the game and media at bc9ae1e0. All 123 focused tests and TypeScript passed. FFmpeg decoded all 30 revised clips. Chrome played the 15.059-second map trace, 52 scenes and 12 story cards in order, then opened the menu and entered gameplay. Sound started on request with 53 cues. The two retired clips were never requested. The map appeared left in portrait and right in landscape across five emulated viewport sizes. The full 90-second desktop run on Windows with the RTX 3080 recorded 5347 frames, a 16.8 ms p95 and no frames above 250 ms. GPS regression passed with emulated positions. No physical iPad or Mac measurement was taken.
 
 ## Electric unicycle mirrors · PR #399 · 2026-12-15
 

@@ -1,9 +1,9 @@
 // Each cut follows the photographer through the same complete shoots.
 // Keep the viewfinder, the action it captures and the resulting photo together.
-const crossing=['bridge-approach','chrysler','motorcade','first-frame','bridge-convoy'] as const;
+const crossing=['bridge-approach','motorcade','first-frame','bridge-convoy'] as const;
 const preserve=['one-wheel','meadow-gate','deer-camera','grove'] as const;
 const waterfront=['pier-call','club-docks','harbor','cast-off','jet-ski','speedboat','wake-pack','bridge-chase'] as const;
-const dive=['river-escort','launch-dive','twin-dive','river-depths','perch-patrol','river-life','surface-run','surfacing'] as const;
+const dive=['river-escort','launch-dive','twin-dive','river-depths','river-life','surface-run','surfacing'] as const;
 const race=['starting-line','race-camera','sprint','onboard','tower-run','photo-finish','skyward'] as const;
 const flight=['lift-off','bridge-flight','jetson','glasshouse','island-bank','last-light'] as const;
 const fountain=['fountain-flight','three-wheel','caddy-camera','hydraulics','fountain-turn','fountain-jet','formation'] as const;
@@ -57,7 +57,7 @@ export const stories:readonly Story[]=[
    'bridge-approach':['MacArthur Bridge','A different herd was coming.'],
    'cast-off':['Detroit Boat Club','I followed them to the river.'],
    'launch-dive':['Below the docks','What would I find down there?'],
-   'perch-patrol':['On the riverbed','A perch swam right up to the lens.'],
+   'river-life':['On the riverbed','The whole school turned at once.'],
    surfacing:['Detroit River','Two pilots led me back to the race.'],
    'park-bike':['On the island','Time to follow the pilots.'],
    'three-wheel':['Scott Fountain','Even the cars could fly.'],
@@ -71,7 +71,7 @@ export const stories:readonly Story[]=[
    'bridge-approach':['MacArthur Bridge','The crew was crossing over.'],
    grove:['Nature Preserve','One last shot on dry land.'],
    harbor:['Detroit Boat Club','The crew handed me a dive camera.'],
-   'perch-patrol':['Under the racecourse','My first subject found me.'],
+   'river-life':['Under the racecourse','The river was full of life.'],
    surfacing:['MacArthur Bridge','I followed the wakes back.'],
    'photo-finish':['Hydrofest','That was the view from the water.'],
    'lift-off':['Over Belle Isle','Now for the view from above.'],

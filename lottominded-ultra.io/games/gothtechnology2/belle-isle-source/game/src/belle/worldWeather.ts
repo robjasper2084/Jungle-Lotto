@@ -7,6 +7,8 @@ export {getWorldWeather,installWaterWeather} from './weatherRegistry.ts';
 import {WeatherState,normalizeWeather,WEATHER_STORAGE_KEY,WEATHER_FIELD_GLSL,WEATHER_WIND_GLSL,type WeatherQuality,type WeatherSample,type WeatherSettings,type WeatherSnapshot,type WeatherUpdate} from './weatherState.ts';
 
 type Shader=Parameters<T.Material['onBeforeCompile']>[0];
+const MIST_WIND_MPS=6;
+const HEAVY_PRECIPITATION=.8;
 export function installWorldWeather(scene:T.Scene,terrain:ParkTerrain,liveEarthSurface=false):WorldWeather{
  const installed=getWorldWeather(scene);if(installed)return installed;
  const controller=new WorldWeather(scene,terrain,liveEarthSurface);registerWorldWeather(scene,controller);return controller;
@@ -120,14 +122,27 @@ export class WorldWeather{
  }
  prepareView(camera:T.Camera,quality:string=this.quality){
   if(this.disposed)return;this.quality=quality==='smooth'?'smooth':quality==='high'?'high':'automatic';this.syncUniforms();
-  camera.getWorldPosition(this.origin);camera.getWorldDirection(this.forward);const local=this.sample(this.origin.x,this.origin.y,this.origin.z),exposure=this.exposure(this.origin.x,this.origin.y,this.origin.z);
+  camera.getWorldPosition(this.origin);camera.getWorldDirection(this.forward);
   const active=this.frame.running&&!this.frame.reducedMotion&&!this.xr,settings=this.state.getSettings();
-  const rainCount=active&&exposure>0?Math.ceil((this.quality==='smooth'?180:720)*Math.max(local.rain,this.snowRate.value)):0;
+  // Use sustained weather so gusts, altitude and passing rain cells don't toggle the mist.
+  const windy=(this.observed?.windSpeed??settings.windSpeed)>=MIST_WIND_MPS;
+  const rough=this.frame.mode==='storm'||this.observed?.thunder||this.frame.rain+this.snowRate.value>=HEAVY_PRECIPITATION;
+  const mist=settings.particles&&(windy||rough);
+  const precipitation=this.frame.rain>0||this.snowRate.value>0;
+  const exposed=active&&(mist||precipitation)&&this.exposure(this.origin.x,this.origin.y,this.origin.z)>0;
+  let rainCount=0;
+  if(exposed&&precipitation){
+   const local=this.sample(this.origin.x,this.origin.y,this.origin.z);
+   rainCount=Math.ceil((this.quality==='smooth'?180:720)*Math.max(local.rain,this.snowRate.value));
+  }
   this.rain.geometry.instanceCount=rainCount;this.rain.visible=rainCount>0;
-  const ground=this.lastAirGround;if(Math.hypot(this.origin.x-ground.x,this.origin.z-ground.z)>5){ground.x=this.origin.x;ground.z=this.origin.z;ground.y=this.terrain.height?.(ground.x,ground.z)??0;}
-  const onLand=typeof this.terrain.land!=='function'||this.terrain.land(this.origin.x,this.origin.z,0);
-  this.airborne.value=this.origin.y-ground.y>=9||!onLand?1:0;this.airOrigin.set(this.origin.x,this.airborne.value?this.origin.y:ground.y,this.origin.z);
-  const airCount=active&&settings.particles&&exposure>0&&(onLand||this.airborne.value>0)&&settings.windSpeed>.25?(this.quality==='smooth'?18:64)*(this.airborne.value?1:0.5):0;
+  let airCount=0;
+  if(exposed&&mist){
+   const ground=this.lastAirGround;if(Math.hypot(this.origin.x-ground.x,this.origin.z-ground.z)>5){ground.x=this.origin.x;ground.z=this.origin.z;ground.y=this.terrain.height?.(ground.x,ground.z)??0;}
+   const onLand=typeof this.terrain.land!=='function'||this.terrain.land(this.origin.x,this.origin.z,0);
+   this.airborne.value=this.origin.y-ground.y>=9||!onLand?1:0;this.airOrigin.set(this.origin.x,this.airborne.value?this.origin.y:ground.y,this.origin.z);
+   airCount=(this.quality==='smooth'?18:64)*(this.airborne.value?1:0.5);
+  }
   this.air.geometry.instanceCount=airCount;this.air.visible=airCount>0;
   this.bolt.visible=active&&this.frame.lightning>.002;this.bolt.material.opacity=this.frame.lightning*.8;
   if(this.frame.lightningEventId!==this.lastBolt){

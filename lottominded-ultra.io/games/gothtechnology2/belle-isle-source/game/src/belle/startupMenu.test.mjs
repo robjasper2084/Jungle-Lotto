@@ -387,10 +387,10 @@ test('the film worker bounds lookahead and retires old footage without skipping 
 
 test('streaming and native playback tell the same story with titles timed to the video',()=>{
  const story=[
-  'bridge-approach','shutter-rush','chrysler','motorcade','first-frame','bridge-convoy',
+  'bridge-approach','shutter-rush','motorcade','first-frame','bridge-convoy',
   'one-wheel','meadow-gate','deer-camera','grove','city','pier-call',
   'club-docks','harbor','cast-off','jet-ski','speedboat','wake-pack',
-  'bridge-chase','river-escort','launch-dive','twin-dive','river-depths','perch-patrol',
+  'bridge-chase','river-escort','launch-dive','twin-dive','river-depths',
   'river-life','surface-run','surfacing','starting-line','race-camera','sprint',
   'onboard','tower-run','photo-finish','skyward','park-bike','lift-off',
   'bridge-flight','jetson','glasshouse','island-bank','last-light','fountain-flight',
@@ -512,7 +512,7 @@ test('iPad starts on a direct MP4, keeps one decoder and queues one complete ori
  const f=tabletFilm(),v=f.video,order=[];
  assert.equal(f.workers.length,0);assert.equal(f.requested.length,0);
  assert.match(v.src,/\.mp4$/);
- for(let i=0;i<54;i++){
+ for(let i=0;i<52;i++){
   const url='https://example.test/game/reel/'+f.screen.dataset.shot+'.mp4';
   order.push(url);
   if(i===0)assert.equal(v.src,url);
@@ -523,12 +523,12 @@ test('iPad starts on a direct MP4, keeps one decoder and queues one complete ori
   }
   v.onplaying();v.onplaying();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(f.requested.length,Math.min(i+1,53));
+  assert.equal(f.requested.length,Math.min(i+1,51));
   v.onended();
  }
- assert.equal(new Set(order).size,54);assert.equal(f.videos.length,1);
+ assert.equal(new Set(order).size,52);assert.equal(f.videos.length,1);
  assert.deepEqual(f.requested.map(r=>r.url),order.slice(1));
- assert.deepEqual(f.released,Array.from({length:53},(_,i)=>'blob:chapter-'+(i+1)));
+ assert.deepEqual(f.released,Array.from({length:51},(_,i)=>'blob:chapter-'+(i+1)));
  assert.equal(v.parentElement,null);assert.equal(f.tasks.size,0);
 });
 
@@ -554,21 +554,21 @@ test('iPad retains direct playback on failed prefetch, decode failure or short r
 });
 
 test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
- for(const [search,count] of [['',54],['?reel=full',54],['?reel=short',1],['?loading=preserve',54]]){
+ for(const [search,count] of [['',52],['?reel=full',52],['?reel=short',1],['?loading=preserve',52]]){
   const f=filmFixture(search);f.film.motion(true);
   assert.equal(f.videos.length,0);assert.equal(f.workers.length,0);
   f.film.motion(false);assert.equal(f.workers[0].message.length,count);
-  if(count===54){
+  if(count===52){
    const files=Array.from(f.workers[0].message,url=>new URL(url).pathname.split('/').pop());
    assert.deepEqual([...files].sort(),[
     'bridge-approach.mp4','bridge-chase.mp4','bridge-convoy.mp4','bridge-flight.mp4','bridge-lights.mp4',
-    'caddy-camera.mp4','cast-off.mp4','chrysler.mp4','city.mp4','club-docks.mp4',
+    'caddy-camera.mp4','cast-off.mp4','city.mp4','club-docks.mp4',
     'deer-camera.mp4','first-frame.mp4','formation.mp4','fountain-flight.mp4','fountain-jet.mp4',
     'fountain-turn.mp4','glasshouse.mp4','golden-hour.mp4','grove.mp4','harbor.mp4',
     'homebound.mp4','hydraulics.mp4','island-bank.mp4','jet-ski.mp4','jetson.mp4',
     'last-frame.mp4','last-light.mp4','launch-dive.mp4','lift-off.mp4','meadow-gate.mp4',
     'motorcade.mp4','night-crossing.mp4','onboard.mp4','one-wheel.mp4','park-bike.mp4',
-    'perch-patrol.mp4','photo-finish.mp4','pier-call.mp4','race-camera.mp4','rendezvous.mp4',
+    'photo-finish.mp4','pier-call.mp4','race-camera.mp4','rendezvous.mp4',
     'river-depths.mp4','river-escort.mp4','river-life.mp4','shutter-rush.mp4','skyward.mp4',
     'speedboat.mp4','sprint.mp4','starting-line.mp4','surface-run.mp4','surfacing.mp4',
     'three-wheel.mp4','tower-run.mp4','twin-dive.mp4','wake-pack.mp4'
@@ -581,7 +581,7 @@ test('default and preserve play the full reel, with the existing short link and 
 
 test('actual film skip releases its worker, decoder and listeners before the existing cover-paint handoff',async()=>{
  const f=filmFixture();f.film.motion(false);
- assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,54);
+ assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,52);
  const video=f.videos[0],worker=f.workers[0],lateMessage=worker.onmessage;
  let graphicsReady=false;const preparation=f.film.prepareGraphics().then(()=>graphicsReady=true);
  await Promise.resolve();assert.equal(graphicsReady,false);
