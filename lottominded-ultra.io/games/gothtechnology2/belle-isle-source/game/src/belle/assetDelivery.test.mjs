@@ -13,7 +13,16 @@ test('the authored hydraulic Cadillac matches its Pages delivery pin',async()=>{
  assert.equal(model.bytes,bytes.length);
  assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
 });
-const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
+test('Detroit fleet pins match the exact speedboat and silver Cadillac GLBs',async()=>{
+ const pins=JSON.parse(await readFile(new URL('./fleetModelPins.json',import.meta.url),'utf8'));
+ assert.deepEqual(pins.files.map(model=>model.path),['belle/vehicles/speedboat.glb','belle/vehicles/silver-cadillac.glb']);
+ for(const model of pins.files){
+  const bytes=await readFile(new URL('../../public/'+model.path,import.meta.url));
+  assert.equal(model.bytes,bytes.length);
+  assert.equal(model.sha256,createHash('sha256').update(bytes).digest('hex'));
+ }
+});
+const pinSets=await Promise.all(['assetPins.json','vehicles/assetPins.json','cadillacHeroPins.json','hydraulicCadillacPins.json','fleetModelPins.json','polyhavenRockPins.json','jeffersonTexturePins.json'].map(file=>readFile(new URL(file,import.meta.url),'utf8').then(JSON.parse)));
 async function compileClient(production){
  const compiled=await build({stdin:{contents:"import {DefaultLoadingManager} from 'three';import {configureAssetDelivery} from './assetDelivery.ts';export {loadStartupModel,loadStartupBytes,packedStartupUrl} from './startupAssets.ts';export {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';export function resolve(url){DefaultLoadingManager.setURLModifier();configureAssetDelivery();return DefaultLoadingManager.resolveURL(url);}export function prepare(){DefaultLoadingManager.setURLModifier();configureAssetDelivery();}",resolveDir:directory,sourcefile:'delivery-test-entry.ts'},bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.PROD':String(production),'import.meta.env.VITE_POLYHAVEN_ROCK_PREVIEW':'"1"'},logLevel:'error'});
  return import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
