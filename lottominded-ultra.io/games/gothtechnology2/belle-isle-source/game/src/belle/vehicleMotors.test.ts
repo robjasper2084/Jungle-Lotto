@@ -7,7 +7,7 @@ import {HoverAudio} from './hoverAudio.ts';
 function mixer(){
  const param=()=>({
   value:0,
-  setTargetAtTime(value:number){this.value=value;},
+  setTargetAtTime(value:number,time:number){if(time===0)this.value=value;},
   setValueAtTime(value:number){this.value=value;},cancelScheduledValues(){}
  });
  const node=()=>({connect(){},disconnect(){},gain:param(),frequency:param(),Q:param(),threshold:param(),ratio:param()});
@@ -16,7 +16,9 @@ function mixer(){
   start(_time=0,offset=0){this.offset=offset;},stop(){this.stopped=true;}
  });
  const sources:ReturnType<typeof voice>[]=[],gains:ReturnType<typeof node>[]=[];
+ const output={...node(),curve:new Float32Array(0),disconnected:false,disconnect(){this.disconnected=true;}};
  const context={
+  createWaveShaper:()=>output,
   currentTime:0,sampleRate:128,resume:async()=>{},destination:{},
   createBuffer:()=>({getChannelData:()=>new Float32Array(256)}),
   createGain(){const g=node();gains.push(g);return g;},
@@ -24,7 +26,7 @@ function mixer(){
   createBiquadFilter:node,createDynamicsCompressor:node,
   decodeAudioData:async()=>({duration:5.75})
  } as unknown as AudioContext;
- return {sources,gains,context};
+ return {sources,gains,context,output};
 }
 const frame=()=>new Promise(resolve=>setTimeout(resolve,0));
 const audio=async()=>new Response(new Uint8Array([1]));
@@ -119,6 +121,27 @@ test('300S cranks once, blends load, shifts with hysteresis and releases both lo
  assert.ok(sources[6].stopped&&sources[7].stopped);
  assert.equal(sources[8].loopStart,1.25);
  motor.dispose();
+});
+
+test('300S boosts idle and loaded exhaust, bounds peaks and respects the effects slider',async t=>{
+ t.mock.method(globalThis,'fetch',audio);
+ const {context,gains,output}=mixer(),motor=new CarEngine();
+ const car:CarSound={cadillac:false,chrysler:true,engine:true,speed:0,throttle:0,signal:0,gear:'D'};
+ const drive=(volume:number)=>motor.update(context,car,volume);
+ drive(1);await frame();drive(1);
+ const [idle,pull]=gains;
+ assert.equal(idle.gain.value,1.35);assert.equal(pull.gain.value,0);
+ car.speed=8;car.throttle=1;drive(1);
+ assert.equal(pull.gain.value,1.54);assert.ok(idle.gain.value>0);
+ drive(.5);assert.equal(pull.gain.value,.77);
+ const curve=output.curve,mid=(curve.length-1)/2;
+ assert.ok(curve.length>1);
+ for(let i=0;i<curve.length;i++){
+  assert.ok(Math.abs(curve[i])<=.75);
+  if(i>0)assert.ok(curve[i]>=curve[i-1]);
+  if(Math.abs(i-mid)<=mid/2)assert.equal(curve[i],(i-mid)/mid);
+ }
+ drive(0);assert.ok(output.disconnected);
 });
 
 test('300S engine load follows automatic reverse and cruise even without pedal input',()=>{
