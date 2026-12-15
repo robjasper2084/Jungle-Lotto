@@ -27,7 +27,7 @@ import {createBelleAudio} from './belleAudio.ts';
 import {SceneWarmup,warmTrafficPrograms} from './sceneWarmup.ts';
 import {preloadBridgePatrol} from './autonomousJetsonPatrol.ts';
 import {preloadBridgeCadillac} from './roadTraffic.mjs';
-import {bridgeChryslerExteriors,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
@@ -483,6 +483,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        const aircraft=await preloadBridgePatrol(scene,clock);
        if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
        if(primeMetalStation)stagedJetson=aircraft;
+       // On iPad the first patrol paint link blocked the bridge ride near 300 m.
+       // Reuse these two covered lighting setups and their existing GPU lane.
+       if(ipad&&appleTouchGpu&&scene.userData.roadFleetEnabled&&graphics.value==='high'){
+        const patrol=bridgePatrolPrograms(scene);
+        if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
+       }
       }
       if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
       // Native preparation keeps its original single absolute GPU deadline.
