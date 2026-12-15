@@ -2,6 +2,24 @@ import {chapterSeconds,loadingStory,type Shot} from './loadingDirector.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
+ 'first-frame':new URL(base+'first-frame.mp4',document.baseURI).href,
+ 'motorcade':new URL(base+'motorcade.mp4',document.baseURI).href,
+ 'bridge-convoy':new URL(base+'bridge-convoy.mp4',document.baseURI).href,
+ 'deer-camera':new URL(base+'deer-camera.mp4',document.baseURI).href,
+ 'cast-off':new URL(base+'cast-off.mp4',document.baseURI).href,
+ 'wake-pack':new URL(base+'wake-pack.mp4',document.baseURI).href,
+ 'river-escort':new URL(base+'river-escort.mp4',document.baseURI).href,
+ 'twin-dive':new URL(base+'twin-dive.mp4',document.baseURI).href,
+ 'river-depths':new URL(base+'river-depths.mp4',document.baseURI).href,
+ 'surfacing':new URL(base+'surfacing.mp4',document.baseURI).href,
+ 'race-camera':new URL(base+'race-camera.mp4',document.baseURI).href,
+ 'photo-finish':new URL(base+'photo-finish.mp4',document.baseURI).href,
+ 'caddy-camera':new URL(base+'caddy-camera.mp4',document.baseURI).href,
+ 'hydraulics':new URL(base+'hydraulics.mp4',document.baseURI).href,
+ 'fountain-turn':new URL(base+'fountain-turn.mp4',document.baseURI).href,
+ 'island-bank':new URL(base+'island-bank.mp4',document.baseURI).href,
+ 'homebound':new URL(base+'homebound.mp4',document.baseURI).href,
+ 'last-frame':new URL(base+'last-frame.mp4',document.baseURI).href,
  'three-wheel':new URL(base+'three-wheel.mp4',document.baseURI).href,
  formation:new URL(base+'formation.mp4',document.baseURI).href,
  'bridge-chase':new URL(base+'bridge-chase.mp4',document.baseURI).href,
@@ -197,7 +215,10 @@ export function loadingFilm(screen:HTMLElement){
     let next=index;
     while(next+1<count&&video.currentTime>=starts[next+1])next++;
     while(next>0&&video.currentTime<starts[next])next--;
-    if(index!==next)label(next);
+    if(index!==next){
+     label(next);
+     worker?.postMessage({chapter:next,time:video.currentTime});
+    }
    }
    // Use playback time for both the continuous stream and native iPad clips.
    // The closing title holds through the aerial shot into the menu.

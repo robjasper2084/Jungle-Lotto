@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import {build} from 'esbuild';
 
@@ -345,8 +346,54 @@ test('a normal opening advances the story once, with no extra turn on pause, ski
  assert.equal(writes,5);
 });
 
+test('the film worker bounds lookahead and retires old footage without skipping shots',async()=>{
+ const urls=Array.from({length:12},(_,i)=>'shot-'+i),requests=[],appended=[],removals=[];
+ let open,first=0,finished=false;
+ const buffer={
+  buffered:{length:1,start:()=>first},
+  appendBuffer(chunk){appended.push(chunk);this.onupdateend()},
+  remove(start,end){removals.push([start,end]);first=end;this.onupdateend()}
+ };
+ class MediaSource{
+  handle={};
+  addEventListener(event,callback){assert.equal(event,'sourceopen');open=callback;}
+  addSourceBuffer(){return buffer;}
+  endOfStream(){finished=true;}
+ }
+ const self={};
+ new Script(readFileSync(new URL('./loadingWorker.js',import.meta.url),'utf8')).runInNewContext({
+  self,MediaSource,postMessage:message=>assert.ok(!message.failed),
+  fetch:async url=>{
+   requests.push(url);
+   let sent=false;
+   return {ok:true,arrayBuffer:async()=>url,body:{getReader:()=>({
+    read:async()=>{const done=sent;sent=true;return {done,value:url}},releaseLock(){}
+   })}};
+  }
+ });
+ self.onmessage({data:urls});
+ const stream=open();
+ for(let chapter=0;chapter<urls.length-3;chapter++){
+  if(chapter)self.onmessage({data:{chapter,time:chapter*6}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requests,urls.slice(0,chapter+4));
+ }
+ await stream;
+ assert.ok(finished);
+ assert.deepEqual(appended,urls);
+ assert.deepEqual(removals,[[0,24]]);
+});
+
 test('streaming and native playback tell the same story with titles timed to the video',()=>{
- const story=['bridge-approach','chrysler','one-wheel','meadow-gate','grove','club-docks','jet-ski','speedboat','city','harbor','launch-dive','perch-patrol','surface-run','sprint','onboard','park-bike','lift-off','bridge-flight','fountain-flight','three-wheel','fountain-jet','formation','bridge-chase','jetson','glasshouse','last-light'];
+ const story=[
+  'bridge-approach','first-frame','chrysler','motorcade','bridge-convoy',
+  'one-wheel','meadow-gate','deer-camera','grove',
+  'club-docks','cast-off','jet-ski','speedboat','wake-pack',
+  'city','harbor','river-escort','launch-dive','twin-dive','perch-patrol','river-depths','surface-run','surfacing',
+  'race-camera','sprint','onboard','photo-finish',
+  'park-bike','lift-off','bridge-flight','fountain-flight','three-wheel','caddy-camera','hydraulics','fountain-turn',
+  'fountain-jet','formation','bridge-chase','jetson','glasshouse','island-bank','homebound','last-frame','last-light'
+ ];
  for(const native of [false,true]){
   const f=filmFixture();f.film.motion(false);
   const video=f.videos[0],title=f.screen.querySelector('.loading-take');
@@ -356,12 +403,18 @@ test('streaming and native playback tell the same story with titles timed to the
   for(const [i,id] of story.entries()){
    if(native&&i>0){video.onended();video.oncanplay();}
    const start=native?0:elapsed;
-   const duration=[3,5,15,20].includes(i)?4:7;
+   const duration=['meadow-gate','club-docks','park-bike','fountain-jet'].includes(id)?4:[
+    'first-frame','motorcade','bridge-convoy','deer-camera','cast-off','wake-pack','river-escort','twin-dive','river-depths',
+    'surfacing','race-camera','photo-finish','caddy-camera','hydraulics','fountain-turn','island-bank','homebound','last-frame'
+   ].includes(id)?6:7;
    elapsed+=duration;
    video.currentTime=start+1;video.ontimeupdate();
    assert.equal(f.screen.dataset.shot,id);
+   if(!native&&i)assert.equal(f.workers[0].message.chapter,i);
    if(native)assert.ok(video.src.endsWith('/'+id+'.mp4'));
-   assert.equal(title.classList.contains('on-screen'),[0,4,6,10,12,16,25].includes(i));
+   assert.equal(title.classList.contains('on-screen'),[
+    'bridge-approach','motorcade','grove','cast-off','harbor','surface-run','photo-finish','bridge-flight','three-wheel','homebound','last-light'
+   ].includes(id));
    video.currentTime=start+duration-.1;video.ontimeupdate();
    assert.equal(f.screen.dataset.shot,id);
    assert.equal(title.classList.contains('on-screen'),id==='last-light');
@@ -434,7 +487,7 @@ test('iPad starts on a direct MP4, keeps one decoder and queues one complete ori
  const f=tabletFilm(),v=f.video,order=[];
  assert.equal(f.workers.length,0);assert.equal(f.requested.length,0);
  assert.match(v.src,/\.mp4$/);
- for(let i=0;i<26;i++){
+ for(let i=0;i<44;i++){
   const url='https://example.test/game/reel/'+f.screen.dataset.shot+'.mp4';
   order.push(url);
   if(i===0)assert.equal(v.src,url);
@@ -445,12 +498,12 @@ test('iPad starts on a direct MP4, keeps one decoder and queues one complete ori
   }
   v.onplaying();v.onplaying();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(f.requested.length,Math.min(i+1,25));
+  assert.equal(f.requested.length,Math.min(i+1,43));
   v.onended();
  }
- assert.equal(new Set(order).size,26);assert.equal(f.videos.length,1);
+ assert.equal(new Set(order).size,44);assert.equal(f.videos.length,1);
  assert.deepEqual(f.requested.map(r=>r.url),order.slice(1));
- assert.deepEqual(f.released,Array.from({length:25},(_,i)=>'blob:chapter-'+(i+1)));
+ assert.deepEqual(f.released,Array.from({length:43},(_,i)=>'blob:chapter-'+(i+1)));
  assert.equal(v.parentElement,null);assert.equal(f.tasks.size,0);
 });
 
@@ -476,18 +529,22 @@ test('iPad retains direct playback on failed prefetch, decode failure or short r
 });
 
 test('default and preserve play the full reel, with the existing short link and reduced-motion behavior',()=>{
- for(const [search,count] of [['',26],['?reel=full',26],['?reel=short',1],['?loading=preserve',26]]){
+ for(const [search,count] of [['',44],['?reel=full',44],['?reel=short',1],['?loading=preserve',44]]){
   const f=filmFixture(search);f.film.motion(true);
   assert.equal(f.videos.length,0);assert.equal(f.workers.length,0);
   f.film.motion(false);assert.equal(f.workers[0].message.length,count);
-  if(count===26){
+  if(count===44){
    const files=Array.from(f.workers[0].message,url=>new URL(url).pathname.split('/').pop());
    assert.deepEqual([...files].sort(),[
-    'bridge-approach.mp4','bridge-chase.mp4','bridge-flight.mp4','chrysler.mp4','city.mp4','club-docks.mp4',
-    'formation.mp4','fountain-flight.mp4','fountain-jet.mp4','glasshouse.mp4',
-    'grove.mp4','harbor.mp4','jet-ski.mp4','jetson.mp4','last-light.mp4',
-    'launch-dive.mp4','lift-off.mp4','meadow-gate.mp4','onboard.mp4','one-wheel.mp4','park-bike.mp4',
-    'perch-patrol.mp4','speedboat.mp4','sprint.mp4','surface-run.mp4','three-wheel.mp4'
+    'bridge-approach.mp4','bridge-chase.mp4','bridge-convoy.mp4','bridge-flight.mp4','caddy-camera.mp4',
+    'cast-off.mp4','chrysler.mp4','city.mp4','club-docks.mp4','deer-camera.mp4',
+    'first-frame.mp4','formation.mp4','fountain-flight.mp4','fountain-jet.mp4','fountain-turn.mp4',
+    'glasshouse.mp4','grove.mp4','harbor.mp4','homebound.mp4','hydraulics.mp4',
+    'island-bank.mp4','jet-ski.mp4','jetson.mp4','last-frame.mp4','last-light.mp4',
+    'launch-dive.mp4','lift-off.mp4','meadow-gate.mp4','motorcade.mp4','onboard.mp4',
+    'one-wheel.mp4','park-bike.mp4','perch-patrol.mp4','photo-finish.mp4','race-camera.mp4',
+    'river-depths.mp4','river-escort.mp4','speedboat.mp4','sprint.mp4','surface-run.mp4',
+    'surfacing.mp4','three-wheel.mp4','twin-dive.mp4','wake-pack.mp4'
    ]);
    assert.equal(files[0],search==='?loading=preserve'?'grove.mp4':'bridge-approach.mp4');
   }
@@ -497,7 +554,7 @@ test('default and preserve play the full reel, with the existing short link and 
 
 test('actual film skip releases its worker, decoder and listeners before the existing cover-paint handoff',async()=>{
  const f=filmFixture();f.film.motion(false);
- assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,26);
+ assert.equal(f.videos.length,1);assert.equal(f.workers.length,1);assert.equal(f.workers[0].message.length,44);
  const video=f.videos[0],worker=f.workers[0],lateMessage=worker.onmessage;
  let graphicsReady=false;const preparation=f.film.prepareGraphics().then(()=>graphicsReady=true);
  await Promise.resolve();assert.equal(graphicsReady,false);
