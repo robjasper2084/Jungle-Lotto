@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Ultra Cinematic on the live M1 iPad · 2026-12-15
+
+GPT-6 Codex tested public build 2410df8e before the local mist change. Safari on the physical iPad13,4 verified the deployment manifest and HTML hash, then loaded main-BctWvtMU.js. The game was playable in 44.41 seconds with the opening scenes skipped. The automated Onewheel ride started at Jefferson Avenue with the 60 FPS cap. Ultra was active with all three architecture textures resident at both endpoints. The test restored the previous graphics preference.
+
+The 90.234 seconds of foreground gameplay included 68.021 seconds moving and 1,243 m of travel. The game recorded 2,625 frames at 29.09 FPS, below the 60 FPS target. Frame time was 40 ms at p95, 58 ms at p99 and 143 ms at worst. One frame exceeded 100 ms. There were zero visibility interruptions, dropped samples or context losses.
+
 ## Windborne mist in calm weather · 2026-12-15
 
 GPT-6 Codex compared the local change with 2410df8e. TypeScript, git diff --check and 92 focused tests passed. Coverage included manual and observed weather, calm transitions, ground, water, flight, shelter, reduced motion and the particle preference. Wind at 6 m/s or higher, storms and precipitation of at least 80% intensity qualify for mist.
