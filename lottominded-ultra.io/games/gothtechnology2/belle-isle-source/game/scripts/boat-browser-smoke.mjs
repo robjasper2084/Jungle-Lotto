@@ -32,7 +32,11 @@ try{
  if(await page.locator('#startup-motion').getAttribute('aria-pressed')!=='true')await tap('#startup-motion');
  await tap('.cinema-ride-picker > summary');await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();await page.getByRole('button',{name:'Use this ride',exact:true}).click();await tap('#start');
  await settings();await page.locator('#quality').selectOption(process.env.BOAT_QUALITY||'smooth');await page.locator('#fps').selectOption('30');await tap('[data-close="settings"]');
- for(const [kind,selector]of [['hydroplane','#boat-enter'],['offshore','#speedboat-enter']]){
+ await expect(page.locator('#speedboat-enter')).toHaveCount(0);
+ await expect(page.locator('[data-skin-boat="offshore"]')).toHaveCount(0);
+ assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname.endsWith('/speedboat.glb'))),false);
+ report.checks.push({offshoreBoarding:false,offshoreSkin:false,offshoreAssetRequested:false});
+ for(const [kind,selector]of [['hydroplane','#boat-enter']]){
   console.log('Boarding',kind);await menu();await tap(selector);await assertBoatPad(kind);
   if(await page.locator('#boat-hud').getAttribute('data-view')==='cockpit')await page.keyboard.press('v');await capture(kind+'-chase');
   // Software WebGL may deliver fewer than two frames per second. The simulation
@@ -50,6 +54,13 @@ try{
  for(const command of ['stop','config'])assert(boxes.some(b=>b.command===command),'Missing visible helm control: '+command);
  for(const b of boxes)assert(b.width>=44&&b.height>=44&&b.inBounds&&b.hit,JSON.stringify(b));
  const client=await context.newCDPSession(page),touch=createNativeTouchSequence((m,p)=>client.send(m,p)),r=await pad.locator('#r-gas').boundingBox();await touch.dispatch('touchStart',[{id:1,x:r.x+r.width/2,y:r.y+r.height/2,radiusX:2,radiusY:2,force:1}]);await expect.poll(speed).toBeGreaterThan(.5);await touch.dispatch('touchEnd',[]);await page.keyboard.down('Space');await expect.poll(speed).toBeLessThan(.2);await page.keyboard.up('Space');await capture('hydroplane-phone');await tap('#r-pad #r-board');await expect(page.locator('body')).not.toHaveClass(/on-boat/);await expect(pad).toBeHidden();report.checks.push({phoneTargets:boxes,touchThrottle:true,reducedMotion:process.env.BOAT_MOTION||'reduce'});
+ await menu();await tap('#boat-enter');await assertBoatPad('hydroplane');
+ const session=await page.evaluate(()=>performance.timeOrigin);
+ await pad.getByRole('button',{name:'Main menu',exact:true}).click();
+ await expect(page.locator('body.at-start #welcome[data-state=ready] #start')).toBeEnabled();
+ await expect(pad).toBeHidden();
+ assert.equal(await page.evaluate(()=>performance.timeOrigin),session);
+ report.checks.push({waterMainMenu:true});
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.requests,[]);report.passed=true;
 }catch(e){report.errors.push(e.stack||String(e));try{await page.screenshot({path:resolve(out,'failure.png'),timeout:30000});}catch{}}
 finally{await browser.close();await new Promise(r=>server.close(r));await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(!report.passed)process.exitCode=1;}

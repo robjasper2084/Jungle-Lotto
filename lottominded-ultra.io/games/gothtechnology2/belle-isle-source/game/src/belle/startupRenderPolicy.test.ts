@@ -31,6 +31,31 @@ test('the real game still owns initial GPU readiness, hover choice, and resumed 
  assert(startup.includes("if(!ready||leaving)return;leaving=true;preview?.dispose();"));
 });
 
+test('software OneWheel camera preparation holds the painted title and releases on either outcome',async()=>{
+ const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const start=main.indexOf('const holdWheelPreview='),end=main.indexOf('setWheelProfile(core,choice.wheelModel)',start);
+ assert(start>0&&end>start);
+ const run=new Function('softwareStartup','choice','active','vr','scenePreparing','fail',`
+  return (async()=>{
+   let resetFrameClock=false,held,called=0,error;
+   const renderer={},camera={},photo={async prepareCarriedCamera(){
+    await Promise.resolve();called++;held=scenePreparing;if(fail)throw Error('camera');
+   }};
+   try{${main.slice(start,end)}}catch(e){error=e.message;}
+   return {held,scenePreparing,resetFrameClock,called,error};
+  })();
+ `);
+ for(const fail of [false,true])for(const busy of [false,true]){
+  assert.deepEqual(await run(true,{vehicle:'onewheel'},false,undefined,busy,fail),
+   {held:true,scenePreparing:busy,resetFrameClock:true,called:1,error:fail?'camera':undefined});
+ }
+ for(const [software,vehicle,water,active,xr] of [
+  [false,'onewheel','',false,false],[true,'hoverbike','',false,false],[true,'onewheel','canoe',false,false],
+  [true,'onewheel','',true,false],[true,'onewheel','',false,true]
+ ] as const)assert.deepEqual(await run(software,{vehicle,water},active,{active:xr},false,false),
+  {held:false,scenePreparing:false,resetFrameClock:false,called:1,error:undefined});
+});
+
 test('the frame policy reads the cached picker without searching the DOM',()=>{
  const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
  const startup=readFileSync(new URL('./startup.ts',import.meta.url),'utf8');

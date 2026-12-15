@@ -85,6 +85,11 @@ export function validateUltraColor(texture:T.Texture){
  return compressedColorBytes(texture);
 }
 export function ultraColorBudget(coarse:boolean){return (coarse?48:96)*1024*1024;}
+export function configureUltraCompression(config:Pick<KTX2Loader['workerConfig'],'bptcSupported'|'dxtSupported'>,coarse:boolean,srgbDxt:boolean){
+ // Three prefers BC7 over BC1. Three opaque BC7 mip chains need 64 MiB,
+ // while BC1 fits the touch budget at 32 MiB. Only narrow detected formats.
+ if(coarse&&config.dxtSupported&&srgbDxt)config.bptcSupported=false;
+}
 export function ultraColorSupported(renderer:T.WebGLRenderer){
  if(renderer.capabilities.maxTextureSize<4096)return false;
  // ETC1S cannot be assumed to transcode into ASTC. Only admit a supported
@@ -99,6 +104,7 @@ function tier(renderer:T.WebGLRenderer){
   value=new UltraArchitectureTextures(async(kind,signal)=>{
    if(!loader){
     loader=new KTX2Loader().setTranscoderPath('./belle/jefferson-photo-review/basis/').setWorkerLimit(1).detectSupport(renderer);
+    configureUltraCompression(loader.workerConfig,matchMedia('(pointer: coarse)').matches,renderer.extensions.has('WEBGL_compressed_texture_s3tc_srgb'));
     stagedBytes=0;deadline=performance.now()+25000;
    }
    const remaining=Math.floor(deadline-performance.now());

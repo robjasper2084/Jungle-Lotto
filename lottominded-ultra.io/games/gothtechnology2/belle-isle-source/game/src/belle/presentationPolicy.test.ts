@@ -172,3 +172,29 @@ test('software WebGL defaults to layered clouds while respecting explicit sky se
  assert.equal(defaultTracedSky('ANGLE (Google, SwiftShader)','traced'),true);
  assert.equal(defaultTracedSky('NVIDIA GeForce RTX 4070','layered'),false);
 });
+
+test('unshadowed and unmapped spot lights skip BRDF only outside the beam',()=>{
+ const source=ShaderChunk.lights_fragment_begin;
+ const spotSection=(value:string)=>value.slice(value.indexOf('SpotLight spotLight;'),value.indexOf('DirectionalLight directionalLight;'));
+ const baseline=atmosphereShader(ShaderLib.standard.vertexShader,ShaderLib.standard.fragmentShader,source,false,false).fragment;
+ const guarded=atmosphereShader(ShaderLib.standard.vertexShader,ShaderLib.standard.fragmentShader,source,false,true).fragment;
+ const run=spotSection(guarded);
+ assert.match(run,/#pragma unroll_loop_start[\s\S]*getSpotLightInfo[\s\S]*if \(directLight.visible\) \{ RE_Direct/);
+ assert.equal(run.replace(/if \(directLight.visible\) \{ (RE_Direct\( directLight,[^;]+;) \}/,'$1'),spotSection(baseline));
+ assert.equal(baseline.slice(0,baseline.indexOf('SpotLight spotLight;')),guarded.slice(0,guarded.indexOf('SpotLight spotLight;')));
+ assert.equal(baseline.slice(baseline.indexOf('DirectionalLight directionalLight;')),guarded.slice(guarded.indexOf('DirectionalLight directionalLight;')));
+});
+
+test('tablet berth loop retains Three ordering and falls back for shadowed or mapped spots',()=>{
+ const source=ShaderChunk.lights_fragment_begin;
+ for(const pool of [false,true]){
+  const run=(guard:boolean,tablet:boolean)=>atmosphereShader(ShaderLib.standard.vertexShader,ShaderLib.standard.fragmentShader,source,pool,guard,tablet).fragment;
+  assert.equal(run(false,true),run(false,false));
+  const result=run(true,true);
+  assert.match(result,/for \(int i = 0; i < NUM_SPOT_LIGHTS; \+\+i\)[\s\S]*spotLights\[i\][\s\S]*spotLight.color == vec3\(0.0\)[\s\S]*getSpotLightInfo[\s\S]*if \(directLight.visible\)[\s\S]*RE_Direct/);
+  assert.doesNotMatch(result,/texture2D\( spotLightMap/);
+  const withoutSpots=(s:string)=>s.replace(/SpotLight spotLight;[\s\S]*?DirectionalLight directionalLight;/,'');
+  assert.equal(withoutSpots(result),withoutSpots(run(true,false)));
+ }
+ assert.equal(source,ShaderChunk.lights_fragment_begin);
+});

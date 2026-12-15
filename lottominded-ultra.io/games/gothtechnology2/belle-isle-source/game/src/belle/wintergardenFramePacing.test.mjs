@@ -17,6 +17,8 @@ function fixture(cap=90,overrides={}){
  const state={
   cap,previous:0,lastRender:0,lastInteriorFrame:0,lastMeasurementEligible:true,
   resetFrameClock:false,document:{hidden:false},renderFocused:true,reduced:false,
+  first:false,cadillac:undefined,blocked:()=>false,photo:undefined,
+  dashboardRadio:{sync(car,inside){assert.equal(car,undefined);assert.equal(inside,false);}},
   renderer:{},world:{sky:{nightAmount:{value:.4}}},rideFrameSlot,seabreacherReview:undefined,
   wintergarden:{active:true,frame(renderer,dt,night,reduced){
    draws.push({now:state.now,renderer,dt,night,reduced});

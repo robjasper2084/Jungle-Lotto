@@ -5,7 +5,8 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createRequire} from 'node:module';
 import {createCoopStaticServer} from './coop-static-server.mjs';
-import {launchGalleryBrowser,galleryRenderer} from './gallery-renderer.mjs';
+import {launchGalleryBrowser,galleryRenderer,galleryNeedsMetal} from './gallery-renderer.mjs';
+const windowsNative=process.platform==='win32'&&!galleryNeedsMetal;
 const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
 const {chromium,expect:rawExpect}=require('@playwright/test'),expect=rawExpect.configure({timeout:150000});
 const device=process.env.BELLE_ULTRA_LAYOUT==='tablet'?'tablet':'desktop',tablet=device==='tablet';
@@ -13,7 +14,7 @@ const viewport=tablet?{width:834,height:1194}:{width:1440,height:900};
 const out=resolve(game,'output/ultra-quality-gallery',device);
 await mkdir(out,{recursive:true});
 const report={sourceSha:process.env.ULTRA_SOURCE_SHA??null,device,viewport,realGame:true,renderer:null,samples:[],requests:[],errors:[],passed:false,
- limitations:['Tablet viewport uses native desktop Chrome/Metal, not physical iPad.','Not the original sustained ride or cross-commit High pixel-equivalence proof.']};
+ limitations:['Tablet layout uses a desktop browser with touch emulation.','Sustained riding and cross-commit High parity require separate runs.']};
 const server=createCoopStaticServer(resolve(game,'dist'));await new Promise(done=>server.listen(0,'127.0.0.1',done));
 let browser;
 try{
@@ -25,7 +26,9 @@ try{
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
  }
  report.build=build;
- browser=await launchGalleryBrowser(chromium,undefined);
+ browser=windowsNative
+  ? await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu','--use-gl=angle','--use-angle=d3d11']})
+  : await launchGalleryBrowser(chromium,undefined);
  const page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:tablet,hasTouch:tablet,reducedMotion:'reduce'});
  page.setDefaultTimeout(150000);
  page.on('pageerror',e=>report.errors.push(e.message));
@@ -35,6 +38,7 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1&gds-capture=1',{waitUntil:'domcontentloaded'});
  await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
  report.renderer=await galleryRenderer(page);
+ if(windowsNative)assert(/Direct3D11|D3D11/i.test(report.renderer)&&!/SwiftShader|llvmpipe|software|basic render/i.test(report.renderer),'Expected hardware D3D11');
  const motion=page.locator('#startup-motion');if(await motion.getAttribute('aria-pressed')!=='true')await motion.click();
  await page.locator('.cinema-ride-picker > summary').click();
  await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();

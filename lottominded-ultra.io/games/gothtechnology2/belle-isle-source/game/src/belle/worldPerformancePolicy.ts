@@ -1,4 +1,4 @@
-import type {Object3D} from 'three';
+import {Object3D} from 'three';
 
 /** Render-only budgets: no collision, gameplay, or route rules change. */
 export const islandRenderOrder={ground:-102,river:-101,sky:-100} as const;
@@ -87,6 +87,19 @@ export class ScenePreparationQueue {
  }
 }
 
+/** Keep optional model loading serialized without holding a view's GPU lane.
+ * Acquire GPU ownership only after decoding, and retain the scenery lane until
+ * preparation finishes. Dependencies run scenery -> GPU, never the reverse. */
+export function prepareSceneAsset<A,R>(
+ scenery:ScenePreparationQueue,gpu:ScenePreparationQueue,
+ load:()=>Promise<A>,prepare:(asset:A)=>Promise<R>
+):Promise<R>{
+ return scenery.run(async()=>{
+  const asset=await load();
+  return gpu.run(()=>prepare(asset));
+ });
+}
+
 /** Keep hardware prefetch unchanged. On software WebGL, do not compile heavy
  * offscreen presentation GLBs hundreds of metres before they are visible.
  * Actual display distances, meshes, textures and collisions are unaffected. */
@@ -102,6 +115,24 @@ export function deferredSceneryRadius(visibleRange:number,prefetchRange:number,s
 export function freezeStaticWorldTransforms(roots:readonly Object3D[]):void{
  for(const root of new Set(roots)){
   root.updateWorldMatrix(true,true);
-  root.traverse(object=>{object.matrixAutoUpdate=false;object.matrixWorldAutoUpdate=false;object.matrixWorldNeedsUpdate=false;});
+  const native=Object3D.prototype.updateMatrixWorld;
+  let fixed=root.children.length>0;
+  root.traverse(object=>{
+   object.matrixAutoUpdate=false;object.matrixWorldAutoUpdate=false;object.matrixWorldNeedsUpdate=false;
+   if(object.updateMatrixWorld!==native)fixed=false;
+  });
+  if(!fixed)continue;
+  // Three still walks every frozen descendant on each unforced scene update.
+  // New children can be animated, so retire this shortcut on the first edit
+  // anywhere in the fixed hierarchy. Explicit queries and forced walks stay native.
+  const invalidate=()=>{fixed=false;};
+  root.traverse(object=>{
+   object.addEventListener('childadded',invalidate);
+   object.addEventListener('childremoved',invalidate);
+  });
+  root.updateMatrixWorld=function(force){
+   if(fixed&&this===root&&!force&&!this.matrixAutoUpdate&&!this.matrixWorldAutoUpdate&&!this.matrixWorldNeedsUpdate)return;
+   native.call(this,force);
+  };
  }
 }

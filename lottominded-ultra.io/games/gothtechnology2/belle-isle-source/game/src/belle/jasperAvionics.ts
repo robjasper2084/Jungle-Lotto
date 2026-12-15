@@ -1,44 +1,45 @@
-/** JARVS flight advisor. No models, requests, DOM, timers or extra render targets.
+import {jasperLines,type JasperLine} from './jasperLines.ts';
+/** JASPER flight advisor. No models, requests, DOM, timers or extra render targets.
  * This is an optional, bounded heuristic copilot; HoverController remains the
  * authoritative collision/flight simulator. Never run it during a race start.
  */
-export type JarvsStatus='STANDBY'|'SCANNING'|'CAUTION'|'CRITICAL';
-export type JarvsPriority='info'|'warning'|'critical';
-export type JarvsVoice={text:string;priority:JarvsPriority};
-export type JarvsInput={
+export type JasperStatus='STANDBY'|'SCANNING'|'CAUTION'|'CRITICAL';
+export type JasperPriority='info'|'warning'|'critical';
+export type JasperVoice={text:JasperLine;priority:JasperPriority};
+export type JasperInput={
  now:number;x:number;y:number;z:number;heading:number;speed:number;clearance:number;
  flying:boolean;landed:boolean;collision:boolean;hazard:boolean;
  mode:'classic'|'drone';blocked:boolean;racing:boolean;
 };
-export type JarvsEnvironment={
+export type JasperEnvironment={
  floor:(x:number,z:number)=>number;
  obstacle?:(origin:{x:number;y:number;z:number},direction:{x:number;y:number;z:number},distance:number)=>number|null;
 };
-export type JarvsReading={
- status:JarvsStatus;signalLock:boolean;radarMeters:number|null;terrainRise:number;
+export type JasperReading={
+ status:JasperStatus;signalLock:boolean;radarMeters:number|null;terrainRise:number;
  threat:number;memoryCells:number;intensity:'normal'|'high';advice:string;
- suggestedLift:number;announcement?:JarvsVoice;
+ suggestedLift:number;announcement?:JasperVoice;
 };
 type Cell={risk:number;rise:number;visits:number};
 const finite=(n:number)=>Number.isFinite(n);
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
-const neutral=():JarvsReading=>({status:'STANDBY',signalLock:false,radarMeters:null,terrainRise:0,
+const neutral=():JasperReading=>({status:'STANDBY',signalLock:false,radarMeters:null,terrainRise:0,
  threat:0,memoryCells:0,intensity:'normal',advice:'Standing by',suggestedLift:0});
 
 /** No unbounded storage: at most 64 transient 40-metre grid cells per ride. */
-export class JarvsAvionics {
+export class JasperAvionics {
  private cells=new Map<string,Cell>();
  private lastScan=-Infinity;
  private lastVoice=-Infinity;
- private lastStatus:JarvsStatus='STANDBY';
- private view:JarvsReading=neutral();
+ private lastStatus:JasperStatus='STANDBY';
+ private view:JasperReading=neutral();
  assistEnabled=false;
  readonly maxCells=64;
  readonly scanIntervalMs=250;
- private readonly environment:JarvsEnvironment;
- constructor(environment:JarvsEnvironment){this.environment=environment;}
+ private readonly environment:JasperEnvironment;
+ constructor(environment:JasperEnvironment){this.environment=environment;}
  reset(){this.cells.clear();this.lastScan=-Infinity;this.lastVoice=-Infinity;this.lastStatus='STANDBY';this.view=neutral();}
- get snapshot():JarvsReading{return {...this.view};}
+ get snapshot():JasperReading{return {...this.view};}
  private cell(x:number,z:number){return Math.floor(x/40)+':'+Math.floor(z/40);}
  private remember(key:string,risk:number,rise:number){
   const old=this.cells.get(key);
@@ -47,7 +48,7 @@ export class JarvsAvionics {
   this.cells.set(key,{risk:clamp((old?.risk??0)*.75+risk*.25,0,1),
    rise:Math.max(rise,(old?.rise??0)*.8),visits:Math.min(65535,(old?.visits??0)+1)});
  }
- update(s:JarvsInput):JarvsReading{
+ update(s:JasperInput):JasperReading{
   if(![s.now,s.x,s.y,s.z,s.heading,s.speed,s.clearance].every(finite)||
      !s.flying||s.landed||s.blocked||s.racing){
    this.view={...neutral(),memoryCells:this.cells.size};
@@ -78,21 +79,21 @@ export class JarvsAvionics {
   const warning=s.collision||s.hazard||close;
   const risk=s.collision?1:warning?0.85:climb?0.48:0;
   this.remember(currentKey,risk,rise);
-  const status:JarvsStatus=s.collision?'CRITICAL':warning||climb?'CAUTION':'SCANNING';
+  const status:JasperStatus=s.collision?'CRITICAL':warning||climb?'CAUTION':'SCANNING';
   const high=Math.abs(s.speed)>=14||s.collision;
   const suggestedLift=this.assistEnabled&&s.mode==='drone'&&!warning&&climb&&s.clearance>1.2
    ?clamp((predictedRise+2-s.clearance)*.12,.12,.38):0;
   const advice=s.collision?'Contact detected — stabilize':
    warning?'Obstacle ahead — steer or brake':
    climb?'Rising terrain — increase clearance':'Flight path clear';
-  let announcement:JarvsVoice|undefined;
+  let announcement:JasperVoice|undefined;
   const change=status!==this.lastStatus;
   const interval=status==='CRITICAL'?1800:6500;
   if(change&&s.now-this.lastVoice>=interval){
-   if(status==='CRITICAL')announcement={text:'Jarvs. Contact detected. Stabilize now.',priority:'critical'};
-   else if(warning)announcement={text:'Jarvs. Obstacle ahead. Steer clear or brake.',priority:'warning'};
-   else if(climb)announcement={text:'Jarvs. Ground rising ahead. Increase altitude.',priority:'warning'};
-   else if(this.lastStatus==='CAUTION')announcement={text:'Jarvs. Flight path clear.',priority:'info'};
+   if(status==='CRITICAL')announcement={text:jasperLines.impact,priority:'critical'};
+   else if(warning)announcement={text:jasperLines.obstacle,priority:'warning'};
+   else if(climb)announcement={text:jasperLines.terrain,priority:'warning'};
+   else if(this.lastStatus==='CAUTION')announcement={text:jasperLines.clear,priority:'info'};
    if(announcement)this.lastVoice=s.now;
   }
   this.lastStatus=status;

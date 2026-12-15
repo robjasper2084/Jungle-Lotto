@@ -123,3 +123,67 @@ test('access variants preserve the actual suited cabin fit and rear doors clear 
   access.dispose();assert.equal(model.getObjectByName('Coachwork_3').geometry,fitted);cabin.dispose();assert.equal(model.getObjectByName('Coachwork_3').geometry,rawColumn);
  }
 });
+
+test('a fresh footprint per panel sweep preserves every original point, height and ray in order',()=>{
+ const a=fixture(),b=fixture(),full=[],actual=[];
+ let calls=0;
+ function record(rows){
+  return {...flat,obstructed(x,z,r){rows.push(['point',x,z,r]);return false;},
+   height(x,z,y){rows.push(['height',x,z,y]);return 0;},
+   raycastObstacle(o,d,max,r){rows.push(['ray',o.x,o.y,o.z,d.x,d.y,d.z,max,r]);return null;}};
+ }
+ const local=record(actual),original=record(full);
+ const terrain={...local,footprintClearance(x,z,r){
+   calls++;assert.equal(x,12);assert.equal(z,-31);assert.ok(r>0);
+   return Object.assign(()=>assert.fail('land query cannot replace a panel obstacle check'),
+    {obstructed:local.obstructed,raycast:local.raycastObstacle});
+  },obstructed:()=>assert.fail('expected scoped points'),raycastObstacle:()=>assert.fail('expected scoped rays')};
+ try{
+  for(const f of [a,b]){f.model.position.set(12,2,-31);f.model.rotation.y=.83;f.body.rotation.set(.05,0,-.03);}
+  for(const panel of names)for(const open of [true,false]){
+   const expected=a.access.toggle(panel,original,2);
+   assert.equal(expected.accepted,true);assert.equal(expected.opening,open);
+   assert.deepEqual(b.access.toggle(panel,terrain,2),expected);
+   assert.deepEqual(actual,full);assert.ok(full.some(r=>r[0]==='ray'));
+   actual.length=full.length=0;
+   a.access.update(0,true);b.access.update(0,true);assert.deepEqual(b.access.snapshot(),a.access.snapshot());
+  }
+  assert.equal(calls,6);
+ }finally{a.access.dispose();b.access.dispose();}
+});
+
+test('covered trunk preparation keeps the closed car intact and reuses the exact first-open indices',()=>{
+ const native=fixture(),prepared=fixture();
+ try{
+  const pieces=body=>{const meshes=[];body.traverse(node=>{if(node.isMesh)meshes.push(node);});return meshes;};
+  const originals=pieces(prepared.body).map(mesh=>mesh.geometry);
+  const state=prepared.access.snapshot();
+  prepared.access.prepareTrunkGeometry();
+  const count=prepared.access.diagnostics().cachedIndexGeometries;
+  prepared.access.prepareTrunkGeometry();
+  assert.deepEqual(prepared.access.snapshot(),state);
+  assert.equal(prepared.access.diagnostics().cachedIndexGeometries,count);
+  assert(pieces(prepared.body).every((mesh,i)=>mesh.geometry===originals[i]));
+  assert.deepEqual(prepared.access.toggle('trunk',flat,0),native.access.toggle('trunk',flat,0));
+  assert.equal(prepared.access.diagnostics().cachedIndexGeometries,count);
+  const other=pieces(native.body);
+  for(const [i,mesh] of pieces(prepared.body).entries()){
+   assert.deepEqual(mesh.geometry.index.array,other[i].geometry.index.array);
+   assert.deepEqual(mesh.geometry.boundingBox,other[i].geometry.boundingBox);
+   assert.deepEqual(mesh.geometry.boundingSphere,other[i].geometry.boundingSphere);
+  }
+ }finally{prepared.access.dispose();native.access.dispose();}
+});
+
+test('covered trunk sweep never changes the car and the first toggle rechecks live obstacles',()=>{
+ const {access}=fixture(),initial=access.snapshot();
+ try{
+  let checked=0;
+  const ground={...flat,obstructed:()=>{checked++;return false;}};
+  access.warmTrunkClearance(ground,0);
+  assert.ok(checked>1);
+  assert.deepEqual(access.snapshot(),initial);
+  assert.equal(access.toggle('trunk',{...ground,obstructed:()=>true},0).accepted,false);
+  assert.deepEqual(access.toggle('trunk',ground,0),{accepted:true,opening:true});
+ }finally{access.dispose();}
+});

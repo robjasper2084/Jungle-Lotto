@@ -1,0 +1,48 @@
+{
+  "provider": "Higgsfield",
+  "model": "gpt_image_2_6",
+  "purpose": "Belle Isle canal banks, Woodside riprap, swimming beach and beach pebbles",
+  "process": "Square sRGB albedo. Lanczos resampling to gameEdge, libwebp quality 88, compression level 6. Mirrored wrapping and mipmaps at runtime. Existing sand normal and roughness retained.",
+  "textures": [
+    {
+      "file": "hf-bank-soil.webp",
+      "job": "df973a30-f63d-4aaf-8e78-bdb8686df686",
+      "sourceEdge": 2048,
+      "gameEdge": 1024,
+      "prompt": "Produce a professional photogrammetry-style PBR game material, a single square seamless tiling diffuse base color map. Moist compacted dark warm umber earth at the cut bank of a Great Lakes canal in Detroit. Fine earthen clay aggregates, tiny embedded pale quartz grains, sparse hair-fine root filaments and black organic flecks. Subtle mossy olive granules in patches. Crumbly small clods and erosion fissures. Real bank soil, neither grass nor gravel. Straight-down orthographic macro scan of a 1.3 meter square. Entire image edge to edge is only that material. Match opposite borders for seamless repeat in X and Y. Very even spatial distribution, no dominant feature, no gradient. Cross-polarized, flat shadowless illumination, natural high-frequency microtexture, consistent sharp detail all the way to the edges. No borders, charts, grid, labels, examples, text, perspective, horizon, cast shadows, ambient occlusion or specular highlights.",
+      "sourceSha256": "bd24486a32487534fb78bf2a9596097dfe6427c1f2bb6fbdca562aede50929b8",
+      "sha256": "447a5d2cb735628a1b2d1e6e3eae2a365456e1d5f96271f666f55cfd333b9d0c",
+      "bytes": 460048
+    },
+    {
+      "file": "hf-limestone.webp",
+      "job": "8b8bcad4-119f-4b0c-aa92-6cc65f18559c",
+      "sourceEdge": 2048,
+      "gameEdge": 1024,
+      "prompt": "Produce a professional photogrammetry-style PBR game material, a single square seamless tiling diffuse base color map. Weathered natural rough Great Lakes dolomitic limestone, muted warm gray and buff with scattered charcoal mineral freckles and tiny cream calcite veins. A continuous exposed chipped stone surface, shallow spalls, pitting, sparse fine muted olive lichen freckles. One stone material, no separate boulders, no masonry, no gaps. Straight-down orthographic macro scan of a 1.3 meter square. Entire image edge to edge is only that material. Match opposite borders for seamless repeat in X and Y. Very even spatial distribution, no dominant feature, no gradient. Cross-polarized, flat shadowless illumination, natural high-frequency microtexture, consistent sharp detail all the way to the edges. No borders, charts, grid, labels, examples, text, perspective, horizon, cast shadows, ambient occlusion or specular highlights.",
+      "sourceSha256": "744d11d91a1d020ac93a44c88a6eda76f8210b795fd8133482112ebd3c1afa85",
+      "sha256": "60b098824f9d875752506e0290e43404a02c7e4f21ac76f010ff8bf676c97f26",
+      "bytes": 461258
+    },
+    {
+      "file": "hf-canal-sand.webp",
+      "job": "5c52c7b0-9247-4db3-ae8f-bda2f8e66c2b",
+      "sourceEdge": 2048,
+      "gameEdge": 1024,
+      "prompt": "Produce a professional photogrammetry-style PBR game material, a single square seamless tiling diffuse base color map. Washed fine taupe river sand and silt of a freshwater canal bottom. Delicate broken current ripples of variable spacing with scattered pea-sized rounded gray and rust pebbles half-buried and a few tiny dark mineral clusters. Neutral olive-brown silty quartz sand palette. Exposed dry scan of sediment, absolutely no water, caustics or reflections. Straight-down orthographic macro scan of a 1.3 meter square. Entire image edge to edge is only that material. Match opposite borders for seamless repeat in X and Y. Very even spatial distribution, no dominant feature, no gradient. Cross-polarized, flat shadowless illumination, natural high-frequency microtexture, consistent sharp detail all the way to the edges. No borders, charts, grid, labels, examples, text, perspective, horizon, cast shadows, ambient occlusion or specular highlights.",
+      "sourceSha256": "236265f66be3e522b6f65478deb8d34f5f4ce5d6a41c4a0bad64064b9e124152",
+      "sha256": "573037cc6419989ecd703c3b4b45374dff33ce44f0a63a0227a70b5cc337c50c",
+      "bytes": 426298
+    },
+    {
+      "file": "hf-beach-sand.webp",
+      "job": "e5a0c12c-6f3b-4805-aeba-3c9dbf7b88de",
+      "sourceEdge": 2048,
+      "gameEdge": 2048,
+      "prompt": "Produce a professional photogrammetry-style PBR game material, a single square seamless tiling diffuse base color map. Clean natural pale honey and cream Great Lakes swimming beach sand. Dry fine quartz grains, subtle ivory and ochre flecking, sparse 2-to-5 mm grey pebbles and broken freshwater shell crumbs. Subtle wind scuffs. Flat even sand with restrained fine variation. No footprints, no raking, no objects. Straight-down orthographic macro scan of a 1.3 meter square. Entire image edge to edge is only that material. Match opposite borders for seamless repeat in X and Y. Very even spatial distribution, no dominant feature, no gradient. Cross-polarized, flat shadowless illumination, natural high-frequency microtexture, consistent sharp detail all the way to the edges. No borders, charts, grid, labels, examples, text, perspective, horizon, cast shadows, ambient occlusion or specular highlights.",
+      "sourceSha256": "f1367847be426b80f1bd6779a0fda06c187a96ded143f56155839ab02fd39456",
+      "sha256": "62f6e5e51a20a33a218519f5cdca1476960addb3e620e4811d0c2d056a93a2cf",
+      "bytes": 1724336
+    }
+  ]
+}

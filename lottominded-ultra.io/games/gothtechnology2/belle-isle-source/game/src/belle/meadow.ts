@@ -145,16 +145,26 @@ export async function addMeadow(scene:T.Scene){
    const firstInCell=mesh.count;
    const radius=plan.cellSize*.5;
    const allInside=Math.hypot(Math.abs(cx*plan.cellSize-x)+radius,Math.abs(cz*plan.cellSize-z)+radius)<=budget.radius;
-   for(let i=0;i<source.count&&count<budget.tufts;i++){
-    if(!allInside&&Math.hypot(source.points[i*2]-x,source.points[i*2+1]-z)>budget.radius)continue;
-    const slot=mesh.count++;
-    if(tile.seeds[slot]!==seedBase+i){
-     tile.seeds[slot]=seedBase+i;tile.firstDirty=Math.min(tile.firstDirty,slot);tile.endDirty=slot+1;
-     mesh.instanceMatrix.array.set(source.matrices.subarray(i*16,i*16+16),slot*16);
-     mesh.instanceColor!.array.set(source.colors.subarray(i*3,i*3+3),slot*3);
-     tile.windPhase.array.set(source.windPhases.subarray(i*4,i*4+4),slot*4);
+   // Copy consecutive changed tufts together. A clipped or unchanged tuft
+   // ends a run, as does reaching the per-view population limit.
+   let from=-1;
+   for(let i=0;;i++){
+    const done=i===source.count||count>=budget.tufts;
+    const inside=!done&&(allInside||Math.hypot(source.points[i*2]-x,source.points[i*2+1]-z)<=budget.radius);
+    const slot=mesh.count;
+    if(inside&&tile.seeds[slot]!==seedBase+i){
+     if(from<0)from=i;
+     tile.seeds[slot]=seedBase+i;
+    }else if(from>=0){
+     const dest=slot-(i-from);
+     tile.firstDirty=Math.min(tile.firstDirty,dest);tile.endDirty=slot;
+     mesh.instanceMatrix.array.set(source.matrices.subarray(from*16,i*16),dest*16);
+     mesh.instanceColor!.array.set(source.colors.subarray(from*3,i*3),dest*3);
+     tile.windPhase.array.set(source.windPhases.subarray(from*4,i*4),dest*4);
+     from=-1;
     }
-    count++;
+    if(done)break;
+    if(inside){mesh.count++;count++;}
    }
    if(mesh.count>firstInCell)tile.rows.push({box:source.box,end:mesh.count});
   }

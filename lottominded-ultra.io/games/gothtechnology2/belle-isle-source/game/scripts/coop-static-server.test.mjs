@@ -128,10 +128,11 @@ function beachFrameFixture(options={}){
  const sandbox={canvas,innerWidth:1440,innerHeight:960,performance:{now:()=>clock},
   setTimeout:(fn,ms)=>{const id=++next;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id),
   requestAnimationFrame:fn=>{const id=++next;paints.set(id,fn);return id;},cancelAnimationFrame:id=>paints.delete(id),
-  document:{get visibilityState(){return state.visible?'visible':'hidden';},body:{classList:{contains:name=>state[name]===true}},
+  document:{querySelectorAll:selector=>selector==='#game'?Array(options.canvasCount??1).fill(canvas):[],
+   get visibilityState(){return state.visible?'visible':'hidden';},body:{classList:{contains:name=>state[name]===true}},
    querySelector:selector=>selector==='dialog[open]'?(state.modal?{}:null):selector==='#place'?{textContent:state.place}:
     selector==='#ride-mode'?{textContent:state.mode}:{getAttribute:()=>String(state.firstPerson)}}};
- const start=()=>runInNewContext(`(${waitForBeachFrame.toString()})(canvas)`,sandbox);
+ const start=()=>runInNewContext(`(${waitForBeachFrame.toString()})()`,sandbox);
  const timer=()=>{const [id,item]=[...timers].sort((a,b)=>a[1].at-b[1].at)[0]||[];assert.ok(item);timers.delete(id);clock=item.at;item.fn();};
  const paint=()=>{const [id,fn]=[...paints][0]||[];assert.ok(fn);paints.delete(id);clock+=16;fn();};
  return {state,start,timer,paint,timers,paints,waits,get deletes(){return deletes;},get flushes(){return flushes;}};
@@ -151,6 +152,14 @@ test('wrong destination, riding, hidden page or open dialog cannot become beach 
  for(const options of [{place:'Park service shed'},{mode:'RIDE'},{firstPerson:false},{visible:false},{modal:true},
   {'on-hoverbike':true},{'royale-camera-mode':true},{noContext:true}]){
   assert.throws(()=>beachFrameFixture(options).start(),/Beach|beach/);
+ }
+});
+
+test('a missing or ambiguous game canvas cannot submit a Beach fence',()=>{
+ for(const canvasCount of [0,2]){
+  const f=beachFrameFixture({canvasCount});
+  assert.throws(()=>f.start(),/exactly one game canvas/);
+  assert.equal(f.flushes,0);
  }
 });
 
@@ -187,9 +196,9 @@ function beachUiFixture(initialFrame='10'){
  const calls=[],frames=[initialFrame,'20','21','21'];let first=false;
  const locate=label=>({label,filter(){return this;},getByRole:(_role,{name})=>locate(name),
   fill:async value=>calls.push(['fill',value]),focus:async()=>calls.push(['focus',label]),
-  getAttribute:async()=>label==='#profile'?frames.shift():String(first),
-  evaluate:async fn=>{assert.equal(fn,waitForBeachFrame);calls.push(['GPU evidence']);return {place:'Belle Isle Beach'};}});
- const page={locator:locate,getByRole:(_role,{name})=>locate(name),url:()=> 'http://127.0.0.1/'};
+  getAttribute:async()=>label==='#profile'?frames.shift():String(first)});
+ const page={locator:locate,getByRole:(_role,{name})=>locate(name),url:()=> 'http://127.0.0.1/',
+  evaluate:async fn=>{assert.equal(fn,waitForBeachFrame);calls.push(['GPU evidence']);return {place:'Belle Isle Beach'};}};
  const expect=locator=>({not:{toBeVisible:async()=>calls.push(['closed',locator.label]),toHaveClass:async()=>{}},
   toBeVisible:async()=>calls.push(['visible',locator.label]),
   toHaveText:async value=>calls.push(['text',locator.label,value]),toHaveAttribute:async()=>assert.equal(first,true)});

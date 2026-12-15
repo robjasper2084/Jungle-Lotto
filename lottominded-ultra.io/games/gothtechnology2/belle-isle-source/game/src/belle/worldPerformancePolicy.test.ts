@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {freezeStaticWorldTransforms,WorldFrameWork,coopMappedShadows,directionalCasterEligible,directionalShadowResolution,softwareWebGLRenderer,ShadowMapCadence,ScenePreparationQueue,deferredSceneryRadius} from './worldPerformancePolicy.ts';
+import {freezeStaticWorldTransforms,WorldFrameWork,coopMappedShadows,directionalCasterEligible,directionalShadowResolution,softwareWebGLRenderer,ShadowMapCadence,ScenePreparationQueue,prepareSceneAsset,deferredSceneryRadius} from './worldPerformancePolicy.ts';
 
 test('high and automatic preserve nearby landmark shadows but reject distant casters',()=>{
  assert.equal(directionalShadowResolution('high'),1536);
@@ -90,6 +90,64 @@ test('failed optional preparation leaves the lane available for subsequent scene
  assert.equal(await lane.run(async()=>42),42);
 });
 
+test('an unresolved optional model download cannot block berth or strict view GPU preparation',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ void prepareSceneAsset(scenery,gpu,()=>{
+  events.push('download');return new Promise<never>(()=>{});
+ },async()=>{assert.fail('an unresolved model must not prepare');});
+ await Promise.resolve();
+ await gpu.run(async()=>{events.push('berth');});
+ await gpu.run(async()=>{events.push('view');});
+ assert.deepEqual(events,['download','berth','view']);
+});
+
+test('a late optional decode waits for the strict view fence and restoration before GPU preparation',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ let decode!:(value:string)=>void,finishFence!:()=>void,finishRestore!:()=>void;
+ const model=new Promise<string>(resolve=>{decode=resolve;});
+ const fence=new Promise<void>(resolve=>{finishFence=resolve;});
+ const restore=new Promise<void>(resolve=>{finishRestore=resolve;});
+ let state='original';
+ const asset=prepareSceneAsset(scenery,gpu,()=>{events.push('download');return model;},async value=>{
+  assert.equal(state,'original');events.push(`upload:${value}`);events.push('programs');events.push('publish');return value;
+ });
+ const view=gpu.run(async()=>{
+  state='staged';events.push('view');
+  try{await fence;}finally{
+   events.push('restore');await restore;state='original';events.push('restored');
+  }
+ });
+ await Promise.resolve();decode('yacht');
+ await new Promise<void>(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['download','view']);
+ finishFence();await new Promise<void>(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,['download','view','restore']);
+ finishRestore();await view;assert.equal(await asset,'yacht');
+ assert.deepEqual(events,['download','view','restore','restored','upload:yacht','programs','publish']);
+});
+
+test('optional model decode failure releases scenery without claiming the GPU lane',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ const failed=prepareSceneAsset(scenery,gpu,async()=>{throw Error('decode failed');},async()=>{assert.fail('failed decode must not prepare');});
+ const next=prepareSceneAsset(scenery,gpu,async()=>{events.push('next-load');return 'golf';},async value=>{events.push(`prepare:${value}`);return value;});
+ await assert.rejects(failed,/decode failed/);
+ assert.equal(await next,'golf');
+ await gpu.run(async()=>{events.push('view');});
+ assert.deepEqual(events,['next-load','prepare:golf','view']);
+});
+
+test('optional GPU failure releases both lanes and preserves the remaining model preparations',async()=>{
+ const scenery=new ScenePreparationQueue(),gpu=new ScenePreparationQueue(),events:string[]=[];
+ const failed=prepareSceneAsset(scenery,gpu,async()=>{events.push('yacht-load');return 'yacht';},async value=>{
+  events.push(`prepare:${value}`);throw Error('program preparation failed');
+ });
+ const next=prepareSceneAsset(scenery,gpu,async()=>{events.push('golf-load');return 'golf';},async value=>{events.push(`prepare:${value}`);return value;});
+ await assert.rejects(failed,/program preparation failed/);
+ assert.equal(await next,'golf');
+ await gpu.run(async()=>{events.push('view');});
+ assert.deepEqual(events,['yacht-load','prepare:yacht','golf-load','prepare:golf','view']);
+});
+
 test('software prefetch keeps all visible scenery while avoiding unnecessary Covered Bridge warmups',()=>{
  assert.equal(deferredSceneryRadius(700,1000,false,20),1000,'native GPU preserves golf prefetch');
  assert.equal(deferredSceneryRadius(420,760,false,100),760,'native GPU preserves playground prefetch');
@@ -131,4 +189,26 @@ test('Ultra increases native sun map resolution without changing High or softwar
  assert.equal(directionalShadowResolution('high',false,false),1536);
  assert.equal(directionalShadowResolution('high',true,true),768);
  assert.equal(directionalShadowResolution('automatic',false,true),1024);
+});
+
+test('fixed scenery skips only redundant walks and resumes on nested changes',()=>{
+ const scene=new T.Scene(),root=new T.Group(),branch=new T.Group(),leaf=new T.Object3D();
+ scene.add(root);root.add(branch);branch.add(leaf);scene.matrixAutoUpdate=false;
+ root.position.x=4;branch.position.y=2;
+ freezeStaticWorldTransforms([root]);
+ let visits=0;
+ const update=leaf.updateMatrixWorld;
+ leaf.updateMatrixWorld=function(force){visits++;update.call(this,force);};
+ scene.updateMatrixWorld();
+ assert.equal(visits,0);
+ scene.updateMatrixWorld(true);
+ assert.equal(visits,1);
+ const moving=new T.Object3D();
+ branch.add(moving);
+ for(const z of [3,7]){
+  moving.position.z=z;
+  scene.updateMatrixWorld();
+  assert.deepEqual(new T.Vector3().setFromMatrixPosition(moving.matrixWorld).toArray(),[4,2,z]);
+ }
+ assert.equal(visits,3);
 });

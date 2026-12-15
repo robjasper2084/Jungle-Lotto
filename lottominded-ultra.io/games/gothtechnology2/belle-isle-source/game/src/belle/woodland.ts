@@ -19,10 +19,16 @@ export function addWoodlandFloor(scene:T.Scene,map:ParkMap,organicPreview=false)
   `);
  };material.customProgramCacheKey=()=>'flatwoods-leaf-litter-v1';
  if(organicPreview)dressOrganicSoil(material,true);
- for(const a of map.areas.filter(a=>a.kind==='wood'||a.kind==='forest')){
+ // Each patch uses the same opaque shader and baked world coordinates.
+ // ShapeGeometry triangulates the outlines and holes independently, then
+ // offsets indices into one buffer. There is no cross-patch triangulation.
+ const areas=map.areas.filter(a=>a.kind==='wood'||a.kind==='forest');
+ if(!areas.length)return;
+ const shapes=areas.map(a=>{
   const shape=new T.Shape(a.points.map(p=>new T.Vector2(p[0],-p[1])));
   for(const hole of a.holes||[])shape.holes.push(new T.Path(hole.map(p=>new T.Vector2(p[0],-p[1]))));
-  const g=new T.ShapeGeometry(shape);g.rotateX(-Math.PI/2);g.translate(0,2.006,0);
-  const mesh=new T.Mesh(g,material);mesh.name='Woodland leaf litter '+a.id;mesh.receiveShadow=true;scene.add(mesh);
- }
+  return shape;
+ });
+ const g=new T.ShapeGeometry(shapes);g.clearGroups();g.rotateX(-Math.PI/2);g.translate(0,2.006,0);
+ const mesh=new T.Mesh(g,material);mesh.name='Woodland leaf litter';mesh.receiveShadow=true;scene.add(mesh);
 }

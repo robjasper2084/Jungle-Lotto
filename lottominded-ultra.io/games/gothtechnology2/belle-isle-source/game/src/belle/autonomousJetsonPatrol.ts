@@ -1,13 +1,27 @@
-import type * as T from 'three';
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
+import {patrolPilotBatches} from './patrolPilotBatches.ts';
+import * as T from 'three';
 import type {ParkMap,ParkTerrain} from './terrain.ts';
 import type {VehicleModel} from './vehicles/models.ts';
 import type {HoverPose} from './hoverController.ts';
 import {buildCoastlinePatrol,patrolPose} from './coastlinePatrolRoute.mjs';
 
+const patrols=new WeakMap<T.Scene,AutonomousJetsonPatrol>();
+export function preloadBridgePatrol(scene:T.Scene,time:number){
+ return patrols.get(scene)?.preloadForShaders(time);
+}
+
 export class AutonomousJetsonPatrol{
+ private readonly releaseHooks:()=>void;
  private readonly course;
  private aircraft?:VehicleModel;
- private loading=false;
+ private pilot?:ReturnType<typeof patrolPilotBatches>;
+ beginPilotView(camera:T.Camera){
+  if(this.aircraft?.root.visible&&this.aircraft.root.parent===this.scene)this.pilot?.begin(camera);
+ }
+ endPilotView(){this.pilot?.end();}
+ private loading?:Promise<void>;
+ private shaderPreload=false;
  private retryAfter=0;
  private clock=0;
  private started=false;
@@ -23,23 +37,54 @@ export class AutonomousJetsonPatrol{
   this.terrain=terrain;
   // map.shoreline is the mainland riverbank, not the island boundary.
   this.course=buildCoastlinePatrol(map.island);
+  patrols.set(scene,this);
+  const jetsonPatrol=this;
+  // Select the pilot's display batches only after the camera and bones are
+  // current. Leave shadow casters, XR, offscreen passes and overrides native.
+  const beforePilot=scene.onBeforeRender,afterPilot=scene.onAfterRender;
+  scene.onBeforeRender=function(...args){
+   jetsonPatrol.endPilotView();
+   beforePilot.apply(this,args);
+   const [r,,view,target]=args;
+   if(!target&&!r.xr.isPresenting&&r.sortObjects&&!scene.overrideMaterial&&
+     view instanceof T.PerspectiveCamera&&!(view instanceof T.ArrayCamera)&&!view.reversedDepth)
+    jetsonPatrol.beginPilotView(view);
+  };
+  scene.onAfterRender=function(...args){
+   jetsonPatrol.endPilotView();
+   afterPilot.apply(this,args);
+  };
+  this.releaseHooks=()=>{
+   if(scene.onBeforeRender===pilotBefore)scene.onBeforeRender=beforePilot;
+   if(scene.onAfterRender===pilotAfter)scene.onAfterRender=afterPilot;
+  };
+  const pilotBefore=scene.onBeforeRender,pilotAfter=scene.onAfterRender;
  }
- private async prepare(now:number){
-  if(this.loading||this.aircraft||!this.course||this.destroyed||now<this.retryAfter)return;
-  this.loading=true;
+ async preloadForShaders(now:number){
+  if(!this.aircraft&&!this.loading)this.shaderPreload=true;
+  await this.prepare(now);
+  return this.aircraft?.root;
+ }
+ private prepare(now:number){
+  if(this.aircraft||!this.course||this.destroyed||now<this.retryAfter)return;
+  return this.loading??=this.load(now).finally(()=>{this.loading=undefined;});
+ }
+ private async load(now:number){
   try{
-   // Dynamically import the verified, high-detail Jetson and pilot only when
-   // the coastline patrol gets close enough to be visible to the player.
+   // The ride selector and the normal visibility trigger share this aircraft.
    const {createVehicleModel}=await import('./vehicles/models.ts');
    const model=await createVehicleModel({vehicle:'jetson',pilot:'professional',livery:'industrial'},
     {preview:true,compactDashboard:true});
    if(this.destroyed){model.dispose();return;}
    this.aircraft=model;model.root.name='Autonomous Jetson ONE · Belle Isle coastline patrol';
-   model.firstPerson(false);model.root.visible=false;this.scene.add(model.root);
+   model.firstPerson(false);model.root.visible=false;
+   this.pilot=patrolPilotBatches(model.rider,model.root);
+   this.scene.add(model.root);
+   cacheIdleVehicleMatrices(model.root,this.scene);
   }catch(error){
    this.retryAfter=now+45;
    console.warn('Autonomous Jetson patrol unavailable',error);
-  }finally{this.loading=false;}
+  }
  }
  update(time:number,x:number,z:number,running:boolean){
   if(!this.course||this.destroyed)return;
@@ -65,6 +110,9 @@ export class AutonomousJetsonPatrol{
    if(this.aircraft)this.aircraft.root.visible=false;
    return;
   }
+  // Retain the original first-appearance radius even when the model was decoded earlier.
+  if(this.shaderPreload&&distance>=680)return;
+  this.shaderPreload=false;
   if(!this.aircraft){
    if(distance<680)void this.prepare(time);
    return;
@@ -74,13 +122,15 @@ export class AutonomousJetsonPatrol{
    {open:false,throttle:.62,steer:0,reduced:false,floor:(px,pz)=>this.terrain.height(px,pz)});
  }
  get diagnostics(){
-  return {enabled:!!this.course,oneAircraft:!!this.aircraft,loading:this.loading,
+  return {enabled:!!this.course,oneAircraft:!!this.aircraft,loading:!!this.loading,
    routeLength:this.course?.length??0,speed:this.course?.speed??0,visible:this.aircraft?.root.visible??false,
    // Read-only position for existing opt-in ?check camera-framing evidence.
    // No physical movement, shaders or authored model content is changed.
    pose:this.lastPose??null};
  }
  dispose(){
-  this.destroyed=true;this.aircraft?.dispose();this.aircraft=undefined;
+  this.releaseHooks();
+  if(patrols.get(this.scene)===this)patrols.delete(this.scene);
+  this.destroyed=true;this.pilot?.dispose();this.pilot=undefined;this.aircraft?.dispose();this.aircraft=undefined;
  }
 }

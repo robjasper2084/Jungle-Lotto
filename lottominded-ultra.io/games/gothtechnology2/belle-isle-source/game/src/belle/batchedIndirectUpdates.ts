@@ -30,6 +30,27 @@ export type BatchedIndirectUpdateHandle = Readonly<{
  dispose:()=>void;
 }>;
 
+// WebGLPrograms r185 reads _colorsTexture, but WebGLRenderer tests
+// colorTexture to decide whether to reuse the current program. Expose the
+// actual live value for factory batches, including the separately sorted
+// street batches. The alias follows setColorAt without retaining a texture.
+export function linkBatchColorState(batch:T.BatchedMesh){
+ if(T.REVISION!=='185'||Object.getPrototypeOf(batch)!==T.BatchedMesh.prototype||
+    'colorTexture' in batch||!Object.isExtensible(batch)||own(batch,'_colorsTexture')!==null)return;
+ function color(this:T.BatchedMesh){
+  return (this as T.BatchedMesh&{_colorsTexture:T.DataTexture|null})._colorsTexture;
+ }
+ const geometry=batch.geometry;
+ function unlink(){
+  geometry.removeEventListener('dispose',unlink);
+  if(Object.getOwnPropertyDescriptor(batch,'colorTexture')?.get===color)
+   Reflect.deleteProperty(batch,'colorTexture');
+ }
+ Object.defineProperty(batch,'colorTexture',{configurable:true,get:color});
+ geometry.addEventListener('dispose',unlink);
+ return unlink;
+}
+
 const nativeBeforeRender=T.BatchedMesh.prototype.onBeforeRender;
 const nativeBeforeShadow=T.BatchedMesh.prototype.onBeforeShadow;
 const nativeGetMatrix=T.BatchedMesh.prototype.getMatrixAt;
@@ -147,7 +168,9 @@ export function installBatchedIndirectUpdates(batch:T.BatchedMesh):BatchedIndire
   read:()=>Object.freeze({supported,active,disabledReason,attempted,delegated,suppressed,fallback,externalMarks,invalidations}),
   dispose:()=>disable('disposed'),
  });
+ let unlinkColor:(()=>void)|undefined;
  function detach(){
+  unlinkColor?.();unlinkColor=undefined;
   try{if(Object.getOwnPropertyDescriptor(batch,'onBeforeRender')?.value===wrapped){
     if(originalCallback)Object.defineProperty(batch,'onBeforeRender',originalCallback);
     else delete (batch as unknown as Record<string,unknown>).onBeforeRender;
@@ -266,6 +289,7 @@ export function installBatchedIndirectUpdates(batch:T.BatchedMesh):BatchedIndire
   if(!initial||initial.textureVersion!==0||initial.sourceVersion!==0)throw new Error('unsupported-initial-texture');
   Object.defineProperty(shape!.texture,'needsUpdate',{configurable:true,enumerable:nativeTextureUpdate.enumerable,set:setNeedsUpdate});
   Object.defineProperty(batch,'onBeforeRender',{configurable:true,writable:true,enumerable:originalCallback?.enumerable??false,value:wrapped});
+  unlinkColor=linkBatchColorState(batch);
   shape!.texture.addEventListener('dispose',onTextureDispose);
   supported=true;active=true;handles.set(batch,handle);
  }catch(error){

@@ -1,3 +1,4 @@
+import {pawInStance} from '../detroit/dog-motion.ts';
 import * as T from 'three';
 import type {DogPawSurface,DogPawContact} from './dogGroundContacts.ts';
 
@@ -99,8 +100,8 @@ export class DogPawIK {
   for(const leg of this.legs){
    leg.paw.localToWorld(this.soleWorld.copy(leg.sole));
    if(pose.clamber>0)leg.lock=null;
-   const stationary=pose.speed<.12||pose.reducedMotion||pose.clamber>0,diagonal=(leg.name==='front_R'||leg.name==='hind_L')?.5:0,phase=(pose.phase+diagonal)%1;
-   const stance=stationary||phase<T.MathUtils.lerp(.55,.24,pose.run);
+   const stationary=pose.speed<.12||pose.reducedMotion||pose.clamber>0;
+   const stance=stationary||pawInStance(leg.name,pose.phase,pose.run);
    if(!stance){leg.lock=null;leg.planted=false;}
    if(leg.lock&&leg.lock.distanceToSquared(this.soleWorld)>.26*.26)leg.lock=null;
    const targetX=leg.lock?.x??this.soleWorld.x,targetZ=leg.lock?.z??this.soleWorld.z;

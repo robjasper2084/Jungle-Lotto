@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './dashboardReceiver.test.ts';
 import assert from 'node:assert/strict';
 import {syncRaceRadioDock,closesRideMenu} from './rideRadioDock.ts';
 

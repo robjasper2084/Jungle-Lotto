@@ -14,7 +14,7 @@ test('background-only fast HUD retains control and critical-warning styles',()=>
  const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
  const css=readFileSync(new URL('./visualPolish.css',import.meta.url),'utf8');
  assert(main.includes('flightHudBackdropFactor(pose.speed,!!hover?.riding,paused||overlay||!!coop?.active)'));
- assert(css.includes('#jarvs-avionics:not([data-status=CRITICAL])'));
+ assert(css.includes('#jasper-avionics:not([data-status=CRITICAL])'));
  assert(css.includes('background-color:rgb(7 24 31 / var(--belle-flight-hud-alpha,.87))'));
  assert(!css.includes('opacity:var(--belle-flight-hud-alpha'));
 });

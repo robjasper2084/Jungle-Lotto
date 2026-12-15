@@ -113,7 +113,7 @@ export function openSeabreacherGeographicReview(hooks){
  const pagehide=e=>{if(e.persisted)signal();else dispose();};dialog.addEventListener('close',dispose,{once:true});document.body.append(dialog);
  try{dialog.showModal();}catch(e){dispose();throw e;}
  window.addEventListener('keydown',down,true);window.addEventListener('keyup',up,true);window.addEventListener('blur',signal);document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',pagehide);
- return {get active(){return !disposed&&dialog.open;},dispose,frame(renderer,dt,reduced){
+ return {get active(){return !disposed&&dialog.open;},dispose,suspendInput:signal,frame(renderer,dt,reduced){
   if(disposed||!dialog.open)return;
   if(running&&pilot&&visual){
    const s=pilot.controller.advance(dt,{throttle:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),steer:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),dive:Number(keys.has('KeyQ'))-Number(keys.has('KeyE')),emergency,deadMan},pilot.env),p=s.pose;

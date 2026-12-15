@@ -16,7 +16,9 @@ import {losslessRidingTextures} from './lossless-riding-textures.mjs';
 import {shareUnityStage} from './share-unity-stage.mjs';
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, relative, resolve, sep } from "node:path";
+import { dirname, extname, relative, resolve, sep } from "node:path";
+import { mediaReferenceTokens, scanReferenceTokens } from "./pages-reference-scan.mjs";
+import { createReferenceAudit } from "./pages-reference-audit.mjs";
 import { fileURLToPath } from "node:url";
 import { gothtechnologyPath, requiredStoreFiles, readGothtechnologyBuild, copyGothtechnologyBuild, shareShadowOpsAssets } from "./gothtechnology-pages.mjs";
 
@@ -135,39 +137,21 @@ async function copyInBatches(files, batchSize = 16) {
   return totalBytes;
 }
 
-async function buildReferenceCorpus(files, batchSize = 32) {
-  const textFiles = files.filter((file) =>
-    referenceTextExtensions.has(extname(file).toLowerCase()),
-  );
-  const chunks = [];
-
-  for (let index = 0; index < textFiles.length; index += batchSize) {
-    const batch = textFiles.slice(index, index + batchSize);
-    const contents = await Promise.all(
-      batch.map(async (file) => {
-        const source = resolve(repoRoot, file.split("/").join(sep));
-        return readFile(source, "utf8");
-      }),
-    );
-    chunks.push(...contents);
+async function* referenceTexts(files, audit) {
+  for (const file of files) {
+    if (!referenceTextExtensions.has(extname(file).toLowerCase())) continue;
+    const source = resolve(repoRoot, file.split("/").join(sep));
+    const text = await readFile(source, "utf8");
+    audit?.push(file, text);
+    yield text;
   }
-
-  return chunks.join("\n").toLowerCase();
-}
-
-function mediaReferenceTokens(file) {
-  const normalizedFile = file.toLowerCase();
-  const fileName = basename(file).toLowerCase();
-  return [
-    normalizedFile,
-    encodeURI(normalizedFile).toLowerCase(),
-    fileName,
-    encodeURIComponent(fileName).toLowerCase(),
-  ];
 }
 
 async function planArtifact(files, referenceFiles = files) {
-  const referenceCorpus = await buildReferenceCorpus(referenceFiles);
+  const tokens = files.filter(file => optionalMediaExtensions.has(extname(file).toLowerCase()))
+    .flatMap(mediaReferenceTokens);
+  const audit = process.env.PAGES_REFERENCE_AUDIT_FILE ? createReferenceAudit(files, referenceFiles, process.env.PAGES_REFERENCE_AUDIT_FILE) : undefined;
+  const referencedTokens = await scanReferenceTokens(tokens, referenceTexts(referenceFiles, audit));
   const includedFiles = [];
   const omittedFiles = [];
   let omittedBytes = 0;
@@ -182,9 +166,10 @@ async function planArtifact(files, referenceFiles = files) {
 
     const source = resolve(repoRoot, file.split("/").join(sep));
     const sourceStats = await stat(source);
+    audit?.size(file, sourceStats.size);
     const isSmall = sourceStats.size <= smallMediaMaxBytes;
     const isReferenced = mediaReferenceTokens(file).some((token) =>
-      referenceCorpus.includes(token),
+      referencedTokens.has(token),
     );
 
     if (isSmall || isReferenced) {
@@ -196,7 +181,9 @@ async function planArtifact(files, referenceFiles = files) {
     omittedBytes += sourceStats.size;
   }
 
-  return { includedFiles, omittedFiles, omittedBytes };
+  const plan = { includedFiles, omittedFiles, omittedBytes };
+  await audit?.verify(plan, referencedTokens);
+  return plan;
 }
 
 if (!Number.isFinite(maxBytes) || maxBytes <= 0) {

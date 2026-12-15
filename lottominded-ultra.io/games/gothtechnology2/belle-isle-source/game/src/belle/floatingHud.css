@@ -1,0 +1,196 @@
+/* Responsive solo defaults. The existing HUD editor owns saved placements. */
+body.belle-float{
+ --left-edge:max(env(safe-area-inset-left),clamp(9px,2vw,26px));
+ --right-edge:max(env(safe-area-inset-right),clamp(9px,2vw,26px));
+ --top-edge:max(env(safe-area-inset-top),clamp(8px,1.8dvh,24px));
+ --floor:max(env(safe-area-inset-bottom),clamp(14px,4dvh,42px));
+ --radar:clamp(104px,min(19vw,24dvh),154px);
+ --pad-w:clamp(94px,min(35vw,29dvh) * var(--control-scale),168px);
+ --tap:clamp(48px,min(14.6vw,13.8dvh) * var(--control-scale),78px);
+ --major:calc(var(--tap) * 1.32);--step:calc(var(--tap) + clamp(7px,1vw,13px));
+ --stick-x:calc(var(--left-edge) + 3vw);
+ --glass:rgb(5 23 39 / var(--control-alpha));
+ --rim:1px solid #ace5ff9c;
+}
+body.belle-float[data-control-layout=wide]{--stick-x:var(--left-edge);--step:calc(var(--tap) + 13px)}
+body.belle-float:has(dialog[open]) :is(#ridehud,#hover-hud,#touch-zone,#reference-hud,.ride-header,#camera-capture){opacity:0;pointer-events:none}
+body.belle-float #reference-hud:not([hidden]):not(.reference-competition){
+ display:flex;left:auto;right:var(--right-edge);top:var(--top-edge);width:var(--radar);gap:5px;
+}
+body.belle-float #reference-hud .reference-map-frame{width:var(--radar);height:var(--radar);margin:0}
+body.belle-float #reference-hud .reference-map{border:1px solid #9beaffc2;border-radius:8px;box-shadow:0 3px 8px #0005}
+body.belle-float #reference-hud :is(.map-zoom-in,.map-zoom-out){bottom:0}
+body.belle-float #reference-hud .reference-map small{bottom:38px;font-size:9px}
+body.belle-float #reference-hud .reference-readout{
+ position:absolute;top:0;right:calc(100% + 7px);left:auto;width:clamp(122px,17vw,217px);text-align:left;
+ padding:7px 10px;background:var(--glass);border:var(--rim);border-radius:6px;box-sizing:border-box;line-height:1.2;
+}
+body.belle-float #reference-hud .reference-speed{font-size:22px}
+body.belle-float:has(#reference-hud:not([hidden]):not(.reference-competition)) :is(.location-chip,#navigation,.speed-readout){display:none}
+body.belle-float .ride-header>.quick-tools{
+ position:fixed;top:var(--top-edge);left:var(--left-edge);right:auto;display:flex;gap:5px;pointer-events:auto;
+}
+body.belle-float .quick-tools button,body.belle-float #camera-capture>#hero-cam-record{
+ min-height:44px;min-width:44px;font-size:11px;line-height:1.2;font-weight:700;color:white;background:var(--glass);border:var(--rim);
+ padding:7px 10px;box-shadow:0 2px 8px #0003;border-radius:8px
+}
+body.belle-float.touch-controls #camera-capture{position:fixed;top:calc(var(--top-edge) + 51px)!important;left:var(--left-edge)!important;right:auto!important;bottom:auto}
+body.belle-float.touch-controls #ride-radio:not(.in-dash):not(:has(details[open])){
+ position:fixed;inset:calc(var(--top-edge) + 51px) auto auto calc(var(--left-edge) + 103px)!important;transform:none!important;padding:0;width:auto;gap:0
+}
+body.belle-float #ride-radio:not(.in-dash):not(:has(details[open]))>button,
+body.belle-float #ride-radio details:not([open]) :is(.receiver-station,.receiver-id span){display:none}
+body.belle-float #ride-radio details:not([open])>summary{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:52px;padding:4px}
+body.belle-float #ride-radio .receiver-meter{width:28px;height:12px}
+body.belle-float #first-ride-objective:not([hidden]){right:auto;left:var(--left-edge);top:calc(var(--top-edge) + 102px);width:min(52vw,318px);max-width:none;transform:none;padding:9px;box-sizing:border-box;background:var(--glass);border:var(--rim)}
+body.belle-float :is(#stick,#hover-flight-stick):not(.belle-hud-control){
+ width:var(--pad-w);height:var(--pad-w);border:1px solid #b2f3ffd4;box-sizing:border-box;border-radius:50%;
+ background:radial-gradient(circle,transparent 38%,#a1e6fd2e 39%,transparent 41%,transparent 60%,#7de6f83b 61%,transparent 63%),rgb(3 22 42 / calc(var(--control-alpha)*.8));
+ box-shadow:0 5px 18px #0003,inset 0 0 18px #81d6ff2e
+}
+body.belle-float :is(#stick,#hover-flight-stick):not(.belle-hud-control):not(.is-active){
+ position:fixed;left:var(--stick-x);bottom:var(--floor);top:auto;opacity:1
+}
+body.belle-float #stick span,body.belle-float #hover-flight-stick i{
+ background:#7dddf96b;border:1px solid #b6f4ff;box-shadow:0 0 9px #83d3ff48
+}
+body.belle-float #stick b,body.belle-float #hover-flight-stick span{font-size:9px;color:white;text-shadow:0 1px 3px #000;font-weight:800}
+body.belle-float #ridehud #sprint:not(.belle-hud-control){
+ position:fixed;bottom:calc(var(--floor) + var(--pad-w) + 10px);left:calc(var(--stick-x) + (var(--pad-w) - 58px)/2);height:58px;width:58px;
+}
+body.belle-float #ridehud #sprint span{font-size:9px;line-height:1.03;max-width:37px}
+body.belle-float #ridehud .touch-action,body.belle-float #hover-hud .hover-touch button,body.belle-float #hover-hud #hover-boost{
+ border:var(--rim);background:var(--glass);border-radius:50%;color:white;text-shadow:0 1px 3px #000;
+ box-shadow:inset 0 0 0 3px #e0f8ff15,0 3px 10px #0003;touch-action:none;min-width:44px;min-height:44px;
+}
+body.belle-float #ridehud .actions{position:fixed;right:var(--right-edge);bottom:var(--floor);width:calc(var(--step)*2.4);height:calc(var(--step)*2.4);display:block}
+body.belle-float #ridehud .actions .touch-action:not(.belle-hud-control){
+ position:absolute;width:var(--tap);height:var(--tap);padding:2px;box-sizing:border-box;gap:2px;
+}
+body.belle-float #ridehud .actions #hop:not(.belle-hud-control){right:0;bottom:0;width:var(--major);height:var(--major)}
+body.belle-float #ridehud #brake:not(.belle-hud-control){right:calc(var(--major) + 9px);bottom:0}
+body.belle-float #ridehud #recover:not(.belle-hud-control){right:calc(var(--major) + 4px);bottom:calc(var(--major) + 4px)}
+body.belle-float #ridehud #mount:not(.belle-hud-control){right:0;bottom:calc(var(--major) + 9px)}
+body.belle-float #ridehud .touch-action span{font-size:clamp(9px,1.3vw,11px)}
+body.belle-float #ridehud .touch-action svg{width:21px;height:21px}
+body.belle-float #ridehud #hop svg{width:30px;height:30px}
+body.belle-float #ridehud #hop,body.belle-float #hover-hud #hover-boost{
+ border:2px solid #ffd170;color:#fff6d5;box-shadow:inset 0 0 0 4px #ffcf6036,0 3px 16px #00142644
+}
+body.belle-float #ridehud .touch-action:is(:active,.is-held,[aria-pressed=true]),
+body.belle-float #hover-hud :is(#hover-boost,.hover-touch button):is(:active,.is-held,[aria-pressed=true]),
+body.belle-float .quick-tools button:active,body.belle-float #camera-capture>#hero-cam-record:active{
+ background:#ffda80!important;color:#061627!important;text-shadow:none;box-shadow:0 0 16px #ffcc6966;opacity:1;filter:brightness(1.12)
+}
+body.belle-float #ridehud .touch-action:is(:active,.is-held,[aria-pressed=true]) svg{stroke:currentColor}
+body.belle-float #settings #belle-hud-customize{background:#ffce62;color:#0b1a29;border:none}
+/* Fixed flight controls no longer contribute to the panel's intrinsic height. */
+body.belle-float #hover-hud:not([data-vehicle=corleo]){min-height:var(--pad-w)}
+body.belle-float #hover-hud .hover-stick-holder{width:var(--pad-w);height:var(--pad-w)}
+body.belle-float[data-joystick-mode=fixed] #hover-move-zone:not([data-hud-move-zone]){
+ position:fixed;left:var(--stick-x);bottom:var(--floor);width:var(--pad-w);height:var(--pad-w)
+}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-touch :is(.hover-lift,.hover-pedals) button:not(.belle-hud-control){
+ width:var(--tap);height:var(--tap);font-weight:750;font-size:10px;padding:2px
+}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) #hover-boost:not(.belle-hud-control){
+ position:fixed;top:auto;left:auto;bottom:var(--floor);right:var(--right-edge);width:var(--major);height:var(--major);transform:none;
+ padding:5px;white-space:normal;font-size:11px;font-weight:800;line-height:1.2
+}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-touch :is([data-hold=KeyE],[data-hold=KeyQ],[data-hold=Space]):not(.belle-hud-control){
+ position:fixed;inset:auto var(--right-edge) calc(var(--floor) + var(--major) + 9px) auto
+}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-touch [data-hold=KeyQ]:not(.belle-hud-control){
+ right:calc(var(--right-edge) + var(--major) + 4px);bottom:calc(var(--floor) + var(--major) + 4px)
+}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-touch [data-hold=Space]:not(.belle-hud-control){
+ right:calc(var(--right-edge) + var(--major) + 9px);bottom:var(--floor)
+}
+body.belle-float #hover-hud .hover-actions>button:not(#hover-boost,:active,.belle-hud-control){background:var(--glass);border:var(--rim)}
+body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud .hover-cruise:not(.belle-hud-control){
+ position:fixed;bottom:calc(var(--floor) + var(--pad-w) + 12px);left:var(--stick-x);right:auto;top:auto;flex-direction:row
+}
+body.belle-float #hover-hud .hover-cruise #hover-cruise{min-height:44px;background:var(--glass);border:var(--rim)}
+body.belle-float #hover-hud .hover-cruise #hover-cruise[aria-pressed=true]{background:#ffc458;color:#091726}
+@media(orientation:landscape){
+ body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-actions{
+  position:fixed;bottom:var(--floor);left:calc(var(--step)*2.5);right:auto;justify-content:center;gap:5px;max-width:none;flex-wrap:wrap;transform:none;
+  width:calc(100vw - var(--step)*5);margin:0
+ }
+ body.belle-float #hover-hud .hover-actions>button:not(#hover-boost){padding:5px 8px;font-size:10px;min-height:44px}
+}
+@media(orientation:portrait){
+ body.belle-float{--radar:clamp(98px,30vw,154px);--tap:clamp(48px,14.5vw * var(--control-scale),76px)}
+ body.belle-float #reference-hud:not([hidden]):not(.reference-competition){left:var(--left-edge);right:auto}
+ body.belle-float .ride-header>.quick-tools{right:var(--right-edge);left:auto}
+ body.belle-float.touch-controls #camera-capture{left:auto!important;right:var(--right-edge)!important}
+ body.belle-float.touch-controls #ride-radio:not(.in-dash):not(:has(details[open])){left:auto!important;right:calc(var(--right-edge) + 103px)!important}
+ body.belle-float #reference-hud:not([hidden]):not(.reference-competition) .reference-readout{position:static;display:block;max-width:100%;padding:5px;font-size:10px}
+ body.belle-float #reference-hud .reference-readout small{font-size:9px}
+ body.belle-float #reference-hud .reference-speed{font-size:17px}
+ body.belle-float #first-ride-objective:not([hidden]){left:auto;right:var(--right-edge);width:calc(100vw - var(--radar) - 39px);max-width:274px;top:calc(var(--top-edge) + 108px)}
+ body.belle-float #first-ride-objective span{font-size:11px}
+ body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-actions{
+  position:fixed;right:var(--right-edge);left:auto;top:calc(var(--top-edge) + 151px);bottom:auto;width:calc(100vw - var(--radar) - 40px);max-width:245px;gap:5px;justify-content:flex-end;flex-wrap:wrap;display:flex
+ }
+ body.belle-float #hover-hud .hover-actions>button:not(#hover-boost){padding:5px;font-size:10px;min-height:44px;flex:0 1 auto}
+}
+@media(orientation:landscape) and (max-height:520px){
+ body.belle-float{--radar:clamp(90px,25dvh,120px);--pad-w:clamp(85px,27dvh * var(--control-scale),127px)}
+ body.belle-float #first-ride-objective:not([hidden]){left:50%;top:var(--top-edge);transform:translateX(-54%);width:calc(100vw - 2 * var(--radar) - 300px);min-width:160px;max-width:244px;max-height:34dvh;overflow:auto}
+ body.belle-float #first-ride-objective span{font-size:11px}
+}
+/* Reserve one clear lane per instrument, including on phones with a notch. */
+body.belle-float.on-hoverbike #hover-hud:not([data-vehicle=corleo]) .hover-lighting{
+ position:fixed;top:calc(var(--top-edge) + 51px);bottom:auto;left:calc(var(--left-edge) + 166px);right:auto;
+}
+body.belle-float.on-hoverbike #hover-hud .hover-lighting summary{padding:9px;font-size:11px}
+body.belle-float.on-hoverbike #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
+ position:fixed;top:var(--top-edge);left:48%;bottom:auto;transform:translateX(-50%);margin:0;
+ display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:3px 5px;
+ padding:5px;box-sizing:border-box;background:var(--glass);border:var(--rim);border-radius:7px;
+ width:clamp(162px,25vw,235px);max-width:none;font-size:10px;line-height:1.2
+}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control)>div:first-child{display:none}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control) b{font-size:18px}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control) :is(output,span){font-size:9px}
+body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control) .hover-energy{
+ display:grid;grid-column:1/-1;grid-template-columns:auto 1fr auto;align-items:center;width:100%;gap:5px!important
+}
+body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) .hover-energy label{grid-column:auto;margin:0;font-size:8px}
+body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) .hover-energy meter{width:100%;margin:0}
+body.belle-float.on-hoverbike #jasper-avionics:not(.belle-hud-control),body.belle-float.on-hoverbike #hover-notice{
+ position:fixed;bottom:calc(var(--floor) + 51px);top:auto;left:50%;right:auto;transform:translateX(-50%);max-width:42vw;
+ width:max-content;box-sizing:border-box;font-size:10px;margin:0
+}
+body.belle-float.on-hoverbike #hover-notice{bottom:calc(var(--floor) + 94px);line-height:1.2;text-align:center}
+@media(orientation:portrait){
+ body.belle-float .quick-tools button{padding:6px}
+ body.belle-float.on-hoverbike #hover-hud:not([data-vehicle=corleo]) .hover-lighting{top:calc(var(--top-edge) + 102px);right:var(--right-edge);left:auto}
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
+  left:var(--left-edge);right:auto;top:calc(var(--top-edge) + var(--radar) + 95px);width:var(--radar);min-width:0;transform:none;grid-template-columns:minmax(0,1fr) auto
+ }
+ body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) #hover-drive{grid-column:1/-1}
+ body.belle-float #reference-hud .reference-readout :is(.reference-place,.reference-objective){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ body.belle-float.on-hoverbike #jasper-avionics:not(.belle-hud-control),body.belle-float.on-hoverbike #hover-notice{
+  bottom:calc(var(--floor) + var(--pad-w) + 65px);max-width:91vw
+ }
+ body.belle-float.on-hoverbike #hover-notice{bottom:calc(var(--floor) + var(--pad-w) + 112px)}
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #reference-hud .reference-map-frame{min-width:0;min-height:0;width:var(--radar);height:var(--radar)}
+ body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control)>div:not(.hover-energy){flex-direction:column;align-items:start;gap:2px}
+ body.belle-float.touch-controls.on-hoverbike #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control)>div:not(.hover-energy) span{white-space:normal;font-size:8px}
+ body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control) .hover-energy{grid-template-columns:1fr auto}
+ body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) .hover-energy label{grid-column:1/-1}
+ body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) #hover-mode{white-space:normal;overflow-wrap:anywhere;padding-left:2px}
+}
+@media(orientation:portrait) and (max-width:360px){
+ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){grid-template-columns:1fr;gap:2px}
+ body.belle-float #hover-hud .hover-instruments:not(.belle-hud-control) #hover-mode{padding:0}
+}
+@media(orientation:landscape) and (max-width:700px){
+ body.belle-float #hover-hud:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control) :is(output,span){letter-spacing:0;font-size:8px}
+ body.belle-float.on-hoverbike #hover-hud[data-visual-polish=v1] .hover-instruments:not(.belle-hud-control)>div:not(.hover-energy){gap:3px}
+ body.belle-float .quick-tools button,body.belle-float #hover-hud .hover-actions>button:not(#hover-boost){padding:4px;font-size:9px}
+ body.belle-float #reference-hud .reference-readout{width:clamp(96px,17vw,110px);padding:4px;font-size:10px}
+ body.belle-float.on-hoverbike #hover-hud:not([data-vehicle=corleo]) .hover-lighting{left:calc(var(--left-edge) + 162px);top:calc(var(--top-edge) + 59px)}
+}

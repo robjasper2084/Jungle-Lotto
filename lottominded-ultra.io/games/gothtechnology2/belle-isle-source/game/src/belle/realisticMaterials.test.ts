@@ -246,7 +246,14 @@ test('Ultra surface uniform is renderer-local and persists through tier transiti
  assert.equal(ultraSurfaceUniform(undefined).value,0);
 });
 
-import {UltraArchitectureTextures,compressedColorBytes,validateUltraColor,ultraColorBudget,ultraColorSupported} from './ultraArchitectureTextures.ts';
+import {UltraArchitectureTextures,compressedColorBytes,validateUltraColor,ultraColorBudget,ultraColorSupported,configureUltraCompression} from './ultraArchitectureTextures.ts';
+test('touch Ultra avoids oversized BC7 only when a detected sRGB DXT destination is available',()=>{
+ for(const coarse of [false,true])for(const dxtSupported of [false,true])for(const srgb of [false,true]){
+  const formats={bptcSupported:true,dxtSupported};
+  configureUltraCompression(formats,coarse,srgb);
+  assert.deepEqual(formats,{bptcSupported:!(coarse&&dxtSupported&&srgb),dxtSupported});
+ }
+});
 test('optional architecture colors reuse the existing uniform and restore the exact High textures',async()=>{
  const originals=[new T.Texture(),new T.Texture(),new T.Texture()];
  const kinds=['concrete','limestone','brick'] as const;

@@ -96,6 +96,15 @@ export class ThreeRiderView {
     }
     return target;
   }
+  private updatePoseOrigin(){
+    // Only the body reference frames are queried directly while solving.
+    // Joint queries resolve their own paths, and the complete pose is
+    // published once after the limb solver.
+    this.root.updateWorldMatrix(false,false,true);
+    this.ground.updateWorldMatrix(false,false,true);
+    this.lean.updateWorldMatrix(false,false,true);
+    this.rider.updateWorldMatrix(false,false,true);
+  }
   apply(p:RidePose){
     invalidateAnimatedShadow(this.root);
     this.lights.update(p,this.reducedMotion||(typeof document!=='undefined'&&document.documentElement.dataset.reducedMotion==='true'));
@@ -118,14 +127,14 @@ export class ThreeRiderView {
     this.rider.rotation.set(p.crashTumble,0,p.crashRoll);
     if(p.crashMotion){const pivot=this.fallPivot.clone().multiply(this.rider.scale);this.rider.position.add(pivot.clone().sub(pivot.applyEuler(this.rider.rotation)));}
     for(const b of this.bones){b.o.position.copy(b.p);b.o.quaternion.copy(b.q);}
-    this.root.updateMatrixWorld(true);
+    this.updatePoseOrigin();
     if(p.crashBlend<.01){
       // Rounded tyre support about the real axle prevents floating during a bank.
       const axisY=new T.Vector3(1,0,0).transformDirection(this.lean.matrixWorld).y;
       const support=(this.tyreRadius-this.tyreHalfWidth)*Math.sqrt(Math.max(0,1-axisY*axisY))+this.tyreHalfWidth;
-      this.ground.position.y=support-(this.lean.localToWorld(this.axle.clone()).y-p.y);this.root.updateMatrixWorld(true);
+      this.ground.position.y=support-(this.lean.localToWorld(this.axle.clone()).y-p.y);this.updatePoseOrigin();
     }
-    const hips=this.hips;if(!hips)return;
+    const hips=this.hips;if(!hips){this.root.updateMatrixWorld(true);return;}
     // Once released, posture belongs to the falling body, not the upright wheel.
     const bodyFrame=p.crashMotion?this.rider.matrixWorld:this.lean.matrixWorld;
     const forward=new T.Vector3(0,0,1).transformDirection(bodyFrame),right=new T.Vector3(1,0,0).transformDirection(bodyFrame),up=new T.Vector3(0,1,0).transformDirection(bodyFrame);
@@ -136,7 +145,7 @@ export class ThreeRiderView {
     // Shift the centre of mass before solving planted boots. Phase alone has no displacement.
     const hipWorld=hips.getWorldPosition(v()).addScaledVector(up,-motion.drop+p.bodyBob)
       .addScaledVector(forward,motion.shift).addScaledVector(right,motion.lateral+.025*p.wobble*p.wobbleSway);
-    hips.position.copy(hips.parent!.worldToLocal(hipWorld));this.root.updateMatrixWorld(true);
+    hips.position.copy(hips.parent!.worldToLocal(hipWorld));
     // Spread the hinge across the pelvis and spine instead of tipping one rigid figure.
     rotateWorld(hips,right,motion.pitch*.55);
     rotateWorld(hips,forward,(p.crashMotion?0:p.rollAngle-p.riderRoll)+motion.hipTilt);

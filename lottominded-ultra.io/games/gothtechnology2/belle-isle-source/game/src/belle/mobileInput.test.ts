@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PointerTrack,HeldControls,stickAxes,brakeThrottle} from './mobileInput.ts';
+import {PointerTrack,HeldControls,stickAxes,brakeThrottle,insideAction} from './mobileInput.ts';
+
+test('edge protection leaves at least 44 pixels and protects each side',()=>{
+ assert.equal(insideAction(0,1,44,44),true);
+ assert.equal(insideAction(1,45,46,46),true);
+ for(const [x,y] of [[2,34],[78,34],[40,2],[40,66]])assert.equal(insideAction(x,y,80,68),false);
+ assert.equal(insideAction(3,65,80,68),true);
+});
 
 test('two thumbs own movement and look independently',()=>{
  const movement=new PointerTrack(),look=new PointerTrack();

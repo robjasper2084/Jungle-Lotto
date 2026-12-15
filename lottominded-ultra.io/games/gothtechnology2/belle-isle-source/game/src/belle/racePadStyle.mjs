@@ -5,6 +5,9 @@ export const raceStyle=`
 #r-pad button,#r-ring{border:1px solid var(--line);background:var(--ink);color:inherit;box-shadow:0 3px 14px #05263529;touch-action:none;-webkit-tap-highlight-color:transparent;backdrop-filter:none}
 #r-pad button{pointer-events:auto;position:absolute;border-radius:50%;width:var(--step);height:var(--step);min-width:0;display:grid;place-content:center;justify-items:center;font:650 10px system-ui;padding:0;gap:4px}
 #r-pad button:disabled{opacity:.64}
+#r-pad.free .helm-bar button.water-home{background:#ffdc95;color:#152028;border-color:#fff2d4;white-space:nowrap;touch-action:manipulation}
+#r-pad.free .helm-bar button.water-home:active{background:#fff5dd}
+#r-pad.free .helm-bar button.water-home:focus-visible{outline:3px solid white;outline-offset:2px}
 #r-pad svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 #r-zone{position:absolute;bottom:var(--foot);left:var(--inset);width:min(40vw,420px);min-width:var(--ring);height:max(var(--ring),38vh);pointer-events:auto;touch-action:none}
 #r-ring{position:absolute;bottom:0;left:min(2vw,30px);border-radius:50%;width:var(--ring);height:var(--ring);background:#0619297d;color:#d5fff8;display:grid;place-items:center}
@@ -53,5 +56,45 @@ body.on-boat #ridehud .speed-readout,body.on-boat #boat-exit{display:none!import
  .hydro2.race-board nav :is(#shot,#reset):not([hidden]){top:82px}
  .hydro2.race-board nav :is(#red,#next-session):not([hidden]){top:127px}
  #r-pad.free #r-dial{bottom:calc(var(--foot) + var(--orb) + var(--step) + 18px)}
+}
+#r-pad .water-views{position:absolute;display:flex;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:3px;border:1px solid var(--line);border-radius:14px;background:#061d29da;gap:2px}
+#r-pad .water-views button{position:static;border:0;border-radius:10px;display:flex;align-items:center;width:auto;min-width:44px;height:44px;padding:0 12px;background:none;box-shadow:none;gap:5px;font-size:12px;touch-action:manipulation}
+#r-pad .water-views button:hover{background:#649ba54a}
+#r-pad .water-views button[aria-pressed=true]{background:var(--lime);color:#02232d}
+#r-pad .water-views kbd{font:600 11px system-ui;opacity:.75}
+@media(max-width:960px),(pointer:coarse){
+ #r-pad .water-views kbd{display:none}
+ #r-pad .water-views button{padding:0 7px;font-size:11px}
+}
+@media(max-width:800px){
+ body.on-boat #r-pad .water-views{left:auto;right:var(--right);transform:none}
+}
+@media(max-width:580px){
+ body.on-boat #r-pad .water-views{top:calc(62px + env(safe-area-inset-top));left:50%;right:auto;transform:translateX(-50%)}
+ #r-pad .water-views button{padding:0 5px}
+}
+@media(max-width:580px) and (min-height:660px){
+ body.on-boat #r-pad .water-views{top:calc(178px + env(safe-area-inset-top));left:var(--inset);transform:none;flex-direction:column}
+ body.on-boat #r-pad .water-views button{width:65px}
+}
+/* Keep the camera row clear of the map and the two thumb controls. */
+body.on-boat.belle-float #r-pad .water-views{top:var(--top-edge);left:50%;right:auto;transform:translateX(-50%)}
+body.on-boat.belle-float #reference-hud .reference-readout{display:none}
+@media(orientation:portrait){
+ body.on-boat.belle-float #r-pad .water-views{top:calc(var(--top-edge) + 106px);right:var(--right-edge);left:auto;transform:none;flex-direction:column}
+ body.on-boat.belle-float #r-pad .water-views button{width:65px}
+}
+@media(orientation:portrait) and (max-height:650px){
+ body.on-boat.belle-float #r-pad .water-views{top:calc(var(--top-edge) + var(--radar) + 78px);left:50%;right:auto;transform:translateX(-50%);flex-direction:row}
+ body.on-boat.belle-float #r-pad .water-views button{width:auto}
+}
+@media(max-width:580px) and (orientation:portrait){
+ body.on-boat #r-pad.free .helm-bar,#river-pilot #r-pad.free .helm-bar{bottom:calc(var(--foot) + 149px)}
+ #r-pad.free .helm-bar button{padding:0 7px}
+}
+@media(max-width:690px) and (orientation:landscape){
+ body.on-boat.belle-float #r-pad .water-views{left:55%;flex-direction:row}
+ body.on-boat.belle-float #r-pad .water-views button{padding:0 4px;font-size:10px;min-width:44px}
+ body.on-boat.belle-float #r-pad.free #r-dial{bottom:var(--foot)}
 }
 `;

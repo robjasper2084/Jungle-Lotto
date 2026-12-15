@@ -1,0 +1,17 @@
+# Belle Isle release queue
+
+GitHub snapshot on 2026-12-10. All listed PRs were open drafts. Recheck refs before integrating. Rows give the release order, with #383 feeding #382.
+
+| PR | Head | Target | Work |
+| --- | --- | --- | --- |
+| [#398](https://github.com/robjasper2084/Jungle-Lotto/pull/398) | `a9641b8b8cc012177ad75dfa7a9a27934b24676f` | `main` | Pages inventory and gameplay validation |
+| [#400](https://github.com/robjasper2084/Jungle-Lotto/pull/400) | `baac3b7a00f0f7849e6cfd604b4d65624ba99631` | `main` | Reconcile shared shader work with #398 after Pages validation |
+| [#382](https://github.com/robjasper2084/Jungle-Lotto/pull/382) | `4cb5453269532a8eed288165d36e79fa01210200` | `main` | Graphics recovery integration |
+| [#383](https://github.com/robjasper2084/Jungle-Lotto/pull/383) | `c84826a7c8f1e3c7d403682297aa6fcc41a5a11a` | `candidate/graphics-recovery-core-rebase-20261207` | Integrate into #382 before release |
+| [#390](https://github.com/robjasper2084/Jungle-Lotto/pull/390) | `e1c9213134636c5068c3f4a3841e8b9d249be541` | `main` | Lossless parking batches |
+| [#393](https://github.com/robjasper2084/Jungle-Lotto/pull/393) | `2ac85b1b3d2a1be897c3b4fea445f93fbb4d26f9` | `main` | Unicyclist resource ownership |
+| [#367](https://github.com/robjasper2084/Jungle-Lotto/pull/367) | `c8ae995af0f3f003bcf65e1e3d39f2a6935fd724` | `feature/belle-autonomous-cadillac-traffic-jetson` | Port remaining traffic changes after #390 and #393 |
+| [#368](https://github.com/robjasper2084/Jungle-Lotto/pull/368) | `e49f8277f6da131f33d2964f671675278c11afa6` | `upgrade-redesign` | Detroit Live Earth, reconcile with production |
+| [#399](https://github.com/robjasper2084/Jungle-Lotto/pull/399) | `d90238bc52b53de5bdcf09c5fdf168c227aca774` | `main` | Ultra Cinematic after stability verification |
+
+Existing scheduled tasks cover #367 (ordered release and traffic verification) and #368 (Detroit Live Earth release). Check those tasks' latest evidence before entering either stage. The ordered-release task still names #385 then #367. This queue places #398 first. Keep a single deployment owner for any shared candidate.

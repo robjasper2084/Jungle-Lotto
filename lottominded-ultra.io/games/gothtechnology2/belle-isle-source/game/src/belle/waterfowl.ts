@@ -43,6 +43,12 @@ export function waterfowlGeometry(kind:WaterfowlRoute['plumage']){
  }
  const g=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());g.computeBoundingSphere();return g;
 }
+const warmupBodies=new WeakMap<T.Scene,T.Mesh>();
+export function waterfowlWarmupBody(scene:T.Scene){
+ const body=warmupBodies.get(scene);
+ if(!body)throw Error('The scene has no prepared waterfowl');
+ return body;
+}
 export function addWaterfowl(scene:T.Scene){
  const group=new T.Group();group.name='Lagoon and canal swans and ducks';scene.add(group);
  const material=new T.MeshStandardMaterial({name:'Waterfowl plumage',vertexColors:true,roughness:.72,metalness:0});
@@ -62,7 +68,8 @@ export function addWaterfowl(scene:T.Scene){
  const farSwans=createBirdImpostor(scene,'swan',16),farDucks=createBirdImpostor(scene,'duck',12);
  let lastUpdate=-Infinity,nearLimit=9,farLimit=12;
  const stats={swans:routes.filter(r=>r.species==='swan').length,lakeSwans:LAKE_SWANS.length,nativeDivingDucks:NATIVE_DIVING_DUCKS.length,ducks:routes.filter(r=>r.species==='duck').length,maxVisible:nearLimit,visible:0,billboards:0,triangles:birds.reduce((n,b)=>n+b.body.geometry.attributes.position.count/3,0),updateIntervalMs:125};
- return{stats,
+ warmupBodies.set(scene,birds[0].body);
+ return{stats,warmupBody:birds[0].body,
   setQuality(quality:string){nearLimit=quality==='smooth'?5:quality==='high'?12:9;farLimit=quality==='smooth'?6:quality==='high'?12:10;stats.maxVisible=nearLimit;lastUpdate=-Infinity;},
   update(time:number,x:number,z:number){
    if(!Number.isFinite(time)||time-lastUpdate<.125)return;lastUpdate=time;

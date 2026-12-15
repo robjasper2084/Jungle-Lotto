@@ -1,0 +1,17 @@
+{
+  "width": 1840,
+  "height": 664,
+  "tileWidth": 460,
+  "tileHeight": 332,
+  "columns": 4,
+  "rows": 2,
+  "vehicles": [
+    "onewheel",
+    "hoverbike",
+    "jetson",
+    "corleo",
+    "cadillac",
+    "hydraulic-cadillac",
+    "chrysler-black"
+  ]
+}

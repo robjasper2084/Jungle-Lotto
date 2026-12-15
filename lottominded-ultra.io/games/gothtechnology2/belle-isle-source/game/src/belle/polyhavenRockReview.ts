@@ -24,15 +24,24 @@ export function fitRockReviewGeometry(geometry:T.BufferGeometry){
  g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
 
-/** Called only by the dedicated review build; no production network traffic. */
+// Compare the complete embedded images, including any unaligned tail. This
+// only determines texture sharing. No asset authenticity check depends on it.
+export function equalRockImage(a:ArrayBuffer,b:ArrayBuffer){
+ if(a.byteLength!==b.byteLength)return false;
+ const words=Math.floor(a.byteLength/4);
+ const left=new Uint32Array(a,0,words),right=new Uint32Array(b,0,words);
+ for(let i=0;i<words;i++)if(left[i]!==right[i])return false;
+ const endA=new Uint8Array(a,words*4),endB=new Uint8Array(b,words*4);
+ for(let i=0;i<endA.length;i++)if(endA[i]!==endB[i])return false;
+ return true;
+}
 export async function loadRockReview():Promise<RockReviewPrototype[]>{
  const loader=new GLTFLoader();
  // Both moss shapes use the same embedded maps. Share their decoded image
  // sources and GPU allocations while leaving each material's texture state
  // independent. Key by bytes and sampling state, never by the asset's name.
- const textures=new Map<string,Promise<T.Texture>>();
- const digest=globalThis.crypto?.subtle;
- if(digest)loader.register(parser=>({
+ const textures=new Map<string,{bytes:ArrayBuffer;source:Promise<T.Texture>}[]>();
+ loader.register(parser=>({
   name:'BELLE_shared_rock_texture_sources',
   loadTexture(index){
    const definition=parser.json.textures?.[index];
@@ -40,15 +49,15 @@ export async function loadRockReview():Promise<RockReviewPrototype[]>{
    if(!Number.isInteger(image?.bufferView)||image.uri||definition.extensions)return null;
    const sampler=parser.json.samplers?.[definition.sampler];
    return parser.getDependency('bufferView',image.bufferView).then(async (bytes:ArrayBuffer)=>{
-    const hash=await digest.digest('SHA-256',bytes);
-    const key=JSON.stringify([image.mimeType,sampler,Array.from(new Uint8Array(hash))]);
-    const existing=textures.get(key);
+    const key=JSON.stringify([image.mimeType,sampler,bytes.byteLength]);
+    const bucket=textures.get(key)??[];
+    const existing=bucket.find(item=>equalRockImage(bytes,item.bytes));
     if(!existing){
      const source=parser.loadTexture(index);
-     textures.set(key,source);
+     bucket.push({bytes,source});textures.set(key,bucket);
      return source;
     }
-    const shared=(await existing)?.clone();
+    const shared=(await existing.source)?.clone();
     if(!shared)return parser.loadTexture(index);
     parser.associations.set(shared,{textures:index});
     return shared;
@@ -67,5 +76,6 @@ export async function loadRockReview():Promise<RockReviewPrototype[]>{
   return {geometry,material};
  }));
  document.documentElement.dataset.polyhavenRockReview='loaded';
+ textures.clear();
  return prototypes;
 }

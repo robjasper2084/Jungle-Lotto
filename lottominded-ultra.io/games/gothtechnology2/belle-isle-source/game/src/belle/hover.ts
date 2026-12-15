@@ -1,3 +1,5 @@
+import {cameraFraming,type ThirdView} from './precisionCamera.ts';
+import {cacheIdleVehicleMatrices} from './idleVehicleMatrices.ts';
 import {HoverIdleMotion,idleHoverInputActive} from './hoverIdleMotion.ts';
 import {circuitCameraOffset} from './skyCircuitMotion.ts';
 import type {CircuitFlight} from './skyCircuitNetwork.ts';
@@ -26,7 +28,7 @@ import {HoverController,flightAxis,type FlightObstacle} from './hoverController.
 import {verticalFlightPreview,flightDensity} from './verticalFlightController.ts';
 import {hoverV3Preview,hoverProfileForVehicle,previewWeatherWind} from './hoverThrustProfile.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
-import {JarvsAvionics} from './jarvsAvionics.ts';
+import {JasperAvionics} from './jasperAvionics.ts';
 import {segment,type ParkTerrain} from './terrain.ts';
 import './hover.css';
 import {HoverLighting,LED_COLORS} from './hoverLighting.ts';
@@ -36,6 +38,7 @@ import {authoredChoice,authoredName,type AuthoredChoice} from './vehicles/choice
 import {CorleoController} from './vehicles/corleoController.ts';
 import type {RideChoice} from './rideChoice.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
+import {VehicleReadinessError,vehicleReadinessError,vehicleFailure,vehicleShaderPreparationError} from './vehicleReadiness.ts';
 type Pose={x:number;y:number;z:number;headingY:number};
 type Hooks={pose:()=>Pose;blocked:()=>boolean;entered:()=>void;exited:(p:{x:number;y:number;z:number;heading:number})=>void;touch:()=>boolean;compactDashboard?:boolean;nightAmount?:()=>number;obstacle?:FlightObstacle;vehicleLocked?:()=>boolean;verticalAllowed?:()=>boolean;restartTrial?:()=>void;prepareScene?:(model:T.Object3D,signal?:AbortSignal)=>Promise<void>};
 const keyCodes=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyE','KeyQ','Space','ShiftLeft','ShiftRight','KeyG','KeyJ','KeyF','KeyL','KeyH','KeyK','KeyR','KeyC','BracketLeft','BracketRight','KeyX','Minus','Equal'];
@@ -55,7 +58,8 @@ export class HoverRide {
  async selectVehicle(choice:RideChoice,scene:T.Scene,signal?:AbortSignal){
   const selected=authoredChoice(choice);if(JSON.stringify(selected)===JSON.stringify(this.selected))return;
   if(signal?.aborted)throw signal.reason;
-  const next=selected?await createVehicleModel(selected,{signal,compactDashboard:this.hooks.compactDashboard}):undefined;
+  const next=await (async()=>{try{return selected?await createVehicleModel(selected,{signal,compactDashboard:this.hooks.compactDashboard}):undefined;}
+   catch(error){throw vehicleReadinessError(error,'RESOURCE_NOT_READY');}})();
   if(signal?.aborted){next?.dispose();throw signal.reason;}
   this.leaveForTravel();this.authored?.dispose();this.authored=next;this.selected=selected;
   if(next){next.root.visible=false;scene.add(next.root);}
@@ -72,6 +76,16 @@ export class HoverRide {
  get cockpitDisplayDiagnostics(){return this.cockpit?.diagnostics??null;}
  private loading:Promise<void>|undefined;
  private mountGeneration=0;private mountAbort:AbortController|undefined;private savedDriveGear?:DriveGear;
+ get mountPreparing(){return !!this.mountAbort;}
+ private mountState(state:'idle'|'preparing'|'ready'|'blocked'|'failed'|'cancelled',stage:string,error?:unknown){
+  this.hud.dataset.mountState=state;this.hud.dataset.mountStage=stage;
+  const failure=error===undefined?null:vehicleFailure(error);
+  if(failure){this.hud.dataset.mountErrorCode=failure.code;this.hud.dataset.mountErrorMessage=failure.message;}
+  else{delete this.hud.dataset.mountErrorCode;delete this.hud.dataset.mountErrorMessage;}
+  const detail={state,stage,vehicle:this.vehicle,ready:state==='ready',hudVisible:!this.hud.hidden,generation:this.mountGeneration,failure};
+  this.hud.dispatchEvent(new CustomEvent('VehicleMountState',{bubbles:true,detail}));
+  if(state==='ready')this.hud.dispatchEvent(new CustomEvent('VehicleReady',{bubbles:true,detail}));
+ }
  private pressed=new Set<string>();
  private stick={x:0,y:0,id:-1,cx:0,cy:0};
  private circuitBoost=0;private circuitWind={x:0,z:0};private circuitTeammate:TrialPose|null=null;
@@ -100,8 +114,9 @@ export class HoverRide {
  private lastUI=0;
  private lastCockpitRefresh=0;
  private sound=new HoverAudio();
- private readonly jarvs:JarvsAvionics;
- private jarvsDisplay!:HTMLElement;
+ private greetingPending=false;
+ private readonly jasper:JasperAvionics;
+ private jasperDisplay!:HTMLElement;
  private enterButton:HTMLButtonElement;
  private hud:HTMLElement;
  private notice:HTMLElement;
@@ -113,7 +128,7 @@ export class HoverRide {
   this.sim=new HoverController(terrain,terrain.map.spawn,hooks.obstacle,hoverProfileForVehicle('hoverbike',this.thrustPreview));
   // Reuses existing world geometry and traffic raycasts, sampled at most 4Hz.
   // No AI model, extra camera, network call, or startup work is introduced.
-  this.jarvs=new JarvsAvionics({
+  this.jasper=new JasperAvionics({
    floor:(x,z)=>this.sim.floor(x,z),
    obstacle:(origin,direction,distance)=>{
     const terrainHit=this.terrain.raycastFlight(origin,direction,distance,1.02);
@@ -124,16 +139,16 @@ export class HoverRide {
   });
   this.enterButton=document.createElement('button');this.enterButton.id='hover-enter';this.enterButton.textContent='Ride hoverbike · B';
   document.querySelector('header nav')!.prepend(this.enterButton);this.enterButton.onclick=()=>{if(this.riding)this.exit();else void this.mount(scene);};
-  this.hud=document.createElement('section');this.hud.id='hover-hud';this.hud.hidden=true;this.hud.setAttribute('aria-label','Hoverbike controls');
+  this.hud=document.createElement('section');this.hud.id='hover-hud';this.hud.hidden=true;this.hud.dataset.mountState='idle';this.hud.dataset.mountStage='idle';this.hud.setAttribute('aria-label','Hoverbike controls');
   this.hud.innerHTML='<div class="hover-title"><span>SWOOP / 2084</span><strong>HOVERBIKE</strong></div><div class="hover-instruments"><div><b id="hover-speed">0</b><span>MPH</span></div><div><b id="hover-altitude">0.2</b><span>METRES AGL</span></div><output id="hover-mode">LANDED</output><output id="hover-drive" aria-label="Drive gear">AUTO</output><div class="hover-energy"><label for="hover-energy">FAN ENERGY</label><meter id="hover-energy" min="0" max="1" value="1"></meter><span id="hover-energy-text">100%</span></div></div><p id="hover-notice" role="status">Take off to ride.</p><div class="hover-actions"><button data-hold="ShiftLeft" id="hover-boost" aria-label="Hold for speed boost (Shift)" aria-pressed="false">BOOST · Shift</button><button data-hover="takeoff">Take off · G</button><button data-hover="lights" aria-pressed="true">Headlights · L</button><button data-hover="sound" aria-pressed="false">Sound off</button><button data-hover="reset">Recover · R</button><button data-hover="exit">Get off · F</button></div><div class="hover-cruise" role="group" aria-label="Cruise speed lock"><button data-hover="cruise" id="hover-cruise" aria-pressed="false" title="Lock current speed; brake to cancel">Lock speed · X</button><div id="hover-cruise-adjust" hidden><button data-hover="cruise-down" aria-label="Decrease cruise speed by 5 mph">−</button><output id="hover-cruise-target" aria-live="polite">Cruise off</output><button data-hover="cruise-up" aria-label="Increase cruise speed by 5 mph">+</button></div></div><details class="hover-lighting"><summary>Flight & lighting</summary><div><label>Drive gear<select id="hover-drive-gear"><option value="auto">Automatic</option><option value="0">Neutral</option><option value="1">1 · Precision</option><option value="2">2 · Cruise</option><option value="3">3 · Sport</option></select></label><p class="hover-drive-help">Hold clutch C to shift with [ / ]. Neutral cuts drive; hover stays active.</p><button data-hold="KeyC" aria-label="Hold clutch">Clutch · C</button><label>LED color<input type="color" id="hover-led-color" value="#79dfff"></label><label>LED effect<select id="hover-led-mode"><option value="solid">Solid color</option><option value="cycle">Slow color cycle</option><option value="off">LEDs off</option></select></label><button data-hover="color">Next color · K</button><button data-hover="beam" aria-pressed="false">High beam · H</button></div></details><p class="hover-help">W / S speed · A / D steer · E / Q up / down · Space brake · X lock speed · − / = adjust · Shift boost · V camera · drag to look</p><div class="hover-touch" aria-label="Hoverbike touch controls"><div id="hover-flight-stick" aria-label="Flight joystick" role="group"><span>MOVE</span><i></i></div><div class="hover-steer"><button data-hold="ArrowLeft" aria-label="Turn left">←</button><button data-hold="ArrowRight" aria-label="Turn right">→</button></div><div class="hover-lift"><button data-hold="KeyE" aria-label="Ascend">↑ UP</button><button data-hold="KeyQ" aria-label="Descend">↓ DOWN</button></div><div class="hover-pedals"><button data-hold="Space">BRAKE</button><button data-hold="KeyS">REVERSE</button><button data-hold="KeyW" class="hover-throttle">THROTTLE</button></div></div>';
   document.body.append(this.hud);
-  this.jarvsDisplay=document.createElement('aside');
-  this.jarvsDisplay.id='jarvs-avionics';
-  this.jarvsDisplay.setAttribute('aria-label','JARVS flight avionics');
-  this.jarvsDisplay.innerHTML='<strong>JARVS</strong><output id="jarvs-readiness" aria-label="JARVS readiness">STANDBY</output><output id="jarvs-radar" aria-label="Forward hazard scan">RADAR STANDBY</output><span id="jarvs-advice">Standing by</span><small id="jarvs-context">SENSORS OFF</small>';
-  this.hud.querySelector('.hover-instruments')!.after(this.jarvsDisplay);
+  this.jasperDisplay=document.createElement('aside');
+  this.jasperDisplay.id='jasper-avionics';
+  this.jasperDisplay.setAttribute('aria-label','JASPER flight avionics');
+  this.jasperDisplay.innerHTML='<strong>JASPER</strong><output id="jasper-readiness" aria-label="JASPER readiness">STANDBY</output><output id="jasper-radar" aria-label="Forward hazard scan">RADAR STANDBY</output><span id="jasper-advice">Standing by</span><small id="jasper-context">SENSORS OFF</small>';
+  this.hud.querySelector('.hover-instruments')!.after(this.jasperDisplay);
   this.notice=this.hud.querySelector('#hover-notice')!;this.speed=this.hud.querySelector('#hover-speed')!;this.altitude=this.hud.querySelector('#hover-altitude')!;this.mode=this.hud.querySelector('#hover-mode')!;this.touchPad=this.hud.querySelector('.hover-touch')!;
-    this.soundButton();const voiceLabel=document.createElement('label'),voiceToggle=document.createElement('input');voiceLabel.textContent='Spoken hazard warnings';voiceToggle.type='checkbox';voiceToggle.checked=this.sound.voiceEnabled;voiceToggle.onchange=()=>this.sound.setVoice(voiceToggle.checked);voiceLabel.append(voiceToggle);this.hud.querySelector('.hover-lighting>div')!.append(voiceLabel);
+    this.soundButton();const voiceLabel=document.createElement('label'),voiceToggle=document.createElement('input');voiceLabel.textContent='Jasper voice and flight warnings';voiceToggle.type='checkbox';voiceToggle.checked=this.sound.voiceEnabled;voiceToggle.onchange=()=>this.sound.setVoice(voiceToggle.checked);voiceLabel.append(voiceToggle);this.hud.querySelector('.hover-lighting>div')!.append(voiceLabel);
 installHoverPresentation(this.hud);
   this.sportSteering.type='button';
   this.sportSteering.textContent='Sport steering';
@@ -208,6 +223,7 @@ installHoverPresentation(this.hud);
    });
    this.fittedArms=new HoverFirstPerson(this.model.getObjectByName('HoverBikeRoot')??this.model);this.rider=HoverRiderRig.create(this.model);this.controls=new HoverControls(this.model);
    applyRealisticMaterials(this.model);await attachMichiganPlate(this.model);this.cockpit=new CockpitLcd(this.model.getObjectByName('HoverBikeRoot')??this.model);if(this.radio&&this.radioCanvas)this.cockpit.connectRadio(this.radio,this.radioCanvas);this.lighting=new HoverLighting(this.model.getObjectByName('HoverBikeRoot')??this.model,this.lights);if(REFERENCE_STYLE){if(this.hero)animeRider(this.hero);glowVehicle(this.model.getObjectByName('HoverBikeRoot')??this.model,'hover');}this.model.visible=false;scene.add(this.model);
+   cacheIdleVehicleMatrices(this.model,scene,()=>this.riding);
 
   })().catch(e=>{this.loading=undefined;throw e;});
   await this.loading;
@@ -252,34 +268,46 @@ installHoverPresentation(this.hud);
    }));
   }
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
-  if(!this.authored)await waitForRideModel(this.load(scene),20000,signal);
+  if(!this.authored)try{await waitForRideModel(this.load(scene),20000,signal);}catch(error){throw vehicleReadinessError(error,'RESOURCE_NOT_READY');}
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
-  if(forRide&&this.visualModel)await this.hooks.prepareScene?.(this.visualModel,signal);
+  if(forRide&&this.visualModel){
+   if(signal&&this.mountAbort?.signal===signal)this.mountState('preparing','shader-and-draw-readiness');
+   try{await this.hooks.prepareScene?.(this.visualModel,signal);}
+   catch(error){throw vehicleShaderPreparationError(error);}
+  }
  }
  async mount(scene:T.Scene){
   if(this.hooks.blocked()||this.hooks.vehicleLocked?.()||this.enterButton.disabled||this.mountAbort)return;
   const generation=++this.mountGeneration;const preparation=this.mountAbort=new AbortController();
   void this.sound.unlock();this.enterButton.disabled=true;this.enterButton.textContent='Preparing '+this.rideLabel+'…';
+  this.mountState('preparing','vehicle-assets');
   try{
    await this.prepare(scene,true,preparation.signal);
-   if(generation!==this.mountGeneration||this.hooks.blocked()||this.hooks.vehicleLocked?.())return;
+   if(generation!==this.mountGeneration||preparation.signal.aborted)return;
+   if(this.hooks.blocked()||this.hooks.vehicleLocked?.()){
+    this.mountState('blocked','mount-commit',new VehicleReadinessError('MOUNT_BLOCKED','Vehicle prepared but a modal or gameplay lock prevented mounting'));return;
+   }
    const p=this.spawnNear(this.hooks.pose());this.sim.reset(p.x,p.z,p.heading);this.authored?.jetson?.board();this.resetRider();
    this.riding=true;this.visualModel!.visible=true;this.hero&&(this.hero.visible=true);
    document.body.classList.add('on-hoverbike');this.hud.hidden=false;this.hooks.entered();if(this.sim instanceof CorleoController)this.sim.beginMount();
    this.say(this.vehicle==='corleo'?'Mounting CORLEO · W/S move, Shift run, C crawl, J jump, Space brake.':'Press G to take off. E / Q changes height.');this.refresh();
-  }catch(e){if(generation===this.mountGeneration&&!preparation.signal.aborted){console.error('Hoverbike load failed',e);this.enterButton.textContent='Retry hoverbike';}}
+   this.mountState('ready','mounted');
+   this.greetingPending=this.vehicle!=='corleo';
+  }catch(e){if(generation===this.mountGeneration&&!preparation.signal.aborted){
+   this.mountState('failed',this.hud.dataset.mountStage??'mount',e);console.error('Hoverbike load failed',vehicleFailure(e),e);this.enterButton.textContent='Retry hoverbike';
+  }}
   finally{if(generation===this.mountGeneration){this.mountAbort=undefined;this.enterButton.disabled=!!this.hooks.vehicleLocked?.();if(this.visualModel)this.enterButton.textContent=(this.riding?'Get off ':'Ride ')+this.rideLabel+' · B';}}
  }
  /** prepare() loads assets first; this synchronous placement cannot outlive a cancelled start. */
  beginTrial(p:{x:number;y:number;z:number;heading:number}){
   if(!this.model||this.selected)return false;
-  ++this.mountGeneration;this.clear();this.jarvs.reset();
+  ++this.mountGeneration;this.clear();this.jasper.reset();
   if(!this.sim.startFlight(p))return false;
   this.sim.setRaceThrustLock(true);
   this.savedDriveGear??=this.sim.drive.gear;this.sim.drive.gear='auto';this.driveSelect.value='auto';this.resetRider();
   this.riding=true;this.model.visible=true;this.hero&&(this.hero.visible=true);
   document.body.classList.add('on-hoverbike');this.hud.hidden=false;this.hooks.entered();
-  this.say('Sky Circuit · Follow the numbered rings.');this.refresh();
+  this.say('Sky Circuit · Follow the numbered rings.');this.refresh();this.mountState('ready','mounted');
   return true;
  }
  endTrial(){this.sim.setRaceThrustLock(false);if(this.savedDriveGear!==undefined){this.sim.drive.gear=this.savedDriveGear;this.driveSelect.value=String(this.savedDriveGear);this.savedDriveGear=undefined;}this.refresh();}
@@ -323,19 +351,19 @@ installHoverPresentation(this.hud);
   }
   this.leaveForTravel();this.hooks.exited(point);
  }
- leaveForTravel(){this.jetsonExiting=false;++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jarvs.reset();this.hud.hidden=true;if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
+ leaveForTravel(){this.greetingPending=false;const wasPreparing=this.mountPreparing;this.jetsonExiting=false;++this.mountGeneration;this.mountAbort?.abort();this.mountAbort=undefined;this.endTrial();this.clear();this.riding=false;this.authoredHeadlamp.off();this.idleHover.reset();this.sim.land();this.jasper.reset();this.hud.hidden=true;this.mountState(wasPreparing?'cancelled':'idle',wasPreparing?'mount-cancelled':'idle');if(this.visualModel)this.visualModel.visible=false;document.body.classList.remove('on-hoverbike');this.enterButton.disabled=!!this.hooks.vehicleLocked?.();this.enterButton.textContent='Ride '+this.rideLabel+' · B';}
  private say(message:string){this.notice.textContent=message;this.messageUntil=performance.now()+4500;}
  private refresh(refreshCockpit=true){
   this.sportSteering.hidden=this.sim.activeThrustProfile!=='jetson';
   this.sportSteering.setAttribute('aria-pressed',String(this.sim.jetsonSportSteering));
-  const p=this.sim.pose,jarvs=this.jarvs.snapshot;
-  this.jarvsDisplay.dataset.status=jarvs.status;
-  this.jarvsDisplay.dataset.intensity=jarvs.intensity;
-  this.jarvsDisplay.querySelector('#jarvs-readiness')!.textContent=jarvs.status;
-  this.jarvsDisplay.querySelector('#jarvs-radar')!.textContent=jarvs.radarMeters===null?'RADAR CLEAR':'RADAR '+Math.round(jarvs.radarMeters)+'m';
-  this.jarvsDisplay.querySelector('#jarvs-advice')!.textContent=jarvs.advice;
-  this.jarvsDisplay.querySelector('#jarvs-context')!.textContent=jarvs.signalLock?'SIGNAL LOCK · '+jarvs.memoryCells+' ROUTE CELLS':'SENSORS STANDBY';
-  if(refreshCockpit)this.cockpit?.update({speed:p.speed,height:p.y-this.sim.floor(p.x,p.z),heading:p.heading,landed:this.sim.landed,landing:this.sim.clearance<.3,boost:this.sim.boostActive,collision:this.sim.collision,lights:this.lightOn,cruiseSpeed:this.sim.cruiseSpeed,gear:this.sim.drive.gear,clutch:this.sim.drive.clutch,throttle:this.sim.drive.throttle,brake:this.sim.drive.brake,jarvs:{...jarvs,assistEnabled:this.jarvs.assistEnabled}});
+  const p=this.sim.pose,jasper=this.jasper.snapshot;
+  this.jasperDisplay.dataset.status=jasper.status;
+  this.jasperDisplay.dataset.intensity=jasper.intensity;
+  this.jasperDisplay.querySelector('#jasper-readiness')!.textContent=jasper.status;
+  this.jasperDisplay.querySelector('#jasper-radar')!.textContent=jasper.radarMeters===null?'RADAR CLEAR':'RADAR '+Math.round(jasper.radarMeters)+'m';
+  this.jasperDisplay.querySelector('#jasper-advice')!.textContent=jasper.advice;
+  this.jasperDisplay.querySelector('#jasper-context')!.textContent=jasper.signalLock?'SIGNAL LOCK · '+jasper.memoryCells+' ROUTE CELLS':'SENSORS STANDBY';
+  if(refreshCockpit)this.cockpit?.update({speed:p.speed,height:p.y-this.sim.floor(p.x,p.z),heading:p.heading,landed:this.sim.landed,landing:this.sim.clearance<.3,boost:this.sim.boostActive,collision:this.sim.collision,lights:this.lightOn,cruiseSpeed:this.sim.cruiseSpeed,gear:this.sim.drive.gear,clutch:this.sim.drive.clutch,throttle:this.sim.drive.throttle,brake:this.sim.drive.brake,jasper:{...jasper,assistEnabled:this.jasper.assistEnabled}});
   this.hud.querySelector<HTMLMeterElement>('#hover-energy')!.value=this.sim.boostEnergy;this.hud.querySelector('#hover-energy-text')!.textContent=Math.round(this.sim.boostEnergy*100)+'%';this.hud.querySelector('#hover-boost')!.setAttribute('aria-pressed',String(this.sim.boostActive));
   this.speed.textContent=String(speedMph(p.speed));
   const locked=this.sim.cruiseSpeed!==null,lockButton=this.hud.querySelector<HTMLButtonElement>('#hover-cruise')!;
@@ -382,9 +410,14 @@ installHoverPresentation(this.hud);
   }
   if(this.sim instanceof CorleoController&&this.sim.dismountReady){const point=this.sim.exitPoint();if(point){this.leaveForTravel();this.hooks.exited(point);return;}}
   const p=this.sim.pose;
-  const avionics=this.jarvs.update({now:performance.now(),x:p.x,y:p.y,z:p.z,heading:p.heading,speed:p.speed,
+  const avionics=this.jasper.update({now:performance.now(),x:p.x,y:p.y,z:p.z,heading:p.heading,speed:p.speed,
    clearance:this.sim.clearance,flying:this.sim.flying,landed:this.sim.landed,collision:this.sim.collision,hazard:this.sim.hazard,
    mode:this.sim.mode,blocked:!running||this.hooks.blocked(),racing:!!this.hooks.vehicleLocked?.()});
+  // Mounting can finish while the welcome screen still pauses the mixer.
+  if(this.greetingPending&&running&&document.hasFocus()&&!this.jetsonExiting){
+   this.greetingPending=false;
+   this.sound.introduce();
+  }
   if(running&&avionics.announcement)this.sound.announce(avionics.announcement.text,avionics.announcement.priority);
   // V3 heave is already reflected in the swept physics pose.
   const idleY=mode!=='legacy'?this.idleHover.reset():this.idleHover.update(dt,p,{
@@ -421,7 +454,7 @@ installHoverPresentation(this.hud);
   this.brakes.forEach(m=>m.emissiveIntensity=has('Space')?4:this.lightOn?.65:0);}
   if(running&&!this.tabletFlightView)invalidateAnimatedShadow(this.visualModel);
   if(running)this.sound.warn(this.sim.impactSpeed,this.sim.hazard);
-  this.sound.update(p.rpm,p.speed,p.lift,this.sim.flying,this.sim.landed,has('Space'),running&&document.hasFocus());
+  this.sound.update(p.rpm,p.speed,p.lift,this.sim.flying,this.sim.landed,has('Space'),running&&document.hasFocus(),this.vehicle==='jetson',jetson?.rotorRpm);
   if(clock-this.lastUI>.1){
    this.lastUI=clock;
    const refreshCockpit=!this.tabletFlightView||this.idleFirstPerson||clock-this.lastCockpitRefresh>=.2;
@@ -429,7 +462,8 @@ installHoverPresentation(this.hud);
    this.refresh(refreshCockpit);
   }
  }
- camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false){
+ camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false,view:ThirdView='chase'){
+  const framing=cameraFraming(first||photo?'chase':view,'flight');
   if(!this.riding)return;
   this.idleFirstPerson=first; // Camera remains anchored to physics; only model heave is attenuated.
   this.cockpit?.setVisible(!photo);this.cockpit?.setInteraction(camera,first&&!photo&&this.riding&&!this.hooks.blocked());
@@ -440,7 +474,7 @@ installHoverPresentation(this.hud);
   const team=circuitCameraOffset(p,!first&&!photo&&!reduced?this.circuitTeammate:null),blend=1-Math.exp(-Math.max(0,Math.min(.1,dt))*3.5);
   this.teamCameraOffset.lerp(new T.Vector3(team.x,team.y,team.z),blend);this.teamCameraBack=T.MathUtils.lerp(this.teamCameraBack,team.back,blend);
   if(first){desired.set(p.x-Math.sin(p.heading)*.40,p.y+1.58,p.z-Math.cos(p.heading)*.40);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:.12)))*12;}
-  else{look.add(this.teamCameraOffset);desired.copy(look).addScaledVector(forward,-5.4-this.teamCameraBack);desired.y+=2.2+pitch*3+this.teamCameraBack*.22;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
+  else{look.add(this.teamCameraOffset);desired.copy(look).addScaledVector(forward,(-5.4-this.teamCameraBack)*framing.distanceScale);desired.x+=Math.cos(angle)*framing.side;desired.z-=Math.sin(angle)*framing.side;desired.y+=2.2+pitch*3+this.teamCameraBack*.22+framing.heightDelta;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
    const dir=desired.clone().sub(look),length=dir.length();dir.normalize();const hit=this.terrain.raycastFlight(look,dir,length,.2);if(hit!==null)desired.copy(look).addScaledVector(dir,Math.max(.5,hit-.3));
   }
   if(this.authored){if(first){this.authored.eye(desired);desired.addScaledVector(new T.Vector3(Math.sin(p.heading),0,Math.cos(p.heading)),.1);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:this.vehicle==='corleo'?.35:.12)))*12;}else if(this.vehicle==='corleo'){look.y+=.15;desired.y+=.15;}}
@@ -450,7 +484,7 @@ installHoverPresentation(this.hud);
   if(this.thrustPreview&&!photo&&!reduced&&!snap&&!this.motionPreference.matches&&!this.motionCheckbox?.checked&&!this.hooks.blocked()&&!document.hidden&&document.hasFocus()){
    const vibration=this.sim.engineVibration;if(vibration!==0){camera.rotateZ(vibration);camera.rotateX(vibration*.55);}
   }
-  const fov=(first?72:63)+(!photo&&!reduced&&this.sim.boostActive?6:0),next=T.MathUtils.damp(camera.fov,fov,4,dt);
+  const fov=(first?72:63+framing.fovDelta)+(!photo&&!reduced&&this.sim.boostActive?6:0),next=T.MathUtils.damp(camera.fov,fov,4,dt);
   if(Math.abs(camera.fov-fov)>.01){camera.fov=snap?fov:next;camera.updateProjectionMatrix();}
  }
 }

@@ -20,6 +20,11 @@ const profiles:Record<Surface,[number,number,number,number]>={
  rubber:[9,0,.002,.76],leaf:[7,0,.001,.8],cloth:[14,0,.0015,.92],
  fur:[18,0,.0018,.9],skin:[22,0,.0007,.58],gravel:[.8,.60,.025,.93],roof:[.75,.30,.016,.84]
 };
+const surfacePair=(name:string)=>['color','detail'].map(suffix=>'./belle/skins/'+name+'-'+suffix+'.webp');
+const waterUrl='./belle/skins/water-normal.webp';
+
+export const surfaceImageUrls=()=>[...Object.keys(profiles).flatMap(surfacePair),waterUrl];
+
 let ready:Promise<void>|undefined;
 export function loadRealisticMaterials(renderer:T.WebGLRenderer){
  if(ready)return ready;
@@ -34,13 +39,13 @@ export function loadRealisticMaterials(renderer:T.WebGLRenderer){
    // At most three pairs decode at once, rather than fifty-six simultaneous requests.
    await startupPool(Object.keys(profiles) as Surface[],3,async name=>{
     try{
-     const [color,detail]=await Promise.all(['color','detail'].map(suffix=>load('./belle/skins/'+name+'-'+suffix+'.webp')));
+     const [color,detail]=await Promise.all(surfacePair(name).map(load));
      for(const texture of [color,detail]){texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
      color.colorSpace=T.SRGBColorSpace;detail.colorSpace=T.NoColorSpace;
      await warmTextureList(renderer,[color,detail],controller.signal);staged.set(name,{color,detail});
     }catch(error){controller.abort(error);throw error;}
    },controller.signal);
-   const water=await load('./belle/skins/water-normal.webp');water.colorSpace=T.NoColorSpace;water.wrapS=water.wrapT=T.RepeatWrapping;water.anisotropy=4;
+   const water=await load(waterUrl);water.colorSpace=T.NoColorSpace;water.wrapS=water.wrapT=T.RepeatWrapping;water.anisotropy=4;
    await warmTextureList(renderer,[water],controller.signal);
    for(const [name,textures] of staged)maps.set(name,textures);waterNormal=water;
   }catch(error){controller.abort(error);for(const texture of owned)texture.dispose();throw error;}
@@ -57,7 +62,7 @@ export function applyRealisticMaterials(root:T.Object3D,context='',prepareBase?:
  root.traverse(object=>{if(!(object instanceof T.Mesh))return;
   const original=Array.isArray(object.material)?object.material:[object.material];
   const updated=original.map(material=>{
-   if(!(material instanceof T.MeshStandardMaterial)||done.has(material)||material.userData.jeffersonPhotoWall===true||material.userData.shoreRockSkins||material.userData.maritimeSurface===true)return material;
+   if(!(material instanceof T.MeshStandardMaterial)||done.has(material)||material.userData.jeffersonPhotoWall===true||material.userData.shoreRockSkins||material.userData.shoreSurface||material.userData.maritimeSurface===true)return material;
    // These overlays receive their texture asynchronously on the original material.
    // Cloning before that load finishes leaves a permanent opaque white patch.
    if(/decal|mascot charm/i.test(object.name))return material;

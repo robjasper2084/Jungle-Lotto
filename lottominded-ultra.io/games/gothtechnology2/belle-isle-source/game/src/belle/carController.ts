@@ -2,7 +2,7 @@
 export type CarGear = 'P' | 'R' | 'N' | 'D';
 const footprintMargin=.23;
 type CarObstacleRay=(origin:{x:number;y:number;z:number},direction:{x:number;y:number;z:number},max:number,half?:number)=>number|null;
-type FootprintClearance=((x:number,z:number,referenceY:number,margin:number)=>boolean)&{raycast?:CarObstacleRay};
+type FootprintClearance=((x:number,z:number,referenceY:number,margin:number)=>boolean)&{raycast?:CarObstacleRay;obstructed?:(x:number,z:number,margin:number)=>unknown};
 export interface CarGround {
   footprintClearance?(x:number,z:number,radius:number):FootprintClearance;
   height(x:number,z:number,referenceY?:number):number;
@@ -12,15 +12,36 @@ export interface CarGround {
   raycastObstacle:CarObstacleRay;
 }
 export interface CarInput {gas:number;brake:number;steer:number;handbrake:boolean}
+type Handling={torque:number;steering:number};
 export interface CarPose {x:number;y:number;z:number;heading:number;speed:number;steering:number;pitch:number;roll:number;distance:number}
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const approach=(v:number,target:number,amount:number)=>v<target?Math.min(target,v+amount):Math.max(target,v-amount);
 export const CAR={halfWidth:1.05,halfLength:2.95,wheelbase:3.3,topSpeed:28,reverseSpeed:7} as const;
 
+// Keep full parking lock. At road speeds a fixed wheel rate used to get to
+// full lock faster as the limit shrank, exaggerating even brief button taps.
+function steerCar(current:number,axis:number,speed:number,grip:number,dt:number){
+  const input=Math.sign(axis)*clamp((Math.abs(axis)-.06)/.94,0,1);
+  const road=clamp((Math.abs(speed)-5)/20,0,1);
+  const limit=.43*grip/(1+Math.abs(speed)*.085+road*road*2.3);
+  const target=input===0?0:-input*(.52+.48*input*input)*limit;
+  if(current===target)return current;
+  // Return promptly on release or countersteer, then ease into the new
+  // turn. Use the wheel angle itself so reset and replay have no hidden lag.
+  const reversing=current*target<0;
+  const centering=reversing||Math.abs(target)<Math.abs(current);
+  const rate=centering?1.2-.54*road:.88-.61*road;
+  const response=centering?26:16-6*road;
+  const delta=Math.abs(target-current);
+  const eased=delta*(1-Math.exp(-response*dt));
+  return approach(current,reversing?0:target,Math.min(rate*dt,delta<.0005?delta:eased));
+}
+
 export class CarController {
   pose:CarPose;
   gear:CarGear='P';
   engine=false;
+  engineLoad=0;
   cruise=0;
   braking=false;
   collided=false;
@@ -49,7 +70,7 @@ export class CarController {
     const y=this.terrain.height(x,z);
     if(!this.valid(x,z,heading,y))return false;
     this.pose={x,y,z,heading,speed:0,steering:0,pitch:0,roll:0,distance:this.pose.distance};
-    this.gear='P';this.cruise=0;this.autoReverse=false;this.reverseHold=0;return true;
+    this.gear='P';this.engineLoad=0;this.cruise=0;this.autoReverse=false;this.reverseHold=0;return true;
   }
   selectGear(gear:CarGear) {
     if(Math.abs(this.pose.speed)>.5)return false;
@@ -63,7 +84,7 @@ export class CarController {
   }
   cancelCruise(){this.cruise=0;this.reverseHold=0;}
   /** Fixed-size substeps prevent tunnelling and make braking independent of display FPS. */
-  advance(seconds:number,input:CarInput) {
+  advance(seconds:number,input:CarInput,handling?:Handling) {
     const elapsed=clamp(Number.isFinite(seconds)?seconds:0,0,.12);
     // Idle substeps sample the same footprint. Steering and slope settling
     // still advance through the full elapsed time.
@@ -76,10 +97,10 @@ export class CarController {
     const width=Math.max(Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin,CAR.halfLength+CAR.halfWidth+.15);
     const reach=CAR.topSpeed*elapsed+width+1e-8;
     const clearance=this.terrain.footprintClearance?.(this.pose.x,this.pose.z,reach);
-    for(let i=0;i<steps;i++)this.step(dt,input,clearance);
+    for(let i=0;i<steps;i++)this.step(dt,input,clearance,handling);
     return this.pose;
   }
-  private step(dt:number,input:CarInput,clearance?:FootprintClearance) {
+  private step(dt:number,input:CarInput,clearance?:FootprintClearance,handling?:Handling) {
     const p=this.pose;
     let gas=clamp(input.gas,0,1),brake=clamp(input.brake,0,1);
     if(this.autoReverse){
@@ -93,14 +114,14 @@ export class CarController {
     }else this.reverseHold=0;
     if(!this.engine||this.gear==='N'||this.gear==='P')gas=0;
     if(this.cruise&&this.engine&&this.gear==='D')gas=Math.max(gas,clamp((this.cruise-p.speed)*.8+.07,0,1));
+    // The reverse hold and cruise controller can supply gas independently
+    // of the accelerator key. Keep sound in step with the effective input.
+    this.engineLoad=gas;
     if(this.gear==='P')brake=1;
     this.braking=brake>.02||input.handbrake||this.gear==='P';
-    const steeringInput=clamp(input.steer,-1,1);
-    const steeringLimit=.43/(1+Math.abs(p.speed)*.085);
-    const steeringTarget=-steeringInput*(.65+.35*steeringInput*steeringInput)*steeringLimit;
-    p.steering=approach(p.steering,steeringTarget,dt*(steeringInput?.88:1.20));
+    p.steering=steerCar(p.steering,input.steer,p.speed,handling?.steering??1,dt);
     const sign=this.gear==='R'?-1:1,top=sign<0?CAR.reverseSpeed:CAR.topSpeed;
-    let next=p.speed+sign*gas*(.72+.28*gas)*3.15*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
+    let next=p.speed+sign*gas*(.72+.28*gas)*3.15*(handling?.torque??1)*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
     const resistance=.16+Math.abs(p.speed)*.025+p.speed*p.speed*.0014;
     next=approach(next,0,(resistance+brake*8.5+(input.handbrake?13:0))*dt);
     next=clamp(next,-CAR.reverseSpeed,CAR.topSpeed);

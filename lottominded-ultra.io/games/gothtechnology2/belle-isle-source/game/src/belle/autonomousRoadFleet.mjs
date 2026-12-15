@@ -4,9 +4,36 @@ import {sample} from './carRoutes.mjs';
 // explicitly paved pull-off bays on non-cycle island roads instead of putting
 // stationary cars in a moving lane or the mapped bicycle corridor.
 const PARKING_ROADS=new Set(['Casino Way','Strand Drive','Lakeside Drive','Sunset Drive','Riverbank Road','Fountain Drive','Picnic Way','Loiter Way','Muse Road','Vista Avenue','Central Avenue','Conservatory Drive']);
-export const ISLAND_CHRYSLERS=8;
-export const ISLAND_CADILLACS=2;
-export const ISLAND_TRAFFIC_TOTAL=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
+const CHRYSLER_TRAFFIC=[
+ // Cruise the north arc of Fountain Drive, separate from the Cadillac's Muse Road approach.
+ {kind:'chrysler-black',x:178,z:1260}
+];
+export const ISLAND_CHRYSLERS=CHRYSLER_TRAFFIC.length;
+export const ISLAND_CADILLACS=1;
+// Start one unit approaching the entrance and one near the eastern tip.
+const patrolStarts=[
+ {kind:'dpd-utility',x:905,z:760},
+ {kind:'dpd-charger',x:3440,z:430}
+];
+export const ISLAND_CIVILIANS=ISLAND_CHRYSLERS+ISLAND_CADILLACS;
+export const ISLAND_TRAFFIC_TOTAL=ISLAND_CIVILIANS+patrolStarts.length;
+export function seedDetroitPatrols(path,vehicles,outline){
+ if(!path?.loop||!islandTrafficPaths([path],outline).length)return 0;
+ let count=0;
+ for(const start of patrolStarts){
+  let best,score=Infinity;
+  for(const p of path.p){
+   const d=(p.x-start.x)**2+(p.z-start.z)**2;
+   if(d>=score||vehicles.some(v=>distance(v.pose,p)<30))continue;
+   best=p;score=d;
+  }
+  if(!best)continue;
+  vehicles.push({kind:start.kind,patrol:true,path,s:best.s,pose:sample(path,best.s,{}),
+   speed:0,spin:0,done:new Set(),mode:'driving'});
+  count++;
+ }
+ return count;
+}
 // Keep the mainland, Jefferson approach and MacArthur Bridge out of
 // the ambient island fleet, including route endpoints and intermediate turns.
 export function insideIsland(x,z,outline){
@@ -18,13 +45,40 @@ export function insideIsland(x,z,outline){
  }
  return inside;
 }
-export function islandTrafficPaths(paths,outline){
- return paths.filter(path=>path.length>=160&&path.p?.length>2&&
-  path.p.every(p=>insideIsland(p.x,p.z,outline)));
+// Group shoreline edges by their vertical extent for this query only. The
+// patrol circuit has thousands of samples. Test the same ray crossings, in
+// polygon order, without revisiting distant edges for every point.
+function shorelineTest(outline){
+ if(!Array.isArray(outline)||outline.length<32)return (x,z)=>insideIsland(x,z,outline);
+ let low=Infinity,high=-Infinity;
+ for(const p of outline){low=Math.min(low,p[1]);high=Math.max(high,p[1]);}
+ const step=(high-low)/128;
+ if(!(step>0&&Number.isFinite(step)))return (x,z)=>insideIsland(x,z,outline);
+ const rows=Array.from({length:128},()=>[]);
+ const row=z=>Math.min(127,Math.floor((z-low)/step));
+ for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+  const a=outline[i],b=outline[j];
+  if(a[1]===b[1])continue;
+  const first=row(Math.min(a[1],b[1])),last=row(Math.max(a[1],b[1]));
+  for(let k=first;k<=last;k++)rows[k].push(i);
+ }
+ return (x,z)=>{
+  if(!(z>=low&&z<high))return false;
+  let inside=false;
+  for(const i of rows[row(z)]){
+   const a=outline[i],b=outline[i===0?outline.length-1:i-1];
+   if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+  }
+  return inside;
+ };
 }
-const priority=[{kind:'cadillac',x:515.56,z:1359.85},{kind:'hydraulic-cadillac',x:1332.88,z:1173.99}];
+export function islandTrafficPaths(paths,outline){
+ const contains=shorelineTest(outline);
+ return paths.filter(path=>path.length>=160&&path.p?.length>2&&
+  path.p.every(p=>contains(p.x,p.z)));
+}
+const cadillacParkingPreference={x:515.56,z:1359.85};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const CHRYSLER_STYLES=['chrysler','chrysler-blue','chrysler-red','chrysler-gold','chrysler-black'];
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export const parkEase=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 
@@ -129,45 +183,42 @@ function findStart(path,bay,occupied){
  return null;
 }
 export function seedAutonomousFleet(paths,vehicles,terrain){
- const bays=parkingBays(paths,terrain),used=[];
- for(const target of priority){
-  const sorted=bays.filter(b=>!used.some(s=>distance(b,s)<18))
-    .sort((a,b)=>(distance(a,target)+(used.some(s=>s.path===a.path)?300:0))-(distance(b,target)+(used.some(s=>s.path===b.path)?300:0)));
-  let chosen,spawn;
-  for(const bay of sorted){const trial=findStart(bay.path,bay,vehicles);if(trial){chosen=bay;spawn=trial;break;}}
-  if(chosen&&spawn){
-   const v={kind:target.kind,path:chosen.path,s:spawn.s,pose:spawn.pose,speed:0,spin:0,done:new Set(),parkBay:chosen,mode:'driving',featured:true};
-   vehicles.push(v);used.push(chosen);
-   continue;
-  }
-  // A missing valid parking bay must not prevent both Cadillacs from driving.
-  // Such a car remains on-road; it will not fake a parked/trunk-open state.
+ const bays=parkingBays(paths,terrain);
+ const closest=bays.slice().sort((a,b)=>distance(a,cadillacParkingPreference)-distance(b,cadillacParkingPreference));
+ let vehicle;
+ for(const bay of closest){
+  const start=findStart(bay.path,bay,vehicles);
+  if(!start)continue;
+  vehicle={path:bay.path,s:start.s,pose:start.pose,parkBay:bay};
+  break;
+ }
+ if(!vehicle){
+  // Keep the silver Cadillac in traffic when it has no valid parking bay.
   for(const path of paths.filter(p=>p.length>=160).sort((a,b)=>b.length-a.length)){
-   const s=path.length*(target.kind==='cadillac'?.26:.58),pose=sample(path,s,{});
+   const s=path.length*.26,pose=sample(path,s,{});
    if(vehicles.every(v=>distance(v.pose,pose)>13)){
-    vehicles.push({kind:target.kind,path,s,pose,speed:0,spin:0,done:new Set(),mode:'driving',featured:true});
+    vehicle={path,s,pose};
     break;
    }
   }
  }
+ if(vehicle)vehicles.push({...vehicle,kind:'cadillac',speed:0,spin:0,done:new Set(),mode:'driving',featured:true});
  return {bays,featured:vehicles.filter(v=>v.featured).length,scheduled:vehicles.filter(v=>v.parkBay).length};
 }
-const anchors=[[320,1170],[850,1290],[1400,950],[1900,820],[2350,430],[2800,650],[3250,390],[3700,130]];
-export function seedIslandChryslers(paths,vehicles,count=ISLAND_CHRYSLERS){
- for(let n=0;n<count;n++){
-  const target=anchors[n%anchors.length];
+export function seedIslandChryslers(paths,vehicles){
+ for(const target of CHRYSLER_TRAFFIC){
   let selected;
   for(const path of paths){
    for(let part=1;part<=13;part++){
     const s=path.length*part/14,p=sample(path,s,{});
     if(vehicles.some(v=>distance(v.pose,p)<23))continue;
     const samePath=vehicles.filter(v=>v.path===path).length;
-    const score=Math.hypot(p.x-target[0],p.z-target[1])+samePath*240+Math.max(0,260-path.length)*.6;
+    const score=distance(p,target)+samePath*240+Math.max(0,260-path.length)*.6;
     if(!selected||score<selected.score)selected={path,s,pose:{...p},score};
    }
   }
   if(!selected)break;
-  vehicles.push({kind:CHRYSLER_STYLES[n%CHRYSLER_STYLES.length],
+  vehicles.push({kind:target.kind,
    path:selected.path,s:selected.s,pose:selected.pose,speed:0,spin:0,done:new Set(),mode:'driving'});
  }
  return vehicles.filter(v=>!v.featured).length;

@@ -2,15 +2,21 @@ import * as T from 'three';
 const assets=new Map(),patched=new WeakSet();
 export const skinMix={value:1};
 export const skinsReady=()=>[...assets.keys()].filter(k=>assets.get(k).ready.value===1).join(' ');
+export const skinStatus=()=>Array.from(assets,([name,a])=>({name,status:a.status}));
+export function retryFailedSkins(){for(const [name,a] of assets)if(a.status==='failed')fetchSkin(name,a);}
+function fetchSkin(name,a){
+ if(a.status==='loading')return;
+ a.status='loading';a.ready.value=0;
+ Promise.resolve().then(async()=>{
+  const image=new Image();image.crossOrigin='anonymous';image.src=import.meta.env.VITE_REEL_BASE+name+'.webp';await image.decode();
+  a.tex.image=image;a.tex.needsUpdate=true;a.ready.value=1;a.status='ready';
+ }).catch(e=>{a.status='failed';console.error('Skin unavailable',name,e)});
+}
 function load(name){
  if(!assets.has(name)){
   const tex=new T.Texture(),ready={value:0};
   tex.name='Belle Isle · '+name;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=16;
-  tex.wrapT=tex.wrapS=T.MirroredRepeatWrapping;assets.set(name,{tex,ready});
-  Promise.resolve().then(async()=>{
-   const image=new Image();image.crossOrigin="anonymous";image.src=import.meta.env.VITE_REEL_BASE+name+".webp";await image.decode();
-   tex.image=image;tex.needsUpdate=true;ready.value=1;
-  }).catch(e=>console.error('Skin unavailable',name,e));
+  tex.wrapT=tex.wrapS=T.MirroredRepeatWrapping;const asset={tex,ready,status:'idle'};assets.set(name,asset);fetchSkin(name,asset);
  }
  return assets.get(name);
 }

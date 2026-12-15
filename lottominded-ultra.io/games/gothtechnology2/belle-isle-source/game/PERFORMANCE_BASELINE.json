@@ -1,0 +1,2246 @@
+{
+  "chryslerV820261214": {
+    "localBase": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "scope": "Local engine sound only. No performance or deployment qualification.",
+    "browser": "Windows Google Chrome 158.0.8127.108, 1440 x 900, reduced motion",
+    "focusedTests": 99,
+    "variant": "chrysler-black",
+    "control": "cadillac",
+    "idleBytes": 48525,
+    "pullBytes": 20685,
+    "idleLoopStartSeconds": 1.6,
+    "idleLoopSeconds": 3.2,
+    "pullLoopSeconds": 2,
+    "modeledPeakRpm": 3930,
+    "modeledUpShiftRpm": 2853
+  },
+  "vehicleMotors20261214": {
+    "localBase": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "scope": "Local vehicle audio playback checks only. No frame benchmark or release qualification.",
+    "browser": "Windows Google Chrome 158.0.8127.108, 1440 x 900, reduced motion",
+    "focusedTests": 97,
+    "previousMotorBytes": 247110,
+    "renderedMotorBytes": 218343,
+    "playback": [
+      {
+        "ride": "cadillac",
+        "durationSeconds": 5.75,
+        "loopStartSeconds": 1.25,
+        "minRate": 1,
+        "maxRate": 2.181
+      },
+      {
+        "ride": "hydraulic-cadillac",
+        "durationSeconds": 5.75,
+        "loopStartSeconds": 1.25,
+        "minRate": 1,
+        "maxRate": 2.167
+      },
+      {
+        "ride": "hoverbike",
+        "durationSeconds": 5.25,
+        "loopStartSeconds": 0,
+        "minRate": 0.386,
+        "maxRate": 1.43
+      },
+      {
+        "ride": "jetson",
+        "durationSeconds": 5.25,
+        "loopStartSeconds": 0,
+        "minRate": 0.34,
+        "maxRate": 1.714
+      }
+    ]
+  },
+  "jasperFlightAudio20261212": {
+    "profiledSource": "509e907067d6a4c4a58edfe74139c6ba9d059306",
+    "device": "Windows Chrome 158, RTX 3080, D3D11, 1440 x 900 High",
+    "focusedTests": 159,
+    "flightAlertsPlayed": 6,
+    "runs": [
+      {
+        "activeSeconds": 90.218,
+        "fps": 53.83,
+        "p95Ms": 33.3,
+        "p99Ms": 33.4,
+        "maxMs": 66.6,
+        "stallsOver250Ms": 0,
+        "syntheticGpsStallsOver250Ms": {
+          "off": 0,
+          "marker": 6,
+          "follow": 5
+        }
+      },
+      {
+        "activeSeconds": 90.268,
+        "fps": 42.33,
+        "p95Ms": 33.4,
+        "p99Ms": 116.7,
+        "maxMs": 433.2,
+        "stallsOver250Ms": 5,
+        "syntheticGpsStallsOver250Ms": {
+          "off": 0,
+          "marker": 0,
+          "follow": 0
+        },
+        "concurrentGpuProfiles": true
+      }
+    ],
+    "physicalDeviceCertified": false
+  },
+  "schemaVersion": 1,
+  "riverExplorationReview429": {
+    "model": "GPT-6 Codex",
+    "date": "2026-12-12",
+    "testedSource": "0afa939aa55401fef3eeb78054572eb462e98e90",
+    "buildSource": "f2b845056787d7572c7a3b8136e718e02ef7c976",
+    "main": "6c386b0a722068c968027ad2da351ae49197d43e",
+    "typeScript": "passed",
+    "testsPassed": { "river": 55, "startup": 23, "related": 55, "canalAndWaterfront": 34 },
+    "browser": {
+      "environment": "Windows Chromium 149.0.7827.55 SwiftShader",
+      "componentCasesPassed": 7,
+      "errors": 0,
+      "perchSkin": "ready",
+      "sightingChangedPixels": 10465,
+      "phoneEmulated": true
+    },
+    "candidateBuildFlags": ["VITE_BELLE_RIVER_REALISM=1", "VITE_BELLE_RIVER_EXPLORATION=1"],
+    "gameComponentDistBytes": 391924606,
+    "earlierDesktopRide": {
+      "source": "bad647045d43a10deadb68f4c79294da37aa4898",
+      "device": "Windows RTX 3080 D3D11 High",
+      "requestedSeconds": 90,
+      "frames": 3630,
+      "p95Ms": 33.5,
+      "maxMs": 1433.4,
+      "over250ms": 12,
+      "syntheticGpsFunctionalPassed": true,
+      "storageExhaustedDuringGpsChecks": true,
+      "passed": false
+    },
+    "nativeReviewSource": "b0440801fe9562abd03af741006b17c9337d2de7",
+    "latestNativeRidePassed": true,
+    "nativeDesktop": {
+      "device": "Windows Chrome RTX 3080 D3D11 High",
+      "requestedSeconds": 90,
+      "frames": 5350,
+      "p95Ms": 16.8,
+      "maxMs": 33.5,
+      "over250ms": 0,
+      "minimumSampledFreeBytes": 619782144,
+      "syntheticGpsFunctionalPassed": true,
+      "gpsStallsOver250ms": { "off": 0, "marker": 0, "follow": 0 }
+    },
+    "physicalM1iPadTested": true,
+    "physicalSafari": {
+      "model": "iPad13,4",
+      "version": "27.0.1",
+      "renderer": "Apple GPU",
+      "canyonSitesRendered": 3,
+      "perchSkin": "ready",
+      "sightingChangedPixels": 7950,
+      "fullRideMeasured": false,
+      "lastObservedStage": "Preparing rider shadows"
+    },
+    "matchedHighUltraTested": false,
+    "completePagesPackageTested": false,
+    "releaseQualified": false
+  },
+  "riverCanyonCandidate20261212": {
+    "date": "2026-12-12",
+    "model": "GPT-6 Astra Pro",
+    "scope": "Isolated opt-in canyon and creature candidate; local source and asset validation only",
+    "baseCommit": "9f0717c1946be1c9b68c20c4f9425f812c3f2f99",
+    "reconciledMain": "0db39b44242bade70a3fc069fe07c831283f8e1e",
+    "startupIntegrationTestsPassed": 21,
+    "typeScript": "passed",
+    "targetedTests": {
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0
+    },
+    "candidateBuild": "passed",
+    "candidateBuildFlags": [
+      "VITE_BELLE_RIVER_REALISM=1",
+      "VITE_BELLE_RIVER_EXPLORATION=1"
+    ],
+    "gameComponentDistBytes": 360023995,
+    "runtimeSourceAssetBytes": {
+      "detroit-river-monster.glb": 1319808,
+      "river-canyon-limestone-basecolor.jpg": 1060457,
+      "detroit-river-canyons.json": 751102,
+      "asset-manifest.json": 2825
+    },
+    "blender": "4.3.2",
+    "canonicalTerrainVertices": 38993,
+    "terrainExportMaximumHeightErrorMetres": 0,
+    "localBrowserVerification": "blocked: Chromium executable absent; standard Playwright download returned network HTTP 403",
+    "ciWorkflow": ".github/workflows/belle-river-exploration.yml",
+    "nativeNinetySecondTested": false,
+    "physicalM1iPadTested": false,
+    "completePagesPackageTested": false,
+    "releaseQualified": false
+  },
+  "fullReelStartupRelease20261212": {
+    "profiledSource": "47a0756e2cb685c9ae5f81fb18e0b80dd3164d99",
+    "environment": "Windows Chrome 158, RTX 3080 D3D11, 1440 x 900 High, Pages flags, local media",
+    "activeSeconds": 90.0009,
+    "frames": 5389,
+    "fps": 59.88,
+    "frameMs": {"p95": 16.8, "p99": 16.9, "max": 33.4},
+    "stallsOver250Ms": 0,
+    "syntheticGpsStallsOver250Ms": {"off": 0, "marker": 0, "follow": 0},
+    "clientFilesIdenticalAfterPackagingFix": 49,
+    "physicalDeviceVerified": false
+  },
+  "fullReelStartupDevelopment20261212": {
+    "platform": "Windows Chrome 158.0.8127.88, local comparison before release integration",
+    "before": "7e6f733ee3272a8253e62de042498b35ec32c93f",
+    "portrait": {
+      "profile": "390 x 844 touch emulation, reduced motion, 4 Mbps and 100 ms latency",
+      "beforeTilesMs": [5962, 5978, 5969],
+      "afterTilesMs": [990, 962, 997]
+    },
+    "desktop": {
+      "profile": "1100 x 800, 40 Mbps and 80 ms latency, all four scenes",
+      "beforeReadyMs": [76073, 79658],
+      "afterReadyMs": [66941, 56469],
+      "afterReportedFrames": [1680, 1680],
+      "afterReportedDrops": [0, 0]
+    },
+    "physicalDeviceVerified": false
+  },
+  "scope": "Belle Isle Explorer",
+  "acceptance": {
+    "desktopPreferredP95Ms": 40,
+    "desktopMaximumP95Ms": 50,
+    "maximumStallsOver250Ms": 0,
+    "gameplaySeconds": 90,
+    "packageMaximumMiB": 1024,
+    "physicalM1iPad": "required where specified by the release"
+  },
+  "acceptedNativeBaseline": null,
+  "diagnostics": [
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "device": "macOS 15 Chrome on ANGLE Metal Apple Paravirtual, desktop High 1440x900",
+      "secondsPerRun": 90,
+      "runs": [
+        {"source": "6ea7ff3a", "job": 150871476678, "p95Ms": 150, "maxFrameMs": 682.7, "over250ms": 8, "gpsRegressionPassed": false},
+        {"source": "5b081daa", "job": 150891427835, "p95Ms": 117.3, "maxFrameMs": 283.2, "over250ms": 1, "gpsRegressionPassed": true}
+      ],
+      "fenceDeadlineMs": 3000,
+      "accepted": false
+    },
+    {
+      "scope": "Physical iPad navigation, opening reel and Cadillac cabin",
+      "model": "GPT-6.2 Sol",
+      "date": "2026-12-13",
+      "baseCommit": "9ca1c2e772c8e9c3cf7140a8811a0162802a9c67",
+      "openingMediaCommit": "923357f73ae8c05fb74fcc44cdc4a6741939ec85",
+      "build": "main-BC8CYuvz.js",
+      "distBytes": 295007769,
+      "distFiles": 296,
+      "distManifestSha256": "01faa355b13aa8b6eff48296b5efdc85e7c664b6b59304fd00db88df7491912b",
+      "device": "iPad13,4",
+      "os": "27.0.1",
+      "testsPassed": 111,
+      "loop": {
+        "isolatedMenu": true,
+        "loop": false,
+        "ended": true,
+        "timeSeconds": 9.959,
+        "observedHoldSeconds": 2
+      },
+      "first": {
+        "riverOpticsErrorPageMs": 227015,
+        "pass": false
+      },
+      "reopen": {
+        "oldPagePersisted": true,
+        "oldWebGLContextLostIntentionally": true,
+        "newWebGLContextLost": false,
+        "shadowGpuTimeoutPageMs": 134869,
+        "pass": false
+      },
+      "previousTrial": {
+        "build": "main-C_G-xQ_6.js",
+        "selectorMs": 228208,
+        "fps": 17.06,
+        "p95Ms": 82,
+        "maxFrameMs": 2268,
+        "framesOver250Ms": 1
+      },
+      "finalDrive": null,
+      "qualified": false,
+      "localOnly": true
+    },
+    {
+      "scope": "Tablet shader verification, texture sharing and 90 second hydraulic Cadillac drive",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "baseCommit": "23c82225ec882ce7826643df48e68f3caf57e9fd",
+      "bundle": "main-GZmVjwv0.js",
+      "localDistBytes": 325449379,
+      "localOnly": true,
+      "device": "iPad13,4",
+      "os": "27.0.1",
+      "browser": "Safari Remote Automation",
+      "vehicle": "hydraulic-cadillac, FPP driver",
+      "testsPassed": 533,
+      "optionalSkipped": 3,
+      "graphics": "Automatic, 60 FPS setting",
+      "p95TargetMs": 40,
+      "selectorDeadlineMs": 180000,
+      "submissionDeadlineMs": 3000,
+      "distPathAndDigestListSha256": "13c173791d831ed469e98bdc31b9e63ac1dc9940e8f35304cfa803165724a4df",
+      "fullBuildFilesMatched": 304,
+      "intermediate": {
+        "bundle": "main-D7Vs6ODL.js",
+        "selectorMs": 173151,
+        "hz": 15.27,
+        "p95Ms": 98,
+        "largestRockGapMs": 8495
+      },
+      "fresh": {
+        "selectorMs": 136472,
+        "largestRockGapMs": 1114,
+        "largestSelectorGaps": [
+          [
+            60823,
+            4976,
+            "Preparing sky reflections"
+          ],
+          [
+            92863,
+            4893,
+            "Planting meadow grass"
+          ],
+          [
+            49681,
+            4071,
+            "Loading island models"
+          ],
+          [
+            72115,
+            3179,
+            "Adding road markings and wayfinding"
+          ],
+          [
+            127580,
+            3131,
+            "Preparing rider shadows"
+          ]
+        ],
+        "entryMs": 7071,
+        "entryMaxMs": 975,
+        "carGaps": [
+          [
+            3002,
+            975,
+            "0"
+          ],
+          [
+            5046,
+            869,
+            "0"
+          ],
+          [
+            6820,
+            398,
+            "0"
+          ],
+          [
+            8167,
+            512,
+            "0"
+          ]
+        ],
+        "seconds": 90.004,
+        "frames": 1654,
+        "hz": 18.38,
+        "p95": 80,
+        "p99": 90,
+        "max": 209,
+        "above250": 0,
+        "movingSeconds": 66.483,
+        "movingHz": 18.44,
+        "maxMph": 41,
+        "hidden": false,
+        "stations": [
+          "WJLB",
+          "WJR",
+          "WDET",
+          "WXYT",
+          "WWJ"
+        ]
+      },
+      "directReload": {
+        "selectorMs": 136028,
+        "largestRockGapMs": 609,
+        "largestSelectorGaps": [
+          [
+            60414,
+            5009,
+            "Preparing sky reflections"
+          ],
+          [
+            93822,
+            4206,
+            "Planting meadow grass"
+          ],
+          [
+            49374,
+            4031,
+            "Loading island models"
+          ],
+          [
+            72136,
+            2967,
+            "Adding road markings and wayfinding"
+          ],
+          [
+            65389,
+            2791,
+            "Preparing sky reflections"
+          ]
+        ],
+        "entryMs": 8528,
+        "entryMaxMs": 861,
+        "carGaps": [
+          [
+            2900,
+            861,
+            "0"
+          ],
+          [
+            5983,
+            700,
+            "0"
+          ],
+          [
+            8271,
+            447,
+            "0"
+          ],
+          [
+            9654,
+            505,
+            "0"
+          ]
+        ],
+        "seconds": 90.026,
+        "frames": 1626,
+        "hz": 18.06,
+        "p95": 84,
+        "p99": 95,
+        "max": 212,
+        "above250": 0,
+        "movingSeconds": 67.944,
+        "movingHz": 18.09,
+        "maxMph": 41,
+        "hidden": false,
+        "stations": [
+          "WJLB",
+          "WJR",
+          "WDET",
+          "WXYT",
+          "WWJ"
+        ]
+      },
+      "p95Passed": false,
+      "leaveAndReopen": {
+        "persisted": true,
+        "previousContextLost": false,
+        "webglContextLossPageMs": 139890,
+        "phase": "Preparing rider shadows",
+        "automaticRetry": {
+          "lightingMs": 45585,
+          "errorObservedPageMs": 201331,
+          "error": "Graphics warmup GPU completion timed out"
+        },
+        "passed": false
+      },
+      "qualified": false
+    },
+    {
+      "scope": "Tablet loading responsiveness and Cadillac radio drive",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "baseCommit": "23c82225ec882ce7826643df48e68f3caf57e9fd",
+      "bundle": "main-CCFFs2Ay.js",
+      "localDistBytes": 325448780,
+      "localOnly": true,
+      "device": "iPad13,4",
+      "os": "27.0.1",
+      "browser": "Safari Remote Automation",
+      "vehicle": "hydraulic-cadillac, FPP driver",
+      "testsPassed": 521,
+      "optionalSkipped": 3,
+      "graphics": "Automatic, 60 FPS setting",
+      "p95TargetMs": 40,
+      "selectorDeadlineMs": 180000,
+      "distPathAndDigestListSha256": "725e876d7430abe940b21e1cb78913b1b69bd885bd2cdc08dd6db07f1175c926",
+      "intermediate": [
+        {
+          "bundle": "main-BrkGxWS2.js",
+          "selectorMs": 154511,
+          "hz": 18.46,
+          "p95Ms": 82,
+          "returnContextLossMs": 101251
+        },
+        {
+          "bundle": "main-DFirRRFw.js",
+          "lateSelectorPageClockMs": 193674,
+          "hz": 17.4,
+          "p95Ms": 89,
+          "returnContextLossMs": 139334
+        }
+      ],
+      "localParity": {
+        "hdrAndFilteredPixels": true,
+        "soleSamples": true,
+        "shorelinePlan": true,
+        "dispatchHubAndFiveStops": true,
+        "obstacleCalls": [
+          16727,
+          9
+        ]
+      },
+      "first": {
+        "ready": false,
+        "gpuTimeoutPageMs": 210291,
+        "skyThroughShoreMs": 17533,
+        "largestSkyGapMs": 4382,
+        "largestRiderSetupGapMs": 5074
+      },
+      "directReload": {
+        "ready": false,
+        "previousContextReleased": true,
+        "gpuTimeoutPageMs": 208070,
+        "skyThroughShoreMs": 17571,
+        "largestSkyGapMs": 4182,
+        "largestRiderSetupGapMs": 4766
+      },
+      "diagnosticReload": {
+        "gpuTimeoutPageMs": 197298,
+        "glFenceSyncCallMs": 5826,
+        "submissionDeadlineMs": 3000
+      },
+      "isolatedSession": {
+        "ready": false,
+        "pageErrorMs": 182539,
+        "programsVerified": 172,
+        "programsTotal": 197
+      },
+      "verifiedAll304Files": true,
+      "p95Passed": false,
+      "drivingSample": null,
+      "qualified": false
+    },
+    {
+      "scope": "M1 iPad startup and car performance, follow-up to dashboard drive",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "baseCommit": "23c82225ec882ce7826643df48e68f3caf57e9fd",
+      "bundle": "main-RY_NViWZ.js",
+      "localDistBytes": 325376966,
+      "localOnly": true,
+      "device": "iPad13,4",
+      "os": "27.0.1",
+      "browser": "Safari Remote Automation",
+      "vehicle": "hydraulic-cadillac",
+      "testsPassed": 482,
+      "optionalSkipped": 3,
+      "identicalControllerAdvances": 1000,
+      "obstacleComparisons": 25920,
+      "intermediate": {
+        "bundle": "main-hclFpua5.js",
+        "selectorGatePassed": false,
+        "selectorLabelMs": 244622,
+        "maxLoadingGapMs": 44628,
+        "manualRetryRequired": true,
+        "drives": [
+          {
+            "hz": 20.96,
+            "p95": 67,
+            "max": 2865,
+            "above250": 4
+          },
+          {
+            "hz": 21.46,
+            "p95": 69,
+            "max": 113,
+            "above250": 0
+          }
+        ]
+      },
+      "bridgePrelinkBuild": {
+        "bundle": "main-DFLzDtAf.js",
+        "selectorSeconds": 161.811,
+        "contextRecovery": true,
+        "repeatedLossAtMs": 142835,
+        "drive": {
+          "entryMs": 6141,
+          "entryMaxMs": 571,
+          "carGaps": [
+            [
+              2473,
+              571,
+              "0"
+            ],
+            [
+              4439,
+              499,
+              "0"
+            ],
+            [
+              5907,
+              323,
+              "0"
+            ],
+            [
+              6912,
+              386,
+              "0"
+            ]
+          ],
+          "seconds": 90.052,
+          "frames": 2220,
+          "hz": 24.65,
+          "p95": 64,
+          "p99": 72,
+          "max": 124,
+          "above250": 0,
+          "movingSeconds": 61.099,
+          "movingHz": 25.37,
+          "maxMph": 41,
+          "hidden": false,
+          "stations": [
+            "WJLB",
+            "WJR",
+            "WDET",
+            "WXYT",
+            "WWJ"
+          ]
+        }
+      },
+      "stagedBuild": {
+        "bundle": "main-Dqu-o7ri.js",
+        "selectorSeconds": 134.719,
+        "contextRecovery": false,
+        "repeatedLossAtMs": 143650,
+        "drive": {
+          "largestSelectorGaps": [
+            [
+              55482,
+              8322,
+              "Preparing sky reflections"
+            ],
+            [
+              120449,
+              6957,
+              "Fitting your rider"
+            ],
+            [
+              39509,
+              6685,
+              "Preparing sky reflections"
+            ],
+            [
+              85851,
+              5203,
+              "Loading rocks, grass and flowers"
+            ],
+            [
+              96999,
+              4126,
+              "Planting meadow grass"
+            ]
+          ],
+          "entryMs": 4237,
+          "entryMaxMs": 477,
+          "carGaps": [
+            [
+              5627,
+              477,
+              "0"
+            ],
+            [
+              6828,
+              435,
+              "0"
+            ],
+            [
+              7685,
+              294,
+              "0"
+            ],
+            [
+              8631,
+              280,
+              "0"
+            ]
+          ],
+          "seconds": 90.019,
+          "frames": 2040,
+          "hz": 22.66,
+          "p95": 93,
+          "p99": 97,
+          "max": 132,
+          "above250": 0,
+          "movingSeconds": 65.82,
+          "movingHz": 23.18,
+          "maxMph": 41,
+          "hidden": false,
+          "stations": [
+            "WJLB",
+            "WJR",
+            "WDET",
+            "WXYT",
+            "WWJ"
+          ]
+        }
+      },
+      "testDistSha256OfSortedFileDigests": "2a59315abd0a56f464d073f26c3debfd6b98e87a445ba733ffa0bd34a4df6a6f",
+      "verifiedAll303Files": true,
+      "fresh": {
+        "selectorSeconds": 138.875,
+        "mainRecovery": false,
+        "riderShadowMaxMs": 3358,
+        "largestSelectorGaps": [
+          [
+            94362,
+            8498,
+            "Loading rocks, grass and flowers"
+          ],
+          [
+            61064,
+            8397,
+            "Preparing sky reflections"
+          ],
+          [
+            42130,
+            6744,
+            "Preparing sky reflections"
+          ],
+          [
+            123748,
+            6463,
+            "Fitting your rider"
+          ],
+          [
+            101406,
+            3971,
+            "Planting meadow grass"
+          ]
+        ],
+        "entryMs": 6220,
+        "entryMaxMs": 494,
+        "carGaps": [
+          [
+            2397,
+            494,
+            "0"
+          ],
+          [
+            4693,
+            486,
+            "0"
+          ],
+          [
+            6414,
+            314,
+            "0"
+          ],
+          [
+            7404,
+            288,
+            "0"
+          ]
+        ],
+        "seconds": 90.03,
+        "frames": 2238,
+        "hz": 24.86,
+        "p95": 64,
+        "p99": 73,
+        "max": 123,
+        "above250": 0,
+        "movingSeconds": 61.022,
+        "movingHz": 25.58,
+        "maxMph": 41,
+        "hidden": false,
+        "stations": [
+          "WJLB",
+          "WJR",
+          "WDET",
+          "WXYT",
+          "WWJ"
+        ]
+      },
+      "reload": {
+        "selectorSeconds": 147.832,
+        "oldPagePersisted": false,
+        "oldContextReleased": true,
+        "mainRecovery": false,
+        "riderShadowMaxMs": 2492,
+        "preStartSelectorGapMs": 3167,
+        "largestSelectorGaps": [
+          [
+            70530,
+            8801,
+            "Preparing sky reflections"
+          ],
+          [
+            130928,
+            7957,
+            "Fitting your rider"
+          ],
+          [
+            54069,
+            6809,
+            "Preparing sky reflections"
+          ],
+          [
+            95285,
+            5229,
+            "Loading rocks, grass and flowers"
+          ],
+          [
+            105484,
+            3983,
+            "Planting meadow grass"
+          ]
+        ],
+        "entryMs": 4935,
+        "entryMaxMs": 590,
+        "carGaps": [
+          [
+            5410,
+            590,
+            "0"
+          ],
+          [
+            6673,
+            530,
+            "0"
+          ],
+          [
+            7675,
+            363,
+            "0"
+          ],
+          [
+            8897,
+            414,
+            "0"
+          ]
+        ],
+        "seconds": 90.041,
+        "frames": 1835,
+        "hz": 20.38,
+        "p95": 75,
+        "p99": 85,
+        "max": 173,
+        "above250": 0,
+        "movingSeconds": 63.956,
+        "movingHz": 20.56,
+        "maxMph": 41,
+        "hidden": false,
+        "stations": [
+          "WJLB",
+          "WJR",
+          "WDET",
+          "WXYT",
+          "WWJ"
+        ]
+      },
+      "leaveAndReturn": {
+        "oldPagePersisted": true,
+        "oldContextReleased": false,
+        "contextLostMs": 128866,
+        "selectorGatePassed": false,
+        "automaticRecoveryToSelector": true
+      },
+      "p95TargetMs": 40,
+      "p95Passed": false,
+      "graphics": "Automatic, adapted to Smooth at 0.65",
+      "rejectedTrial": {
+        "bundle": "main-Bd46sxFl.js",
+        "startupLoss": true,
+        "midDriveLoss": true,
+        "returnLostMs": 196915,
+        "reverted": true
+      }
+    },
+    {
+      "scope": "M1 iPad dashboard driving performance, local follow-up to PR 413",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "baseCommit": "23c82225ec882ce7826643df48e68f3caf57e9fd",
+      "bundle": "main-D0T_pD5T.js",
+      "localDistBytes": 325375267,
+      "unitTestsPassed": 283,
+      "physicalDeviceRun": true,
+      "device": "iPad13,4",
+      "os": "27.0.1",
+      "browser": "Safari Remote Automation via USB",
+      "graphics": "automatic",
+      "fpsTarget": 60,
+      "vehicle": "hydraulic-cadillac",
+      "camera": "Driver FPP",
+      "method": "90 s visible requestAnimationFrame intervals during Up Arrow plus touch tuning. Includes the stop near Floral Clock Hill.",
+      "pavement": {
+        "byteEqual": true,
+        "vertexBytes": 533544,
+        "tiles": 34,
+        "roadCovers": 55,
+        "walkAccess": 41,
+        "bridgeViewDrawsBefore": [
+          28,
+          25,
+          24,
+          24,
+          21,
+          16
+        ],
+        "bridgeViewDrawsAfter": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "prior": {
+        "hz": 13.93,
+        "p95Ms": 90,
+        "p99Ms": 200,
+        "maxMs": 16821,
+        "over250Ms": 5
+      },
+      "diagnosticRepeats": [
+        {
+          "hz": 22.04,
+          "p95Ms": 68,
+          "maxMs": 564
+        },
+        {
+          "hz": 22.3,
+          "p95Ms": 69,
+          "maxMs": 557
+        }
+      ],
+      "rejectedPreload": {
+        "hz": 17.25,
+        "p95Ms": 79,
+        "p99Ms": 245,
+        "maxMs": 4943,
+        "over250Ms": 13,
+        "programs": 502
+      },
+      "published": false,
+      "intermediate": {
+        "bundle": "main-CRo6CuHA.js",
+        "runs": [
+          {
+            "elapsed": 90037,
+            "frames": 2184,
+            "hz": 24.26,
+            "p95": 67,
+            "p99": 74,
+            "max": 194,
+            "above250": 0
+          },
+          {
+            "elapsed": 90034,
+            "frames": 2055,
+            "hz": 22.82,
+            "p95": 68,
+            "p99": 79,
+            "max": 188,
+            "above250": 0
+          },
+          {
+            "elapsed": 90013,
+            "frames": 1629,
+            "hz": 18.1,
+            "p95": 81,
+            "p99": 94,
+            "max": 300,
+            "above250": 11
+          },
+          {
+            "elapsed": 90017,
+            "frames": 1693,
+            "hz": 18.81,
+            "p95": 80,
+            "p99": 88,
+            "max": 99,
+            "above250": 0
+          }
+        ],
+        "trafficStatusMs": [
+          215,
+          204,
+          196,
+          215
+        ]
+      },
+      "visits": [
+        {
+          "run": "window",
+          "elapsedMs": 90035,
+          "intervals": 1734,
+          "averageHz": 19.26,
+          "p95Ms": 77,
+          "p99Ms": 89,
+          "maxMs": 183,
+          "over250Ms": 0,
+          "movingEstimateMs": 64455,
+          "movingEstimateHz": 19.49,
+          "maxMph": 41,
+          "hidden": false,
+          "liveCallSigns": [
+            "WJLB",
+            "WJR",
+            "WDET",
+            "WXYT",
+            "WWJ"
+          ]
+        },
+        {
+          "run": "continuous",
+          "elapsedMs": 90038,
+          "intervals": 1739,
+          "averageHz": 19.31,
+          "p95Ms": 77,
+          "p99Ms": 87,
+          "maxMs": 115,
+          "over250Ms": 0,
+          "movingEstimateMs": 63395,
+          "movingEstimateHz": 19.4,
+          "maxMph": 41,
+          "hidden": false,
+          "liveCallSigns": [
+            "WWJ",
+            "WJLB",
+            "WJR",
+            "WDET",
+            "WXYT"
+          ]
+        }
+      ],
+      "profiles": {
+        "before profile": {
+          "quality": "automatic",
+          "effectiveQuality": "automatic",
+          "adaptiveScale": "1",
+          "frameCap": "60",
+          "activeFrames": "52",
+          "stalledFrames": "1",
+          "severeFrames": "0",
+          "longestFrameMs": "752.0",
+          "pixelRatio": "1.250",
+          "programs": "384",
+          "frameP50Ms": "51.00",
+          "frameP95Ms": "82.00",
+          "drawCalls": "373",
+          "triangles": "1215021",
+          "textures": "308",
+          "geometries": "800",
+          "retry": null
+        },
+        "end profile": {
+          "quality": "automatic",
+          "effectiveQuality": "smooth",
+          "adaptiveScale": "0.65",
+          "frameCap": "60",
+          "activeFrames": "1796",
+          "stalledFrames": "2",
+          "severeFrames": "0",
+          "longestFrameMs": "752.0",
+          "pixelRatio": "0.813",
+          "programs": "393",
+          "frameP50Ms": "49.00",
+          "frameP95Ms": "78.00",
+          "drawCalls": "316",
+          "triangles": "1121428",
+          "textures": "308",
+          "geometries": "829",
+          "retry": null
+        },
+        "continuous start": {
+          "quality": "automatic",
+          "effectiveQuality": "smooth",
+          "adaptiveScale": "0.65",
+          "frameCap": "60",
+          "activeFrames": "1796",
+          "stalledFrames": "2",
+          "severeFrames": "0",
+          "longestFrameMs": "752.0",
+          "pixelRatio": "0.813",
+          "programs": "393",
+          "frameP50Ms": "49.00",
+          "frameP95Ms": "78.00",
+          "drawCalls": "316",
+          "triangles": "1121428",
+          "textures": "308",
+          "geometries": "829",
+          "retry": null
+        },
+        "continuous end": {
+          "quality": "automatic",
+          "effectiveQuality": "smooth",
+          "adaptiveScale": "0.65",
+          "frameCap": "60",
+          "activeFrames": "3543",
+          "stalledFrames": "2",
+          "severeFrames": "0",
+          "longestFrameMs": "752.0",
+          "pixelRatio": "0.813",
+          "programs": "393",
+          "frameP50Ms": "49.00",
+          "frameP95Ms": "77.00",
+          "drawCalls": "292",
+          "triangles": "1067671",
+          "textures": "308",
+          "geometries": "832",
+          "retry": null
+        }
+      },
+      "trafficStatusMs": [
+        12,
+        11,
+        11,
+        12
+      ],
+      "passed": false,
+      "remaining": "Frame p95 exceeds 50 ms. Sustained 60 FPS unverified."
+    },
+    {
+      "scope": "Local Fountain Drive traffic after PR 413",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "baseCommit": "23c82225ec882ce7826643df48e68f3caf57e9fd",
+      "bundle": "main-B8vTgpEr.js",
+      "localDistBytes": 325374306,
+      "unitTestsPassed": 31,
+      "simulatedSeconds": 160,
+      "physicsSteps": 4800,
+      "minimumVehicleTravelM": 1173,
+      "minimumSeparationM": 144.96,
+      "collisionProximity": 0,
+      "peakNodeStepMs": 0.508,
+      "physicalDeviceRun": true,
+      "publicRadioRetest": "On the deployed base all three selectable cars could drive and switch stations with the radio open. No HTTP or console errors in this run.",
+      "desktopSwiftShader": {
+        "quality": "high",
+        "passed": true,
+        "assertions": 9,
+        "errors": 0,
+        "warnings": 0,
+        "guideChryslerDistanceM": 117
+      },
+      "desktopD3D11ClosePass": {
+        "quality": "high",
+        "lod": 0,
+        "distanceM": [
+          31.97,
+          22.84,
+          15.9,
+          11.02
+        ],
+        "speedMps": [
+          8.93,
+          8.93,
+          6.56,
+          3.84
+        ],
+        "errors": 0
+      },
+      "touchSwiftShader": {
+        "viewport": [
+          393,
+          852
+        ],
+        "dpr": 2,
+        "quality": "high",
+        "cpuThrottle": 3,
+        "functionalPassed": true,
+        "checks": 9,
+        "errors": 0,
+        "guideChryslerDistanceM": 92.77,
+        "observedRafHz": 4.66,
+        "intervalsOver250ms": 47,
+        "nativePerformanceVerified": false
+      },
+      "audioAndDashboardTestsPassed": 52,
+      "localRadio": {
+        "cars": [
+          "chrysler-black",
+          "hydraulic-cadillac",
+          "cadillac"
+        ],
+        "driveAndTuningPassed": true,
+        "cleanConsolePassed": false,
+        "wjlbMetadata410Responses": 6
+      },
+      "desktopProfile": {
+        "platform": "Windows Chrome ANGLE D3D11 RTX 3080",
+        "quality": "high",
+        "viewport": [
+          1440,
+          900
+        ],
+        "seconds": 90,
+        "first": {
+          "passed": true,
+          "frames": 4902,
+          "p95Ms": 16.9,
+          "p99Ms": 79.9,
+          "maxFrameMs": 216.7,
+          "over100ms": 18,
+          "over250ms": 0,
+          "gpsPassed": true,
+          "errors": 0,
+          "failedRequests": 0
+        },
+        "second": {
+          "passed": false,
+          "frames": 3963,
+          "p95Ms": 66.6,
+          "p99Ms": 150,
+          "maxFrameMs": 683.3,
+          "over100ms": 92,
+          "over250ms": 7,
+          "gpsPassed": true,
+          "errors": 0,
+          "failedRequests": 0
+        },
+        "comparison": {
+          "control": {
+            "bundle": "main-B-RHaP4C.js",
+            "passed": false,
+            "frames": 4052,
+            "p95Ms": 50,
+            "p99Ms": 133.4,
+            "maxFrameMs": 816.7,
+            "over250ms": 8,
+            "gpsPassed": true,
+            "hostCpuMedianPercent": 42,
+            "gpuMedianPercent": 31
+          },
+          "local": {
+            "passed": true,
+            "frames": 5162,
+            "p95Ms": 17,
+            "p99Ms": 33.4,
+            "maxFrameMs": 50.1,
+            "over250ms": 0,
+            "gpsPassed": true,
+            "hostCpuMedianPercent": 25,
+            "gpuMedianPercent": 22
+          }
+        }
+      },
+      "safari": {
+        "model": "iPad13,4",
+        "iPadOS": "27.0.1",
+        "viewport": [
+          1194,
+          740
+        ],
+        "scale": 2,
+        "automation": "USB Safari Remote Automation via pymobiledevice3",
+        "publicChrysler": {
+          "bundle": "main-DQvTrxby.js",
+          "joystickMph": 12,
+          "arrowAndPresetMph": [
+            9,
+            12,
+            18,
+            21,
+            25
+          ],
+          "liveStations": [
+            "WJLB",
+            "WJR"
+          ],
+          "twoFingerVerified": false
+        },
+        "localCadillac": {
+          "bundle": "main-B8vTgpEr.js",
+          "variant": "hydraulic-cadillac",
+          "stagingHelper": "Flight345-iPad/digest.js on Wi-Fi HTTP only",
+          "sha256Comparisons": 12,
+          "graphicsRecoveryReload": true,
+          "quality": "automatic",
+          "fpsSetting": 60,
+          "drive": {
+            "measurement": "Safari requestAnimationFrame intervals, visible document",
+            "elapsedMs": 90014,
+            "frames": 1254,
+            "observedHz": 13.93,
+            "p95Ms": 90,
+            "p99Ms": 200,
+            "maxGapMs": 16821,
+            "gapsOver250ms": 5,
+            "peakMph": 41,
+            "radioLiveMph": {
+              "WJLB": 29,
+              "WJR": 36,
+              "WDET": 39,
+              "WXYT": 40,
+              "WWJ": 41
+            },
+            "endedWithWebGL": true,
+            "smoothnessPassed": false
+          }
+        },
+        "localFountain": {
+          "guideChryslerDistanceM": 98,
+          "guideChryslerLod": 1,
+          "observedTravelM": 775,
+          "observationWindowMs": 55122,
+          "windowTravelM": 318.29,
+          "minDistanceM": 3.96,
+          "maxDistanceM": 112.15,
+          "seamSpeedMps": 6.6,
+          "stoppedSamples": 0
+        }
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "scope": "Jasper and ElevenLabs audio, local playback and Boerboel excursions",
+      "base": "23e3edc86b8552576fb4a20dbab283b7440ef370",
+      "clips": 19,
+      "mp3Bytes": 1340392,
+      "focusedTests": 122,
+      "browser": "Windows desktop Chrome, reduced motion",
+      "testedRides": [
+        "chrysler-black",
+        "hydraulic-cadillac",
+        "hoverbike",
+        "jetson",
+        "onewheel"
+      ],
+      "physicalDeviceTested": false,
+      "sustainedProfile": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "sourceCommit": "a9e1d6ee35c410b890c11841af4602c03094a660",
+      "scope": "Higgsfield canal and beach textures with menus from #418",
+      "platform": "Windows Chrome 158, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "seconds": 90.0342,
+      "frames": 5383,
+      "observedFPS": 59.79,
+      "p95Ms": 16.8,
+      "p99Ms": 16.9,
+      "maxFrameMs": 49.9,
+      "stallsOver250ms": 0,
+      "syntheticGpsStallsOver250ms": [0, 0, 0],
+      "activeCanalSegments": [12, 11, 12],
+      "shoreTextureBytes": 3071940,
+      "physicalDeviceTested": false,
+      "priorRide": {
+        "sourceCommit": "1f385af7317b822c5b8fcf24102d04a0dde3f64e",
+        "stallsOver250ms": 2,
+        "maxFrameMs": 283.4,
+        "place": "MacArthur Bridge"
+      }
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "a2970e35e1c337e2efdd7c57de0da5204b44db78",
+      "scope": "Isolated selected vehicle lighting before the #417 startup reel",
+      "stagedEntranceJob": 150840980903,
+      "layout": "desktop",
+      "passages": 2,
+      "contacts": 2,
+      "captures": 8,
+      "fenceDeadlineMs": 3000,
+      "accepted": false
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "4f4fd0b0d1c04ba7911aca12d44e11eea478967d",
+      "device": "macOS 15 Chrome on ANGLE Metal Apple Paravirtual, desktop High 1440x900",
+      "secondsPerRun": 90,
+      "runs": [
+        {"job": 150806670504, "profile": "Pages", "p95Ms": 133.2, "maxFrameMs": 352.5, "over250ms": 2, "gpsRegressionPassed": true},
+        {"job": 150803951097, "profile": "regular", "p95Ms": 83.9, "maxFrameMs": 317.2, "over250ms": 2, "gpsRegressionPassed": false},
+        {"job": 150805513363, "profile": "river", "p95Ms": 116.6, "maxFrameMs": 404.9, "over250ms": 2, "gpsRegressionPassed": false},
+        {"job": 150810447547, "profile": "staged", "p95Ms": 115.7, "maxFrameMs": 549.5, "over250ms": 2, "gpsRegressionPassed": true}
+      ],
+      "fenceDeadlineMs": 3000,
+      "accepted": false
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "1e17b8bdb0fa4e6a171143d502c88b0abbd0d199",
+      "scope": "Isolated hoverbike preflight before Detroit River integration, excluded from the merge",
+      "device": "macOS 15 Chrome, ANGLE Metal Apple Paravirtual, desktop High 1440x900",
+      "secondsPerRun": 90,
+      "run": 49019311630,
+      "job": 150777791173,
+      "p95Ms": 117.1,
+      "maxFrameMs": 350.1,
+      "over250ms": 6,
+      "gpsRegressionPassed": true,
+      "stagedLaunchJob": 150788035289,
+      "stagedLaunchTimeoutMs": 3004.9,
+      "fenceDeadlineMs": 3000,
+      "accepted": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "sourceCommit": "e4fb8bd3263475c79316ed2b658b3f056bf4a0b3",
+      "scope": "Canal release before startup merge",
+      "platform": "Chrome 158, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "seconds": 90.1676,
+      "frames": 4994,
+      "observedFPS": 55.39,
+      "p95Ms": 33.3,
+      "p99Ms": 33.4,
+      "maxFrameMs": 66.7,
+      "stallsOver250ms": 0,
+      "syntheticGpsStallsOver250ms": [
+        0,
+        0,
+        0
+      ],
+      "activeCanalSegments": [
+        12,
+        11,
+        12
+      ],
+      "physicalDeviceTested": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "scope": "Canal components only, fixed HDR, no gameplay timing or release qualification",
+      "sourceCommit": "89e43ac26d8ed63efe9b3561bfe7f5c4b37da15b",
+      "baseCommit": "615b0772dafd3c1c3a0e3d589c30460461606760",
+      "platform": "Windows Chrome 158.0.8127.88, Playwright 1.61.1",
+      "casesPassed": {"rtx3080D3D11": 13, "swiftShader": 13},
+      "pairedViewsPerRenderer": 10,
+      "maxExtraDraws": 0,
+      "maxExtraTriangles": 0,
+      "colliderCount": 905,
+      "maxActiveSegments": 12,
+      "webGlErrors": 0,
+      "phoneEmulated": true,
+      "physicalDeviceTested": false,
+      "nativeRideTested": false,
+      "completePackageTested": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6",
+      "scope": "Detroit Live Earth #418 physical iPad startup and bridge",
+      "source": "665172a94f50e9d0e546f659a3638596eb5f3ed1",
+      "patchSha256": "43e5f524f52062c31997b4d5132abd363a4de64beb15f638f2871ab65f0e1aae",
+      "payloadSha256": "f428e749c680753cc36832042119c4a77c6c95a88a0c39602e9356be66b98c20",
+      "platform": "Safari Remote Automation on iPad13,4 / iPadOS 27.0.1 / Apple GPU",
+      "settings": "High, 30 fps cap, automatic AA, 1.5 pixel ratio, full scale, no diagnostic reduction",
+      "accepted": false,
+      "rows": [
+        {
+          "label": "surface418",
+          "readySeconds": 86.812,
+          "rideSeconds": 88.031,
+          "sampledFrames": 2699,
+          "fps": 29.990221787634336,
+          "p95Ms": 44,
+          "maxMs": 81,
+          "over50ms": 3,
+          "over250ms": 0,
+          "linksAfterReady": 4,
+          "rawSha256": "225e6cd24ded318193ca421cd7083194e4b3e17da047c1fa2fc5e5476801ad2f"
+        },
+        {
+          "label": "optimized418",
+          "readySeconds": 85.031,
+          "rideSeconds": 88.453,
+          "sampledFrames": 2541,
+          "fps": 28.24651504035208,
+          "p95Ms": 44,
+          "maxMs": 76,
+          "over50ms": 17,
+          "over250ms": 0,
+          "linksAfterReady": 4,
+          "rawSha256": "89364135bc74869c72a2e8c22982b545c1e9a333135874e22d62760db7d04284"
+        },
+        {
+          "label": "startup418",
+          "readySeconds": 96.719,
+          "rideSeconds": 97.906,
+          "sampledFrames": 2547,
+          "fps": 28.31006580117365,
+          "p95Ms": 44,
+          "maxMs": 73,
+          "over50ms": 4,
+          "over250ms": 0,
+          "linksAfterReady": 4,
+          "rawSha256": "8c2ce5116bf17da4044234d59c8efa9fff86bffa05836699b1c24904ea36231a"
+        }
+      ],
+      "physicalDeviceVerified": true,
+      "passed": false
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "distanceMetres": 1243.02,
+      "passed": true,
+      "physicalDeviceVerified": false,
+      "over250ms": 0,
+      "maxMs": 33.5,
+      "p95Ms": 16.8,
+      "syntheticGpsPassed": true,
+      "gpsStallsOver250ms": {
+        "off": 0,
+        "marker": 0,
+        "follow": 0
+      },
+      "scope": "Aquatic atlas and animated foliage",
+      "testedCommit": "a34cf923444ea9c09de563411786b3a943e07c66",
+      "releaseAssetBase": "5a34621e08e744363b100ca0c82e86552e36ccce",
+      "frames": 5356,
+      "seconds": 90.2175,
+      "observedFPS": 59.37,
+      "p99Ms": 33.2,
+      "assetBytes": 5663422
+    },
+    {
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "distanceMetres": 1243.02,
+      "passed": true,
+      "physicalDeviceVerified": false,
+      "over250ms": 0,
+      "maxMs": 33.5,
+      "p95Ms": 16.8,
+      "syntheticGpsPassed": true,
+      "gpsStallsOver250ms": {
+        "off": 0,
+        "marker": 0,
+        "follow": 0
+      },
+      "scope": "PR 409 river release after Live Earth",
+      "testedCommit": "5a34621e08e744363b100ca0c82e86552e36ccce",
+      "frames": 5394,
+      "seconds": 90.0008,
+      "observedFPS": 59.93,
+      "p99Ms": 16.9,
+      "priorStallsOver250ms": [
+        14,
+        4,
+        5
+      ]
+    },
+    {
+      "pr": 409,
+      "testedCommit": "4730369d698e79eabd0bcc2d6c9747b99d6885d6",
+      "date": "2026-12-12",
+      "model": "GPT-6 Codex",
+      "scope": "Pages river and Boat Club fleet integrated after PR 413",
+      "platform": "Windows Chrome, RTX 3080, ANGLE D3D11, 1440x900 High",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "desktop": {
+        "seconds": 90.0008,
+        "frames": 5228,
+        "distanceMetres": 1243.02,
+        "observedFPS": 58.09,
+        "p95Ms": 16.9,
+        "p99Ms": 33.4,
+        "maxMs": 50,
+        "over250ms": 0,
+        "passed": true
+      },
+      "separateGpsCheck": {
+        "syntheticSensors": true,
+        "functionalPassed": true,
+        "stallsOver250ms": {
+          "off": 8,
+          "marker": 0,
+          "follow": 0
+        }
+      },
+      "priorAttempt": {
+        "testedCommit": "8de25761ccbe1ab324e3b2e3ac65aa394e673f9e",
+        "frames": 5173,
+        "p95Ms": 16.8,
+        "maxMs": 266.7,
+        "over250ms": 1,
+        "passed": false
+      },
+      "physicalDeviceVerified": false
+    },
+    {
+      "date": "2026-12-12",
+      "source": "de79b3fab7861a733005286b45e86b19ef0673f3",
+      "model": "GPT-6 Codex",
+      "scope": "Local opt-in river, camera and water diagnostics",
+      "environment": "Windows headless Chrome, RTX 3080, ANGLE D3D11",
+      "quality": "high",
+      "canvas": [
+        1440,
+        900
+      ],
+      "reducedMotion": false,
+      "method": "Distinct river pilot frames during turns, motion enabled. Surface trial preceded reflection and mooring refinements. Dive trial on the recorded source.",
+      "runs": [
+        {
+          "mode": "surface, early preview",
+          "seconds": 90.0143,
+          "frames": 4708,
+          "metres": 675.78,
+          "meanFps": 52.3,
+          "p95Ms": 25.2,
+          "p99Ms": 29.2,
+          "maxMs": 2405.2,
+          "over250Ms": 3
+        },
+        {
+          "mode": "submerged, W + D + Q",
+          "seconds": 90.0091,
+          "frames": 3436,
+          "metres": 202.18,
+          "meanFps": 38.17,
+          "p95Ms": 31.8,
+          "p99Ms": 260.9,
+          "maxMs": 1520.1,
+          "over250Ms": 36
+        }
+      ],
+      "accepted": false,
+      "reason": "Both runs exceeded the stall budget. The local trials cover different routes and rendering conditions. Release packaging and physical iPad validation remain open."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "58de26a9a4349e70369785ce224fd72f78efd1a6",
+      "model": "GPT-6 Codex",
+      "scope": "Local opt-in Detroit River Seabreacher Z surface turns after a functional dive",
+      "environment": "Windows headless Chrome, RTX 3080, ANGLE D3D11",
+      "quality": "high",
+      "canvas": [1440, 900],
+      "reducedMotion": false,
+      "method": "90 seconds holding W and D. Observe distinct pilot frames on requestAnimationFrame. Local Vite preview before callback registration order cleanup.",
+      "trials": [
+        {"lighting": "original", "turn": "first", "seconds": 90.0012, "frames": 3555, "metres": 487.12, "meanFps": 39.50, "p95Ms": 21.9, "p99Ms": 26.9, "maxMs": 13706.8, "over250Ms": 19},
+        {"lighting": "original", "turn": "warm repeat", "seconds": 90.0081, "frames": 5005, "metres": 704.69, "meanFps": 55.61, "p95Ms": 23.8, "p99Ms": 32.8, "maxMs": 340.9, "over250Ms": 2},
+        {"lighting": "dock prepared", "turn": "first", "seconds": 90.0151, "frames": 5036, "metres": 674.75, "meanFps": 55.95, "p95Ms": 20.3, "p99Ms": 24.4, "maxMs": 1646.6, "over250Ms": 6}
+      ],
+      "launchToControlsMs": 11753,
+      "accepted": false,
+      "reason": "All three trials exceeded the stall budget. Cache and route differences prevent causal comparison. Original release and physical iPad checks pending."
+    },
+    {
+      "scope": "PR 413 integrated dashboard and island patrol runtime",
+      "model": "GPT-6",
+      "testedCommit": "5d175902fe1cc3ebb21a142b875496c0ec1dc349",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080",
+      "bundle": "main-B-RHaP4C.js",
+      "localDistBytes": 325374231,
+      "viewport": [
+        1440,
+        900
+      ],
+      "quality": "high",
+      "seconds": 90,
+      "frames": 5403,
+      "p95Ms": 16.8,
+      "maxFrameMs": 49.9,
+      "over250ms": 0,
+      "gpsPassed": true,
+      "profilePassed": true,
+      "physicalDeviceRun": false,
+      "radioCheck": "Vehicle and input assertions passed. Optional WJLB song metadata returned 410, failing the separate console check."
+    },
+    {
+      "scope": "Continuous driving during in-dash radio tuning",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, High, keyboard and emulated multi-touch",
+      "bundle": "main-WWP3vb_M.js",
+      "stylesheet": "style-DjG-xqbK.css",
+      "localDistBytes": 325241371,
+      "focusedTestsPassed": 98,
+      "cars": [
+        "chrysler-black",
+        "hydraulic-cadillac",
+        "cadillac"
+      ],
+      "mphBeforeOpeningAfterWjlbAfterWjr": [
+        [
+          4,
+          11,
+          14
+        ],
+        [
+          3,
+          10,
+          13
+        ],
+        [
+          3,
+          10,
+          12
+        ]
+      ],
+      "brakedToZeroCount": 3,
+      "heldPedalWjlbLiveMph": [
+        11,
+        11,
+        10
+      ],
+      "controlOverlapChecks": 12,
+      "coveredControlCenters": 0,
+      "sustainedProfileRun": false,
+      "physicalDeviceRun": false
+    },
+    {
+      "scope": "In-dash radio interaction and package checks",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, desktop and emulated touch",
+      "bundle": "main-v0B4p1OZ.js",
+      "localDistBytes": 325238188,
+      "focusedTestsPassed": 89,
+      "carsWithWjlbSignal": 3,
+      "chryslerLivePresets": ["WDET", "WJLB", "WWJ", "WJR", "WXYT"],
+      "sustainedProfileRun": false,
+      "physicalDeviceRun": false
+    },
+    {
+      "scope": "Local Detroit patrol paint warmup, full High 1440x900",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Chrome, ANGLE D3D11, RTX 3080",
+      "bundle": "main-B_xjneis.js",
+      "seconds": 90,
+      "frames": 4850,
+      "observedFPS": 53.729193785135706,
+      "p95Ms": 33.3,
+      "maxFrameMs": 366.6,
+      "over250ms": 2,
+      "stallLocation": "Partners, 602.07, 1087.48",
+      "gpsRegressionPassed": true,
+      "passed": false,
+      "previousBundle": "main-C0gg-6TP.js",
+      "previousOver250ms": 1,
+      "previousMaxFrameMs": 283.4
+    },
+    {
+      "scope": "Local Detroit patrol and civilian traffic simulation",
+      "model": "GPT-6",
+      "date": "2026-12-12",
+      "platform": "Windows Node 24, CPU simulation",
+      "seconds": 160,
+      "physicsSteps": 4800,
+      "vehicles": 4,
+      "patrols": 2,
+      "minimumSeparationM": 9.09,
+      "proximityViolations": 0,
+      "minimumVehicleTravelM": 973,
+      "peakStepMs": 0.446,
+      "heapDeltaMiB": -1.69,
+      "physicalDeviceVerified": false
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "device": "macOS 15, ANGLE Metal Apple Paravirtual, High 1440x900, all six Pages settings",
+      "secondsPerRun": 90,
+      "fenceDeadlineMs": 3000,
+      "runs": [
+        {"testedCommit": "d579900b0bd2c4092bcd8b8102ef502050a8c88c", "run": 48959195443, "job": 150590071676, "p95Ms": 137.7, "over250ms": 2, "medianDraws": 413, "gpsRegressionPassed": false},
+        {"testedCommit": "b23cfcda3c115f260f023fc9ebffbbd7cc69ecfa", "run": 48964022485, "job": 150600310515, "p95Ms": 133.9, "over250ms": 4, "medianDraws": 360, "gpsRegressionPassed": true}
+      ],
+      "accepted": false,
+      "newHypothesis": "Keep static grouping in the presentation layer to preserve reviewed source bytes. Measure whether frame submission and transient depth storage contribute to stalls on the full scene."
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "d579900b0bd2c4092bcd8b8102ef502050a8c88c",
+      "device": "Windows Chrome, ANGLE D3D11, RTX 3080, High 1440x900",
+      "secondsPerRun": 90,
+      "runs": [
+        {"p95Ms": 16.8, "maxFrameMs": 250.1, "over250ms": 1, "gpsRegressionPassed": true, "gpsMarkerOver250ms": 4},
+        {"p95Ms": 16.9, "maxFrameMs": 33.6, "over250ms": 0, "gpsRegressionPassed": true, "gpsMarkerOver250ms": 0}
+      ],
+      "accepted": false,
+      "diagnosticRun": 48959861302,
+      "newHypothesis": "Combine repeated opaque landmark and utility draws on desktop Metal. Prime ANGLE Metal before lighting for touch layouts as well to address the High reload timeout in job 150579991854."
+    },
+    {
+      "pr": 408,
+      "model": "GPT-6",
+      "testedCommit": "3c2c1f4394d85d4b12e83aaf96e9f88b8dc3a78c",
+      "run": 48932290568,
+      "job": 150506907245,
+      "device": "macOS 15 desktop ANGLE Metal Apple Paravirtual, Pages build, High 1440x900",
+      "seconds": 90,
+      "p95Ms": 135.1,
+      "over250ms": 1,
+      "gpsRegressionPassed": false,
+      "fenceDeadlineMs": 3000,
+      "accepted": false,
+      "newHypothesis": "Reuse original Metal buffers without a second pool, skip warmed empty draws and retire departing contexts before a subsequent launch."
+    },
+    {
+      "pr": 412,
+      "testedCommit": "8d4de76148392e556c490ba52a87fe1992bc65c4",
+      "model": "GPT-6 Codex",
+      "scope": "Woodland and companion integration on production after #411",
+      "environment": "Windows Chrome, RTX 3080, D3D11",
+      "quality": "high",
+      "viewport": [
+        1440,
+        900
+      ],
+      "seconds": 90,
+      "frames": 4612,
+      "p95Ms": 33.3,
+      "maxFrameMs": 416.7,
+      "over250ms": 8,
+      "gpsPassed": true,
+      "releaseQualified": false
+    },
+    {
+      "pr": 410,
+      "testedCommit": "fabb8b0161ff2656c8c9a316db6b5ddd8b3a0281",
+      "model": "GPT-6",
+      "platform": "Windows Chrome, ANGLE D3D11, NVIDIA GeForce RTX 3080",
+      "scope": "sustained-ride-profile.mjs full desktop High 1440x900",
+      "seconds": 90,
+      "frames": 5400,
+      "observedFPS": 59.86636496974758,
+      "p95Ms": 16.8,
+      "maxFrameMs": 50,
+      "over250ms": 0,
+      "gpsRegressionPassed": true,
+      "change": "Warm the Fleetwood silver clearcoat in the existing bridge traffic batch",
+      "previousCommit": "a42ea76cde3806696e9200c733306d6845f9865a",
+      "previousMaxFrameMs": 350,
+      "previousOver250ms": 1
+    },
+    {
+      "run": 48921211983,
+      "job": 150463699558,
+      "device": "macOS 15 desktop ANGLE Metal",
+      "stage": "first covered bridge view before early binding",
+      "fenceDeadlineMs": 3000,
+      "fenceElapsedMs": 3013.6,
+      "polls": 133,
+      "accepted": false
+    },
+    {
+      "pr": 398,
+      "source": "a9641b8b8cc012177ad75dfa7a9a27934b24676f",
+      "testedCommit": "80d283757a5420d33a1f0678e8aaf51c25abe3e3",
+      "tree": "e4d80ce4617c3afaea6838d9cbd8c12df6ffa559",
+      "workflowRun": "48521660002",
+      "job": "149065664949",
+      "artifact": "16397303901",
+      "artifactSHA256": "11422fce53008c45969878fc5cd0ff672e4cf8d8e232afcf832e0b6e2021646b",
+      "input": "activity-browser-smoke.mjs desktop failure DOM",
+      "environment": "GitHub Actions Linux, headed Chromium 149.0.7827.55, Xvfb and SwiftShader",
+      "playwright": "1.61.1",
+      "canvas": [
+        1440,
+        960
+      ],
+      "deviceScaleFactor": 1,
+      "quality": "smooth",
+      "fpsSetting": 30,
+      "sampleCount": 31,
+      "p50Ms": 12666.2,
+      "p95Ms": 15566.1,
+      "p99Ms": 18932.5,
+      "maximumMs": 18932.5,
+      "stalledFrames": 31,
+      "severeFrames": 31,
+      "drawCalls": 399,
+      "triangles": 1240909,
+      "programs": 342,
+      "usage": "Cumulative activity-smoke diagnostic at failure. It includes pre-arrival frames and is not a native 90-second Beach benchmark."
+    }
+  ],
+  "orderedReleaseCandidate": {
+    "date": "2026-12-11",
+    "actualModel": "GPT-6 Astra Pro",
+    "releaseOrder": [
+      401,
+      403,
+      404
+    ],
+    "productionBase": "d673a5d0269335fcd8d02ae78dae5e971d1a902d",
+    "status": "reconciled #401/#403/#404 local gates passed; native, physical and final packaging acceptance pending",
+    "nativeGpuDeadlineMs": 3000,
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "newHypothesis": "Preserve current-main rendering work under complete shared GPU transactions; exclude renewed per-batch native deadlines.",
+    "priorPublishedLocalResults": [
+      {
+        "pr": 401,
+        "source": "7a8774d6d701b91b2a0f8646bf47011ebb80578e",
+        "passedExecutions": 3108,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      },
+      {
+        "pr": 403,
+        "source": "2730f27ef3282228acc3a26753c1abebb66421ee",
+        "passedExecutions": 3121,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      },
+      {
+        "pr": 404,
+        "source": "895f7e5f646c18e2d293614884b2c598f355da99",
+        "passedExecutions": 3147,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags"
+      }
+    ],
+    "reconciledLocalResults": [
+      {
+        "pr": 401,
+        "testedSource": "87b466bd6ad0cc9279593a7ad24fe9c71f59da6d",
+        "testedTree": "f7ef94eb3e05c0c0bc9c7ffb02ac9851e137b637",
+        "passedExecutions": 3140,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "scope": "Local functional/build evidence. Later evidence-record update changes documentation only; native and physical acceptance remain unqualified."
+      },
+      {
+        "pr": 403,
+        "testedRuntimeTree": "0e416e314443d95b26538babd49295b0239e4495",
+        "buildSource": "f40990a69f8b778667646330e1807014be05ec7f",
+        "buildTree": "191aec701297c2ccf81586807d84872e3c28a846",
+        "passedExecutions": 3153,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "featureDeltaPreservedPaths": 21,
+        "scope": "Local functional/build evidence. Subsequent evidence-record update changes documentation only; native and physical acceptance remain unqualified."
+      },
+      {
+        "pr": 404,
+        "testedRuntimeTree": "da51ce8505b76bd3f457e816c1f780f9cd6a075c",
+        "buildTree": "93f94e05961a33226f271420127b5c8a145163fc",
+        "buildPrimarySource": "71077ac7726451760772c2c2e970b2fc41c436b6",
+        "passedExecutions": 3179,
+        "failed": 0,
+        "unchangedSkips": 4,
+        "invocations": 13,
+        "typescript": "passed",
+        "productionBuild": "passed with six Pages flags",
+        "losslessRoundtrip": true,
+        "featureDeltaPreservedPaths": 28,
+        "exactMainFeatureEdits": 12,
+        "scope": "Local functional/build evidence. Final #403 evidence and this #404 record change documentation only; native and physical acceptance remain unqualified."
+      }
+    ]
+  },
+  "nativeWarmupRepair": {
+    "date": "2026-12-11",
+    "actualModel": "GPT-6 Astra Pro",
+    "productionBase": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "productionBaseTree": "043e9e061bc29868641bd961b08de165f309d9e7",
+    "diagnosedSource": "a54c36e90e477770c50893748a4ddaad81f6260e",
+    "diagnosedTree": "1acdd785763166c4ad8db6783205c8019201804c",
+    "workflowRun": "48922614933",
+    "hypothesis": "A one-pixel covered color draw disabled the display-camera berth-light policy and recompiled existing materials from one to five spotlights.",
+    "observedFailures": [
+      {
+        "device": "desktop High",
+        "job": "150466115900",
+        "artifact": "16595833550",
+        "firstFailedView": [
+          483,
+          879
+        ],
+        "newPrograms": 73,
+        "fenceMs": 3004.9,
+        "polls": 129,
+        "artifactSHA256": "f2912384c0c0f2a8924512182c2ccead5a36a199bb54ef95db50c9be0ae2fe3c",
+        "jobURL": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48922614933/job/150466115900"
+      },
+      {
+        "device": "emulated phone Smooth",
+        "job": "150466115922",
+        "artifact": "16594762288",
+        "firstFailedView": [
+          483,
+          879
+        ],
+        "newPrograms": 56,
+        "fenceMs": 3002.3,
+        "polls": 133,
+        "artifactSHA256": "55e3f42104a38e9e5427602c441972d81c2b93ab4573a52b3fc5cfcde08df6fd",
+        "jobURL": "https://github.com/robjasper2084/Jungle-Lotto/actions/runs/48922614933/job/150466115922"
+      }
+    ],
+    "observedContext": "native ANGLE Metal Apple Paravirtual device; not a physical iPad",
+    "capturedPostFenceTextureUploads": 0,
+    "diagnosticCaptureComplete": true,
+    "change": "Explicit synchronous renderer/scene/camera scope for known covered screen warmup; preserve authored light properties and conservative depth, reflection and unsupported-view fallbacks.",
+    "nativeGpuDeadlineMs": 3000,
+    "regressionBefore": {
+      "tests": 7,
+      "passed": 5,
+      "failed": 2,
+      "actualSpotCounts": [
+        1,
+        5
+      ],
+      "expectedSpotCounts": [
+        1,
+        1
+      ]
+    },
+    "focusedLocal": {
+      "tests": 162,
+      "passed": 162,
+      "failed": 0,
+      "skipped": 0
+    },
+    "cleanRunnerDiagnostics": {
+      "tests": 31,
+      "passed": 31,
+      "failed": 0
+    },
+    "typescript": "passed",
+    "fullApplication": {
+      "command": "npm test",
+      "invocations": 13,
+      "tests": 3187,
+      "passedExecutions": 3183,
+      "failed": 0,
+      "unchangedSkips": 4,
+      "exitCode": 0,
+      "logSHA256": "24724e3dfeb1ca806d2e11d8e259247833561b3b56b32d391eba726ebd89dfd8"
+    },
+    "productionBuild": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "flags": [
+        "BELLE_PAGES_DISTRICT_ASSETS",
+        "VITE_POLYHAVEN_ROCK_PREVIEW",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW",
+        "VITE_STAGED_BELLE_ARCHITECTURE"
+      ],
+      "losslessRoundtrip": true,
+      "generatedDifference": "Only buildMs; original metadata bytes restored.",
+      "logSHA256": "06101ff377c756db1614a718d72c96eee187ac9b65f85c735a3fd46c6d1c4d1d"
+    },
+    "qualifiedNativePerformance": false,
+    "physicalDeviceVerified": false,
+    "visualEquivalenceVerified": false,
+    "limitations": [
+      "No repaired native GPU run is claimed by local adapter tests.",
+      "Earlier first-view High timeout is a separate unqualified risk.",
+      "Original full 90-second acceptance and physical M1 iPad validation remain required."
+    ],
+    "original90SecondDriverSHA256": "8f6af949083800c491b65e0709c04cc29eb5712634f744c5b912f76ce651fcf5",
+    "runtimeFiles": {
+      "src/belle/berthLampView.ts": "7c17365309c0c1f96c9edb0801887f9e8b6150f5",
+      "src/belle/rideShadowWarmup.ts": "5ba0409498ae65e25a92492fdc9ba55c3c15985b"
+    },
+    "status": "Local gates passed; exact-source native verification pending."
+  },
+  "detroitRiverRealismCandidate": {
+    "recordedAt": "2026-12-12T00:40:11-05:00",
+    "status": "opt-in implementation; native and physical-device acceptance pending",
+    "baseCommit": "2b1deecccd7928dc99cd1e7db1f5d9cff3c1c3ca",
+    "testedRuntimeCommit": "71d055c34a6d05ea18d9c42a26f87d0fcea01972",
+    "testedRuntimeTree": "aa99cda2a88f4bc392220dc4ecb93f346f1d76a9",
+    "featureFlag": "VITE_BELLE_RIVER_REALISM=1",
+    "enabledInProduction": false,
+    "models": {
+      "integrationAndReview": "GPT-6 Astra Pro",
+      "underwaterAndBedFoam": "GPT-6 Sol High"
+    },
+    "environment": {
+      "node": "24.24.0",
+      "three": "0.185.1",
+      "lockfileSHA256": "105e85e781044feb8f590a3ea1e5bd0e98bb20f5512dcb1aedab30a7af0686f2"
+    },
+    "typecheck": {
+      "command": "npm run check",
+      "exitCode": 0
+    },
+    "fullGameTests": {
+      "command": "npm test",
+      "exitCode": 0,
+      "groups": 14,
+      "aggregateExecutions": true,
+      "tests": 3207,
+      "pass": 3203,
+      "fail": 0,
+      "skipped": 4,
+      "cancelled": 0,
+      "riverTests": 20,
+      "groupCounts": {
+        "tests": [
+          24,
+          1,
+          144,
+          2285,
+          7,
+          257,
+          51,
+          36,
+          50,
+          19,
+          174,
+          134,
+          5,
+          20
+        ],
+        "pass": [
+          24,
+          1,
+          144,
+          2281,
+          7,
+          257,
+          51,
+          36,
+          50,
+          19,
+          174,
+          134,
+          5,
+          20
+        ],
+        "fail": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "skipped": [
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "cancelled": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "shaderCompilation": {
+      "report": "docs/detroit-river-gles-report.json",
+      "reportSHA256": "9add05bfe4abc3f108d10aa0b617baad003c4f9e22da1c5c4d7688cb9d5dedb0",
+      "passed": 76,
+      "failed": 0,
+      "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "api": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+      "expandedSourcesReconfirmedAfterIntegration": true,
+      "renderedPixels": false,
+      "nativePerformance": false
+    },
+    "productionDetailBuild": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "flags": {
+        "BELLE_PAGES_DISTRICT_ASSETS": "1",
+        "VITE_POLYHAVEN_ROCK_PREVIEW": "1",
+        "VITE_JEFFERSON_ECOLOGY_PREVIEW": "1",
+        "VITE_BELLE_LIVING_ISLAND_PREVIEW": "1",
+        "VITE_BELLE_SPATIAL_AUDIO_PREVIEW": "1",
+        "VITE_STAGED_BELLE_ARCHITECTURE": "1",
+        "VITE_BELLE_WILDLIFE_PREVIEW": "1",
+        "VITE_BELLE_RIVER_REALISM": "1"
+      },
+      "existingLosslessPackagersPassed": true,
+      "trackedGeneratedAssetChanges": [],
+      "timingOnlyMetadataRestored": true
+    },
+    "nativePerformance": {
+      "status": "pending",
+      "workflow": "belle-detroit-river.yml",
+      "originalDriverBlob": "c722b5810a7693e5ece72ed00b4401e7cde7267a",
+      "p95Ms": null,
+      "stallsOver250Ms": null,
+      "seconds": null,
+      "physicalM1iPadVerified": false,
+      "highUltraVisualReview": null,
+      "finalPagesPackageMiB": null
+    },
+    "releaseQualified": false,
+    "calibration": "Optical coefficients and southwest visual drift are authored. No surveyed current force or new bathymetric collision geometry is claimed."
+  }
+}

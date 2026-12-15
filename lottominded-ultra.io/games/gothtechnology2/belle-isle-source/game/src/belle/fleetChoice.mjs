@@ -6,7 +6,11 @@ import {createSeabreacherZVisual} from './seabreacherZVisual.mjs';
 import {ready} from './zHost.mjs';
 let fleet;
 const load=()=>fleet??=fleetAssets().catch(e=>{fleet=null;throw e});
+export async function loadJetSki(){
+ return (await new GLTFLoader().loadAsync(new URL('./jet-ski.glb',import.meta.url).href)).scene;
+}
 export async function preview(kind){
+ if(kind==='jetski')return loadJetSki();
  if(kind==='race'){
   const rig=await load(),o=rig.tiers[1].clone(true);rig.style(o,roster[0],false);return o;
  }

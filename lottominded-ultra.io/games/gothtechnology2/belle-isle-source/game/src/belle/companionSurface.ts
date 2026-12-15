@@ -22,6 +22,35 @@ export class CompanionSurface implements TerrainSampler{
   this.depth=Math.max(0,water-floor);this.rock=rock>bed&&this.depth<.49;
   return Math.max(floor,water-.49);
  }
+ /** Search only on a player command. Reject walls, abrupt drops and routes
+  * through deep water to reach an isolated rock. Movement still uses normal sweeps. */
+ excursion(dog:{x:number;z:number;heading:number},kind:'swim'|'rocks'|'shore'){
+  const start=this.support(dog.x,dog.z);
+  let best:{x:number;z:number}|undefined,score=-Infinity;
+  for(let i=0;i<16;i++){
+   const angle=dog.heading+i*Math.PI/8,dx=Math.sin(angle),dz=Math.cos(angle);
+   let y=start,rocks=0;
+   for(let j=1;j<=20;j++){
+    const distance=j*.75,x=dog.x+distance*dx,z=dog.z+distance*dz;
+    const height=this.support(x,z);
+    if(!Number.isFinite(height)||Math.abs(height-y)>1.25)break;
+    if(this.terrain.raycastCompanion({x:x-dx*.75,y:y+.48,z:z-dz*.75},{x:dx,y:0,z:dz},.97,.24)!=null)break;
+    y=height;
+    if(kind==='rocks'&&this.depth>=.46)break;
+    if(this.rock)rocks++;
+    const hit=kind==='rocks'?this.rock&&distance>=2.25:
+     kind==='swim'?this.depth>=.8&&distance>=3:this.depth===0&&!this.rock&&this.terrain.sampleGround(x,z,this.ground,this.referenceY).offCourse===false;
+    if(!hit)continue;
+    // Leave room for the stopping tolerance and front paws on dry land.
+    if(kind==='shore'&&this.terrain.sampleGround(x-dx*.55,z-dz*.55,this.ground,this.referenceY).offCourse)continue;
+    const rank=(kind==='rocks'?rocks*2:0)-distance*.3+Math.cos(angle-dog.heading)*.15;
+    if(rank>score){best={x,z};score=rank;}
+    if(kind!=='rocks')break;
+   }
+  }
+  this.support(dog.x,dog.z);
+  return best;
+ }
  floor=(x:number,z:number)=>this.support(x,z);
  sampleGround(x:number,z:number,out:GroundSample){
   out.height=this.support(x,z);

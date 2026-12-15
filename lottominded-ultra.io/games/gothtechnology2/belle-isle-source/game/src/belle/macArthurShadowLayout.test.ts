@@ -67,7 +67,8 @@ test('the actual four MacArthur display inputs survive real queued construction 
  // The original landmarks were registered before the later whole-scene dress.
  await Promise.resolve();applyRealisticMaterials(scene);applyPhotoReferenceSurfaces(scene);dressSunsetGround(scene);
  const capture=span(world,'const macArthurShadowUvReceipts=','\n const referenceGarden=');
- const approved=Function('T','landmarks',transpile(capture)+'\nreturn macArthurShadowUvReceipts;')(T,asset) as Map<T.Mesh,MacArthurUvReceipt>;
+ const {yieldStartupTask}=await import('./startupWork.ts');
+ const approved=await AsyncFunction('T','landmarks','appleTablet','yieldStartupTask',transpile(capture)+'\nreturn macArthurShadowUvReceipts;')(T,asset,true,yieldStartupTask) as Map<T.Mesh,MacArthurUvReceipt>;
  assert.equal(approved.size,4);assert.deepEqual([...approved.keys()].map(mesh=>mesh.name),names);
  // Execute the actual intervening asynchronous constructors, including real
  // startup yields and the installed Meshopt decoder, rather than flushing only

@@ -11,14 +11,22 @@ export function trackJetsonHands(model:T.Object3D,rider:T.Object3D){
   const wrist=grip.worldToLocal(hand.getWorldPosition(c)).clone();
   const palm=grip.getWorldQuaternion(q).invert().multiply(hand.getWorldQuaternion(parent)).clone();
   const rest=[upper,lower,hand].map(node=>node.quaternion.clone());
+  const scratchPosition=new T.Vector3(),scratchScale=new T.Vector3();
+  function worldRotation(node:T.Object3D,result:T.Quaternion){
+   node.matrixWorld.decompose(scratchPosition,result,scratchScale);
+   return result;
+  }
   function aim(node:T.Object3D,origin:T.Vector3,end:T.Vector3,goal:T.Vector3){
    bend.setFromUnitVectors(from.subVectors(end,origin).normalize(),to.subVectors(goal,origin).normalize());
-   node.getWorldQuaternion(q).premultiply(bend);
-   node.quaternion.copy(node.parent!.getWorldQuaternion(parent).invert()).multiply(q);
+   worldRotation(node,q).premultiply(bend);
+   node.quaternion.copy(worldRotation(node.parent!,parent).invert()).multiply(q);
   }
   return ()=>{
    upper.quaternion.copy(rest[0]);lower.quaternion.copy(rest[1]);hand.quaternion.copy(rest[2]);
-   upper.getWorldPosition(a);lower.getWorldPosition(b);hand.getWorldPosition(c);
+   // Updating the wrist includes both arm bones and their ancestors. Read
+   // those matrices before the shoulder rotation changes the chain.
+   hand.getWorldPosition(c);
+   a.setFromMatrixPosition(upper.matrixWorld);b.setFromMatrixPosition(lower.matrixWorld);
    grip.localToWorld(target.copy(wrist));
    const u=a.distanceTo(b),l=b.distanceTo(c);
    const d=T.MathUtils.clamp(axis.subVectors(target,a).length(),Math.abs(u-l)+1e-6,u+l-1e-6);
@@ -27,10 +35,12 @@ export function trackJetsonHands(model:T.Object3D,rider:T.Object3D){
    elbow.subVectors(b,a).addScaledVector(axis,-elbow.dot(axis)).normalize()
     .multiplyScalar(Math.sqrt(Math.max(0,u*u-along*along))).addScaledVector(axis,along).add(a);
    aim(upper,a,b,elbow);
-   lower.getWorldPosition(b);hand.getWorldPosition(c);
+   hand.getWorldPosition(c);b.setFromMatrixPosition(lower.matrixWorld);
    aim(lower,b,c,target);
-   grip.getWorldQuaternion(q).multiply(palm);
-   hand.quaternion.copy(lower.getWorldQuaternion(parent).invert()).multiply(q);
+   // The stick and throttle are on the aircraft, outside the arm hierarchy.
+   worldRotation(grip,q).multiply(palm);
+   lower.updateWorldMatrix(false,false);
+   hand.quaternion.copy(worldRotation(lower,parent).invert()).multiply(q);
   };
  });
  return ()=>{arms[0]();arms[1]();};

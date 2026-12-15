@@ -1,0 +1,163 @@
+{
+  "provider": "ElevenLabs",
+  "voice": {
+    "file": "jasper.mp3",
+    "id": "gTdcSjHIngiLvIYkxUhQ",
+    "line": "Detroit, this is Jasper. Systems online. From the river to the skyline, I’ve got your back. Let’s fly.",
+    "selection": 3,
+    "alerts": [
+      {
+        "key": "impact",
+        "text": "Jasper. Contact detected. Stabilize now.",
+        "id": "JBSMVCovM5P8l4BF2DZF",
+        "model": "eleven_v4",
+        "seconds": 3.6
+      },
+      {
+        "key": "obstacle",
+        "text": "Jasper. Obstacle ahead. Steer clear or brake.",
+        "id": "VKDLOLfrXkuS3l9sKPiy",
+        "model": "eleven_v4",
+        "seconds": 4
+      },
+      {
+        "key": "terrain",
+        "text": "Jasper. Ground rising ahead. Increase altitude.",
+        "id": "4a1W61cxmzmFPFNKbt22",
+        "model": "eleven_v4",
+        "seconds": 3.92
+      },
+      {
+        "key": "clear",
+        "text": "Jasper. Flight path clear.",
+        "id": "rz1PDwv81VPRybWrb2oB",
+        "model": "eleven_v4",
+        "seconds": 2.24
+      },
+      {
+        "key": "stabilizing",
+        "text": "Jasper. Contact. Stabilizing.",
+        "id": "fyCoHy5GfW0wetsgqf1d",
+        "model": "eleven_v4",
+        "seconds": 3.12
+      },
+      {
+        "key": "caution",
+        "text": "Jasper. Caution. Obstacle ahead.",
+        "id": "FUFxFu42Q1jOUW9mO5vv",
+        "model": "eleven_v4",
+        "seconds": 3.28
+      }
+    ]
+  },
+  "effects": [
+    {
+      "name": "boerboel",
+      "id": "ZVPIdtmpF1HIefS9R24F",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 2
+    },
+    {
+      "name": "hoverbike",
+      "id": "j5FC1vdxXflLUSnmlqbr",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 4
+    },
+    {
+      "name": "jetson",
+      "id": "IK0DWUA7pD8MOu5kacht",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 4
+    },
+    {
+      "name": "v8",
+      "id": "nBl7mY5qOimwYN6t1rAG",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 4
+    },
+    {
+      "name": "sport",
+      "id": "fEZcW5s4XmvbR4luPO0C",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 4
+    },
+    {
+      "name": "lift",
+      "id": "VBfPyWepJmnmXBh3HED5",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 1.6
+    },
+    {
+      "name": "touchdown",
+      "id": "oYpmn5CUNliFfQGQJLAG",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 1
+    },
+    {
+      "name": "brake",
+      "id": "1A4mPDHaTMY4HEy1cNzw",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 1
+    },
+    {
+      "name": "pump",
+      "id": "t6HEcvdqULAKBdOPp8EA",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 2.61
+    },
+    {
+      "name": "valve",
+      "id": "aaQn9ewCjvVTdDRRAIzs",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 1.77
+    },
+    {
+      "name": "wheel",
+      "id": "VW5NW9a3Xmzc4xWU327D",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 3.48
+    },
+    {
+      "name": "scrape",
+      "id": "2mnynO0IAltFj6VM1eta",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 2.25
+    },
+    {
+      "name": "river",
+      "id": "KCP34FbrqgFYjbGsRRMZ",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 7
+    },
+    {
+      "name": "canal",
+      "id": "APUvcbAQGzSRN6b29Vut",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 6
+    },
+    {
+      "name": "fountain",
+      "id": "TFgcmhbCsVnTVSKrKUHD",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 5
+    },
+    {
+      "name": "caddy-horn",
+      "id": "Fv9Rv3h9VxmcjWiM8eJG",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 1.12
+    },
+    {
+      "name": "road-horn",
+      "id": "UIrXFFTWltSdKbnultFE",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 0.84
+    },
+    {
+      "name": "signal",
+      "id": "E13OnXqeAzdtgHXwtQL4",
+      "model": "eleven_text_to_sound_v2",
+      "seconds": 0.48
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import {clone,profileOf,contains,layoutProblems,normalizedPosition,placementRect,type ControlId,type HudLayout,type Rect,type HudMode} from './hudLayoutModel.ts';
 import {availableHudStorage,loadHudArchive,saveHudArchive,legacyHudPreferences} from './hudLayoutStore.ts';
 import {mountHudLayoutEditor,type HudEditScope} from './hudLayoutEditor.ts';
+import {insideAction} from './mobileInput.ts';
 import {backgroundTouchRole,customMovementZone,TouchOwnership,type TouchRole} from './touchZones.ts';
 type Spec={id:ControlId;selector:string;label:string;kind:'button'|'stick'|'group'|'info';essential:boolean};
 type Binding={element:HTMLElement;spec:Spec;width:number;height:number};
@@ -8,7 +9,7 @@ type Scope=HudEditScope&{root:HTMLElement;bindings:Binding[];layout:HudLayout};
 const spec=(id:ControlId,selector:string,label:string,kind:Spec['kind']='button',essential=true):Spec=>({id,selector,label,kind,essential});
 const COMMON=[spec('view','#view','Camera'),spec('pause','#pause','Pause'),spec('tools','#tools-toggle','Tools'),spec('map','#navigation','Map','group',false),spec('location','.location-chip','Location','info',false),spec('radio','#ride-radio','Radio','group',false),spec('trial','#trial-hud','Race status','group',true)];
 const WHEEL=[spec('stick','#stick','Move','stick'),spec('brake','#brake','Brake / stop'),spec('hop','#hop','Hop'),spec('mount','#mount','Ride / walk'),spec('recover','#recover','Recover / restart'),spec('sprint','#sprint','Sprint','button',false),spec('speed','.speed-readout','Speed','info',false)];
-const HOVER=[spec('hover-stick','#hover-flight-stick','Flight movement','stick'),spec('hover-brake','.hover-pedals [data-hold="Space"]','Brake'),spec('hover-up','.hover-lift [data-hold="KeyE"]','Ascend'),spec('hover-down','.hover-lift [data-hold="KeyQ"]','Descend'),spec('hover-takeoff','[data-hover="takeoff"]','Takeoff / land'),spec('hover-exit','[data-hover="exit"]','Dismount'),spec('hover-recover','[data-hover="reset"]','Recover / restart'),spec('hover-boost','#hover-boost','Boost'),spec('hover-lights','[data-hover="lights"]','Lights','button',false),spec('hover-sound','[data-hover="sound"]','Sound','button',false),spec('hover-instruments','.hover-instruments','Flight instruments','info',true),spec('hover-options','.hover-lighting','Flight options','group',false),spec('hover-cruise','.hover-cruise','Cruise','group',false),spec('jarvs','#jarvs-avionics','JARVS status','info',true)];
+const HOVER=[spec('hover-stick','#hover-flight-stick','Flight movement','stick'),spec('hover-brake','.hover-pedals [data-hold="Space"]','Brake'),spec('hover-up','.hover-lift [data-hold="KeyE"]','Ascend'),spec('hover-down','.hover-lift [data-hold="KeyQ"]','Descend'),spec('hover-takeoff','[data-hover="takeoff"]','Takeoff / land'),spec('hover-exit','[data-hover="exit"]','Dismount'),spec('hover-recover','[data-hover="reset"]','Recover / restart'),spec('hover-boost','#hover-boost','Boost'),spec('hover-lights','[data-hover="lights"]','Lights','button',false),spec('hover-sound','[data-hover="sound"]','Sound','button',false),spec('hover-instruments','.hover-instruments','Flight instruments','info',true),spec('hover-options','.hover-lighting','Flight options','group',false),spec('hover-cruise','.hover-cruise','Cruise','group',false),spec('jasper','#jasper-avionics','JASPER status','info',true)];
 const COOP=[spec('coop-stick','.coop-touch-stick','Move','stick'),spec('coop-camera','.coop-player-actions button:nth-child(1)','Camera'),spec('coop-recover','.coop-player-actions button:nth-child(2)','Recover'),spec('coop-join','.coop-player-actions button:nth-child(3)','Join partner','button',false),spec('coop-mount','.coop-player-actions button:nth-child(4)','Ride / walk'),spec('coop-hop','.coop-touch-hop','Hop / takeoff'),spec('coop-brake','.coop-touch-brake','Brake'),spec('coop-up','.coop-lift button:nth-child(1)','Ascend'),spec('coop-down','.coop-lift button:nth-child(2)','Descend'),spec('coop-drive','.coop-drive','Drive controls','group',false),spec('coop-info','.coop-player-status','Player status','info',false)];
 const PROPS=['--hud-x','--hud-y','--hud-width','--hud-height','--hud-scale','--hud-alpha'];
 const q=<E extends HTMLElement=HTMLElement>(s:string,root:ParentNode=document)=>root.querySelector<E>(s);
@@ -111,6 +112,11 @@ export function installHudCustomization(hooks:{clear:()=>void}){
   let role:TouchRole=action?'action':movement?'move':'look';
   const blocked=editor.isOpen||!!document.querySelector('dialog[open]');
   if(blocked||(action instanceof HTMLButtonElement&&action.disabled))role='ignored';
+  if(action&&role==='action'&&document.body.classList.contains('belle-float')&&
+     action.matches('#ridehud .touch-action,.hover-touch button,#hover-boost,.quick-tools button')){
+   const r=action.getBoundingClientRect();
+   if(!insideAction(e.clientX-r.left,e.clientY-r.top,r.width,r.height))role='ignored';
+  }
   if(!action&&!blocked){const background=backgroundTouchRole(s.view,e.clientX,e.clientY,s.layout.handedness,s.layout.centerGuardFraction);
    if(movement){const fixed=document.body.dataset.joystickMode==='fixed'||s.key.startsWith('coop-');const stick=movement.matches('.coop-touch-stick')?movement:q(s.key.includes(':hover:')?'#hover-flight-stick':'#stick');
     // A moved fixed joystick has explicit control priority, even across the guard.
@@ -138,7 +144,12 @@ export function installHudCustomization(hooks:{clear:()=>void}){
  function watchPanes(){const overlay=q('#coop-overlay');if(overlay&&!observed.has(overlay)){observed.add(overlay);paneObserver.observe(overlay,{childList:true,attributes:true,attributeFilter:['data-layout','data-players']});}
   for(const p of document.querySelectorAll<HTMLElement>('.coop-player-pane'))if(!observed.has(p)){observed.add(p);paneObserver.observe(p,{attributes:true,attributeFilter:['data-vehicle','data-foot-blend','style']});}
  }
- const toggle=(e:Event)=>{if((e.target as HTMLElement)?.closest('#ride-radio,#navigation,#hover-hud,.coop-player-pane')){clear();schedule();}};document.addEventListener('toggle',toggle,true);
+ const toggle=(e:Event)=>{
+  const target=e.target as HTMLElement;
+  // The car receiver never takes ownership of the driving controls.
+  if(target.closest('#ride-radio.in-dash')){schedule();return;}
+  if(target.closest('#ride-radio,#navigation,#hover-hud,.coop-player-pane')){clear();schedule();}
+ };document.addEventListener('toggle',toggle,true);
  const mapButton=q('#minimap-hide');mapButton?.addEventListener('click',resize);
  const controlsChanged=()=>{clear();schedule();};for(const id of ['touch','control-size','control-opacity','control-layout','joystick-mode','reset-mobile'])q('#'+id)?.addEventListener(id==='reset-mobile'?'click':'change',controlsChanged);
  watchPanes();schedule();if(loaded.notice)announce(loaded.notice);

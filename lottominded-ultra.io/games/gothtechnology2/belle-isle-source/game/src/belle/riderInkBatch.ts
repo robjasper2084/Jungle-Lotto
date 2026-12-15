@@ -6,6 +6,13 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 class BufferedRiderSkeleton extends T.Skeleton {
  private slots:T.DataTexture[]=[];
  private nextSlot=0;
+ private paletteWords:Uint32Array|null=null;
+ private previousPose:Uint32Array|null=null;
+ private poseTexture:T.DataTexture|null=null;
+ private poseSource:T.DataTexture['source']|null=null;
+ private poseImage:T.DataTexture['image']|null=null;
+ private poseVersion=-1;
+ private poseSourceVersion=-1;
 
  prepare(renderer:Pick<T.WebGLRenderer,'initTexture'>){
   this.update();
@@ -29,16 +36,38 @@ class BufferedRiderSkeleton extends T.Skeleton {
  }
 
  override update(){
-  if(this.slots.length){
-   this.boneTexture=this.slots[this.nextSlot];
-   this.nextSlot=(this.nextSlot+1)%this.slots.length;
+  if(!this.slots.length){super.update();return;}
+  // Keep Three's exact palette math, including changed inverse bind matrices.
+  // Repeated shadow/color preparations need no upload when those bytes agree.
+  const texture=this.boneTexture;
+  this.boneTexture=null;
+  try{super.update();}finally{this.boneTexture=texture;}
+  // Skeleton construction and our owned texture slots have initialized it.
+  const matrices=this.boneMatrices!;
+  let words=this.paletteWords;
+  if(!words||words.buffer!==matrices.buffer||words.byteOffset!==matrices.byteOffset||words.length!==matrices.length){
+   words=this.paletteWords=new Uint32Array(matrices.buffer,matrices.byteOffset,matrices.length);
   }
-  super.update();
+  const previous=this.previousPose;
+  let unchanged=previous?.length===words.length&&texture===this.poseTexture&&texture?.source===this.poseSource&&
+   texture?.image===this.poseImage&&texture?.image.data===matrices&&texture?.version===this.poseVersion&&texture?.source.version===this.poseSourceVersion;
+  if(unchanged)for(let i=0;i<words.length;i++)if(words[i]!==previous![i]){unchanged=false;break;}
+  if(unchanged)return;
+  this.boneTexture=this.slots[this.nextSlot];
+  this.nextSlot=(this.nextSlot+1)%this.slots.length;
+  this.boneTexture.needsUpdate=true;
+  if(previous?.length===words.length)previous.set(words);
+  else this.previousPose=words.slice();
+  this.poseTexture=this.boneTexture;
+  this.poseSource=this.boneTexture.source;this.poseImage=this.boneTexture.image;
+  this.poseVersion=this.boneTexture.version;this.poseSourceVersion=this.boneTexture.source.version;
  }
 
  override dispose(){
   for(const texture of this.slots)if(texture!==this.boneTexture)texture.dispose();
   this.slots.length=0;this.nextSlot=0;
+  this.paletteWords=null;this.previousPose=null;this.poseTexture=null;
+  this.poseSource=null;this.poseImage=null;this.poseVersion=-1;this.poseSourceVersion=-1;
   super.dispose();
  }
 }

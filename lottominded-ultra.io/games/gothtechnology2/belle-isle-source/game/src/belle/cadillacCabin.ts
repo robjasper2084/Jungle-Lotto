@@ -1,3 +1,4 @@
+import {fitBoerboelClip} from '../detroit/dog-motion.ts';
 import * as T from 'three';
 import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -73,6 +74,47 @@ function skinBounds(root:T.Object3D,space:T.Object3D){
 }
 const bounds=(box:T.Box3):Bounds=>({min:box.min.toArray(),max:box.max.toArray()});
 
+/** The 300C rear bench tops out at y=.612 between z=-.98 and -.72.
+ * Turn the seated rig across the bench so its tail clears the backrest. */
+export function chryslerPassenger(parent:T.Object3D,asset:GLTF){
+ const sit=asset.animations.find(clip=>clip.name==='Dog_Sit');
+ if(!sit)throw Error('Missing Boerboel Dog_Sit animation');
+ const dog=independentRig(asset.scene),head=required(dog,'head');
+ dog.name='Chrysler_Boerboel';dog.userData.animationSource=sit.name;
+ dog.scale.setScalar(.69);dog.rotation.set(0,1.37,-.04,'ZYX');
+ dog.position.set(-.31,.62,-.834);parent.add(dog);
+ const mixer=new T.AnimationMixer(dog);
+ mixer.clipAction(sit).play();mixer.setTime(0);
+ dog.position.y+=.617-skinBounds(dog,parent).min.y;
+ const base=head.quaternion.clone(),turn=quaternion(),up=vector(),worldQ=quaternion();
+ let t=0;
+ return {
+  dog,
+  bounds:()=>bounds(skinBounds(dog,parent)),
+  update(dt:number,steer:number,reduced:boolean){
+   const step=Number.isFinite(dt)?T.MathUtils.clamp(dt,0,.1):0;
+   head.quaternion.copy(base);
+   if(reduced){t=0;mixer.setTime(0);}else{t+=step;mixer.update(step);}
+   base.copy(head.quaternion);
+   if(!reduced){
+    // Transform cabin up to the authored neck joint's coordinate system.
+    up.set(0,1,0).applyQuaternion(parent.getWorldQuaternion(worldQ));
+    up.applyQuaternion(head.parent!.getWorldQuaternion(worldQ).invert());
+    const glance=-.27*(1-Math.cos(t*.72))+.09*T.MathUtils.clamp(steer,-1,1);
+    head.quaternion.premultiply(turn.setFromAxisAngle(up,glance));
+    head.rotateX(.024*Math.sin(t*1.62));
+   }
+   invalidateAnimatedShadow(dog);
+  },
+  dispose(){
+   mixer.stopAllAction();mixer.uncacheRoot(dog);dog.removeFromParent();
+   const skins=new Set<T.Skeleton>();
+   dog.traverse(o=>{if((o as T.SkinnedMesh).isSkinnedMesh)skins.add((o as T.SkinnedMesh).skeleton);});
+   skins.forEach(skin=>skin.dispose());
+  }
+ };
+}
+
 /** Raise the adjustable wheel to clear the suited driver's thighs. The source
  * GLB merges its open-ended column into the upholstery mesh. Its measured
  * 32-sided shaft is exactly vertices 9387..9450: move only the hub ring, keeping
@@ -141,6 +183,8 @@ export class CadillacCabin{
  private readonly point=vector();
  private readonly pole=vector();
  private readonly axis=vector();
+ private readonly cabinInverse=new T.Matrix4();
+ private readonly frameScale=vector();
  private readonly frameQuaternion=quaternion();
  private readonly rotation=quaternion();
  private readonly parentRotation=quaternion();
@@ -219,7 +263,7 @@ export class CadillacCabin{
   // sculpted cushion. The measured bolster is higher than its centre plateau.
   this.dog.rotation.set(0,CADILLAC_CABIN_FIT.dogYaw,CADILLAC_CABIN_FIT.dogRoll,'ZYX');
   this.dog.position.fromArray(CADILLAC_CABIN_FIT.dogPosition);
-  this.mixer=new T.AnimationMixer(this.dog);this.sit=this.mixer.clipAction(clip);this.sit.play();this.mixer.setTime(0);
+  this.mixer=new T.AnimationMixer(this.dog);this.sit=this.mixer.clipAction(fitBoerboelClip(clip));this.sit.play();this.mixer.setTime(0);
   this.dogHeadBase.copy(this.dogHead.quaternion);
   // Scan the full posed skin once, including the tail, and ground it to the
   // measured bench. Continuous motion is bounded at the head; no frame scans.
@@ -248,11 +292,12 @@ export class CadillacCabin{
   const handTurn=T.MathUtils.clamp(this.steering*.65,-.35,.35);
   this.root.updateWorldMatrix(true,false);
   this.gripFrame.quaternion.copy(this.wheel.quaternion).invert().multiply(this.wheelRest).multiply(this.deltaRotation.setFromAxisAngle(steeringAxis,handTurn));
-  this.gripFrame.updateWorldMatrix(true,false);
+  this.wheel.updateWorldMatrix(true,false);
+  this.gripFrame.updateWorldMatrix(false,true);
+  this.gripFrame.matrixWorld.decompose(this.point,this.frameQuaternion,this.frameScale);
   for(const arm of this.arms){
-   this.gripFrame.getWorldQuaternion(this.frameQuaternion);
    this.rotation.copy(this.frameQuaternion).multiply(arm.rotation);
-   arm.target.getWorldPosition(this.point);
+   this.point.setFromMatrixPosition(arm.target.matrixWorld);
    this.axis.copy(arm.palm).multiplyScalar(this.driver.scale.x).applyQuaternion(this.rotation);
    this.point.sub(this.axis);
    this.pole.set(arm.sign,-.45,-.25).transformDirection(this.root.matrixWorld);
@@ -261,8 +306,11 @@ export class CadillacCabin{
  }
  private updateTargets(){
   this.root.updateWorldMatrix(true,false);
-  this.driverHead.getWorldPosition(this.point);this.anchors.driverHead.position.copy(this.root.worldToLocal(this.point));
-  this.dogHead.getWorldPosition(this.point);this.anchors.dogHead.position.copy(this.root.worldToLocal(this.point));
+  this.cabinInverse.copy(this.root.matrixWorld).invert();
+  this.driverHead.getWorldPosition(this.point);
+  this.anchors.driverHead.position.copy(this.point).applyMatrix4(this.cabinInverse);
+  this.dogHead.getWorldPosition(this.point);
+  this.anchors.dogHead.position.copy(this.point).applyMatrix4(this.cabinInverse);
  }
  update(dt:number,steering:number,reduced=false){
   if(this.disposed)return;

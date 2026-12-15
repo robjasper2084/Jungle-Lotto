@@ -1,0 +1,12 @@
+# Unified aquatic integration — draft
+
+## Architecture
+Normal river piloting now advances the existing HydroZ controller through a single fixed-step pose and the primary Belle Isle world. The ordinary river no longer imports/opens the isolated Dive Basin. The legacy reference scene remains behind the explicit QA/wildlife preview entry and is retained for historical tests; do not remove its assets until packaging reachability and legacy acceptance are proven. No measured package reduction claimed.
+
+The rendered swimShelf mesh provides the authored game bed: conservative per-cell minimum of the same two-metre mesh vertices, and approximately 5.5 m off-shelf. Hull-expanded wet bounds, static exclusions, swept terrain and live vessel rays constrain submersion. The real NOAA geographic-review adapter and its approval/receipt guard remain unchanged. This is fictional game bathymetry, not actual river depth. The base hull allowance leaves at most about 4 m usable depth; unknown/excluded/shallow cells remain surface-only. No invented 12 m geographic depth. No land/bridge collision bypass.
+
+## Controls
+W/S thrust, A/D yaw; Q/E depth; I/K independent pitch; J/L lateral movement; Z/X bank; B or hold Leap below 2.6 m for the original powered breach; G or Surface for emergency ascent. Touch Dive/Rise and expandable 6-DOF controls use the same input. Existing surface leap needs speed and a clear arc. The cockpit and chase cameras use the actual craft depth. Existing authored swimming has hold-to-descend/ascend and alternating limb strokes; preview-only advanced hero traversal remains separate.
+
+## Verification hold
+Run node --test src/belle/seabreacherZUnifiedRiver.test.mjs src/belle/zDolphinMotion.test.mjs src/belle/zHydro.test.mjs src/belle/swimMotion.test.ts; npm run check, full npm test, npm run build. Preserve historical assertions. Verify primary-world submerged first/third person, bed/collision alignment, open water, beach, shoreline, under-bridge, both club exits, traffic and aerial clearance; unknown depth remains locked. Validate pitch signs, roll, strafe, heave and touch overlays at 320x568 and iPad landscape; surface/emergency and focus/context recovery; both skins with actual decode, no placeholder. Measure 90-second native High/Ultra desktop and phone with original p95 <=50 ms (preferred <=40 ms), no stalls >250 ms; compare default gameplay shots, actual iPad evidence and package inventory before any merge. Full independent six-axis handling and visuals are source candidates, not hardware-validated behavior.

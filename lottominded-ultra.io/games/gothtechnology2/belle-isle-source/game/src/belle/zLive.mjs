@@ -77,7 +77,7 @@ export function liveZ(){
    pen.save();pen.translate(168,160);pen.rotate(-p.heading);
    for(let i=0;i<72;i++){pen.fillStyle=i%6?'#4ba4b7':'#a0f7eb';pen.fillRect(-2,-135,4,i%6?9:21);pen.rotate(Math.PI/36)}
    pen.restore();pen.fillStyle='#8cffdf';pen.font='bold 48px sans-serif';pen.textAlign='center';
-   pen.fillText(Math.round((p.heading*180/Math.PI+360)%360)+'°',168,180);pen.textAlign='left';
+   pen.fillText(((Math.round(180-p.heading*180/Math.PI)%360+360)%360)+'°',168,180);pen.textAlign='left';
    pen.font='bold 33px sans-serif';pen.fillStyle=s.emergency?'#ff8955':'#fff';
    pen.fillText(s.emergency?'RECOVERY':s.mode.toUpperCase(),331,74);
    pen.font='27px monospace';

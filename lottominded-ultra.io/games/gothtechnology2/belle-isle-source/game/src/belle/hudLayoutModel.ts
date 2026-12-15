@@ -9,7 +9,7 @@ export type Handedness = 'right' | 'left';
 export const CONTROL_IDS = [
  'stick','brake','hop','mount','recover','sprint','view','pause','tools','map','speed','location','photo',
  'hover-stick','hover-brake','hover-up','hover-down','hover-takeoff','hover-exit','hover-recover','hover-boost',
- 'hover-lights','hover-sound','hover-instruments','hover-options','hover-cruise','jarvs','radio','trial',
+ 'hover-lights','hover-sound','hover-instruments','hover-options','hover-cruise','jasper','radio','trial',
  'coop-stick','coop-camera','coop-recover','coop-join','coop-mount','coop-hop','coop-brake','coop-up','coop-down','coop-drive','coop-info'
 ] as const;
 export type ControlId = typeof CONTROL_IDS[number];
@@ -37,7 +37,7 @@ export function controlInContext(id:ControlId,key:string):boolean {
  const [,mode]=key.split(':');
  if(key.startsWith('coop-'))return id.startsWith('coop-')&&(!['coop-up','coop-down','coop-drive'].includes(id)||mode==='hover');
  if(id.startsWith('coop-'))return false;
- if(id.startsWith('hover-')||id==='jarvs')return mode==='hover';
+ if(id.startsWith('hover-')||id==='jasper')return mode==='hover';
  if(['stick','brake','hop','mount','recover','speed'].includes(id))return mode!=='hover';
  if(id==='sprint')return mode==='foot';
  return true;
@@ -72,7 +72,10 @@ export function validateArchive(value:unknown):HudArchive {
    const guard=finite(l.centerGuardFraction,0,.24,'Center guard');
    const controls=record(l.controls,'Controls');if(Object.keys(controls).length>CONTROL_IDS.length)throw new Error('Too many controls.');
    const placed:Partial<Record<ControlId,Placement>>={};
-   for(const [id,rawPlacement]of Object.entries(controls)){
+   for(const [key,rawPlacement]of Object.entries(controls)){
+    // Keep the flight panel in its saved position when opening older layouts.
+    const id=key==='jarvs'?'jasper':key;
+    if(key==='jarvs'&&Object.hasOwn(controls,'jasper'))continue;
     if(!CONTROL_IDS.includes(id as ControlId)||!controlInContext(id as ControlId,context))throw new Error(`Unavailable control: ${id}.`);
     const c=record(rawPlacement,`Control ${id}`);keys(c,['u','v','scale','opacity','hidden'],`Control ${id}`);
     if(typeof c.hidden!=='boolean')throw new Error('Control visibility must be boolean.');

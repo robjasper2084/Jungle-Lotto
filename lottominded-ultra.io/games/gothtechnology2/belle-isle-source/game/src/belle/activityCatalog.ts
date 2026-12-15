@@ -22,8 +22,10 @@ function finitePoint(point: Point): boolean {
   return Array.isArray(point) && point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]);
 }
 
-function safeIslandPathPoints(data: ParkMap, terrain: ParkTerrain): SafePathPoint[] {
-  const points: SafePathPoint[] = [], seen = new Set<string>();
+type PathSample = Pick<SafePathPoint, 'x' | 'z'>;
+
+function islandPathSamples(data: ParkMap): PathSample[] {
+  const points: PathSample[] = [], seen = new Set<string>();
   for (const road of data.roads) {
     for (let segmentIndex = 1; segmentIndex < road.points.length; segmentIndex++) {
       const a = road.points[segmentIndex - 1], b = road.points[segmentIndex];
@@ -37,11 +39,7 @@ function safeIslandPathPoints(data: ParkMap, terrain: ParkTerrain): SafePathPoin
         const key = `${x.toFixed(3)},${z.toFixed(3)}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        // terrain.land also accepts the mainland and bridge deck. Dispatch starts
-        // on the island itself, so those distant approach roads are excluded.
-        if (!inside(x, z, data.island) || !terrain.land(x, z) || terrain.obstructed(x, z, DISPATCH_CLEARANCE_METRES)) continue;
-        const y = terrain.height(x, z);
-        if (Number.isFinite(y)) points.push({x, y, z});
+        points.push({x, z});
       }
     }
   }
@@ -49,18 +47,25 @@ function safeIslandPathPoints(data: ParkMap, terrain: ParkTerrain): SafePathPoin
 }
 
 function nearestPoint(
-  points: readonly SafePathPoint[], x: number, z: number, maxDistance: number,
+  data: ParkMap, terrain: ParkTerrain, points: readonly PathSample[], x: number, z: number, maxDistance: number,
   occupied: readonly SafePathPoint[] = [],
 ): SafePathPoint | undefined {
-  let best: SafePathPoint | undefined, bestDistance = maxDistance * maxDistance;
+  // Rank the original samples before probing terrain. The first valid point
+  // wins, with the same distance, X, Z tie order as the exhaustive search.
+  const candidates: {point: PathSample; distance: number}[] = [];
   for (const point of points) {
     const distance = (point.x - x) ** 2 + (point.z - z) ** 2;
-    if (distance > bestDistance || occupied.some(stop => Math.hypot(point.x - stop.x, point.z - stop.z) < DISPATCH_STOP_SEPARATION_METRES)) continue;
-    if (distance === bestDistance && best && (point.x > best.x || (point.x === best.x && point.z >= best.z))) continue;
-    best = point;
-    bestDistance = distance;
+    if (distance <= maxDistance * maxDistance) candidates.push({point, distance});
   }
-  return best;
+  candidates.sort((a, b) => a.distance - b.distance || a.point.x - b.point.x || a.point.z - b.point.z);
+  for (const {point} of candidates) {
+    const {x, z} = point;
+    if (occupied.some(stop => Math.hypot(x - stop.x, z - stop.z) < DISPATCH_STOP_SEPARATION_METRES)) continue;
+    if (!inside(x, z, data.island) || !terrain.land(x, z) || terrain.obstructed(x, z, DISPATCH_CLEARANCE_METRES)) continue;
+    const y = terrain.height(x, z);
+    if (Number.isFinite(y)) return {x, y, z};
+  }
+  return undefined;
 }
 
 /**
@@ -71,15 +76,15 @@ function nearestPoint(
  */
 export function createDispatchStops(data: ParkMap, terrain: ParkTerrain): DispatchStopCatalog {
   if (!finitePoint(data.bridge.b)) throw new Error('Swoop Dispatch unavailable: the island bridge entrance is missing.');
-  const safePoints = safeIslandPathPoints(data, terrain);
-  const hubPoint = nearestPoint(safePoints, data.bridge.b[0], data.bridge.b[1], DISPATCH_HUB_APPROACH_METRES);
+  const samples = islandPathSamples(data);
+  const hubPoint = nearestPoint(data, terrain, samples, data.bridge.b[0], data.bridge.b[1], DISPATCH_HUB_APPROACH_METRES);
   if (!hubPoint) throw new Error('Swoop Dispatch unavailable: no clear island path near the bridge entrance.');
   const hub: DispatchStop = {id: 'dispatch-hub', name: 'Island Bridge Dispatch Hub', ...hubPoint};
   const stops: DispatchStop[] = [];
   for (const id of DISPATCH_LANDMARK_IDS) {
     const landmark = data.landmarks.find(item => item.id === id);
     if (!landmark || !landmark.name?.trim() || !Number.isFinite(landmark.x) || !Number.isFinite(landmark.z)) continue;
-    const point = nearestPoint(safePoints, landmark.x, landmark.z, DISPATCH_LANDMARK_APPROACH_METRES, [hub, ...stops]);
+    const point = nearestPoint(data, terrain, samples, landmark.x, landmark.z, DISPATCH_LANDMARK_APPROACH_METRES, [hub, ...stops]);
     if (!point) continue;
     stops.push({id: landmark.id, name: landmark.name, ...point});
     if (stops.length === 5) break;

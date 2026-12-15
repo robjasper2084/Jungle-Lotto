@@ -1,7 +1,6 @@
 /** Full-fidelity and optional local-only diagnostic lanes, genuine browser input. */
 import {createRequire} from 'node:module';
-import {mkdir,writeFile,readFile} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
+import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {checkGpsFullScene} from './gps-full-scene-check.mjs';
@@ -12,10 +11,7 @@ const device=process.env.BELLE_PROFILE_DEVICE==='phone'?'phone':'desktop';
 const viewport=device==='phone'?{width:390,height:844}:{width:1440,height:900};
 const seconds=Math.max(30,Math.min(600,Number(process.env.BELLE_PROFILE_SECONDS)||90));
 const mode=process.env.BELLE_PROFILE_MODE==='diagnostic'?'diagnostic':'full';
-const hoverV3=process.env.BELLE_PROFILE_HOVER_V3||'';
-if(hoverV3&&!['hoverbike','jetson'].includes(hoverV3))throw Error('Unknown V3 profile');
-if(hoverV3&&(mode!=='full'||seconds!==90))throw Error('V3 verification requires a full-scene 90-second lane');
-const output=hoverV3?resolve(game,'output/hover-v3-native',hoverV3,device):resolve(game,'output/sustained-profile',mode,device);
+const output=resolve(game,'output/sustained-profile',mode,device);
 await mkdir(output,{recursive:true});
 const report={sourceHead:process.env.GITHUB_SHA||null,device,viewport,requestedSeconds:seconds,mode,
  renderBackend:null,rendererFallback:null,actualGpu:null,input:null,classification:null,
@@ -26,15 +22,6 @@ const server=createCoopStaticServer(resolve(game,'dist'));
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
 const begin=Date.now();let browser,page;
 try{
- if(hoverV3){
-  report.hoverV3={requestedProfile:hoverV3,expectedSource:process.env.BELLE_PROFILE_SOURCE_SHA||null,source:null,before:null,after:null,holdWallMs:null,checks:null};
-  const marker=JSON.parse(await readFile(resolve(game,'dist/belle-v3-native-source.json'),'utf8'));
-  const digest=createHash('sha256').update(await readFile(resolve(game,'dist/index.html'))).digest('hex');
-  if(!/^[0-9a-f]{40}$/.test(report.hoverV3.expectedSource||'')||marker.commit!==report.hoverV3.expectedSource||marker.indexSha256!==digest)throw Error('V3 build provenance mismatch');
-  report.hoverV3.source=marker;report.sourceHead=marker.commit;
-  report.acceptanceScope='FULL CURRENT GAME; supplemental V3 flight, not the original one-wheel/GPS gate or physical device certification';
-  if(process.platform!=='darwin')throw Error('V3 native lanes require macOS Metal Chrome');
- }
  const native=process.platform==='darwin'?'metal':process.platform==='win32'?'d3d11':'gl';
  const hardware={name:'angle-'+native,args:['--enable-gpu','--use-gl=angle','--use-angle='+native]};
  const candidates=process.platform==='darwin'?[hardware]:[hardware,
@@ -158,7 +145,7 @@ try{
  page.on('pageerror',sourcePageError);page.on('console',sourceConsoleError);
  page.on('response',sourceResponseError);page.on('requestfailed',sourceRequestError);
  const navigationStarted=Date.now();
- await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1'+(mode==='diagnostic'?'&perfProbe=1':'&locationPerf=1')+(hoverV3?'&hoverPhysics=v3':''),{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1'+(mode==='diagnostic'?'&perfProbe=1':'&locationPerf=1'),{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state));
  await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready',{timeout:1000});
  report.welcomeReadyMs=Date.now()-navigationStarted;
@@ -173,32 +160,14 @@ try{
  if(report.renderBackend==='angle-metal'&&(!/Metal/i.test(report.actualGpu.renderer)||/SwiftShader|llvmpipe|software rasterizer/i.test(report.actualGpu.renderer)))
   throw Error('The sustained profile requires a Metal renderer on macOS. Chrome reported '+report.actualGpu.renderer);
  await page.locator('.cinema-ride-picker > summary').click();
- if(hoverV3){
-  await page.locator('.ride-options label').filter({has:page.locator('input[name="startup-vehicle"][value="'+hoverV3+'"]')}).click();
-  await expect(page.locator('input[name="startup-vehicle"][value="'+hoverV3+'"]')).toBeChecked();
- }else await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();
+ await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();
  await page.getByRole('button',{name:'Use this ride',exact:true}).click();
  await page.locator('#start').click();
  await expect(page.locator('body')).not.toHaveClass(/at-start/);
  report.rideStartedMs=Date.now()-navigationStarted;
- if(hoverV3){
-  await expect(page.locator('#hover-hud')).toBeVisible();
-  await expect(page.locator('#hover-hud')).toHaveAttribute('data-vehicle',hoverV3);
-  await expect(page.locator('#hover-hud')).toHaveAttribute('data-flight-physics',hoverV3);
-  await page.locator('#hover-hud [data-hover="takeoff"]').click();
-  await expect(page.locator('#hover-mode')).toHaveText('IN FLIGHT');
-  await expect.poll(async()=>Number(await page.locator('#hover-altitude').textContent())).toBeGreaterThan(.8);
-  // Use the actual lift control and observe clearance; never teleport or alter collision data.
-  await page.locator('#game').focus();await page.keyboard.down('e');
-  try{await expect.poll(async()=>Number(await page.locator('#hover-altitude').textContent()),{timeout:30000}).toBeGreaterThan(18);}
-  finally{await page.keyboard.up('e');}
-  await expect(page.locator('#hover-hud')).toHaveAttribute('data-flight-physics',hoverV3);
-  report.hoverV3.before=await page.locator('#hover-hud').evaluate(e=>({...e.dataset,altitude:Number(document.querySelector('#hover-altitude')?.textContent)}));
-  if(!Number.isFinite(report.hoverV3.before.altitude)||report.hoverV3.before.altitude>36.5)throw Error('V3 flight altitude invalid');
- }
  // The QA observer is hidden during ride selection. Once play starts, keep
  // its idle disclosure collapsed until the separate GPS capture windows.
- if(mode==='full'&&!hoverV3)await page.locator('#location-perf > summary').click();
+ if(mode==='full')await page.locator('#location-perf > summary').click();
  // Welcome/ride start are not proof of the first input-responsive rendered frame.
  // firstPlayableMs remains null pending genuine frame-coupled input evidence.
  async function settings(){
@@ -230,7 +199,6 @@ try{
  await page.locator('[data-close="settings"]').click();
  await page.locator('#game').focus();
  let reassertions=0,inFlight=false,heartbeatError=null,pendingHeartbeat=Promise.resolve();
- const holdStarted=performance.now();
  await page.keyboard.down('w');
  // This timer is outside the game event loop: reassert real input, never pose.
  const heartbeat=setInterval(()=>{
@@ -238,10 +206,6 @@ try{
   pendingHeartbeat=page.keyboard.down('w').then(()=>reassertions++,error=>{heartbeatError=String(error);}).finally(()=>{inFlight=false;});
  },450);
  try{await page.waitForTimeout(seconds*1000);}finally{clearInterval(heartbeat);await pendingHeartbeat;await page.keyboard.up('w');}
- if(hoverV3){
-  report.hoverV3.holdWallMs=performance.now()-holdStarted;
-  report.hoverV3.after=await page.locator('#hover-hud').evaluate(e=>({...e.dataset,altitude:Number(document.querySelector('#hover-altitude')?.textContent)}));
- }
  report.input={...(await page.evaluate(()=>window.__belleInputReceipts||{keydowns:0,repeats:0,blurs:0})),reassertions,heartbeatError};
  try{report.browserSchedulerProbe=await page.evaluate(()=>({
   observationWindow:window.__belleObserverWindow?.finish?.()??null,
@@ -286,22 +250,7 @@ try{
  // A reduced-scene or software-browser success is never release approval.
  report.releasePerformanceVerified=false;
  report.baselinePassed=report.passed;
- if(hoverV3){
-  const v=report.hoverV3;
-  v.checks={selectedProfile:v.before.flightPhysics===hoverV3&&v.after.flightPhysics===hoverV3&&stats.settingsAtStart?.vehicle===hoverV3&&stats.settings?.vehicle===hoverV3,
-   nativeMetal:report.renderBackend==='angle-metal'&&/Metal/i.test(report.actualGpu?.renderer||'')&&!/SwiftShader|llvmpipe|software rasterizer/i.test(report.actualGpu?.renderer||''),
-   fullScene:stats.settingsAtStart?.diagnosticReduction===false&&stats.settings?.diagnosticReduction===false,
-   requestedQuality:stats.settingsAtStart?.quality===quality&&stats.settings?.quality===quality,
-   ninetySecondWindow:v.holdWallMs>=seconds*1000&&stats.activeSeconds>=seconds-1,
-   completeSamples:stats.frames===stats.sampledFrames&&stats.droppedFrameSamples===0&&stats.invalidSamples===0&&stats.invalidMetricSamples===0,
-   uninterrupted:stats.visibilityInterruptions===0&&stats.hiddenSeconds===0,
-   boundedFlight:Number.isFinite(v.after.altitude)&&v.after.altitude>=0&&v.after.altitude<=36.5,
-   originalFrameBudget:Number.isFinite(stats.metrics?.frameMs?.p95)&&stats.metrics.frameMs.p95<=50&&stats.over250ms===0,
-   originalInputAndMotion:report.baselinePassed};
-  report.passed=report.baselinePassed&&Object.values(v.checks).every(Boolean);
-  if(!report.passed)report.errors.push('V3 gate failures: '+Object.entries(v.checks).filter(([,ok])=>!ok).map(([name])=>name).join(', '));
- }
- if(mode==='full'&&!hoverV3){
+ if(mode==='full'){
   report.gpsRegression=await checkGpsFullScene({page,expect,game,output,device,renderBackend:report.renderBackend,actualGpu:report.actualGpu,openSettings:settings,
    releaseSourceContext:async()=>{
     // Native ride and sensor checks are complete. Keep every collected error,
@@ -320,7 +269,6 @@ try{
   visible:document.visibilityState,focused:document.hasFocus(),loading:document.querySelector('#loading')?.textContent,
   telemetry:window.__belleStartupProfile?.(),callbacks:window.__belleBrowserClock?.snapshot?.(),links:window.__belleStartupLinks?.()
  })).catch(()=>null);
- if(hoverV3&&page)await page.screenshot({path:resolve(output,'failure.png'),timeout:15000}).catch(()=>{});
 }
 finally{
  report.elapsedWallMs=Date.now()-begin;

@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "priorSourceRevision": "ca26f829f311adc5f39cd6024e7a35938ca627e9",
+  "inputs": {
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "bc112581e1c7c32f4598a6677ed0140d448ad49e",
+      "previousBlob": "17a8eff497df84bbaf6f03d0813c202915f56d13",
+      "edits": [
+        {
+          "offset": 332,
+          "length": 160,
+          "currentText": "import {verifyWarmDrawPrograms,assertWarmProgramIdentity,hasVerifiedWarmProgram,rememberVerifiedWarmProgram,type LandmarkProgram} from './landmarkPrograms.ts';\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2146,
+          "length": 396,
+          "currentText": "/** Compile exactly these existing drawables with the lights of the staged view. */\nexport async function warmTrafficPrograms(renderer:WebGLRenderer,meshes:Object3D[],camera:Camera,scene:Scene){\n if(!meshes.length)return;\n const batch=new IslandWarmupRoot(meshes);\n batch.name='Bridge traffic shader preparation';\n renderer.compile(batch,camera,scene);\n await verifyWarmDrawPrograms(renderer);\n}\n",
+          "previousText": ""
+        },
+        {
+          "offset": 2965,
+          "length": 162,
+          "currentText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D){\n",
+          "previousText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,model?:Object3D){\n"
+        },
+        {
+          "offset": 3222,
+          "length": 583,
+          "currentText": " if(!gl||!renderer.compile||!renderer.info?.programs||typeof gl.getProgramParameter!=='function'||typeof gl.isContextLost!=='function')return false;\n // Preserve strict link/reflection verification on WebKit too: lack of the\n // parallel extension is not proof of readiness. Synchronous calls remain\n // inside the original loading deadline; never substitute a shorter draw.\n const checkCurrent=()=>{checkDeadline();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);if(gl.isContextLost())throw Error('WebGL context lost during island preparation');};\n checkCurrent();\n",
+          "previousText": " if(!gl||!extension||!renderer.compile||!renderer.info?.programs)return false;\n"
+        },
+        {
+          "offset": 3880,
+          "length": 147,
+          "currentText": " const inventory=new Map<LandmarkProgram,{handle:WebGLProgram;reflect:LandmarkProgram['getUniforms']}>();\n const newLinks=new Set<WebGLProgram>();\n",
+          "previousText": " const pending=new Map<WebGLProgram,(typeof renderer.info.programs)[number]>();\n"
+        },
+        {
+          "offset": 4159,
+          "length": 19,
+          "currentText": "   checkCurrent();\n",
+          "previousText": "   checkStartupAbort(signal);\n"
+        },
+        {
+          "offset": 4448,
+          "length": 19,
+          "currentText": "   checkCurrent();\n",
+          "previousText": ""
+        },
+        {
+          "offset": 4471,
+          "length": 858,
+          "currentText": "  for(const candidate of renderer.info.programs){\n   // Three's public declarations do not describe the native wrapper's\n   // linked handle. Validate the actual runtime shape before narrowing.\n   const entry=candidate as unknown as Partial<LandmarkProgram>;\n   if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in island shader inventory');\n   const wrapper=entry as LandmarkProgram;\n   const receipt=inventory.get(wrapper);\n   if(receipt)assertWarmProgramIdentity(wrapper,receipt.handle,receipt.reflect);\n   else inventory.set(wrapper,{handle:wrapper.program,reflect:wrapper.getUniforms});\n  }\n  // Keep the required submission flush for each topology, even if earlier\n  // programs were verified: compile may have submitted other driver work.\n  gl.flush();await yieldStartupTask();checkCurrent();\n",
+          "previousText": "  for(const entry of renderer.info.programs)pending.set(entry.program as WebGLProgram,entry);\n  gl.flush();await yieldStartupTask();\n"
+        },
+        {
+          "offset": 5332,
+          "length": 35,
+          "currentText": " const pending=new Map(inventory);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 5436,
+          "length": 18,
+          "currentText": "  checkCurrent();\n",
+          "previousText": "  checkStartupAbort(signal);\n  if(gl.isContextLost())throw Error('WebGL context lost during island preparation');\n"
+        },
+        {
+          "offset": 5655,
+          "length": 1196,
+          "currentText": "  for(const [entry,{handle,reflect}] of pending){\n   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n   // Reuse only the exact independently verified wrapper/handle in this GPU\n   // epoch. Cached readiness does not renew the inactivity deadline.\n   if(hasVerifiedWarmProgram(epoch,entry,handle)){pending.delete(entry);continue;}\n   if(extension){\n    const complete=gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR);\n    checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);if(!complete)break;\n   }\n   const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);\n   checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n   if(!linked)throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n   // Three r185 initializes both uniform and attribute caches here.\n   reflect.call(entry);checkCurrent();assertWarmProgramIdentity(entry,handle,reflect);\n   rememberVerifiedWarmProgram(epoch,entry,handle,reflect);\n   if(!existing.has(handle)&&!newLinks.has(handle)){newLinks.add(handle);onNewLink();}\n   pending.delete(entry);\n   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkCurrent();sliceStart=performance.now();}\n",
+          "previousText": "  for(const [handle,entry] of pending){\n   if(!gl.getProgramParameter(handle,extension.COMPLETION_STATUS_KHR))break;\n   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n   if(!existing.has(handle))onNewLink();\n   // Prime Three's reflected uniforms and attributes before the first ride.\n   entry.getUniforms();\n   pending.delete(handle);\n   if(performance.now()-sliceStart>=8){await yieldStartupTask();checkStartupAbort(signal);sliceStart=performance.now();}\n"
+        },
+        {
+          "offset": 6928,
+          "length": 248,
+          "currentText": " checkCurrent();\n for(const [entry,{handle,reflect}] of inventory){\n  assertWarmProgramIdentity(entry,handle,reflect);\n  if(!hasVerifiedWarmProgram(epoch,entry,handle))throw Error('Island shader readiness changed before handoff');\n }\n return true;\n",
+          "previousText": " checkStartupAbort(signal);return true;\n"
+        },
+        {
+          "offset": 12990,
+          "length": 134,
+          "currentText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model),cancel.signal);\n",
+          "previousText": "     policies,setShadows,cancel.signal,message=>{checkDeadline();stage=message;},onNewLink,model),cancel.signal);\n"
+        }
+      ]
+    }
+  }
+}

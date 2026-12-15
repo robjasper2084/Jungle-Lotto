@@ -19,6 +19,7 @@ import type {ParkMap, ParkTerrain} from './terrain.ts';
 import './islandTrials.css';
 
 type Hooks = {
+  renderer: T.WebGLRenderer;
   ready(): boolean;
   available(): boolean;
   running(): boolean;
@@ -132,7 +133,7 @@ export class IslandTrials {
   constructor(private scene: T.Scene, private data: ParkMap, private terrain: ParkTerrain, private canvas: HTMLCanvasElement, private hooks: Hooks) {
     this.audio = new TrialAudio({changed: () => this.refreshSound()});
     this.ghostView = new TrialGhostView(scene);
-    this.startPresentation = new TrialStartPresentation(scene, () => this.active && !this.preparing && this.run?.status === 'countdown');
+    this.startPresentation = new TrialStartPresentation(scene, hooks.renderer, () => this.active && !this.preparing && this.run?.status === 'countdown');
     window.addEventListener('pagehide', event => { if (!event.persisted) this.startPresentation.dispose(); });
     try { this.courses = trialCourses(data, terrain); }
     catch (error) { this.courses = []; this.unavailable = error instanceof Error ? error.message : 'Courses could not load.'; }

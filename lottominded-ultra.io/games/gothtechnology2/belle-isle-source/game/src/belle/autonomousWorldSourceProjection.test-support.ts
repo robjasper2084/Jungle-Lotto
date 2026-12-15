@@ -19,8 +19,8 @@ const additions=[
 /** A different source hash is deliberately NOT projected. Existing immutable
  * wildlife and merged-source checks reject that raw candidate as before. */
 export function reviewedAutonomousWorldSource(file:string,bytes:Buffer):Buffer{
- if(file!=='src/belle/world.ts')return bytes;
  bytes=reviewedProductionSource(file,bytes);
+ if(file!=='src/belle/world.ts')return bytes;
  if(blob(bytes)!==AUTONOMOUS_WORLD_INTEGRATED_BLOB)return bytes;
  let text=bytes.toString('utf8');
  for(const addition of additions){

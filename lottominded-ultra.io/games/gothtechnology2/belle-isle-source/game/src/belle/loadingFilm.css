@@ -1,6 +1,16 @@
 #welcome.startup.bridge-cover:after{
  background:linear-gradient(90deg,#07141aab,transparent 70%),linear-gradient(0deg,#06141ccc,transparent 38%),var(--belle-cover,none) center/cover #0c2430;
 }
+/* Keep Skip scenes legible on phones where the toolbar hides text labels. */
+#welcome.startup .cinema-tools:has(#skip-scenes) #startup-next{display:none}
+#welcome.startup .cinema-tools #skip-scenes{
+ font-size:11px;white-space:nowrap;min-width:64px;color:var(--gold);
+}
+@media(max-width:440px){
+ #welcome.startup .cinema-top:has(#skip-scenes){gap:4px}
+ .cinema-top:has(#skip-scenes) .cinema-brand{font-size:0;gap:0;letter-spacing:0}
+ .cinema-top:has(#skip-scenes) .cinema-brand span{display:none}
+}
 #welcome.bridge-cover .cinema-loading-art{visibility:hidden}
 dialog.graphics-recovery[open]{
  position:fixed;inset:0;margin:0;max-width:none;max-height:none;width:100%;height:100%;
@@ -23,18 +33,28 @@ dialog.graphics-recovery[open]{
 }
 #welcome .loading-take{display:none}
 #welcome.film-visible[data-state=loading] .loading-take{
- display:block;position:absolute;left:4.5vw;bottom:151px;max-width:90%;
- font:clamp(27px,4.1vw,63px)/1.07 Georgia,serif;letter-spacing:-.038em;
+ display:block;position:absolute;left:4.5vw;bottom:max(174px,28vh);max-width:90%;
+ font:clamp(27px,4.1vw,63px)/1.07 Georgia,serif;letter-spacing:-.038em;text-wrap:balance;
  text-shadow:0 2px 12px #061421b3;pointer-events:none;
+ opacity:0;transform:translateY(8px);transition:opacity .6s ease,transform .8s ease;
+}
+#welcome.film-visible[data-state=loading] .loading-take.on-screen{opacity:1;transform:none}
+#welcome.film-visible[data-shot=last-light] .loading-take{
+ left:5%;width:90%;bottom:57%;text-align:center;font-size:clamp(40px,min(9vw,12vh),128px);
+ text-shadow:0 2px 8px #07151d99,0 3px 28px #07151d;
 }
 #welcome .loading-take:before{
- content:'BELLE ISLE   /   DETROIT';display:block;font:700 10px Arial,sans-serif;letter-spacing:.27em;
+ content:attr(data-place);display:block;font:700 10px Arial,sans-serif;letter-spacing:.27em;text-transform:uppercase;
  color:#ffda97;margin-bottom:10px;
 }
 #welcome.film-visible[data-state=loading] .cinema-title,
 #welcome.film-visible[data-state=loading] .cinema-loading-art,
 #welcome.film-visible[data-state=loading] .cinema-location{visibility:hidden}
-@media(max-height:500px){#welcome.film-visible[data-state=loading] .loading-take{bottom:84px;font-size:28px}}
+/* The lightweight chooser is useful while the reel is playing.
+   Its image sheet needs no second WebGL context or full vehicle model loads. */
+#welcome.film-visible[data-state=loading] .cinema-ride-picker{visibility:visible}
+#welcome.film-visible[data-state=loading]:has(.cinema-ride-picker[open]) .loading-take{visibility:hidden}
+@media(max-height:500px){#welcome.film-visible[data-state=loading]:not([data-shot=last-light]) .loading-take{bottom:108px;font-size:28px}}
 .entry-dissolve #welcome.startup[data-state=leaving]:after{opacity:0}
 .entry-frame{position:fixed;inset:0;z-index:28;width:100%;height:100%;pointer-events:none;opacity:1;transition:opacity .46s ease}
 .entry-out{opacity:0}

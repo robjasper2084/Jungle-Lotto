@@ -8,10 +8,6 @@ export function speedLimit(r){
  return Math.min(jeff(r.name)?15.64:r.highway==='service'?4.45:11.17,raw>0?raw*(/mph/i.test(r.maxspeed)?.44704:1/3.6):jeff(r.name)?11.17:8.93);
 }
 export function routes(map,city,street,junctions,height){
- const nodes=new Map(),all=[];
- function node(p){const id=p.map(v=>v.toFixed(1)).join('/');
-  if(!nodes.has(id))nodes.set(id,{...point(p),id,arms:new Set(),out:[]});
-  return nodes.get(id)}
  const roads=map.roads.filter(r=>!r.foot&&r.width>=5.3&&r.name!=='Park path'&&
    (jeff(r.name)||r.name==='East Grand Boulevard'||r.points.some(([x,z])=>z>300&&x>0))&&!/Trail|Path/.test(r.name));
  for(const r of city){
@@ -23,6 +19,35 @@ export function routes(map,city,street,junctions,height){
  // Join the two registered centerline sources across their 8.7 m seam.
  if(roads.some(r=>r.name==='East Jefferson Avenue'&&r.points[0][0]===-410.54))
   roads.push({id:'seam',width:14,points:[[-418.33,195.47],[-410.54,191.62]],name:'East Jefferson Avenue'});
+ return laneChains(roads,map,street,junctions,height);
+}
+
+// The commuter lane matcher follows the bridge at its fork. Keep patrols on
+// the actual one-way slip road instead, and include the northern shoreline.
+export function patrolCircuit(map,street,height){
+ const perimeter=new Set(['Riverbank Road','Sunset Drive','Strand Drive','Lakeside Drive']);
+ // Bridge ramps, the parallel Sunset lane, and two dead-end park spurs.
+ const branches=new Set(['657099911','8745620','681806103','8727906','32614102']);
+ const roads=[],intersections=new Set();
+ for(const r of map.roads){
+  // Sunset and Lakeside both cross short canal bridges within the island.
+  if(r.foot||r.width<5.3)continue;
+  if(r.id==='42986448'&&r.highway==='tertiary_link'&&r.oneway===1){
+   roads.push({...r,name:'Sunset Drive'});
+  }else if(perimeter.has(r.name)&&r.oneway===1&&!branches.has(r.id)){
+   roads.push(r);
+  }else if(r.name!=='Park path'){
+   for(const p of r.points)intersections.add(nodeKey(p));
+  }
+ }
+ return laneChains(roads,map,street,[],height,intersections).find(path=>path.loop&&path.length>8000);
+}
+const nodeKey=p=>p.map(v=>v.toFixed(1)).join('/');
+function laneChains(roads,map,street,junctions,height,intersections){
+ const nodes=new Map(),all=[];
+ function node(p){const id=nodeKey(p);
+  if(!nodes.has(id))nodes.set(id,{...point(p),id,arms:new Set(),out:[]});
+  return nodes.get(id)}
  function edge(a,b,r,dir){
   const len=dist(a,b);if(len<.08)return;
   const offset=Math.min(r.width*.25,1.85)+(r.cycleTrack?dir*1.7:0);
@@ -72,7 +97,7 @@ export function routes(map,city,street,junctions,height){
    const l=dist(a,b)||1;q.dx=(b.x-a.x)/l;q.dz=(b.z-a.z)/l;q.pitch=Math.atan2(a.y-b.y,l);
    if(i)length+=dist(p[i-1],q);
    q.s=length;
-   if(q.node?.arms.size>=3){
+   if(q.node&&(q.node.arms.size>=3||intersections?.has(q.node.id))){
     const prev=q.e.prev??q.e,turn=Math.atan2(prev.dx*q.e.dz-prev.dz*q.e.dx,dot(prev,q.e));
     events.push({id:q.node.id,s:q.s-8,at:q.s,turn:Math.abs(turn)>.35?Math.sign(turn):0});
    }

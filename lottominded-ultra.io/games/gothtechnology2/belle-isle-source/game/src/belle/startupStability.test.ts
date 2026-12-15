@@ -1,9 +1,37 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {Group,Mesh,MeshStandardMaterial,BoxGeometry,Texture,ShaderMaterial,Scene,PerspectiveCamera,DirectionalLight} from 'three';
 import {startupPool,startupResource,warmTextureList,warmObjectTextures,ReflectionStartupGate} from './startupWork.ts';
+import {preloadIslandAssets} from './islandPreload.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';import {SceneWarmup} from './sceneWarmup.ts';
 const sleep=(n:number)=>new Promise<void>(r=>setTimeout(r,n));
 const texture=()=>{const t=new Texture({width:2,height:2});return t;};
+test('surface requests yield to playback, stay bounded and stop on skip',t=>{
+ const images:{src:string;crossOrigin:string;fetchPriority:string;onload:()=>void;onerror:()=>void}[]=[];
+ const page={hidden:false};
+ for(const key of ['Image','document']){
+  const old=Object.getOwnPropertyDescriptor(globalThis,key);
+  t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
+ }
+ Object.assign(globalThis,{document:page,Image:class {
+  src='';crossOrigin='';fetchPriority='';onload=()=>{};onerror=()=>{};
+  constructor(){images.push(this);}
+ }});
+ let end=5;
+ const film=Object.assign(new EventTarget(),{currentTime:2,paused:false,readyState:4,
+  buffered:{length:1,start:()=>0,end:()=>end}});
+ const tick=()=>film.dispatchEvent(new Event('timeupdate'));
+ preloadIslandAssets(null)();
+ const stop=preloadIslandAssets(film as unknown as HTMLVideoElement);
+ assert.equal(images.length,0);
+ end=12;tick();tick();assert.equal(images.length,2);
+ assert.equal(images[0].fetchPriority,'low');assert.equal(images[0].crossOrigin,'anonymous');
+ film.paused=true;images[0].onload();assert.equal(images.length,2);
+ film.paused=false;page.hidden=true;tick();assert.equal(images.length,2);
+ page.hidden=false;tick();assert.equal(images.length,3);
+ images[1].onerror();assert.equal(images.length,4);
+ assert.equal(new Set(images.map(img=>img.src)).size,4);
+ stop();tick();images[2].onload();images[3].onerror();assert.equal(images.length,4);
+});
 test('asset pool caps concurrency at three pairs and preserves order',async()=>{let active=0,peak=0;const out=await startupPool(Array.from({length:28},(_,i)=>i),3,async n=>{active++;peak=Math.max(peak,active);await sleep(1);active--;return n*2;});assert.equal(peak,3);assert.deepEqual(out,Array.from({length:28},(_,i)=>i*2));});
 test('pool stops dispatch on first failure and waits for issued operations',async()=>{let started=0,done=0;await assert.rejects(startupPool([0,1,2,3,4,5],2,async n=>{started++;if(n===0)throw Error('load failed');await sleep(5);done++;return n;}),/load failed/);assert(started<=2);assert.equal(done,1);});
 test('pool rejects invalid limits and pre-cancel without starting work',async()=>{let calls=0;const c=new AbortController();c.abort();await assert.rejects(startupPool([1],3,async()=>{calls++;},c.signal));assert.equal(calls,0);await assert.rejects(startupPool([1],0,async()=>1));});
@@ -16,11 +44,41 @@ test('resource deadline disposes late completion instead of publishing stale dat
 });
 test('cancelled resource disposes late data and settles promptly',async()=>{let disposal=0;const c=new AbortController();const p=startupResource(sleep(15).then(()=>1),100,'test',()=>disposal++,c.signal);c.abort(new Error('closed'));await assert.rejects(p,/closed/);await sleep(20);assert.equal(disposal,1);});
 test('successful resource belongs to caller and is not later disposed by timeout',async()=>{let disposal=0;assert.equal(await startupResource(Promise.resolve(4),10,'test',()=>disposal++),4);await sleep(15);assert.equal(disposal,0);});
-test('texture warmup deduplicates references and yields every two submissions',async()=>{const textures=[texture(),texture(),texture(),texture(),texture()];let count=0,yields=0,max=0,batch=0;const renderer={initTexture:()=>{count++;max=Math.max(max,++batch);}};const result=await warmTextureList(renderer,[...textures,textures[0]],undefined,async()=>{yields++;batch=0;});assert.equal(result,5);assert.equal(count,5);assert.equal(yields,2);assert(max<=2);});
+test('texture warmup deduplicates references and yields every two fast submissions',async t=>{
+ t.mock.method(performance,'now',()=>0);
+ const textures=Array.from({length:5},texture);
+ const uploads:Texture[]=[],yieldAfter:number[]=[];
+ const renderer={initTexture:(value:Texture)=>{uploads.push(value);}};
+ const count=await warmTextureList(renderer,[...textures,textures[0]],undefined,async()=>{yieldAfter.push(uploads.length);});
+ assert.equal(count,5);
+ assert.deepEqual(uploads,textures);
+ assert.deepEqual(yieldAfter,[2,4]);
+});
+test('a texture upload reaching four milliseconds yields before the next submission',async t=>{
+ let now=0,uploads=0;
+ t.mock.method(performance,'now',()=>now);
+ const yieldAfter:number[]=[];
+ const renderer={initTexture(){
+  uploads++;
+  now+=uploads===1?4:1;
+ }};
+ const count=await warmTextureList(renderer,Array.from({length:5},texture),undefined,async()=>{yieldAfter.push(uploads);});
+ assert.equal(count,5);
+ assert.deepEqual(yieldAfter,[1,3,5]);
+});
 test('unchanged textures never upload again; modified versions do',async()=>{const t=texture();let count=0;const r={initTexture:()=>{count++;}};await warmTextureList(r,[t]);await warmTextureList(r,[t]);assert.equal(count,1);t.needsUpdate=true;await warmTextureList(r,[t]);assert.equal(count,2);});
 test('texture ownership is renderer-specific',async()=>{const t=texture();let count=0;await warmTextureList({initTexture:()=>{count++;}},[t]);await warmTextureList({initTexture:()=>{count++;}},[t]);assert.equal(count,2);});
 test('framebuffer textures and images not ready yet are not forced into uploads',async()=>{const t=texture();t.isRenderTargetTexture=true;let count=0;await warmTextureList({initTexture:()=>{count++;}},[t,new Texture()]);assert.equal(count,0);});
-test('aborted uploads stop before the next resource and can retry cached work safely',async()=>{const c=new AbortController(),ts=[texture(),texture(),texture()];let count=0;const r={initTexture:()=>{count++;}};await assert.rejects(warmTextureList(r,ts,c.signal,async()=>c.abort()));assert.equal(count,2);await warmTextureList(r,ts);assert.equal(count,3);});
+test('aborted uploads stop before the next resource and can retry cached work safely',async t=>{
+ t.mock.method(performance,'now',()=>0);
+ const c=new AbortController(),ts=[texture(),texture(),texture()];
+ let count=0;
+ const r={initTexture:()=>{count++;}};
+ await assert.rejects(warmTextureList(r,ts,c.signal,async()=>c.abort()));
+ assert.equal(count,2);
+ await warmTextureList(r,ts);
+ assert.equal(count,3);
+});
 test('material and shader uniform textures are collected without drawing or mutating visibility',async()=>{const t=texture(),u=texture(),root=new Group();root.visible=false;root.add(new Mesh(new BoxGeometry(),new MeshStandardMaterial({map:t,roughnessMap:t})),new Mesh(new BoxGeometry(),new ShaderMaterial({uniforms:{a:{value:u},b:{value:[u,t]}}})));let count=0;await warmObjectTextures({initTexture:()=>{count++;}},root);assert.equal(count,2);assert.equal(root.visible,false);});
 test('upload failure is not marked cached and surfaces for honest retry',async()=>{const t=texture();let fail=true,count=0;const r={initTexture:()=>{count++;if(fail)throw Error('GPU refused');}};await assert.rejects(warmTextureList(r,[t]),/GPU refused/);fail=false;await warmTextureList(r,[t]);assert.equal(count,2);});
 test('scene preparation submits textures before shader variants and clears busy after failure',async()=>{const scene=new Scene(),sun=new DirectionalLight();scene.add(sun);scene.add(new Mesh(new BoxGeometry(),new MeshStandardMaterial({map:texture()})));const events:string[]=[],busy:boolean[]=[];const r={initTexture:()=>{events.push('upload');},compileAsync:async()=>{events.push('compile');return scene;}};await new SceneWarmup(r,scene,new PerspectiveCamera(),v=>busy.push(v),async()=>{}).prepare();assert.equal(events[0],'upload');assert.deepEqual(busy,[true,false]);});

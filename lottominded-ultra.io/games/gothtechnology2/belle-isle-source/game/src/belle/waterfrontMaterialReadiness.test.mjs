@@ -1,3 +1,4 @@
+import {reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -12,8 +13,15 @@ import {historicalCollisionSource,collisionSourceBlob} from './stagedLandmarkCol
 import {wildlifeOriginalIntegratedSource} from './wildlifeSourceProjection.test-support.ts';
 import {mergedParentSource} from './mergedSourceProjection.test-support.ts';
 import {reviewedAutonomousWorldSource,AUTONOMOUS_WORLD_INTEGRATED_BLOB,AUTONOMOUS_WORLD_PREVIOUS_BLOB} from './autonomousWorldSourceProjection.test-support.ts';
-import {reviewedProductionSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
-import {reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
+import river from '../../scripts/river-source-projection-20261212.json' with {type:'json'};
+import woodland from '../../scripts/woodland-source-projection-20261212.json' with {type:'json'};
+import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
+import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
+import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
+import {reviewedExplorationSource,reviewedIpadStartupSource} from './productionSourceProjection.test-support.ts';
+import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
+import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
+import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
 
 const bytes=await readFile(new URL('../../public/belle/waterfront-detail.glb',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
@@ -287,7 +295,8 @@ test('merged source qualification rejects undeclared changes in both companion p
  const mutations={
   'src/belle/flightCollision.ts':[
    ['supportRocks===true','supportRocks===false'],
-   ["if(walkRocks&&s.kind==='rock')continue;","if(walkRocks)continue;"],
+   ["if(walkRocks&&(s.kind==='rock'||this.gates.get(s)?.open===1))continue;","if(walkRocks)continue;"],
+   ['this.gates.get(s)?.open===1','this.gates.get(s)?.open!==0'],
   ],
   'src/belle/terrain.ts':[
    ['this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,true)','this.obstacleRay(o,d,max,half,true,this.boxes,this.deckSegments,false)'],
@@ -297,7 +306,7 @@ test('merged source qualification rejects undeclared changes in both companion p
    ['wildlifePreview?createPreviewWater','true?createPreviewWater'],
    ['createWater(scene,renderer,data,terrain,poly,true)','createWater(scene,renderer,data,terrain,poly,false)'],
    ['mirrorBridge(camera,skyLight.sun,quality.effective,quality.ultraActive);',''],
-   ['updateReleasedWildlife(time,x,z);',''],
+   ['updateReleasedWildlife(time,x,z,camera);',''],
   ],
  };
  for(const [file]of mergedParentPins){
@@ -312,10 +321,45 @@ test('merged source qualification rejects undeclared changes in both companion p
  }
 });
 
+test('warmup ownership additions reconstruct exact prior world and reject every edit or unknown byte',async()=>{
+ const file='src/belle/world.ts';
+ assert.deepEqual(Object.keys(warmupOwner.inputs),[file],'The ownership receipt has no other source authority');
+ const pin=warmupOwner.inputs[file],raw=reviewedWoodlandSource(file,await readFile(new URL('../../'+file,import.meta.url))),original=Buffer.from(raw);
+ assert.equal(pin.previousBlob,'f6123b75ea02179f08f5aa3e7fdbf4b12c456833','Previous world authority is immutable');
+ assert.equal(pin.previousBlob,productionProjectionInputs[file].integratedBlob,'Ownership/production pin chain');
+ assert.equal(gpuCandidate.inputs[file],undefined,'Ownership and GPU receipts have separate raw inputs');
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob,'Exact reviewed ownership source');
+ let cursor=0;const sections=[];
+ for(const [index,edit] of pin.edits.entries()){
+  assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>=0&&edit.offset>=cursor&&edit.offset+edit.length<=raw.length,'Valid ownership edit '+index);
+  assert.equal(Buffer.byteLength(edit.currentText),edit.length,'Exact ownership byte length '+index);
+  assert.deepEqual(raw.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText),'Exact ownership preimage '+index);
+  sections.push(raw.subarray(cursor,edit.offset),Buffer.from(edit.previousText));cursor=edit.offset+edit.length;
+  // A removed span has no current preimage: mutate its insertion boundary.
+  const mutated=Buffer.from(raw),offset=Math.min(edit.offset,raw.length-1);mutated[offset]^=1;
+  assert.notDeepEqual(mutated,raw,'Ownership negative control changes bytes '+index);
+  assert.deepEqual(reviewedWarmupOwnerSource(file,mutated),mutated,'Changed ownership edit cannot qualify '+index);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Changed ownership edit cannot enter prior projections '+index);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+ sections.push(raw.subarray(cursor));const restored=Buffer.concat(sections);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob,'Independently reconstructed previous world');
+ assert.deepEqual(reviewedWarmupOwnerSource(file,raw),restored,'Helper preserves every reconstructed byte');
+ assert.deepEqual(reviewedWarmupOwnerSource(file,restored),restored,'Previous source is not projected again');
+ assert.deepEqual(reviewedWarmupOwnerSource('src/belle/unreviewed.ts',raw),raw,'Unknown file cannot use the receipt');
+ const untouched=Buffer.from(raw);untouched[0]^=1;
+ assert(pin.edits.every(edit=>edit.offset>0),'Unknown-byte control lies outside every reviewed edit');
+ for(const mutated of [untouched,Buffer.concat([raw,Buffer.from('\n')])]){
+  assert.deepEqual(reviewedWarmupOwnerSource(file,mutated),mutated,'Unknown ownership input remains unqualified');
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Unknown ownership input cannot enter prior projections');
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+ assert.deepEqual(raw,original,'Ownership projection cannot mutate the runtime source');
+});
+
 test('autonomous additions reconstruct exact original world and reject every unpinned change',async()=>{
  const world=await readFile(new URL('./world.ts',import.meta.url));
- assert.equal(collisionSourceBlob(world),ultraWorldProjectionInput.integratedBlob);
- assert.equal(collisionSourceBlob(reviewedUltraWorldSource('src/belle/world.ts',world)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
+ assert.equal(collisionSourceBlob(reviewedWarmupOwnerSource('src/belle/world.ts',world)),productionProjectionInputs['src/belle/world.ts'].integratedBlob);
  const prior=reviewedProductionSource('src/belle/world.ts',world);
  assert.equal(collisionSourceBlob(prior),AUTONOMOUS_WORLD_INTEGRATED_BLOB);
  const restored=reviewedAutonomousWorldSource('src/belle/world.ts',world);
@@ -344,19 +388,125 @@ test('autonomous additions reconstruct exact original world and reject every unp
 
 test('exact production additions reconstruct their prior pinned bytes and never accept unknown source',async()=>{
  for(const [file,pin] of Object.entries(productionProjectionInputs)){
-  const source=await readFile(new URL('../../'+file,import.meta.url));
-  const raw=reviewedUltraWorldSource(file,source),original=Buffer.from(raw);
-  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,'Exact pre-Ultra production source '+file);
-  const projected=reviewedProductionSource(file,raw);
+  const current=await readFile(new URL('../../'+file,import.meta.url)),original=Buffer.from(current);
+  const raw=reviewedIpadStartupSource(file,current);
+  // A reviewed candidate must pass both exact historical source identities.
+  // Independently reconstruct the intervening bytes before testing the old pin.
+  const candidate=gpuCandidate.inputs[file];
+  let productionRaw=reviewedWarmupOwnerSource(file,raw);
+  if(candidate){
+   assert.equal(collisionSourceBlob(raw),candidate.integratedBlob,'Raw GPU candidate source '+file);
+   assert.equal(candidate.previousBlob,pin.integratedBlob,'GPU/production pin chain '+file);
+   let cursor=0;const sections=[];
+   for(const edit of candidate.edits){
+    assert(Number.isSafeInteger(edit.offset)&&Number.isSafeInteger(edit.length)&&edit.length>=0&&edit.offset>=cursor&&edit.offset+edit.length<=raw.length);
+    assert.deepEqual(raw.subarray(edit.offset,edit.offset+edit.length),Buffer.from(edit.currentText),'GPU candidate preimage '+file);
+    sections.push(raw.subarray(cursor,edit.offset),Buffer.from(edit.previousText));cursor=edit.offset+edit.length;
+    if(edit.length){
+     const mutated=Buffer.from(raw);mutated[edit.offset]^=1;
+     assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Unknown GPU preimage cannot qualify '+file);
+    }
+   }
+   sections.push(raw.subarray(cursor));productionRaw=Buffer.concat(sections);
+   assert.equal(collisionSourceBlob(productionRaw),candidate.previousBlob,'Exact intermediate source '+file);
+  }
+  assert.equal(collisionSourceBlob(productionRaw),pin.integratedBlob,'Raw reviewed production source '+file);
+  assert.equal(collisionSourceBlob(reviewedProductionSource(file,productionRaw)),pin.previousBlob,'Original production-only projection '+file);
+  const projected=reviewedProductionSource(file,current);
   assert.equal(collisionSourceBlob(projected),pin.previousBlob,'Original reviewed source '+file);
-  assert.deepEqual(raw,original);
-  const changed=Buffer.concat([raw,Buffer.from('\n')]);
+  assert.deepEqual(current,original);
+  const changed=Buffer.concat([current,Buffer.from('\n')]);
   assert.deepEqual(reviewedProductionSource(file,changed),changed,'Unknown input must remain unqualified '+file);
   for(const edit of pin.edits){
    if(!edit.length)continue;
-   const mutated=Buffer.from(raw);mutated[edit.offset]^=1;
+   const mutated=Buffer.from(productionRaw);mutated[edit.offset]^=1;
    assert.deepEqual(reviewedProductionSource(file,mutated),mutated,'Changed preimage cannot qualify '+file);
   }
+ }
+});
+
+test('only exact forest staging and gate edits reconstruct the previous production sources',async()=>{
+ const previous={'src/belle/flightCollision.ts':'cdb6976473be63a7f9ac029ea388b6c4e7778d4d','src/belle/world.ts':warmupOwner.inputs['src/belle/world.ts'].integratedBlob};
+ assert.deepEqual(Object.keys(woodland.inputs),Object.keys(previous));
+ for(const [file,pin] of Object.entries(woodland.inputs)){
+  const raw=reviewedRiverSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+  assert.equal(pin.previousBlob,previous[file]);
+  const restored=reviewedWoodlandSource(file,raw);
+  assert.equal(collisionSourceBlob(restored),previous[file]);
+  assert.deepEqual(reviewedWoodlandSource(file,restored),restored);
+  for(const offset of [...pin.edits.map(e=>e.offset),raw.length-1]){
+   const mutated=Buffer.from(raw);mutated[offset]^=1;
+   assert.deepEqual(reviewedWoodlandSource(file,mutated),mutated);
+   assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+  }
+ }
+});
+
+test('the iPad startup edits preserve exact historical inputs and reject mutations',async()=>{
+ for(const [file,pin] of Object.entries(ipadStartup.inputs)){
+  const raw=reviewedUltraWorldSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+  assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
+  const previous=reviewedIpadStartupSource(file,raw);
+  assert.equal(collisionSourceBlob(previous),pin.previousBlob,file);
+  assert.deepEqual(reviewedIpadStartupSource(file,previous),previous);
+  for(const offset of [0,...pin.edits.map(edit=>edit.offset),raw.length-1]){
+   const mutated=Buffer.from(raw);mutated[offset]^=1;
+   assert.deepEqual(reviewedIpadStartupSource(file,mutated),mutated);
+  }
+ }
+});
+
+test('only the five river exploration additions reconstruct the exact shoreline world',async()=>{
+ const file='src/belle/world.ts',pin=exploration.inputs[file];
+ const raw=reviewedIpadStartupSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+ assert.deepEqual(Object.keys(exploration.inputs),[file]);
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+ assert.equal(pin.previousBlob,shore.inputs[file].integratedBlob);
+ assert.equal(pin.edits.length,5);
+ assert(pin.edits.every(edit=>edit.previousText===''&&edit.length>0));
+ const restored=reviewedExplorationSource(file,raw);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ assert.deepEqual(reviewedExplorationSource(file,restored),restored);
+ for(const offset of [0,...pin.edits.flatMap(e=>[e.offset-1,e.offset,e.offset+e.length-1,e.offset+e.length]),raw.length-1]){
+  const mutated=Buffer.from(raw);mutated[offset]^=1;
+  assert.deepEqual(reviewedExplorationSource(file,mutated),mutated);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+});
+
+test('only the shoreline loader scene argument reconstructs the exact river source',async()=>{
+ const file='src/belle/world.ts',pin=shore.inputs[file];
+ assert.deepEqual(Object.keys(shore.inputs),[file]);
+ assert.deepEqual(pin.edits,[{offset:9520,length:6,currentText:',scene',previousText:''}]);
+ const raw=reviewedExplorationSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+ assert.equal(pin.previousBlob,river.inputs[file].integratedBlob);
+ const restored=reviewedShoreSource(file,raw);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ assert.deepEqual(restored,Buffer.from(raw.toString().replace('loadShoreRockSkins(renderer,scene)','loadShoreRockSkins(renderer)')));
+ for(const offset of [0,9519,9520,9521,9522,9523,9524,9525,9526,raw.length-1]){
+  const mutated=Buffer.from(raw);mutated[offset]^=1;
+  assert.deepEqual(reviewedShoreSource(file,mutated),mutated);
+  assert.deepEqual(reviewedProductionSource(file,mutated),mutated);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
+ }
+});
+
+test('only the three reviewed river edits reconstruct the forest world source',async()=>{
+ const file='src/belle/world.ts',pin=river.inputs[file];
+ assert.deepEqual(Object.keys(river.inputs),[file]);
+ assert.equal(pin.edits.length,3);
+ const raw=reviewedShoreSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+ assert.equal(collisionSourceBlob(raw),pin.integratedBlob);
+ assert.equal(pin.previousBlob,woodland.inputs[file].integratedBlob);
+ const restored=reviewedRiverSource(file,raw);
+ assert.equal(collisionSourceBlob(restored),pin.previousBlob);
+ for(const offset of [...pin.edits.map(e=>e.offset),raw.length-1]){
+  const mutated=Buffer.from(raw);mutated[offset]^=1;
+  assert.deepEqual(reviewedRiverSource(file,mutated),mutated);
+  assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
  }
 });
 
@@ -365,7 +515,7 @@ test('eight Ultra additions reconstruct the exact production world and reject un
  assert.equal(collisionSourceBlob(raw),ultraWorldProjectionInput.integratedBlob);
  const production=reviewedUltraWorldSource(file,raw);
  assert.equal(collisionSourceBlob(production),ultraWorldProjectionInput.previousBlob);
- assert.equal(collisionSourceBlob(production),productionProjectionInputs[file].integratedBlob);
+ assert.equal(collisionSourceBlob(production),ipadStartup.inputs[file].integratedBlob);
  assert.deepEqual(raw,saved);assert.deepEqual(reviewedUltraWorldSource(file,production),production);
  assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),'d5c61693b4c4cd4be9e7d580f2942b5a958338f1');
  for(const edit of ultraWorldProjectionInput.edits){

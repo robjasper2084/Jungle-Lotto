@@ -15,6 +15,7 @@ export function makeParkingBayScene(scene,terrain){
  const line=new T.MeshBasicMaterial({name:'Parking stall edge lines',color:0xd7d3bd,
   polygonOffset:true,polygonOffsetFactor:-2});
  const bays=new Map();
+ let rebuildCount=0;
  scene.add(group);
  function appendStrip(positions,indices,bay,start,end,halfWidth){
   const div=Math.max(1,Math.ceil((end-start)/2)),offset=positions.length/3;
@@ -44,6 +45,7 @@ export function makeParkingBayScene(scene,terrain){
   group.add(object);
  }
  function rebuild(){
+  rebuildCount++;
   for(const object of [...group.children]){
    if(object.isMesh)object.geometry.dispose();
    group.remove(object);
@@ -64,7 +66,20 @@ export function makeParkingBayScene(scene,terrain){
    bays.set(bay.id,bay);
    rebuild();
   },
+  // Initialization knows every scheduled reservation at once. Register in
+  // the same insertion order as repeated ensure() calls, but build both
+  // original mesh buffers only after the final reservation. Materials,
+  // vertex/index order, normals, draw calls and runtime ensure() stay intact.
+  ensureMany(reservations){
+   let changed=false;
+   for(const bay of reservations){
+    if(!bay||bays.has(bay.id))continue;
+    bays.set(bay.id,bay);changed=true;
+   }
+   if(changed)rebuild();
+  },
   get count(){return bays.size;},
+  get rebuildCount(){return rebuildCount;},
   dispose(){
    for(const node of group.children)if(node.isMesh)node.geometry.dispose();
    group.removeFromParent();asphalt.dispose();line.dispose();bays.clear();

@@ -1,0 +1,66 @@
+name: Belle river canyon and creature verification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/belle-river-exploration.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/authoredRiverBed.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/detroitRiverBedFoam.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/natureAudio.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverPilot.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/swimShelf.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/productionSourceProjection.test-support.ts'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterfrontMaterialReadiness.test.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/river-exploration-source-projection-20261212.json'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverExploration*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverExploration/**'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverCanyonBed*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/riverMonster*'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/river-exploration-browser-smoke.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/fixtures/river-exploration.*'
+permissions:
+  contents: read
+concurrency:
+  group: river-canyon-verification-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  component:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install locked game and browser dependencies
+        run: |
+          npm ci
+          npm ci --prefix ../..
+          node ../../node_modules/playwright/cli.js install --with-deps chromium
+      - name: Check source, terrain, vessel clearance and encounter timing
+        run: |
+          npm run check
+          npm run test:river-exploration
+          node --test src/belle/canalRealism.test.ts src/belle/waterfrontMaterialReadiness.test.mjs
+      - name: Render the actual canyon and creature component
+        env:
+          BELLE_PLAYWRIGHT_PACKAGE: ${{ github.workspace }}/lottominded-ultra.io/games/gothtechnology2/package.json
+        run: node scripts/river-exploration-browser-smoke.mjs
+      - name: Build candidate without deploying
+        env:
+          VITE_BELLE_RIVER_REALISM: '1'
+          VITE_BELLE_RIVER_EXPLORATION: '1'
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: river-canyon-creature-component-evidence
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/river-exploration/
+          if-no-files-found: warn
+          retention-days: 7
