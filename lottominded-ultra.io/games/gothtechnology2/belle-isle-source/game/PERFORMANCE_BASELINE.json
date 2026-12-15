@@ -1,4 +1,17 @@
 {
+  "localUltraM1Weather20261215": {
+    "model": "GPT-6 Codex",
+    "hardware": "Physical iPad13,4, iPadOS 27.0.1, Safari",
+    "method": "Private HTTP, Pages flags, weather diagnostics, Ultra, 60 FPS cap, scripted Onewheel from Jefferson Avenue",
+    "runs": [
+      { "source": "6dbb90aa", "seconds": 90.2, "metres": 1243.02, "frames": 1582, "observedFPS": 17.54, "p95Ms": 82, "maxMs": 158, "over250Ms": 0, "calmMist": 0 },
+      { "source": "2410df8e", "seconds": 90.175, "metres": 1042.11, "frames": 1129, "observedFPS": 12.52, "p95Ms": 107, "maxMs": 219, "over250Ms": 0, "calmMist": 32 },
+      { "source": "ebfc0167", "seconds": 90.249, "metres": 1042.11, "frames": 1129, "observedFPS": 12.51, "p95Ms": 109, "maxMs": 253, "over250Ms": 1, "calmMist": 0 }
+    ],
+    "weatherTransitionsPassed": true,
+    "skyWorkerDecoded": [2048, 1024],
+    "met60Fps": false
+  },
   "liveUltraM1iPad20261215": {
     "source": "2410df8e555715d33ee757a06177fbd4b0df6084",
     "model": "GPT-6 Codex",

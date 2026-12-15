@@ -1,5 +1,23 @@
 # Belle Isle test evidence
 
+## M1 iPad weather and sky verification · 2026-12-15
+
+GPT-6 Codex ran 90-second Onewheel rides on a physical iPad13,4 in Safari on iPadOS 27.0.1. Private builds used the Pages flags and public game assets. All 24 original Vite JavaScript and CSS assets matched the public hashes. The local HTML lacked the Pages music destination. A local SHA-256 implementation verified the GLBs on HTTP. All rides used Ultra with the 60 FPS cap, 1791 × 1110 drawing buffer at startup, full adaptive scale, shadows and all three Ultra architecture textures. The test restored the saved settings.
+
+| Local build | Distance | Average FPS | p95 | Longest frame | Calm mist |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Particle fix 6dbb90aa | 1,243 m | 17.54 | 82 ms | 158 ms | 0 |
+| Original 2410df8e | 1,042 m | 12.52 | 107 ms | 219 ms | 32 |
+| Particle and sky fixes ebfc0167 | 1,042 m | 12.51 | 109 ms | 253 ms | 0 |
+
+The last two rides covered the same four locations in 1,129 frames each. Median draws fell from 440 to 439. Both spent a median of 40 ms in CPU render submission alone. One frame exceeded 250 ms in the combined build. These rides missed 60 FPS. The earlier public result and the longer local route cannot isolate the effect of either change.
+
+On both updated builds, 8 m/s wind and a storm with no wind each submitted 32 mist instances. Clear weather at 2 and 3 m/s and fog at 1.5 m/s submitted none. Rain stayed visible during the storm.
+
+The public relative HDR path returned 404. The worker now resolves the same pinned file as the main loader. The pinned response matched the expected hash and size of 4,434,394 bytes. A separate Safari startup check observed the worker returning the 2048 × 1024 sky and 512 × 256 reflection probe while island models loaded. The local sky tests compared the pixels and texture sampling with the fallback. No startup speedup was established.
+
+TypeScript and all 36 focused weather, sky and asset checks passed. The full Windows suite encountered three frame-target fixture failures at symbolic link creation (EPERM) and a separate wildlife test that assumes a Unix path for a synthetic profile. Three optional CPU benchmarks were skipped. The original checks and performance limits remain in place.
+
 ## Ultra Cinematic on the live M1 iPad · 2026-12-15
 
 GPT-6 Codex tested public build 2410df8e before the local mist change. Safari on the physical iPad13,4 verified the deployment manifest and HTML hash, then loaded main-BctWvtMU.js. The game was playable in 44.41 seconds with the opening scenes skipped. The automated Onewheel ride started at Jefferson Avenue with the 60 FPS cap. Ultra was active with all three architecture textures resident at both endpoints. The test restored the previous graphics preference.
