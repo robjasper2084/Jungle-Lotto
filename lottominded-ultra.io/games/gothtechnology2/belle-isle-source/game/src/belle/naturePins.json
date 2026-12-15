@@ -1,0 +1,60 @@
+{
+  "commit": "309801918649a6a5f9ff4385027ebd05948794c2",
+  "base": "https://raw.githubusercontent.com/robjasper2084/Jungle-Lotto/309801918649a6a5f9ff4385027ebd05948794c2/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/",
+  "files": [
+    {
+      "source": "aquatic/scales.webp",
+      "path": "assets/scales-BlDXdpnb.webp",
+      "bytes": 2820962,
+      "sha256": "474f6e52d6f6ba046400902624b949728c174a245288472ca1bda2522050bdcc"
+    },
+    {
+      "source": "aquatic/relief.webp",
+      "path": "assets/relief-CuDwu8fz.webp",
+      "bytes": 812634,
+      "sha256": "754586229ab4659950778ae74a017ce17239446c7c639733e80d7b04dfda4a7d"
+    },
+    {
+      "source": "aquatic/flora.webp",
+      "path": "assets/flora-YKhpTvPL.webp",
+      "bytes": 2010742,
+      "sha256": "ad618af2836e9476cd69bb79a4e53f3da07fe4388b5f9809047ab35f02fa2408"
+    },
+    {
+      "source": "freshwater/lake.webp",
+      "path": "assets/lake-Df7pt2CW.webp",
+      "bytes": 1069002,
+      "sha256": "c559e5742f9d6dd29ec8f603145f61252e6bb40325866c3d04e03168a2cb2b59"
+    },
+    {
+      "source": "freshwater/river.webp",
+      "path": "assets/river-JJ-yvS51.webp",
+      "bytes": 412076,
+      "sha256": "3be4f983bbfb036f2a423a3684978fd537a693060a7647f1bb62a5b7bc94c6ee"
+    },
+    {
+      "source": "deerWhitetail.webp",
+      "path": "assets/deerWhitetail-DGsk7GaG.webp",
+      "bytes": 1107748,
+      "sha256": "596423ed29b48bd08056ccc9b2fbfd0ed734b19e6a275c74d72f5ffdfffeebf5"
+    },
+    {
+      "source": "shoreTextures/hf-beach-sand.webp",
+      "path": "assets/hf-beach-sand-DJ4PPIXO.webp",
+      "bytes": 1724336,
+      "sha256": "62f6e5e51a20a33a218519f5cdca1476960addb3e620e4811d0c2d056a93a2cf"
+    },
+    {
+      "source": "riverExploration/detroit-river-monster.glb",
+      "path": "assets/detroit-river-monster-LTPFsLS9.glb",
+      "bytes": 1319808,
+      "sha256": "f7beca553b6d3bdf8a16d9d2b0fae4c6e16bc16b97ff5dcc4835f792d2aa30cb"
+    },
+    {
+      "source": "riverExploration/river-canyon-limestone-basecolor.jpg",
+      "path": "assets/river-canyon-limestone-basecolor-BCRv1UhK.jpg",
+      "bytes": 1060457,
+      "sha256": "9be063d4bcde554fb79e096a8cb22f6b8366f50a4b15874138427b8807567155"
+    }
+  ]
+}
