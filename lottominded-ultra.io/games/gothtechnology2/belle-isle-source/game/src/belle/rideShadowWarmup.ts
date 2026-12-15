@@ -56,6 +56,35 @@ export function primeMetalPipelines(renderer:WebGLRenderer,scene:Scene,bridgeVie
  }
 }
 
+// Native cold-view preparation retains the existing covered hull and road
+// draws, but never waits on intermediate batches. All submitted work is
+// covered by the caller's unchanged final native completion check.
+function submitNativeColdView(renderer:WebGLRenderer,scene:Scene,view:Camera,epoch:AbortSignal,extra:Object3D[]){
+ const gl=renderer.getContext(),draw=renderer.renderBufferDirect;
+ const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
+ const scissor=renderer.getScissor(new Vector4()),clipped=renderer.getScissorTest();
+ const shadow=renderer.shadowMap,auto=shadow.autoUpdate,needs=shadow.needsUpdate;
+ const forced=extra.filter(o=>o.parent&&o.frustumCulled);
+ let submitted=0;
+ assertPreparationEpoch(renderer,epoch);
+ try{
+  shadow.autoUpdate=false;shadow.needsUpdate=false;
+  renderer.setRenderTarget(null);renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
+  for(const object of forced)object.frustumCulled=false;
+  renderer.renderBufferDirect=function(camera,world,geometry,material,object,group){
+   draw.call(this,camera,world,geometry,material,object,group);
+   if(camera===view&&world===scene&&renderer.getRenderTarget()===null&&++submitted%16===0)gl.flush();
+  };
+  renderer.render(scene,view);
+  gl.flush();
+  assertPreparationEpoch(renderer,epoch);
+ }finally{
+  for(const object of forced)object.frustumCulled=true;
+  renderer.renderBufferDirect=draw;shadow.autoUpdate=auto;shadow.needsUpdate=needs;
+  renderer.setRenderTarget(target,face,level);renderer.setScissor(scissor);renderer.setScissorTest(clipped);
+ }
+}
+
 // A private preparation camera can request prelinking for one covered view.
 // Consume it before yielding so the restore-to-spawn pass stays unchanged.
 const prelinkViews=new WeakMap<Camera,{coldView:boolean;extra:Object3D[]}>();
@@ -128,10 +157,12 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
     await yieldStartupTask();
     assertPreparationEpoch(renderer,epoch);
     await warmTrafficPrograms(renderer,[...prelink],launchView,scene,true);
-    // On cold bridge and berth views Metal can defer pipeline creation until the
-    // full draw's fence. Prime native bindings in covered batches only here.
+    // Keep the longer bounded helper software-only. Native cold views submit
+    // their covered bindings without waiting; the original final fence owns
+    // completion, including these submissions.
     if(queued?.coldView){
-     await prepareCoveredLaunchPrograms(renderer,scene,rider,launchView,true,queued.extra);
+     if(softwareStartup)await prepareCoveredLaunchPrograms(renderer,scene,rider,launchView,true,queued.extra);
+     else submitNativeColdView(renderer,scene,launchView,epoch,queued.extra);
     }
     await yieldStartupTask();
     assertPreparationEpoch(renderer,epoch);
