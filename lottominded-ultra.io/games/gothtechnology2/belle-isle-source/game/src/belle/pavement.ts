@@ -33,7 +33,7 @@ export async function addPavement(scene:T.Scene,materials:Record<string,T.Materi
   const g=createPavementGeometry(buffer,part,meta.stride);
   roadContact.add(g);
   const mesh=new T.Mesh(g,materials[part.kind]);mesh.name='Joined island pavement · '+part.kind;
-  mesh.receiveShadow=true;limitGroundDrawRange(mesh,part.ranges);scene.add(mesh);
+  mesh.receiveShadow=true;limitGroundDrawRange(mesh,part.ranges,true);scene.add(mesh);
  }
  return {triangles:meta.triangles,bytes:meta.bytes};
 }

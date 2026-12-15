@@ -200,3 +200,32 @@ body.belle-float.on-hoverbike #hover-notice{bottom:calc(var(--floor) + 94px);lin
  body.belle-float #reference-hud .reference-readout{width:clamp(96px,17vw,110px);padding:4px;font-size:10px}
  body.belle-float.on-hoverbike #hover-hud:not([data-vehicle=corleo]) .hover-lighting{left:calc(var(--left-edge) + 162px);top:calc(var(--top-edge) + 59px)}
 }
+/* Keep the solo flight readouts clear of the fixed joystick and toolbar.
+ * Saved controls and the timed course have their own layout. */
+@media(orientation:landscape) and (max-height:520px){
+ body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
+  left:48%;top:var(--top-edge);transform:translateX(-50%);width:clamp(164px,25vw,218px)
+ }
+}
+@media(orientation:landscape) and (max-width:700px){
+ body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
+  left:var(--left-edge);top:calc(var(--top-edge) + 102px);transform:none;width:166px;padding:1px 4px
+ }
+ body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-lighting{
+  left:calc(var(--left-edge) + 174px);top:calc(var(--top-edge) + 111px)
+ }
+ body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-actions{
+  left:calc(48% - 70px);transform:none;width:140px;display:grid;grid-template-columns:repeat(3,44px);gap:4px
+ }
+ body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial)[data-joystick-mode] #jasper-avionics:not(.belle-hud-control){
+  left:auto;right:var(--right-edge);transform:none;bottom:calc(var(--floor) + 124px);max-width:64vw
+ }
+ body.belle-float.on-hoverbike.touch-controls:not(.coop-playing):not(.island-trial)[data-joystick-mode] #hover-notice{
+  max-width:140px;bottom:calc(var(--floor) + 95px)
+ }
+}
+/* Hit targets take precedence over the transparent floating stick surface. */
+body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud .hover-cruise:not(.belle-hud-control){z-index:6}
+body.belle-float.on-hoverbike.touch-controls #camera-capture>#hero-cam-record{
+ box-sizing:border-box;max-width:98px;white-space:normal;overflow-wrap:anywhere;padding-inline:6px
+}

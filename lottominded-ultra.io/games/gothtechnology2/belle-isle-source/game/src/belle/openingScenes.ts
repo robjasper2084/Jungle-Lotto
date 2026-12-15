@@ -43,16 +43,51 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
  }).catch(()=>{}); // Keep the accessible text title if its artwork is unavailable.
  const tablet=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
  const saveData=(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData;
+ // The title is a fragmented H.264 MP4. Append its original segments as
+ // one stream so the browser never has to seek through remote fragments.
+ const logoCodec='video/mp4; codecs="avc1.64002a"';
+ let logoUrl:string|undefined;
+ function prepareLogo(url:string){
+  if(tablet||typeof MediaSource==='undefined'||!MediaSource.isTypeSupported(logoCodec)){
+   logo.src=url;return;
+  }
+  const media=new MediaSource(),src=URL.createObjectURL(media);
+  logoUrl=src;
+  const fallback=()=>{
+   if(logoUrl!==src)return;
+   URL.revokeObjectURL(src);logoUrl=undefined;
+   logo.src=url;sync();
+  };
+  media.addEventListener('sourceopen',async()=>{
+   try{
+    const response=await fetch(url);
+    if(!response.ok)throw Error('Title movie unavailable');
+    const data=await response.arrayBuffer();
+    if(logoUrl!==src||media.readyState!=='open')return;
+    const buffer=media.addSourceBuffer(logoCodec);
+    buffer.addEventListener('error',fallback,{once:true});
+    buffer.addEventListener('updateend',()=>{
+     if(logoUrl===src&&media.readyState==='open')media.endOfStream();
+    },{once:true});
+    buffer.appendBuffer(data);
+   }catch{fallback();}
+  },{once:true});
+  logo.src=src;
+ }
  function playback(video:HTMLVideoElement,file:string,active:boolean){
   if(screen.hidden||screen.dataset.state==='leaving'){
    if(video.hasAttribute('src')){
     video.pause();video.removeAttribute('src');video.load();
     video.classList.remove('playing');
    }
+   if(video===logo&&logoUrl){URL.revokeObjectURL(logoUrl);logoUrl=undefined;}
    return;
   }
   if(!active||video.ended||video.error){video.pause();return;}
-  if(!video.hasAttribute('src'))video.src=new URL(import.meta.env.VITE_REEL_BASE+file,document.baseURI).href;
+  if(!video.hasAttribute('src')){
+   const url=new URL(import.meta.env.VITE_REEL_BASE+file,document.baseURI).href;
+   if(video===logo)prepareLogo(url);else video.src=url;
+  }
   if(video.paused)void video.play().catch(()=>{/* Posters remain usable if autoplay is blocked. */});
  }
  // Let the iPad finish compiling before decoding the menu videos.

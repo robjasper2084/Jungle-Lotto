@@ -83,3 +83,11 @@ test('the warmed world sun skips empty mesh and instance depth draws only during
  assert.equal(f.renderer.renderBufferDirect,f.original);
  f.geometry.dispose();f.material.dispose();target.dispose();depth.dispose();batch.dispose();
 });
+
+test('empty static colour ranges skip only a warmed draw and resume on the next visible view',()=>{
+ const {geometry,material,env,draw,draws}=setup();
+ const obj=new T.Mesh(geometry,material);
+ geometry.setDrawRange(0,0);draw(obj);assert.equal(draws.length,0);
+ env.playing=false;draw(obj);env.playing=true;
+ geometry.setDrawRange(0,3);draw(obj);assert.equal(draws.length,2);
+});

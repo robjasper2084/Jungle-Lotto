@@ -1,5 +1,53 @@
 # Belle Isle test evidence
 
+## Wildlife production port · December 14, 2026
+
+GPT-6 ported the wildlife changes from `27494f40` onto production `01d9e13b`. The production school planner and fishing session remain intact. The source now registers both new fish tests in the wildlife suite. The branch-specific results below describe the original development checkout.
+
+- TypeScript, the deer body reproduction check, 73 focused tests and 66 additional shoreline and world checks passed. The focused 77-module Vite build preserved all four binary assets byte for byte. A Chromium WebGL check exercised both animated and frozen poses, including two instanced walleye.
+- The Windows wildlife suite passed 176 of 177 tests. The existing CPU cleanup diagnostic uses a hardcoded POSIX key for a path built with platform-specific resolve. Its test file passed all 12 checks with Node's POSIX path module. The diagnostic and assertions are unchanged.
+- These are preflight results. Production publication and live iPad measurements require separate verification.
+
+## Freshwater fish · December 14, 2026
+
+GPT-6 updated the local `upgrade-redesign-deer-20261214` branch based on `0fa632cb31`. The eight existing fish species now have Blender meshes, moving gills, jaws, fins and tails. Loading starts on approach. The original meshes cover loading, failures and the two distant native school levels. Species selection, population and habitat plans are unchanged.
+
+- Blender 5.2.1 reopened the packed scene independently. All eight meshes have four animated shape keys plus Basis, two textures are packed and the start and end vertex positions match within 0.0001 model units for each action.
+- The focused Node suite passed 127 tests with no skips or failures, including 53 fish and aquatic tests and 74 shared material and deer tests. The new tests check the binary layout, motion, close and distant pools, one shared asset request, catch orientation and disposal. TypeScript passed with `tsc --noEmit`.
+- A focused production Vite build of the six entry points transformed 68 modules. Both WebPs and the animation cache matched the source bytes. Chromium with SwiftShader rendered an animated instanced walleye pair and reproduced the same image when the clock stopped. All six rendering paths installed the new meshes with no WebGL errors. The offline viewer was checked at desktop and phone viewport sizes. The 20-second, 1280 × 720 video decoded successfully.
+- These were isolated scene checks. The full island build, physical device frame times and production deployment were outside this run.
+
+### Texture origin and authoring
+
+Higgsfield generated two high-quality 2K sheets with GPT Image 2.6 from the supplied bass and multi-species references. The game ships WebP encodes at quality 88 and effort 6. The user's reference photos stay outside the game.
+
+| Sheet | Job | Original PNG SHA-256 |
+| --- | --- | --- |
+| lake | `89019af6-1010-4e65-a369-59780ebeb31a` | `79bdc188fa3fa6eaca1f09d084e4f96ddbde544045aed209ecfd3485ae28d319` |
+| river | `ed4aa7fd-244e-404b-8576-f70cb6d8d667` | `50c25f31f8f083f59a15189771a2b619c08ca437533a15b17d01865730444c13` |
+
+To reproduce the editable scene and motion cache, run these commands from the game directory with Blender 5.2.1 and a fresh output directory.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/companion-authoring/freshwater/build_fish.py -- src/belle/freshwater fish-export
+blender --background --factory-startup --disable-autoexec fish-export/Belle-Isle-Fish.blend --python-exit-code 1 --python scripts/companion-authoring/freshwater/verify.py
+```
+
+The meshes use the two source sheets in `src/belle/freshwater`. Keep the generated `swim.bin` and `swim.json` together when updating the game. The viewer and video use the runtime shader and the same baked animation data.
+
+## White-tailed deer · December 14, 2026
+
+GPT-6 worked on the deer in the local `upgrade-redesign-deer-20261214` checkout based on `0fa632cb31`. The animal mesh and material are shared by the Nature Center meadow and four forest clearings. No world staging, collision, behavior or release files changed.
+
+- The original frontal render showed the eyes outside the cheek. The rebuilt contour and forward-facing lids place their inner corners inside the cheek. The first texture projection repeated the nose under the jaw and stretched the crown. The revised projection confines the nose to its own surface and blends the profile around the jaw.
+- `node --test src/belle/deer*.test.* src/belle/realisticMaterials.test.ts` passed 74 tests with zero failures or skips. This includes shared image loading across five concurrent habitats, eye and ear attachment, grazing and fleeing, hoof contact, culling, material reuse, buffer limits and unchanged meadow fixtures.
+- TypeScript passed with `tsc --noEmit`. The offline mesh builder passed `node ../tools/build-deer-body.mjs --check`. A focused Vite production build of `src/belle/deerHerd.mjs` emitted a byte-identical 2,048 × 2,048 WebP with a content hash. All game source references resolve relative to the deer module.
+- Chromium with SwiftShader rendered the game herd under fixed preview lighting from the front, side and three-quarter views and in a grazing pose. The offline comparison viewer passed input and layout checks at 1024 × 800 and 390 × 844 with reduced motion. These checks used an isolated scene. Full gameplay performance, physical devices and production deployment remain untested.
+
+### Texture origin
+
+Higgsfield job `af965620-a428-4260-b4ef-c83105ddcf8d` generated one 2K sheet with GPT Image 2.6 on high quality from the user-supplied close-up of a doe. The source PNG has SHA-256 `41edf96c16b692fdadedf6fea6e461d8eb3a929d4f93006d419c982e9d1b3c3d`. The game uses a WebP encode at quality 88, effort 6. The profile, frontal face, flank fur and ear interior each occupy one quadrant. The game derives the white coat and preserves the original fawn spot pattern in the shader. Only the generated texture ships. No reference photos are bundled.
+
 ## Chrysler 300 V8 · local · 2026-12-14
 
 Codex (GPT-6). The generic sport loop had one pitch curve and no distinct exhaust under load. Rendered two original clips from synthesized V8 pulses and the existing ElevenLabs sport texture. The user’s references guided the 5.7 HEMI tuning. No video audio was bundled.
