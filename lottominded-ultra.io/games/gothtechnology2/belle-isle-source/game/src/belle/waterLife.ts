@@ -1,3 +1,4 @@
+import {fishGeometry,fishMaterial,onFishApproach} from './freshwaterFish.ts';
 import {skin} from './zSkins.mjs';
 import {createFountainLighting,FOUNTAIN_COLOR_UNIFORMS} from './fountainLighting.ts';
 import {addScottDetails} from './fountainDetail.ts';
@@ -28,10 +29,22 @@ export function addKoi(scene:T.Scene){
  const tails=new T.InstancedMesh(colored(tailGeometry,0xd89d60),material,KOI_COUNT);bodies.frustumCulled=tails.frustumCulled=false;group.add(bodies,tails);
  bodies.instanceMatrix.setUsage(T.DynamicDrawUsage);tails.instanceMatrix.setUsage(T.DynamicDrawUsage);
  const body=new T.Object3D(),tail=new T.Object3D(),joint=new T.Matrix4();let last=-Infinity;
- return {update(time:number,x:number,z:number){group.visible=Math.hypot(x-1336,z-1143)<100;if(!group.visible||time-last<1/30)return;last=time;
-  for(let i=0;i<KOI_COUNT;i++){const p=koiPose(i,time);body.position.set(p.x-1336,p.y,p.z-1143);body.rotation.y=p.yaw;body.scale.setScalar(p.size);body.updateMatrix();bodies.setMatrixAt(i,body.matrix);tail.position.set(0,0,-.29);tail.rotation.y=p.tail;tail.updateMatrix();joint.multiplyMatrices(body.matrix,tail.matrix);tails.setMatrixAt(i,joint);}
-  bodies.instanceMatrix.needsUpdate=tails.instanceMatrix.needsUpdate=true;
- },stats:{fish:KOI_COUNT,draws:2}};
+ const clock={value:0},stats={fish:KOI_COUNT,draws:2};
+ const approach=onFishApproach(art=>{
+  if(!group.parent)return;
+  bodies.geometry.dispose();bodies.geometry=fishGeometry(art,'Koi','z',.88);
+  bodies.material=fishMaterial(art,1,clock);
+  tails.removeFromParent();tails.geometry.dispose();tails.dispose();material.dispose();
+  stats.draws=1;
+ });
+ return {update(time:number,x:number,z:number){group.visible=Math.hypot(x-1336,z-1143)<100;
+  if(!group.visible)return;
+  approach();clock.value=time;
+  if(time-last<1/30)return;last=time;
+  for(let i=0;i<KOI_COUNT;i++){const p=koiPose(i,time);body.position.set(p.x-1336,p.y,p.z-1143);body.rotation.y=p.yaw;body.scale.setScalar(p.size);body.updateMatrix();bodies.setMatrixAt(i,body.matrix);if(!tails.parent)continue;tail.position.set(0,0,-.29);tail.rotation.y=p.tail;tail.updateMatrix();joint.multiplyMatrices(body.matrix,tail.matrix);tails.setMatrixAt(i,joint);}
+  bodies.instanceMatrix.needsUpdate=true;
+  if(tails.parent)tails.instanceMatrix.needsUpdate=true;
+ },stats};
 }
 
 /** Transparent sorting uses the native sphere centre from the first rendered

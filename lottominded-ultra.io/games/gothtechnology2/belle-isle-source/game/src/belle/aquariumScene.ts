@@ -1,3 +1,4 @@
+import {fishGeometry,fishMaterial,onFishApproach,lakeFish} from './freshwaterFish.ts';
 import * as T from 'three';
 import {aquariumLocal,type AquariumLayout} from './aquarium.ts';
 import type {LocalLightPool} from './localLighting.ts';
@@ -43,13 +44,41 @@ export function addAquariumLife(scene:T.Scene,c:AquariumLayout,localLights:Local
  const colors=[0x99b8ae,0xa99d69,0x728c89,0x72849b];for(let i=0;i<count;i++){body.setColorAt(i,new T.Color(colors[i%4]));tails.setColorAt(i,new T.Color(colors[i%4]));}
  const lighting=localLights.registerInterior([-23,0,23].map(v=>({position:[0,4.6,-v],color:0xc4dbc6,intensity:8,distance:32,decay:1.6})),group);
  const dummy=new T.Object3D(),pos=new T.Vector3();let last=-1;
- return{update(time:number,x:number,z:number){const local=aquariumLocal(c,x,z);group.visible=Math.abs(local.u)<26&&Math.abs(local.v)<58;lighting.request(group.visible);if(!group.visible||time-last<1/30)return;last=time;
+ const clock={value:0};
+ let schools:T.InstancedMesh[]|undefined;
+ const approach=onFishApproach(art=>{
+  if(!group.parent)return;
+  const coat=fishMaterial(art,0,clock);
+  coat.emissive.setHex(0x253d36);coat.emissiveIntensity=.28;
+  schools=lakeFish.map(name=>{
+   const bank=new T.InstancedMesh(fishGeometry(art,name),coat,habitats.length);
+   bank.name=name+' · aquarium';bank.frustumCulled=false;bank.count=0;
+   bank.instanceMatrix.setUsage(T.DynamicDrawUsage);group.add(bank);return bank;
+  });
+  for(const mesh of [body,tails,eyes,fins]){
+   mesh.removeFromParent();mesh.dispose();mesh.material.dispose();
+  }
+  body.geometry.dispose();eyes.geometry.dispose();tailGeo.dispose();last=-Infinity;
+ });
+ return{update(time:number,x:number,z:number){const local=aquariumLocal(c,x,z);group.visible=Math.abs(local.u)<26&&Math.abs(local.v)<58;lighting.request(group.visible);
+  if(!group.visible)return;
+  approach();clock.value=time;
+  if(time-last<1/30)return;last=time;
   for(let i=0;i<count;i++){const h=habitats[Math.floor(i/4)],phase=time*(.22+(i%3)*.035)+i*2.17,du=-Math.sin(phase)*h.ru,dv=Math.cos(phase)*h.rv,yaw=Math.atan2(dv,du),length=.19+(i%4)*.025;
    pos.set(h.u+Math.cos(phase)*h.ru,1.65+(i%4)*.18+Math.sin(phase*1.3)*.08,-h.v-Math.sin(phase)*h.rv);
-   dummy.position.copy(pos);dummy.rotation.set(0,yaw,Math.sin(phase*.7)*.025);dummy.scale.set(length,.09,.065);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);
+   dummy.position.copy(pos);dummy.rotation.set(0,yaw,Math.sin(phase*.7)*.025);if(schools){
+    dummy.scale.setScalar(length*2+.14);dummy.updateMatrix();
+    schools[i%4].setMatrixAt(Math.floor(i/4),dummy.matrix);continue;
+   }
+   dummy.scale.set(length,.09,.065);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);
    for(let side=0;side<2;side++){const flank=side===0?-.058:.058;dummy.position.set(pos.x+Math.cos(yaw)*length*.72+Math.sin(yaw)*flank,pos.y+.025,pos.z-Math.sin(yaw)*length*.72+Math.cos(yaw)*flank);dummy.rotation.set(0,yaw,0);dummy.scale.setScalar(1);dummy.updateMatrix();eyes.setMatrixAt(i*2+side,dummy.matrix);}
    dummy.position.set(pos.x,pos.y+.065,pos.z);dummy.rotation.set(0,yaw,0);dummy.scale.set(.75,.65,.65);dummy.updateMatrix();fins.setMatrixAt(i,dummy.matrix);
    dummy.position.set(pos.x-Math.cos(yaw)*length,pos.y,pos.z+Math.sin(yaw)*length);dummy.rotation.set(0,yaw+Math.sin(time*6+i)*.22,0);dummy.scale.setScalar(.9);dummy.updateMatrix();tails.setMatrixAt(i,dummy.matrix);
-  }body.instanceMatrix.needsUpdate=true;tails.instanceMatrix.needsUpdate=true;eyes.instanceMatrix.needsUpdate=true;fins.instanceMatrix.needsUpdate=true;
+  }
+  if(schools){
+   for(const bank of schools){bank.count=habitats.length;bank.instanceMatrix.needsUpdate=true;}
+   return;
+  }
+  body.instanceMatrix.needsUpdate=true;tails.instanceMatrix.needsUpdate=true;eyes.instanceMatrix.needsUpdate=true;fins.instanceMatrix.needsUpdate=true;
  }};
 }
