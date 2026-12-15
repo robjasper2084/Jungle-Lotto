@@ -15,6 +15,7 @@ const levels={info:1,warning:2,critical:3};
 /** At most one line may play or wait for decoding. A cancelled load cannot
  * speak after dismount, pause, or a more urgent alert. */
 export class JasperSpeech {
+ get speaking(){return !!this.active?.voice;}
  private active?:{level:number;voice?:AudioBufferSourceNode};
  private greeted=false;
  private context:AudioContext;
