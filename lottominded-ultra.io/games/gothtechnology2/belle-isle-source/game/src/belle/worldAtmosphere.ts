@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {atmosphereShader,windVertex,weatherAtmosphereShader} from './atmosphereShaders.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
+import {supportsRoofSnow,roofSnowProgramKey,roofSnowShader} from './roofSnow.ts';
 import {snowSurfaceName,snowSurfaceShader} from './detroitObservedWeather.ts';
 import {mapleColorWindVertex,mapleShadowWindVertex,prepareMapleShadowWind,updateMapleShadowWind} from './mapleShadowWind.ts';
 import {physicalLighting} from './physicalLighting.ts';
@@ -98,11 +99,18 @@ export class WorldAtmosphere {
     const result=atmosphereShader(shader.vertexShader,shader.fragmentShader,T.ShaderChunk.lights_fragment_begin,pointPool,guardSpotLighting);
     shader.vertexShader=result.vertex;shader.fragmentShader=result.fragment;
    }
-   const weather=getWorldWeather(this.scene);if(weather){Object.assign(shader.uniforms,weather.uniforms);shader.fragmentShader=weatherAtmosphereShader(shader.fragmentShader);if(weather.liveEarthSurface&&snowSurfaceName(material.name))shader.fragmentShader=snowSurfaceShader(shader.fragmentShader);}
+   const weather=getWorldWeather(this.scene);if(weather){Object.assign(shader.uniforms,weather.uniforms);shader.fragmentShader=weatherAtmosphereShader(shader.fragmentShader);if(weather.liveEarthSurface){
+    if(snowSurfaceName(material.name))shader.fragmentShader=snowSurfaceShader(shader.fragmentShader);
+    if(supportsRoofSnow(material.name)){
+     shader.fragmentShader=roofSnowShader(shader.fragmentShader);
+     shader.uniforms.belleRoofSnowCoverage=weather.uniforms.belleLiveSnowCover;
+    }
+   }}
   };
   registerSharedGeometryShader(material,compile);
   registerAtmosphereProgram(material,this,!!wind,compile);
-  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':'');const weather=getWorldWeather(this.scene);const local=weather&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;return weather?.liveEarthSurface&&snowSurfaceName(material.name)&&!local.includes('|live-snow-v1')?local+'|live-snow-v1':local;};material.needsUpdate=true;
+  material.customProgramCacheKey=()=>{const base=inherited?identity:identity+'|belle-pbr-v1|belle-height-fog-clouds-v2'+(wind?.crownPhase?'|maple-color-wind-v1':wind?'|wind':'');const weather=getWorldWeather(this.scene);const local=weather&&!base.includes('|belle-local-weather-v1')?base+'|belle-local-weather-v1':base;if(weather?.liveEarthSurface&&supportsRoofSnow(material.name))return roofSnowProgramKey(local,true);
+   return weather?.liveEarthSurface&&snowSurfaceName(material.name)&&!local.includes('|live-snow-v1')?local+'|live-snow-v1':local;};material.needsUpdate=true;
  }
  update(time:number,direction:T.Vector3,coverage:number,day:number,overcast:number,quality:string,reduced:boolean,xr:boolean){
   this.flush();const budget=presentationBudget(quality,xr);

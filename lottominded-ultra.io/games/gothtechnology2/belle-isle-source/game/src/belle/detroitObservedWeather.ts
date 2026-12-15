@@ -1,3 +1,4 @@
+import {reportedSnowStrength} from './snowPrecipitation.ts';
 import type {WeatherSettings} from './weatherState.ts';
 
 export type ObservedWeather=Readonly<{
@@ -18,9 +19,13 @@ const speedUnits={'wmoUnit:km_h':1/3.6,'wmoUnit:m_s-1':1,'wmoUnit:kt':.514444};
 const degrees={'wmoUnit:degree_(angle)':1,'wmoUnit:degree':1};
 export function parseObservedWeather(p:Record<string,unknown>):ObservedWeather{
  const text=typeof p.textDescription==='string'?p.textDescription.toLowerCase():'';
- const groups=Array.isArray(p.presentWeather)?p.presentWeather.map(x=>String(obj(x)?.weather??'').toLowerCase()):[];
+ const groups=Array.isArray(p.presentWeather)?p.presentWeather.map(x=>{
+  const item=obj(x);
+  return [item?.modifier,item?.weather].filter(Boolean).join(' ').toLowerCase();
+ }):[];
+ const codes=Array.isArray(p.presentWeather)?p.presentWeather.map(x=>String(obj(x)?.rawString??'').toUpperCase()):[];
  const condition=[text,...groups].join(' ');
- const snow=/\bsnow\b|\bsnow showers?\b|\bsnow grains?\b/.test(condition),rain=/\brain\b|\bdrizzle\b/.test(condition),freezing=/\bfreezing (rain|drizzle)\b/.test(condition);
+ const snow=reportedSnowStrength(codes,condition)>0,rain=/\brain\b|\bdrizzle\b/.test(condition)||codes.some(code=>/RA|DZ/.test(code)),freezing=/\bfreezing (rain|drizzle)\b/.test(condition);
  const fog=/\bfog\b|\bmist\b/.test(condition),thunder=/\bthunderstorm\b|\bthunderstorms\b/.test(condition);
  const precipitation:ObservedWeather['precipitation']=freezing?'freezing-rain':snow&&rain?'mixed':snow?'snow':rain?'rain':/\b(clear|fair|cloudy|overcast|sunny|fog|mist)\b/.test(condition)?'none':'unknown';
  // A visual intensity category, not a measured instantaneous rain rate.

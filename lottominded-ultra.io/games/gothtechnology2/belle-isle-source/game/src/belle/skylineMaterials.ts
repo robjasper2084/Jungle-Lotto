@@ -4,7 +4,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Keep mapped silhouettes. Beyond legibility of the silver rings, substitute
 // filtered floor bands and batch the three opaque wall meshes by vertex tint.
-function cityLod(root:T.Object3D){
+type LiveHorizon={enabled:{value:number};color:{value:T.Color}};
+function cityLod(root:T.Object3D,liveHorizon?:LiveHorizon){
  const walls:T.Mesh[]=[],rings:T.Mesh[]=[];
  root.traverse(o=>{
   if(!(o instanceof T.Mesh))return;
@@ -23,7 +24,7 @@ function cityLod(root:T.Object3D){
  if(!combined)return;
  const source=walls[0].material as T.MeshStandardMaterial,mat=source.clone();
  mat.color.set(0xffffff);mat.vertexColors=true;mat.onBeforeCompile=source.onBeforeCompile;
- mat.customProgramCacheKey=()=> 'city-batch-v1';
+ mat.customProgramCacheKey=()=> liveHorizon?'city-batch-v2-live-horizon':'city-batch-v1';
  const far=new T.Mesh(combined,mat),near=new T.Group(),lod=new T.LOD();
  far.name='Detroit atmospheric skyline';lod.position.set(-3087,90,1949);
  root.add(lod);lod.addLevel(near,0);lod.addLevel(far,1250,.09);
@@ -31,7 +32,7 @@ function cityLod(root:T.Object3D){
  for(const mesh of [...walls,...rings])near.attach(mesh);
 }
 /** Continuous facade LOD. Mapped silhouettes never swap or disappear. */
-export function dressDetroitSkyline(root:T.Object3D,night:{value:number}){
+export function dressDetroitSkyline(root:T.Object3D,night:{value:number},liveHorizon?:LiveHorizon){
  const seen=new Set<T.Material>();
  root.traverse(o=>{
   if(!(o instanceof T.Mesh))return;
@@ -44,10 +45,11 @@ export function dressDetroitSkyline(root:T.Object3D,night:{value:number}){
    material.roughness=glass?.34:.83;material.metalness=glass?.24:.03;material.envMapIntensity=.7;
    material.onBeforeCompile=shader=>{
     shader.uniforms.cityNight=night;shader.uniforms.cityGlassKind={value:glass?1:0};
+    if(liveHorizon){shader.uniforms.cityLiveHorizon=liveHorizon.enabled;shader.uniforms.cityHorizonColor=liveHorizon.color;}
     shader.vertexShader='varying vec3 cityWorld;varying vec3 cityNormal;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
 cityWorld=(modelMatrix*vec4(transformed,1.)).xyz;
 cityNormal=normalize(mat3(modelMatrix)*objectNormal);`);
-    shader.fragmentShader='varying vec3 cityWorld;varying vec3 cityNormal;uniform float cityNight;uniform float cityGlassKind;\n'+shader.fragmentShader;
+    shader.fragmentShader='varying vec3 cityWorld;varying vec3 cityNormal;uniform float cityNight;uniform float cityGlassKind;\n'+(liveHorizon?'uniform float cityLiveHorizon;uniform vec3 cityHorizonColor;\n':'')+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
 float cityGlass=cityGlassKind;
 #ifdef USE_COLOR
@@ -93,12 +95,14 @@ totalEmissiveRadiance+=interior*cityLit*cityNight*.95;
      .replace('#include <opaque_fragment>',`
 outgoingLight+=vec3(.17,.27,.37)*sheen*tower*mix(.16,1.,cityGlass)*(1.-cityNight)*smoothstep(10.,155.,cityWorld.y);
 float veil=.32*(1.-exp(-cityRange*.00029));
-outgoingLight=mix(outgoingLight,mix(vec3(.29,.40,.54),vec3(.013,.023,.047),cityNight),veil);
+vec3 veilTint=mix(vec3(.29,.40,.54),vec3(.013,.023,.047),cityNight);
+${liveHorizon?'if(cityLiveHorizon>.5)veilTint=cityHorizonColor;':''}
+outgoingLight=mix(outgoingLight,veilTint,veil);
 #include <opaque_fragment>`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectSpecular*=1.-cityNight*.8;');
    };
-   material.customProgramCacheKey=()=>'detroit-facades-lod-v2-'+Number(glass);material.needsUpdate=true;
+   material.customProgramCacheKey=()=>'detroit-facades-lod-v2-'+Number(glass)+(liveHorizon?'-live-horizon':'');material.needsUpdate=true;
   }
  });
- if(root.name.startsWith('Detroit skyline'))cityLod(root);
+ if(root.name.startsWith('Detroit skyline'))cityLod(root,liveHorizon);
 }

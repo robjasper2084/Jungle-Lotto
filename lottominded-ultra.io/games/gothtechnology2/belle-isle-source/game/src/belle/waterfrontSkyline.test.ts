@@ -5,6 +5,7 @@ import * as T from 'three';
 import type {ParkMap} from './terrain.ts';
 import {addWaterfrontSkyline,excludeWaterfrontSkylineSites,waterfrontSkylineSiteReceipts} from './waterfrontSkyline.ts';
 import coastGuard from './coastGuardLayout.json' with {type:'json'};
+import {dressDetroitSkyline} from './skylineMaterials.ts';
 
 test('the Windsor backdrop leaves the conservatory and aquarium footprints open',()=>{
  const map:ParkMap=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8'));
@@ -57,4 +58,36 @@ test('staging and rollback keep the two production footprints clear',()=>{
  assert(read().every(site=>site.known&&site.attached&&site.vertices===0&&site.exclusionOwned===true));
  handle.rollback();
  assert.deepEqual(read(),before);
+});
+
+test('live skyline veil shares a mutable horizon uniform without material rebuilds',()=>{
+ const night={value:.2},horizon={enabled:{value:0},color:{value:new T.Color('#ffba77')}};
+ const root=new T.Group(),legacyRoot=new T.Group();
+ const make=(group:T.Group,name:string)=>{
+  const mat=new T.MeshStandardMaterial();mat.name=name;
+  group.add(new T.Mesh(new T.BoxGeometry(2,4,2),mat));return mat;
+ };
+ const glass=make(root,'Detroit reflective blue glass'),stone=make(root,'Detroit limestone');
+ const legacy=make(legacyRoot,'Detroit reflective blue glass');
+ dressDetroitSkyline(root,night,horizon);dressDetroitSkyline(legacyRoot,night);
+ const compile=(m:T.MeshStandardMaterial)=>{
+  const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0];
+  m.onBeforeCompile(shader,{} as T.WebGLRenderer);return shader;
+ };
+ const a=compile(glass),b=compile(stone),c=compile(legacy);
+ for(const shader of [a,b]){
+  assert.equal(shader.uniforms.cityLiveHorizon,horizon.enabled);
+  assert.equal(shader.uniforms.cityHorizonColor,horizon.color);
+  assert.equal(shader.uniforms.cityNight,night);
+  assert.match(shader.fragmentShader,/if\(cityLiveHorizon>\.5\)veilTint=cityHorizonColor/);
+ }
+ assert.equal(c.uniforms.cityLiveHorizon,undefined);
+ assert.doesNotMatch(c.fragmentShader,/cityHorizonColor/);
+ assert.notEqual(glass.customProgramCacheKey(),legacy.customProgramCacheKey());
+ const version=glass.version;
+ horizon.enabled.value=1;horizon.color.value.set('#182f52');
+ assert.equal(a.uniforms.cityLiveHorizon.value,1);
+ assert.equal(b.uniforms.cityHorizonColor.value.getHexString(),'182f52');
+ assert.equal(glass.version,version);
+ for(const group of [root,legacyRoot])group.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();(o.material as T.Material).dispose();}});
 });
