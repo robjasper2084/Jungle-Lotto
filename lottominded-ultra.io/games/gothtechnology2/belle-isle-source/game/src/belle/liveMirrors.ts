@@ -199,7 +199,7 @@ class MirrorSet{
 export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,mode:string,rear:number,height:number,seat=0,split=false){
  if(!(renderer instanceof T.WebGLRenderer)||renderer.xr?.isPresenting||renderer.getRenderTarget()||!Number.isFinite(p.x+p.y+p.z+p.headingY))return;
  const canvas=renderer.domElement;
- if(!enabled){for(const mesh of glass)mesh.visible=false;canvas.dataset.liveMirrors='off';return;}
+ if(!enabled){for(const mesh of glass)mesh.visible=false;if(canvas.dataset.liveMirrors!=='off')canvas.dataset.liveMirrors='off';return;}
  let all=sets.get(renderer);
  if(!all){all=new Map();sets.set(renderer,all);}
  let rig=all.get(seat);
@@ -223,7 +223,8 @@ export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,
    renderer.setRenderTarget(null);
    rig.next=now+(split?155:rig.size.z<720?105:72);
    rig.lastMode=mode;rig.lastHeading=p.headingY;
-   canvas.dataset.liveMirrors=mode;canvas.dataset.mirrorFrame=String(++rig.frames);
+   if(canvas.dataset.liveMirrors!==mode)canvas.dataset.liveMirrors=mode;
+   canvas.dataset.mirrorFrame=String(++rig.frames);
   }
   rig.material.uniforms.ratio.value=rig.size.z/rig.size.w;
   if(mode==='car')for(const mesh of glass){mesh.visible=true;mesh.material.uniforms.feed.value=rig.target.texture;}
