@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Yellow perch",
+    "sheet": 0,
+    "hz": 1.65,
+    "vertices": 986,
+    "indices": 5148,
+    "offset": 0,
+    "tailTravel": 0.2982
+  },
+  {
+    "name": "Smallmouth bass",
+    "sheet": 0,
+    "hz": 1.2,
+    "vertices": 862,
+    "indices": 4512,
+    "offset": 136504,
+    "tailTravel": 0.2982
+  },
+  {
+    "name": "Bluegill",
+    "sheet": 0,
+    "hz": 1.92,
+    "vertices": 922,
+    "indices": 4830,
+    "offset": 255864,
+    "tailTravel": 0.2982
+  },
+  {
+    "name": "Largemouth bass",
+    "sheet": 0,
+    "hz": 1.1,
+    "vertices": 902,
+    "indices": 4740,
+    "offset": 383540,
+    "tailTravel": 0.2982
+  },
+  {
+    "name": "Emerald shiner",
+    "sheet": 1,
+    "hz": 2.4,
+    "vertices": 722,
+    "indices": 3834,
+    "offset": 508476,
+    "tailTravel": 0.2982
+  },
+  {
+    "name": "Walleye",
+    "sheet": 1,
+    "hz": 0.94,
+    "vertices": 862,
+    "indices": 4494,
+    "offset": 608560,
+    "tailTravel": 0.2982
+  },
+  {
+    "name": "Lake sturgeon",
+    "sheet": 1,
+    "hz": 0.64,
+    "vertices": 990,
+    "indices": 4689,
+    "offset": 727884,
+    "tailTravel": 0.2982
+  },
+  {
+    "name": "Koi",
+    "sheet": 1,
+    "hz": 0.83,
+    "vertices": 818,
+    "indices": 4218,
+    "offset": 863984,
+    "tailTravel": 0.2982
+  }
+]

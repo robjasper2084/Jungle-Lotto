@@ -1,3 +1,4 @@
+import {fishGeometry,fishMaterial,onFishApproach,lakeFish} from './freshwaterFish.ts';
 import {FixedSceneryGroup} from './fixedSceneryGroup.ts';
 import {skin as coatFish} from './zSkins.mjs';
 import * as T from 'three';
@@ -31,7 +32,7 @@ export function fishingReel(){
 /** Species-shaped fish with coloured flank markings, translucent rayed fins and scale relief. */
 export function caughtFish(school=false){
  const nx=school?24:64,ny=school?10:32;
- // Only the catch root moves. Its four species switch visibility.
+ // Keep the four visibility roots stable while the animated meshes load.
  const group=school?new T.Group():new FixedSceneryGroup();group.name='Freshwater catch';
  const shapes=FISH.map((species,index)=>{
   const fish=new T.Group(),verts:number[]=[],normals:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
@@ -61,5 +62,29 @@ export function caughtFish(school=false){
   const mouth=new T.Mesh(new T.TorusGeometry(.024,.004,5,16),new T.MeshStandardMaterial({color:0x9a9e79,roughness:.5}));mouth.rotation.y=Math.PI/2;mouth.position.x=.499;fish.add(mouth);
   fish.scale.setScalar(species.cm/121);fish.visible=false;group.add(fish);if(!school)applyRealisticMaterials(fish);return fish;
  });let current=-1;
- return {group,show(index:number){if(index===current)return;current=index;shapes.forEach((o,i)=>o.visible=i===index);},update(time:number){group.rotation.y+=Math.sin(time*2)*.0008;}};
+ const clock={value:0};
+ const approach=onFishApproach(art=>{
+  const material=fishMaterial(art,0,clock);
+  for(const [index,shape] of shapes.entries()){
+   const old=new Set<T.Material>();
+   shape.traverse(o=>{
+    if(o instanceof T.Mesh||o instanceof T.Line){
+     o.geometry.dispose();
+     for(const m of Array.isArray(o.material)?o.material:[o.material])old.add(m);
+    }
+   });
+   for(const m of old)m.dispose();
+   shape.clear();
+   shape.add(new T.Mesh(fishGeometry(art,lakeFish[index],'x',1.21),material));
+  }
+  // The catch root may have a stationary camera and cached world matrix.
+  group.updateWorldMatrix(true,true);
+ });
+ return {group,show(index:number){
+  if(!school)approach();
+  if(index===current)return;current=index;shapes.forEach((o,i)=>o.visible=i===index);
+ },update(time:number){
+  clock.value=time*.62;
+ }};
+
 }

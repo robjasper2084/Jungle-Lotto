@@ -1,3 +1,4 @@
+import {fishGeometry,fishMaterial,onFishApproach,lakeFish} from './freshwaterFish.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {caughtFish} from './fishingModels.ts';
@@ -33,8 +34,19 @@ export function swimFish(scene:T.Scene){
   mesh.name=FISH[i].name+' · swimming';mesh.count=0;scene.add(mesh);
   return mesh;
  });
+ const approach=onFishApproach(art=>{
+  if(!banks.some(bank=>bank.parent))return;
+  const skin=fishMaterial(art,0,time);
+  for(const [index,bank] of banks.entries()){
+   bank.geometry.dispose();
+   bank.geometry=fishGeometry(art,lakeFish[index],'x',1.21);
+   bank.material=skin;bank.computeBoundingSphere();
+  }
+  coat.dispose();
+ });
  let last=-Infinity;
  return (t:number,groups:Shoal[])=>{
+  if(groups.length)approach();
   time.value=t;
   if(groups.length&&Math.abs(t-last)<1/15)return;
   last=groups.length?t:-Infinity;
