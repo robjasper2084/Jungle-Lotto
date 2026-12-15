@@ -86,23 +86,29 @@ export function chryslerPassenger(parent:T.Object3D,asset:GLTF){
  const mixer=new T.AnimationMixer(dog);
  mixer.clipAction(sit).play();mixer.setTime(0);
  dog.position.y+=.617-skinBounds(dog,parent).min.y;
+ const tail=required(dog,'tail'),neck=required(dog,'neck');
+ const tailRest=tail.quaternion.clone(),neckRest=neck.quaternion.clone();
  const base=head.quaternion.clone(),turn=quaternion(),up=vector(),worldQ=quaternion();
- let t=0;
+ let t=0,attention=0;
  return {
   dog,
   bounds:()=>bounds(skinBounds(dog,parent)),
-  update(dt:number,steer:number,reduced:boolean){
+  update(dt:number,steer:number,reduced:boolean,rearLeft=0,rearRight=0){
    const step=Number.isFinite(dt)?T.MathUtils.clamp(dt,0,.1):0;
-   head.quaternion.copy(base);
+   head.quaternion.copy(base);neck.quaternion.copy(neckRest);tail.quaternion.copy(tailRest);
    if(reduced){t=0;mixer.setTime(0);}else{t+=step;mixer.update(step);}
-   base.copy(head.quaternion);
+   base.copy(head.quaternion);neckRest.copy(neck.quaternion);tailRest.copy(tail.quaternion);
+   const alert=Math.max(rearLeft,rearRight);
+   attention=reduced?0:T.MathUtils.lerp(attention,.58*rearRight-.30*rearLeft,1-Math.exp(-step*4));
    if(!reduced){
     // Transform cabin up to the authored neck joint's coordinate system.
     up.set(0,1,0).applyQuaternion(parent.getWorldQuaternion(worldQ));
     up.applyQuaternion(head.parent!.getWorldQuaternion(worldQ).invert());
-    const glance=-.27*(1-Math.cos(t*.72))+.09*T.MathUtils.clamp(steer,-1,1);
+    const glance=attention-.27*(1-Math.cos(t*.72))+.09*T.MathUtils.clamp(steer,-1,1);
     head.quaternion.premultiply(turn.setFromAxisAngle(up,glance));
-    head.rotateX(.024*Math.sin(t*1.62));
+    head.rotateX(.042*Math.sin(t*1.62)-.085*alert);
+    neck.rotateX(.027*Math.sin(t*2.64));
+    tail.rotateZ((.12+.23*alert)*Math.sin(6.35*t));
    }
    invalidateAnimatedShadow(dog);
   },

@@ -9,7 +9,7 @@ export async function loadZ(bytes){
 export function liveZ(){
  if(!template)return null;
  const root=new T.Group(),rig=template.clone(true);root.add(rig);
- root.userData.raceZ=true;
+ root.name='Sea Creature';root.userData.raceZ=true;
  const get=n=>rig.getObjectByName(n),canopies=[],lamps=[];
  const glow=document.createElement('canvas');glow.width=glow.height=128;
  const cx=glow.getContext('2d'),grad=cx.createRadialGradient(64,64,0,64,64,64);
@@ -41,7 +41,7 @@ export function liveZ(){
   node.add(glint,beam,beam.target);beam.target.position.set(0,-2,7);
   lamps.push({node,beam,glint});
  }
- for(const m of materials.values())if(/Rosso|Race enamel/i.test(m.name))skin(m,'Rosso');
+ for(const m of materials.values())if(/Rosso|Race enamel/i.test(m.name))skin(m,'Sea Creature');
  const rotor=get('Impeller'),hatch=get('Hatch');
  const parts=['FoilL','FoilR','ElevatorL','ElevatorR','StickL','StickR','DepthNeedle','SpeedNeedle'].map(get);
  const switches=[],thumbs=[],locks=[get('LatchL'),get('LatchR')];

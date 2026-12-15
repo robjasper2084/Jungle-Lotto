@@ -4,6 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {batchRigidChildren} from '../coop/batchRigid.ts';
 import {loadStartupBytes} from '../startupAssets.ts';
 import {isCockpitPresentationMesh} from './cockpitPresentation.ts';
+import {installDetroit} from './detroitPanels.ts';
 import {JetsonCockpitController} from './vendor/JetsonCockpitController.js';
 import {JetsonVariantSystem} from './vendor/JetsonVariantSystem.js';
 import {createJetsonRide,type JetsonInput} from './jetsonRide.ts';
@@ -56,12 +57,13 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
  showcaseLights.forEach(light=>light.removeFromParent());
  let variants:JetsonVariantSystem|undefined,cockpit:JetsonCockpitController|undefined,mixer:T.AnimationMixer|undefined,batches:ReturnType<typeof batchRigidChildren>|undefined;
  let jetson:VehicleModel['jetson'];
+ let disposeArt:(()=>void)|undefined;
  let disposed=false,firstPersonView=false;let rider:T.Object3D=model,head:T.Object3D|undefined;const heads:T.Object3D[]=[];
- const dispose=()=>{if(disposed)return;disposed=true;root.removeFromParent();mixer?.stopAllAction();mixer?.uncacheRoot(model);batches?.dispose();jetson?.dispose();variants?.dispose();cockpit?.dispose();for(const s of skeletons)s.dispose();for(const m of materials.values())m.dispose();};
+ const dispose=()=>{if(disposed)return;disposed=true;root.removeFromParent();mixer?.stopAllAction();mixer?.uncacheRoot(model);batches?.dispose();disposeArt?.();jetson?.dispose();variants?.dispose();cockpit?.dispose();for(const s of skeletons)s.dispose();for(const m of materials.values())m.dispose();};
  try{
   let actions:T.AnimationAction[]=[],corleoActions:ReturnType<typeof createCorleoActions>|undefined,dashboard:ReturnType<typeof corleoDashboard>|undefined,fit:ReturnType<typeof fitCorleoRider>|undefined;
   if(choice.vehicle==='jetson'){
-   cockpit=new JetsonCockpitController(T,model,{PilotID:choice.pilot,LiveryID:choice.livery,flightModes:['ACCESS','STANDBY','FLIGHT','BRAKE']});
+   cockpit=new JetsonCockpitController(T,model,{PilotID:choice.pilot,LiveryID:choice.livery==='detroit'?'industrial':choice.livery,flightModes:['ACCESS','STANDBY','FLIGHT','BRAKE']});
    if(options?.compactDashboard&&cockpit.context){
     const context=cockpit.context, surface=model.getObjectByName('Dash_Dynamic_Surface');
     if(surface instanceof T.Mesh&&surface.material instanceof T.MeshBasicMaterial&&surface.material.map instanceof T.CanvasTexture){
@@ -72,8 +74,19 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
      cockpit.update({},0);
     }
    }
-   variants=new JetsonVariantSystem(T,model,{PilotID:choice.pilot,LiveryID:choice.livery,cloneSkinned:clone,cockpitController:cockpit,loadPilot:(id:string)=>asset(id==='maverick'?'pilot-maverick.glb':'pilot-professional.glb')});await variants.ready;check();
+   variants=new JetsonVariantSystem(T,model,{PilotID:choice.pilot,LiveryID:choice.livery==='detroit'?'industrial':choice.livery,cloneSkinned:clone,cockpitController:cockpit,loadPilot:(id:string)=>asset(id==='maverick'?'pilot-maverick.glb':'pilot-professional.glb')});await variants.ready;check();
    model.traverse(o=>{if(o.userData.jetson_pilot_instance)rider=o;});
+   if(choice.livery==='detroit'){
+    model.traverse(o=>{
+     if(!(o instanceof T.Mesh))return;
+     for(const m of Array.isArray(o.material)?o.material:[o.material]){
+      if(!(m instanceof T.MeshStandardMaterial))continue;
+      if(m.name==='Master_Standard_Industrial_Paint'){m.color.set(0x101e37);m.metalness=.46;m.roughness=.26;}
+      if(m.name==='Master_Standard_Industrial_Trim'){m.color.set(0xffa53c);m.emissive.set(0xffa53c);m.emissiveIntensity=.19;}
+     }
+    });
+    cockpit.setTheme({ accent:'#ffba48',background:'#060d1b',headerBackground:'#142f50',label:'DETROIT 1701' });
+   }
    jetson=createJetsonRide(model,rider,cockpit,variants);
   }else{
    // Blender +Y forward exports to glTF -Z; Belle Isle moves along local +Z.
@@ -99,6 +112,7 @@ export async function createVehicleModel(choice:AuthoredChoice,preparation?:Abor
   const lamps=[...materials.values()].filter((m):m is T.MeshStandardMaterial=>m instanceof T.MeshStandardMaterial&&/Front white position lamp|CR_Headlamp|CR_RearLamp/.test(m.name)).map(material=>({material,intensity:material.emissiveIntensity}));
   root.updateMatrixWorld(true);
   let appliedView:boolean|undefined;
+  if(choice.vehicle==='jetson'&&choice.livery==='detroit')disposeArt=installDetroit(model);
   return {root,rider,jetson,choice:{...choice},eye(out){
     // getWorldPosition updates the head and its ancestors without a second
     // traversal of every Jetson mesh before rendering.

@@ -1,22 +1,34 @@
+import {fitRiverFinish,offshoreWrap} from './riverFinish.ts';
 import {fleetAssets,roster} from './riverFleet.mjs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {liveZ} from './zLive.mjs';
 import {createSeabreacherZVisual} from './seabreacherZVisual.mjs';
+import {skin} from './zSkins.mjs';
 import {ready} from './zHost.mjs';
 let fleet;
 const load=()=>fleet??=fleetAssets().catch(e=>{fleet=null;throw e});
 export async function loadJetSki(){
- return (await new GLTFLoader().loadAsync(new URL('./jet-ski.glb',import.meta.url).href)).scene;
+ return fitRiverFinish((await new GLTFLoader().loadAsync(new URL('./jet-ski.glb',import.meta.url).href)).scene);
 }
 export async function preview(kind){
  if(kind==='jetski')return loadJetSki();
  if(kind==='race'){
   const rig=await load(),o=rig.tiers[1].clone(true);rig.style(o,roster[0],false);return o;
  }
- if(kind==='speed')return (await new GLTFLoader().loadAsync('./belle/vehicles/speedboat.glb')).scene;
+ if(kind==='speed'){
+  const model=fitRiverFinish((await new GLTFLoader().loadAsync('./belle/vehicles/speedboat.glb')).scene);
+  const {loadBoatSkins}=await import('./boatSkinPreferences.ts');
+  let use=new URLSearchParams(location.search).get('skin')==='ghoulies';
+  try{use ||=loadBoatSkins(localStorage).get('offshore').livery==='ghoulies';}catch{}
+  if(use)offshoreWrap(model).set(true);
+  return model;
+ }
  if(kind==='red')await ready();
- return (kind==='red'?liveZ():createSeabreacherZVisual()).root;
+ if(kind==='red')return liveZ().root;
+ const {root}=createSeabreacherZVisual();
+ skin(root.getObjectByName('Streamlined outer hull').material,'Detroit Rise');
+ return root;
 }
 export async function prepareRacer(scene){
  const rig=await load(),root=new T.Group();

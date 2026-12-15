@@ -3,10 +3,11 @@ import {CanvasTexture,SRGBColorSpace} from 'three';
 // One atlas per car. Draw the two door elevations separately so the flag and
 // the skyline follow the rear fender while all type reads left to right.
 export function policeLivery(kind){
- const suv=kind==='dpd-utility';
+ const suv=kind==='dpd-utility',ev=kind==='dpd-mach-e';
  const canvas=document.createElement('canvas');
- canvas.width=1024;canvas.height=768;
+ canvas.width=2048;canvas.height=1536;
  const c=canvas.getContext('2d');
+ c.scale(2,2);
  const white='#fafbfe',ink='#071829',gold='#ffcc66',blue='#154eaa';
  c.fillStyle='#fff';c.fillRect(0,0,1024,768);
  function text(label,x,y,w,size,color,stroke=0,italic=true){
@@ -77,25 +78,28 @@ export function policeLivery(kind){
    text('911',916,47,60,29,ink,0,false);
    text('235026',766,32,64,13,ink,0,false);
   }else{
-   const body=c.createLinearGradient(0,53,0,205);
-   body.addColorStop(0,'#0750bc');
-   body.addColorStop(.56,'#135dc9');
-   body.addColorStop(1,'#032a72');
-   c.fillStyle=body;c.fillRect(0,0,1024,217);
-   const fade=c.createLinearGradient(545,0,951,0);
-   fade.addColorStop(0,'#08244900');fade.addColorStop(.7,'#101d32');fade.addColorStop(1,ink);
-   c.fillStyle=fade;c.fillRect(545,0,479,201);
-   skyline();
-   c.fillStyle=white;c.beginPath();c.moveTo(0,42);c.lineTo(176,42);
-   c.quadraticCurveTo(58,130,42,230);c.lineTo(0,230);c.fill();
-   c.beginPath();c.moveTo(1024,9);c.quadraticCurveTo(914,77,888,139);
-   c.lineTo(835,218);c.lineTo(1024,218);c.fill();
-   seal(242,82,.68);
-   text('DETROIT',402,87,150,22,white,3);
-   text('POLICE',505,153,423,78,ink,9);
-   text('POLICE',502,148,423,78,white,4);
-   text('EMERGENCY',843,57,83,12,gold,0,false);
-   text('911',843,86,73,35,white,0,false);
+   // A white fleet finish with swept navy quarters and a narrow gold keyline.
+   // Keep the wordmark off the skyline and the charging flap.
+   const field=c.createLinearGradient(220,120,895,45);
+   field.addColorStop(0,'#175191');field.addColorStop(.43,'#0b3565');field.addColorStop(1,'#091b35');
+   const stripe=(a,b,color)=>{
+    c.beginPath();c.moveTo(13,a+13);c.lineTo(545,a+6);c.bezierCurveTo(685,a+4,696,a-31,807,a-47);
+    c.lineTo(1022,a-58);c.lineTo(1022,b-58);c.lineTo(807,b-47);
+    c.bezierCurveTo(696,b-31,685,b+4,545,b+6);c.lineTo(13,b+13);c.closePath();c.fillStyle=color;c.fill();
+   };
+   stripe(81,87,'#cc9d48');stripe(90,158,field);stripe(161,167,'#225ea1');
+   c.fillStyle=white;c.fillRect(301,69,396,90);
+   c.beginPath();c.moveTo(648,69);c.lineTo(753,56);c.lineTo(658,166);c.lineTo(563,169);c.closePath();c.fill();
+   c.save();c.beginPath();c.moveTo(693,132);c.lineTo(770,54);c.lineTo(907,45);c.lineTo(915,133);c.clip();
+   c.translate(504,8);c.scale(.51,.682);skyline();c.restore();
+   c.save();c.translate(548,75);c.scale(.85,.85);seal(-251,47,1.49);c.restore();
+   text('D E T R O I T',502,76,204,27,'#164c87',0,false);
+   text('POLICE',531,137,313,72,'#0e2d53');
+   text('313',242,66,41,16,ink,0,false);
+   text('911',900,85,69,36,white,3,false);
+   text('EMERGENCY',900,55,70,10,white,1,false);
+   text('E L E C T R I C',493,182,104,11,ink,0,false);
+
   }
   // Recessed stamped door edges, rubber sill and latch pockets.
   c.lineWidth=1.4;c.strokeStyle='rgba(4,14,26,.62)';
@@ -107,17 +111,14 @@ export function policeLivery(kind){
   c.fillStyle='#59616a';c.fillRect(0,suv?179:201,1024,2);
   c.restore();
  }
- // Hood insignia, trunk panel, municipal plate. Leave a white texel area
- // in the lower right for solid vertex colors.
- c.fillStyle=ink;c.fillRect(0,520,507,243);seal(252,581,2);
- text('DETROIT',253,665,218,43,white);
- text('POLICE',253,731,364,82,white);
- c.fillStyle=suv?white:ink;c.fillRect(520,520,495,106);
- text('DETROIT',768,555,171,32,suv?ink:white);
- text('POLICE',768,609,302,66,suv?blue:white);
+ // Rear lettering and municipal plate. Reserve the lower right for unprinted trim.
+ c.fillStyle=white;c.fillRect(520,520,495,106);
+ text('DETROIT',768,555,171,32,ink);
+ text('POLICE',768,609,302,66,blue);
  c.fillStyle='#eef2f9';c.fillRect(524,644,222,111);
  text('MICHIGAN',635,669,127,21,blue,0,false);
- text(suv?'235026':'230841',635,729,199,66,ink,0,false);
+
+ text(suv?'235026':'313',635,729,199,66,ink,0,false);
  const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;
  texture.anisotropy=4;texture.name=kind+' • Detroit Police';
  return texture;

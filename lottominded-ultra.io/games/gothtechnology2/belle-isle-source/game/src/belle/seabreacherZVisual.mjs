@@ -17,7 +17,7 @@ function dispose(root){
  for(const g of geometries)g.dispose();for(const m of materials)m.dispose();root.removeFromParent();
 }
 export function createSeabreacherZVisual(options={}){
- const root=new T.Group();root.name='Seabreacher Z Deep Explorer';root.visible=false;
+ const root=new T.Group();root.name='Detroit Rise';root.visible=false;
  const body=new T.Group();body.name='Dolphin chassis';root.add(body);
  const hullMat=mat(0x738c9b,{roughness:.27,metalness:.65}),lower=mat(0x243c48),metal=mat(0x9baab0),rubber=mat(0x162029,{roughness:.9});
  const glass=mat(0x376a7d,{transparent:true,opacity:.53,depthWrite:false,roughness:.12,metalness:.1});
@@ -78,7 +78,7 @@ export function createSeabreacherZHabitatVisual(){
 /** Two fixed instance pools; all splash/sheet motion comes from real controller
  * event receipts. No per-frame geometry, timers, network assets or new lights. */
 export function createSeabreacherBreachEffects(scene){
- const root=new T.Group();root.name='Seabreacher pooled breach water';scene.add(root);
+ const root=new T.Group();root.name='Sea Creature pooled breach water';scene.add(root);
  const dropMaterial=new T.MeshBasicMaterial({color:0xc1e9ed,transparent:true,opacity:.6,depthWrite:false});
  const sheetMaterial=new T.MeshBasicMaterial({color:0xa9d6e0,transparent:true,opacity:.3,depthWrite:false,side:T.DoubleSide});
  const drops=new T.InstancedMesh(new T.SphereGeometry(1,7,4),dropMaterial,96),sheets=new T.InstancedMesh(new T.PlaneGeometry(1,1),sheetMaterial,12);

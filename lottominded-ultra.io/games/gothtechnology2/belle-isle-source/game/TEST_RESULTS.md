@@ -1,5 +1,34 @@
 # Belle Isle test evidence
 
+## Sea Creature and rear-camera integration · local · 2026-12-14
+
+GPT-6 Codex on a3c8fa92 with the rear lighting revision. The game build with Pages flags passed. Local Chrome started Sea Creature, the GHOULIES speedboat, Detroit Jetson ONE and the black 300S, accelerated and toggled live mirrors. The speedboat hatches responded to touch and J. The asymmetric amber eye, gills and fangs were checked on both sides. All 27 delivery and sharing checks and five fleet checks passed. See PERFORMANCE_BASELINE.json for the High ride results.
+
+The Windows test run on the fleet branch covered 3,322 cases across the complete script groups, counting repeated suites. 3,315 passed and three were skipped. Windows refused three symlink fixture setups. The allocation cleanup test looked up a POSIX path on Windows. The original test files and limits remain intact. Hosted Linux results are separate. No physical tablet or deployment result is inferred.
+
+## Fleet mirrors and Detroit finishes · local · 2026-12-14
+
+GPT-6 Codex, base 8a9b2e50. The final focused suite passed 327 checks with two skipped. TypeScript and the local river build passed. Chrome at 1140 × 700 verified live mirror frame updates, steering and M on the speedboat, jet ski, Jetson ONE, 300S and both Cadillacs. Twelve view cases showed the correct left, center and right targets. The three views use a single shared rear panorama. Chrome opened the speedboat hatches by touch, closed them with J and checked acceleration, throttle motion and GHOULIES paint selection. The Detroit Jetson loaded both graphics. These checks cover local functionality. They do not establish physical-device performance.
+
+The release branch integrated the #443 and #444 flight and engine changes from 01d9e13b. TypeScript passed again after integration. See the pull request for hosted build results.
+
+## Mach-E GT, Interceptor Utility and 2010 Chrysler 300S · local · 2026-12-14
+
+GPT-6 Codex, base 8a9b2e50. All 250 focused tests passed. TypeScript and the local build with VITE_BELLE_RIVER_REALISM=1 passed. The prior Lancer preview is superseded. These checks cover desktop behavior only.
+
+- A fresh Chrome session at 1140 × 700 with touch enabled started the 300S, opened the Ride tab and exercised Whisper, Engage and Unbridle with both the standard and custom 400 hp settings. The simulated patrols were the Mach-E GT and Interceptor Utility. Their operating modes change acceleration within existing road limits. Fleet tests still check both patrols and both civilian vehicles. The meshes, markings, rolling wheels and light effects are procedural. The distribution and preview have no dependency on the Lancer archive.
+- J opened all six panels on the parked Chrysler. C showed the trunk audio deck. After closing everything, E, 3, 1, 2, T and U each toggled an individual panel in both directions. A menu tap and U during acceleration operated the roof. The scripted camera review also checked the passenger's head rotation in two poses. Reduced motion and door-side reactions passed automated tests.
+- The production 300S payload matched the game's source SHA-256. The preview responded with HTTP 200. No deployment, physical mobile check or frame rate certification was performed.
+
+## Detroit road and river vehicles · local · 2026-12-14
+
+GPT-6 Codex on base 8a9b2e50. TypeScript and the production build passed with VITE_BELLE_RIVER_REALISM=1. All 236 focused tests passed. These were functional checks. No FPS, physical iPad or publication result is inferred.
+
+- The 300C's close mesh now has a single chrome surround, recessed diamond screen and separate wing badge. The player door still owns its trim and glass. Three paint levels passed the normal and index checks. Chrome rendered matching before and after views from both sides, at the grille, front quarter, rear quarter and with the driver door closed and open. The build and source model SHA-256 values matched. New continuity checks sample inside both doors at four or more shared heights. An initial check assumed a 1.4 m span between vertices on every row, which the independent door triangulations did not supply.
+- Earlier local Chrome checks in this worktree exercised both Cadillac dashboards. A parked front switch took both front channels from 0.44 to 1. A rear command worked while accelerating from 4 to 6 mph. WJLB tuning and the expanded controls responded. External radio stream availability varies. Rear plates were checked on both Cadillacs and the 300C.
+- Sea Creature and Detroit Rise reported ready. The default build hid the speedboat and jet ski, so the local preview was built with the river flag. The visible controls use the marine console. Reading the underlying telemetry while accelerating returned 19 mph offshore and 32 mph on the jet ski. These are brief samples, not top speeds. All four wraps use Higgsfield artwork.
+- The owner-supplied Lancer is private. The loopback preview returned HTTP 200 for the local model. The distribution contains no Lancer GLB. The optional local path substitutes the nearby patrol sedan and keeps the normal distant traffic model.
+
 ## Wildlife production port · December 14, 2026
 
 GPT-6 ported the wildlife changes from `27494f40` onto production `01d9e13b`. The production school planner and fishing session remain intact. The source now registers both new fish tests in the wildlife suite. The branch-specific results below describe the original development checkout.

@@ -79,16 +79,15 @@ export function detailCraft(root){
   q.save();q.translate(1024-side*512,1024);q.rotate(side*Math.PI/2);
   q.fillStyle='#172e43';q.beginPath();q.moveTo(-920,52);q.lineTo(930,56);q.lineTo(660,184);q.lineTo(-700,176);q.fill();
   q.fillStyle='#39e3db';q.fillRect(-880,46,1750,8);
-  q.fillStyle='#102434';q.font='bold 41px Arial';q.textAlign='center';q.fillText('S E A B R E A C H E R',0,19);
-  q.font='italic bold 75px Arial';q.fillText('Z',249,25);
-  q.fillStyle='#ffa12e';for(let j=0;j<4;j++)q.fillRect(-292+j*13,-18,8,40);
+  q.translate(-side*355,0);q.fillStyle='#ffab27';q.font='italic bold 50px Arial';q.textAlign='center';q.fillText('DETROIT RISE',0,132,291);
+  q.fillStyle='#ffa12e';for(let j=0;j<4;j++)q.fillRect(-201+j*11,96,7,36);
   q.restore();
  }
  q.lineWidth=2;q.strokeStyle='#33495886';for(const y of [315,615,1410,1710])q.strokeRect(-2,y,2052,8);
  const paint=new T.CanvasTexture(c);paint.colorSpace=T.SRGBColorSpace;paint.anisotropy=8;
  const original=hull.material;
  hull.material=hull.material.clone();hull.material.map=paint;hull.material.color.set(0xffffff);hull.material.roughness=.24;
- skin(hull.material,'Silver');skin(original,'Silver');
+ skin(hull.material,'Detroit Rise');original.color.set(0x264358);
  const canopy=body.getObjectByName('Panoramic cockpit canopy');
  canopy.material.color.set(0x133348);canopy.material.opacity=.88;canopy.material.metalness=.46;
  const mounts=[];body.traverse(o=>{

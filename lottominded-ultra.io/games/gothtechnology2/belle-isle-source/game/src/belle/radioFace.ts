@@ -1,7 +1,7 @@
 import type {Signal,Track} from './detroitRadio.ts';
 
 const identities:Record<string,string>={
- cadillac:'Fleetwood','hydraulic-cadillac':'Lowrider',chrysler:'300C',car:'Motor City',
+ cadillac:'Fleetwood','hydraulic-cadillac':'Lowrider',chrysler:'300S',car:'Motor City',
  hoverbike:'Hoverbike',jetson:'Jetson ONE',red:'Z · 21',silver:'Explorer',boat:'Marine',hydroplane:'Hydrofest',
 };
 
