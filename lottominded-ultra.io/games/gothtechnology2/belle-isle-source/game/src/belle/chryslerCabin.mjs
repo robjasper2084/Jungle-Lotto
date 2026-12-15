@@ -127,7 +127,7 @@ export function chryslerCabin(scene,hinge,glassParts){
   root.traverse(o=>{if(o.isMesh)o.material=trim});
   wheel.position.set(.39,.924,.344);wheel.rotation.x=.23;
   hinge.add(liner);liner.position.copy(hinge.position).negate();
-  const windowMat=new T.MeshStandardMaterial({color:0x4a6273,metalness:.19,roughness:.15,transparent:true,opacity:.42,side:T.DoubleSide,depthWrite:false});
+  const windowMat=new T.MeshStandardMaterial({color:0x151a20,metalness:.25,roughness:.135,transparent:true,opacity:.76,side:T.DoubleSide,depthWrite:false});
   const glass=glassParts.map((geometry,i)=>{
     const pane=new T.Mesh(geometry,windowMat);pane.name=i?'DriverGlass':'CabinGlass';
     (i?hinge:root).add(pane);

@@ -39,7 +39,7 @@ const sourcePaths=['src/belle/ridePreview.ts','src/belle/rideSetup.ts','src/bell
 async function sourceHashes(){return Object.fromEntries(await Promise.all(sourcePaths.map(async path=>[path,hash(await readFile(resolve(game,path)))])));}
 let revision=process.env.BELLE_THUMBNAIL_SOURCE_REVISION;
 if(!revision)try{revision=execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();}catch{revision=null;}
-const receipt={schema:1,scope:'Seven static snapshots of actual production vehicle preview models. The unchanged preview factory supplies camera, scale, lighting, materials, stage and reduced-motion pose. No full-game or hardware-speed certification.',model:'GPT-6 Astra Pro',generatorSha256:hash(await readFile(import.meta.filename)),sourceRevision:revision,sourceHashes:await sourceHashes(),manifest,startedAt:new Date().toISOString(),passed:false,tiles:[],modelInputs:{},errors:[]};
+const receipt={schema:1,scope:'Seven static snapshots of actual production vehicle preview models. The unchanged preview factory supplies camera, scale, lighting, materials, stage and reduced-motion pose. No full-game or hardware-speed certification.',model:process.env.BELLE_THUMBNAIL_MODEL||'GPT-6 Codex',generatorSha256:hash(await readFile(import.meta.filename)),sourceRevision:revision,sourceHashes:await sourceHashes(),manifest,startedAt:new Date().toISOString(),passed:false,tiles:[],modelInputs:{},errors:[]};
 
 // Vite serves both /public/name (a source import) and /name (a public URL).
 // Keep their provenance paths distinct so /public/name is never prefixed twice.

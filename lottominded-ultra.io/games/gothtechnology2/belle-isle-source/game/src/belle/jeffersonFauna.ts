@@ -1,4 +1,5 @@
 import {skin} from './zSkins.mjs';
+import {fishGeometry,fishMaterial,onFishApproach} from './freshwaterFish.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {ParkTerrain} from './terrain.ts';
@@ -184,7 +185,7 @@ function faunaMaterial(fish:boolean,clock:{value:number}){
 }
 
 export function addJeffersonFauna(scene:T.Scene,terrain:FaunaTerrain,sites:readonly JeffersonFaunaSite[],options:{listenToMotion?:boolean}={}){
- const plan=validateJeffersonFaunaSites(terrain,sites),clock=new JeffersonFaunaClock(),uniform={value:0},birdMaterial=faunaMaterial(false,uniform),fishMaterial=faunaMaterial(true,uniform),dummy=new T.Object3D();
+ const plan=validateJeffersonFaunaSites(terrain,sites),clock=new JeffersonFaunaClock(),uniform={value:0},birdMaterial=faunaMaterial(false,uniform),fishMaterialBase=faunaMaterial(true,uniform),dummy=new T.Object3D();
  let quality:keyof typeof JEFFERSON_FAUNA_LIMITS='automatic',reducedOverride=false,disposed=false,lastUploadTime=-Infinity,lastX=Infinity,lastZ=Infinity,uploads=0;
  const media=options.listenToMotion!==false&&typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):undefined;
  const input=options.listenToMotion!==false&&typeof document!=='undefined'?document.getElementById('motion') as HTMLInputElement|null:null;
@@ -194,7 +195,7 @@ export function addJeffersonFauna(scene:T.Scene,terrain:FaunaTerrain,sites:reado
  const pools=kinds.map(kind=>{
   const limit=JEFFERSON_FAUNA_LIMITS.high[kind],geometry=createJeffersonFaunaGeometry(kind),phases=new T.InstancedBufferAttribute(new Float32Array(limit),1).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('faunaPhase',phases);
-  const mesh=new T.InstancedMesh(geometry,aquatic(kind)?fishMaterial:birdMaterial,limit);
+  const mesh=new T.InstancedMesh(geometry,aquatic(kind)?fishMaterialBase:birdMaterial,limit);
   mesh.name='Jefferson '+names[kind];mesh.count=0;mesh.visible=false;mesh.castShadow=false;mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);
   return {kind,mesh,phases,sites:plan.accepted.filter(s=>s.species===kind)};
  });
@@ -202,6 +203,19 @@ export function addJeffersonFauna(scene:T.Scene,terrain:FaunaTerrain,sites:reado
   species:plan.accepted.reduce((n,p)=>(n[p.species]++,n),{heron:0,blackbird:0,bass:0,perch:0}),
   trianglesPerInstance:Object.fromEntries(pools.map(p=>[p.kind,p.mesh.geometry.getAttribute('position').count/3])),
   evidence:'Authored species models and habitat anchors; no census, collision or measured mobile-performance claim.'};
+ const approach=onFishApproach(art=>{
+  if(disposed)return;
+  const skin=fishMaterial(art,0,uniform,'faunaPhase');
+  for(const p of pools)if(aquatic(p.kind)){
+   const bass=p.kind==='bass';
+   const geometry=fishGeometry(art,bass?'Largemouth bass':'Yellow perch','z',bass?.52:.24);
+   geometry.setAttribute('faunaPhase',p.phases);
+   geometry.userData.jeffersonSpecies=p.kind;
+   p.mesh.geometry.dispose();p.mesh.geometry=geometry;p.mesh.material=skin;
+   stats.trianglesPerInstance[p.kind]=geometry.index!.count/3;
+  }
+  fishMaterialBase.dispose();
+ });
  let poseHash=0;
  function update(time:number,x:number,z:number,running=true){
   if(disposed||![time,x,z].every(Number.isFinite))return;
@@ -225,12 +239,13 @@ export function addJeffersonFauna(scene:T.Scene,terrain:FaunaTerrain,sites:reado
    pool.mesh.count=count;pool.mesh.visible=count>0;stats.visible[pool.kind]=count;stats.active+=count;
    if(count){pool.mesh.instanceMatrix.needsUpdate=true;pool.phases.needsUpdate=true;stats.draws++;}
   }
+  if(stats.visible.bass||stats.visible.perch)approach();
   poseHash>>>=0;uploads++;
  }
  return {stats,update,
   setQuality(value:string){quality=value==='high'||value==='smooth'?value:'automatic';lastX=Infinity;},
   setReducedMotion(value:boolean){reducedOverride=value;},
   animationSnapshot:()=>({time:clock.time,reducedMotion:reducedOverride||osReduced||userReduced,updates:uploads,active:stats.active,draws:stats.draws,poseHash}),
-  dispose(){if(disposed)return;disposed=true;media?.removeEventListener('change',mediaChange);input?.removeEventListener('change',motionChange);for(const p of pools){p.mesh.removeFromParent();p.mesh.geometry.dispose();}birdMaterial.dispose();fishMaterial.dispose();}
+  dispose(){if(disposed)return;disposed=true;media?.removeEventListener('change',mediaChange);input?.removeEventListener('change',motionChange);for(const p of pools){p.mesh.removeFromParent();p.mesh.geometry.dispose();}for(const material of new Set(pools.map(p=>p.mesh.material)))material.dispose();}
  };
 }

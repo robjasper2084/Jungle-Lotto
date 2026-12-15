@@ -7,6 +7,7 @@ import './fishing.css';
 type Hooks={travel:(spot:FishingSpot)=>void;leave:()=>void;allowed:()=>boolean};
 export class Fishing{
  active=false;session=new FishingSession();spots:FishingSpot[];spot?:FishingSpot;reeling=false;
+ private readonly motionPreference=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion:reduce)'):undefined;
  private reelModel=fishingReel();private catchModel=caughtFish();private rod=new T.Group();private float=new T.Group();private fish=this.catchModel.group;private spool=new T.Group();private line:T.Line;private tip=new T.Vector3();private ui=document.createElement('section');private dialog=document.createElement('dialog');private journal:{name:string;cm:number;spot:string;date:string}[]=[];private lastPhase='';private bob=new T.Vector3();private eye=new T.Vector3();
  constructor(scene:T.Scene,map:ParkMap,private hooks:Hooks){
   this.spots=fishingSpots(map);
@@ -36,7 +37,10 @@ export class Fishing{
   this.rod.position.set(.34,-.12,-.62).applyQuaternion(camera.quaternion).add(camera.position);this.rod.quaternion.copy(camera.quaternion);this.rod.rotateX(.16+(s.phase==='casting'?Math.sin(Math.min(1,s.age/.9)*Math.PI)*.4:0)+(s.phase==='reeling'?.04*Math.sin(s.age*8):0));this.rod.updateMatrixWorld();this.tip.set(0,0,-1.86).applyMatrix4(this.rod.matrixWorld);this.reelModel.update(dt,this.reeling);
   const visible=!['ready','lost','caught'].includes(s.phase);this.float.visible=this.line.visible=visible;this.fish.visible=s.phase==='caught';const spot=this.spot;this.bob.set(spot.cast[0],spot.level+.055+Math.sin(s.elapsed*3)*.018,spot.cast[1]);if(s.phase==='casting'){const t=Math.min(1,s.age/.9);this.bob.lerpVectors(this.tip,this.bob,t);this.bob.y+=Math.sin(t*Math.PI)*2;}if(s.phase==='bite')this.bob.y-=.11+.05*Math.sin(s.age*17);if(s.phase==='reeling'){this.eye.set(spot.stand[0],spot.level,spot.stand[1]);this.bob.lerp(this.eye,s.progress*.78);this.bob.y+=Math.sin(s.age*10)*.05;}this.float.position.copy(this.bob);
   const a=this.line.geometry.attributes.position as T.BufferAttribute;for(let i=0;i<a.count;i++){const t=i/(a.count-1);this.eye.lerpVectors(this.tip,this.bob,t);this.eye.y-=Math.sin(Math.PI*t)*.25;a.setXYZ(i,this.eye.x,this.eye.y,this.eye.z);}a.needsUpdate=true;
-  if(s.phase==='caught'){this.fish.position.set(-.09,-.04,-.62).applyQuaternion(camera.quaternion).add(camera.position);this.fish.quaternion.copy(camera.quaternion);this.catchModel.show(s.catchIndex);this.catchModel.update(s.elapsed);}
+  if(s.phase==='caught'){this.fish.position.set(-.09,-.04,-.62).applyQuaternion(camera.quaternion).add(camera.position);this.fish.quaternion.copy(camera.quaternion);
+   const reduced=this.motionPreference?.matches??false;
+   if(!reduced)this.fish.rotateY(.055*Math.sin(s.elapsed*2));
+   this.catchModel.show(s.catchIndex);this.catchModel.update(reduced?0:s.elapsed);}
   this.ui.querySelector('meter')!.value=s.tension;this.ui.querySelector('progress')!.value=s.progress;
  }
  private renderUI(){const s=this.session,f=FISH[s.catchIndex],phase=s.phase;const messages={ready:'Cast into the open water.',casting:'Casting…',waiting:'Watch the float. Wait for a bite.',bite:'A bite! Hook it now.',reeling:'Hold to reel. Release to ease tension.',caught:f.name+' · '+f.cm+' cm — added to your journal.',lost:s.reason};this.ui.querySelector('p')!.textContent=messages[phase];const b=this.ui.querySelector<HTMLButtonElement>('#fish-action')!;b.textContent=phase==='bite'?'Hook fish · Space':phase==='reeling'?'Hold to reel · Space':phase==='caught'?'Release fish · Space':phase==='waiting'?'Waiting for a bite…':phase==='casting'?'Casting…':'Cast · Space';b.disabled=phase==='casting'||phase==='waiting';this.ui.querySelector<HTMLElement>('.fishing-meters')!.hidden=phase!=='reeling';this.ui.querySelector<HTMLElement>('.fishing-help')!.hidden=phase!=='reeling';}

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {CadillacSwitchBox} from './cadillacSwitches.ts';
 import {DashboardReceiver,keys,transportKeys,radioKeyAt,dashboardSize} from './dashboardReceiver.ts';
 import {stations} from './detroitRadio.ts';
 import type {CadillacRide} from './cadillacRide.ts';
@@ -23,6 +24,7 @@ export class DashboardRadio {
  private press?:PointerEvent;
  private keyDown=-1;
  private unit?:DashboardReceiver;
+ private switches?:CadillacSwitchBox;
  private ride?:CadillacRide;
  private inside=false;
  private width=0;
@@ -142,6 +144,7 @@ export class DashboardRadio {
  }
  sync(ride:CadillacRide|undefined,inside:boolean){
   if(this.ride!==ride){
+   this.switches?.dispose();this.switches=undefined;
    this.close();this.unit?.dispose();this.unit=undefined;this.ride=ride;
    this.pad.querySelector('canvas')?.remove();
    this.width=0;this.lastState='';
@@ -152,9 +155,12 @@ export class DashboardRadio {
    this.unit.face.setAttribute('aria-hidden','true');
    this.pad.prepend(this.unit.face);
    ride.dashboardMount.add(this.unit.mesh);
+   if(ride.switchHydraulics)this.switches=new CadillacSwitchBox(this.canvas,this.camera,ride.dashboardMount,
+    ride.switchHydraulics,!!ride.hydraulics,this.view);
   }
   if(this.unit)this.unit.mesh.visible=visible;
   if(!visible){this.close();this.press=undefined;}
+  this.switches?.sync(visible,this.focused,this.radio.libraryVisible);
   this.inside=visible;
   this.radio.setDashboard(visible?this.open:undefined);
  }
@@ -162,6 +168,7 @@ export class DashboardRadio {
   if(!this.inside||!this.unit)return;
   const radio=this.radio;
   this.unit.update(radio,now);
+  this.switches?.update();
   if(!this.focused)return;
   this.layout();
   const state=radio.trackName+' · '+radio.signal+' · Volume '+Math.round(radio.volumeLevel*100)+'%';
@@ -180,6 +187,6 @@ export class DashboardRadio {
   this.view.classList.toggle('narrow',size.narrow);
  }
  dispose(){
-  this.events.abort();this.close();this.radio.setDashboard();this.unit?.dispose();this.view.remove();
+  this.events.abort();this.close();this.radio.setDashboard();this.unit?.dispose();this.switches?.dispose();this.view.remove();
  }
 }

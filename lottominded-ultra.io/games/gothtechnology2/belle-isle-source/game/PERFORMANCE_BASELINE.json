@@ -1,4 +1,246 @@
 {
+  "rearCamera20261214": {
+    "source": "a3c8fa92",
+    "model": "GPT-6 Codex",
+    "hardware": "Windows Chrome, RTX 3080 D3D11",
+    "settings": "High 1440x900, 90s, Pages flags",
+    "runs": [
+      {
+        "mirrorLighting": "full dynamic",
+        "p95Ms": 116.7,
+        "maxMs": 38966.9,
+        "over250Ms": 24,
+        "meters": 814.4,
+        "passed": false,
+        "gpsEmulation": true
+      },
+      {
+        "mirrorLighting": "full dynamic",
+        "p95Ms": 83.3,
+        "maxMs": 52900.4,
+        "over250Ms": 10,
+        "meters": 813.8,
+        "passed": false,
+        "gpsEmulation": true
+      },
+      {
+        "mirrorLighting": "stable diffuse",
+        "p95Ms": 66.7,
+        "maxMs": 1316.7,
+        "over250Ms": 12,
+        "meters": 1243,
+        "passed": false,
+        "gpsEmulation": true
+      }
+    ],
+    "notes": "A separate mirrors-off comparison crossed MacArthur Bridge. The third run used the revised lighting. It removed the long bridge freeze but did not meet the frame target. Subsequent edits moved wheel mirrors below HUD elements, pinned the rider map and integrated upstream changes. No physical mobile results."
+  },
+  "detroitFleet20261214": {
+    "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "model": "GPT-6 Codex",
+    "platform": "Windows Chrome, 1140x700 touch emulation",
+    "focusedTests": {
+      "passed": 327,
+      "skipped": 2,
+      "failed": 0
+    },
+    "mirrors": {
+      "directionCases": 12,
+      "playable": [
+        "speed",
+        "jetski",
+        "jetson",
+        "cadillac",
+        "hydraulic-cadillac",
+        "chrysler-black"
+      ]
+    },
+    "physicalDeviceRun": false,
+    "fpsMeasured": false
+  },
+  "detroitGT300S20261214": {
+    "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "model": "GPT-6 Codex",
+    "scope": "Local functional checks only. No performance or release qualification.",
+    "device": "Windows desktop Chrome, 1140 × 700 with touch emulation for gameplay, 1600 × 800 for the 300S and GT render comparisons",
+    "focusedTests": 250,
+    "failed": 0,
+    "typecheck": "pass",
+    "build": "pass",
+    "VITE_BELLE_RIVER_REALISM": 1,
+    "localDistBytes": 422766951,
+    "chrysler300": {
+      "assetSHA256": "49a4b7ae21d15d1997e94ff7fa3c028383e4030b19b3fed8846118dba5e88168",
+      "nearTriangles": 48368,
+      "nearVertices": 34109,
+      "pairedViews": 8,
+      "sourceMatchesDist": true
+    },
+    "wrapsBytes": 3426918,
+    "privatePatrolModelInDist": false,
+    "patrolFleet": [
+      "dpd-mach-e",
+      "dpd-utility"
+    ],
+    "testedSettings": [
+      "whisper-400",
+      "engage-400",
+      "unbridle-400",
+      "whisper",
+      "engage",
+      "unbridle"
+    ],
+    "chryslerChecks": [
+      "openAll",
+      "trunkView",
+      "fourDoors",
+      "trunk",
+      "slidingRoof",
+      "touch",
+      "movingRoof"
+    ],
+    "desktopFunctionalChecksBefore300Refit": {
+      "cadillacStationaryFrontCommand": [
+        0.44,
+        1
+      ],
+      "cadillacRollingMph": [
+        4,
+        6
+      ],
+      "speedboatMphAtSample": 19,
+      "jetSkiMphAtSample": 32
+    },
+    "fpsMeasured": false,
+    "physicalDeviceRun": false
+  },
+  "detroitGarage20261214": {
+    "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "model": "GPT-6 Codex",
+    "scope": "Local functional checks only. No performance or release qualification.",
+    "device": "Windows desktop Chrome, 1140 × 700 with touch emulation for gameplay, 1600 × 800 for the 300C render comparison",
+    "focusedTests": 236,
+    "failed": 0,
+    "typecheck": "pass",
+    "build": "pass",
+    "VITE_BELLE_RIVER_REALISM": 1,
+    "localDistBytes": 422393213,
+    "chrysler300": {
+      "assetSHA256": "78e5768e147a0ed49d4e80f212e669f1b2377da3ed713d589cc2fa2becbecc23",
+      "originalNearTriangles": 25704,
+      "nearTriangles": 32817,
+      "nearVertices": 20674,
+      "pairedViews": 7,
+      "sourceMatchesDist": true
+    },
+    "wrapsBytes": 3426918,
+    "privatePatrolModelInDist": false,
+    "desktopFunctionalChecksBefore300Refit": {
+      "cadillacStationaryFrontCommand": [
+        0.44,
+        1
+      ],
+      "cadillacRollingMph": [
+        4,
+        6
+      ],
+      "speedboatMphAtSample": 19,
+      "jetSkiMphAtSample": 32
+    },
+    "fpsMeasured": false,
+    "physicalDeviceRun": false
+  },
+  "wildlifeProductionPort20261214": {
+    "model": "GPT-6",
+    "base": "01d9e13bdc502ccc0be30ebadab51f138a1c9af0",
+    "source": "27494f40",
+    "scope": "Production port, local preflight",
+    "focusedTests": 73,
+    "shorelineAndWorldTests": 66,
+    "wildlifeWindows": {
+      "passed": 176,
+      "failed": 1
+    },
+    "allocationDiagnosticsPosixPath": {
+      "passed": 12,
+      "failed": 0
+    },
+    "typeCheck": true,
+    "verifiedAssetFiles": 4,
+    "gameplayProfile": "pending live verification"
+  },
+  "freshwaterFish20261214": {
+    "date": "2026-12-14",
+    "model": "GPT-6",
+    "base": "0fa632cb310e8a59a08386667dffe279644d7d73",
+    "scope": "Isolated desktop WebGL and offline Blender checks",
+    "streamedBytes": {
+      "lake.webp": 1069002,
+      "river.webp": 412076,
+      "swim.bin": 977124
+    },
+    "totalStreamedBytes": 2458202,
+    "nearTrianglesPerFish": {
+      "Yellow perch": 1716,
+      "Smallmouth bass": 1504,
+      "Bluegill": 1610,
+      "Largemouth bass": 1580,
+      "Emerald shiner": 1278,
+      "Walleye": 1498,
+      "Lake sturgeon": 1563,
+      "Koi": 1406
+    },
+    "nativeDistantLevelsUnchanged": [
+      1,
+      2
+    ],
+    "koiDraws": {
+      "before": 2,
+      "after": 1
+    },
+    "aquariumDraws": {
+      "before": 4,
+      "after": 4
+    },
+    "checks": {
+      "focusedTestsPassed": 127,
+      "webGLError": 0,
+      "blenderCyclesVerified": 8,
+      "physicalDeviceFrameTimesMeasured": false,
+      "fullIslandBenchmarked": false
+    }
+  },
+  "deerAppearance20261214": {
+    "date": "2026-12-14",
+    "model": "GPT-6",
+    "base": "0fa632cb310e8a59a08386667dffe279644d7d73",
+    "scope": "Local deer asset and isolated WebGL preview",
+    "meadowDeer": 6,
+    "meadowNearTriangles": {
+      "before": 41148,
+      "after": 49416,
+      "limit": 53708
+    },
+    "residentMeadowGeometryBytes": {
+      "before": 3171348,
+      "after": 3519404,
+      "limit": 3836964
+    },
+    "skeletonBonesPerDeer": 11,
+    "drawsPerDeer": 1,
+    "atlas": {
+      "path": "src/belle/deerWhitetail.webp",
+      "width": 2048,
+      "height": 2048,
+      "bytes": 1107748,
+      "sha256": "596423ed29b48bd08056ccc9b2fbfd0ed734b19e6a275c74d72f5ffdfffeebf5",
+      "sharedHabitats": 5,
+      "additionalSamplers": 0
+    },
+    "focusedTestsPassed": 74,
+    "physicalDeviceTested": false,
+    "gameplayFrameTimesMeasured": false
+  },
   "chryslerV820261214": {
     "localBase": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
     "scope": "Local engine sound only. No performance or deployment qualification.",

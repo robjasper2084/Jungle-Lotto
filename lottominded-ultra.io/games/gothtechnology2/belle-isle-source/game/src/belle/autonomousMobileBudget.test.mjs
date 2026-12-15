@@ -26,7 +26,7 @@ test('160s island traffic: four cars, safe parking phases, bounded static parkin
  const sim=traffic(generated,terrain,map,patrolCircuit(map,street,()=>2));
  const scene=new Scene(),parking=makeParkingBayScene(scene,terrain);
  for(const car of sim.vehicles)if(car.parkBay)parking.ensure(car.parkBay);
- assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-utility','dpd-charger']);
+ assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-mach-e','dpd-utility']);
  assert.equal(sim.diagnostics().cadillacs,1);
  assert.equal(sim.diagnostics().chryslers,1);
  assert.equal(sim.diagnostics().patrols,2);

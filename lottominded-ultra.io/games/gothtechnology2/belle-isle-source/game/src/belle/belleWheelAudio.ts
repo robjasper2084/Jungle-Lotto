@@ -1,4 +1,5 @@
 import {wheelAudioTargets,boatAudioTargets,type BoatAudioPose,type AudioPreferences,type WheelAudioPose} from './belleAudioPolicy.ts';
+import {TireAudio} from './tireAudio.ts';
 import {HydraulicAudio} from './hydraulicAudio.ts';
 import type {HydraulicSoundFrame} from './cadillacHydraulics.ts';
 /** Original Swoop synthesis: sine motor, 1560 Hz warning, filtered metal scrape.
@@ -6,6 +7,8 @@ import type {HydraulicSoundFrame} from './cadillacHydraulics.ts';
 import {VehicleLoop,CarCues,CarEngine,type CarSound} from './vehicleSamples.ts';
 export class BelleWheelAudio {
  private engine=new CarEngine();
+ private tires?:TireAudio;
+ private noise?:AudioBufferSourceNode;
  private cues=new CarCues();
  private wheel?:VehicleLoop;
  private concrete?:VehicleLoop;
@@ -37,7 +40,7 @@ export class BelleWheelAudio {
     const motor=voice('sine',55);this.motor=motor.tone;this.motorGain=motor.gain;this.beep=voice('square',1560).gain;
     const buffer=c.createBuffer(1,c.sampleRate,c.sampleRate),samples=buffer.getChannelData(0);let seed=719;
     for(let i=0;i<samples.length;i++){seed=(Math.imul(seed,1664525)+1013904223)|0;samples[i]=(seed>>>0)/2147483648-1;}
-    const noise=c.createBufferSource();noise.buffer=buffer;noise.loop=true;
+    const noise=this.noise=c.createBufferSource();noise.buffer=buffer;noise.loop=true;
     const filter=(type:BiquadFilterType,hz:number)=>{const f=c.createBiquadFilter(),g=c.createGain();f.type=type;f.frequency.value=hz;f.Q.value=.7;g.gain.value=0;noise.connect(f);f.connect(g);g.connect(master);return{filter:f,gain:g};};
     const metal=filter('bandpass',450);this.scrape=metal.gain;this.scrapeFilter=metal.filter;
     const wind=filter('lowpass',180);this.wind=wind.gain;this.windFilter=wind.filter;
@@ -55,7 +58,13 @@ export class BelleWheelAudio {
  }
  update(p:WheelAudioPose,active:boolean,prefs:AudioPreferences,boat?:BoatAudioPose,car?:CarSound){
   const c=this.context;if(!c||!this.ready||this.disposed)return;
-  this.engine.update(c,car,prefs.effects?prefs.effectsVolume:0);
+  const volume=prefs.effects?prefs.effectsVolume:0;
+  this.engine.update(c,car,volume);
+  if(car&&volume){
+   (this.tires??=new TireAudio(this.noise!)).update(car,volume);
+  }else if(this.tires){
+   this.tires.silence();
+  }
   if(car&&prefs.effects)this.cues.signal(c,car.signal,prefs.effectsVolume);
   else this.cues.silence();
   const t=c.currentTime,v=boat?boatAudioTargets(boat,true,prefs):wheelAudioTargets(p,active,prefs);
@@ -81,7 +90,7 @@ export class BelleWheelAudio {
   (this.hydraulics??=new HydraulicAudio(this.context)).update(frame,prefs.effectsVolume);
  }
  silence(){
-  this.engine.silence();this.cues.silence();this.wheel?.silence();this.concrete?.silence();this.hydraulics?.silence();
+  this.engine.silence();this.tires?.silence();this.cues.silence();this.wheel?.silence();this.concrete?.silence();this.hydraulics?.silence();
   if(!this.context||!this.master)return;
   const t=this.context.currentTime;this.master.gain.cancelScheduledValues(t);this.master.gain.setValueAtTime(0,t);
  }
