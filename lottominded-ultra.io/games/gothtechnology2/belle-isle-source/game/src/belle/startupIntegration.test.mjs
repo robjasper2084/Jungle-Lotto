@@ -197,7 +197,7 @@ test('authored Flight V2 preparation is opt-in and the original ride preparation
 });
 
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
-function preparationViewFixture({appleMetal=true,boatClubWarmup,warmCrossing=false,ipad=false,appleTouchGpu=false,softwareStartup=false,active=false,primeMetalStation=false,primeGameplay=true}={}){
+function preparationViewFixture({quality="high",appleMetal=true,boatClubWarmup,warmCrossing=false,ipad=false,appleTouchGpu=false,softwareStartup=false,active=false,primeMetalStation=false,primeGameplay=true}={}){
  const main=read('main.ts');
  let source=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
  // Execute the production closure. Only its dynamic module import is replaced
@@ -238,7 +238,8 @@ function preparationViewFixture({appleMetal=true,boatClubWarmup,warmCrossing=fal
   sceneWarmup:{primeIsland(){assert.equal(owner,'view');events.push('prime');}},
   async preloadBridgePatrol(){assert.equal(owner,'view');events.push('patrol');return aircraft;},
   async preloadBridgeCadillac(){assert.equal(owner,'view');events.push('cadillac');},
-  bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],
+  bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},
+  bridgePatrolPrograms(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('road-patrol');return [actor];},
   async warmTrafficPrograms(){assert.equal(owner,'view');events.push('traffic-programs');},
   queuePatrolDraw(camera,root){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
   async prepareCoveredLaunchPrograms(r,s,root,camera){assert.equal(owner,'view');assert.equal(r,renderer);assert.equal(s,scene);assert.equal(root,rider);assert.equal(camera,view);events.push('covered-software');},
@@ -379,4 +380,22 @@ for(const [x,z,landing] of [[399,708,false],[505,912,true]])test(`actual iPad ${
  assert(!f.events.includes('covered-software'));
  assert(f.events.indexOf('detroit:end')<f.events.indexOf('view:start'));
  fence.resolve();await preparation;f.assertRestored();
+});
+
+test('iPad High prepares patrol programs on return from berth after the model loads',async()=>{
+ for(const quality of ['high','smooth']){
+  const f=preparationViewFixture({quality,appleMetal:false,primeGameplay:false,warmCrossing:true,ipad:true,appleTouchGpu:true});
+  await f.prepare(223,12,406,.51,true,true);
+  assert(!f.events.includes('road-patrol'));
+  for(const [x,z,full] of [[399,708,true],[0,0,false]]){
+   const start=f.events.length;
+   await f.prepare(x,12,z,.51,true,full);
+   const steps=f.events.slice(start);
+   if(quality==='high'){
+    const selection=steps.indexOf('road-patrol'),compile=steps.indexOf('traffic-programs',selection);
+    assert(selection>steps.indexOf('world')&&compile>selection&&compile<steps.indexOf('warmup'));
+   }else assert(!steps.includes('road-patrol'));
+   f.assertRestored();
+  }
+ }
 });

@@ -483,12 +483,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
        const aircraft=await preloadBridgePatrol(scene,clock);
        if(aircraft)await warmTrafficPrograms(renderer,bridgeTrafficDraws(aircraft),view,scene);
        if(primeMetalStation)stagedJetson=aircraft;
-       // On iPad the first patrol paint link blocked the bridge ride near 300 m.
-       // Reuse these two covered lighting setups and their existing GPU lane.
-       if(ipad&&appleTouchGpu&&scene.userData.roadFleetEnabled&&graphics.value==='high'){
-        const patrol=bridgePatrolPrograms(scene);
-        if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
-       }
+      }
+      // The road patrol first loads at the five-spotlight berth. Prepare it
+      // there and again when restoring the one-spotlight launch camera.
+      if(warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high'){
+       const patrol=bridgePatrolPrograms(scene);
+       if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
       }
       if(stagedJetson&&(primeMetalStation||(boatClubWarmup&&!fullLaunchDraw)))queuePatrolDraw(view,stagedJetson);
       // Native preparation keeps its original single absolute GPU deadline.
