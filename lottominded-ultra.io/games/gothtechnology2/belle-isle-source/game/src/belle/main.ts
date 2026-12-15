@@ -1418,9 +1418,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
   ()=>active&&!scenePreparing&&world.quality.effective==='high');
  // Metal and iPad keep the authored buffers across quality changes.
+ // On desktop D3D11, Ultra can draw the original buffers directly without
+ // revalidating the shared geometry layout for every visible draw.
+ const nativeDisplay=()=>appleTablet||(desktopD3D11&&world.quality.ultraActive);
  const geometryBuffers=prepareDisplayGeometry(renderer,scene,{
-  rendererOutput,preferNativeView:view=>appleTablet||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
- },appleMetal||appleTablet,()=>appleTablet,graphics);
+  rendererOutput,preferNativeView:view=>nativeDisplay()||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
+ },appleMetal||appleTablet,nativeDisplay,graphics);
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();
   if(choice.water)await prepareWater(choice.water);
