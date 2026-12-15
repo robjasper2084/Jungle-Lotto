@@ -199,6 +199,11 @@ body.belle-float.on-hoverbike.touch-controls:not(.island-trial)[data-joystick-mo
  height:min(45dvh,calc(var(--floor) + var(--pad-w) + 6px));width:min(43vw,calc(var(--stick-x) + var(--pad-w) + 6px))
 }
 body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #camera-capture>#hero-cam-record:not(.belle-hud-control){box-sizing:border-box;max-width:94px}
+@media(orientation:landscape) and (min-width:541px) and (max-height:520px){
+ body.belle-float.on-hoverbike.touch-controls[data-joystick-mode=fixed]:not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
+  left:48%;top:var(--top-edge);width:clamp(158px,25vw,235px);grid-template-columns:auto 1fr auto
+ }
+}
 @media(orientation:landscape) and (max-width:540px){
  body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud[data-visual-polish=v1]:not([data-vehicle=corleo]) .hover-instruments:not(.belle-hud-control){
   top:calc(var(--top-edge) + 102px);left:var(--left-edge);transform:none;width:158px;min-width:0;grid-template-columns:auto 1fr auto;gap:2px
@@ -210,8 +215,8 @@ body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #camera-capture>
   left:calc(var(--stick-x) + var(--pad-w) + 9px);right:calc(var(--right-edge) + var(--major) + var(--tap) + 11px);width:auto;display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:3px
  }
  body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-hud .hover-actions>button:not(#hover-boost,.belle-hud-control){width:100%;padding:2px;min-width:44px}
- body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #jasper-avionics:not(.belle-hud-control){
-  bottom:calc(var(--floor) + 114px);max-width:calc(100vw - 260px);font-size:9px
+ body.belle-float.on-hoverbike.touch-controls[data-joystick-mode]:not(.island-trial) #jasper-avionics:not(.belle-hud-control){
+  left:50%;bottom:calc(var(--floor) + 114px);max-width:calc(100vw - 260px);font-size:9px
  }
  body.belle-float.on-hoverbike.touch-controls:not(.island-trial) #hover-notice{bottom:calc(var(--floor) + 94px);max-width:135px;line-height:1}
 }
