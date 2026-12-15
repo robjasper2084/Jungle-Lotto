@@ -99,7 +99,7 @@ import {GIANT_SLIDE,SLIDE_ENTRY,SLIDE_HEADING} from './giantSlide.ts';
 import {configureAssetDelivery} from './assetDelivery.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
 import {preloadIslandAssets} from './islandPreload.ts';
-import {waitForIslandAssembly} from './loadingFilm.ts';
+import {automaticOpening,waitForIslandAssembly} from './loadingFilm.ts';
 import {connectSkySettings} from './skySettings.ts';
 import {BRIDGE_PICTURE_VIEW_ID,BRIDGE_PICTURE_VIEW_NAME,bridgePictureView} from './bridgePictureView.ts';
 import {setSharedSolarCalibration} from './skyModel.ts';
@@ -119,7 +119,7 @@ import {fountains,TEMPERANCE_VIEW} from './waterFeatures.ts';
 import {dossinWorld,dossinInside,dossinRoom,dossinRay} from './dossin.ts';
 import {HoverRide} from './hover.ts';
 import {createHeroSwimming} from './heroSwimmingIntegration.ts';
-import {drawMirrors,disposeMirrors,installMirrorSetting} from './liveMirrors.ts';
+import {clearMirrorStatus,drawMirrors,disposeMirrors,installMirrorSetting} from './liveMirrors.ts';
 import {createHeroWaterOptics} from './heroWaterOptics.ts';
 import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {riverPreparationOnce,prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
@@ -154,7 +154,7 @@ const status=(s:string)=>{startupMetrics.stage(s);startup.status(s);};const bell
 let renderFocused=document.hasFocus();window.addEventListener('focus',()=>{renderFocused=true;trials?.suspend();});window.addEventListener('blur',()=>{renderFocused=false;});
 el('profile').hidden=!new URLSearchParams(location.search).has('profile');
 if(localPerformanceProbe()){const diagnostic=document.createElement('div');diagnostic.id='performance-probe-warning';diagnostic.textContent='REDUCED SCENE DIAGNOSTIC — NOT RELEASE QUALITY';diagnostic.style.cssText='position:fixed;z-index:10000;left:8px;bottom:8px;font:700 11px system-ui;padding:8px;background:#1a1614ee;color:#ffce92;border:1px solid #e4b573;pointer-events:none';document.body.append(diagnostic);}
-let scenePreparing=false,resetFrameClock=false;
+let scenePreparing=false,resetFrameClock=false,ultraTexturePreparing=false;
 let active=false,paused=false,first=startup.choice.camera==='fpp',cap=60,reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;const keys=new Set<string>();let throttle=0,steer=0,hop=false,recover=false,mount=false;let cameraYaw=0,cameraPitch=.1;
 let thirdView:ThirdView='chase',gyroGameplay=false;
 let gyro:ReturnType<typeof createGyroControls>|undefined;
@@ -186,7 +186,7 @@ const cadillacDriveHud=createCadillacDriveHud(() => cadillac,blocked,belleAudio,
 let vr:BelleVR|undefined;let hover:HoverRide|undefined;
 let realLocation:RealLocationPanel|undefined;let locationFollowing=false;
 let wildlifeLocationPrivate=false;
-function baseBlocked(){return locationFollowing||!!golf?.active||!!coop?.active||scenePreparing||!!race?.active||!!fishing?.active||!!vr?.active||!active||paused||!!online?.inputBlocked||hasOpenDialog()||!!trials?.active&&(!renderFocused||document.hidden);}
+function baseBlocked(){return locationFollowing||!!golf?.active||!!coop?.active||scenePreparing||ultraTexturePreparing||!!race?.active||!!fishing?.active||!!vr?.active||!active||paused||!!online?.inputBlocked||hasOpenDialog()||!!trials?.active&&(!renderFocused||document.hidden);}
 function blocked(){return baseBlocked()||!!trials?.inputLocked;}
 // Capture fresh held controls during the countdown; only simulation remains locked.
 function inputCaptureBlocked(){return baseBlocked()||!!trials?.inputCaptureLocked;}
@@ -246,7 +246,7 @@ hud=createMobileHud({blocked:()=>locationFollowing?(!active||paused||hasOpenDial
 const release=()=>hud?.clear();
 el<HTMLInputElement>('motion').checked=reduced;el<HTMLInputElement>('motion').onchange=e=>reduced=(e.target as HTMLInputElement).checked;
 const graphics=el<HTMLSelectElement>('quality'),frameLimit=el<HTMLSelectElement>('fps'),aaSelect=el<HTMLSelectElement>('anti-aliasing');
-graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
+graphics.value='automatic';aaSelect.value='automatic';try{const saved=JSON.parse(localStorage.getItem('belle-graphics-v1')||'null');if(saved&&['automatic','smooth','high','ultra'].includes(saved.quality))graphics.value=saved.quality;if(saved&&(saved.cap===30||saved.cap===60||saved.cap===90)){cap=saved.cap;frameLimit.value=String(cap);}aaSelect.value=readAntiAliasingMode(saved?.antiAliasing);}catch{/* Keep the default settings when storage is unavailable. */}
 let appliedAaMode=readAntiAliasingMode(aaSelect.value);
 const aaDevice={coarsePointer:matchMedia('(pointer:coarse)').matches,deviceMemoryGB:(navigator as Navigator&{deviceMemory?:number}).deviceMemory,logicalCores:navigator.hardwareConcurrency};
 const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
@@ -317,8 +317,12 @@ startup.status('Loading island models');
 const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
 const stopIslandPreload=preloadIslandAssets(filmVideo);
 const filmReady=startup.prepareGraphics();
+// The rotating reel lasts longer than island assembly. Keep explicit cuts
+// intact and retain iPad's separate High decoder scheduling.
+const overlapOpening=ipad?aaDevice.coarsePointer&&graphics.value==='automatic':automaticOpening(new URLSearchParams(location.search));
 try{
- if(ipad&&aaDevice.coarsePointer&&(graphics.value==='high'||graphics.value==='automatic'))await waitForIslandAssembly(filmVideo,filmReady,graphics.value==='automatic');
+ if(overlapOpening)await waitForIslandAssembly(filmVideo,filmReady,true);
+ else if(ipad&&aaDevice.coarsePointer&&graphics.value==='high')await waitForIslandAssembly(filmVideo,filmReady);
  else await filmReady;
 }finally{stopIslandPreload();}
 await graphicsGuard.acquire();
@@ -334,7 +338,10 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const desktopMetal=appleMetal&&!aaDevice.coarsePointer;
  if(appleMetal)graphicsGuard.releaseOnExit(renderer);
  const appleTouchGpu=aaDevice.coarsePointer&&gpuName==='Apple GPU';
- if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu)installShadowMatrixCache(renderer);
+ // Reuse identical uniform uploads on native D3D11 as well as Metal.
+ // Shadow draws, the mirror pass, and the water simulation stay unchanged.
+ const desktopD3D11=!aaDevice.coarsePointer&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName);
+ if(desktopMetal||(stagedArchitecture&&appleMetal)||appleTouchGpu||desktopD3D11)installShadowMatrixCache(renderer);
  startup.setSoftwarePreview(softwareStartup);
  // The native Metal desktop and iPad canvas paths use browser pacing. On iPad
  // a per-frame WebGL fence can stall submission even with an empty queue.
@@ -369,7 +376,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
- if(appleTablet&&graphics.value==='automatic')startup.islandAssembled();
+ if(overlapOpening)startup.islandAssembled();
  await filmReady;
  const riverGallery=import.meta.env.VITE_BELLE_RIVER_GALLERY==='1'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('riverGallery')==='1'
   ?(await import('./riverFleetGallery.ts')).installRiverFleetGallery(scene,camera):undefined;
@@ -454,7 +461,28 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   return {pose:{x:p.x,y:p.y,z:p.z,headingY:p.headingY,speed:p.speed,footBlend:p.footBlend},poseSource:'core.current',
    camera:{position:camera.position.toArray(),direction:heading.toArray(),fovDegrees:camera.fov},paused,active,renderer:gpuName,assetStats:jeffersonAssetSnapshot(scene)};
  },configurable:false});
- const frameBudget=new FrameBudget(softwareStartup);graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();};world.setQuality(graphics.value);window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
+ // Read-only local gallery evidence; never reposition a rider or modify quality.
+ if(new URLSearchParams(location.search).has('gds-capture'))Object.defineProperty(window,'__gdsUltraQuality',{value:()=>{
+  if(locationFollowing)return {unavailable:'Real location follow is private.'};
+  return {requested:world.quality.requested,effective:world.quality.effective,ultraActive:world.quality.ultraActive,
+   texturePreparing:ultraTexturePreparing,architecture:world.ultraTextureStats(),pixelRatio:renderer.getPixelRatio(),
+   skyHour:world.sky.hour,skyCycle:world.sky.settings.cycle,artStyle:world.sky.artStyle,textureCount:renderer.info.memory.textures};
+ },configurable:false});
+ const frameBudget=new FrameBudget(softwareStartup);
+ let ultraSelection=0;
+ const prepareUltraSelection=async()=>{
+  const selection=++ultraSelection;
+  if(!world.quality.ultraActive){ultraTexturePreparing=false;resetFrameClock=true;const note=document.getElementById('ultra-quality-note');if(note)note.textContent='Ultra is optional; 4K architectural colors require supported GPU compression.';return;}
+  ultraTexturePreparing=true;if(active)clear();
+  const note=document.getElementById('ultra-quality-note');
+  if(note)note.textContent='Preparing GPU-compressed 4K architectural colors…';
+  try{await world.prepareUltraTextures();if(selection===ultraSelection&&note)note.textContent=world.ultraTextureStats().resident.length===3?'Ultra 4K architectural colors ready.':'Ultra uses the original architectural colors on this device.';}
+  catch(error){console.warn('Optional Ultra textures unavailable; original colors retained',error);if(selection===ultraSelection&&note)note.textContent='4K textures unavailable; original architectural colors retained.';}
+  finally{if(selection===ultraSelection){ultraTexturePreparing=false;resetFrameClock=true;}}
+ };
+ graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();};
+ world.setQuality(graphics.value);if(world.quality.ultraActive)await prepareUltraSelection();
+ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
@@ -1390,9 +1418,12 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   ()=>(appleMetal||(ipad&&appleTouchGpu))&&active&&!scenePreparing,
   ()=>active&&!scenePreparing&&world.quality.effective==='high');
  // Metal and iPad keep the authored buffers across quality changes.
+ // On desktop D3D11, Ultra can draw the original buffers directly without
+ // revalidating the shared geometry layout for every visible draw.
+ const nativeDisplay=()=>appleTablet||(desktopD3D11&&world.quality.ultraActive);
  const geometryBuffers=prepareDisplayGeometry(renderer,scene,{
-  rendererOutput,preferNativeView:view=>appleTablet||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
- },appleMetal||appleTablet,()=>appleTablet,graphics);
+  rendererOutput,preferNativeView:view=>nativeDisplay()||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
+ },appleMetal||appleTablet,nativeDisplay,graphics);
  status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
   if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();
   if(choice.water)await prepareWater(choice.water);
@@ -1455,7 +1486,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const submissionProbe=renderProbe?installRenderSubmissionProbe(renderer,scene):undefined;
  const loopProbe=renderProbe?new ManualLoopProbe():undefined;const loopBinding=loopProbe?attachGpuFramePacingProbe(renderer,loopProbe):undefined;
  let rideProfile:RideProfile|null=null;
- const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,jetsonBridgeWarmup,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers?.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
+ const getRideProfile=(mode:string|null)=>rideProfile??=(new RideProfile(()=>({quality:graphics.value,effectiveQuality:world.quality.effective,ultraActive:world.quality.ultraActive,ultraArchitecture:world.ultraTextureStats(),cap,shadowMappingSupported:renderer.shadowMap.enabled,pixelRatio:renderer.getPixelRatio(),adaptiveScale:frameBudget.scale,world:world.stats,jetsonBridgeWarmup,batchIndirectUpdates:batchedIndirectUpdateDiagnostics(scene),sharedGeometryBuffers:geometryBuffers?.read(),diagnosticReduction:localPerformanceProbe(),vehicle:cadillac?.riding?(cadillac.variant==='cadillac'?'silver-cadillac':cadillac.variant):hover?.riding?hover.vehicle:boat?.riding?'boat':'onewheel',cadillac:cadillac?.riding?cadillac.diagnostics():null,cockpitDisplay:hover?.cockpitDisplayDiagnostics??null}),{shortRideSeconds:cadillacDiagnostic?150:undefined,build:createRideProfileBuildReader(mode),loopProbe,loopCoverage:()=>loopBinding?.coverage(),sharedValidation,gpuPacing:()=>gpuFramePacingDiagnostics(renderer),submissionCoverage:()=>submissionProbe?.coverage(),resetRenderDiagnostics:()=>{renderProbe?.cancelFrame();submissionProbe?.cancelFrame();}}));
  const profileQuery=new URLSearchParams(location.search);
  if(profileQuery.has('profile'))getRideProfile(profileQuery.get('profile'));
  else installRideProfileLauncher(()=>getRideProfile('manual'));
@@ -1537,9 +1568,11 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    const reviewDt=Math.min(.05,Math.max(0,(now-previous)/1000));
    previous=now;lastRender=reviewSlot;
    seabreacherReview.frame(renderer,reviewDt,reduced);
-   if(world.riverExploration){const aquaticPaused=!!sub?.querySelector('dialog[open]')||!!document.querySelector('.graphics-recovery[open]');
-    if(aquaticPaused)world.riverExploration.silence();
-    const aquaticAudio=world.riverExploration.audioFrame();natureAudio.update(aquaticAudio.x,aquaticAudio.z,false,!!sub&&!aquaticPaused&&aquaticAudio.playing,world.sky.hour);}
+   const aquaticPaused=!!sub?.querySelector('dialog[open]')||!!document.querySelector('.graphics-recovery[open]');
+   if(aquaticPaused)world.riverExploration?.silence();
+   const aquaticAudio=world.riverExploration?.audioFrame();
+   // Both Detroit Rise and Sea Creature have enclosed cabins even on the surface.
+   natureAudio.update(aquaticAudio?.x??core.current.x,aquaticAudio?.z??core.current.z,false,!!sub&&!aquaticPaused&&(aquaticAudio?.playing??true),world.sky.hour,true);
    startup.presented(canvas);
    return;
   }
@@ -1549,7 +1582,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  if(softwareStartup&&pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen,!!vr?.active,pausedRevision!==undefined&&renderedPausedRevision===pausedRevision)){
   previous=now;lastMeasurementEligible=false;return;
  }
- if(scenePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}const resetMeasurementFrame=resetFrameClock;if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
+ if(scenePreparing||ultraTexturePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}const resetMeasurementFrame=resetFrameClock;if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
  const slot=vr?.active?now:rideFrameSlot(now,lastRender,frameCap);
  if(slot===null)return;
  const measureFrame=active&&!overlay&&renderFocused;const eligibleFrame=measureFrame&&lastMeasurementEligible;lastMeasurementEligible=measureFrame;const cpuStart=performance.now();const elapsed=(now-previous)/1000;previous=now;lastRender=slot;clock+=Math.min(elapsed,.1);const dt=Math.min(elapsed,.05);world.sky.observeFrame(elapsed*1000,eligibleFrame&&!coop?.paused);const budgetChanged=graphics.value==='automatic'&&!vr?.active&&frameBudget.sample(elapsed,cap,eligibleFrame);world.sky.tick(dt,!!online?.online||(active&&!paused&&!coop?.paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended)),reduced);
@@ -1626,12 +1659,15 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     chrysler:cadillac.variant.startsWith('chrysler'),gear:cadillac.sim.gear,
     braking:cadillac.sim.braking,skid:cadillac.sim.skid,spin:cadillac.sim.wheelspin,
     speed:cadillac.sim.pose.speed,throttle:cadillac.audioThrottle
-   }:undefined,hydraulics:cadillac?.riding&&!photo?.active?cadillac.switchHydraulics?.audio:undefined,boat:boat?.riding&&!photo?.active?{...boat.sim.telemetry,speed:boat.sim.pose.speed,hydroplane:boat.sim.kind==='hydroplane'}:undefined},now);natureAudio.update(pose.x,pose.z,!!(yachtInside(pose.x,pose.z)||(data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z))||(data.dossin&&dossinInside(data.dossin,pose.x,pose.z))||(data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z))),active&&!paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),world.sky.hour);golf?.proximity(pose.x,pose.z,active&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding);radio.update(active&&!vr?.active,paused||hasOpenDialog(),!!hover?.riding&&(hover.sim.hazard||hover.sim.collision),!!hover?.riding&&first&&!photo?.active,!!cadillac?.riding||!!hover?.riding||!!boat?.riding||pose.footBlend<.5);photo?.update(camera,active&&!locationFollowing&&!vr?.active&&!paused,hover?.riding?(hover.riderObject??hero.rider):hero.rider,now);activities?.update(elapsed,{x:manualPose.x,y:manualPose.y,z:manualPose.z,speedMps:manualPose.speed,onFoot:!hover?.riding&&manualPose.footBlend>.95,ride:hover?.riding?'hoverbike':'onewheel',height:Math.max(0,manualPose.y-terrain.height(manualPose.x,manualPose.z))},now);if((slide?.active||fishing?.active||race?.active)&&photo)photo.carried.visible=false;swimmer?.optics(camera,reduced);const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,()=>renderer.render(scene,camera)):undefined);else if(heroOptics)heroOptics.render(renderer,camera,()=>renderer.render(scene,camera));else renderer.render(scene,camera);
+   }:undefined,hydraulics:cadillac?.riding&&!photo?.active?cadillac.switchHydraulics?.audio:undefined,boat:boat?.riding&&!photo?.active?{...boat.sim.telemetry,speed:boat.sim.pose.speed,hydroplane:boat.sim.kind==='hydroplane'}:undefined},now);golf?.proximity(pose.x,pose.z,active&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding);radio.update(active&&!vr?.active,paused||hasOpenDialog(),!!hover?.riding&&(hover.sim.hazard||hover.sim.collision),!!hover?.riding&&first&&!photo?.active,!!cadillac?.riding||!!hover?.riding||!!boat?.riding||pose.footBlend<.5);photo?.update(camera,active&&!locationFollowing&&!vr?.active&&!paused,hover?.riding?(hover.riderObject??hero.rider):hero.rider,now);activities?.update(elapsed,{x:manualPose.x,y:manualPose.y,z:manualPose.z,speedMps:manualPose.speed,onFoot:!hover?.riding&&manualPose.footBlend>.95,ride:hover?.riding?'hoverbike':'onewheel',height:Math.max(0,manualPose.y-terrain.height(manualPose.x,manualPose.z))},now);if((slide?.active||fishing?.active||race?.active)&&photo)photo.carried.visible=false;
+  const underwater=swimmer?.optics(camera,reduced)??(swimmingView&&heroWater!.underwater);
+  natureAudio.update(pose.x,pose.z,!!(yachtInside(pose.x,pose.z)||(data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z))||(data.dossin&&dossinInside(data.dossin,pose.x,pose.z))||(data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z))),active&&!paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),world.sky.hour,underwater);
+  const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,()=>renderer.render(scene,camera)):undefined);else if(heroOptics)heroOptics.render(renderer,camera,()=>renderer.render(scene,camera));else renderer.render(scene,camera);
   if(active&&!paused&&!race?.active&&!photo?.active&&!vr?.active&&!locationFollowing&&!slide?.active&&!golf?.active&&!fishing?.active&&!hasOpenDialog()&&!cadillac?.trunkView){
    if(cadillac?.riding)drawMirrors(renderer,scene,pose,'car',3.35,1.22);
    else if(boat?.riding)drawMirrors(renderer,scene,pose,boat.sim.kind,boat.sim.profile.length*.53,boat.sim.kind==='jetski'?.94:1.26);
    else if(hover?.riding)drawMirrors(renderer,scene,pose,hover.vehicle,hover.vehicle==='jetson'?2.2:1.72,1.06);
-   else if(pose.footBlend<.5&&!heroWater?.active)drawMirrors(renderer,scene,pose,'wheel',.84,1.52);
+   else if(!heroWater?.active)clearMirrorStatus(canvas);
   }
   }catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);
@@ -1648,7 +1684,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     }
     cadillacControls.refresh();cadillacDriveHud.refresh();firstRide.update(manualPose.x,manualPose.z,destination,active&&!locationFollowing&&!paused&&!vr?.active&&!coop?.active&&!race?.active&&!trials?.active);syncViewLabel();refreshSkySettings();drawMap(pose.x,pose.z,pose.headingY);el('speed').innerHTML=speedMph(pose.speed)+' <small>MPH</small>';hud?.mode(pose.footBlend>.5);syncTrialControls();el<HTMLButtonElement>('hop').disabled=locationFollowing||!!slide?.active;
     const doorButton=el('hop');if(cadillac?.riding){el('ride-mode').textContent=cadillac.label+' · '+cadillac.sim.gear;el('mount-label').textContent='Exit';el('mount').setAttribute('aria-label','Exit parked Cadillac (F)');doorButton.querySelector('span')!.textContent=cadillac.hydraulics?'Hydraulics':'Door';doorButton.setAttribute('aria-label',cadillac.hydraulics?'Cadillac hydraulics controls':'Open or close parked driver door (E)');el('hint').textContent=cadillac.hydraulics?'WASD drive · S brake/reverse · Keypad 8/2 raise/lower · Hydraulics for more · V view':'WASD drive · S brake/reverse · E driver door · T trunk · 1/2 rear doors · C trunk view · V view';el('hover-enter').setAttribute('disabled','');}else if(/driver door|Cadillac hydraulics/.test(doorButton.getAttribute('aria-label')??'')){doorButton.querySelector('span')!.textContent='Hop';doorButton.setAttribute('aria-label','Hop (Space)');}
-    const nearest=destinations.reduce((a,b)=>Math.hypot(a.x-pose.x,a.z-pose.z)<Math.hypot(b.x-pose.x,b.z-pose.z)?a:b);el('place').textContent=yachtRoom(pose.x,pose.z)||(data.dossin&&dossinRoom(data.dossin,pose.x,pose.z))||(data.aquarium&&(aquariumRoom(data.aquarium,pose.x,pose.z)||(Math.hypot(pose.x-aquariumWorld(data.aquarium,0,-38).x,pose.z-aquariumWorld(data.aquarium,0,-38).z)<13?'Aquarium · North entrance':null)))||(data.conservatory&&greenhouseRoom(data.conservatory,pose.x,pose.z))||(data.conservatory&&Math.hypot(pose.x-data.conservatory.center[0],pose.z-data.conservatory.center[1])<35?'Conservatory · West entrance':Math.hypot(pose.x,pose.z)<210?'Jefferson Avenue · Bridge approach':terrain.bridge(pose.x,pose.z).active?'MacArthur Bridge':(districtName(pose.x,pose.z)??beachPlace(pose.x,pose.z)??nearest.name));if(!locationFollowing)profilePlace=el('place').textContent||'';const districtLabel=districtName(pose.x,pose.z);el('district-title').textContent=districtLabel?.startsWith('Elmwood')?'ELMWOOD':districtLabel?.startsWith('Downtown')?'DOWNTOWN DETROIT':districtLabel?'SWOOP DETROIT':'BELLE ISLE';el('destination').textContent=destination?destination.name+' · '+Math.round(Math.hypot(destination.x-pose.x,destination.z-pose.z))+' m':destinations.length+' places · Greater Detroit guide';referenceHud?.update(pose,active&&!sunsetPreview?.showcase&&!photo?.active&&!vr?.active&&!race?.active&&!coop?.active,destination??undefined,el('place').textContent||'',!!trials?.active);const flightPanelFactor=flightHudBackdropFactor(pose.speed,!!hover?.riding,paused||overlay||!!coop?.active);document.body.style.setProperty('--belle-flight-hud-alpha',(.87*flightPanelFactor).toFixed(3));const s=samples.slice().sort((a,b)=>a-b),diagnostic=el('profile');Object.assign(diagnostic.dataset,{quality:graphics.value,effectiveQuality:world.quality.effective,adaptiveScale:String(world.quality.scale),frameCap:String(cap),activeFrames:String(activeFrames),stalledFrames:String(stalledFrames),severeFrames:String(severeFrames),longestFrameMs:longestFrameMs.toFixed(1),pixelRatio:renderer.getPixelRatio().toFixed(3),programs:String(renderer.info.programs?.length??0),sampleCount:String(s.length),frameP50Ms:s.length?s[Math.floor(s.length*.50)].toFixed(2):'',frameP95Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(2):'',frameP99Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.99))].toFixed(2):'',drawCalls:String(renderer.info.render.calls),triangles:String(renderer.info.render.triangles),textures:String(renderer.info.memory.textures),geometries:String(renderer.info.memory.geometries)});diagnostic.textContent=displayedFps===undefined?'':displayedFps+' FPS · '+renderer.info.render.calls+' draws · '+world.quality.effective+' · '+stalledFrames+' long stalls'+(rideProfile?.shortStatus?' · '+rideProfile.shortStatus:'');}
+    const nearest=destinations.reduce((a,b)=>Math.hypot(a.x-pose.x,a.z-pose.z)<Math.hypot(b.x-pose.x,b.z-pose.z)?a:b);el('place').textContent=yachtRoom(pose.x,pose.z)||(data.dossin&&dossinRoom(data.dossin,pose.x,pose.z))||(data.aquarium&&(aquariumRoom(data.aquarium,pose.x,pose.z)||(Math.hypot(pose.x-aquariumWorld(data.aquarium,0,-38).x,pose.z-aquariumWorld(data.aquarium,0,-38).z)<13?'Aquarium · North entrance':null)))||(data.conservatory&&greenhouseRoom(data.conservatory,pose.x,pose.z))||(data.conservatory&&Math.hypot(pose.x-data.conservatory.center[0],pose.z-data.conservatory.center[1])<35?'Conservatory · West entrance':Math.hypot(pose.x,pose.z)<210?'Jefferson Avenue · Bridge approach':terrain.bridge(pose.x,pose.z).active?'MacArthur Bridge':(districtName(pose.x,pose.z)??beachPlace(pose.x,pose.z)??nearest.name));if(!locationFollowing)profilePlace=el('place').textContent||'';const districtLabel=districtName(pose.x,pose.z);el('district-title').textContent=districtLabel?.startsWith('Elmwood')?'ELMWOOD':districtLabel?.startsWith('Downtown')?'DOWNTOWN DETROIT':districtLabel?'SWOOP DETROIT':'BELLE ISLE';el('destination').textContent=destination?destination.name+' · '+Math.round(Math.hypot(destination.x-pose.x,destination.z-pose.z))+' m':destinations.length+' places · Greater Detroit guide';referenceHud?.update(pose,active&&!sunsetPreview?.showcase&&!photo?.active&&!vr?.active&&!race?.active&&!coop?.active,destination??undefined,el('place').textContent||'',!!trials?.active);const flightPanelFactor=flightHudBackdropFactor(pose.speed,!!hover?.riding,paused||overlay||!!coop?.active);document.body.style.setProperty('--belle-flight-hud-alpha',(.87*flightPanelFactor).toFixed(3));const s=samples.slice().sort((a,b)=>a-b),diagnostic=el('profile');Object.assign(diagnostic.dataset,{quality:graphics.value,effectiveQuality:world.quality.effective,adaptiveScale:String(world.quality.scale),frameCap:String(cap),activeFrames:String(activeFrames),stalledFrames:String(stalledFrames),severeFrames:String(severeFrames),longestFrameMs:longestFrameMs.toFixed(1),pixelRatio:renderer.getPixelRatio().toFixed(3),programs:String(renderer.info.programs?.length??0),sampleCount:String(s.length),frameP50Ms:s.length?s[Math.floor(s.length*.50)].toFixed(2):'',frameP95Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(2):'',frameP99Ms:s.length?s[Math.min(s.length-1,Math.floor(s.length*.99))].toFixed(2):'',drawCalls:String(renderer.info.render.calls),triangles:String(renderer.info.render.triangles),textures:String(renderer.info.memory.textures),geometries:String(renderer.info.memory.geometries)});diagnostic.textContent=displayedFps===undefined?'':displayedFps+' FPS · '+renderer.info.render.calls+' draws · '+(world.quality.ultraActive?'ultra':world.quality.effective)+' · '+stalledFrames+' long stalls'+(rideProfile?.shortStatus?' · '+rideProfile.shortStatus:'');}
   // A clock reset deliberately renders with zero simulation time. It is a
   // measurement boundary, not a malformed captured interval. Keep every
   // subsequent interval (including long stalls and invalid real samples).

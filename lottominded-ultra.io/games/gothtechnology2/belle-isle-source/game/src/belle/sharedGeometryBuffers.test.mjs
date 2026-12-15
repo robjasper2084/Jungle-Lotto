@@ -49,6 +49,25 @@ test('tablet High retains deferred preparation until a preset needs shared pages
   assert.equal(buffers.read().preparedEntries,3);
   buffers.dispose();
 });
+test('Ultra can bypass shared pages, switch to High and return without changing drawn geometry',()=>{
+  const f=fixture({adapt:false}),quality=new EventTarget(),original=f.draw();
+  let ultra=true;
+  const nativeDisplay=()=>ultra;
+  const buffers=prepareDisplayGeometry(f.renderer,f.scene,{rendererOutput,preferNativeView:nativeDisplay},false,nativeDisplay,quality);
+  assert.deepEqual(f.draw(),original);
+  assert.equal(buffers.read().poolBytes,0);
+  ultra=false;
+  quality.dispatchEvent(new Event('change'));
+  assert.deepEqual(f.draw(),original);
+  const {pooledCalls,poolBytes}=buffers.read();
+  assert.ok(pooledCalls>0&&poolBytes>0);
+  ultra=true;
+  quality.dispatchEvent(new Event('change'));
+  assert.deepEqual(f.draw(),original);
+  assert.equal(buffers.read().pooledCalls,pooledCalls);
+  assert.equal(buffers.read().poolBytes,poolBytes);
+  buffers.dispose();
+});
 function geometry(seed=0,indexed=true,Index=Uint16Array){
   const g=new T.BufferGeometry();
   const p=[-1+seed,-1,0,1+seed,-1,0,seed,1,0,-.5+seed,-.5,-1,.5+seed,-.5,-1,seed,.5,-1];

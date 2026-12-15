@@ -58,8 +58,11 @@ const assets:Record<Shot,string>={
  sprint:new URL(base+'sprint.mp4',document.baseURI).href,
  city:new URL(base+'city.mp4',document.baseURI).href
 };
-// Native iPad playback emits ended once per shot. Only overlap the island
-// assembly, and keep the full handoff as the fallback for Skip or no motion.
+export function automaticOpening(query:URLSearchParams){
+ return !query.has('story')&&!query.has('reel')&&query.get('loading')!=='preserve';
+}
+// Only overlap island assembly. Native iPad playback can also wait one
+// chapter. Skip and reduced motion retain the cover-paint handoff.
 export async function waitForIslandAssembly(video:HTMLVideoElement|null,handoff:Promise<void>,automatic=false){
  if(!video)return handoff;
  // The visible coastline already covers assembly. The decoder still hands
@@ -261,6 +264,8 @@ export function loadingFilm(screen:HTMLElement){
     let next=index;
     while(next+1<count&&video.currentTime>=starts[next+1])next++;
     while(next>0&&video.currentTime<starts[next])next--;
+    // A MediaSource reel has only one ended event for the entire cut.
+    if(finishChapter&&next>index){handoff();return;}
     if(index!==next){
      label(next);
      worker?.postMessage({chapter:next,time:video.currentTime});
@@ -298,10 +303,9 @@ export function loadingFilm(screen:HTMLElement){
   // Choosing a ride during the splash uses the same decoder cleanup as Skip.
   // Full island shader preparation still waits for the cover paint.
   skip:handoff,
-  // Only the automatic native loading reel follows island readiness.
   // Finish the current shot, keeping explicitly requested cuts intact.
   islandAssembled(){
-   if(ipad&&native&&!query.has('story')&&!query.has('reel')&&query.get('loading')!=='preserve')finishChapter=true;
+   if(automaticOpening(query))finishChapter=true;
   },
   async prepareGraphics(){
    waiting=true;

@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import {build} from 'esbuild';
+import {chapterSeconds,loadingStory} from './loadingDirector.ts';
 
 test('large transfers require a healthy reel buffer and use the packed loader URLs',async()=>{
  const {outputFiles}=await build({
@@ -472,6 +473,26 @@ test('automatic iPad assembly starts under the trace without ending playback',as
  assert.equal(handedOff,false);assert.equal(v.loads,0);
  f.film.skip();await new Promise(resolve=>setImmediate(resolve));f.runDelay(80);
  await ready;assert.equal(handedOff,true);
+});
+
+test('desktop loading finishes at the next chapter after assembly and keeps explicit cuts intact',async()=>{
+ for(const native of [false,true])for(const search of ['', '?profile=1','?reel=full','?story=wild-tracks','?loading=preserve']){
+  const f=filmFixture(search);f.film.motion(false);
+  const v=f.videos[0],ready=f.film.prepareGraphics();
+  if(native)f.workers[0].onerror();
+  v.readyState=4;f.runDelay(16);f.runDelay(15000);
+  const {order}=loadingStory(new URLSearchParams(search));
+  const firstEnd=chapterSeconds(order[0]);
+  const secondEnd=(native?0:firstEnd)+chapterSeconds(order[1]);
+  if(native)v.onended();else{v.currentTime=firstEnd+0.2;v.ontimeupdate();}
+  f.film.islandAssembled();
+  v.currentTime=secondEnd-0.1;v.ontimeupdate();
+  assert.equal(v.loads,0,'must finish the shot in progress');
+  if(native)v.onended();else{v.currentTime=secondEnd+0.1;v.ontimeupdate();}
+  assert.equal(v.loads,!search||search==='?profile=1'?1:0);
+  f.film.skip();await new Promise(resolve=>setImmediate(resolve));f.runDelay(80);
+  await ready;
+ }
 });
 
 test('automatic iPad handoff waits for a shot boundary and preserves requested cuts',async()=>{

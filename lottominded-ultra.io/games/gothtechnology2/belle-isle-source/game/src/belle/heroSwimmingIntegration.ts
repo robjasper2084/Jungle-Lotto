@@ -34,6 +34,7 @@ export function createHeroSwimming(scene:T.Scene,terrain:ParkTerrain,core:RideCo
  }
  return{
   get active(){return swim.active;},get eyeHeight(){return swim.active?swim.eyeHeight:HERO_WATER_LIMITS.eye;},
+  get underwater(){return swim.active&&swim.depth>swim.eyeHeight;},
   cameraFloor(x:number,z:number){return navigation.environment.sample(x,z,core.current.y)?.floor??null;},
   command,
   update(seconds:number,input:HeroSwimInput,running=true){

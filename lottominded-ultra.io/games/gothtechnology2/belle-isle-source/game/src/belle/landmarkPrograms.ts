@@ -3,6 +3,12 @@ import type {Camera, Object3D, Scene, WebGLRenderer} from 'three';
 import {yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 
+export type WarmProgramDiagnostics={inventory:number;unverified:number;cached:number;flushCpuMs:number;completionQueries:number;completionQueryCpuMs:number;linkQueryCpuMs:number;reflectionCpuMs:number;reflected:number};
+export function newWarmProgramDiagnostics():WarmProgramDiagnostics{return {inventory:0,unverified:0,cached:0,flushCpuMs:0,completionQueries:0,completionQueryCpuMs:0,linkQueryCpuMs:0,reflectionCpuMs:0,reflected:0};}
+function timed<T>(metrics:WarmProgramDiagnostics|undefined,key:'flushCpuMs'|'completionQueryCpuMs'|'linkQueryCpuMs'|'reflectionCpuMs',fn:()=>T):T{
+ if(!metrics)return fn();const begin=performance.now();try{return fn();}finally{metrics[key]+=performance.now()-begin;}
+}
+
 export type LandmarkProgram = {
  program: WebGLProgram;
  getUniforms(): unknown;
@@ -60,7 +66,7 @@ export async function warmLandmarkPrograms(renderer: WebGLRenderer, root: Object
 
 /** Validate the actual handles encountered by real warmup draws, including
  * depth/transparent variants not collected by the color-only compile path. */
-export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer)){
+export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=preparationEpoch(renderer),metrics?:WarmProgramDiagnostics){
  // Three exposes internal wrappers at runtime, although its declaration types
  // this inventory as raw WebGLProgram handles. Validate the runtime shape
  // before narrowing; do not silently skip an unexpected or missing wrapper.
@@ -70,16 +76,17 @@ export async function verifyWarmDrawPrograms(renderer:WebGLRenderer,epoch=prepar
   if(!entry||!entry.program||typeof entry.getUniforms!=='function')throw Error('Invalid Three program wrapper in shader inventory');
   entries.push(entry as LandmarkProgram);
  }
- await verifyPrograms(renderer,entries,epoch);
+ await verifyPrograms(renderer,entries,epoch,metrics);
 }
-async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal){
+async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkProgram>,epoch:AbortSignal,metrics?:WarmProgramDiagnostics){
  assertPreparationEpoch(renderer,epoch);
  const gl=renderer.getContext(),parallel=gl.getExtension('KHR_parallel_shader_compile');
  const inventory=new Map<LandmarkProgram,ProgramReceipt>();
  for(const entry of entries)inventory.set(entry,{handle:entry.program,reflect:entry.getUniforms});
  const programs=new Map([...inventory].filter(([entry,{handle}])=>!hasVerifiedWarmProgram(epoch,entry,handle)));
+ if(metrics){metrics.inventory=inventory.size;metrics.unverified=programs.size;metrics.cached=inventory.size-programs.size;}
  if(!programs.size){assertPreparationEpoch(renderer,epoch);return;}
- gl.flush();
+ timed(metrics,'flushCpuMs',()=>gl.flush());
  const deadline=performance.now()+45000;
  const checkCurrent=()=>{
   assertPreparationEpoch(renderer,epoch);
@@ -93,15 +100,17 @@ async function verifyPrograms(renderer:WebGLRenderer,entries:Iterable<LandmarkPr
   for(const [entry,receipt] of programs){
    const {handle,reflect}=receipt;checkEntry(entry,receipt);
    if(parallel){
-    const complete=gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR);
+    if(metrics)metrics.completionQueries++;
+    const complete=timed(metrics,'completionQueryCpuMs',()=>gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR));
     checkEntry(entry,receipt);if(!complete)continue;
    }
-   const linked=gl.getProgramParameter(handle,gl.LINK_STATUS);
+   const linked=timed(metrics,'linkQueryCpuMs',()=>gl.getProgramParameter(handle,gl.LINK_STATUS));
    checkEntry(entry,receipt);
    if(!linked)throw Error('Landmark shader failed to link');
    // Check the exact handle and reflection method before and after each
    // synchronous driver call. A timer cannot interrupt native blocking.
-   reflect.call(entry);checkEntry(entry,receipt);
+   timed(metrics,'reflectionCpuMs',()=>reflect.call(entry));checkEntry(entry,receipt);
+   if(metrics)metrics.reflected++;
    rememberVerifiedWarmProgram(epoch,entry,handle,reflect);programs.delete(entry);
    if(performance.now()-sliceStart>=8){
     await yieldStartupTask();checkCurrent();sliceStart=performance.now();

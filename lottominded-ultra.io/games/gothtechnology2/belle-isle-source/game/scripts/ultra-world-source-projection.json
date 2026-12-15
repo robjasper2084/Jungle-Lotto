@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "previousRevision": "01d9e13bdc502ccc0be30ebadab51f138a1c9af0",
+  "integratedBlob": "3a8c066950f3bdf02fece89a0542f10cd9abc146",
+  "previousBlob": "3dffde18f27b00f0f51abcba8ee9b91872694d88",
+  "edits": [
+    {
+      "offset": 922,
+      "length": 64,
+      "currentText": "import {setUltraSurfaceQuality} from './ultraSurfacePolicy.ts';\n",
+      "previousText": ""
+    },
+    {
+      "offset": 986,
+      "length": 139,
+      "currentText": "import {disableUltraArchitecturalTextures,prepareUltraArchitecturalTextures,ultraArchitectureStats} from './ultraArchitectureTextures.ts';\n",
+      "previousText": ""
+    },
+    {
+      "offset": 36642,
+      "length": 156,
+      "currentText": " const quality=new WorldQuality((q,mappedLayout,ultra)=>{\n  setUltraSurfaceQuality(renderer,ultra);\n  if(!ultra)disableUltraArchitecturalTextures(renderer);",
+      "previousText": " const quality=new WorldQuality((q,mappedLayout)=>{"
+    },
+    {
+      "offset": 37037,
+      "length": 43,
+      "currentText": "islandSky.setQuality(q,mappedLayout,ultra);",
+      "previousText": "islandSky.setQuality(q,mappedLayout);"
+    },
+    {
+      "offset": 37334,
+      "length": 27,
+      "currentText": "nature.setQuality(q,ultra);",
+      "previousText": "nature.setQuality(q);"
+    },
+    {
+      "offset": 37529,
+      "length": 123,
+      "currentText": "},ratio=>renderer.setPixelRatio(ratio),()=>devicePixelRatio,softwareScenery,matchMedia('(pointer: coarse)').matches?1.5:2);",
+      "previousText": "},ratio=>renderer.setPixelRatio(ratio),()=>devicePixelRatio,softwareScenery);"
+    },
+    {
+      "offset": 40213,
+      "length": 168,
+      "currentText": "sky:islandSky,prepareUltraTextures:()=>prepareUltraArchitecturalTextures(renderer,quality.ultraActive),ultraTextureStats:()=>ultraArchitectureStats(renderer),trafficRay",
+      "previousText": "sky:islandSky,trafficRay"
+    },
+    {
+      "offset": 42033,
+      "length": 72,
+      "currentText": "mirrorBridge(camera,skyLight.sun,quality.effective,quality.ultraActive);",
+      "previousText": "mirrorBridge(camera,skyLight.sun,quality.effective);"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import {reviewedUltraWorldSource,ultraWorldProjectionInput} from './ultraWorldSourceProjection.test-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -304,7 +305,7 @@ test('merged source qualification rejects undeclared changes in both companion p
   'src/belle/world.ts':[
    ['wildlifePreview?createPreviewWater','true?createPreviewWater'],
    ['createWater(scene,renderer,data,terrain,poly,true)','createWater(scene,renderer,data,terrain,poly,false)'],
-   ['mirrorBridge(camera,skyLight.sun,quality.effective);',''],
+   ['mirrorBridge(camera,skyLight.sun,quality.effective,quality.ultraActive);',''],
    ['updateReleasedWildlife(time,x,z,camera);',''],
   ],
  };
@@ -374,7 +375,7 @@ test('autonomous additions reconstruct exact original world and reject every unp
   ['roadFleetVehicles??[]','[]'],
   ["has('check')","has('ignore-safety')"],
   ['updateWildlife(time,x,z,camera,running);',''],
-  ['mirrorBridge(camera,skyLight.sun,quality.effective);',''],
+  ['mirrorBridge(camera,skyLight.sun,quality.effective,quality.ultraActive);',''],
   ['renderer.shadowMap.needsUpdate=true','renderer.shadowMap.needsUpdate=false'],
  ]){
   const changed=world.toString().replace(from,to);
@@ -444,7 +445,7 @@ test('only exact forest staging and gate edits reconstruct the previous producti
 
 test('the iPad startup edits preserve exact historical inputs and reject mutations',async()=>{
  for(const [file,pin] of Object.entries(ipadStartup.inputs)){
-  const raw=await readFile(new URL('../../'+file,import.meta.url));
+  const raw=reviewedUltraWorldSource(file,await readFile(new URL('../../'+file,import.meta.url)));
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const previous=reviewedIpadStartupSource(file,raw);
   assert.equal(collisionSourceBlob(previous),pin.previousBlob,file);
@@ -507,4 +508,26 @@ test('only the three reviewed river edits reconstruct the forest world source',a
   assert.deepEqual(reviewedRiverSource(file,mutated),mutated);
   assert.throws(()=>mergedParentSource(file,mutated,'main'),/Exact reviewed merged source/);
  }
+});
+
+test('eight Ultra additions reconstruct the exact production world and reject unknown changes before historical replay',async()=>{
+ const file='src/belle/world.ts',raw=await readFile(new URL('./world.ts',import.meta.url)),saved=Buffer.from(raw);
+ assert.equal(collisionSourceBlob(raw),ultraWorldProjectionInput.integratedBlob);
+ const production=reviewedUltraWorldSource(file,raw);
+ assert.equal(collisionSourceBlob(production),ultraWorldProjectionInput.previousBlob);
+ assert.equal(collisionSourceBlob(production),ipadStartup.inputs[file].integratedBlob);
+ assert.deepEqual(raw,saved);assert.deepEqual(reviewedUltraWorldSource(file,production),production);
+ assert.equal(collisionSourceBlob(historicalCollisionSource(file,raw)),'d5c61693b4c4cd4be9e7d580f2942b5a958338f1');
+ for(const edit of ultraWorldProjectionInput.edits){
+  const mutation=Buffer.from(raw);mutation[edit.offset]^=1;
+  assert.deepEqual(reviewedUltraWorldSource(file,mutation),mutation,'Unreviewed Ultra preimage must stay unqualified');
+  assert.throws(()=>mergedParentSource(file,mutation,'main'),/Exact reviewed merged source/);
+  assert.throws(()=>historicalCollisionSource(file,mutation),/Exact reviewed (world wildlife integration|wildlife source)/);
+ }
+ const changed=Buffer.concat([raw,Buffer.from('\n')]);
+ assert.deepEqual(reviewedUltraWorldSource(file,changed),changed);
+ assert.throws(()=>historicalCollisionSource(file,changed),/Exact reviewed (world wildlife integration|wildlife source)/);
+ const legacyMutation=Buffer.from(production.toString().replace('mirrorBridge(camera,skyLight.sun,quality.effective);',''));
+ assert.notDeepEqual(legacyMutation,production);
+ assert.throws(()=>mergedParentSource(file,legacyMutation,'main'),/Exact reviewed merged source/);
 });
