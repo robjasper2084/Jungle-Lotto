@@ -1,4 +1,48 @@
 {
+  "localUltraM1Weather20261215": {
+    "model": "GPT-6 Codex",
+    "hardware": "Physical iPad13,4, iPadOS 27.0.1, Safari",
+    "method": "Private HTTP, Pages flags, weather diagnostics, Ultra, 60 FPS cap, scripted Onewheel from Jefferson Avenue",
+    "runs": [
+      { "source": "6dbb90aa", "seconds": 90.2, "metres": 1243.02, "frames": 1582, "observedFPS": 17.54, "p95Ms": 82, "maxMs": 158, "over250Ms": 0, "calmMist": 0 },
+      { "source": "2410df8e", "seconds": 90.175, "metres": 1042.11, "frames": 1129, "observedFPS": 12.52, "p95Ms": 107, "maxMs": 219, "over250Ms": 0, "calmMist": 32 },
+      { "source": "ebfc0167", "seconds": 90.249, "metres": 1042.11, "frames": 1129, "observedFPS": 12.51, "p95Ms": 109, "maxMs": 253, "over250Ms": 1, "calmMist": 0 }
+    ],
+    "weatherTransitionsPassed": true,
+    "skyWorkerDecoded": [2048, 1024],
+    "met60Fps": false
+  },
+  "liveUltraM1iPad20261215": {
+    "source": "2410df8e555715d33ee757a06177fbd4b0df6084",
+    "model": "GPT-6 Codex",
+    "hardware": "Physical iPad13,4, iPadOS 27.0.1, Safari, Apple GPU",
+    "settings": "Public Ultra Cinematic, 60 FPS cap, automatic AA, Onewheel, scripted KeyW from Jefferson Avenue, before local mist change",
+    "drawingBufferAtReady": [1791, 1110],
+    "pixelRatio": 1.5,
+    "playableSeconds": 44.406,
+    "activeSeconds": 90.234,
+    "movingSeconds": 68.021,
+    "distanceMetres": 1243.02,
+    "frames": 2625,
+    "observedFPS": 29.091,
+    "p95Ms": 40,
+    "p99Ms": 58,
+    "maxMs": 143,
+    "over100Ms": 1,
+    "over250Ms": 0,
+    "visibilityInterruptions": 0,
+    "contextLosses": 0,
+    "met60Fps": false
+  },
+  "windborneMist20261215": {
+    "base": "2410df8e",
+    "model": "GPT-6 Codex",
+    "method": "Local Three.js weather controller counts, High, no GPU timing",
+    "viewsPerCondition": 5400,
+    "calmBefore": { "mistDraws": 5400, "landQueries": 5400, "heightQueries": 258, "shelterChecks": 675 },
+    "calmAfter": { "mistDraws": 0, "landQueries": 0, "heightQueries": 0, "shelterChecks": 0 },
+    "unchanged": { "windyMistDraws": 5400, "stormMistDraws": 5400, "lightRainInstances": 597714 }
+  },
   "rearCamera20261214": {
     "source": "a3c8fa92",
     "model": "GPT-6 Codex",
