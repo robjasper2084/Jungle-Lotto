@@ -1,4 +1,57 @@
 {
+  "chryslerV820261214": {
+    "localBase": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "scope": "Local engine sound only. No performance or deployment qualification.",
+    "browser": "Windows Google Chrome 158.0.8127.108, 1440 x 900, reduced motion",
+    "focusedTests": 99,
+    "variant": "chrysler-black",
+    "control": "cadillac",
+    "idleBytes": 48525,
+    "pullBytes": 20685,
+    "idleLoopStartSeconds": 1.6,
+    "idleLoopSeconds": 3.2,
+    "pullLoopSeconds": 2,
+    "modeledPeakRpm": 3930,
+    "modeledUpShiftRpm": 2853
+  },
+  "vehicleMotors20261214": {
+    "localBase": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "scope": "Local vehicle audio playback checks only. No frame benchmark or release qualification.",
+    "browser": "Windows Google Chrome 158.0.8127.108, 1440 x 900, reduced motion",
+    "focusedTests": 97,
+    "previousMotorBytes": 247110,
+    "renderedMotorBytes": 218343,
+    "playback": [
+      {
+        "ride": "cadillac",
+        "durationSeconds": 5.75,
+        "loopStartSeconds": 1.25,
+        "minRate": 1,
+        "maxRate": 2.181
+      },
+      {
+        "ride": "hydraulic-cadillac",
+        "durationSeconds": 5.75,
+        "loopStartSeconds": 1.25,
+        "minRate": 1,
+        "maxRate": 2.167
+      },
+      {
+        "ride": "hoverbike",
+        "durationSeconds": 5.25,
+        "loopStartSeconds": 0,
+        "minRate": 0.386,
+        "maxRate": 1.43
+      },
+      {
+        "ride": "jetson",
+        "durationSeconds": 5.25,
+        "loopStartSeconds": 0,
+        "minRate": 0.34,
+        "maxRate": 1.714
+      }
+    ]
+  },
   "jasperFlightAudio20261212": {
     "profiledSource": "509e907067d6a4c4a58edfe74139c6ba9d059306",
     "device": "Windows Chrome 158, RTX 3080, D3D11, 1440 x 900 High",

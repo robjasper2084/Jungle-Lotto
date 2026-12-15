@@ -454,7 +454,7 @@ installHoverPresentation(this.hud);
   this.brakes.forEach(m=>m.emissiveIntensity=has('Space')?4:this.lightOn?.65:0);}
   if(running&&!this.tabletFlightView)invalidateAnimatedShadow(this.visualModel);
   if(running)this.sound.warn(this.sim.impactSpeed,this.sim.hazard);
-  this.sound.update(p.rpm,p.speed,p.lift,this.sim.flying,this.sim.landed,has('Space'),running&&document.hasFocus(),this.vehicle==='jetson');
+  this.sound.update(p.rpm,p.speed,p.lift,this.sim.flying,this.sim.landed,has('Space'),running&&document.hasFocus(),this.vehicle==='jetson',jetson?.rotorRpm);
   if(clock-this.lastUI>.1){
    this.lastUI=clock;
    const refreshCockpit=!this.tabletFlightView||this.idleFirstPerson||clock-this.lastCockpitRefresh>=.2;
