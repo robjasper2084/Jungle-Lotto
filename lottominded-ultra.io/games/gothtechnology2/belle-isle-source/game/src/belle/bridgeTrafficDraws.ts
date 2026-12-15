@@ -52,3 +52,22 @@ export function bridgeRoadDraws(scene:Scene):Mesh[]{
  }
  return meshes;
 }
+
+/** The patrol can be outside the staged camera even after its road model
+ * exists. Use its real paint, one shared lamp layout and the contact shader.
+ * Keep the existing distance selection, visibility and transforms intact. */
+export function bridgePatrolPrograms(scene:Scene):Mesh[]{
+ if(!scene.userData.roadFleetEnabled)return [];
+ const fleet:{patrol?:boolean;model?:{root:Object3D;exterior:Mesh}}[]=scene.userData.roadFleetVehicles??[];
+ const draws=new Set<Mesh>();
+ for(const {patrol,model} of fleet){
+  if(!patrol||!model)continue;
+  draws.add(model.exterior);
+  const lamp=model.root.children.find((child):child is Mesh=>child instanceof Mesh&&
+   child.material?.isMeshBasicMaterial&&child.material.vertexColors&&!child.material.toneMapped);
+  if(lamp)draws.add(lamp);
+  const contact=model.root.getObjectByName('Road contact');
+  if(contact instanceof Mesh)draws.add(contact);
+ }
+ return [...draws];
+}

@@ -2,6 +2,7 @@
  * Read-only evidence from the running simulator; no mock scene or fake vehicle
  * poses. SwiftShader GPU numbers are not native desktop/iPad acceptance.
  */
+import {visitFleetLandmark} from './belle-fleet-guide.mjs';
 import assert from 'node:assert/strict';
 import {createReadStream} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -214,25 +215,7 @@ try{
  // This retains the player's normal camera, terrain and High-quality graphics.
  const skipFirstRide=page.getByRole('button',{name:'Skip',exact:true});
  if(await skipFirstRide.isVisible())await skipFirstRide.click({timeout:30000});
- // The Detroit guide button is inside the normally closed Ride menu.
- // Reach it through the same visible player UI, without force-clicking or
- // directly dispatching an internal game method.
- await page.locator('#tools-toggle').click({timeout:60000});
- await expect(page.locator('#ride-menu')).toHaveAttribute('open','',{timeout:30000});
- await expect(page.locator('#map-open')).toBeVisible();
- await page.locator('#map-open').click({timeout:60000});
- await expect(page.locator('#guide')).toHaveAttribute('open','',{timeout:30000});
- const fountain=page.locator('#landmarks .landmark').filter({
-  has:page.locator('h3', {hasText:'James Scott Memorial Fountain'})
- });
- await fountain.getByRole('button',{name:'Travel to path'}).click({timeout:60000});
- await expect(page.locator('#guide')).not.toHaveAttribute('open','',{timeout:60000});
- // Guide travel closes its own dialog, not necessarily the Ride menu behind
- // it. Close the surviving menu through its normal visible Close control so
- // the native game update loop resumes before measuring car/Jetson movement.
- if(await page.locator('#ride-menu').evaluate(menu=>menu.open))
-  await page.locator('#ride-menu [data-close="ride-menu"]').click({timeout:30000});
- await expect(page.locator('#ride-menu')).not.toHaveAttribute('open','',{timeout:30000});
+ const landmark=await visitFleetLandmark(page,root,expect,'chrysler');
  await page.waitForFunction(()=>{
   const fleet=window.carTrafficStatus?.();
   return fleet?.visible>0&&fleet.cars.some(c=>
@@ -246,7 +229,7 @@ try{
  const near=island.fleet.cars.filter(c=>c.kind.startsWith('chrysler')&&
   c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null);
  record('Real Chrysler NPC geometry is loaded near the player on Belle Isle',
-  {landmark:'James Scott Memorial Fountain',nearChryslers:near.map(c=>({
+  {landmark,nearChryslers:near.map(c=>({
    id:c.id,kind:c.kind,distanceM:Math.round(c.distance),lod:c.lod,
    state:c.mode
   })),visibleFleetCount:island.fleet.visible});
@@ -264,6 +247,7 @@ try{
  await delay(700);
  await shot('desktop-island-chrysler-high');
 
+ const patrolLandmark=await visitFleetLandmark(page,root,expect,'jetson');
  // A valid route is not proof of a rendered aircraft. Wait for the single
  // high-detail authored Jetson GLB to be loaded and visible on Belle Isle.
  await page.waitForFunction(()=>{
@@ -276,7 +260,7 @@ try{
  assert.equal(patrol.rendering.contextLost,false);
  assert.equal(patrol.quality,'high');
  record('Actual authored Jetson ONE is loaded and visible on the coastline patrol',
-  {landmark:'James Scott Memorial Fountain',routeLengthM:patrol.jetson.routeLength,
+  {landmark:patrolLandmark,routeLengthM:patrol.jetson.routeLength,
    loaded:patrol.jetson.oneAircraft,visible:patrol.jetson.visible});
  // The authored aerial model must also enter the actual gameplay camera,
  // not merely set sceneObject.visible=true out of the screen.

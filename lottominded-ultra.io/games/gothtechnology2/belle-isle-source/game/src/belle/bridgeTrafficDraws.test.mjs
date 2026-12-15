@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
-import {bridgeChryslerExteriors,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
+import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 
 test('only the measured actor drawables compile in their live lighting scene',async()=>{
@@ -60,4 +60,18 @@ test('approach prelink retains the transparent shoals independently of car traff
  assert.deepEqual(bridgeRoadDraws(scene),[shoals]);
  scene.userData.roadFleetEnabled=true;
  assert.deepEqual(bridgeRoadDraws(scene),[exterior,shoals]);
+});
+
+test('prepare the live patrol even when off camera without changing the four-car scene',()=>{
+ const scene=new Scene(),root=new Group(),exterior=new Mesh(),lamp=new Mesh(),second=new Mesh(),contact=new Mesh();
+ for(const part of [lamp,second]){part.material.vertexColors=true;part.material.toneMapped=false;part.visible=false;}
+ contact.name='Road contact';contact.visible=false;
+ root.add(exterior,new Mesh(),lamp,second,contact);root.visible=false;
+ const others=[{model:{root,exterior:new Mesh()}},{},{patrol:true}];
+ scene.userData.roadFleetVehicles=[...others,{patrol:true,model:{root,exterior}}];
+ assert.deepEqual(bridgePatrolPrograms(scene),[]);
+ scene.userData.roadFleetEnabled=true;
+ assert.deepEqual(bridgePatrolPrograms(scene),[exterior,lamp,contact]);
+ assert.equal(root.visible,false);assert.equal(lamp.visible,false);assert.equal(contact.visible,false);
+ assert.equal(exterior.parent,root);assert.equal(scene.userData.roadFleetVehicles.length,4);
 });
