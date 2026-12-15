@@ -1,7 +1,8 @@
 import {decideWoodland} from './woodlandBehaviour.mjs';
 import {meadow,advanceHerd,decideHerd} from './preserve.mjs';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
-import {createDeerCoat} from './deerAppearance.mjs';
+import {deerEar,deerAntler,deerNose} from './deerHead.mjs';
+import {loadDeerSkin,createDeerCoat} from './deerAppearance.mjs';
 import {legProfile,poseLegs,prepareHooves,soleRadius} from './deerLegs.mjs';
 import {makeDeerBody} from './deerBodyGeometry.mjs';
 export function makeHerd(w){
@@ -10,13 +11,13 @@ export function makeHerd(w){
 }
 // Spread geometry and skin preparation over frames during the approach.
 export async function prepareHerd(w){
- const build=buildHerd(w);
+ const build=buildHerd(w,await loadDeerSkin(w.T));
  for(;;){
   const step=build.next();if(step.done)return step.value;
   await new Promise(resolve=>requestAnimationFrame(resolve));
  }
 }
-function* buildHerd(w){
+function* buildHerd(w,atlas){
  const {scene,T,terrain,clearing}=w,X=clearing?.x??3078,Z=clearing?.z??13,Y=terrain.height(X,Z);
  const G=new T.Group();G.position.set(X,Y,Z);
  const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -36,7 +37,7 @@ function* buildHerd(w){
  };
  const animals=[];
  const coat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.72});
- const deerCoat=createDeerCoat(T,applyRealisticMaterials);
+ const deerCoat=createDeerCoat(T,applyRealisticMaterials,atlas);
  const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
  const pigment=new T.Color(),creamPigment=new T.Color();
  // The blended body and rigid attachments share one draw per deer.
@@ -52,6 +53,13 @@ function* buildHerd(w){
     g.deleteAttribute('uv');
     const rgb=new Float32Array(n*3),surface=material===deerCoat?new Float32Array(n*3):null;
     const region=node.userData.deerRegion,profile=node.material.userData.deerSurface??[0,.72,0];
+    // Unsigned bytes keep ear coordinates, anatomical region and coat
+    // variant together without new materials or additional draws.
+    if(surface&&!g.hasAttribute('deerPatch')){
+     const patch=new Uint8Array(n*4),role=region==='surface'?64:region==='nose'?128:region==='eye'?192:0;
+     if(role)for(let k=0;k<n;k++){patch[4*k+2]=role;patch[4*k+3]=node.userData.albino?255:0;}
+     g.setAttribute('deerPatch',new T.Uint8BufferAttribute(patch,4,true));
+    }
     creamPigment.set(node.userData.albino?0xeee9df:0xd9d3bf);
     for(let k=0;k<n;k++){
      pigment.copy(node.material.color);
@@ -70,7 +78,11 @@ function* buildHerd(w){
        }
        pigment.lerp(creamPigment,light);
       }
-      if(node.material.userData.antler) pigment.multiplyScalar(.86+.34*smooth(1.53,1.91,y));
+      if(node.material.userData.antler){
+       const ridge=.93+.07*Math.sin(x*383+z*259+y*29);
+       pigment.multiplyScalar(ridge*(.52+.66*smooth(1.5,1.70,y)));
+       pigment.lerp(creamPigment,.48*smooth(1.73,1.89,y));
+      }
       surface.set([profile[0],profile[1],node.userData.deerSpots?1:0],k*3);
      }
      pigment.toArray(rgb,k*3);
@@ -132,11 +144,11 @@ function* buildHerd(w){
   g.computeVertexNormals();return g;
  }
  function deer(x,z,s,theta,buck=false,albino=false){
-  const fur=mat(albino?0xdedbd2:0x76614e,.89,1),cream=mat(albino?0xeee9df:0xd9d3bf,.93,1);
-  const black=mat(albino?0x9b8d7e:0x302b25,.47),ant=mat(0x9a876a,.64);ant.userData.antler=true;
-  const rose=mat(albino?0xb78d8a:0x1d1a17,.18),pinnaColor=mat(albino?0xd4b6af:0xb2a28b,.87,.7);
-  const eye=mat(albino?0x755050:0x19160f,.075);
-  const eyeRim=mat(albino?0xd1bdb5:0x8a7457,.88,1);
+  const fur=mat(albino?0xdedbd2:(buck?0x78523b:s<.89?0xa86c42:0x906043),.89,1),cream=mat(albino?0xeee9df:0xd9d3bf,.93,1);
+  const black=mat(albino?0x9b8d7e:0x302b25,.47),ant=mat(0x795e45,.64);ant.userData.antler=true;
+  const rose=mat(albino?0x9b7471:0x232022,.32);
+  const eye=mat(albino?0x4d2e2a:0x170f0d,.075);
+  const lid=mat(albino?0xbb938a:0x38241c,.65);
   const region=(o,name)=>{o.userData.deerRegion=name;o.userData.albino=albino;return o;};
   const body=new T.Bone(),neck=new T.Bone(),head=new T.Bone(),legs=[];G.add(body);body.add(neck);neck.add(head);
   body.name=buck?(albino?"Albino buck":"Buck"):albino?"Albino fawn":s<.89?"Spotted fawn":"Doe";
@@ -148,16 +160,20 @@ function* buildHerd(w){
   // avoiding an extreme single-joint fold when the muzzle reaches the grass.
   neck.position.set(.36,.79,0);
   head.position.set(.13,.63,0);
-  ell(head,rose,.294,-.075,0,.032,.027,.044);
+  region(mesh(head,deerNose(T),rose),'nose');
   for(const d of [-1,1]){
-   ell(head,eyeRim,.068,.023,d*.077,.026,.016,.004);ell(head,eye,.073,.025,d*.081,.020,.011,.007);
-   const ear=ell(head,fur,-.055,.13,d*.117,.032,.137,.055,.20);ear.rotation.x=d*.61;
-   const pinna=ell(head,pinnaColor,-.031,.141,d*.129,.010,.106,.039,.20);pinna.rotation.x=d*.61;
+   // The eye faces out and forward. Both the lid and the cornea intersect
+   // the cheek, even at the inner corner when the head turns to graze.
+   const rim=ell(head,lid,.109,.018,d*.066,.028,.017,.0055,-.16);
+   rim.rotation.y=d*.535;
+   const cornea=region(ell(head,eye,.110,.018,d*.066,.024,.014,.0065,-.16),'eye');
+   cornea.rotation.y=d*.535;
+   mesh(head,deerEar(T,d,albino),fur);
    if(buck){
-    const branch=(pts)=>tube(head,ant,pts.map(([xx,y,z,r])=>[xx,y,z*d,r]));
-    branch([[.005,.096,.052,.024],[-.043,.205,.102,.021],[-.071,.291,.213,.02],[.012,.36,.29,.018],[.136,.393,.31,.014],[.248,.42,.28,.007],[.286,.46,.24,0]]);
-    for(const [x,y,z,L] of [[-.043,.205,.102,.12],[-.071,.291,.213,.23],[.012,.36,.29,.175],[.136,.393,.31,.10]])
-     branch([[x,y,z,.013],[x-.03,y+L*.62,z+.006,.008],[x-.009,y+L,z-.02,0]]);
+    const branch=pts=>mesh(head,deerAntler(T,d,pts),ant);
+    branch([[.018,.065,.045,.019],[.003,.147,.075,.017],[-.022,.205,.142,.014],[.004,.258,.229,.012],[.101,.271,.263,.009],[.201,.282,.245,.006],[.277,.323,.193,0]]);
+    for(const [x,y,z,L] of [[.003,.147,.075,.105],[-.022,.205,.142,.23],[.004,.258,.229,.188],[.101,.271,.263,.126]])
+     branch([[x,y,z,.011],[x-.017,y+L*.48,z+.018,.007],[x+.024+x*.12,y+L,z-.022,0]]);
    }
    for(const front of [false,true]){
     const profile=legProfile(front,d),[x,y,z]=profile.hip,[jx,jy,jz]=profile.joint;
@@ -178,14 +194,16 @@ function* buildHerd(w){
   // Beyond the clearing, render a low-detail silhouette without a skeleton.
   const far=new T.Group(),ball=(m,x,y,z,a,b,c)=>{
    const o=mesh(far,new T.SphereGeometry(1,6,4),m);
-   o.position.set(x,y,z);o.scale.set(a,b,c);
+   o.position.set(x,y,z);o.scale.set(a,b,c);return o;
   };
   ball(fur,0,.85,0,.66,.28,.22);ball(fur,.41,1.16,0,.135,.35,.12);
-  ball(fur,.57,1.40,0,.22,.105,.085);
+  ball(fur,.587,1.402,0,.206,.105,.085).rotation.z=-.50;
   for(const {profile} of legs)mesh(far,distantLeg(profile),fur);
-  const small=(m,x,y,z,a,b,c)=>{const g=new T.SphereGeometry(1,4,3);g.scale(a,b,c);g.translate(x,y,z);mesh(far,g,m);};
-  for(const d of [-1,1])small(fur,.43,1.57,d*.10,.035,.12,.045);
-  small(cream,-.67,.92,0,.04,.11,.04);small(rose,.765,1.36,0,.035,.025,.04);
+  const small=(m,x,y,z,a,b,c)=>{const g=new T.SphereGeometry(1,4,3);g.scale(a,b,c);g.translate(x,y,z);return mesh(far,g,m);};
+  for(const d of [-1,1]){
+   const ear=small(fur,0,0,0,.03,.11,.05);ear.position.set(.45,1.55,d*.13);ear.rotation.x=d*.84;
+  }
+  small(cream,-.67,.92,0,.04,.11,.04);small(rose,.765,1.306,0,.031,.030,.044);
   if(buck){for(const side of [-1,1]){
    const points=[[.49,1.52,side*.06],[.43,1.64,side*.15],[.56,1.76,side*.28],[.73,1.82,side*.23]];
    for(let i=1;i<points.length;i++){const a=V(...points[i-1]),b=V(...points[i]),g=new T.CylinderGeometry(.009,.015,a.distanceTo(b),3,1);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),b.clone().sub(a).normalize()));g.translate(...a.add(b).multiplyScalar(.5).toArray());mesh(far,g,ant);}

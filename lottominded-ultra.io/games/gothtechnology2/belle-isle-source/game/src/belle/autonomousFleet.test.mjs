@@ -308,7 +308,7 @@ test('actual island traffic keeps two civilians and two distinct DPD units',()=>
  assert.equal(sim.diagnostics().islandOnly,true);
  assert.equal(sim.diagnostics().chryslers,1);
  assert.equal(sim.diagnostics().patrols,2);
- assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-utility','dpd-charger']);
+ assert.deepEqual(sim.vehicles.map(v=>v.kind),['cadillac','chrysler-black','dpd-mach-e','dpd-utility']);
  const featured=sim.vehicles.filter(v=>v.featured);
  assert.deepEqual(featured.map(v=>v.kind),['cadillac']);
  assert.ok(featured[0].parkBay,'the silver Cadillac retains a valid parking bay');

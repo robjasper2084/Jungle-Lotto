@@ -170,8 +170,13 @@ test('actual offshore and hydroplane constructors preserve every surface and mer
  const before=await constructBoats(false),after=await constructBoats(true);try{
   compareTrees(before.assets.offshore,after.assets.offshore);compareTrees(before.assets.hydroplane,after.assets.hydroplane);
   const cache=materialCache(),referenceProgram=cache.select(after.refs.double,after.scene),oldCache=materialCache(),oldReference=oldCache.select(before.refs.double,before.scene);
-  for(const [kind,name,profile,counts]of [['offshore','Charcoal marine upholstery',[12,0,.001],[1536,3564]],['hydroplane','Hydro cockpit charcoal',[9,0,.002],[1536,1248]]] as const){
-   const current=selected(after.assets[kind],name),old=selected(before.assets[kind],name);assert.equal(current.length,2);assert.deepEqual(current.map(o=>o.geometry.index!.count),counts);
+  for(const [kind,name,profile,counts]of [['offshore','Charcoal marine upholstery',[12,0,.001],[1536,12972]],['hydroplane','Hydro cockpit charcoal',[9,0,.002],[1536,1248]]] as const){
+   // The wheel retains the charcoal cover. The rebuilt offshore seats use
+   // a separate pearl material and fully modeled pleats and headrests.
+   const materials=kind==='offshore'?[name,'Pearl marine upholstery']:[name];
+   const current=materials.flatMap(m=>selected(after.assets[kind],m));
+   const old=materials.flatMap(m=>selected(before.assets[kind],m));
+   assert.equal(current.length,2);assert.deepEqual(current.map(o=>o.geometry.index!.count),counts);
    for(let i=0;i<current.length;i++){
     assert.equal(current[i].material.side,T.DoubleSide);assert.equal(current[i].material.userData.realisticBaseIsStandard,true);assert.equal(cache.baseKey(current[i],after.scene),cache.baseKey(after.refs.double,after.scene));
     assert.notEqual(oldCache.select(old[i],before.scene),oldReference);assert.equal(cache.select(current[i],after.scene),referenceProgram);

@@ -8,7 +8,7 @@ const sides=[-1,1];
 
 // One screen texture also supplies the instrument cluster and the smaller
 // radio head. Only change pixels when a nearby vehicle's readout changes.
-function patrolDisplays(b,suv,base){
+function patrolDisplays(b,suv,base,ev){
  const canvas=document.createElement('canvas');
  canvas.width=512;canvas.height=256;
  const c=canvas.getContext('2d');
@@ -33,7 +33,7 @@ function patrolDisplays(b,suv,base){
   lastSpeed=mph;lastRoad=road;lastBlock=block;
   c.fillStyle='#071727';c.fillRect(0,0,512,256);
   c.fillStyle='#154477';c.fillRect(0,0,319,33);
-  text('DETROIT POLICE',11,23,18);text(suv?'235026':'230841',240,22,15);
+  text('DETROIT POLICE',11,23,18);text(suv?'235026':'313',240,22,15);
   text('BELLE ISLE   /   FIELD UNIT',13,58,14,'#73a4bb');text(road.toUpperCase(),12,85,20);
   c.fillStyle='#102f45';c.fillRect(12,97,294,89);
   const project=p=>[28+p.x*.076,118+p.z*.041];
@@ -65,7 +65,7 @@ function patrolDisplays(b,suv,base){
  return {mesh,update};
 }
 
-export function patrolCabin(b,screenBatch,suv,base,H){
+export function patrolCabin(b,screenBatch,suv,base,H,ev=false){
  const {box,grid,rail}=b;
  function pad(x,y,z,w,h,d,color,exponent=.42,tilt=0,n=12){
   grid(steps(n),steps(8),(a,t)=>{
@@ -75,8 +75,8 @@ export function patrolCabin(b,screenBatch,suv,base,H){
   },color);
  }
  const seatY=base-(suv?.437:.515),head=H-(suv?.268:.219);
- box(0,.351,-.35,1.77,.116,2.73,rubber);
- box(0,base-.326,.946,1.74,.62,.114,rubber);
+ box(0,.351,-.35,1.637,.103,2.52,rubber);
+ box(0,base-.326,.946,1.651,.62,.114,rubber);
  box(0,base-.16,-1.412,1.72,.266,.24,rubber);
  for(const s of sides){
   const x=s*.43;
@@ -88,8 +88,8 @@ export function patrolCabin(b,screenBatch,suv,base,H){
   }
   pad(x,head-.035,-.281,.15,.122,.079,vinyl);
   pad(x,head-.051,-1.243,.143,.098,.071,vinyl);
-  box(s*.856,base-.29,-.245,.103,.575,2.375,vinyl);
-  box(s*.824,base-.07,-.225,.123,.045,2.227,rubber);
+  box(s*.816,base-.294,-.247,.077,.53,2.247,vinyl);
+  box(s*.804,base-.09,-.225,.093,.045,2.227,rubber);
   box(s*.805,base-.091,-.225,.039,.009,2.227,metal);
   box(s*.787,base-.216,.094,.058,.042,.348,leather);
   box(s*.798,base-.137,.235,.041,.025,.115,metal);
@@ -176,6 +176,6 @@ export function patrolCabin(b,screenBatch,suv,base,H){
  rail([[.645,head-.17,.09],[.24,seatY+.103,.155]],.024,0x0b121a);
  const shell=new T.Mesh(b.finish(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.65}));
  shell.name='Patrol cabin • driver, seating, dashboard and console';
- const screens=patrolDisplays(screenBatch,suv,base);
+ const screens=patrolDisplays(screenBatch,suv,base,ev);
  return {shell,...screens};
 }

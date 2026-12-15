@@ -20,7 +20,7 @@ export const stories:readonly Story[]=[
    'bridge-approach':['Race Day · MacArthur Bridge','We came for Hydrofest.'],
    grove:['Nature Preserve · Morning','The race was hours away.'],
    'jet-ski':['Detroit River','So we took the long way.'],
-   'launch-dive':['Aboard the Seabreacher','How deep could we go?'],
+   'launch-dive':['Aboard the Sea Creature','How deep could we go?'],
    'surface-run':['Back on the river','Just in time for the race.'],
    'lift-off':['After the finish','One last ride before dark.'],
    ...endCard
@@ -41,7 +41,7 @@ export const stories:readonly Story[]=[
   id:'below-detroit',cut:[...dive,...boats,'bridge-approach',...race,'chrysler',...preserve,...bike,...jet],
   titles:{
    city:['Below Detroit · The river','We watched the skyline disappear.'],
-   'launch-dive':['Seabreacher · First dive','Down we went.'],
+   'launch-dive':['Sea Creature · First dive','Down we went.'],
    'perch-patrol':['Below the boats','A perch kept us company.'],
    'surface-run':['On the way up','Daylight broke through.'],
    sprint:['Hydrofest','Above us, the race was on.'],
@@ -56,7 +56,7 @@ export const stories:readonly Story[]=[
    'bridge-flight':['Over the river','We spotted a wake.'],
    sprint:['Detroit Hydrofest','There was our racer.'],
    'jet-ski':['Off the docks','Could we keep up?'],
-   'launch-dive':['Seabreacher','We tried a shortcut.'],
+   'launch-dive':['Sea Creature','We tried a shortcut.'],
    grove:['The long way back','A quiet stop before takeoff.'],
    jetson:['Jetson ONE','We flew home over the river.'],
    ...endCard

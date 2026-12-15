@@ -119,6 +119,7 @@ import {fountains,TEMPERANCE_VIEW} from './waterFeatures.ts';
 import {dossinWorld,dossinInside,dossinRoom,dossinRay} from './dossin.ts';
 import {HoverRide} from './hover.ts';
 import {createHeroSwimming} from './heroSwimmingIntegration.ts';
+import {drawMirrors,disposeMirrors,installMirrorSetting} from './liveMirrors.ts';
 import {createHeroWaterOptics} from './heroWaterOptics.ts';
 import {DETROIT_RIVER_REALISM_ENABLED,updateDetroitRiverPresentation} from './detroitRiverEnvironment.ts';
 import {riverPreparationOnce,prepareDetroitRiverPost} from './detroitRiverPreparation.ts';
@@ -194,8 +195,9 @@ window.addEventListener('pagehide',event=>{gyro?.reset();gyroGameplay=false;if(!
 let cadillacTrunkReturnView=false;
 function clearCadillacInput(){keys.clear();throttle=steer=0;hop=recover=mount=false;hud?.clear();cadillacDriveHud.clear();}
 const cadillacControls=new CadillacControls(el<HTMLDialogElement>('ride-menu'),canvas,{
- state:()=>{const access=cadillac?.accessSnapshot();return{
-  visible:active&&!!cadillac?.riding&&!!cadillac.access,parked:!!cadillac?.riding&&Math.abs(cadillac.sim.pose.speed)<.25&&!cadillac.exiting,
+ state:()=>{const access=cadillac?.accessSnapshot(),sport=cadillac?.road?.panels;return{
+  sport:!!sport,driver:cadillac?.frontOpen,passenger:sport?.controls.frontRight.open,roof:sport?.controls.roof.open,
+  visible:active&&!!cadillac?.riding&&!!access,parked:!!cadillac?.riding&&Math.abs(cadillac.sim.pose.speed)<.25&&!cadillac.exiting,
   trunk:access?.trunk.open??false,rearLeft:access?.rearLeft.open??false,rearRight:access?.rearRight.open??false,
   trunkView:cadillac?.trunkView??false,sounds:belleAudio.effectsEnabled,
  };},
@@ -207,6 +209,14 @@ const cadillacControls=new CadillacControls(el<HTMLDialogElement>('ride-menu'),c
    clearCadillacInput();if(enabled){cadillacTrunkReturnView=first;first=false;}else first=cadillacTrunkReturnView;
    cameraYaw=0;cameraPitch=.1;syncViewLabel();
    return{accepted:true,message:enabled?'Trunk view · drag to look around.':'Driving view restored.'};
+  }
+  if(action==='driver'||action==='frontRight'||action==='roof'||action==='show'){
+   const result=cadillac.toggleChrysler(action);
+   if(!result.accepted)return result;
+   if(action!=='roof')clearCadillacInput();
+   if(action==='show'&&result.opening)void belleAudio.trunkOpened(event);
+   const label={driver:'Driver door',frontRight:'Passenger door',roof:'Sunroof',show:'Doors, trunk and roof'}[action];
+   return {...result,message:label+(result.opening?' opening.':' closing.')};
   }
   const result=action==='trunk'?cadillac.toggleTrunk():cadillac.toggleRearDoor(action==='rear-left'?'left':'right');
   if(!result.accepted)return result;
@@ -223,9 +233,10 @@ window.addEventListener('pagehide',event=>{if(!event.persisted)cadillacControls.
 window.addEventListener('keydown',e=>{if(golf?.active){if(!paused)golf.key(e);return;}if(e.code==='KeyG'&&!cadillac?.riding&&!hover?.riding&&!blocked()&&golf?.nearby){golf.begin();return;}if((e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable=true]'))return;if(trials?.active&&!hasOpenDialog()&&trials.key(e))return;const control=(e.target as HTMLElement)?.closest('button,a,summary');
  if(control&&!(cadillac?.riding&&control.closest('#dashboard-radio,#ride-radio.in-dash')&&
   !e.ctrlKey&&!e.metaKey&&!e.altKey&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code)))return;
- if(trials?.active&&e.repeat){e.preventDefault();return;}if(fishing?.active){if(!paused&&!hasOpenDialog())fishing.key(e);return;}if(inputCaptureBlocked())return;if(heroWater?.key(e))return;if(cadillac?.riding){if(e.code==='KeyI'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();if(!e.repeat&&!photo?.active)cadillacDriveHud.cycleSeat(e.shiftKey);return;}if(e.code==='KeyH'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){if(!blocked()&&!e.repeat)belleAudio.horn(!cadillac.road);e.preventDefault();return;}if(cadillac.road&&['KeyB','KeyN','KeyY','BracketLeft','BracketRight','Backslash'].includes(e.code)){if(!blocked()&&!e.repeat)cadillac.road.action(e.code);e.preventDefault();return}if(cadillacControls.key(e))return;if(cadillac.hydraulics){if(cadillac.hydraulics.key(e.code,keys.has('ShiftRight'),e.repeat,cadillac.sim.pose.speed)){cadillacDriveHud.refreshSelection();e.preventDefault();return;}if(!blocked()&&hydraulicHoldKeys.includes(e.code)){keys.add(e.code);if(e.code!=='ShiftRight')e.preventDefault();return;}}if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyF','KeyR','KeyV'].includes(e.code))return;e.preventDefault();keys.add(e.code);if(e.repeat)return;cadillac.road?.action(e.code);if(e.code==='KeyE')cadillac.toggleDoor();if(e.code==='KeyF')cadillac.requestExit();if(e.code==='KeyR')recover=true;if(e.code==='KeyV')cycleView(e.shiftKey);return;}if(e.code==='KeyJ'&&hover?.riding&&hover.vehicle==='corleo'&&hover.key(e))return;if(swimmingWet()&&['KeyQ','KeyE'].includes(e.code)){e.preventDefault();keys.add(e.code);return;}if(activities?.key(e))return;if(slide?.active&&e.code==='KeyR'){e.preventDefault();slide.cancel();return;}if(e.code==='KeyE'&&!e.repeat&&!hover?.riding&&!photo?.active){e.preventDefault();slide?.interact();return;}if(photo?.key(e))return;if(boat?.key(e))return;if(hover?.key(e))return;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyR','KeyF','KeyV'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='Space'&&!blocked())hop=true;if(e.code==='KeyR')recover=true;if(e.code==='KeyF')mount=true;if(e.code==='KeyV')cycleView(e.shiftKey);});window.addEventListener('keyup',e=>{keys.delete(e.code);trials?.keyUp(e.code);fishing?.keyUp(e.code);hover?.keyUp(e.code);boat?.keyUp(e.code);});window.addEventListener('blur',clear);document.addEventListener('visibilitychange',clear);
+ if(trials?.active&&e.repeat){e.preventDefault();return;}if(fishing?.active){if(!paused&&!hasOpenDialog())fishing.key(e);return;}if(inputCaptureBlocked())return;if(heroWater?.key(e))return;if(cadillac?.riding){if(e.code==='KeyI'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();if(!e.repeat&&!photo?.active)cadillacDriveHud.cycleSeat(e.shiftKey);return;}if(e.code==='KeyH'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){if(!blocked()&&!e.repeat)belleAudio.horn(!cadillac.road);e.preventDefault();return;}if(cadillac.road&&['KeyB','KeyN','KeyY','BracketLeft','BracketRight','Backslash'].includes(e.code)){if(!blocked()&&!e.repeat)cadillac.road.action(e.code);e.preventDefault();return}if(cadillacControls.key(e))return;if(cadillac.hydraulics){if(cadillac.hydraulics.key(e.code,keys.has('ShiftRight'),e.repeat,cadillac.sim.pose.speed)){cadillacDriveHud.refreshSelection();e.preventDefault();return;}if(!blocked()&&hydraulicHoldKeys.includes(e.code)){keys.add(e.code);if(e.code!=='ShiftRight')e.preventDefault();return;}}if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyE','KeyF','KeyR','KeyV'].includes(e.code))return;e.preventDefault();keys.add(e.code);if(e.repeat)return;cadillac.road?.action(e.code);if(e.code==='KeyE')cadillac.toggleDoor();if(e.code==='KeyF')cadillac.requestExit();if(e.code==='KeyR')recover=true;if(e.code==='KeyV')cycleView(e.shiftKey);return;}if(e.code==='KeyJ'&&hover?.riding&&hover.vehicle==='corleo'&&hover.key(e))return;if(swimmingWet()&&['KeyQ','KeyE'].includes(e.code)){e.preventDefault();keys.add(e.code);return;}if(e.code==='KeyJ'&&boat?.riding&&boat.key(e))return;if(activities?.key(e))return;if(slide?.active&&e.code==='KeyR'){e.preventDefault();slide.cancel();return;}if(e.code==='KeyE'&&!e.repeat&&!hover?.riding&&!photo?.active){e.preventDefault();slide?.interact();return;}if(photo?.key(e))return;if(boat?.key(e))return;if(hover?.key(e))return;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyR','KeyF','KeyV'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;if(e.code==='Space'&&!blocked())hop=true;if(e.code==='KeyR')recover=true;if(e.code==='KeyF')mount=true;if(e.code==='KeyV')cycleView(e.shiftKey);});window.addEventListener('keyup',e=>{keys.delete(e.code);trials?.keyUp(e.code);fishing?.keyUp(e.code);hover?.keyUp(e.code);boat?.keyUp(e.code);});window.addEventListener('blur',clear);document.addEventListener('visibilitychange',clear);
 el('mount').onclick=()=>{if(heroWater?.active)return;if(!blocked()&&!trials?.active){if(cadillac?.riding)cadillac.requestExit();else mount=true;}};el('recover').onclick=()=>{if(trials?.active){trials.restart();return;}if(blocked())return;if(heroWater?.active){heroWater.command('exit');return;}clear();if(slide?.active)slide.cancel();else recover=true;};el('view').onclick=()=>cycleView();el<HTMLSelectElement>('camera-preset').onchange=e=>{const next=(e.target as HTMLSelectElement).value as CameraView;if(active&&expandedViews()&&cameraViews.includes(next))selectCameraView(next);else syncViewLabel();};el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause';clear();};
 for(const [button,dialog]of[['map-open','guide'],['settings-open','settings'],['welcome-settings','settings']])el(button).onclick=()=>{clear();el<HTMLDialogElement>(dialog).showModal();};document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b=>b.onclick=()=>{el<HTMLDialogElement>(b.dataset.close!).close();if(!active&&b.dataset.close==='settings')el('welcome-settings').focus();else canvas.focus();});
+installMirrorSetting(el<HTMLDialogElement>('settings'));
 installSettingsPanel(el<HTMLDialogElement>('settings'));
 canvas.addEventListener('pointerdown',()=>{if(!blocked())canvas.focus({preventScroll:true});});
 
@@ -869,7 +880,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    clear();release();resetFrameClock=true;
    seabreacherReview=riverPilot(subHost(),point,home,exitSub);
   }catch(error){console.warn('Unable to board',error);swimmer.report('Try boarding again')}
-  finally{waterBusy=false;swimmer.board.disabled=false;swimmer.board.textContent='Board Z'}
+  finally{waterBusy=false;swimmer.board.disabled=false;swimmer.board.textContent='Board Sea Creature'}
  };
  if(appleTablet)await yieldStartupTask();
  const companion=new ParkCompanion(scene,terrain,WILDLIFE_PREVIEW);
@@ -883,7 +894,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   visible:()=>active&&!paused&&!hasOpenDialog()&&!photo?.active&&!hover?.riding&&!cadillac?.riding&&!boat?.riding&&!slide?.active&&!vr?.active&&!locationFollowing,
   reduced:()=>reduced,focus:()=>canvas.focus({preventScroll:true}),openSeabreacher:()=>openSeabreacher(),
  });
- window.addEventListener('pagehide',event=>{if(!event.persisted){heroWater?.dispose();heroOptics?.dispose();companion.dispose();}});
+ window.addEventListener('pagehide',event=>{if(!event.persisted){disposeMirrors(renderer);heroWater?.dispose();heroOptics?.dispose();companion.dispose();}});
  world.setWildlifeCompanion(()=>companion.presence);
  companion.setTargets(()=>world.wildlifeTargets());
  if(WILDLIFE_PREVIEW&&new URLSearchParams(location.search).get('wildlife-evidence')==='1'){
@@ -932,7 +943,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const SEABREACHER_PREVIEW=!DETROIT_RIVER_REALISM_ENABLED&&(WILDLIFE_PREVIEW||new URLSearchParams(location.search).get('seabreacher-review')==='1');
  const loadSeabreacherReview=()=>import('./seabreacherZPreviewReview.mjs');
  {
-  const entry=document.createElement('button');entry.type='button';entry.id=SEABREACHER_PREVIEW?'seabreacher-review-enter':'seabreacher-live-enter';entry.textContent=SEABREACHER_PREVIEW?'Seabreacher Z · QA reference':'Seabreacher Z · Dive & explore';
+  const entry=document.createElement('button');entry.type='button';entry.id=SEABREACHER_PREVIEW?'seabreacher-review-enter':'seabreacher-live-enter';entry.textContent=SEABREACHER_PREVIEW?'Sea Creature · QA reference':'Sea Creature · Dive & explore';
   const allowed=()=>active&&!blocked()&&!locationFollowing&&!online?.sessionActive&&!online?.online&&!wintergarden?.active&&!trials?.active&&!activities?.active&&!cadillac?.riding&&!cadillac?.exiting&&!hover?.riding&&!boat?.riding&&!slide?.active&&!photo?.active;
   entry.onclick=async()=>{
    if(seabreacherLoading||seabreacherReview?.active)return;
@@ -941,13 +952,13 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    if(!allowed()){entry.textContent='Z · Exit other vehicles and activities first';return;}
    seabreacherLoading=true;entry.disabled=true;clear();release();resetFrameClock=true;
    try{
-    if(!SEABREACHER_PREVIEW){await prepareWater('red');if(allowed())rideWater('red',first);entry.textContent='Seabreacher Z · Dive & explore';return;}
+    if(!SEABREACHER_PREVIEW){await prepareWater('red');if(allowed())rideWater('red',first);entry.textContent='Sea Creature · Dive & explore';return;}
     const {openSeabreacherReview}=await loadSeabreacherReview();
     if(!allowed())return;
     clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z dive lab.');resetFrameClock=true;
     seabreacherReview=openSeabreacherReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
-    entry.textContent='Seabreacher Z · QA reference';
-   }catch(error){console.error('Seabreacher unavailable',error);entry.textContent='Seabreacher unavailable · Retry';}
+    entry.textContent='Sea Creature · QA reference';
+   }catch(error){console.error('Sea Creature unavailable',error);entry.textContent='Sea Creature unavailable · Retry';}
    finally{seabreacherLoading=false;entry.disabled=false;clear();resetFrameClock=true;}
   };
   if(!SEABREACHER_PREVIEW&&document.getElementById('ride-silver'))el('ride-silver').after(entry);else document.querySelector('header nav')!.append(entry);
@@ -971,7 +982,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    document.querySelector('header nav')!.append(dock);
   }
   if(SEABREACHER_PREVIEW){
-  const geographic=document.createElement('button');geographic.type='button';geographic.id='seabreacher-geographic-enter';geographic.textContent='Seabreacher Z · Detroit River survey';
+  const geographic=document.createElement('button');geographic.type='button';geographic.id='seabreacher-geographic-enter';geographic.textContent='Sea Creature · Detroit River survey';
   geographic.onclick=async()=>{
    if(seabreacherLoading||seabreacherReview?.active)return;
    el<HTMLDialogElement>('ride-menu').close();
@@ -983,8 +994,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     clear();release();realLocation?.stopFollow('Avatar follow stopped for the Z geographic survey.');resetFrameClock=true;
     // Intentionally no geographic pilot approval: review real data before authorizing cells.
     seabreacherReview=openSeabreacherGeographicReview({closed:()=>{seabreacherReview=undefined;clear();release();resetFrameClock=true;snap=true;canvas.focus({preventScroll:true});}});
-    geographic.textContent='Seabreacher Z · Detroit River survey';
-   }catch(error){console.error('Seabreacher geographic review unavailable',error);geographic.textContent='Z survey unavailable · Retry';}
+    geographic.textContent='Sea Creature · Detroit River survey';
+   }catch(error){console.error('Sea Creature geographic review unavailable',error);geographic.textContent='Z survey unavailable · Retry';}
    finally{seabreacherLoading=false;geographic.disabled=false;clear();resetFrameClock=true;}
   };
   document.querySelector('header nav')!.append(geographic);
@@ -1006,10 +1017,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
    hover?.riding?hover.vehicle:boat?.riding?(boat.sim.kind==='hydroplane'?'hydroplane':'boat'):'island');
   cadillac?.road?.audio(cadillac.riding&&!cadillac.exiting&&active&&!blocked()&&renderFocused);
   let frame:TrunkSpeakerFrame|null=null;
-  if(cadillac?.riding&&cadillac.trunkSpeakerAnchor&&cadillac.access){
+  if(cadillac?.riding&&cadillac.trunkSpeakerAnchor){
    cadillac.trunkSpeakerAnchor.getWorldPosition(trunkSource);camera.getWorldPosition(trunkListener);camera.getWorldDirection(trunkForward);
    camera.getWorldQuaternion(trunkRotation);trunkUp.set(0,1,0).applyQuaternion(trunkRotation);
-   trunkAudioFrame.open=cadillac.access.trunkProgress;frame=trunkAudioFrame;
+   trunkAudioFrame.open=cadillac.access?.trunkProgress??cadillac.road?.panels?.trunkProgress??0;frame=trunkAudioFrame;
   }
   belleAudio.setTrunkSpeaker(frame);
   dashboardRadio.update(performance.now());
@@ -1130,7 +1141,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  };
  const bank=beachStart(terrain);
  const swimVisit=bank&&scenicCard('Belle Isle · Swimming beach',
-  'Walk forward into the river. In deeper water press Space or tap Dive to dive and surface. Call the Seabreacher Z from open water.',
+  'Walk forward into the river. In deeper water press Space or tap Dive to dive and surface. Call the Sea Creature from open water.',
   bank.x+10*bank.dx,bank.z+10*bank.dz,'Visit swimming beach',{...bank,pitch:.13});
  // Preview owns a different preserve; its existing Guide button below also
  // handles ?visit=meadow, so travel never targets the inactive production herd.
@@ -1615,7 +1626,14 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
     chrysler:cadillac.variant.startsWith('chrysler'),gear:cadillac.sim.gear,
     braking:cadillac.sim.braking,skid:cadillac.sim.skid,spin:cadillac.sim.wheelspin,
     speed:cadillac.sim.pose.speed,throttle:cadillac.audioThrottle
-   }:undefined,hydraulics:cadillac?.riding&&!photo?.active?cadillac.hydraulics?.audio:undefined,boat:boat?.riding&&!photo?.active?{...boat.sim.telemetry,speed:boat.sim.pose.speed,hydroplane:boat.sim.kind==='hydroplane'}:undefined},now);natureAudio.update(pose.x,pose.z,!!(yachtInside(pose.x,pose.z)||(data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z))||(data.dossin&&dossinInside(data.dossin,pose.x,pose.z))||(data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z))),active&&!paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),world.sky.hour);golf?.proximity(pose.x,pose.z,active&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding);radio.update(active&&!vr?.active,paused||hasOpenDialog(),!!hover?.riding&&(hover.sim.hazard||hover.sim.collision),!!hover?.riding&&first&&!photo?.active,!!cadillac?.riding||!!hover?.riding||!!boat?.riding||pose.footBlend<.5);photo?.update(camera,active&&!locationFollowing&&!vr?.active&&!paused,hover?.riding?(hover.riderObject??hero.rider):hero.rider,now);activities?.update(elapsed,{x:manualPose.x,y:manualPose.y,z:manualPose.z,speedMps:manualPose.speed,onFoot:!hover?.riding&&manualPose.footBlend>.95,ride:hover?.riding?'hoverbike':'onewheel',height:Math.max(0,manualPose.y-terrain.height(manualPose.x,manualPose.z))},now);if((slide?.active||fishing?.active||race?.active)&&photo)photo.carried.visible=false;swimmer?.optics(camera,reduced);const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,()=>renderer.render(scene,camera)):undefined);else if(heroOptics)heroOptics.render(renderer,camera,()=>renderer.render(scene,camera));else renderer.render(scene,camera);}catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
+   }:undefined,hydraulics:cadillac?.riding&&!photo?.active?cadillac.switchHydraulics?.audio:undefined,boat:boat?.riding&&!photo?.active?{...boat.sim.telemetry,speed:boat.sim.pose.speed,hydroplane:boat.sim.kind==='hydroplane'}:undefined},now);natureAudio.update(pose.x,pose.z,!!(yachtInside(pose.x,pose.z)||(data.aquarium&&aquariumInside(data.aquarium,pose.x,pose.z))||(data.dossin&&dossinInside(data.dossin,pose.x,pose.z))||(data.conservatory&&greenhouseInside(data.conservatory,pose.x,pose.z))),active&&!paused&&!hasOpenDialog()&&(!vr?.active||!vr.suspended),world.sky.hour);golf?.proximity(pose.x,pose.z,active&&!blocked()&&!photo?.active&&!hover?.riding&&!boat?.riding);radio.update(active&&!vr?.active,paused||hasOpenDialog(),!!hover?.riding&&(hover.sim.hazard||hover.sim.collision),!!hover?.riding&&first&&!photo?.active,!!cadillac?.riding||!!hover?.riding||!!boat?.riding||pose.footBlend<.5);photo?.update(camera,active&&!locationFollowing&&!vr?.active&&!paused,hover?.riding?(hover.riderObject??hero.rider):hero.rider,now);activities?.update(elapsed,{x:manualPose.x,y:manualPose.y,z:manualPose.z,speedMps:manualPose.speed,onFoot:!hover?.riding&&manualPose.footBlend>.95,ride:hover?.riding?'hoverbike':'onewheel',height:Math.max(0,manualPose.y-terrain.height(manualPose.x,manualPose.z))},now);if((slide?.active||fishing?.active||race?.active)&&photo)photo.carried.visible=false;swimmer?.optics(camera,reduced);const worldEnd=performance.now();renderProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);submissionProbe?.beginFrame(!!rideProfile?.enabled&&eligibleFrame&&!locationFollowing);const locationRenderStart=locationPerformance?performance.now():worldEnd;try{if(race?.active)race.render(renderer,world,clock);else if(photo)photo.render(renderer,camera,now,heroOptics?()=>heroOptics.render(renderer,camera,()=>renderer.render(scene,camera)):undefined);else if(heroOptics)heroOptics.render(renderer,camera,()=>renderer.render(scene,camera));else renderer.render(scene,camera);
+  if(active&&!paused&&!race?.active&&!photo?.active&&!vr?.active&&!locationFollowing&&!slide?.active&&!golf?.active&&!fishing?.active&&!hasOpenDialog()&&!cadillac?.trunkView){
+   if(cadillac?.riding)drawMirrors(renderer,scene,pose,'car',3.35,1.22);
+   else if(boat?.riding)drawMirrors(renderer,scene,pose,boat.sim.kind,boat.sim.profile.length*.53,boat.sim.kind==='jetski'?.94:1.26);
+   else if(hover?.riding)drawMirrors(renderer,scene,pose,hover.vehicle,hover.vehicle==='jetson'?2.2:1.72,1.06);
+   else if(pose.footBlend<.5&&!heroWater?.active)drawMirrors(renderer,scene,pose,'wheel',.84,1.52);
+  }
+  }catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);
   if(!prepared&&!graphicsGuard.check(gameGl))return;
   if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
