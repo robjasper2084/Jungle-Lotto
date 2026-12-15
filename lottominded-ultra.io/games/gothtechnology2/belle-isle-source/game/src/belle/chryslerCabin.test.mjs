@@ -108,3 +108,76 @@ test('all paint LODs have finite unit normals and valid triangle indices',()=>{
     }
   }
 });
+
+test('300C close-up grille has one recessed screen, a bevel and the original wing badge',()=>{
+  const a=unpack(v,Float32Array);
+  const screen=[],surround=[],badge=[];
+  for(let i=0;i<a.length;i+=9){
+    const [x,y,z,nx,ny,nz,role]=a.subarray(i,i+7);
+    if(z<2.34||Math.abs(x)>.48||y<.45||y>.91)continue;
+    if(role===12)badge.push(z);
+    if(role===14)screen.push(z);
+    if(role===15){
+      assert.ok(Math.abs(Math.hypot(nx,ny,nz)-1)<.001);
+      surround.push(z);
+    }
+    if(role===3)assert.ok(z<2.47,'no raised bars protrude through the screen');
+  }
+  assert.ok(screen.length&&surround.length&&badge.length);
+  assert.ok(Math.max(...screen)<Math.min(...badge));
+  assert.ok(Math.max(...surround)>Math.max(...screen)+.015);
+  assert.ok(Math.min(...surround)<Math.min(...screen)-.06);
+});
+
+test('300C outer door fields carry continuous unit normals across both sides',()=>{
+  const a=unpack(v,Float32Array);
+  for(const side of [-1,1]){
+    const bands=new Map();
+    for(let i=0;i<a.length;i+=9){
+      const [x,y,z,nx,ny,nz,role]=a.subarray(i,i+7);
+      if(role!==1||x*side<.874||nx*side<.85||Math.abs(z)>.915||y<.43||y>.81)continue;
+      const band=Math.round(y*1000);
+      if(!bands.has(band))bands.set(band,[]);
+      bands.get(band).push([z,ny]);
+    }
+    let checked=0;
+    for(const samples of bands.values()){
+      const zs=samples.map(([z])=>z);
+      // The pillar is at z = -.23. Require samples inside both panels.
+      if(Math.min(...zs)>-.60||Math.max(...zs)<.05)continue;
+      const ys=samples.map(([,ny])=>ny);
+      assert.ok(Math.max(...ys)-Math.min(...ys)<.025);
+      checked++;
+    }
+    assert.ok(checked>=4,'both doors share the same curvature guide');
+  }
+});
+
+import {chryslerBody} from './chryslerBody.mjs';
+
+test('300S opens the trimmed doors and audio deck, lifts then slides the sunroof and closes for departure',()=>{
+ const base=geometry.clone();
+ base.setAttribute('normal',new T.InterleavedBufferAttribute(positions,3,3));
+ const sections=partitionChrysler(base,data.sportParts);
+ assert.equal(sections.length,12);
+ const root=new T.Group(),hinge=new T.Group(),cab=chryslerCabin(scene,hinge,sections.slice(2,4));
+ root.add(hinge,cab.root);
+ const system=chryslerBody(root,sections,new T.MeshStandardMaterial(),cab.root);
+ const deck=root.getObjectByName('300S · twin subwoofer installation');
+ const roof=system.controls.roof.pivot,origin=roof.position.clone();
+ assert.equal(deck.visible,false);
+ for(const k of Object.keys(system.controls))system.toggle(k);
+ system.update(.085,false);
+ assert(roof.position.y>origin.y);
+ assert.equal(roof.position.z,origin.z);
+ assert.equal(deck.visible,true);
+ system.update(2,false);
+ const pose=system.snapshot();
+ assert(pose.frontRight.angle>1&&pose.rearRight.angle>1&&pose.rearLeft.angle<-1&&pose.trunk.angle>1.2);
+ assert(Math.abs(roof.position.z-origin.z+.634)<.001);
+ assert(system.audioAnchor.getWorldPosition(new T.Vector3()).z<-2);
+ system.closeAll(false);system.update(2,false);
+ assert(!system.held&&system.snapshot().roof.open&&!deck.visible);
+ system.reset();assert(roof.position.equals(origin));
+ system.dispose();
+});

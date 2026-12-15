@@ -465,3 +465,30 @@ test('hydraulic Cadillac runs shared 205/50 R13 whitewalls through tall front an
   assert.equal(ride.diagnostics().vehicle,'hydraulic-cadillac');
   ride.dispose();
 });
+
+for(const variant of ['cadillac','hydraulic-cadillac'] as const){
+ test(variant+' dashboard operates six independent switches at rest and in motion',async()=>{
+  const model=variant==='cadillac'?car():(await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'))).scene;
+  if(variant!=='cadillac')fitCadillacWireWheels(model);
+  const ride=new CadillacRide(model,flatTerrain(),undefined,variant),rig=ride.switchHydraulics!;
+  try{
+   const tick=(seconds:number)=>{for(let i=0;i<60*seconds;i++)ride.present(1/60,0,false);};
+   for(const speed of [0,12]){
+    for(const [i,affected] of [[0],[1],[0,1],[2,3],[2],[3]].entries()){
+     ride.start();ride.sim.pose.speed=speed;
+     assert(!rig.panelActive);
+     assert(rig.beginSwitch(i));assert(!rig.beginSwitch(2));rig.endSwitch(true);
+     tick(1);
+     const travel=rig.diagnostics().travelM;
+     for(let k=0;k<4;k++)assert(Math.abs(travel[k]-(affected.includes(k)?.14:0))<.002);
+     assert(rig.switchLevel(i)>.98);
+     assert(ride.suspensionHeight!>.03);
+     rig.beginSwitch(i);rig.endSwitch(true);tick(1);
+     assert(rig.switchLevel(i)<.02);
+     rig.beginSwitch(i);tick(.4);rig.endSwitch();tick(.8);
+     assert(rig.switchLevel(i)>.35&&rig.switchLevel(i)<.55);
+    }
+   }
+  }finally{ride.dispose();}
+ });
+}

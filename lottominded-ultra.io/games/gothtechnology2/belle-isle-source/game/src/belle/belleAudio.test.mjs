@@ -128,6 +128,15 @@ test('corrupt preferences use safe defaults',()=>assert.deepEqual(audioPreferenc
 test('volumes clamp and unrecognized track never becomes a URL',()=>{const v=audioPreferences({music:'true',effects:true,musicVolume:2,effectsVolume:-3,warningVolume:NaN,track:'https://evil.invalid'},['track-01']);assert.equal(v.music,false);assert.equal(v.effects,true);assert.equal(v.musicVolume,1);assert.equal(v.effectsVolume,0);assert.equal(v.warningVolume,.6);assert.equal(v.track,'track-01');});
 test('inactive wheel is entirely silent',()=>assert.ok(zero(wheelAudioTargets(p,false,prefs))));
 test('wheel pitch rises with speed and handles reverse',()=>{assert.equal(wheelAudioTargets(p,true,prefs).motorHz,139);assert.equal(wheelAudioTargets({...p,speed:-12},true,prefs).motorHz,139);assert.equal(wheelAudioTargets({...p,speed:0},true,prefs).motorGain,0);});
+test('electric motor comes through at low speed and levels off on the fast wheel',()=>{
+ const gain=(speed,effectsVolume=1)=>wheelAudioTargets({...p,speed},true,{...prefs,effectsVolume}).motorGain;
+ assert.equal(gain(2),.016);
+ assert.equal(gain(-10),.08);
+ assert.ok(gain(12)>gain(10));
+ assert.equal(gain(20),.112);
+ assert.equal(gain(31),gain(20));
+ assert.equal(gain(12,.5),gain(12)/2);
+});
 test('walking disables motor, warning and scrapes',()=>assert.ok(zero(wheelAudioTargets({...p,footBlend:1},true,prefs))));
 test('falling disables motor, warning and scrapes',()=>assert.ok(zero(wheelAudioTargets({...p,crashBlend:1},true,prefs))));
 test('airborne wheels cannot scrape or emit braking contact',()=>{const v=wheelAudioTargets({...p,airHeight:1},true,prefs);assert.equal(v.scrapeGain,0);assert.equal(v.brakeGain,0);assert.ok(v.motorGain>0&&v.motorGain<wheelAudioTargets(p,true,prefs).motorGain);});

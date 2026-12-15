@@ -80,7 +80,7 @@ export function marineConsole(camera,chassis,dialog,red,volume){
  function drawCom(s){
   const {start,rect,label}=com,radio=dialog.vehicleRadio;
   const info=radio?.snapshot(),station=radio?.broadcast;
-  start(red?'Z 21   /   AUDIO':'EXPLORER   /   AUDIO',station?.state??(info?.playing?'PLAYING':'READY'));
+  start(red?'SEA CREATURE':'DETROIT RISE',station?.state??(info?.playing?'PLAYING':'READY'));
   label((info?.title||'DETROIT').slice(0,18),16,103,34);
   label('VOL  '+pct(info?.volume??0),16,149,24,mint);
   for(let i=0;i<16;i++)rect(141+i*12,132,8,17,i<16*(info?.volume??0)?mint:'#244a54');

@@ -76,14 +76,109 @@ export function buildDetailedRiverHull(kind:VesselKind,length:number,width:numbe
    for(let i=0;i<=count;i++)box(side*w/2,y-postHeight/2,z-l/2+l*i/count,thickness*.76,postHeight,thickness*.76,paint.metal,4);
   }
  };
- // Panel geometry, not a solid tinted band. Each pane is kept within its
- // actual bridge or cabin wall, with painted structure showing between.
+ // Fitted glazing with separate metal sill and tinted reflection band. Each
+ // pane uses three quads instead of an opaque 12-triangle block.
+ const pane=(x:number,y:number,z:number,w:number,h:number,yaw:number)=>{
+  for(const [lo,hi,c] of [[0,.065,paint.metal],[.065,.71,paint.glass],[.71,1,small?0x7199a6:0x537c8c]]){
+   const g=new T.PlaneGeometry(w,(hi-lo)*h);g.rotateY(yaw);
+   g.translate(x,y+(lo+hi-1)*h/2,z);put(g,c,lo===0?4:2);
+  }
+ };
  const sideWindows=(x:number,y:number,z:number,l:number,count:number,h:number)=>{
-  for(let i=0;i<count;i++){const at=z-l/2+(i+.5)*l/count;for(const side of [-1,1]){box(side*x,y,at,small?.023:.065,h,l/count*.76,paint.glass,2);glazingPanels++;}}
+  for(let i=0;i<count;i++){const at=z-l/2+(i+.5)*l/count;
+   for(const side of [-1,1]){pane(side*x,y,at,l/count*.79,h,side*Math.PI/2);glazingPanels++;}}
  };
  const faceWindows=(y:number,z:number,w:number,count:number,h:number)=>{
-  for(let i=0;i<count;i++){box(-w/2+(i+.5)*w/count,y,z,w/count*.78,h,small?.022:.065,paint.glass,2);glazingPanels++;}
+  for(let i=0;i<count;i++){pane(-w/2+(i+.5)*w/count,y,z,w/count*.81,h,0);glazingPanels++;}
  };
+ // Follow the hull stations so the boot stripe, draft scale, ports and
+ // waterline wear follow the actual taper at the ends of the vessel.
+ const sideAt=(z:number)=>{
+  for(let i=1;i<=8;i++){
+   const a=outline[i],b=outline[i+1];if(z<a[1]||z>b[1]||b[1]<=a[1])continue;
+   return a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1]);
+  }
+  return .5;
+ };
+ const ribbon=(a:number,b:number,y:number,h:number,c:number,role=4)=>{
+  const list=outline.filter(([x,z])=>x>0&&z>a&&z<b).map(q=>q[1]);
+  const stations=[a,...list,b];
+  for(const sign of [-1,1]){
+   const v:number[]=[],uv:number[]=[];
+   for(let i=1;i<stations.length;i++){
+    const x=stations[i-1],z=stations[i];
+    for(const [p,t] of (sign===1?[[x,0],[x,1],[z,1],[x,0],[z,1],[z,0]]:[[x,0],[z,1],[x,1],[x,0],[z,0],[z,1]])){
+     v.push(sign*(width*sideAt(p)+.016),y+t*h,length*p);uv.push(p+.5,t);
+    }
+   }
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+   g.computeVertexNormals();put(g,c,role);
+  }
+ };
+ ribbon(-.45,.43,deck-(small?.19:.59),small?.043:.13,small?0x244457:passenger?0x163453:0xb69c72);
+ if(!small){
+  ribbon(-.45,.43,deck-.75,.055,passenger?0xc34330:0x222e32);
+  for(const base of [-.28,.155])for(let i=0;i<(industrial?9:4);i++)
+   ribbon(base,base+(i%2?.20:.38)/length,.69+i*(industrial?.259:.19),.065,0xe7e0c7);
+ }
+ if(industrial){
+  // Enclosed orange lifeboats, davits, bridge sun visors and pilot-boarding rails.
+  for(const side of [-1,1]){
+   const x=side*width*.409,z=-length*.224;
+   box(x,deck+1.44,z,.88,.26,6.2,paint.detail,4);
+   for(const d of [-2,2]){
+    box(x,deck+2.06,z+d,.13,3.36,.14,paint.metal,4);
+    box(x,deck+3.77,z+d,1.72,.15,.14,paint.house);
+   }
+   const skiff=new T.CapsuleGeometry(.88,3.9,2,8);
+   skiff.rotateX(Math.PI/2);skiff.scale(1,.75,1);skiff.translate(x,deck+2.25,z);put(skiff,0xe56521,0);
+   box(x+side*.725,deck+2.32,z,.23,.24,2.75,paint.glass,2);
+   box(side*width*.435,deck+8.36,-length*.32+1,.87,.135,length*.107,paint.metal,4);
+   for(const offset of [-.13,.13]){
+    box(side*width*.50,deck-1.36,length*offset,.095,.84,.36,paint.detail,4);
+   }
+  }
+  for(const y of [deck+3.64,deck+7.02]){
+   const w=width*(y<deck+4?.73:.69);
+   box(0,y,-length*.32,w+.5,.22,length*(y<deck+4?.13:.112),paint.metal,4);
+  }
+  const front=-length*.32+1+length*.0525;
+  box(0,deck+10.04,front, width*.89,.13,.94,paint.metal,4);
+  box(0,deck+8.41,front,width*.90,.1,1.21,paint.house);
+  cylinder(0,deck+14.6,-length*.32+3,1.14,1.14,.32,paint.house,4,12);
+  box(0,deck+15.05,-length*.32+3,4.9,.26,.34,paint.house);
+  features.push('enclosed-lifeboats','radar-scanner','draft-marks');
+ }else if(passenger){
+  for(let i=0;i<3;i++){
+   const y=deck+i*2.8;
+   for(const side of [-1,1]){
+    box(side*width*(i===2?.437:.477),y+.08,-1,.095,.19,length*.766,0x203a4b,4);
+    box(side*width*.311,y+2.16,-3,.18,.125,length*.655,0x895341,4);
+    for(const p of [-.252,.04,.237]){
+     const ring=new T.RingGeometry(.251,.401,8);ring.rotateY(Math.PI/2);
+     ring.translate(side*width*(i===2?.418:.454),y+.799,length*p);
+     put(ring,0xe45522,0);
+    }
+   }
+  }
+  for(const side of [-1,1])for(let i=0;i<9;i++){
+   const port=new T.CircleGeometry(.245,10);port.rotateY(side*Math.PI/2);
+   const z=(i-4)*.059;port.translate(side*(sideAt(z)*width+.04),1.13,z*length);put(port,paint.glass,2);
+  }
+  features.push('life-rings','portholes','promenade-trim');
+ }else{
+  for(const side of [-1,1]){
+   for(const pos of [-.3,.17]){
+    const x=side*width*.438;
+    cylinder(x,.62,pos*length,.066,.077,.372,0xece4ce,4,5);
+    cylinder(x,.802,pos*length,.047,.067,.076,paint.cap,4,4);
+   }
+   box(side*width*.295,deck+.41,-length*.31,.095,.51,.078,paint.metal,4);
+  }
+  box(0,.727,-length*.492,.587,.121,.394,0xb83922,4);
+  features.push('mooring-fenders','outboard-band');
+ }
+ features.push('painted-sheer-stripes');
  if(industrial){
   const cabinZ=-length*.32,bridgeW=width*.87,bridgeL=length*.105;
   box(0,deck+2.1,cabinZ,width*.73,4.2,length*.125,paint.house);

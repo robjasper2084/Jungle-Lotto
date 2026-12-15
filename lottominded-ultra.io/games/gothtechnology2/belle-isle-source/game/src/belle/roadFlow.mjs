@@ -117,7 +117,7 @@ export function traffic(paths,terrain,map=terrain?.map,circuit){
    if(v.mode==='departing')limit=Math.min(limit,5.8);
    const prev=v.speed;
    limit=Math.min(limit,Math.sqrt(Math.max(0,room)*5.4));
-   v.speed=Math.min(limit,prev+dt*1.9);
+   v.speed=Math.min(limit,prev+dt*(v.acceleration??1.9));
    v.brake=v.speed<.05||v.speed<prev-.003;
    const ds=Math.max(0,Math.min(room,v.speed*dt));
    v.spin+=ds;v.s+=ds;
