@@ -35,6 +35,28 @@
     ],
     "notes": "A separate mirrors-off comparison crossed MacArthur Bridge. The third run used the revised lighting. It removed the long bridge freeze but did not meet the frame target. Subsequent edits moved wheel mirrors below HUD elements, pinned the rider map and integrated upstream changes. No physical mobile results."
   },
+  "detroitReel20261215": {
+    "source": "bc9ae1e0adb0ee9a2e38725383d9b585c45a69b3",
+    "model": "GPT-6 Codex",
+    "hardware": "Windows Chrome, RTX 3080 D3D11",
+    "settings": "High 1440x900, 90s, Pages flags",
+    "reel": {
+      "shots": 52,
+      "traceMs": 15059,
+      "filmSeconds": 326,
+      "chapterCards": 12,
+      "optInSoundCues": 53,
+      "emulatedHudSizes": 5
+    },
+    "frames": 5347,
+    "p95Ms": 16.8,
+    "maxMs": 50.1,
+    "over250Ms": 0,
+    "meters": 1243,
+    "gpsEmulation": true,
+    "passed": true,
+    "physicalDeviceTested": false
+  },
   "detroitFleet20261214": {
     "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
     "model": "GPT-6 Codex",
