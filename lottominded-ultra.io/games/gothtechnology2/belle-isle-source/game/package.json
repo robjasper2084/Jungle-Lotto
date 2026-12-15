@@ -25,7 +25,7 @@
     "test:stars:browser": "node scripts/astronomical-sky-browser-smoke.mjs",
     "test:canal-realism:browser": "node scripts/canal-realism-browser-smoke.mjs",
     "test:river-realism": "node --test src/belle/detroitRiver*.test.ts src/belle/riverHullMotion.test.mjs src/belle/aquaticDetail.test.ts",
-    "test:live-earth": "node --test src/belle/detroitLiveEarth.test.ts src/belle/detroitObservedWeather.test.ts"
+    "test:live-earth": "node --test src/belle/detroitLiveEarth.test.ts src/belle/detroitObservedWeather.test.ts src/belle/liveAtmosphereProfile.test.ts src/belle/liveCloudMotion.test.ts src/belle/roofSnow.test.ts src/belle/snowPrecipitation.test.ts src/belle/liveWeatherIntegration.test.ts"
   },
   "dependencies": {
     "@supabase/realtime-js": "^2.117.2",
