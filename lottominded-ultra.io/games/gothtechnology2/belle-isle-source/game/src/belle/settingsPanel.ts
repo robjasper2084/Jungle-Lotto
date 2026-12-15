@@ -44,8 +44,8 @@ function position(node:HTMLElement){
  if(node.querySelector('#touch'))return 11;
  if(node.matches('.art-direction-settings'))return 24;
  if(node.matches('.belle-audio'))return 33;
- const order:Record<string,number>={quality:1,fps:2,'anti-aliasing':3,motion:6,touch:11,'camera-preset':12,
-  'season-month':23,'nature-sound':32,'car-traffic':41,opacity:42,'boerboel-enabled':43,'settings-vr':51};
+ const order:Record<string,number>={quality:1,fps:2,'anti-aliasing':3,motion:6,touch:11,'camera-preset':12,'live-mirrors':13,
+  'season-month':23,'nature-sound':32,'car-traffic':41,'patrol-partner':41.5,opacity:42,'boerboel-enabled':43,'settings-vr':51};
  const control=node.querySelector('select[id],input[id],button[id]');
  return order[control?.id??'']??55;
 }

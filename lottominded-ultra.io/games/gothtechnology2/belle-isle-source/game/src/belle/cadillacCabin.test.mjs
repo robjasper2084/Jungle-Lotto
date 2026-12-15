@@ -282,3 +282,12 @@ test('reduced motion, repeated reset and disposal preserve functional contacts a
   assert.equal(geometryDisposals,0);assert.equal(materialDisposals,0);
  }finally{cabin.dispose();geometry.removeEventListener('dispose',onGeometry);material.removeEventListener('dispose',onMaterial);}
 });
+
+test('300S passenger responds to the side of the rear door and moves its tail',()=>{
+ const a=chryslerPassenger(new T.Group(),dog),b=chryslerPassenger(new T.Group(),dog);
+ const tail=a.dog.getObjectByName('tail');
+ const start=tail.quaternion.clone();
+ for(let i=0;i<12;i++){a.update(.1,0,false,1,0);b.update(.1,0,false,0,1)}
+ assert(a.dog.getObjectByName('head').quaternion.angleTo(b.dog.getObjectByName('head').quaternion)>.45);
+ assert(tail.quaternion.angleTo(start)>.01);a.dispose();b.dispose();
+});

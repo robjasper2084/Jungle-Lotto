@@ -23,6 +23,10 @@ export const hydraulicGroups=[
 ] as const;
 export type HydraulicGroup=typeof hydraulicGroups[number]['key'];
 export const hydraulicHoldKeys=['ShiftRight','PageUp','PageDown','Numpad8','Numpad2','KeyU','KeyO','KeyJ','KeyL'];
+// Dashboard order matches the six handles in the Blender cabins.
+export const dashSwitches=[hydraulicGroups[3],hydraulicGroups[4],hydraulicGroups[1],
+  hydraulicGroups[2],hydraulicGroups[5],hydraulicGroups[6]] as const;
+type WheelHub={hub:T.Object3D;spin:T.Object3D;front:boolean};
 const cornerKeys=['KeyU','KeyO','KeyJ','KeyL'];
 
 export class CadillacHydraulics {
@@ -46,13 +50,18 @@ export class CadillacHydraulics {
   private hopFront=false;
   private cooldown=0;
   group:HydraulicGroup='0';
-  readonly hubs:{hub:T.Group;spin:T.Object3D;front:boolean}[];
+  readonly hubs:WheelHub[];
+  private held=-1;
+  private readonly directions=dashSwitches.map(()=>0);
+  panelActive=false;
   private readonly cylinders:{chassis:T.Object3D;wheel:T.Object3D;sections:{part:T.Object3D;scale:number;fraction:number}[]}[];
   heave=0;
   pitch=0;
   roll=0;
 
-  constructor(private readonly root:T.Object3D,private readonly body:T.Object3D){
+  constructor(private readonly root:T.Object3D,private readonly body:T.Object3D,existing?:WheelHub[]){
+    // The silver car already has steering hubs. Leave its door and audio rig intact.
+    if(existing){this.hubs=existing;this.cylinders=[];return;}
     const requirePart=(name:string)=>{
       const part=root.getObjectByName(name);
       if(!part)throw Error('Hydraulic Cadillac part missing: '+name);
@@ -83,12 +92,38 @@ export class CadillacHydraulics {
   }
 
   reset(){
+    this.held=-1;this.directions.fill(0);this.panelActive=false;
     this.targets.fill(0);this.travel.fill(0);this.group='0';
     this.velocity.fill(0);this.loads.splice(0,4,...neutralLoad);
     this.lift=this.direction=this.manualMask=this.audio.pressure=0;
     this.handling.torque=this.handling.steering=1;
     this.feedback='';this.threeWheel=null;
     this.heave=this.pitch=this.roll=this.hopTime=this.cooldown=0;
+  }
+
+  beginSwitch(index:number,lower=false){
+    if(!dashSwitches[index]||this.held!==-1)return false;
+    this.panelActive=true;this.held=index;this.feedback='';
+    if(this.threeWheel){this.threeWheel=null;this.targets.fill(0);}
+    const {corners}=dashSwitches[index];
+    const average=corners.reduce<number>((sum,i)=>sum+this.targets[i],0)/corners.length;
+    this.directions[index]=lower||average>=.1399?-1:average<=-.1099?1:
+      -this.directions[index]||(average<.015?1:-1);
+    return true;
+  }
+
+  endSwitch(tap=false){
+    const index=this.held;
+    if(index===-1)return;
+    // A quick tap completes the stroke. Releasing a held switch traps the
+    // fluid at its current extension, including on focus or capture loss.
+    if(tap)for(const i of dashSwitches[index].corners)this.targets[i]=this.directions[index]>0?.14:-.11;
+    this.held=-1;
+  }
+
+  switchLevel(index:number){
+    const {corners}=dashSwitches[index];
+    return clamp((corners.reduce<number>((sum,i)=>sum+this.travel[i],0)/corners.length+.11)/.25,0,1);
   }
 
   stance(value:'low'|'cruise'|'raised'){
@@ -142,9 +177,9 @@ export class CadillacHydraulics {
     dt=clamp(dt,0,.12);
     const raise=keys.has('PageUp')||keys.has('Numpad8')||touchDirection>0;
     const lower=keys.has('PageDown')||keys.has('Numpad2')||touchDirection<0;
-    const direction=Number(raise)-Number(lower);
-    const single=cornerKeys.some(key=>keys.has(key));
-    const group:readonly number[]=hydraulicGroups.find(item=>item.key===this.group)!.corners;
+    const direction=this.held>=0?this.directions[this.held]:Number(raise)-Number(lower);
+    const single=this.held<0&&cornerKeys.some(key=>keys.has(key));
+    const group:readonly number[]=this.held>=0?dashSwitches[this.held].corners:hydraulicGroups.find(item=>item.key===this.group)!.corners;
     let mask=0;
     for(let i=0;i<4;i++)if(single?keys.has(cornerKeys[i]):group.includes(i))mask|=1<<i;
     if(direction!==this.direction||(direction&&mask!==this.manualMask)){

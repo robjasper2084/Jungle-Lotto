@@ -12,12 +12,12 @@ const vehicleIcons:Record<string,string>={
 export function createRideSetup(screen:HTMLElement){
  let choice=startupRideChoice(null);try{choice=startupRideChoice(JSON.parse(localStorage.getItem(storageKey)||'null'));}catch{}
  const requested=new URLSearchParams(location.search).get('ride');
- if(requested==='jetson')choice=normalizeRideChoice({...choice,vehicle:'jetson',camera:'tpp'});
+ if(requested==='jetson')choice=normalizeRideChoice({...choice,vehicle:'jetson',camera:'tpp',livery:new URLSearchParams(location.search).get('skin')==='detroit'?'detroit':choice.livery});
  if(isCadillacVariant(requested))choice={vehicle:roadId(requested)&&!driverChoices.includes(requested)?'chrysler-black':requested,camera:'tpp'};
  const setup=document.createElement('div');setup.className='ride-setup';
  setup.innerHTML='<fieldset class="vehicle-choice"><legend>Choose your ride</legend><div class="ride-options"><label><input type="radio" name="startup-vehicle" value="onewheel"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="25" y="3" width="14" height="26" rx="7"/><path d="M29 8v16m6-16v16M14 23h11m14 0h11"/></svg></span><strong>One wheel</strong><small>Classic or Speed 22 · 70 mph</small></span></label><label><input type="radio" name="startup-vehicle" value="hoverbike"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32" aria-hidden="true"><path d="m14 19 13-8h12l12 8M21 19h22M30 11l-3-6h7"/><ellipse cx="14" cy="22" rx="10" ry="4"/><ellipse cx="50" cy="22" rx="10" ry="4"/></svg></span><strong>Hoverbike</strong><small>Lift off. Cruise over the island.</small></span></label></div></fieldset><fieldset class="camera-choice"><legend>Camera view</legend><label><input type="radio" name="startup-camera" value="fpp"><span>FPP <small>First person</small></span></label><label><input type="radio" name="startup-camera" value="tpp"><span>TPP <small>Third person</small></span></label></fieldset>';
  screen.querySelector('.cinema-actions')!.before(setup);
- for(const [id,label,help]of [['jetson','Jetson ONE','Eight rotors. Open cockpit flight.'],['corleo','CORLEO robot horse','Cheetah walk, trot and sprint.'],['cadillac','Silver Cadillac','Fleetwood Brougham · whitewall wire wheels.'],['hydraulic-cadillac','Hydraulic Cadillac','Wine-red Fleetwood · adjustable suspension.']]){
+ for(const [id,label,help]of [['jetson','Jetson ONE','Eight rotors. Open cockpit flight.'],['corleo','CORLEO robot horse','Cheetah walk, trot and sprint.'],['cadillac','Silver Cadillac','Fleetwood Brougham · hydraulics and trunk audio.'],['hydraulic-cadillac','Hydraulic Cadillac','Wine-red Fleetwood · six hydraulic switches.']]){
   const card=document.createElement('label');card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32" aria-hidden="true">'+vehicleIcons[id==='hydraulic-cadillac'?'cadillac':id]+'</svg></span><strong>'+label+'</strong><small>'+help+'</small></span>';setup.querySelector('.ride-options')!.append(card);
  }
  for(const id of driverChoices){
@@ -26,16 +26,16 @@ export function createRideSetup(screen:HTMLElement){
   card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32">'+vehicleIcons.cadillac+'</svg></span><strong>'+title+'</strong><small>MacArthur Bridge · drive or sprint</small></span>';
   setup.querySelector('.ride-options')!.append(card);
  }
- const marine:Record<string,string>={race:'Hydrofest race boat',red:'Seabreacher Z · No. 21',silver:'Silver exploration sub'};
+ const marine:Record<string,string>={race:'Hydrofest race boat',red:'Sea Creature',silver:'Detroit Rise'};
  if(DETROIT_RIVER_REALISM_ENABLED)Object.assign(marine,{jetski:'Belle Isle 325 · Jet ski',speed:'Offshore speedboat'});
  let water=requested&&Object.hasOwn(marine,requested)?requested:'';
  if(water)choice.vehicle='onewheel';
  for(const [id,title] of Object.entries(marine)){
   const card=document.createElement('label');card.style.order='-1';card.dataset.marine=id;
-  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="M4 17L58 13L49 23H13ZM15 15L25 7H34L43 14M5 27Q10 24 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>Detroit Boat Club · '+(id==='race'?'Explore and race':'Explore the river surface')+'</small></span>';
+  card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="M4 17L58 13L49 23H13ZM15 15L25 7H34L43 14M5 27Q10 24 16 27T28 27T40 27T54 27"/></svg></span><strong>'+title+'</strong><small>Detroit Boat Club · '+(id==='race'?'Explore and race':id==='silver'?'Exploration submarine':id==='red'?'No. 21 · Dive and leap':'Explore the river surface')+'</small></span>';
   setup.querySelector('.ride-options')!.append(card);
  }
- const fitted=document.createElement('fieldset');fitted.className='fitted-ride-choice';fitted.innerHTML='<legend>Pilot &amp; finish</legend><label>Pilot<select name="startup-pilot" aria-label="Vehicle pilot"><option value="professional">Professional · olive</option><option value="maverick">Maverick · graphite</option></select></label><label data-jetson-livery>Jetson finish<select name="startup-livery" aria-label="Jetson finish"><option value="industrial">Industrial</option><option value="sport_red">Sport red</option><option value="sport_blue">Sport blue</option></select></label>';setup.querySelector('.camera-choice')!.before(fitted);
+ const fitted=document.createElement('fieldset');fitted.className='fitted-ride-choice';fitted.innerHTML='<legend>Pilot &amp; finish</legend><label>Pilot<select name="startup-pilot" aria-label="Vehicle pilot"><option value="professional">Professional · olive</option><option value="maverick">Maverick · graphite</option></select></label><label data-jetson-livery>Jetson finish<select name="startup-livery" aria-label="Jetson finish"><option value="industrial">Industrial</option><option value="sport_red">Sport red</option><option value="sport_blue">Sport blue</option><option value="detroit">I ♥ Detroit · 1701</option></select></label>';setup.querySelector('.camera-choice')!.before(fitted);
  const wheel=document.createElement('fieldset');wheel.className='fitted-ride-choice wheel-model-choice';
  wheel.innerHTML='<legend>One wheel model</legend><select name="startup-wheel" aria-label="One wheel model"></select>';
  const model=wheel.querySelector('select')!;

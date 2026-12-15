@@ -1,4 +1,96 @@
 {
+  "detroitGT300S20261214": {
+    "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "model": "GPT-6 Codex",
+    "scope": "Local functional checks only. No performance or release qualification.",
+    "device": "Windows desktop Chrome, 1140 × 700 with touch emulation for gameplay, 1600 × 800 for the 300S and GT render comparisons",
+    "focusedTests": 250,
+    "failed": 0,
+    "typecheck": "pass",
+    "build": "pass",
+    "VITE_BELLE_RIVER_REALISM": 1,
+    "localDistBytes": 422766951,
+    "chrysler300": {
+      "assetSHA256": "49a4b7ae21d15d1997e94ff7fa3c028383e4030b19b3fed8846118dba5e88168",
+      "nearTriangles": 48368,
+      "nearVertices": 34109,
+      "pairedViews": 8,
+      "sourceMatchesDist": true
+    },
+    "wrapsBytes": 3426918,
+    "privatePatrolModelInDist": false,
+    "patrolFleet": [
+      "dpd-mach-e",
+      "dpd-utility"
+    ],
+    "testedSettings": [
+      "whisper-400",
+      "engage-400",
+      "unbridle-400",
+      "whisper",
+      "engage",
+      "unbridle"
+    ],
+    "chryslerChecks": [
+      "openAll",
+      "trunkView",
+      "fourDoors",
+      "trunk",
+      "slidingRoof",
+      "touch",
+      "movingRoof"
+    ],
+    "desktopFunctionalChecksBefore300Refit": {
+      "cadillacStationaryFrontCommand": [
+        0.44,
+        1
+      ],
+      "cadillacRollingMph": [
+        4,
+        6
+      ],
+      "speedboatMphAtSample": 19,
+      "jetSkiMphAtSample": 32
+    },
+    "fpsMeasured": false,
+    "physicalDeviceRun": false
+  },
+  "detroitGarage20261214": {
+    "base": "8a9b2e50d2050a3ccef07f6b4b295d03789b8d8f",
+    "model": "GPT-6 Codex",
+    "scope": "Local functional checks only. No performance or release qualification.",
+    "device": "Windows desktop Chrome, 1140 × 700 with touch emulation for gameplay, 1600 × 800 for the 300C render comparison",
+    "focusedTests": 236,
+    "failed": 0,
+    "typecheck": "pass",
+    "build": "pass",
+    "VITE_BELLE_RIVER_REALISM": 1,
+    "localDistBytes": 422393213,
+    "chrysler300": {
+      "assetSHA256": "78e5768e147a0ed49d4e80f212e669f1b2377da3ed713d589cc2fa2becbecc23",
+      "originalNearTriangles": 25704,
+      "nearTriangles": 32817,
+      "nearVertices": 20674,
+      "pairedViews": 7,
+      "sourceMatchesDist": true
+    },
+    "wrapsBytes": 3426918,
+    "privatePatrolModelInDist": false,
+    "desktopFunctionalChecksBefore300Refit": {
+      "cadillacStationaryFrontCommand": [
+        0.44,
+        1
+      ],
+      "cadillacRollingMph": [
+        4,
+        6
+      ],
+      "speedboatMphAtSample": 19,
+      "jetSkiMphAtSample": 32
+    },
+    "fpsMeasured": false,
+    "physicalDeviceRun": false
+  },
   "jasperFlightAudio20261212": {
     "profiledSource": "509e907067d6a4c4a58edfe74139c6ba9d059306",
     "device": "Windows Chrome 158, RTX 3080, D3D11, 1440 x 900 High",

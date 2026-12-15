@@ -1,5 +1,6 @@
 import {routes,patrolCircuit} from './carRoutes.mjs';
 import {detroitPoliceCar} from './detroitPoliceCar.mjs';
+import {setGTMode} from './patrolSelection.mjs';
 import {traffic} from './roadFlow.mjs';
 import {car,loadCar,trafficHeadlights} from './roadCars.mjs';
 import {makeParkingBayScene} from './parkingBayScene.mjs';
@@ -14,6 +15,17 @@ export function streets(scene,map,terrain,city,street,junctions){
   toggle.value=localStorage.getItem('belle-car-traffic')||'on';
   toggle.onchange=()=>localStorage.setItem('belle-car-traffic',toggle.value);
  }
+ const patrol=document.getElementById('patrol-partner');
+ const patrolKey='belle-gt-mode';
+ if(patrol){
+  const query=new URLSearchParams(location.search);
+  const mode=query.get('patrol')==='mach-e'?query.get('driveMode')||'engage':localStorage.getItem(patrolKey);
+  patrol.value=Array.from(patrol.options).some(o=>o.value===mode)?mode:'engage';
+  patrol.onchange=()=>{
+   localStorage.setItem(patrolKey,patrol.value);
+   if(sim)setGTMode(sim.vehicles,patrol.value);
+  };
+ }
  const check=new URLSearchParams(location.search).has('check');
  if(check)window.carTrafficStatus=()=>({
   ...sim?.diagnostics(),visible:views.size,
@@ -26,7 +38,7 @@ export function streets(scene,map,terrain,city,street,junctions){
    return total+Object.values(g.attributes).reduce((n,a)=>n+(a.array?.byteLength??0),0)+(g.index?.array?.byteLength??0);
   },0)??0,
   cars:sim?.vehicles.map((v,id)=>({
-   id,kind:v.kind,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,road:v.pose.road,
+   id,kind:v.kind,driveMode:v.driveMode,powerHp:v.powerHp,mode:v.mode,x:v.pose.x,z:v.pose.z,s:v.s,road:v.pose.road,
    patrol:!!v.patrol,speed:v.speed,travel:v.spin,dx:v.pose.dx,dz:v.pose.dz,
    distance:Number.isFinite(v.d)?v.d:null,
    lod:v.renderLod??null,modelReady:!!(v.actor||v.model),
@@ -124,6 +136,7 @@ export function streets(scene,map,terrain,city,street,junctions){
      return (Math.abs(bridge.side)<38&&bridge.t>-.3&&bridge.t<1.19?terrain.height(x,z):2)+.055;
     };
     sim=traffic(routes(map,city,street,junctions,height),terrain,map,patrolCircuit(map,street,height));
+    if(patrol)setGTMode(sim.vehicles,patrol.value);
     parking=makeParkingBayScene(scene,terrain);
     parking.ensureMany(sim.vehicles.map(v=>v.parkBay));
     ready=true;scene.userData.carCount=sim.vehicles.length;

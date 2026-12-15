@@ -25,7 +25,7 @@ import {SurfaceFloat} from './zFloat.mjs';
 export function installBerths(scene,layout,map,waterHeight){
  const floats=[new SurfaceFloat(),new SurfaceFloat()];
  const plan=berthPlan(layout,map),dock=new T.Group(),red=liveZ(),silver=createSeabreacherZVisual();
- if(!red)throw Error('Load the red Seabreacher model first');
+ if(!red)throw Error('Load the red Sea Creature model first');
  const trim=detailCraft(silver.root);
  silver.root.userData.raceZ=true;
  const crafts=[red,silver],where=(u,y,v,target=vec())=>{
@@ -106,7 +106,7 @@ export function openMarina(hooks){
  const berth=installBerths(scene,hooks.boat?boatLayout():hooks.layout,hooks.map),oldCockpit=createZCockpit(camera);
  const d=document.createElement('dialog');d.id='z-marina';
  d.style.cssText='position:fixed;inset:auto 0 2vh;background:#061c2eef;color:white;border:1px solid #718e9e;border-radius:14px;font:14px system-ui';
- d.innerHTML='<nav><b>DETROIT YACHT CLUB</b><small>PIER 2 · SURFACE ONLY</small><select aria-label="Boat"><option>Red No. 21</option><option>Silver explorer</option></select><output>Moored</output></nav>';
+ d.innerHTML='<nav><b>DETROIT YACHT CLUB</b><small>PIER 2 · SURFACE ONLY</small><select aria-label="Boat"><option>Sea Creature</option><option>Detroit Rise</option></select><output>Moored</output></nav>';
  if(hooks.boat)d.querySelector('b').textContent='DETROIT BOAT CLUB';
  document.body.append(d);d.showModal();
  let focus=0,camMode=0,t=0,water,closed=false;

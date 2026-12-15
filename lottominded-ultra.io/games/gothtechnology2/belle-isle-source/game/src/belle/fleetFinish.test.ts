@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {readFile} from 'node:fs/promises';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {BoatSkinPreferences,resolveBoatSkin} from './boatSkinPreferences.ts';
+import {fitRiverFinish} from './riverFinish.ts';
+import {installOffshoreRig} from './offshoreRig.ts';
+import type {BoatController} from './boatController.ts';
+import {mirrorPosition,mountCarGlass} from './liveMirrors.ts';
+import {detroitPanels} from './vehicles/detroitPanels.ts';
+import {normalizeRideChoice} from './rideChoice.ts';
+
+test('local Ghoulies choice stays on offshore, including save, reload and shared override',()=>{
+ const s=new BoatSkinPreferences(),v={livery:'ghoulies',finish:'maintained'};
+ assert.equal(s.set('hydroplane',v),false);
+ assert(s.set('offshore',v));
+ const saved=new BoatSkinPreferences(s.serialize());
+ assert.deepEqual(saved.get('offshore'),v);
+ assert.equal(resolveBoatSkin(saved,'offshore',null,true).appearance,null);
+ assert.equal(saved.appearance('offshore')?.livery,'lottomind-2084');
+ assert.equal(saved.appearance('offshore')?.wear,.16);
+});
+test('both hull UV directions, deck, original finish and live rig survive the GLB export',async()=>{
+ const src=await readFile(new URL('../../public/belle/vehicles/speedboat.glb',import.meta.url));
+ const root=fitRiverFinish((await new GLTFLoader().parseAsync(Uint8Array.from(src).buffer,'')).scene);
+ const node=(n:string)=>root.getObjectByName(n)!;
+ const rig=installOffshoreRig(root);
+ const bow=node('Decal_Ghoulies_Bow'),old=node('LottoMind_2084_Decals');
+ const mesh=node('Speedboat_2084_crimson_marine_paint') as T.Mesh;
+ const geometry=mesh.geometry,uv=geometry.getAttribute('uv1'),position=geometry.getAttribute('position'),stock=mesh.material;
+ for(const sign of [-1,1]){
+  const near:number[]=[],far:number[]=[];
+  for(let i=0;i<uv.count;i++){
+   if(sign*position.getX(i)<.25)continue;
+   const z=position.getZ(i);
+   if(z>1.4)near.push(uv.getX(i));else if(z< -1.4)far.push(uv.getX(i));
+  }
+  assert(near.length&&far.length);
+  assert(sign>0?Math.max(...near)<Math.min(...far):Math.max(...far)<Math.min(...near));
+ }
+ assert(!bow.visible&&old.visible);rig.wrap.set(true);assert(bow.visible&&!old.visible);
+ assert.notEqual(mesh.material,stock);rig.wrap.set(false);assert.equal(mesh.material,stock);
+ const sim={pose:{speed:0},telemetry:{throttle:0}} as BoatController;
+ assert(rig.toggle(sim));for(let i=0;i<70;i++)rig.update(sim,1/60);
+ assert(node('Engine_Hatches').rotation.x< -1.3);
+ sim.telemetry.throttle=1;
+ for(let i=0;i<70;i++)rig.update(sim,1/60);
+ assert(!rig.open&&rig.lift===0);assert(node('Twin_Throttles').rotation.x>.58);
+ assert(!rig.toggle(sim));rig.reset();assert.equal(node('Twin_Throttles').rotation.x,0);
+ rig.wrap.dispose();
+});
+test('Detroit panels use both source maps on explicit Jetson selection only',()=>{
+ const j=normalizeRideChoice({vehicle:'jetson',livery:'detroit'});
+ assert.equal(j.livery,'detroit');assert.equal(normalizeRideChoice({vehicle:'corleo',livery:'detroit'}).livery,'industrial');
+ const root=new T.Group(),a=new T.Texture(),b=new T.Texture(),art=detroitPanels(root,a,b);
+ const faces=art.group.children.filter(o=>o instanceof T.Mesh) as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>[];
+ assert.equal(faces.filter(o=>o.material.map===a).length,3);assert.equal(faces.filter(o=>o.material.map===b).length,3);
+ art.dispose();assert.equal(root.children.length,0);
+});
+test('mirrors follow vehicle heading, remain independent of camera orbit and release door inserts',()=>{
+ for(const headingY of [0,.91,Math.PI,-.66]){
+  const p={x:90,y:.3,z:-12,headingY},v=mirrorPosition(p,2,1.1,new T.Vector3());
+  assert(Math.abs((v.x-p.x)*Math.sin(headingY)+(v.z-p.z)*Math.cos(headingY)+2)<1e-6);
+  assert(Math.abs(v.y-1.4)<1e-6);
+ }
+ const body=new T.Group(),left=new T.Group(),right=new T.Group();body.add(left,right);
+ const dispose=mountCarGlass(body,true,left,right);assert.equal(body.children.length,3);
+ assert(left.getObjectByName('Left mirror glass'));assert(right.getObjectByName('Right mirror glass'));dispose();
+ assert(!left.children.length&&!right.children.length);assert.equal(body.children.length,2);
+});

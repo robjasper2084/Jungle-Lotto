@@ -19,7 +19,7 @@ function hydraulicPose(value:unknown):HydraulicPose|undefined{
    ||front<0||front>.46||rear<0||rear>.46)return;
  return {heave,pitch,roll,front,rear};
 }
-export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo'|CadillacVariant;pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue';lights?:boolean;brake?:boolean;energy?:number;cadillac?:CadillacFrame};
+export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo'|CadillacVariant;pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue'|'detroit';lights?:boolean;brake?:boolean;energy?:number;cadillac?:CadillacFrame};
 const poseKeys=Object.keys(createPose()) as (keyof RidePose)[];
 export function cleanName(v:unknown){return typeof v==='string'?v.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>]/g,'').trim().slice(0,24):'';}
 export function explorer(v:any):Explorer|undefined{if(!v||v.protocol!==BELLE_PROTOCOL||typeof v.id!=='string'||!/^[-a-f0-9]{36}$/.test(v.id)||!cleanName(v.name)||!Number.isSafeInteger(v.joined)||v.joined<0||v.joined>Date.now()+60000||![false,'all','squad-a','squad-b'].includes(v.voice))return;return{id:v.id,name:cleanName(v.name),joined:v.joined,protocol:BELLE_PROTOCOL,voice:v.voice,...(v.circuit===1?{circuit:1 as const}:{})};}
@@ -38,7 +38,7 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  if(car!==undefined&&(!car||!isCar||!Number.isFinite(car.steering)||Math.abs(car.steering)>.55||!['P','R','N','D'].includes(car.gear)
     ||car.panels!==undefined&&(v.vehicle!=='cadillac'||!Array.isArray(car.panels)||car.panels.length!==3||!car.panels.every((p:unknown)=>typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=1))))return;
  if(v.pilot!==undefined&&!['professional','maverick'].includes(v.pilot))return;
- if(v.livery!==undefined&&!['industrial','sport_red','sport_blue'].includes(v.livery))return;
+ if(v.livery!==undefined&&!['industrial','sport_red','sport_blue','detroit'].includes(v.livery))return;
  if(v.corleoAction!==undefined||v.corleoTime!==undefined){if(v.vehicle!=='corleo'||!CORLEO_ACTIONS.includes(v.corleoAction)||!Number.isFinite(v.corleoTime)||v.corleoTime<0||v.corleoTime>60)return;}
  if(v.lights!==undefined&&typeof v.lights!=='boolean'||v.brake!==undefined&&typeof v.brake!=='boolean'||v.energy!==undefined&&(!Number.isFinite(v.energy)||v.energy<0||v.energy>1))return;
  const selection=v.vehicle===undefined?{}:{vehicle:v.vehicle,...(v.pilot===undefined?{}:{pilot:v.pilot}),...(v.livery===undefined?{}:{livery:v.livery})};

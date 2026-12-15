@@ -1,0 +1,192 @@
+import * as T from 'three';
+
+export type MirrorPose={x:number;y:number;z:number;headingY:number};
+const sets=new WeakMap<T.WebGLRenderer,Map<number,MirrorSet>>();
+let enabled=true;
+const glass=new Set<T.Mesh<T.BufferGeometry,T.ShaderMaterial>>();
+export function mountCarGlass(cabin:T.Object3D,road:boolean,driver?:T.Object3D,passenger?:T.Object3D){
+ const parts:T.Mesh<T.BufferGeometry,T.ShaderMaterial>[]=[];
+ const mount=(sign:number,holder?:T.Object3D)=>{
+  const side=sign!==0;
+  const mat=new T.ShaderMaterial({
+   uniforms:{feed:{value:null},yaw:{value:sign*.747},side:{value:side?(road?1:.5):0}},
+   vertexShader:`varying vec2 at;
+   void main(){at=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 at;uniform float yaw,side;uniform sampler2D feed;
+   void main(){
+    vec2 q=abs(at);
+    float edge=side>.75?length(at):max(q.x,q.y);
+    if(edge>1.) discard;
+    float x=-at.x*mix(.46,.406,side),z=cos(yaw)-x*sin(yaw);
+    vec2 st=vec2((sin(yaw)+x*cos(yaw))/2.55,at.y*mix(.116,.205,side)/.6375)/z*.5+.5;
+    vec3 c=texture2D(feed,st).rgb*vec3(.89,.96,1.)+.018;
+    gl_FragColor=vec4(mix(c,vec3(.016),smoothstep(.89,.96,edge)),1.);
+    #include <colorspace_fragment>
+   }`
+  });
+  const width=side?(road?.166:.121):.238,height=side?(road?.095:.070):.062;
+  const screen=new T.Mesh(new T.PlaneGeometry(width,height),mat);
+  screen.name=side?(sign>0?'Left mirror glass':'Right mirror glass'):'Rearview mirror glass';
+  screen.position.set(side?sign*(road?.891:.93):0,side?(road?1.144:1.029):(road?1.306:1.34),side?(road?.605:(sign===1?.65:.657)):(road?.379:.78));
+  screen.rotation.y=Math.PI+(side?sign*(road?.127:.155):0);
+  const parent=holder??cabin;
+  if(parent!==cabin)screen.position.sub(parent.position);
+  parent.add(screen);screen.visible=false;parts.push(screen);glass.add(screen);
+ };
+ mount(0);mount(1,driver);mount(-1,passenger);
+ const fixtures:T.Mesh<T.BoxGeometry,T.MeshStandardMaterial>[]=[];
+ if(!road){
+  // The red cabin is already registered in Fleetwood coordinates.
+  const fixture=(w:number,h:number,d:number,y:number,z:number)=>{
+   const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0x11151d,roughness:.36}));
+   mesh.position.set(0,y,z);cabin.add(mesh);fixtures.push(mesh);
+  };
+  fixture(.252,.077,.024,1.34,.794);
+  fixture(.016,.095,.021,1.415,.797);
+ }
+ return ()=>{for(const mesh of fixtures){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}for(const mesh of parts){glass.delete(mesh);mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}};
+}
+
+let toggle:HTMLInputElement|undefined;
+function selectMirrors(on:boolean){
+ enabled=on;
+ if(toggle)toggle.checked=on;
+ try{localStorage.setItem('belle-live-mirrors',on?'on':'off');}catch{}
+}
+export function installMirrorSetting(host:HTMLElement){
+ if(host.querySelector('#live-mirrors'))return;
+ const label=document.createElement('label');
+ toggle=document.createElement('input');toggle.type='checkbox';toggle.id='live-mirrors';toggle.checked=enabled;
+ toggle.addEventListener('change',()=>selectMirrors(toggle!.checked));
+ label.append('Live rear and side mirrors · M ',toggle);
+ const preset=host.querySelector('#camera-preset')?.closest('label');
+ if(preset)preset.after(label);else host.append(label);
+}
+if(typeof window!=='undefined'&&window.addEventListener){
+ try{enabled=localStorage.getItem('belle-live-mirrors')!=='off';}catch{}
+ window.addEventListener('keydown',e=>{
+  if(e.code!=='KeyM'||e.repeat||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||
+     (e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable=true]')))return;
+  if(!document.querySelector('canvas[data-live-mirrors]'))return;
+  selectMirrors(!enabled);
+ });
+}
+const span=2.55;
+export function mirrorPosition(p:MirrorPose,rear:number,height:number,out:T.Vector3){
+ return out.set(p.x-rear*Math.sin(p.headingY),p.y+height,p.z-rear*Math.cos(p.headingY));
+}
+// A single wide-angle capture feeds three independently rectified cones.
+// +Z is forward. With heading zero, a driver's left is world +X.
+class MirrorSet{
+ target=new T.WebGLRenderTarget(896,224,{depthBuffer:true,stencilBuffer:false});
+ camera=new T.PerspectiveCamera(T.MathUtils.radToDeg(2*Math.atan(span/4)),4,.16,920);
+ hud=new T.Scene();screen=new T.OrthographicCamera(-1,1,1,-1,0,2);
+ next=0;frames=0;lastMode='';lastHeading=Infinity;
+ size=new T.Vector4();
+ material=new T.ShaderMaterial({
+  uniforms:{feed:{value:this.target.texture},ratio:{value:1},inset:{value:0},flank:{value:0}},
+  depthWrite:false,depthTest:false,transparent:false,toneMapped:false,
+  vertexShader:`
+   attribute float pane;
+   varying vec2 at;
+   varying float yaw;
+   varying float aspect;
+   uniform float ratio,inset,flank;
+   void main(){
+    at=uv*2.-1.;
+    float side=abs(pane);
+    float w=min(.265,.52/ratio);
+    float h=min(.109,w*ratio/3.25);
+    float width=w*mix(1.,.66,side);
+    float height=h*mix(1.,.905,side);
+    aspect=width*ratio/height;
+    yaw=-pane*.747;
+    float cx=pane*(.963-width);
+    float cy=mix(1.-inset-h,flank,side);
+    gl_Position=vec4(cx+at.x*width,cy+height*at.y,0.,1.);
+   }`,
+  fragmentShader:`
+   uniform sampler2D feed;
+   varying vec2 at;
+   varying float yaw;
+   varying float aspect;
+   void main(){
+    vec2 shape=vec2(aspect,1.);
+    vec2 q=abs(at)*shape-shape+.28;
+    float d=length(max(q,0.))+min(max(q.x,q.y),0.)-.28;
+    if(d>0.)discard;
+    float x=-at.x*(abs(yaw)>.1?.406:.46);
+    float y=at.y*(abs(yaw)>.1?.406:.46)/aspect;
+    float z=cos(yaw)-x*sin(yaw);
+    vec2 coord=vec2((sin(yaw)+x*cos(yaw))/2.55,y/.6375)/z*.5+.5;
+    vec3 c=texture2D(feed,coord).rgb;
+    c=c*vec3(.95,1.,1.035)+vec3(.005,.009,.012);
+    c=mix(c,vec3(.006,.012,.018),smoothstep(-.092,-.055,d));
+    c=mix(c,vec3(.27,.335,.35),smoothstep(-.046,-.024,d));
+    gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+   }`
+ });
+ geometry=new T.BufferGeometry();
+ constructor(){
+  const pos:number[]=[],pane:number[]=[],tex:number[]=[];
+  for(const k of [-1,0,1])for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+   pos.push(u,v,0);tex.push(u,v);pane.push(k);
+  }
+  this.geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  this.geometry.setAttribute('uv',new T.Float32BufferAttribute(tex,2));
+  this.geometry.setAttribute('pane',new T.Float32BufferAttribute(pane,1));
+  const mesh=new T.Mesh(this.geometry,this.material);mesh.frustumCulled=false;this.hud.add(mesh);
+  this.target.texture.name='Rear panorama';
+ }
+ dispose(){this.geometry.dispose();this.target.dispose();this.material.dispose();}
+}
+export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,mode:string,rear:number,height:number,seat=0,split=false){
+ if(!(renderer instanceof T.WebGLRenderer)||renderer.xr?.isPresenting||renderer.getRenderTarget()||!Number.isFinite(p.x+p.y+p.z+p.headingY))return;
+ const canvas=renderer.domElement;
+ if(!enabled){for(const mesh of glass)mesh.visible=false;canvas.dataset.liveMirrors='off';return;}
+ let all=sets.get(renderer);
+ if(!all){all=new Map();sets.set(renderer,all);}
+ let rig=all.get(seat);
+ if(!rig){rig=new MirrorSet();all.set(seat,rig);}
+ const now=performance.now(),auto=renderer.autoClear,shadows=renderer.shadowMap.autoUpdate,update=renderer.shadowMap.needsUpdate;
+ const matrices=scene.matrixWorldAutoUpdate,reset=renderer.info.autoReset;
+ renderer.getViewport(rig.size);
+ if(!rig.size.w||!rig.size.z)return;
+ const stats=renderer.info.render,calls=stats.calls,triangles=stats.triangles,lines=stats.lines,points=stats.points;
+ try{
+  renderer.info.autoReset=false;
+  if(now>=rig.next||mode!==rig.lastMode||Math.abs(rig.lastHeading-p.headingY)>.18){
+   const cam=rig.camera;
+   mirrorPosition(p,rear,height,cam.position);
+   cam.rotation.set(-.072,p.headingY,0,'YXZ');cam.updateMatrixWorld();
+   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
+   scene.matrixWorldAutoUpdate=false;
+   for(const mesh of glass)mesh.visible=false;
+   renderer.setRenderTarget(rig.target);renderer.autoClear=true;
+   renderer.render(scene,cam);
+   renderer.setRenderTarget(null);
+   rig.next=now+(split?155:rig.size.z<720?105:72);
+   rig.lastMode=mode;rig.lastHeading=p.headingY;
+   canvas.dataset.liveMirrors=mode;canvas.dataset.mirrorFrame=String(++rig.frames);
+  }
+  rig.material.uniforms.ratio.value=rig.size.z/rig.size.w;
+  if(mode==='car')for(const mesh of glass){mesh.visible=true;mesh.material.uniforms.feed.value=rig.target.texture;}
+  const narrow=rig.size.z<930;
+  const padding=mode==='car'&&!narrow?14:narrow?86:72;
+  rig.material.uniforms.inset.value=split?.062:Math.min(.41,2*padding/rig.size.w);
+  rig.material.uniforms.flank.value=split?.48:mode==='car'?.073:Math.min(.54,Math.max(.17,1-412/rig.size.w));
+  renderer.autoClear=false;renderer.render(rig.hud,rig.screen);
+ }finally{
+  if(renderer.getRenderTarget())renderer.setRenderTarget(null);
+  renderer.autoClear=auto;renderer.shadowMap.autoUpdate=shadows;renderer.shadowMap.needsUpdate=update;
+  scene.matrixWorldAutoUpdate=matrices;renderer.info.autoReset=reset;
+  // Keep the main view's counters separate from the auxiliary passes.
+  Object.assign(stats,{calls,triangles,lines,points});
+ }
+}
+export function disposeMirrors(renderer:T.WebGLRenderer){
+ for(const rig of sets.get(renderer)?.values()??[])rig.dispose();
+ sets.delete(renderer);
+}
+
