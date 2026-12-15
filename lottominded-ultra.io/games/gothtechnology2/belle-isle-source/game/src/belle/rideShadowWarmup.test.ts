@@ -285,29 +285,41 @@ for(const full of [false,true])test(`desktop Metal ${full?'full':'covered'} warm
  }finally{material.dispose();geometry.dispose();}
 });
 
-for(const late of [false,true])test('software depth groups retain the final complete shadow pass and deadline, late='+late,async t=>{
+for(const late of [-1,0,1,2])test('software depth groups retain the final complete shadow pass and deadline, late fence='+late,async t=>{
  const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
  lamp.castShadow=true;rider.visible=false;scene.add(lamp,lamp.target,rider);
  const mesh=new Mesh(new BoxGeometry(),new MeshDepthMaterial()),batches:number[][]=[];
  let slot=0,retired=0,now=0,target:WebGLRenderTarget|null=null;
  t.mock.method(performance,'now',()=>now);
  const gl={isContextLost:()=>false,flush(){},fenceSync:()=>({}),ALREADY_SIGNALED:1,
-  clientWaitSync(){if(late)now+=3001;return 1;},deleteSync(){retired++;}};
+  clientWaitSync(){if(retired===late)now+=3001;return 1;},deleteSync(){retired++;}};
  const draw:WebGLRenderer['renderBufferDirect']=()=>{assert.equal(mesh.geometry.drawRange.count,3);batches.at(-1)!.push(slot);};
  const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
   getRenderTarget:()=>target,setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
   getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
   render(){
    if(!target)return;
-   assert.equal(retired,batches.length);
+   assert.equal(retired,batches.length+1,'selector work must retire before shadow samples');
    batches.push([]);
    for(slot=0;slot<17;slot++)this.renderBufferDirect(view,null!,mesh.geometry,mesh.material,mesh,null!);
   }};
  try{
   const result=warmRideShadows(renderer as unknown as WebGLRenderer,scene,rider,0,0,view,false,false,true);
   const all=Array.from({length:17},(_,i)=>i);
-  if(late){await assert.rejects(result,/warmup GPU completion timed out/);assert.deepEqual(batches,[all.slice(0,8)]);}
-  else{await result;assert.deepEqual(batches,[all.slice(0,8),all.slice(8,16),all.slice(16),all]);}
+  const groups=[all.slice(0,2),all.slice(2,10),all.slice(10)];
+  if(late>=0){
+   await assert.rejects(result,/warmup GPU completion timed out/);
+   assert.deepEqual(batches,groups.slice(0,late));
+   const [receipt]=rideShadowWarmupReceipts(renderer as unknown as WebGLRenderer);
+   assert.deepEqual(receipt.failedBatch,late===0?{phase:'before-depth'}:
+    {phase:'depth',first:late===1?0:2,draws:late===1?2:8,total:17});
+   assert.equal(receipt.screenWallMs,0);
+   assert.equal(retired,late+1);
+  }else{
+   await result;
+   assert.deepEqual(batches,[...groups,all]);
+   assert.equal(retired,6,'selector, three groups, before-color and final fence');
+  }
   assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);assert.equal(rider.visible,false);
   assert.equal(mesh.geometry.drawRange.count,Infinity);assert.equal(renderer.shadowMap.needsUpdate,true);
  }finally{mesh.geometry.dispose();mesh.material.dispose();}
