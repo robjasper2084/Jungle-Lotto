@@ -99,7 +99,7 @@ import {GIANT_SLIDE,SLIDE_ENTRY,SLIDE_HEADING} from './giantSlide.ts';
 import {configureAssetDelivery} from './assetDelivery.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
 import {preloadIslandAssets} from './islandPreload.ts';
-import {waitForIslandAssembly} from './loadingFilm.ts';
+import {automaticOpening,waitForIslandAssembly} from './loadingFilm.ts';
 import {connectSkySettings} from './skySettings.ts';
 import {BRIDGE_PICTURE_VIEW_ID,BRIDGE_PICTURE_VIEW_NAME,bridgePictureView} from './bridgePictureView.ts';
 import {setSharedSolarCalibration} from './skyModel.ts';
@@ -306,8 +306,11 @@ startup.status('Loading island models');
 const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
 const stopIslandPreload=preloadIslandAssets(filmVideo);
 const filmReady=startup.prepareGraphics();
+// High on iPad keeps the first chapter boundary before creating the world.
+// End the automatic reel at the next cut once assembly has finished.
+const overlapOpening=ipad?aaDevice.coarsePointer&&(graphics.value==='automatic'||graphics.value==='high'):automaticOpening(new URLSearchParams(location.search));
 try{
- if(ipad&&aaDevice.coarsePointer&&(graphics.value==='high'||graphics.value==='automatic'))await waitForIslandAssembly(filmVideo,filmReady,graphics.value==='automatic');
+ if(overlapOpening)await waitForIslandAssembly(filmVideo,filmReady,!ipad||graphics.value==='automatic');
  else await filmReady;
 }finally{stopIslandPreload();}
 await graphicsGuard.acquire();
@@ -358,7 +361,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  const world=await createWorld(scene,renderer,data,terrain,status,renderProbe,appleTablet);
  natureAudio.setRiverExploration(world.riverExploration);
  if(world.riverExploration)window.addEventListener('pagehide',event=>{world.riverExploration?.silence();if(!event.persisted)world.riverExploration?.dispose();});
- if(appleTablet&&graphics.value==='automatic')startup.islandAssembled();
+ if(overlapOpening)startup.islandAssembled();
  await filmReady;
  const riverGallery=import.meta.env.VITE_BELLE_RIVER_GALLERY==='1'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('riverGallery')==='1'
   ?(await import('./riverFleetGallery.ts')).installRiverFleetGallery(scene,camera):undefined;

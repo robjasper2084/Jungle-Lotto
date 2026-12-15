@@ -417,6 +417,23 @@ test('automatic iPad assembly starts under the trace without ending playback',as
  await ready;assert.equal(handedOff,true);
 });
 
+test('desktop loading finishes at the next chapter after assembly and keeps explicit cuts intact',async()=>{
+ for(const native of [false,true])for(const search of ['', '?profile=1','?reel=full','?story=wild-tracks','?loading=preserve']){
+  const f=filmFixture(search);f.film.motion(false);
+  const v=f.videos[0],ready=f.film.prepareGraphics();
+  if(native)f.workers[0].onerror();
+  v.readyState=4;f.runDelay(16);f.runDelay(15000);
+  if(native)v.onended();else{v.currentTime=7.2;v.ontimeupdate();}
+  f.film.islandAssembled();
+  v.currentTime=native?6.9:13.9;v.ontimeupdate();
+  assert.equal(v.loads,0,'must finish the shot in progress');
+  if(native)v.onended();else{v.currentTime=14.1;v.ontimeupdate();}
+  assert.equal(v.loads,!search||search==='?profile=1'?1:0);
+  f.film.skip();await new Promise(resolve=>setImmediate(resolve));f.runDelay(80);
+  await ready;
+ }
+});
+
 test('automatic iPad handoff waits for a shot boundary and preserves requested cuts',async()=>{
  for(const search of ['', '?reel=full','?story=wild-tracks','?loading=preserve']){
   const f=tabletFilm(search),v=f.video;
