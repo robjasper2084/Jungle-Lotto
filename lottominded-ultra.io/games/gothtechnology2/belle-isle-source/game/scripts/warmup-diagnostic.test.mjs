@@ -210,6 +210,8 @@ for(const [shape,source] of Object.entries(colorSources))for(const scenario of [
   const fence=snapshot.records[0].fences[0];assert.equal(fence.deadlineMs-fence.startedMs,3000);assert.ok(fence.finishedMs>fence.deadlineMs);
  }
  if(scenario==='success'){
+  assert.deepEqual(observed.log.filter(([name])=>name==='render'||name==='fenceSync').map(([name,stage])=>name==='render'?stage:name),['depth','screen','fenceSync'],'native depth and color retain one final completion fence');
+  assert.equal(snapshot.records[0].fences.length,1);
   const row=snapshot.records[0];assert.equal(row.bindingRequests.bindTexture.sameObservedRequest,3);
   assert.equal(Object.values(row.bufferUploads).reduce((sum,value)=>sum+value.requestedBytes,0),16);
   const uploads=Object.values(row.textureUploads),palettes=Object.values(row.bonePalettes);
@@ -229,11 +231,18 @@ for(const [shape,source] of Object.entries(colorSources))for(const scenario of [
 });
 
 test('legacy and scoped software preparation retain every original GL call and covered draw argument',async()=>{
- for(const [shape,source] of Object.entries(colorSources)){
+ for(const [shape,source] of Object.entries(colorSources))for(const shadowEnabled of [true,false]){
   const baseline=fixture(false,'success',source),observed=fixture(true,'success',source);
+  // The software-only before-depth gate is required only when a shadow pass
+  // exists. This fixture submits exactly one depth sample, so no depth slice
+  // fence is needed. The original pre-color and final fences remain mandatory.
+  for(const f of [baseline,observed])f.renderer.shadowMap.enabled=shadowEnabled;
   await baseline.run(true);await observed.run(true);
   assert.deepEqual(observed.log,baseline.log,'software observation must not insert, omit or reorder native operations');
-  assert.equal(observed.log.filter(([name])=>name==='fenceSync').length,2,'keep the existing software pre-color and final fences');
+  const expected=shadowEnabled?['fenceSync','depth','fenceSync','screen','fenceSync']:['fenceSync','screen','fenceSync'];
+  const ordered=observed.log.filter(([name])=>name==='render'||name==='fenceSync').map(([name,stage])=>name==='render'?stage:name);
+  assert.deepEqual(ordered,expected,'retire selector work before depth only when needed; retain pre-color and final fences in order');
+  assert.equal(observed.log.filter(([name])=>name==='fenceSync').length,shadowEnabled?3:2);
   for(const f of [baseline,observed]){
    assert.equal(f.coveredScreenCalls.length,shape==='scoped'?1:0);
    for(const args of f.coveredScreenCalls)assert.deepEqual(args,[f.renderer,f.scene,f.view]);
@@ -241,7 +250,26 @@ test('legacy and scoped software preparation retain every original GL call and c
   }
   const snapshot=observed.context.__belleWarmupProbe.snapshot();
   assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.records.length,1);
+  assert.equal(snapshot.records[0].fences.length,shadowEnabled?3:2);
   for(const fence of snapshot.records[0].fences)assert.equal(fence.deadlineMs-fence.startedMs,3000);
+ }
+});
+
+for(const scenario of ['timeout','late'])test('software pre-depth gate rejects '+scenario+' before any draw',async()=>{
+ for(const source of Object.values(colorSources)){
+  const baseline=fixture(false,scenario,source),observed=fixture(true,scenario,source);
+  await assert.rejects(baseline.run(true),/Graphics warmup GPU completion timed out/);
+  await assert.rejects(observed.run(true),/Graphics warmup GPU completion timed out/);
+  assert.deepEqual(observed.log,baseline.log,'observation must preserve failed software preparation');
+  assert.equal(observed.log.filter(([name])=>name==='render'||name==='drawElements').length,0);
+  assert.equal(observed.log.filter(([name])=>name==='fenceSync').length,1);
+  for(const f of [baseline,observed])f.restored();
+  const snapshot=observed.context.__belleWarmupProbe.snapshot();
+  assert.deepEqual([...snapshot.errors],[]);assert.equal(snapshot.records.length,1);
+  assert.equal(snapshot.records[0].fences.length,1);
+  const fence=snapshot.records[0].fences[0];
+  assert.equal(fence.deadlineMs-fence.startedMs,3000);
+  assert.ok(fence.finishedMs>fence.deadlineMs);
  }
 });
 
