@@ -59,8 +59,48 @@ export function instrumentWarmup(source){
  return prefix+source+'\n'+signature+'\n return warmupDiagnostic.capture(['+args+'],()=>warmRideShadowsObserved('+args+'),"draw");\n}\n';
 }
 
+// The original baseline predates native early bridge priming. Recognize its
+// adjacent unicyclist/lighting boundary rather than silently skipping a
+// malformed or partially removed candidate prepass.
+const legacyBridgeBoundary=" if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}\n status('Warming up island lighting');await sceneWarmup.prepare();";
+const bridgePrepass=` if(appleMetal&&!softwareStartup){
+  status('Preparing bridge materials');
+  await world.prepareScene(async()=>{
+   const {a,b}=data.bridge,dx=b[0]-a[0],dz=b[1]-a[1],heading=Math.atan2(dx,dz);
+   const x=a[0]+dx*.34,z=a[1]+dz*.34,y=terrain.height(x,z);
+   const bridgeView=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
+   bridgeView.position.set(x-4.8*Math.sin(heading),y+3.1,z-4.8*Math.cos(heading));
+   bridgeView.lookAt(x,y+1.4,z);
+   world.update(clock,x,z,bridgeView,false,false);
+   const patrol=await preloadBridgePatrol(scene,clock);
+   const restorePatrol=stagePatrolForView(patrol,bridgeView);
+   try{
+    const restoreCyclist=stageBridgeUnicyclist(scene,x,z,heading);
+    try{primeMetalPipelines(renderer,scene,bridgeView);}
+    finally{restoreCyclist?.();}
+   }finally{restorePatrol?.();}
+  });
+ }`;
+export function instrumentBridgePrepass(source){
+ const hasMarker=source.includes('primeMetalPipelines')||source.includes('Preparing bridge materials');
+ if(!hasMarker){
+  if(source.split(legacyBridgeBoundary).length!==2)throw Error('Unrecognized diagnostic bridge preparation anchor');
+  return source;
+ }
+ const instrumented=bridgePrepass
+  .replace('   world.update(clock,x,z,bridgeView,false,false);',
+   '   return warmupDiagnostic.capture([renderer,scene,hero.root,x,z,bridgeView,false,false],async()=>{\n   warmupDiagnostic.measure("bridgeSelectionAndReflection",()=>world.update(clock,x,z,bridgeView,false,false),bridgeView);')
+  .replace('await preloadBridgePatrol(scene,clock)','await warmupDiagnostic.measureAsync("bridgePatrolPreload",()=>preloadBridgePatrol(scene,clock))')
+  .replace('stagePatrolForView(patrol,bridgeView)','warmupDiagnostic.measure("bridgePatrolStage",()=>stagePatrolForView(patrol,bridgeView))')
+  .replace('stageBridgeUnicyclist(scene,x,z,heading)','warmupDiagnostic.measure("bridgeCyclistStage",()=>stageBridgeUnicyclist(scene,x,z,heading))')
+  .replace('try{primeMetalPipelines(renderer,scene,bridgeView);}','try{warmupDiagnostic.measure("bridgePipelinePrime",()=>primeMetalPipelines(renderer,scene,bridgeView),bridgeView);}')
+  .replace('finally{restoreCyclist?.();}','finally{warmupDiagnostic.measure("bridgeCyclistRestore",()=>restoreCyclist?.());}')
+  .replace('}finally{restorePatrol?.();}\n  });','}finally{warmupDiagnostic.measure("bridgePatrolRestore",()=>restorePatrol?.());}\n   },"bridgePrepass");\n  });');
+ return once(source,bridgePrepass,instrumented);
+}
+
 export function instrumentMain(source){
- source=fresh(source);
+ source=instrumentBridgePrepass(fresh(source));
  const starts=['','stageBoatClub=false'].map(extra=>'const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false'+(extra?','+extra:'')+')=>{').filter(begin=>source.includes(begin));
  if(starts.length!==1)throw Error('Unrecognized diagnostic prepareView source anchor');
  const begin=starts[0];
@@ -121,7 +161,7 @@ export async function prepare(directory,expected){
   return {path,original:content,transformed:transform(content)};
  }));
  const provenance={diagnosticOnly:true,releaseAcceptance:false,sourceHead:head,
-  scope:'Guarded source transforms in an isolated worktree. Original graphics, simulation, bridge policy and completion deadlines retained. Texture attribution uses CPU material ownership and native upload forwarding. Instrumentation adds CPU overhead.',
+  scope:'Guarded source transforms in an isolated worktree, including existing early native bridge prepass when present. Original graphics, simulation, bridge policy and completion deadlines retained. Texture attribution uses CPU material ownership and native upload forwarding. Instrumentation adds CPU overhead.',
   files:originals.map(({path,original,transformed})=>({path,originalSha256:digest(original),transformedSha256:digest(transformed)})),
   depthPreparationView:originals[0].original.includes('renderer.render(scene,launchView??camera);')?'launchView??camera':'camera',
   authoringHead:execFileSync('git',['-C',resolve(import.meta.dirname,'..'),'rev-parse','HEAD'],{encoding:'utf8'}).trim(),
