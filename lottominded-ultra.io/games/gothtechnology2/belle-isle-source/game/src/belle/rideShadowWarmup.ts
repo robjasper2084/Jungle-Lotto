@@ -12,9 +12,10 @@ import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts'
 import {verifyWarmDrawPrograms,newWarmProgramDiagnostics} from './landmarkPrograms.ts';
 
 type WarmupPass={stage:'depth'|'screen';nested:boolean;target:string;wallMs:number;calls:number|null;triangles:number|null};
-type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string;failedBatch?:SoftwareBatch};
+type FenceMetrics={fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number};
+type WarmupReceipt={x:number;z:number;view:number[]|null;fullLaunchDraw:boolean;forceAuthoredRoot:boolean;depthWallMs:number;screenWallMs:number;programWallMs:number;programs:ReturnType<typeof newWarmProgramDiagnostics>;programsBefore:number;programsAfter:number;fenceSubmitCpuMs:number;fencePollCpuMs:number;fencePolls:number;fenceWallMs:number;maxPollGapMs:number;passCount:number;passes:WarmupPass[];status:'preparing'|'complete'|'failed';error?:string;failedBatch?:SoftwareBatch;failedBatchFence?:FenceMetrics};
 const warmupReceipts=new WeakMap<WebGLRenderer,WarmupReceipt[]>();
-export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,view:receipt.view?.slice()??null,programs:{...receipt.programs},...(receipt.failedBatch?{failedBatch:{...receipt.failedBatch}}:{}),passes:receipt.passes.map(pass=>({...pass}))}));}
+export function rideShadowWarmupReceipts(renderer:WebGLRenderer){return (warmupReceipts.get(renderer)??[]).map(receipt=>({...receipt,view:receipt.view?.slice()??null,programs:{...receipt.programs},...(receipt.failedBatch?{failedBatch:{...receipt.failedBatch}}:{}),...(receipt.failedBatchFence?{failedBatchFence:{...receipt.failedBatchFence}}:{}),passes:receipt.passes.map(pass=>({...pass}))}));}
 function retainWarmupReceipt(renderer:WebGLRenderer,receipt:WarmupReceipt){const rows=warmupReceipts.get(renderer)??[];rows.push(receipt);if(rows.length>32)rows.shift();warmupReceipts.set(renderer,rows);}
 // CPU wall times include synchronous driver work, not GPU execution times.
 // The original fence remains the sole readiness proof.
@@ -268,6 +269,7 @@ export async function warmRideShadows(renderer:WebGLRenderer,scene:Scene,rider:O
  }catch(error){
   receipt.status='failed';receipt.error=error instanceof Error?error.message:String(error);
   if(error instanceof Error&&'failedBatch' in error&&error.failedBatch)receipt.failedBatch=error.failedBatch as SoftwareBatch;
+  if(error instanceof Error&&'failedBatchFence' in error&&error.failedBatchFence)receipt.failedBatchFence=error.failedBatchFence as FenceMetrics;
   // Retain the exact failed view even if the caller attempts restoration.
   // No additional GPU query, retry, draw, or change to the deadline.
   if(receipt.error==='Graphics warmup GPU completion timed out')console.error('BELLE_WARMUP_TIMEOUT '+JSON.stringify(receipt));
@@ -319,12 +321,15 @@ async function submitSoftwareView(renderer:WebGLRenderer,scene:Scene,view:Camera
 }
 
 type SoftwareBatch={phase:'before-depth'|'before-color'}|{phase:'depth'|'color';first:number;draws:number;total:number};
-async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch,receipt?:WarmupReceipt){
+async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:number,z:number,fullLaunchDraw:boolean,launchView:boolean,software?:SoftwareBatch,receipt?:FenceMetrics){
  const gl=renderer.getContext() as WebGL2RenderingContext;
  // A driver can return from the warmup with uploads still queued. Let the
  // loading screen paint until those commands retire before accepting input.
  const gate=new GpuFrameGate(gl);
  const startedAt=performance.now(),deadline=startedAt+3000;
+ // Before-depth and the other software batch gates have separate receipts.
+ // Retain these on failure without mislabelling the final native fence.
+ if(software)receipt??={fenceSubmitCpuMs:0,fencePollCpuMs:0,fencePolls:0,fenceWallMs:0,maxPollGapMs:0};
  let polls=0,lastPoll=startedAt;
  try{
   assertPreparationEpoch(renderer,epoch);
@@ -351,7 +356,7 @@ async function waitForWarmupGpu(renderer:WebGLRenderer,epoch:AbortSignal,x:numbe
    await new Promise<void>(resolve=>setTimeout(resolve,Math.min(16,remaining)));
   }
   assertPreparationEpoch(renderer,epoch);
-  const error=Object.assign(Error('Graphics warmup GPU completion timed out'),{failedBatch:software});
+  const error=Object.assign(Error('Graphics warmup GPU completion timed out'),{failedBatch:software,failedBatchFence:software?receipt:undefined});
   // Preserve the player-facing message and expose the failed view in native CI.
   error.stack+='\nGPU warmup '+JSON.stringify({x,z,fullLaunchDraw,launchView:!!launchView,polls,elapsedMs:performance.now()-startedAt,software});
   throw error;
