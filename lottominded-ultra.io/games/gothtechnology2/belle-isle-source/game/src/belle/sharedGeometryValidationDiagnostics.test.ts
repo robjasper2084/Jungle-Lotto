@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SharedGeometryValidationProbe,observeSharedValidation,type SharedValidationPhase,type SharedValidationRange} from './sharedGeometryValidationDiagnostics.ts';
 import {createNatureRenderProbe} from './renderDiagnostics.ts';
+import * as T from 'three';
+import {installSharedGeometryBuffers} from './sharedGeometryBuffers.ts';
 
 function attempt(probe:SharedGeometryValidationProbe,entry:object={},phase:SharedValidationPhase='color',first:SharedValidationRange={start:0,count:6},second:SharedValidationRange={start:0,count:6}){
  const token=probe.beginAttempt(entry,phase);assert.ok(token);
@@ -99,4 +101,87 @@ test('boundary observer errors are counted without replacing profile work',()=>{
  assert.equal(observeSharedValidation(undefined,()=>{throw new Error('must not run');}),undefined);
  assert.equal(observeSharedValidation(probe,()=>{throw new Error('observer boundary');}),undefined);
  assert.equal(probe.stopCapture().observerErrors,1);
+});
+
+/** Minimal public renderer protocol for the exact preparation module.
+ * The invisible preparation material must not submit any draw. */
+function fixture(maxEntries:number) {
+ const scene=new T.Scene(),material=new T.MeshStandardMaterial();
+ const uploads:number[]=[];
+ const info={autoReset:true,render:{frame:0,calls:0,triangles:0,points:0,lines:0}};
+ const renderer={
+  domElement:new EventTarget(),info,autoClear:true,xr:{isPresenting:false},
+  getRenderTarget:()=>null,
+  render(root:T.Object3D){
+   info.render.frame++;
+   root.traverse(object=>{
+    if(!(object instanceof T.Mesh))return;
+    assert.equal((object.material as T.Material).visible,false,'preparation only uploads');
+    uploads.push(object.geometry.id);
+   });
+  },
+  renderBufferDirect(){assert.fail('no preparation draw');}
+ } as unknown as T.WebGLRenderer;
+ const add=(kind:'indexed'|'plain'|'secondLayout'|'invalid')=>{
+  const geometry=new T.BufferGeometry();
+  const position=new T.Float32BufferAttribute([0,0,0,1,0,0,0,1,0],3);
+  geometry.setAttribute('position',position);
+  if(kind==='indexed')geometry.setIndex([0,1,2]);
+  if(kind==='secondLayout')geometry.setAttribute('color',new T.Float32BufferAttribute([1,0,0,0,1,0,0,0,1],3));
+  // A dynamic position attribute is not eligible immutable display storage.
+  if(kind==='invalid')position.setUsage(T.DynamicDrawUsage);
+  const mesh=new T.Mesh(geometry,material);scene.add(mesh);return mesh;
+ };
+ const handle=installSharedGeometryBuffers(renderer,scene,{rendererOutput:{type:T.UnsignedByteType,nodes:false},maxEntries});
+ return {scene,add,handle,uploads,info};
+}
+
+test('entry budget counts only successfully grouped meshes across multiple layouts',()=>{
+ const {add,handle,uploads,info}=fixture(4);
+ try{
+  add('invalid');const a=add('indexed');const b=add('plain');const c=add('indexed');add('invalid');const d=add('plain');
+  add('indexed');add('plain');
+  const result=handle.prepare();
+  assert.equal(result.supported,true);
+  assert.equal(result.consideredEntries,8);
+  assert.equal(result.preparedEntries,4);
+  assert.equal(result.activeEntries,4);
+  assert.equal(result.pageCount,2);
+  assert.equal(result.rejected['unsupported-attributes'],2);
+  assert.equal(result.rejected['entry-budget'],2);
+  assert.deepEqual(result.entries.map(e=>e.sourceId),[a.id,c.id,b.id,d.id]);
+  assert.equal(result.preparationReady,true);
+  assert.equal(result.preparationRenders,1);
+  assert.equal(uploads.length,2);
+  assert.equal(info.render.calls,0);
+  const before=result.preparedEntries;add('plain');
+  const next=handle.prepare();
+  assert.equal(next.preparedEntries,before);
+  assert.equal(next.consideredEntries,9);
+  assert.equal(next.rejected['entry-budget'],3);
+  assert.equal(next.preparationRenders,1);
+  assert.equal(uploads.length,2);
+ }finally{handle.dispose();}
+});
+
+test('a grouped singleton counts during traversal even though page construction later rejects it',()=>{
+ const {add,handle,uploads}=fixture(3);
+ try{
+  add('secondLayout');const a=add('plain');const b=add('plain');
+  add('plain');
+  const initial=handle.prepare();
+  assert.deepEqual(initial.entries.map(e=>e.sourceId),[a.id,b.id]);
+  assert.equal(initial.rejected['no-compatible-peer'],1);
+  assert.equal(initial.rejected['entry-budget'],1);
+  assert.equal(initial.preparedEntries,2);
+  add('indexed');add('indexed');
+  const next=handle.prepare();
+  // The earlier singleton is not an existing published entry. A new lone
+  // candidate can use the third slot, but its next peer cannot exceed it.
+  assert.equal(next.preparedEntries,2);
+  assert.equal(next.rejected['no-compatible-peer'],2);
+  assert.equal(next.rejected['entry-budget'],2);
+  assert.equal(next.preparationRenders,1);
+  assert.equal(uploads.length,1);
+ }finally{handle.dispose();}
 });
