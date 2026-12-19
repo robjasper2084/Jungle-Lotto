@@ -1,6 +1,6 @@
 /* Diagnostic only. Every intercepted GPU operation forwards exactly once. */
 (()=>{
- const records=[],errors=[],ids=new WeakMap(),limit=256,recordLimit=64,textureLimit=256,ownerLimit=8;
+ const records=[],bridgePrepasses=[],errors=[],ids=new WeakMap(),limit=256,recordLimit=64,textureLimit=256,ownerLimit=8;
  const ownerRoots=new WeakMap(),textureOwners=new WeakMap();
  let sequence=0,current=null,lastContext=null;
  const id=value=>value&&(typeof value==='object'||typeof value==='function')?
@@ -101,15 +101,16 @@
      return P.measureAsync('warmDraw',fn);
     const message='Concurrent diagnostic views cannot be safely attributed';if(errors.length<32)errors.push(message);throw Error(message);
    }
-   if(records.length>=recordLimit){const message='Diagnostic view inventory limit exceeded';if(errors.length<32)errors.push(message);throw Error(message);}
-   const data={index:records.length+1,kind,x,z,fullLaunchDraw:!!full,forceAuthoredRoot:!!authored,
+   if(records.length+bridgePrepasses.length>=recordLimit){const message='Diagnostic view inventory limit exceeded';if(errors.length<32)errors.push(message);throw Error(message);}
+   const rows=kind==='bridgePrepass'?bridgePrepasses:records;
+   const data={index:rows.length+1,kind,x,z,fullLaunchDraw:!!full,forceAuthoredRoot:!!authored,
     shadowMapEnabled:renderer.shadowMap.enabled,entryCamera:camera(view),actor:{path:path(rider),visible:rider.visible},
-    phase:'prepareView',phases:{},lightSnapshots:[],draws:{},drawTimings:{},materials:{},objects:{},targets:{},gl:{},programQueries:{},
+    phase:kind==='bridgePrepass'?'bridgePrepass':'prepareView',phases:{},lightSnapshots:[],draws:{},drawTimings:{},materials:{},objects:{},targets:{},gl:{},programQueries:{},
     bindingRequests:{},bufferUploads:{},textureUploads:{},bonePalettes:{},mipmapRequests:{},fences:[],operationTail:[],droppedOperationTail:0,operationTailLimit:limit,
     textureInventory:{},textureInitializations:[],textureUploadEvents:[],textureAttributionLimit:textureLimit,
     droppedTextureInventory:0,droppedTextureInitializations:0,droppedTextureUploadEvents:0,
     startedMs:performance.now(),finishedMs:null,outcome:'running',programCountBefore:renderer.info?.programs?.length??null};
-   records.push(data);
+   rows.push(data);
    const state={data,kind,renderer,scene,rider,gl:renderer.getContext(),textureUnit:null,textures:new Map(),buffers:new Map(),vao:null,vaoObserved:false,program:undefined};
    current=state;lastContext=state.gl;
    const originalDirect=renderer.renderBufferDirect,originalRender=renderer.render,originalInit=renderer.initTexture;
@@ -208,8 +209,8 @@
    return {contextLost:false,renderer:String(gl.getParameter(extension?.UNMASKED_RENDERER_WEBGL??gl.RENDERER))};
   },
   snapshot(){return {diagnosticOnly:true,releaseAcceptance:false,active:!!current,errors:[...errors],recordLimit,
-   scope:'CPU/wall durations with instrumentation overhead. Nested timings overlap; they are not GPU execution time. Light snapshots show scene eligibility, not Three internal selection. Bindings are observed requests, not verified driver state. Texture sourceBytes measure available CPU typed-array payload after explicit offsets, an upper availability bound rather than GPU transfer bytes or unpack layout. Bone associations read existing Three receipts after actual draws. Texture inventory snapshots CPU material references at first observed initialization; later labels never backfill earlier ownership and nested roots do not inherit pack labels. Caller stacks may be minified. Upload events without an active initTexture call remain explicitly unattributed. Work queued before a capture is not attributed. Owner metadata and operation/event tails are bounded with dropped counts. No extra GL query or draw during capture.',
-   records:records.map(data=>({...data,operationTail:orderedTail(data)}))};},
+   scope:'CPU/wall durations with instrumentation overhead. Nested timings overlap; they are not GPU execution time. Light snapshots show scene eligibility, not Three internal selection. Bindings are observed requests, not verified driver state. Texture sourceBytes measure available CPU typed-array payload after explicit offsets, an upper availability bound rather than GPU transfer bytes or unpack layout. Bone associations read existing Three receipts after actual draws. Texture inventory snapshots CPU material references at first observed initialization; later labels never backfill earlier ownership and nested roots do not inherit pack labels. Caller stacks may be minified. Upload events without an active initTexture call remain explicitly unattributed. Work queued before a capture is not attributed. A separate bridgePrepasses receipt observes the existing world selection, actor staging and early native pipeline submission, not GPU completion. Its actor is the original hero reference; staged actors are described by draw object paths. It never counts as a prepared view. No additional synchronization. Owner metadata and operation/event tails are bounded with dropped counts. No extra GL query or draw during capture.',
+   records:records.map(data=>({...data,operationTail:orderedTail(data)})),bridgePrepasses:bridgePrepasses.map(data=>({...data,operationTail:orderedTail(data)}))};},
  };
  window.__belleWarmupProbe=P;
  const proto=WebGL2RenderingContext.prototype;
