@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {stripTypeScriptTypes} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
-import {instrumentWarmup,instrumentMain,instrumentPrograms,instrumentStartupWork,instrumentDetroitAssets} from './warmup-diagnostic-source.mjs';
+import {instrumentWarmup,instrumentMain,instrumentBridgePrepass,digest,instrumentPrograms,instrumentStartupWork,instrumentDetroitAssets} from './warmup-diagnostic-source.mjs';
 
 const game=resolve(import.meta.dirname,'..');
 const [warmup,main,programs,probe,startupWork,detroitAssets]=await Promise.all([
@@ -156,7 +156,7 @@ function fixture(observed,scenario,source=warmup){
  context.window=context;vm.createContext(context);
  if(observed)vm.runInContext(probe,context);
  vm.runInContext('{'+executable(observed?instrumentPrograms(programs):programs)+'\nglobalThis.verifyWarmDrawPrograms=verifyWarmDrawPrograms;}',context);
- vm.runInContext('{'+executable(observed?instrumentWarmup(source):source)+'\nglobalThis.warmRideShadows=warmRideShadows;}',context);
+ vm.runInContext('{'+executable(observed?instrumentWarmup(source):source)+'\nglobalThis.warmRideShadows=warmRideShadows;globalThis.primeMetalPipelines=primeMetalPipelines;}',context);
  vm.runInContext('{'+executable(observed?instrumentStartupWork(startupWork):startupWork)+'\nglobalThis.warmObjectTextures=warmObjectTextures;}',context);
  const rider={id:1,type:'Group',name:'rider',visible:false,position:new Vector3(),traverse(fn){fn(this);}};
  const lamp={id:2,type:'DirectionalLight',name:'sun',isDirectionalLight:true,castShadow:true,visible:true,intensity:1,
@@ -511,4 +511,91 @@ test('texture inventories are bounded without changing or dropping any native up
  assert.equal(Object.keys(row.textureInventory).length,256);assert.equal(row.droppedTextureInventory,44);
  assert.equal(row.textureInitializations.length,256);assert.equal(row.droppedTextureInitializations,44);
  assert.equal(row.textureUploadEvents.length,256);assert.equal(row.droppedTextureUploadEvents,44);assert.equal(row.gl['prepareView/texSubImage2D'].count,300);
+});
+
+
+function earlyBridgeBlock(source){
+ const begin=" if(appleMetal&&!softwareStartup){\n  status('Preparing bridge materials');";
+ const end='\n const riverWarmupStarted=performance.now();';
+ assert.equal(source.split(begin).length,2);assert.equal(source.split(end).length,2);
+ const landmark=source.indexOf(begin),after=source.indexOf(end,landmark);
+ assert.ok(after>landmark);
+ return source.slice(landmark,after);
+}
+
+test('early bridge preparation observer recognizes native and baseline shapes; inverse digest is exact',()=>{
+ const original=earlyBridgeBlock(main),observed=earlyBridgeBlock(instrumentBridgePrepass(main));
+ const unwrapped=observed
+  .replace('   return warmupDiagnostic.capture([renderer,scene,hero.root,x,z,bridgeView,false,false],async()=>{\n','')
+  .replace('warmupDiagnostic.measure("bridgeSelectionAndReflection",()=>world.update(clock,x,z,bridgeView,false,false),bridgeView)','world.update(clock,x,z,bridgeView,false,false)')
+  .replace('warmupDiagnostic.measureAsync("bridgePatrolPreload",()=>preloadBridgePatrol(scene,clock))','preloadBridgePatrol(scene,clock)')
+  .replace('warmupDiagnostic.measure("bridgePatrolStage",()=>stagePatrolForView(patrol,bridgeView))','stagePatrolForView(patrol,bridgeView)')
+  .replace('warmupDiagnostic.measure("bridgeCyclistStage",()=>stageBridgeUnicyclist(scene,x,z,heading))','stageBridgeUnicyclist(scene,x,z,heading)')
+  .replace('warmupDiagnostic.measure("bridgePipelinePrime",()=>primeMetalPipelines(renderer,scene,bridgeView),bridgeView)','primeMetalPipelines(renderer,scene,bridgeView)')
+  .replace('warmupDiagnostic.measure("bridgeCyclistRestore",()=>restoreCyclist?.())','restoreCyclist?.()')
+  .replace('warmupDiagnostic.measure("bridgePatrolRestore",()=>restorePatrol?.())','restorePatrol?.()')
+  .replace('\n   },"bridgePrepass");','');
+ assert.equal(unwrapped,original);
+ assert.equal(digest(instrumentBridgePrepass(main).replace(observed,unwrapped)),digest(main));
+ assert.throws(()=>instrumentBridgePrepass(main.replace(original,original+'\n'+original)),/anchor/);
+ for(const change of ['Preparing bridge materials','appleMetal&&!softwareStartup','primeMetalPipelines(renderer,scene,bridgeView)','restoreCyclist?.()'])
+  assert.throws(()=>instrumentBridgePrepass(main.replace(original,original.replace(change,'changed'+change))),/anchor/);
+ assert.throws(()=>instrumentBridgePrepass(main.replace(original,'')),/anchor/);
+ const legacy=" if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist');authoredUnicyclistWarmRoot=await world.preloadUnicyclist();}\n status('Warming up island lighting');await sceneWarmup.prepare();";
+ assert.equal(instrumentBridgePrepass(legacy),legacy);
+ assert.throws(()=>instrumentBridgePrepass(legacy+'\n'+legacy),/anchor/);
+ assert.throws(()=>instrumentBridgePrepass(legacy.replace('Warming up island lighting','changed')),/anchor/);
+});
+
+for(const scenario of ['success','draw-error','preload-error','cyclist-error','nonmetal','software'])test(`early bridge diagnostic exact GL and actor cleanup: ${scenario}`,async()=>{
+ const run=async observed=>{
+  const f=fixture(observed,scenario==='draw-error'?'draw-error':'success');
+  const prepass=earlyBridgeBlock(observed?instrumentBridgePrepass(main):main);
+  const state=f.context,log=f.log;Object.assign(state,{
+   appleMetal:scenario!=='nonmetal',softwareStartup:scenario==='software',status:value=>log.push(['status',value]),
+   data:{bridge:{a:[0,0],b:[600,1000]}},terrain:{height:()=>0},T:{PerspectiveCamera:f.view.constructor},camera:{aspect:1},clock:0,
+   renderer:f.renderer,scene:f.scene,hero:{root:f.rider},
+   world:{async prepareScene(fn){log.push(['prepareScene']);try{return await fn();}finally{log.push(['prepareSceneEnd']);}},
+    update(){log.push(['worldSelection']);f.gl.flush();}},
+   preloadBridgePatrol:async()=>{log.push(['patrolPreload']);if(scenario==='preload-error')throw Error('patrol preload failed');return {};},
+   stagePatrolForView:()=>{log.push(['patrolStage']);return ()=>log.push(['patrolRestore']);},
+   stageBridgeUnicyclist:()=>{log.push(['cyclistStage']);if(scenario==='cyclist-error')throw Error('cyclist stage failed');return ()=>log.push(['cyclistRestore']);},
+  });
+  if(observed)state.warmupDiagnostic=state.__belleWarmupProbe;
+  let outcome;
+  try{await vm.runInContext('(async()=>{'+prepass+'})()',state);outcome='complete';}
+  catch(error){outcome=error.message;}
+  f.restored();
+  return {log,outcome,snapshot:observed?state.__belleWarmupProbe.snapshot():null};
+ };
+ const baseline=await run(false),diagnostic=await run(true);
+ assert.deepEqual(diagnostic.log,baseline.log,'observer cannot insert/omit/reorder original calls');
+ assert.equal(diagnostic.outcome,baseline.outcome);
+ assert.deepEqual([...diagnostic.snapshot.errors],[]);assert.equal(diagnostic.snapshot.active,false);
+ if(scenario==='nonmetal'||scenario==='software'){
+  assert.equal(diagnostic.snapshot.records.length,0);assert.equal(diagnostic.snapshot.bridgePrepasses.length,0);assert.deepEqual(diagnostic.log,[]);return;
+ }
+ assert.equal(diagnostic.snapshot.records.length,0,'early bridge work must not satisfy view coverage');
+ assert.equal(diagnostic.snapshot.bridgePrepasses.length,1);
+ const row=diagnostic.snapshot.bridgePrepasses[0];assert.equal(row.kind,'bridgePrepass');
+ assert.equal(row.outcome,scenario==='success'?'complete':'failed');
+ assert.equal(row.fences.length,0);assert.equal(diagnostic.log.filter(([name])=>name==='fenceSync'||name==='clientWaitSync').length,0);
+ assert.equal(row.phases.bridgeSelectionAndReflection.count,1);
+ assert.equal(row.phases.bridgePatrolPreload.count,1);
+ if(scenario==='success'||scenario==='draw-error'){
+  assert.equal(row.phases.bridgePipelinePrime.count,1);
+  assert.equal(row.phases.bridgeCyclistRestore.count,1);assert.equal(row.phases.bridgePatrolRestore.count,1);
+  assert.ok(row.gl['bridgePipelinePrime/drawElements']);
+ }else assert.equal(row.phases.bridgePipelinePrime,undefined);
+});
+
+
+test('bridge prepass remains separate from original prepared views and uses their same bounded inventory',async()=>{
+ const f=fixture(true,'success'),probe=f.context.__belleWarmupProbe,args=[f.renderer,f.scene,f.rider,0,0,f.view];
+ await probe.capture(args,async()=>{},'bridgePrepass');
+ for(let i=0;i<63;i++)await probe.capture(args,async()=>{},'view');
+ await assert.rejects(probe.capture(args,async()=>{},'view'),/inventory limit/);
+ const snapshot=probe.snapshot();assert.equal(snapshot.records.length,63);assert.equal(snapshot.bridgePrepasses.length,1);
+ assert.equal(snapshot.recordLimit,64);assert.equal(snapshot.records[0].index,1);assert.equal(snapshot.records[62].index,63);
+ assert.equal(snapshot.errors.length,1);assert.equal(snapshot.active,false);f.restored();
 });
