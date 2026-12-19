@@ -328,12 +328,17 @@ export function installSharedGeometryBuffers(renderer:T.WebGLRenderer,scene:T.Sc
       if (risky) {hazardGeometry.add(mesh.geometry);if(mesh.geometry.index)hazardAttributes.add(mesh.geometry.index);for(const a of Object.values(mesh.geometry.attributes))hazardAttributes.add(a);}
     }
     const groups=new Map<string,Entry[]>();
+    // Entries are published only after traversal. Count the exact successfully
+    // grouped candidates, including peers later rejected by page construction.
+    // This replaces a full map traversal and temporary array for every mesh.
+    let groupedEntries=0;
     root.traverse(object=>{
       if (!(object as T.Mesh).isMesh || seen.has(object))return;seen.add(object);counts.consideredEntries++;
-      if (entries.length+[...groups.values()].reduce((n,g)=>n+g.length,0)>=limits.entries) {reject('entry-budget');return;}
+      if (entries.length+groupedEntries>=limits.entries) {reject('entry-budget');return;}
       try {
         const entry=inspect(object,hazardGeometry,hazardAttributes);if(!entry)return;
         const group=groups.get(entry.key);if(group)group.push(entry);else groups.set(entry.key,[entry]);
+        groupedEntries++;
       } catch {counts.observerErrors++;reject('inspection-error');}
     });
     for (const group of groups.values()) {
