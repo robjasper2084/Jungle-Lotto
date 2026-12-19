@@ -556,3 +556,42 @@ for(const outcome of ['ready','draw error','late'] as const)test('native cold be
   assert.equal(clipped,false);assert.deepEqual(scissor,original);assert.deepEqual(shadowMap,{enabled:false,autoUpdate:true,needsUpdate:true});
  }finally{previousTarget.dispose();for(const mesh of [hull,unculled,detached]){mesh.geometry.dispose();(mesh.material as MeshBasicMaterial).dispose();}}
 });
+
+for(const cause of ['submit','poll','context-loss'] as const)test('software before-depth failure keeps its own fence timing and original rejection · '+cause,async t=>{
+ const scene=new Scene(),view=new PerspectiveCamera(),rider=new Group(),lamp=new DirectionalLight();
+ lamp.castShadow=true;rider.visible=false;scene.add(lamp,lamp.target,rider);
+ let now=0,target:WebGLRenderTarget|null=null,lost=false,cleared=0;
+ const calls:string[]=[];
+ t.mock.method(performance,'now',()=>now);
+ const gl={isContextLost:()=>lost,
+  fenceSync(){calls.push('fence');if(cause==='submit')now=3001;if(cause==='context-loss')lost=true;return {};},
+  flush(){calls.push('flush');},ALREADY_SIGNALED:1,
+  clientWaitSync(){calls.push('poll');if(cause==='poll')now=3001;return 1;},
+  deleteSync(){calls.push('delete');cleared++;}};
+ const draw:WebGLRenderer['renderBufferDirect']=()=>{assert.fail('before-depth failure must not draw');};
+ const renderer={shadowMap:{enabled:true,needsUpdate:false},getContext:()=>gl,renderBufferDirect:draw,autoClear:true,
+  getRenderTarget:()=>target,setRenderTarget:(next:WebGLRenderTarget|null)=>{target=next;},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+  getScissor:(v:Vector4)=>v,getScissorTest:()=>false,setScissor(){},setScissorTest(){},
+  render(){assert.fail('before-depth failure must not render');}};
+ const gameRenderer=renderer as unknown as WebGLRenderer;
+ await assert.rejects(warmRideShadows(gameRenderer,scene,rider,0,0,view,false,false,true),
+  cause==='context-loss'?/context lost/i:/Graphics warmup GPU completion timed out/);
+ const [row]=rideShadowWarmupReceipts(gameRenderer);
+ assert.equal(row.status,'failed');assert.equal(row.passCount,0);assert.equal(row.depthWallMs,0);
+ assert.deepEqual({submit:row.fenceSubmitCpuMs,poll:row.fencePollCpuMs,polls:row.fencePolls,wall:row.fenceWallMs,gap:row.maxPollGapMs},
+  {submit:0,poll:0,polls:0,wall:0,gap:0},'do not mislabel this as the final completion fence');
+ if(cause==='context-loss'){
+  assert.match(row.error!,/context lost/i);assert.equal(row.failedBatchFence,undefined);
+  assert.equal(cleared,0,'do not delete syncs from a lost context');
+ }else{
+  assert.deepEqual(row.failedBatch,{phase:'before-depth'});
+  const expected={fenceSubmitCpuMs:cause==='submit'?3001:0,fencePollCpuMs:cause==='poll'?3001:0,
+   fencePolls:cause==='poll'?1:0,fenceWallMs:3001,maxPollGapMs:0};
+  assert.deepEqual(row.failedBatchFence,expected);
+  assert.deepEqual(calls,cause==='submit'?['fence','flush','delete']:['fence','flush','poll','delete']);
+  assert.equal(cleared,1);
+  row.failedBatchFence!.fencePolls=99;
+  assert.deepEqual(rideShadowWarmupReceipts(gameRenderer)[0].failedBatchFence,expected,'returned metrics are defensive copies');
+ }
+ assert.equal(target,null);assert.equal(renderer.renderBufferDirect,draw);assert.equal(rider.visible,false);
+});
