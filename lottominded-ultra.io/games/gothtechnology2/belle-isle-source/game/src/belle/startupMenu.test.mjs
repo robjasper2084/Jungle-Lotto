@@ -682,3 +682,68 @@ test('Race Day releases the decoder before a pending segment drains, without can
   assert.equal(requests.length,1);assert.equal(v.loads,1);
  }
 });
+
+test('Race Day sound-on stream stays segmented through late skip and natural completion',async()=>{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const expected=['0.mp4','2.m4s','8.m4s'];
+ for(let t=14;t<=354;t+=2)expected.push(t+'.m4s');
+ for(const skip of [true,false]){
+  const requests=[],appends=[],revoked=[];
+  let source,finishResponse,drained=false,ends=0;
+  const buffer={buffered:{length:0},appendBuffer(data){appends.push(data);}};
+  class Stream extends EventTarget{
+   static isTypeSupported(){return true;}
+   readyState='open';
+   addSourceBuffer(){return buffer;}
+   endOfStream(){this.readyState='ended';ends++;}
+  }
+  class StreamUrl extends URL{
+   static createObjectURL(s){source=s;return 'blob:full-film';}
+   static revokeObjectURL(url){revoked.push(url);}
+  }
+  const f=filmFixture('',undefined,{URL:StreamUrl,fetch:async(url,options)=>{
+   const name=new URL(url).pathname.split('/').pop();
+   requests.push(name);
+   if(skip&&name==='188.m4s')return {ok:true,arrayBuffer:async()=>{
+    await new Promise(resolve=>{finishResponse=resolve;});
+    assert.ok(!options.signal?.aborted);
+    drained=true;return name;
+   }};
+   return {ok:true,arrayBuffer:async()=>name};
+  }},opening);
+  f.window.MediaSource=Stream;
+  f.film.motion(false);
+  const v=f.videos[0],ready=f.film.prepareGraphics();
+  v.currentTime=0;v.readyState=4;v.oncanplay();
+  f.screen.querySelector('#reel-sound').click();
+  assert.equal(v.muted,false);
+  f.film.islandAssembled();
+  source.dispatchEvent(new Event('sourceopen'));
+  await tick();
+  for(let time=1;time<=355&&!finishResponse&&ends===0;time++){
+   v.currentTime=time;v.ontimeupdate();v.emit('timeupdate');await tick();
+   buffer.onupdateend?.();await tick();
+  }
+  assert.equal(v.src,'blob:full-film','no return to the long native MP4');
+  if(skip){
+   assert.equal(requests.at(-1),'188.m4s');
+   f.screen.querySelector('#skip-scenes').click();
+   assert.equal(v.parentElement,null);
+   assert.equal(ends,0);
+   finishResponse();await tick();
+   assert.equal(drained,true);
+   assert.deepEqual(requests,expected.slice(0,expected.indexOf('188.m4s')+1));
+   assert.deepEqual(appends,requests.slice(0,-1));
+  }else{
+   assert.deepEqual(requests,expected);
+   assert.deepEqual(appends,expected);
+   assert.equal(ends,1);
+   v.onended();
+  }
+  await tick();f.runDelay(80);await ready;
+  assert.deepEqual(revoked,['blob:full-film']);
+  assert.equal(v.loads,1);
+  assert.equal(v.listeners.get('timeupdate')?.size??0,0);
+  assert.equal(buffer.onupdateend,null);
+ }
+});

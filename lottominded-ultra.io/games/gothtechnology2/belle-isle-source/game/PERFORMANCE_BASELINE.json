@@ -1,4 +1,44 @@
 {
+  "publicFleetRaceDay20261220": {
+    "model": "GPT-6 Codex",
+    "source": "1be4544bec757291e994b7cc9b9d84506a858e76",
+    "environment": "Windows Node 24.16.0, isolated candidate sources",
+    "focused": {
+      "passed": 51,
+      "failed": 0,
+      "skipped": 0,
+      "sharedFleetChecks": 3
+    },
+    "islandSimulation": {
+      "seconds": 160,
+      "physicsHz": 30,
+      "steps": 4800,
+      "counts": [
+        4
+      ],
+      "collisionProximity": 0,
+      "minSeparationM": 144.96,
+      "minimumTravelM": 1173,
+      "parkingDraws": 2
+    },
+    "raceDay": {
+      "mediaCommit": "e7017d5d72be1f082175e127730e49e61ad61af4",
+      "expectedSegments": 174,
+      "simulatedLateSkipSegment": "188.m4s",
+      "chromeOffline": {
+        "desktopDecodedFrames": 9,
+        "emulatedPhoneDecodedFrames": 8,
+        "filesPerCase": [
+          "0.mp4",
+          "2.m4s",
+          "8.m4s"
+        ],
+        "pendingRequestCompletedAfterSkip": true,
+        "failedRequests": 0
+      }
+    },
+    "releaseQualified": false
+  },
   "riderFleet459Integration20261220": {
     "model": "GPT-6 Codex",
     "input": {

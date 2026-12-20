@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Public road fleet and Race Day handoff · 2026-12-20
+
+GPT-6 Codex checked the #464 sources at 1be4544bec. The public test waited for ten vehicles and both candidate tests still named a Charger. All three now wait for the simulation to publish its count and require exactly four unique cars with the correct roles and island routes. The Guide follows the black Chrysler to its nearest accessible path before visiting Scott Fountain for the Jetson. The original 180-second timeout and the mobile Cadillac trunk checks remain in force.
+
+Windows Node 24.16.0 passed 51 startup, traffic and patrol checks plus three shared verification tests. The 160-second map simulation retained one silver Cadillac, one black Chrysler, the Mach-E and the Interceptor Utility through all 4,800 steps with zero proximity violations. The nearest separation was 144.96 m. The shortest vehicle journey was 1,173 m.
+
+Chrome decoded the first Race Day segments from the pinned media commit using offline routes. Both desktop and emulated phone released the player before the pending 8.m4s response finished, then completed all three requests without failure. A separate simulated MediaSource test covers sound-on skip with 188.m4s pending and all 174 segments through end of stream. This does not certify full-length playback on a physical iPad, public network delivery or native rendering performance.
+
 ## Rider and fleet integration from #459 · 2026-12-20
 
 GPT-6 Codex integrated #459 (b20d6c289) with the production Cadillac release (860b3a431) and the rider, phone HUD and Race Day fixes from #462 (6be223375). The original staging Pages run failed the runner digest and three frame clock tests. The integration registers all six patrol suites in both runner lists and projects only those exact additions for the original digest. The isolated frame clock now owns a mirror disposal stub.
