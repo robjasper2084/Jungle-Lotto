@@ -1,4 +1,11 @@
 {
+  "raceDayStartup20261220": {
+    "model": "GPT-6 Codex",
+    "source": "15e3581b",
+    "hardware": "Windows Chrome D3D11 RTX 3080",
+    "method": "Local Pages-mode build, reduced motion High Onewheel, film playback tested separately",
+    "seconds": 90, "frames": 5246, "p95Ms": 16.8, "over250Ms": 0
+  },
   "localUltraM1Weather20261215": {
     "model": "GPT-6 Codex",
     "hardware": "Physical iPad13,4, iPadOS 27.0.1, Safari",
