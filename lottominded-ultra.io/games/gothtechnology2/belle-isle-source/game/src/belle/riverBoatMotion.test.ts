@@ -61,6 +61,32 @@ test('bow and stern share one bounded draw and both follow the exact wave triang
  }finally{grid.dispose();}
 });
 
+test('moving a wake reuses indices until either patch changes shape',()=>{
+ const motion=new RiverBoatMotion(fleet[0]),surface=new DisplayedWaterSurface(map);
+ surface.adaptive=true;
+ const grid=new RiverFoamGrid(motion,90,28,true),g=grid.geometry;
+ const index=g.index!,position=g.getAttribute('position') as T.BufferAttribute;
+ try{
+  surface.prepare(1,0,0,5,true,false,0);
+  grid.update(800,800,800,900,0,surface);
+  const flatVersion=index.version,positions=position.version,x=position.getX(0);
+  const flat=Array.from(index.array.slice(0,g.drawRange.count));
+  assert.equal(flat.length,12);
+  grid.update(801,800,801,900,0,surface);
+  assert.notEqual(position.getX(0),x);
+  assert(position.version>positions);
+  assert.equal(index.version,flatVersion);
+  assert.deepEqual(Array.from(index.array.slice(0,g.drawRange.count)),flat);
+  grid.update(0,0,0,100,0,surface);
+  assert(index.version>flatVersion&&g.drawRange.count>12);
+  const nearVersion=index.version;
+  grid.update(0,0,800,900,0,surface);
+  assert(index.version>nearVersion);
+  grid.update(800,800,800,900,0,surface);
+  assert.deepEqual(Array.from(index.array.slice(0,g.drawRange.count)),flat);
+ }finally{grid.dispose();}
+});
+
 test('all traffic holds attitude and foam while paused and switches navigation lamps at dusk',()=>{
  const scene=new T.Scene(),traffic=createRiverTraffic(scene,map);
  try{

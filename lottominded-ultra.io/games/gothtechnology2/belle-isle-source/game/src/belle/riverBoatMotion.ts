@@ -50,6 +50,10 @@ export class RiverFoamGrid {
  private readonly position:T.BufferAttribute;
  private readonly index:T.BufferAttribute;
  private version=-1;
+ private sternCount=-1;
+ private bowCount=-1;
+ private sternColumns=-1;
+ private bowColumns=-1;
  private readonly motion:RiverBoatMotion;
  private readonly trail:number;
  private readonly breadth:number;
@@ -72,6 +76,12 @@ export class RiverFoamGrid {
   const version=stern.geometry.index!.version+bow.geometry.index!.version;
   if(this.version===version)return;
   this.version=version;
+  // WaterWakeGrid emits rectangular grids in row order. The second index
+  // is the row stride (also 2 on a flat quad). Both counts and strides
+  // determine the entire packed index buffer, independent of translation.
+  const sn=stern.geometry.drawRange.count,bn=bow.geometry.drawRange.count;
+  const sc=stern.geometry.index!.getX(1),bc=bow.geometry.index!.getX(1);
+  const rebuild=sn!==this.sternCount||bn!==this.bowCount||sc!==this.sternColumns||bc!==this.bowColumns;
   let base=0,count=0;
   this.position.clearUpdateRanges();
   for(const patch of this.patches){
@@ -80,12 +90,16 @@ export class RiverFoamGrid {
    const size=(indices[n-1]+1)*3;
    this.position.array.set(g.attributes.position.array.subarray(0,size),base*3);
    this.position.addUpdateRange(base*3,size);
-   for(let i=0;i<n;i++)this.index.array[count++]=base+indices[i];
+   if(rebuild)for(let i=0;i<n;i++)this.index.array[count+i]=base+indices[i];
+   count+=n;
    base+=patch.capacity;
   }
   this.position.needsUpdate=true;
-  this.index.clearUpdateRanges();this.index.addUpdateRange(0,count);this.index.needsUpdate=true;
-  this.geometry.setDrawRange(0,count);
+  if(rebuild){
+   this.sternCount=sn;this.bowCount=bn;this.sternColumns=sc;this.bowColumns=bc;
+   this.index.clearUpdateRanges();this.index.addUpdateRange(0,count);this.index.needsUpdate=true;
+   this.geometry.setDrawRange(0,count);
+  }
  }
  dispose(){for(const patch of this.patches)patch.geometry.dispose();this.geometry.dispose();}
 }

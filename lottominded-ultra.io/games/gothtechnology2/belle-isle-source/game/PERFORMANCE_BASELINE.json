@@ -31,7 +31,15 @@
       "run": 50664005691,
       "game": "pass",
       "graphicsPolicy": "pass",
-      "package": "pending"
+      "package": "pending",
+      "tests": 2498,
+      "passed": 2494,
+      "failed": 0,
+      "skipped": 4,
+      "packageMiB": 1018.6,
+      "desktop": true,
+      "mobile": true,
+      "reducedMotion": true
     },
     "localBuild": {
       "pinMatches": 41
@@ -63,14 +71,50 @@
         }
       },
       "emulatedPhone": {
-        "ridePassed": true,
-        "frames": 5398,
+        "passed": true,
+        "frames": 5397,
+        "movingSeconds": 67.6,
+        "distanceM": 1243.02,
         "p95Ms": 16.8,
         "maxMs": 33.4,
         "over250Ms": 0,
-        "gps": "fresh browser context blocked by local firewall, rerun pending"
+        "syntheticGpsP95Ms": {
+          "off": 17.4,
+          "marker": 17.5,
+          "follow": 17.5
+        }
       },
       "physicalIPad": "unverified"
+    },
+    "metalReleaseGate": {
+      "required": true,
+      "maximumP95Ms": 50,
+      "maximumStallsOver250Ms": 0,
+      "candidate": "b6cc7064c46e6c04fed24032f38c6709360a916f",
+      "job": 156344432483,
+      "observedP95Ms": 133.2,
+      "baselineJob": 156326388413,
+      "previousP95Ms": 116.7,
+      "passed": false
+    },
+    "offshore": {
+      "viewport": [
+        390,
+        844
+      ],
+      "hatchHeight": 44,
+      "highHeight": 44,
+      "verifiedTouchTargets": true,
+      "localBrowserSmoke": true
+    },
+    "wakeUpdate": {
+      "compared": 1440,
+      "identical": 1440,
+      "indexUpdatesBefore": 1394,
+      "indexUpdatesAfter": 577,
+      "bytesBefore": 126981576,
+      "bytesAfter": 124185768,
+      "testsPassed": 8
     }
   },
   "cadillacPagesRepair20261220": {

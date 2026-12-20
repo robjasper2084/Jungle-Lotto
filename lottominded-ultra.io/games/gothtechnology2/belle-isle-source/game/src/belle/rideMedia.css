@@ -213,3 +213,11 @@ body.belle-float.cadillac-switches #ridehud .actions{
 #r-pad #offshore-hatch{position:absolute;pointer-events:auto;top:calc(33% + 22px);right:var(--right);height:38px;min-width:83px;padding:0 11px;border:1px solid #8caaa9;border-radius:20px;color:#e6f8ed;background:#091923dc;font:600 12px system-ui;touch-action:manipulation}
 #r-pad #offshore-hatch[hidden]{display:none}#r-pad #offshore-hatch:disabled{opacity:.48}
 #r-pad #offshore-hatch[aria-pressed=true]{color:#131811;background:#ede814}
+/* On tall phones the five camera controls form a column on the right.
+   Put the hatch below the map readout, clear of High and the thumb controls. */
+@media(orientation:portrait) and (min-height:651px){
+ body.on-boat.belle-float #r-pad #offshore-hatch{
+  top:calc(var(--top-edge) + var(--radar) + 92px);
+  left:var(--left-edge,var(--inset));right:auto;height:44px;
+ }
+}
