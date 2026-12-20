@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Gray Cadillac wheels, December 19, 2026
+
+On the same Windows setup, all 13 Cadillac tests passed against the shipped geometry. The silver Fleetwood has four 195/65 R14 tires on 355.6 mm bead seats, each with 72 chrome spokes, a three-ear gold cap and a 20 mm whitewall. Radius is 304.55 mm. The car sits 41.45 mm lower while keeping the original hub travel, door partitions and steering. The red hydraulic Cadillac keeps its 205/50 R13 setup.
+
+The new tests cover the gray wheel dimensions, material sharing, road contact, forward and reverse roll, fenders and trim at both steering locks, and clearance to the rear liners. The new tires cleared the exterior but the original flat rear liner intersected the tread. Recessing the inner liner on the gray car fixed that overlap without changing the exterior. The gray model keeps 22 mesh draws with 53,768 triangles, down from 53,880. A separate WebGL 2 render shows the fitted gray model and a close-up of its front wheel. The mesh counts exclude the rest of the game scene. No release performance claim is made.
+
 ## Hero animation and EUC camera, December 19, 2026
 
 The base is `upgrade-redesign` at `0fa632cb310e8a59a08386667dffe279644d7d73`. GPT-6 Codex tested the animation changes in isolation on Windows with Node 24.16.0. The sparse test setup read unchanged sources from Git, used the installed dependencies, and resolved the three shipped GLBs by matching their Git blob IDs. CPU geometry tests omit browser texture decoding.

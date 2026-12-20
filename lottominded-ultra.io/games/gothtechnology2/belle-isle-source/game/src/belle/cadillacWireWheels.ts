@@ -57,14 +57,18 @@ function makeWhitewall(){
     [.233,.101,rubber],[.2325,.101,white],[.216,half,white],[.197,.101,0xf3efe6],
     [.1965,.101,0x111113],[.188,.099,0x29292b],[.182,.096,0x141416],[beadRadius,.089,rubber],
   ];
-  const geometry=lathe(profile,64);
+  return makeTire(profile,64,.174,'Cadillac 205/50 R13 whitewall');
+}
+
+function makeTire(profile:Profile,segments:number,shoulderWidth:number,name:string){
+  const geometry=lathe(profile,segments);
   const uv=new T.BufferAttribute(new Float32Array(geometry.getAttribute('position').count*2),2);
   for(let i=0;i<uv.count;i++){
     const axle=profile[i%profile.length][1];
-    uv.setXY(i,Math.floor(i/profile.length)*44/64,T.MathUtils.clamp(.5+axle/.174,0,1));
+    uv.setXY(i,Math.floor(i/profile.length)*44/segments,T.MathUtils.clamp(.5+axle/shoulderWidth,0,1));
   }
   geometry.setAttribute('uv',uv);
-  const material=new T.MeshStandardMaterial({name:'Cadillac 205/50 R13 whitewall',map:treadPattern(),vertexColors:true,roughness:.79});
+  const material=new T.MeshStandardMaterial({name,map:treadPattern(),vertexColors:true,roughness:.79});
   return {geometry,material};
 }
 
@@ -135,4 +139,103 @@ export function fitCadillacWireWheels(scene:T.Object3D){
     wheel.remove(chrome);
     wheel.add(replacement);
   }
+}
+
+// The gray Fleetwood has its own hubs and mirrors its outboard faces in
+// the GLB. Keep its 195/65 R14 wheel independent of the red hydraulic fit.
+const silverBead=14*.0254/2,silverWidth=.195;
+export const silverTireRadius=silverBead+silverWidth*.65;
+
+function silverWhitewall(){
+  const rubber=0x1e1e20,white=0xfffcf3,half=silverWidth/2;
+  return makeTire([
+    [silverBead,-.080,rubber],[.246,-half,rubber],[.287,-.091,rubber],
+    [silverTireRadius,-.065,rubber],[silverTireRadius,.065,rubber],[.287,.091,rubber],
+    [.2545,.096,0x121215],[.254,.096,white],[.244,half,white],[.234,.096,white],
+    [.2335,.096,0x111113],[silverBead,.084,rubber],
+  ],48,.164,'Whitewall and tread');
+}
+
+function silverWireRim(){
+  // Deep polished dish, inset twin rows of wires and a three-ear gold cap.
+  // The rolled flange extends 10 mm above the bead, inside the tire width.
+  const lip=silverBead+.010;
+  const parts=[
+    lathe([
+      [silverBead,-.081,chrome],[silverBead,.079,chrome],[lip,.091,brightChrome],
+      [lip-.003,.096,brightChrome],[.175,.096,chrome],[.166,.094,brightChrome],
+      [.161,.084,chrome],[.154,.043,0x75808e],[.159,-.081,chrome],
+    ],36),
+    lathe([
+      [.047,-.026,0x805225],[.050,.019,gold],[.047,.059,brightGold],[.030,.066,gold],
+      [.030,.090,brightGold],[.024,.095,gold],[0,.094,0x233453],
+    ],18),
+    lathe([[.161,-.022,0x47494c],[0,-.022,0x212225]],18),
+  ];
+  const axis=new T.Vector3(0,1,0),rotation=new T.Quaternion();
+  // Build one wire per lacing direction and rotate copies around X.
+  for(const side of [-1,1]){
+    const inner=side*.48,outer=-side*Math.PI/72;
+    const start=new T.Vector3(side>0?.052:.016,.045*Math.cos(inner),.045*Math.sin(inner));
+    const end=new T.Vector3(side>0?.044:.030,.156*Math.cos(outer),.156*Math.sin(outer));
+    const direction=end.clone().sub(start),mid=start.clone().lerp(end,.5);
+    const wire=new T.CylinderGeometry(.00165,.002,direction.length(),4,1,true);
+    wire.applyQuaternion(rotation.setFromUnitVectors(axis,direction.normalize())).translate(mid.x,mid.y,mid.z);
+    colorize(wire,()=>side>0?brightChrome:chrome);
+    for(let i=1;i<36;i++)parts.push(wire.clone().rotateX(i*Math.PI/18));
+    parts.push(wire);
+  }
+  for(let i=0;i<3;i++){
+    const ear=new T.CylinderGeometry(.008,.013,.049,6);
+    ear.scale(.69,1,1).rotateX(.32).translate(.078,.047,.008).rotateX(i*Math.PI*2/3);
+    parts.push(colorize(ear,()=>brightGold));
+  }
+  const geometry=mergeGeometries(parts)!;
+  parts.forEach(part=>part.dispose());
+  const material=new T.MeshStandardMaterial({name:'Wire wheel and crest',vertexColors:true,metalness:.74,roughness:.21});
+  return {geometry,material};
+}
+
+/** Replace only the two existing wheel draws, once before cloning. The
+ * body and all hub pivots move together so the tires meet the road. */
+export function fitSilverCadillacWheels(scene:T.Object3D){
+  const fleetwood=scene.getObjectByName('Fleetwood');
+  if(!fleetwood)throw Error('Silver Cadillac root missing');
+  const wheels=corners.map(corner=>{
+    const wheel=fleetwood.getObjectByName('Tire'+corner);
+    const find=(name:string)=>wheel?.children.find((part):part is T.Mesh=>
+      part instanceof T.Mesh&&!Array.isArray(part.material)&&part.material.name===name);
+    const tire=find('Whitewall and tread'),rim=find('Wire wheel and crest');
+    if(!tire||!rim)throw Error('Silver Cadillac wheel fit missing for '+corner);
+    return {tire,rim};
+  });
+  const whitewall=silverWhitewall(),wire=silverWireRim();
+  fleetwood.position.y=silverTireRadius-fleetwood.getObjectByName('HubFL')!.position.y;
+  for(const {tire,rim} of wheels){
+    tire.geometry=whitewall.geometry;tire.material=whitewall.material;
+    rim.geometry=wire.geometry;rim.material=wire.material;
+  }
+}
+
+// The Fleetwood's flat rear liners cross the tread at 210 mm above the
+// hubs. Recess their inner edges on the playable silver clone only. The
+// outer skirts and all indices (doors, trunk and column) stay untouched.
+const liners=new WeakMap<T.BufferGeometry,T.BufferGeometry>();
+export function fitSilverWheelWells(body:T.Object3D){
+  const trim=body.getObjectByName('Coachwork_3');
+  if(!(trim instanceof T.Mesh)||trim.geometry.attributes.position.count!==9451)return;
+  const source:T.BufferGeometry=trim.geometry;
+  let fitted=liners.get(source);
+  if(!fitted){
+    fitted=source.clone();
+    const p=fitted.attributes.position;
+    // Two inboard rows measured on the shared silver-cadillac.glb.
+    const roof=.346+silverTireRadius+.045;
+    for(const id of [512,605,992,1080,1113,1114])p.setY(id,roof);
+    for(const id of [635,637,643,645,866,867,1077,1115]){
+      p.setXY(id,Math.sign(p.getX(id))*(.824+silverWidth/2+.0175),roof);
+    }
+    liners.set(source,fitted);
+  }
+  trim.geometry=fitted;
 }

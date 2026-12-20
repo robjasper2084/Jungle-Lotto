@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
 import {carSeats} from './carSeats.ts';
-import {fitCadillacWireWheels} from './cadillacWireWheels.ts';
+import {fitCadillacWireWheels,fitSilverCadillacWheels} from './cadillacWireWheels.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {ParkTerrain} from './terrain.ts';
 
@@ -21,6 +21,7 @@ fixtureGlb.write('glTF');fixtureGlb.writeUInt32LE(2,4);fixtureGlb.writeUInt32LE(
 return await new GLTFLoader().parseAsync(fixtureGlb.buffer.slice(fixtureGlb.byteOffset,fixtureGlb.byteOffset+fixtureGlb.byteLength),'');
 }
 const actual=await loadFixture(glb);
+fitSilverCadillacWheels(actual.scene);
 const car=()=>actual.scene.clone(true);
 test('Fleetwood retains four shared wheel meshes and its mobile rendering budget',()=>{
   assert.equal(glb.toString('ascii',0,4),'glTF');
@@ -33,6 +34,41 @@ test('Fleetwood retains four shared wheel meshes and its mobile rendering budget
     calls++;triangles+=asset.accessors[p.indices].count/3;
   }
   assert(calls<=22&&triangles<55000&&glb.length<2*1024**2);
+});
+test('silver Fleetwood fits shared 14-inch wire wheels with the whitewalls facing out',t=>{
+  const model=car(),geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>();
+  const bead=14*.0254/2,radius=bead+.195*.65;
+  let calls=0,triangles=0;
+  model.updateMatrixWorld(true);
+  model.traverse(part=>{
+    if(part instanceof T.Mesh){calls++;triangles+=part.geometry.index.count/3;}
+  });
+  assert(calls<=22&&triangles<55000,'retain mobile rendering budget after fitting');
+  for(const corner of ['FL','FR','RL','RR']){
+    const wheel=model.getObjectByName('Tire'+corner)!;
+    assert.equal(wheel.children.length,2);
+    const mesh=(name:string)=>wheel.children.find(o=>o instanceof T.Mesh&&o.material.name===name) as T.Mesh<T.BufferGeometry,T.Material>;
+    const tire=mesh('Whitewall and tread'),rim=mesh('Wire wheel and crest');
+    for(const part of [tire,rim]){geometries.add(part.geometry);materials.add(part.material);}
+    const pos=tire.geometry.attributes.position,color=tire.geometry.attributes.color;
+    const center=wheel.getWorldPosition(new T.Vector3()),v=new T.Vector3();
+    let inner=Infinity,outer=0,stripeMin=Infinity,stripeMax=0;
+    for(let i=0;i<pos.count;i++){
+      const r=Math.hypot(pos.getY(i),pos.getZ(i));
+      inner=Math.min(inner,r);outer=Math.max(outer,r);
+      if(color.getX(i)<.8||color.getY(i)<.8||color.getZ(i)<.7)continue;
+      stripeMin=Math.min(stripeMin,r);stripeMax=Math.max(stripeMax,r);
+      v.fromBufferAttribute(pos,i).applyMatrix4(tire.matrixWorld);
+      assert(Math.abs(v.x)>Math.abs(center.x)+.09,corner+' whitewall must face out');
+    }
+    assert(Math.abs(inner-bead)<1e-6&&Math.abs(outer-radius)<1e-6,'195/65 R14 bead and tread');
+    assert(Math.abs(stripeMax-stripeMin-.020)<1e-6,'20 mm white stripe');
+    const size=(o:T.Mesh)=>new T.Box3().setFromObject(o,true).getSize(new T.Vector3());
+    assert(Math.abs(size(rim).y-2*(bead+.010))<1e-6,'rolled lip extends 10 mm beyond bead');
+    assert(Math.abs(size(tire).x-.195)<1e-6&&Math.abs(center.y-radius)<1e-6);
+  }
+  assert.equal(geometries.size,2);assert.equal(materials.size,2);
+  t.diagnostic(`Fitted silver Fleetwood has ${calls} mesh draws and ${triangles} triangles.`);
 });
 test('Fleetwood rig drives, steers, brakes, opens at rest and stops before a wall',()=>{
   const group=car();
@@ -121,6 +157,49 @@ test('cabin view follows suspension and keeps both faces framed in either iPad o
 function flatTerrain(){return{map:{spawn:{x:0,z:0,heading:0},roads:[{points:[[0,-20],[0,20]]}]},height:()=>0,land:()=>true,obstructed:()=>false,
  bridge:()=>({active:false,t:0,side:0}),raycastObstacle:()=>null} as unknown as ParkTerrain;}
 const pedals={gas:1,brake:0,steer:0,handbrake:false};
+test('the silver lowrider clears the fenders at steering lock and rolls with road contact',()=>{
+  const model=car(),ride=new CadillacRide(model,flatTerrain());
+  const radius=.30455,triangle=new T.Triangle(),toHub=new T.Matrix4();
+  const corners=['FL','FR','RL','RR'].map(name=>({
+    hub:model.getObjectByName('Hub'+name)!,wheel:model.getObjectByName('Tire'+name)!,
+  }));
+  // The intersection of these two bounds encloses the tire at every
+  // phase. A square box alone would count empty corners near the tread.
+  const box=new T.Box3().setFromCenterAndSize(new T.Vector3(),new T.Vector3(.195,2*radius,2*radius));
+  const origin=new T.Vector3(),nearest=new T.Vector3(),bound=Math.hypot(radius,.195/2);
+  const coachwork=model.getObjectByName('Coachwork')!;
+  const panels=coachwork.children.filter((o):o is T.Mesh=>o instanceof T.Mesh&&
+    ['Fleetwood silver','Polished trim','Upholstery and details'].includes(o.material.name));
+  assert.equal(panels.length,3);
+  try{
+    ride.start();
+    for(const steering of [-.43,0,.43]){
+      ride.sim.pose.steering=steering;ride.present(0,0,true);model.updateMatrixWorld(true);
+      for(const {hub,wheel} of corners){
+        assert.equal(Math.sign(hub.rotation.y),hub.name.startsWith('HubF')?Math.sign(steering):0);
+        assert(Math.abs(new T.Box3().setFromObject(wheel,true).min.y)<1e-6,'flat pavement contact');
+        for(const mesh of panels){
+          toHub.copy(hub.matrixWorld).invert().multiply(mesh.matrixWorld);
+          const index=mesh.geometry.index!,pos=mesh.geometry.attributes.position;
+          for(let i=0;i<index.count;i+=3){
+            triangle.setFromAttributeAndIndices(pos,index.getX(i),index.getX(i+1),index.getX(i+2));
+            triangle.a.applyMatrix4(toHub);triangle.b.applyMatrix4(toHub);triangle.c.applyMatrix4(toHub);
+            if(box.intersectsTriangle(triangle))
+              assert(triangle.closestPointToPoint(origin,nearest).length()>bound,hub.name+' intersects fender or liner');
+          }
+        }
+      }
+    }
+    ride.sim.pose.steering=0;
+    for(const direction of [1,-1]){
+      ride.sim.pose.speed=direction*radius*10;ride.present(.1,0,true);
+      for(const {wheel} of corners){
+        assert(Math.abs(wheel.parent!.rotation.x-(direction===1?1:0))<1e-6,'one radian per tire radius');
+        assert(Math.abs(new T.Box3().setFromObject(wheel,true).min.y)<.0007,'rolling contact');
+      }
+    }
+  }finally{ride.dispose();}
+});
 test('all five seats stay anchored while looking around and changing suspension pose',()=>{
  const model=car(),ride=new CadillacRide(model,flatTerrain()),camera=new T.PerspectiveCamera(54,1.6,.04,2000);
  ride.start();
@@ -286,6 +365,8 @@ test('hydraulic Cadillac runs shared 205/50 R13 whitewalls through tall front an
   assert(fittedSeats.geometry.index!.count<silverSeats.geometry.index!.count,'exclude the silver exterior');
   assert.notEqual(redCabin.getObjectByName('SteeringWheel'),silver.scene.getObjectByName('SteeringWheel'));
   assert(!silver.scene.getObjectByName('Cadillac_Whitewall_FL'));
+  const silverCorner=silver.scene.getObjectByName('TireFL')!;
+  assert(Math.abs(silverCorner.getWorldPosition(new T.Vector3()).y-.30455)<1e-6,'the loader fits the gray car separately');
   assert.equal(new Set(tireMeshes.map(tire=>tire.geometry)).size,1);
   assert.equal(new Set(tireMeshes.map(tire=>tire.material)).size,1);
   const rubber=tireMeshes[0].geometry;

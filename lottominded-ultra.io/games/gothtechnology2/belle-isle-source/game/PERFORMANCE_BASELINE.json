@@ -1,4 +1,17 @@
 {
+  "grayFleetwood20261219": {
+    "platform": "Windows, Node 24.16.0, CPU vehicle and mesh tests",
+    "passed": 13,
+    "wheelSize": "195/65 R14",
+    "beadDiameterMetres": 0.3556,
+    "tireRadiusMetres": 0.30455,
+    "vehicleHeightChangeMetres": -0.04145,
+    "meshDrawsBefore": 22,
+    "meshDrawsAfter": 22,
+    "trianglesBefore": 53880,
+    "trianglesAfter": 53768,
+    "releaseVerified": false
+  },
   "heroAnimation20261219": {
     "model": "GPT-6 Codex",
     "base": "0fa632cb310e8a59a08386667dffe279644d7d73",

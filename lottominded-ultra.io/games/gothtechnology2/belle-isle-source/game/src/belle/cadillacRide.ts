@@ -7,7 +7,7 @@ import {carSeats,type CarSeat} from './carSeats.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
 import {CadillacHydraulics,type HydraulicPose} from './cadillacHydraulics.ts';
-import {fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius} from './cadillacWireWheels.ts';
+import {fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius,fitSilverCadillacWheels,fitSilverWheelWells,silverTireRadius} from './cadillacWireWheels.ts';
 import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
 
@@ -26,7 +26,7 @@ export function cadillacModel(variant:CadillacVariant='cadillac'):Promise<T.Grou
     if(silver){
       fitCadillacWireWheels(asset.scene);
       fitHydraulicCadillacCabin(asset.scene,silver);
-    }
+    }else fitSilverCadillacWheels(asset.scene);
     return asset.scene;
   }).catch(error=>{delete source[variant];throw error;});
 }
@@ -96,7 +96,10 @@ export class CadillacRide {
     }
     const need=(name:string)=>{const item=model.getObjectByName(name);if(!item)throw Error('Cadillac part missing: '+name);return item;};
     this.body=need(variant==='cadillac'?'SprungBody':'ChassisGeometry');
-    if(variant==='cadillac')this.door=need('DriverDoor');
+    if(variant==='cadillac'){
+      this.door=need('DriverDoor');
+      fitSilverWheelWells(this.body);
+    }
     else this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
     const cabinSource=variant==='cadillac'?model:model.getObjectByName('MatchedCadillacCabin');
     const cabinBody=cabinSource?.getObjectByName('SprungBody')??this.body;
@@ -229,7 +232,7 @@ export class CadillacRide {
       }
     }
     const suspension=this.suspensionPose;
-    const wheelRadius=this.hydraulics ? lowriderRadius : radius;
+    const wheelRadius=this.hydraulics ? lowriderRadius : silverTireRadius;
     const hubHeight=this.hydraulics ? hydraulicAxleHeight : radius;
     let mean=0;
     for(const {hub,spin,front} of this.hubs){
