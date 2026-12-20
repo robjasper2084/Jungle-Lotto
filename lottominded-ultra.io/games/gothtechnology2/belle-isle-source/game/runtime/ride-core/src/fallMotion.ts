@@ -62,6 +62,8 @@ export class FallMotion {
     const dropTime=Math.max(0,Math.min(t,contact)-.07);
     const drop=clamp(dropTime*dropTime/((contact-.07)*(contact-.07)),0,1);
     p.crashContact=impact;p.crashMotion=1;p.crashBlend=ramp(t,0,.7);p.crashBrace=brace;p.crashRelease=release;p.crashSettle=settle;
+    // Even a spill immediately after spawning needs animated torso channels.
+    p.naturalMotion=1;
     p.crashLegTuck=release*(.5+.40*posture.curl+.10*impact);p.crashImpactPulse=pulse;
     const momentum=Math.hypot(this.forwardSpeed,this.lateralSpeed),forward=momentum>.1?this.forwardSpeed/momentum:this.direction,lateral=momentum>.1?this.lateralSpeed/momentum:0;
     p.crashLateral=this.side*(this.forwardFall?.32:.82)*tip+this.side*.13*settle+lateral*drift;
@@ -110,7 +112,9 @@ export class FallMotion {
     p.wheelSpin=i.wheelSpin+i.speed/this.tireRadius*(1-Math.exp(-t*4))/4;
     // Keep the entry pose and relax into a compact fall instead of snapping back to bind pose.
     const blend=ramp(t,0,.4),lerp=(a:number,b:number)=>a+(b-a)*blend;
-    p.bodyPitch=lerp(i.bodyPitch,.10+.36*p.crashCurl+.08*p.crashAbsorb);p.bodyDrop=lerp(i.bodyDrop,.09);
+    // The captured pitch already includes the fall. Flex the trunk while
+    // bracing, then ease out as the shoulder rolls under the torso.
+    p.bodyPitch=lerp(i.bodyPitch,.10+(.22*p.crashCurl+.04*p.crashAbsorb)*(1-settle));p.bodyDrop=lerp(i.bodyDrop,.09);
     p.bodyShift=lerp(i.bodyShift,0);p.bodyLateral=lerp(i.bodyLateral,0);p.bodyHipTilt=lerp(i.bodyHipTilt,0);
     p.bodyTwist=lerp(i.bodyTwist,this.side*(.10*brace+.16*posture.absorb-.08*settle));p.bodyLook=lerp(i.bodyLook,-this.side*(.10*brace+.07*posture.curl));
     p.bodyHipYaw=lerp(i.bodyHipYaw,-this.side*.055*recoil);p.bodyChestRoll=lerp(i.bodyChestRoll,-this.side*.06*brace);p.bodyHeadRoll=lerp(i.bodyHeadRoll,0);
@@ -139,7 +143,9 @@ export function getUpPose(rest:RidePose,progress:number,out:RidePose,mounted=fal
   out.crashSettle=1-stand;out.crashBrace=1-stand;out.crashContact=1-stand;out.crashBlend=1-mount;
   // Hinge over the planted boot/palm before straightening the hips. An upright
   // chest here puts the ground beyond arm reach and looks like a levitating squat.
-  out.bodyPitch=.1+.65*(1-stand);out.bodyDrop=.08+.09*(1-stand);out.bodyTwist=side*.12*(1-stand);
+  const push=ramp(t,.015,.27);
+  out.bodyPitch=.10+(1-stand)*1.12*push;
+  out.bodyDrop=.08+.09*(1-stand);out.bodyTwist=side*.12*(1-stand);
   out.crashImpactPulse=0;out.wheelCrashPop=0;
   for(const key of ['crashReach','crashAbsorb','crashCurl','crashHeadTuck','crashSettle','crashBrace','crashContact','crashBlend','bodyPitch','bodyDrop','bodyTwist'] as const)out[key]=rest[key]+(out[key]-rest[key])*entry;
   if(mounted){

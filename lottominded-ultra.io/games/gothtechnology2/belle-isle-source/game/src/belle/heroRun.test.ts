@@ -24,13 +24,16 @@ async function runningHero(){
  const at=(name:string)=>rider.getObjectByName(name)!.getWorldPosition(new T.Vector3());
  const leg=(s:string)=>at(s+'UpLeg').distanceTo(at(s+'Leg'))+at(s+'Leg').distanceTo(at(s+'Foot'));
  const scale=gaitScale((leg('Left')+leg('Right'))*.5);
- const pose=(phase:number,reduced:boolean,speed:number=FOOT_SPEED.run)=>{
-  const cycle=phase*scale;
-  root.position.z=cycle*footCycleDistance(speed);
+ const advance=(cycle:number,speed:number,z:number,time:number,reduced=false)=>{
+  root.position.z=z;
   applyOnFootRider(rig,{...footFields(),footMode:2,footBlend:1,footCycle:cycle,footPhase:cycle%1,
-   footTime:root.position.z/speed,speed,velocityZ:speed,velocityX:0,headingY:0},reduced);
+   footTime:time,speed,x:0,z,velocityZ:speed,velocityX:0,headingY:0},reduced);
  };
- return {pose,at,rider,bones};
+ const pose=(phase:number,reduced:boolean,speed:number=FOOT_SPEED.run)=>{
+  const cycle=phase*scale,z=cycle*footCycleDistance(speed);
+  advance(cycle,speed,z,z/speed,reduced);
+ };
+ return {pose,at,rider,bones,advance,scale};
 }
 
 test('both armored hero boots hold the ground through stance and lift in flight',async()=>{
@@ -55,6 +58,45 @@ test('stride velocity matches at toe-off, heel-strike and the loop seam',()=>{
   const z=(phase:number)=>referenceSprintFoot(phase,FOOT_SPEED.run,length).z;
   for(const phase of [0,1/6,1]){
    for(const delta of [-1e-6,1e-6])assert(Math.abs((z(phase+delta)-z(phase))/delta+distance)<.0001);
+  }
+ }
+});
+
+test('walk and jog keep an active elbow, a rolling ankle and a planted stance',async()=>{
+ const {pose,at}=await runningHero();
+ for(const speed of [1.25,FOOT_SPEED.walk,3.3,3.8,4.4]){
+  for(const [i,side] of ['Left','Right'].entries()){
+   let low=180,high=0,strike=0;
+   for(let frame=0;frame<=60;frame++){
+    const phase=frame/60;
+    pose(i*.5+phase,false,speed);
+    const foot=at(side+'Foot'),elbow=at(side+'ForeArm');
+    if(!frame)strike=foot.z;
+    if(phase<=.19)assert(Math.abs(foot.z-strike)<.001,'boot slides during loading');
+    const ankle=T.MathUtils.radToDeg(at(side+'Leg').sub(foot).angleTo(at(side+'ToeBase').sub(foot)));
+    assert(ankle>85&&ankle<145,'ankle folds during heel recovery');
+    const flex=T.MathUtils.radToDeg(elbow.clone().sub(at(side+'Arm')).angleTo(at(side+'Hand').sub(elbow)));
+    low=Math.min(low,flex);high=Math.max(high,flex);
+   }
+   assert(high-low>10,'elbow freezes between walk and sprint');
+  }
+ }
+});
+
+test('speed changes leave the supporting foot in place as stride length changes',async()=>{
+ const {advance,at,scale}=await runningHero();
+ let speed:number=FOOT_SPEED.walk,z=0,cycle=0;
+ const planted=[NaN,NaN];
+ for(let frame=0;frame<240;frame++){
+  const target=frame%120<60?FOOT_SPEED.run:FOOT_SPEED.walk;
+  speed+=(target-speed)*(1-Math.exp(-(target>speed?9:15)/120));
+  z+=speed/120;cycle+=speed/120/footCycleDistance(speed);
+  advance(cycle,speed,z,frame/120);
+  for(const [i,side] of ['Left','Right'].entries()){
+   if((cycle/scale+i*.5)%1>.18){planted[i]=NaN;continue;}
+   const ankle=at(side+'Foot').z;
+   if(Number.isNaN(planted[i]))planted[i]=ankle;
+   assert(Math.abs(planted[i]-ankle)<.001,'changing pace drags the ankle');
   }
  }
 });

@@ -12,7 +12,10 @@ export function recoveryHand(progress:number,index:number,side:number){
  // Mirror the same planted-hand recovery for a fall onto either hip.
  // Keep the unweighted balance hand below shoulder level. The raw take has
  // a high reach after the roll; a helmet/backpack makes that reach awkward.
- return {x:row[offset]*(side>0?1:-1),y:Math.min(-.12,row[offset+1]),z:Math.min(.6,row[offset+2]),weight:ease(progress/.16)*(1-ease((progress-.68)/.25)),plant:index===support?ease((progress-.10)/.12)*(1-ease((progress-.38)/.32)):0};
+ // The palm bears weight while the torso is horizontal. Once the leading
+ // boot is loaded the wrist releases before the chest rises past arm reach.
+ const plant=index===support?ease(progress/.12)*(1-ease((progress-.20)/.15)):0;
+ return {x:row[offset]*(side>0?1:-1),y:Math.min(-.38,row[offset+1]),z:Math.min(.6,row[offset+2]),weight:ease(progress/.16)*(1-ease((progress-.68)/.25)),plant};
 }
 /** First plant the lead boot; transfer the other foot only after rising.
  * These are presentation weights, not changes to collision or remount eligibility. */
@@ -21,7 +24,9 @@ export function recoveryFoot(progress:number,index:number,side:number){
  const pedal=ease((progress-(trailing?.85:.71))/(trailing?.15:.20));
  // Establish the staggered ground stance BEFORE lifting the pelvis. A late
  // plant left the ankle beside the hip and folded the knee almost 180 degrees.
- return {plant:ease((progress-(trailing?.12:.06))/(trailing?.18:.14)),pedal,forward:trailing?-.12:.22,clearance:.085*4*pedal*(1-pedal)};
+ const step=ease((progress-.27)/.19);
+ return {plant:ease((progress-(trailing?.055:.04))/(trailing?.24:.27)),pedal,forward:trailing?-.46+.34*step:.22,
+   heelLift:trailing?.055*4*step*(1-step):0,clearance:.085*4*pedal*(1-pedal)};
 }
 export function recoveryWheel(progress:number){
  // Establish the grasp before taking the wheel's weight, then keep holding it

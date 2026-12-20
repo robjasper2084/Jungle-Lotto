@@ -1,5 +1,14 @@
 # Belle Isle test evidence
 
+## Electric unicycle and hero motion, December 20, 2026
+
+The review used the [InMotion P6 road ride](https://www.youtube.com/watch?v=6dqXPzDn6GM&t=152s), [stair test](https://www.youtube.com/watch?v=6dqXPzDn6GM&t=721s), [one-foot balance test](https://www.youtube.com/watch?v=6dqXPzDn6GM&t=1218s) and [X1 suspension footage](https://www.youtube.com/watch?v=bPtmNEGTMUI&t=1139s) as movement references. The animation runs on the existing rig. The videos are not game assets.
+
+- A full-body check on the shipped armored hero measures 30° of knee flexion at 7 m/s on flat ground, compared with 56° before this revision. The static cruise and braking checks cover gaze, hips, hands, ankle targets and repeatable pose evaluation.
+- The new scripted sequence samples 942 poses at 60 Hz from the 120 Hz controller. It includes acceleration, left and right turns, braking, a ground plant and launch, the one-foot glide and a curb hop. Loaded ankles remain within 0.1 mm of the authored pedal targets and every checked arm and leg joint advances by less than 0.32 radians per sample.
+- Mirrored pickup and dismount checks measure the hand against the handle at the fingers, follow the trailing boot around the case and limit ankle rotation. Crash checks exercise four fall types on both sides of a slope with the shipped geometry. Walk and jog tests now cover changes in speed as well as steady motion.
+- Windows and Node 24.16.0 passed 25 rider tests and 84 controller, terrain query, wheel response and presentation tests. Two optional Linux timing benchmarks were skipped. TypeScript reported zero diagnostics for 900 source roots. This was isolated rig and simulation verification. No full island performance run, deployment or physical-device test was performed for this revision.
+
 ## Flight controls, mirrors and watercraft, December 20, 2026
 
 The current selectable police units are the electric Mach-E GT 313 and Hoverbike 517. The retired gas Mustang selection maps to 517. The Mach-E keeps its electric tuning and regains its front guard. Unit 517 has a tapered front fairing, swept windscreen, integrated warning strips, a slim upswept tail and a front guard. Its siren operates independently of the lights. The ordinary hoverbike keeps its original tuning.

@@ -3,7 +3,7 @@ import type {RidePose} from './controller.ts';
 import type {TerrainSampler} from './terrain.ts';
 import {createGroundSample} from './terrain.ts';
 import {ContactVertices} from './contactVertices.ts';
-import {solveLimb,calibrateLimb,solveAnatomicalLimb,type AnatomicalLimb,type LimbChain} from './limbIK.ts';
+import {calibrateLimb,solveAnatomicalLimb,type AnatomicalLimb,type LimbChain} from './limbIK.ts';
 import {recoveryHand,recoveryFoot,recoveryWheel} from './kimodoRecovery.ts';
 
 type Probe={mesh:Mesh;indices:number[]};
@@ -24,6 +24,7 @@ export class FallenSupport {
  private shins=new Map<Object3D,Probe[]>();
  private palms=new Map<Object3D,Quaternion>();
  private legAnatomy=new Map<Object3D,AnatomicalLimb>();
+ private armAnatomy=new Map<Object3D,AnatomicalLimb>();
  private handle:Vector3;
  // Numeric cell keys avoid allocating a coordinate string for every probe.
  private groundCache=new Map<number,Map<number,ReturnType<typeof createGroundSample>>>();
@@ -32,6 +33,7 @@ export class FallenSupport {
  constructor(probes:Probe[],rig:Rig){
   const bendNormal=new Vector3(1,0,0).applyQuaternion(rig.root.getWorldQuaternion(new Quaternion()));
   for(const l of rig.legs)this.legAnatomy.set(l.upper,calibrateLimb(l,bendNormal));
+  for(const l of rig.arms)this.armAnatomy.set(l.upper,calibrateLimb(l,bendNormal));
   const grip=rig.vehicle.getObjectByName('CarryHandle_Grip'),bounds=new Box3().setFromObject(grip??rig.vehicle,true);
   this.handle=bounds.isEmpty()?new Vector3(0,.55,0):rig.vehicle.worldToLocal(grip?bounds.getCenter(new Vector3()):bounds.getCenter(new Vector3()).setY(bounds.max.y-.035));
   const classify=(mesh:Mesh,index:number)=>{
@@ -55,10 +57,51 @@ export class FallenSupport {
    const hand=limb.foot,prefix=hand.name.replace(/Hand$/,''),middle=hand.getObjectByName(prefix+'HandMiddle1'),index=hand.getObjectByName(prefix+'HandIndex1'),pinky=hand.getObjectByName(prefix+'HandPinky1');
    if(!middle||!index||!pinky)continue;
    const local=(o:Object3D)=>hand.worldToLocal(o.getWorldPosition(new Vector3()));
-   const z=local(middle).normalize(),x=local(index).sub(local(pinky)).multiplyScalar(prefix==='Left'?1:-1);x.addScaledVector(z,-x.dot(z)).normalize();
+   // For a palm-down hand the index knuckle is on the thumb (inward)
+   // side. Using the opposite sign would request a 180° wrist rotation.
+   const z=local(middle).normalize(),x=local(index).sub(local(pinky)).multiplyScalar(prefix==='Left'?-1:1);x.addScaledVector(z,-x.dot(z)).normalize();
    const y=z.clone().cross(x).normalize();
    this.palms.set(hand,new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,z)).invert());
   }
+ }
+ /** Carry the elbow bend from a relaxed arm into the catch. Transporting a
+  * pole from down avoids the elbow flip when a fixed hint and wrist align.
+  * Use the same plane for the impact, planted palm and handle pickup. */
+ private fitArm(rig:Rig,limb:SupportedLimb,target:Vector3,rotation?:Quaternion,plant=0){
+  const side=limb===rig.arms[0]?1:-1;
+  const axis=target.clone().sub(limb.upper.getWorldPosition(new Vector3())).normalize();
+  const pole=new Vector3(side*.95,0,-.66).applyQuaternion(rig.root.getWorldQuaternion(new Quaternion()));
+  pole.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,-1,0),axis));
+  solveAnatomicalLimb(limb,target,pole,this.armAnatomy.get(limb.upper)!,undefined,.975,MathUtils.degToRad(132));
+  if(rotation&&plant>0){
+   const local=limb.foot.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(rotation);
+   const wrist=limb.foot.quaternion;
+   // A palm target beyond wrist mobility should not twist the whole glove.
+   const angle=wrist.angleTo(local);
+   wrist.slerp(local,plant*Math.min(1,.94/Math.max(.001,angle))*(1-MathUtils.smoothstep(angle,2.3,Math.PI)));
+   limb.foot.updateWorldMatrix(false,true);
+  }
+ }
+ solveCrashArm(rig:Rig,p:RidePose,limb:SupportedLimb,target:Vector3){
+  let palm:Quaternion|undefined,open=0;
+  if(p.crashKind===1||p.crashKind===4){
+   // Catch the fall on staggered forearms before pulling them in to roll.
+   // A ground-relative reach keeps the glove clear of the helmet on impact.
+   const side=limb===rig.arms[0]?1:-1,near=side===p.crashSide;
+   const weight=p.crashRelease*(1-MathUtils.smoothstep(p.crashRecovery,0,.26));
+   const fold=MathUtils.smoothstep(p.crashContact*p.crashCurl,.3,1)*(1-p.crashSettle);
+   const brace=limb.upper.getWorldPosition(new Vector3()).add(new Vector3(
+    side*(.10-.04*fold+.04*p.crashSettle),near?-.54:-.47,.19-.08*fold+.05*p.crashSettle
+   ).multiplyScalar(rig.motionScale).applyQuaternion(rig.root.getWorldQuaternion(new Quaternion())));
+   brace.y=Math.max(brace.y,p.y-p.airHeight+.11*rig.motionScale);
+   target.lerp(brace,weight*(near?.90:.77));
+   const basis=this.palms.get(limb.foot);
+   if(basis){
+    open=MathUtils.smoothstep(weight,.4,1)*(1-p.crashContact*.58)*(1-MathUtils.smoothstep(p.crashSettle,0,.1));
+    palm=rig.root.getWorldQuaternion(new Quaternion()).multiply(basis);
+   }
+  }
+  this.fitArm(rig,limb,target,palm,open);
  }
  /** Transport the bend plane with the pelvis, even through the shoulder roll.
   * Projecting world up onto the hip-ankle line flips a knee when that line
@@ -141,21 +184,16 @@ export class FallenSupport {
   }
   const position=rig.rider.getWorldPosition(new Vector3());position.y+=this.lift(this.body,floor,terrain,.035)*weight;
   rig.rider.position.copy(rig.rider.parent?rig.rider.parent.worldToLocal(position):position);rig.rider.updateMatrixWorld(true);
-  const worldUp=new Vector3(0,1,0);
   for(const [isLeg,limbs] of [[true,rig.legs],[false,rig.arms]] as const)for(const limb of limbs){
-   const bones=[limb.upper,limb.knee,limb.foot],original=bones.map(b=>b.quaternion.clone());
    const current=limb.foot.getWorldPosition(new Vector3()),target=current.clone();
    target.y=terrain?terrain.sampleGround(target.x,target.z,createGroundSample(),floor).height:floor;
    target.y+=(isLeg?.085:.075)*scale+.025;
-   if(isLeg)target.lerpVectors(current,target,weight);
-   if(isLeg)this.solveLeg(rig,limb,target);else solveLimb(limb,target,worldUp,undefined,.975);
+   target.lerpVectors(current,target,weight);
+   if(isLeg)this.solveLeg(rig,limb,target);else this.fitArm(rig,limb,target);
    rig.rider.updateMatrixWorld(true);
    // Fit the actual boot/glove thickness, not just its ankle/wrist joint.
    const correction=this.lift((isLeg?this.shins:this.limbs).get(limb.foot)??[],floor,terrain,.03);
-   if(correction>0){target.copy(limb.foot.getWorldPosition(new Vector3()));target.y+=correction*(isLeg?weight:1);if(isLeg)this.solveLeg(rig,limb,target);else solveLimb(limb,target,worldUp,undefined,.975);rig.rider.updateMatrixWorld(true);}
-   // Arm chains blend as before; legs blend targets above so the knee hinge
-   // remains anatomical throughout the transition.
-   if(!isLeg)bones.forEach((bone,i)=>{const fitted=bone.quaternion.clone();bone.quaternion.copy(original[i]).slerp(fitted,weight);});
+   if(correction>0){target.copy(limb.foot.getWorldPosition(new Vector3()));target.y+=correction*weight;if(isLeg)this.solveLeg(rig,limb,target);else this.fitArm(rig,limb,target);}
    rig.rider.updateMatrixWorld(true);
   }
  }
@@ -171,17 +209,22 @@ export class FallenSupport {
    const at=new Vector3(p.x,floor,p.z).addScaledVector(right,p.crashLateral/mount+x*scale).addScaledVector(forward,p.crashForward/mount+z*scale);
    at.y=terrain?terrain.sampleGround(at.x,at.z,createGroundSample(),floor).height:floor;return at;
   };
+  const back=p.crashKind===3,sit=back?MathUtils.smoothstep(t,.02,.17):0;
   const contacts=[...rig.legs.map((limb,i)=>{const step=recoveryFoot(t,i,p.crashSide||1),side=i===0?1:-1;
-   // A fixed upward hint can pass through the hip-to-ankle direction as the
-   // pelvis rises, reversing the knee by 180 degrees. Knees face ahead instead.
-   const prone=p.crashKind===1||p.crashKind===4,lead=side!==(p.crashSide||1);
-   const plant=prone?MathUtils.smoothstep(t,lead?.025:.10,lead?.31:.36):step.plant;
-   return {limb,weight:plant,target:point(side*.18,step.forward,true),rotation:heading.clone().multiply(limb.rotation),pole:forward,leg:true,ground:true};
+   // When sitting up from the back, both heels are already ahead of the
+   // pelvis. Keep them there until they can take weight under the hips.
+   const trailing=side===(p.crashSide||1);
+   const forwardStep=back&&trailing ? .20-.32*MathUtils.smoothstep(t,.18,.43) : step.forward;
+   const target=point(side*.18,forwardStep,true);
+   const heelLift=step.heelLift*scale;
+   target.y+=heelLift;
+   return {limb,weight:Math.max(step.plant,sit),target,rotation:heading.clone().multiply(limb.rotation),leg:true,ground:true,heelLift};
   }),...rig.arms.map((limb,i)=>{const hand=recoveryHand(t,i,p.crashSide||1),side=i===0?1:-1;
-   return {limb,weight:hand.plant,target:point(side*.30,.25),rotation:this.palms.has(limb.foot)?heading.clone().multiply(this.palms.get(limb.foot)!):undefined,pole:forward.clone().addScaledVector(right,side*.55),leg:false,ground:true};
+   const support=back?hand.plant*(1-MathUtils.smoothstep(t,.10,.22)):hand.plant;
+   return {limb,weight:support,target:point(side*.32,back?-.18:.44),rotation:this.palms.has(limb.foot)?heading.clone().multiply(this.palms.get(limb.foot)!):undefined,leg:false,ground:true,heelLift:0};
   })];
   if(p.footMode===0){const i=(p.crashSide||1)>0?1:0,limb=rig.arms[i];
-   if(limb){const target=rig.vehicle.localToWorld(this.handle.clone());contacts[2+i]={limb,target,weight:recoveryWheel(t).grip,rotation:undefined,pole:forward.clone().addScaledVector(right,i===0?.5:-.5),leg:false,ground:false};}
+   if(limb){const target=rig.vehicle.localToWorld(this.handle.clone());contacts[2+i]={limb,target,weight:recoveryWheel(t).grip,rotation:undefined,leg:false,ground:false,heelLift:0};}
   }
   const grip=contacts.find(c=>!c.ground&&c.weight>0);
   if(grip){
@@ -223,7 +266,10 @@ export class FallenSupport {
   // The support reach must not fold the pelvis below the ankles. Settle into
   // a crouch above the boots; short mascot rigs retain their own scale.
   const hips=rig.rider.getObjectByName('Hips');
-  if(hips){const at=hips.getWorldPosition(new Vector3()),weight=MathUtils.smoothstep(t,.02,.20),minimum=floor+.76*scale;
+  if(hips){const at=hips.getWorldPosition(new Vector3()),weight=MathUtils.smoothstep(t,.02,.16);
+   // Stay low enough to reach the ground with the supporting hand. Raise
+   // the pelvis as the lead foot takes weight and the rear heel steps in.
+   const minimum=floor+scale*(.27+.40*MathUtils.smoothstep(t,.02,.215)+.09*MathUtils.smoothstep(t,.255,.48));
    const lift=Math.max(0,minimum-at.y)*weight;
    if(lift>0){const root=rig.rider.getWorldPosition(new Vector3());root.y+=lift;rig.rider.position.copy(rig.rider.parent?rig.rider.parent.worldToLocal(root):root);rig.rider.updateMatrixWorld(true);}
   }
@@ -238,17 +284,13 @@ export class FallenSupport {
   }
   for(const c of contacts){
    if(c.weight<=0)continue;
-   const bones=[c.limb.upper,c.limb.knee,c.limb.foot],saved=bones.map(b=>b.quaternion.clone());
-   if(c.leg){
-    const current=c.limb.foot.getWorldPosition(new Vector3());
-    c.target.lerpVectors(current,c.target,c.weight);
-   }
-   if(c.leg)this.solveLeg(rig,c.limb,c.target,c.rotation,c.weight);else solveLimb(c.limb,c.target,c.pole,c.rotation,.975);rig.rider.updateMatrixWorld(true);
+   const current=c.limb.foot.getWorldPosition(new Vector3());
+   c.target.lerpVectors(current,c.target,c.weight);
+   if(c.leg)this.solveLeg(rig,c.limb,c.target,c.rotation,c.weight);else this.fitArm(rig,c.limb,c.target,c.rotation,c.weight);rig.rider.updateMatrixWorld(true);
    // Correct the actual sole/palm once more after IK rotates it.
    if(c.ground){const clearance=this.lift(this.limbs.get(c.limb.foot)??[],floor,terrain,.025);
-    c.target.y+=clearance*(clearance>0?1:c.weight);
-    if(c.leg)this.solveLeg(rig,c.limb,c.target,c.rotation,c.weight);else solveLimb(c.limb,c.target,c.pole,c.rotation,.975);}
-   if(!c.leg)bones.forEach((b,i)=>{const solved=b.quaternion.clone();b.quaternion.copy(saved[i]).slerp(solved,c.weight);});
+    c.target.y+=(clearance+c.heelLift)*(clearance>0?1:c.weight);
+    if(c.leg)this.solveLeg(rig,c.limb,c.target,c.rotation,c.weight);else this.fitArm(rig,c.limb,c.target);}
    rig.rider.updateMatrixWorld(true);
   }
   // A still-folded trailing knee/boot must also clear the ground while the
@@ -257,8 +299,7 @@ export class FallenSupport {
    const clearance=this.lift((c.leg?this.shins:this.limbs).get(c.limb.foot)??[],floor,terrain,.025);
    if(clearance<=0)continue;
    const target=c.limb.foot.getWorldPosition(new Vector3());target.y+=clearance;
-   const rotation=c.limb.foot.getWorldQuaternion(new Quaternion());
-   if(c.leg)this.solveLeg(rig,c.limb,target,c.rotation,c.weight);else solveLimb(c.limb,target,c.pole,rotation,.975);rig.rider.updateMatrixWorld(true);
+   if(c.leg)this.solveLeg(rig,c.limb,target,c.rotation,c.weight);else this.fitArm(rig,c.limb,target);rig.rider.updateMatrixWorld(true);
   }
  }
 }

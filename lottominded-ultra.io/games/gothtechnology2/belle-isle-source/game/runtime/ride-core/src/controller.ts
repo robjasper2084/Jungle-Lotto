@@ -237,8 +237,12 @@ export class RideController {
     const plantX=p.x+Math.cos(p.headingY)*.39+Math.sin(p.headingY)*.035,plantZ=p.z-Math.sin(p.headingY)*.39+Math.cos(p.headingY)*.035;
     this.terrain.sampleGround(plantX,plantZ,this.ahead,p.y);
     const safePlant=Math.abs(this.ahead.height-this.ground.height)<.08&&!this.ahead.offCourse;
-    p.stopFoot=damp(p.stopFoot,this.stoppedFor>.45&&safePlant?1:0,resting?7:24,dt);
-    if(p.stopFoot<.001)p.stopFoot=0;
+    // Progress in step time, then ease both contacts. An exponential
+    // release lifted the hip by a third of the step in the first 60 Hz frame.
+    const planting=this.stoppedFor>.45&&safePlant;
+    const phase=.5-Math.sin(Math.asin(clamp(1-2*p.stopFoot,-1,1))/3);
+    const step=clamp(phase+(planting?dt/.38:-dt/.245),0,1);
+    p.stopFoot=step*step*(3-2*step);
     p.stopFootX=plantX;p.stopFootY=this.ahead.height;p.stopFootZ=plantZ;
     if(absSpeed<.08&&throttle>=-.05){this.reverseReady=true;this.brakeLatch=false;}
     let requested=0;

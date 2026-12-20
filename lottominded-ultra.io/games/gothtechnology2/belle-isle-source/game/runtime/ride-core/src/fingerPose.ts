@@ -18,6 +18,11 @@ export class FingerPose {
    const weight=Math.max(0,Math.min(1,(Math.abs(speed)-3.2)/2.2))*.72;
    for(const j of this.joints)if(j.poses.MeleeFist)j.bone.quaternion.slerp(j.poses.MeleeFist,weight);
   }
+ /** Soft curl at rest, firmer under load and open for counterbalance. */
+ ride(left:number,right:number){
+  for(const j of this.joints)if(j.poses.MeleeFist)
+   j.bone.quaternion.slerp(j.poses.MeleeFist,Math.max(0,Math.min(.52,j.side==='Left'?left:right)));
+ }
  /** Ramp the authored curl with the actual handle contact. */
  holdHandle(left:boolean,weight:number){
   if(weight<=0)return;

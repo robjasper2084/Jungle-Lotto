@@ -110,10 +110,12 @@ export class UnicycleLook {
  // over a metre behind the pedals even when the controller is looking down.
  frame(eye:T.Vector3,aim:T.Vector3,forward:T.Vector3,weight:number){
   if(weight<=0)return;
-  this.delta.copy(this.target).addScaledVector(forward,.55);
-  this.delta.y=eye.y-.18;
+  // Keep the handle between the knees and the toes just beyond it. Aim
+  // nearer the contact patch than the eye, including at maximum bank.
+  this.delta.copy(this.target).addScaledVector(forward,.59);
+  this.delta.y=eye.y-.34;
   eye.lerp(this.delta,weight);
-  this.delta.copy(this.target).addScaledVector(forward,.415).sub(eye).normalize();
+  this.delta.copy(this.target).addScaledVector(forward,.27).sub(eye).normalize();
   aim.sub(eye).normalize().lerp(this.delta,weight).normalize().multiplyScalar(15).add(eye);
  }
 }
