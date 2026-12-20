@@ -3,8 +3,11 @@ import {BelleMusicPlayer} from './belleMusicPlayer.ts';
 import {BelleWheelAudio} from './belleWheelAudio.ts';
 import {BELLE_MUSIC} from './belleMusicCatalog.ts';
 import {CadillacHorn,TrunkMediaOutput,playAcceptedTrunkHorn,type TrunkSpeakerFrame} from './cadillacAudio.ts';
+import type {RideRadio} from './rideRadio.ts';
 import './belleAudio.css';
 import type {HydraulicSoundFrame} from './cadillacHydraulics.ts';
+
+type TrunkRadio=Pick<RideRadio,'playing'|'trunkBass'>;
 
 export function createBelleAudio(){
  const storage=()=>{try{return localStorage;}catch{return null;}};
@@ -26,7 +29,7 @@ export function createBelleAudio(){
  <p>Checkpoint and finish chimes keep their existing separate Gate sounds setting. Hoverbike engine and nature sound controls are unchanged.</p>
  <p id="belle-audio-status" role="status" aria-live="polite">Press Start to ride with music. Use Music or Mute to turn it off.</p>`;
  const host=document.getElementById('settings');
- if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{horn(_cadillac:boolean){},update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;radioPlaying?:boolean;car?:import('./vehicleSamples.ts').CarSound;hydraulics?:HydraulicSoundFrame},_now?:number){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
+ if(!host){console.warn('Belle audio settings dialog is unavailable. Riding remains usable.');return{horn(_cadillac:boolean){},update(_pose:WheelAudioPose,_state:{active:boolean;wheel:boolean;boat?:BoatAudioPose;radioPlaying?:boolean;car?:import('./vehicleSamples.ts').CarSound;hydraulics?:HydraulicSoundFrame},_now?:number){},setTrunkSpeaker(_frame:TrunkSpeakerFrame|null){},trunkBass(_radio:TrunkRadio,_active:boolean,_inside:boolean){return 0;},trunkOpened(_gesture:Event&{repeat?:boolean}){return Promise.resolve(false);},setVehicleEffects(_enabled:boolean,_gesture:Event){},get effectsEnabled(){return false;},get effectsVolume(){return 0;},silence(){},dispose(){}};}
  host.append(panel);
  const get=<T extends HTMLElement>(id:string)=>panel.querySelector<T>('#'+id)!;
  const status=get('belle-audio-status'),track=get<HTMLSelectElement>('belle-track');
@@ -39,6 +42,7 @@ export function createBelleAudio(){
   for(const [id,key]of [['belle-music-volume','musicVolume'],['belle-effects-volume','effectsVolume'],['belle-warning-volume','warningVolume']] as const){
    const input=get<HTMLInputElement>(id);input.value=String(Math.round(prefs[key]*100));input.parentElement!.querySelector('output')!.textContent=input.value+'%';
   }
+  if(!prefs.music||!prefs.musicVolume||!prefs.effects||!prefs.effectsVolume)soundtrack.stopBass();
   track.value=prefs.track;music.configure(prefs.music,prefs.musicVolume,prefs.track);
  };
  const unlock=()=>{
@@ -56,7 +60,7 @@ export function createBelleAudio(){
  get('belle-music-retry').addEventListener('click',event=>{if(event.isTrusted)unlock();});
  get('belle-audio-mute').addEventListener('click',()=>{prefs={...prefs,music:false,effects:false,warnings:false};synchronize();effects.silence();horn.silence();save();status.textContent='Music, vehicle effects and warning beeps muted.';});
  const gesture=(event:Event)=>{if(event.isTrusted&&!(event instanceof KeyboardEvent&&event.repeat))unlock();};
- const suspend=()=>{music.setActive(false);effects.silence();horn.setActive(false);horn.silence();lastSample=-Infinity;};
+ const suspend=()=>{soundtrack.stopBass();music.setActive(false);effects.silence();horn.setActive(false);horn.silence();lastSample=-Infinity;};
  const visibility=()=>{if(document.hidden)suspend();};
  // No polling timer and no second animation loop. Audio follows the actual game frame.
  document.addEventListener('click',gesture,{capture:true});document.addEventListener('keydown',gesture,{capture:true});
@@ -76,6 +80,13 @@ export function createBelleAudio(){
   horn(cadillac:boolean){
    if(disposed||!unlocked||!prefs.effects||document.hidden||!document.hasFocus())return;
    effects.horn(cadillac,prefs.effectsVolume);
+  },
+  trunkBass(radio:TrunkRadio,active:boolean,inside:boolean){
+   const audible=active&&!disposed&&unlocked&&!!trunkFrame&&!document.hidden&&document.hasFocus();
+   const volume=prefs.effects?prefs.effectsVolume:0;
+   const tuner=radio.trunkBass(audible&&radio.playing,inside,volume);
+   const score=soundtrack.trunkBass(audible&&!radio.playing&&prefs.music&&prefs.musicVolume>0,inside,volume);
+   return Math.max(tuner,score);
   },
   setTrunkSpeaker(frame:TrunkSpeakerFrame|null){trunkFrame=frame;soundtrack.setFrame(frame);if(!frame)horn.setActive(false);},
   trunkOpened(gesture:Event&{repeat?:boolean}){return playAcceptedTrunkHorn(horn,gesture,{trunkPresent:!!trunkFrame,unlocked,visible:!document.hidden,focused:document.hasFocus(),dialogOpen:!!document.querySelector('dialog[open]'),enabled:prefs.effects,volume:prefs.effectsVolume});},

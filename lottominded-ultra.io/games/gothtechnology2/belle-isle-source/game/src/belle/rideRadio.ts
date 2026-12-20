@@ -4,6 +4,7 @@ import {TrunkSpeakerBus,type TrunkSpeakerFrame} from './cadillacAudio.ts';
 import {stations,RadioTransport,radioLevel,refreshStreams,outOfRange,scannerTrack,detroitDispatchPlayer,type Track,type Broadcast} from './detroitRadio.ts';
 import './rideMedia.css';
 import {RadioFace} from './radioFace.ts';
+import {RadioBass,bassDb,bassLimit} from './radioBass.ts';
 
 export class RideRadio {
  private raceDocked=false;
@@ -17,6 +18,8 @@ export class RideRadio {
  private player=new Audio();
  private context?:AudioContext;
  private output?:GainNode;
+ private bass?:RadioBass;
+ private bassGain=0;
  private speaker?:TrunkSpeakerBus;
  private trunkFrame:TrunkSpeakerFrame|null=null;
  private root=document.createElement('section');
@@ -90,6 +93,22 @@ export class RideRadio {
   this.volume.type='range';this.volume.min='0';this.volume.max='1';this.volume.step='.02';this.volume.value='.45';
   try{this.volume.value=localStorage.getItem('belle-radio-volume')||'.45';}catch{}
   this.volume.setAttribute('aria-label','Radio volume');this.volume.oninput=()=>this.saveVolume();volumeLabel.append(this.volume);
+  const bassLabel=document.createElement('label'),bass=document.createElement('input'),readout=document.createElement('span');
+  bassLabel.textContent='Bass ';bass.type='range';bass.min=String(-bassLimit);bass.max=String(bassLimit);bass.step='1';
+  bass.setAttribute('aria-label','Radio bass');
+  const showBass=(value:number)=>{
+   this.bassGain=bassDb(value);bass.value=String(this.bassGain);
+   readout.textContent=(this.bassGain>0?'+':'')+this.bassGain+' dB';
+   bass.setAttribute('aria-valuetext',readout.textContent);
+  };
+  try{showBass(Number(localStorage.getItem('belle-radio-bass')));}catch{showBass(0);}
+  bass.oninput=()=>{
+   showBass(Number(bass.value));this.bass?.setGain(this.bassGain);
+   try{localStorage.setItem('belle-radio-bass',bass.value);}catch{}
+  };
+  // Return driving keys after a drag. Keyboard adjustments keep slider focus.
+  bass.onpointerup=()=>{if(this.dashboard)this.face.summary.focus({preventScroll:true});};
+  bassLabel.append(readout,bass);
   this.status.setAttribute('role','status');this.status.className='station-status';
   const stop=button('Stop',()=>this.transport.pause());
   this.seek=button('Seek',()=>{
@@ -129,7 +148,7 @@ export class RideRadio {
   setup.setAttribute('aria-expanded','false');setup.setAttribute('aria-controls',form.id);
   form.append(url,listen,hint);
   this.scanner.append(caption,dispatch,setup,help,form);
-  details.append(summary,heading,bank,this.scanner,this.status,this.list,volumeLabel,label,this.remove,this.seek,stop,close);
+  details.append(summary,heading,bank,this.scanner,this.status,this.list,volumeLabel,bassLabel,label,this.remove,this.seek,stop,close);
   details.ontoggle=()=>{if(!details.open)this.libraryOpen=false;};
   this.root.onkeydown=e=>{
    if(this.dashboard)return; // The in-dash controls handle Escape and share driving keys.
@@ -151,6 +170,7 @@ export class RideRadio {
  }
  private sync(){
   const {signal,identity,track}=this.transport,st=track.station;
+  if(signal!=='Playing'&&signal!=='Live')this.speaker?.stopBass();
   if(this.seekRemaining&&signal==='Signal lost'&&--this.seekRemaining>0){
    queueMicrotask(()=>{if(this.seekRemaining)this.seekNext();});
    return;
@@ -176,13 +196,15 @@ export class RideRadio {
    this.output=this.context.createGain();this.output.gain.value=0;
    this.face.connect(this.context,this.output);
    this.speaker=new TrunkSpeakerBus(this.context,'HRTF');
-   source.connect(compressor);compressor.connect(this.output);this.output.connect(this.speaker.input);
+   this.bass=new RadioBass(this.context,this.bassGain);
+   source.connect(this.bass.shelf);this.bass.shelf.connect(compressor);
+   compressor.connect(this.output);this.output.connect(this.speaker.input);
    this.speaker.output.connect(this.context.destination);this.speaker.setFrame(this.trunkFrame);this.level();
   }
   await this.context.resume();
  }
  private saveVolume(){try{localStorage.setItem('belle-radio-volume',this.volume.value);}catch{}this.level();}
- private level(){if(this.context&&this.output)this.output.gain.setTargetAtTime(radioLevel(Number(this.volume.value),this.hazard)*(this.submerged?.64:1),this.context.currentTime,.12);}
+ private level(){if(!this.volumeLevel)this.speaker?.stopBass();if(this.context&&this.output)this.output.gain.setTargetAtTime(radioLevel(Number(this.volume.value),this.hazard)*(this.submerged?.64:1),this.context.currentTime,.12);}
  private toggle(){this.transport.toggle();if(!this.root.closest('dialog'))this.canvas.focus();}
  private select(index:number,play?:boolean){
   this.seekRemaining=0;
@@ -262,9 +284,14 @@ export class RideRadio {
   this.distant=!!frame&&outOfRange(frame.source,frame.listener);
   this.trunkFrame=frame;this.speaker?.setFrame(frame);
  }
+ trunkBass(active:boolean,inside:boolean,effects:number){
+  const enabled=active&&this.playing&&this.volumeLevel>0&&(this.signal==='Playing'||this.signal==='Live');
+  return this.speaker?.trunkBass(this.player,enabled,inside,effects)??0;
+ }
  capture(){return this.speaker?.capture();}
  dispose(){
   this.face.dispose();
+  this.bass?.dispose();this.bass=undefined;
   document.getElementById('belle-audio-mute')?.removeEventListener('click',this.onMute);
   document.removeEventListener('visibilitychange',this.onVisibility);window.removeEventListener('pagehide',this.onPageHide);
   this.transport.dispose();this.tracks.forEach(t=>{if(!t.station)URL.revokeObjectURL(t.url);});

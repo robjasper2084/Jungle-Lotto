@@ -72,6 +72,13 @@ export function projectRecoveryRunner(source){
   // every original test, deadline and collision assertion stays protected.
   ["entryPoints:['src/belle/secureRandomUuid.test.ts',", "entryPoints:["],
   ["'--test','.test/secureRandomUuid.test.mjs',", "'--test',"],
+  // Preserve the original runner hash and require the complete Cadillac suite.
+  ["'src/belle/cadillacRide.test.ts','src/belle/hydraulicAudio.test.ts','src/belle/fleetFinish.test.ts',",
+   "'src/belle/cadillacRide.test.ts',"],
+  ["'.test/cadillacRide.test.mjs','.test/hydraulicAudio.test.mjs','.test/fleetFinish.test.mjs',",
+   "'.test/cadillacRide.test.mjs',"],
+  ["'src/belle/cadillacTrunk.test.mjs','src/belle/radioBass.test.mjs','src/belle/hydraulicTrunk.test.mjs','src/belle/fleetwoodDisplay.test.mjs','src/belle/cadillacUnderbody.test.mjs',",
+   "'src/belle/cadillacTrunk.test.mjs',"],
   ["'src/belle/openDialogState.test.ts','src/belle/staticLocalTransform.test.ts','src/belle/staticSceneryTransforms.test.ts',", "'src/belle/openDialogState.test.ts',"],
   ["'src/belle/sharedGeometryBuffers.test.mjs','src/belle/shadowMatrixCache.test.mjs',",
    "'src/belle/sharedGeometryBuffers.test.mjs',"],

@@ -105,16 +105,31 @@ export class CadillacAccess{
   private readonly sources:Source[]=[];
   private readonly owned=new Set<T.BufferGeometry>();
   private mask=0;
+  private lidFlex=0;
+  private lidFinish?:T.Material;
   private reason:CadillacAccessReason|undefined;
   private disposed=false;
   private readonly body:T.Object3D;
-  constructor(body:T.Object3D){
+  private readonly hydraulic?:{trunkLid:T.Group;setOpen(progress:number,flex?:number):void;dispose():void};
+  constructor(body:T.Object3D,hydraulic?:CadillacAccess['hydraulic']){
     this.body=body;
+    this.hydraulic=hydraulic;
     const create=(name:CadillacPanel):Panel=>{
       const fit=CADILLAC_ACCESS_FIT[name],group=new T.Group();group.name=fit.name;group.position.fromArray(fit.hinge);group.visible=false;body.add(group);
       return {group,bounds:new T.Box3(),samples:[],radius:0,open:false,progress:0,triangles:0};
     };
     this.panels={trunk:create('trunk'),rearLeft:create('rearLeft'),rearRight:create('rearRight')};
+    if(hydraulic){
+      const panel=this.panels.trunk;
+      panel.group.removeFromParent();
+      this.trunkLid=panel.group=hydraulic.trunkLid;
+      this.trunkLid.traverse(o=>{if(o instanceof T.Mesh&&o.name.startsWith('Deck_'))panel.triangles+=o.geometry.index.count/3;});
+      // Cover the full red deck, including the rolled lip and vertical rear
+      // panel, in local hinge space. Terrain checks use the same swept grid.
+      panel.bounds.set(new T.Vector3(-.75,-.43,-1.22),new T.Vector3(.75,.04,.03));
+      this.samplePanel(panel);
+      return;
+    }
     this.trunkLid=this.panels.trunk.group;
     body.updateWorldMatrix(true,true);
     const inverseBody=body.matrixWorld.clone().invert(),point=new T.Vector3();
@@ -134,6 +149,12 @@ export class CadillacAccess{
         }
         source.mask|=bits[name];
         const split=this.indexGeometry(geometry,indices),child=new T.Mesh(split,mesh.material);
+        // The exterior shell is single sided. Give the open deck lid a
+        // painted underside behind the sign without changing shared paint.
+        if(name==='trunk'&&meshName==='Coachwork_4'&&!Array.isArray(mesh.material)){
+          const paint:T.Material=mesh.material.clone();
+          paint.side=T.DoubleSide;child.material=this.lidFinish=paint;
+        }
         child.name=panel.group.name+'_'+meshName;child.castShadow=mesh.castShadow;child.receiveShadow=mesh.receiveShadow;
         child.matrix.multiplyMatrices(new T.Matrix4().makeTranslation(-panel.group.position.x,-panel.group.position.y,-panel.group.position.z),toBody);
         child.matrix.decompose(child.position,child.quaternion,child.scale);
@@ -143,14 +164,18 @@ export class CadillacAccess{
     }
     for(const name of names){
       const panel=this.panels[name];if(!panel.triangles)throw new Error('Cadillac panel geometry missing: '+name);
+      this.samplePanel(panel);
+    }
+  }
+  private samplePanel(panel:Panel){
       // A coarse solid grid deliberately includes empty window/cavity space.
       // Each sphere covers its grid cell; short swept arcs cover between poses.
       const size=panel.bounds.getSize(new T.Vector3()),steps=size.toArray().map(length=>Math.max(1,Math.ceil(length/.24)));
       const spacing=size.toArray().map((length,i)=>length/steps[i]);panel.radius=Math.hypot(...spacing)/2+.006;
       for(let x=0;x<=steps[0];x++)for(let y=0;y<=steps[1];y++)for(let z=0;z<=steps[2];z++)
         panel.samples.push(new T.Vector3(panel.bounds.min.x+x*spacing[0],panel.bounds.min.y+y*spacing[1],panel.bounds.min.z+z*spacing[2]));
-    }
   }
+  private angle(name:CadillacPanel){return this.hydraulic&&name==='trunk'?1.138:CADILLAC_ACCESS_FIT[name].angle;}
   private indexGeometry(source:T.BufferGeometry,indices:number[]|Uint16Array|Uint32Array){
     const geometry=new T.BufferGeometry();for(const [name,attribute]of Object.entries(source.attributes))geometry.setAttribute(name,attribute);
     geometry.setIndex(Array.isArray(indices)?indices:new T.BufferAttribute(indices,1));geometry.name=source.name+' access indices';
@@ -191,6 +216,7 @@ export class CadillacAccess{
     this.clear('trunk',1,terrain,referenceY);
   }
   private setMask(mask:number){
+    if(this.hydraulic){this.hydraulic.setOpen(this.trunkProgress,this.lidFlex);this.mask=mask&1;return;}
     if(mask===this.mask)return;this.mask=mask;
     for(const source of this.sources){
       const relevant=mask&source.mask;
@@ -204,7 +230,7 @@ export class CadillacAccess{
    * solver. No mesh scans or collision queries are done during steady driving. */
   private clear(name:CadillacPanel,target:number,terrain:CarGround,referenceY:number){
     const panel=this.panels[name],fit=CADILLAC_ACCESS_FIT[name];this.body.updateWorldMatrix(true,false);
-    const from=panel.progress*fit.angle,to=target*fit.angle,steps=Math.max(1,Math.ceil(Math.abs(to-from)/.085));
+    const from=panel.progress*this.angle(name),to=target*this.angle(name),steps=Math.max(1,Math.ceil(Math.abs(to-from)/.085));
     const rotation=new T.Matrix4(),transform=new T.Matrix4(),previous=panel.samples.map(()=>new T.Vector3()),point=new T.Vector3(),direction=new T.Vector3();
     const radius=panel.radius+.003;
     // Scope one synchronous sweep to the car. The terrain falls back to
@@ -214,7 +240,7 @@ export class CadillacAccess{
     for(let step=0;step<=steps;step++){
       const angle=T.MathUtils.lerp(from,to,step/steps);
       if(fit.axis==='x')rotation.makeRotationX(angle);else rotation.makeRotationY(angle);
-      transform.makeTranslation(fit.hinge[0],fit.hinge[1],fit.hinge[2]).multiply(rotation).premultiply(this.body.matrixWorld);
+      transform.makeTranslation(panel.group.position).multiply(rotation).premultiply(this.body.matrixWorld);
       for(let i=0;i<panel.samples.length;i++){
         point.copy(panel.samples[i]).applyMatrix4(transform);
         if(blocked(point.x,point.z,radius)||point.y<terrain.height(point.x,point.z,referenceY)+radius)return false;
@@ -228,6 +254,7 @@ export class CadillacAccess{
     return true;
   }
   toggle(name:CadillacPanel,terrain:CarGround,referenceY:number):CadillacAccessResult{
+    if(this.hydraulic&&name!=='trunk')return this.reject('unavailable');
     const panel=this.panels[name],opening=!panel.open;
     if(this.disposed)return this.reject('unavailable',opening);
     if(!this.clear(name,Number(opening),terrain,referenceY))return this.reject('blocked',opening);
@@ -240,12 +267,21 @@ export class CadillacAccess{
       if(!this.clear(name,0,terrain,referenceY)){this.reason='blocked';return false;}
     for(const name of names)this.panels[name].open=false;this.reason=undefined;this.refreshMask();return true;
   }
-  private refreshMask(){this.setMask(names.reduce((mask,name)=>mask|(this.panels[name].open||this.panels[name].progress>0?bits[name]:0),0));}
+  private refreshMask(){this.setMask(names.reduce((mask,name)=>mask|(this.panels[name].open||this.panels[name].progress>0?bits[name]:0),this.lidFlex?bits.trunk:0));}
+  // Borrow the split lid while the latch vibrates. Leave access, parking
+  // interlocks, clearance tests and the networked opening angle unchanged.
+  setLidFlex(angle:number){
+    if(this.disposed)return;
+    const changed=!!angle!==!!this.lidFlex;
+    this.lidFlex=angle;
+    this.trunkLid.rotation.x=this.trunkProgress*this.angle('trunk')+angle;
+    if(changed)this.refreshMask();
+  }
   update(dt:number,reduced:boolean){
     const blend=reduced?1:1-Math.exp(-T.MathUtils.clamp(Number.isFinite(dt)?dt:0,0,.12)*8);
     for(const name of names){const panel=this.panels[name],target=Number(panel.open);panel.progress=T.MathUtils.lerp(panel.progress,target,blend);
       if(Math.abs(panel.progress-target)<.0001)panel.progress=target;
-      panel.group.rotation[CADILLAC_ACCESS_FIT[name].axis]=panel.progress*CADILLAC_ACCESS_FIT[name].angle||0;
+      panel.group.rotation[CADILLAC_ACCESS_FIT[name].axis]=panel.progress*this.angle(name)||0;
     }
     this.refreshMask();
   }
@@ -253,20 +289,20 @@ export class CadillacAccess{
   present(progress:readonly [number,number,number]){
     names.forEach((name,i)=>{
       const panel=this.panels[name];
-      panel.progress=progress[i];panel.open=progress[i]===1;
-      panel.group.rotation[CADILLAC_ACCESS_FIT[name].axis]=panel.progress*CADILLAC_ACCESS_FIT[name].angle||0;
+      panel.progress=this.hydraulic&&i?0:progress[i];panel.open=panel.progress===1;
+      panel.group.rotation[CADILLAC_ACCESS_FIT[name].axis]=panel.progress*this.angle(name)||0;
     });
     this.refreshMask();
   }
-  reset(){for(const name of names){const panel=this.panels[name];panel.open=false;panel.progress=0;panel.group.rotation.set(0,0,0);}this.reason=undefined;this.setMask(0);}
+  reset(){this.lidFlex=0;for(const name of names){const panel=this.panels[name];panel.open=false;panel.progress=0;panel.group.rotation.set(0,0,0);}this.reason=undefined;this.setMask(0);}
   get trunkProgress(){return this.panels.trunk.progress;}
   get held(){return names.some(name=>this.panels[name].open||this.panels[name].progress>0);}
   snapshot():CadillacAccessSnapshot{
-    const state=(name:CadillacPanel)=>({open:this.panels[name].open,progress:this.panels[name].progress,angle:this.panels[name].progress*CADILLAC_ACCESS_FIT[name].angle||0});
+    const state=(name:CadillacPanel)=>({open:this.panels[name].open,progress:this.panels[name].progress,angle:this.panels[name].progress*this.angle(name)||0});
     return{trunk:state('trunk'),rearLeft:state('rearLeft'),rearRight:state('rearRight'),held:this.held,...(this.reason?{reason:this.reason}:{})};
   }
-  diagnostics(){return{...this.snapshot(),sourceSha256:selections.sourceSha256,selection:'original triangle indices; source attributes retained',
-    collision:'parked conservative swept-panel clearance',panels:Object.fromEntries(names.map(name=>{const p=this.panels[name];return[name,{triangles:p.triangles,hinge:[...CADILLAC_ACCESS_FIT[name].hinge],axis:CADILLAC_ACCESS_FIT[name].axis,bounds:{min:p.bounds.min.toArray(),max:p.bounds.max.toArray()},clearanceSamples:p.samples.length,clearanceRadius:p.radius}];})),
+  diagnostics(){return{...this.snapshot(),sourceSha256:this.hydraulic?'ebc82ba962113502819af92761545b6bc88f3622814c4c04133ac0761eaa345d':selections.sourceSha256,selection:'original triangle indices; source attributes retained',
+    collision:'parked conservative swept-panel clearance',panels:Object.fromEntries(names.filter(name=>!this.hydraulic||name==='trunk').map(name=>{const p=this.panels[name];return[name,{triangles:p.triangles,hinge:p.group.position.toArray(),axis:CADILLAC_ACCESS_FIT[name].axis,bounds:{min:p.bounds.min.toArray(),max:p.bounds.max.toArray()},clearanceSamples:p.samples.length,clearanceRadius:p.radius}];})),
     activeMask:this.mask,cachedIndexGeometries:this.owned.size};}
-  dispose(){if(this.disposed)return;this.reset();for(const panel of Object.values(this.panels))panel.group.removeFromParent();for(const geometry of this.owned)geometry.dispose();this.owned.clear();this.disposed=true;}
+  dispose(){if(this.disposed)return;this.reset();this.hydraulic?.dispose();this.lidFinish?.dispose();for(const panel of Object.values(this.panels))panel.group.removeFromParent();for(const geometry of this.owned)geometry.dispose();this.owned.clear();this.disposed=true;}
 }

@@ -23,7 +23,8 @@ test('local Ghoulies choice stays on offshore, including save, reload and shared
  assert.equal(saved.appearance('offshore')?.wear,.16);
 });
 test('both hull UV directions, deck, original finish and live rig survive the GLB export',async()=>{
- const src=await readFile(new URL('../../public/belle/vehicles/speedboat.glb',import.meta.url));
+ // run-tests.mjs bundles this test in .test/ and runs it from the game root.
+ const src=await readFile('public/belle/vehicles/speedboat.glb');
  const root=fitRiverFinish((await new GLTFLoader().parseAsync(Uint8Array.from(src).buffer,'')).scene);
  const node=(n:string)=>root.getObjectByName(n)!;
  const rig=installOffshoreRig(root);
@@ -69,6 +70,32 @@ test('mirrors follow vehicle heading, remain independent of camera orbit and rel
  const dispose=mountCarGlass(body,true,left,right);assert.equal(body.children.length,3);
  assert(left.getObjectByName('Left mirror glass'));assert(right.getObjectByName('Right mirror glass'));dispose();
  assert(!left.children.length&&!right.children.length);assert.equal(body.children.length,2);
+});
+test('both Fleetwoods use the inside windshield mirror without a second floating copy',()=>{
+ const cabin=new T.Group(),scene=new T.Scene(),pose={x:0,y:1,z:0,headingY:0},passes:string[]=[];
+ scene.add(cabin);
+ const remove=mountCarGlass(cabin,false);
+ let target:T.WebGLRenderTarget|null=null;
+ const renderer=Object.assign(Object.create(T.WebGLRenderer.prototype),{
+  domElement:{dataset:{}},autoClear:true,shadowMap:{autoUpdate:true,needsUpdate:false},
+  info:{autoReset:true,render:{calls:0,triangles:0,lines:0,points:0}},
+  getRenderTarget:()=>target,setRenderTarget:(next:T.WebGLRenderTarget|null)=>{target=next;},
+  getViewport:(v:T.Vector4)=>v.set(0,0,1140,700),
+  render:()=>passes.push(target?'rear':'hud')
+ });
+ try{
+  const center=cabin.getObjectByName('Rearview mirror glass') as T.Mesh<T.PlaneGeometry,T.ShaderMaterial>;
+  assert.deepEqual(center.position.toArray(),[.235,1.296,.561]);
+  const forward=new T.Vector3(0,0,1).applyQuaternion(center.quaternion);
+  assert(forward.dot(new T.Vector3(.43,1.23,.19).sub(center.position).normalize())>.9);
+  assert(cabin.getObjectByName('Rearview mirror housing')&&cabin.getObjectByName('Rearview mirror stem'));
+  drawMirrors(renderer,scene,pose,'cadillac',3.35,1.22);
+  assert.deepEqual(passes,['rear']);assert(center.visible&&center.material.uniforms.feed.value);
+  for(const side of ['Left','Right'])assert(cabin.getObjectByName(side+' mirror glass')?.visible);
+  drawMirrors(renderer,scene,pose,'car',3.35,1.22);
+  assert.deepEqual(passes,['rear','rear','hud']);
+ }finally{remove();disposeMirrors(renderer);}
+ assert.equal(cabin.children.length,0);
 });
 test('co-op hides mirrors only for electric unicycles, independently for each seat',()=>{
  for(const {id,adapter} of VEHICLES){

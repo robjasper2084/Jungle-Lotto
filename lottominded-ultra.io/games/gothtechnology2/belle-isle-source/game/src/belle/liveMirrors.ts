@@ -25,25 +25,45 @@ export function mountCarGlass(cabin:T.Object3D,road:boolean,driver?:T.Object3D,p
     #include <colorspace_fragment>
    }`
   });
-  const width=side?(road?.166:.121):.238,height=side?(road?.095:.070):.062;
+  const width=side?(road?.166:.126):road?.238:.232,height=side?(road?.095:.073):road?.062:.067;
   const screen=new T.Mesh(new T.PlaneGeometry(width,height),mat);
   screen.name=side?(sign>0?'Left mirror glass':'Right mirror glass'):'Rearview mirror glass';
-  screen.position.set(side?sign*(road?.891:.93):0,side?(road?1.144:1.029):(road?1.306:1.34),side?(road?.605:(sign===1?.65:.657)):(road?.379:.78));
-  screen.rotation.y=Math.PI+(side?sign*(road?.127:.155):0);
+  if(road){
+   screen.position.set(sign*.891,side?1.144:1.306,side?.605:.379);
+   screen.rotation.y=Math.PI+sign*.127;
+  }else if(side){
+   screen.position.set(sign>0?.928:-.932,1.029,sign>0?.642:.649);
+   screen.rotation.y=Math.PI+sign*.15;
+  }else{
+   // Both Fleetwoods share silver cabin coordinates. The inner glass at
+   // y=1.34 is only 615 mm forward. Aim the mirror back at the driver.
+   screen.position.set(.235,1.296,.561);
+   screen.rotation.set(.12,Math.PI-.085,0,'YXZ');
+  }
   const parent=holder??cabin;
   if(parent!==cabin)screen.position.sub(parent.position);
   parent.add(screen);screen.visible=false;parts.push(screen);glass.add(screen);
  };
  mount(0);mount(1,driver);mount(-1,passenger);
- const fixtures:T.Mesh<T.BoxGeometry,T.MeshStandardMaterial>[]=[];
+ const fixtures:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>[]=[];
  if(!road){
-  // The red cabin is already registered in Fleetwood coordinates.
-  const fixture=(w:number,h:number,d:number,y:number,z:number)=>{
+  const fixture=(name:string,w:number,h:number,d:number)=>{
    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0x11151d,roughness:.36}));
-   mesh.position.set(0,y,z);cabin.add(mesh);fixtures.push(mesh);
+   mesh.name=name;cabin.add(mesh);fixtures.push(mesh);return mesh;
   };
-  fixture(.252,.077,.024,1.34,.794);
-  fixture(.016,.095,.021,1.415,.797);
+  const face=parts[0],shell=fixture('Rearview mirror housing',.252,.077,.024);
+  shell.position.copy(face.position);
+  shell.quaternion.copy(face.quaternion);
+  shell.translateZ(-.014);
+  // Scribe the stem against the inside windshield slope. Its lower end
+  // enters the housing, behind the screen, without piercing the roof.
+  const stem=fixture('Rearview mirror stem',.022,.040,.014);
+  stem.position.set(face.position.x,1.345,.576);
+  const positions=stem.geometry.getAttribute('position');
+  for(let i=0;i<positions.count;i++){
+   if(positions.getY(i)>0)positions.setY(i,.020-positions.getZ(i)/1.15);
+  }
+  stem.geometry.computeVertexNormals();
  }
  return ()=>{for(const mesh of fixtures){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}for(const mesh of parts){glass.delete(mesh);mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}};
 }
@@ -239,7 +259,10 @@ export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,
    canvas.dataset.mirrorFrame=String(++rig.frames);
   }
   rig.material.uniforms.ratio.value=rig.size.z/rig.size.w;
-  if(mode==='car')for(const mesh of glass){mesh.visible=true;mesh.material.uniforms.feed.value=rig.target.texture;}
+  if(mode==='car'||mode==='cadillac')for(const mesh of glass){mesh.visible=true;mesh.material.uniforms.feed.value=rig.target.texture;}
+  // The Fleetwood's glass already displays all three views. Never draw a
+  // second, screen-space mirror above the roof or over the windshield.
+  if(mode==='cadillac')return;
   const narrow=rig.size.z<930;
   const padding=mode==='car'&&!narrow?14:narrow?86:72;
   rig.material.uniforms.inset.value=split?.062:Math.min(.41,2*padding/rig.size.w);

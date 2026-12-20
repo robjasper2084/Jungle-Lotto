@@ -2,6 +2,7 @@ import './cadillacControls.css';
 
 export type CadillacControlAction='driver'|'frontRight'|'roof'|'show'|'trunk'|'rear-left'|'rear-right'|'trunk-view';
 export type CadillacControlState={
+ pumps?:boolean;
  sport?:boolean;driver?:boolean;passenger?:boolean;roof?:boolean;visible:boolean;parked:boolean;trunk:boolean;rearLeft:boolean;rearRight:boolean;trunkView:boolean;sounds:boolean;
 };
 type Result={accepted:boolean;reason?:string;message?:string};
@@ -49,6 +50,7 @@ export class CadillacControls{
  key(event:KeyboardEvent){
   const state=this.hooks.state();
   const action=shortcuts[event.code]??(state.sport?sportKeys[event.code]:undefined);
+  if(state.pumps&&(action==='rear-left'||action==='rear-right'))return false;
   if(!action||!state.visible||event.ctrlKey||event.metaKey||event.altKey)return false;
   event.preventDefault();if(!event.repeat)this.command(action,event);return true;
  }
@@ -73,6 +75,7 @@ export class CadillacControls{
   this.root.hidden=!state.visible;
   if(!state.visible){this.feedback.hidden=true;return;}
   this.sound.checked=state.sounds;
+  for(const id of ['rear-left','rear-right'] as const)this.buttons.get(id)!.hidden=!!state.pumps;
   this.root.querySelector('h3')!.textContent=state.sport?'2010 Chrysler 300S · body controls':'Cadillac · trunk & rear doors';
   for(const k of sportActions)this.buttons.get(k)!.hidden=!state.sport;
   const labels:[CadillacControlAction,string,boolean][]=[
@@ -90,7 +93,8 @@ export class CadillacControls{
     ['show',(all?'Close all':'Open all')+' · J',all]);
   }
   for(const [action,label,pressed]of labels){const button=this.buttons.get(action)!;button.textContent=label;button.setAttribute('aria-pressed',String(pressed));button.disabled=action!=='roof'&&!state.parked;}
-  this.note.textContent=state.sport?'Stop for doors and trunk. J operates all panels. U slides the roof at any speed. C shows the speakers.':state.parked?'T opens the trunk, 1 and 2 open the rear doors, and C shows the sound system. Open panels stay open when you drive.':'Brake to a stop to open or close the trunk and rear doors.';
+  if(state.pumps)this.root.querySelector('h3')!.textContent='Cadillac · Hydraulic pump display';
+  this.note.textContent=state.pumps?'Stop and press T to open the trunk. Press C to inspect the three hydraulic pumps.':state.sport?'Stop for doors and trunk. J operates all panels. U slides the roof at any speed. C shows the speakers.':state.parked?'T opens the trunk, 1 and 2 open the rear doors, and C shows the six-speaker system. Open panels stay open when you drive.':'Brake to a stop to open or close the trunk and rear doors.';
  }
  private announce(message:string){
   if(this.timer)clearTimeout(this.timer);this.feedback.textContent=message;this.feedback.hidden=false;

@@ -1,4 +1,39 @@
 {
+  "cadillacPagesRepair20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "162000fe34e5b1feaa96602a70d59277788b9090",
+    "node": "24.16.0",
+    "affectedSuitesPassed": 3,
+    "testsPassed": 30,
+    "typecheckPassed": true,
+    "physicalIpadVerified": false,
+    "productionReleaseVerified": false
+  },
+  "cadillacSuspensionStereo20261220": {
+    "model": "GPT-6 Codex",
+    "base": "c08ebbc804d700080251450a987614d945c8e453",
+    "bundleSha256": "124f532a9dcdf18a03646fc4fed025fe150adb1afc94c12028e2d132ee1e604f",
+    "hardware": "Windows Chrome D3D11 RTX 3080",
+    "method": "Local Pages-mode game with static asset fixture. High Onewheel profile and separate Cadillac functional checks",
+    "tests": 184,
+    "poses": {
+      "silver": 85,
+      "red": 579
+    },
+    "redClearanceMm": {
+      "tire": 20.86,
+      "pavement": 10.99,
+      "poses": 48
+    },
+    "seconds": 90.001,
+    "frames": 5244,
+    "p95Ms": 16.8,
+    "maxMs": 283.4,
+    "over250Ms": 1,
+    "gpsPassed": true,
+    "physicalIpadVerified": false,
+    "productionReleaseVerified": false
+  },
   "raceDayStartup20261220": {
     "model": "GPT-6 Codex",
     "source": "15e3581b",

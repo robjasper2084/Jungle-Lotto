@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {cadillacModel} from './cadillacRide.ts';
+import {cadillacModel,fitCadillacPreview} from './cadillacRide.ts';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {createVehicleModel,type VehicleModel} from './vehicles/models.ts';
 
@@ -11,6 +11,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  let work:ReturnType<typeof setTimeout>|undefined,pending=false,preparation:AbortController|undefined;
  let ownedContext:WebGL2RenderingContext|null=null;
  let ownedRenderer:T.WebGLRenderer|undefined,ownedGeometry:T.CylinderGeometry|undefined,ownedMaterial:T.MeshStandardMaterial|undefined;
+ const ownedSuspensions:{dispose():void}[]=[];
  const ownedVehicles:VehicleModel[]=[],ownedSkeletons=new Set<T.Skeleton>(),listeners:(()=>void)[]=[];
  const cancelScheduled=()=>{cancelAnimationFrame(frame);frame=0;clearTimeout(work);work=undefined;preparation?.abort();};
  const dispose=()=>{
@@ -23,6 +24,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
    ()=>ownedRenderer?.dispose(),
    ()=>{const context=ownedContext;ownedContext=null;context?.getExtension('WEBGL_lose_context')?.loseContext();},
    ()=>ownedGeometry?.dispose(),()=>ownedMaterial?.dispose(),
+   ()=>ownedSuspensions.forEach(s=>s.dispose()),
    ()=>ownedVehicles.forEach(v=>v.dispose()),
    ()=>ownedSkeletons.forEach(s=>s.dispose()),
    ()=>row.querySelectorAll('label').forEach(label=>label.classList.remove('preview-ready')),
@@ -48,6 +50,10 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  scenes.forEach(scene=>{scene.add(new T.HemisphereLight(0xe5f6ff,0x50646b,3));const key=new T.DirectionalLight(0xffe3b8,4);key.position.set(2,5,4);scene.add(key);const rim=new T.DirectionalLight(0x88dcff,3);rim.position.set(-3,2,-2);scene.add(rim);const stage=new T.Mesh(stageGeometry,stageMaterial);stage.position.y=-.04;scene.add(stage);});
  function add(source:T.Object3D,index:number){
   const copy=clone(source);copy.visible=true;
+  if(index===4||index===5){
+   const suspension=fitCadillacPreview(copy,index===5);
+   if(suspension)ownedSuspensions.push(suspension);
+  }
   copy.traverse(o=>{if((o as T.SkinnedMesh).isSkinnedMesh)ownedSkeletons.add((o as T.SkinnedMesh).skeleton);});
   const remove:T.Object3D[]=[];copy.traverse(o=>{if((o as T.Light).isLight||/LCD|Headlight|ground glow|^Hero/i.test(o.name))remove.push(o);if((o as T.Mesh).isMesh){o.castShadow=false;o.receiveShadow=false;}});remove.forEach(o=>o.removeFromParent());
   // Preserve the asset's local scale/orientation, normalize its world-sized bounds once.

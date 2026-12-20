@@ -46,4 +46,29 @@ test('hydraulic stances and hops survive the network with bounded body and axle 
   assert.equal(explorerFrame({...car,cadillac:{...car.cadillac,suspension:invalid}}),undefined);
  }
  assert.equal(explorerFrame({...car,vehicle:'cadillac'}),undefined);
+ const silver={...car,vehicle:'cadillac',cadillac:{...car.cadillac,suspension:{...suspension,front:0}}};
+ assert.deepEqual(explorerFrame(silver)?.cadillac,silver.cadillac);
+ const deck={...car,cadillac:{...car.cadillac,panels:[.7,0,0],suspension:{...suspension,threeWheelLift:.12}}};
+ assert.deepEqual(explorerFrame(deck)?.cadillac,deck.cadillac);
+ assert.equal(explorerFrame({...deck,cadillac:{...deck.cadillac,panels:[.7,.1,0]}}),undefined);
+ for(const lift of [.2,-.181,Infinity,NaN,'1']){
+  assert.equal(explorerFrame({...deck,cadillac:{...deck.cadillac,suspension:{...suspension,threeWheelLift:lift}}}),undefined);
+ }
+});
+
+test('three-wheel lift follows the correct front corner and blends back to a level older frame',()=>{
+ const message=(seq:number,threeWheelLift?:number)=>({
+  ...frame(seq),vehicle:'hydraulic-cadillac',cadillac:{steering:0,gear:'D',suspension:{
+   heave:.09,pitch:-.02,roll:.04,front:0,rear:0,...(threeWheelLift===undefined?{}:{threeWheelLift})}}
+ });
+ for(const lift of [.18,-.18]){
+  const buffer=new ExplorerBuffer();
+  assert(buffer.push(message(1),100));
+  assert(buffer.push(message(2,lift),200));
+  assert(buffer.push(message(3),300));
+  assert.equal(buffer.sample(280)?.cadillac?.suspension?.threeWheelLift,lift/2);
+  assert.equal(buffer.sample(330)?.cadillac?.suspension?.threeWheelLift,lift);
+  assert.equal(buffer.sample(380)?.cadillac?.suspension?.threeWheelLift,lift/2);
+  assert.equal(buffer.sample(430)?.cadillac?.suspension?.threeWheelLift,undefined);
+ }
 });
