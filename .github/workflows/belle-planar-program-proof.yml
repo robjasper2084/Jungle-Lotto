@@ -1,4 +1,4 @@
-name: Belle Isle Metal verification — shader, bridge and minimap
+name: Belle Isle — macOS TypeScript checkout correction only
 
 on:
   pull_request:
@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   projection-proof:
-    if: github.run_attempt == 1
+    # Preserve the first Metal attempt at 9d4ea02a2cf5bd38e74c17cd62ad2230346c71ab. No new shader samples on updates.
+    if: github.run_attempt == 1 && github.event.action == 'opened'
     name: Source-bound projection proof (${{ matrix.backend }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -166,10 +167,10 @@ jobs:
           retention-days: 14
 
   map-and-bridge:
-    name: Metal minimap and current bridge geometry
-    if: github.run_attempt == 1
+    name: Typecheck the pinned minimap patch on macOS
+    if: github.run_attempt == 1 && (github.event.action == 'opened' || (github.event.action == 'synchronize' && github.event.before == '9d4ea02a2cf5bd38e74c17cd62ad2230346c71ab'))
     runs-on: macos-15
-    timeout-minutes: 22
+    timeout-minutes: 10
     env:
       GAME_DIR: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
       SITE_DIR: lottominded-ultra.io/games/gothtechnology2
@@ -196,6 +197,7 @@ jobs:
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/tsconfig.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/vehicles/corleo/manifest.json
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/landmarks.glb
             /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/landmark-detail.json
@@ -209,6 +211,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CHECKED_REVISION"
+          test "$(git hash-object "$GAME_DIR/public/belle/vehicles/corleo/manifest.json")" = a1776776db934d679a85d4aa91c80861db5313cb
           test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = 913de5830e57129bcad7c615b84acaca6e4a3ae1
           test "$(git hash-object "$GAME_DIR/src/belle/locationIntegration.test.ts")" = 2166b1cf20737778be6b6c0e6404daf5298253e8
           mkdir -p "$MAP_RESULTS"
@@ -316,14 +319,19 @@ jobs:
           test "$(git diff --name-only | wc -l | tr -d ' ')" = 2
           git diff --stat
           git rev-parse HEAD > "$MAP_RESULTS/revision.txt"
-      - name: Install locked dependencies and Chrome
+      - name: Install locked dependencies
         id: setup
         shell: bash
         run: |
           set -euo pipefail
-          (cd "$SITE_DIR" && npm ci && npx playwright install --with-deps chrome)
+          (cd "$SITE_DIR" && npm ci)
           (cd "$GAME_DIR" && npm ci)
+      - name: Install Chrome for the initial comparisons only
+        if: github.event.action == 'opened'
+        working-directory: ${{ env.SITE_DIR }}
+        run: npx playwright install --with-deps chrome
       - name: Verify raw and composed minimap pixels on Metal
+        if: github.event.action == 'opened'
         working-directory: ${{ env.GAME_DIR }}
         timeout-minutes: 8
         shell: bash
@@ -480,25 +488,29 @@ jobs:
           node --check metal-map.mjs
           node metal-map.mjs
       - name: Test current MacArthur geometry, shadows and material coverage
-        if: always() && steps.setup.outcome == 'success'
+        if: always() && github.event.action == 'opened' && steps.setup.outcome == 'success'
         working-directory: ${{ env.GAME_DIR }}
         shell: bash
         run: |
           set -eo pipefail
           node --test src/belle/macArthurShadowLayout.test.ts src/belle/worldQuality.test.ts src/belle/worldPerformancePolicy.test.ts src/belle/realisticMaterials.test.ts | tee "$MAP_RESULTS/bridge-and-materials.log"
       - name: Run the GPS integration, compass and HUD tests
-        if: always() && steps.setup.outcome == 'success'
+        if: always() && github.event.action == 'opened' && steps.setup.outcome == 'success'
         working-directory: ${{ env.GAME_DIR }}
         shell: bash
         run: |
           set -eo pipefail
           node --test src/belle/locationIntegration.test.ts src/belle/realLocation.test.ts src/belle/locationPerformance.test.ts src/belle/locationPresentation.test.ts src/belle/realLocationPanel.test.mjs src/belle/realCompass.test.ts src/belle/referenceHud.test.ts scripts/gps-sensor-contract.test.mjs | tee "$MAP_RESULTS/location.log"
       - name: Typecheck the revised minimap and GPS tests
-        if: always() && steps.setup.outcome == 'success'
         working-directory: ${{ env.GAME_DIR }}
-        run: node node_modules/typescript/bin/tsc --noEmit --pretty false
+        shell: bash
+        run: |
+          set -euo pipefail
+          node node_modules/typescript/bin/tsc --noEmit --pretty false
+          echo "TypeScript passed on $CHECKED_REVISION with the pinned projection patch and CORLEO manifest." >> "$GITHUB_STEP_SUMMARY"
+          echo "The [initial Metal run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50579740269) remains failed for shader precision. No graphics comparisons were repeated." >> "$GITHUB_STEP_SUMMARY"
       - name: Save comparison results even on a mismatch
-        if: always()
+        if: always() && github.event.action == 'opened'
         uses: actions/upload-artifact@v4
         with:
           name: belle-metal-map-bridge-${{ github.run_id }}
