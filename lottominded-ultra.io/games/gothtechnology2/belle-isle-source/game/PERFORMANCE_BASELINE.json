@@ -3,11 +3,15 @@
     "model": "GPT-6 Codex",
     "base": "0fa632cb310e8a59a08386667dffe279644d7d73",
     "platform": "Windows with Node 24.16.0, CPU rig tests",
-    "passed": 84,
+    "passed": 86,
+    "peakSprintArmReachMetres": 0.388,
+    "neutralElbowOffsetMetres": 0.0994,
+    "movingPalmRays": 480,
+    "sleeveOcclusions": 0,
     "fallContactFrames": 1440,
     "runSpeedMetresPerSecond": 5.4,
     "runStepsPerMinute": 196.4,
-    "isolatedWebGLPreviewFrames": 600,
+    "isolatedWebGLPreviewFrames": 501,
     "nativeDriverIdentityPassedSeparately": true,
     "skippedOptionalLinuxBenchmarks": 2,
     "bankDegrees": [
@@ -17,7 +21,7 @@
     "bankFrames": 240,
     "shoulderSeamPairs": 120,
     "maximumGapMetres": 0,
-    "maximumGripErrorMetres": 5.3566352229966544e-8,
+    "maximumGripErrorMetres": 5.692305941872947e-8,
     "releaseVerified": false
   },
   "canalProductionIntegration20261212": {

@@ -14,17 +14,24 @@ export function referenceSprint(phase:number,reducedMotion=false){
  const row=sampleSmoothSprint(phase),c=referenceRunChannels(phase);
  const express=reducedMotion?.25:1,angle=phase*2*Math.PI;
  const support=Math.cos(angle-.55)*express;
- const drive=-Math.cos(angle+.47),follow=-Math.cos(angle+.20);
+ const drive=-Math.cos(angle+.41),follow=-Math.cos(angle+.12);
  for(let side=0;side<2;side++){
   const sign=side===0?1:-1,beat=sign*drive;
-  const swing=-.29+beat*(reducedMotion?.55:.76);
-  const flex=1.34+.18*sign*follow;
-  const forearm=swing+flex;
-  const spread=.17-.045*beat,inward=.15+.18*beat;
-  const upper=Math.sqrt(1-spread*spread),lower=Math.sqrt(1-inward*inward);
+  // Drive the elbow behind the ribs, then fold the forearm toward the
+  // chest. The hinge catches up just after the upper arm reverses.
+  const swing=-.42+beat*(reducedMotion?.46:.65);
+  const flex=1.84+sign*follow*(reducedMotion?.16:.235);
+  const spread=.18-.065*beat,inward=.125+.135*beat;
+  const length=Math.sqrt(1-spread*spread),sin=Math.sin(swing),cos=Math.cos(swing);
+  // Build an orthonormal bend plane about the humerus. Steering the fist
+  // inward must not open the elbow or change the length of either bone.
+  const along=Math.cos(flex),bend=Math.sin(flex);
+  const forward=bend*Math.cos(inward),across=bend*Math.sin(inward);
   const arm=12+side*6;
-  row[arm]=sign*spread;row[arm+1]=-Math.cos(swing)*upper;row[arm+2]=Math.sin(swing)*upper;
-  row[arm+3]=-sign*inward;row[arm+4]=-Math.cos(forearm)*lower;row[arm+5]=Math.sin(forearm)*lower;
+  row[arm]=sign*spread;row[arm+1]=-cos*length;row[arm+2]=sin*length;
+  row[arm+3]=sign*(along*spread-across*length);
+  row[arm+4]=forward*sin-(along*length+across*spread)*cos;
+  row[arm+5]=forward*cos+(along*length+across*spread)*sin;
   const collar=38+side*3,y=.025+express*.05*beat,z=.39*express*beat;
   row[collar]=sign*Math.sqrt(1-y*y-z*z);row[collar+1]=y;row[collar+2]=z;
  }

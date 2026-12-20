@@ -67,16 +67,14 @@ test('forward lean, counter-swing and shoulder roll stay coordinated on the ship
    pose(i/60,reduced);
    const spine=at('Spine').sub(at('Hips')),lean=Math.atan2(spine.z,spine.y);
    assert(lean>.20&&lean<.30);
-   for(const s of ['Left','Right']){
-    const arm=at(s+'Arm'),elbow=at(s+'ForeArm'),wrist=at(s+'Hand');
-    const flex=elbow.clone().sub(arm).angleTo(wrist.sub(elbow));
-    assert(flex>1&&flex<1.6,'elbow should stay bent without collapsing');
-   }
    if(i===0||i===30){
     const handLead=at('LeftHand').z-at('RightHand').z;
     const footLead=at('LeftFoot').z-at('RightFoot').z;
     const tilt=at('LeftArm').y-at('RightArm').y;
-    assert(handLead*footLead<0&&Math.abs(handLead)>(reduced?.35:.55));
+    assert(handLead*footLead<0,'opposite arm must lead at foot strike');
+    // The folded leading arm carries the hand up toward the chest, so
+    // requiring a wide horizontal split would force it to reach out.
+    assert(Math.abs(handLead)>(reduced?.21:.36)&&Math.abs(handLead)<(reduced?.33:.46));
     assert(tilt*footLead<0&&Math.abs(tilt)<.03);
     assert(reduced?Math.abs(tilt)<.008:Math.abs(tilt)>.012);
    }
@@ -90,6 +88,41 @@ test('forward lean, counter-swing and shoulder roll stay coordinated on the ship
  const walk=bones.map(({o})=>o.quaternion.clone().normalize());
  pose(0,true,FOOT_SPEED.walk);
  bones.forEach(({o},i)=>assert(walk[i].angleTo(o.quaternion.clone().normalize())<1e-5));
+});
+
+test('the sprint folds each elbow on the upswing without stretching the arm or dropping the wrist',async t=>{
+ const {pose,at}=await runningHero();
+ const sides=['Left','Right'].map(side=>{
+  const elbow=at(side+'ForeArm');
+  return {side,humerus:at(side+'Arm').distanceTo(elbow),forearm:at(side+'Hand').distanceTo(elbow)};
+ });
+ for(const reduced of [false,true]){
+  for(const {side,humerus,forearm} of sides){
+   let peak=0,low=180,high=0,down=90,up=-90,drift=0;
+   let previous:T.Vector3|undefined;
+   for(let i=0;i<=120;i++){
+    pose(i/120,reduced);
+    const arm=at(side+'Arm'),elbow=at(side+'ForeArm'),hand=at(side+'Hand');
+    const upper=elbow.clone().sub(arm),lower=hand.clone().sub(elbow);
+    drift=Math.max(drift,Math.abs(upper.length()-humerus),Math.abs(lower.length()-forearm));
+    const flex=T.MathUtils.radToDeg(upper.angleTo(lower));
+    const pitch=T.MathUtils.radToDeg(Math.asin(lower.y/lower.length()));
+    const plane=upper.cross(lower).normalize();
+    if(previous)assert(previous.angleTo(plane)<.02,'elbow flips as the arm reverses');
+    previous=plane;
+    peak=Math.max(peak,arm.distanceTo(hand));low=Math.min(low,flex);high=Math.max(high,flex);
+    down=Math.min(down,pitch);up=Math.max(up,pitch);
+    assert(hand.y-at('Hips').y>.08,'wrist hangs below the belt');
+    if(pitch>20)assert(flex>107,'leading elbow should fold as the hand rises');
+   }
+   assert(drift<1e-6,'arm bone stretched');
+   assert(peak<.40&&low>90&&high<121,'compact arm pump');
+   assert(high-low>(reduced?15:24),'elbow frozen through swing');
+   assert(down>-62&&down<-38&&up>(reduced?20:34)&&up<42,'forearm should sweep up toward the chest');
+   t.diagnostic([side,reduced?'reduced':'normal',low.toFixed(1)+'–'+high.toFixed(1)+'° flex',
+    peak.toFixed(3)+' m peak reach',drift.toExponential(2)+' m max length change'].join(' / '));
+  }
+ }
 });
 
 test('the sprint drives the knee forward after push-off and recovers the boot behind the hip',async t=>{

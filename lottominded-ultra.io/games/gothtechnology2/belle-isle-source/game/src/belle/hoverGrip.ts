@@ -2,26 +2,28 @@ import * as T from 'three';
 
 export interface GripPressure {left:number;right:number}
 export const PALM_ROLL_FRACTION=.35;
+export const FITTED_WRIST=[0,.021,-.164] as const;
 
-/** Widen the visible glove around the grip. The fully hand-weighted vertices
- * already span 147 mm of the 162 mm bar. Centre that span, add most of the
- * volume normal to the axle, and fade the change out at the sleeve seam. */
-export function fitGloveVolume(mesh:T.SkinnedMesh,toGrip:T.Matrix4,weight:(i:number)=>number){
+/** Leave 5 mm of the 162 mm grip on each side of the knuckles. The fitted
+ * palm keeps its depth and pressure response as the cuff follows the wrist. */
+export function fitGloveVolume(mesh:T.SkinnedMesh,toGrip:T.Matrix4,weight:(i:number)=>number,centreOffset:T.Vector3){
  const g=mesh.geometry,{position,normal}=g.attributes;
  const fromGrip=toGrip.clone().invert(),p=new T.Vector3(),n=new T.Vector3();
  let lo=Infinity,hi=-Infinity;
  for(let i=0;i<position.count;i++){
-  if(weight(i)<1)continue;
+  if(weight(i)<.999)continue;
   p.fromBufferAttribute(position,i).applyMatrix4(toGrip);
   lo=Math.min(lo,p.x);hi=Math.max(hi,p.x);
  }
  if(hi<=lo)return;
- const centre=(hi+lo)*.5;
+ const centre=(hi+lo)*.5,span=.152/.75;
  for(let i=0;i<position.count;i++){
   const w=weight(i);if(!w)continue;
   p.fromBufferAttribute(position,i).applyMatrix4(toGrip);
+  // Centre the fitted palm over the rubber as the sleeve tapers into the cuff.
+  p.y+=centreOffset.y*w;p.z+=centreOffset.z*w;
   const volume=w*T.MathUtils.smoothstep(Math.hypot(p.y,p.z),.023,.045);
-  const sx=1+.035*w,sy=1+.24*volume,sz=1+.17*volume;
+  const sx=T.MathUtils.lerp(1,span/(hi-lo),w),sy=1+.24*volume,sz=1+.17*volume;
   p.x=(p.x-centre*w)*sx;p.y*=sy;p.z*=sz;
   p.applyMatrix4(fromGrip);position.setXYZ(i,p.x,p.y,p.z);
   n.fromBufferAttribute(normal,i).transformDirection(toGrip);

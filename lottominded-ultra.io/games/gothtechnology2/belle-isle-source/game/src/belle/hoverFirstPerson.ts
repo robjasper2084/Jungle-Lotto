@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {addFingerCurl,PALM_ROLL_FRACTION} from './hoverGrip.ts';
+import {addFingerCurl,FITTED_WRIST,PALM_ROLL_FRACTION} from './hoverGrip.ts';
 import type {HoverRiderRig} from './hoverRiderMotion.ts';
 import type {HoverControls} from './hoverControls.ts';
 
@@ -41,7 +41,7 @@ export class HoverFirstPerson {
    for(const x of[-.11,.11]){const cap=new T.Mesh(new T.CylinderGeometry(.026,.026,.009,20),alloy);cap.rotation.z=Math.PI/2;cap.position.x=x;controls.add(cap);}
    const hand=new T.Group();hand.name='Fitted grip '+(side<0?'left':'right');grip.add(hand);
    // The bike exports at 0.75 scale. Fit a 90 mm palm and a 110 mm
-   // thumb-to-knuckle span to the rider's 239 mm forearm in world space.
+   // thumb-to-knuckle span to the rider's 225 mm forearm in world space.
    const rings=[[-.158,.036,.024,.021],[-.132,.040,.026,.023],[-.101,.048,.028,.029],[-.068,.056,.027,.036],[-.036,.060,.023,.037],[-.013,.054,.014,.033]];
    const vertices:number[]=[],uv:number[]=[],indices:number[]=[],n=24;
    for(let i=0;i<rings.length;i++){const[z,w,h,y]=rings[i];for(let j=0;j<=n;j++){const a=j/n*Math.PI*2;vertices.push(w*Math.cos(a),y+h*Math.sin(a),z);uv.push(j/n,i/(rings.length-1));if(i<rings.length-1&&j<n){const k=i*(n+1)+j;indices.push(k,k+1,k+n+1,k+1,k+n+2,k+n+1);}}}
@@ -93,7 +93,7 @@ export class HoverFirstPerson {
   if(this.throttle)this.throttle.rotation.x=(controls?.throttle.rotation.x??0)*(1-PALM_ROLL_FRACTION);
   for(const a of this.limbs){
    a.skin.morphTargetInfluences![0]=controls?.pressure[a.side>0?'right':'left']??0;
-   this.bike.worldToLocal(a.hand.localToWorld(this.wrist.set(0,.021,-.164)));
+   this.bike.worldToLocal(a.hand.localToWorld(this.wrist.set(...FITTED_WRIST)));
    const pivot=rig?.elbow(a.side);
    if(pivot?.parent){
     this.bike.worldToLocal(pivot.getWorldPosition(a.elbow.position));
@@ -101,8 +101,10 @@ export class HoverFirstPerson {
     // In the cockpit the virtual eye sits behind the third-person shoulder
     // sockets. Route the jacket back out of view from the same solved elbow
     // so a cut shoulder cap cannot cover the hand or the brake lever.
-    this.shoulder.y=Math.min(this.shoulder.y,a.elbow.position.y+.06);
-    this.shoulder.z=a.elbow.position.z-.43;
+    const elbow=a.elbow.position,length=this.shoulder.distanceTo(elbow);
+    this.shoulder.y=Math.min(this.shoulder.y,elbow.y+.06);
+    const dx=this.shoulder.x-elbow.x,dy=this.shoulder.y-elbow.y;
+    this.shoulder.z=elbow.z-Math.sqrt(Math.max(0,length*length-dx*dx-dy*dy));
     this.connect(a.upper,a.elbow.position,this.shoulder);
    }else a.elbow.position.set(a.side*.43,1.15,-.35);
    a.upper.visible=!!pivot?.parent;

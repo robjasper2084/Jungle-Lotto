@@ -238,10 +238,56 @@ function shoulderSeam(model:T.Object3D){
  }};
 }
 
+function palmSightlines(model:T.Object3D,cockpit:HoverFirstPerson){
+ const ray=new T.Raycaster(),eye=new T.Vector3(),target=new T.Vector3();
+ const hands=['left','right'].map(side=>model.getObjectByName('Fitted grip '+side)!);
+ cockpit.setVisible(true);
+ return (pose:{x:number;y:number;z:number},frame:number)=>{
+  cockpit.eye(eye,pose,model.quaternion);
+  for(const hand of hands){
+   hand.localToWorld(target.set(0,.054,-.046));
+   ray.far=eye.distanceTo(target);
+   ray.set(eye,target.sub(eye).normalize());
+   const blocked=ray.intersectObject(cockpit.root,true).some(hit=>hit.object.visible);
+   assert(!blocked,hand.name+' blocked by sleeve at frame '+frame);
+  }
+ };
+}
+
+test('the seated jacket fits the rider and the forearms match the cockpit cuffs',async t=>{
+ const {model,rig,controls,cockpit,controller,place,bar,barRest}=await actualRider(true);
+ const pos=(o:T.Object3D)=>o.getWorldPosition(new T.Vector3());
+ const targets=[-1,1].map(side=>{
+  const elbow=rig.elbow(side),shoulder=elbow.parent!,hand=elbow.children.find(c=>c.name.startsWith('Hand_'))!;
+  const palm=model.getObjectByName('Fitted grip '+(side<0?'left':'right'))!;
+  const overhang=side*(pos(elbow).x-pos(shoulder).x);
+  const upper=pos(elbow).distanceTo(pos(shoulder)),forearm=pos(elbow).distanceTo(pos(hand));
+  assert(overhang>.065&&overhang<.125,'the elbow flares away from the ribs');
+  assert(pos(elbow).y<pos(shoulder).y-.17,'elbow rides too high');
+  assert(upper>.25&&upper<.26&&forearm>.22&&forearm<.23,'sleeve lengths');
+  t.diagnostic('Neutral elbow offset '+(overhang*1000).toFixed(1)+' mm');
+  return {hand,palm};
+ });
+ const up=new T.Vector3(0,1,0);
+ for(let i=0;i<=60;i++){
+  const steer=Math.sin(i*Math.PI/30);
+  controller.pose.roll=steer*Math.PI/3;place();
+  bar.quaternion.copy(barRest).multiply(new T.Quaternion().setFromAxisAngle(up,-steer*.18));
+  controls.update(1/60,{throttle:Math.max(steer,0),clutch:Math.max(-steer,0),brake:Math.max(-steer,0)});
+  rig.update(1/60,controller.pose,false,steer,true,false,controls.pressure);
+  cockpit!.update(controls,rig);
+  for(const {hand,palm} of targets){
+   const centre=palm.localToWorld(new T.Vector3(0,.021,-.164));
+   assert(centre.distanceTo(pos(hand))<1e-5,'the two views disagree on the wrist pivot');
+  }
+ }
+});
+
 test('fitted wrist IK and split shoulder skin stay continuous under opposing extreme banks',async t=>{
  const {model,controller,rig,bar,barRest,place,controls,cockpit}=await actualRider(true);
  const p=controller.pose,seam=shoulderSeam(model),turn=new T.Quaternion(),up=new T.Vector3(0,1,0);
  const pos=(joint:T.Object3D)=>joint.getWorldPosition(new T.Vector3());
+ const checkPalms=palmSightlines(model,cockpit!);
  let worstGap=0,worstGrip=0,minBend=Infinity,maxBend=0;
  const arms=[-1,1].map(side=>{
   const elbow=rig.elbow(side),shoulder=elbow.parent!,hand=elbow.children.find(c=>c.name.startsWith('Hand_'))!;
@@ -257,6 +303,7 @@ test('fitted wrist IK and split shoulder skin stay continuous under opposing ext
   controls.update(1/60,{throttle:frame%60<40?1:0,clutch:frame%80<20?1:0,brake:frame%60>=40?1:0});
   rig.update(1/60,p,false,steer,true,false,controls.pressure);cockpit!.update(controls,rig);
   model.updateMatrixWorld(true);
+  checkPalms(p,frame);
   worstGap=Math.max(worstGap,seam.gap());worstGrip=Math.max(worstGrip,rig.diagnostics.handError);
   for(const {elbow,shoulder,hand,upper,lower} of arms){
    const e=pos(elbow),a=pos(shoulder).sub(e),b=pos(hand).sub(e);
@@ -378,8 +425,7 @@ test('fitted hands fill the grips and match the rider proportions',async t=>{
 
 test('the cockpit sleeves clear both palm sightlines when the bike banks',async()=>{
  const {model,rig,bar,barRest,controller,place,cockpit,controls}=await actualRider(true);
- const ray=new T.Raycaster(),eye=new T.Vector3(),target=new T.Vector3(),up=new T.Vector3(0,1,0);
- cockpit!.setVisible(true);
+ const checkPalms=palmSightlines(model,cockpit!),up=new T.Vector3(0,1,0);
  for(const bank of [0,.2,-.2,.5,-.5,Math.PI/3,-Math.PI/3]){
   const p=controller.pose;
   p.roll=bank;p.speed=24;p.heading=.45;p.pitch=.08;place();
@@ -387,14 +433,6 @@ test('the cockpit sleeves clear both palm sightlines when the bike banks',async(
   bar.quaternion.copy(barRest).multiply(new T.Quaternion().setFromAxisAngle(up,-steer*.18));
   for(let i=0;i<40;i++)rig.update(1/60,p,false,steer,true,false,controls.pressure);
   cockpit!.update(controls,rig);model.updateMatrixWorld(true);
-  cockpit!.eye(eye,p,model.quaternion);
-  for(const side of ['left','right']){
-   const hand=model.getObjectByName('Fitted grip '+side)!;
-   hand.localToWorld(target.set(0,.054,-.046));
-   ray.far=eye.distanceTo(target);
-   ray.set(eye,target.sub(eye).normalize());
-   const hits=ray.intersectObject(cockpit!.root,true).filter(h=>h.object.visible);
-   assert.equal(hits.length,0,side+' hand occluded at bank '+bank);
-  }
+  checkPalms(p,bank);
  }
 });

@@ -7,19 +7,23 @@ The base is `upgrade-redesign` at `0fa632cb310e8a59a08386667dffe279644d7d73`. GP
 | Check | Result |
 | --- | --- |
 | Strict TypeScript with the game compiler settings | 871 source roots, zero diagnostics |
-| Controller, hoverbike controller and rider, camera and hero geometry tests | 65 passed, including both glove contours, 21 lever positions on each side, sightlines to both palms at seven bank angles and the original armored silhouette |
-| Running, rider matrix, EUC contact, camera and recovery tests | 19 passed, including the first shadow-to-cockpit frame after two view switches and both front approaches to a remount. Two optional Linux timing tests skipped on Windows |
+| Controller, hoverbike controller and rider, camera and hero geometry tests | 66 passed, including both glove contours, 21 lever positions on each side, 480 moving palm sightlines and seven fixed bank angles and the original armored silhouette |
+| Running, rider matrix, EUC contact, camera and recovery tests | 20 passed, including the first shadow-to-cockpit frame after two view switches and both front approaches to a remount. Two optional Linux timing tests skipped on Windows |
 | Running at 5.4 m/s | 196.4 steps per minute with 0.519 m of trailing reach. Peak knee flexion was 133.2 degrees. The angle from shin to toe ranged from 94.2 to 142.1 degrees |
+| Elbow swing | The armored runner folds the forearm toward the chest. Maximum shoulder-to-wrist reach dropped from 467 mm to 388 mm with 92 to 119 degrees of flexion. Normal and reduced-motion tests keep both arm segment lengths within 1 micrometre of rest |
+| Seated reach | Both arm segments are fitted to 94% of their original lengths once at rest. Neutral elbow offset fell from 217 mm to 99 mm outside the shoulder. First- and third-person wrists share the same grip-local point. Tests check that sleeves do not block the palm, though camera pitch can put the hands outside the frame |
 | Glove fit | The armored gloves scale by 1.22 around the wrist. Cockpit hands span 111 mm. The seated grip retains contact under throttle, brake and clutch |
 | Fall joint limits | 1,440 frames covering both sides at 60 Hz across front, rear, lateral and hard-landing cases. Knee flexion stayed within 132 degrees and boot orientation stayed within 45 degrees of the bind pose relative to the shin |
-| Isolated Chromium WebGL 2 previews | The initial 402-frame preview confirmed both boots on the first cockpit frame. The 600-frame revision covers the new stride, the fall from both sides, recovery, remount, banking and the cockpit grips. These offline renders use the shipped meshes on a test floor with shadows at 960 by 540 |
+| Isolated Chromium WebGL 2 previews | The initial 402-frame preview confirmed both boots on the first cockpit frame. The 600-frame revision covers the new stride, the fall from both sides, recovery, remount, banking and the cockpit grips. A further 501-frame preview covers full-speed and half-speed running, elbow bends, both banks and cockpit grips. These offline renders use the shipped meshes on a test floor with shadows at 960 by 540 |
 | Native driver identity | The original runner is unchanged. The previously failing identity test passed separately |
-| Shoulder seams | 120 matched pairs across 240 poses through ±60° banks. Maximum measured gap 0 m. Maximum IK contact error 5.36 × 10⁻⁸ m |
+| Shoulder seams | 120 matched pairs across 240 poses through ±60° banks. Maximum measured gap 0 m. Maximum IK contact error 5.70 × 10⁻⁸ m |
 | Full-speed stance | Less than 1 mm of longitudinal ankle drift with normal and reduced motion |
 | Pickup and return | Both sides, case clearance, wrist contact, partial-roll recovery, a 10 m/s forward spill, a raised rail at 18 m/s with replay restore, blocked walks, changed ground and blocked mounts |
 | First person | Portrait and landscape projection checks through ±0.42 rad of bank. CPU geometry previews checked wheel visibility and the lower-body cut |
 
 Use V to enter first person on the EUC. Look down by dragging, using the enabled gyro, or holding Page Down. Hold Page Up to look up. F dismounts or starts a nearby pickup. R starts recovery. For a distant spill the return path must clear ground and obstacle checks. An unsafe path retains the rescue behavior.
+
+The Wintergarden desktop playtest on the preceding draft 0129c0bd timed out waiting for the welcome screen after 180 seconds. The direct hoverbike startup check passed on that revision. The local checks here do not cover that startup path.
 
 Full WebGL playback, native desktop and physical M1 iPad runs, High and Ultra visual comparisons and the Pages package size remain unverified for this change. Keep release on hold.
 
