@@ -1,5 +1,6 @@
-export type RoadId='chrysler'|'chrysler-blue'|'chrysler-red'|'chrysler-gold'|'chrysler-black'|'patrol'|'patrol-mustang';
-export function isPatrol(id:unknown):id is 'patrol'|'patrol-mustang';
+export type RoadId='chrysler'|'chrysler-blue'|'chrysler-red'|'chrysler-gold'|'chrysler-black'|'patrol';
+export function isPolice(id:unknown):id is 'patrol'|'patrol-hover';
+export function isPatrol(id:unknown):id is 'patrol';
 export const driverChoices:readonly RoadId[];
 export function roadId(k:unknown):k is RoadId;
 export const carNames:Record<RoadId,string>;

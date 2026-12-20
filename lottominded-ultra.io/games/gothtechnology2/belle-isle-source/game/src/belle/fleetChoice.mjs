@@ -15,16 +15,15 @@ export async function preview(kind,team){
  if(kind==='race'){
   const rig=await load(),o=rig.tiers[1].clone(true);rig.style(o,raceTeam(team),false);return o;
  }
- if(kind==='hydroplane')return (await new GLTFLoader().loadAsync('./belle/vehicles/hydroplane.glb')).scene;
  if(kind==='speed')return (await new GLTFLoader().loadAsync('./belle/vehicles/speedboat.glb')).scene;
+ if(kind!=='red'&&kind!=='silver')throw new Error('Unknown watercraft');
  if(kind==='red')await ready();
  return (kind==='red'?liveZ():createSeabreacherZVisual()).root;
 }
 export async function prepareRacer(scene,initialTeam){
  const rig=await load(),root=new T.Group(),hulls=new T.Group();
  let current,shaft=0,level=0;
- // Refit just the four LODs from their clean templates. Leave deck passengers
- // attached to the parent and avoid styling an already recolored material.
+ // Refit the four LODs from clean templates to avoid recoloring a previous team.
  function setTeam(id){
   const team=raceTeam(id);
   if(current===team)return;

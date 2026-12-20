@@ -100,6 +100,7 @@ export class CadillacRide {
   private run={best:0}; private clock=0;
   get sprint(){return runLabel(this.run,this.clock);}
   // Both camera and stereo use the fitted cabin's sprung coordinate system.
+  get mirrorDoor(){return this.door;}
   get dashboardMount(){return this.interiorEye.parent!;}
   get label(){return roadId(this.variant)?carNames[this.variant]:'Cadillac';}
   riding=false;
@@ -337,9 +338,8 @@ export class CadillacRide {
     if(next===this.seat)return;
     if(next==='Cabin'){
       if(isPatrol(this.variant)){
-        const gas=this.variant==='patrol-mustang';
-        this.interiorEye.position.set(-.61,gas?1.11:1.29,.28);
-        this.interiorAim.position.set(.32,gas?1.04:1.135,.10);
+        this.interiorEye.position.set(-.61,1.29,.28);
+        this.interiorAim.position.set(.32,1.135,.10);
       }else if(this.road){
         this.interiorEye.position.set(.54,1.15,-.65);
         this.interiorAim.position.set(-.28,1.02,-.85);
@@ -349,9 +349,7 @@ export class CadillacRide {
       }
     }else{
       const seat=carSeats.find(s=>s.label===next)!;
-      const [x,y,z]=this.variant==='patrol-mustang'
-        ?next==='Driver'?[.43,1.166,.016]:next==='Passenger'?[-.43,1.16,.072]:[seat.chrysler[0],1.09,-.904]
-        :isPatrol(this.variant)
+      const [x,y,z]=isPatrol(this.variant)
         ?next==='Driver'?[.43,1.389,.016]:next==='Passenger'?[-.43,1.37,.12]:[seat.chrysler[0],1.31,-.91]
         :this.road?seat.chrysler:seat.cadillac;
       this.interiorEye.position.set(x,y,z);

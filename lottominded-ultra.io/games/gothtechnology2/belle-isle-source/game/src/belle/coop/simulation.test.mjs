@@ -19,6 +19,35 @@ test('both Jetson pilots reserve the enlarged hull through parking, recovery and
  assert(s.mounted[0]);
 });
 
+test('both Jetson pilots opt into performance separately and can finish rolls and flips',()=>{
+ for(const seat of [0,1]){
+  const players=manifest({vehicleId:'jetson'},{vehicleId:'jetson:maverick'});
+  const pair=new PairSimulation(ground(),players,{x:10,y:2,z:10,heading:0},true);
+  const pilot=pair.hovers[seat],partner=pair.hovers[1-seat];
+  assert.equal(pilot.highPerformance,false);
+  assert.equal(pilot.togglePerformance(),true);
+  assert.equal(partner.highPerformance,false);
+  assert.equal(pilot.startTrick('left'),false);
+  const commands=[command(),command()];
+  commands[seat]=command({hop:true});pair.advance(1/60,commands);
+  commands[seat]=command({lift:1});
+  for(let i=0;i<330;i++)pair.advance(1/120,commands);
+  commands[seat]=command();
+  assert(pilot.pose.y-pilot.floor(pilot.pose.x,pilot.pose.z)>8);
+  for(const move of seat?['right','back']:['left','front']){
+   assert.equal(pilot.startTrick(move),true);
+   for(let i=0;i<60;i++)pair.advance(1/120,commands);
+   assert.equal(pilot.patrolMoves.pose.move,move);
+   assert.equal(partner.patrolMoves.active,false);
+   for(let i=0;i<300&&pilot.patrolMoves.active;i++)pair.advance(1/120,commands);
+   assert.equal(pilot.patrolMoves.active,false);
+  }
+  assert.equal(pilot.togglePerformance(),false);
+  assert.equal(pilot.startTrick('left'),false);
+  assert.equal(partner.landed,true);
+ }
+});
+
 test('both Cadillac variants can drive independently, park, and remount',()=>{
  const s=sim({vehicleId:'cadillac'},{vehicleId:'hydraulic-cadillac'});
  assert(s.cars.every(Boolean));
@@ -40,9 +69,9 @@ test('both Cadillac variants can drive independently, park, and remount',()=>{
  assert.equal(s.cars[0].pose.z,parked.z);
 });
 
-for(const type of ['patrol','patrol-mustang'])test(type+' can drive independently beside an electric Mustang on the bridge',()=>{
+test('two electric police Mustangs can drive independently on the bridge',()=>{
  const terrain=ground();terrain.bridge=()=>({active:true});
- const pair=new PairSimulation(terrain,manifest({vehicleId:type},{vehicleId:'patrol'}),{x:10,y:2,z:10,heading:0});
+ const pair=new PairSimulation(terrain,manifest({vehicleId:'patrol'},{vehicleId:'patrol'}),{x:10,y:2,z:10,heading:0});
  const [one,two]=pair.cars;
  assert.notEqual(one,two);
  const start={...one.pose},other={...two.pose};
@@ -57,9 +86,58 @@ for(const type of ['patrol','patrol-mustang'])test(type+' can drive independentl
  assert.deepEqual(pair.mounted,[true,true]);assert.equal(two.gear,'D');
 });
 
+test('the police bike takes off independently beside the Mach-E from either player slot',()=>{
+ for(const seat of [0,1]){
+  const fleet=['patrol','patrol'];fleet[seat]='patrol-hover';
+  const players=manifest({vehicleId:fleet[0]},{vehicleId:fleet[1]});
+  const pair=new PairSimulation(ground(),players,{x:10,y:2,z:10,heading:0},true);
+  const bike=pair.hovers[seat],car=pair.cars[1-seat];
+  assert.equal(bike.activeThrustProfile,'hoverbike');
+  assert.equal(pair.cars[seat],undefined);
+  assert.equal(pair.hovers[1-seat],undefined);
+  const before={...car.pose},commands=[command(),command()];
+  commands[seat].interact=true;pair.advance(1/60,commands);
+  assert(!pair.mounted[seat]);
+  pair.advance(1/60,commands);
+  assert(pair.mounted[seat]);
+  commands[seat]=command({hop:true});pair.advance(1/60,commands);
+  commands[seat]=command({lift:1});
+  for(let i=0;i<240;i++)pair.advance(1/120,commands);
+  assert(bike.flying);assert(bike.pose.y>3);
+  assert.equal(car.pose.x,before.x);assert.equal(car.pose.z,before.z);
+ }
+});
+
+test('air patrol alone gets high performance, rolls and flips without turning its partner',()=>{
+ const pair=new PairSimulation(ground(),manifest({vehicleId:'patrol-hover'},{vehicleId:'hoverbike'}),{x:10,y:2,z:10,heading:0},true);
+ const [bike,partner]=pair.hovers;
+ assert.equal(bike.highPerformance,true);
+ assert.equal(partner.highPerformance,false);
+ assert.equal(partner.togglePerformance(),false);
+ assert.equal(bike.startTrick('left'),false);
+ pair.advance(1/60,[command({hop:true}),command()]);
+ for(let i=0;i<300;i++)pair.advance(1/120,[command({lift:1}),command()]);
+ assert(bike.pose.y>8);
+ assert.equal(bike.togglePerformance(),false);
+ assert.equal(bike.startTrick('right'),false);
+ assert.equal(bike.togglePerformance(),true);
+ const before={...partner.pose};
+ for(const move of ['left','right','front','back']){
+  assert.equal(bike.startTrick(move),true);
+  assert.equal(bike.startTrick(move),false);
+  for(let i=0;i<72;i++)pair.advance(1/120,[command(),command()]);
+  assert.equal(bike.patrolMoves.pose.move,move);
+  assert(bike.patrolMoves.pose.progress>.35&&bike.patrolMoves.pose.progress<.6);
+  assert.equal(partner.patrolMoves.active,false);
+  for(let i=0;i<112;i++)pair.advance(1/120,[command(),command()]);
+  assert.equal(bike.patrolMoves.active,false);
+ }
+ assert.equal(partner.pose.x,before.x);assert.equal(partner.pose.z,before.z);
+});
+
 test('split-screen applies the faster electric tune to the vehicle regardless of player slot',()=>{
  for(const ev of [0,1]){
-  const fleet=['patrol-mustang','patrol-mustang'];fleet[ev]='patrol';
+  const fleet=['chrysler-black','chrysler-black'];fleet[ev]='patrol';
   const pair=sim({vehicleId:fleet[0]},{vehicleId:fleet[1]});
   assert(pair.cars[ev].topSpeed>pair.cars[1-ev].topSpeed);
   for(let i=0;i<60;i++)pair.advance(1/120,[command({throttle:1}),command({throttle:1})]);

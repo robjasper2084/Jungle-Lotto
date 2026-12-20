@@ -3,9 +3,9 @@ import {detroitPoliceCar} from './detroitPoliceCar.mjs';
 
 // A private controller for the selectable unit. Autonomous DPD cars keep
 // their original LOD, lightweight cabin and independent convoy blink clock.
-export function playablePatrol(beam,gt=false){
+export function playablePatrol(beam){
  const {root,door,exterior,contact,wheels,cabin,clear,pane,mirror,
-  blue,red,fronts,tails,left,right,reverse,radius}=detroitPoliceCar(gt?'dpd-mustang':'dpd-mach-e',true);
+  blue,red,fronts,tails,left,right,reverse,radius}=detroitPoliceCar('dpd-mach-e',true);
  const axle=new T.Vector4(radius,wheels[0].position.z,wheels[2].position.z,1);
  const wheelbase=axle.y-axle.z,point=new T.Vector3();
  const contacts=wheels.map((wheel,i)=>{

@@ -1,8 +1,32 @@
 # Belle Isle test evidence
 
-## Detroit Police Mustangs, December 20, 2026
+## Flight controls, mirrors and watercraft, December 20, 2026
 
-Unit 313 and the gas Mustang GT are the two selectable police cars. This supersedes the previous police lineup. The Mach-E GT body, cabin and livery come from the original Detroit electric patrol car. Autonomous traffic uses the Mach-E and the Interceptor Utility and retains its own speed limits.
+The current selectable police units are the electric Mach-E GT 313 and Hoverbike 517. The retired gas Mustang selection maps to 517. The Mach-E keeps its electric tuning and regains its front guard. The police bike has a curved windscreen, equipment cases, a guard and independent warning lights and siren. The ordinary hoverbike keeps its original tuning.
+
+### In-game flight measurements
+
+These are unboosted, airborne simulation results. The turn column measures heading change during the first second at full steering from a 60 mph cruise. The top speed checks cover 30, 60 and 120 Hz updates.
+
+| Vehicle | Mode | 0–60 mph | Turn | Top speed |
+| --- | --- | ---: | ---: | ---: |
+| Police hoverbike | Standard | 3.017 s | 37.06° | 198 mph |
+| Police hoverbike | High | 1.783 s | 68.09° | 225 mph |
+| Jetson ONE | Standard | 3.017 s | 37.06° | 198 mph |
+| Jetson ONE | High | 1.900 s | 75.52° | 215 mph |
+| Jetson ONE with V3 thrust | Standard | 2.358 s | 37.06° | 198 mph |
+| Jetson ONE with V3 thrust | High | 1.667 s | 75.52° | 215 mph |
+
+- 5 toggles high performance. It starts on for 517 and off for both Jetson pilots. 1 and 2 roll left and right. 3 and 4 perform forward and backward flips. Minimum clearance is 6 m on the police bike and 8 m on the Jetson. Race locks block performance and tricks. Sport steering cannot stack with high performance.
+- Chromium exercised solo mount, vehicle switching, key and touch-button actions, clearance rejection, all four maneuvers, and the return to first person with the real bike and both Jetson pilots. The previews use a separate test scene with software WebGL. The shield test sampled 180 display and mirror sightlines.
+- The latest Windows TypeScript check reported 897 roots and zero diagnostics. All 83 bundled rider, vehicle, mirror, protocol, handling and stunt checks passed, along with 12 passenger and boat checks. The split-screen and wingman group passed 86 tests. These groups overlap earlier checks.
+- The ride picker passed at 320, 390 and 1100 px. All six Hydrofest team selections remained available. The standalone red and black hydroplane is excluded from production. The dog passenger option belongs only to the offshore speedboat.
+- Each mounted viewport shares one rear render across three physical mirrors. The optional HUD pair is off by default. Checked settings toggles, independent textures, door motion, throttling, state restoration and disposal.
+- Full multiplayer, public build, native desktop GPU timing, image comparisons, package size and the physical iPad remain unverified.
+
+## Historical two-Mustang comparison before the gas car was retired, December 20, 2026
+
+This comparison records the earlier version of the two-car lineup. The Mach-E GT body, cabin and livery come from the original Detroit electric patrol car. Autonomous traffic uses the Mach-E and the Interceptor Utility and retains its own speed limits.
 
 At full throttle on a level, unobstructed test road, the 120 Hz simulation produced the following gameplay results. These values describe the game tuning.
 

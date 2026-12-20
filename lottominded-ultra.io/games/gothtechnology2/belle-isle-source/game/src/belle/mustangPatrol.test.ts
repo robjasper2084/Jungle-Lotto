@@ -5,7 +5,7 @@ import * as T from 'three';
 import {isPatrol,driverChoices,roadId} from './carNames.mjs';
 import {normalizeRideChoice,rideName} from './rideChoice.ts';
 import {CadillacRide,cadillacModel} from './cadillacRide.ts';
-import {CarController,type CarGround} from './carController.ts';
+import {CAR,CarController,type CarGround} from './carController.ts';
 import {ParkTerrain} from './terrain.ts';
 
 // Keep two instances of the same Mach-E active in the same scene. A no-op canvas provides
@@ -21,29 +21,43 @@ async function fixture(){
  }});
  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>pixels})}});
  try{
-  const make=async(id:'patrol'|'patrol-mustang')=>new CadillacRide(await cadillacModel(id),terrain,undefined,id);
-  const electric=await make('patrol'),gas=await make('patrol-mustang');
-  assert(electric.sim.topSpeed>gas.sim.topSpeed);
-  electric.start();gas.start();
-  return {electric,gas};
+  const make=async()=>new CadillacRide(await cadillacModel('patrol'),terrain,undefined,'patrol');
+  const electric=await make(),peer=await make();
+  electric.start();peer.start();
+  return {electric,peer};
  }finally{
   if(previous)Object.defineProperty(globalThis,'document',previous);
   else Reflect.deleteProperty(globalThis,'document');
  }
 }
 
-test('the two Mustang choices preserve the original electric crossover and the gas fastback',async()=>{
- assert.deepEqual(driverChoices.filter(isPatrol),['patrol','patrol-mustang']);
- assert(roadId('patrol')&&isPatrol('patrol')&&roadId('patrol-mustang'));
+function checkPushBar(unit:ReturnType<typeof import('./roadCars.mjs').car>){
+ const body=unit.exterior.geometry.getAttribute('position');
+ for(const side of [-1,1]){
+  const guard=new T.Box3(),point=new T.Vector3();
+  for(let i=0;i<body.count;i++){
+   point.fromBufferAttribute(body,i);
+   if(point.z>2.46&&point.x*side>.32)guard.expandByPoint(point);
+  }
+  assert(!guard.isEmpty()&&guard.min.y<.3&&guard.max.y>.84,'guard spans bumper to hood');
+  assert(guard.max.z>2.59&&guard.max.z<CAR.halfLength,'rubber pads stay inside the collision envelope');
+  const light=unit.root.getObjectByName(side>0?'Patrol blue':'Patrol red') as T.Mesh;
+  light.geometry.computeBoundingBox();
+  assert(light.geometry.boundingBox!.max.z>2.54,'warning LEDs extend to the guard crossbar');
+ }
+}
+
+test('only the Mach-E GT 313 remains in the police car picker, with independent controls per driver',async()=>{
+ assert.deepEqual(driverChoices.filter(isPatrol),['patrol']);
+ assert(roadId('patrol')&&isPatrol('patrol')&&!roadId('patrol-mustang')&&!roadId('patrol-hover'));
  assert(!isPatrol('chrysler-black')&&!isPatrol('patrol-invalid'));
  const choice=normalizeRideChoice({vehicle:'patrol',camera:'fpp'});
  assert.deepEqual(choice,{vehicle:'patrol',camera:'fpp'});
  assert.match(rideName(choice),/Mustang Mach-E GT/);
- const {electric,gas}=await fixture(),unit=electric.road!,second=gas.road!;
+ const {electric,peer}=await fixture(),unit=electric.road!,second=peer.road!;
  try{
-  assert.equal(second.root.name,'Detroit Police • Mustang GT 260517');
-  const gasWheels=second.contacts!;
-  assert(Math.abs(gasWheels[0].z-gasWheels[2].z-2.72)<1e-6);
+  assert.equal(second.root.name,unit.root.name);
+  checkPushBar(unit);
   const shell=unit.exterior;
   assert.equal(unit.root.name,'Detroit Police • Mustang Mach-E GT 313');
   assert.equal(shell.name,'dpd-mach-e body');
@@ -75,56 +89,54 @@ test('the two Mustang choices preserve the original electric crossover and the g
   assert(Math.abs(unit.door.rotation.y)<.001);
   assert(!electric.sim.collided&&electric.diagnostics().distanceM>2);
   electric.start(true);assert(electric.riding&&electric.fromStation);
- }finally{electric.dispose();gas.dispose();}
+ }finally{electric.dispose();peer.dispose();}
 });
 
-for(const model of ['Mach-E','Mustang GT']){
- test(model+' turns the three rear signal blades on in sequence and keeps a steady reduced-motion mode',async()=>{
-  const {electric,gas}=await fixture(),ride=model==='Mach-E'?electric:gas,unit=ride.road!;
-  const lamp=(name:string)=>unit.root.getObjectByName('Patrol '+name) as T.Mesh;
-  try{
-   unit.action('KeyB');unit.action('KeyY');unit.action('BracketLeft');
-   const samples=[.02,.14,.29].map(clock=>{
-    unit.update({speed:0,x:0,z:0,clock},0);
-    const signal=lamp('left');assert(signal.visible&&!lamp('right').visible);
-    return signal.geometry.drawRange.count;
-   });
-   assert(samples[0]<samples[1]&&samples[1]<samples[2]);
-   assert.equal(samples[2],lamp('left').geometry.index!.count);
-   unit.update({speed:0,x:0,z:0,clock:.7},0);
-   assert(!lamp('left').visible&&lamp('red').visible&&!lamp('blue').visible);
-   unit.update({speed:0,x:0,z:0,clock:.03},0,0,true,'R',0,true);
-   assert(lamp('reverse').visible&&lamp('red').visible&&lamp('blue').visible);
-   assert.equal(lamp('left').geometry.drawRange.count,samples[2]);
-   assert.equal(unit.siren,2);assert.equal((ride===gas?electric:gas).road!.siren,0);
-   ride.leave();assert.equal(unit.siren,0);
-  }finally{electric.dispose();gas.dispose();}
- });
+test('Mach-E turns the three rear signal blades on in sequence and keeps a steady reduced-motion mode',async()=>{
+ const {electric:ride,peer}=await fixture(),unit=ride.road!;
+ const lamp=(name:string)=>unit.root.getObjectByName('Patrol '+name) as T.Mesh;
+ try{
+  unit.action('KeyB');unit.action('KeyY');unit.action('BracketLeft');
+  const samples=[.02,.14,.29].map(clock=>{
+   unit.update({speed:0,x:0,z:0,clock},0);
+   const signal=lamp('left');assert(signal.visible&&!lamp('right').visible);
+   return signal.geometry.drawRange.count;
+  });
+  assert(samples[0]<samples[1]&&samples[1]<samples[2]);
+  assert.equal(samples[2],lamp('left').geometry.index!.count);
+  unit.update({speed:0,x:0,z:0,clock:.7},0);
+  assert(!lamp('left').visible&&lamp('red').visible&&!lamp('blue').visible);
+  unit.update({speed:0,x:0,z:0,clock:.03},0,0,true,'R',0,true);
+  assert(lamp('reverse').visible&&lamp('red').visible&&lamp('blue').visible);
+  assert.equal(lamp('left').geometry.drawRange.count,samples[2]);
+  assert.equal(unit.siren,2);assert.equal(peer.road!.siren,0);
+  ride.leave();assert.equal(unit.siren,0);
+ }finally{ride.dispose();peer.dispose();}
+});
 
- test(model+' driver hands and elbows stay on their original links through both locks',async()=>{
-  const {electric,gas}=await fixture(),ride=model==='Mach-E'?electric:gas,unit=ride.road!,camera=new T.PerspectiveCamera(54,16/9,.02,500);
-  const get=(name:string)=>unit.root.getObjectByName(name)!;
-  const rim=get('Patrol steering wheel and hands'),grip=new T.Vector3();
-  try{
-   const lengths=[-1,1].map(s=>get('Forearm '+s).position.distanceTo(get('Sleeve '+s).position));
-   for(let i=0;i<=120;i++){
-    ride.sim.pose.steering=-.43+.86*i/120;
-    ride.present(1/60,.1,false);
-    for(const [index,s] of [-1,1].entries()){
-     const arm=get('Forearm '+s),upper=get('Sleeve '+s);
-     grip.set(s*.175,.02,-.006).applyQuaternion(rim.quaternion).add(rim.position);
-     assert(Math.abs(arm.position.distanceTo(grip)-Math.hypot(.082,.152,.270))<1e-6);
-     assert(Math.abs(arm.position.distanceTo(upper.position)-lengths[index])<1e-6);
-    }
+test('Mach-E driver hands and elbows stay on their original links through both locks',async()=>{
+ const {electric:ride,peer}=await fixture(),unit=ride.road!,camera=new T.PerspectiveCamera(54,16/9,.02,500);
+ const get=(name:string)=>unit.root.getObjectByName(name)!;
+ const rim=get('Patrol steering wheel and hands'),grip=new T.Vector3();
+ try{
+  const lengths=[-1,1].map(s=>get('Forearm '+s).position.distanceTo(get('Sleeve '+s).position));
+  for(let i=0;i<=120;i++){
+   ride.sim.pose.steering=-.43+.86*i/120;
+   ride.present(1/60,.1,false);
+   for(const [index,s] of [-1,1].entries()){
+    const arm=get('Forearm '+s),upper=get('Sleeve '+s);
+    grip.set(s*.175,.02,-.006).applyQuaternion(rim.quaternion).add(rim.position);
+    assert(Math.abs(arm.position.distanceTo(grip)-Math.hypot(.082,.152,.270))<1e-6);
+    assert(Math.abs(arm.position.distanceTo(upper.position)-lengths[index])<1e-6);
    }
-   ride.camera(camera,true,0,.1,1/60,true,'chase','Driver');
-   assert(!get('Patrol head').visible&&rim.visible);
-   assert(Math.abs(unit.root.worldToLocal(camera.position.clone()).y-(ride===electric?1.389:1.166))<1e-6);
-   ride.camera(camera,true,0,.1,1/60,true,'chase','Passenger');
-   assert(get('Patrol head').visible);
-  }finally{electric.dispose();gas.dispose();}
- });
-}
+  }
+  ride.camera(camera,true,0,.1,1/60,true,'chase','Driver');
+  assert(!get('Patrol head').visible&&rim.visible);
+  assert(Math.abs(unit.root.worldToLocal(camera.position.clone()).y-1.389)<1e-6);
+  ride.camera(camera,true,0,.1,1/60,true,'chase','Passenger');
+  assert(get('Patrol head').visible);
+ }finally{ride.dispose();peer.dispose();}
+});
 
 const straight:CarGround={
  height:()=>0,land:()=>true,bridge:()=>({active:false,t:0,side:0}),
@@ -144,18 +156,16 @@ function sprint(vehicle:string,hz:number){
  assert(!car.collided);
  return {sixty,quarter,mph};
 }
-test('unit 313 launches quicker, wins the quarter mile and reaches the higher speed at all frame rates',t=>{
+test('unit 313 retains launch, quarter-mile pace and 100 mph speed cap at all frame rates',t=>{
  for(const hz of [30,60,120]){
-  const electric=sprint('patrol',hz),gas=sprint('patrol-mustang',hz);
-  t.diagnostic(JSON.stringify({hz,electric,gas}));
-  assert(Number.isFinite(gas.sixty)&&Number.isFinite(gas.quarter));
-  assert(electric.sixty+1<gas.sixty&&electric.quarter+1<gas.quarter);
+  const electric=sprint('patrol',hz);
+  t.diagnostic(JSON.stringify({hz,electric}));
+  assert(electric.sixty<=3.61&&electric.quarter<=12.55);
   assert.equal(Math.round(electric.mph),100);
-  assert.equal(Math.round(gas.mph),85);
  }
 });
 test('high-speed patrol keeps collision coverage and the original reverse limit',()=>{
- for(const id of ['patrol','patrol-mustang','cadillac','chrysler-black']){
+ for(const id of ['patrol','cadillac','chrysler-black']){
   let reach=0;
   const car=new CarController({...straight,footprintClearance:(_x,_z,r)=>{
    reach=r;return (_x,z)=>z<5;

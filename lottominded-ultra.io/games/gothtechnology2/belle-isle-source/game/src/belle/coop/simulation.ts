@@ -99,7 +99,10 @@ export class PairSimulation{
   this.hovers=manifests.map((m,i)=>{
    if(m.controller!=='HoverController'&&m.controller!=='CorleoController')return undefined;
    const obstacle:FlightObstacle=(o,d,max,half)=>this.peerHit(i,o,d,max,half);
-   return m.controller==='CorleoController'?new CorleoController(terrain as ParkTerrain,this.initial[i],obstacle):new HoverController(terrain as ParkTerrain,this.initial[i],obstacle,hoverProfileForVehicle(m.vehicleId,thrustPreview),isJetson(m.vehicleId));
+   if(m.controller==='CorleoController')return new CorleoController(terrain as ParkTerrain,this.initial[i],obstacle);
+   const flight=new HoverController(terrain as ParkTerrain,this.initial[i],obstacle,hoverProfileForVehicle(m.vehicleId,thrustPreview),isJetson(m.vehicleId));
+   if(m.vehicleId==='patrol-hover')flight.setPatrolBike(true);
+   return flight;
   });
   for(const hover of this.hovers){hover?.setMode('classic');if(hover instanceof CorleoController)hover.beginMount();}
   this.actors=manifests.map((m,i)=>{
@@ -135,7 +138,7 @@ export class PairSimulation{
    const top=radius===JETSON_RADIUS?JETSON_TOP:2.15;
    let hit=peerRay(o,d,max,p,radius+width,top);
    // Vertical flight and exit tests also need the peer cylinder's top and base.
-   if(this.hovers?.[seat]?.jetsonHull&&d.y!==0&&d.x===0&&d.z===0&&Math.hypot(o.x-p.x,o.z-p.z)<radius+width){
+   if((this.hovers?.[seat]?.jetsonHull||this.manifests[seat].vehicleId==='patrol-hover')&&d.y!==0&&d.x===0&&d.z===0&&Math.hypot(o.x-p.x,o.z-p.z)<radius+width){
     const a=(p.y-.18-o.y)/d.y,b=(p.y+top-o.y)/d.y;
     if(Math.max(a,b)>=0&&Math.min(a,b)<=max)hit=Math.max(0,Math.min(a,b));
    }

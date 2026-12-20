@@ -1,3 +1,4 @@
+import {equipPoliceHover} from './policeHover.ts';
 import {isPatrol} from './carNames.mjs';
 import * as T from 'three';
 import {cadillacModel,fitCadillacPreview} from './cadillacRide.ts';
@@ -44,7 +45,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  if(!context)throw new Error('Ride preview unavailable: a WebGL2 context could not be created.');
  const renderer=ownedRenderer=new T.WebGLRenderer({canvas,context,...attributes});
  renderer.setPixelRatio(1);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
- const labels=Array.from(row.querySelectorAll<HTMLLabelElement>('label')).filter(card=>!!card.querySelector('.ride-preview-slot')&&(!card.dataset?.marine||card.dataset.marine==='speed'||card.dataset.marine==='hydroplane'||card.dataset.marine==='race'));
+ const labels=Array.from(row.querySelectorAll<HTMLLabelElement>('label')).filter(card=>!!card.querySelector('.ride-preview-slot')&&(!card.dataset?.marine||card.dataset.marine==='speed'||card.dataset.marine==='race'));
  const raceIndex=labels.findIndex(label=>label.dataset?.marine==='race');
  let raceTeam=labels[raceIndex]?.dataset?.team;
  const slots=labels.map(label=>label.querySelector<HTMLElement>('.ride-preview-slot')!);
@@ -55,6 +56,9 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  scenes.forEach(scene=>{scene.add(new T.HemisphereLight(0xe5f6ff,0x50646b,3));const key=new T.DirectionalLight(0xffe3b8,4);key.position.set(2,5,4);scene.add(key);const rim=new T.DirectionalLight(0x88dcff,3);rim.position.set(-3,2,-2);scene.add(rim);const stage=new T.Mesh(stageGeometry,stageMaterial);stage.position.y=-.04;scene.add(stage);});
  function add(source:T.Object3D,index:number){
   const copy=clone(source);copy.visible=true;
+  if(labels[index].dataset?.patrolBike){
+   const detail=equipPoliceHover(copy);detail.update(0,true);ownedCars.push(detail);
+  }
   if(index===4||index===5){
    const suspension=fitCadillacPreview(copy,index===5);
    if(suspension)ownedSuspensions.push(suspension);
@@ -113,7 +117,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
      return car.root;
     }
     if(labels[index].dataset?.marine)return (await import('./fleetChoice.mjs')).preview(labels[index].dataset.marine!,team);
-    if(index===1)return loadBike();
+    if(index===1||labels[index].dataset?.patrolBike)return loadBike();
     if(index===4)return cadillacModel();
     if(index===5)return cadillacModel('hydraulic-cadillac');
     const model=await createVehicleModel({vehicle:index===2?'jetson':'corleo',pilot:'professional',livery:'industrial'},{preview:true,signal:controller?.signal});

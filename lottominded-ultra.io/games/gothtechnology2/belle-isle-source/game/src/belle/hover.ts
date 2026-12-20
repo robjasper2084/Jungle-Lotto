@@ -32,6 +32,9 @@ import {JarvsAvionics} from './jarvsAvionics.ts';
 import {segment,type ParkTerrain} from './terrain.ts';
 import './hover.css';
 import {HoverLighting,LED_COLORS} from './hoverLighting.ts';
+import {applyTrick} from './patrolTricks.ts';
+import {jetsonStuntHeight,stuntHeight,type PatrolTrick} from './patrolMoves.ts';
+import {hoverPatrolControls} from './hoverPatrolControls.ts';
 import {HoverRiderRig} from './hoverRiderMotion.ts';
 import {createVehicleModel,type VehicleModel} from './vehicles/models.ts';
 import {authoredChoice,authoredName,type AuthoredChoice} from './vehicles/choices.ts';
@@ -42,6 +45,7 @@ import {VehicleReadinessError,vehicleReadinessError,vehicleFailure,vehicleShader
 type Pose={x:number;y:number;z:number;headingY:number};
 type Hooks={pose:()=>Pose;blocked:()=>boolean;entered:()=>void;exited:(p:{x:number;y:number;z:number;heading:number})=>void;touch:()=>boolean;compactDashboard?:boolean;nightAmount?:()=>number;obstacle?:FlightObstacle;vehicleLocked?:()=>boolean;verticalAllowed?:()=>boolean;restartTrial?:()=>void;prepareScene?:(model:T.Object3D,signal?:AbortSignal)=>Promise<void>};
 const keyCodes=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyE','KeyQ','Space','ShiftLeft','ShiftRight','KeyG','KeyJ','KeyF','KeyL','KeyH','KeyK','KeyR','KeyC','BracketLeft','BracketRight','KeyX','Minus','Equal'];
+const trickActions=[['left','Roll left'],['right','Roll right'],['front','Front flip'],['back','Backflip']] as const;
 export class HoverRide {
  tabletFlightView=false;
  sim:HoverController;
@@ -51,19 +55,68 @@ export class HoverRide {
  private jetsonExiting=false;
  private jetsonFloor=(x:number,z:number)=>this.sim.floor(x,z);
  private selected?:AuthoredChoice;
+ private police=false;
+ private patrol?:ReturnType<typeof hoverPatrolControls>;
+ private patrolButtons:HTMLButtonElement[]=[];
+ private readonly patrolPanel=document.createElement('div');
+ private readonly performanceButton=document.createElement('button');
+ private get advancedFlight(){return this.police||this.sim.jetsonHull;}
+ private get maneuverClearance(){return this.sim.jetsonHull?jetsonStuntHeight:stuntHeight;}
+ private performanceAction(){
+  if(!this.advancedFlight||!this.riding||this.hooks.blocked()||this.hooks.vehicleLocked?.())return;
+  if(this.sim.patrolMoves.active){this.say('Finish the maneuver before changing modes.');return;}
+  this.say(this.sim.togglePerformance()?'High performance · Rolls and flips 1–4':'Standard flight · 5 for high performance');
+  this.refreshPatrol();
+ }
+ private flyTrick(move:PatrolTrick){
+  if(!this.advancedFlight||!this.riding||this.hooks.blocked()||this.hooks.vehicleLocked?.())return;
+  if(!this.sim.highPerformance){this.say('Press 5 for high performance before a roll or flip.');return;}
+  if(this.sim.patrolMoves.active)return;
+  if(this.authored?.jetson&&this.authored.jetson.closure!==1){this.say('Wait for the cockpit to close.');return;}
+  if(!this.sim.startTrick(move)){this.say('Climb to at least '+this.maneuverClearance+' m and find clear, level air.');return;}
+  this.hud.querySelector<HTMLDetailsElement>('.hover-lighting')!.open=false;
+  this.say(trickActions.find(([id])=>id===move)![1]);
+ }
+ private patrolAction(action:'beacon'|'wail'|'yelp'){
+  if(!this.patrol||!this.riding||this.hooks.blocked())return;
+  this.patrol.action(action);this.refreshPatrol();
+ }
+ private refreshPatrol(){
+  if(!this.advancedFlight)return;
+  const high=this.sim.highPerformance;
+  if(this.performanceButton.getAttribute('aria-pressed')!==String(high)){
+   this.performanceButton.setAttribute('aria-pressed',String(high));
+   this.performanceButton.textContent='High performance · '+(high?'On':'Off')+' · 5';
+  }
+  this.sportSteering.disabled=high;
+  if(!this.patrol)return;
+  const siren=this.patrol.siren;
+  this.patrolButtons.forEach((button,i)=>{
+   const on=String(i?siren===i:this.patrol!.lights);
+   if(button.getAttribute('aria-pressed')!==on)button.setAttribute('aria-pressed',on);
+  });
+ }
  get vehicle(){return this.selected?.vehicle??'hoverbike';}
- get selection(){return this.selected?{...this.selected}:{vehicle:'hoverbike' as const,pilot:undefined,livery:undefined};}
- private get visualModel(){return this.authored?.root??this.model;}
- private get rideLabel(){return this.selected?authoredName(this.selected.vehicle):'hoverbike';}
+ get selection(){return this.selected?{...this.selected}:{vehicle:this.police?'patrol-hover' as const:'hoverbike' as const,pilot:undefined,livery:undefined};}
+ get visualModel(){return this.authored?.root??this.model;}
+ private get rideLabel(){return this.selected?authoredName(this.selected.vehicle):this.police?'DPD Hoverbike 517':'hoverbike';}
  async selectVehicle(choice:RideChoice,scene:T.Scene,signal?:AbortSignal){
-  const selected=authoredChoice(choice);if(JSON.stringify(selected)===JSON.stringify(this.selected))return;
+  const selected=authoredChoice(choice),police=choice.vehicle==='patrol-hover';if(this.police===police&&JSON.stringify(selected)===JSON.stringify(this.selected))return;
   if(signal?.aborted)throw signal.reason;
   const next=await (async()=>{try{return selected?await createVehicleModel(selected,{signal,compactDashboard:this.hooks.compactDashboard}):undefined;}
    catch(error){throw vehicleReadinessError(error,'RESOURCE_NOT_READY');}})();
   if(signal?.aborted){next?.dispose();throw signal.reason;}
-  this.leaveForTravel();this.authored?.dispose();this.authored=next;this.selected=selected;
+  this.leaveForTravel();this.patrol?.dispose();this.patrol=undefined;this.police=police;
+  this.patrolPanel.hidden=!police&&selected?.vehicle!=='jetson';
+  this.patrolPanel.setAttribute('aria-label',police?'Police flight and emergency equipment':'Jetson flight performance');
+  for(const button of this.patrolButtons)button.hidden=!police;
+  this.hud.querySelector('.hover-lighting summary')!.textContent=police?'Patrol, flight & lighting':'Flight & lighting';
+  this.authored?.dispose();this.authored=next;this.selected=selected;
   if(next){next.root.visible=false;scene.add(next.root);}
   this.sim=selected?.vehicle==='corleo'?new CorleoController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle):new HoverController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle,hoverProfileForVehicle(selected?.vehicle??'hoverbike',this.thrustPreview),selected?.vehicle==='jetson');
+  if(police)this.sim.setPatrolBike(true);
+  this.patrolPanel.querySelector('small')!.textContent='Rolls and flips require high performance and '+this.maneuverClearance+' m of clearance.';
+  this.refreshPatrol();
   this.hud.dataset.vehicle=this.vehicle;this.hud.setAttribute('aria-label',this.rideLabel+' controls');this.hud.querySelector('.hover-title strong')!.textContent=this.rideLabel;
   this.hud.querySelector('.hover-energy label')!.textContent=this.vehicle==='corleo'?'DRIVE ENERGY':'FAN ENERGY';
   this.enterButton.textContent='Ride '+this.rideLabel+' · B';
@@ -140,6 +193,23 @@ export class HoverRide {
   document.querySelector('header nav')!.prepend(this.enterButton);this.enterButton.onclick=()=>{if(this.riding)this.exit();else void this.mount(scene);};
   this.hud=document.createElement('section');this.hud.id='hover-hud';this.hud.hidden=true;this.hud.dataset.mountState='idle';this.hud.dataset.mountStage='idle';this.hud.setAttribute('aria-label','Hoverbike controls');
   this.hud.innerHTML='<div class="hover-title"><span>SWOOP / 2084</span><strong>HOVERBIKE</strong></div><div class="hover-instruments"><div><b id="hover-speed">0</b><span>MPH</span></div><div><b id="hover-altitude">0.2</b><span>METRES AGL</span></div><output id="hover-mode">LANDED</output><output id="hover-drive" aria-label="Drive gear">AUTO</output><div class="hover-energy"><label for="hover-energy">FAN ENERGY</label><meter id="hover-energy" min="0" max="1" value="1"></meter><span id="hover-energy-text">100%</span></div></div><p id="hover-notice" role="status">Take off to ride.</p><div class="hover-actions"><button data-hold="ShiftLeft" id="hover-boost" aria-label="Hold for speed boost (Shift)" aria-pressed="false">BOOST · Shift</button><button data-hover="takeoff">Take off · G</button><button data-hover="lights" aria-pressed="true">Headlights · L</button><button data-hover="sound" aria-pressed="false">Sound off</button><button data-hover="reset">Recover · R</button><button data-hover="exit">Get off · F</button></div><div class="hover-cruise" role="group" aria-label="Cruise speed lock"><button data-hover="cruise" id="hover-cruise" aria-pressed="false" title="Lock current speed; brake to cancel">Lock speed · X</button><div id="hover-cruise-adjust" hidden><button data-hover="cruise-down" aria-label="Decrease cruise speed by 5 mph">−</button><output id="hover-cruise-target" aria-live="polite">Cruise off</output><button data-hover="cruise-up" aria-label="Increase cruise speed by 5 mph">+</button></div></div><details class="hover-lighting"><summary>Flight & lighting</summary><div><label>Drive gear<select id="hover-drive-gear"><option value="auto">Automatic</option><option value="0">Neutral</option><option value="1">1 · Precision</option><option value="2">2 · Cruise</option><option value="3">3 · Sport</option></select></label><p class="hover-drive-help">Hold clutch C to shift with [ / ]. Neutral cuts drive; hover stays active.</p><button data-hold="KeyC" aria-label="Hold clutch">Clutch · C</button><label>LED color<input type="color" id="hover-led-color" value="#79dfff"></label><label>LED effect<select id="hover-led-mode"><option value="solid">Solid color</option><option value="cycle">Slow color cycle</option><option value="off">LEDs off</option></select></label><button data-hover="color">Next color · K</button><button data-hover="beam" aria-pressed="false">High beam · H</button></div></details><p class="hover-help">W / S speed · A / D steer · E / Q up / down · Space brake · X lock speed · − / = adjust · Shift boost · V camera · drag to look</p><div class="hover-touch" aria-label="Hoverbike touch controls"><div id="hover-flight-stick" aria-label="Flight joystick" role="group"><span>MOVE</span><i></i></div><div class="hover-steer"><button data-hold="ArrowLeft" aria-label="Turn left">←</button><button data-hold="ArrowRight" aria-label="Turn right">→</button></div><div class="hover-lift"><button data-hold="KeyE" aria-label="Ascend">↑ UP</button><button data-hold="KeyQ" aria-label="Descend">↓ DOWN</button></div><div class="hover-pedals"><button data-hold="Space">BRAKE</button><button data-hold="KeyS">REVERSE</button><button data-hold="KeyW" class="hover-throttle">THROTTLE</button></div></div>';
+  this.patrolPanel.className='hover-patrol';this.patrolPanel.hidden=true;
+  this.patrolPanel.setAttribute('role','group');this.patrolPanel.setAttribute('aria-label','Police flight and emergency equipment');
+  this.performanceButton.type='button';this.performanceButton.onclick=()=>this.performanceAction();
+  this.patrolPanel.append(this.performanceButton);
+  trickActions.forEach(([move,label],i)=>{
+   const b=document.createElement('button');b.type='button';b.textContent=label+' · '+(i+1);
+   b.dataset.trick=move;b.onclick=()=>this.flyTrick(move);this.patrolPanel.append(b);
+  });
+  for(const [action,title] of [['beacon','Beacons · B'],['wail','Wail · N'],['yelp','Yelp · Y']] as const){
+   const button=document.createElement('button');button.type='button';button.textContent=title;
+   button.dataset.hoverPatrol=action;button.setAttribute('aria-pressed','false');
+   button.onclick=()=>this.patrolAction(action);
+   this.patrolPanel.append(button);this.patrolButtons.push(button);
+  }
+  const instructions=document.createElement('small');
+  instructions.textContent='Rolls and flips require high performance and 6 m of clearance.';
+  this.patrolPanel.append(instructions);this.hud.querySelector('.hover-lighting>div')!.prepend(this.patrolPanel);
   document.body.append(this.hud);
   this.jarvsDisplay=document.createElement('aside');
   this.jarvsDisplay.id='jarvs-avionics';
@@ -177,7 +247,7 @@ installHoverPresentation(this.hud);
   window.addEventListener('keydown',e=>{
    if(e.defaultPrevented)return;
    if(e.code==='KeyB'&&!e.repeat&&!this.hooks.blocked()&&!(e.target as HTMLElement).matches('input,select,textarea')){
-    e.preventDefault();if(this.riding)this.exit();else void this.mount(scene);
+    e.preventDefault();if(this.riding&&this.police)this.patrolAction('beacon');else if(this.riding)this.exit();else void this.mount(scene);
    }
   });
  }
@@ -189,7 +259,7 @@ installHoverPresentation(this.hud);
   zone.onpointermove=move;const end=(e:PointerEvent)=>{if(e.pointerId!==this.stick.id)return;this.releaseStick();if(zone.hasPointerCapture(e.pointerId))zone.releasePointerCapture(e.pointerId);};zone.onpointerup=end;zone.onpointercancel=end;zone.onlostpointercapture=end;
  }
  get riderObject(){return this.authored?.rider??this.hero;}
- get vehicleTelemetry(){return {lights:this.lightOn,brake:this.pressed.has('Space'),energy:this.sim.boostEnergy,...(this.sim instanceof CorleoController?{corleoAction:this.sim.pose.corleoAction,corleoTime:this.sim.pose.corleoTime,corleoPhase:this.sim.pose.corleoPhase}:{})};}
+ get vehicleTelemetry(){return {...(this.patrol?{hoverPatrol:{beacon:this.patrol.lights,siren:this.patrol.siren}}:{}),...(this.sim.patrolMoves.pose?{trick:{...this.sim.patrolMoves.pose}}:{}),lights:this.lightOn,brake:this.pressed.has('Space'),energy:this.sim.boostEnergy,...(this.sim instanceof CorleoController?{corleoAction:this.sim.pose.corleoAction,corleoTime:this.sim.pose.corleoTime,corleoPhase:this.sim.pose.corleoPhase}:{})};}
  get circuitFlight():CircuitFlight{return{speed:this.sim.pose.speed,airborne:this.riding&&this.sim.flying&&!this.sim.landed,requestBoost:false,brake:this.pressed.has('Space'),throttle:T.MathUtils.clamp(Number(this.pressed.has('KeyW')||this.pressed.has('ArrowUp'))-Number(this.pressed.has('KeyS')||this.pressed.has('ArrowDown'))+this.stick.y,-1,1),collision:this.sim.collision};}
  setCircuitAssistance(boost:number,wind:{x:number;z:number},teammate:TrialPose|null){
   this.circuitBoost=Number.isFinite(boost)?T.MathUtils.clamp(boost,0,1):0;
@@ -269,6 +339,9 @@ installHoverPresentation(this.hud);
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
   if(!this.authored)try{await waitForRideModel(this.load(scene),20000,signal);}catch(error){throw vehicleReadinessError(error,'RESOURCE_NOT_READY');}
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
+  if(this.police&&this.model&&!this.patrol){
+   this.patrol=hoverPatrolControls(this.model);this.refreshPatrol();
+  }
   if(forRide&&this.visualModel){
    if(signal&&this.mountAbort?.signal===signal)this.mountState('preparing','shader-and-draw-readiness');
    try{await this.hooks.prepareScene?.(this.visualModel,signal);}
@@ -294,7 +367,7 @@ installHoverPresentation(this.hud);
   }catch(e){if(generation===this.mountGeneration&&!preparation.signal.aborted){
    this.mountState('failed',this.hud.dataset.mountStage??'mount',e);console.error('Hoverbike load failed',vehicleFailure(e),e);this.enterButton.textContent='Retry hoverbike';
   }}
-  finally{if(generation===this.mountGeneration){this.mountAbort=undefined;this.enterButton.disabled=!!this.hooks.vehicleLocked?.();if(this.visualModel)this.enterButton.textContent=(this.riding?'Get off ':'Ride ')+this.rideLabel+' · B';}}
+  finally{if(generation===this.mountGeneration){this.mountAbort=undefined;this.enterButton.disabled=!!this.hooks.vehicleLocked?.();if(this.visualModel)this.enterButton.textContent=(this.riding?'Get off ':'Ride ')+this.rideLabel+(this.riding&&this.police?' · F':' · B');}}
  }
  /** prepare() loads assets first; this synchronous placement cannot outlive a cancelled start. */
  beginTrial(p:{x:number;y:number;z:number;heading:number}){
@@ -309,7 +382,7 @@ installHoverPresentation(this.hud);
   return true;
  }
  endTrial(){this.sim.setRaceThrustLock(false);if(this.savedDriveGear!==undefined){this.sim.drive.gear=this.savedDriveGear;this.driveSelect.value=String(this.savedDriveGear);this.savedDriveGear=undefined;}this.refresh();}
- clear(){this.releaseStick();this.pressed.clear();this.setCircuitAssistance(0,{x:0,z:0},null);this.sim.stop();this.rider?.suspend();this.idleHover.suspend();this.hud.querySelectorAll('[data-held]').forEach(b=>b.removeAttribute('data-held'));this.sound.silence();}
+ clear(){this.patrol?.quiet();this.refreshPatrol();this.releaseStick();this.pressed.clear();this.setCircuitAssistance(0,{x:0,z:0},null);this.sim.stop();this.rider?.suspend();this.idleHover.suspend();this.hud.querySelectorAll('[data-held]').forEach(b=>b.removeAttribute('data-held'));this.sound.silence();}
  private resetRider(){
   this.idleHover.reset();
   this.teamCameraOffset.set(0,0,0);this.teamCameraBack=0;
@@ -320,6 +393,14 @@ installHoverPresentation(this.hud);
   this.fittedArms?.update(this.controls,this.rider);
  }
  key(e:KeyboardEvent){
+  if(this.riding&&this.advancedFlight&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&/^(?:Digit|Numpad)[1-5]$/.test(e.code)){
+   e.preventDefault();
+   if(!e.repeat){const n=Number(e.code.slice(-1));if(n===5)this.performanceAction();else this.flyTrick(trickActions[n-1][0]);}
+   return true;
+  }
+  if(this.riding&&this.police&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['KeyB','KeyN','KeyY'].includes(e.code)){
+   e.preventDefault();if(!e.repeat)this.patrolAction(e.code==='KeyB'?'beacon':e.code==='KeyN'?'wail':'yelp');return true;
+  }
   if(!this.riding||!keyCodes.includes(e.code))return false;e.preventDefault();this.pressed.add(e.code);
   if(!e.repeat)switch(e.code){case'KeyC':if(this.sim instanceof CorleoController)this.sim.toggleCrawl();break;case'KeyJ':if(this.sim instanceof CorleoController)this.sim.launch();break;case'KeyX':this.toggleCruise();break;case'Minus':this.sim.adjustCruise(-5);break;case'Equal':this.sim.adjustCruise(5);break;case'KeyG':this.toggleFlight();break;case'KeyF':this.exit();break;case'KeyL':this.toggleLights();break;case'KeyH':this.toggleBeam();break;case'KeyK':this.nextColor();break;case'KeyR':this.recover();break;case'BracketLeft':this.shiftGear(-1);break;case'BracketRight':this.shiftGear(1);break;}
   return true;
@@ -381,7 +462,7 @@ installHoverPresentation(this.hud);
   this.hud.querySelector<HTMLButtonElement>('[data-hover="exit"]')!.disabled=trialVehicleLocked;
   this.hud.querySelector('[data-hover="takeoff"]')!.textContent=this.sim.flying&&this.sim.clearance>.3?'Land · G':'Take off · G';
   this.touchPad.hidden=!this.hooks.touch();
-  this.hud.querySelector('#hover-drive')!.textContent=gearLabel(this.sim.drive.gear);
+  this.hud.querySelector('#hover-drive')!.textContent=(this.advancedFlight&&this.sim.highPerformance?'HI · ':'')+gearLabel(this.sim.drive.gear);
   // Read-only applied-pose telemetry supports real-input regression captures.
   // It does not expose controls or alter the player's scene or simulation.
   const rider=this.authored?undefined:this.rider?.diagnostics;this.hud.dataset.riderRig=this.authored?'authored':rider?.contacts===4?'anchored':'unavailable';
@@ -399,6 +480,7 @@ installHoverPresentation(this.hud);
   const steer=T.MathUtils.clamp(Number(has('ArrowRight'))-Number(has('ArrowLeft'))+horizontal,-1,1);
   const lift=Number(has('KeyE'))-Number(has('KeyQ'));
   const reducedMotion=this.motionPreference.matches||this.motionCheckbox?.checked===true;
+  this.patrol?.update(dt,true,!running,reducedMotion);
   this.sim.setVerticalExploration(this.verticalPreview&&this.hooks.verticalAllowed?.()===true&&!this.hooks.vehicleLocked?.());
   const mode=this.sim.activeThrustProfile;
   const throttle=Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown'))+this.stick.y;
@@ -428,6 +510,7 @@ installHoverPresentation(this.hud);
   this.visualModel.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
   this.authored?.update(p,dt,running,this.sim.throttleDemand,this.sim.boostEnergy,this.lightOn,has('Space'),
    jetson?{open:this.jetsonExiting,throttle,steer,reduced:reducedMotion,floor:this.jetsonFloor}:undefined);
+  if(this.sim.patrolMoves.active)applyTrick(this.visualModel,this.sim.patrolMoves.pose,this.sim.jetsonHull);
   if(this.jetsonExiting&&jetson?.closure===0){
    this.jetsonExiting=false;
    const point=this.sim.exitPoint();
@@ -452,6 +535,7 @@ installHoverPresentation(this.hud);
   if(running)this.sound.warn(this.sim.impactSpeed,this.sim.hazard);
   this.sound.update(p.rpm,p.speed,p.lift,this.sim.flying,this.sim.landed,has('Space'),running&&document.hasFocus());
   if(clock-this.lastUI>.1){
+   this.refreshPatrol();
    this.lastUI=clock;
    const refreshCockpit=!this.tabletFlightView||this.idleFirstPerson||clock-this.lastCockpitRefresh>=.2;
    if(refreshCockpit)this.lastCockpitRefresh=clock;
@@ -461,6 +545,8 @@ installHoverPresentation(this.hud);
  camera(camera:T.PerspectiveCamera,first:boolean,yaw:number,pitch:number,dt:number,snap:boolean,photo=false,reduced=false,view:ThirdView='chase'){
   const framing=cameraFraming(first||photo?'chase':view,'flight');
   if(!this.riding)return;
+  // Brief chase view keeps the horizon stable and the full maneuver visible.
+  if(first&&this.sim.patrolMoves.active&&!photo){first=false;snap=true;}
   this.idleFirstPerson=first; // Camera remains anchored to physics; only model heave is attenuated.
   this.cockpit?.setVisible(!photo);this.cockpit?.setInteraction(camera,first&&!photo&&this.riding&&!this.hooks.blocked());
   const p=this.sim.pose;this.cockpitHidden.forEach(o=>o.visible=!first);if(this.fpvArms)this.fpvArms.visible=false;this.fittedArms?.setVisible(first&&!photo);

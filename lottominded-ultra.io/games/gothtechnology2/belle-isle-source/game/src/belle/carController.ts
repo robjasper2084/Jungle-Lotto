@@ -22,7 +22,6 @@ export const CAR={halfWidth:1.05,halfLength:2.95,wheelbase:3.3,topSpeed:28,rever
 // unit maintains launch torque longer before it becomes power limited.
 // Autonomous patrols stay under the road traffic manager's limits.
 const machE={topSpeed:100*.44704,launch:8.4,powerPerKg:210,wheelbase:2.985};
-const mustangGT={topSpeed:85*.44704,launch:6.1,powerPerKg:150,wheelbase:2.72};
 export class CarController {
   pose:CarPose;
   gear:CarGear='P';
@@ -36,7 +35,7 @@ export class CarController {
   private readonly drive?:typeof machE;
   readonly topSpeed:number;
   constructor(terrain:CarGround,spawn:{x:number;z:number;heading:number},vehicle?:string) {
-    this.drive=vehicle==='patrol'?machE:vehicle==='patrol-mustang'?mustangGT:undefined;
+    this.drive=vehicle==='patrol'?machE:undefined;
     this.topSpeed=this.drive?.topSpeed??CAR.topSpeed;
     this.terrain=terrain;
     this.pose={...spawn,y:terrain.height(spawn.x,spawn.z),speed:0,steering:0,pitch:0,roll:0,distance:0};

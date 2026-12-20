@@ -20,7 +20,7 @@ export const VEHICLES = [
   {id:'chrysler-red',label:'Chrysler Sport · Ruby Red',adapter:'CarController',profile:null},
   {id:'chrysler-black',label:'Chrysler Sport · Onyx Black',adapter:'CarController',profile:null},
   { id: 'patrol', label: 'Detroit Police Mustang Mach-E GT', adapter: 'CarController', profile: null },
-  { id: 'patrol-mustang', label: 'Detroit Police Mustang GT', adapter: 'CarController', profile: null },
+  { id: 'patrol-hover', label: 'Detroit Police Hoverbike', adapter: 'HoverController', profile: null },
   { id: 'cadillac', label: 'Silver Cadillac', adapter: 'CarController', profile: null },
   { id: 'hydraulic-cadillac', label: 'Hydraulic Cadillac', adapter: 'CarController', profile: null },
   { id: 'euc', label: 'Classic electric unicycle', adapter: 'RideCore', profile: null },
@@ -71,7 +71,11 @@ export function loadPair(store?: PreferenceStore): Pair {
   try {
     const value: unknown = JSON.parse(store?.getItem(PREF_KEY) ?? 'null');
     if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.players) || value.players.length < 2 || value.players.length > 4) return fallback;
-    return value.players.map((p,i)=>parseSelection(p) ?? defaultSelection(i as Seat));
+    return value.players.map((p,i)=>{
+      // Migrate saved loadouts only. Retired IDs remain invalid in new selections.
+      const saved=isRecord(p)&&p.vehicleId==='patrol-mustang'?{...p,vehicleId:'patrol-hover'}:p;
+      return parseSelection(saved) ?? defaultSelection(i as Seat);
+    });
   } catch { return fallback; }
 }
 /** Preferences only: never save readiness, room credentials, remote IDs, poses or progress. */

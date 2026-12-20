@@ -20,38 +20,51 @@ const ready=()=>new Promise<void>(resolve=>setImmediate(resolve));
 const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
 const point=new T.Vector3();
 
-test('the seated Boerboel clears the pilot and rests on the offshore, hydroplane and four Hydrofest LODs',async()=>{
+test('the seated Boerboel clears the pilot and rests on the offshore passenger cushion',async()=>{
  const passenger=new BoatPassenger(async()=>dog);
- const fit=[['offshore','../../public/belle/vehicles/speedboat.glb'],['hydroplane','../../public/belle/vehicles/hydroplane.glb'],
-  ...[0,1,2,3].map(i=>['race','./loadingShots/hydroplane-lod'+i+'.glb'] as const)] as const;
- for(const [kind,url] of fit){
-  const hull=(await load(url)).scene;
-  hull.updateMatrixWorld(true);
-  const eye=hull.getObjectByName('Driver_Eye')!.getWorldPosition(new T.Vector3());
-  const hullMeshes:T.Mesh[]=[];
-  hull.traverse(o=>{if(o instanceof T.Mesh)hullMeshes.push(o);});
-  passenger.update(hull,kind,sim,0,false);await ready();passenger.update(hull,kind,sim,1/60,false);
-  assert(passenger.aboard);
-  hull.updateMatrixWorld(true);
-  const seat=hull.getObjectByName('Boerboel boat passenger')!,rig=seat.getObjectByName('Boat_Boerboel')!;
-  const skin=rig.getObjectByName('Boerboel_Body') as T.SkinnedMesh;
-  assert.notEqual(skin.skeleton,(dog.scene.getObjectByName('Boerboel_Body') as T.SkinnedMesh).skeleton);
-  const box=new T.Box3().setFromObject(rig,true);
-  assert(box.distanceToPoint(eye)>.55,'driver eye clearance '+url);
-  assert(box.min.x>seat.position.x-.196&&box.max.x<seat.position.x+.196);
-  assert(box.min.z>seat.position.z-.46&&box.max.z<seat.position.z+.233);
-  const gap=box.min.y-seat.position.y;
-  assert(gap>=0&&gap<.006,'seat clearance '+gap);
-  // Downward rays to the original passenger cushion or sponson, excluding
-  // the removable seat. This also catches a mount outside the hull.
-  for(const dx of [-.14,.14])for(const dz of [-.36,-.095]){
-   ray.ray.origin.copy(seat.position).add(point.set(dx,.2,dz));
-   const hit=ray.intersectObjects(hullMeshes,false)[0];
-   const depth=seat.position.y-hit?.point.y;
-   assert(depth>.025&&depth<.094,url+' missing seat support '+depth);
-  }
-  passenger.dismount();
-  assert(!passenger.aboard&&!hull.getObjectByName('Boat_Boerboel'));
+ const kind='offshore',url='../../public/belle/vehicles/speedboat.glb';
+ const hull=(await load(url)).scene;
+ hull.updateMatrixWorld(true);
+ const eye=hull.getObjectByName('Driver_Eye')!.getWorldPosition(new T.Vector3());
+ const hullMeshes:T.Mesh[]=[];
+ hull.traverse(o=>{if(o instanceof T.Mesh)hullMeshes.push(o);});
+ passenger.update(hull,kind,sim,0,false);await ready();passenger.update(hull,kind,sim,1/60,false);
+ assert(passenger.aboard);
+ hull.updateMatrixWorld(true);
+ const seat=hull.getObjectByName('Boerboel boat passenger')!,rig=seat.getObjectByName('Boat_Boerboel')!;
+ const skin=rig.getObjectByName('Boerboel_Body') as T.SkinnedMesh;
+ assert.notEqual(skin.skeleton,(dog.scene.getObjectByName('Boerboel_Body') as T.SkinnedMesh).skeleton);
+ const box=new T.Box3().setFromObject(rig,true);
+ assert(box.distanceToPoint(eye)>.55,'driver eye clearance '+url);
+ assert(box.min.x>seat.position.x-.196&&box.max.x<seat.position.x+.196);
+ assert(box.min.z>seat.position.z-.46&&box.max.z<seat.position.z+.233);
+ const gap=box.min.y-seat.position.y;
+ assert(gap>=0&&gap<.006,'seat clearance '+gap);
+ // Downward rays to the original passenger cushion, excluding
+ // the removable seat. This also catches a mount outside the hull.
+ for(const dx of [-.14,.14])for(const dz of [-.36,-.095]){
+  ray.ray.origin.copy(seat.position).add(point.set(dx,.2,dz));
+  const hit=ray.intersectObjects(hullMeshes,false)[0];
+  const depth=seat.position.y-hit?.point.y;
+  assert(depth>.025&&depth<.094,url+' missing seat support '+depth);
+ }
+ assert(!hull.getObjectByName('Boerboel marine cradle'));
+ passenger.dismount();
+ assert(!passenger.aboard&&!hull.getObjectByName('Boat_Boerboel'));
+ passenger.dispose();
+});
+
+test('hydroplanes, race boats and jet skis never request the dog or add passenger parts',async()=>{
+ let loads=0;
+ const passenger=new BoatPassenger(async()=>{loads++;return dog;});
+ for(const kind of ['hydroplane','race','jetski'] as const){
+  const hull=new T.Group();
+  passenger.update(hull,kind,sim,1/60,false);
+  await ready();
+  passenger.update(hull,kind,sim,1/60,true);
+  assert.equal(loads,0);
+  assert.equal(hull.children.length,0);
+  assert(!passenger.aboard);
  }
  passenger.dispose();
 });
@@ -86,7 +99,9 @@ test('turning and braking animate the dog in hull space while pause, reduced mot
  for(let i=0;i<12;i++)passenger.update(hull,'offshore',drive,.1,true);
  assert(rest.equals(head.quaternion));
  passenger.update(next,'race',drive,.1,false);
- assert(!hull.getObjectByName('Boat_Boerboel')&&next.getObjectByName('head')===head);
+ assert(!passenger.aboard&&!hull.getObjectByName('Boat_Boerboel')&&!next.children.length);
+ passenger.update(next,'offshore',drive,.1,false);
+ assert(passenger.aboard&&next.getObjectByName('head')===head);
  passenger.dispose();assert(!passenger.aboard&&!next.getObjectByName('Boat_Boerboel'));
 });
 
@@ -94,8 +109,10 @@ test('a late dog model cannot board a boat that the player has left',async()=>{
  let finish!:(value:typeof dog)=>void;
  const pending=new Promise<typeof dog>(resolve=>{finish=resolve;});
  const passenger=new BoatPassenger(()=>pending),hull=new T.Group();
- passenger.update(hull,'hydroplane',sim,0,false);
- passenger.dismount();finish(dog);await ready();
+ passenger.update(hull,'offshore',sim,0,false);
+ passenger.update(hull,'race',sim,0,false);
+ finish(dog);await ready();
+ passenger.update(hull,'race',sim,0,false);
  assert(!passenger.aboard&&!hull.children.length);
  passenger.dispose();
 });

@@ -50,7 +50,7 @@
  margin:0 0 6px;padding:10px 12px;background:#10252d;
  border-radius:6px;
 }
-.ride-options .boat-crew [hidden]{display:none}
+.ride-options .boat-crew label[hidden]{display:none}
 .ride-options .boat-crew label{min-width:min(100%,198px);font-size:13px}
 .ride-options .boat-crew select{min-width:0;font-size:16px}
 .ride-options .boat-crew .boat-passenger{display:flex;align-items:center;gap:9px;min-height:44px}
@@ -59,6 +59,6 @@
  color:var(--team-accent);fill:var(--team-base);opacity:1;
 }
 .ride-options [data-marine="race"] .ride-preview-slot path{stroke-width:1.9}
-.ride-options:not(:has([data-marine="jetski"])) [data-marine="race"]{grid-column:1/-1}
+.ride-options [data-marine="jetski"]{grid-column:1/-1}
 .ride-options .boat-crew label:first-of-type{flex:2 1 272px}
 .ride-options .boat-crew .boat-passenger{flex:1 1 175px;min-width:171px}

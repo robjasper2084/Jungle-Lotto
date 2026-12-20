@@ -1,4 +1,69 @@
 {
+  "performanceFlightAndMirrors20261220": {
+    "date": "2026-12-20",
+    "stage": "draft",
+    "units": "game mph, seconds, degrees",
+    "testing": "Unboosted airborne 0 to 60 and one-second heading change from 60 mph",
+    "profiles": [
+      {
+        "vehicle": "patrol-hover",
+        "defaultMode": "high",
+        "minimumClearanceM": 6,
+        "standard": [
+          3.017,
+          37.06,
+          198
+        ],
+        "high": [
+          1.783,
+          68.09,
+          225
+        ]
+      },
+      {
+        "vehicle": "jetson",
+        "defaultMode": "standard",
+        "minimumClearanceM": 8,
+        "standard": [
+          3.017,
+          37.06,
+          198
+        ],
+        "high": [
+          1.9,
+          75.52,
+          215
+        ],
+        "v3Standard": [
+          2.358,
+          37.06,
+          198
+        ],
+        "v3High": [
+          1.667,
+          75.52,
+          215
+        ]
+      }
+    ],
+    "columns": [
+      "zeroTo60s",
+      "headingChangeDeg",
+      "topMph"
+    ],
+    "ratesHz": [
+      30,
+      60,
+      120
+    ],
+    "typeScriptRoots": 897,
+    "bundledChecks": 83,
+    "boatChecks": 12,
+    "coopWingmanChecks": 86,
+    "shieldSightlines": 180,
+    "hudSideMirrorsDefault": false,
+    "nativeGpuPerformanceVerified": false
+  },
   "mustangComparison20261220": {
     "simulationHz": 120,
     "displayRatesChecked": [

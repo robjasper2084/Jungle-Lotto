@@ -8,49 +8,27 @@ import {invalidateAnimatedShadow} from '../../runtime/ride-core/src/shadowBudget
 import type {BoatKind} from './boatProfiles.ts';
 import type {BoatController} from './boatController.ts';
 
-type Hull=BoatKind|'race';
+type Hull=BoatKind|'race'|'jetski';
 type Motion=Pick<BoatController,'pose'|'telemetry'|'collision'>;
 const {clamp}=T.MathUtils;
 
-// Hull space, Y is the top of the removable pad. The offshore passenger
-// cushion is at .69. Both single-seat hydroplanes need a separate cradle
-// on the flat port sponson, clear of the canopy, bow lamp and helm.
-const fits={
- offshore:[.4,.737,-1.005],
- hydroplane:[1.53,.62,.855],
- race:[1.645,.63,1.305],
-} as const;
-
-function marineSeat(deck:boolean){
+function marineSeat(){
  const parts:T.BufferGeometry[]=[];
- function pad(x:number,y:number,z:number,w:number,h:number,d:number,color:number,angle=0){
+ function pad(x:number,y:number,z:number,w:number,h:number,d:number,color:number){
   const g=new RoundedBoxGeometry(w,h,d,2,.018);
-  g.rotateX(angle).translate(x,y,z);
+  g.translate(x,y,z);
   const count=g.attributes.position.count,tint=new T.Color(color),colors=new Float32Array(3*count);
   for(let i=0;i<count;i++)tint.toArray(colors,3*i);
   g.setAttribute('color',new T.BufferAttribute(colors,3));
   parts.push(g);
  }
- const navy=0x16232f,trim=0xff932b,slate=0x374b5a;
+ const trim=0xff932b,slate=0x374b5a;
  pad(0,-.025,-.13,.47,.05,.67,slate);
- if(deck){
-  pad(0,-.059,-.14,.516,.067,.746,navy);
-  pad(0,.15,-.516,.49,.36,.07,navy,-.16);
-  pad(0,.30,-.539,.494,.024,.073,trim,-.16);
-  // Rounded forward spray guard and raised side bolsters.
-  pad(0,.11,.25,.50,.285,.072,navy,-.19);
-  pad(0,.24,.225,.5,.02,.073,trim,-.19);
-  for(const side of [-1,1]){
-   pad(side*.23,.044,-.128,.059,.173,.733,navy);
-   pad(side*.23,.116,-.128,.06,.024,.734,trim);
-  }
- }else{
-  for(const side of [-1,1])pad(side*.218,.009,-.13,.03,.023,.65,trim);
- }
+ for(const side of [-1,1])pad(side*.218,.009,-.13,.03,.023,.65,trim);
  const geometry=mergeGeometries(parts);
  for(const part of parts)part.dispose();
  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.72}));
- mesh.name=deck?'Boerboel marine cradle':'Boerboel passenger cushion';
+ mesh.name='Boerboel passenger cushion';
  mesh.castShadow=mesh.receiveShadow=true;
  return mesh;
 }
@@ -74,16 +52,16 @@ function seatedBoerboel(asset:GLTF){
  // Transform the boat's up axis into the seated neck parent once. No
  // world-space look-at solve or inverse hull update on each render frame.
  const up=new T.Vector3(0,1,0).applyQuaternion(neck.parent.getWorldQuaternion(new T.Quaternion()).invert());
- const turn=new T.Quaternion(),root=new T.Group(),pad=marineSeat(false),cradle=marineSeat(true);
+ const turn=new T.Quaternion(),root=new T.Group(),pad=marineSeat();
  root.name='Boerboel boat passenger';
- root.add(dog,pad,cradle);
+ // Top of the removable pad on the offshore passenger seat, in hull space.
+ root.position.set(.4,.737,-1.005);
+ root.add(dog,pad);
  let elapsed=0,yaw=0,brace=0,bank=0;
  return {
   root,
-  mount(hull:T.Object3D,kind:Hull){
+  mount(hull:T.Object3D){
    elapsed=yaw=brace=bank=0;
-   root.position.fromArray(fits[kind]);
-   pad.visible=kind==='offshore';cradle.visible=!pad.visible;
    hull.add(root);
    invalidateAnimatedShadow(root);
   },
@@ -112,12 +90,12 @@ function seatedBoerboel(asset:GLTF){
   dispose(){
    mixer.stopAllAction();mixer.uncacheRoot(dog);
    for(const skeleton of skins)skeleton.dispose();
-   for(const seat of [pad,cradle]){seat.geometry.dispose();seat.material.dispose();}
+   pad.geometry.dispose();pad.material.dispose();
   }
  };
 }
 
-/** One private skeleton across all passenger seats. A late load can fill
+/** One private skeleton for the offshore passenger. A late load can fill
  * the cache but cannot attach an animal to an abandoned or parked boat. */
 export class BoatPassenger {
  private rig?:ReturnType<typeof seatedBoerboel>;
@@ -128,6 +106,7 @@ export class BoatPassenger {
  constructor(load:()=>Promise<GLTF>){this.load=load;}
  get aboard(){return !!this.rig?.root.parent;}
  update(hull:T.Object3D,kind:Hull,sim:Motion,dt:number,reduced:boolean){
+  if(kind!=='offshore'){this.dismount();return;}
   if(this.disposed||this.failed)return;
   if(!this.rig){
    if(!this.pending){
@@ -139,7 +118,7 @@ export class BoatPassenger {
    }
    return;
   }
-  if(this.rig.root.parent!==hull)this.rig.mount(hull,kind);
+  if(this.rig.root.parent!==hull)this.rig.mount(hull);
   this.rig.animate(sim,dt,reduced);
  }
  dismount(){

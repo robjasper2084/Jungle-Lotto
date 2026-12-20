@@ -2,8 +2,6 @@ import * as T from 'three';
 import {shadowFor} from './carShade.mjs';
 import {policeLivery} from './detroitPoliceLivery.mjs';
 import {patrolCabin} from './patrolCabin.mjs';
-import {fastback,pursuitWheel} from './mustangPatrol.mjs';
-import {gasMustangBody} from './gasMustangBody.mjs';
 
 const black=0x121922,trim=0x28303a,white=0xf9fbff,chrome=0xc1ced4,glass=0x162333;
 const sides=[-1,1],mix=T.MathUtils.lerp,clamp=T.MathUtils.clamp;
@@ -175,24 +173,65 @@ function gtNose(b,fascia,lamps,far){
 }
 
 
+// Mach-E grille guard. Stamped steel uprights, sacrificial rubber strips
+// and two through-bumper braces on each chassis rail. Keep it in the body
+// batch so the guard follows pitch and roll and needs no extra draw calls.
+function machEPushBar({box,grid,rail},L,lamps,far){
+ const frame=0x222b35,pad=0x0c1016,z=L+.137;
+ // The upper tube wraps around each upright. Keep the pony and the
+ // projector lenses clear, with the warning heads below the badge.
+ rail([[-.36,.852,z-.041],[.36,.852,z-.041]],.023,frame);
+ box(0,.536,z-.012,.724,.071,.061,frame);
+ box(0,.314,z-.008,.724,.044,.055,frame);
+ for(const s of sides){
+  const x=s*.368;
+  // A continuous rolled section follows the rake of the hood.
+  const plate=[[.241,-.029,.014],[.278,-.058,.052],[.372,-.093,.062],
+   [.607,-.098,.062],[.813,-.102,.037],[.874,-.098,.002],[.89,-.068,-.036]];
+  const section=[[-1,0],[1,0],[1,1],[-1,1],[-1,0]];
+  const blade=(a,b,tint,rows)=>grid(section,rows,([u,v],[y,back,face])=>
+   [x+u*a,y,z+mix(back,face,v)+b],tint);
+  blade(.021,0,frame,plate);
+  for(const [y,back,face] of [plate[0],plate[plate.length-1]])
+   grid(sides,[back,face],(u,d)=>[x+.021*u,y,z+d],frame);
+  for(const y of [.384,.595])box(x,y,L+.003,.052,.054,.162,trim);
+  if(far)continue;
+  blade(.03,.004,pad,[[.272,.021,.023],[.302,.036,.077],[.375,.05,.089],
+   [.61,.05,.089],[.809,.023,.065],[.85,.006,.028],[.86,.006,.008]]);
+  // Steel retaining bolts, reinforcing tabs and a ribbed rubber face.
+  for(const y of [.384,.595]){
+   box(x,y,L+.017,.099,.105,.028,frame);
+   for(const k of sides)grid(steps(6),[[.02,.012],[.028,.012],[.03,.01],[.03,0]],
+    (t,[d,r])=>[x+k*d,y+r*Math.sin(t*2*Math.PI),z-.003+r*Math.cos(t*2*Math.PI)],0x8693a2);
+  }
+  for(const d of [-.015,0,.015])
+   rail([[x+d,.328,z+.086],[x+d,.376,z+.094],[x+d,.608,z+.094],[x+d,.801,z+.071]],.003,0x242933);
+  box(s*.186,.536,z+.025,.178,.055,.024,pad);
+  for(let i=0;i<4;i++){
+   const cx=s*(.128+i*.039);
+   box(cx,.536,z+.038,.034,.033,.006,0x454f5a);
+   (s>0?lamps.blue:lamps.red).box(cx,.536,z+.044,.032,.03,.008,white);
+  }
+ }
+}
+
 // Longitudinal dimensions in metres, excluding the bolt-on guards and light bar.
 // Ford 2025 PI Utility tech sheet and Mach-E GT fleet guide.
 const profiles={
- 'dpd-mustang':{L:fastback.length,W:fastback.width,H:fastback.height,R:fastback.radius,axles:fastback.axles,base:fastback.base},
  'dpd-utility':{L:2.525,W:1.002,H:1.763,R:.382,axles:[1.521,-1.504],base:1.128,front:1.147,back:-1.998,roofFront:.385,roofBack:-1.938},
  'dpd-mach-e':{L:2.371,W:.941,H:1.608,R:.365,axles:[1.479,-1.506],base:1.055,front:1.138,back:-1.984,roofFront:.285,roofBack:-1.03}
 };
 export function detroitPoliceCar(kind,playable=false){
- const suv=kind==='dpd-utility',ev=kind==='dpd-mach-e',gt=kind==='dpd-mustang';
+ const suv=kind==='dpd-utility',ev=kind==='dpd-mach-e';
  const root=new T.Group();
- root.name=gt?'Detroit Police • Mustang GT 260517':suv?'Detroit Police • Interceptor Utility 235026':'Detroit Police • Mustang Mach-E GT 313';
+ root.name=suv?'Detroit Police • Interceptor Utility 235026':'Detroit Police • Mustang Mach-E GT 313';
  const {L,W,H,R,axles,base,front,back,roofFront,roofBack}=profiles[kind];
  root.userData.wheelbase=axles[0]-axles[1];
- const paint=new T.MeshStandardMaterial({map:policeLivery(kind),vertexColors:true,side:T.DoubleSide,roughness:gt?.34:.247,metalness:gt?.18:.32});
+ const paint=new T.MeshStandardMaterial({map:policeLivery(kind),vertexColors:true,side:T.DoubleSide,roughness:.247,metalness:.32});
  const windows=batch(),privacy=batch();
  // Unit 313 shares its painted shell, glass and hardware with the traffic car.
  // Split the interactive panels only for the driver-controlled version.
- const player=gt||playable&&ev,jamb=-.07,hinge=gt?fastback.hinge:.93;
+ const player=playable&&ev,jamb=-.07,hinge=.93;
  const doorSkin=player&&batch(),doorGlass=player&&batch(),mirrorLed=player&&batch(),reverse=player&&batch();
  const lamps={blue:batch(),red:batch(),driving:batch(),brake:batch(),left:batch(),right:batch()};
  function coachwork(far){
@@ -432,7 +471,10 @@ export function detroitPoliceCar(kind,playable=false){
   const throat=.537,gh=.174,mid=head-.069;
   const screen=(u,v,h)=>fascia(1,u*(throat+.038*v-.067*v**6),mid+v*gh+.012*u*u,h);
   const rowsFace=steps(far?4:14).map(t=>2*t-1);
-  if(ev)gtNose(b,fascia,lamps,far);
+  if(ev){
+   gtNose(b,fascia,lamps,far);
+   machEPushBar(b,L,lamps,far);
+  }
   else{
   grid(cross,rowsFace,(u,v)=>screen(u,v,.014),0x090f14);
   for(const sign of sides){
@@ -581,21 +623,21 @@ export function detroitPoliceCar(kind,playable=false){
   return b.finish();
  }
 
- const near=gt?gasMustangBody(batch(),uv,{windows,privacy,lamps,doorSkin,doorGlass,reverse,mirrorLed}):coachwork(false);
+ const near=coachwork(false);
  const far=player?undefined:coachwork(true);
- const cabin=patrolCabin(batch(),batch(),suv,base,H,player?batch:null,ev,gt);
+ const cabin=patrolCabin(batch(),batch(),suv,base,H,player?batch:null,ev);
  function glazing(parts,opacity){
   const mesh=new T.Mesh(parts.finish(),new T.MeshStandardMaterial({color:0x263e57,roughness:.135,metalness:.24,
    side:T.DoubleSide,transparent:true,opacity,depthWrite:false}));
   mesh.name='Tinted safety glass';root.add(mesh);return mesh;
  }
- const clear=glazing(windows,.39),tinted=glazing(privacy,gt?.77:.853);
+ const clear=glazing(windows,.39),tinted=glazing(privacy,.853);
  root.add(cabin.shell,cabin.mesh);
  const exterior=new T.Mesh(near,paint);
  exterior.name=kind+' body';exterior.receiveShadow=true;
  const contact=shadowFor(new T.Vector4(R,...axles,1));
  root.add(exterior,contact);
- const wheels=[],wheel=gt?pursuitWheel(batch()):suv?utilityWheel(R):gtWheel(R);
+ const wheels=[],wheel=suv?utilityWheel(R):gtWheel(R);
  for(const z of axles)for(const s of sides){
   const mesh=new T.Mesh(wheel,paint);
   mesh.position.set(s*(W-.152),R,z);
@@ -611,7 +653,7 @@ export function detroitPoliceCar(kind,playable=false){
  if(player){
   left.userData.sweep=lamps.left.sweep;
   right.userData.sweep=lamps.right.sweep;
-  const door=new T.Group();door.position.set(gt?.88:.875,.83,hinge);
+  const door=new T.Group();door.position.set(.875,.83,hinge);
   door.name='DriverDoor';root.add(door);
   const pane=glazing(doorGlass,.39),mirror=light(mirrorLed,0x188dff);
   const panel=new T.Mesh(doorSkin.finish(),paint);

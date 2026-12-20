@@ -1,6 +1,8 @@
 import {batchRigidChildren} from './batchRigid.ts';
 import {applyRealisticMaterials} from '../realisticMaterials.ts';
 import {HoverControls} from '../hoverControls.ts';
+import {hoverPatrolControls} from '../hoverPatrolControls.ts';
+import {applyTrick} from '../patrolTricks.ts';
 import * as T from 'three';
 import {DefaultLoadingManager} from 'three';
 import {createVehicleContactShadow} from '../contactShadow.ts';
@@ -65,7 +67,7 @@ export class CoopAssets{
  }
  dispose(){this.closed=true;for(const asset of this.assets)freeSource(asset);this.assets.clear();this.cache.clear();}
 }
-export type RenderActor=PreparedActor&{manifest:PlayerManifest;view:ThreeRiderView;root:T.Group;apply:(seconds:number,reduced?:boolean)=>void;camera:T.PerspectiveCamera;firstPerson:boolean;yaw:number;pitch:number;snap:boolean;footError:()=>number;setFirstPerson:(value:boolean)=>void;vehicleModel?:VehicleModel;cadillac?:CadillacActor};
+export type RenderActor=PreparedActor&{manifest:PlayerManifest;view:ThreeRiderView;root:T.Group;apply:(seconds:number,reduced?:boolean)=>void;camera:T.PerspectiveCamera;firstPerson:boolean;readonly cockpitActive:boolean;yaw:number;pitch:number;snap:boolean;footError:()=>number;setFirstPerson:(value:boolean)=>void;vehicleModel?:VehicleModel;hover?:T.Object3D;patrol?:ReturnType<typeof hoverPatrolControls>;cadillac?:CadillacActor};
 export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,simulation:PairSimulation,hoverAsset?:GLTF,vehicleModel?:VehicleModel,cadillac?:CadillacActor):RenderActor{
  const ownedMaterials=new Set<T.Material>();
  // Vehicle lights mutate material values; isolate materials but reuse immutable mesh data.
@@ -83,6 +85,7 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
  if(hover){hover.name='Co-op hoverbike '+(manifest.seat+1);hover.getObjectByName('HeroRoot')?.removeFromParent();hover.traverse(o=>{if(o.name==='Hero_FPVArms')o.visible=false;});hover.scale.multiplyScalar(view.motionScale);root.add(hover);}
  for(const material of applyRealisticMaterials(root))ownedMaterials.add(material);
  const controls=hover?new HoverControls(hover):undefined;
+ const patrol=hover&&manifest.vehicleId==='patrol-hover'?hoverPatrolControls(hover):undefined;
  const batches=hover?batchRigidChildren(hover,new Set(hoverAsset?.animations.flatMap(a=>a.tracks.map(t=>t.name.split('.')[0])))):undefined;
  const rotors:T.Object3D[]=[];hover?.traverse(o=>{if(o.name.startsWith('Rotor_'))rotors.push(o);});
  const target=new T.Vector3(),pole=new T.Vector3(),hip=new T.Vector3(),q=new T.Quaternion();
@@ -106,7 +109,14 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
    return;
   }
   const groundPose=core.renderPose;contact.update({x:groundPose.x,y:groundPose.y,z:groundPose.z,heading:groundPose.headingY,vehicle:hover&&simulation.mounted[manifest.seat]?'hoverbike':'onewheel'});
-  if(vehicleModel){const mounted=simulation.mounted[manifest.seat],flight=simulation.hovers[manifest.seat]!;view.root.visible=!mounted;vehicleModel.root.visible=true;vehicleModel.rider.visible=mounted;vehicleModel.update(flight.pose,seconds,mounted||!!vehicleModel.jetson,flight.throttleDemand,flight.boostEnergy,true,simulation.braking(manifest.seat),vehicleModel.jetson?{open:!mounted,floor:(x,z)=>flight.floor(x,z)}:undefined);return;}
+  if(vehicleModel){
+   const mounted=simulation.mounted[manifest.seat],flight=simulation.hovers[manifest.seat]!;
+   view.root.visible=!mounted;vehicleModel.root.visible=true;vehicleModel.rider.visible=mounted;
+   vehicleModel.update(flight.pose,seconds,mounted||!!vehicleModel.jetson,flight.throttleDemand,flight.boostEnergy,true,simulation.braking(manifest.seat),vehicleModel.jetson?{open:!mounted,floor:(x,z)=>flight.floor(x,z)}:undefined);
+   // Both Jetson pilots are already children of the aircraft frame.
+   if(mounted&&vehicleModel.jetson&&flight.patrolMoves.active)applyTrick(vehicleModel.root,flight.patrolMoves.pose,true);
+   return;
+  }
   if(!hover)return;
   const flight=simulation.hovers[manifest.seat]!,p=flight.pose;
   controls?.update(seconds,flight.drive);
@@ -120,14 +130,26 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
   armTargets??=bindTargets(view.arms,grips);legTargets??=bindTargets(view.legs,feet);
   view.arms.forEach((limb,i)=>{armTargets![i].getWorldPosition(target);pole.set(i===0?1:-1,-.3,-.35).applyAxisAngle(T.Object3D.DEFAULT_UP,p.heading);solveLimb(limb,target,pole,undefined,.98);});
   view.legs.forEach((limb,i)=>{legTargets![i].getWorldPosition(target);pole.set(i===0?.3:-.3,.2,1).applyAxisAngle(T.Object3D.DEFAULT_UP,p.heading);solveLimb(limb,target,pole,view.root.getWorldQuaternion(q).multiply(limb.rotation),.98);});
+  if(patrol&&flight.patrolMoves.active){
+   // Solve the sockets first, then rotate the rider and bike as one rigid
+   // assembly. This preserves the IK pole directions even when upside down.
+   q.copy(hover.quaternion).invert();
+   target.subVectors(view.root.position,hover.position);
+   applyTrick(hover,flight.patrolMoves.pose);
+   q.premultiply(hover.quaternion);
+   view.root.position.copy(target.applyQuaternion(q)).add(hover.position);
+   view.root.quaternion.premultiply(q);
+   hover.updateMatrixWorld(true);
+  }
   view.root.updateMatrixWorld(true);
  };
  if(cadillac)apply(0);
  let disposed=false;
- const actor:RenderActor={manifest,identity:cadillac?.ride.model??vehicleModel?.root??view.rider,view,root,apply,vehicleModel,cadillac,setFirstPerson(value){view.rider.visible=!value;vehicleModel?.firstPerson(value&&simulation.mounted[manifest.seat]);},camera:new T.PerspectiveCamera(62,1,.08,22000),firstPerson:false,yaw:0,pitch:.12,snap:true,
+ const actor:RenderActor={manifest,identity:cadillac?.ride.model??vehicleModel?.root??view.rider,view,root,apply,vehicleModel,hover,patrol,cadillac,setFirstPerson(value){view.rider.visible=!value;vehicleModel?.firstPerson(value&&simulation.mounted[manifest.seat]);},camera:new T.PerspectiveCamera(62,1,.08,22000),firstPerson:false,yaw:0,pitch:.12,snap:true,
+  get cockpitActive(){return this.firstPerson&&!((patrol||vehicleModel?.jetson)&&simulation.hovers[manifest.seat]?.patrolMoves.active);},
   footError:()=>Math.max(...view.legs.map((l,i)=>l.foot.getWorldPosition(new T.Vector3()).distanceTo(view.footTarget(i,core.renderPose)))),
   validate:()=>view.legs.length===2&&view.arms.length===2&&view.bones.length>=24&&Number.isFinite(actor.footError())&&(cadillac?cadillac.ride.model.visible:vehicleModel?!!vehicleModel.rider:hoverAsset?!!seatAnchor&&grips.every(Boolean)&&feet.every(Boolean):actor.footError()<.12),
-  dispose:()=>{if(disposed)return;disposed=true;root.removeFromParent();cadillac?.dispose();vehicleModel?.dispose();batches?.dispose();controls?.dispose();contact.dispose();view.dispose();for(const m of ownedMaterials)m.dispose();}
+  dispose:()=>{if(disposed)return;disposed=true;root.removeFromParent();cadillac?.dispose();vehicleModel?.dispose();patrol?.dispose();batches?.dispose();controls?.dispose();contact.dispose();view.dispose();for(const m of ownedMaterials)m.dispose();}
  };
  return actor;
 }
