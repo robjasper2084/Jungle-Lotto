@@ -414,3 +414,33 @@ test('iPad High prepares patrol programs on return from berth after the model lo
   }
  }
 });
+
+test('native desktop High prepares the live road patrol at the covered berth and launch return',async()=>{
+ for(const options of [
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'smooth',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'high',appleMetal:false,warmCrossing:true,primeGameplay:false},
+  {quality:'high',appleMetal:true,warmCrossing:false,primeGameplay:false},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,softwareStartup:true},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,active:true},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,car:true}
+ ]){
+  const f=preparationViewFixture(options);
+  await f.prepare(223,12,406,.51,true,true);
+  assert(!f.events.includes('road-patrol'),'Do not add work at unrelated full views');
+  const expected=options.quality==='high'&&options.appleMetal&&options.warmCrossing&&!options.softwareStartup&&!options.active&&!options.car;
+  for(const [x,z,full] of [[399,708,true],[0,0,false]]){
+   const start=f.events.length;
+   await f.prepare(x,12,z,.51,true,full);
+   const steps=f.events.slice(start);
+   if(expected){
+    const select=steps.indexOf('road-patrol'),compile=steps.indexOf('traffic-programs',select);
+    assert(select>steps.indexOf('world')&&compile>select&&compile<steps.indexOf('warmup'));
+    assert.equal(steps.filter(e=>e==='road-patrol').length,1);
+   }else assert(!steps.includes('road-patrol'));
+   assert.equal(steps.filter(e=>e==='warmup').length,1);
+   assert(steps.indexOf('fence-complete')<steps.indexOf('view:end'));
+   f.assertRestored();
+  }
+ }
+});

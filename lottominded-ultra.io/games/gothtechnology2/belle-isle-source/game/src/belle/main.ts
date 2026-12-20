@@ -556,7 +556,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       }
       // The road patrol first loads at the five-spotlight berth. Prepare it
       // there and again when restoring the one-spotlight launch camera.
-      if(warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high'){
+      // Both native desktop traces encountered a new MeshBasicMaterial program
+      // on the real Mach-E during the moving bridge crossing. Take the same
+      // live, covered preparation path on desktop High, never in an active ride.
+      const desktopPatrolBerth=desktopMetal&&rider===hero.root&&x===399&&z===708&&fullLaunchDraw;
+      const desktopPatrolReturn=desktopMetal&&rider===hero.root&&!fullLaunchDraw;
+      if(warmCrossing&&graphics.value==='high'&&((ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw))||(!softwareStartup&&!active&&(desktopPatrolBerth||desktopPatrolReturn)))){
        const patrol=bridgePatrolPrograms(scene);
        if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
       }
