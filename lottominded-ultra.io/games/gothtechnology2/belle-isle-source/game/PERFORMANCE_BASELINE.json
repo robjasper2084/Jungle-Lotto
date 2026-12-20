@@ -1,4 +1,28 @@
 {
+  "raceDayMenuHandoff20261220": {
+    "model": "GPT-6 Codex",
+    "source": "40326f1d plus film and title handoff changes",
+    "media": "e7017d5d72be1f082175e127730e49e61ad61af4",
+    "platform": "Windows Chrome, local Playwright routes, Vite production startup menu",
+    "scope": "Menu only, phone viewport and managed media API emulation",
+    "testsPassed": 103,
+    "segmentCount": 174,
+    "masterSeconds": 355,
+    "packetDifferences": {
+      "video": 0,
+      "audio": 0,
+      "timestamps": 0
+    },
+    "normalSpeedHandoffSeconds": {
+      "desktop": 31.026,
+      "phone": 31.006,
+      "managedPhone": 31.196,
+      "soundOn": 355
+    },
+    "failedRequests": 0,
+    "physicalDeviceCertified": false,
+    "releaseQualified": false
+  },
   "eucHeroMotion20261220": {
     "model": "GPT-6 Codex",
     "riderSource": "72085b2a",

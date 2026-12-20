@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Race Day film and menu handoff · 2026-12-20
+
+GPT-6 Codex traced the HUD and polish failures on 40326f1d to the native Race Day download at the muted chapter boundary. A test that holds a response open failed on that player. With the segmented player, Skip and Use this ride release the decoder before that response finishes. The Cadillac selection survives and Start stays disabled until readiness. The original assertions, deadlines and workflows are unchanged.
+
+Windows Chrome ran the Vite startup menu using locally served media. The muted film handed off at 31.03 s on desktop and 31.01 s in phone emulation. Sound enabled from the button kept the film running for all 355 s at normal speed with variable response delays. All 17,040 video and 16,642 audio packets and their presentation timestamps matched the released master. Reduced motion and data saving requested no video. The startup, loading and music suites passed 103 tests.
+
+With only the managed media API exposed in Chrome, the menu title blob produced four canceled reads. Streaming the same title clip through the available API allowed both menu videos to play with zero failed requests after automatic handoff and Skip. This emulation does not qualify physical Safari, public delivery, GPU performance or release readiness.
+
 ## Hero and electric unicycle release · 2026-12-20
 
 GPT-6 Codex tested the 22 rider files from 72085b2a with the Race Day opening from c08ebbc8. TypeScript produced zero diagnostics across 900 source roots. The six targeted test runs passed 170 checks, with three optional CPU benchmarks skipped on Windows. In Chrome, looking down at 39 mph showed the chassis, both boots and the pedals. Looking back up returned to the road. Starting at rest, the hero stepped off, remounted, stepped off again and ran.

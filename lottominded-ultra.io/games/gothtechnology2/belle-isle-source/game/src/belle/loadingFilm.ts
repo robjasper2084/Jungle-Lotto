@@ -1,5 +1,6 @@
 import {chapterSeconds,changesLocation,loadingStory,type Shot} from './loadingDirector.ts';
 import {reelAudio} from './reelAudio.ts';
+import {raceDayOpening} from './raceDayOpening.ts';
 import './loadingFilm.css';
 const base=import.meta.env.VITE_REEL_BASE;
 const assets:Record<Shot,string>={
@@ -97,6 +98,7 @@ export function loadingFilm(screen:HTMLElement){
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
  let nextFetch:AbortController|undefined,nextClip:Blob|undefined,currentUrl:string|undefined;
+ let releaseOpening:(()=>void)|undefined;
  function clearChapter(){
   nextFetch?.abort();nextFetch=undefined;nextClip=undefined;
   if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=undefined;}
@@ -174,6 +176,7 @@ export function loadingFilm(screen:HTMLElement){
   }
  }
  function release(){
+  releaseOpening?.();releaseOpening=undefined;
   if(movieSound){movieSound.onclick=null;movieSound.remove();movieSound=undefined;}
   if(firstPaint)cancelAnimationFrame(firstPaint);
   clearTimeout(traceTimer);
@@ -240,6 +243,16 @@ export function loadingFilm(screen:HTMLElement){
   movie.classList.add('race-day-master');
   screen.dataset.shot='map';
   traceRemaining=0;
+  function playMaster(){
+   if(done||video!==movie)return;
+   const resume=movie.currentTime;
+   releaseOpening?.();releaseOpening=undefined;
+   started=false;
+   movie.onerror=handoff;
+   movie.src='https://github.com/robjasper2084/Jungle-Lotto/releases/download/belle-isle-race-day-20261215/Race-Day.mp4';
+   if(resume>0)movie.currentTime=resume;
+   watchProgress();
+  }
   function updateSound(){
    button.setAttribute('aria-label','Reel sound');
    button.setAttribute('aria-pressed',String(!movie.muted));
@@ -264,10 +277,13 @@ export function loadingFilm(screen:HTMLElement){
    }
    screen.dataset.shot=order[index];
   };
-  movie.onended=movie.onerror=handoff;
+  movie.onended=handoff;
   document.addEventListener('visibilitychange',play);
   watchProgress();
-  movie.src='https://github.com/robjasper2084/Jungle-Lotto/releases/download/belle-isle-race-day-20261215/Race-Day.mp4';
+  try{releaseOpening=raceDayOpening(movie,()=>finishChapter&&movie.muted,playMaster);}
+  catch{/* Keep the original native player if MediaSource cannot be created. */}
+  if(releaseOpening)movie.onerror=playMaster;
+  else playMaster();
  }
  function begin(){
   if(recovering||ended||done||video||paused||prefs.connection?.saveData)return;
