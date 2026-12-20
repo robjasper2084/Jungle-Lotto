@@ -37,8 +37,25 @@ const riverInputs:Readonly<Partial<Record<string,Projection>>>=river.inputs;
 const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
 const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
 const ipadStartupInputs:Readonly<Partial<Record<string,Projection>>>=ipadStartup.inputs;
+// Test-only projection of the reviewed exception-cleanup move in sceneWarmup.
+// Exact current and previous Git blob identities; no unknown candidate qualifies.
+const warmupCleanupProjection:Projection={
+ "integratedBlob": "a1c7e594f77f0ece399e76d53906048e31b79149",
+ "previousBlob": "9e21de15712ed280b67aa436900509fbd46fec22",
+ "edits": [
+  {
+   "offset": 12946,
+   "length": 461,
+   "currentText": "    const shadows:{light:DirectionalLight;enabled:boolean}[]=[];\n    try{\n     let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});\n     const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];\n     this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});",
+   "previousText": "   let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});\n   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];\n   const shadows:{light:DirectionalLight;enabled:boolean}[]=[];\n   this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});\n   try{"
+  }
+ ]
+};
+export function reviewedWarmupCleanupSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,file==='src/belle/sceneWarmup.ts'?warmupCleanupProjection:undefined);
+}
 export function reviewedIpadStartupSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,reviewedUltraWorldSource(file,bytes),ipadStartupInputs[file]);
+ return reverseExact(file,reviewedWarmupCleanupSource(file,reviewedUltraWorldSource(file,bytes)),ipadStartupInputs[file]);
 }
 export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedIpadStartupSource(file,bytes),explorationInputs[file]);

@@ -18,7 +18,7 @@ import woodland from '../../scripts/woodland-source-projection-20261212.json' wi
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
 import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
-import {reviewedExplorationSource,reviewedIpadStartupSource} from './productionSourceProjection.test-support.ts';
+import {reviewedExplorationSource,reviewedIpadStartupSource,reviewedWarmupCleanupSource} from './productionSourceProjection.test-support.ts';
 import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -443,9 +443,28 @@ test('only exact forest staging and gate edits reconstruct the previous producti
  }
 });
 
+test('only the exact warmup cleanup move reconstructs the pinned iPad input',async()=>{
+ const file='src/belle/sceneWarmup.ts';
+ const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+ assert.equal(collisionSourceBlob(raw),'a1c7e594f77f0ece399e76d53906048e31b79149');
+ const previous=reviewedWarmupCleanupSource(file,raw);
+ assert.equal(collisionSourceBlob(previous),'9e21de15712ed280b67aa436900509fbd46fec22');
+ assert.equal(ipadStartup.inputs[file].integratedBlob,collisionSourceBlob(previous));
+ assert.deepEqual(raw,saved);
+ assert.deepEqual(reviewedWarmupCleanupSource(file,previous),previous);
+ assert.deepEqual(reviewedWarmupCleanupSource('src/belle/main.ts',raw),raw);
+ for(const offset of [0,12945,12946,13406,13407,raw.length-1]){
+  const changed=Buffer.from(raw);changed[offset]^=1;
+  assert.deepEqual(reviewedWarmupCleanupSource(file,changed),changed);
+  assert.deepEqual(reviewedProductionSource(file,changed),changed);
+ }
+ const appended=Buffer.concat([raw,Buffer.from('\n')]);
+ assert.deepEqual(reviewedWarmupCleanupSource(file,appended),appended);
+});
+
 test('the iPad startup edits preserve exact historical inputs and reject mutations',async()=>{
  for(const [file,pin] of Object.entries(ipadStartup.inputs)){
-  const raw=reviewedUltraWorldSource(file,await readFile(new URL('../../'+file,import.meta.url)));
+  const raw=reviewedWarmupCleanupSource(file,reviewedUltraWorldSource(file,await readFile(new URL('../../'+file,import.meta.url))));
   assert.equal(collisionSourceBlob(raw),pin.integratedBlob,file);
   const previous=reviewedIpadStartupSource(file,raw);
   assert.equal(collisionSourceBlob(previous),pin.previousBlob,file);
