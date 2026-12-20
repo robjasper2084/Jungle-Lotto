@@ -7,6 +7,7 @@ import {buildSync} from 'esbuild';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {fitSilverCadillacWheels,fitCadillacWireWheels} from './cadillacWireWheels.ts';
+import {bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 
 // Load the same TypeScript graph as the ride in memory, keeping one Three
 // instance so the raycaster sees the real chassis, body and wheel materials.
@@ -60,6 +61,8 @@ for(const red of [false,true]){
   t.after(()=>ride.dispose());
   ride.start();scene.updateMatrixWorld(true);
   const g=panel.geometry,{corners,chassis}=g.userData.suspension;
+  assert.equal(panel.material.vertexColors,true);
+  assert.equal(bridgeTrafficDraws(undefined,scene).filter(mesh=>mesh===panel).length,1);
   const v=i=>vector().fromBufferAttribute(g.attributes.position,i);
   const middle=(start,n)=>{
    const sum=vector();for(let i=0;i<n;i++)sum.add(v(start+i));return sum.multiplyScalar(1/n);

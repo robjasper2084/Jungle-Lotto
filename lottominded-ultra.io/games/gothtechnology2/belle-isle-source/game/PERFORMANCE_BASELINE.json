@@ -1,4 +1,65 @@
 {
+  "cadillacBridgeSuspension20261220": {
+    "model": "GPT-6 Codex",
+    "base": "860b3a431849923da11d557d048aed15a1641dda",
+    "localBaselineSource": "54a54f83534c02e89a6b817304de01ce9564617a",
+    "hardware": "Windows Chrome D3D11 RTX 3080, 1440x900, DPR 1, reduced motion",
+    "method": "Nine Pages flags, local static fixture, 90-second High Onewheel drive and synthetic GPS regression",
+    "baselineEntrySha256": "f543f022a446ce76c63badc57f14308f4215679f54da7c658d060133a53a61d9",
+    "candidateEntrySha256": "dd9fd38a6b417b8ad8a03e73c4f1ec327de8ba230f88b9b721cc6dd5b184fdd3",
+    "baseline": {
+      "p95Ms": 16.8,
+      "maxMs": 316.6000000000058,
+      "over250ms": 1,
+      "frames": 5346,
+      "location": "MacArthur Bridge",
+      "x": 285.15,
+      "z": 515.05
+    },
+    "diagnostic": {
+      "draw": "SprungBody/PanelReveals",
+      "drawMs": 254.5,
+      "programStatusMs": 253,
+      "otherQueriesMs": 252.6,
+      "uniformReflectionMs": 0.1
+    },
+    "candidateFirstStartup": "Failed before driving. MeshDepthMaterial link errors including WebGL 1282. Cause undetermined.",
+    "candidateRetests": [
+      {
+        "activeSeconds": 90.0006,
+        "frames": 5376,
+        "distanceMetres": 1243.02,
+        "excludedSeconds": 0,
+        "hiddenSeconds": 0,
+        "droppedSamples": 0,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "over250ms": 0,
+        "gpsPassed": true,
+        "errors": 0,
+        "failedRequests": 0
+      },
+      {
+        "activeSeconds": 90.184,
+        "frames": 5368,
+        "distanceMetres": 1243.02,
+        "excludedSeconds": 0.0833,
+        "hiddenSeconds": 0,
+        "droppedSamples": 0,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "over250ms": 0,
+        "gpsPassed": true,
+        "errors": 0,
+        "failedRequests": 0
+      }
+    ],
+    "focusedTestsPassed": 82,
+    "typecheckPassed": true,
+    "physicalIpadVerified": false,
+    "highUltraEquivalenceVerified": false,
+    "productionReleaseVerified": false
+  },
   "cadillacPagesRepair20261220": {
     "model": "GPT-6 Codex",
     "parent": "162000fe34e5b1feaa96602a70d59277788b9090",

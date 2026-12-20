@@ -1,5 +1,13 @@
 # Belle Isle test evidence
 
+## Cadillac suspension warmup on MacArthur Bridge — 2026-12-20
+
+GPT-6 Codex reproduced the earlier 283.4 ms pause with a 316.6 ms frame near X285.15, Z515.05. The local baseline at 54a54f83 has the gameplay code merged in 860b3a43. A separate instrumented drive measured 254.5 ms in the ambient Fleetwood's PanelReveals draw, including 253.0 ms for program status and 0.1 ms for uniform reflection. The suspension adds vertex colors to that hidden mesh. Prepare that fitted mesh in the existing one- and five-spotlight traffic batches. Keep all assets, draw visibility, input, lighting, deadlines and quality settings intact.
+
+TypeScript and 82 focused tests passed, including selection of the fitted panel in both Cadillac models and preparation of the hidden car in both lighting layouts. The first candidate launch failed before riding with MeshDepthMaterial shader link errors including WebGL 1282. The cause remains undetermined. Two isolated launches of the unchanged build then completed the 90-second High Onewheel route through MacArthur Bridge. Each covered 1,243.02 m at 16.8 ms p95, 50 ms maximum and zero intervals over 250 ms. The second run logged 83.3 ms inactive and still recorded 90.184 s active. Both passed the synthetic GPS checks with no page or asset errors.
+
+Local Chrome on Windows used an RTX 3080 via D3D11, 1440 × 900, DPR 1, reduced motion and a static fixture with the nine Pages flags. These measurements cover the follow-up branch only. Physical M1 iPad, High/Ultra equivalence and production acceptance remain open.
+
 ## Cadillac Pages validation repair · 2026-12-20
 
 GPT-6 Codex traced the three failures from Pages job 156298632260 on PR #463 at 162000fe. The speedboat fixture now resolves from the game root after bundling. Node can load the Cadillac panel class with type stripping alone. The landmark comparison accounts for exactly the eight new build and test registrations and keeps its original runner digest. Missing, changed and duplicate registrations are covered.

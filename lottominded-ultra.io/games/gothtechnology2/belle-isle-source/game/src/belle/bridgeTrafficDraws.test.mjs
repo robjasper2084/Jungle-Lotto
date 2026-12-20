@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh} from 'three';
+import {Group,InstancedMesh,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SkinnedMesh,SpotLight} from 'three';
 import {bridgeChryslerExteriors,bridgePatrolPrograms,bridgeMooredDraws,bridgeRoadDraws,bridgeTrafficDraws} from './bridgeTrafficDraws.ts';
 import {warmTrafficPrograms} from './sceneWarmup.ts';
 
@@ -28,6 +28,29 @@ test('only the measured actor drawables compile in their live lighting scene',as
  assert.equal(hoodie.parent,rider);assert.equal(seat.parent,jetson);
  assert.equal(hoodie.material,generic);assert.equal(jetson.visible,false);assert.equal(rider.visible,false);
  assert.deepEqual(bridgeTrafficDraws(undefined,undefined,undefined),[]);
+});
+
+test('the hidden Fleetwood warms its fitted suspension in each light layout without changing the car',async()=>{
+ const scene=new Scene(),camera=new PerspectiveCamera(),car=new Group(),body=new Group();
+ const fitted=new Mesh(undefined,new MeshStandardMaterial({vertexColors:true}));
+ const unfitted=new Mesh(undefined,new MeshStandardMaterial());
+ fitted.name=unfitted.name='PanelReveals';
+ fitted.material.name=unfitted.material.name='Panel reveal';
+ fitted.geometry.userData.suspension={corners:[]};
+ car.visible=false;scene.add(car,new SpotLight());car.add(body);body.add(fitted,unfitted);
+ const draws=bridgeTrafficDraws(undefined,car);
+ assert.deepEqual(draws,[fitted]);
+ const compiled=[];
+ const renderer={getContext:()=>({isContextLost:()=>false,getExtension:()=>null}),info:{programs:[]},
+  compile(batch,view,lighting){
+   assert.equal(view,camera);assert.equal(lighting,scene);
+   batch.traverse(mesh=>compiled.push([mesh,lighting.children.filter(o=>o.isSpotLight).length]));
+  }};
+ await warmTrafficPrograms(renderer,draws,camera,scene);
+ for(let i=0;i<4;i++)scene.add(new SpotLight());
+ await warmTrafficPrograms(renderer,draws,camera,scene);
+ assert.deepEqual(compiled,[[fitted,1],[fitted,5]]);
+ assert.equal(car.visible,false);assert.equal(fitted.parent,body);assert.equal(fitted.material.vertexColors,true);
 });
 
 test('bridge preparation selects only existing Chrysler exteriors in the enabled fleet',()=>{
