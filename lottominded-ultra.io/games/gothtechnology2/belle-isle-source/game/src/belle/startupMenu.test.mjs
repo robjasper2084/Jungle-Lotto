@@ -278,8 +278,9 @@ test('an optional preview failure does not block the ready menu',()=>{
  for(const slot of f.setupNode.querySelectorAll('.ride-preview-slot'))assert.equal(slot.getAttribute('data-status'),'Preview unavailable');
 });
 
-function filmFixture(search='',saved,platform={}){
+function filmFixture(search='',saved,platform={},opening){
  const dom=surface(),{document,window,element}=dom,screen=element('section','welcome');
+ if(opening)screen.dataset.opening=opening;
  document.body.append(screen);screen.append(element('button','startup-motion'));
  const videos=[],workers=[];
  const create=document.createElement;
@@ -595,4 +596,40 @@ test('actual film skip releases its worker, decoder and listeners before the exi
  f.film.skip();lateMessage({data:{handle:{}}});f.film.motion(false);
  assert.equal(worker.terminations,1);assert.equal(f.videos.length,1);
  f.runDelay(80);await preparation;assert.equal(graphicsReady,true);
+});
+
+const opening=readFileSync(new URL('../../index.html',import.meta.url),'utf8').match(/id="welcome"[^>]*data-opening="([^"]+)"/)?.[1];
+test('the game boots the finished Race Day file once and sound keeps Jasper playing through assembly',async()=>{
+ assert.equal(opening,'race-day');
+ const f=filmFixture('',{getItem:()=>'race-day'}, {},opening);
+ f.film.motion(true);assert.equal(f.videos.length,0);
+ f.film.motion(false);const v=f.videos[0],button=f.screen.querySelector('#reel-sound');
+ assert.equal(f.workers.length,0);assert.equal(f.videos.length,1);
+ assert.match(v.src,/belle-isle-race-day-20261215\/Race-Day\.mp4$/);
+ assert.equal(v.crossOrigin,undefined);assert.equal(v.muted,true);
+ v.readyState=4;v.oncanplay();assert.equal(f.screen.classList.contains('film-visible'),true);
+ assert.equal(f.screen.querySelector('.loading-take'),null);
+ button.click();assert.equal(v.muted,false);assert.equal(button.getAttribute('aria-pressed'),'true');
+ const ready=f.film.prepareGraphics();f.film.islandAssembled();
+ f.film.motion(true);f.runDelay(850);assert.equal(v.loads,0);f.film.motion(false);
+ for(const t of [23,31.1,87,321,354]){v.currentTime=t;v.ontimeupdate();assert.equal(v.loads,0);}
+ v.onended();assert.equal(button.parentElement,null);assert.equal(v.parentElement,null);
+ await new Promise(resolve=>setImmediate(resolve));f.runDelay(80);await ready;
+});
+test('Race Day relinquishes the decoder on skip, network failure, timeout or a muted chapter boundary',()=>{
+ for(const stop of ['skip','error','timeout','assembled']){
+  const f=filmFixture('',undefined,{},opening);f.film.motion(false);
+  const v=f.videos[0];v.readyState=4;v.oncanplay();
+  if(stop==='skip')f.screen.querySelector('#skip-scenes').click();
+  if(stop==='error')v.onerror();
+  if(stop==='timeout')f.runDelay(16000);
+  if(stop==='assembled'){
+   f.film.islandAssembled();v.currentTime=23;v.ontimeupdate();assert.equal(v.loads,0);
+   v.currentTime=31.1;v.ontimeupdate();
+  }
+  assert.equal(v.loads,1);assert.equal(v.parentElement,null);assert.equal(f.screen.querySelector('#reel-sound'),null);
+ }
+ for(const search of ['?story=wild-tracks','?reel=short','?loading=preserve']){
+  const f=filmFixture(search,undefined,{},opening);f.film.motion(false);assert.equal(f.workers.length,1);f.film.skip();
+ }
 });

@@ -35,6 +35,13 @@ dialog.graphics-recovery[open]{
  visibility:visible;pointer-events:none;opacity:0;background:#07141a;transition:none;
 }
 #welcome.startup.film-visible .loading-film:not(.film-out){opacity:1}
+/* Keep the baked-in titles clear of the chooser and status strip. */
+#welcome.startup .loading-film.race-day-master{
+ object-fit:contain;box-sizing:border-box;padding-bottom:clamp(72px,12vh,140px);background:#06141c;
+}
+#welcome.startup.film-visible:has(.race-day-master)[data-state=loading]:before{
+ background:linear-gradient(0deg,#06141c 0%,transparent 18%,transparent 76%,#06141c99);
+}
 .reel-dip{position:absolute;inset:0;z-index:-1;pointer-events:none;background:#061419;opacity:0}
 #welcome.startup .cinema-tools #reel-sound{
  flex:0 0 44px;width:44px;height:44px;justify-content:center;

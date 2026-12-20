@@ -75,12 +75,16 @@ export async function waitForIslandAssembly(video:HTMLVideoElement|null,handoff:
 export function loadingFilm(screen:HTMLElement){
  const prefs=navigator as Navigator&{connection?:{saveData:boolean}};
  const query=new URLSearchParams(location.search);
+ // The complete master includes the map, scene titles and Jasper's final mix.
+ // Keep the separate clips for requested alternate stories and short previews.
+ const raceDay=screen.dataset.opening==='race-day'&&query.get('loading')!=='preserve'&&
+  (!query.has('story')||query.get('story')==='race-day')&&(!query.has('reel')||query.get('reel')==='full');
  let finishChapter=false;
  const historyKey='belle-opening-story';
  let previous='';
  try{previous=localStorage.getItem(historyKey)??''}
  catch{try{previous=sessionStorage.getItem(historyKey)??''}catch{/* Private browsing. */}}
- const {id,titles,order,rotate}=loadingStory(query,previous);
+ const {id,titles,order,rotate}=loadingStory(raceDay?new URLSearchParams('story=race-day'):query,previous);
  // MediaSource concatenates the clips. Native playback restarts the clock
  // for each file. Build cue points from this cut, including preview links.
  const starts=[0];
@@ -89,7 +93,7 @@ export function loadingFilm(screen:HTMLElement){
  try{recovering=Date.now()-Number(sessionStorage.getItem('belle-gpu-retry'))<15000}catch{}
  const count=order.length;
  let worker:Worker|undefined,video:HTMLVideoElement|undefined,title:HTMLElement|undefined;
- let skip:HTMLButtonElement|undefined;
+ let skip:HTMLButtonElement|undefined,movieSound:HTMLButtonElement|undefined;
  let ended=false,paused=false,index=0,native=false,done=false,started=false,waiting=false;
  const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');
  let nextFetch:AbortController|undefined,nextClip:Blob|undefined,currentUrl:string|undefined;
@@ -163,10 +167,14 @@ export function loadingFilm(screen:HTMLElement){
   if(traceRemaining)updateTrace();
   watchProgress();
   if(paused||document.hidden){video.pause();sound?.stop();}
-  else if(started)void video.play().catch(error=>{if(error.name!=='AbortError')handoff();});
-  else sound?.sync();
+  else{
+   if(raceDay&&!started&&video.readyState>=3){screen.classList.add('film-visible');started=true;}
+   if(started)void video.play().catch(error=>{if(error.name!=='AbortError')handoff();});
+   else sound?.sync();
+  }
  }
  function release(){
+  if(movieSound){movieSound.onclick=null;movieSound.remove();movieSound=undefined;}
   if(firstPaint)cancelAnimationFrame(firstPaint);
   clearTimeout(traceTimer);
   worker?.terminate();worker=undefined;
@@ -174,7 +182,7 @@ export function loadingFilm(screen:HTMLElement){
   sound?.dispose();sound=undefined;veil?.remove();veil=undefined;
   if(video){
    if(frame)video.cancelVideoFrameCallback(frame);
-   video.onwaiting=null;video.onpause=null;
+   video.onwaiting=null;video.onpause=null;video.oncanplay=null;video.ontimeupdate=null;
    video.onerror=null;video.onended=null;video.onplaying=null;
    video.pause();video.removeAttribute('src');video.srcObject=null;video.load();video.remove();video=undefined;
   }
@@ -227,6 +235,40 @@ export function loadingFilm(screen:HTMLElement){
    },Math.round(interval*2/3));
   })),180);
  }
+ function startMaster(movie:HTMLVideoElement,button:HTMLButtonElement){
+  movieSound=button;
+  movie.classList.add('race-day-master');
+  screen.dataset.shot='map';
+  traceRemaining=0;
+  function updateSound(){
+   button.setAttribute('aria-label','Reel sound');
+   button.setAttribute('aria-pressed',String(!movie.muted));
+   button.title=movie.muted?'Play Race Day with sound':'Mute reel';
+  }
+  updateSound();
+  button.onclick=()=>{
+   movie.muted=!movie.muted;
+   updateSound();
+   if(!paused&&!document.hidden)play();
+  };
+  movie.oncanplay=()=>{if(!started)play();};
+  movie.ontimeupdate=()=>{
+   watchProgress();
+   // Cue points in the master follow its own 15-second map. Let the
+   // opening verse finish. Sound on or an explicit cut keeps the full film.
+   const elapsed=movie.currentTime-15;
+   if(elapsed<0)return;
+   while(index+1<count&&elapsed>=starts[index+1]){
+    index++;
+    if(finishChapter&&movie.muted&&index>=2){handoff();return;}
+   }
+   screen.dataset.shot=order[index];
+  };
+  movie.onended=movie.onerror=handoff;
+  document.addEventListener('visibilitychange',play);
+  watchProgress();
+  movie.src='https://github.com/robjasper2084/Jungle-Lotto/releases/download/belle-isle-race-day-20261215/Race-Day.mp4';
+ }
  function begin(){
   if(recovering||ended||done||video||paused||prefs.connection?.saveData)return;
   // Advance once per launch, never on resume, decoder fallback or preview.
@@ -236,20 +278,24 @@ export function loadingFilm(screen:HTMLElement){
    catch{try{sessionStorage.setItem(historyKey,id)}catch{/* Storage is optional. */}}
   }
   video=document.createElement('video');video.className='loading-film';
-  video.crossOrigin='anonymous';video.muted=true;video.playsInline=true;video.preload='auto';video.disablePictureInPicture=true;
+  if(!raceDay)video.crossOrigin='anonymous';
+  video.muted=true;video.playsInline=true;video.preload='auto';video.disablePictureInPicture=true;
   video.setAttribute('aria-hidden','true');
-  title=document.createElement('div');title.className='loading-take';title.setAttribute('aria-hidden','true');
-  screen.prepend(video,title);label(0);
+  screen.prepend(video);
   skip=document.createElement('button');skip.type='button';skip.textContent='Skip scenes';
   skip.id='skip-scenes';skip.onclick=handoff;
   screen.querySelector('#startup-motion')?.before(skip);
-  if('AudioContext' in window&&'Worker' in window){
+  if(raceDay||('AudioContext' in window&&'Worker' in window)){
    const button=document.createElement('button');button.type='button';button.id='reel-sound';
    button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="mute" d="m16 9 6 6m0-6-6 6"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>';
-   skip.before(button);sound=reelAudio(button,position);
+   skip.before(button);
+   if(raceDay){startMaster(video,button);return;}
+   sound=reelAudio(button,position);
    video.onwaiting=sound.stop;video.onpause=sound.stop;
    video.addEventListener('playing',sound.sync);
   }
+  title=document.createElement('div');title.className='loading-take';title.setAttribute('aria-hidden','true');
+  video.after(title);label(0);
   if(typeof video.requestVideoFrameCallback==='function'){
    veil=document.createElement('div');veil.className='reel-dip';veil.setAttribute('aria-hidden','true');
    video.after(veil);frame=video.requestVideoFrameCallback(frameCue);
@@ -307,7 +353,7 @@ export function loadingFilm(screen:HTMLElement){
   },
   async prepareGraphics(){
    waiting=true;
-   if(!video||paused||document.hidden)handoff();
+   if(!video||(paused&&!raceDay)||document.hidden)handoff();
    await complete;
    // Give the bridge plate a paint before the full island warmup.
    if(!document.hidden)await new Promise<void>(r=>setTimeout(r,80));
@@ -315,7 +361,7 @@ export function loadingFilm(screen:HTMLElement){
   motion(off:boolean){
    paused=off;if(ended||done)return;
    if(!video&&!paused)begin();else play();
-   if(waiting&&paused)setTimeout(()=>{if(paused)handoff()},850);
+   if(waiting&&paused&&!raceDay)setTimeout(()=>{if(paused)handoff()},850);
   },
   finish(fade=true){
    ended=true;handoff();

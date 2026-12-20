@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Race Day startup · 2026-12-20
+
+GPT-6 Codex tested the production-mode game with the Pages configuration, the published Race Day MP4 and the existing island assets. TypeScript passed, as did 57 startup, opening and stability tests. Chrome played the 355-second master muted on launch. Enabling sound, pausing, resuming past 23 seconds and skipping released the video and sound control. The startup browser suite passed on desktop and both reduced-motion phone viewports after following the original request across GitHub media redirects.
+
+A first run on an earlier preview timed out reopening the ride menu. The final runtime at 15e3581b completed the 90-second High Onewheel ride on Windows RTX 3080 with 5,246 frames, 16.8 ms p95 and zero frame gaps above 250 ms. The driving test uses reduced motion. The film playback check ran separately. These observations cover desktop Chrome and viewport emulation only.
+
 ## M1 iPad weather and sky verification · 2026-12-15
 
 GPT-6 Codex ran 90-second Onewheel rides on a physical iPad13,4 in Safari on iPadOS 27.0.1. Private builds used the Pages flags and public game assets. All 24 original Vite JavaScript and CSS assets matched the public hashes. The local HTML lacked the Pages music destination. A local SHA-256 implementation verified the GLBs on HTTP. All rides used Ultra with the 60 FPS cap, 1791 × 1110 drawing buffer at startup, full adaptive scale, shadows and all three Ultra architecture textures. The test restored the saved settings.
