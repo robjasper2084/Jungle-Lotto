@@ -16,6 +16,27 @@ export function crawlReach(x:number,z:number,travel:number,direction:number){
 /** Read-only animation history. Never affects authoritative movement. */
 export class FootAnimation {
  private time=-1;private heading=0;private speed=0;turn=0;acceleration=0;turnCycle=0;pace=0;direction=0;
+ private plants:{x:number;z:number;time:number;phase:number;ankle:number;offset:number;grounded:boolean}[]=[];
+
+ /** The motor eases faster than the upper body. While the shoe is down,
+  * cancel actual forward travel instead of sliding to a new stride length.
+  * Unwind the correction during swing, before the next strike. */
+ plant(side:number,p:FootPose,phase:number,step:{z:number;swing:number},legLength:number){
+  const previous=this.plants[side],{x,z,footTime:time,headingY}=p;
+  const grounded=step.swing===0;
+  let offset=0;
+  if(previous&&phase>=previous.phase&&phase-previous.phase<.25&&time>=previous.time&&time-previous.time<.12){
+   if(grounded&&previous.grounded){
+    const travel=(x-previous.x)*Math.sin(headingY)+(z-previous.z)*Math.cos(headingY);
+    // Release abrupt network corrections instead of pulling a leg out of reach.
+    if(Number.isFinite(travel)&&Math.abs(travel)<legLength*.65)
+     offset=clamp(previous.ankle-travel-step.z,-.18*legLength,.18*legLength);
+   }else if(!grounded)offset=previous.offset;
+  }
+  const u=clamp(step.swing*2,0,1),ankle=step.z+offset*(1-u*u*(3-2*u));
+  this.plants[side]={x,z,time,phase,ankle,offset,grounded};
+  return ankle;
+ }
  update(p:Partial<FootPose>){
   const time=p.footTime||0,dt=time-this.time;
   if(this.time<0||dt<0||dt>.25){this.turn=this.acceleration=0;this.turnCycle=0;this.pace=Math.abs(p.speed||0);this.direction=movementDirection(p);}

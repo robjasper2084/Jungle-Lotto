@@ -1,4 +1,5 @@
 import {SPEED_22,SPEED_22_LABEL} from '../wheelProfile.ts';
+import {bikeRider,type BikeRider} from '../bikeRiderChoice.ts';
 import { RIDERS, VEHICLES, BINDINGS, CoopLobbyState, loadPair, savePair, setupErrors, defaultSelection, loadLayout, LAYOUT_KEY, type PreferenceStore, type Pad, type Seat, type PlayerManifest } from './coop.ts';
 
 export type CoopLobbyOptions = {
@@ -30,14 +31,14 @@ export function mountCoopLobby(host: HTMLElement, options: CoopLobbyOptions) {
   const title=document.createElement('h1');title.textContent='Your crew. Your island.';
   const mode=document.createElement('span');mode.className='coop-mode';mode.textContent='LOCAL CO-OP SETUP';
   intro.append(kicker,title);header.append(intro,mode);root.append(header);
-  const description=document.createElement('p');description.textContent='Choose two to four riders. Mix CORLEO robot horses, Jetson ONE aircraft, Cadillacs, hoverbikes and unicycles, with independent controls and cameras.';root.append(description);
+  const description=document.createElement('p');description.textContent='Choose two to four riders. Each player can pick a vehicle and camera. The Mach-E GT and Detroit Police Hoverbike have a Patrol panel for lights and sirens. The police bike also has a high-performance switch. Jetson ONE pilots can open Gear for high performance, rolls and flips.';root.append(description);
   const settings=document.createElement('div');settings.className='coop-panes';
   const countLabel=document.createElement('label');countLabel.textContent='Players';const count=document.createElement('select');count.setAttribute('aria-label','Number of co-op players');for(const n of [2,3,4])count.add(new Option(n+' players',String(n)));count.value=String(model.snapshot().players.length);countLabel.append(count);
   const layoutLabel=document.createElement('label');layoutLabel.textContent='Split-screen layout';const layout=document.createElement('select');layout.setAttribute('aria-label','Split-screen layout');layout.add(new Option('Horizontal · top and bottom','horizontal'));layout.add(new Option('Vertical · side by side','vertical'));layout.value=loadLayout(options.store);layout.onchange=()=>{try{options.store?.setItem(LAYOUT_KEY,layout.value);}catch{}};layoutLabel.append(layout);settings.append(countLabel,layoutLabel);root.append(settings);
   count.onchange=()=>{model.resize(Number(count.value));savePair(options.store,model.snapshot().players);complete=false;refresh();};
   const panes=document.createElement('div');panes.className='coop-panes';root.append(panes);
   const fields:HTMLFieldSetElement[]=[],readyButtons:HTMLButtonElement[]=[],readyText:HTMLElement[]=[];
-  const controls:{rider:HTMLSelectElement;vehicle:HTMLSelectElement;input:HTMLSelectElement}[]=[];
+  const controls:{rider:HTMLSelectElement;vehicle:HTMLSelectElement;bike:HTMLSelectElement;input:HTMLSelectElement}[]=[];
   let busy=false,closed=false,complete=false,controller:AbortController|undefined;
   const status=document.createElement('p');status.className='coop-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const readPads=()=>options.pads?.()??[];
@@ -46,13 +47,23 @@ export function mountCoopLobby(host: HTMLElement, options: CoopLobbyOptions) {
     const field=document.createElement('fieldset');field.dataset.seat=String(seat);fields.push(field);
     const legend=document.createElement('legend');legend.textContent='Player '+(seat+1);field.append(legend);
     function select(name:string,items:readonly {id:string;label:string}[]){
-      const label=document.createElement('label'),el=document.createElement('select');el.id=`coop-p${seat+1}-${name}`;label.htmlFor=el.id;label.textContent=name==='input'?'Controls':name==='vehicle'?'Vehicle & fitted pilot':'On-foot / classic rider';
-      el.setAttribute('aria-label',`Player ${seat+1} ${name}`);for(const item of items)el.add(new Option(item.id===SPEED_22?SPEED_22_LABEL:item.label,item.id));field.append(label,el);return el;
+      const label=document.createElement('label'),el=document.createElement('select');el.id=`coop-p${seat+1}-${name}`;label.htmlFor=el.id;label.textContent=name==='input'?'Controls':name==='vehicle'?'Vehicle & fitted pilot':name==='bike-rider'?'Hoverbike rider':'On-foot / classic rider';
+      el.setAttribute('aria-label',`Player ${seat+1} ${name==='bike-rider'?'hoverbike rider':name}`);for(const item of items)el.add(new Option(item.id===SPEED_22?SPEED_22_LABEL:item.label,item.id));field.append(label,el);return el;
     }
-    const rider=select('rider',RIDERS),vehicle=select('vehicle',VEHICLES),input=select('input',BINDINGS.map(id=>({id,label:bindingLabel(id)})));
-    const c=model.snapshot().players[seat]??defaultSelection(seat);rider.value=c.riderId;vehicle.value=c.vehicleId;input.value=c.binding;controls.push({rider,vehicle,input});
-    const change=()=>{complete=false;model.select(seat,{riderId:rider.value,vehicleId:vehicle.value,binding:input.value});const persisted=savePair(options.store,model.snapshot().players);refresh(persisted?'Loadout saved. All players need to confirm again.':'Loadout updated for this visit; browser storage is unavailable.');};
-    rider.onchange=vehicle.onchange=input.onchange=change;
+    const rider=select('rider',RIDERS),vehicle=select('vehicle',VEHICLES);
+    const bike=select('bike-rider',[{id:'officer',label:'Detroit Police'},{id:'hi-vis',label:'High-vis officer'},{id:'hero',label:'My selected rider'}]);
+    const input=select('input',BINDINGS.map(id=>({id,label:bindingLabel(id)})));
+    controls.push({rider,vehicle,bike,input});
+    const remembered=new Map<string,BikeRider>();
+    const change=()=>{
+      complete=false;
+      const current=model.snapshot().players[seat]??defaultSelection(seat);
+      if(current.vehicleId==='hoverbike'||current.vehicleId==='patrol-hover')remembered.set(current.vehicleId,bikeRider(current.vehicleId,bike.value));
+      model.select(seat,{riderId:rider.value,vehicleId:vehicle.value,binding:input.value,bikeRider:remembered.get(vehicle.value)});
+      const persisted=savePair(options.store,model.snapshot().players);
+      refresh(persisted?'Loadout saved. All players need to confirm again.':'Loadout updated for this visit. Browser storage is unavailable.');
+    };
+    rider.onchange=vehicle.onchange=bike.onchange=input.onchange=change;
     const ready=document.createElement('button');ready.type='button';ready.className='coop-ready';ready.setAttribute('aria-pressed','false');
     ready.onclick=()=>{complete=false;const snapshot=model.snapshot(),errors=setupErrors(snapshot.players,'local',readPads());if(errors.length){refresh(errors.join(' '));return;}model.setReady(seat,!snapshot.ready[seat],snapshot.revision);refresh();};
     const state=document.createElement('span');state.className='coop-ready-state';readyText.push(state);readyButtons.push(ready);field.append(ready,state);panes.append(field);
@@ -65,7 +76,14 @@ export function mountCoopLobby(host: HTMLElement, options: CoopLobbyOptions) {
   function refresh(message?:string){
     const snapshot=model.snapshot(),errors=setupErrors(snapshot.players,'local',readPads());
     count.disabled=layout.disabled=busy;
-    for(const seat of [0,1,2,3] as const){fields[seat].hidden=seat>=snapshot.players.length;if(fields[seat].hidden)continue;const c=snapshot.players[seat];controls[seat].rider.value=c.riderId;controls[seat].vehicle.value=c.vehicleId;controls[seat].input.value=c.binding;fields[seat].disabled=busy;readyButtons[seat].textContent=snapshot.ready[seat]?'Player '+(seat+1)+' ready ✓':'Confirm Player '+(seat+1);readyButtons[seat].setAttribute('aria-pressed',String(snapshot.ready[seat]));readyText[seat].textContent=snapshot.ready[seat]?'Confirmed for this loadout':'Choose your rider and controls.';}
+    for(const seat of [0,1,2,3] as const){
+      fields[seat].hidden=seat>=snapshot.players.length;if(fields[seat].hidden)continue;
+      const c=snapshot.players[seat],{rider,vehicle,bike,input}=controls[seat];
+      rider.value=c.riderId;vehicle.value=c.vehicleId;input.value=c.binding;
+      bike.hidden=bike.labels![0].hidden=c.vehicleId!=='hoverbike'&&c.vehicleId!=='patrol-hover';
+      bike.value=bikeRider(c.vehicleId,c.bikeRider);
+      fields[seat].disabled=busy;readyButtons[seat].textContent=snapshot.ready[seat]?'Player '+(seat+1)+' ready ✓':'Confirm Player '+(seat+1);readyButtons[seat].setAttribute('aria-pressed',String(snapshot.ready[seat]));readyText[seat].textContent=snapshot.ready[seat]?'Confirmed for this loadout':'Choose your rider and controls.';
+    }
     begin.disabled=busy||complete||errors.length>0||!snapshot.ready.every(Boolean);
     status.textContent=errors.length?errors.join(' '):(message??(snapshot.ready.every(Boolean)?'All players confirmed. Ready to prepare their separate actors.':'Waiting for all players to confirm.'));
   }

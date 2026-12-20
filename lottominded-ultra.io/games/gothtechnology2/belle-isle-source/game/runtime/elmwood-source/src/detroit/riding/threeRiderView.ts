@@ -1,6 +1,6 @@
 import {FallenSupport,settledContactMargin} from '../../../../ride-core/src/fallenSupport.ts';
 import {crashLimb} from '../../../../ride-core/src/kimodoCrash.ts';
-import {recoveryHand,recoveryFoot} from '../../../../ride-core/src/kimodoRecovery.ts';
+import {recoveryHand,recoveryFoot,recoveryWheel} from '../../../../ride-core/src/kimodoRecovery.ts';
 import {createGroundSample} from '@digital-static/ridecore';
 import {RiderWardrobe,baseRiderId} from '../../../../ride-core/src/riderWardrobe.ts';
 import {HeroDetail} from '../../../../ride-core/src/heroDetail.ts';
@@ -39,6 +39,8 @@ export class ThreeRiderView {
   private reducedMotion=this.reducedMotionQuery?.matches??false;
   private readonly onMotionChange=(event:MediaQueryListEvent)=>{this.reducedMotion=event.matches;};
   private fallenSupport:FallenSupport;
+  private readonly armored:boolean;
+  private readonly legReach:number[]=[];
   private detail:HeroDetail;private wardrobe:RiderWardrobe;
   readonly walkStyle='kimodo' as const;
   readonly fingers:FingerPose;
@@ -77,6 +79,17 @@ export class ThreeRiderView {
     this.root.name='Digital Static RideCore • '+profile.id;
     if(this.hips)this.fallPivot.copy(this.rider.worldToLocal(this.hips.getWorldPosition(v())));
     this.detail=new HeroDetail(this.rider);this.wardrobe=new RiderWardrobe(this.rider,profile.id);
+    // Size the glove after binding its knuckle plates. Scale around the wrist
+    // so the forearm, the handle target and the source GLB all stay unchanged.
+    this.armored=!!this.rider.getObjectByName('Armored_Rider_Surface');
+    if(this.armored){
+      for(const l of this.legs){
+        const knee=l.knee.getWorldPosition(v());
+        this.legReach.push((l.upper.getWorldPosition(v()).distanceTo(knee)+l.foot.getWorldPosition(v()).distanceTo(knee))*.997);
+      }
+      for(const arm of this.arms)arm.foot.scale.multiplyScalar(1.22);
+      this.rider.updateWorldMatrix(true,true);
+    }
     this.riderContact=new CrashContact(this.rider);this.wheelContact=new CrashContact(this.vehicle);
     this.fallenSupport=new FallenSupport(this.riderContact.probes,this);
     if(baseRiderId(profile.id)===profile.id&&this.rider.getObjectByName('Armored_Rider_Surface')){this.armorKeychain=new ArmorKeychain(this.rider);this.helmetSkin=new HelmetSkinDecal(this.rider);}
@@ -90,9 +103,19 @@ export class ThreeRiderView {
       const planted=this.root.localToWorld(new T.Vector3(this.motionScale<1?.30:.39,ankle,.035));
       if(this.terrain){const g=this.terrain.sampleGround(planted.x,planted.z,{height:p.y,normal:{x:0,y:1,z:0},surface:'pavement',offCourse:false},p.y);planted.y=g.height+ankle;}
       target.lerp(planted,p.stopFoot);
+      if(this.armored){
+        // Step over the pedal lip before bringing the sole down flat.
+        const clearance=4*p.stopFoot*(1-p.stopFoot);
+        target.addScaledVector(new T.Vector3(1,0,0).transformDirection(this.root.matrixWorld),.064*clearance);
+        target.y+=.057*clearance;
+      }
     }
-    if(index===0&&p.crashBlend<.01){
-      target.add(new T.Vector3(p.trickFoot*.08,p.trickFoot*.24,-p.trickFoot*.20).transformDirection(this.lean.matrixWorld).multiplyScalar(Math.hypot(p.trickFoot*.08,p.trickFoot*.24,p.trickFoot*.20)));
+    if(index===0&&p.crashBlend<.01&&p.trickFoot>0){
+      const g=clamp(p.trickFoot,0,1);
+      // Unweight, lift past the pads and extend the free boot ahead of the hub.
+      const offset=this.armored?new T.Vector3(.10*g,.21*g+.045*Math.sin(g*Math.PI),.44*g*g)
+        :new T.Vector3(.08*g,.24*g,-.20*g);
+      target.add(offset.applyQuaternion(this.lean.getWorldQuaternion(q())));
     }
     return target;
   }
@@ -107,7 +130,8 @@ export class ThreeRiderView {
   }
   apply(p:RidePose){
     invalidateAnimatedShadow(this.root);
-    this.lights.update(p,this.reducedMotion||(typeof document!=='undefined'&&document.documentElement.dataset.reducedMotion==='true'));
+    const reduced=this.reducedMotion||(typeof document!=='undefined'&&document.documentElement.dataset.reducedMotion==='true');
+    this.lights.update(p,reduced);
     this.armorKeychain?.update(p,this.reducedMotion);
     // A recovered/mounted pose must not inherit a previous fall's body or wheel
     // displacement, including when a paused preview supplies a partial pose.
@@ -125,6 +149,7 @@ export class ThreeRiderView {
     if(this.body)this.body.position.y=this.bodyRestY+p.suspensionOffset;
     this.rider.position.set(p.crashLateral,this.mountHeight+p.suspensionOffset*this.wheelScale-p.crashDrop*(p.crashKind?this.motionScale:1),p.crashForward);
     this.rider.rotation.set(p.crashTumble,0,p.crashRoll);
+    if(p.crashMotion&&p.crashAxial)this.rider.rotateY(p.crashAxial*(reduced?.25:1));
     if(p.crashMotion){const pivot=this.fallPivot.clone().multiply(this.rider.scale);this.rider.position.add(pivot.clone().sub(pivot.applyEuler(this.rider.rotation)));}
     for(const b of this.bones){b.o.position.copy(b.p);b.o.quaternion.copy(b.q);}
     this.updatePoseOrigin();
@@ -139,13 +164,35 @@ export class ThreeRiderView {
     const bodyFrame=p.crashMotion?this.rider.matrixWorld:this.lean.matrixWorld;
     const forward=new T.Vector3(0,0,1).transformDirection(bodyFrame),right=new T.Vector3(1,0,0).transformDirection(bodyFrame),up=new T.Vector3(0,1,0).transformDirection(bodyFrame);
     const motion=riderMotion(p);
+    const tuck=p.crashMotion?p.crashContact*p.crashCurl*(1-p.crashSettle)*(1-T.MathUtils.smoothstep(p.crashRecovery,0,.22)):0;
     motion.drop*=this.motionScale;motion.shift*=this.motionScale;motion.lateral*=this.motionScale;
     for(const hand of motion.hands){hand.x*=this.motionScale;hand.y*=this.motionScale;hand.z*=this.motionScale;}
     if(this.profile.footDownStop&&p.stopFoot>0&&p.crashBlend<.01){motion.drop+=p.stopFoot*(this.mountHeight-.045);motion.lateral+=p.stopFoot*.075;motion.shift*=1-p.stopFoot;motion.pitch*=1-p.stopFoot*.75;}
+    const riding=this.armored&&p.crashBlend<=0&&!p.crashMotion;
+    if(riding){
+      // Place the pelvis over the loaded leg, not halfway between the two
+      // boots when the rider supports the wheel at a light.
+      const plant=this.profile.footDownStop?p.stopFoot:0,glide=p.trickFoot;
+      motion.shift-=.116*plant+.088*glide;
+      motion.drop+=.022*plant+.037*glide;
+      motion.pitch+=.16*plant-.135*glide;
+      motion.neck-=.13*plant-.12*glide;
+      motion.lateral+=.025*plant-.034*glide;
+      // The glide already has a fixed-step reach. Spread it laterally rather
+      // than folding the forearms against the chest.
+      for(let i=0;i<motion.hands.length;i++){
+        const side=i===0?1:-1,h=motion.hands[i];
+        const inside=clamp(p.rollAngle*side/.45,0,1);
+        h.x+=side*(.045*plant+.242*glide+.088*inside+.012);
+        h.y+=.031*inside+.012*p.attack;
+        h.y+=(.018*plant)+(.236-h.y)*glide;
+        h.z+=.036*plant+(i===0?.052:.17)*glide+.072*inside+.043*p.attack;
+      }
+    }
     // Shift the centre of mass before solving planted boots. Phase alone has no displacement.
     const hipWorld=hips.getWorldPosition(v()).addScaledVector(up,-motion.drop+p.bodyBob)
       .addScaledVector(forward,motion.shift).addScaledVector(right,motion.lateral+.025*p.wobble*p.wobbleSway);
-    hips.position.copy(hips.parent!.worldToLocal(hipWorld));
+    hips.position.copy(hips.parent!.worldToLocal(hipWorld.clone()));
     // Spread the hinge across the pelvis and spine instead of tipping one rigid figure.
     rotateWorld(hips,right,motion.pitch*.55);
     rotateWorld(hips,forward,(p.crashMotion?0:p.rollAngle-p.riderRoll)+motion.hipTilt);
@@ -156,7 +203,7 @@ export class ThreeRiderView {
     rotateWorld(this.chest,up,motion.chestYaw-motion.hipYaw);
     // Neck and head share the correction: no single-joint swivel at the base of the skull.
     const neckShare=this.neck?.65:0;
-    const neckPitch=p.crashMotion?.34*p.crashHeadTuck:motion.neck;
+    const neckPitch=p.crashMotion?Math.min(.54,.34*p.crashHeadTuck+.19*tuck):motion.neck;
     rotateWorld(this.neck,right,neckPitch*neckShare);
     rotateWorld(this.neck,up,(motion.headYaw-motion.chestYaw)*.4);
     rotateWorld(this.neck,forward,motion.headRoll*neckShare);
@@ -168,10 +215,32 @@ export class ThreeRiderView {
       rotateWorld(this.shoulders[i],forward,side*motion.shoulders[i]);
       rotateWorld(this.shoulders[i],up,-side*(p.crouch*.045+p.airBlend*.035));
     }
+    // Bank, ankle spacing and grade can put one target beyond the imported
+    // leg length. Yield along the suspension axis before IK clamps either boot.
+    const pedals=riding?this.legs.map((_,i)=>this.footTarget(i,p)):undefined;
+    if(pedals){
+      let yieldBy=0;
+      for(let i=0;i<pedals.length;i++){
+        const delta=this.legs[i].upper.getWorldPosition(v()).sub(pedals[i]),along=delta.dot(up);
+        const lateral2=Math.max(0,delta.lengthSq()-along*along);
+        yieldBy=Math.max(yieldBy,along-Math.sqrt(Math.max(0,this.legReach[i]**2-lateral2)));
+      }
+      if(yieldBy>0)hips.position.copy(hips.parent!.worldToLocal(hipWorld.addScaledVector(up,-yieldBy)));
+    }
     for(let i=0;i<this.legs.length;i++){
-      const l=this.legs[i],target=this.footTarget(i,p),rotation=this.vehicle.getWorldQuaternion(q()).multiply(l.rotation);
+      const l=this.legs[i],target=pedals?.[i]??this.footTarget(i,p),rotation=this.vehicle.getWorldQuaternion(q()).multiply(l.rotation);
       const side=i===0?1:-1,inside=side===Math.sign(p.rollAngle);
       const pole=forward.clone().applyAxisAngle(up,motion.hipYaw*.5).addScaledVector(right,inside?side*.45*motion.carve*(1-motion.technical):0);
+      if(riding){
+        // Knees track just outside the chassis. The inside knee opens farther
+        // while the opposite leg stays against its pad.
+        pole.copy(forward).addScaledVector(right,side*(.195+.075*motion.carve+
+          (inside?.21*motion.carve:0)+(i===0?.18*p.stopFoot:0)));
+        if(i===0){
+          if(p.stopFoot>0)rotation.slerp(this.root.getWorldQuaternion(q()).multiply(l.rotation),p.stopFoot);
+          if(p.trickFoot>0)rotation.premultiply(q().setFromAxisAngle(right,-.245*p.trickFoot));
+        }
+      }
       // Release the pedals progressively as the rider falls away from the machine.
       const fallSide=p.crashSide||Math.sign(p.crashLateral)||1,lowerSide=side===fallSide;
       let release=p.crashMotion?clamp((p.crashRelease-(lowerSide?0:.07))/(lowerSide?.88:.93),0,1):clamp(p.crashBlend*3,0,1);
@@ -184,20 +253,27 @@ export class ThreeRiderView {
           .addScaledVector(bodyRight,side*length*.12*bend);
         if(p.crashKind>0){const captured=crashLimb(p.crashKind,p.crashTime,i,p.crashSide||1,true),weight=p.crashRelease*(1-T.MathUtils.smoothstep(p.crashRecovery,0,.25));
           const captureTarget=hip.clone().addScaledVector(bodyRight,captured.x*length).addScaledVector(bodyUp,captured.y*length).addScaledVector(bodyForward,captured.z*length);free.lerp(captureTarget,weight);}
-        if(p.crashRecovery>0){
-          const step=recoveryFoot(p.crashRecovery,i,p.crashSide||1);
-          const plant=this.root.localToWorld(new T.Vector3(p.crashLateral+side*.18*this.motionScale,-p.airHeight,p.crashForward+step.forward*this.motionScale));
-          if(this.terrain)plant.y=this.terrain.sampleGround(plant.x,plant.z,createGroundSample(),plant.y).height;
-          plant.y+=.075*this.motionScale;free.lerp(plant,step.plant);release=1-step.pedal;
+        // Keep the captured bend plane, then bring the trailing knee in
+        // tighter than the supporting knee as the shoulder takes the load.
+        if(tuck>0)free.lerp(hip.clone().addScaledVector(bodyUp,-.38*length)
+          .addScaledVector(bodyForward,.31*length).addScaledVector(bodyRight,side*.15*length),tuck*(lowerSide?.36:.62));
+        // Slide prone legs out behind the hips before letting them rest.
+        // A flexed knee facing down otherwise props the whole torso off the floor.
+        if(p.crashKind===1||p.crashKind===4){
+          const settle=T.MathUtils.smoothstep(p.crashSettle,.07,.78)*(1-T.MathUtils.smoothstep(p.crashRecovery,.04,.28));
+          const extended=hip.clone().addScaledVector(bodyUp,-.97*length).addScaledVector(bodyRight,side*.12*length);
+          free.lerp(extended,settle);
         }
+        // Fit the first ground step once, after the pelvis is supported. A
+        // second fit here would drag the heel through the still-low hip.
+        if(p.crashRecovery>0)release=1-recoveryFoot(p.crashRecovery,i,p.crashSide||1).pedal;
         // Let both boots relax onto the ground after the roll, rather than leaving
         // the upper leg suspended in the sideways body frame.
         const footFloor=this.terrain?this.terrain.sampleGround(free.x,free.z,createGroundSample(),p.y-p.airHeight).height:p.y-p.airHeight;
         free.y=T.MathUtils.lerp(free.y,footFloor+.075*this.motionScale,p.crashSettle);
         // Staggered knee recovery keeps the thighs apart and clears the departing wheel.
         target.lerp(free,release);
-        const kneePole=p.crashRecovery>0?this.fallenSupport.recoveryPole(this,p.crashRecovery):target.clone().sub(hip).cross(bodyRight);
-        this.fallenSupport.solveLeg(l,target,kneePole,rotation.clone().slerp(this.rider.getWorldQuaternion(q()).multiply(l.rotation),release),.975,Math.PI-Math.PI/6*T.MathUtils.smoothstep(p.crashRecovery,0,.12));
+        this.fallenSupport.solveLeg(this,l,target,rotation,1-release);
       }else if(release<1)solve(l,target.lerp(l.foot.getWorldPosition(v()),release),pole,rotation);
     }
     for(let i=0;i<this.arms.length;i++){
@@ -222,8 +298,13 @@ export class ThreeRiderView {
         protective.lerp(rest,p.crashSettle);
         if(p.crashKind>0){const captured=crashLimb(p.crashKind,p.crashTime,i,p.crashSide||1),weight=Math.min(1,p.crashRelease+.3)*(1-T.MathUtils.smoothstep(p.crashRecovery,0,.25));
           const captureTarget=shoulder.clone().addScaledVector(bodyRight,captured.x*length).addScaledVector(bodyUp,captured.y*length).addScaledVector(bodyForward,captured.z*length);captureTarget.y=Math.max(p.y-p.airHeight+.045*this.motionScale,captureTarget.y);protective.lerp(captureTarget,weight);}
+        if(tuck>0){
+          const guard=shoulder.clone().addScaledVector(bodyForward,.44*length)
+            .addScaledVector(bodyRight,-side*.24*length).addScaledVector(bodyUp,(lower?-.18:.09)*length);
+          guard.y=Math.max(guard.y,p.y-p.airHeight+.08*this.motionScale);
+          protective.lerp(guard,tuck*(lower?.54:.81));
+        }
         target.lerp(protective,Math.min(1,p.crashBrace*1.7+p.crashRelease));
-        armPole.lerp(bodyUp.negate().addScaledVector(bodyForward,.25),p.crashSettle);
         if(p.crashRecovery>0){
           const recovered=recoveryHand(p.crashRecovery,i,p.crashSide||1);
           const push=shoulder.clone().addScaledVector(right,recovered.x*length).addScaledVector(worldUp,recovered.y*length).addScaledVector(forward,recovered.z*length);
@@ -232,10 +313,19 @@ export class ThreeRiderView {
           plant.y+=.065*this.motionScale;push.lerp(plant,recovered.plant);
           push.y=Math.max(p.y-p.airHeight+.06*this.motionScale,push.y);
           target.lerp(push,recovered.weight);
-          armPole.lerp(forward.clone().addScaledVector(right,side*.65),recovered.weight);
         }
       }
-      solve(l,target,armPole,undefined,.975);
+      if(riding){
+        // The wrist direction sets the gesture. Bound extension separately
+        // from elevation, so a balance reach does not fold the elbow in half.
+        const direction=target.clone().sub(shoulder).normalize();
+        const flex=clamp(.43+1.8*offset.y+.38*p.crouch+.17*p.landingCompression-.31*p.trickFoot,.34,1.29);
+        target.copy(shoulder).addScaledVector(direction,length*Math.cos(flex*.5));
+        armPole.set(i===0?.58:-.58,0,-1).transformDirection(this.root.matrixWorld);
+        armPole.applyQuaternion(q().setFromUnitVectors(worldUp.negate(),direction));
+      }
+      if(p.crashMotion)this.fallenSupport.solveCrashArm(this,p,l,target);
+      else solve(l,target,armPole,undefined,riding?.988:.975);
       // Bone reset preserved the authored hand-to-forearm orientation. Follow that
       // frame completely, then add a small passive flex about its own lateral axis.
       // A world-down blend was still pulling against the elbow's balance movement.
@@ -254,8 +344,19 @@ export class ThreeRiderView {
       this.fallenSupport.recover(this,p,this.terrain);
       this.root.updateMatrixWorld(true);
     }
-    applyKimodoRiding(this,p);
-    applyOnFootRider(this,p);this.fingers.apply('Relaxed',p.footMode===3&&wheelPickupTiming(p.footMountTime||0).grip>.5?'SupportGrip':'Relaxed');if(p.footMode===2)this.fingers.softenRun(p.speed);
+    // The armored rig already has calibrated live contact and reach. Keep
+    // the static capture fallback for rigs without its proportions.
+    if(!this.armored)applyKimodoRiding(this,p);
+    applyOnFootRider(this,p,reduced);
+    this.fingers.apply('Relaxed');
+    if(riding&&!p.footMode){
+      const curl=.23+.12*p.brakeAmount+.09*p.landingCompression+.09*p.crouch-.19*p.trickFoot;
+      const spread=clamp(p.rollAngle*.21,-.11,.11);
+      this.fingers.ride(curl+spread,curl-spread);
+    }
+    if(p.footMode===3)this.fingers.holdHandle(false,wheelPickupTiming(p.footMountTime||0).grip);
+    else if(p.crashRecovery>0&&!p.footMode)this.fingers.holdHandle(p.crashSide<0,recoveryWheel(p.crashRecovery).grip);
+    if(p.footMode===2)this.fingers.softenRun(p.speed);
     if(p.crashMotion&&p.crashBlend>0&&p.footMode===2&&p.crashRecovery>.55)this.fallenSupport.alignLegs(this,1-T.MathUtils.smoothstep(p.crashRecovery,.80,1));
   }
 }

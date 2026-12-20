@@ -1,3 +1,5 @@
+import {DogFetch} from './dogFetch.ts';
+import {installDogVoice} from './dogVoice.ts';
 import {applyRealisticMaterials} from './realisticMaterials.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -30,6 +32,9 @@ export class ParkCompanion {
  readonly dog:ElmwoodCompanion;private view?:DogView;private enabled=false;private loading?:Promise<void>;private audio!:DogBarkAudio;private anchor!:CompanionAnchor;private inVehicle=false;
  private tray!:HTMLDetailsElement;private summary!:HTMLElement;private toggle!:HTMLInputElement;private status!:HTMLParagraphElement;private current='';
  private live?:LiveParkCompanion;
+ private fetch?:DogFetch;
+ private removeVoice?:()=>void;
+ get canBoardBoat(){return this.live?this.live.canBoardBoat:this.enabled&&!this.behavior?.locked;}
  private swim?:DogSwimming;private swimNavigation?:ReturnType<typeof createDogSwimmingNavigation>;private coat?:ReturnType<typeof installDogWetCoat>;
  private swimButton?:HTMLButtonElement;private shoreButton?:HTMLButtonElement;private entryAge=0;private entryAvailable=false;
  private behavior?:DogBehavior;private chaseNavigation?:DogChaseNavigation;private chasePlanner?:ReturnType<typeof createDogChasePlanner>;
@@ -51,23 +56,31 @@ export class ParkCompanion {
   field.append(legend,label,this.status);document.querySelector('#settings')!.insertBefore(field,document.querySelector('#restart'));
   this.tray.id='companion-tray';this.tray.hidden=true;this.summary.textContent='Boerboel · Following';this.tray.append(this.summary);
   const commands=document.createElement('div');commands.className='companion-commands';
-  const choices:[PetCommand,string][]=[['follow','Follow'],['sit','Sit'],['stay','Stay'],['lay','Lay'],['come','Come'],['bark','Bark']];if(this.behavior)choices.splice(5,0,['chase','Chase']);
+  const choices:[PetCommand,string][]=[['follow','Follow'],['sit','Sit'],['stay','Stay'],['lay','Lay down'],['come','Come'],['fetch','Fetch'],['bark','Bark']];if(this.behavior)choices.splice(5,0,['chase','Chase']);
   for(const [command,title]of choices){const button=document.createElement('button');button.textContent=title;button.dataset.dog=command==='lay'?'down':command;button.style.minHeight='44px';button.onclick=()=>this.dispatch(command);commands.append(button);}
   if(this.swim){
-   this.swimButton=document.createElement('button');this.swimButton.dataset.dog='swim';this.swimButton.textContent='Swim from beach';this.swimButton.disabled=true;this.swimButton.style.minHeight='44px';this.swimButton.onclick=()=>this.dispatch('swim');
+   this.swimButton=document.createElement('button');this.swimButton.dataset.dog='swim';this.swimButton.textContent='Go swim';this.swimButton.disabled=true;this.swimButton.style.minHeight='44px';this.swimButton.onclick=()=>this.dispatch('swim');
    this.shoreButton=document.createElement('button');this.shoreButton.dataset.dog='shore';this.shoreButton.textContent='Return to shore';this.shoreButton.disabled=true;this.shoreButton.style.minHeight='44px';this.shoreButton.onclick=()=>this.dispatch('shore');commands.append(this.swimButton,this.shoreButton);
   }
-  this.tray.append(commands);document.body.append(this.tray);window.addEventListener('belle:pet-command',this.commandListener);
+  this.tray.append(commands);document.body.append(this.tray);this.removeVoice=installDogVoice(commands);window.addEventListener('belle:pet-command',this.commandListener);
   this.toggle.onchange=()=>void this.setEnabled(this.toggle.checked);try{if(localStorage.getItem('belle-boerboel')==='on'){this.toggle.checked=true;void this.setEnabled(true);}}catch{}
+ }
+ async setEnabled(value:boolean){
+  if(this.live)return this.live.setEnabled(value);
+  return this.setEnabledPreview(value);
  }
  private dispatch(command:PetCommand){window.dispatchEvent(new CustomEvent('belle:pet-command',{detail:{command}}));}
  private order(command:PetCommand){
   if(!this.enabled||!this.view||this.inVehicle)return;
+  if(command==='fetch'&&!this.behavior?.locked){
+   this.fetch??=new DogFetch(this.scene,this.terrain,this.view.model);
+   if(!this.fetch.start(this.dog,this.anchor,!this.swim?.active)){this.report();return;}
+  }else if(command!=='bark')this.fetch?.cancel();
   if(this.behavior){
    if(!this.behavior.issue(command,this.dog)){this.status.textContent='Choose Come or Chase to release the hold.';return;}
    if(command!=='bark'){this.chasePlanner?.cancel(this.behavior.generation);this.steering=null;this.dog.speed=0;this.acceptedRequest=-1;}
   }
-  const legacy:DogCommand=command==='lay'?'down':command==='shore'?'come':command==='swim'?'follow':command;
+  const legacy:DogCommand=command==='lay'?'down':command==='shore'?'come':command==='swim'||command==='fetch'?'follow':command;
   this.dog.order(legacy);
   if(this.behavior)this.dog.command=legacy;
   if(command==='swim'&&this.swimNavigation&&this.swim){
@@ -76,13 +89,13 @@ export class ParkCompanion {
    this.entryAge=1;
   }else if(command==='sit'||command==='stay'||command==='lay')this.swim?.hold();
   else if(command==='shore')this.swim?.returnToShore();
-  else if(command==='come'||command==='chase'||command==='follow')this.swim?.releaseToNavigation();
+  else if(command==='come'||command==='chase'||command==='follow'||command==='fetch')this.swim?.releaseToNavigation();
   if(command==='bark')void this.audio.bark().catch(()=>{this.status.textContent='Bark audio unavailable';});
   this.report();
  }
- private async setEnabled(value:boolean){
+ private async setEnabledPreview(value:boolean){
   this.enabled=value;this.toggle.checked=value;try{localStorage.setItem('belle-boerboel',value?'on':'off');}catch{}
-  if(!value){if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();this.behavior?.interruptPlanning();if(this.behavior)this.chasePlanner?.cancel(this.behavior.generation);return;}
+  if(!value){this.fetch?.cancel();if(this.view)this.view.root.visible=false;this.tray.hidden=true;this.audio.stop();this.behavior?.interruptPlanning();if(this.behavior)this.chasePlanner?.cancel(this.behavior.generation);return;}
   if(this.behavior)this.chasePlanner??=createDogChasePlanner();
   this.status.textContent='Preparing your Boerboel…';
   try{if(!this.loading)this.loading=(async()=>{const asset=await boerboelModel();this.view=new DogView(asset);if(this.swim)this.coat=installDogWetCoat(this.view.model);if(this.swimNavigation)this.view.setPawSurface(this.swimNavigation.pawSurface);this.view.root.visible=this.enabled&&!this.inVehicle;this.scene.add(this.view.root);this.dog.reset(this.anchor);})();await this.loading;this.report();}
@@ -93,15 +106,16 @@ export class ParkCompanion {
   const held=b?.locked?(b.mode==='lay'?'Lying down':b.mode==='sit'?'Sitting':'Staying')+' · Come or Chase to release':undefined;
   const swimming=this.swim?.active?(this.swim.blocked?'Waiting for a clear water route':this.swim.trip==='approach'?'Walking to shallow water':this.swim.trip==='returning'?'Returning to shore':this.swim.trip==='treading'?'Paddling in place':this.swim.mode==='wading'?'Wading into the river':'Swimming'):undefined;
   const pursuit=b?.mode==='chase'?(this.chasePlanner?.status==='unavailable'?'Chase unavailable · choose Come':b.targetId?'Chasing nearby wildlife':this.chaseNavigation?.preparing?'Finding a clear chase route':this.chasePlanner?.latest?.status==='no-target'?'No nearby wildlife to chase':'Planning a chase'):undefined;
-  const text=this.inVehicle?'Riding in the Cadillac':held??pursuit??swimming??(b?.mode==='come'?'Returning to you':waiting?'Waiting on shore':b?'Following':this.dog.note.replace('say come','choose Come'));
-  this.tray.dataset.command=b?.mode??this.dog.command;if(text===this.current)return;this.current=text;this.summary.textContent='Boerboel · '+text;this.status.textContent=text;
+  const ride=this.inVehicle?(document.body.classList?.contains('on-boat')?'Riding on the boat':'Riding in the Cadillac'):undefined;
+  const text=ride??held??(this.fetch?.label||undefined)??pursuit??swimming??(b?.mode==='come'?'Returning to you':waiting?'Waiting on shore':b?'Following':this.dog.note.replace('say come','choose Come'));
+  this.tray.dataset.command=this.fetch?.active?'fetch':b?.mode??this.dog.command;if(text===this.current)return;this.current=text;this.summary.textContent='Boerboel · '+text;this.status.textContent=text;
  }
  /** The root world supplies simulation positions; events never supply targets. */
  setTargets(provider:()=>readonly DogChaseTarget[]){this.targetProvider=provider;}
  pauseClock(){if(!this.live)this.decisionClock.pause();}
  private decide(){
   const b=this.behavior!,navigation=this.chaseNavigation!,env=this.swimNavigation!.environment;
-  if(b.locked){this.steering=null;return;}
+  if(this.fetch?.active||b.locked){this.steering=null;return;}
   if(b.mode==='chase'){
    navigation.update(this.dog);
    const grid=navigation.grid;
@@ -136,21 +150,23 @@ export class ParkCompanion {
   if(this.behavior?.locked)vehiclePassenger=false;
   const dry=companionAnchor(this.anchor,rider,this.terrain.land(rider.x,rider.z),this.terrain.height(rider.x,rider.z));
   const next=this.swimNavigation?dogWaterFollowAnchor(dry,rider,this.swimNavigation.environment,vehiclePassenger):dry,waiting=next.x!==rider.x||next.z!==rider.z;this.anchor=next;
+  if(vehiclePassenger||!active)this.fetch?.cancel();
   if(vehiclePassenger&&!this.inVehicle){this.audio.stop();this.behavior?.reset();if(this.behavior)this.chasePlanner?.cancel(this.behavior.generation);}
   if(this.inVehicle&&!vehiclePassenger){this.swim?.reset();this.dog.reset(this.anchor);}
   if(vehiclePassenger){this.swim?.reset();cancelDogClamber(this.dog);}this.inVehicle=vehiclePassenger;
   if(!this.view)return;this.view.root.visible=this.enabled&&active&&!vehiclePassenger;this.tray.hidden=!this.enabled||!active||vehiclePassenger;
   if(vehiclePassenger){if(this.enabled)this.report();return;}if(!this.enabled||!active)return;
   const elapsed=running?Math.max(0,Math.min(.25,dt)):0;
+  this.fetch?.advance(this.dog,this.anchor,elapsed);
   if(this.behavior){
    if(this.behavior.tick(running?wallElapsed:0))this.decide();
    this.behavior.enforce(this.dog,elapsed);this.dog.lookYaw=0;
    if(!this.behavior.locked&&!this.swim?.controlsHorizontal){
     if(this.behavior.mode==='chase'){this.behavior.advanceWaypoint(this.dog);this.steering=this.chasePlanner?.status==='unavailable'?null:this.behavior.waypoint;}
-    moveDogNavigation(this.dog,this.steering,elapsed,this.swimNavigation!.environment,this.behavior.mode==='chase'?6.2:4.4);
+    moveDogNavigation(this.dog,this.fetch?.goal??this.steering,elapsed,this.swimNavigation!.environment,this.fetch?.active||this.behavior.mode==='chase'?6.2:4.4);
    }
    this.dog.barking=Math.max(0,this.dog.barking-elapsed);this.dog.excitement+=((this.behavior.chasing?.9:.15)-this.dog.excitement)*(1-Math.exp(-elapsed*3));
-  }else if(running&&!this.swim?.active)this.dog.update(this.anchor,dt);
+  }else if(running&&!this.swim?.active)this.dog.update(this.anchor,dt,undefined,this.fetch?.goal);
   if(this.swim){
    this.swim.update(this.dog,elapsed,getDisplayedWater(this.scene)?.snapshot().reducedMotion??false,!!this.behavior,running?wallElapsed:0);this.coat?.update(this.swim.wetness);
    // A hold fixes horizontal location/heading while buoyancy retains vertical
@@ -161,17 +177,19 @@ export class ParkCompanion {
    this.swimButton!.disabled=!!this.behavior?.locked||this.swim.active||!this.entryAvailable;this.shoreButton!.disabled=!!this.behavior?.locked||!this.swim.active;
    this.tray.dataset.waterMode=this.swim.mode;this.tray.dataset.swimRoute=this.swim.trip;
   }
-  this.view.update(this.dog,elapsed);this.report(waiting);this.tray.dataset.gait=this.view.gait;
+  const lie=this.dog.lie;this.dog.lie=Math.max(lie,this.fetch?.crouch??0);
+  this.view.update(this.dog,elapsed);this.dog.lie=lie;this.fetch?.draw();this.report(waiting);this.tray.dataset.gait=this.view.gait;
  }
  relocate(rider?:CompanionAnchor&{y:number}){
-  if(this.live)return;
+  if(this.live){this.live.relocate();return;}
+  this.fetch?.cancel();
   if(rider){this.behavior?.observePlayer(rider);if(this.terrain.land(rider.x,rider.z)&&!this.terrain.obstructed(rider.x,rider.z,.28))this.anchor={x:rider.x,z:rider.z,headingY:rider.headingY,speed:rider.speed};else return;}
   if(this.enabled&&!this.behavior?.locked){this.behavior?.reset();if(this.behavior)this.chasePlanner?.cancel(this.behavior.generation);this.swim?.reset();cancelDogClamber(this.dog);this.dog.reset(this.anchor);const dog=this.dog as SwimmingDog;dog.rockSupport=null;dog.rockNormal=null;dog.rockTraction=1;this.swim?.update(this.dog,0);this.view?.resetPaws();this.steering=null;}
  }
  get presence(){if(this.live)return null;if(!this.enabled||!this.view?.root.visible)return null;return Object.assign(this.dog,{chasing:this.behavior?.chasing??false,targetId:this.behavior?.targetId??null});}
  /** Read-only acceptance evidence. No setters or camera/simulation shortcuts. */
- snapshot(){if(this.live)return null;const dog=this.dog as ElmwoodCompanion&SwimmingDog;return Object.freeze({enabled:this.enabled,loaded:!!this.view,mode:this.swim?.mode??'land',position:Object.freeze({x:dog.x,y:dog.y,z:dog.z}),heading:dog.heading,wetness:dog.wetness??0,paddlePhase:dog.paddlePhase??0,routeState:this.swim?.trip??'idle',blocked:this.swim?.blocked??false,entryAllowed:this.entryAvailable,entryCount:this.swimNavigation?.entries.length??0,gait:this.view?.gait??'idle',behavior:this.behavior?.mode??this.dog.command,locked:this.behavior?.locked??false,lock:this.behavior?.lock??null,chasing:this.behavior?.chasing??false,targetId:this.behavior?.targetId??null,behaviorTicks:this.behavior?.behaviorTicks??0,chaseRequests:this.behavior?.chaseRequests??0,workerStatus:this.chasePlanner?.status??'idle',worker:this.chasePlanner?.snapshot()??null,navigationCells:this.chaseNavigation?.sampledCells??0,navigationSamplesLastTick:this.chaseNavigation?.lastSamples??0,recallCoordinate:this.behavior?.recallCoordinate??null,pawIK:this.view?.pawSnapshot()??null,rockSupport:dog.rockSupport??null,rockNormal:dog.rockNormal?Object.freeze({...dog.rockNormal}):null,rockTraction:dog.rockTraction??1,clambering:dogIsClambering(dog),clamberPhase:dog.clamberPhase??0});}
+ snapshot(){if(this.live)return null;const dog=this.dog as ElmwoodCompanion&SwimmingDog;return Object.freeze({enabled:this.enabled,loaded:!!this.view,mode:this.swim?.mode??'land',position:Object.freeze({x:dog.x,y:dog.y,z:dog.z}),heading:dog.heading,wetness:dog.wetness??0,paddlePhase:dog.paddlePhase??0,routeState:this.swim?.trip??'idle',blocked:this.swim?.blocked??false,entryAllowed:this.entryAvailable,entryCount:this.swimNavigation?.entries.length??0,gait:this.view?.gait??'idle',behavior:this.fetch?.active?'fetch':this.behavior?.mode??this.dog.command,locked:this.behavior?.locked??false,lock:this.behavior?.lock??null,chasing:this.behavior?.chasing??false,targetId:this.behavior?.targetId??null,behaviorTicks:this.behavior?.behaviorTicks??0,chaseRequests:this.behavior?.chaseRequests??0,workerStatus:this.chasePlanner?.status??'idle',worker:this.chasePlanner?.snapshot()??null,navigationCells:this.chaseNavigation?.sampledCells??0,navigationSamplesLastTick:this.chaseNavigation?.lastSamples??0,recallCoordinate:this.behavior?.recallCoordinate??null,pawIK:this.view?.pawSnapshot()??null,rockSupport:dog.rockSupport??null,rockNormal:dog.rockNormal?Object.freeze({...dog.rockNormal}):null,rockTraction:dog.rockTraction??1,clambering:dogIsClambering(dog),clamberPhase:dog.clamberPhase??0});}
  swimInspection(){const entry=this.swimNavigation?.entries.slice().sort((a,b)=>Math.hypot(a.x-1949,a.z-184)-Math.hypot(b.x-1949,b.z-184))[0];if(!entry)return null;const p=dogEntryPoint(entry,-DOG_WATER_LIMITS.entryInset);return Object.freeze({...p,heading:Math.atan2(entry.nx,entry.nz),beachId:entry.id.split(':')[0]});}
  rockInspection(){return this.swimNavigation?dogRockInspection(this.terrain):null;}
- dispose(){if(this.live){this.live.dispose();return;}window.removeEventListener('belle:pet-command',this.commandListener);this.chasePlanner?.dispose();this.audio.stop();this.coat?.dispose();this.view?.mixer.stopAllAction();if(this.view){this.view.mixer.uncacheRoot(this.view.model);this.view.root.removeFromParent();}this.tray.remove();this.status.closest('fieldset')?.remove();}
+ dispose(){if(this.live){this.live.dispose();return;}this.fetch?.dispose();this.removeVoice?.();window.removeEventListener('belle:pet-command',this.commandListener);this.chasePlanner?.dispose();this.audio.stop();this.coat?.dispose();this.view?.mixer.stopAllAction();if(this.view){this.view.mixer.uncacheRoot(this.view.model);this.view.root.removeFromParent();}this.tray.remove();this.status.closest('fieldset')?.remove();}
 }

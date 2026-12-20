@@ -1,7 +1,7 @@
+import {VehicleMirrors} from './liveMirrors.ts';
 import {diveViews,installWaterViews,viewIndex} from './waterCamera.ts';
 import * as T from 'three';
 import {marineConsole} from './marineConsole.mjs';
-import {drawMirrors} from './liveMirrors.ts';
 import {waterBurst} from './waterBurst.mjs';
 import {createRiverSpray} from './riverSpray.mjs';
 import {RiverLeapInput} from './unifiedRiverHydro.mjs';
@@ -55,6 +55,7 @@ export function riverPilot(host,p,home,exit){
  const h=river?new RiverHullMotion(p.x,p.z,p.heading,getDetroitRiverEnvironment(scene).current):
   new AcrobaticRiverHydro(p.x,p.z,p.heading,{surfaceSpeedLimit:8});
  const cam=new T.PerspectiveCamera(60,1,.04,20000),dash=createZCockpit(cam);
+ const mirrors=new VehicleMirrors();
  scene.add(cam,v.root);scene.userData.helmedSub={...home};
  const dialog=document.createElement('dialog'),css=document.createElement('style');
  dialog.id='river-pilot';
@@ -184,7 +185,7 @@ export function riverPilot(host,p,home,exit){
  // Ending the ride from Main menu must not reopen the marina or start swimming.
  function dispose(){finish(exit);}
  function finish(after){
-  if(!active)return;active=false;reset();electronics.dispose();gyro.dispose();optics?.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
+  if(!active)return;active=false;reset();mirrors.dispose();electronics.dispose();gyro.dispose();optics?.dispose();burst.dispose();listener.abort();dialog.close();pad.dispose();dialog.remove();
   host.boat?.endSubWake();world.riverExploration?.silence();
   scene.userData.waterHelm?.set(0,0,0,0);delete scene.userData.helmedSub;world.boatWake(null);scene.remove(v.root,cam);trim?.dispose();v.dispose();dash.dispose?.();after();
  }
@@ -311,13 +312,14 @@ export function riverPilot(host,p,home,exit){
   scene.userData.waterHelm?.set(p.x,p.z,first&&p.depth<.5?x:0,first&&p.depth<.5?z:0);
   world.update(clock,p.x,p.z,cam);
   host.boat?.updateSubWake(dt,p,h.speed,s.alt,reduced,s.sprayIntensity,s.yawRate);
+  mirrors.bind(red?v.root.children[0]:dash.root,red?'red':'silver');
   if(river)host.riverOptics.render(r,cam,()=>r.render(scene,cam));
   else{
    const localSurface=water?.height(cam.position.x,cam.position.z)??0,under=cam.position.y<localSurface-.05&&wet(cam.position.x,cam.position.z);
    if(under)optics.begin(cam.position,reduced?0:clock,localSurface);
    try{r.render(scene,cam);}finally{if(under)optics.end();}
   }
-  drawMirrors(r,scene,{x:p.x,y:s.heave-p.depth,z:p.z,headingY:p.heading},red?'sea-creature':'detroit-rise',3.9,p.depth>.55?0:1);
+  mirrors.draw(r,scene,cam,{x:p.x,y:v.root.position.y,z:p.z,headingY:p.heading});
   dialog.wave={pan,tilt,zoom,orbitAngle,manualOrbit,alt:s.alt,mode:s.mode,y:s.heave,pitch:s.pitch,roll:s.roll,impact:s.slamLevel,speed:s.speed,depth:p.depth,x:p.x,z:p.z,first,attitude:s.attitude,angularVelocity:s.angularVelocity,inverted:s.inverted,camera:effectiveMode};
   pad.paint({speed:h.speed,max:h.surfaceSpeedLimit,title:s.emergency?'RECOVERY':hit?'CONTACT':s.alt?'AIR':h.recovery?'SPLASH':p.depth>.1?'DEPTH '+p.depth.toFixed(1)+' m':s.slamLevel>.28?'IMPACT':'SURFACE',danger:hit||!!s.emergency,
     info:(red?'Sea Creature':'Detroit Rise')+' · '+p.depth.toFixed(1)+' / '+s.depthLimit.toFixed(1)+' m depth · '+Math.round(Math.hypot(p.x-home.x,p.z-home.z))+' m from pier · '+aquaticCameraLabels[effectiveMode]+(s.inverted?' · INVERTED':''),first});

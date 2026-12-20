@@ -22,20 +22,20 @@ export class NaturalMotionEngine {
     t.drop+=breath*.004;t.pitch+=breath*.006;
     t.headYaw+=Math.sin(this.idleTime*.31)*idle*.045;
 
-    p.bodyDrop=move('drop',t.drop,p.landingCompression>.12?23:14);
-    p.bodyShift=move('shift',t.shift,14);p.bodyLateral=move('lateral',t.lateral,13);
-    p.bodyHipTilt=move('hipTilt',t.hipTilt,13);p.bodyPitch=move('pitch',t.pitch,9);
+    p.bodyDrop=move('drop',t.drop,p.landingCompression>.12?30:17);
+    p.bodyShift=move('shift',t.shift,17);p.bodyLateral=move('lateral',t.lateral,13);
+    p.bodyHipTilt=move('hipTilt',t.hipTilt,13);p.bodyPitch=move('pitch',t.pitch,11);
     p.bodyHipYaw=move('hipYaw',t.hipYaw,12);
     p.bodyChestRoll=move('chestRoll',t.chestRoll,9);p.bodyHeadRoll=move('headRoll',t.headRoll,18);
     p.bodyTwist=move('twist',t.chestYaw,8.5);p.bodyLook=move('look',t.headYaw,19);
     const counter=clamp(p.rollVelocity*.017,-.045,.045)*live;
-    const foreaft=clamp(-acceleration*.011,-.065,.065)*live;
+    const foreaft=clamp(-acceleration*.006,-.041,.041)*live;
     const yawLag=clamp(this.channels.get('twist')!.velocity*.022,-.035,.035);
     const lift=Math.abs(this.channels.get('lateral')!.velocity)*.04;
     // A loose arm follows apparent gravity in a sustained turn, then trails a reversal.
     // Keep this response separate from the faster eyes, spine and pelvis.
     p.armBank=move('armBank',clamp(Math.atan2(-p.lateralAcceleration,9.81),-.5,.5)*(1-p.airBlend),6);
-    p.armSwing=move('armSwing',clamp(Math.atan2(-acceleration,9.81),-.25,.25)*(1-p.airBlend),5.5);
+    p.armSwing=move('armSwing',clamp(Math.atan2(-acceleration,9.81),-.16,.20)*(1-p.airBlend),5.5);
     const shoulderLift=(.008*Math.sin(this.idleTime*1.6)+.055*p.airBlend+.035*p.landingCompression+.06*p.takeoffExtension)*live;
     p.shoulderL=move('shoulderL',clamp(shoulderLift+p.rollVelocity*.045,-.07,.16),8);
     p.shoulderR=move('shoulderR',clamp(shoulderLift-p.rollVelocity*.045,-.07,.16),8);

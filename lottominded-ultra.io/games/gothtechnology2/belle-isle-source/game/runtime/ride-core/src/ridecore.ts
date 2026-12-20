@@ -54,6 +54,8 @@ export class RideCore {
       copyPose(this.current,this.previous);const crashed=this.controller.crashed;
       this.controller.step(STEP,{...actions,...this.pending});
       this.pending={hop:false,reset:false,trick:0,dismount:false,recover:false};this.capture();
+      // A blocked recovery may relocate to the last safe point across a barrier.
+      if(crashed&&!this.controller.crashed)copyPose(this.current,this.previous);
       if(this.controller.tricks.event||this.controller.tricks.award)events.push({type:'trick',message:this.controller.tricks.event,points:this.controller.tricks.award});
       if(this.controller.touchedDown)events.push({type:'landing',impact:this.controller.lastLandingImpact,quality:this.controller.lastLandingQuality});
       if(!crashed&&this.controller.crashed)events.push({type:'crash',reason:this.controller.crashCause});

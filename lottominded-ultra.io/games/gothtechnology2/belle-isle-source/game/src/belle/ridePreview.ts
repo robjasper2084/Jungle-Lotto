@@ -1,3 +1,5 @@
+import {equipPoliceHover} from './policeHover.ts';
+import {isPatrol} from './carNames.mjs';
 import * as T from 'three';
 import {cadillacModel,fitCadillacPreview} from './cadillacRide.ts';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -11,6 +13,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  let work:ReturnType<typeof setTimeout>|undefined,pending=false,preparation:AbortController|undefined;
  let ownedContext:WebGL2RenderingContext|null=null;
  let ownedRenderer:T.WebGLRenderer|undefined,ownedGeometry:T.CylinderGeometry|undefined,ownedMaterial:T.MeshStandardMaterial|undefined;
+ const ownedCars:{dispose():void}[]=[];
  const ownedSuspensions:{dispose():void}[]=[];
  const ownedVehicles:VehicleModel[]=[],ownedSkeletons=new Set<T.Skeleton>(),listeners:(()=>void)[]=[];
  const cancelScheduled=()=>{cancelAnimationFrame(frame);frame=0;clearTimeout(work);work=undefined;preparation?.abort();};
@@ -24,6 +27,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
    ()=>ownedRenderer?.dispose(),
    ()=>{const context=ownedContext;ownedContext=null;context?.getExtension('WEBGL_lose_context')?.loseContext();},
    ()=>ownedGeometry?.dispose(),()=>ownedMaterial?.dispose(),
+   ()=>ownedCars.forEach(car=>car.dispose()),
    ()=>ownedSuspensions.forEach(s=>s.dispose()),
    ()=>ownedVehicles.forEach(v=>v.dispose()),
    ()=>ownedSkeletons.forEach(s=>s.dispose()),
@@ -41,7 +45,9 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  if(!context)throw new Error('Ride preview unavailable: a WebGL2 context could not be created.');
  const renderer=ownedRenderer=new T.WebGLRenderer({canvas,context,...attributes});
  renderer.setPixelRatio(1);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
- const labels=Array.from(row.querySelectorAll<HTMLLabelElement>('label')).filter(card=>!card.dataset?.marine);
+ const labels=Array.from(row.querySelectorAll<HTMLLabelElement>('label')).filter(card=>!!card.querySelector('.ride-preview-slot')&&(!card.dataset?.marine||card.dataset.marine==='speed'||card.dataset.marine==='race'));
+ const raceIndex=labels.findIndex(label=>label.dataset?.marine==='race');
+ let raceTeam=labels[raceIndex]?.dataset?.team;
  const slots=labels.map(label=>label.querySelector<HTMLElement>('.ride-preview-slot')!);
  const scenes=labels.map(()=>new T.Scene()),models:T.Group[]=[];
  const readySources=new Map<number,T.Object3D>(),requested=new Set<number>([0]);
@@ -50,6 +56,9 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
  scenes.forEach(scene=>{scene.add(new T.HemisphereLight(0xe5f6ff,0x50646b,3));const key=new T.DirectionalLight(0xffe3b8,4);key.position.set(2,5,4);scene.add(key);const rim=new T.DirectionalLight(0x88dcff,3);rim.position.set(-3,2,-2);scene.add(rim);const stage=new T.Mesh(stageGeometry,stageMaterial);stage.position.y=-.04;scene.add(stage);});
  function add(source:T.Object3D,index:number){
   const copy=clone(source);copy.visible=true;
+  if(labels[index].dataset?.patrolBike){
+   const detail=equipPoliceHover(copy);detail.update(0,true);ownedCars.push(detail);
+  }
   if(index===4||index===5){
    const suspension=fitCadillacPreview(copy,index===5);
    if(suspension)ownedSuspensions.push(suspension);
@@ -93,11 +102,22 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
    const next=layout().visible.find(({index})=>!requested.has(index));if(!next)return;
    const index=next.index;requested.add(index);pending=true;slots[index].setAttribute('data-status','Loading 3D preview');
    const controller=index===2||index===3?new AbortController():undefined;preparation=controller;
+   const team=raceTeam;
    const load=async()=>{
     const road=labels[index].dataset?.road;
-    if(road){const m=await import('./roadCars.mjs');await m.loadCar(road);return m.car(road).root.children[0];}
-    if(labels[index].dataset?.marine)return (await import('./fleetChoice.mjs')).preview(labels[index].dataset.marine!);
-    if(index===1)return loadBike();
+    if(road){
+     const m=await import('./roadCars.mjs'),police=isPatrol(road);
+     await m.loadCar(road,police);if(!alive)return;
+     const car=m.car(road,police);ownedCars.push(car);
+     if(!police)return car.root.children[0];
+     car.update({speed:0,steering:0,beacon:true,clock:0},0,0,false,'P',0,true);
+     // Exclude the ground shadow and the long headlight projector from card bounds.
+     car.root.getObjectByName('Road contact')?.removeFromParent();
+     car.root.getObjectByName('Patrol headlight beam')?.removeFromParent();
+     return car.root;
+    }
+    if(labels[index].dataset?.marine)return (await import('./fleetChoice.mjs')).preview(labels[index].dataset.marine!,team);
+    if(index===1||labels[index].dataset?.patrolBike)return loadBike();
     if(index===4)return cadillacModel();
     if(index===5)return cadillacModel('hydraulic-cadillac');
     const model=await createVehicleModel({vehicle:index===2?'jetson':'corleo',pilot:'professional',livery:'industrial'},{preview:true,signal:controller?.signal});
@@ -107,8 +127,8 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
    void load().then(source=>{
     // Downloads may finish after closing. Keep their result without cloning or
     // uploading another preview until that card is visible on an active frame.
-    if(alive&&source)readySources.set(index,source);
-   }).catch(()=>{if(alive&&!controller?.signal.aborted)failed(index);}).finally(()=>{
+    if(alive&&source&&(index!==raceIndex||team===raceTeam))readySources.set(index,source);
+   }).catch(()=>{if(alive&&!controller?.signal.aborted&&(index!==raceIndex||team===raceTeam))failed(index);}).finally(()=>{
     if(controller?.signal.aborted){requested.delete(index);if(alive)slots[index].setAttribute('data-status','');}
     preparation=undefined;pending=false;wake();
    });
@@ -118,6 +138,17 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
   frame=0;if(!active||!alive||document.hidden)return;
   if(!dirty&&time-last<50){frame=requestAnimationFrame(draw);return;}
   const dt=Math.min(.1,(time-last)/1000);last=time;dirty=false;if(!reduced.matches)angle+=dt*.12;
+  // Fetch the full Hydrofest pack only when the race card is selected.
+  // Livery changes replace one model and keep the shared geometry and textures.
+  if(raceIndex>=0){
+   const card=labels[raceIndex];
+   if(raceTeam!==card.dataset.team){
+    raceTeam=card.dataset.team;
+    models[raceIndex]?.removeFromParent();delete models[raceIndex];
+    readySources.delete(raceIndex);requested.delete(raceIndex);
+    card.classList.remove('preview-ready','preview-unavailable');
+   }
+  }
   const {rect,visible}=layout(),w=Math.round(rect.width),h=Math.round(rect.height);
   if(w&&h){if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);renderer.setScissorTest(false);renderer.setClearColor(0x000000,0);renderer.clear();renderer.setScissorTest(true);
    for(const {index,bounds,clip} of visible){
@@ -131,7 +162,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
     renderer.render(scenes[index],camera);
    }
   }
-  prepareVisible(visible);
+  prepareVisible(visible.filter(({index})=>index!==raceIndex||labels[index].querySelector<HTMLInputElement>('input')?.checked));
   if(!reduced.matches&&visible.length)frame=requestAnimationFrame(draw);
  }
  const listen=(target:EventTarget,type:string,callback:()=>void,capture=false)=>{target.addEventListener(type,callback,capture);listeners.push(()=>target.removeEventListener(type,callback,capture));};

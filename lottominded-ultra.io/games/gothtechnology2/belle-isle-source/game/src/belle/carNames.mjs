@@ -1,12 +1,15 @@
+export const isPatrol=id=>id==='patrol';
+export const isPolice=id=>isPatrol(id)||id==='patrol-hover';
 export const styles={
+ patrol:['Detroit Police Mustang Mach-E GT',0x0d1829,0xd9eafa],
  chrysler:['300C · Pearl',0xe7dfd1,0xc2c9d2],
  'chrysler-blue':['300C · Midnight',0x174479,0xd8e4ed],
  'chrysler-red':['300 Sport · Ruby Red',0xa61126,0x495462],
  'chrysler-gold':['300 Touring · Bronze',0xb67d44,0xe9c78e],
  'chrysler-black':['2010 300S · Onyx Black',0x090a0c,0xb8b9bc],
 }
-export const carNames=Object.fromEntries(Object.entries(styles).map(([id,v])=>[id,id==='patrol'?v[0]:'Chrysler '+v[0]]));
-export const driverChoices=['chrysler-black'];
+export const carNames=Object.fromEntries(Object.entries(styles).map(([id,v])=>[id,isPatrol(id)?v[0]:'Chrysler '+v[0]]));
+export const driverChoices=['chrysler-black','patrol'];
 export const roadId=k=>typeof k==='string'&&Object.hasOwn(styles,k);
 export const station={x:1223,z:709.05,heading:-1.89};
 export function roadStart(i=0){

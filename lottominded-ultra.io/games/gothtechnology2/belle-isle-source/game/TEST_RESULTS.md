@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Rider and fleet integration from #459 · 2026-12-20
+
+GPT-6 Codex integrated #459 (b20d6c289) with the production Cadillac release (860b3a431) and the rider, phone HUD and Race Day fixes from #462 (6be223375). The original staging Pages run failed the runner digest and three frame clock tests. The integration registers all six patrol suites in both runner lists and projects only those exact additions for the original digest. The isolated frame clock now owns a mirror disposal stub.
+
+Windows Node 24.16.0 passed strict TypeScript. The targeted run passed 366 checks, skipped three optional benchmarks and failed the Python authoring check because the executable could not start. The wider local suite also encountered unavailable loopback HTTP, restricted temporary Git writes and missing local fixtures. Hosted validation remains required. Boat support and steering tests passed after fitting the current offshore cushion and helm, and the Mustang now starts in its own driver seat. Detailed river hulls retained the original collision envelopes with 10,506 and 10,182 vertices on the two freighters, 10,782 on the tanker, 9,996 on the excursion vessel and 2,484 on the fishing boat. The combined 90-second gameplay profile, physical iPad and package measurements are pending.
+
 ## Cadillac Pages validation repair · 2026-12-20
 
 GPT-6 Codex traced the three failures from Pages job 156298632260 on PR #463 at 162000fe. The speedboat fixture now resolves from the game root after bundling. Node can load the Cadillac panel class with type stripping alone. The landmark comparison accounts for exactly the eight new build and test registrations and keeps its original runner digest. Missing, changed and duplicate registrations are covered.

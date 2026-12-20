@@ -1,3 +1,5 @@
+import {bikeRider,type BikeRider} from '../bikeRiderChoice.ts';
+
 /** Two-to-four-player exploration foundation. Does not start networking or mutate solo saves.
  * Catalog pinned to PR138 source a7b8a5f; all paths are repository paths, NOT fetch URLs.
  * Runtime must resolve/copy approved assets at build time and validate each cloned rig.
@@ -19,6 +21,8 @@ export const VEHICLES = [
   { id: 'corleo:maverick', label: 'CORLEO robot horse · Maverick', adapter: 'CorleoController', profile: null },
   {id:'chrysler-red',label:'Chrysler Sport · Ruby Red',adapter:'CarController',profile:null},
   {id:'chrysler-black',label:'Chrysler 2010 300S · Onyx Black',adapter:'CarController',profile:null},
+  { id: 'patrol', label: 'Detroit Police Mustang Mach-E GT', adapter: 'CarController', profile: null },
+  { id: 'patrol-hover', label: 'Detroit Police Hoverbike', adapter: 'HoverController', profile: null },
   { id: 'cadillac', label: 'Silver Cadillac', adapter: 'CarController', profile: null },
   { id: 'hydraulic-cadillac', label: 'Hydraulic Cadillac', adapter: 'CarController', profile: null },
   { id: 'euc', label: 'Classic electric unicycle', adapter: 'RideCore', profile: null },
@@ -33,7 +37,7 @@ export type VehicleId = typeof VEHICLES[number]['id'];
 export type Seat = 0 | 1 | 2 | 3;
 export type Binding = 'wasd' | 'arrows' | 'pad:0' | 'pad:1' | 'pad:2' | 'pad:3' | 'touch:0' | 'touch:1' | 'touch:2' | 'touch:3';
 export type Mode = 'local' | 'online';
-export type Selection = { riderId: RiderId; vehicleId: VehicleId; binding: Binding };
+export type Selection = { riderId: RiderId; vehicleId: VehicleId; binding: Binding; bikeRider?: BikeRider };
 export type Pair = Selection[];
 export const BINDINGS: readonly Binding[] = ['wasd', 'arrows', 'pad:0', 'pad:1', 'pad:2', 'pad:3', 'touch:0', 'touch:1', 'touch:2', 'touch:3'];
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -42,12 +46,16 @@ export function parseSelection(value: unknown): Selection | undefined {
   if (!isRecord(value)) return;
   const rider = RIDERS.find(r => r.id === value.riderId), vehicle = VEHICLES.find(v => v.id === value.vehicleId);
   if (!rider || !vehicle || !BINDINGS.includes(value.binding as Binding)) return;
-  return { riderId: rider.id, vehicleId: vehicle.id, binding: value.binding as Binding };
+  const choice:Selection={riderId:rider.id,vehicleId:vehicle.id,binding:value.binding as Binding};
+  if((vehicle.id==='hoverbike'||vehicle.id==='patrol-hover')&&value.bikeRider!==undefined){
+    choice.bikeRider=bikeRider(vehicle.id,value.bikeRider);
+  }
+  return choice;
 }
 export function defaultSelection(seat:Seat):Selection {return {riderId:RIDERS[[4,2,1,3][seat]].id,vehicleId:'hoverbike',binding:(['wasd','arrows','touch:2','touch:3'] as const)[seat]};}
 export function defaultPair(): Pair { return [defaultSelection(0),defaultSelection(1)]; }
 export type PlayerManifest = Readonly<{
-  version: 1; seat: Seat; entityId: string; riderId: RiderId; vehicleId: VehicleId; binding: Binding;
+  version: 1; seat: Seat; entityId: string; riderId: RiderId; vehicleId: VehicleId; binding: Binding; bikeRider?: BikeRider;
   rider: Readonly<{ sourcePath: string; blob: string }>;
   controller: 'RideCore' | 'HoverController' | 'CorleoController' | 'CarController'; physicsProfile: string | null;
   profileSource: string; revision: string; requiresRigValidation: true;
@@ -57,6 +65,7 @@ export function assignPlayer(seat: Seat, value: unknown): PlayerManifest {
   seatIndex(seat); const choice = parseSelection(value);
   if (!choice) throw new Error('Unsupported rider, vehicle or input selection.');
   const rider = RIDERS.find(r => r.id === choice.riderId)!, vehicle = VEHICLES.find(v => v.id === choice.vehicleId)!;
+  if(vehicle.id==='hoverbike'||vehicle.id==='patrol-hover')choice.bikeRider??=bikeRider(vehicle.id);
   return Object.freeze({version:1, seat, entityId:'coop-p'+(seat+1), ...choice,
     rider:Object.freeze({sourcePath:SOURCE_ROOT+'swoop-source/public/exports/rigged-heroes/'+rider.id+'.glb', blob:rider.blob}),
     controller:vehicle.adapter, physicsProfile:vehicle.profile,
@@ -69,7 +78,11 @@ export function loadPair(store?: PreferenceStore): Pair {
   try {
     const value: unknown = JSON.parse(store?.getItem(PREF_KEY) ?? 'null');
     if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.players) || value.players.length < 2 || value.players.length > 4) return fallback;
-    return value.players.map((p,i)=>parseSelection(p) ?? defaultSelection(i as Seat));
+    return value.players.map((p,i)=>{
+      // Migrate saved loadouts only. Retired IDs remain invalid in new selections.
+      const saved=isRecord(p)&&p.vehicleId==='patrol-mustang'?{...p,vehicleId:'patrol-hover'}:p;
+      return parseSelection(saved) ?? defaultSelection(i as Seat);
+    });
   } catch { return fallback; }
 }
 /** Preferences only: never save readiness, room credentials, remote IDs, poses or progress. */

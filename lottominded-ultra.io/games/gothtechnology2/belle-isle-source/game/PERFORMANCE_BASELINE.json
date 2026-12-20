@@ -1,4 +1,32 @@
 {
+  "riderFleet459Integration20261220": {
+    "model": "GPT-6 Codex",
+    "input": {
+      "production": "860b3a431849923da11d557d048aed15a1641dda",
+      "staging459": "b20d6c289caa5f8fe7d93a37d8f17f4b6aaf2aa5",
+      "rider462": "6be223375e8f3a6f1785b6f9b40d60aa769da479"
+    },
+    "platform": "Windows, Node 24.16.0",
+    "typescript": "pass",
+    "targeted": {
+      "tests": 370,
+      "passed": 366,
+      "skipped": 3,
+      "failed": 1,
+      "reason": "Blender authoring parser could not start python3 on Windows"
+    },
+    "riverHullVertices": {
+      "freighters": [
+        10506,
+        10182
+      ],
+      "tanker": 10782,
+      "excursion": 9996,
+      "fishing": 2484
+    },
+    "originalCollisionEnvelopes": true,
+    "releaseAccepted": false
+  },
   "cadillacPagesRepair20261220": {
     "model": "GPT-6 Codex",
     "parent": "162000fe34e5b1feaa96602a70d59277788b9090",

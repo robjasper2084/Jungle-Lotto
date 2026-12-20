@@ -5,9 +5,10 @@ import {CanvasTexture,SRGBColorSpace} from 'three';
 export function policeLivery(kind){
  const suv=kind==='dpd-utility',ev=kind==='dpd-mach-e';
  const canvas=document.createElement('canvas');
- canvas.width=2048;canvas.height=1536;
+ const scale=2;
+ canvas.width=1024*scale;canvas.height=768*scale;
  const c=canvas.getContext('2d');
- c.scale(2,2);
+ c.scale(scale,scale);
  const white='#fafbfe',ink='#071829',gold='#ffcc66',blue='#154eaa';
  c.fillStyle='#fff';c.fillRect(0,0,1024,768);
  function text(label,x,y,w,size,color,stroke=0,italic=true){

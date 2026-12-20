@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {driverChoices,isPatrol,isPolice,carNames} from '../carNames.mjs';
 import {RIDERS,VEHICLES,parseSelection,assignPlayer,defaultPair,defaultSelection,loadLayout,loadPair,savePair,PREF_KEY,setupErrors,CoopLobbyState,CoopInput,findPairSpawns,coopViewports,glViewport,preparePair} from './coop.ts';
 const selection=(values={})=>({...defaultPair()[0],...values});
 const pad=(index=0,changes={})=>({index,id:'Pad '+index,connected:true,mapping:'standard',axes:[0,0],buttons:Array.from({length:4},()=>({pressed:false,value:0})),...changes});
@@ -14,13 +15,18 @@ test('quick keyboard actions survive between render frames without repeating or 
  b.keyDown('Period');assert.equal(b.read(new Set(),[]).interact,true);assert.equal(b.read(new Set(),[]).interact,false);
 });
 
-test('five heroes can use every supported vehicle, including both Cadillacs',()=>{
- assert.equal(RIDERS.length,5);assert.equal(VEHICLES.length,14);assert.equal(parseSelection(selection({vehicleId:"patrol"})),undefined);
- for(const vehicleId of ['cadillac','hydraulic-cadillac','chrysler-red','chrysler-black'])assert.equal(assignPlayer(0,selection({vehicleId})).controller,'CarController');
+test('five heroes can use both Cadillacs, the Mach-E and the police hoverbike',()=>{
+ assert.equal(RIDERS.length,5);assert.equal(VEHICLES.length,16);
+ const patrol=VEHICLES.filter(v=>isPatrol(v.id));
+ assert.deepEqual(patrol.map(v=>v.id),driverChoices.filter(isPatrol));
+ for(const v of patrol)assert.equal(v.label,carNames[v.id]);
+ assert.deepEqual(VEHICLES.filter(v=>isPolice(v.id)).map(v=>v.id),['patrol','patrol-hover']);
+ assert.equal(assignPlayer(0,selection({vehicleId:'patrol-hover'})).controller,'HoverController');
+ for(const vehicleId of ['cadillac','hydraulic-cadillac','chrysler-red','chrysler-black','patrol'])assert.equal(assignPlayer(0,selection({vehicleId})).controller,'CarController');
  for(const r of RIDERS)for(const v of VEHICLES){const m=assignPlayer(0,selection({riderId:r.id,vehicleId:v.id}));assert.equal(m.riderId,r.id);assert.equal(m.vehicleId,v.id);assert.match(m.rider.blob,/^[0-9a-f]{40}$/);assert(m.requiresRigValidation);}
 });
 test('unknown vehicles and path injection cannot become a player assignment',()=>{
- for(const vehicleId of ['Cadillac','bicycle','ebike:talaria','__proto__','https://evil.invalid/model.glb'])assert.equal(parseSelection(selection({vehicleId})),undefined);
+ for(const vehicleId of ['Cadillac','patrol-suv','bicycle','ebike:talaria','__proto__','https://evil.invalid/model.glb'])assert.equal(parseSelection(selection({vehicleId})),undefined);
  assert.throws(()=>assignPlayer(0,selection({riderId:'../../evil'})));assert.throws(()=>assignPlayer(4,selection()));
 });
 test('model source comes from allowlist, not caller URL or physics override',()=>{
@@ -34,9 +40,46 @@ test('corrupt and older preferences recover without touching solo storage',()=>{
  for(const value of ['broken','null','{}','{"version":2,"players":[]}','{"version":1,"players":[]}'])assert.deepEqual(loadPair({getItem:()=>value}),defaultPair());
  const store=memory();store.setItem('belle-solo','unchanged');savePair(store,defaultPair());assert.equal(store.getItem('belle-solo'),'unchanged');
 });
+test('retired gas Mustang loadouts migrate to the police bike without changing the partner or rider',()=>{
+ const store=memory(),players=defaultPair();
+ players[0]={...players[0],riderId:'DS_Hoodie_Woman_01',vehicleId:'patrol-mustang'};
+ assert.equal(parseSelection(players[0]),undefined);
+ store.setItem(PREF_KEY,JSON.stringify({version:1,players}));
+ assert.deepEqual(loadPair(store),[{...players[0],vehicleId:'patrol-hover'},players[1]]);
+ assert.equal(assignPlayer(0,loadPair(store)[0]).bikeRider,'officer');
+});
+test('517 defaults to an officer and the ordinary bike keeps each chosen character',()=>{
+ for(const rider of RIDERS){
+  const choice=selection({riderId:rider.id});
+  const patrol=assignPlayer(0,{...choice,vehicleId:'patrol-hover'});
+  assert.equal(patrol.bikeRider,'officer');
+  assert.equal(assignPlayer(0,choice).bikeRider,'hero');
+  assert.equal(patrol.riderId,rider.id);
+  assert.equal(patrol.rider.blob,rider.blob);
+ }
+});
+test('bike outfits persist per seat, require reconfirmation and never replace the on-foot rider',()=>{
+ const store=memory(),players=defaultPair().map((p,i)=>({...p,vehicleId:'patrol-hover',bikeRider:i?'hero':'hi-vis'}));
+ assert(savePair(store,players));
+ const lobby=new CoopLobbyState(loadPair(store));
+ lobby.setReady(0,true,0);lobby.setReady(1,true,0);
+ assert.deepEqual(lobby.manifests().map(m=>[m.riderId,m.bikeRider]),players.map(p=>[p.riderId,p.bikeRider]));
+ lobby.select(1,{...players[1],bikeRider:'officer'});
+ assert.deepEqual(lobby.snapshot().ready,[false,false]);
+ assert.equal(lobby.snapshot().players[0].bikeRider,'hi-vis');
+ assert.equal(lobby.snapshot().players[1].riderId,players[1].riderId);
+});
+test('unknown bike rider values fall back safely and unrelated vehicles ignore them',()=>{
+ for(const vehicle of VEHICLES){
+  const choice=selection({vehicleId:vehicle.id,bikeRider:'../unapproved'});
+  const expected=vehicle.id==='patrol-hover'?'officer':vehicle.id==='hoverbike'?'hero':undefined;
+  assert.equal(assignPlayer(0,choice).bikeRider,expected);
+  if(!expected)assert.equal(assignPlayer(0,{...choice,bikeRider:'officer'}).bikeRider,undefined);
+ }
+});
 test('valid selections persist but readiness and arbitrary metadata do not',()=>{
- const store=memory(),p=defaultPair();p[1]={...p[1],riderId:'DS_Man_01',ready:true,roomToken:'private'};assert(savePair(store,p));
- const saved=JSON.parse(store.getItem(PREF_KEY));assert(!('ready'in saved.players[1]));assert(!('roomToken'in saved.players[1]));assert.equal(loadPair(store)[1].riderId,'DS_Man_01');
+ const store=memory(),p=defaultPair();p[0]={...p[0],vehicleId:'patrol-hover'};p[1]={...p[1],riderId:'DS_Man_01',vehicleId:'patrol',ready:true,roomToken:'private'};assert(savePair(store,p));
+ const saved=JSON.parse(store.getItem(PREF_KEY));assert(!('ready'in saved.players[1]));assert(!('roomToken'in saved.players[1]));assert.equal(loadPair(store)[1].riderId,'DS_Man_01');assert.deepEqual(loadPair(store).map(s=>s.vehicleId),['patrol-hover','patrol']);
 });
 test('storage denial retains in-memory usability without claiming persistence',()=>{
  const store={getItem(){throw Error('denied');},setItem(){throw Error('quota');}};assert.deepEqual(loadPair(store),defaultPair());assert.equal(savePair(store,defaultPair()),false);
