@@ -66,7 +66,8 @@ test('mapped late-bridge preparation is bounded, uses gameplay lighting and rest
  assert.match(prepare,/if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);/);
  assert.match(prepare,/if\(primeGameplay&&appleMetal\)\{[\s\S]+?for\(const station of bridgeGameplayWarmupPlan\(data\.bridge\.a,data\.bridge\.b,\[x,z\],data\.bridge\.width\)\)\{\s*await prepareView\(station\.x,terrain\.height\(station\.x,station\.z\),station\.z,station\.heading,true,true\);/);
  assert(prepare.indexOf('bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)')<prepare.lastIndexOf('await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal)'));
- assert.match(prepare,/finally\{scenePreparing=wasPreparing;resetFrameClock=true;\}/);
+ assert.match(prepare,/const releasePreparation=scenePreparationOwners\.acquire\(\);/);
+ assert.match(prepare,/finally\{releasePreparation\(\);\}/);
 });
 
 test('native bridge warmup awaits the real berth publication before selecting the original light topology',()=>{

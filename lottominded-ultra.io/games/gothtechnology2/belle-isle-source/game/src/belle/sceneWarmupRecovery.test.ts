@@ -118,3 +118,13 @@ test('context loss cancels pending preparation and a restored context never inhe
  canvas.dispatchEvent(new Event('webglcontextlost'));canvas.dispatchEvent(new Event('webglcontextrestored'));
  await warmup.prepare(model);assert(calls>completed);assert.equal(model.visible,false);
 });
+
+test('a traversal exception before compilation releases busy ownership and permits retry',async()=>{
+ const {scene,camera,light,model}=fixture(),busy:boolean[]=[];
+ const traverse=scene.traverse.bind(scene);let fail=true;
+ scene.traverse=function(visitor){if(fail){fail=false;throw Error('scene traversal failed');}return traverse(visitor);};
+ const warmup=new SceneWarmup(compiler(async()=>scene),scene,camera,value=>busy.push(value),async()=>{});
+ await assert.rejects(warmup.prepare(model),/scene traversal failed/);
+ assert.equal(model.visible,false);assert.equal(light.castShadow,true);assert.deepEqual(busy,[true,false]);
+ await warmup.prepare(model);assert.deepEqual(busy,[true,false,true,false]);
+});
