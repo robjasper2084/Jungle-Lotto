@@ -337,3 +337,64 @@ test('fitted clutch and brake tips clear the rubber through their full stroke',a
   }
  }
 });
+
+test('fitted hands fill the grips and match the rider proportions',async t=>{
+ const {model,rig,cockpit,step}=await actualRider(true);
+ cockpit!.setVisible(true);step(idle);model.updateMatrixWorld(true);
+ for(const side of [-1,1]){
+  const hand=model.getObjectByName('Fitted grip '+(side<0?'left':'right'))!;
+  const glove=model.getObjectByName('Hero_Arms') as T.SkinnedMesh;
+  const skin=hand.children.find(c=>(c as T.Mesh).morphTargetInfluences?.length) as T.Mesh;
+  const elbow=rig.elbow(side),wrist=elbow.children.find(c=>c.name.startsWith('Hand_'))!;
+  const forearm=elbow.getWorldPosition(new T.Vector3()).distanceTo(wrist.getWorldPosition(new T.Vector3()));
+  const grip=new T.Vector3(),q=new T.Quaternion();
+  const index=glove.skeleton.bones.indexOf(wrist as T.Bone);
+  // The authored hand contains some sleeve vertices. Measure only the
+  // fully weighted hand in the grip frame, preserving its real-world scale.
+  const box=(mesh:T.Mesh)=>{
+   const b=new T.Box3(),p=new T.Vector3(),a=mesh.geometry.attributes;let contact=0;
+   for(let i=0;i<a.position.count;i++){
+    if(mesh===glove&&![0,1,2,3].some(j=>a.skinIndex.getComponent(i,j)===index&&a.skinWeight.getComponent(i,j)>=.999))continue;
+    b.expandByPoint(mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld).sub(grip).applyQuaternion(q));
+    if(Math.abs(Math.hypot(p.y,p.z)-.017)<.003)contact++;
+   }
+   return {contact,b};
+  };
+  for(const input of [idle,{...idle,throttle:1},{...idle,brake:true,clutch:1}]){
+   for(let frame=0;frame<45;frame++)step(input);
+   model.updateMatrixWorld(true);hand.getWorldPosition(grip);hand.getWorldQuaternion(q).invert();
+   const cockpitHand=box(skin),seated=box(glove);
+   const fp=cockpitHand.b.getSize(new T.Vector3()),tp=seated.b.getSize(new T.Vector3());
+   assert(fp.x/forearm>.44&&fp.x/forearm<.52&&fp.z/forearm>.62,'palm and fingers proportionate to sleeve');
+   assert(tp.y>.083&&tp.z>.11,'glove retains volume at full squeeze');
+   assert(Math.abs(seated.b.getCenter(new T.Vector3()).x)<.003&&tp.x<.162,'glove centred between bar ends');
+   for(const {b,contact} of [cockpitHand,seated]){
+    assert(b.containsPoint(new T.Vector3())&&contact>=6,'hand wraps the grip with surface contact');
+   }
+   if(input===idle)t.diagnostic(`Side ${side}: forearm ${(forearm*1000).toFixed(1)} mm, cockpit span ${(fp.x*1000).toFixed(1)} mm, glove thickness ${(tp.y*1000).toFixed(1)} mm.`);
+  }
+ }
+});
+
+test('the cockpit sleeves clear both palm sightlines when the bike banks',async()=>{
+ const {model,rig,bar,barRest,controller,place,cockpit,controls}=await actualRider(true);
+ const ray=new T.Raycaster(),eye=new T.Vector3(),target=new T.Vector3(),up=new T.Vector3(0,1,0);
+ cockpit!.setVisible(true);
+ for(const bank of [0,.2,-.2,.5,-.5,Math.PI/3,-Math.PI/3]){
+  const p=controller.pose;
+  p.roll=bank;p.speed=24;p.heading=.45;p.pitch=.08;place();
+  const steer=Math.sign(bank);
+  bar.quaternion.copy(barRest).multiply(new T.Quaternion().setFromAxisAngle(up,-steer*.18));
+  for(let i=0;i<40;i++)rig.update(1/60,p,false,steer,true,false,controls.pressure);
+  cockpit!.update(controls,rig);model.updateMatrixWorld(true);
+  cockpit!.eye(eye,p,model.quaternion);
+  for(const side of ['left','right']){
+   const hand=model.getObjectByName('Fitted grip '+side)!;
+   hand.localToWorld(target.set(0,.054,-.046));
+   ray.far=eye.distanceTo(target);
+   ray.set(eye,target.sub(eye).normalize());
+   const hits=ray.intersectObject(cockpit!.root,true).filter(h=>h.object.visible);
+   assert.equal(hits.length,0,side+' hand occluded at bank '+bank);
+  }
+ }
+});

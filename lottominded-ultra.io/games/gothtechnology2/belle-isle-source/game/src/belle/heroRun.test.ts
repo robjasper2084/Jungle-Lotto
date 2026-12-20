@@ -91,3 +91,28 @@ test('forward lean, counter-swing and shoulder roll stay coordinated on the ship
  pose(0,true,FOOT_SPEED.walk);
  bones.forEach(({o},i)=>assert(walk[i].angleTo(o.quaternion.clone().normalize())<1e-5));
 });
+
+test('the sprint drives the knee forward after push-off and recovers the boot behind the hip',async t=>{
+ const {pose,at}=await runningHero();
+ const leg=at('LeftUpLeg').distanceTo(at('LeftLeg'))+at('LeftLeg').distanceTo(at('LeftFoot'));
+ const cadence=120*FOOT_SPEED.run/(footCycleDistance(FOOT_SPEED.run)*gaitScale(leg));
+ assert(cadence>175&&cadence<205,'step frequency at the actual controller speed');
+ let lowest=Infinity,highest=-Infinity,maxFlex=0,reach=0;
+ for(const reduced of [false,true])for(let frame=0;frame<=120;frame++){
+  pose(frame/120,reduced);
+  for(const side of ['Left','Right']){
+   const hip=at(side+'UpLeg'),knee=at(side+'Leg'),boot=at(side+'Foot'),toe=at(side+'ToeBase');
+   const flex=T.MathUtils.radToDeg(knee.clone().sub(hip).angleTo(boot.clone().sub(knee)));
+   const ankle=T.MathUtils.radToDeg(knee.clone().sub(boot).angleTo(toe.clone().sub(boot)));
+   maxFlex=Math.max(maxFlex,flex);lowest=Math.min(lowest,ankle);highest=Math.max(highest,ankle);
+   reach=Math.max(reach,hip.z-boot.z);
+   assert(flex>12&&flex<137,'avoid locked knees or a heel buried in the thigh');
+   assert(ankle>82&&ankle<150,'the boot follows the shin');
+  }
+  if(frame===36){
+   assert(at('LeftFoot').z<at('LeftUpLeg').z-.45);
+   assert(at('RightLeg').z>at('RightUpLeg').z+.22);
+  }
+ }
+ t.diagnostic(`Cadence ${cadence.toFixed(1)} steps/min, trailing reach ${reach.toFixed(3)} m, max knee flex ${maxFlex.toFixed(1)} degrees, shin-to-toe angle ${lowest.toFixed(1)}–${highest.toFixed(1)} degrees.`);
+});

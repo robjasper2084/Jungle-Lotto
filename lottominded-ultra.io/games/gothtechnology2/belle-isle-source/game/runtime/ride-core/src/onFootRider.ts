@@ -24,7 +24,7 @@ import type {GroundSample} from './terrain.ts';
 import {supportedFootHeight} from './footSupport.ts';
 type Rig={sampleFootGround?:(x:number,z:number,referenceY:number)=>GroundSample|undefined;combatLocomotion?:number;walkStyle?:'tactical'|'kimodo';riderId?:string;root:T.Object3D;ground:T.Object3D;lean:T.Object3D;rider:T.Object3D;vehicle:T.Object3D;mountHeight:number;motionScale:number;bones:{o:T.Object3D;p:T.Vector3;q:T.Quaternion}[]};
 type Binding={bone:T.Object3D;offset:T.Quaternion;channel:number};
-type Leg={upper:T.Object3D;knee:T.Object3D;foot:T.Object3D;rest:T.Vector3;strideCenter:number;strideX:number;rotation:T.Quaternion;sole:T.Vector3[];length:number;upperLength:number;lowerLength:number};
+type Leg={upper:T.Object3D;knee:T.Object3D;foot:T.Object3D;rest:T.Vector3;strideCenter:number;strideX:number;rotation:T.Quaternion;ankleRest:T.Quaternion;sole:T.Vector3[];length:number;upperLength:number;lowerLength:number};
 type Arm={upper:T.Object3D;knee:T.Object3D;foot:T.Object3D;palm?:T.Object3D;upperLength:number;lowerLength:number};
 type Fit={templateRow?:number[];templateFrom?:number[];templateJump?:number;templateAt?:number;templateTime?:number;wheelHandle?:T.Vector3;animation:FootAnimation;body:Binding[];neck?:Binding;legs:Leg[];arms:Arm[];bottom:number;legLength:number;jumpAt:number;jump:number;row?:number[];jumpFrom?:number[];lastTime?:number};
 const rigs=new WeakMap<Rig,Fit>(),channels=[30,34,44,48,52,56,60,64],tau=Math.PI*2;
@@ -81,7 +81,7 @@ function fit(h:Rig):Fit{
  const legs:Leg[]=[],arms:Arm[]=[];
  for(const side of ['Left','Right']){
   const upper=bone(side+'UpLeg'),knee=bone(side+'Leg'),foot=bone(side+'Foot');
-  legs.push({upper,knee,foot,rest:position(side+'Foot'),strideCenter:position(side+'UpLeg').z,strideX:position(side+'UpLeg').x,rotation:inverse.clone().multiply(foot.getWorldQuaternion(q())),sole:[],upperLength:upper.getWorldPosition(v()).distanceTo(knee.getWorldPosition(v())),lowerLength:knee.getWorldPosition(v()).distanceTo(foot.getWorldPosition(v())),length:upper.getWorldPosition(v()).distanceTo(knee.getWorldPosition(v()))+knee.getWorldPosition(v()).distanceTo(foot.getWorldPosition(v()))});
+  legs.push({upper,knee,foot,rest:position(side+'Foot'),strideCenter:position(side+'UpLeg').z,strideX:position(side+'UpLeg').x,rotation:inverse.clone().multiply(foot.getWorldQuaternion(q())),ankleRest:foot.quaternion.clone().normalize(),sole:[],upperLength:upper.getWorldPosition(v()).distanceTo(knee.getWorldPosition(v())),lowerLength:knee.getWorldPosition(v()).distanceTo(foot.getWorldPosition(v())),length:upper.getWorldPosition(v()).distanceTo(knee.getWorldPosition(v()))+knee.getWorldPosition(v()).distanceTo(foot.getWorldPosition(v()))});
   const a=bone(side+'Arm'),b=bone(side+'ForeArm'),c=bone(side+'Hand');
   arms.push({upper:a,knee:b,foot:c,palm:bone(side+'HandMiddle1'),upperLength:a.getWorldPosition(v()).distanceTo(b.getWorldPosition(v())),lowerLength:b.getWorldPosition(v()).distanceTo(c.getWorldPosition(v()))});
  }
@@ -187,7 +187,7 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
  motion.bob=T.MathUtils.lerp(motion.bob,tactical[45]*.9/walkReference.legLength,tacticalWeight);
  motion.weight=T.MathUtils.lerp(motion.weight,tactical[44]*.9/walkReference.legLength,tacticalWeight);
  const athleticScale=data.legLength/KIMODO_ATHLETIC.clips.sprint.legLength;
- if(sprint)motion.bob=T.MathUtils.lerp(motion.bob,sprint[45]*.5,sprintWeight);
+ if(sprint)motion.bob=T.MathUtils.lerp(motion.bob,sprint[45],sprintWeight);
  motion.weight=T.MathUtils.lerp(motion.weight,athletic[44]*.9/KIMODO_ATHLETIC.clips.sprint.legLength,sprintWeight);
  const upright=(source:T.Quaternion,chest=false)=>{
   const e=new T.Euler().setFromQuaternion(source,'YXZ');
@@ -252,7 +252,7 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
    stride.z=T.MathUtils.lerp(stride.z,run.z,sprintWeight);stride.lift=T.MathUtils.lerp(stride.lift,run.lift,sprintWeight);stride.pitch=T.MathUtils.lerp(stride.pitch,run.pitch,sprintWeight);return stride;
   });
   // Oversized mascot soles need less roll to keep the short-legged pelvis level.
-  for(const stride of strides)stride.pitch*=Math.min(1,scale);
+  for(const stride of strides)stride.pitch*=T.MathUtils.lerp(Math.min(1,scale),1,sprintWeight);
   const targets=data.legs.map((l,i)=>{
    const stride=strides[i],pitch=stride.pitch*effort*(1-prone)+prone*.7,floor=Math.min(...l.sole.map(s=>s.y*Math.cos(pitch)-s.z*Math.sin(pitch))),target=l.rest.clone();
    // The mounting bind pose has feet forward of the hips. Walking around
@@ -381,7 +381,16 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
    if((useKimodo||athleticWeight>0)&&l.palm){
     // Refit the relaxed wrist after the captured elbow plane is applied.
     const wrist=l.foot.getWorldPosition(v()),palm=l.palm.getWorldPosition(v()).sub(wrist),forearm=wrist.clone().sub(l.knee.getWorldPosition(v()));
-    if(palm.lengthSq()>1e-8&&forearm.lengthSq()>1e-8)worldRotation(l.foot,l.foot.getWorldQuaternion(q()).premultiply(q().setFromUnitVectors(palm.normalize(),forearm.normalize())));
+    if(palm.lengthSq()>1e-8&&forearm.lengthSq()>1e-8){
+     worldRotation(l.foot,l.foot.getWorldQuaternion(q()).premultiply(q().setFromUnitVectors(palm.normalize(),forearm.normalize())));
+     // Carry the thumb on top and palm toward the ribs. Share the rotation
+     // between the forearm and wrist to keep the cuff from twisting shut.
+     if(sprintWeight>0&&h.motionScale>=.7){
+      const roll=(i===0?-1:1)*sprintWeight;
+      worldRotation(l.knee,l.knee.getWorldQuaternion(q()).premultiply(q().setFromAxisAngle(forearm,.68*roll)));
+      worldRotation(l.foot,l.foot.getWorldQuaternion(q()).premultiply(q().setFromAxisAngle(forearm,.49*roll)));
+     }
+    }
    }
   });
  }
@@ -494,10 +503,13 @@ function applyKimodoWheel(h:Rig,data:Fit,p:FootPose,reduced:boolean){
  // The source steps off to its right (-X). Mirror anatomy for the other side.
  const mirror=side>0,scale=Math.max(.25,data.legLength/.9);
  const transfer=wheelTransfer(0,phase,reduced);
+ const facing=off?frame:h.root.getWorldQuaternion(q()).slerp(frame,T.MathUtils.smoothstep(phase,.04,.76));
+ const lead=new T.Vector3(0,0,1).applyQuaternion(facing);
+ const lateral=new T.Vector3(1,0,0).applyQuaternion(facing);
  for(const b of data.body){
   const offset=b.channel<2?0:4,capture=q().fromArray(rows[i],offset).slerp(q().fromArray(rows[j],offset),f-i);
   if(mirror){capture.y*=-1;capture.z*=-1;}
-  worldRotation(b.bone,b.bone.getWorldQuaternion(q()).slerp(frame.clone().multiply(capture).multiply(b.offset),weight*.65));
+  worldRotation(b.bone,b.bone.getWorldQuaternion(q()).slerp(facing.clone().multiply(capture).multiply(b.offset),weight*.65));
  }
  h.root.updateMatrixWorld(true);
  if(!off){
@@ -523,11 +535,13 @@ function applyKimodoWheel(h:Rig,data:Fit,p:FootPose,reduced:boolean){
   }
   const target=off?pedal.clone().lerp(standing,u):standing.clone().lerp(pedal,u);
   if(!off&&source===0){
-   // Round the rear of the case before drawing the heel onto the deck.
+   // The rider can return from ahead of the wheel after a forward spill.
+   // Sweep past the nearer end of the tire instead of doing a split.
    const across=T.MathUtils.smoothstep(phase,.10,.42);
    const around=T.MathUtils.smoothstep(phase,.015,.19)*(1-T.MathUtils.smoothstep(phase,.34,.53));
    target.lerpVectors(standing,pedal,across);
-   target.addScaledVector(forward,(-.50*h.motionScale-target.clone().sub(origin).dot(forward))*around);
+   const end=delta.dot(forward)>.25*delta.length() ? .46 : -.46;
+   target.addScaledVector(forward,(end*h.motionScale-target.clone().sub(origin).dot(forward))*around);
    target.y=standing.y+h.mountHeight*T.MathUtils.smoothstep(phase,.08,.40);
   }
   target.y+=lift;
@@ -539,11 +553,24 @@ function applyKimodoWheel(h:Rig,data:Fit,p:FootPose,reduced:boolean){
   lower=Math.max(lower,a.y-t.y-Math.sqrt(Math.max(.0001,reach*reach-(a.x-t.x)**2-(a.z-t.z)**2)));
  });
  if(lower>0){const hips=data.body[0].bone,at=hips.getWorldPosition(v());at.y-=Math.min(lower,.32*scale);hips.position.copy(hips.parent!.worldToLocal(at));h.root.updateMatrixWorld(true);}
- data.legs.forEach((l,k)=>solveLimb(l,targets[k],forward.clone().addScaledVector(right,(k===0?1:-1)*.16),frame.clone().multiply(l.rotation)));
+ data.legs.forEach((l,k)=>{
+  const orientation=facing.clone().multiply(l.rotation);
+  const pole=lead.clone().addScaledVector(lateral,(k===0?1:-1)*.16);
+  solveLimb(l,targets[k],pole,orientation);
+  // A lifted boot turns with the shin before it settles onto a pedal.
+  if(!off){
+   const turn=l.ankleRest.angleTo(l.foot.quaternion);
+   const limit=T.MathUtils.degToRad(38);
+   if(turn>limit){
+    l.foot.quaternion.slerpQuaternions(l.ankleRest,l.foot.quaternion.clone(),limit/turn);
+    l.foot.updateWorldMatrix(false,true);
+   }
+  }
+ });
  data.arms.forEach((l,k)=>{
   const source=mirror?1-k:k;
   for(const [bone,child,offset]of [[l.upper,l.knee,8+source*6],[l.knee,l.foot,11+source*6]] as const){
-   const direction=new T.Vector3().fromArray(row,offset);if(mirror)direction.x*=-1;direction.normalize().applyQuaternion(frame);
+   const direction=new T.Vector3().fromArray(row,offset);if(mirror)direction.x*=-1;direction.normalize().applyQuaternion(facing);
    const at=bone.getWorldPosition(v()),target=at.clone().addScaledVector(direction,at.distanceTo(child.getWorldPosition(v())));
    point(bone,child,child.getWorldPosition(v()).lerp(target,weight*.82));
   }

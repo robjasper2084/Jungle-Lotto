@@ -60,33 +60,35 @@ export class FallenSupport {
    this.palms.set(hand,new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,z)).invert());
   }
  }
- /** Keep the thigh and shin on a shared knee hinge instead of independently
-  * swinging each imported bone toward an endpoint and retaining axial twist. */
- solveLeg(limb:LimbChain,target:Vector3,pole:Vector3,rotation?:Quaternion,reach=.975,maxFlex=Math.PI){
-  solveAnatomicalLimb(limb,target,pole,this.legAnatomy.get(limb.upper)!,rotation,reach,maxFlex);
- }
- /** One recovery bend direction shared by the fall, floor and get-up passes.
-  * Arc from the resting skyward knee to forward-facing support; no shortest-arc
-  * choice between independently generated (sometimes opposing) knee poses. */
- recoveryPole(rig:Pick<Rig,'root'>,progress:number){
-  const angle=Math.PI/2*MathUtils.smoothstep(progress,.03,.34);
-  return new Vector3(0,0,Math.sin(angle)).applyQuaternion(rig.root.getWorldQuaternion(new Quaternion())).add(new Vector3(0,Math.cos(angle),0));
- }
- private blendLegTarget(limb:LimbChain,target:Vector3,pole:Vector3,rotation:Quaternion|undefined,weight:number,blendPole=true){
-  const hip=limb.upper.getWorldPosition(new Vector3()),ankle=limb.foot.getWorldPosition(new Vector3());
-  target.lerpVectors(ankle,target,weight);
-  const direction=target.clone().sub(hip).normalize(),oldDirection=ankle.clone().sub(hip).normalize();
-  // Preserve the current bend plane while moving the ankle. Projecting the old
-  // knee onto the NEW axis can reverse the pole when the target passes the knee.
-  const start=limb.knee.getWorldPosition(new Vector3()).sub(hip);start.addScaledVector(oldDirection,-start.dot(oldDirection));
-  start.applyQuaternion(new Quaternion().setFromUnitVectors(oldDirection,direction));
-  const finish=pole.clone().addScaledVector(direction,-pole.dot(direction));
-  if(blendPole&&start.lengthSq()>1e-8&&finish.lengthSq()>1e-8){
-   start.normalize();finish.normalize();
-   const angle=Math.atan2(direction.dot(start.clone().cross(finish)),start.dot(finish));
-   pole.copy(start.applyAxisAngle(direction,angle*weight));
+ /** Transport the bend plane with the pelvis, even through the shoulder roll.
+  * Projecting world up onto the hip-ankle line flips a knee when that line
+  * passes vertical. The shortest swing from anatomical down preserves twist. */
+ solveLeg(rig:Rig,limb:SupportedLimb,target:Vector3,rotation?:Quaternion,plant=0){
+  const anatomy=this.legAnatomy.get(limb.upper)!;
+  const frame=rig.rider.getWorldQuaternion(new Quaternion());
+  const down=new Vector3(0,-1,0).applyQuaternion(frame);
+  const axis=target.clone().sub(limb.upper.getWorldPosition(new Vector3())).normalize();
+  const pole=new Vector3(0,0,1).applyQuaternion(frame).applyQuaternion(new Quaternion().setFromUnitVectors(down,axis));
+  solveAnatomicalLimb(limb,target,pole,anatomy,undefined,.989,MathUtils.degToRad(132));
+
+  // Calibrate the pedal pose against a vertical shin. A released boot follows
+  // the shin with a relaxed toe. Ground/pedal support can flex the ankle,
+  // but must never demand a half-turn to keep the sole facing the sky.
+  const shin=anatomy.kneeBasisInverse.clone().invert().multiply(new Quaternion(1,0,0,0));
+  const local=shin.clone().multiply(limb.rotation);
+  if(rotation&&plant>0){
+   const requested=limb.foot.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(rotation);
+   const offset=shin.clone().invert().multiply(requested).multiply(limb.rotation.clone().invert()).normalize();
+   const angle=2*Math.acos(Math.min(1,Math.abs(offset.w)));
+   // Fade unreachable directions out near the quaternion branch cut.
+   const scale=Math.sign(offset.w)*MathUtils.smoothstep(Math.abs(offset.w),0,.5)*angle/Math.max(1e-6,Math.sin(angle*.5));
+   const x=MathUtils.clamp(offset.x*scale,-.56,.70),y=MathUtils.clamp(offset.y*scale,-.21,.21),z=MathUtils.clamp(offset.z*scale,-.16,.16);
+   const flex=new Vector3(x,y,z),radians=flex.length();
+   local.copy(shin).multiply(new Quaternion().setFromAxisAngle(flex.normalize(),radians)).multiply(limb.rotation);
   }
-  if(rotation)rotation.copy(limb.foot.getWorldQuaternion(new Quaternion()).slerp(rotation,weight));
+  const loose=shin.multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),.24)).multiply(limb.rotation);
+  limb.foot.quaternion.copy(loose.slerp(local,plant));
+  limb.foot.updateWorldMatrix(false,true);
  }
  /** Pose crossfades may preserve endpoints but reintroduce axial knee rotation.
   * Refit the current triangle after the on-foot blend without moving its joints. */
@@ -95,7 +97,7 @@ export class FallenSupport {
   for(const limb of rig.legs){const hip=limb.upper.getWorldPosition(new Vector3()),target=limb.foot.getWorldPosition(new Vector3());
    const pole=limb.knee.getWorldPosition(new Vector3()).sub(hip),rotation=limb.foot.getWorldQuaternion(new Quaternion());
    const bones=[limb.upper,limb.knee,limb.foot],original=weight<1?bones.map(b=>b.quaternion.clone()):undefined;
-   this.solveLeg(limb,target,pole,rotation,1);
+   solveAnatomicalLimb(limb,target,pole,this.legAnatomy.get(limb.upper)!,rotation,1,MathUtils.degToRad(132));
    // Restore the authored walk's segment frames gradually, rather than dropping
    // this correction in a single frame when the recovery state clears.
    if(original){bones.forEach((bone,i)=>bone.quaternion.slerpQuaternions(original[i],bone.quaternion,weight));limb.upper.updateWorldMatrix(false,true);}
@@ -139,20 +141,18 @@ export class FallenSupport {
   }
   const position=rig.rider.getWorldPosition(new Vector3());position.y+=this.lift(this.body,floor,terrain,.035)*weight;
   rig.rider.position.copy(rig.rider.parent?rig.rider.parent.worldToLocal(position):position);rig.rider.updateMatrixWorld(true);
-  const heading=rig.root.getWorldQuaternion(new Quaternion()),worldUp=new Vector3(0,1,0);
+  const worldUp=new Vector3(0,1,0);
   for(const [isLeg,limbs] of [[true,rig.legs],[false,rig.arms]] as const)for(const limb of limbs){
    const bones=[limb.upper,limb.knee,limb.foot],original=bones.map(b=>b.quaternion.clone());
    const current=limb.foot.getWorldPosition(new Vector3()),target=current.clone();
    target.y=terrain?terrain.sampleGround(target.x,target.z,createGroundSample(),floor).height:floor;
    target.y+=(isLeg?.085:.075)*scale+.025;
-   const rotation=isLeg?heading.clone().multiply(limb.rotation):undefined,pole=isLeg&&p.crashRecovery>0?this.recoveryPole(rig,p.crashRecovery):worldUp.clone();
-   if(isLeg)this.blendLegTarget(limb,target,pole,rotation,weight,p.crashRecovery<=0);
-   // Bend toward the sky instead of putting an elbow/knee underneath the torso.
-   if(isLeg)this.solveLeg(limb,target,pole,rotation);else solveLimb(limb,target,pole,rotation,.975);
+   if(isLeg)target.lerpVectors(current,target,weight);
+   if(isLeg)this.solveLeg(rig,limb,target);else solveLimb(limb,target,worldUp,undefined,.975);
    rig.rider.updateMatrixWorld(true);
    // Fit the actual boot/glove thickness, not just its ankle/wrist joint.
-   const correction=this.lift(this.limbs.get(limb.foot)??[],floor,terrain,.03);
-   if(correction>0){target.copy(limb.foot.getWorldPosition(new Vector3()));target.y+=correction*(isLeg?weight:1);if(isLeg)this.solveLeg(limb,target,pole,rotation);else solveLimb(limb,target,pole,rotation,.975);rig.rider.updateMatrixWorld(true);}
+   const correction=this.lift((isLeg?this.shins:this.limbs).get(limb.foot)??[],floor,terrain,.03);
+   if(correction>0){target.copy(limb.foot.getWorldPosition(new Vector3()));target.y+=correction*(isLeg?weight:1);if(isLeg)this.solveLeg(rig,limb,target);else solveLimb(limb,target,worldUp,undefined,.975);rig.rider.updateMatrixWorld(true);}
    // Arm chains blend as before; legs blend targets above so the knee hinge
    // remains anatomical throughout the transition.
    if(!isLeg)bones.forEach((bone,i)=>{const fitted=bone.quaternion.clone();bone.quaternion.copy(original[i]).slerp(fitted,weight);});
@@ -163,7 +163,6 @@ export class FallenSupport {
   * palm. Targets use the ground heading, never the rolling torso's axes. */
  recover(rig:Rig,p:RidePose,terrain?:TerrainSampler){
   const t=p.crashRecovery;if(!p.crashMotion||t<=0||t>=1)return;
-  const maxFlex=Math.PI-Math.PI/6*MathUtils.smoothstep(t,0,.12);
   this.groundCache.clear();const scale=rig.motionScale,floor=p.y-p.airHeight;
   const heading=rig.root.getWorldQuaternion(new Quaternion());
   const forward=new Vector3(0,0,1).applyQuaternion(heading),right=new Vector3(1,0,0).applyQuaternion(heading);
@@ -175,7 +174,9 @@ export class FallenSupport {
   const contacts=[...rig.legs.map((limb,i)=>{const step=recoveryFoot(t,i,p.crashSide||1),side=i===0?1:-1;
    // A fixed upward hint can pass through the hip-to-ankle direction as the
    // pelvis rises, reversing the knee by 180 degrees. Knees face ahead instead.
-   return {limb,weight:step.plant,target:point(side*.18,step.forward,true),rotation:heading.clone().multiply(limb.rotation),pole:this.recoveryPole(rig,t),leg:true,ground:true};
+   const prone=p.crashKind===1||p.crashKind===4,lead=side!==(p.crashSide||1);
+   const plant=prone?MathUtils.smoothstep(t,lead?.025:.10,lead?.31:.36):step.plant;
+   return {limb,weight:plant,target:point(side*.18,step.forward,true),rotation:heading.clone().multiply(limb.rotation),pole:forward,leg:true,ground:true};
   }),...rig.arms.map((limb,i)=>{const hand=recoveryHand(t,i,p.crashSide||1),side=i===0?1:-1;
    return {limb,weight:hand.plant,target:point(side*.30,.25),rotation:this.palms.has(limb.foot)?heading.clone().multiply(this.palms.get(limb.foot)!):undefined,pole:forward.clone().addScaledVector(right,side*.55),leg:false,ground:true};
   })];
@@ -238,12 +239,15 @@ export class FallenSupport {
   for(const c of contacts){
    if(c.weight<=0)continue;
    const bones=[c.limb.upper,c.limb.knee,c.limb.foot],saved=bones.map(b=>b.quaternion.clone());
-   if(c.leg)this.blendLegTarget(c.limb,c.target,c.pole,c.rotation,c.weight,false);
-   if(c.leg)this.solveLeg(c.limb,c.target,c.pole,c.rotation,.975,maxFlex);else solveLimb(c.limb,c.target,c.pole,c.rotation,.975);rig.rider.updateMatrixWorld(true);
+   if(c.leg){
+    const current=c.limb.foot.getWorldPosition(new Vector3());
+    c.target.lerpVectors(current,c.target,c.weight);
+   }
+   if(c.leg)this.solveLeg(rig,c.limb,c.target,c.rotation,c.weight);else solveLimb(c.limb,c.target,c.pole,c.rotation,.975);rig.rider.updateMatrixWorld(true);
    // Correct the actual sole/palm once more after IK rotates it.
    if(c.ground){const clearance=this.lift(this.limbs.get(c.limb.foot)??[],floor,terrain,.025);
     c.target.y+=clearance*(clearance>0?1:c.weight);
-    if(c.leg)this.solveLeg(c.limb,c.target,c.pole,c.rotation,.975,maxFlex);else solveLimb(c.limb,c.target,c.pole,c.rotation,.975);}
+    if(c.leg)this.solveLeg(rig,c.limb,c.target,c.rotation,c.weight);else solveLimb(c.limb,c.target,c.pole,c.rotation,.975);}
    if(!c.leg)bones.forEach((b,i)=>{const solved=b.quaternion.clone();b.quaternion.copy(saved[i]).slerp(solved,c.weight);});
    rig.rider.updateMatrixWorld(true);
   }
@@ -254,10 +258,7 @@ export class FallenSupport {
    if(clearance<=0)continue;
    const target=c.limb.foot.getWorldPosition(new Vector3());target.y+=clearance;
    const rotation=c.limb.foot.getWorldQuaternion(new Quaternion());
-   // Clearance only translates an existing supported pose. Reusing the final
-   // recovery pole here would bypass its blend, even before a foot is planted.
-   const pole=c.leg?c.limb.knee.getWorldPosition(new Vector3()).sub(c.limb.upper.getWorldPosition(new Vector3())):c.pole;
-   if(c.leg)this.solveLeg(c.limb,target,pole,rotation,.975,maxFlex);else solveLimb(c.limb,target,pole,rotation,.975);rig.rider.updateMatrixWorld(true);
+   if(c.leg)this.solveLeg(rig,c.limb,target,c.rotation,c.weight);else solveLimb(c.limb,target,c.pole,rotation,.975);rig.rider.updateMatrixWorld(true);
   }
  }
 }

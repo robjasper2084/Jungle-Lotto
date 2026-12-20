@@ -77,6 +77,12 @@ export class ThreeRiderView {
     this.root.name='Digital Static RideCore • '+profile.id;
     if(this.hips)this.fallPivot.copy(this.rider.worldToLocal(this.hips.getWorldPosition(v())));
     this.detail=new HeroDetail(this.rider);this.wardrobe=new RiderWardrobe(this.rider,profile.id);
+    // Size the glove after binding its knuckle plates. Scale around the wrist
+    // so the forearm, the handle target and the source GLB all stay unchanged.
+    if(this.rider.getObjectByName('Armored_Rider_Surface')){
+      for(const arm of this.arms)arm.foot.scale.multiplyScalar(1.22);
+      this.rider.updateWorldMatrix(true,true);
+    }
     this.riderContact=new CrashContact(this.rider);this.wheelContact=new CrashContact(this.vehicle);
     this.fallenSupport=new FallenSupport(this.riderContact.probes,this);
     if(baseRiderId(profile.id)===profile.id&&this.rider.getObjectByName('Armored_Rider_Surface')){this.armorKeychain=new ArmorKeychain(this.rider);this.helmetSkin=new HelmetSkinDecal(this.rider);}
@@ -191,20 +197,23 @@ export class ThreeRiderView {
         // tighter than the supporting knee as the shoulder takes the load.
         if(tuck>0)free.lerp(hip.clone().addScaledVector(bodyUp,-.38*length)
           .addScaledVector(bodyForward,.31*length).addScaledVector(bodyRight,side*.15*length),tuck*(lowerSide?.36:.62));
-        if(p.crashRecovery>0){
-          const step=recoveryFoot(p.crashRecovery,i,p.crashSide||1);
-          const plant=this.root.localToWorld(new T.Vector3(p.crashLateral+side*.18*this.motionScale,-p.airHeight,p.crashForward+step.forward*this.motionScale));
-          if(this.terrain)plant.y=this.terrain.sampleGround(plant.x,plant.z,createGroundSample(),plant.y).height;
-          plant.y+=.075*this.motionScale;free.lerp(plant,step.plant);release=1-step.pedal;
+        // Slide prone legs out behind the hips before letting them rest.
+        // A flexed knee facing down otherwise props the whole torso off the floor.
+        if(p.crashKind===1||p.crashKind===4){
+          const settle=T.MathUtils.smoothstep(p.crashSettle,.07,.78)*(1-T.MathUtils.smoothstep(p.crashRecovery,.04,.28));
+          const extended=hip.clone().addScaledVector(bodyUp,-.97*length).addScaledVector(bodyRight,side*.12*length);
+          free.lerp(extended,settle);
         }
+        // Fit the first ground step once, after the pelvis is supported. A
+        // second fit here would drag the heel through the still-low hip.
+        if(p.crashRecovery>0)release=1-recoveryFoot(p.crashRecovery,i,p.crashSide||1).pedal;
         // Let both boots relax onto the ground after the roll, rather than leaving
         // the upper leg suspended in the sideways body frame.
         const footFloor=this.terrain?this.terrain.sampleGround(free.x,free.z,createGroundSample(),p.y-p.airHeight).height:p.y-p.airHeight;
         free.y=T.MathUtils.lerp(free.y,footFloor+.075*this.motionScale,p.crashSettle);
         // Staggered knee recovery keeps the thighs apart and clears the departing wheel.
         target.lerp(free,release);
-        const kneePole=p.crashRecovery>0?this.fallenSupport.recoveryPole(this,p.crashRecovery):target.clone().sub(hip).cross(bodyRight);
-        this.fallenSupport.solveLeg(l,target,kneePole,rotation.clone().slerp(this.rider.getWorldQuaternion(q()).multiply(l.rotation),release),.975,Math.PI-Math.PI/6*T.MathUtils.smoothstep(p.crashRecovery,0,.12));
+        this.fallenSupport.solveLeg(this,l,target,rotation,1-release);
       }else if(release<1)solve(l,target.lerp(l.foot.getWorldPosition(v()),release),pole,rotation);
     }
     for(let i=0;i<this.arms.length;i++){

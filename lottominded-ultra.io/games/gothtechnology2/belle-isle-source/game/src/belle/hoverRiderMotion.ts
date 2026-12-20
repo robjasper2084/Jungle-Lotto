@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {RiderPresence,articulationStrength} from './riderPresence.ts';
 import type {HoverPose} from './hoverController.ts';
-import {addFingerCurl,type GripPressure} from './hoverGrip.ts';
+import {addFingerCurl,fitGloveVolume,type GripPressure} from './hoverGrip.ts';
 
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const damp=(value:number,target:number,rate:number,dt:number)=>target+(value-target)*Math.exp(-rate*dt);
@@ -116,7 +116,7 @@ export class HoverRiderRig {
   if(!this.parts.arms.every(arm=>mesh.skeleton.bones.includes(arm.end)))return;
   // Clones can share the source geometry with other riders and vehicle previews.
   mesh.geometry=mesh.geometry.clone();
-  for(const arm of this.parts.arms){
+  const gloves=this.parts.arms.map(arm=>{
    const index=mesh.skeleton.bones.indexOf(arm.end),side=Math.sign(arm.anchor.position.x);
    const toWrist=mesh.skeleton.boneInverses[index].clone().multiply(mesh.bindMatrix);
    // Knuckle row runs down bind-space Z in this asset. Align it to the
@@ -128,11 +128,16 @@ export class HoverRiderRig {
    const scale=arm.end.getWorldScale(new T.Vector3()).divide(arm.anchor.getWorldScale(new T.Vector3()));
    const offset=arm.contact.clone().multiply(scale).applyQuaternion(arm.orientation).negate();
    const toGrip=new T.Matrix4().compose(offset,arm.orientation,scale).multiply(toWrist);
-   addFingerCurl(mesh,side>0?'right':'left',toGrip,i=>{
+   const weight=(i:number)=>{
     for(let j=0;j<4;j++)if(skinIndex.getComponent(i,j)===index)return T.MathUtils.smoothstep(skinWeight.getComponent(i,j),.62,.99);
     return 0;
-   });
-  }
+   };
+   fitGloveVolume(mesh,toGrip,weight);
+   return {side,toGrip,weight};
+  });
+  // Absolute morphs must share the fitted rest pose on both sides.
+  for(const {side,toGrip,weight} of gloves)addFingerCurl(mesh,side>0?'right':'left',toGrip,weight);
+  mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
   this.gloves=mesh;
  }
  static create(model:T.Object3D){

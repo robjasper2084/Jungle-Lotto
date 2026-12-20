@@ -3,8 +3,11 @@
     "model": "GPT-6 Codex",
     "base": "0fa632cb310e8a59a08386667dffe279644d7d73",
     "platform": "Windows with Node 24.16.0, CPU rig tests",
-    "passed": 78,
-    "isolatedWebGLPreviewFrames": 402,
+    "passed": 84,
+    "fallContactFrames": 1440,
+    "runSpeedMetresPerSecond": 5.4,
+    "runStepsPerMinute": 196.4,
+    "isolatedWebGLPreviewFrames": 600,
     "nativeDriverIdentityPassedSeparately": true,
     "skippedOptionalLinuxBenchmarks": 2,
     "bankDegrees": [

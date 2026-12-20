@@ -3,6 +3,33 @@ import * as T from 'three';
 export interface GripPressure {left:number;right:number}
 export const PALM_ROLL_FRACTION=.35;
 
+/** Widen the visible glove around the grip. The fully hand-weighted vertices
+ * already span 147 mm of the 162 mm bar. Centre that span, add most of the
+ * volume normal to the axle, and fade the change out at the sleeve seam. */
+export function fitGloveVolume(mesh:T.SkinnedMesh,toGrip:T.Matrix4,weight:(i:number)=>number){
+ const g=mesh.geometry,{position,normal}=g.attributes;
+ const fromGrip=toGrip.clone().invert(),p=new T.Vector3(),n=new T.Vector3();
+ let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<position.count;i++){
+  if(weight(i)<1)continue;
+  p.fromBufferAttribute(position,i).applyMatrix4(toGrip);
+  lo=Math.min(lo,p.x);hi=Math.max(hi,p.x);
+ }
+ if(hi<=lo)return;
+ const centre=(hi+lo)*.5;
+ for(let i=0;i<position.count;i++){
+  const w=weight(i);if(!w)continue;
+  p.fromBufferAttribute(position,i).applyMatrix4(toGrip);
+  const volume=w*T.MathUtils.smoothstep(Math.hypot(p.y,p.z),.023,.045);
+  const sx=1+.035*w,sy=1+.24*volume,sz=1+.17*volume;
+  p.x=(p.x-centre*w)*sx;p.y*=sy;p.z*=sz;
+  p.applyMatrix4(fromGrip);position.setXYZ(i,p.x,p.y,p.z);
+  n.fromBufferAttribute(normal,i).transformDirection(toGrip);
+  n.set(n.x/sx,n.y/sy,n.z/sz).transformDirection(fromGrip);
+  normal.setXYZ(i,n.x,n.y,n.z);
+ }
+}
+
 /** The seated model has wrist bones but no phalanges. Build a finger shape
  * key in grip coordinates once. A positive rotation wraps the fingertips
  * under the cylinder while leaving the palm and all sleeve seams fixed. */

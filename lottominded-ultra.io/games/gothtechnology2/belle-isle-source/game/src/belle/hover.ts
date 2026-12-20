@@ -469,7 +469,11 @@ installHoverPresentation(this.hud);
   const look=new T.Vector3(p.x,p.y+1.15,p.z),desired=new T.Vector3();
   const team=circuitCameraOffset(p,!first&&!photo&&!reduced?this.circuitTeammate:null),blend=1-Math.exp(-Math.max(0,Math.min(.1,dt))*3.5);
   this.teamCameraOffset.lerp(new T.Vector3(team.x,team.y,team.z),blend);this.teamCameraBack=T.MathUtils.lerp(this.teamCameraBack,team.back,blend);
-  if(first){desired.set(p.x-Math.sin(p.heading)*.40,p.y+1.58,p.z-Math.cos(p.heading)*.40);look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:.12)))*12;}
+  if(first){
+   if(this.model&&this.fittedArms&&!this.authored&&!photo&&!reduced)this.fittedArms.eye(desired,p,this.model.quaternion);
+   else desired.set(p.x-Math.sin(p.heading)*.40,p.y+1.58,p.z-Math.cos(p.heading)*.40);
+   look.copy(desired).addScaledVector(forward,12);look.y-=Math.tan(Math.min(1.25,pitch+(photo?0:.12)))*12;
+  }
   else{look.add(this.teamCameraOffset);desired.copy(look).addScaledVector(forward,(-5.4-this.teamCameraBack)*framing.distanceScale);desired.x+=Math.cos(angle)*framing.side;desired.z-=Math.sin(angle)*framing.side;desired.y+=2.2+pitch*3+this.teamCameraBack*.22+framing.heightDelta;desired.y=Math.max(desired.y,this.sim.floor(desired.x,desired.z)+.7);
    const dir=desired.clone().sub(look),length=dir.length();dir.normalize();const hit=this.terrain.raycastFlight(look,dir,length,.2);if(hit!==null)desired.copy(look).addScaledVector(dir,Math.max(.5,hit-.3));
   }

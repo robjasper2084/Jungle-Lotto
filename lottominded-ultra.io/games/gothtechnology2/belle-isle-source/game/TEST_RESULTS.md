@@ -7,9 +7,12 @@ The base is `upgrade-redesign` at `0fa632cb310e8a59a08386667dffe279644d7d73`. GP
 | Check | Result |
 | --- | --- |
 | Strict TypeScript with the game compiler settings | 871 source roots, zero diagnostics |
-| Controller, hoverbike controller and rider, camera and hero geometry tests | 63 passed, including both glove contours, 21 lever positions on each side and the original armored silhouette |
-| Running, rider matrix, EUC contact, camera and recovery tests | 15 passed, including the first shadow-to-cockpit frame after two view switches. Two optional Linux timing tests skipped on Windows |
-| Isolated Chromium WebGL 2 preview | 402 frames at 960 by 540 with the shipped models, test lighting and shadows, software rendering, no WebGL errors. The first view switch shows both boots. The 24 fps export is an offline render |
+| Controller, hoverbike controller and rider, camera and hero geometry tests | 65 passed, including both glove contours, 21 lever positions on each side, sightlines to both palms at seven bank angles and the original armored silhouette |
+| Running, rider matrix, EUC contact, camera and recovery tests | 19 passed, including the first shadow-to-cockpit frame after two view switches and both front approaches to a remount. Two optional Linux timing tests skipped on Windows |
+| Running at 5.4 m/s | 196.4 steps per minute with 0.519 m of trailing reach. Peak knee flexion was 133.2 degrees. The angle from shin to toe ranged from 94.2 to 142.1 degrees |
+| Glove fit | The armored gloves scale by 1.22 around the wrist. Cockpit hands span 111 mm. The seated grip retains contact under throttle, brake and clutch |
+| Fall joint limits | 1,440 frames covering both sides at 60 Hz across front, rear, lateral and hard-landing cases. Knee flexion stayed within 132 degrees and boot orientation stayed within 45 degrees of the bind pose relative to the shin |
+| Isolated Chromium WebGL 2 previews | The initial 402-frame preview confirmed both boots on the first cockpit frame. The 600-frame revision covers the new stride, the fall from both sides, recovery, remount, banking and the cockpit grips. These offline renders use the shipped meshes on a test floor with shadows at 960 by 540 |
 | Native driver identity | The original runner is unchanged. The previously failing identity test passed separately |
 | Shoulder seams | 120 matched pairs across 240 poses through ±60° banks. Maximum measured gap 0 m. Maximum IK contact error 5.36 × 10⁻⁸ m |
 | Full-speed stance | Less than 1 mm of longitudinal ankle drift with normal and reduced motion |

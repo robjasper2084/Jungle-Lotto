@@ -427,3 +427,94 @@ test('recovery rechecks the walk and mount against new obstructions and unsafe g
   assert.equal(core.renderPose.crashForward,0);
  }
 });
+
+test('EUC falls keep the armored knees hinged and both boots clear of the slope through recovery',()=>{
+ const browser=browserFixture(),hero=actor(current);
+ const position=bone=>bone.getWorldPosition(new T.Vector3());
+ const bind=hero.legs.map(l=>l.foot.quaternion.clone());
+ const degrees=T.MathUtils.radToDeg;
+ try{
+  current.prepareOnFootRider(hero);
+  for(const [reason,speed] of [['collision',5],['sideways landing',8],['collision',-5],['hard landing',8]])for(const side of [-1,1]){
+   const core=new current.RideCore(terrain,{spawn:{position:{x:0,y:2,z:0},headingY:0}});
+   core.controller.knockOff(reason,{speed:Math.abs(speed),vx:side*.22,vz:speed});
+   const previous=[];
+   let rose=false;
+   for(let frame=0;frame<180;frame++){
+    browser.step();core.advance(1/60,{reset:frame===115});
+    const p=core.current;
+    hero.apply({...p});hero.root.updateMatrixWorld(true);
+    if(p.crashRecovery>.8)rose=true;
+    for(const [i,leg] of hero.legs.entries()){
+     const label=[reason,speed,side,frame,leg.foot.name].join(' ');
+     const hip=position(leg.upper),knee=position(leg.knee),ankle=position(leg.foot);
+     const boot=leg.foot.getWorldQuaternion(new T.Quaternion()),local=leg.foot.quaternion.clone();
+     assert(degrees(knee.clone().sub(hip).angleTo(ankle.clone().sub(knee)))<132.01,label+' folded knee');
+     assert(degrees(local.angleTo(bind[i]))<45,label+' twisted ankle');
+     const last=previous[i];
+     if(last){
+      assert(degrees(local.angleTo(last.local))<20,label+' ankle snap');
+      assert(degrees(boot.angleTo(last.boot))<35,label+' boot flip');
+      assert(ankle.distanceTo(last.ankle)<.16,label+' boot jumped');
+     }
+     previous[i]={ankle,boot,local};
+     // Check the deformed skin at the collision extrema, not just the joint.
+     const probes=hero.fallenSupport.shins.get(leg.foot);
+     assert(probes.length);
+     for(const {mesh,indices} of probes)for(const index of indices){
+      const at=mesh.getVertexPosition(index,new T.Vector3()).applyMatrix4(mesh.matrixWorld);
+      assert(at.y>=terrain.sampleGround(at.x,at.z,{}).height-.01,label+' below ground');
+     }
+    }
+   }
+   assert(rose,'test must include the rise from the ground');
+  }
+ }finally{hero.dispose();browser.restore();}
+});
+
+
+test('armored palms fill the cuffs without moving the wrist or compounding across poses',()=>{
+ const browser=browserFixture(),hero=actor(current);
+ const at=bone=>bone.getWorldPosition(new T.Vector3());
+ try{
+  const palms=hero.arms.map(arm=>arm.foot.getObjectByName(arm.foot.name+'Middle1'));
+  for(const t of [0,.25,.5,.75,1]){
+   hero.apply(pose({footMode:2,footBlend:1,footCycle:t*.88,footPhase:t*.88,footTime:t*.61,speed:5.4,velocityZ:5.4,headingY:0}));
+   hero.arms.forEach(({knee,foot},i)=>{
+    const length=at(foot).distanceTo(at(palms[i])),forearm=at(foot).distanceTo(at(knee));
+    assert(length>.094&&length<.108,'wrist to middle knuckle');
+    assert(length/forearm>.35&&length/forearm<.42);
+    assert(at(foot).sub(at(knee)).angleTo(at(palms[i]).sub(at(foot)))<.12);
+   });
+  }
+ }finally{hero.dispose();browser.restore();}
+});
+
+test('a rider returning from ahead of the wheel turns the boots with the hips throughout remount',()=>{
+ const browser=browserFixture(),hero=actor(current);
+ const bind=hero.legs.map(l=>l.foot.quaternion.clone().normalize());
+ try{
+  current.prepareOnFootRider(hero);
+  for(const side of [-1,1]){
+   const core=new current.RideCore(terrain,{spawn:{position:{x:0,y:2,z:0},headingY:0}});
+   core.controller.knockOff('collision',{speed:5,vx:side*.22,vz:5});
+   let last,steps=0;
+   for(let frame=0;frame<820;frame++){
+    core.advance(1/120,{reset:frame===225});
+    const p=core.current;
+    if(p.footMode!==3||p.footMountTime<1.23)continue;
+    browser.step();hero.apply({...p});hero.root.updateMatrixWorld(true);
+    const boots=hero.legs.map(l=>l.foot.getWorldPosition(new T.Vector3()));
+    const local=hero.legs.map(l=>l.foot.quaternion.clone().normalize());
+    assert(boots[0].distanceTo(boots[1])<.85,'feet split across the entire wheel');
+    assert(hero.hips.getWorldPosition(new T.Vector3()).y-p.y>.74,'pelvis collapses during the turn');
+    for(const i of [0,1]){
+     assert(T.MathUtils.radToDeg(local[i].angleTo(bind[i]))<41);
+     if(last)assert(T.MathUtils.radToDeg(local[i].angleTo(last[i]))<18,'ankle snaps at the start of the turn');
+    }
+    last=local;steps++;
+   }
+   assert(steps>70&&!core.controller.crashed);
+  }
+ }finally{hero.dispose();browser.restore();}
+});
