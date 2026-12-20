@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {createCoopStaticServer} from './coop-static-server.mjs';
 import {launchGalleryBrowser,galleryRenderer} from './gallery-renderer.mjs';
-import {waitForStartup} from './live-earth-readiness.mjs';
+import {waitForStartup,traceGraphicsStartup} from './live-earth-readiness.mjs';
 const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
 const {chromium,expect:rawExpect}=require('@playwright/test');
 const expect=rawExpect.configure({timeout:180000});
@@ -123,7 +123,8 @@ async function stableCamera(p){
 }
 async function saveImage(p,id,timeout=180000){
  const path=resolve(output,id+'.png');await p.screenshot({path,timeout});
- return {file:id+'.png',sha256:createHash('sha256').update(await readFile(path)).digest('hex')};
+ const bytes=await readFile(path);
+ return {file:id+'.png',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
 }
 async function captureFailure(p,id){
  // Keep failure evidence separate from the accepted matched captures.  If
@@ -144,7 +145,7 @@ try{
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  const phaseConsole=msg=>{const value=msg.text();if(msg.type()==='info'&&value.startsWith('[Belle shore grass preparation] ')&&phaseStartup.shoreGrassPreparation.length<24)phaseStartup.shoreGrassPreparation.push(value.slice(0,2200));if(msg.type()==='info'&&value.startsWith('[Belle staged bridge shaders] '))phaseStartup.stagedBridgePreparation.push(value);if(msg.type()==='info'&&value.startsWith('[Belle warmup spotlights] '))phaseStartup.spotlightPreparation.push(value);if(msg.type()==='info'&&value.startsWith('[Belle warmup GPU trace] ')&&phaseStartup.warmupGpuTrace.length<32)phaseStartup.warmupGpuTrace.push(value.slice(0,128000));if(msg.type()==='info'&&value.startsWith('[Belle launch color preparation] ')&&phaseStartup.launchColorPreparation.length<32)phaseStartup.launchColorPreparation.push(value.length<=256000?value:'[Belle launch color preparation] oversized record');if(['error','warning'].includes(msg.type())&&phaseStartup.console.length<48)phaseStartup.console.push({type:msg.type(),text:value.slice(0,4000)});};
  page.on('console',phaseConsole);
- try{report.renderer=await setup(page,'wheel',true,phaseStartup.stages);}
+ try{report.renderer=await traceGraphicsStartup(page,phaseStartup,()=>setup(page,'wheel',true,phaseStartup.stages));}
  finally{page.off('console',phaseConsole);}
  if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();
  await page.locator('#map-open').click();
@@ -190,7 +191,7 @@ try{
   const startupConsole=[],shoreGrassPreparation=[],warmupGpuTrace=[],launchColorPreparation=[],spotlightPreparation=[],stagedBridgePreparation=[];
   const onStartupConsole=msg=>{if(msg.type()==='info'&&msg.text().startsWith('[Belle staged bridge shaders] '))stagedBridgePreparation.push(msg.text());if(msg.type()==='info'&&msg.text().startsWith('[Belle warmup spotlights] '))spotlightPreparation.push(msg.text());if(msg.type()==='info'&&msg.text().startsWith('[Belle warmup GPU trace] ')&&warmupGpuTrace.length<32)warmupGpuTrace.push(msg.text().slice(0,128000));if(msg.type()==='info'&&msg.text().startsWith('[Belle launch color preparation] ')&&launchColorPreparation.length<32)launchColorPreparation.push(msg.text().length<=256000?msg.text():'[Belle launch color preparation] oversized record');if(msg.type()==='info'&&msg.text().startsWith('[Belle shore grass preparation] ')&&shoreGrassPreparation.length<24)shoreGrassPreparation.push(msg.text().slice(0,2200));if(startupConsole.length<48&&['error','warning'].includes(msg.type())&&/Hoverbike load failed|Selected ride preparation failed|ReadinessException|ShaderCompilationException|ResourceNotReadyException|GpuDriverTimeoutException|preparation/i.test(msg.text()))startupConsole.push({type:msg.type(),text:msg.text().slice(0,1600)});};
   page.on('console',onStartupConsole);
-  try{await installMountTrace(page);report.flight.renderer=await setup(page,'jetson',false,report.flight.startupStages);}
+  try{await installMountTrace(page);report.flight.renderer=await traceGraphicsStartup(page,report.flight,()=>setup(page,'jetson',false,report.flight.startupStages));}
   finally{
    page.off('console',onStartupConsole);
    const trace=await page.evaluate(()=>window.__liveEarthMountTrace?.stop()??null).catch(()=>null);
@@ -242,4 +243,15 @@ finally{
  await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
 }
 console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightFailure:report.flight?.failure,phaseStartup:report.phaseStartup?{stages:report.phaseStartup.stages,failure:report.phaseStartup.failure,failureCapture:report.phaseStartup.failureCapture,console:report.phaseStartup.console,shoreGrassPreparation:report.phaseStartup.shoreGrassPreparation,warmupTraceCount:report.phaseStartup.warmupGpuTrace.length,spotlightViewCount:report.phaseStartup.spotlightPreparation.length,stagedBridgeCount:report.phaseStartup.stagedBridgePreparation.length}:null,flightStartup:report.flight?.startupTelemetry?{stages:report.flight.startupStages,failureCapture:report.flight.failureCapture,terminal:report.flight.startupTelemetry.trace?.terminal,frames:report.flight.startupTelemetry.trace?.frames,events:report.flight.startupTelemetry.trace?.events,console:report.flight.startupTelemetry.console,shoreGrassPreparation:report.flight.startupTelemetry.shoreGrassPreparation,warmupTraceCount:report.flight.startupTelemetry.warmupGpuTrace.length,spotlightViewCount:report.flight.startupTelemetry.spotlightPreparation.length,stagedBridgeCount:report.flight.startupTelemetry.stagedBridgePreparation.length}:null,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,liveApiDiagnostic:report.liveApi?.diagnostic,liveApiNetwork:report.liveApiNetwork,errors:report.errors,passed:report.passed},null,2));
+// Print the same file receipts already archived in report.json. Diagnostic
+// failure screenshots must never count as a phase or a Jetson frame.
+console.log('Live Earth startup receipts '+JSON.stringify({
+ sourceHead:report.sourceHead,device,
+ phases:report.images.filter(image=>image.passed).map(image=>image.image),
+ jetson:report.flight?.image??null,
+ canvas:[report.phaseStartup,report.flight].map(stage=>({
+  events:stage?.canvasEvents??null,truncated:!!stage?.canvasTraceTruncated,
+  malformed:!!stage?.canvasTraceMalformed,unavailable:!!stage?.canvasTraceUnavailable
+ }))
+}));
 if(!report.passed)process.exitCode=1;

@@ -1,6 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STARTUP_TIMEOUT_MS,startupTerminalReceipt,waitForStartup} from './live-earth-readiness.mjs';
+import {STARTUP_TIMEOUT_MS,startupTerminalReceipt,waitForStartup,traceGraphicsStartup} from './live-earth-readiness.mjs';
+import {runInNewContext} from 'node:vm';
+
+test('graphics events survive reload and detach before native measurement without changing the original result',async()=>{
+ for(const fail of [false,true]){
+  const doc=dom({loading:'Preparing bridge materials'}),listeners=new Map(),receipt={};
+  doc.addEventListener=(type,fn,options)=>{assert(options.capture&&options.passive);listeners.set(type,fn);};
+  doc.removeEventListener=(type,fn,capture)=>{assert(capture);assert.equal(fn,listeners.get(type));listeners.delete(type);};
+  let collect,install,context;
+  const page={
+   on(name,fn){assert.equal(name,'console');collect=fn;},
+   off(name,fn){assert.equal(name,'console');assert.equal(collect,fn);collect=null;},
+   async addInitScript(fn){install=fn;},
+   async evaluate(fn){runInNewContext('('+fn.toString()+')()',context);}
+  };
+  const emit=(type,id='game')=>listeners.get(type)({type,target:{id},statusMessage:'x'.repeat(300),preventDefault(){assert.fail();}});
+  const error=Error('original failure');
+  const pending=traceGraphicsStartup(page,receipt,async()=>{
+   for(const timeOrigin of [10,20]){
+    listeners.clear();
+    const window={};window.top=window;
+    context={window,document:doc,performance:{timeOrigin,now:()=>8},console:{debug:line=>collect({type:()=>'debug',text:()=>line})}};
+    runInNewContext('('+install.toString()+')()',context);
+    emit('webglcontextlost','preview');
+    emit(timeOrigin===10?'webglcontextlost':'webglcontextcreationerror');
+   }
+   emit('webglcontextrestored');
+   assert.deepEqual(receipt.canvasEvents.map(e=>[e.timeOrigin,e.event]),[[10,'webglcontextlost'],[20,'webglcontextcreationerror'],[20,'webglcontextrestored']]);
+   assert.equal(receipt.canvasEvents[0].loading,'Preparing bridge materials');
+   assert.equal(receipt.canvasEvents[0].status.length,240);
+   for(let i=0;i<30;i++)emit('webglcontextlost');
+   if(fail)throw error;
+   return 'renderer';
+  });
+  if(fail)await assert.rejects(pending,cause=>cause===error);
+  else assert.equal(await pending,'renderer');
+  assert.equal(collect,null);assert.equal(listeners.size,0);
+  assert.equal(receipt.canvasEvents.length,16);assert(receipt.canvasTraceTruncated);
+  assert(!receipt.canvasTraceUnavailable);
+ }
+});
 function dom({state='loading',startLabel='Start exploring',disabled=true,atStart=true,loading='Preparing',mount=null,hasWelcome=true}={}){
  const elements={
   welcome:hasWelcome?{dataset:{state}}:null,
@@ -106,6 +146,9 @@ test('failed fixed-phase startup still attempts a separate realtime flight conte
   assert.equal(report.flight.startupStages[0].reason,'welcome-error');
   assert.equal(report.phaseStartup.failureCapture.accepted,false);
   assert.equal(report.flight.failureCapture.accepted,false);
+  const summary=JSON.parse(child.stdout.split('\n').find(s=>s.startsWith('Live Earth startup receipts ')).slice('Live Earth startup receipts '.length));
+  assert.deepEqual(summary.phases,[]);assert.equal(summary.jetson,null);
+  assert.deepEqual(summary.canvas.map(stage=>stage.events),[[],[]]);
   assert.match(report.errors[0],/Fixed phase evidence failed/);
  }finally{await rm(root,{recursive:true,force:true});}
 });
