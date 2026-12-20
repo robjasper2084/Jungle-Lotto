@@ -1,0 +1,48 @@
+name: Belle Isle river timing comparison
+on:
+  pull_request:
+    branches: ['upgrade-redesign-belle-459-production-20261220']
+    paths: ['.github/workflows/belle-river-459-analysis.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  summarize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {run: 50659346433, evidence: detroit-river-native-desktop}
+          - {run: 50665454679, evidence: detroit-river-native-desktop}
+          - {run: 50659346253, evidence: belle-sustained-profile-diagnostic-desktop}
+          - {run: 50659346253, evidence: belle-sustained-profile-full-phone}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.evidence }}
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+          path: results
+      - name: Print numeric frame and submission evidence only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          paths = list(Path('results').rglob('report.json'))
+          assert len(paths)==1
+          r=json.loads(paths[0].read_text())
+          p=r['profile']
+          for k in ['classification','device','mode','passed','firstPlayableMs']:
+              print(k, r.get(k))
+          print('frames',p['frames'],'movingSeconds',p['movingSeconds'],'distance',p['distanceMetres'])
+          print('stalls',p['over250ms'],'max',p['maxFrameMs'])
+          for k,v in p['metrics'].items(): print('metric',k, v)
+          print('viewport',str(p.get('viewport'))[:500])
+          print('pacing',str(p.get('gpuFramePacing'))[:850])
+          print('quality', {k:p.get('settings',{}).get(k) for k in ('effectiveQuality','cap','pixelRatio','antialias','shadows','msaa','resolution','quality')})
+          for f in p.get('slowFrames',[])[:5]:
+              print('slow',str(f)[:900])
+          print('stats',list(p.keys()),list(r.keys()))
+          PY
