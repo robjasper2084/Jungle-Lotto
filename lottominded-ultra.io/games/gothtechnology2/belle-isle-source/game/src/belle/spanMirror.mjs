@@ -9,6 +9,9 @@ export function spanMirror(world,bridge,r){
   if(!o.isMesh||!/^MacArthur[ _]/i.test(o.name)||/rail|lamp/i.test(o.name))return;
   const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);scene.add(copy)
  });
+ // Reflection geometry already stores world transforms under this fixed identity root.
+ // Keep static copies clean between captures while the sun still updates normally.
+ scene.updateMatrix();scene.matrixAutoUpdate=false;
  const probe=world.userData.dayProbe;
  const u=world.userData.bridgeReflection={biMirror:{value:null},biUV:{value:new T.Matrix4()},biReflect:{value:0}};
  const center=new T.Vector3(264,7,467),prev=new T.Vector3(),rot=new T.Quaternion(),frustum=new T.Frustum(),proj=new T.Matrix4();
