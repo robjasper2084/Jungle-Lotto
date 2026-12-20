@@ -1,4 +1,14 @@
 {
+  "cadillacPagesRepair20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "162000fe34e5b1feaa96602a70d59277788b9090",
+    "node": "24.16.0",
+    "affectedSuitesPassed": 3,
+    "testsPassed": 30,
+    "typecheckPassed": true,
+    "physicalIpadVerified": false,
+    "productionReleaseVerified": false
+  },
   "cadillacSuspensionStereo20261220": {
     "model": "GPT-6 Codex",
     "base": "c08ebbc804d700080251450a987614d945c8e453",

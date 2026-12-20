@@ -230,6 +230,19 @@ test('only the declared evidence reader and verifier selection change in the act
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
 });
 
+test('Cadillac build and test registrations must each appear once in the historical runner comparison',async()=>{
+ const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
+ for(const entry of ['src/belle/hydraulicAudio.test.ts','src/belle/fleetFinish.test.ts',
+  '.test/hydraulicAudio.test.mjs','.test/fleetFinish.test.mjs','src/belle/radioBass.test.mjs',
+  'src/belle/hydraulicTrunk.test.mjs','src/belle/fleetwoodDisplay.test.mjs','src/belle/cadillacUnderbody.test.mjs']){
+  const registration="'"+entry+"',";
+  assert.throws(()=>projectRecoveryRunner(runner.replace(registration,'')));
+  assert.throws(()=>projectRecoveryRunner(runner.replace(registration,"'different.test.mjs',")));
+  const duplicate=runner.replace(registration,registration+registration);
+  assert.throws(()=>assert.equal(hash(projectRecoveryRunner(duplicate)),hash(projectRecoveryRunner(runner))));
+ }
+});
+
 test('additive UUID registrations cannot hide changed, missing or duplicated original runner entries',async()=>{
  const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
  for(const entry of ["'src/belle/secureRandomUuid.test.ts',","'.test/secureRandomUuid.test.mjs',"]){

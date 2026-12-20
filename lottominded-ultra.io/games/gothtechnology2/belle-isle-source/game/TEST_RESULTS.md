@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## Cadillac Pages validation repair · 2026-12-20
+
+GPT-6 Codex traced the three failures from Pages job 156298632260 on PR #463 at 162000fe. The speedboat fixture now resolves from the game root after bundling. Node can load the Cadillac panel class with type stripping alone. The landmark comparison accounts for exactly the eight new build and test registrations and keeps its original runner digest. Missing, changed and duplicate registrations are covered.
+
+On Windows with Node 24.16.0, TypeScript and all 30 tests in the three affected suites passed, including the original GLB, collision and historical driver assertions. Git needed a writable temporary folder and long paths for its synthetic repository. These are local checks. The earlier 283.4 ms pause remains recorded below.
+
 ## Cadillac suspension, trunks and audio · 2026-12-20
 
 GPT-6 Codex combined the Cadillac parts of 10e5f5ae with 85190e09 and 9757cbd9 on top of the Race Day game at c08ebbc8. The six-speaker lid on the silver car uses two moving woofers, two mids and two tweeters. Both trunks use the three-pump rack adapted from the Fleetwood Blender reference. The red trunk has the pump display without the speaker panel. The red car's full hop is still limited to 0.46 m. The reference video showing a rear bumper stand is beyond this range.

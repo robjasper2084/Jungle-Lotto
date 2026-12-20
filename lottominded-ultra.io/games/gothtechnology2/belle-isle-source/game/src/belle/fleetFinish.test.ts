@@ -23,7 +23,8 @@ test('local Ghoulies choice stays on offshore, including save, reload and shared
  assert.equal(saved.appearance('offshore')?.wear,.16);
 });
 test('both hull UV directions, deck, original finish and live rig survive the GLB export',async()=>{
- const src=await readFile(new URL('../../public/belle/vehicles/speedboat.glb',import.meta.url));
+ // run-tests.mjs bundles this test in .test/ and runs it from the game root.
+ const src=await readFile('public/belle/vehicles/speedboat.glb');
  const root=fitRiverFinish((await new GLTFLoader().parseAsync(Uint8Array.from(src).buffer,'')).scene);
  const node=(n:string)=>root.getObjectByName(n)!;
  const rig=installOffshoreRig(root);

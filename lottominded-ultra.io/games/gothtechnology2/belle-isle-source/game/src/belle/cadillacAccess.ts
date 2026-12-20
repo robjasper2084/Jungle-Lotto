@@ -110,8 +110,10 @@ export class CadillacAccess{
   private reason:CadillacAccessReason|undefined;
   private disposed=false;
   private readonly body:T.Object3D;
-  constructor(body:T.Object3D,private readonly hydraulic?:{trunkLid:T.Group;setOpen(progress:number,flex?:number):void;dispose():void}){
+  private readonly hydraulic?:{trunkLid:T.Group;setOpen(progress:number,flex?:number):void;dispose():void};
+  constructor(body:T.Object3D,hydraulic?:CadillacAccess['hydraulic']){
     this.body=body;
+    this.hydraulic=hydraulic;
     const create=(name:CadillacPanel):Panel=>{
       const fit=CADILLAC_ACCESS_FIT[name],group=new T.Group();group.name=fit.name;group.position.fromArray(fit.hinge);group.visible=false;body.add(group);
       return {group,bounds:new T.Box3(),samples:[],radius:0,open:false,progress:0,triangles:0};
