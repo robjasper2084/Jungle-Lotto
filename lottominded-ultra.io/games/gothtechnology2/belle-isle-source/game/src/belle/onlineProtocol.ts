@@ -13,11 +13,12 @@ import {roadId} from './carNames.mjs';
 type CadillacFrame={road?:{turn:number;beacon:number;door:number;siren?:number};steering:number;gear:CarGear;panels?:readonly [number,number,number];suspension?:HydraulicPose};
 function hydraulicPose(value:unknown):HydraulicPose|undefined{
  if(!value||typeof value!=='object')return;
- const {heave,pitch,roll,front,rear}=value as HydraulicPose;
+ const {heave,pitch,roll,front,rear,threeWheelLift}=value as HydraulicPose;
+ if(threeWheelLift!==undefined&&(!Number.isFinite(threeWheelLift)||Math.abs(threeWheelLift)>.18))return;
  if(![heave,pitch,roll,front,rear].every(Number.isFinite)
    ||heave<-.12||heave>.341||Math.abs(pitch)>.16||Math.abs(roll)>.16
    ||front<0||front>.46||rear<0||rear>.46)return;
- return {heave,pitch,roll,front,rear};
+ return {heave,pitch,roll,front,rear,...(threeWheelLift?{threeWheelLift}:{})};
 }
 export type ExplorerFrame=CorleoAnimationState&{seq:number;pose:RidePose;mode:'ride'|'hover'|'slide';seat:number;active:boolean;vehicle?:'onewheel'|'hoverbike'|'jetson'|'corleo'|CadillacVariant;pilot?:'professional'|'maverick';livery?:'industrial'|'sport_red'|'sport_blue'|'detroit';lights?:boolean;brake?:boolean;energy?:number;cadillac?:CadillacFrame};
 const poseKeys=Object.keys(createPose()) as (keyof RidePose)[];
@@ -34,9 +35,12 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  const car=v.cadillac,signal=car?.road;
  if(signal!==undefined&&(!roadId(v.vehicle)||!signal||![-1,0,1,2].includes(signal.turn)||![0,1,2].includes(signal.beacon)||(signal.siren!==undefined&&(![0,1,2].includes(signal.siren)||signal.siren>0&&v.vehicle!=='patrol'))||!Number.isFinite(signal.door)||signal.door<0||signal.door>1||(signal.beacon>0&&v.vehicle!=='patrol')))return;
  const suspension=hydraulicPose(car?.suspension);
- if(car?.suspension!==undefined&&(v.vehicle!=='hydraulic-cadillac'||!suspension))return;
+ if(car?.suspension!==undefined&&(!suspension||v.vehicle!=='hydraulic-cadillac'&&
+    !(v.vehicle==='cadillac'&&suspension.front===0&&suspension.rear===0&&!suspension.threeWheelLift)))return;
  if(car!==undefined&&(!car||!isCar||!Number.isFinite(car.steering)||Math.abs(car.steering)>.55||!['P','R','N','D'].includes(car.gear)
-    ||car.panels!==undefined&&(v.vehicle!=='cadillac'||!Array.isArray(car.panels)||car.panels.length!==3||!car.panels.every((p:unknown)=>typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=1))))return;
+    ||car.panels!==undefined&&(!Array.isArray(car.panels)||car.panels.length!==3||
+      !(v.vehicle==='cadillac'||v.vehicle==='hydraulic-cadillac'&&car.panels[1]===0&&car.panels[2]===0)||
+      !car.panels.every((p:unknown)=>typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=1))))return;
  if(v.pilot!==undefined&&!['professional','maverick'].includes(v.pilot))return;
  if(v.livery!==undefined&&!['industrial','sport_red','sport_blue','detroit'].includes(v.livery))return;
  if(v.corleoAction!==undefined||v.corleoTime!==undefined){if(v.vehicle!=='corleo'||!CORLEO_ACTIONS.includes(v.corleoAction)||!Number.isFinite(v.corleoTime)||v.corleoTime<0||v.corleoTime>60)return;}
@@ -55,7 +59,8 @@ export class ExplorerBuffer{
  sample(now:number):ExplorerFrame|undefined{const last=this.frames.at(-1);if(!last||now-last.at>3500||!last.frame.active)return;const target=now-130;let a=this.frames[0],b=last;for(const f of this.frames){if(f.at<=target)a=f;else{b=f;break;}}const t=Math.min(1,Math.max(0,(target-a.at)/Math.max(1,b.at-a.at))),out={...b.frame,pose:createPose(),seat:a.frame.seat+(b.frame.seat-a.frame.seat)*t};lerpPose(a.frame.pose,b.frame.pose,t,out.pose);for(const key of ['headingY','wheelSpin'] as const){const diff=Math.atan2(Math.sin(b.frame.pose[key]-a.frame.pose[key]),Math.cos(b.frame.pose[key]-a.frame.pose[key]));out.pose[key]=a.frame.pose[key]+diff*t;}if(a.frame.corleoPhase!==undefined&&b.frame.corleoPhase!==undefined){const start=a.frame.corleoPhase,delta=((b.frame.corleoPhase-start+1.5)%1)-.5;out.corleoPhase=((start+delta*t)%1+1)%1;}const from=a.frame.cadillac?.suspension,to=b.frame.cadillac?.suspension;
   if(from&&to&&out.cadillac){
    const mix=(start:number,end:number)=>start+(end-start)*t;
-   out.cadillac={...out.cadillac,suspension:{heave:mix(from.heave,to.heave),pitch:mix(from.pitch,to.pitch),roll:mix(from.roll,to.roll),front:mix(from.front,to.front),rear:mix(from.rear,to.rear)}};
+   const lift=mix(from.threeWheelLift??0,to.threeWheelLift??0);
+   out.cadillac={...out.cadillac,suspension:{heave:mix(from.heave,to.heave),pitch:mix(from.pitch,to.pitch),roll:mix(from.roll,to.roll),front:mix(from.front,to.front),rear:mix(from.rear,to.rear),...(lift?{threeWheelLift:lift}:{})}};
   }
   return out;}
 }

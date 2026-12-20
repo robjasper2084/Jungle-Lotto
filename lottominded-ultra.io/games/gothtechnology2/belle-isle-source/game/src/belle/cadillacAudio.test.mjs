@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CadillacHorn,TrunkSpeakerBus,TrunkMediaOutput,playAcceptedTrunkHorn} from './cadillacAudio.ts';
+import {CadillacBass} from './cadillacBass.ts';
+import {Object3D} from 'three';
+
+test('plate flutter is relative to its mount and stops exactly at the parked pose',()=>{
+ const plate=new Object3D();plate.position.z=-1.216;plate.rotation.x=.156;
+ const rest=plate.position.clone(),tilt=plate.rotation.x;
+ const motion=new CadillacBass(plate);
+ assert(motion.update(.95,1/60,0));
+ assert(plate.position.z<rest.z&&plate.rotation.x!==tilt);
+ assert(Math.abs(plate.position.z-rest.z)<=.005&&Math.abs(plate.rotation.x-tilt)<=.034);
+ assert(motion.lid>0&&motion.cone>0);
+ motion.update(0,1/60,0);
+ assert(plate.position.equals(rest));assert.equal(plate.rotation.x,tilt);
+ assert.equal(motion.lid,0);assert.equal(motion.cone,0);
+ assert(!motion.update(NaN,1/60,0));
+});
 
 // Graph/lifecycle tests only: these do not claim Safari output or audible quality.
 function audioContext({legacy=false,resume}={}){
@@ -131,4 +147,96 @@ test('an incomplete horn graph is released and does not poison the next delibera
  let now=1000,first=true;const horn=new CadillacHorn(()=>{if(first){first=false;return failed.create();}return working.create();},()=>now);horn.setActive(true);
  assert.equal(await horn.trunkOpened({gesture,volume:1}),false);assert.equal(failed.metrics.closes,1);assert(failed.nodes.every(n=>!n.connections.size));
  now=2000;assert(await horn.trunkOpened({gesture,volume:1}));assert.equal(working.metrics.creates,1);await horn.dispose();
+});
+
+function subwoofer(){
+ const {c,nodes}=audioContext();
+ const source={paused:false,ended:false,volume:.34,muted:false,readyState:4};
+ const data={reads:0,level:0,buffer:null};
+ c.state='running';c.sampleRate=48000;
+ c.createAnalyser=()=>Object.assign(c.createGain(),{
+  kind:'analyser',getFloatTimeDomainData(bytes){
+   if(data.buffer)assert.equal(data.buffer,bytes);
+   data.buffer=bytes;data.reads++;
+   for(let i=0;i<bytes.length;i++)bytes[i]=data.level*Math.sin(2*Math.PI*i/800);
+  }
+ });
+ c.createWaveShaper=()=>Object.assign(c.createGain(),{kind:'shaper'});
+ const bus=new TrunkSpeakerBus(c),frame=pose();
+ const tick=(on=true,cabin=false,volume=.6)=>{
+  c.currentTime+=.02;
+  bus.setFrame(frame);
+  return bus.trunkBass(source,on,cabin,volume);
+ };
+ return {bus,c,nodes,data,tick,source,frame};
+}
+test('soundtrack bass follows incoming energy and reuses a bounded graph and sample buffer',()=>{
+ const {bus,nodes,data,tick}=subwoofer();
+ const base=nodes.length;
+ assert.equal(tick(false),0);assert.equal(nodes.length,base);
+ assert.equal(tick(),0);
+ assert.equal(data.buffer.length,2048);
+ const count=nodes.length;
+ data.level=.028;const quiet=tick();
+ data.level=.19;const hit=tick();
+ assert.ok(quiet>0&&hit>quiet&&hit<=1);
+ data.level=0;assert.ok(tick()<hit);
+ for(let i=0;i<180;i++)tick();
+ assert.equal(tick(),0);assert.equal(nodes.length,count);
+ data.level=NaN;assert.equal(tick(),0);
+ bus.dispose();assert.ok(nodes.every(n=>!n.connections.size));
+});
+test('only music feeds the subwoofer and the rattle passes through the same spatial limiter',()=>{
+ const {bus,nodes,data,tick,frame}=subwoofer();data.level=.18;
+ assert.ok(tick()>0);
+ const filters=nodes.filter(n=>n.kind==='filter');
+ assert.deepEqual(filters.slice(1).map(f=>[f.type,f.frequency.value]),[
+  ['highpass',27],['lowpass',105],['lowpass',105],['highpass',245]
+ ]);
+ const meter=nodes.find(n=>n.kind==='analyser'),shape=nodes.find(n=>n.kind==='shaper');
+ assert.ok(bus.input.connections.has(filters[1]));
+ assert.ok(filters[3].connections.has(meter)&&filters[3].connections.has(shape));
+ assert.ok(shape.connections.has(filters[4]));
+ const output=[...filters[4].connections][0];
+ assert.deepEqual([...output.connections],[filters[0]]);
+ assert.equal(shape.curve[1024],0);
+ assert.ok(shape.curve[1300]>0&&shape.curve[200]<0);
+ const closed=output.gain.value;
+ tick(true,true);assert.ok(output.gain.value<closed);
+ const cabin=output.gain.value;
+ frame.open=1;frame.lidOpen=0;
+ tick(true,true);assert.equal(output.gain.value,cabin,'dashboard feed does not unlatch the trunk');
+ delete frame.lidOpen;
+ frame.open=0;
+ tick(true,false,.3);assert.equal(output.gain.value,closed/2);
+ frame.open=1;tick();tick();tick();assert.ok(output.gain.value<closed*.5);
+ assert.ok(tick(true,false,0)>0,'effects mute preserves music-driven motion');
+ assert.equal(output.gain.value,0);
+ bus.dispose();
+});
+test('pause, end, mute, zero volume, buffering, suspension and vehicle exit cut both paths immediately',()=>{
+ const {bus,c,data,nodes,tick,source}=subwoofer();data.level=.16;tick();
+ const output=nodes.at(-1);
+ for(const patch of [{paused:true},{ended:true},{muted:true},{volume:0},{readyState:1}]){
+  const state={...source};assert.ok(tick()>0);const reads=data.reads;
+  Object.assign(source,patch);
+  assert.equal(tick(),0);assert.equal(output.gain.value,0);assert.equal(data.reads,reads);
+  Object.assign(source,state);
+ }
+ c.state='suspended';assert.equal(tick(),0);c.state='running';
+ assert.ok(tick()>0);bus.setFrame(null);
+ assert.equal(output.gain.value,0);
+ assert.equal(bus.trunkBass(source,true,false,1),0);
+ bus.dispose();assert.equal(tick(),0);
+});
+test('unavailable analysis leaves normal playback and capture connected',()=>{
+ const {c,nodes}=audioContext();c.state='running';
+ const bus=new TrunkSpeakerBus(c),source={volume:1,readyState:4};
+ bus.setFrame(pose());const count=nodes.length;
+ assert.equal(bus.trunkBass(source,true,false,1),0);
+ const retry=nodes.length;assert.ok(retry>=count);
+ assert.equal(bus.trunkBass(source,true,false,1),0);
+ assert.equal(nodes.length,retry);
+ const capture=bus.capture();assert.ok(capture?.stream);
+ capture.release();bus.dispose();assert.ok(nodes.every(n=>!n.connections.size));
 });

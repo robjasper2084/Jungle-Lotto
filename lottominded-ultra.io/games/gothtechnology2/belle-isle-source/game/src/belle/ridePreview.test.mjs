@@ -20,6 +20,7 @@ const factoryScript = new Script(compiled.outputFiles[0].text, {filename: 'rideP
 function fixture({contextUnavailable = false, rendererError, disposeError, reducedMotion = false, pickerHeight = 200} = {}) {
   const canvases = [], frames = new Map(), tasks = new Map(), eventTargets = [], observers = new Set();
   const renderers = [], rendererAttempts = [], geometries = [], materials = [], contextRequests = [], requests = [];
+  const suspensions = [];
   const contextEvents = {acquired: 0, losses: 0};
   const context = {
     getExtension(name) {
@@ -117,7 +118,10 @@ function fixture({contextUnavailable = false, rendererError, disposeError, reduc
     module, exports: module.exports,
     require: name => name === 'three'
       ? {...THREE, WebGLRenderer: Renderer, CylinderGeometry: StageGeometry, MeshStandardMaterial: StageMaterial}
-      : name === './cadillacRide.ts' ? {cadillacModel: () => request('cadillac')}
+      : name === './cadillacRide.ts' ? {cadillacModel: () => request('cadillac'), fitCadillacPreview(root, red) {
+          const rig = {root, red, releases: 0, dispose() { this.releases++; }};
+          suspensions.push(rig);return rig;
+        }}
       : name === './vehicles/models.ts' ? {createVehicleModel: (choice, options) => request(choice.vehicle, choice, options)}
       : require(name),
     document, window, ResizeObserver, AbortController, getComputedStyle: element => element.style,
@@ -128,7 +132,7 @@ function fixture({contextUnavailable = false, rendererError, disposeError, reduc
     clearTimeout(id) { tasks.delete(id); },
   }, {timeout: 1000});
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  return {create: module.exports.createRidePreview, host, canvases, frames, tasks, observers, eventTargets,
+  return {create: module.exports.createRidePreview, host, canvases, frames, tasks, observers, eventTargets, suspensions,
     document, window, media,
     labels, slots, inputs, picker, row, requests, renderers, rendererAttempts, geometries, materials, context, contextRequests, contextEvents,
     tick(milliseconds = 50) { now += milliseconds; const callbacks = [...frames.values()]; frames.clear(); for (const callback of callbacks) callback(now); },
@@ -309,6 +313,9 @@ test('scrolling requests and renders newly visible cards exactly once with clipp
   assert.equal(bikeRequests, 1);
   assert.equal(f.requests.length, 3, 'scrolling back reuses already prepared sources');
   assert.equal(jetson.clones, 1);assert.equal(corleo.clones, 1);assert.equal(cadillac.clones, 1);
+  assert.equal(f.suspensions.length,1);
+  assert.equal(f.suspensions[0].red,false);
+  assert.notEqual(f.suspensions[0].root,cadillac.root);
   // A partly clipped card keeps its original camera viewport, but cannot draw
   // outside the intersection of the chooser and browser viewport.
   f.window.innerHeight = 100;f.window.emit('resize');f.tick();
@@ -317,6 +324,7 @@ test('scrolling requests and renders newly visible cards exactly once with clipp
     assert.equal(rendered.scissor[3], 100);
   }
   preview.dispose();assertReleased(f);
+  assert.equal(f.suspensions[0].releases,1);
 });
 
 test('closing parks late sources, cancels queued work and reopens without duplicate requests', async () => {

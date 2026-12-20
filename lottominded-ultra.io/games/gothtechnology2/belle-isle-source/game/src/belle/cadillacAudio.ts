@@ -1,8 +1,11 @@
+import {TrunkBass} from './trunkBass.ts';
 export type AudioPoint=Readonly<{x:number;y:number;z:number}>;
 export interface TrunkSpeakerFrame {
  source:AudioPoint;listener:AudioPoint;forward:AudioPoint;up:AudioPoint;
- /** Actual lid opening fraction, from 0 (latched) to 1 (fully open). */
+ /** Acoustic aperture. The dashboard feed uses 1 even with a shut lid. */
  open:number;
+ /** Physical lid fraction when the radio uses the dashboard feed. */
+ lidOpen?:number;
 }
 type AudioFactory=()=>AudioContext|undefined;
 const finite=(n:number,fallback=0)=>Number.isFinite(n)?n:fallback;
@@ -37,8 +40,10 @@ export class TrunkSpeakerBus {
  private readonly panner:PannerNode;
  private readonly mix:GainNode;
  private readonly limiter:DynamicsCompressorNode;
+ private bass?:TrunkBass|null;
  private enabled=false;
  private aperture=-1;
+ private lidOpen=0;
  private lastPose=-Infinity;
  private disposed=false;
  constructor(context:AudioContext,model:PanningModelType='equalpower'){
@@ -62,7 +67,8 @@ export class TrunkSpeakerBus {
    this.dry.gain.cancelScheduledValues(time);this.wet.gain.cancelScheduledValues(time);
    this.dry.gain.setTargetAtTime(enabled?0:1,time,.035);this.wet.gain.setTargetAtTime(enabled?1:0,time,.035);
   }
-  if(!frame)return;
+  if(!frame){this.stopBass();return;}
+  this.lidOpen=unit(frame.lidOpen??frame.open);
   // A 20 Hz spatial update is sufficient for this vehicle-sized source and
   // avoids scheduling AudioParams once per rendered frame on mobile devices.
   if(time-this.lastPose<.05)return;this.lastPose=time;
@@ -73,6 +79,20 @@ export class TrunkSpeakerBus {
    this.wet.gain.setTargetAtTime(.62+.38*aperture,time,.06);
   }
  }
+ trunkBass(media:HTMLMediaElement|undefined,active:boolean,inside:boolean,effects:number){
+  if(!active||!this.enabled||this.disposed||this.context.state!=='running'||!media||
+     media.paused||media.ended||media.muted||!(media.volume>0)||media.readyState<2){
+   this.stopBass();return 0;
+  }
+  // Keep media playback available when analysis is unsupported.
+  if(this.bass===undefined){
+   try{this.bass=typeof this.context.createAnalyser==='function'&&typeof this.context.createWaveShaper==='function'
+    ?new TrunkBass(this.context,this.input,this.filter):null;}
+   catch{this.bass=null;}
+  }
+  return this.bass?.sample(this.context.currentTime,inside,this.lidOpen,effects)??0;
+ }
+ stopBass(){this.bass?.stop(this.context.currentTime);}
  capture(){
   if(this.disposed)return;
   const destination=this.context.createMediaStreamDestination(),output=this.output;let released=false;
@@ -81,6 +101,7 @@ export class TrunkSpeakerBus {
  }
  dispose(){
   if(this.disposed)return;this.disposed=true;
+  this.bass?.dispose(this.context.currentTime);this.bass=null;
   for(const node of [this.input,this.dry,this.filter,this.panner,this.wet,this.mix,this.limiter,this.output])node.disconnect();
  }
 }
@@ -115,6 +136,8 @@ export class TrunkMediaOutput {
   }catch{return false;}
  }
  setFrame(frame:TrunkSpeakerFrame|null){this.frame=frame;this.bus?.setFrame(frame);}
+ trunkBass(active:boolean,inside:boolean,effects:number){return this.bus?.trunkBass(this.audio,active,inside,effects)??0;}
+ stopBass(){this.bus?.stopBass();}
  capture(){
   if(this.disposed)return;return this.bus?.capture();
  }

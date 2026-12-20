@@ -1,5 +1,19 @@
 # Belle Isle test evidence
 
+## Cadillac suspension, trunks and audio · 2026-12-20
+
+GPT-6 Codex combined the Cadillac parts of 10e5f5ae with 85190e09 and 9757cbd9 on top of the Race Day game at c08ebbc8. The six-speaker lid on the silver car uses two moving woofers, two mids and two tweeters. Both trunks use the three-pump rack adapted from the Fleetwood Blender reference. The red trunk has the pump display without the speaker panel. The red car's full hop is still limited to 0.46 m. The reference video showing a rear bumper stand is beyond this range.
+
+- 184 focused tests passed. TypeScript passed with no diagnostics. The local production-mode bundle used the nine Pages flags and the c08ebbc8 loading-shot assets. SHA-256 of the entry module was 124f532a9dcdf18a03646fc4fed025fe150adb1afc94c12028e2d132ee1e604f.
+- The initial mirror housing reached through the glass. After moving the assembly into the cabin, windshield rays and projected screen corners passed on both fitted models at low, cruise and raised stances. The corrected silver trunk tub blocks sight lines to the road.
+- The suspension suite sampled 85 silver and 579 red poses. The finished cars used 24 and 31 mesh draws respectively with 7,864 and 8,000 added triangles. Moving the red mounts inboard kept the spring wire at least 20.86 mm from the tire envelope. The raised tank and swept pipes cleared pavement by at least 10.99 mm over 16 switch combinations and three steering inputs.
+- Chrome on Windows, RTX 3080, D3D11, 1380 × 848, local static assets, reduced motion. Both trunk controls, cabin views, occupants and acceleration passed with zero page or asset errors. The silver car covered 8.88 m and the red car 10.33 m in these short functional checks. The debug overlay counted long intervals during initial loading and camera changes. These runs do not establish hitch-free gameplay.
+- The music graph and simulated input tests cover bass filtering, signed speaker travel, independent lid and plate movement, the metallic panel signal, muting and cleanup. Listening on the physical device is outstanding.
+- The desktop High run at 1440 × 900 and DPR 1 covered 90.001 seconds and 5,244 frames. p95 was 16.8 ms. One 283.4 ms gap near X 285, Z 515 on MacArthur Bridge failed the 250 ms gate. The preceding render submission took 286.4 ms. All three GPS windows passed with no page or asset errors.
+- A direct connection to the Apple mobile device service on this Windows host failed with EACCES. Physical M1 iPad verification and the packaged Pages result remain separate release checks.
+
+
+
 ## Race Day startup · 2026-12-20
 
 GPT-6 Codex tested the production-mode game with the Pages configuration, the published Race Day MP4 and the existing island assets. TypeScript passed, as did 57 startup, opening and stability tests. Chrome played the 355-second master muted on launch. Enabling sound, pausing, resuming past 23 seconds and skipping released the video and sound control. The startup browser suite passed on desktop and both reduced-motion phone viewports after following the original request across GitHub media redirects.
