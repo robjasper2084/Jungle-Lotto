@@ -12,7 +12,9 @@ const uv=(x,y)=>[x/1024,1-y/768];
 // A point carries xyz and, for painted panels, its pixel on the door atlas.
 function batch(){
  const positions=[],indices=[],colors=[],uvs=[],paint=new T.Color();
+ let target;
  function grid(cols,rows,at,color){
+  if(target)return target.grid(cols,rows,at,color);
   const start=positions.length/3;
   for(let j=0;j<rows.length;j++)for(let i=0;i<cols.length;i++){
    const [x,y,z,u=.94,v=.05]=at(cols[i],rows[j]);
@@ -51,7 +53,7 @@ function batch(){
   g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
   return g;
  }
- return {grid,box,rail,finish};
+ return {grid,box,rail,finish,route(to){target=to;},get count(){return indices.length;}};
 }
 
 // Recessed five-spoke steel centers and a short polished hub cover.
@@ -171,13 +173,55 @@ function gtNose(b,fascia,lamps,far){
 }
 
 
+// Mach-E grille guard. Stamped steel uprights, sacrificial rubber strips
+// and two through-bumper braces on each chassis rail. Keep it in the body
+// batch so the guard follows pitch and roll and needs no extra draw calls.
+function machEPushBar({box,grid,rail},L,lamps,far){
+ const frame=0x222b35,pad=0x0c1016,z=L+.137;
+ // The upper tube wraps around each upright. Keep the pony and the
+ // projector lenses clear, with the warning heads below the badge.
+ rail([[-.36,.852,z-.041],[.36,.852,z-.041]],.023,frame);
+ box(0,.536,z-.012,.724,.071,.061,frame);
+ box(0,.314,z-.008,.724,.044,.055,frame);
+ for(const s of sides){
+  const x=s*.368;
+  // A continuous rolled section follows the rake of the hood.
+  const plate=[[.241,-.029,.014],[.278,-.058,.052],[.372,-.093,.062],
+   [.607,-.098,.062],[.813,-.102,.037],[.874,-.098,.002],[.89,-.068,-.036]];
+  const section=[[-1,0],[1,0],[1,1],[-1,1],[-1,0]];
+  const blade=(a,b,tint,rows)=>grid(section,rows,([u,v],[y,back,face])=>
+   [x+u*a,y,z+mix(back,face,v)+b],tint);
+  blade(.021,0,frame,plate);
+  for(const [y,back,face] of [plate[0],plate[plate.length-1]])
+   grid(sides,[back,face],(u,d)=>[x+.021*u,y,z+d],frame);
+  for(const y of [.384,.595])box(x,y,L+.003,.052,.054,.162,trim);
+  if(far)continue;
+  blade(.03,.004,pad,[[.272,.021,.023],[.302,.036,.077],[.375,.05,.089],
+   [.61,.05,.089],[.809,.023,.065],[.85,.006,.028],[.86,.006,.008]]);
+  // Steel retaining bolts, reinforcing tabs and a ribbed rubber face.
+  for(const y of [.384,.595]){
+   box(x,y,L+.017,.099,.105,.028,frame);
+   for(const k of sides)grid(steps(6),[[.02,.012],[.028,.012],[.03,.01],[.03,0]],
+    (t,[d,r])=>[x+k*d,y+r*Math.sin(t*2*Math.PI),z-.003+r*Math.cos(t*2*Math.PI)],0x8693a2);
+  }
+  for(const d of [-.015,0,.015])
+   rail([[x+d,.328,z+.086],[x+d,.376,z+.094],[x+d,.608,z+.094],[x+d,.801,z+.071]],.003,0x242933);
+  box(s*.186,.536,z+.025,.178,.055,.024,pad);
+  for(let i=0;i<4;i++){
+   const cx=s*(.128+i*.039);
+   box(cx,.536,z+.038,.034,.033,.006,0x454f5a);
+   (s>0?lamps.blue:lamps.red).box(cx,.536,z+.044,.032,.03,.008,white);
+  }
+ }
+}
+
 // Longitudinal dimensions in metres, excluding the bolt-on guards and light bar.
 // Ford 2025 PI Utility tech sheet and Mach-E GT fleet guide.
 const profiles={
  'dpd-utility':{L:2.525,W:1.002,H:1.763,R:.382,axles:[1.521,-1.504],base:1.128,front:1.147,back:-1.998,roofFront:.385,roofBack:-1.938},
  'dpd-mach-e':{L:2.371,W:.941,H:1.608,R:.365,axles:[1.479,-1.506],base:1.055,front:1.138,back:-1.984,roofFront:.285,roofBack:-1.03}
 };
-export function detroitPoliceCar(kind){
+export function detroitPoliceCar(kind,playable=false){
  const suv=kind==='dpd-utility',ev=kind==='dpd-mach-e';
  const root=new T.Group();
  root.name=suv?'Detroit Police • Interceptor Utility 235026':'Detroit Police • Mustang Mach-E GT 313';
@@ -185,6 +229,10 @@ export function detroitPoliceCar(kind){
  root.userData.wheelbase=axles[0]-axles[1];
  const paint=new T.MeshStandardMaterial({map:policeLivery(kind),vertexColors:true,side:T.DoubleSide,roughness:.247,metalness:.32});
  const windows=batch(),privacy=batch();
+ // Unit 313 shares its painted shell, glass and hardware with the traffic car.
+ // Split the interactive panels only for the driver-controlled version.
+ const player=playable&&ev,jamb=-.07,hinge=.93;
+ const doorSkin=player&&batch(),doorGlass=player&&batch(),mirrorLed=player&&batch(),reverse=player&&batch();
  const lamps={blue:batch(),red:batch(),driving:batch(),brake:batch(),left:batch(),right:batch()};
  function coachwork(far){
   const b=batch(),{grid,box,rail}=b;
@@ -217,13 +265,36 @@ export function detroitPoliceCar(kind){
    zs.push(z-arch-.009,z+arch+.009);
    for(const t of steps(far?8:24))zs.push(z+arch*Math.cos(Math.PI*t));
   }
+  if(player)zs.push(jamb,hinge);
   const slices=[...new Set(zs)].sort((a,b)=>a-b);
   const levels=far?[0,.45,.82,.94,1]:[0,.025,.08,.149,.19,.28,.4,.5,.61,.69,.76,.82,.864,.897,.922,.945,.969,.988,1];
   for(const s of sides){
-   grid(slices,levels,(z,t)=>{
+   const skin=(parts,range,rows)=>parts.grid(range,rows,(z,t)=>{
     const y=mix(lower(z),belt(z),t);
     return [...point(s,z,y),...uv(clamp(512-509*s*z/L,3,1021),(s<0?256:0)+clamp((1.2-y)*212,2,253))];
    },0xffffff);
+   if(player&&s===1){
+    // Keep the rocker and both fenders fixed. Use the exact same samples
+    // and atlas coordinates on the two sides of each door cut.
+    const span=slices.filter(z=>z>=jamb&&z<=hinge),cut=.149;
+    const bottom=z=>mix(lower(z),belt(z),cut);
+    skin(b,slices.filter(z=>z<=jamb),levels);
+    skin(b,slices.filter(z=>z>=hinge),levels);
+    skin(b,span,levels.filter(t=>t<=cut));
+    skin(doorSkin,span,levels.filter(t=>t>=cut));
+    for(const z of [jamb,hinge]){
+     doorSkin.grid([0,1],levels.filter(t=>t>=cut),(u,t)=>{
+      const y=mix(lower(z),belt(z),t);
+      return [mix(.815,panel(z,y),u),y,z];
+     },trim);
+     rail([[.823,bottom(z),z],[.823,belt(z),z]],.019,black);
+    }
+    for(const yAt of [bottom,belt])doorSkin.grid(span,[0,1],(z,u)=>{
+     const y=yAt(z);
+     return [mix(.815,panel(z,y),u),y,z];
+    },trim);
+    box(.803,.328,(hinge+jamb)/2,.128,.038,hinge-jamb,trim);
+   }else skin(b,slices,levels);
    for(const z of axles){
     const arc=steps(far?10:32);
     const lip=(t,r,h)=>point(s,z+r*Math.cos(t*Math.PI),R+Math.sin(t*Math.PI)*r,h);
@@ -301,14 +372,33 @@ export function detroitPoliceCar(kind){
    };
    if(far)grid(steps(5),rows,(t,f)=>win(mix(back,front,t),f),glass);
    else{
-    const split=f=>mix(-.07,-.14,f);
+    const split=f=>mix(jamb,-.14,f);
     const sideGlass=(glassBatch,start,end)=>glassBatch.grid(steps(24),rows,(t,f)=>{
      const min=mix(back,roofBack,f),max=mix(front,roofFront,f);
      const z=mix(start?split(f):min,end?split(f):max,t);
      return win(mix(back,front,(z-min)/(max-min)),f);
     },0xffffff);
     sideGlass(privacy,false,true);
-    sideGlass(windows,true,false);
+    if(player&&s===1){
+     // The fixed quarter light meets the A-pillar. Rotate only the glass
+     // and seals behind the hinge, with the mirror and the outer skin.
+     const guide=(z,f,extra=0)=>{
+      const min=mix(back,roofBack,f),max=mix(front,roofFront,f);
+      return win(mix(back,front,(z-min)/(max-min)),f,extra);
+     };
+     const leading=f=>mix(hinge,roofFront-.069,f);
+     const frontEdge=f=>mix(front,roofFront,f);
+     doorGlass.grid(steps(20),rows,(t,f)=>guide(mix(split(f),leading(f),t),f),white);
+     windows.grid(steps(4),rows,(t,f)=>guide(mix(leading(f),frontEdge(f),t),f),white);
+     for(const edge of [leading,split])doorSkin.rail(rows.map(f=>guide(edge(f),f,.008)),.013,black);
+     for(const f of [.03,.963]){
+      const r=ev&&f>.8?.029:.018,color=f>.8?white:black;
+      rail(steps(26).map(t=>guide(mix(mix(back,roofBack,f),split(f),t),f,.008)),r,color);
+      doorSkin.rail(steps(15).map(t=>guide(mix(split(f),leading(f),t),f,.008)),r,color);
+      rail(steps(3).map(t=>guide(mix(leading(f),frontEdge(f),t),f,.008)),r,color);
+     }
+     doorSkin.rail(steps(6).map(t=>point(s,jamb+.019+.093*t,belt(jamb)-.02,.012+.018*Math.sin(t*Math.PI))),.009,black);
+    }else sideGlass(windows,true,false);
    }
    if(far)continue;
    const pillar=(a,b,topA,topB,color)=>grid([0,1],rows,(t,f)=>{
@@ -329,7 +419,7 @@ export function detroitPoliceCar(kind){
      return win(mix(back,front,width*t/(end-start)),f,.018);
     },white);
    }
-   for(const f of [.03,.963])rail(steps(44).map(t=>win(mix(back,front,t),f,.008)),ev&&f>.8?.029:.018,!suv&&f>.8?white:black);
+   if(!player||s!==1)for(const f of [.03,.963])rail(steps(44).map(t=>win(mix(back,front,t),f,.008)),ev&&f>.8?.029:.018,!suv&&f>.8?white:black);
    // Body color around the latch recess, with a separate pull and shadow line.
    if(ev&&!far){
     // Rolled charging flap on the driver side and release buttons on the pillars.
@@ -358,12 +448,17 @@ export function detroitPoliceCar(kind){
     grid(steps(16),[0,1],(t,r)=>pad(r*Math.cos(t*2*Math.PI),1.3*r*Math.sin(t*2*Math.PI),.006),0x18232f);
     grid(steps(12),steps(6),(t,k)=>pad(2*t-1,.42*Math.sin(k*Math.PI*2),.009+.026*Math.sin(t*Math.PI)+.01*Math.cos(k*Math.PI*2)),chrome);
    }
-   rail([[s*(W-.117),base-.012,.829],[s*(W+.035),base+.079,.83]],.033,black);
-   grid(steps(18),steps(10),(a,t)=>{
+   const housing=player&&s===1?doorSkin:b;
+   housing.rail([[s*(W-.117),base-.012,.829],[s*(W+.035),base+.079,.83]],.033,black);
+   housing.grid(steps(18),steps(10),(a,t)=>{
     const r=Math.sin(t*Math.PI);
     return [s*(W+.029+.121*Math.cos(a*2*Math.PI)*r),base+.086+.067*Math.cos(t*Math.PI),.843+.091*Math.sin(a*2*Math.PI)*r];
    },black);
-   grid(steps(18),[0,1],(a,t)=>[s*(W+.033+.102*t*Math.cos(a*2*Math.PI)),base+.082+.056*t*Math.sin(a*2*Math.PI),.789-.023*(1-t*t)],chrome);
+   housing.grid(steps(18),[0,1],(a,t)=>[s*(W+.033+.102*t*Math.cos(a*2*Math.PI)),base+.082+.056*t*Math.sin(a*2*Math.PI),.789-.023*(1-t*t)],chrome);
+   if(player)(s===1?mirrorLed:lamps.red).grid(steps(12),[-.009,.009],(t,h)=>{
+    const a=.34+t*1.26;
+    return [s*(W+.029+.123*Math.cos(a)),base+.086+h,.843+.093*Math.sin(a)];
+   },white);
    if(suv)rail([[s*.68,H-.09,-1.94],[s*.68,H+.012,-1.73],[s*.68,H+.032,.042],[s*.68,H-.09,.307]],.021,trim);
   }
   // Project every aperture and lens onto the same wrapped fascia as the paint.
@@ -376,7 +471,10 @@ export function detroitPoliceCar(kind){
   const throat=.537,gh=.174,mid=head-.069;
   const screen=(u,v,h)=>fascia(1,u*(throat+.038*v-.067*v**6),mid+v*gh+.012*u*u,h);
   const rowsFace=steps(far?4:14).map(t=>2*t-1);
-  if(ev)gtNose(b,fascia,lamps,far);
+  if(ev){
+   gtNose(b,fascia,lamps,far);
+   machEPushBar(b,L,lamps,far);
+  }
   else{
   grid(cross,rowsFace,(u,v)=>screen(u,v,.014),0x090f14);
   for(const sign of sides){
@@ -419,16 +517,24 @@ export function detroitPoliceCar(kind){
     grid([.714,.795],[-.64,.46],(t,h)=>headlight(t,h,.025),0xff9629);
     }
     if(ev){
+     if(player)turn.sweep=[];
      for(let j=0;j<3;j++){
       const stripe=(u,v,h)=>lamp(.393+.174*j+.088*u+.056*v,.88*v,h);
       grid([0,1],rowsFace,(u,v)=>stripe(u,v,.023),0x9f1527);
       grid([.18,.83],[-.83,-.68,-.06],(u,v)=>stripe(u,v,.035),0x9bafc0);
       lamps.brake.grid([.16,.86],[-.04,.8],(u,v)=>stripe(u,v,.033),white);
+      if(player){
+       // Existing three lenses, indexed from the inner blade out. The
+       // front indicator is always included in every draw range.
+       reverse.grid([.2,.8],[-.83,-.57],(u,v)=>stripe(u,v,.039),white);
+       turn.grid([.16,.86],[-.53,-.07,.8],(u,v)=>stripe(u,v,.041),white);
+       turn.sweep.push(turn.count);
+      }
      }
     }else if(suv){
      for(const v of [-.6,.26,.69])lamps.brake.grid(steps(14),[v,v+.19],(u,h)=>lamp(u,h,.029),white);
     }
-    turn.grid([.68,.83],[-.47,-.24],(u,v)=>lamp(u,v,.037),white);
+    if(!player)turn.grid([.68,.83],[-.47,-.24],(u,v)=>lamp(u,v,.037),white);
     if(suv){
     const fog=(u,v)=>fascia(1,s*(.77+.128*u*(1-.23*v**4)),.429+.095*v+.025*u,.013);
     grid(rowsFace,rowsFace,fog,0x151b22);
@@ -517,8 +623,9 @@ export function detroitPoliceCar(kind){
   return b.finish();
  }
 
- const near=coachwork(false),far=coachwork(true);
- const cabin=patrolCabin(batch(),batch(),suv,base,H,ev);
+ const near=coachwork(false);
+ const far=player?undefined:coachwork(true);
+ const cabin=patrolCabin(batch(),batch(),suv,base,H,player?batch:null,ev);
  function glazing(parts,opacity){
   const mesh=new T.Mesh(parts.finish(),new T.MeshStandardMaterial({color:0x263e57,roughness:.135,metalness:.24,
    side:T.DoubleSide,transparent:true,opacity,depthWrite:false}));
@@ -543,6 +650,21 @@ export function detroitPoliceCar(kind){
  const blue=light(lamps.blue,0x188dff),red=light(lamps.red,0xff2434);
  const fronts=light(lamps.driving,white),tails=light(lamps.brake,0xfa1425);
  const left=light(lamps.left,0xffa417),right=light(lamps.right,0xffa417);
+ if(player){
+  left.userData.sweep=lamps.left.sweep;
+  right.userData.sweep=lamps.right.sweep;
+  const door=new T.Group();door.position.set(.875,.83,hinge);
+  door.name='DriverDoor';root.add(door);
+  const pane=glazing(doorGlass,.39),mirror=light(mirrorLed,0x188dff);
+  const panel=new T.Mesh(doorSkin.finish(),paint);
+  panel.name='Driver door with handle and mirror';panel.castShadow=true;
+  for(const item of [pane,panel,cabin.trim,mirror]){
+   door.add(item);item.position.sub(door.position);
+  }
+  exterior.castShadow=true;
+  return {root,exterior,door,contact,wheels,cabin,clear,pane,mirror,
+   blue,red,fronts,tails,left,right,reverse:light(reverse,white),radius:R};
+ }
  function update(v,time,night,reduced){
   const detailed=v.d<108;
   exterior.geometry=detailed?near:far;

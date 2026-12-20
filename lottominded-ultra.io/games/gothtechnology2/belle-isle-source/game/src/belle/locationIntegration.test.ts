@@ -51,7 +51,7 @@ function frameClockFixture(){
  // This fixture models the same empty document as the previous querySelector stub.
  const hasOpenDialog=createOpenDialogState({querySelector:()=>null} as unknown as Document).hasOpenDialog;
  const interiorFrames:number[]=[];const reviewFrames:number[]=[];
- const context={hasOpenDialog,recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+ const context={hasOpenDialog,mirrors:{dispose(){}},recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   cadillac:{riding:true},first:true,blocked:()=>false,photo:{active:false},

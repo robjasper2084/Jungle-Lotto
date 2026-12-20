@@ -47,7 +47,7 @@ export function hoverV3Preview(search:string):boolean{
 }
 export function hoverProfileForVehicle(vehicle:string,enabled:boolean):HoverThrustMode{
  if(!enabled)return 'legacy';
- return vehicle==='hoverbike'?'hoverbike':vehicle==='jetson'||vehicle==='jetson:maverick'?'jetson':'legacy';
+ return vehicle==='hoverbike'||vehicle==='patrol-hover'?'hoverbike':vehicle==='jetson'||vehicle==='jetson:maverick'?'jetson':'legacy';
 }
 /** Convert existing world weather velocity (m/s) to bounded acceleration (m/s²).
  * The authoritative controller still clamps and sweeps all displacement. */

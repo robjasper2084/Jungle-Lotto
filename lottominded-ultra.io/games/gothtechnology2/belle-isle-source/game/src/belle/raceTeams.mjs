@@ -1,0 +1,4 @@
+// Keep the picker and all fleet renderers on the same six liveries without loading the renderer at startup.
+const teams=[["01", "Digital Static Racing", "Kai Ellis", "Phaseworks", "171d25", "ffbd43", "ece6cd"], ["07", "Motor City Thunder", "Rae Brooks", "Volt Foundry", "ffd20a", "131820", "ff6424"], ["12", "Detroit River Titans", "Luis Cole", "Forge Union", "e31931", "fafcff", "abb6c4"], ["24", "Belle Isle Velocity", "Nia Hayes", "Isle Electric", "00875d", "dce9ee", "c8ff48"], ["55", "Great Lakes Storm", "Alex Bell", "Polar Circuit", "0069ff", "f9ffff", "55edff"], ["84", "GothTechnology Racing", "Jade Cross", "Night Signal", "171622", "a346ff", "fa1839"]];
+export const roster=teams.map(([number,name,driver,sponsor,base,accent,stripe])=>({id:number,number,name,driver,sponsor,base,accent,stripe,color:parseInt(number==='01'||number==='84'?accent:base,16)}));
+export const raceTeam=id=>roster.find(team=>team.id===id)??roster[0];

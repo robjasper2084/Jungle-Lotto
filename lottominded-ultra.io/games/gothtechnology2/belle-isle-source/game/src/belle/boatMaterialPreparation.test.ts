@@ -29,7 +29,7 @@ const textures:T.Texture[]=[],savedDocument=Object.getOwnPropertyDescriptor(glob
 // result; submitted-source/cache checks below are explicitly CPU checks.
 const context=new Proxy<Record<PropertyKey,unknown>>({}, {get(target,key){if(key in target)return target[key];if(key==='measureText')return()=>({width:20});if(key==='createLinearGradient'||key==='createRadialGradient')return()=>({addColorStop(){}});return()=>{};}});
 function element(){return {width:0,height:0,dataset:{},style:{},hidden:false,innerHTML:'',textContent:'',getContext:()=>context,
- append(){},prepend(){},remove(){},setAttribute(){},focus(){},setPointerCapture(){},classList:{add(){},remove(){}},querySelector:()=>element(),querySelectorAll:()=>[]};}
+ append(){},prepend(){},remove(){},setAttribute(){},focus(){},setPointerCapture(){},classList:{add(){},remove(){}},querySelector:()=>element(),querySelectorAll:(s:string)=>s==='select'?[{},{}]:[]};}
 before(async()=>{
  Object.defineProperty(globalThis,'document',{configurable:true,value:{documentElement:{dataset:{}},body:element(),createElement:()=>element(),querySelector:()=>element(),querySelectorAll:()=>[],getElementById:()=>element()}});
  const load=T.TextureLoader.prototype.loadAsync;T.TextureLoader.prototype.loadAsync=async url=>{const texture=new T.Texture({width:1,height:1} as HTMLImageElement);texture.name=url;textures.push(texture);return texture;};
@@ -106,17 +106,17 @@ async function reference(scene:T.Scene,side:T.Side){const object=new T.Mesh(new 
 function preparation(owner:WorldAtmosphere){const restores=new Map<T.Material,Restore>();return{restores,prepare:(material:T.MeshStandardMaterial,restore:Restore)=>{assert(!restores.has(material));restores.set(material,restore);owner.prepareMaterial(material,restore);}};}
 const terrain={land:()=>false,raycastFlight:()=>null,raycastCamera:()=>null} as unknown as ParkTerrain;
 async function asset(file:string){const bytes=readFileSync(resolve('public',file)),loader=new GLTFLoader();loader.register(()=>({name:'CPU_ONLY_TEXTURES',loadTexture:()=>Promise.resolve(new T.Texture())}));return loader.parseAsync(Uint8Array.from(bytes).buffer,'');}
-async function constructBoats(prepared:boolean,edit?:(assets:{offshore:T.Object3D;hydroplane:T.Object3D})=>void){
- const [offshore,hydroplane,rider]=await Promise.all([asset('belle/vehicles/speedboat.glb'),asset('belle/vehicles/hydroplane.glb'),asset('exports/rigged-heroes/DS_Armored_Rider_01.glb')]);
- const assets={offshore:offshore.scene,hydroplane:hydroplane.scene};edit?.(assets);
- const originals=new Map(materials(offshore.scene).concat(materials(hydroplane.scene)).map(material=>[material,{uuid:material.uuid,compile:material.onBeforeCompile,key:material.customProgramCacheKey}]));
- const geometries=new Map(meshes(offshore.scene).concat(meshes(hydroplane.scene)).map(mesh=>[mesh,{geometry:mesh.geometry,attributes:{...mesh.geometry.attributes},index:mesh.geometry.index}]));
+async function constructBoats(prepared:boolean,edit?:(assets:{offshore:T.Object3D})=>void,companion?:()=>boolean){
+ const [offshore,rider]=await Promise.all([asset('belle/vehicles/speedboat.glb'),asset('exports/rigged-heroes/DS_Armored_Rider_01.glb')]);
+ const assets={offshore:offshore.scene};edit?.(assets);
+ const originals=new Map(materials(offshore.scene).map(material=>[material,{uuid:material.uuid,compile:material.onBeforeCompile,key:material.customProgramCacheKey}]));
+ const geometries=new Map(meshes(offshore.scene).map(mesh=>[mesh,{geometry:mesh.geometry,attributes:{...mesh.geometry.attributes},index:mesh.geometry.index}]));
  const scene=new T.Scene(),owner=new WorldAtmosphere(scene,new T.Texture()),refs={front:await reference(scene,T.FrontSide),double:await reference(scene,T.DoubleSide)},preparedMaterials=preparation(owner);
- // The runtime rider is already decorated before its two skeleton clones. The
+ // The runtime rider is already decorated before cloning its skeleton. The
  // actual rig/IK remains active; its unknown authored shader must stay queued.
  scene.add(rider.scene);applyRealisticMaterials(rider.scene,'actor');animeRider(rider.scene);await Promise.resolve();
  const riderMaterials=new Map(materials(rider.scene).map(material=>[material,{compile:material.onBeforeCompile,key:material.customProgramCacheKey}]));
- const ride=new BoatRide(scene,terrain,rider.scene,{pad:{d:document.createElement('div'),read:input=>input,reset(){},dispose(){},paint(){}},allowed:()=>true,enter(){},exit(){},night:()=>.4,...(prepared?{prepareMaterial:preparedMaterials.prepare}:{})},assets);
+ const ride=new BoatRide(scene,terrain,rider.scene,{companion,pad:{d:document.createElement('div'),read:input=>input,reset(){},dispose(){},paint(){}},allowed:()=>true,enter(){},exit(){},night:()=>.4,...(prepared?{prepareMaterial:preparedMaterials.prepare}:{})},assets);
  for(const [material,old]of originals){assert.equal(material.uuid,old.uuid);assert.equal(material.onBeforeCompile,old.compile);assert.equal(material.customProgramCacheKey,old.key);}
  for(const [mesh,old]of geometries){assert.equal(mesh.geometry,old.geometry);assert.equal(mesh.geometry.index,old.index);for(const [name,attribute]of Object.entries(old.attributes))assert.equal(mesh.geometry.attributes[name],attribute);}
  for(const [material,old]of riderMaterials){assert.equal(material.onBeforeCompile,old.compile);assert.equal(material.customProgramCacheKey,old.key);assert(!preparedMaterials.restores.has(material));}
@@ -124,17 +124,20 @@ async function constructBoats(prepared:boolean,edit?:(assets:{offshore:T.Object3
 }
 
 test('the jet ski shares the real boat dock, steers its nozzle and returns to both mooring lines',async t=>{
- const [jetski,offshore,hydroplane,hero]=await Promise.all([asset('../src/belle/jet-ski.glb'),asset('belle/vehicles/speedboat.glb'),asset('belle/vehicles/hydroplane.glb'),asset('exports/rigged-heroes/DS_Armored_Rider_01.glb')]);
+ const [jetski,offshore,hero]=await Promise.all([asset('../src/belle/jet-ski.glb'),asset('belle/vehicles/speedboat.glb'),asset('exports/rigged-heroes/DS_Armored_Rider_01.glb')]);
  const scene=new T.Scene(),root=jetski.scene;
- const ride=new BoatRide(scene,terrain,hero.scene,{pad:{d:document.createElement('div'),read:input=>input,reset(){},dispose(){},paint(){}},allowed:()=>true,enter(){},exit(){},night:()=>0},{offshore:offshore.scene,hydroplane:hydroplane.scene,jetski:root});
+ const ride=new BoatRide(scene,terrain,hero.scene,{pad:{d:document.createElement('div'),read:input=>input,reset(){},dispose(){},paint(){}},allowed:()=>true,enter(){},exit(){},night:()=>0},{offshore:offshore.scene,jetski:root});
  t.after(()=>ride.dispose());
  const rope=scene.getObjectByName('Boat Club jetski mooring ropes') as T.LineSegments;
  const start=root.position.clone(),bars=root.getObjectByName('Helm_Wheel')!,pump=root.getObjectByName('Impeller')!;
  const nozzle=root.getObjectByName('Jet_Nozzle')!,grip=root.getObjectByName('Throttle_Lever')!,brake=root.getObjectByName('Brake_Lever')!;
  const spine=root.getObjectByName('Spine')!,rest=spine.quaternion.clone();
- assert(rope.visible&&root.visible&&offshore.scene.visible&&hydroplane.scene.visible);
+ assert(rope.visible&&root.visible&&offshore.scene.visible);
  assert.equal(rope.geometry.getAttribute('position').count,4);
+ assert.deepEqual(ride.diagnostics().moored.map(m=>m.kind),['offshore','jetski']);
+ assert.equal(scene.getObjectByName('Boat Club hydroplane mooring ropes'),undefined);
  ride.board('jetski');assert(!rope.visible&&root.visible);
+ assert.equal(ride.mirrorRoot,root);assert.equal(ride.mirrorKind,'jetski');
  const key=(code:string)=>ride.key({code,preventDefault(){}} as KeyboardEvent);
  key('KeyW');key('KeyA');
  for(let i=0;i<55;i++)ride.update(1/60,true,i/60,false);
@@ -145,8 +148,45 @@ test('the jet ski shares the real boat dock, steers its nozzle and returns to bo
  ride.keyUp('KeyW');key('Space');ride.update(.1,true,1.1,false);
  assert(brake.rotation.x>.2);
  ride.leave();assert(rope.visible&&root.visible&&root.position.distanceTo(start)<.3);
+ assert.equal(ride.mirrorRoot,undefined);
  assert.equal(nozzle.rotation.y,0);assert.equal(bars.rotation.y,0);
  assert(ride.diagnostics().moored.every(m=>m.ropeAttached));
+});
+
+test('Hydrofest owns a separate controller and mirror mount without boarding a dog or a second dock hull',async t=>{
+ let companionRequests=0;
+ const {scene,ride,assets,owner}=await constructBoats(true,undefined,()=>{companionRequests++;return true;});
+ t.after(()=>{ride.dispose();owner.dispose();});
+ const root=(await asset('../src/belle/loadingShots/hydroplane-lod0.glb')).scene;
+ const eye=root.getObjectByName('Driver_Eye')!;
+ assert(eye);
+ root.visible=false;scene.add(root);
+ let cockpit=false;
+ // Supply an already prepared team without a network request or browser texture decoder.
+ const racer={root,eye,name:'U-01',setTeam(){},show(sim:typeof ride.sim,first:boolean){
+  cockpit=first;const p=sim.pose;
+  root.visible=true;root.position.set(p.x,p.y,p.z);root.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
+  root.updateMatrixWorld(true);
+ }};
+ Object.assign(ride,{racer});
+ const dock=assets.offshore.position.clone(),offshore=ride.sim;
+ const camera=new T.PerspectiveCamera();
+ ride.boardRace();
+ assert.equal(ride.mirrorRoot,root);assert.equal(ride.mirrorKind,'race');
+ assert.equal(ride.sim.kind,'hydroplane');assert.notEqual(ride.sim,offshore);
+ assert.deepEqual(ride.diagnostics().moored.map(m=>m.kind),['offshore']);
+ ride.key({code:'KeyW',preventDefault(){}} as KeyboardEvent);
+ for(let i=0;i<60;i++)ride.update(1/60,true,i/60);
+ ride.camera(camera,true,0,.1,1/60,true);
+ assert(cockpit&&ride.sim.pose.speed>0&&root.visible);
+ assert(camera.position.distanceTo(eye.getWorldPosition(new T.Vector3()))<1e-6);
+ assert.equal(companionRequests,0);assert.equal(ride.dogAboard,false);
+ assert(assets.offshore.visible&&assets.offshore.position.distanceTo(dock)<.3);
+ ride.key({code:'KeyR',preventDefault(){}} as KeyboardEvent);
+ assert.equal(ride.sim.pose.speed,0);assert.equal(ride.mirrorRoot,root);
+ ride.board('offshore');assert(!root.visible&&ride.sim===offshore);
+ assert.equal(ride.mirrorRoot,assets.offshore);assert.equal(ride.mirrorKind,'offshore');
+ ride.leave();assert.equal(ride.mirrorRoot,undefined);
 });
 
 test('both actual Coast Guard response boats prepare once and share the earlier FrontSide program',async()=>{
@@ -166,14 +206,14 @@ test('both actual Coast Guard response boats prepare once and share the earlier 
  }finally{before.owner.dispose();after.owner.dispose();}
 });
 
-test('actual offshore and hydroplane constructors preserve every surface and merge only compatible native shader axes',async()=>{
+test('actual offshore constructor preserves every surface and merges only compatible native shader axes',async()=>{
  const before=await constructBoats(false),after=await constructBoats(true);try{
-  compareTrees(before.assets.offshore,after.assets.offshore);compareTrees(before.assets.hydroplane,after.assets.hydroplane);
+  compareTrees(before.assets.offshore,after.assets.offshore);
   const cache=materialCache(),referenceProgram=cache.select(after.refs.double,after.scene),oldCache=materialCache(),oldReference=oldCache.select(before.refs.double,before.scene);
-  for(const [kind,name,profile,counts]of [['offshore','Charcoal marine upholstery',[12,0,.001],[1536,12972]],['hydroplane','Hydro cockpit charcoal',[9,0,.002],[1536,1248]]] as const){
+  for(const [kind,name,profile,counts]of [['offshore','Charcoal marine upholstery',[12,0,.001],[1536,12972]]] as const){
    // The wheel retains the charcoal cover. The rebuilt offshore seats use
    // a separate pearl material and fully modeled pleats and headrests.
-   const materials=kind==='offshore'?[name,'Pearl marine upholstery']:[name];
+   const materials=[name,'Pearl marine upholstery'];
    const current=materials.flatMap(m=>selected(after.assets[kind],m));
    const old=materials.flatMap(m=>selected(before.assets[kind],m));
    assert.equal(current.length,2);assert.deepEqual(current.map(o=>o.geometry.index!.count),counts);
@@ -183,9 +223,8 @@ test('actual offshore and hydroplane constructors preserve every surface and mer
     const u=cache.uniforms(current[i].material),r=cache.uniforms(after.refs.double.material);assert.deepEqual(u.skinProfile.value.toArray(),profile);assert.equal(u.skinPlanar.value,false);assert.equal(u.belleCloudTime,after.owner.uniforms.belleCloudTime);assert.notEqual(u,r);assert.notEqual(u.skinColor.value,r.skinColor.value);
    }
   }
-  const offshore=selected(after.assets.offshore,'Charcoal marine upholstery')[0],hydro=selected(after.assets.hydroplane,'Hydro cockpit charcoal')[0];assert.notEqual(offshore.material,hydro.material);assert.notEqual(cache.uniforms(offshore.material).skinProfile,cache.uniforms(hydro.material).skinProfile);assert.notEqual(cache.uniforms(offshore.material).skinDetail.value,cache.uniforms(hydro.material).skinDetail.value);
-  for(const kind of ['offshore','hydroplane'] as const){before.ride.board(kind);after.ride.board(kind);before.ride.update(1/60,true,2,true);after.ride.update(1/60,true,2,true);assert.deepEqual(before.ride.sim.pose,after.ride.sim.pose);assert.deepEqual(snapshot(before.assets[kind]),snapshot(after.assets[kind]));}
-  before.ride.leave();after.ride.leave();assert.deepEqual(snapshot(before.assets.offshore),snapshot(after.assets.offshore));assert.deepEqual(snapshot(before.assets.hydroplane),snapshot(after.assets.hydroplane));
+  before.ride.board('offshore');after.ride.board('offshore');before.ride.update(1/60,true,2,true);after.ride.update(1/60,true,2,true);assert.deepEqual(before.ride.sim.pose,after.ride.sim.pose);assert.deepEqual(snapshot(before.assets.offshore),snapshot(after.assets.offshore));
+  before.ride.leave();after.ride.leave();assert.deepEqual(snapshot(before.assets.offshore),snapshot(after.assets.offshore));
   after.owner.dispose();for(const [material,restore]of after.restores){assert.equal(material.onBeforeCompile,restore.compile);assert.equal(material.customProgramCacheKey,restore.key);assert.doesNotMatch(compile(material).vertexShader,/belleAtmosphereWorld/);}
  }finally{before.owner.dispose();after.owner.dispose();}
 });

@@ -72,6 +72,11 @@ export function projectRecoveryRunner(source){
   // every original test, deadline and collision assertion stays protected.
   ["entryPoints:['src/belle/secureRandomUuid.test.ts',", "entryPoints:["],
   ["'--test','.test/secureRandomUuid.test.mjs',", "'--test',"],
+  // Match the entire contiguous patrol registration and its original neighbor.
+  ["'src/belle/playablePatrol.test.ts','src/belle/mustangPatrol.test.ts','src/belle/liveMirrors.test.ts','src/belle/policeHover.test.ts','src/belle/patrolFlight.test.ts','src/belle/patrolTricks.test.ts','src/belle/onlineProtocol.test.ts'",
+   "'src/belle/onlineProtocol.test.ts'"],
+  ["'.test/playablePatrol.test.mjs','.test/mustangPatrol.test.mjs','.test/liveMirrors.test.mjs','.test/policeHover.test.mjs','.test/patrolFlight.test.mjs','.test/patrolTricks.test.mjs','.test/onlineProtocol.test.mjs'",
+   "'.test/onlineProtocol.test.mjs'"],
   // Preserve the original runner hash and require the complete Cadillac suite.
   ["'src/belle/cadillacRide.test.ts','src/belle/hydraulicAudio.test.ts','src/belle/fleetFinish.test.ts',",
    "'src/belle/cadillacRide.test.ts',"],

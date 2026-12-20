@@ -1,4 +1,162 @@
 {
+  "publicFleetRaceDay20261220": {
+    "model": "GPT-6 Codex",
+    "source": "1be4544bec757291e994b7cc9b9d84506a858e76",
+    "environment": "Windows Node 24.16.0, isolated candidate sources",
+    "focused": {
+      "passed": 51,
+      "failed": 0,
+      "skipped": 0,
+      "sharedFleetChecks": 3
+    },
+    "islandSimulation": {
+      "seconds": 160,
+      "physicsHz": 30,
+      "steps": 4800,
+      "counts": [
+        4
+      ],
+      "collisionProximity": 0,
+      "minSeparationM": 144.96,
+      "minimumTravelM": 1173,
+      "parkingDraws": 2
+    },
+    "raceDay": {
+      "mediaCommit": "e7017d5d72be1f082175e127730e49e61ad61af4",
+      "expectedSegments": 174,
+      "simulatedLateSkipSegment": "188.m4s",
+      "chromeOffline": {
+        "desktopDecodedFrames": 9,
+        "emulatedPhoneDecodedFrames": 8,
+        "filesPerCase": [
+          "0.mp4",
+          "2.m4s",
+          "8.m4s"
+        ],
+        "pendingRequestCompletedAfterSkip": true,
+        "failedRequests": 0
+      }
+    },
+    "releaseQualified": false
+  },
+  "riderFleet459Integration20261220": {
+    "model": "GPT-6 Codex",
+    "input": {
+      "production": "860b3a431849923da11d557d048aed15a1641dda",
+      "staging459": "b20d6c289caa5f8fe7d93a37d8f17f4b6aaf2aa5",
+      "rider462": "6be223375e8f3a6f1785b6f9b40d60aa769da479"
+    },
+    "platform": "Windows, Node 24.16.0",
+    "typescript": "pass",
+    "targeted": {
+      "tests": 370,
+      "passed": 367,
+      "skipped": 3,
+      "failed": 0,
+      "reason": "Original Python launch failed. Both authoring tests passed on rerun with installed Python on PATH."
+    },
+    "riverHullVertices": {
+      "freighters": [
+        10506,
+        10182
+      ],
+      "tanker": 10782,
+      "excursion": 9996,
+      "fishing": 2484
+    },
+    "originalCollisionEnvelopes": true,
+    "releaseAccepted": false,
+    "pagesValidation": {
+      "sha": "4315d8c7b71673fd9aa3b7e9e7d1c00c8e251805",
+      "run": 50664005691,
+      "game": "pass",
+      "graphicsPolicy": "pass",
+      "package": "pending",
+      "tests": 2498,
+      "passed": 2494,
+      "failed": 0,
+      "skipped": 4,
+      "packageMiB": 1018.6,
+      "desktop": true,
+      "mobile": true,
+      "reducedMotion": true
+    },
+    "localBuild": {
+      "pinMatches": 41
+    },
+    "localChooser": {
+      "baselineDesktop": true,
+      "candidateDesktop": true,
+      "candidatePhone": true,
+      "reducedMotion": true,
+      "transport": "Playwright local file routes with real GLBs and SwiftShader, Vite transforms checked separately"
+    },
+    "localHigh": {
+      "sha": "4315d8c7b71673fd9aa3b7e9e7d1c00c8e251805",
+      "gpu": "RTX 3080, ANGLE D3D11",
+      "transport": "Playwright offline static routes, native Chromium graphics",
+      "seconds": 90,
+      "desktop": {
+        "passed": true,
+        "frames": 5391,
+        "movingSeconds": 67.6,
+        "distanceM": 1243.02,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "over250Ms": 0,
+        "syntheticGpsP95Ms": {
+          "off": 17.5,
+          "marker": 18.1,
+          "follow": 17.6
+        }
+      },
+      "emulatedPhone": {
+        "passed": true,
+        "frames": 5397,
+        "movingSeconds": 67.6,
+        "distanceM": 1243.02,
+        "p95Ms": 16.8,
+        "maxMs": 33.4,
+        "over250Ms": 0,
+        "syntheticGpsP95Ms": {
+          "off": 17.4,
+          "marker": 17.5,
+          "follow": 17.5
+        }
+      },
+      "physicalIPad": "unverified"
+    },
+    "metalReleaseGate": {
+      "required": true,
+      "maximumP95Ms": 50,
+      "maximumStallsOver250Ms": 0,
+      "candidate": "b6cc7064c46e6c04fed24032f38c6709360a916f",
+      "job": 156344432483,
+      "observedP95Ms": 133.2,
+      "baselineJob": 156326388413,
+      "previousP95Ms": 116.7,
+      "passed": false
+    },
+    "offshore": {
+      "viewport": [
+        390,
+        844
+      ],
+      "hatchHeight": 44,
+      "highHeight": 44,
+      "verifiedTouchTargets": true,
+      "localBrowserSmoke": true
+    },
+    "wakeUpdate": {
+      "compared": 1440,
+      "identical": 1440,
+      "indexUpdatesBefore": 1394,
+      "indexUpdatesAfter": 577,
+      "bytesBefore": 126981576,
+      "bytesAfter": 124185768,
+      "testsPassed": 8
+    }
+  },
   "cadillacPagesRepair20261220": {
     "model": "GPT-6 Codex",
     "parent": "162000fe34e5b1feaa96602a70d59277788b9090",

@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {RiverBoatMotion,RiverFoamGrid} from './riverBoatMotion.ts';
+import {DisplayedWaterSurface,displayedRiverVertex,newWaterPose} from './displayedWater.ts';
+import {createRiverTraffic} from './riverTraffic.ts';
+import {makeRiverTraffic,vesselPose} from './riverTrafficPlan.ts';
+import type {ParkMap} from './terrain.ts';
+
+const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
+const fleet=makeRiverTraffic(map);
+
+test('four classes use speed-dependent wash and bounded attitude relative to the displayed river',()=>{
+ const contact={...newWaterPose(),height:.032,pitch:-.011,roll:.01};
+ const kinds=new Set<string>();
+ for(const vessel of fleet){
+  const motion=new RiverBoatMotion(vessel);
+  const slow=new RiverBoatMotion({...vessel,speed:vessel.speed*.5});
+  if(vessel.anchored)assert.equal(motion.power,0);
+  else{assert(motion.power>slow.power&&motion.power<1);kinds.add(vessel.kind);}
+  for(let i=0;i<90;i++){
+   motion.update(contact,i/6,false);
+   assert(Math.abs(motion.pitch-contact.pitch)*vessel.length*.5<.083);
+   assert(Math.abs(motion.roll-contact.roll)*vessel.width*.5<.025);
+  }
+  motion.update(contact,3,true);
+  assert.equal(motion.pitch,contact.pitch);assert.equal(motion.roll,contact.roll);
+ }
+ assert.equal(kinds.size,4);
+});
+
+test('bow and stern share one bounded draw and both follow the exact wave triangles at all headings',()=>{
+ const v=fleet[0],motion=new RiverBoatMotion(v),surface=new DisplayedWaterSurface(map);
+ surface.adaptive=true;
+ const grid=new RiverFoamGrid(motion,240,143,true),g=grid.geometry;
+ const p=g.attributes.position,tag=g.attributes.forePatch,index=g.index!;
+ try{
+  for(const heading of [0,.85,1.59,2.8,4.5]){
+   const frame=surface.prepare(1,0,0,5,true,false,0);
+   const dx=Math.sin(heading),dz=Math.cos(heading);
+   grid.update(-93*dx,-93*dz,97*dx,97*dz,heading,surface);
+   assert(g.drawRange.count>12&&g.drawRange.count<=index.count);
+   assert.equal(g.index,index);assert.equal(g.attributes.position,p);
+   const patches=new Set<number>();
+   for(let i=0;i<g.drawRange.count;i+=3){
+    const tag0=tag.getX(index.getX(i));patches.add(tag0);
+    let x=0,y=0,z=0;
+    for(let k=0;k<3;k++){
+     const j=index.getX(i+k);assert.equal(tag.getX(j),tag0);
+     x+=p.getX(j)/3;z+=p.getZ(j)/3;
+     y+=(p.getY(j)+displayedRiverVertex(p.getX(j),p.getZ(j),frame))/3;
+    }
+    assert(Math.abs(y-surface.height(x,z)-.012)<1e-6);
+   }
+   assert.equal(patches.size,2);
+  }
+  surface.setQuality('smooth');
+  grid.update(0,0,0,190,0,surface);
+  assert.equal(g.drawRange.count,12);
+ }finally{grid.dispose();}
+});
+
+test('moving a wake reuses indices until either patch changes shape',()=>{
+ const motion=new RiverBoatMotion(fleet[0]),surface=new DisplayedWaterSurface(map);
+ surface.adaptive=true;
+ const grid=new RiverFoamGrid(motion,90,28,true),g=grid.geometry;
+ const index=g.index!,position=g.getAttribute('position') as T.BufferAttribute;
+ try{
+  surface.prepare(1,0,0,5,true,false,0);
+  grid.update(800,800,800,900,0,surface);
+  const flatVersion=index.version,positions=position.version,x=position.getX(0);
+  const flat=Array.from(index.array.slice(0,g.drawRange.count));
+  assert.equal(flat.length,12);
+  grid.update(801,800,801,900,0,surface);
+  assert.notEqual(position.getX(0),x);
+  assert(position.version>positions);
+  assert.equal(index.version,flatVersion);
+  assert.deepEqual(Array.from(index.array.slice(0,g.drawRange.count)),flat);
+  grid.update(0,0,0,100,0,surface);
+  assert(index.version>flatVersion&&g.drawRange.count>12);
+  const nearVersion=index.version;
+  grid.update(0,0,800,900,0,surface);
+  assert(index.version>nearVersion);
+  grid.update(800,800,800,900,0,surface);
+  assert.deepEqual(Array.from(index.array.slice(0,g.drawRange.count)),flat);
+ }finally{grid.dispose();}
+});
+
+test('all traffic holds attitude and foam while paused and switches navigation lamps at dusk',()=>{
+ const scene=new T.Scene(),traffic=createRiverTraffic(scene,map);
+ try{
+  for(const v of fleet){
+   const p=vesselPose(v,0,0,0,{x:0,z:0,heading:0,speed:0,fade:0,visible:false});
+   traffic.update(0,p.x,p.z,0,1);
+   const hull=scene.getObjectByName(v.id)!,lights=hull.getObjectByName('Maritime sector navigation lamps')!;
+   const foam=scene.getObjectByName(v.id+' ripple wake') as T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
+   assert.equal(foam.visible,!v.anchored);assert(!lights.visible);
+   const time=foam.material.uniforms.time.value,transform=hull.matrixWorld.clone();
+   traffic.update(8,p.x,p.z,1,.16,false);
+   assert(lights.visible);assert(hull.matrixWorld.equals(transform));assert.equal(foam.material.uniforms.time.value,time);
+  }
+ }finally{traffic.dispose();}
+});

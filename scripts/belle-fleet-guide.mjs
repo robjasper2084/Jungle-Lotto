@@ -2,6 +2,28 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
+// Independent acceptance target shared by local builds and the public Pages game.
+// Traffic publishes the entire seeded simulation at once. Wait for diagnostics,
+// then report a wrong roster immediately instead of polling for an impossible count.
+export async function waitForFleet(page){
+ await page.waitForFunction(()=>Number.isInteger(window.carTrafficStatus?.()?.total),
+  null,{timeout:180000});
+}
+
+export function assertIslandFleet(fleet){
+ assert.equal(fleet?.total,4,'Expected four ambient road vehicles');
+ assert.equal(fleet.cadillacs,1);
+ assert.equal(fleet.chryslers,1);
+ assert.equal(fleet.patrols,2);
+ assert.equal(fleet.islandOnly,true,'All four road vehicles must stay on Belle Isle');
+ assert.equal(fleet.cars.length,4);
+ assert.equal(new Set(fleet.cars.map(c=>c.id)).size,4,'Traffic IDs must be distinct');
+ assert.deepEqual(fleet.cars.map(c=>c.kind).sort(),
+  ['cadillac','chrysler-black','dpd-mach-e','dpd-utility']);
+ assert.deepEqual(fleet.cars.filter(c=>c.patrol).map(c=>c.kind).sort(),
+  ['dpd-mach-e','dpd-utility']);
+}
+
 // The sole Chrysler changes roads as simulation time advances. Software and
 // native renderers reach the Guide at quite different points along its path.
 export function nearestPath(landmarks,available,target){

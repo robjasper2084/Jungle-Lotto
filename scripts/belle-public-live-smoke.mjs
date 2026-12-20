@@ -1,5 +1,6 @@
 /** Tests the public Pages URL after deployment. Not native/iPad performance evidence. */
 import assert from 'node:assert/strict';
+import {assertIslandFleet,waitForFleet,visitFleetLandmark} from './belle-fleet-guide.mjs';
 import {createRequire} from 'node:module';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -58,20 +59,24 @@ async function testMode(device){
   await click(page.locator('#start'));
   await page.waitForFunction(()=>document.querySelector('#ridehud')?.hidden===false||
    document.querySelector('#start-label')?.textContent==='Try starting again',null,{timeout:180000});
+  if(await page.locator('#ridehud').evaluate(el=>el.hidden)){
+   throw Error('Ride failed before traffic initialization: '+await page.locator('#welcome').innerText());
+  }
   const skip=page.getByRole('button',{name:'Skip',exact:true});
   if(await skip.isVisible())await click(skip);
-  await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===10,null,{timeout:180000});
+  await waitForFleet(page);
   const initial=await state();
   assert.equal(initial.gameActive,true);
   assert.equal(initial.quality,'high');
   assert.equal(initial.cap,mobile?'30':'60');
-  assert.equal(initial.fleet.total,10);assert.equal(initial.fleet.cadillacs,2);
-  assert.equal(initial.fleet.chryslers,8);assert.equal(initial.fleet.islandOnly,true);
+  assertIslandFleet(initial.fleet);
+  mode.vehicles=initial.fleet.cars.map(({id,kind,patrol})=>({id,kind,patrol}));
+  assert.ok(initial.fleet.parkingBays>=2);
   assert.ok(initial.fleet.parkingDraws<=2);
   assert.equal(initial.jetson?.enabled,true);
   assert.ok(initial.webgl&&initial.canvas.every(x=>x>0));
   assert.equal(initial.contextLost,false);
-  mode.checks.push('Published High WebGL ride has 10 island cars, parking and Jetson route');
+  mode.checks.push('Published High ride has the Cadillac, black Chrysler, Mach-E, Interceptor, parking and Jetson route');
   await screenshot('live-'+device+'-high');
   if(mobile){
    await click(page.locator('#tools-toggle'));
@@ -87,27 +92,27 @@ async function testMode(device){
    await expect(trunk).toHaveAttribute('aria-pressed','false');
    mode.checks.push('Trusted mobile UI opens and closes playable Cadillac trunk');
   }else{
-   await click(page.locator('#tools-toggle'));
-   await click(page.locator('#map-open'));
-   const card=page.locator('#landmarks .landmark').filter({
-    has:page.locator('h3',{hasText:'James Scott Memorial Fountain'})
-   });
-   await click(card.getByRole('button',{name:'Travel to path'}));
-   if(await page.locator('#ride-menu').evaluate(el=>el.open))
-    await click(page.locator('#ride-menu [data-close="ride-menu"]'));
+   const mapRoot=resolve(product,'belle-isle-source/game/public');
+   mode.chryslerLandmark=await visitFleetLandmark(page,mapRoot,expect,'chrysler');
    await page.waitForFunction(()=>window.carTrafficStatus?.()?.cars?.some(c=>
     c.kind.startsWith('chrysler')&&c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null),
     null,{timeout:150000});
    await screenshot('live-desktop-island-chrysler');
-   await page.waitForFunction(()=>window.autonomousJetsonStatus?.()?.oneAircraft===true,
-    null,{timeout:120000});
    const near=await state();
    mode.nearChryslers=near.fleet.cars.filter(c=>c.kind.startsWith('chrysler')&&
-    c.modelReady&&c.distance<300).map(c=>({id:c.id,distance:c.distance,lod:c.lod}));
+    c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null).map(c=>({id:c.id,distance:c.distance,lod:c.lod}));
    assert.equal(near.contextLost,false);
-   mode.checks.push('Actual public Chrysler and Jetson assets load near Scott Fountain');
+   assertIslandFleet(near.fleet);
+   assert.ok(mode.nearChryslers.length>0);
+   mode.jetsonLandmark=await visitFleetLandmark(page,mapRoot,expect,'jetson');
+   await page.waitForFunction(()=>window.autonomousJetsonStatus?.()?.oneAircraft===true,
+    null,{timeout:120000});
+   mode.checks.push('Public Chrysler loads near its current route and Jetson loads at Scott Fountain');
    await screenshot('live-desktop-island-jetson');
   }
+  const final=await state();
+  assertIslandFleet(final.fleet);
+  assert.equal(final.contextLost,false);
   if(errors.length)throw Error(errors.join(' | '));
   mode.passed=true;
  }catch(e){

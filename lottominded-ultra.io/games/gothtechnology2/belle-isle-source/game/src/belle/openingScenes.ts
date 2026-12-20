@@ -50,10 +50,14 @@ export async function installOpeningScenes(screen:HTMLElement,handoff:Promise<vo
  let logoLoading=false,logoUrl:string|undefined,logoUnavailable=false;
  function attachLogo(clip:Blob){
   const mime='video/mp4; codecs="avc1.64002a"';
-  if(typeof MediaSource==='undefined'||!MediaSource.isTypeSupported(mime)){
+  // Keep the title on the same streaming path as the film on devices
+  // exposing only ManagedMediaSource. This animation plays locally.
+  const Media=window.MediaSource??(window as Window&{ManagedMediaSource?:typeof MediaSource}).ManagedMediaSource;
+  if(!Media?.prototype.addSourceBuffer||!Media.isTypeSupported(mime)){
    logoUrl=URL.createObjectURL(clip.slice(0,clip.size,'video/mp4'));
   }else{
-   const stream=new MediaSource();
+   if(!window.MediaSource)logo.disableRemotePlayback=true;
+   const stream=new Media();
    logoUrl=URL.createObjectURL(stream);
    const current=logoUrl;
    stream.addEventListener('sourceopen',async()=>{

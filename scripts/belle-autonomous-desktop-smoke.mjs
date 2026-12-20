@@ -2,7 +2,7 @@
  * Read-only evidence from the running simulator; no mock scene or fake vehicle
  * poses. SwiftShader GPU numbers are not native desktop/iPad acceptance.
  */
-import {visitFleetLandmark} from './belle-fleet-guide.mjs';
+import {assertIslandFleet,waitForFleet,visitFleetLandmark} from './belle-fleet-guide.mjs';
 import assert from 'node:assert/strict';
 import {createReadStream} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -154,20 +154,10 @@ try{
  record('Native desktop Start succeeded');
 
  // Only the actual compiled simulator can set these read-only check fields.
- await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===4,
-  null,{timeout:180000});
+ await waitForFleet(page);
  const first=await evidence();
  assert.equal(first.quality,'high');
- assert.equal(first.fleet?.total,4);
- assert.equal(first.fleet?.cadillacs,1);
- assert.equal(first.fleet?.chryslers,1);
- assert.equal(first.fleet?.patrols,2);
- assert.deepEqual(first.fleet.cars.map(c=>c.kind).sort(),
-  ['cadillac','chrysler-black','dpd-charger','dpd-utility']);
- assert.deepEqual(first.fleet.cars.filter(c=>c.patrol).map(c=>c.kind).sort(),
-  ['dpd-charger','dpd-utility']);
- assert.equal(first.fleet?.islandOnly,true);
- assert.equal(first.fleet?.cars?.length,4);
+ assertIslandFleet(first.fleet);
  assert.ok(first.fleet.parkingBays>=2,'Two genuine mapped parking bays required.');
  assert.ok(first.fleet.parkingDraws<=2,'Parking pads must share at most two static render submissions.');
  assert.equal(first.jetson?.enabled,true,'Actual coastline patrol must be valid.');
@@ -189,8 +179,7 @@ try{
   report.samples.push({wallSeconds:Math.round((Date.now()-started)/1000),
    fleet:snapshot.fleet,jetson:snapshot.jetson,quality:snapshot.quality,
    profile:snapshot.profile,rendering:snapshot.rendering});
-  assert.equal(snapshot.fleet?.total,4,'Ambient fleet count must never increase or drop.');
-  assert.equal(snapshot.fleet?.islandOnly,true,'All ambient cars stay on Belle Isle.');
+  assertIslandFleet(snapshot.fleet);
   assert.equal(snapshot.rendering?.contextLost,false,'GPU context must not become lost.');
  }
  await shot('desktop-after-36s-high');
@@ -223,8 +212,7 @@ try{
  },null,{timeout:150000});
  const island=await evidence();
  assert.equal(island.quality,'high');
- assert.equal(island.fleet.total,4);
- assert.equal(island.fleet.islandOnly,true);
+ assertIslandFleet(island.fleet);
  assert.equal(island.rendering.contextLost,false);
  const near=island.fleet.cars.filter(c=>c.kind.startsWith('chrysler')&&
   c.modelReady&&c.distance!==null&&c.distance<300&&c.lod!==null);

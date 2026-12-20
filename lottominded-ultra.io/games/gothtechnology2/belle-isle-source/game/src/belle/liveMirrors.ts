@@ -1,9 +1,11 @@
+import {mountGlass,mirrorMaterial,span as mountedSpan,aspect,mounts,type MirrorMode} from './mirrorMounts.ts';
 import * as T from 'three';
 import type {PlayerManifest} from './coop/coop.ts';
 
 export type MirrorPose={x:number;y:number;z:number;headingY:number};
 const sets=new WeakMap<T.WebGLRenderer,Map<number,MirrorSet>>();
-let enabled=true;
+let enabled=true,hudSides=false;
+let hudToggle:HTMLInputElement|undefined;
 const glass=new Set<T.Mesh<T.BufferGeometry,T.ShaderMaterial>>();
 export function mountCarGlass(cabin:T.Object3D,road:boolean,driver?:T.Object3D,passenger?:T.Object3D){
  const parts:T.Mesh<T.BufferGeometry,T.ShaderMaterial>[]=[];
@@ -72,6 +74,7 @@ let toggle:HTMLInputElement|undefined;
 function selectMirrors(on:boolean){
  enabled=on;
  if(toggle)toggle.checked=on;
+ if(hudToggle)hudToggle.disabled=!on;
  try{localStorage.setItem('belle-live-mirrors',on?'on':'off');}catch{}
 }
 export function installMirrorSetting(host:HTMLElement){
@@ -81,10 +84,14 @@ export function installMirrorSetting(host:HTMLElement){
  toggle.addEventListener('change',()=>selectMirrors(toggle!.checked));
  label.append('Live rear and side mirrors · M ',toggle);
  const preset=host.querySelector('#camera-preset')?.closest('label');
- if(preset)preset.after(label);else host.append(label);
+ const sides=document.createElement('label');
+ hudToggle=document.createElement('input');hudToggle.type='checkbox';hudToggle.id='hud-side-mirrors';hudToggle.checked=hudSides;hudToggle.disabled=!enabled;
+ hudToggle.addEventListener('change',()=>{hudSides=hudToggle!.checked;try{localStorage.setItem('belle-hud-side-mirrors',hudSides?'on':'off');}catch{}});
+ sides.append('Show side mirrors on HUD ',hudToggle);
+ if(preset)preset.after(label,sides);else host.append(label,sides);
 }
 if(typeof window!=='undefined'&&window.addEventListener){
- try{enabled=localStorage.getItem('belle-live-mirrors')!=='off';}catch{}
+ try{enabled=localStorage.getItem('belle-live-mirrors')!=='off';hudSides=localStorage.getItem('belle-hud-side-mirrors')==='on';}catch{}
  window.addEventListener('keydown',e=>{
   if(e.code!=='KeyM'||e.repeat||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||
      (e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable=true]')))return;
@@ -279,4 +286,114 @@ export function drawMirrors(renderer:T.WebGLRenderer,scene:T.Scene,p:MirrorPose,
 export function disposeMirrors(renderer:T.WebGLRenderer){
  for(const rig of sets.get(renderer)?.values()??[])rig.dispose();
  sets.delete(renderer);
+}
+
+// Each player owns one panorama. All three pieces of glass and the optional
+// HUD pair sample that player's texture. No render targets for parked cars.
+class Panorama{
+ readonly target=new T.WebGLRenderTarget(896,256,{depthBuffer:true,stencilBuffer:false});
+ readonly camera=new T.PerspectiveCamera(T.MathUtils.radToDeg(2*Math.atan(mountedSpan/aspect)),aspect,.12,920);
+ readonly viewport=new T.Vector4();
+ next=0;
+ heading=Infinity;
+ frames=0;
+ private screen?:T.OrthographicCamera;
+ private panels?:T.Scene;
+ private boxes:T.Mesh<T.PlaneGeometry,T.ShaderMaterial>[]=[];
+ constructor(){this.target.texture.name='Rear panorama';}
+ showHUD(r:T.WebGLRenderer,split:boolean){
+  if(!this.panels){
+   this.panels=new T.Scene();
+   this.screen=new T.OrthographicCamera(-1,1,1,-1,0,2);
+   for(const sign of [1,-1]){
+    const m=mirrorMaterial(sign,2.3,true);
+    m.uniforms.feed.value=this.target.texture;m.uniforms.ready.value=true;
+    const quad=new T.Mesh(new T.PlaneGeometry(2,2),m);
+    quad.name=sign===1?'HUD left mirror':'HUD right mirror';
+    this.boxes.push(quad);this.panels.add(quad);
+   }
+  }
+  const {z:w,w:h}=this.viewport,width=Math.min(w*.22,h*.285,202);
+  for(const [i,pane] of this.boxes.entries()){
+   pane.scale.set(width/w,width/(h*2.3),1);
+   pane.position.set((i?1:-1)*(.96-width/w),split?.46:.22,-1);
+  }
+  r.autoClear=false;r.render(this.panels,this.screen!);
+ }
+ dispose(){for(const p of this.boxes){p.geometry.dispose();p.material.dispose();}this.target.dispose();}
+}
+
+export class VehicleMirrors{
+ private mount?:ReturnType<typeof mountGlass>;
+ private rear?:Panorama;
+ private readonly frustum=new T.Frustum();
+ private readonly projection=new T.Matrix4();
+ private readonly normal=new T.Vector3();
+ private readonly sight=new T.Vector3();
+ private readonly eye=new T.Vector3();
+ bind(root?:T.Object3D,mode?:MirrorMode,driverDoor?:T.Object3D){
+  if(this.mount?.root===root&&this.mount?.mode===mode)return;
+  this.dispose();
+  if(root&&mode)this.mount=mountGlass(root,mode,driverDoor);
+ }
+ private visible(view:T.Camera){
+  this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+  this.eye.setFromMatrixPosition(view.matrixWorld);
+  return this.mount!.glass.some(pane=>{
+   this.normal.set(0,0,1).transformDirection(pane.matrixWorld);
+   this.sight.setFromMatrixPosition(pane.matrixWorld).sub(this.eye);
+   return this.normal.dot(this.sight)<0&&this.frustum.intersectsObject(pane);
+  });
+ }
+ // Called after the main draw. World transforms and shadows are already
+ // current, and the rear pass must never sample its own framebuffer.
+ draw(r:T.WebGLRenderer,scene:T.Scene,view:T.Camera,p:MirrorPose,split=false,now=performance.now()){
+  const fit=this.mount;
+  if(!fit||!(r instanceof T.WebGLRenderer))return;
+  if(r.domElement?.dataset)r.domElement.dataset.liveMirrors=enabled?fit.mode:'off';
+  if(!enabled||r.xr.isPresenting){
+   if(this.rear){
+    for(const g of fit.glass){g.material.uniforms.ready.value=false;g.material.uniforms.feed.value=null;}
+    this.rear.dispose();this.rear=undefined;
+   }
+   return;
+  }
+  if(r.getRenderTarget()||!Number.isFinite(p.x+p.y+p.z+p.headingY)||(!hudSides&&!this.visible(view)))return;
+  const rear=this.rear??=new Panorama(),auto=r.autoClear,reset=r.info.autoReset;
+  r.getViewport(rear.viewport);
+  if(!rear.viewport.z||!rear.viewport.w)return;
+  const shadows=r.shadowMap.autoUpdate,dirty=r.shadowMap.needsUpdate,matrices=scene.matrixWorldAutoUpdate;
+  try{
+   r.info.autoReset=false;
+   if(now>=rear.next||Math.abs(rear.heading-p.headingY)>.18){
+    const layout=mounts[fit.mode],camera=rear.camera;
+    mirrorPosition(p,layout.rear,layout.height,camera.position);
+    camera.rotation.set(-.072,p.headingY,0,'YXZ');camera.updateMatrixWorld();
+    r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=false;
+    scene.matrixWorldAutoUpdate=false;
+    for(const g of fit.glass)g.visible=false;
+    r.setRenderTarget(rear.target);r.autoClear=true;
+    r.render(scene,camera);
+    r.setRenderTarget(null);
+    rear.next=now+(split?155:rear.viewport.z<720?105:80);
+    rear.heading=p.headingY;
+    rear.frames++;
+    for(const g of fit.glass){
+     g.material.uniforms.feed.value=rear.target.texture;
+     g.material.uniforms.ready.value=true;
+    }
+   }
+   if(hudSides)rear.showHUD(r,split);
+  }finally{
+   if(r.getRenderTarget())r.setRenderTarget(null);
+   r.autoClear=auto;r.info.autoReset=reset;
+   r.shadowMap.autoUpdate=shadows;r.shadowMap.needsUpdate=dirty;
+   scene.matrixWorldAutoUpdate=matrices;
+   for(const g of fit.glass)g.visible=true;
+  }
+ }
+ dispose(){
+  this.mount?.dispose();this.mount=undefined;
+  this.rear?.dispose();this.rear=undefined;
+ }
 }

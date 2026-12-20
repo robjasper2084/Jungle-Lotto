@@ -52,13 +52,15 @@ body.coop-playing > header,body.coop-playing #navigation,body.coop-playing #refe
 
 /* Status cards follow viewport rows, including the second top-row player. */
 #coop-overlay .coop-player-pane[data-top-row=false] .coop-player-info{top:8px}
-.coop-player-pane[data-vehicle=hoverbike] .coop-touch-hop{display:block}
+.coop-player-pane:is([data-vehicle=hoverbike],[data-vehicle=patrol-hover]) .coop-touch-hop{display:block}
 @media(max-width:700px){#coop-overlay .coop-player-pane[data-top-row=true] .coop-player-info{top:96px}}
 
 /* Flight controls sit above the shared action row, even in half-width panes. */
 .coop-lift{right:92px;bottom:126px;flex-direction:column}
-.coop-player-pane[data-vehicle=hoverbike] .coop-touch-hop{bottom:126px}
-.coop-player-pane[data-vehicle=hoverbike] .coop-touch-brake{bottom:178px}
+.coop-player-pane:is([data-vehicle=hoverbike],[data-vehicle=patrol-hover]) .coop-touch-hop{bottom:126px}
+.coop-player-pane:is([data-vehicle=hoverbike],[data-vehicle=patrol-hover]) .coop-touch-brake{bottom:178px}
+.coop-player-pane[data-vehicle=patrol-hover] .coop-player-info:not(:has(.coop-drive[open])) .coop-drive{display:inline-block;box-sizing:border-box;width:50%;vertical-align:top}
+#coop-overlay .coop-drive button[aria-pressed=true]{background:#215a70;color:white;box-shadow:inset 0 0 0 1px #a1d9ff}
 
 /* Co-op transmission controls must not inherit the solo hover stylesheet's
  * 36px button minimum. Keep the disclosure and every gear/clutch target 44px. */

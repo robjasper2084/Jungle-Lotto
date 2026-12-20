@@ -1,3 +1,6 @@
+import {VehicleMirrors} from '../liveMirrors.ts';
+import {mounts} from '../mirrorMounts.ts';
+import {jetsonStuntHeight} from '../patrolMoves.ts';
 import {gearLabel} from '../hoverTransmission.ts';
 import {stickAxes} from '../mobileInput.ts';
 import {sampleDrawGroups} from './renderProfile.ts';
@@ -19,13 +22,14 @@ import {createVehicleModel} from '../vehicles/models.ts';
 import {coopAuthoredChoice} from '../vehicles/choices.ts';
 import {prepareCadillacActor} from '../cadillacActors.ts';
 import {isCadillacVariant} from '../rideChoice.ts';
+import {isPolice} from '../carNames.mjs';
 import type {ParkTerrain} from '../terrain.ts';
 import './session.css';
 
 type Hooks={available:()=>boolean;anchor:()=>Spawn;activate:()=>Promise<void>|void;leave:()=>void;blocked:()=>boolean;prepare?:(root:T.Object3D,signal:AbortSignal)=>Promise<void>};
 type World={beginSplitView?:(camera:T.Camera)=>void;endSplitView?:()=>void;splitDetail?:(enabled:boolean)=>void;update:(time:number,x:number,z:number,camera:T.Camera,running?:boolean)=>void};
 type Touch={clutch:number;shift:number;lift:number;throttle:number;steer:number;hop:boolean;recover:boolean;interact:boolean;brake:boolean};
-type Pane={root:HTMLElement;status:HTMLElement;stick:HTMLElement;thumb:HTMLElement;look:HTMLElement;input:Touch;pointer:number|null;lookPointer:number|null;origin:[number,number];last:[number,number];wingmanHold:CoopHoldControl;wingmanButton?:HTMLButtonElement;wingmanStatus?:HTMLElement;wingmanMeter?:HTMLMeterElement};
+type Pane={root:HTMLElement;status:HTMLElement;stick:HTMLElement;thumb:HTMLElement;look:HTMLElement;input:Touch;pointer:number|null;lookPointer:number|null;origin:[number,number];last:[number,number];wingmanHold:CoopHoldControl;wingmanButton?:HTMLButtonElement;wingmanStatus?:HTMLElement;wingmanMeter?:HTMLMeterElement;gear?:HTMLElement;syncPatrol?:()=>void;syncFlight?:()=>void;syncRider?:()=>void};
 const MOVE_KEYS=new Set(['KeyW','KeyS','KeyA','KeyD','Space','KeyR','KeyF','ShiftLeft','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','ShiftRight','KeyE','KeyQ','PageUp','PageDown','KeyC','KeyO','BracketLeft','BracketRight','Digit9','Digit0','KeyT','Numpad0']);
 const ZERO=():Touch=>({clutch:0,shift:0,lift:0,throttle:0,steer:0,hop:false,recover:false,interact:false,brake:false});
 const button=(label:string,run:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{run();if(!document.querySelector('dialog[open]'))document.getElementById('game')?.focus();};return b;};
@@ -56,6 +60,7 @@ export class CoopSession{
  private readonly thrustPreview=hoverV3Preview(window.location.search);
  private assets:CoopAssets|undefined;
  private actors:RenderActor[]=[];
+ private mirrors:VehicleMirrors[]=[];
  private panes:Pane[]=[];
  private pendingAbort:AbortController|undefined;
  private lastNow=0;
@@ -138,7 +143,8 @@ export class CoopSession{
     const rider=await assets.rider(m,signal),choice=coopAuthoredChoice(m.vehicleId);
     const model=choice?await createVehicleModel(choice,signal):undefined;
     const cadillac=isCadillacVariant(m.vehicleId)?await prepareCadillacActor(this.terrain as ParkTerrain,m.vehicleId,simulation.cars[m.seat],signal):undefined;
-    try{return createRenderActor(m,rider,this.wheel,simulation,m.vehicleId==='hoverbike'?await assets.hover(signal):undefined,model,cadillac);}
+    const bike=m.vehicleId==='hoverbike'||m.vehicleId==='patrol-hover';
+    try{return createRenderActor(m,rider,this.wheel,simulation,bike?await assets.hover(signal):undefined,model,cadillac);}
     catch(error){model?.dispose();cadillac?.dispose();throw error;}
    },ctl.signal,60_000);
    actors=[...prepared];
@@ -151,7 +157,7 @@ export class CoopSession{
    for(const seat of actors.map((_,i)=>i as Seat)){simulation.recover(seat,simulation.initial[seat]);actors[seat].apply(0);if(!actors[seat].validate())throw new Error('Player '+(seat+1)+' could not spawn safely with the selected vehicle.');}
    await this.hooks.activate();
    if(ctl.signal.aborted||version!==this.generation)throw ctl.signal.reason??new Error('Co-op preparation cancelled.');
-   this.releaseActors();this.assets=assets;this.simulation=simulation;this.actors=actors;
+   this.releaseActors();this.assets=assets;this.simulation=simulation;this.actors=actors;this.mirrors=actors.map(()=>new VehicleMirrors());
    this.readers=manifests.map(m=>new CoopInput(m.binding));this.layoutChoice=loadLayout(store());this.overlay.querySelector<HTMLSelectElement>('select')!.value=this.layoutChoice;this.draws=manifests.map(()=>0);
    for(const actor of actors)this.scene.add(actor.root);staging.removeFromParent();staging=undefined;
    this.active=true;this.paused=false;this.teamCameraEnabled=false;this.teamCameraButton.setAttribute('aria-pressed','false');this.wasSuspended=false;this.frames=[];this.updateCount=0;this.width=0;this.lastNow=0;this.makePanes();
@@ -177,6 +183,12 @@ export class CoopSession{
    actions.append(camera,recover,together,mount);
    const stick=document.createElement('div');stick.className='coop-touch-stick';stick.setAttribute('role','group');stick.setAttribute('aria-label','Player '+(seat+1)+' movement joystick');const thumb=document.createElement('i');stick.append(thumb);
    const p:Pane={root,status,stick,thumb,look,input:ZERO(),pointer:null,lookPointer:null,origin:[0,0],last:[0,0],wingmanHold:new CoopHoldControl()};
+   const uniform=actor.manifest.bikeRider;
+   if(uniform&&uniform!=='hero'){
+    const onFoot=title.textContent,onBike='P'+(seat+1)+' · '+(uniform==='officer'?'Detroit Police':'High-vis officer');
+    p.syncRider=()=>{const label=this.simulation?.mounted[seat]?onBike:onFoot;if(title.textContent!==label)title.textContent=label;};
+    p.syncRider();
+   }
    const canInput=()=>this.active&&!this.paused&&!this.wasSuspended&&!this.dialog.open&&!this.hooks.blocked();
    if(supportsWingman){
     const panel=document.createElement('div');panel.className='coop-wingman';panel.setAttribute('aria-label','Shared Wingman energy');
@@ -192,9 +204,72 @@ export class CoopSession{
     hold.onkeyup=e=>{if(!['Space','Enter'].includes(e.code))return;e.preventDefault();e.stopImmediatePropagation();p.wingmanHold.releaseKey(e.code);showHeld();};
     hold.onblur=()=>{p.wingmanHold.reset();showHeld();};p.wingmanButton=hold;root.append(hold);
    }
-   if(actor.cadillac?.ride.variant==='patrol'){
-    for(const [name,k]of [['Lights','KeyB'],['Wail','KeyN'],['Yelp','KeyY']])
-     actions.append(button(name,()=>{if(canInput()&&actor.cadillac?.ride.riding)actor.cadillac.ride.road?.action(k)}));
+   const addFlightPanel=(controls:HTMLDetailsElement)=>{
+    const flight=this.simulation?.hovers[seat];if(!flight)return;
+    const flightPanel=document.createElement('div');
+    const maneuverActive=()=>flight.jetsonHull&&flight.patrolMoves.active;
+    const power=button('High performance',()=>{
+     if(!canInput()||!this.simulation?.mounted[seat]||maneuverActive())return;
+     flight.togglePerformance();p.syncFlight?.();
+    });
+    power.setAttribute('aria-label','Player '+(seat+1)+' high performance');
+    flightPanel.append(power);
+    const moves:HTMLButtonElement[]=[];
+    if(flight.jetsonHull){
+     const help='Rolls and flips need high performance and '+jetsonStuntHeight+' m of clearance.';
+     const note=document.createElement('div');note.role='status';note.id='coop-moves-'+seat;
+     note.textContent=help;flightPanel.append(note);
+     for(const [move,label] of [['left','Roll left'],['right','Roll right'],['front','Front flip'],['back','Backflip']] as const){
+      const b=button(label,()=>{
+       if(!canInput()||!this.simulation?.mounted[seat])return;
+       if(flight.startTrick(move)){
+        if(actor.firstPerson)actor.snap=true;
+        controls.open=false;
+        note.textContent=help;
+       }else note.textContent='Level out with at least '+jetsonStuntHeight+' m of clearance and room ahead and overhead.';
+       p.syncFlight?.();
+      });
+      b.setAttribute('aria-label','Player '+(seat+1)+' '+label.toLowerCase());
+      b.setAttribute('aria-describedby',note.id);
+      moves.push(b);flightPanel.append(b);
+     }
+    }
+    controls.append(flightPanel);
+    p.syncFlight=()=>{
+     const mounted=!!this.simulation?.mounted[seat],high=flight.highPerformance;
+     flightPanel.hidden=!mounted;
+     power.disabled=!mounted||maneuverActive();
+     power.setAttribute('aria-pressed',String(high));
+     power.textContent='High performance · '+(high?'On':'Off');
+     for(const b of moves)b.disabled=power.disabled||!high||!flight.flying||flight.clearance<jetsonStuntHeight;
+    };
+    p.syncFlight();
+   };
+   if(isPolice(actor.manifest.vehicleId)){
+    const controls=document.createElement('details');controls.className='coop-drive';
+    const summary=document.createElement('summary');summary.textContent='Patrol';
+    summary.setAttribute('aria-label','Player '+(seat+1)+' patrol controls');controls.append(summary);
+    const buttons:HTMLButtonElement[]=[];
+    for(const [name,k,command] of [['Lights','KeyB','beacon'],['Wail','KeyN','wail'],['Yelp','KeyY','yelp']] as const){
+     const control=button(name,()=>{
+      if(!canInput()||!this.simulation?.mounted[seat])return;
+      if(actor.patrol)actor.patrol.action(command);
+      else actor.cadillac?.ride.road?.action(k);
+      p.syncPatrol?.();
+     });
+     buttons.push(control);
+     control.setAttribute('aria-label','Player '+(seat+1)+' patrol '+name.toLowerCase());controls.append(control);
+    }
+    if(actor.patrol)addFlightPanel(controls);
+    p.syncPatrol=()=>{
+     const road=actor.cadillac?.ride.road,tone=actor.patrol?.siren??road?.siren;
+     buttons.forEach((b,i)=>{
+      b.disabled=!this.simulation?.mounted[seat];
+      b.setAttribute('aria-pressed',String(i===0?(actor.patrol?.lights??!!road?.lamps.w):tone===i));
+     });
+    };
+    p.syncPatrol();
+    info.append(controls);
    }
    const hydraulics=actor.cadillac?.ride.hydraulics;
    if(hydraulics){
@@ -227,6 +302,7 @@ export class CoopSession{
    for(const [direction,value] of [['Up',1],['Down',-1]] as const){const name=corleo?(value>0?'Run':'Crawl'):direction,b=button(name,()=>{});b.setAttribute('aria-label','Player '+(seat+1)+' '+name.toLowerCase());b.onpointerdown=e=>{if(!canInput()||e.button!==0)return;e.preventDefault();p.input.lift=value;b.setPointerCapture(e.pointerId);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>p.input.lift=0;lift.append(b);}
    if(hover){
     const drive=document.createElement('details');drive.className='coop-drive';const summary=document.createElement('summary');summary.textContent='Gear AUTO';const clutch=button('Hold clutch',()=>{});clutch.setAttribute('aria-label','Player '+(seat+1)+' clutch');clutch.onpointerdown=e=>{if(!canInput()||e.button!==0)return;e.preventDefault();p.input.clutch=1;clutch.setPointerCapture(e.pointerId);};clutch.onpointerup=clutch.onpointercancel=clutch.onlostpointercapture=()=>p.input.clutch=0;
+    p.gear=summary;
     drive.append(summary,clutch);for(const [label,direction] of [['Gear −',-1],['Gear +',1]] as const){const b=button(label,()=>{if(canInput())p.input.shift=direction;});b.setAttribute('aria-label','Player '+(seat+1)+' '+label);drive.append(b);}info.append(drive);
     const jetson=this.simulation?.hovers[seat];
     if(jetson?.activeThrustProfile==='jetson'){
@@ -238,6 +314,7 @@ export class CoopSession{
      sport.setAttribute('aria-pressed',String(jetson.jetsonSportSteering));
      drive.append(sport);
     }
+    if(jetson?.jetsonHull)addFlightPanel(drive);
    }
    root.dataset.touch=String(actor.manifest.binding.startsWith('touch:'));
    root.append(look,info,actions,stick,hop,brake,lift);
@@ -283,7 +360,7 @@ export class CoopSession{
    this.panes[i].wingmanButton?.setAttribute('aria-pressed',String(out.wingman));
    touch.hop=touch.recover=touch.interact=false;touch.shift=0;return out;
   }) as InputFrame[];
-  for(let i=0;i<this.panes.length;i++){const flight=this.simulation.hovers[i],summary=this.panes[i].root.querySelector('.coop-drive summary');if(flight&&summary)summary.textContent='Gear '+gearLabel(flight.drive.gear)+(flight.drive.clutch>.8?' · CLUTCH':'');}
+  for(let i=0;i<this.panes.length;i++){const flight=this.simulation.hovers[i],summary=this.panes[i].gear;if(flight&&summary)summary.textContent='Gear '+gearLabel(flight.drive.gear)+(flight.drive.clutch>.8?' · CLUTCH':'');}
   const weather=this.thrustPreview&&!suspended?getWorldWeather(this.scene)?.getSnapshot():undefined;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector<HTMLInputElement>('#motion')?.checked;
   const poses=this.simulation.advance(coopFrameSeconds(seconds,now,this.lastNow,suspended),inputs,suspended,weather,!!reduced);this.overlay.dataset.simulationFrames=String(++this.updateCount);
@@ -293,7 +370,9 @@ export class CoopSession{
   const team=this.teamCamera.advance(suspended?0:seconds,this.teamCameraEnabled&&this.simulation.mounted.every(Boolean)&&this.actors.every(a=>!a.firstPerson),poses,!!reduced);
   if(this.collectDiagnostics)this.updateWingman(inputs,suspended);
   for(const seat of this.actors.map((_,i)=>i as Seat)){
-   const actor=this.actors[seat],p=poses[seat],peer=poses[(seat+1)%poses.length];actor.apply(suspended?0:seconds);
+   const actor=this.actors[seat],p=poses[seat],peer=poses[(seat+1)%poses.length];actor.apply(suspended?0:seconds,!!reduced,inputs[seat].steer);
+   actor.patrol?.update(seconds,this.simulation.mounted[seat],suspended,!!reduced);
+   if(this.collectDiagnostics){this.panes[seat].syncPatrol?.();this.panes[seat].syncFlight?.();this.panes[seat].syncRider?.();}
    if(actor.cadillac?.ride.road){
     if(!actor.cadillac.ride.riding)actor.cadillac.ride.road.quiet();
     else actor.cadillac.ride.road.audio(!suspended)
@@ -301,11 +380,21 @@ export class CoopSession{
    const car=this.simulation.mounted[seat]?actor.cadillac?.ride:undefined;
    if(car)car.camera(actor.camera,actor.firstPerson,actor.yaw,actor.pitch,seconds,actor.snap||!!reduced);
    else{
-   let yaw=p.headingY+actor.yaw;const eyeHeight=p.footBlend>.5?1.55:1.7;
-   this.cameraTarget.set(p.x,p.y+(actor.firstPerson?eyeHeight:1.3),p.z);
-   if(actor.firstPerson){const mountedModel=this.simulation.mounted[seat]?actor.vehicleModel:undefined;if(mountedModel)mountedModel.eye(this.cameraTarget);this.cameraEye.copy(this.cameraTarget);const cockpitPitch=mountedModel?(mountedModel.choice.vehicle==='corleo'?.35:.12):0;this.cameraTarget.add(new T.Vector3(Math.sin(yaw)*15,-Math.tan(Math.min(1.25,actor.pitch+cockpitPitch))*15,Math.cos(yaw)*15));}
+   const first=actor.cockpitActive,autoChase=actor.firstPerson&&!first;
+   let yaw=p.headingY+(autoChase?0:actor.yaw);const eyeHeight=p.footBlend>.5?1.55:1.7;
+   this.cameraTarget.set(p.x,p.y+(first?eyeHeight:1.3),p.z);
+   const mounted=this.simulation.mounted[seat],cockpit=mounted&&(actor.vehicleModel??actor.hover);
+   if(first){
+    if(mounted&&actor.vehicleModel)actor.vehicleModel.eye(this.cameraTarget);
+    else if(mounted&&actor.hover)this.cameraTarget.fromArray(mounts.hoverbike.eye).applyMatrix4(actor.hover.matrixWorld);
+    this.cameraEye.copy(this.cameraTarget);
+    const cockpitPitch=cockpit?(actor.vehicleModel?.choice.vehicle==='corleo'?.35:.12):0;
+    this.cameraTarget.add(new T.Vector3(Math.sin(yaw)*15,-Math.tan(Math.min(1.25,actor.pitch+cockpitPitch))*15,Math.cos(yaw)*15));
+   }
    else{
-    let distance=4.5,height=1.5+actor.pitch*2;
+    const jetsonTrick=actor.vehicleModel?.jetson&&this.simulation.hovers[seat]?.patrolMoves.active;
+    let distance=jetsonTrick?T.MathUtils.clamp(6.3/actor.camera.aspect,7,13):autoChase?5.7:4.5;
+    let height=autoChase?1.75:1.5+actor.pitch*2;
     if(team.blend>0&&team.offsets[seat]){
      const offset=team.offsets[seat];this.cameraTarget.x+=offset.x*team.blend;this.cameraTarget.y+=offset.y*team.blend;this.cameraTarget.z+=offset.z*team.blend;
      yaw+=Math.atan2(Math.sin(team.heading-yaw),Math.cos(team.heading-yaw))*team.blend;
@@ -316,7 +405,7 @@ export class CoopSession{
     const delta=this.cameraEye.clone().sub(this.cameraTarget),rayDistance=delta.length();delta.normalize();const hit=this.terrain.raycastObstacle(this.cameraTarget,delta,rayDistance,.18);
     if(hit!==null)this.cameraEye.copy(this.cameraTarget).addScaledVector(delta,Math.max(.2,hit-.2));
    }
-   placeCoopCamera(actor.camera,this.cameraEye,this.cameraTarget,seconds,actor.firstPerson,actor.snap,!!reduced,Boolean(this.simulation.mounted[seat]&&actor.vehicleModel));
+   placeCoopCamera(actor.camera,this.cameraEye,this.cameraTarget,seconds,first,actor.snap,!!reduced,!!cockpit);
    if(this.thrustPreview&&!suspended&&!reduced&&!actor.snap&&team.blend===0&&this.simulation.mounted[seat]){
     const vibration=this.simulation.hovers[seat]?.engineVibration??0;if(vibration!==0){actor.camera.rotateZ(vibration);actor.camera.rotateX(vibration*.55);}
    }
@@ -327,7 +416,7 @@ export class CoopSession{
    pane.root.dataset.x=p.x.toFixed(3);pane.root.dataset.y=p.y.toFixed(3);pane.root.dataset.z=p.z.toFixed(3);pane.root.dataset.heading=String(p.headingY);pane.root.dataset.speed=p.speed.toFixed(3);pane.root.dataset.footError=actor.footError().toFixed(5);
    if(this.thrustPreview)pane.root.dataset.flightPhysics=this.simulation.hovers[seat]?.activeThrustProfile??'legacy';
    pane.root.dataset.corleoAction=this.simulation.hovers[seat]?.pose.corleoAction??'';pane.root.dataset.corleoTime=String(this.simulation.hovers[seat]?.pose.corleoTime??0);
-   pane.root.dataset.camera=actor.firstPerson?'first':team.blend>.01?'team':'third';pane.root.dataset.teamCameraBlend=team.blend.toFixed(3);pane.root.dataset.crashBlend=String(p.crashBlend);pane.root.dataset.footBlend=String(p.footBlend);if(actor.firstPerson&&actor.vehicleModel)pane.root.dataset.cameraEyeOffset=actor.camera.position.distanceTo(this.cameraEye).toFixed(5);else delete pane.root.dataset.cameraEyeOffset;
+   pane.root.dataset.camera=actor.cockpitActive?'first':team.blend>.01?'team':'third';pane.root.dataset.teamCameraBlend=team.blend.toFixed(3);pane.root.dataset.crashBlend=String(p.crashBlend);pane.root.dataset.footBlend=String(p.footBlend);if(actor.cockpitActive&&actor.vehicleModel)pane.root.dataset.cameraEyeOffset=actor.camera.position.distanceTo(this.cameraEye).toFixed(5);else delete pane.root.dataset.cameraEyeOffset;
    pane.status.textContent=Math.round(Math.abs(p.speed)*3.6)+' km/h · '+VEHICLES.find(v=>v.id===actor.manifest.vehicleId)!.label+' · Partner '+Math.round(Math.hypot(p.x-peer.x,p.z-peer.z))+' m'+(actor.cadillac?car?' · Gear '+car.sim.gear+(car.road?' · '+car.sprint:''):' · On foot · Return to car':this.simulation.hovers[seat]?this.simulation.mounted[seat]?(actor.manifest.controller==='CorleoController'?' · Ground ride':this.simulation.hovers[seat]!.landed?' · Landed · Takeoff to ride':' · Flying'):' · On foot · Return to bike':'');}
   }
   if(!suspended&&this.lastNow){this.frames.push(now-this.lastNow);if(this.frames.length>300)this.frames.shift();}this.lastNow=suspended?0:now;
@@ -373,7 +462,7 @@ export class CoopSession{
    let hasMirrors=false;
    for(const seat of this.actors.map((_,i)=>i as Seat)){
     const actor=this.actors[seat],p=this.simulation.actors[seat].renderPose,r=glViewport(rects[seat],innerHeight);
-    for(const a of this.actors)a.setFirstPerson(a===actor&&actor.firstPerson);
+    for(const a of this.actors)a.setFirstPerson(a===actor&&actor.cockpitActive);
      // Sample real cockpit attachment and layer visibility in the camera pass,
      // not while another rider's pilot/head visibility is being restored.
      if(this.collectDiagnostics&&actor.vehicleModel?.choice.vehicle==='jetson'){
@@ -382,16 +471,25 @@ export class CoopSession{
       pane.dataset.cockpitVisible=String(state.visible);
       pane.dataset.cockpitLayerCompatible=String(state.compatible);
      }
+    const mirror=this.mirrors[seat];
+    if(!this.simulation.mounted[seat])mirror.bind();
+    else if(actor.cadillac)mirror.bind();
+    else if(actor.hover)mirror.bind(actor.hover,'hoverbike');
+    else if(actor.vehicleModel?.choice.vehicle==='jetson')mirror.bind(actor.vehicleModel.root,'jetson');
+    else mirror.bind();
     renderer.setViewport(r.x,r.y,r.width,r.height);renderer.setScissor(r.x,r.y,r.width,r.height);
     // Per-view culling/light choices happen immediately before each view is drawn.
     // Simulation and time are owned by the one outer loop; never advance them here.
     const worldStart=performance.now();world.update(clock,p.x,p.z,actor.camera,!this.paused&&!this.hooks.blocked());worldMs+=performance.now()-worldStart;
     if(this.actors.length>=3)world.beginSplitView?.(actor.camera);
-    const renderStart=performance.now();const matrixStart=renderStart;this.scene.updateMatrixWorld();matrixMs+=performance.now()-matrixStart;const matrixAuto=this.scene.matrixWorldAutoUpdate;this.scene.matrixWorldAutoUpdate=false;try{renderer.render(this.scene,actor.camera);}finally{this.scene.matrixWorldAutoUpdate=matrixAuto;world.endSplitView?.();}renderMs+=performance.now()-renderStart;this.draws[seat]=renderer.info.render.calls;triangles+=renderer.info.render.triangles;
-    if(crewMirrorsEnabled(actor.manifest.controller,p.footBlend,!!actor.vehicleModel)){
+    const renderStart=performance.now();const matrixStart=renderStart;this.scene.updateMatrixWorld();matrixMs+=performance.now()-matrixStart;const matrixAuto=this.scene.matrixWorldAutoUpdate;this.scene.matrixWorldAutoUpdate=false;try{renderer.render(this.scene,actor.camera);}finally{this.scene.matrixWorldAutoUpdate=matrixAuto;world.endSplitView?.();}
+    if(this.simulation.mounted[seat]&&actor.cadillac){
      hasMirrors=true;
-     drawMirrors(renderer,this.scene,p,'crew',actor.vehicleModel?2.25:1.3,1.22,seat,true);
+     if(!this.paused)drawMirrors(renderer,this.scene,p,'cadillac',3.35,1.22,seat,true);
+    }else if(!this.paused&&crewMirrorsEnabled(actor.manifest.controller,p.footBlend,!!actor.vehicleModel)){
+     hasMirrors=true;mirror.draw(renderer,this.scene,actor.camera,p,true);
     }
+    renderMs+=performance.now()-renderStart;this.draws[seat]=renderer.info.render.calls;triangles+=renderer.info.render.triangles;
    }
    if(!hasMirrors)clearMirrorStatus(renderer.domElement);
   }finally{world.endSplitView?.();world.splitDetail?.(false);if(finishCensus)this.overlay.dataset.drawGroups=JSON.stringify(finishCensus());this.actors.forEach((a,i)=>{a.setFirstPerson(false);a.view.rider.visible=oldVisible[i];});renderer.autoClear=auto;renderer.shadowMap.enabled=shadows;renderer.setScissorTest(scissor);renderer.setScissor(this.savedScissor);renderer.setViewport(this.savedViewport);}
@@ -399,7 +497,7 @@ export class CoopSession{
   if(this.collectDiagnostics){this.overlay.dataset.triangles=String(triangles);this.overlay.dataset.worldMs=worldMs.toFixed(2);this.overlay.dataset.renderMs=renderMs.toFixed(2);this.overlay.dataset.matrixMs=matrixMs.toFixed(2);this.overlay.dataset.shadows=mappedShadows?'mapped':'contact';}
   this.overlay.dataset.drawCalls=String(this.draws.reduce((a,b)=>a+b,0));this.overlay.dataset.renderedViews=String(this.actors.length);
  }
- private releaseActors(){for(const actor of this.actors)actor.dispose();this.actors=[];this.assets?.dispose();this.assets=undefined;this.simulation=undefined;this.readers=undefined;this.teamCameraEnabled=false;this.teamCamera.reset();this.teamCameraButton.setAttribute('aria-pressed','false');this.overlay.dataset.teamCamera='false';}
+ private releaseActors(){for(const m of this.mirrors)m.dispose();this.mirrors=[];for(const actor of this.actors)actor.dispose();this.actors=[];this.assets?.dispose();this.assets=undefined;this.simulation=undefined;this.readers=undefined;this.teamCameraEnabled=false;this.teamCamera.reset();this.teamCameraButton.setAttribute('aria-pressed','false');this.overlay.dataset.teamCamera='false';}
  stop(){
   this.generation++;this.pendingAbort?.abort(new DOMException('Session ended','AbortError'));
   const hadSession=this.active;this.active=false;this.paused=false;this.clear();this.dialog.close();this.releaseActors();for(const pane of this.panes)pane.root.remove();this.panes=[];

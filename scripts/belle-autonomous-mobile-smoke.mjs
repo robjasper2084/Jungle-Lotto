@@ -3,7 +3,7 @@
  * CPU and network emulation. This is NOT physical iPhone/iPad validation,
  * actual battery/thermal testing, or native GPU-performance certification.
  */
-import {visitFleetLandmark} from './belle-fleet-guide.mjs';
+import {assertIslandFleet,waitForFleet,visitFleetLandmark} from './belle-fleet-guide.mjs';
 import assert from 'node:assert/strict';
 import {createReadStream} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -97,20 +97,11 @@ const accessible=async locator=>locator.evaluate(el=>{
   hit:hit===el||el.contains(hit),tag:hit?.tagName??null};
 });
 const validateFleet=state=>{
- assert.equal(state.fleet?.total,4,'Game must retain exactly four ambient road cars');
- assert.equal(state.fleet?.chryslers,1);
- assert.equal(state.fleet?.cadillacs,1);
- assert.equal(state.fleet?.patrols,2);
- assert.deepEqual(state.fleet.cars.map(c=>c.kind).sort(),
-  ['cadillac','chrysler-black','dpd-charger','dpd-utility']);
- assert.deepEqual(state.fleet.cars.filter(c=>c.patrol).map(c=>c.kind).sort(),
-  ['dpd-charger','dpd-utility']);
- assert.equal(state.fleet?.islandOnly,true,'All four road cars must remain on Belle Isle');
+ assertIslandFleet(state.fleet);
  assert.ok(state.fleet?.parkingBays>=2,'At least two terrain-validated parking bays are required');
  assert.ok(state.fleet?.parkingDraws<=2,'All parking asphalt and lines must use <=2 static draw meshes');
  assert.ok(state.fleet?.parkingGeometryBytes<=1.5*1024*1024,
   'Parking meshes must remain below 1.5 MiB of geometry buffers');
- assert.ok(state.fleet?.cars?.length===4);
  assert.equal(state.render.contextLost,false,'No WebGL context loss');
  assert.ok(state.render.webgl&&state.render.canvasWidth>0&&state.render.canvasHeight>0);
  assert.equal(state.graphics.quality,'high','Do not silently downgrade the requested High graphics setting');
@@ -218,8 +209,7 @@ try{
  // Test the real gray Cadillac's user-access trunk control with trusted taps.
  await startRide('cadillac');
  await dismissFirstRideOverlay();
- await page.waitForFunction(()=>window.carTrafficStatus?.()?.total===4,
-  null,{timeout:180000});
+ await waitForFleet(page);
  const initial=await snapshot();
  validateFleet(initial);
  pass('Actual mobile game initializes the black Chrysler, Cadillac, two Detroit patrol cars and one island Jetson patrol',

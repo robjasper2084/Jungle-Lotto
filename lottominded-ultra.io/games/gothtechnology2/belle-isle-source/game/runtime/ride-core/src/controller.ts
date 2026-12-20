@@ -1,3 +1,4 @@
+import {planFallReturn,stepFallReturn} from './fallReturn.ts';
 import {mountedClearance} from './mountedClearance.ts';
 import {interpolateFoot,footFields,footState,stepOnFoot,knockOffOnFoot} from './onFoot.ts';
 import {FallMotion,getUpPose} from './fallMotion.ts';
@@ -19,7 +20,7 @@ export function createPose(){return {
   rollAngle:0,riderRoll:0,riderPitch:0,wheelPitch:0,suspensionOffset:0,
   crouch:0,tuck:0,attack:0,carveStance:0,technicalTurn:0,riderTurnTwist:0,riderLookYaw:0,
   reverseBlend:0,restFactor:0,airBlend:0,airHeight:0,wobble:0,wobbleSway:0,wobbleFight:0,wobbleYaw:0,wobbleRoll:0,
-  crashKind:0,crashTime:0,crashContact:0,crashReach:0,crashAbsorb:0,crashCurl:0,crashHeadTuck:0,crashStagger:0,crashSide:0,crashDirection:0,crashRecovery:0,crashMotion:0,crashBrace:0,crashRelease:0,crashSettle:0,crashLegTuck:0,crashImpactPulse:0,wheelCrashForward:0,wheelCrashLateral:0,crashBlend:0,crashLateral:0,crashDrop:0,crashForward:0,crashTumble:0,crashRoll:0,
+  crashKind:0,crashTime:0,crashContact:0,crashReach:0,crashAbsorb:0,crashCurl:0,crashHeadTuck:0,crashStagger:0,crashSide:0,crashDirection:0,crashRecovery:0,crashMotion:0,crashBrace:0,crashRelease:0,crashSettle:0,crashLegTuck:0,crashImpactPulse:0,wheelCrashForward:0,wheelCrashLateral:0,crashBlend:0,crashLateral:0,crashDrop:0,crashForward:0,crashTumble:0,crashRoll:0,crashAxial:0,
   wheelCrashPop:0,wheelCrashSpin:0,wheelCrashLean:0,
   velocityX:0,velocityZ:0,yawRate:0,turnIntent:0,brakeAmount:0,landingCompression:0,
   takeoffExtension:0,landingAnticipation:0,bodyBob:0,motorLoad:0,tiltback:0,slipAngle:0,rollVelocity:0,
@@ -57,6 +58,7 @@ export class RideController {
   readonly tricks=new SpecialMoves();
   private grounded=true;private groundAge=0;private hopQueue=0;private hopDown=false;
   private hopWindup=0;private pendingCharge=0;
+  private returnPlan:ReturnType<typeof planFallReturn>;
   private combatFallAge=-1;private recoveryAge=-1;private recoveryRest:RidePose|undefined;private crashAge=0;private fallMotion:FallMotion|undefined;private flightYaw=0;private distance=0;private idlePhase=0;
   private counts={hops:0,landings:0,crashes:0,spins:0};
   crashed=false;crashCause='';groundClearance=0;touchedDown=false;
@@ -75,10 +77,12 @@ export class RideController {
   restoreState(state:ReturnType<RideController['captureState']>){
     if(state.version!==1)throw new Error('Incompatible controller state');
     const fields=state.fields as Record<string,any>;
-    if(fields.fallMotion?.initial&&!this.fallMotion)this.fallMotion=new FallMotion(fields.fallMotion.initial,fields.crashCause);
+    if(fields.fallMotion?.initial)this.fallMotion=new FallMotion(fields.fallMotion.initial,fields.crashCause);
     const decode=(v:any):any=>v&&typeof v==='object'?v.__undefined===true?undefined:v.__map?new Map(v.__map.map(([k,x]:[string,unknown])=>[k,decode(x)])):Array.isArray(v)?v.map(decode):Object.fromEntries(Object.entries(v).map(([k,x])=>[k,decode(x)])):v;
     const restore=(target:any,source:any)=>{for(const [k,v] of Object.entries(source)){const current=target[k];if(v&&typeof v==='object'&&!(v as any).__undefined&&!(v as any).__map&&current&&typeof current==='object'&&Object.getPrototypeOf(current)!==Object.prototype){restore(current,v);}else target[k]=decode(v);}};
     restore(this,fields);
+    if(!Object.hasOwn(fields,'returnPlan'))this.returnPlan=undefined;
+    this.pose.crashAxial??=0;this.pose.parkLean??=0;this.pose.parkSpin??=0;
     // Older authoritative snapshots have motor acceleration but no response spring.
     if(!fields.driveResponse)this.driveResponse={value:this.motor,velocity:0};
     // Keep prediction compatible with a still-running pre-MSJ authority. This
@@ -95,7 +99,7 @@ export class RideController {
     this.balance=new BalanceEngine(this.tuning);this.pitch=spring();this.suspension=spring();this.hip=spring();this.arms=spring();
     this.naturalMotion=new NaturalMotionEngine();this.feedback=new RideFeedback();this.tricks.reset();
     this.stoppedFor=0;
-    this.hopWindup=this.pendingCharge=0;this.fallMotion=undefined;this.combatFallAge=-1;this.recoveryAge=-1;this.recoveryRest=undefined;
+    this.hopWindup=this.pendingCharge=0;this.returnPlan=undefined;this.fallMotion=undefined;this.combatFallAge=-1;this.recoveryAge=-1;this.recoveryRest=undefined;
     this.counts={hops:0,landings:0,crashes:0,spins:0};this.grounded=true;this.crashed=false;this.crashCause='';
     this.groundClearance=0;this.touchedDown=false;this.groundAge=0;this.hopQueue=0;this.hopDown=false;
     this.brakeLatch=false;this.reverseReady=false;this.lastLandingImpact=0;this.lastHopCharge=0;this.lastLandingQuality='clean';
@@ -141,17 +145,47 @@ export class RideController {
     this.vx=next.velocityX;this.vz=next.velocityZ;this.velocityY=this.acceleration=0;this.grounded=next.grounded;this.touchedDown=false;this.clearControlResponse();
     return true;
   }
-  private finishRecovery(){const counts={...this.counts},distance=this.distance,origin=this.spawn;this.reset(this.safe);this.spawn=origin;this.counts=counts;this.distance=distance;}
-  private recover(){if(this.recoveryAge>=0)return;if(this.crashed){this.recoveryRest={...this.pose};this.recoveryAge=0;}else this.finishRecovery();}
+  private finishRecovery(){
+    const counts={...this.counts},distance=this.distance,origin=this.spawn;
+    let destination=this.safe;
+    if(this.returnPlan&&this.recoveryRest){
+      const {parkX:x,parkY:y,parkZ:z}=this.returnPlan,rest=this.recoveryRest;
+      const headingY=rest.headingY,position={x,y,z};
+      const ground=this.terrain.sampleGround(x,z,this.ground,y);
+      // Respect an explicit rescue relocation. On clear land stay with the
+      // wheel instead of snapping back to the start of the slide.
+      const local=Math.hypot(this.safe.position.x-rest.x,this.safe.position.z-rest.z)<.1;
+      if(local&&!ground.offCourse&&ground.normal.y>=.88&&Math.abs(ground.height-y)<.1&&
+         mountedClearance(this.terrain,position,{x:Math.sin(headingY),y:0,z:Math.cos(headingY)},3,.35)===null&&
+         [0,Math.PI/2,Math.PI,-Math.PI/2].every(a=>this.terrain.raycastObstacle({x,y:y+1,z},{x:Math.sin(a),y:0,z:Math.cos(a)},.7,.28)===null))
+        destination={position,headingY};
+    }
+    this.reset(destination);this.spawn=origin;this.counts=counts;this.distance=distance;
+  }
+  private recover(){if(this.recoveryAge>=0)return;if(this.crashed){this.recoveryRest={...this.pose};this.returnPlan=planFallReturn(this.recoveryRest,this.terrain);this.recoveryAge=0;}else this.finishRecovery();}
   step(dt:number,input:RideActions){
     const tune=this.tuning;
     if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(dt,1/30);this.touchedDown=false;
     if(this.combatFallAge>=0){this.stepCombatFall(dt,input);return;}
-    if(input.reset&&!(this.combatOnFoot&&this.pose.footMode)){this.walking=footState();this.pose.footMode=this.pose.footBlend=0;this.recover();return;}const p=this.pose;
+    if(input.reset&&this.recoveryAge<0&&!(this.combatOnFoot&&this.pose.footMode)){this.walking=footState();this.pose.footMode=this.pose.footBlend=0;this.recover();return;}const p=this.pose;
     if(stepOnFoot(this.walking,p,this.terrain,dt,{...input,movingDismount:this.combatOnFoot},this.crashed)){
       this.vx=this.vz=this.velocityY=this.acceleration=0;this.clearControlResponse();this.tricks.cancel();this.grounded=p.airHeight<.01;return;
     }
-    if(this.recoveryAge>=0){this.recoveryAge+=dt;getUpPose(this.recoveryRest!,this.recoveryAge/1.8,p,true);p.speed=0;if(this.recoveryAge>=1.8)this.finishRecovery();return;}
+    if(this.recoveryAge>=0){
+      this.recoveryAge+=dt;
+      if(this.returnPlan){
+        const result=stepFallReturn(this.returnPlan,this.recoveryRest!,this.recoveryAge,p,this.terrain,this.ground);
+        if(result==='blocked')this.returnPlan=undefined;
+        if(result!=='moving')this.finishRecovery();
+      }else{
+        const rest=this.recoveryRest!;
+        // With no clear route to a distant wheel, rise in place for rescue.
+        const nearby=Math.hypot(rest.crashForward-rest.wheelCrashForward,rest.crashLateral-rest.wheelCrashLateral)<1.1;
+        getUpPose(rest,this.recoveryAge/1.8,p,nearby);p.speed=0;
+        if(this.recoveryAge>=1.8)this.finishRecovery();
+      }
+      return;
+    }
     const special=this.tricks.beginStep(input.trick||0,this.grounded,this.crashed,p.speed,p.rollAngle,input.steer,dt);
     input={...input,crouch:input.crouch||special.crouch,hop:this.tricks.active?special.hop:input.hop,hopHeld:this.tricks.active?false:input.hopHeld};
     if(this.tricks.active&&this.tricks.phase!=='glide'&&this.tricks.phase!=='settle')input={...input,steer:0};
@@ -169,9 +203,28 @@ export class RideController {
       if(p.y>floor){this.velocityY-=tune.gravity*dt;p.y=Math.max(floor,p.y+this.velocityY*dt);}else p.y=floor;
       this.grounded=p.y<=floor+.001;this.groundClearance=p.airHeight=Math.max(0,p.y-floor);
       // Sweep the body and wheel drift independently; a fall must not teleport through a wall.
-      const sweep=(lateral:number,forward:number)=>{const x=lateral*Math.cos(p.headingY)+forward*Math.sin(p.headingY),z=-lateral*Math.sin(p.headingY)+forward*Math.cos(p.headingY),length=Math.hypot(x,z);
-        if(length<.001)return 1;const hit=this.terrain.raycastObstacle({x:p.x,y:p.y+.55,z:p.z},{x,y:0,z},length+.25,.25);return hit===null?1:clamp((hit-.25)/length,0,1);};
-      const bodySweep=sweep(p.crashLateral,p.crashForward),wheelSweep=sweep(p.wheelCrashLateral,p.wheelCrashForward);
+      const sweep=(lateral:number,forward:number,body:boolean)=>{
+        const x=lateral*Math.cos(p.headingY)+forward*Math.sin(p.headingY),z=-lateral*Math.sin(p.headingY)+forward*Math.cos(p.headingY),length=Math.hypot(x,z);
+        if(length<.001)return 1;
+        // Terrain returns metres along a unit ray. Overlap the upright and
+        // tucked volumes so a rail cannot slip between the two postures.
+        const direction={x:x/length,y:0,z:z/length};
+        const radius=body?.32+.13*p.crashRelease:.25;
+        const fall=this.fallMotion!,key=body?'bodyLimit':'wheelLimit';
+        let clear=Math.min(length,fall[key]??length);
+        const check=(height:number)=>{
+          const hit=this.terrain.raycastObstacle({x:p.x,y:p.y+height,z:p.z},direction,clear+radius,radius);
+          if(hit!==null&&hit-radius<clear)fall[key]=clear=clamp(hit-radius,0,clear);
+        };
+        if(body){
+          const rise=1-p.crashContact;
+          check(.48+.13*rise);
+          if(rise>.05&&clear>0)check(.48+.62*rise);
+          if(rise>.05&&clear>0)check(.48+1.13*rise);
+        }else check(.55);
+        return clear/length;
+      };
+      const bodySweep=sweep(p.crashLateral,p.crashForward,true),wheelSweep=sweep(p.wheelCrashLateral,p.wheelCrashForward,false);
       p.crashLateral*=bodySweep;p.crashForward*=bodySweep;p.wheelCrashLateral*=wheelSweep;p.wheelCrashForward*=wheelSweep;
       return;
     }
@@ -184,8 +237,12 @@ export class RideController {
     const plantX=p.x+Math.cos(p.headingY)*.39+Math.sin(p.headingY)*.035,plantZ=p.z-Math.sin(p.headingY)*.39+Math.cos(p.headingY)*.035;
     this.terrain.sampleGround(plantX,plantZ,this.ahead,p.y);
     const safePlant=Math.abs(this.ahead.height-this.ground.height)<.08&&!this.ahead.offCourse;
-    p.stopFoot=damp(p.stopFoot,this.stoppedFor>.45&&safePlant?1:0,resting?7:24,dt);
-    if(p.stopFoot<.001)p.stopFoot=0;
+    // Progress in step time, then ease both contacts. An exponential
+    // release lifted the hip by a third of the step in the first 60 Hz frame.
+    const planting=this.stoppedFor>.45&&safePlant;
+    const phase=.5-Math.sin(Math.asin(clamp(1-2*p.stopFoot,-1,1))/3);
+    const step=clamp(phase+(planting?dt/.38:-dt/.245),0,1);
+    p.stopFoot=step*step*(3-2*step);
     p.stopFootX=plantX;p.stopFootY=this.ahead.height;p.stopFootZ=plantZ;
     if(absSpeed<.08&&throttle>=-.05){this.reverseReady=true;this.brakeLatch=false;}
     let requested=0;

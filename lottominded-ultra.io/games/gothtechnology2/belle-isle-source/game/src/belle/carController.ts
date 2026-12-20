@@ -37,6 +37,10 @@ function steerCar(current:number,axis:number,speed:number,grip:number,dt:number)
   return approach(current,reversing?0:target,Math.min(rate*dt,delta<.0005?delta:eased));
 }
 
+// Player-only tuning in m/s, m/s² and watts per kilogram. The electric
+// unit maintains launch torque longer before it becomes power limited.
+// Autonomous patrols stay under the road traffic manager's limits.
+const machE={topSpeed:100*.44704,launch:8.4,powerPerKg:210,wheelbase:2.985};
 export class CarController {
   pose:CarPose;
   gear:CarGear='P';
@@ -54,7 +58,11 @@ export class CarController {
   private reverseHold=0;
   private autoReverse=false;
   readonly terrain:CarGround;
-  constructor(terrain:CarGround,spawn:{x:number;z:number;heading:number}) {
+  private readonly drive?:typeof machE;
+  readonly topSpeed:number;
+  constructor(terrain:CarGround,spawn:{x:number;z:number;heading:number},vehicle?:string) {
+    this.drive=vehicle==='patrol'?machE:undefined;
+    this.topSpeed=this.drive?.topSpeed??CAR.topSpeed;
     this.terrain=terrain;
     this.pose={...spawn,y:terrain.height(spawn.x,spawn.z),speed:0,steering:0,pitch:0,roll:0,distance:0};
   }
@@ -102,7 +110,7 @@ export class CarController {
     // Include every corner even at full speed and steering lock. The query
     // lasts only for this synchronous advance so new obstacles take effect immediately.
     const width=Math.max(Math.hypot(CAR.halfLength,CAR.halfWidth)+footprintMargin,CAR.halfLength+CAR.halfWidth+.15);
-    const reach=CAR.topSpeed*elapsed+width+1e-8;
+    const reach=this.topSpeed*elapsed+width+1e-8;
     const clearance=this.terrain.footprintClearance?.(this.pose.x,this.pose.z,reach);
     for(let i=0;i<steps;i++){
       this.step(dt,input,clearance,handling);
@@ -129,7 +137,9 @@ export class CarController {
     this.engineLoad=gas;
     if(this.gear==='P')brake=1;
     this.braking=brake>.02||input.handbrake||this.gear==='P';
+    const wheelbase=this.drive?.wheelbase??CAR.wheelbase;
     p.steering=steerCar(p.steering,input.steer,p.speed,handling?.steering??1,dt);
+    if(this.drive){const limit=Math.atan2(10.5*wheelbase,p.speed*p.speed);p.steering=clamp(p.steering,-limit,limit);}
     // Pin the front brakes at a standstill. At speed, steering into
     // the handbrake breaks rear traction while momentum carries the car.
     const forward=this.engine&&this.gear==='D';
@@ -142,14 +152,17 @@ export class CarController {
     this.wheelspin=approach(this.wheelspin,burnout?gas:0,dt*(burnout?3:gas>0?1.45:4));
     this.locked=input.handbrake&&Math.abs(p.speed)>3&&gas<.1;
     const sign=this.gear==='R'?-1:1,top=sign<0?CAR.reverseSpeed:CAR.topSpeed;
-    let next=p.speed+sign*gas*(.72+.28*gas)*3.15*(handling?.torque??1)*Math.max(.15,1-Math.abs(p.speed)/top)*dt;
+    const thrust=this.drive&&sign>0
+      ?Math.min(this.drive.launch,this.drive.powerPerKg/Math.max(1,Math.abs(p.speed)))
+      :3.15*(handling?.torque??1)*Math.max(.15,1-Math.abs(p.speed)/top);
+    let next=p.speed+sign*gas*(.72+.28*gas)*thrust*dt;
     const resistance=.16+Math.abs(p.speed)*.025+p.speed*p.speed*.0014;
     const handDrag=sideways?3.8:input.handbrake?13:0;
     next=burnout?0:approach(next,0,(resistance+brake*8.5+handDrag)*dt);
-    next=clamp(next,-CAR.reverseSpeed,CAR.topSpeed);
+    next=clamp(next,-CAR.reverseSpeed,this.topSpeed);
     if(Math.abs(next)<.025&&!gas)next=0;
     if(Math.abs(next)<.25)this.driftAngle=0;
-    const yawRate=next/CAR.wheelbase*Math.tan(p.steering)+this.driftAngle*1.32;
+    const yawRate=next/wheelbase*Math.tan(p.steering)+this.driftAngle*1.32;
     const heading=p.heading+yawRate*dt;
     const mid=p.heading+yawRate*dt*.5-this.driftAngle;
     const nx=p.x+Math.sin(mid)*next*dt,nz=p.z+Math.cos(mid)*next*dt;

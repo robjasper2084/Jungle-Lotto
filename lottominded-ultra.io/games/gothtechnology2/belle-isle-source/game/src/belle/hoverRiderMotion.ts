@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {RiderPresence,articulationStrength} from './riderPresence.ts';
 import type {HoverPose} from './hoverController.ts';
+import {fitHoverGrips,addFingerCurl,fitGloveVolume,FITTED_WRIST,type GripPressure} from './hoverGrip.ts';
 
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const damp=(value:number,target:number,rate:number,dt:number)=>target+(value-target)*Math.exp(-rate*dt);
@@ -62,7 +63,7 @@ export class HoverRiderMotion {
 }
 
 interface BoneRest {bone:T.Bone;position:T.Vector3;quaternion:T.Quaternion;scale:T.Vector3}
-interface Limb {upper:T.Bone;lower:T.Bone;end:T.Bone;anchor:T.Object3D;clavicle?:T.Bone;contact:T.Vector3;orientation:T.Quaternion}
+interface Limb {upper:T.Bone;lower:T.Bone;end:T.Bone;anchor:T.Object3D;clavicle?:T.Bone;wristBind?:T.Quaternion;contact:T.Vector3;orientation:T.Quaternion}
 type RigParts={seat:T.Object3D;hips:T.Bone;spine:T.Bone;chest:T.Bone;head:T.Bone;arms:[Limb,Limb];legs:[Limb,Limb];bones:T.Bone[]};
 export interface HoverRiderDiagnostics extends HoverRiderPose {handError:number;footError:number;contacts:number}
 
@@ -81,6 +82,12 @@ export class HoverRiderRig {
  readonly diagnostics:HoverRiderDiagnostics={lean:0,pitch:0,compression:0,headPitch:0,headRoll:0,look:0,handError:0,footError:0,contacts:0};
  private rests:BoneRest[];
  private model:T.Object3D;private parts:RigParts;
+ private gloves?:T.SkinnedMesh;
+ private readonly fittedGeometry:T.BufferGeometry[]=[];
+ dispose(){for(const g of this.fittedGeometry)g.dispose();this.fittedGeometry.length=0;}
+ private bank=0;
+ private brace=0;
+ private turn=0;
  private hipsRest:T.Vector3;
  private hipsScale=1;
  private v0=new T.Vector3();private v1=new T.Vector3();private v2=new T.Vector3();private v3=new T.Vector3();private v4=new T.Vector3();private v5=new T.Vector3();private v6=new T.Vector3();private v7=new T.Vector3();
@@ -89,15 +96,216 @@ export class HoverRiderRig {
  private constructor(model:T.Object3D,parts:RigParts){
   this.model=model;this.parts=parts;
   this.rests=parts.bones.map(bone=>({bone,position:bone.position.clone(),quaternion:bone.quaternion.clone(),scale:bone.scale.clone()}));
-  // The hips joint sits above and just ahead of the saddle contact on this mesh.
+  // The export marker is above the nose of the saddle. On the fitted
+  // bike, centre the pelvis over the flat cushion behind the tank.
   const saddle=parts.seat.getWorldPosition(this.v0);
-  const offset=this.v1.set(0,.045,.075).applyQuaternion(model.getWorldQuaternion(this.q0));
-  this.hipsRest=parts.hips.parent!.worldToLocal(saddle.add(offset)).clone();
+  if(fitHoverGrips(model)){
+   parts.seat.localToWorld(saddle.set(0,-.030,-.160));
+  }else{
+   saddle.add(this.v1.set(0,.045,.075).applyQuaternion(model.getWorldQuaternion(this.q0)));
+  }
+  this.hipsRest=parts.hips.parent!.worldToLocal(saddle).clone();
   this.hipsScale=parts.hips.parent!.getWorldScale(this.v0).y;
   for(const chain of [...parts.arms,...parts.legs]){
    chain.orientation.copy(chain.anchor.getWorldQuaternion(this.q0)).invert().multiply(chain.end.getWorldQuaternion(this.q1));
    if(this.calibrateContact(chain,parts.legs.includes(chain)))this.diagnostics.contacts++;
   }
+  this.fitGloves();
+  if(this.gloves){
+   // Pitch each boot around the calibrated contact, so the toe follows
+   // the slight slope of the board while retaining the heel pivot.
+   const slope=this.q0.setFromAxisAngle(this.v0.set(1,0,0),.060);
+   for(const leg of parts.legs)leg.orientation.premultiply(slope);
+   this.apply(this.motion.pose);
+   this.fitSeatedClothing();
+  }
+ }
+ /** Fit the inner trouser panels to the measured saddle crown and side
+  * fairings once, in the seated rest pose. Transfer the adjustment back
+  * to the bind mesh so the folds move with the thigh and shin bones. */
+ private fitSeatedClothing(){
+  const mesh=this.model.getObjectByName('Hero_Body') as T.SkinnedMesh;
+  if(!mesh?.isSkinnedMesh)return;
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+  const local=new T.Matrix4().copy(this.model.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const root=local.clone().multiply(mesh.bindMatrixInverse);
+  mesh.skeleton.update();
+  const palette=mesh.skeleton.boneMatrices;
+  if(!palette)return;
+  const axes=mesh.skeleton.bones.map((_,i)=>{
+   const pose=new T.Matrix4().fromArray(palette,i*16);
+   return new T.Matrix3().setFromMatrix4(pose.premultiply(root).multiply(mesh.bindMatrix));
+  });
+  const leg=mesh.skeleton.bones.map(b=>boneName(b).startsWith('Thigh_')?1:boneName(b).startsWith('Shin_')?2:0);
+  const delta=new T.Vector3(),point=new T.Vector3(),blend=new T.Matrix3();
+  const smooth=T.MathUtils.smoothstep;
+  for(let i=0;i<position.count;i++){
+   const bone=leg[skinIndex.getX(i)];
+   if(!bone)continue;
+   mesh.getVertexPosition(i,point).applyMatrix4(local);
+   const x=Math.abs(point.x),y=point.y,z=point.z;
+   delta.set(0,0,0);
+   if(bone===1&&x<.21&&z<-.19&&y<.86){
+    const crown=.786-1.95*x*x+.019*smooth(z,-.33,-.22);
+    const influence=(1-smooth(x,.135,.21))*(1-smooth(z,-.25,-.19));
+    delta.y=Math.max(0,crown-y+.18*(y-.69))*influence;
+   }else if(bone===2&&x<.37&&y>.35&&y<.68){
+    const fairing=.339+.26*(x-.295);
+    const influence=smooth(y,.35,.44)*(1-smooth(y,.575,.68));
+    delta.x=Math.sign(point.x)*Math.max(0,fairing-x)*influence;
+   }
+   if(delta.lengthSq()<1e-10)continue;
+   blend.elements.fill(0);
+   for(let j=0;j<4;j++){
+    const weight=skinWeight.getComponent(i,j);
+    if(!weight)continue;
+    const transform=axes[skinIndex.getComponent(i,j)].elements;
+    for(let k=0;k<9;k++)blend.elements[k]+=transform[k]*weight;
+   }
+   delta.applyMatrix3(blend.invert());
+   point.fromBufferAttribute(position,i).add(delta);
+   position.setXYZ(i,point.x,point.y,point.z);
+  }
+  mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+ }
+ /** Exporter L/R is reversed. Use the matched handle, including in cockpit view. */
+ elbow(side:number){
+  const [a,b]=this.parts.arms;
+  return (a.anchor.position.x*side>0?a:b).lower;
+ }
+ /** Align the measured jacket cap and elbow crease to the socket and hinge.
+  * The export scaled the bone offsets but left the suit in model units.
+  * Adjust each instance's bind transforms once instead of compressing a
+  * strip of fabric above the elbow on every sleeve. */
+ private fitJacket(mesh:T.SkinnedMesh){
+  const {arms,chest}=this.parts;
+  const panels=['Hero_Head','Hero_Body','Hero_UpperArms','Hero_Arms'].map(n=>this.model.getObjectByName(n) as T.SkinnedMesh);
+  const skin=mesh.skeleton;
+  if(!panels.every(p=>p?.isSkinnedMesh&&p.geometry.attributes.skinIndex&&p.geometry.attributes.skinWeight))return false;
+  const bind=(b:T.Bone)=>skin.boneInverses[skin.bones.indexOf(b)].clone().invert();
+  const relative=(b:T.Bone)=>new T.Quaternion().setFromRotationMatrix(
+   new T.Matrix4().extractRotation(bind(b.parent as T.Bone).invert().multiply(bind(b))));
+  const rest=(b:T.Bone)=>this.rests.find(r=>r.bone===b)!;
+  for(const arm of arms){
+   if(!arm.clavicle)continue;
+   // The socket belongs inside the deltoid. Keep its distance to the
+   // sternum fixed so protraction moves the whole shoulder together.
+   rest(arm.clavicle).position.add(new T.Vector3(0,.124,.011));
+   rest(arm.upper).position.multiplyScalar(1.095);
+   rest(arm.upper).quaternion.copy(relative(arm.upper));
+   rest(arm.lower).quaternion.copy(relative(arm.lower));
+   arm.wristBind=relative(arm.end);
+  }
+  const indices=(side:number)=>{
+   const arm=arms.find(a=>a.anchor.position.x*side>0)!;
+   return [chest,arm.upper,arm.lower,arm.end].map(j=>skin.bones.indexOf(j));
+  };
+  const sides=[indices(-1),indices(1)];
+  const smooth=T.MathUtils.smoothstep;
+  for(const panel of panels){
+   panel.geometry=panel.geometry.clone();this.fittedGeometry.push(panel.geometry);
+   const {position,skinIndex,skinWeight}=panel.geometry.attributes;
+   const sleeve=panel===panels[2]||panel===mesh;
+   const tint=panel===mesh?new T.BufferAttribute(new Float32Array(position.count*3),3):undefined;
+   for(let i=0;i<position.count;i++){
+    const signed=position.getX(i),x=Math.abs(signed),y=position.getY(i),z=position.getZ(i);
+    const [torso,shoulder,elbow,wrist]=sides[signed>0?1:0];
+    // All four primitives share this field, including the vest's yoke.
+    // Keep neck motion out of the coat and blend the arm into the chest.
+    const amount=sleeve?1:smooth(x,.086,.157)*smooth(y,1.23,1.36)*(1-smooth(y,1.645,1.724));
+    if(!amount)continue;
+    const along=.716*(x-.445)-.698*(y-1.32);
+    const lower=smooth(along,-.113,.105);
+    const arm=smooth(x,.172,.364);
+    const cuff=.6*x-y+.45*z+.820;
+    const hand=sleeve?smooth(cuff,-.035,.037):0;
+    // Only the officer's glove material enables these colors. Keep the
+    // same cloth weave and shading on both sides of the split elbow.
+    if(tint){
+     const glove=smooth(cuff,-.033,-.009);
+     tint.setXYZ(i,1-.98*glove,1-.92*glove,1-.80*glove);
+    }
+    if(amount<1){
+     // Preserve the existing skin along the collar and sides.
+     let best=0;
+     for(let j=0;j<4;j++){
+      if(skinIndex.getComponent(i,j)===torso){best=j;break;}
+      if(skinWeight.getComponent(i,j)<skinWeight.getComponent(i,best))best=j;
+     }
+     skinIndex.setComponent(i,best,torso);
+     let sum=0;
+     for(let j=0;j<4;j++)if(j!==best){
+      const w=skinWeight.getComponent(i,j)*(1-amount);skinWeight.setComponent(i,j,w);sum+=w;
+     }
+     skinWeight.setComponent(i,best,1-sum);
+    }else{
+     skinIndex.setXYZW(i,torso,shoulder,elbow,wrist);
+     skinWeight.setXYZW(i,1-arm,arm*(1-lower),arm*lower*(1-hand),arm*lower*hand);
+    }
+    const cap=smooth(x,.16,.323)*smooth(y,1.427,1.599)*(1-smooth(y,1.628,1.72));
+    if(cap)position.setY(i,y-.029*cap);
+    if(sleeve){
+     // Follow the forearm centreline as the jacket narrows to the glove.
+     const taper=smooth(along,.012,.248)*(1-hand);
+     position.setXYZ(i,signed-Math.sign(signed)*.014*taper,position.getY(i)+.013*taper,z-.074*taper);
+    }
+   }
+   if(tint)panel.geometry.setAttribute('color',tint);
+   panel.geometry.computeBoundingSphere();panel.geometry.computeBoundingBox();
+  }
+  for(const skeleton of new Set(panels.map(p=>p.skeleton))){
+   skeleton.boneInverses=skeleton.boneInverses.slice();
+   for(const side of [-1,1]){
+    const [,upper,lower]=sides[side>0?1:0];
+    for(const [joint,x,y,z] of [[upper,.231,1.523,-.19],[lower,.438,1.32,-.19]]){
+     const origin=skeleton.boneInverses[joint].clone().invert();
+     skeleton.boneInverses[joint]=origin.setPosition(side*x,y,z).invert();
+    }
+   }
+  }
+  return true;
+ }
+ private fitGloves(){
+  const mesh=this.model.getObjectByName('Hero_Arms') as T.SkinnedMesh|undefined;
+  if(!mesh?.isSkinnedMesh||mesh.geometry.morphAttributes.position)return;
+  if(!mesh.geometry.attributes.skinIndex||!mesh.geometry.attributes.skinWeight||!mesh.geometry.attributes.normal)return;
+  if(!this.parts.arms.every(arm=>mesh.skeleton.bones.includes(arm.end)))return;
+  if(!this.fitJacket(mesh))return;
+  const {skinIndex,skinWeight}=mesh.geometry.attributes;
+  const gloves=this.parts.arms.map(arm=>{
+   const index=mesh.skeleton.bones.indexOf(arm.end),side=Math.sign(arm.anchor.position.x);
+   const toWrist=mesh.skeleton.boneInverses[index].clone().multiply(mesh.bindMatrix);
+   // Knuckle row runs down bind-space Z in this asset. Align it to the
+   // fitted bar's local axle before solving the wrist behind the grip.
+   const row=new T.Vector3(0,0,1).transformDirection(toWrist).applyQuaternion(arm.orientation);
+   const axle=new T.Vector3(1,0,0);
+   arm.orientation.premultiply(new T.Quaternion().setFromUnitVectors(row,new T.Vector3(-side,0,0)));
+   arm.orientation.premultiply(new T.Quaternion().setFromAxisAngle(axle,-.234));
+   const scale=arm.end.getWorldScale(new T.Vector3()).divide(arm.anchor.getWorldScale(new T.Vector3()));
+   const offset=arm.contact.clone().multiply(scale).applyQuaternion(arm.orientation).negate();
+   // Use the same cuff centre in both views. In this export the hand's
+   // weighted bounds include the jacket and pull the wrist below the grip.
+   const wrist=new T.Vector3(...FITTED_WRIST);
+   arm.contact.copy(wrist).negate().applyQuaternion(arm.orientation.clone().invert()).divide(scale);
+   const toGrip=new T.Matrix4().compose(wrist,arm.orientation,scale).multiply(toWrist);
+   const weight=(i:number)=>{
+    for(let j=0;j<4;j++)if(skinIndex.getComponent(i,j)===index)return skinWeight.getComponent(i,j);
+    return 0;
+   };
+   fitGloveVolume(mesh,toGrip,weight,offset.sub(wrist));
+   return {side,toGrip,weight};
+  });
+  // Absolute morphs must share the fitted rest pose on both sides.
+  for(const {side,toGrip,weight} of gloves)addFingerCurl(mesh,side>0?'right':'left',toGrip,weight);
+  mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+  // Fit the sleeve once in the rest pose. Cancel the scale at the wrist
+  // so the hand keeps its fitted volume and both contacts remain invariant.
+  const sleeveFit=0.94;
+  for(const arm of this.parts.arms){
+   this.rests.find(r=>r.bone===arm.upper)!.scale.multiplyScalar(sleeveFit);
+   this.rests.find(r=>r.bone===arm.end)!.scale.multiplyScalar(1/sleeveFit);
+  }
+  this.gloves=mesh;
  }
  static create(model:T.Object3D){
   const bones:T.Bone[]=[],objects:T.Object3D[]=[];model.updateMatrixWorld(true);
@@ -137,11 +345,22 @@ export class HoverRiderRig {
   if(foot)point.y=bounds.min.y+(bounds.max.y-bounds.min.y)*.05;
   chain.contact.copy(chain.end.worldToLocal(point));return true;
  }
- reset(p:HoverPose,landed:boolean){this.motion.reset(p,landed);this.presence.reset();this.apply(this.motion.pose,0);}
+ reset(p:HoverPose,landed:boolean){this.bank=this.brace=this.turn=0;this.gloves?.morphTargetInfluences?.fill(0);this.motion.reset(p,landed);this.presence.reset();this.apply(this.motion.pose,0);}
  suspend(){this.motion.suspend();}
- update(dt:number,p:HoverPose,landed:boolean,steer:number,running:boolean,reducedMotion:boolean){
+ update(dt:number,p:HoverPose,landed:boolean,steer:number,running:boolean,reducedMotion:boolean,pressure?:GripPressure){
   const base=this.motion.update(dt,p,landed,steer,running,reducedMotion);
   this.presence.update(dt,base,p,running,reducedMotion);
+  if(reducedMotion||!finitePose(p))this.bank=this.brace=this.turn=0;
+  else if(running&&Number.isFinite(dt)){
+   const elapsed=clamp(dt,0,.12);
+   this.bank=damp(this.bank,landed?0:clamp(p.roll/.34,-1,1),11,elapsed);
+   this.turn=damp(this.turn,Number.isFinite(steer)?clamp(steer,-1,1):0,13,elapsed);
+   // Brace on deceleration or landing. Release more slowly than the fork settles.
+   const load=clamp(base.compression*12+Math.max(0,base.pitch-.055)*5,0,1);
+   this.brace=damp(this.brace,load,load>this.brace?14:6,elapsed);
+  }
+  const values=this.gloves?.morphTargetInfluences,indices=this.gloves?.morphTargetDictionary;
+  if(running&&values&&indices){values[indices.left]=pressure?.left??0;values[indices.right]=pressure?.right??0;}
   this.apply(base,1);
   // Never stretch a limb to obtain a stronger pose. Keep the original IK as the fallback.
   for(let attempt=0;attempt<2;attempt++){
@@ -157,13 +376,15 @@ export class HoverRiderRig {
   const headPitch=T.MathUtils.lerp(base.headPitch,a.headPitch,strength),headRoll=T.MathUtils.lerp(base.headRoll,a.headRoll,strength),look=T.MathUtils.lerp(base.look,a.look,strength);
   for(let i=0;i<this.rests.length;i++){const r=this.rests[i];r.bone.position.copy(r.position);r.bone.quaternion.copy(r.quaternion);r.bone.scale.copy(r.scale);}
   const {hips,spine,chest,head,arms,legs}=this.parts;
-  hips.position.x=this.hipsRest.x-hipLean*(.025+.02*strength)/this.hipsScale;
-  hips.position.y=this.hipsRest.y-Math.min(compression,.012)/this.hipsScale;
+  const fitted=this.gloves?strength:0;
+  const shift=this.bank*fitted,brace=this.brace*fitted,turn=this.turn*fitted;
+  hips.position.x=this.hipsRest.x-(hipLean*(.025+.02*strength)+shift*.015)/this.hipsScale;
+  hips.position.y=this.hipsRest.y-Math.min(compression,this.gloves?.005:.012)/this.hipsScale;
   hips.position.z=this.hipsRest.z+pitch*.03/this.hipsScale;
-  this.rotate(hips,0,a.hipYaw*strength,hipLean*.08);
-  this.rotate(spine,.10+pitch*.55,0,chestLean*.52);
-  this.rotate(chest,pitch*.45+a.breath*strength,(a.chestYaw-a.hipYaw)*strength,chestLean*.40);
-  this.rotate(head,headPitch,look,headRoll);
+  this.rotate(hips,0,a.hipYaw*strength-.023*turn,hipLean*.08+.016*shift);
+  this.rotate(spine,.10+pitch*.55+.05*brace,0,chestLean*.52+this.bank*.055*strength);
+  this.rotate(chest,pitch*.45+a.breath*(strength+fitted)+.022*brace,(a.chestYaw-a.hipYaw)*strength-.045*turn,chestLean*.40+.016*shift);
+  this.rotate(head,headPitch-.055*brace-a.breath*fitted,look-.075*turn,headRoll-.043*shift);
   this.model.updateMatrixWorld(true);
   let handError=0,footError=0;
   for(let i=0;i<2;i++)handError=Math.max(handError,this.solve(arms[i]));
@@ -183,18 +404,45 @@ export class HoverRiderRig {
   if(l1<1e-6||l2<1e-6||distance<1e-6)return distance;
   const reach=clamp(distance,Math.abs(l1-l2)+1e-5,l1+l2-1e-5);
   this.v3.copy(this.target).sub(this.v0).normalize();
-  // Use the authored elbow/knee plane as the pole; bending never switches to
-  // the opposite side when a hand approaches full extension.
-  this.v4.copy(this.v1).sub(this.v0);this.v4.addScaledVector(this.v3,-this.v4.dot(this.v3));
+  // Project down and back in bike space. This keeps the elbows near the
+  // ribs even while the handlebar and the shoulder line turn independently.
+  if(chain.clavicle&&this.gloves){
+   const side=Math.sign(anchor.position.x);
+   this.v4.set(side*.22,-.65,-1).applyQuaternion(this.model.getWorldQuaternion(this.q0));
+  }else if(this.gloves){
+   // Guide the knees around the cowling. The inside knee opens into
+   // the turn and the outside leg loads the board without foot slip.
+   const side=Math.sign(anchor.position.x);
+   const flare=1.16-side*(this.bank*.16+this.turn*.04)+this.brace*.095;
+   this.v4.set(side*flare,-.055*this.brace,1).applyQuaternion(this.model.getWorldQuaternion(this.q0));
+  }else this.v4.copy(this.v1).sub(this.v0);
+  this.v4.addScaledVector(this.v3,-this.v4.dot(this.v3));
   if(this.v4.lengthSq()<1e-10){this.v4.set(0,0,1).applyQuaternion(upper.getWorldQuaternion(this.q0));this.v4.addScaledVector(this.v3,-this.v4.dot(this.v3));}
   this.v4.normalize();
+  if(chain.clavicle)this.v4.applyAxisAngle(this.v3,this.bank*(this.gloves?.08:.21));
   const along=(l1*l1-l2*l2+reach*reach)/(2*reach),height=Math.sqrt(Math.max(0,l1*l1-along*along));
   this.v5.copy(this.v0).addScaledVector(this.v3,along).addScaledVector(this.v4,height);
   this.v6.copy(this.v1).sub(this.v0).normalize();this.v7.copy(this.v5).sub(this.v0).normalize();
-  this.q0.setFromUnitVectors(this.v6,this.v7);upper.getWorldQuaternion(this.q1);this.q0.multiply(this.q1);this.setWorldQuaternion(upper,this.q0);
+  this.q0.setFromUnitVectors(this.v6,this.v7);upper.getWorldQuaternion(this.q1);this.q0.multiply(this.q1);
+  if(chain.wristBind){
+   // A small outward roll opens the inside of the elbow. Combine it with
+   // the shoulder swing before updating the child bones.
+   this.q0.premultiply(this.q1.setFromAxisAngle(this.v7,Math.sign(anchor.position.x)*.174));
+  }
+  this.setWorldQuaternion(upper,this.q0);
   lower.getWorldPosition(this.v1);end.getWorldPosition(this.v2);
   this.v6.copy(this.v2).sub(this.v1).normalize();this.v7.copy(this.v0).addScaledVector(this.v3,reach).sub(this.v1).normalize();
-  this.q0.setFromUnitVectors(this.v6,this.v7);lower.getWorldQuaternion(this.q1);this.q0.multiply(this.q1);this.setWorldQuaternion(lower,this.q0);
+  this.q0.setFromUnitVectors(this.v6,this.v7);lower.getWorldQuaternion(this.q1);this.q0.multiply(this.q1);
+  if(chain.wristBind){
+   // The hand stays aligned to the grip. Project only relative palm roll
+   // onto the forearm axis, keeping bend and sideways motion at the wrist.
+   this.q1.copy(this.q0);
+   this.q0.copy(this.q1).multiply(chain.wristBind).invert().premultiply(this.desiredOrientation);
+   const dot=this.q0.x*this.v7.x+this.q0.y*this.v7.y+this.q0.z*this.v7.z;
+   const roll=2*Math.atan2(this.q0.w<0?-dot:dot,Math.abs(this.q0.w));
+   this.q0.setFromAxisAngle(this.v7,clamp(.429*roll,-.62,.62)).multiply(this.q1);
+  }
+  this.setWorldQuaternion(lower,this.q0);
   this.setWorldQuaternion(end,this.desiredOrientation);
   this.v0.copy(chain.contact);end.localToWorld(this.v0);
   return this.v0.distanceTo(this.anchorPosition);

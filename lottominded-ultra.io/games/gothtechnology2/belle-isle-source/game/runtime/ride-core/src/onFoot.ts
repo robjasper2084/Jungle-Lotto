@@ -6,7 +6,7 @@ import {msjLocomotionState,resetMsjLocomotion,stepMsjLocomotion} from './msjLoco
 import {stepPronePhase,proneTravelWeight} from './kimodoProneTiming.ts';
 
 export const FOOT_SPEED={walk:2.35,run:5.4,reverse:2.05,reverseRun:3.8} as const;
-export const footFields=()=>({footEvade:0,footEvadeDir:0,footVault:0,footMode:0,footBlend:0,footPhase:0,footCycle:0,footTime:0,footMountTime:0,footJump:0,footCrouch:0,footProne:0,footStagger:0,footLean:0,parkX:0,parkY:0,parkZ:0,parkHeading:0});
+export const footFields=()=>({footEvade:0,footEvadeDir:0,footVault:0,footMode:0,footBlend:0,footPhase:0,footCycle:0,footTime:0,footMountTime:0,footJump:0,footCrouch:0,footProne:0,footStagger:0,footLean:0,parkX:0,parkY:0,parkZ:0,parkHeading:0,parkLean:0,parkSpin:0});
 export type FootPose=ReturnType<typeof footFields>&{x:number;y:number;z:number;headingY:number;speed:number;airHeight:number;airBlend:number;velocityX:number;velocityZ:number;rollAngle:number;groundPitch:number;groundRoll:number;stopFoot:number};
 export const footState=()=>({...msjLocomotionState(),legacyLocomotion:false,vaultAge:-1,vaultLift:0,vaultLatch:false,vaultFromX:0,vaultFromY:0,vaultFromZ:0,vaultToX:0,vaultToY:0,vaultToZ:0,recoverFor:0,mode:0,age:0,latch:false,jumpLatch:false,vy:0,turn:0,fromX:0,fromY:0,fromZ:0,fromHeading:0,toX:0,toY:0,toZ:0,phase:0,time:0,land:0,carryX:0,carryZ:0,stagger:0});
 export type FootActions={throttle:number;steer:number;facingYaw?:number;hop?:boolean;hopHeld?:boolean;crouch?:boolean;prone?:boolean;run?:boolean;lean?:number;dismount?:boolean;instantDismount?:boolean;recover?:boolean;movingDismount?:boolean;mountBlocked?:boolean;interruptMount?:boolean;evade?:number;evadeSpeed?:number;evadeProgress?:number;vault?:boolean;quickMount?:boolean};

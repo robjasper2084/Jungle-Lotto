@@ -7,6 +7,8 @@ import type {GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {ElmwoodCompanion} from '../detroit/elmwood-companion.ts';
 import {DogView} from '../detroit/dog-view.ts';
 import {CompanionSurface,drying} from './companionSurface.ts';
+import {DogFetch} from './dogFetch.ts';
+import {GoSwim} from './goSwim.ts';
 import {companionAnchor} from './companionSafety.ts';
 import {FlightSolids} from './flightCollision.ts';
 
@@ -20,6 +22,7 @@ function shippedClass(file:string,name:string){
 }
 const controllers=shippedClass('./liveParkCompanion.ts','LiveParkCompanion')+'\n'+shippedClass('./parkCompanion.ts','ParkCompanion');
 class Element {
+ onclick?:()=>void;
  children:unknown[]=[];style:Record<string,string>={};dataset:Record<string,string>={};checked=false;hidden=false;disabled=false;id='';textContent='';
  readonly tag:string;
  constructor(tag:string){this.tag=tag;}
@@ -38,7 +41,7 @@ function fixture(preview:boolean){
  class Clock{constructor(){counts.clock++;}sample(){return 0;}pause(){}}
  class Behavior{locked=false;mode='follow';generation=0;constructor(){counts.behavior++;}observePlayer(){counts.observations++;}tick(){return false;}enforce(){}reset(){}}
  class Swim{active=false;controlsHorizontal=false;mode='land';trip='idle';wetness=0;update(){counts.swim++;}}
- const deps={T,document,window:{addEventListener:(name:string)=>events.push(name),removeEventListener(){}},localStorage:{getItem:()=>null,setItem(){}},ElmwoodCompanion,CompanionSurface:Surface,drying,DogBarkAudio:Audio,DogBehaviorClock:Clock,DogBehavior:Behavior,DogSwimming:Swim,DogChaseNavigation:class{},companionAnchor,
+ const deps={T,document,DogFetch,GoSwim,installDogVoice:()=>()=>{},window:{addEventListener:(name:string)=>events.push(name),removeEventListener(){}},localStorage:{getItem:()=>null,setItem(){}},ElmwoodCompanion,CompanionSurface:Surface,drying,DogBarkAudio:Audio,DogBehaviorClock:Clock,DogBehavior:Behavior,DogSwimming:Swim,DogChaseNavigation:class{},companionAnchor,
   getDisplayedWater:()=>({snapshot:()=>({reducedMotion:true})}),createDogSwimmingNavigation:()=>{counts.navigation++;return {environment:{},entries:[],pawSurface:{}};},boerboelModel:()=>{throw Error('No asset loading in an unchecked fixture');},dogWaterFollowAnchor:(dry:unknown)=>dry};
  const Constructor=new Function(...Object.keys(deps),controllers+'\nreturn ParkCompanion;')(...Object.values(deps));
  const terrain={map:{spawn:{x:0,z:0,heading:0}},land:()=>false,height:()=>2,rockTop:()=>-Infinity,beaches:[],sampleGround:(_x:number,_z:number,out:any)=>Object.assign(out,{height:2,offCourse:false}),raycast:()=>null,raycastObstacle:()=>null,raycastCompanion:()=>null};
@@ -56,6 +59,32 @@ test('default companion constructs only the production owner and forwards the ex
  assert.equal(live.anchor.x,8);assert.equal(live.anchor.z,9);assert.equal(live.surface.referenceY,.1);
  assert.equal(f.counts.pose,1);assert.equal(f.counts.swim,0);assert.equal(f.counts.observations,0);
  assert.equal(f.subject.snapshot(),null,'Production cannot masquerade as preview acceptance evidence');
+});
+
+test('live buttons interrupt fetch, hold on land, recall, and hide the toy on boarding',()=>{
+ const f=fixture(false),live=f.subject.live;
+ const click=(name:string)=>{
+  const action=f.created.find(el=>el.dataset.dog===name)?.onclick;
+  assert(action,'missing companion button '+name);action();
+ };
+ Object.assign(f.terrain,{land:()=>true,obstructed:()=>false});
+ live.enabled=true;live.view={model:new T.Group(),root:{visible:true},gait:'idle',update(){}};
+ const player={x:0,y:2,z:0,headingY:0,speed:0};live.dog.reset(player);
+ const frame=(passenger=false)=>f.subject.update(player,1/15,true,true,passenger);
+ frame();click('fetch');for(let i=0;i<6;i++)frame();
+ const ball=f.scene.getObjectByName('Boerboel fetch ball');assert(ball?.visible);
+ assert(live.dog.z>1);click('stay');assert(!ball.visible);assert(!f.subject.canBoardBoat);
+ const held=[live.dog.x,live.dog.z];player.z=-3;
+ for(const name of ['sit','down','stay']){
+  click(name);for(let i=0;i<15;i++)frame();
+  assert.deepEqual([live.dog.x,live.dog.z],held);
+  if(name==='sit')assert(live.dog.sit>.98);else assert(live.dog.lie>.98);
+ }
+ click('come');for(let i=0;i<40;i++)frame();
+ assert(live.dog.z<0);assert(f.subject.canBoardBoat);
+ click('swim');assert.match(live.summary.textContent,/beach/);
+ click('fetch');assert(ball.visible);frame(true);assert(!ball.visible);
+ assert(live.tray.hidden);assert.equal(f.scene.children.filter(o=>o===ball).length,1);
 });
 
 test('preview constructs one preview owner and never advances the production controller',()=>{
