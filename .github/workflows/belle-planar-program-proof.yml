@@ -1,0 +1,507 @@
+name: Belle Isle Metal verification — shader, bridge and minimap
+
+on:
+  pull_request:
+    paths:
+      - '.github/belle-planar-program-proof/**'
+      - '.github/workflows/belle-planar-program-proof.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-isolated-metal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  projection-proof:
+    if: github.run_attempt == 1
+    name: Source-bound projection proof (${{ matrix.backend }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            backend: metal
+    env:
+      PLANAR_PROBE_SOURCE_SHA: 75906273c0cd414c0d004320fc6f654b4783e5b1
+      PLANAR_PROBE_BACKEND: ${{ matrix.backend }}
+      PLANAR_PROBE_RUNTIME_ROOT: ${{ github.workspace }}/original/lottominded-ultra.io/games/gothtechnology2
+      PLANAR_PROBE_PLAYWRIGHT: ${{ github.workspace }}/original/lottominded-ultra.io/games/gothtechnology2/node_modules/playwright
+      PLANAR_PROBE_GAME: ${{ github.workspace }}/original/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+      PLANAR_PROBE_OUTPUT: ${{ github.workspace }}/planar-program-output
+    steps:
+      - name: Check out isolated diagnostic code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: proof
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/belle-planar-program-proof/
+            /.github/workflows/belle-planar-program-proof.yml
+      - name: Check out immutable application source and authored images
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PLANAR_PROBE_SOURCE_SHA }}
+          path: original
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package.json
+            /lottominded-ultra.io/games/gothtechnology2/package-lock.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/realisticMaterials.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/skins/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Bind both complete Git trees and the three diagnostic files
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFile,mkdir,writeFile} from 'node:fs/promises';
+          import {execFileSync} from 'node:child_process';
+          import {resolve} from 'node:path';
+          import {cpus,totalmem,freemem,platform,arch} from 'node:os';
+          const root=process.env.GITHUB_WORKSPACE,proof=resolve(root,'proof'),original=resolve(root,'original');
+          const runAttempt=Number(process.env.GITHUB_RUN_ATTEMPT);assert.equal(runAttempt,1,'Only the original fixed attempt is accepted');
+          const manifest=JSON.parse(await readFile(resolve(proof,'.github/belle-planar-program-proof/source-manifest.json'),'utf8'));
+          const git=(dir,...args)=>execFileSync('git',['-C',dir,...args],{encoding:'utf8'}).trim();
+          assert.equal(git(original,'rev-parse','HEAD'),manifest.sourceSha);
+          assert.equal(git(original,'rev-parse','HEAD^{tree}'),manifest.sourceTree);
+          const parents=git(proof,'rev-list','--parents','-n','1','HEAD').split(' ');
+          assert.equal(parents.length,2,'Diagnostic must have exactly one parent');
+          assert.equal(parents[1],manifest.sourceSha,'Diagnostic must be a direct child of the pinned original');
+          const changed=git(proof,'diff','--name-only','--no-renames',manifest.sourceSha,'HEAD').split('\n').filter(Boolean).sort();
+          assert.deepEqual(changed,[...manifest.permittedProofFiles].sort(),'Application/release source changed in the diagnostic');
+          await mkdir(process.env.PLANAR_PROBE_OUTPUT,{recursive:true});
+          await writeFile(resolve(process.env.PLANAR_PROBE_OUTPUT,'provenance.json'),JSON.stringify({
+            originalSha:manifest.sourceSha,originalTree:manifest.sourceTree,proofHead:parents[0],proofTree:git(proof,'rev-parse','HEAD^{tree}'),changed,
+            backend:process.env.PLANAR_PROBE_BACKEND,runAttempt,host:{platform:platform(),arch:arch(),cpus:cpus().map(({model,speed})=>({model,speed})),totalmem:totalmem(),freemem:freemem()},
+            purpose:'Isolated declaration-only shader proof and microtiming only; no full-world, FPS, controls, or release acceptance',
+          },null,2)+'\n');
+          NODE
+      - name: Install the original locked Chrome test runtime
+        working-directory: original/lottominded-ultra.io/games/gothtechnology2
+        shell: bash
+        run: |
+          npm ci
+          npx playwright install --with-deps chrome
+      - name: Check probe syntax and immutable source bindings
+        shell: bash
+        run: |
+          node --check proof/.github/belle-planar-program-proof/probe.mjs
+          PLANAR_PROBE_SOURCE_ONLY=1 node proof/.github/belle-planar-program-proof/probe.mjs "$PLANAR_PROBE_GAME" "$PLANAR_PROBE_OUTPUT"
+      - name: Compare declaration-only programs and retain all bounded timings
+        timeout-minutes: 18
+        shell: bash
+        run: |
+          if [ "$PLANAR_PROBE_BACKEND" = swiftshader ]; then
+            xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node proof/.github/belle-planar-program-proof/probe.mjs "$PLANAR_PROBE_GAME" "$PLANAR_PROBE_OUTPUT"
+          else
+            node proof/.github/belle-planar-program-proof/probe.mjs "$PLANAR_PROBE_GAME" "$PLANAR_PROBE_OUTPUT"
+          fi
+      - name: Summarize the original comparisons from the saved bytes
+        if: always()
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {gunzipSync} from 'node:zlib';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const folder=process.env.PLANAR_PROBE_OUTPUT;
+          const report=JSON.parse(readFileSync(join(folder,'report.json')));
+          const {proof}=report;
+          assert.equal(proof.floatSamples.length,96);
+          function buffer(row) {
+            assert.match(row.file,/^[a-z0-9._-]+$/);
+            const data=gunzipSync(readFileSync(join(folder,row.file)),{maxOutputLength:row.bytes});
+            assert.equal(data.length,row.bytes);
+            assert.equal(createHash('sha256').update(data).digest('hex'),row.sha256);
+            return data;
+          }
+          const total={exactRgba8:proof.samples.filter(s=>s.changedPixels===0).length,
+            exactFloat32:0,changedPairs:0,components:0,roughness:0,other:0,nonfinite:0,maxDelta:0,
+            passed:report.passed,independentAudit:report.independentAudit?.passed??null};
+          for(const row of proof.floatSamples){
+            const [a,b]=row.receipts.map(buffer);
+            assert.equal(a.length,b.length);
+            const counts=[0,0,0,0];let first=null;
+            for(let offset=0;offset<a.length;offset+=4){
+              if(a.readUInt32LE(offset)===b.readUInt32LE(offset))continue;
+              counts[(offset>>2)%4]++;
+              first??={pixel:Math.floor(offset/16),component:(offset>>2)%4,left:a.readFloatLE(offset),right:b.readFloatLE(offset)};
+            }
+            assert.equal(counts.reduce((a,b)=>a+b,0),row.changedComponents);
+            total.nonfinite+=row.nonFiniteComponents;
+            if(!first&&!row.nonFiniteComponents){total.exactFloat32++;continue;}
+            total.changedPairs++;
+            total.components+=row.changedComponents;
+            if(row.plane===0)total.roughness+=counts[3];
+            total.maxDelta=Math.max(total.maxDelta,row.maxAbsoluteDelta);
+            console.log('FLOAT_DIFFERENCE '+JSON.stringify({kind:row.kind,planar:row.planar,extent:row.extent,anisotropy:row.anisotropy,plane:row.plane,counts,first}));
+          }
+          total.other=total.components-total.roughness;
+          console.log('STRICT_SHADER_RESULT '+JSON.stringify(total));
+          assert.equal(total.changedPairs,0);assert.equal(total.nonfinite,0);
+          assert.equal(total.exactRgba8,48);assert.equal(total.exactFloat32,96);
+          assert.equal(total.independentAudit,true);assert.equal(total.passed,true);
+          NODE
+      - name: Preserve every raw comparison and failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-planar-program-proof-${{ matrix.backend }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: planar-program-output/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  map-and-bridge:
+    name: Metal minimap and current bridge geometry
+    if: github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 22
+    env:
+      GAME_DIR: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+      SITE_DIR: lottominded-ultra.io/games/gothtechnology2
+      CHECKED_REVISION: c9e8891c1d897af06818b45adde85aed49a8b2b0
+      MAP_RESULTS: ${{ github.workspace }}/map-results
+    steps:
+      - name: Check out the verified runtime and required inputs from PR 445
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKED_REVISION }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package.json
+            /lottominded-ultra.io/games/gothtechnology2/package-lock.json
+            /lottominded-ultra.io/games/gothtechnology2/greater-detroit-world/src/connectionMath.ts
+            /lottominded-ultra.io/games/gothtechnology2/greater-detroit-graphics/src/visualStandard.ts
+            /lottominded-ultra.io/games/gothtechnology2/swoop-source/src/detroit/electricVehicles.ts
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/runtime/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/index.html
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/package-lock.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/tsconfig.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/map.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/landmarks.glb
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/landmark-detail.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/landmark-detail.bin
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/public/belle/skins/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify the before and after blobs and apply the local v2 diff in the runner only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CHECKED_REVISION"
+          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = 913de5830e57129bcad7c615b84acaca6e4a3ae1
+          test "$(git hash-object "$GAME_DIR/src/belle/locationIntegration.test.ts")" = 2166b1cf20737778be6b6c0e6404daf5298253e8
+          mkdir -p "$MAP_RESULTS"
+          cp "$GAME_DIR/src/belle/main.ts" "$GAME_DIR/baseline-main.txt"
+          node <<'DIFF'
+          const patch=[
+            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+            "index a9b0445..d942592 100644",
+            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
+            "@@ -1316,8 +1316,15 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;",
+            "  const minimap=el<HTMLCanvasElement>('minimap'),navigation=el('navigation'),ctx=minimap.getContext('2d')!;",
+            "  let cityMap=false;",
+            "  let mapFrame={minX:-600,maxX:4100,minZ:-700,maxZ:2000};",
+            "- const overviewScale=()=>420/Math.max(mapFrame.maxX-mapFrame.minX,mapFrame.maxZ-mapFrame.minZ);",
+            "- const px=(x:number)=>210+(x-(mapFrame.minX+mapFrame.maxX)/2)*overviewScale(),pz=(z:number)=>210+(z-(mapFrame.minZ+mapFrame.maxZ)/2)*overviewScale();",
+            "+ // Reuse the projection for these bounds without changing Canvas paint timing.",
+            "+ let mapCenterX:number,mapCenterZ:number,mapZoomScale:number;",
+            "+ function refreshMapProjection(frame:typeof mapFrame){",
+            "+  mapCenterX=(frame.minX+frame.maxX)/2;",
+            "+  mapCenterZ=(frame.minZ+frame.maxZ)/2;",
+            "+  mapZoomScale=420/Math.max(frame.maxX-frame.minX,frame.maxZ-frame.minZ);",
+            "+ }",
+            "+ refreshMapProjection(mapFrame);",
+            "+ const px=(x:number)=>210+(x-mapCenterX)*mapZoomScale,pz=(z:number)=>210+(z-mapCenterZ)*mapZoomScale;",
+            "  const nativeRanges=[0,1400,700,350,180,80];let nativeZoom=0;",
+            "  const zoomIn=el<HTMLButtonElement>('native-map-in'),zoomOut=el<HTMLButtonElement>('native-map-out');",
+            "  function zoomNative(step:number){",
+            "@@ -1368,7 +1375,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;",
+            "    nextFrame.minX=Math.min(nextFrame.minX,Math.floor((pointX-margin)/100)*100);nextFrame.maxX=Math.max(nextFrame.maxX,Math.ceil((pointX+margin)/100)*100);",
+            "    nextFrame.minZ=Math.min(nextFrame.minZ,Math.floor((pointZ-margin)/100)*100);nextFrame.maxZ=Math.max(nextFrame.maxZ,Math.ceil((pointZ+margin)/100)*100);",
+            "   }}",
+            "-  if(cityMap!==nextCity||nextFrame.minX!==mapFrame.minX||nextFrame.maxX!==mapFrame.maxX||nextFrame.minZ!==mapFrame.minZ||nextFrame.maxZ!==mapFrame.maxZ)mapLayerOpacity=-1;",
+            "+  if(cityMap!==nextCity||nextFrame.minX!==mapFrame.minX||nextFrame.maxX!==mapFrame.maxX||nextFrame.minZ!==mapFrame.minZ||nextFrame.maxZ!==mapFrame.maxZ){",
+            "+   mapLayerOpacity=-1;refreshMapProjection(nextFrame);",
+            "+  }",
+            "   cityMap=nextCity;mapFrame=nextFrame;",
+            "   if(mapLayerOpacity!==alpha)drawMapLayer(alpha);",
+            "   ctx.clearRect(0,0,420,420);ctx.drawImage(mapLayer,0,0);",
+            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts",
+            "index 7656e00..a073138 100644",
+            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts",
+            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts",
+            "@@ -366,19 +366,43 @@ test('GPS extent changes invalidate the existing minimap cache while ordinary ji",
+            "  let backgroundRenders=0;",
+            "  const ctx=Object.fromEntries(['clearRect','drawImage','save','translate','rotate','beginPath','moveTo','lineTo','fill','restore','fillText'].map(name=>[name,()=>{}]));",
+            "  const context:Record<string,any>={nativeZoom:0,navigation:{hidden:false},minimap:{hidden:false},opacity:{value:'.8'},cityMap:false,",
+            "-  mapFrame:{minX:-600,maxX:4100,minZ:-700,maxZ:2000},mapLayerOpacity:-1,mapLayer:{},ctx,data:{landmarks:[]},districtDestinations:[],destination:undefined,",
+            "+  mapLayerOpacity:-1,mapLayer:{},ctx,data:{landmarks:[]},districtDestinations:[],destination:undefined,",
+            "   online:undefined,race:undefined,activities:undefined,realLocation:{snapshot:{status:'off'},drawMap:()=>{}}};",
+            "- context.px=(x:number)=>(x-context.mapFrame.minX)/(context.mapFrame.maxX-context.mapFrame.minX)*420;",
+            "- context.pz=(z:number)=>(z-context.mapFrame.minZ)/(context.mapFrame.maxZ-context.mapFrame.minZ)*290;",
+            "  context.drawMapLayer=(alpha:number)=>{backgroundRenders++;context.mapLayerOpacity=alpha;};",
+            "- const js=ts.transpileModule('('+declaration('drawMap').getText(ast)+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;",
+            "- const draw=vm.runInNewContext(js,context) as (x:number,z:number,heading:number)=>void;",
+            "+ // Exercise the actual square projection and its cache in the same scope as drawMap.",
+            "+ const map=declaration('drawMap'),scope=map.parent;",
+            "+ assert.ok(ts.isBlock(scope));",
+            "+ const indexOf=(name:string)=>scope.statements.findIndex(s=>ts.isVariableStatement(s)&&",
+            "+  s.declarationList.declarations.some(d=>d.name.getText(ast)===name));",
+            "+ const start=indexOf('mapFrame'),end=indexOf('nativeRanges');",
+            "+ assert.ok(start>=0&&end>start,'Expected minimap projection and zoom range declarations');",
+            "+ const projection=scope.statements.slice(start,end+1).map(s=>s.getText(ast)).join('\\n');",
+            "+ const js=ts.transpileModule(projection+'\\n'+map.getText(ast)+'\\n({drawMap,px,pz,get bounds(){return mapFrame;}})',",
+            "+  {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;",
+            "+ const fixture=vm.runInNewContext(js,context) as {",
+            "+  drawMap:(x:number,z:number,heading:number)=>void;px:(x:number)=>number;pz:(z:number)=>number;",
+            "+  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};",
+            "+ };",
+            "+ function draw(x:number,z:number,heading:number){",
+            "+  fixture.drawMap(x,z,heading);",
+            "+  const {minX,maxX,minZ,maxZ}=fixture.bounds;",
+            "+  const scale=420/Math.max(maxX-minX,maxZ-minZ);",
+            "+  for(const p of [-2760.5,0,421.25,2300,3900]){",
+            "+   assert.equal(fixture.px(p),210+(p-(minX+maxX)/2)*scale);",
+            "+   assert.equal(fixture.pz(p),210+(p-(minZ+maxZ)/2)*scale);",
+            "+  }",
+            "+ }",
+            "  draw(0,0,0);draw(0,0,0);assert.equal(backgroundRenders,1,'Ordinary map background is reused');",
+            "  context.realLocation.snapshot={status:'tracking',fix:{x:3900,z:2100,accuracy:10}};",
+            "- draw(0,0,0);assert.equal(backgroundRenders,2);assert.equal(context.mapFrame.maxZ,2200);",
+            "+ draw(0,0,0);assert.equal(backgroundRenders,2);assert.equal(fixture.bounds.maxZ,2200);",
+            "  context.realLocation.snapshot.fix.z=2101;draw(0,0,0);assert.equal(backgroundRenders,2,'Small GPS jitter keeps the same expanded tile');",
+            "- context.realLocation.snapshot.fix.z=2300;draw(0,0,0);assert.equal(backgroundRenders,3);assert.equal(context.mapFrame.maxZ,2400);",
+            "- context.realLocation.snapshot={status:'off'};draw(0,0,0);assert.equal(backgroundRenders,4);assert.equal(context.mapFrame.maxZ,2000,'Stopping location restores the ordinary map viewport');",
+            "+ context.realLocation.snapshot.fix.z=2300;draw(0,0,0);assert.equal(backgroundRenders,3);assert.equal(fixture.bounds.maxZ,2400);",
+            "+ context.realLocation.snapshot={status:'off'};draw(0,0,0);assert.equal(backgroundRenders,4);assert.equal(fixture.bounds.maxZ,2000,'Stopping location restores the ordinary map viewport');",
+            "+ context.nativeZoom=5;draw(421,628,0);assert.equal(backgroundRenders,5);",
+            "+ assert.equal(fixture.bounds.maxX-fixture.bounds.minX,160);",
+            "+ draw(421.1,628.1,0);assert.equal(backgroundRenders,5,'Reusing the zoom grid preserves its background');",
+            "+ context.nativeZoom=0;draw(-2600,600,0);assert.equal(fixture.bounds.minX,-3850);",
+            "+ draw(0,0,0);assert.equal(fixture.bounds.minX,-600);assert.equal(backgroundRenders,7);",
+            " });",
+            " ",
+            " test('online session guard includes in-flight joins and reconnecting channels',()=>{",
+            "",
+          ].join('\n');
+          require('node:fs').writeFileSync(process.env.MAP_RESULTS+'/minimap.patch',patch);
+          DIFF
+          test "$(git hash-object "$MAP_RESULTS/minimap.patch")" = 88c78f0bab665829ca62b32b32ffaa4aa5a40b3f
+          git apply --check --whitespace=error "$MAP_RESULTS/minimap.patch"
+          git apply --whitespace=error "$MAP_RESULTS/minimap.patch"
+          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c
+          test "$(git hash-object "$GAME_DIR/src/belle/locationIntegration.test.ts")" = fa84ae3cb2c2cd2ea3e323737a7fe7c19c8289d9
+          test "$(git diff --name-only | wc -l | tr -d ' ')" = 2
+          git diff --stat
+          git rev-parse HEAD > "$MAP_RESULTS/revision.txt"
+      - name: Install locked dependencies and Chrome
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd "$SITE_DIR" && npm ci && npx playwright install --with-deps chrome)
+          (cd "$GAME_DIR" && npm ci)
+      - name: Verify raw and composed minimap pixels on Metal
+        working-directory: ${{ env.GAME_DIR }}
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          cat > metal-map.mjs <<'MAP'
+          // Extracted #445 minimap. No frame-rate, full-world, iPad, or Canvas GPU-backend claim.
+          import assert from 'node:assert/strict';
+          import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+          import {stripTypeScriptTypes} from 'node:module';
+          import {createHash} from 'node:crypto';
+          import {chromium} from 'playwright';
+          const out=process.env.MAP_RESULTS;
+          assert(out);mkdirSync(out,{recursive:true});
+          const read=f=>readFileSync(f,'utf8');
+          const blob=s=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0').update(s).digest('hex');
+          const report={passed:false,source:'c9e8891c1d897af06818b45adde85aed49a8b2b0',width:420,height:420,scope:'Extracted Canvas2D, actual map and marker, simulated inputs. WebGL2 verifies ANGLE Metal only.',inputs:{},errors:[],captures:[],composition:[],raw:[]};
+          function pin(f,id){const s=read(f);report.inputs[f]=blob(s);assert.equal(report.inputs[f],id,f);return s;}
+          const save=()=>writeFileSync(out+'/report.json',JSON.stringify(report,null,2)+'\n');
+          let browser;
+          try{
+           assert.equal(process.platform,'darwin');
+           const ts=s=>stripTypeScriptTypes(s,{mode:'transform'});
+           function extract(s,start,end){
+            const i=s.indexOf(start),j=s.indexOf(end,i+1);assert(i>=0&&j>i);return s.slice(i,j);
+           }
+           const maps=[pin('baseline-main.txt','913de5830e57129bcad7c615b84acaca6e4a3ae1'),pin('src/belle/main.ts','ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c')].map(s=>ts(extract(s,' const minimap=el<'," if(appleMetal||appleTouchGpu){status('Preparing the original Detroit unicyclist')")));
+           assert(!maps[0].includes('refreshMapProjection')&&maps[1].includes('refreshMapProjection'));
+           const gps=pin('src/belle/realLocationPanel.ts','24c00aeb3755fa1f419ee4a4f735ce5620f849bd');
+           const marker=ts('class Marker{'+extract(gps,'  drawMap(','  private render()')+'}');
+           pin('src/belle/detroitDistricts.json','518c7146ff3f0c04c6a515d67f825f8226248e99');
+           pin('src/belle/jeffersonExtension.json','dcde6915c96d5bffcb7594780ab9dacaf89a824b');
+           pin('src/belle/detroitGround.ts','7e873b2a9e87b989765b493c33f337576658d04f');
+           const data=JSON.parse(pin('public/belle/map.json','e5c741279fe981b928c9fd4d58a72d72ae7cb017'));
+           const mod=n=>import('./src/belle/'+n+'.ts');
+           const {districts,districtDestinations}=await mod('detroitGround');
+           (await mod('fountainLayout')).alignScottMap(data);
+           (await mod('coastGuard')).prepareCoastGuardMap(data);
+           (await mod('waterfrontPlan')).prepareWaterfrontMap(data);
+           for(const p of [...(await mod('activitiesPlan')).activityLandmarks(),...(await mod('playgrounds')).playgroundLandmarks])
+            if(!data.landmarks.some(l=>l.id===p.id))data.landmarks.push(p);
+           report.counts=[data.roads.length,districts.roads.length,data.landmarks.length];assert.deepEqual(report.counts,[1201,327,64]);
+           browser=await chromium.launch({channel:'chrome',headless:false,args:['--enable-gpu','--use-gl=angle','--use-angle=metal']});
+           report.chrome=browser.version();
+           const page=await browser.newPage({viewport:{width:420,height:420},deviceScaleFactor:1});
+           page.on('pageerror',e=>report.errors.push(String(e)));
+           page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())});
+           await page.setContent('<!doctype html><style>body{margin:0;background:#172535}canvas{position:absolute;inset:0;width:420px;height:420px;visibility:hidden}</style><body></body>');
+           report.renderer=await page.evaluate(()=>{
+            const gl=window.backend=document.createElement('canvas').getContext('webgl2');
+            return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+           });
+           assert(/ANGLE.*Metal/i.test(report.renderer)&&!/SwiftShader|llvmpipe|software/i.test(report.renderer),report.renderer);
+           await page.evaluate(({maps,marker,data,districts,districtDestinations})=>{
+            const Marker=Function('return '+marker)();
+            const players=window.pair=maps.map(code=>{
+             const canvas=document.createElement('canvas');canvas.width=canvas.height=420;document.body.appendChild(canvas);
+             const el=n=>n==='minimap'?canvas:document.createElement(n==='navigation'?'div':'button');
+             const panel=new Marker(),opacity={value:'.72'};
+             const online={self:'me',members:[{id:'me'},{id:'guest'}],buffers:new Map([['guest',{sample:()=>({pose:{x:453.12,z:710.22}})}]])};
+             const make=Function('el','realLocation','opacity','districts','data','districtDestinations','online',
+              'let destination;const PLAYER_COLORS=["white","#ffee44"],race=null,activities=null;\n'+code+
+              '\nreturn (x,z,h,d,zoom)=>{destination=d;zoomNative(zoom-nativeZoom);drawMap(x,z,h)}');
+             const draw=make(el,panel,opacity,districts,data,districtDestinations,online);
+             return {canvas,ctx:canvas.getContext('2d'),paint([x,z,d,zoom,fix,hidden,alpha,h]){
+              canvas.hidden=hidden;opacity.value=alpha;
+              panel.state=fix?{status:'tracking',fix}:{status:'off'};
+              Object.defineProperty(panel,'snapshot',{value:panel.state,configurable:true});
+              draw(x,z,h,d===1?districtDestinations.at(-1):d===2?data.landmarks[3]:undefined,zoom);
+             }};
+            });
+            window.settle=()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok())));
+            window.diff=(a,b)=>{
+             if(a.length!==420*420*4||b.length!==a.length)throw Error('Wrong image length');
+             let pixels=0,max=0,first=null;
+             for(let i=0;i<a.length;i+=4){
+              let delta=0;for(let j=i;j<i+4;j++)delta=Math.max(delta,Math.abs(a[j]-b[j]));
+              if(delta){pixels++;max=Math.max(max,delta);first??=[(i/4)%420,Math.floor(i/1680)]}
+             }
+             return {pixels,max,first};
+            };
+            window.decode=async s=>{
+             const img=new Image();img.src='data:image/png;base64,'+s;await img.decode();
+             if(img.width!==420||img.height!==420)throw Error('Wrong PNG size');
+             const c=document.createElement('canvas');c.width=c.height=420;
+             const ctx=c.getContext('2d');ctx.drawImage(img,0,0);return ctx.getImageData(0,0,420,420).data;
+            };
+            window.rawDiff=()=>window.diff(...players.map(p=>p.ctx.getImageData(0,0,420,420).data));
+           },{maps,marker,data,districts,districtDestinations});
+           const png=(name,bytes)=>{
+            writeFileSync(out+'/'+name,bytes);
+            report.captures.push({name,sha256:createHash('sha256').update(bytes).digest('hex')});
+            return bytes.toString('base64');
+           };
+           // No readback of either target before these same-position compositor captures.
+           const shot=async(i,name,mutate=false)=>{
+            await page.evaluate(async({i,mutate})=>{
+             window.pair.forEach((p,k)=>p.canvas.style.visibility=i===k?'visible':'hidden');
+             if(mutate){const dot=document.createElement('div');dot.id='control';dot.style='position:absolute;top:0;left:0;width:1px;height:1px;background:#ff00ff;z-index:2';document.body.appendChild(dot)}
+             await window.settle();
+            },{i,mutate});
+            return png(name,await page.screenshot({type:'png'}));
+           };
+           const compare=images=>page.evaluate(async images=>window.diff(...await Promise.all(images.map(window.decode))),images);
+           for(let zoom=0;zoom<6;zoom++){
+            await page.evaluate(async zoom=>{
+             for(let t=0;t<4;t++){
+              for(const p of window.pair){
+               p.canvas.style.visibility='hidden';
+               p.paint([421+t*.01,628,0,zoom,{x:402.3,z:714,accuracy:10},false,'.72',.1*t]);
+              }
+              await window.settle();
+             }
+            },zoom);
+            const left=await shot(0,'baseline-'+zoom+'.png'),right=await shot(1,'candidate-'+zoom+'.png');
+            report.composition.push({zoom,...await compare([left,right])});
+            if(zoom===5){
+             report.control=await compare([right,await shot(1,'control.png',true)]);
+             await page.evaluate(()=>document.querySelector('#control').remove());
+            }
+            save();
+           }
+           report.raw=await page.evaluate(async()=>{
+            const result=[],fix=z=>({x:3900,z,accuracy:10});
+            const cases=[
+             [421,628],[421.1,628.1],[421,628,0,fix(2100)],[421,628,0,fix(2101)],[421,628,0,fix(2300)],[421,628],
+             [-300,400,0,null,false,'1'],[-300.01,400,0,null,false,'1'],[-2400,900],[-2400.01,900],[0,0,1],
+             [399,736,0,{x:-2800.1,z:713.9,accuracy:121}],[400,736,0,null,true],
+             [401,736,2,{x:402.3,z:714,accuracy:10}],[401,736,2,{x:402.3,z:714,accuracy:10}],[401,736,2,null,false,'1']
+            ];
+            for(const p of window.pair)p.canvas.style.visibility='visible';
+            for(let zoom=0;zoom<6;zoom++)for(const [index,[x,z,d=0,gps=null,hidden=false,alpha='.72']] of cases.entries()){
+             for(const p of window.pair)p.paint([x,z,d,zoom,gps,hidden,alpha,result.length*.27]);
+             await window.settle();
+             const row={zoom,index,...window.rawDiff()};
+             if(row.pixels&&!result.some(r=>r.pixels))row.png=window.pair.map(p=>p.canvas.toDataURL().split(',')[1]);
+             result.push(row);
+            }
+            if(window.backend.isContextLost())throw Error('Metal context lost');
+            return result;
+           });
+           for(const row of report.raw)if(row.png){
+            row.png.forEach((s,i)=>png('mismatch-'+i+'.png',Buffer.from(s,'base64')));delete row.png;
+           }
+           assert.equal(report.control.pixels,1);
+           assert.equal(report.composition.length,6);assert.equal(report.raw.length,96);
+           assert(report.captures[0].sha256!==report.captures[10].sha256,'zoom did not alter composition');
+           report.changes=[...report.composition,...report.raw].reduce((n,r)=>n+r.pixels,0);
+           assert.equal(report.changes,0,'Pixel differences');assert.deepEqual(report.errors,[]);
+           await browser.close();browser=null;
+           assert.deepEqual(report.errors,[]);report.passed=true;
+          }catch(e){report.errors.push(e.stack||String(e));process.exitCode=1}
+          finally{save();await browser?.close();console.log('MINIMAP_RESULT '+JSON.stringify({passed:report.passed,renderer:report.renderer,chrome:report.chrome,composition:report.composition.length,raw:report.raw.length,changes:report.changes,control:report.control,errors:report.errors}));console.log(JSON.stringify(report))}
+          MAP
+          node --check metal-map.mjs
+          node metal-map.mjs
+      - name: Test current MacArthur geometry, shadows and material coverage
+        if: always() && steps.setup.outcome == 'success'
+        working-directory: ${{ env.GAME_DIR }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          node --test src/belle/macArthurShadowLayout.test.ts src/belle/worldQuality.test.ts src/belle/worldPerformancePolicy.test.ts src/belle/realisticMaterials.test.ts | tee "$MAP_RESULTS/bridge-and-materials.log"
+      - name: Run the GPS integration, compass and HUD tests
+        if: always() && steps.setup.outcome == 'success'
+        working-directory: ${{ env.GAME_DIR }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          node --test src/belle/locationIntegration.test.ts src/belle/realLocation.test.ts src/belle/locationPerformance.test.ts src/belle/locationPresentation.test.ts src/belle/realLocationPanel.test.mjs src/belle/realCompass.test.ts src/belle/referenceHud.test.ts scripts/gps-sensor-contract.test.mjs | tee "$MAP_RESULTS/location.log"
+      - name: Typecheck the revised minimap and GPS tests
+        if: always() && steps.setup.outcome == 'success'
+        working-directory: ${{ env.GAME_DIR }}
+        run: node node_modules/typescript/bin/tsc --noEmit --pretty false
+      - name: Save comparison results even on a mismatch
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-metal-map-bridge-${{ github.run_id }}
+          path: map-results/
+          if-no-files-found: error
+          retention-days: 14
