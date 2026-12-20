@@ -1,0 +1,145 @@
+name: Belle Isle one-wheel native submission trace (diagnostic only)
+
+# This workflow deliberately lives only on the diagnostic branch and runs on
+# the pushed commit, without a PR, default-branch dispatch, or deployment.
+on:
+  push:
+    branches:
+      - diagnostic/belle-bridge-material-prepass-20261219
+    paths:
+      - '.github/workflows/belle-onewheel-native-trace.yml'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/onewheel-render-trace.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/onewheel-render-trace.test.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/onewheel-trace-build.mjs'
+      - 'lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/onewheel-trace-build.test.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-onewheel-native-trace-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'push' && github.repository == 'robjasper2084/Jungle-Lotto' && github.ref == 'refs/heads/diagnostic/belle-bridge-material-prepass-20261219' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [default, detroit-river-opt-in]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check exact source and protected harness; test supplemental contracts
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          npm ci
+          node --test scripts/sustained-trace.test.mjs scripts/onewheel-render-trace.test.mjs scripts/onewheel-trace-build.test.mjs
+      - name: Build the original default reduced-diagnostic scene with receipt
+        if: matrix.variant == 'default'
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          node scripts/sustained-trace-preload.mjs --write-build-inputs
+          npm run build
+          node scripts/sustained-trace-preload.mjs --write-build-receipt
+      - name: Build the exact Detroit River opt-in full scene with receipt
+        if: matrix.variant == 'detroit-river-opt-in'
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        # Identical to the original belle-detroit-river.yml build flags. A
+        # default build is not a substitute for this previously failing lane.
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+          VITE_BELLE_WILDLIFE_PREVIEW: '1'
+          VITE_BELLE_RIVER_REALISM: '1'
+        run: |
+          node scripts/onewheel-trace-build.mjs --write-river-build-inputs
+          npm run build
+          node scripts/onewheel-trace-build.mjs --write-river-build-receipt
+      - name: Retain only the pinned scene build for this run and attempt
+        uses: actions/upload-artifact@v4
+        with:
+          name: onewheel-trace-build-${{ matrix.variant }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  native-desktop:
+    if: github.event_name == 'push' && github.repository == 'robjasper2084/Jungle-Lotto' && github.ref == 'refs/heads/diagnostic/belle-bridge-material-prepass-20261219' && !github.event.deleted
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: diagnostic
+            variant: default
+          - mode: full
+            variant: detroit-river-opt-in
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download the exact same-run, same-attempt scene build
+        uses: actions/download-artifact@v4
+        with:
+          name: onewheel-trace-build-${{ matrix.variant }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Install the original Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Observe the unchanged 90-second native desktop High one-wheel ride
+        timeout-minutes: 32
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: ${{ matrix.mode }}
+          BELLE_PROFILE_SECONDS: '90'
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          set +e
+          node scripts/onewheel-render-trace.mjs 2>&1 | tee "$RUNNER_TEMP/onewheel-native-trace.log"
+          codes=("${PIPESTATUS[@]}")
+          set -e
+          printf 'driver-wrapper=%s\nlog-tee=%s\n' "${codes[0]}" "${codes[1]}" > "$RUNNER_TEMP/onewheel-native-exit.txt"
+          if test "${codes[0]}" -ne 0; then exit "${codes[0]}"; fi
+          exit "${codes[1]}"
+      - name: Retain proof and original driver failures (never release acceptance)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: onewheel-native-${{ matrix.variant }}-${{ matrix.mode }}-attempt-${{ github.run_attempt }}-NOT-release-acceptance
+          path: |
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/belle-trace-build-receipt.json
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/onewheel-render-trace/${{ matrix.mode }}/desktop
+            lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/desktop
+            ${{ runner.temp }}/onewheel-native-trace.log
+            ${{ runner.temp }}/onewheel-native-exit.txt
+          if-no-files-found: error
+          retention-days: 14
