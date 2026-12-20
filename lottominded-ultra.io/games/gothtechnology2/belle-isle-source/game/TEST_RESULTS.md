@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## PR #445 · Island lighting and iPad launch · 2026-12-20
+
+GPT-6 Codex. **Hold release.** On parent `bd887c759a9ab61a3ede66881a78f323476d68dc`, the [desktop flight check](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50624824931/job/156210428364) saved four sky images. The game canvas lost its context 24,977 ms into the fresh flight page while warming island lighting. The vehicle was idle with zero flight frames. No GPU timeout was recorded. This repeated the earlier lighting failure even with an independent browser process.
+
+The [instrumented High ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50624825011/job/156213091802) covered 1,243 m in 2,337 frames. Frame p95 was 84.3 ms and render submission CPU p95 was 15.4 ms. There were 47 gaps above 100 ms and none above 250 ms during the main ride. The longest MacArthur Bridge gap was 134 ms near (188, 340). Separate GPS off and follow samples each exceeded 250 ms once. The driver failed. [Tablet layout](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50624824851/job/156215582861) captured High, Ultra and restored High on Apple Metal. Physical iPad verification and exact before/after graphics and collision comparisons remain open.
+
+Local tests reproduced three context queries between adjacent shader checks and a duplicate iPad title spawn draw. The owner now checks the live context once per driver boundary with the original cancellation and deadline checks. A lost context reports the active preparation stage and retains its GPU failure code. The iPad title waits for the original fenced spawn restore after all crossing views. A failed fence, a skipped return due to loss, or a replaced context prevents handoff. Gameplay quality, shadows, reflections, geometry and collisions are unchanged.
+
+On Windows, 474 tests passed across 47 suites with zero skips using the existing static assets and installed dependencies. TypeScript checked 901 files with zero errors. The historical source test reconstructs the exact preceding warmup blob and rejects mutations. No new hardware result is assigned to this change. Recheck native desktop, Detroit River, Jetson, GPS, physical M1 iPad, High/Ultra and package size before release.
+
 ## PR #445 · Jetson return view and river preparation · 2026-12-20
 
 GPT-6 Codex. **Hold release.** The [desktop flight run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50619914549/job/156194967022) on parent `5fb87cd1462ae61f9c73a4568eb8b64ab71b5a6a` captured all four fixed skies. The second page lost its game WebGL context 24,099.5 ms into loading island lighting. No Jetson flight or GPU timeout was recorded in that run. The [#458 production control](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565492075/job/156025393635) separately timed out during vehicle preparation.

@@ -18,7 +18,7 @@ import woodland from '../../scripts/woodland-source-projection-20261212.json' wi
 import shore from '../../scripts/shore-source-projection-20261212.json' with {type:'json'};
 import exploration from '../../scripts/river-exploration-source-projection-20261212.json' with {type:'json'};
 import ipadStartup from '../../scripts/ipad-startup-source-projection-20261212.json' with {type:'json'};
-import {reviewedExplorationSource,reviewedIpadStartupSource,reviewedWarmupCleanupSource} from './productionSourceProjection.test-support.ts';
+import {reviewedExplorationSource,reviewedIpadStartupSource,reviewedWarmupCleanupSource,reviewedIslandChecksSource} from './productionSourceProjection.test-support.ts';
 import {reviewedShoreSource,reviewedRiverSource,reviewedWoodlandSource,reviewedProductionSource,reviewedWarmupOwnerSource,productionProjectionInputs} from './productionSourceProjection.test-support.ts';
 import gpuCandidate from '../../scripts/gpu-candidate-source-projection-20261210.json' with {type:'json'};
 import warmupOwner from '../../scripts/warmup-owner-source-projection-20261211.json' with {type:'json'};
@@ -443,9 +443,23 @@ test('only exact forest staging and gate edits reconstruct the previous producti
  }
 });
 
+test('only the reviewed island checks reconstruct the earlier warmup source',async()=>{
+ const file='src/belle/sceneWarmup.ts',raw=await readFile(new URL('../../'+file,import.meta.url));
+ assert.equal(collisionSourceBlob(raw),'aa19ee6c217383cd600b1a31f420bd47de24e88b');
+ const previous=reviewedIslandChecksSource(file,raw);
+ assert.equal(collisionSourceBlob(previous),'a1c7e594f77f0ece399e76d53906048e31b79149');
+ assert.deepEqual(reviewedIslandChecksSource(file,previous),previous);
+ assert.deepEqual(reviewedIslandChecksSource('src/belle/main.ts',raw),raw);
+ for(const offset of [0,150,231,3719,3873,4344,4489,14463,14578,16316,16633,raw.length-1]){
+  const changed=Buffer.from(raw);changed[offset]^=1;
+  assert.deepEqual(reviewedIslandChecksSource(file,changed),changed);
+  assert.deepEqual(reviewedProductionSource(file,changed),changed);
+ }
+});
+
 test('only the exact warmup cleanup move reconstructs the pinned iPad input',async()=>{
  const file='src/belle/sceneWarmup.ts';
- const raw=await readFile(new URL('../../'+file,import.meta.url)),saved=Buffer.from(raw);
+ const raw=reviewedIslandChecksSource(file,await readFile(new URL('../../'+file,import.meta.url))),saved=Buffer.from(raw);
  assert.equal(collisionSourceBlob(raw),'a1c7e594f77f0ece399e76d53906048e31b79149');
  const previous=reviewedWarmupCleanupSource(file,raw);
  assert.equal(collisionSourceBlob(previous),'9e21de15712ed280b67aa436900509fbd46fec22');

@@ -1,4 +1,4 @@
-import {preparationEpoch} from './gpuPreparationEpoch.ts';
+import {assertPreparationEpoch,preparationEpoch} from './gpuPreparationEpoch.ts';
 import {forestClearings} from './forestDeer.ts';
 import {installSettingsPanel} from './settingsPanel.ts';
 import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraView,type ThirdView} from './precisionCamera.ts';
@@ -636,6 +636,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    }
    const {y,headingY}=core.current;
    if(warmCrossing&&(appleMetal||appleTouchGpu)&&!SUNSET_REFERENCE){
+    const tabletLaunch=appleTablet&&rider===hero.root&&!aerialCrossing?preparationEpoch(renderer):undefined;
     const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
     world.sky.preview(false);
     try{
@@ -662,6 +663,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      world.sky.preview(!primeGameplay&&!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
     }
+    // The iPad title has already restored, drawn and fenced this spawn.
+    // Refuse a lost or replaced context even if the restore draw was skipped.
+    if(tabletLaunch){assertPreparationEpoch(renderer,tabletLaunch);return;}
     if(primeGameplay)return;
    }
    if(appleTablet&&rider===cadillac?.model){

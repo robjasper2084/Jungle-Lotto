@@ -1,4 +1,94 @@
 {
+  "belle445IslandLightingAndTabletLaunch20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "bd887c759a9ab61a3ede66881a78f323476d68dc",
+    "releaseQualified": false,
+    "parentEvidence": {
+      "merge": "e7702a38aa9b664e791e119dc76693441ce0f2a1",
+      "desktopFlight": {
+        "job": 156210428364,
+        "fixedSkyImages": 4,
+        "contextLossMs": 24977,
+        "stage": "Warming up island lighting",
+        "mountState": "idle",
+        "jetsonFrames": 0,
+        "gpuTimeoutsRecorded": 0
+      },
+      "desktopMetalWithDiagnostics": {
+        "job": 156213091802,
+        "diagnosticOnly": true,
+        "frames": 2337,
+        "distanceMetres": 1243.02,
+        "p95Ms": 84.3,
+        "renderSubmissionCpuP95Ms": 15.4,
+        "intervalsOver100": 47,
+        "intervalsOver250": 0,
+        "worstFrameMs": 148.4,
+        "bridgeWorstFrameMs": 134,
+        "gpsIntervalsOver250": {
+          "off": 1,
+          "marker": 0,
+          "follow": 1
+        },
+        "driverPassed": false
+      },
+      "reducedDiagnostics": [
+        {
+          "job": 156213091888,
+          "device": "desktop",
+          "p95Ms": 84.9,
+          "passed": false
+        },
+        {
+          "job": 156213091884,
+          "device": "phone",
+          "p95Ms": 32.8,
+          "passed": false
+        }
+      ],
+      "tabletLayout": {
+        "job": 156215582861,
+        "metal": true,
+        "captures": [
+          "high",
+          "ultra",
+          "high-restored"
+        ],
+        "passed": true,
+        "physicalDevice": false
+      }
+    },
+    "localVerification": {
+      "suites": 47,
+      "tests": 474,
+      "failed": 0,
+      "skipped": 0,
+      "typescriptFiles": 901,
+      "typescriptErrors": 0,
+      "fixtures": "Read-only local game assets and installed dependencies",
+      "contextQueriesBetweenAdjacentDriverCalls": {
+        "before": 3,
+        "after": 1
+      },
+      "ipadSpawnSubmissionsAtTitle": {
+        "before": 2,
+        "after": 1
+      },
+      "ipadQualityCases": [
+        "automatic",
+        "smooth",
+        "high",
+        "ultra"
+      ]
+    },
+    "requires": [
+      "Fresh native 90-second desktop and Jetson routes",
+      "Detroit River and GPS stall checks",
+      "Physical M1 iPad",
+      "Matched High and Ultra pixel and collision checks",
+      "Pages package size check"
+    ]
+  },
   "belle445JetsonWater20261220": {
     "model": "GPT-6 Codex",
     "parent": "5fb87cd1462ae61f9c73a4568eb8b64ab71b5a6a",

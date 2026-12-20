@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {TabletHighCrossing,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
-import {preparationEpoch} from './gpuPreparationEpoch.ts';
+import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 import {vehicleShaderPreparationError,vehicleFailure} from './vehicleReadiness.ts';
 import {prepareDisplayedWaterFrame,registerDisplayedWater} from './displayedWater.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
@@ -258,6 +258,8 @@ test('vehicle preparation preserves GPU failure types, cancellation and original
  for(const [message,code,name] of [
   ['Graphics warmup GPU completion timed out','GPU_FENCE_TIMEOUT','GpuDriverTimeoutException'],
   ['WebGL context lost during GPU preparation','GPU_CONTEXT_LOST','GpuReadinessException'],
+  ['WebGL context lost during GPU preparation while uploading scene textures','GPU_CONTEXT_LOST','GpuReadinessException'],
+  ['WebGL context lost during GPU preparation while submitting island shader batch 1/1 without shadows','GPU_CONTEXT_LOST','GpuReadinessException'],
   ['Graphics context lost before warmup submission','GPU_CONTEXT_LOST','GpuReadinessException'],
   ['Frame GPU fence failed.','GPU_FENCE_FAILED','GpuReadinessException'],
   ['Frame GPU fence unavailable.','GPU_FENCE_FAILED','GpuReadinessException'],
@@ -567,6 +569,46 @@ for(const [x,z,landing] of [[399,708,false],[505,912,true]])test(`actual iPad ${
  assert(!f.events.includes('covered-software'));
  assert(f.events.indexOf('detroit:end')<f.events.indexOf('view:start'));
  fence.resolve();await preparation;f.assertRestored();
+});
+
+for(const quality of ['automatic','smooth','high','ultra'])test('iPad '+quality+' title fences spawn once after all MacArthur Bridge views',async()=>{
+ const main=read('main.ts');
+ const start=main.indexOf('const warmApproach=warmCrossing');
+ const body=main.slice(start,main.lastIndexOf('}',main.indexOf('finally{releasePreparation();}',start)));
+ const f=preparationViewFixture({quality,appleMetal:false,primeGameplay:false,warmCrossing:true,ipad:true,appleTouchGpu:true});
+ let lost=false;
+ const gameGl={isContextLost:()=>lost},renderer={domElement:new EventTarget(),getContext:()=>gameGl};
+ const draws=[],lights=[],fence=deferred(),entered=deferred();
+ const context={appleTablet:true,appleMetal:false,appleTouchGpu:true,ipad:true,warmCrossing:true,primeGameplay:false,
+  aerialCrossing:false,SUNSET_REFERENCE:false,softwareStartup:false,aaDevice:{coarsePointer:true},boatClubWarmup:undefined,
+  renderer,preparationEpoch,assertPreparationEpoch,gameGl,graphics:{value:quality},
+  hero:{root:f.rider},rider:f.rider,cadillac:null,view:f.view,authoredUnicyclistWarmRoot:undefined,
+  data:{bridge:{a:[0,0],b:[500,900]}},core:{current:{y:1,headingY:.51}},terrain:{height:()=>1},
+  x:0,z:0,reduced:false,queueLaunchPrelink(){},world:{sky:{preview(value){lights.push(value);},tick(){}}},prepareView:f.prepare};
+ const run=new Function(...Object.keys(context),stripTypeScriptTypes('async function prepare(){'+body+'}',{mode:'strip'})+';return prepare;')(...Object.values(context));
+ f.setWarmup(async ([,,,x,z,,full])=>{
+  draws.push([x,z,full]);
+  if(!full){entered.resolve();await fence.promise;}
+ });
+ const stations=[[223,406,true],[399,708,true],[472,871,true],[483,879,true]];
+ if(quality==='high')stations.push([505,912,true]);
+ const expected=[...stations,[0,0,false]];
+ let resolved=false;
+ const pending=run().then(()=>{resolved=true;});
+ await entered.promise;assert.equal(resolved,false);assert.deepEqual(draws,expected);
+ fence.resolve();await pending;
+ assert.deepEqual(draws,expected);assert.deepEqual(lights,[false,true]);f.assertRestored();
+ const timeout=Error('Graphics warmup GPU completion timed out');
+ f.setWarmup(async ([,,,,,,full])=>{if(!full)throw timeout;});
+ await assert.rejects(run(),error=>error===timeout);
+ f.setWarmup(async ([,,,,,,full])=>{if(full)return;
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+ });
+ await assert.rejects(run(),/context lost/);f.assertRestored();
+ let covered=0;
+ f.setWarmup(async ([,,,,,,full])=>{assert(full);lost=++covered===stations.length;});
+ await assert.rejects(run(),/context lost/);assert.equal(covered,stations.length);f.assertRestored();
 });
 
 test('iPad High prepares patrol programs on return from berth after the model loads',async()=>{

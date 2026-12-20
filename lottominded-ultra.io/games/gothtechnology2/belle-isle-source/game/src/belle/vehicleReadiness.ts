@@ -23,6 +23,7 @@ export function vehicleShaderPreparationError(error:unknown):Error{
  const message=error instanceof Error?error.message:String(error);
  let code:VehicleReadinessCode='MOUNT_FAILED';
  if(message==='WebGL context lost during island preparation'||message==='WebGL context lost during GPU preparation'||
+    message.startsWith('WebGL context lost during GPU preparation while ')||
     message==='Graphics context lost before warmup submission')code='GPU_CONTEXT_LOST';
  else if(message==='Graphics warmup GPU completion timed out')code='GPU_FENCE_TIMEOUT';
  else if(message==='Frame GPU fence failed.'||message==='Frame GPU fence unavailable.'||
