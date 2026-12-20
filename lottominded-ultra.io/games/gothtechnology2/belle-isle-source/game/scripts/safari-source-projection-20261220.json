@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "previousRevision": "80ebeddba42e4a6ab7e22f5ff185a2ea3986c91d",
+  "integratedRevision": "288e8630d1832cc6ad224262cdcea32e7f29cafd",
+  "inputs": {
+    "src/belle/flightCollision.ts": {
+      "integratedBlob": "8b73c99b0b98a0af646eabe5141ff0fcca2799b3",
+      "previousBlob": "6fbfbe5d86d92702f633183eb22c0dab09e63498",
+      "edits": [
+        {
+          "offset": 3546,
+          "length": 432,
+          "currentText": " // The crowned deck rises by at most 4*pi/length per horizontal metre.\n // For a ray wholly inside both railings, even its lowest point may be\n // above every possible deck or pier hit. All boundary cases stay sampled.\n if(max>=0&&radius>=0&&a.length>0){\n  const reach=max*Math.hypot(d.x,d.z);\n  if(Math.abs(a.side)+reach<11.8-radius-1e-6&&\n     Math.min(o.y,o.y+d.y*max)>a.height+.08+4*Math.PI*reach/a.length+1e-6)return null;\n }\n",
+          "previousText": ""
+        }
+      ]
+    },
+    "src/belle/sceneWarmup.ts": {
+      "integratedBlob": "55926eb626631fd7c6e4f14aa80805b9a0463ab2",
+      "previousBlob": "9e21de15712ed280b67aa436900509fbd46fec22",
+      "edits": [
+        {
+          "offset": 2302,
+          "length": 1563,
+          "currentText": "// WebKit translates GLSL in its GPU process. A task yield alone does not\n// drain that queue. Apply backpressure only to newly submitted handles.\n// This is scheduling only: the full link/identity/reflection sweep still runs.\nfunction tabletCompileQueue(gl:WebGLRenderingContext|WebGL2RenderingContext,check:()=>void){\n const parallel=gl.getExtension('KHR_parallel_shader_compile');\n const pending=new Set<WebGLProgram>();\n return async(programs:NonNullable<WebGLRenderer['info']['programs']>,start:number,flushed=false)=>{\n  // Three appends new programs synchronously during compile. Take the start\n  // index immediately before each compile, never across an asynchronous yield.\n  for(let j=start;j<programs.length;j++){\n   const handle=(programs[j] as unknown as LandmarkProgram).program;\n   if(handle)pending.add(handle);\n  }\n  if(pending.size<8)return;\n  if(!flushed)gl.flush();\n  while(pending.size>3){\n   check();\n   for(const handle of pending){\n    if(parallel){\n     if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR))continue;\n    }else if(!gl.getProgramParameter(handle,gl.LINK_STATUS)){\n     check();\n     throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n    }\n    pending.delete(handle);\n    if(pending.size<=3)break;\n   }\n   check();\n   if(pending.size>3)await new Promise(resolve=>setTimeout(resolve,4));\n  }\n };\n}\ntype TabletPrime={epoch:AbortSignal;handles:Set<unknown>;prefetch?:()=>void};\nasync function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Camera,scene:Scene,prime?:TabletPrim",
+          "previousText": "async function submitTabletBatches(renderer:Compiler,meshes:Object3D[],camera:Camera,scene:Scen"
+        },
+        {
+          "offset": 3910,
+          "length": 1466,
+          "currentText": " const gl=renderer.getContext!(),parallel=prime&&gl.getExtension('KHR_parallel_shader_compile');\n const candidates=new Map<LandmarkProgram,WebGLProgram>();\n // Share a single bounded prefetch window across submission and the\n // fitting loop. Never block on a shader that is still compiling.\n const stopPrefetch=performance.now()+35_000;\n const throttle=renderer.info?.programs&&typeof gl.getProgramParameter==='function'?tabletCompileQueue(gl,()=>{\n  assertPreparationEpoch(renderer,epoch);\n  if(performance.now()>=stopPrefetch+10_000)throw Error('Graphics preparation took too long during tablet shader submission');\n }):undefined;\n if(prime&&parallel)prime.prefetch=()=>{\n  if(performance.now()>=stopPrefetch||epoch.aborted||!candidates.size)return;\n  assertPreparationEpoch(renderer,epoch);\n  const [entry,handle]=candidates.entries().next().value!;\n  candidates.delete(entry);\n  const reflect=entry.getUniforms;\n  assertWarmProgramIdentity(entry,handle,reflect);\n  if(!gl.getProgramParameter(handle,parallel.COMPLETION_STATUS_KHR)){\n   candidates.set(entry,handle);\n   return;\n  }\n  assertPreparationEpoch(renderer,epoch);\n  if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error('Island shader link failed: '+gl.getProgramInfoLog(handle));\n  assertPreparationEpoch(renderer,epoch);\n  assertWarmProgramIdentity(entry,handle,reflect);\n  reflect.call(entry);\n  assertPreparationEpoch(renderer,epoch);\n  assertWarmProgramIdentity(entry,handle,reflect);\n };\n",
+          "previousText": ""
+        },
+        {
+          "offset": 5488,
+          "length": 208,
+          "currentText": "  // Only credit links submitted by this batch. Other work can run during a yield.\n  const before=prime&&new Set(renderer.info?.programs?.map(p=>p.program));\n  const start=renderer.info?.programs?.length??0;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 5776,
+          "length": 772,
+          "currentText": "if(prime&&before)for(const entry of renderer.info?.programs??[]){\n   if(before.has(entry.program))continue;\n   prime.handles.add(entry.program);\n   const wrapper=entry as unknown as LandmarkProgram;\n   if(wrapper.program&&typeof wrapper.getUniforms==='function')candidates.set(wrapper,wrapper.program);\n  }\n  gl.flush();\n  if(throttle&&renderer.info?.programs&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start,true);\n  // WebKit reflects each active uniform through the GPU process. Fill Three's\n  // lazy caches for one completed program per rider-loading batch. Never wait\n  // for an unfinished link here or issue a verification receipt: prepare()\n  // still checks the full inventory under the island/river deadlines.\n  prime?.prefetch?.",
+          "previousText": "renderer.getContext!().flush"
+        },
+        {
+          "offset": 7392,
+          "length": 18,
+          "currentText": "final verification",
+          "previousText": "polling"
+        },
+        {
+          "offset": 7806,
+          "length": 19,
+          "currentText": ",prime?:TabletPrime",
+          "previousText": ""
+        },
+        {
+          "offset": 8506,
+          "length": 70,
+          "currentText": " const throttle=tablet?tabletCompileQueue(gl,checkCurrent):undefined;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 8651,
+          "length": 233,
+          "currentText": " // Tablet priming starts the same island build while rider assets load.\n // Its new GL handles are still pending until link and reflection succeed.\n if(prime?.epoch===epoch)for(const handle of prime.handles)existing.delete(handle);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 9362,
+          "length": 46,
+          "currentText": "   const start=renderer.info.programs.length;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 9517,
+          "length": 98,
+          "currentText": "   if(throttle&&renderer.info.programs.length>start)await throttle(renderer.info.programs,start);\n",
+          "previousText": ""
+        },
+        {
+          "offset": 13551,
+          "length": 29,
+          "currentText": " private prime?:TabletPrime;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 14835,
+          "length": 182,
+          "currentText": "const prime:TabletPrime={epoch:preparationEpoch(this.renderer),handles:new Set()};\n   this.prime=prime;\n   return submitTabletBatches(this.renderer,meshes,this.camera,this.scene,prim",
+          "previousText": "return submitTabletBatches(this.renderer,meshes,this.camera,this.scen"
+        },
+        {
+          "offset": 15103,
+          "length": 213,
+          "currentText": "async yieldForRiderFit(){\n  this.prime?.prefetch?.();\n  await yieldStartupTask();\n }\n prepare(model?:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>,tablet=this.tablet",
+          "previousText": "prepare(model?:Object3D,signal?:AbortSignal"
+        },
+        {
+          "offset": 16302,
+          "length": 78,
+          "currentText": "   const prime=model?undefined:this.prime;\n   if(!model)this.prime=undefined;\n",
+          "previousText": ""
+        },
+        {
+          "offset": 18681,
+          "length": 53,
+          "currentText": ",model?undefined:deferEmpty,model?undefined:submerged",
+          "previousText": ""
+        },
+        {
+          "offset": 19462,
+          "length": 11,
+          "currentText": "ablet,prime",
+          "previousText": "his.tablet"
+        }
+      ]
+    },
+    "src/belle/startupWork.ts": {
+      "integratedBlob": "9c07619b3cb2e2c869fe27ed5ede8145ec325033",
+      "previousBlob": "76d41c8066146d25e615c83783512ab95dcdf669",
+      "edits": [
+        {
+          "offset": 4855,
+          "length": 65,
+          "currentText": ",deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>",
+          "previousText": ""
+        },
+        {
+          "offset": 5160,
+          "length": 320,
+          "currentText": "\n  // A land launch may leave only the explicitly nominated, unused aquatic\n  // pools cold. Keep all material bindings intact. Any other owner of a\n  // shared map still requests it and subsequent water warmups use no filter.\n  if(deferEmpty?.has(object)&&!object.visible&&'count' in object&&object.count===0)return;\n  ",
+          "previousText": ""
+        },
+        {
+          "offset": 5663,
+          "length": 326,
+          "currentText": "\n   // Hidden material owners do not count as inspected. A visible sibling\n   // sharing the material or its texture must still upload it on this pass.\n   if(submerged?.has(m)){\n    let owner:Object3D|null=object;\n    while(owner&&owner.visible&&owner!==root)owner=owner.parent;\n    if(owner&&!owner.visible)continue;\n   }\n   ",
+          "previousText": ""
+        }
+      ]
+    },
+    "src/belle/sunsetGarden.ts": {
+      "integratedBlob": "737dd58434e0671341aae7ccdab9d852fea011ad",
+      "previousBlob": "abb131a970be630de30d4b4c562c3ce9bdce2eeb",
+      "edits": [
+        {
+          "offset": 5225,
+          "length": 36,
+          "currentText": ".map(hex=>new T.Color().setHex(hex))",
+          "previousText": ""
+        },
+        {
+          "offset": 6236,
+          "length": 4,
+          "currentText": "copy",
+          "previousText": "setHex"
+        },
+        {
+          "offset": 6726,
+          "length": 4,
+          "currentText": "copy",
+          "previousText": "setHex"
+        },
+        {
+          "offset": 10707,
+          "length": 428,
+          "currentText": "// One footprint covers the 2.5 m scatter and 1.6 m clearance. Infinity\n    // selects the deck just as land(x,z) does without a reference altitude.\n    const nearby=terrain.footprintClearance?.(x,z,4.2);\n    for(let n=0;n<22;n++){\n     const fx=x+(rand()-.5)*5,fz=z+(rand()-.5)*5;\n     if(nearby?!occupied(fx,fz,null,.7)&&nearby(fx,fz,Infinity,1.6):clear(fx,fz,.7))\n      flowers.push({x:fx,y:terrain.height(fx,fz),z:fz});\n    ",
+          "previousText": "for(let n=0;n<22;n++){const fx=x+(rand()-.5)*5,fz=z+(rand()-.5)*5;if(clear(fx,fz,.7))flowers.push({x:fx,y:terrain.height(fx,fz),z:fz});"
+        },
+        {
+          "offset": 12737,
+          "length": 248,
+          "currentText": "Each temporary fitting owns its geometry. Transform it in place before merging.\n staticParts.updateMatrixWorld(true);const batches=new Map<T.Material,T.BufferGeometry[]>();staticParts.traverse(o=>{if(!(o instanceof T.Mesh))return;const g=o.geometry",
+          "previousText": "Flatten the small architectural parts into one mesh per material.\n staticParts.updateMatrixWorld(true);const batches=new Map<T.Material,T.BufferGeometry[]>();staticParts.traverse(o=>{if(!(o instanceof T.Mesh))return;const g=o.geometry.clone()"
+        }
+      ]
+    },
+    "src/belle/world.ts": {
+      "integratedBlob": "cfa8427fa9a12ada1c19aede4d9190fcf74aa89d",
+      "previousBlob": "3a8c066950f3bdf02fece89a0542f10cd9abc146",
+      "edits": [
+        {
+          "offset": 4812,
+          "length": 18,
+          "currentText": ",stageStartupModel",
+          "previousText": ""
+        },
+        {
+          "offset": 8861,
+          "length": 35,
+          "currentText": ",tabletUltra=false,waterStart=false",
+          "previousText": ""
+        },
+        {
+          "offset": 10353,
+          "length": 271,
+          "currentText": "loadLandmarks=stageStartupModel('./belle/landmarks.glb?v=walkthrough-20261103',appleTablet);\n const [islandSky,rockSkins]=await Promise.all([createIslandSky(scene,renderer,status),loadShoreRockSkins(renderer,scene),loadRealisticMaterials(renderer,appleTablet&&tabletUltra",
+          "previousText": "[islandSky,rockSkins]=await Promise.all([createIslandSky(scene,renderer,status),loadShoreRockSkins(renderer,scene),loadRealisticMaterials(renderer"
+        },
+        {
+          "offset": 10724,
+          "length": 244,
+          "currentText": " // Begin the existing single-worker texture pipeline once surface setup\n // has finished. The selector still awaits and validates the same tier.\n if(appleTablet&&tabletUltra)void prepareUltraArchitecturalTextures(renderer,true).catch(()=>{});\n",
+          "previousText": ""
+        },
+        {
+          "offset": 15163,
+          "length": 51,
+          "currentText": ",{landLaunch:appleTablet&&tabletUltra&&!waterStart}",
+          "previousText": ""
+        },
+        {
+          "offset": 20528,
+          "length": 16,
+          "currentText": "Landmarks(loader",
+          "previousText": "StartupModel(loader,'./belle/landmarks.glb?v=walkthrough-20261103'"
+        },
+        {
+          "offset": 39348,
+          "length": 38,
+          "currentText": "aquaticPools:nativeFish?.aquaticPools,",
+          "previousText": ""
+        }
+      ]
+    }
+  }
+}
