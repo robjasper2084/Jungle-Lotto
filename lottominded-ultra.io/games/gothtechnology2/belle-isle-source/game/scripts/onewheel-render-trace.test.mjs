@@ -82,11 +82,11 @@ const hookNames=['renderer.renderBufferDirect','scene.updateMatrixWorld',
 function fixture(mode='diagnostic'){
  const url=modeUrl(mode)+'&renderTrace=1';
  const settings={vehicle:'onewheel',quality:'high',effectiveQuality:'high',cap:60,pixelRatio:1,adaptiveScale:1,
-  diagnosticReduction:mode==='diagnostic',world:{performanceDiagnostic:mode==='diagnostic'}};
+  diagnosticReduction:mode==='diagnostic',world:{performanceDiagnostic:mode==='diagnostic',wildlifePreview:{enabled:mode==='full'},livingIslandPreview:{enabled:mode==='full'}}};
  const coverage={installed:true,status:'complete',context:'available',hooks:hookNames.map(name=>({name,status:'installed'}))};
  const operations=Object.fromEntries(['matrix','directDraw','bufferData','bufferSubData','textureUpload',
   'programCompile','programLink','programStatus','programUse','draw'].map(name=>[name,{calls:['directDraw','draw'].includes(name)?1:0,cpuMs:1,maxCallCpuMs:1,maxFrameCpuMs:1,outsideDirectCalls:0,outsideDirectCpuMs:0,maxOutsideDirectFrameCpuMs:0}]));
- return {mode,source:{head:'source'},navigation:{nativeLaunch:true,desktopPage:true,requestedUrl:modeUrl(mode),effectiveUrl:url,actualUrl:url,responseUrl:url,responseStatus:200},
+ return {mode,source:{head:'source',variant:mode==='full'?'detroit-river-opt-in':'default'},navigation:{nativeLaunch:true,desktopPage:true,requestedUrl:modeUrl(mode),effectiveUrl:url,actualUrl:url,responseUrl:url,responseStatus:200},
   report:{sourceHead:'source',device:'desktop',mode,requestedSeconds:90,viewport:{width:1440,height:900},
    renderBackend:'angle-metal',probeRenderer:'ANGLE Metal native',actualGpu:{renderer:'ANGLE Metal native'},rendererFallback:null,
    input:{keydowns:200,keyups:1,heartbeatError:null},browserSchedulerProbe:{observationWindow:{transitions:[{event:'first-w-keydown',atMs:500},{event:'w-keyup',atMs:90500}]}},
@@ -118,6 +118,8 @@ test('missing, mismatched, partial, and non-native evidence cannot claim complet
  const mutations=[
   data=>{data.navigation.effectiveUrl=modeUrl('diagnostic');},
   data=>{data.report.sourceHead='other';},
+  data=>{data.source.variant='detroit-river-opt-in';},
+  data=>{data.report.profile.settings.world.wildlifePreview.enabled=true;},
   data=>{data.report.actualGpu.renderer='ANGLE Metal SwiftShader';},
   data=>{data.report.profile.settings.vehicle='jetson';},
   data=>{data.report.profile.settingsAtStart.quality='smooth';},
