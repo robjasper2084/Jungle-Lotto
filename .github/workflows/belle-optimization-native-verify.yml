@@ -1,0 +1,351 @@
+# Isolated verification only. This workflow does not deploy or certify physical devices.
+# Trigger once, when this file is committed after the candidate repairs are saved.
+name: Belle Isle isolated optimization verification
+
+on:
+  push:
+    branches:
+      - 'optimize/belle-shared-geometry-budget-accounting-20261219'
+    paths:
+      - '.github/workflows/belle-optimization-native-verify.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: belle-optimization-verify-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-default:
+    if: github.repository == 'robjasper2084/Jungle-Lotto' && github.event_name == 'push' && github.ref == 'refs/heads/optimize/belle-shared-geometry-budget-accounting-20261219'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check test and build exact candidate
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        run: |
+          npm ci
+          npm run check
+          npm test
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node --check scripts/sustained-ride-profile.mjs
+          npm run build
+      - name: Record source and exact built file inventory (outside dist)
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/belle-opt-default-receipt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/belle-opt-default-receipt/source.txt"
+          cd dist
+          find . -type f -exec shasum -a 256 {} + | LC_ALL=C sort > "$RUNNER_TEMP/belle-opt-default-receipt/dist.sha256"
+          test -s "$RUNNER_TEMP/belle-opt-default-receipt/dist.sha256"
+      - name: Upload exact built-file receipt separately from game artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-opt-default-receipt
+          path: ${{ runner.temp }}/belle-opt-default-receipt/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-opt-default-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop-reduced:
+    if: github.repository == 'robjasper2084/Jungle-Lotto' && github.event_name == 'push' && github.ref == 'refs/heads/optimize/belle-shared-geometry-budget-accounting-20261219'
+    needs: build-default
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [desktop]
+        mode: [diagnostic]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-opt-default-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Download matching built-file receipt from this run
+        uses: actions/download-artifact@v4
+        with:
+          name: belle-opt-default-receipt
+          path: ${{ runner.temp }}/belle-opt-default-receipt
+      - name: Verify exact candidate and downloaded game inventory before ride
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(cat "$RUNNER_TEMP/belle-opt-default-receipt/source.txt")" = "$GITHUB_SHA"
+          cd dist
+          find . -type f -exec shasum -a 256 {} + | LC_ALL=C sort > "$RUNNER_TEMP/belle-opt-default-actual.sha256"
+          test -s "$RUNNER_TEMP/belle-opt-default-actual.sha256"
+          cmp "$RUNNER_TEMP/belle-opt-default-receipt/dist.sha256" "$RUNNER_TEMP/belle-opt-default-actual.sha256"
+      - name: Install Chrome browser runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Hold real input and sample 90-second foreground ride
+        id: protected_ride
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: ${{ matrix.device }}
+          BELLE_PROFILE_MODE: ${{ matrix.mode }}
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node scripts/sustained-ride-profile.mjs
+      - name: Evaluate separate desktop 40 ms p95 goal (does not replace protected result)
+        if: always() && steps.protected_ride.outcome != 'skipped'
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_40MS_MODE: diagnostic
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const mode=process.env.BELLE_40MS_MODE;
+          const dir=`output/sustained-profile/${mode}/desktop`;
+          const r=JSON.parse(readFileSync(`${dir}/report.json`,'utf8'));
+          const p95=r.profile?.metrics?.frameMs?.p95??null;
+          const over250ms=r.profile?.over250ms??null;
+          const exactSource=r.sourceHead===process.env.GITHUB_SHA;
+          const exactLane=r.device==='desktop'&&r.mode===mode&&r.requestedSeconds===90&&r.renderBackend==='angle-metal';
+          const p95TargetMet=Number.isFinite(p95)&&p95<=40;
+          const targetQualified=exactSource&&exactLane&&r.passed===true&&over250ms===0&&p95TargetMet;
+          const result={sourceHead:r.sourceHead,mode,scope:mode==='diagnostic'?'Reduced-scene diagnostic only; not release quality':'Full opt-in native desktop; not physical-device certification',protectedPassed:r.passed===true,exactSource,exactLane,p95,over250ms,p95TargetMs:40,p95TargetMet,targetQualified};
+          writeFileSync(`${dir}/target-40ms.json`,JSON.stringify(result,null,2)+'\n');
+          console.log(JSON.stringify(result));
+          if(!targetQualified)process.exitCode=1;
+          NODE
+      - name: Archive actual full or diagnostic evidence separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-opt-sustained-profile-${{ matrix.mode }}-${{ matrix.device }}
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/${{ matrix.mode }}/${{ matrix.device }}
+          if-no-files-found: warn
+          retention-days: 14
+
+  build-river:
+    if: github.repository == 'robjasper2084/Jungle-Lotto' && github.event_name == 'push' && github.ref == 'refs/heads/optimize/belle-shared-geometry-budget-accounting-20261219'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate and build the opt-in with all production detail flags
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PAGES_DISTRICT_ASSETS: '1'
+          VITE_POLYHAVEN_ROCK_PREVIEW: '1'
+          VITE_JEFFERSON_ECOLOGY_PREVIEW: '1'
+          VITE_BELLE_LIVING_ISLAND_PREVIEW: '1'
+          VITE_BELLE_SPATIAL_AUDIO_PREVIEW: '1'
+          VITE_STAGED_BELLE_ARCHITECTURE: '1'
+          VITE_BELLE_WILDLIFE_PREVIEW: '1'
+          VITE_BELLE_RIVER_REALISM: '1'
+        run: |
+          npm ci
+          npm run check
+          npm test
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node --check scripts/sustained-ride-profile.mjs
+          npm run build
+      - name: Record source and exact built file inventory (outside dist)
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/belle-opt-river-receipt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/belle-opt-river-receipt/source.txt"
+          cd dist
+          find . -type f -exec shasum -a 256 {} + | LC_ALL=C sort > "$RUNNER_TEMP/belle-opt-river-receipt/dist.sha256"
+          test -s "$RUNNER_TEMP/belle-opt-river-receipt/dist.sha256"
+      - name: Upload exact built-file receipt separately from game artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-opt-river-receipt
+          path: ${{ runner.temp }}/belle-opt-river-receipt/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-opt-river-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop-river-full:
+    if: github.repository == 'robjasper2084/Jungle-Lotto' && github.event_name == 'push' && github.ref == 'refs/heads/optimize/belle-shared-geometry-budget-accounting-20261219'
+    needs: build-river
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lottominded-ultra.io/games/gothtechnology2/package*.json
+            /lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/scripts/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: belle-opt-river-game
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/dist
+      - name: Download matching built-file receipt from this run
+        uses: actions/download-artifact@v4
+        with:
+          name: belle-opt-river-receipt
+          path: ${{ runner.temp }}/belle-opt-river-receipt
+      - name: Verify exact candidate and downloaded game inventory before ride
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(cat "$RUNNER_TEMP/belle-opt-river-receipt/source.txt")" = "$GITHUB_SHA"
+          cd dist
+          find . -type f -exec shasum -a 256 {} + | LC_ALL=C sort > "$RUNNER_TEMP/belle-opt-river-actual.sha256"
+          test -s "$RUNNER_TEMP/belle-opt-river-actual.sha256"
+          cmp "$RUNNER_TEMP/belle-opt-river-receipt/dist.sha256" "$RUNNER_TEMP/belle-opt-river-actual.sha256"
+      - name: Install native Chrome runtime
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: |
+          npm ci
+          npx playwright install chrome
+      - name: Run the unchanged original 90-second foreground acceptance driver
+        id: protected_ride
+        timeout-minutes: 28
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_PROFILE_DEVICE: desktop
+          BELLE_PROFILE_MODE: full
+          BELLE_PROFILE_SECONDS: '90'
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
+          node scripts/sustained-ride-profile.mjs
+      - name: Evaluate separate desktop 40 ms p95 goal (does not replace protected result)
+        if: always() && steps.protected_ride.outcome != 'skipped'
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        env:
+          BELLE_40MS_MODE: full
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const mode=process.env.BELLE_40MS_MODE;
+          const dir=`output/sustained-profile/${mode}/desktop`;
+          const r=JSON.parse(readFileSync(`${dir}/report.json`,'utf8'));
+          const p95=r.profile?.metrics?.frameMs?.p95??null;
+          const over250ms=r.profile?.over250ms??null;
+          const exactSource=r.sourceHead===process.env.GITHUB_SHA;
+          const exactLane=r.device==='desktop'&&r.mode===mode&&r.requestedSeconds===90&&r.renderBackend==='angle-metal';
+          const p95TargetMet=Number.isFinite(p95)&&p95<=40;
+          const targetQualified=exactSource&&exactLane&&r.passed===true&&over250ms===0&&p95TargetMet;
+          const result={sourceHead:r.sourceHead,mode,scope:mode==='diagnostic'?'Reduced-scene diagnostic only; not release quality':'Full opt-in native desktop; not physical-device certification',protectedPassed:r.passed===true,exactSource,exactLane,p95,over250ms,p95TargetMs:40,p95TargetMet,targetQualified};
+          writeFileSync(`${dir}/target-40ms.json`,JSON.stringify(result,null,2)+'\n');
+          console.log(JSON.stringify(result));
+          if(!targetQualified)process.exitCode=1;
+          NODE
+      - name: Keep native evidence including any failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-opt-detroit-river-native-desktop
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/sustained-profile/full/desktop
+          if-no-files-found: warn
+          retention-days: 14
+
+  visual-belle:
+    if: github.repository == 'robjasper2084/Jungle-Lotto' && github.event_name == 'push' && github.ref == 'refs/heads/optimize/belle-shared-geometry-budget-accounting-20261219'
+    name: real-game-visuals (${{ matrix.district }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        district: [belle]
+    steps:
+      - name: Checkout actual candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install shared storefront build dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: npm ci
+      - name: Install and build Belle Isle source
+        if: matrix.district == 'belle'
+        working-directory: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run check
+          npm run build
+      - name: Install browser dependencies
+        working-directory: lottominded-ultra.io/games/gothtechnology2
+        run: npx playwright install --with-deps chromium
+      - name: Capture actual rendered game scenes
+        working-directory: lottominded-ultra.io/games/gothtechnology2/greater-detroit-graphics
+        env:
+          GDS_GAME: ${{ matrix.district }}
+          GDS_CANDIDATE_SHA: ${{ github.sha }}
+          GDS_CAPTURE_OUTPUT: ${{ github.workspace }}/output/gds-captures/${{ matrix.district }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/captureVisualEvidence.mjs)" = c3ee638a4a2d552ea038af7759be51430311ce13
+          node scripts/captureVisualEvidence.mjs
+      - name: Upload real capture results, even when validation fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: belle-opt-gds-visual-${{ matrix.district }}-${{ github.run_id }}
+          path: output/gds-captures/${{ matrix.district }}
+          if-no-files-found: warn
+          retention-days: 14
