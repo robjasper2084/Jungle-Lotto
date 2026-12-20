@@ -9,7 +9,8 @@ import {createRequire} from 'node:module';
 import {existsSync,readFileSync,writeFileSync,mkdirSync,renameSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {verifyBuildReceipt,RECEIPT,sha256} from './sustained-trace-contract.mjs';
+import {RECEIPT,sha256} from './sustained-trace-contract.mjs';
+import {verifyLaneBuildReceipt,DEFAULT_VARIANT,RIVER_VARIANT} from './onewheel-trace-build.mjs';
 
 const script=fileURLToPath(import.meta.url),game=resolve(import.meta.dirname,'..');
 const driver=resolve(game,'scripts/sustained-ride-profile.mjs');
@@ -94,7 +95,8 @@ const fullCoverage=value=>value?.installed===true&&value.status==='complete'&&va
   value.hooks.filter(row=>row.name===name&&row.status==='installed').length===1);
 const settingsMatch=(s,mode)=>s?.vehicle==='onewheel'&&s.quality==='high'&&s.effectiveQuality==='high'&&
  s.cap===60&&s.pixelRatio===1&&s.adaptiveScale===1&&s.diagnosticReduction===(mode==='diagnostic')&&
- s.world?.performanceDiagnostic===(mode==='diagnostic');
+ s.world?.performanceDiagnostic===(mode==='diagnostic')&&
+ s.world?.wildlifePreview?.enabled===(mode==='full')&&s.world?.livingIslandPreview?.enabled===(mode==='full');
 
 export function evidenceVerdict({mode,source,report,navigation}){
  const errors=[];
@@ -106,6 +108,7 @@ export function evidenceVerdict({mode,source,report,navigation}){
   navigation.actualUrl===navigation.effectiveUrl&&navigation.responseUrl===navigation.effectiveUrl&&navigation.responseStatus===200;}catch{}
  check(urlOk,'Missing exact loopback renderTrace navigation evidence');
  check(typeof source?.head==='string'&&report?.sourceHead===source.head,'Report source does not match build receipt');
+ check(source?.variant===(mode==='full'?RIVER_VARIANT:DEFAULT_VARIANT),'Incorrect pinned scene build variant');
  check(report?.device==='desktop'&&report.mode===mode&&report.requestedSeconds===90&&
   report.viewport?.width===1440&&report.viewport?.height===900,'Incorrect original lane, viewport, or duration');
  check(report?.renderBackend==='angle-metal'&&native(report.probeRenderer)&&native(report.actualGpu?.renderer)&&!report.rendererFallback,'Native Metal proof missing');
@@ -158,7 +161,7 @@ async function preload(){
 async function run(){
  const mode=readLane(),out=diagnosticOutput(mode),original=originalOutput(mode);
  assert.ok(!existsSync(out)&&!existsSync(original),'Use a fresh output directory; refusing to overwrite or mix any existing evidence');
- const source=await verifyBuildReceipt(game,readJson(resolve(game,'dist',RECEIPT)));
+ const source=await verifyLaneBuildReceipt(game,mode,readJson(resolve(game,'dist',RECEIPT)));
  mkdirSync(out,{recursive:true});
  writeJson(resolve(out,'source.json'),{source,mode,observerSha256:sha256(readFileSync(script)),
   instrumentationOnly:true,releasePerformanceVerified:false});
@@ -176,7 +179,7 @@ async function run(){
  try{navigation=readJson(resolve(out,'navigation.json'));}catch(error){extractionErrors.push(String(error));}
  const verdict=evidenceVerdict({mode,source,report,navigation});
  verdict.errors.push(...extractionErrors);
- try{await verifyBuildReceipt(game,readJson(resolve(game,'dist',RECEIPT)));}catch(error){verdict.errors.push('Post-run source/build receipt: '+String(error));}
+ try{await verifyLaneBuildReceipt(game,mode,readJson(resolve(game,'dist',RECEIPT)));}catch(error){verdict.errors.push('Post-run source/build receipt: '+String(error));}
  if(result.error||result.signal)verdict.errors.push(String(result.error??result.signal));
  if(result.status===0&&report?.passed!==true)verdict.errors.push('Original driver success lacks a matching original passed report');
  verdict.instrumentationComplete=verdict.errors.length===0;
