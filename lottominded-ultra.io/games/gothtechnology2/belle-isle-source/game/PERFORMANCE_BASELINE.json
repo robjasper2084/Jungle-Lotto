@@ -1,4 +1,120 @@
 {
+  "belle445JetsonAndGarden20261219": {
+    "model": "GPT-6 Codex",
+    "parent": "a78cdd065e1574a5cb0d93dc7d2d25c0cc292bdf",
+    "releaseQualified": false,
+    "parentNative": {
+      "backend": "angle-metal",
+      "desktop": {
+        "job": 156035683255,
+        "passed": false,
+        "frames": 1401,
+        "movingSeconds": 89.6646,
+        "p95Ms": 128.7,
+        "p99Ms": 149.7
+      },
+      "river": {
+        "job": 156037747948,
+        "passed": false,
+        "frames": 1164,
+        "movingSeconds": 89.4674,
+        "p95Ms": 131.9,
+        "p99Ms": 165.9
+      },
+      "phoneEmulation": {
+        "job": 156035683289,
+        "passed": false,
+        "frames": 4562,
+        "movingSeconds": 68.2166,
+        "p95Ms": 33.4,
+        "p99Ms": 49.5
+      }
+    },
+    "control458": {
+      "source": "dad7577517c19880a6d41eb271b15e3058b61b29",
+      "desktop": {
+        "job": 156025393635,
+        "gpuCompletionTimeout": true
+      },
+      "phoneEmulation": {
+        "job": 156025393999,
+        "p95Ms": 64.7,
+        "over250ms": 10,
+        "worstMs": 517.8
+      }
+    },
+    "local": {
+      "testsPassed": 437,
+      "failed": 0,
+      "skipped": 0,
+      "typescriptErrors": 0,
+      "referenceGardenOnly": {
+        "browser": "Chrome ANGLE SwiftShader",
+        "size": [
+          512,
+          288
+        ],
+        "mapBlob": "e5c741279fe981b928c9fd4d58a72d72ae7cb017",
+        "shadowSizes": [
+          1536,
+          2048
+        ],
+        "cameraXZ": [
+          [
+            374,
+            684
+          ],
+          [
+            433,
+            776
+          ],
+          [
+            513,
+            923
+          ],
+          [
+            578.058,
+            1044.11
+          ],
+          [
+            267,
+            1189
+          ],
+          [
+            45,
+            1305
+          ]
+        ],
+        "framesPerView": 2,
+        "comparisons": 24,
+        "differingRgbaBytes": 0,
+        "triangleMismatches": 0,
+        "collisionTuples": 312,
+        "collisionMismatches": 0,
+        "glErrors": 0,
+        "contextLosses": 0,
+        "warmCallsPerTierBefore": [
+          82,
+          82,
+          97,
+          93,
+          138,
+          86
+        ],
+        "warmCallsPerTierAfter": [
+          82,
+          82,
+          93,
+          91,
+          117,
+          84
+        ]
+      }
+    },
+    "candidateNative": null,
+    "physicalM1IPad": null,
+    "fullSceneEquivalence": null
+  },
   "belle445RiverAndChooser20261219": {
     "model": "GPT-6 Codex",
     "source": "1cc0b90d592378807f69ffb493b15ec7e75433e4",

@@ -213,6 +213,21 @@ test('primary ride preparation pauses previews and picker toggles cannot restart
  assert.equal(f.start.disabled,false);assert.equal(f.friends.disabled,false);assert.equal(f.disabled.at(-1),false);
 });
 
+test('Jetson retires only a closed preview before warmup and rebuilds it once on retry',()=>{
+ const f=startupFixture();f.startup.choice.vehicle='jetson';f.bind();f.toggle(true);f.startup.ready(40);
+ const first=f.previews[0];
+ f.toggle(false);f.startup.preparing(true);
+ assert.equal(first.active,false);assert.equal(first.disposals,1);
+ f.toggle(true);f.toggle(false);assert.equal(f.previews.length,1);
+ f.startup.retryRide('Retry');assert.equal(f.previews.length,1);
+ f.toggle(true);assert.equal(f.previews.length,2);
+ const second=f.previews[1];assert.equal(second.active,true);
+ f.startup.preparing(true);assert.equal(second.active,false);assert.equal(second.disposals,0);
+ f.startup.retryRide('Retry');assert.equal(second.active,true);assert.equal(f.previews.length,2);
+ f.toggle(false);f.startup.preparing(true);f.startup.leave(()=>{});
+ assert.deepEqual(f.previews.map(p=>p.disposals),[1,1]);
+});
+
 test('retrying with a closed picker does not resume optional rendering',()=>{
  const f=startupFixture();f.bind();f.toggle(true);f.startup.ready(40);
  f.startup.preparing();f.toggle(false);f.startup.retryRide('Retry');

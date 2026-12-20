@@ -36,6 +36,45 @@ export function installAttribution(chromium){
  return {evidence,restore(){chromium.launch=launch;}};
 }
 
+// The browser and the protected driver have already finished. Expose a bounded
+// sample in the job log, even if the archive cannot be inspected on this host.
+// Inclusive scopes overlap. Query times are per callback, not per object.
+const phases=['simulationCpuMs','presentationCpuMs','worldAndActivityCpuMs','renderSubmitCpuMs','hudCpuMs'];
+const label=value=>typeof value==='string'?value.slice(0,96):null;
+const top=(rows,key,count)=>[...(rows??[])].sort((a,b)=>b[key]-a[key]).slice(0,count);
+function scopes(group){
+ if(!group)return null;
+ return top(Object.entries(group).filter(([name,v])=>name!=='directDraw'&&v.calls>0)
+  .map(([name,{calls,cpuMs,maxCpuMs}])=>({name,calls,cpuMs,maxCpuMs})),'cpuMs',3);
+}
+function work(row){
+ if(!row)return null;
+ const {sample,x,z,place,renderMs,draws,triangles,submission}=row;
+ const draw=top(submission?.topDirectDraws,'cpuMs',1)[0];
+ return {sample,x,z,place:label(place),renderSubmitCpuMs:renderMs,draws,triangles,
+  largestDirectDraw:draw?{cpuMs:draw.cpuMs,object:label(draw.object),parent:label(draw.parent),
+   material:label(draw.material),materialType:label(draw.materialType)}:null,
+  compileCalls:submission?.operations.programCompile?.calls??null,linkCalls:submission?.operations.programLink?.calls??null,
+  operations:scopes(submission?.operations),shaderQueries:scopes(submission?.shaderQueries)};
+}
+export function attributionSummary(report){
+ const profile=report.profile,coverage=profile.submissionInstrumentation;
+ return {diagnosticOnly:true,sourceHead:report.sourceHead,driverPassed:report.passed,
+  scope:'CPU observations only. Timings overlap. Preceding work indicates association only.',
+  hooks:[coverage?.atStart?.status??null,coverage?.atFinish?.status??null],
+  frames:profile.frames,over100ms:profile.over100ms,over250ms:profile.over250ms,
+  p95:Object.fromEntries(['frameMs',...phases].map(key=>[key,profile.metrics?.[key]?.p95??null])),
+  worstIntervals:top(profile.slowFrames,'frameMs',6).map(row=>{
+   // Never substitute the frame being measured for a missing prior callback.
+   const prior=row.phaseTiming?.previousCallback,previous=row.previousEligibleCallback;
+   const leading=prior?top(phases.map(name=>({name,cpuMs:prior[name]})),'cpuMs',1)[0]:null;
+   return {frameMs:row.frameMs,x:row.x,z:row.z,place:label(row.place),
+    precedingPhase:leading?{sample:prior.sample,...leading}:null,
+    precedingWork:work(prior&&previous?.sample!==prior.sample?null:previous)};
+  }),
+  largestSubmissions:top(profile.renderDiagnostics?.topRenderWork,'renderMs',3).map(work)};
+}
+
 async function run(){
  const game=resolve(import.meta.dirname,'..'),device=process.env.BELLE_PROFILE_DEVICE;
  assert.equal(process.platform,'darwin','Native Metal required');
@@ -58,6 +97,7 @@ async function run(){
   const submission=report.profile?.submissionDiagnostics,render=report.profile?.renderDiagnostics;
   receipt.coverage={submissionCallbacks:submission?.profiledCallbacks??null,renderCallbacks:render?.profiledCallbacks??null,slowFrames:report.profile?.slowFrames?.length??0,operations:submission?.operations??null};
   assert.ok(render?.profiledCallbacks>0&&submission?.operations,'missing render attribution observations');
+  console.log('BELLE_SUBMISSION_SUMMARY '+JSON.stringify(attributionSummary(report)));
   // Keep the original report and exit status, even when it fails. This receipt
   // is supplemental CPU wall-time evidence, never proof of GPU execution.
  }catch(error){receipt.error=String(error?.stack??error);process.exitCode=1;}

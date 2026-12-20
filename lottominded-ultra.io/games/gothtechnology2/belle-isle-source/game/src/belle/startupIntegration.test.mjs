@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {stripTypeScriptTypes} from 'node:module';
 import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
+import {ScenePreparationOwners} from './scenePreparationOwners.ts';
 import * as T from 'three';
 import {Group,Vector3} from 'three';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
@@ -153,6 +154,49 @@ test('existing native bridge views prepare the original deferred unicyclist and 
  assert(source.includes('this.explorer.diagnostics.started||!this.isLoaded'));
  assert(source.includes('const near=distance<180,mid=distance<540;'));
  assert(source.includes('this.group.add(this.wheel,this.rider.root)'));
+});
+
+test('Jetson holds paused Metal title through asset load and nested warmup, releasing before mount or retry',async()=>{
+ const main=read('main.ts'),start=main.indexOf('const jetsonStart='),end=main.indexOf('startup.leave(()=>',start);
+ assert(start>0&&end>start);
+ const source=stripTypeScriptTypes('async function prepare(){'+main.slice(start,end)+'}finally{}}',{mode:'strip'});
+ const run=new Function('ScenePreparationOwners','options',`
+  return (async()=>{
+   const {appleMetal=true,appleTablet=false,softwareStartup=false,active=false,vr,vehicle='jetson',paused=true,failure,otherOwner}=options;
+   const transitions=[],stages=[];
+   const scenePreparationOwners=new ScenePreparationOwners(value=>transitions.push(value));
+   const other=otherOwner?scenePreparationOwners.acquire():undefined;
+   const startup={pausedSceneRevision:paused?0:undefined,preparing(value){stages.push(['preparing',value]);}};
+   const choice={vehicle},deferRiver=true,scene={},renderer={},camera={},core={};
+   const stage=async name=>{await Promise.resolve();stages.push([name,scenePreparationOwners.busy]);if(failure===name)throw Error(name);};
+   const isCadillacVariant=()=>false,status=()=>{},setWheelProfile=()=>{};
+   const ensureRiverOptics=()=>stage('river'),photo={prepareCarriedCamera:()=>stage('camera')};
+   const hover={selectVehicle:()=>stage('model'),async prepare(selected,forRide){
+    if(selected!==scene||!forRide)throw Error('wrong model warmup');
+    const release=scenePreparationOwners.acquire();
+    try{await stage('warmup');}finally{release();}
+    await stage('handoff');
+   }};
+   ${source}
+   let error;
+   try{await prepare();}catch(e){error=e.message;}
+   const busy=scenePreparationOwners.busy;other?.();
+   return {stages,busy,transitions,error};
+  })();
+ `);
+ const checkpoints=['river','camera','model','warmup','handoff'];
+ for(const failure of [undefined,...checkpoints])for(const otherOwner of [false,true]){
+  const actual=await run(ScenePreparationOwners,{failure,otherOwner});
+  const rows=checkpoints.slice(0,failure?checkpoints.indexOf(failure)+1:undefined);
+  assert.deepEqual(actual,{stages:[['preparing',true],...rows.map(name=>[name,true])],busy:otherOwner,transitions:[true,false],error:failure});
+ }
+ const tablet=await run(ScenePreparationOwners,{appleMetal:false,appleTablet:true});
+ assert.deepEqual(tablet,{stages:[['preparing',true],...checkpoints.map(name=>[name,true])],busy:false,transitions:[true,false],error:undefined});
+ for(const options of [{appleMetal:false},{softwareStartup:true},{active:true},{vr:{active:true}},{vehicle:'hoverbike'},{vehicle:'corleo'},{paused:false}]){
+  const {stages,busy,error}=await run(ScenePreparationOwners,options);
+  assert.equal(error,undefined);assert.equal(busy,false);
+  assert.deepEqual(stages,[['preparing',options.paused===false],...checkpoints.map(name=>[name,name==='warmup'])]);
+ }
 });
 
 test('Jetson bridge warmup submits the selected elevated full-quality views before gameplay and restores spawn',()=>{
