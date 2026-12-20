@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {fitBikeRider} from './bikeRiderKit.ts';
 import {animeRider} from './referenceActors.ts';
 import {HoverControls} from './hoverControls.ts';
 import {HoverController,type HoverInput} from './hoverController.ts';
@@ -497,4 +498,36 @@ test('seated rider breathes, braces and steers with the whole body without displ
  assert.deepEqual(boneSnapshot(model),paused);
  rig.reset(p,false);
  assert(local(hips).distanceTo(seat)<1e-6,'reset restores the neutral contact');
+});
+
+test('officer kit follows the banked bike rig and restores the shared hero after a rider switch',async()=>{
+ const {rig,model,step}=await actualRider(true);
+ const head=model.getObjectByName('Hero_Head') as T.SkinnedMesh;
+ const body=model.getObjectByName('Hero_Body') as T.SkinnedMesh;
+ const material=body.material,original=head.geometry,coordinates=original.attributes.position.array.slice();
+ const partner=clone(model);
+ for(const rider of ['officer','hi-vis'] as const){
+  const kit=fitBikeRider(model,rider);
+  const helmet=model.getObjectByName('DPD motor helmet')!,yoke=model.getObjectByName('DPD jacket yoke') as T.SkinnedMesh;
+  const vest=model.getObjectByName(rider==='hi-vis'?'DPD high-visibility vest':'DPD patrol vest')!;
+  assert.equal(helmet.parent?.name,'Head');assert.equal(vest.parent?.name,'Chest');
+  assert.equal(yoke.skeleton,head.skeleton);assert.notEqual(yoke.geometry,original);
+  assert.notEqual(body.material,material);
+  assert.equal(partner.getObjectByName('Hero_Head')!.visible,true);
+  assert.equal(partner.getObjectByName('DPD motor helmet'),undefined);
+  for(const steer of [-1,1]){
+   for(let i=0;i<60;i++)step({...idle,steer,throttle:1});
+   assert.equal(rig.diagnostics.contacts,4);assert(rig.diagnostics.handError<.01);
+   for(const first of [true,false]){
+    kit.setFirstPerson(first);
+    assert.equal(helmet.visible,!first);assert.equal(vest.visible,!first);assert.equal(yoke.visible,!first);
+    assert.equal(head.visible,false);assert.equal(model.getObjectByName('Hero_Dreadlocks')!.visible,false);
+   }
+  }
+  kit.dispose();kit.dispose();
+  assert.equal(body.material,material);assert.equal(head.visible,true);
+  assert.equal(model.getObjectByName('Hero_Dreadlocks')!.visible,true);
+  assert.equal(head.geometry,original);assert.deepEqual(original.attributes.position.array,coordinates);
+  for(const part of [helmet,vest,yoke])assert.equal(part.parent,null);
+ }
 });

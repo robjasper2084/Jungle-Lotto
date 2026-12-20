@@ -36,6 +36,8 @@ import {applyTrick} from './patrolTricks.ts';
 import {jetsonStuntHeight,type PatrolTrick} from './patrolMoves.ts';
 import {hoverPatrolControls} from './hoverPatrolControls.ts';
 import {HoverRiderRig} from './hoverRiderMotion.ts';
+import {bikeRider,type BikeRider} from './bikeRiderChoice.ts';
+import {fitBikeRider} from './bikeRiderKit.ts';
 import {createVehicleModel,type VehicleModel} from './vehicles/models.ts';
 import {authoredChoice,authoredName,type AuthoredChoice} from './vehicles/choices.ts';
 import {CorleoController} from './vehicles/corleoController.ts';
@@ -96,16 +98,21 @@ export class HoverRide {
   });
  }
  get vehicle(){return this.selected?.vehicle??'hoverbike';}
- get selection(){return this.selected?{...this.selected}:{vehicle:this.police?'patrol-hover' as const:'hoverbike' as const,pilot:undefined,livery:undefined};}
+ private riderChoice:BikeRider='hero';
+ private outfit?:ReturnType<typeof fitBikeRider>;
+ get selection(){return this.selected?{...this.selected}:{vehicle:this.police?'patrol-hover' as const:'hoverbike' as const,bikeRider:this.riderChoice,pilot:undefined,livery:undefined};}
  get visualModel(){return this.authored?.root??this.model;}
  private get rideLabel(){return this.selected?authoredName(this.selected.vehicle):this.police?'DPD Hoverbike 517':'hoverbike';}
  async selectVehicle(choice:RideChoice,scene:T.Scene,signal?:AbortSignal){
-  const selected=authoredChoice(choice),police=choice.vehicle==='patrol-hover';if(this.police===police&&JSON.stringify(selected)===JSON.stringify(this.selected))return;
+  const selected=authoredChoice(choice),police=choice.vehicle==='patrol-hover';
+  const rider=selected?'hero':bikeRider(choice.vehicle,choice.bikeRider);
+  if(this.riderChoice===rider&&this.police===police&&JSON.stringify(selected)===JSON.stringify(this.selected))return;
   if(signal?.aborted)throw signal.reason;
   const next=await (async()=>{try{return selected?await createVehicleModel(selected,{signal,compactDashboard:this.hooks.compactDashboard}):undefined;}
    catch(error){throw vehicleReadinessError(error,'RESOURCE_NOT_READY');}})();
   if(signal?.aborted){next?.dispose();throw signal.reason;}
   this.leaveForTravel();this.patrol?.dispose();this.patrol=undefined;this.police=police;
+  this.outfit?.dispose();this.outfit=undefined;this.riderChoice=rider;
   this.patrolPanel.hidden=!police&&selected?.vehicle!=='jetson';
   this.patrolPanel.setAttribute('aria-label',police?'Police flight and emergency equipment':'Jetson flight performance');
   for(const button of this.patrolButtons)button.hidden=!police;
@@ -258,7 +265,7 @@ installHoverPresentation(this.hud);
   zone.onpointermove=move;const end=(e:PointerEvent)=>{if(e.pointerId!==this.stick.id)return;this.releaseStick();if(zone.hasPointerCapture(e.pointerId))zone.releasePointerCapture(e.pointerId);};zone.onpointerup=end;zone.onpointercancel=end;zone.onlostpointercapture=end;
  }
  get riderObject(){return this.authored?.rider??this.hero;}
- get vehicleTelemetry(){return {...(this.patrol?{hoverPatrol:{beacon:this.patrol.lights,siren:this.patrol.siren}}:{}),...(this.sim.jetsonHull&&this.sim.patrolMoves.pose?{trick:{...this.sim.patrolMoves.pose}}:{}),lights:this.lightOn,brake:this.pressed.has('Space'),energy:this.sim.boostEnergy,...(this.sim instanceof CorleoController?{corleoAction:this.sim.pose.corleoAction,corleoTime:this.sim.pose.corleoTime,corleoPhase:this.sim.pose.corleoPhase}:{})};}
+ get vehicleTelemetry(){return {...(!this.selected?{bikeRider:this.riderChoice}:{}),...(this.patrol?{hoverPatrol:{beacon:this.patrol.lights,siren:this.patrol.siren}}:{}),...(this.sim.jetsonHull&&this.sim.patrolMoves.pose?{trick:{...this.sim.patrolMoves.pose}}:{}),lights:this.lightOn,brake:this.pressed.has('Space'),energy:this.sim.boostEnergy,...(this.sim instanceof CorleoController?{corleoAction:this.sim.pose.corleoAction,corleoTime:this.sim.pose.corleoTime,corleoPhase:this.sim.pose.corleoPhase}:{})};}
  get circuitFlight():CircuitFlight{return{speed:this.sim.pose.speed,airborne:this.riding&&this.sim.flying&&!this.sim.landed,requestBoost:false,brake:this.pressed.has('Space'),throttle:T.MathUtils.clamp(Number(this.pressed.has('KeyW')||this.pressed.has('ArrowUp'))-Number(this.pressed.has('KeyS')||this.pressed.has('ArrowDown'))+this.stick.y,-1,1),collision:this.sim.collision};}
  setCircuitAssistance(boost:number,wind:{x:number;z:number},teammate:TrialPose|null){
   this.circuitBoost=Number.isFinite(boost)?T.MathUtils.clamp(boost,0,1):0;
@@ -338,6 +345,7 @@ installHoverPresentation(this.hud);
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
   if(!this.authored)try{await waitForRideModel(this.load(scene),20000,signal);}catch(error){throw vehicleReadinessError(error,'RESOURCE_NOT_READY');}
   if(signal?.aborted)throw new DOMException('Ride preparation cancelled','AbortError');
+  if(!this.authored&&this.model&&this.riderChoice!=='hero')this.outfit??=fitBikeRider(this.model,this.riderChoice);
   if(this.police&&this.model&&!this.patrol){
    this.patrol=hoverPatrolControls(this.model);this.refreshPatrol();
   }
@@ -464,7 +472,7 @@ installHoverPresentation(this.hud);
   this.hud.querySelector('#hover-drive')!.textContent=(this.advancedFlight&&this.sim.highPerformance?'HI · ':'')+gearLabel(this.sim.drive.gear);
   // Read-only applied-pose telemetry supports real-input regression captures.
   // It does not expose controls or alter the player's scene or simulation.
-  const rider=this.authored?undefined:this.rider?.diagnostics;this.hud.dataset.riderRig=this.authored?'authored':rider?.contacts===4?'anchored':'unavailable';
+  const rider=this.authored?undefined:this.rider?.diagnostics;this.hud.dataset.bikeRider=this.authored?'':this.riderChoice;this.hud.dataset.riderRig=this.authored?'authored':rider?.contacts===4?'anchored':'unavailable';
   this.hud.dataset.riderMotion=this.motionPreference.matches||this.motionCheckbox?.checked?'reduced':'reactive';
   this.hud.dataset.idleHoverY=this.idleHover.offsetY.toFixed(5);this.hud.dataset.idleHoverWeight=this.idleHover.strength.toFixed(4);this.hud.dataset.idleHoverEligible=String(this.idleHover.isIdle);
   if(rider){this.hud.dataset.riderLean=rider.lean.toFixed(4);this.hud.dataset.riderPitch=rider.pitch.toFixed(4);this.hud.dataset.riderCompression=rider.compression.toFixed(4);this.hud.dataset.riderHandError=rider.handError.toFixed(5);this.hud.dataset.riderFootError=rider.footError.toFixed(5);}else{for(const key of ['riderLean','riderPitch','riderCompression','riderHandError','riderFootError'])delete this.hud.dataset[key];}
@@ -548,7 +556,7 @@ installHoverPresentation(this.hud);
   if(first&&this.sim.patrolMoves.active&&!photo){first=false;snap=true;}
   this.idleFirstPerson=first; // Camera remains anchored to physics; only model heave is attenuated.
   this.cockpit?.setVisible(!photo);this.cockpit?.setInteraction(camera,first&&!photo&&this.riding&&!this.hooks.blocked());
-  const p=this.sim.pose;this.cockpitHidden.forEach(o=>o.visible=!first);if(this.fpvArms)this.fpvArms.visible=false;this.fittedArms?.setVisible(first&&!photo);
+  const p=this.sim.pose;this.cockpitHidden.forEach(o=>o.visible=!first);this.outfit?.setFirstPerson(first);if(this.fpvArms)this.fpvArms.visible=false;this.fittedArms?.setVisible(first&&!photo);
   this.authored?.firstPerson(first&&!photo);
   const angle=p.heading+yaw,forward=new T.Vector3(Math.sin(angle),0,Math.cos(angle));
   const look=new T.Vector3(p.x,p.y+1.15,p.z),desired=new T.Vector3();

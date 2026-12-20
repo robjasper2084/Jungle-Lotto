@@ -46,6 +46,36 @@ test('retired gas Mustang loadouts migrate to the police bike without changing t
  assert.equal(parseSelection(players[0]),undefined);
  store.setItem(PREF_KEY,JSON.stringify({version:1,players}));
  assert.deepEqual(loadPair(store),[{...players[0],vehicleId:'patrol-hover'},players[1]]);
+ assert.equal(assignPlayer(0,loadPair(store)[0]).bikeRider,'officer');
+});
+test('517 defaults to an officer and the ordinary bike keeps each chosen character',()=>{
+ for(const rider of RIDERS){
+  const choice=selection({riderId:rider.id});
+  const patrol=assignPlayer(0,{...choice,vehicleId:'patrol-hover'});
+  assert.equal(patrol.bikeRider,'officer');
+  assert.equal(assignPlayer(0,choice).bikeRider,'hero');
+  assert.equal(patrol.riderId,rider.id);
+  assert.equal(patrol.rider.blob,rider.blob);
+ }
+});
+test('bike outfits persist per seat, require reconfirmation and never replace the on-foot rider',()=>{
+ const store=memory(),players=defaultPair().map((p,i)=>({...p,vehicleId:'patrol-hover',bikeRider:i?'hero':'hi-vis'}));
+ assert(savePair(store,players));
+ const lobby=new CoopLobbyState(loadPair(store));
+ lobby.setReady(0,true,0);lobby.setReady(1,true,0);
+ assert.deepEqual(lobby.manifests().map(m=>[m.riderId,m.bikeRider]),players.map(p=>[p.riderId,p.bikeRider]));
+ lobby.select(1,{...players[1],bikeRider:'officer'});
+ assert.deepEqual(lobby.snapshot().ready,[false,false]);
+ assert.equal(lobby.snapshot().players[0].bikeRider,'hi-vis');
+ assert.equal(lobby.snapshot().players[1].riderId,players[1].riderId);
+});
+test('unknown bike rider values fall back safely and unrelated vehicles ignore them',()=>{
+ for(const vehicle of VEHICLES){
+  const choice=selection({vehicleId:vehicle.id,bikeRider:'../unapproved'});
+  const expected=vehicle.id==='patrol-hover'?'officer':vehicle.id==='hoverbike'?'hero':undefined;
+  assert.equal(assignPlayer(0,choice).bikeRider,expected);
+  if(!expected)assert.equal(assignPlayer(0,{...choice,bikeRider:'officer'}).bikeRider,undefined);
+ }
 });
 test('valid selections persist but readiness and arbitrary metadata do not',()=>{
  const store=memory(),p=defaultPair();p[0]={...p[0],vehicleId:'patrol-hover'};p[1]={...p[1],riderId:'DS_Man_01',vehicleId:'patrol',ready:true,roomToken:'private'};assert(savePair(store,p));

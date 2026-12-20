@@ -14,15 +14,17 @@ import {prepareCadillacActor,type CadillacActor} from './cadillacActors.ts';
 import {hoverPatrolControls} from './hoverPatrolControls.ts';
 import {applyTrick} from './patrolTricks.ts';
 import {HoverRiderRig} from './hoverRiderMotion.ts';
+import {fitBikeRider} from './bikeRiderKit.ts';
+import {bikeRider,type BikeRider} from './bikeRiderChoice.ts';
 import {isCadillacVariant} from './rideChoice.ts';
-type Remote={view:ThreeRiderView;label:T.Sprite;marker:T.Mesh;hover?:T.Object3D;hoverRig?:HoverRiderRig;rotors?:T.Object3D[];patrol?:ReturnType<typeof hoverPatrolControls>;last:number;color:string;model?:VehicleModel;cadillac?:CadillacActor;selection?:string;generation?:number;loading?:boolean;retryAt?:number;closed?:boolean;surfaceMaterials?:T.Material[]};
+type Remote={view:ThreeRiderView;label:T.Sprite;marker:T.Mesh;hover?:T.Object3D;hoverRig?:HoverRiderRig;rotors?:T.Object3D[];patrol?:ReturnType<typeof hoverPatrolControls>;riderKit?:{rider:BikeRider;kit:ReturnType<typeof fitBikeRider>};last:number;color:string;model?:VehicleModel;cadillac?:CadillacActor;selection?:string;generation?:number;loading?:boolean;retryAt?:number;closed?:boolean;surfaceMaterials?:T.Material[]};
 export class OnlineRiders{
  private riders=new Map<string,Remote>();private hoverAsset?:GLTF;private hoverLoading?:Promise<void>;private ring=new T.RingGeometry(.65,.73,24);
  private lastDiagnostics=0;
  private reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
  constructor(private scene:T.Scene,private terrain:ParkTerrain,private rider:GLTF,private wheel:GLTF,private prepare:(model:T.Object3D)=>Promise<unknown>=async()=>{}){}
  update(online:BelleOnlineRooms,now:number,x:number,z:number){
-  const ids=new Set(online.members.map(m=>m.id));for(const [id,r]of this.riders)if(!ids.has(id)){r.closed=true;r.patrol?.dispose();r.model?.dispose();r.cadillac?.dispose();r.view.dispose();r.hover?.removeFromParent();r.label.removeFromParent();r.label.material.map?.dispose();r.label.material.dispose();r.marker.removeFromParent();(r.marker.material as T.Material).dispose();r.surfaceMaterials?.forEach(material=>material.dispose());this.riders.delete(id);}
+  const ids=new Set(online.members.map(m=>m.id));for(const [id,r]of this.riders)if(!ids.has(id)){r.closed=true;r.patrol?.dispose();r.riderKit?.kit.dispose();r.model?.dispose();r.cadillac?.dispose();r.view.dispose();r.hover?.removeFromParent();r.label.removeFromParent();r.label.material.map?.dispose();r.label.material.dispose();r.marker.removeFromParent();(r.marker.material as T.Material).dispose();r.surfaceMaterials?.forEach(material=>material.dispose());this.riders.delete(id);}
   let created=false;
   for(const [i,m]of online.members.entries()){
    if(m.id===online.self)continue;const sample=online.buffers.get(m.id)?.sample(now),distance=sample?Math.hypot(sample.pose.x-x,sample.pose.z-z):Infinity;let r=this.riders.get(m.id);
@@ -93,6 +95,11 @@ export class OnlineRiders{
      this.scene.add(bike);
     }
     if(r.hover){
+     const rider=sample.bikeRider??bikeRider(sample.vehicle);
+     if((r.riderKit?.rider??'hero')!==rider){
+      r.riderKit?.kit.dispose();
+      r.riderKit=rider==='hero'?undefined:{rider,kit:fitBikeRider(r.hover,rider)};
+     }
      const dt=Math.max(0,Math.min(.1,(now-r.last)/1000)),reduced=!!this.reduced?.matches;
      if(policeBike){
       r.patrol??=hoverPatrolControls(r.hover);

@@ -83,6 +83,39 @@ test('Detroit Police hoverbike alerts stay separate from road cars and civilian 
  assert.equal(buffer.sample(201)?.hoverPatrol,undefined);
  assert.equal(buffer.sample(201)?.vehicle,'hoverbike');
 });
+test('both bikes transmit the chosen rider and older packets use vehicle-specific defaults',()=>{
+ for(const [vehicle,fallback] of [['patrol-hover','officer'],['hoverbike','hero']]){
+  const packet={...frame(1),vehicle,mode:'hover'};
+  assert.equal(explorerFrame(packet)?.bikeRider,fallback);
+  for(const bikeRider of ['officer','hi-vis','hero']){
+   const received=explorerFrame({...packet,bikeRider});
+   assert.equal(received?.bikeRider,bikeRider);
+   assert.equal(received?.hoverPatrol,undefined);
+  }
+  for(const bikeRider of ['maverick','',true,null,1,['officer'],{rider:'hero'}])
+   assert.equal(explorerFrame({...packet,bikeRider}),undefined);
+  for(const invalid of [{mode:'ride'},{mode:'slide'},{pilot:'professional'},{livery:'industrial'}])
+   assert.equal(explorerFrame({...packet,bikeRider:'officer',...invalid}),undefined);
+ }
+ for(const vehicle of ['jetson','corleo','onewheel','patrol',undefined])
+  assert.equal(explorerFrame({...frame(1),mode:'hover',vehicle,bikeRider:'hero'}),undefined);
+ assert.equal(explorerFrame({...frame(1),vehicle:'patrol',bikeRider:'officer'}),undefined);
+ assert.equal(explorerFrame({...frame(1),mode:'hover',vehicle:'hoverbike',bikeRider:'officer',hoverPatrol:{beacon:true,siren:2}}),undefined);
+});
+test('a remote rider switch keeps the same bike in motion and does not leak to other vehicles',()=>{
+ const buffer=new ExplorerBuffer(),bike={mode:'hover',vehicle:'patrol-hover',hoverPatrol:{beacon:true,siren:1}};
+ assert(buffer.push({...frame(1),...bike},100));
+ assert.equal(buffer.sample(101)?.bikeRider,'officer');
+ assert(buffer.push({...frame(2,10),...bike,bikeRider:'hi-vis'},200));
+ const moving=buffer.sample(280);
+ assert.equal(moving?.pose.x,5);
+ assert.equal(moving?.bikeRider,'hi-vis');
+ assert.deepEqual(moving?.hoverPatrol,bike.hoverPatrol);
+ assert(buffer.push({...frame(3,15),mode:'hover',vehicle:'hoverbike'},300));
+ assert.equal(buffer.sample(301)?.bikeRider,'hero');
+ assert(buffer.push({...frame(4,15),mode:'hover',vehicle:'jetson',pilot:'professional'},400));
+ assert.equal(buffer.sample(401)?.bikeRider,undefined);
+});
 test('only Jetson ONE can send flight tricks, with either pilot',()=>{
  const packet={...frame(1),mode:'hover',trick:{move:'front',progress:.4}};
  for(const vehicle of ['hoverbike','patrol-hover','onewheel','corleo','patrol','cadillac',undefined])

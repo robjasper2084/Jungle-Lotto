@@ -1,3 +1,5 @@
+import {bikeRider,type BikeRider} from '../bikeRiderChoice.ts';
+
 /** Two-to-four-player exploration foundation. Does not start networking or mutate solo saves.
  * Catalog pinned to PR138 source a7b8a5f; all paths are repository paths, NOT fetch URLs.
  * Runtime must resolve/copy approved assets at build time and validate each cloned rig.
@@ -35,7 +37,7 @@ export type VehicleId = typeof VEHICLES[number]['id'];
 export type Seat = 0 | 1 | 2 | 3;
 export type Binding = 'wasd' | 'arrows' | 'pad:0' | 'pad:1' | 'pad:2' | 'pad:3' | 'touch:0' | 'touch:1' | 'touch:2' | 'touch:3';
 export type Mode = 'local' | 'online';
-export type Selection = { riderId: RiderId; vehicleId: VehicleId; binding: Binding };
+export type Selection = { riderId: RiderId; vehicleId: VehicleId; binding: Binding; bikeRider?: BikeRider };
 export type Pair = Selection[];
 export const BINDINGS: readonly Binding[] = ['wasd', 'arrows', 'pad:0', 'pad:1', 'pad:2', 'pad:3', 'touch:0', 'touch:1', 'touch:2', 'touch:3'];
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -44,12 +46,16 @@ export function parseSelection(value: unknown): Selection | undefined {
   if (!isRecord(value)) return;
   const rider = RIDERS.find(r => r.id === value.riderId), vehicle = VEHICLES.find(v => v.id === value.vehicleId);
   if (!rider || !vehicle || !BINDINGS.includes(value.binding as Binding)) return;
-  return { riderId: rider.id, vehicleId: vehicle.id, binding: value.binding as Binding };
+  const choice:Selection={riderId:rider.id,vehicleId:vehicle.id,binding:value.binding as Binding};
+  if((vehicle.id==='hoverbike'||vehicle.id==='patrol-hover')&&value.bikeRider!==undefined){
+    choice.bikeRider=bikeRider(vehicle.id,value.bikeRider);
+  }
+  return choice;
 }
 export function defaultSelection(seat:Seat):Selection {return {riderId:RIDERS[[4,2,1,3][seat]].id,vehicleId:'hoverbike',binding:(['wasd','arrows','touch:2','touch:3'] as const)[seat]};}
 export function defaultPair(): Pair { return [defaultSelection(0),defaultSelection(1)]; }
 export type PlayerManifest = Readonly<{
-  version: 1; seat: Seat; entityId: string; riderId: RiderId; vehicleId: VehicleId; binding: Binding;
+  version: 1; seat: Seat; entityId: string; riderId: RiderId; vehicleId: VehicleId; binding: Binding; bikeRider?: BikeRider;
   rider: Readonly<{ sourcePath: string; blob: string }>;
   controller: 'RideCore' | 'HoverController' | 'CorleoController' | 'CarController'; physicsProfile: string | null;
   profileSource: string; revision: string; requiresRigValidation: true;
@@ -59,6 +65,7 @@ export function assignPlayer(seat: Seat, value: unknown): PlayerManifest {
   seatIndex(seat); const choice = parseSelection(value);
   if (!choice) throw new Error('Unsupported rider, vehicle or input selection.');
   const rider = RIDERS.find(r => r.id === choice.riderId)!, vehicle = VEHICLES.find(v => v.id === choice.vehicleId)!;
+  if(vehicle.id==='hoverbike'||vehicle.id==='patrol-hover')choice.bikeRider??=bikeRider(vehicle.id);
   return Object.freeze({version:1, seat, entityId:'coop-p'+(seat+1), ...choice,
     rider:Object.freeze({sourcePath:SOURCE_ROOT+'swoop-source/public/exports/rigged-heroes/'+rider.id+'.glb', blob:rider.blob}),
     controller:vehicle.adapter, physicsProfile:vehicle.profile,

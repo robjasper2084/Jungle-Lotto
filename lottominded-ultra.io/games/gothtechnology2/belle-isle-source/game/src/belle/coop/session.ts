@@ -28,7 +28,7 @@ import './session.css';
 type Hooks={available:()=>boolean;anchor:()=>Spawn;activate:()=>Promise<void>|void;leave:()=>void;blocked:()=>boolean;prepare?:(root:T.Object3D,signal:AbortSignal)=>Promise<void>};
 type World={beginSplitView?:(camera:T.Camera)=>void;endSplitView?:()=>void;splitDetail?:(enabled:boolean)=>void;update:(time:number,x:number,z:number,camera:T.Camera,running?:boolean)=>void};
 type Touch={clutch:number;shift:number;lift:number;throttle:number;steer:number;hop:boolean;recover:boolean;interact:boolean;brake:boolean};
-type Pane={root:HTMLElement;status:HTMLElement;stick:HTMLElement;thumb:HTMLElement;look:HTMLElement;input:Touch;pointer:number|null;lookPointer:number|null;origin:[number,number];last:[number,number];wingmanHold:CoopHoldControl;wingmanButton?:HTMLButtonElement;wingmanStatus?:HTMLElement;wingmanMeter?:HTMLMeterElement;gear?:HTMLElement;syncPatrol?:()=>void;syncFlight?:()=>void};
+type Pane={root:HTMLElement;status:HTMLElement;stick:HTMLElement;thumb:HTMLElement;look:HTMLElement;input:Touch;pointer:number|null;lookPointer:number|null;origin:[number,number];last:[number,number];wingmanHold:CoopHoldControl;wingmanButton?:HTMLButtonElement;wingmanStatus?:HTMLElement;wingmanMeter?:HTMLMeterElement;gear?:HTMLElement;syncPatrol?:()=>void;syncFlight?:()=>void;syncRider?:()=>void};
 const MOVE_KEYS=new Set(['KeyW','KeyS','KeyA','KeyD','Space','KeyR','KeyF','ShiftLeft','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Slash','Period','ShiftRight','KeyE','KeyQ','PageUp','PageDown','KeyC','KeyO','BracketLeft','BracketRight','Digit9','Digit0','KeyT','Numpad0']);
 const ZERO=():Touch=>({clutch:0,shift:0,lift:0,throttle:0,steer:0,hop:false,recover:false,interact:false,brake:false});
 const button=(label:string,run:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{run();if(!document.querySelector('dialog[open]'))document.getElementById('game')?.focus();};return b;};
@@ -182,6 +182,12 @@ export class CoopSession{
    actions.append(camera,recover,together,mount);
    const stick=document.createElement('div');stick.className='coop-touch-stick';stick.setAttribute('role','group');stick.setAttribute('aria-label','Player '+(seat+1)+' movement joystick');const thumb=document.createElement('i');stick.append(thumb);
    const p:Pane={root,status,stick,thumb,look,input:ZERO(),pointer:null,lookPointer:null,origin:[0,0],last:[0,0],wingmanHold:new CoopHoldControl()};
+   const uniform=actor.manifest.bikeRider;
+   if(uniform&&uniform!=='hero'){
+    const onFoot=title.textContent,onBike='P'+(seat+1)+' · '+(uniform==='officer'?'Detroit Police':'High-vis officer');
+    p.syncRider=()=>{const label=this.simulation?.mounted[seat]?onBike:onFoot;if(title.textContent!==label)title.textContent=label;};
+    p.syncRider();
+   }
    const canInput=()=>this.active&&!this.paused&&!this.wasSuspended&&!this.dialog.open&&!this.hooks.blocked();
    if(supportsWingman){
     const panel=document.createElement('div');panel.className='coop-wingman';panel.setAttribute('aria-label','Shared Wingman energy');
@@ -363,9 +369,9 @@ export class CoopSession{
   const team=this.teamCamera.advance(suspended?0:seconds,this.teamCameraEnabled&&this.simulation.mounted.every(Boolean)&&this.actors.every(a=>!a.firstPerson),poses,!!reduced);
   if(this.collectDiagnostics)this.updateWingman(inputs,suspended);
   for(const seat of this.actors.map((_,i)=>i as Seat)){
-   const actor=this.actors[seat],p=poses[seat],peer=poses[(seat+1)%poses.length];actor.apply(suspended?0:seconds,!!reduced);
+   const actor=this.actors[seat],p=poses[seat],peer=poses[(seat+1)%poses.length];actor.apply(suspended?0:seconds,!!reduced,inputs[seat].steer);
    actor.patrol?.update(seconds,this.simulation.mounted[seat],suspended,!!reduced);
-   if(this.collectDiagnostics){this.panes[seat].syncPatrol?.();this.panes[seat].syncFlight?.();}
+   if(this.collectDiagnostics){this.panes[seat].syncPatrol?.();this.panes[seat].syncFlight?.();this.panes[seat].syncRider?.();}
    if(actor.cadillac?.ride.road){
     if(!actor.cadillac.ride.riding)actor.cadillac.ride.road.quiet();
     else actor.cadillac.ride.road.audio(!suspended)
