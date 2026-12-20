@@ -1,4 +1,4 @@
-name: Belle Isle full game Metal comparison and sustained ride
+name: Belle Isle saved Metal evidence and release checks
 
 on:
   pull_request:
@@ -1157,3 +1157,208 @@ jobs:
       - name: Check manifest equality independently of timing
         if: always() && steps.prepared.outcome == 'success'
         run: node -e "require('node:assert/strict').deepEqual(require('./paired-receipts/builds.json').changedAssets,[])"
+
+  audit-saved-game:
+    name: Verify saved frames and diagnose timing without another GPU run
+    runs-on: ubuntu-latest
+    if: github.run_attempt == 1 && github.event.pull_request.number == 460 && github.event.before == '4e8260d3222a0f20a805df7e357dcc535d31a401'
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download only the pinned Metal result and verify the original ZIP
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/robjasper2084/Jungle-Lotto/actions/artifacts/17361964942/zip > metal.zip
+          test "$(wc -c < metal.zip)" = 33546513
+          echo 'f2ea8ae5aa6513d282da7d6d28fe37e0f3231d7fa4a28207863a428cfce69d91  metal.zip' | sha256sum -c -
+          unzip -tq metal.zip
+          unzip -q metal.zip -d saved
+          find saved -name report.json
+      - name: Compare raw maps, classify full-screen changes and inspect measured CPU phases
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > compare-png.mjs <<'PNG'
+          import { crc32, inflateSync } from 'node:zlib';
+
+          function check(ok, message) {
+            if (!ok) throw new Error('PNG: ' + message);
+          }
+
+          function paeth(a, b, c) {
+            const p = a + b - c;
+            const x = Math.abs(p - a), y = Math.abs(p - b), z = Math.abs(p - c);
+            return x <= y && x <= z ? a : y <= z ? b : c;
+          }
+
+          // Decode the original 8-bit samples from a single RGB or RGBA Chrome capture.
+          // There is no color conversion, alpha premultiplication or pixel tolerance.
+          export function decodePNG(bytes) {
+            check(bytes instanceof Uint8Array, 'expected bytes');
+            const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            check(b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a', 'bad signature');
+            let width, height, channels, palette = false, ended = false, afterData = false;
+            const pieces = [];
+            for (let offset = 8; offset < b.length;) {
+              check(offset + 12 <= b.length, 'truncated chunk');
+              const n = b.readUInt32BE(offset), start = offset + 8, end = start + n;
+              check(n <= 0x7fffffff && end + 4 <= b.length, 'invalid chunk length');
+              const type = b.toString('latin1', offset + 4, start);
+              check(/^[a-zA-Z]{2}[A-Z][a-zA-Z]$/.test(type), 'invalid chunk type');
+              check(crc32(b.subarray(offset + 4, end)) === b.readUInt32BE(end), type + ' CRC');
+              check(width || type === 'IHDR', 'missing initial IHDR');
+              if (pieces.length && type !== 'IDAT') afterData = true;
+              if (type === 'IHDR') {
+                check(!width && n === 13, 'invalid IHDR');
+                width = b.readUInt32BE(start);
+                height = b.readUInt32BE(start + 4);
+                check(width && height && width * height <= 33554432, 'invalid or oversized capture');
+                check(b[start + 8] === 8 && [2, 6].includes(b[start + 9]), 'expected 8-bit RGB or RGBA');
+                channels = b[start + 9] === 2 ? 3 : 4;
+                check(b.readUIntBE(start + 10, 3) === 0, 'unsupported compression, filter or interlace');
+              } else if (type === 'PLTE') {
+                check(!palette && !pieces.length && n && n <= 768 && n % 3 === 0, 'invalid PLTE');
+                palette = true;
+              } else if (type === 'IDAT') {
+                check(!afterData, 'nonconsecutive IDAT');
+                pieces.push(b.subarray(start, end));
+              } else if (type === 'IEND') {
+                check(!n && pieces.length && end + 4 === b.length, 'invalid IEND or trailing bytes');
+                ended = true;
+              } else {
+                check(/^[a-z]/.test(type) && !['tRNS','acTL','fcTL','fdAT'].includes(type), 'unsupported ' + type);
+              }
+              offset = end + 4;
+            }
+            check(ended, 'missing IEND');
+            const row = width * channels, length = (row + 1) * height;
+            const compressed = Buffer.concat(pieces);
+            const { buffer: raw, engine } = inflateSync(compressed, { info: true, maxOutputLength: length });
+            check(raw.length === length && engine.bytesWritten === compressed.length, 'invalid data length');
+            const data = Buffer.allocUnsafe(width * height * 4);
+            for (let y = 0, pos = 0, out = 0; y < height; y++) {
+              const filter = raw[pos++];
+              check(filter <= 4, 'invalid row filter');
+              for (let x = 0; x < row; x++, pos++) {
+                const left = x >= channels ? raw[pos - channels] : 0;
+                const above = y ? raw[pos - row - 1] : 0;
+                const corner = y && x >= channels ? raw[pos - row - 1 - channels] : 0;
+                const prediction = filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? above :
+                  filter === 3 ? (left + above) >> 1 : paeth(left, above, corner);
+                data[out++] = raw[pos] = (raw[pos] + prediction) & 255;
+                if (channels === 3 && x % 3 === 2) data[out++] = 255;
+              }
+            }
+            return { width, height, data };
+          }
+          PNG
+          cat > audit-460.mjs <<'ANALYZE'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {decodePNG} from './compare-png.mjs';
+          const read=f=>readFileSync('saved/'+f);
+          const json=f=>JSON.parse(read(f));
+          const sha=a=>createHash('sha256').update(a).digest('hex');
+          const ids=['baseline','repeat','candidate'];
+          const shots=ids.map(v=>json('paired/'+v+'/report.json'));
+          const comparison=json('paired/comparison.json');
+          const build=json('paired/paired-receipts/builds.json');
+          const ride=json('sustained-profile/full/desktop/report.json');
+          const target=json('sustained-profile/full/desktop/target-40ms.json');
+          const p=ride.profile;
+          assert.equal(build.sourceSha,'c9e8891c1d897af06818b45adde85aed49a8b2b0');
+          assert.equal(build.candidate.mainBlob,'ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c');
+          assert.equal(target.mainBlob,build.candidate.mainBlob);
+          assert.equal(ride.requestedSeconds,90);
+          assert.equal(ride.mode,'full');assert.equal(ride.device,'desktop');
+          assert.equal(target.frames,p.frames);assert.equal(target.p95,p.metrics.frameMs.p95);
+          assert.deepEqual(build.changedAssets,[]);
+          assert.deepEqual(build.baseline.assets,build.candidate.assets);
+          const round=n=>typeof n==='number'?Math.round(n*1000)/1000:null;
+          const line=(key,obj)=>console.log(key+' '+JSON.stringify(obj,(_,v)=>typeof v==='number'?round(v):v));
+          const metric=(column)=>p.metrics[column];
+          const group={};
+          for(const f of p.slowFrames){
+           const name=f.place||'unknown';
+           const g=group[name]??={place:name,count:0,max:0};
+           g.count++;
+           if(f.frameMs>g.max)Object.assign(g,{max:f.frameMs,x:f.x,z:f.z});
+          }
+          const profile={activeSeconds:p.activeSeconds,excludedSeconds:p.excludedSeconds,hiddenSeconds:p.hiddenSeconds,invalid:p.invalidSamples,invalidMetrics:p.invalidMetricSamples,frames:p.frames,sampled:p.sampledFrames,dropped:p.droppedFrameSamples,over50:p.over50ms,over100:p.over100ms,over250:p.over250ms,observedFPS:p.observedFPS,metrics:p.metrics,
+           topIntervals:p.slowFrames.slice(0,5).map(({place,x,z,frameMs,renderMs,phaseTiming})=>({place,x,z,frameMs,sameCallbackSubmitMs:renderMs,previousCallback:phaseTiming?.previousCallback})),
+           retained:p.slowFrames.length,retainedByPlace:Object.values(group).sort((a,b)=>b.count-a.count),startup:{welcomeMs:ride.welcomeReadyMs,rideMs:ride.rideStartedMs,firstPlayableMs:ride.firstPlayableMs},
+           gps:ride.gpsRegression?.passed};
+          line('PROFILE_DETAIL',profile);
+          const output={source:build.sourceSha,patch:build.patchBlob,profile,frames:[],maps:[],sha256:'f2ea8ae5aa6513d282da7d6d28fe37e0f3231d7fa4a28207863a428cfce69d91'};
+          for(const [i,r] of shots.entries()){
+           assert.equal(r.variant,ids[i]);assert.equal(r.sourceSha,build.sourceSha);assert.equal(r.passed,true);
+           assert.equal(r.build.mainBlob,i===2?target.mainBlob:build.baseline.mainBlob);
+           assert.equal(r.maps.length,21);
+          }
+          function checked(i,file,h){
+           const b=read('paired/'+ids[i]+'/'+file);assert.equal(sha(b),h);return b;
+          }
+          for(const mode of ['high','ultra','high-restored']){
+           for(const kind of ['native','hud'])for(let z=0;z<(kind==='native'?6:1);z++){
+            const key=mode+'-'+kind+'-'+z;
+            const rows=shots.map(r=>r.maps.find(m=>m.key===key));
+            const images=rows.map((m,i)=>checked(i,m.file,m.sha256));
+            assert(images[0].equals(images[1])&&images[1].equals(images[2]),key);
+            assert.equal(images[0].length,4*(kind==='native'?420:320)**2);
+            output.maps.push({key,sha256:rows[0].sha256});
+           }
+           const records=shots.map(r=>r.samples.find(s=>s.mode===mode));
+           const images=records.map((s,i)=>decodePNG(checked(i,s.filename,s.sha256)));
+           assert(images.every(f=>f.width===1440&&f.height===900));
+           const [a,b,c]=images.map(im=>new Uint32Array(im.data.buffer,im.data.byteOffset,im.data.length/4));
+           const hud=shots[0].maps.find(m=>m.mode===mode&&m.kind==='hud');
+           const [left,top,w,h]=hud.rect;
+           const counts={mode,baselineDrift:0,firstToCandidate:0,repeatToCandidate:0,changedOnlyInCandidate:0,allThreeDifferent:0,maxCandidateDeltaOnStable:0,stableChangesOver1:0,stableChangesOver8:0,hudRect:hud.rect,hudScreenDrift:0,hudScreenStableChanges:0};
+           const tiles=Array.from({length:108},(_,i)=>({x:i%12*120,y:Math.floor(i/12)*100,drift:0,candidate:0}));
+           for(let i=0;i<a.length;i++){
+            const drift=a[i]!==b[i],ac=a[i]!==c[i],bc=b[i]!==c[i];
+            if(!drift&&!ac)continue;
+            const x=i%1440,y=Math.floor(i/1440),inside=x>=left&&x<left+w&&y>=top&&y<top+h;
+            const tile=tiles[Math.floor(y/100)*12+Math.floor(x/120)];
+            if(ac)counts.firstToCandidate++;if(bc)counts.repeatToCandidate++;
+            if(drift){
+             counts.baselineDrift++;tile.drift++;if(inside)counts.hudScreenDrift++;
+             if(ac&&bc)counts.allThreeDifferent++;
+            }else{
+             counts.changedOnlyInCandidate++;tile.candidate++;if(inside)counts.hudScreenStableChanges++;
+             let delta=0;
+             for(let j=i*4;j<i*4+4;j++)delta=Math.max(delta,Math.abs(images[0].data[j]-images[2].data[j]));
+             counts.maxCandidateDeltaOnStable=Math.max(counts.maxCandidateDeltaOnStable,delta);
+             if(delta>1)counts.stableChangesOver1++;if(delta>8)counts.stableChangesOver8++;
+            }
+           }
+           const idx=output.frames.length;
+           assert.deepEqual([counts.baselineDrift,counts.firstToCandidate,counts.repeatToCandidate],comparison.pairs.map(p=>p.screens[idx].count));
+           const topTiles=k=>tiles.slice().sort((a,b)=>b[k]-a[k]).slice(0,4);
+           counts.largestBaselineTiles=topTiles('drift');counts.largestCandidateOnlyTiles=topTiles('candidate');
+           counts.camera=records.map(s=>({position:s.view.position,direction:s.view.direction,skyHour:s.state.skyHour}));
+           line('SCREEN_DETAIL',counts);output.frames.push({...counts,tiles});
+          }
+          const summary={rawMapsExact:output.maps.length,assetCount:Object.keys(build.candidate.assets).length,visual:comparison.passed,performance:target.gate,profileP95:metric('frameMs').p95,gps:ride.gpsRegression?.passed};
+          line('AUDIT_SUMMARY',summary);
+          writeFileSync('evidence-audit.json',JSON.stringify({...output,summary},null,2));
+          ANALYZE
+          node audit-460.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: belle-metal-evidence-audit-${{ github.run_id }}
+          path: evidence-audit.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Require the saved strict visual and 40 ms ride checks to pass
+        run: |
+          node -e "const {summary:s}=require('./evidence-audit.json');require('node:assert/strict')(s.rawMapsExact===21&&s.visual&&s.performance&&s.gps,'Keep release blocked when the original evidence fails')"
