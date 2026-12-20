@@ -133,15 +133,17 @@ async function captureFailure(p,id){
  try{return {...await saveImage(p,id,5000),diagnostic:true,accepted:false};}
  catch(error){return {diagnostic:true,accepted:false,failure:String(error)};}
 }
-async function closeEvidencePage(p,label){
- if(p)try{await p.context().close();}catch(error){report.errors.push(label+' context cleanup: '+String(error));}
+async function closeEvidenceBrowser(label){
+ if(page)try{await page.context().close();}catch(error){report.errors.push(label+' context cleanup: '+String(error));}
+ if(browser)try{await browser.close();}catch(error){report.errors.push(label+' browser cleanup: '+String(error));}
+ page=null;browser=null;
 }
 try{
- browser=await launchGalleryBrowser(chromium,'chromium');
  // Fixed phase and real-time flight are independent acceptance lanes.
  // A phase startup failure must not suppress real Jetson/KDET evidence.
  const phaseStartup={stages:[],console:[],shoreGrassPreparation:[],warmupGpuTrace:[],launchColorPreparation:[],spotlightPreparation:[],stagedBridgePreparation:[]};report.phaseStartup=phaseStartup;
  try{
+ browser=await launchGalleryBrowser(chromium,'chromium');
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  const phaseConsole=msg=>{const value=msg.text();if(msg.type()==='info'&&value.startsWith('[Belle shore grass preparation] ')&&phaseStartup.shoreGrassPreparation.length<24)phaseStartup.shoreGrassPreparation.push(value.slice(0,2200));if(msg.type()==='info'&&value.startsWith('[Belle staged bridge shaders] '))phaseStartup.stagedBridgePreparation.push(value);if(msg.type()==='info'&&value.startsWith('[Belle warmup spotlights] '))phaseStartup.spotlightPreparation.push(value);if(msg.type()==='info'&&value.startsWith('[Belle warmup GPU trace] ')&&phaseStartup.warmupGpuTrace.length<32)phaseStartup.warmupGpuTrace.push(value.slice(0,128000));if(msg.type()==='info'&&value.startsWith('[Belle launch color preparation] ')&&phaseStartup.launchColorPreparation.length<32)phaseStartup.launchColorPreparation.push(value.length<=256000?value:'[Belle launch color preparation] oversized record');if(['error','warning'].includes(msg.type())&&phaseStartup.console.length<48)phaseStartup.console.push({type:msg.type(),text:value.slice(0,4000)});};
  page.on('console',phaseConsole);
@@ -177,12 +179,14 @@ try{
   report.errors.push('Fixed phase evidence failed: '+phaseStartup.failure);
   phaseStartup.failureCapture=await captureFailure(page,'phase-startup-failure');
  }finally{
-  await closeEvidencePage(page,'Fixed phase');page=null;
+  await closeEvidenceBrowser('Fixed phase');
   await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
  }
- // Independent real-time flight context. No fixed clock or route interception.
+ // A separate context can still share Chrome's GPU process. Start a fresh
+ // browser for the one real flight attempt after closing the fixed sky run.
  report.flight={renderer:null,passed:false,receipt:null,startupStages:[]};
  try{
+ browser=await launchGalleryBrowser(chromium,'chromium');
  page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:device==='phone',hasTouch:device==='phone',reducedMotion:'reduce'});
  // Observe only the real flight context, never the four controlled phase fixtures.
  const weatherNetwork=[];report.liveApiNetwork=weatherNetwork;
@@ -235,12 +239,12 @@ try{
  }catch(error){
   report.flight.failure=error.stack||String(error);
   report.flight.failureCapture=await captureFailure(page,'flight-failure');
- }finally{await closeEvidencePage(page,'Flight');page=null;}
+ }finally{await closeEvidenceBrowser('Flight');}
  report.passed=report.images.length===4&&report.images.every(x=>x.passed)&&report.flight?.passed===true&&report.liveApi?.fresh===true&&!report.errors.length;
 }catch(error){report.errors.push(error.stack||String(error));}
 finally{
  await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2)+'\n');
- await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
+ await new Promise(ok=>server.close(ok));
 }
 console.log(JSON.stringify({sourceHead:report.sourceHead,device,images:report.images.map(x=>({phase:x.phase,passed:x.passed,failure:x.failure})),flight:report.flight?.checks,flightFailure:report.flight?.failure,phaseStartup:report.phaseStartup?{stages:report.phaseStartup.stages,failure:report.phaseStartup.failure,failureCapture:report.phaseStartup.failureCapture,console:report.phaseStartup.console,shoreGrassPreparation:report.phaseStartup.shoreGrassPreparation,warmupTraceCount:report.phaseStartup.warmupGpuTrace.length,spotlightViewCount:report.phaseStartup.spotlightPreparation.length,stagedBridgeCount:report.phaseStartup.stagedBridgePreparation.length}:null,flightStartup:report.flight?.startupTelemetry?{stages:report.flight.startupStages,failureCapture:report.flight.failureCapture,terminal:report.flight.startupTelemetry.trace?.terminal,frames:report.flight.startupTelemetry.trace?.frames,events:report.flight.startupTelemetry.trace?.events,console:report.flight.startupTelemetry.console,shoreGrassPreparation:report.flight.startupTelemetry.shoreGrassPreparation,warmupTraceCount:report.flight.startupTelemetry.warmupGpuTrace.length,spotlightViewCount:report.flight.startupTelemetry.spotlightPreparation.length,stagedBridgeCount:report.flight.startupTelemetry.stagedBridgePreparation.length}:null,flightMetrics:report.flight?.profile?{p95Ms:report.flight.profile.metrics?.frameMs?.p95,maxFrameMs:report.flight.profile.maxFrameMs,over250ms:report.flight.profile.over250ms,renderSubmitP95Ms:report.flight.profile.metrics?.renderSubmitCpuMs?.p95,renderSubmitMaxMs:report.flight.profile.metrics?.renderSubmitCpuMs?.max,slowFrames:report.flight.profile.slowFrames?.slice(0,7)}:null,liveApi:report.liveApi?.fresh,liveApiDiagnostic:report.liveApi?.diagnostic,liveApiNetwork:report.liveApiNetwork,errors:report.errors,passed:report.passed},null,2));
 // Print the same file receipts already archived in report.json. Diagnostic

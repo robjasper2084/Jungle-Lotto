@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## PR #445 · Jetson return view and river preparation · 2026-12-20
+
+GPT-6 Codex. **Hold release.** The [desktop flight run](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50619914549/job/156194967022) on parent `5fb87cd1462ae61f9c73a4568eb8b64ab71b5a6a` captured all four fixed skies. The second page lost its game WebGL context 24,099.5 ms into loading island lighting. No Jetson flight or GPU timeout was recorded in that run. The [#458 production control](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565492075/job/156025393635) separately timed out during vehicle preparation.
+
+The [instrumented desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50619914428/job/156197972109) on the parent merge returned 1,347 frames at 130.1 ms p95 and five intervals above 250 ms. The longest was 299.2 ms on MacArthur Bridge. The location of the submission preceding another gap (154.11, 278.35) is within one metre of the live iPad gap at (153.71, 277.64). CPU timings do not establish a GPU cause. GPS failed after context loss. The [desktop zone check](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50619914635/job/156194967697) captured seven of eight views and lost the yacht club sunset frame proof. The [Jefferson phone candidate](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50619914569/job/156197111285) obtained zero accepted captures. Its console summary lacked the failure stage.
+
+The test reproduced two submissions of the same Jetson return view and a title-camera water grid reused by flight cameras sharing its clock. The change retains six full flight views and one fenced return, selecting the actual water grid for each. GPU failure types retain the original cause. Test the separate hypothesis of cross-page GPU pressure by starting the real flight in a fresh browser after closing the fixed-sky browser. No flight retry. The Jefferson and zone checks still require GPU completion and two paint callbacks, now with distinct failure reports.
+
+Windows Node 24 passed 354 focused tests, zero skipped. TypeScript 5.9.3 reported zero errors across 901 files. The mocked renderer covered both flight cameras, a failed station, return failure and successful retry. Local tests do not certify Metal performance. Keep the three-second GPU gate, full 90-second ride and flight requirements, native desktop, physical iPad, matched High and Ultra visuals and collisions, and package limit unchanged.
+
 ## PR #445 · iPad High selection before OneWheel · 2026-12-20
 
 GPT-6 Codex. **Hold release.** The physical M1 iPad Safari run measured production `c6f148fce3c44b8645cb9bb0a20efc7527876645`. The title started on Automatic. Selecting High at 30 FPS before OneWheel reached gameplay at 112.103 s. The 91.27 s ride covered 1,243 m at 43 ms p95. It failed with one interval of 289 ms at Jefferson and three of 683, 382 and 650 ms on MacArthur Bridge. No preceding submission trace was recorded, so the cause remains open.

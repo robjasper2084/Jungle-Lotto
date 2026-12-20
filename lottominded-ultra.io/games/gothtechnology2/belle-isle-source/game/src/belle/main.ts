@@ -551,7 +551,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       // exercises the pipeline the player will actually see.
       // Select the displayed-water field for gameplay preparation views,
       // without advancing the simulation or changing the chosen quality.
-      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
+      if(primeGameplay||aerialCrossing)prepareDisplayedWaterFrame(scene,view,clock);
       world.update(clock,x,z,view,false,false);
       if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
        sceneWarmup.primeIsland();
@@ -715,6 +715,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       await world.prepareNearbyBerths(stationX,stationZ,flightView);
       await world.prepareDetroitArt(stationX,stationZ,flightView);
       await world.prepareScene(async()=>{
+       // The title and flight cameras share a frozen clock. Select the
+       // flight grid explicitly so the title's water frame cannot win.
+       prepareDisplayedWaterFrame(scene,flightView,clock);
        world.update(clock,stationX,stationZ,flightView,false,false);
        const submitted=performance.now();
        await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot);
@@ -728,6 +731,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(x,y,z,headingY,true,false);
     }
     jetsonBridgeWarmup={quality:graphics.value,view:startup.choice.camera,elapsedMs:performance.now()-started,stations};
+    // The return above has already selected, drawn and fenced spawn. A
+    // flight-only launch has no ground or gameplay views left to prepare.
+    if(!warmCrossing&&!primeGameplay)return;
    }
    if(primeGameplay&&aaDevice.coarsePointer&&!softwareStartup&&graphics.value==='smooth'){
     // The meadow reuses its tiles as the rider moves, but their first draw

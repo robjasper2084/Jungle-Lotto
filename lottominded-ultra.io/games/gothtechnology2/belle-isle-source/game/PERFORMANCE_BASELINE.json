@@ -1,4 +1,71 @@
 {
+  "belle445JetsonWater20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "5fb87cd1462ae61f9c73a4568eb8b64ab71b5a6a",
+    "releaseQualified": false,
+    "parentEvidence": {
+      "merge": "1a5ea53115c0b544dec39737764a673218c42646",
+      "desktopMetalWithDiagnostics": {
+        "job": 156197972109,
+        "diagnosticOnly": true,
+        "frames": 1347,
+        "p95Ms": 130.1,
+        "intervalsOver250": 5,
+        "worstIntervalMs": 299.2,
+        "gpsPassed": false
+      },
+      "reducedDiagnostic": {
+        "job": 156197972149,
+        "p95Ms": 66.7,
+        "passed": false
+      },
+      "liveEarthDesktop": {
+        "job": 156194967022,
+        "fixedSkyCaptures": 4,
+        "realFlightStarted": false,
+        "contextLostMs": 24099.5,
+        "stage": "Warming up island lighting",
+        "gpuTimeouts": 0,
+        "passed": false
+      },
+      "islandZonesDesktop": {
+        "job": 156194967697,
+        "completed": 7,
+        "required": 8,
+        "passed": false
+      },
+      "jeffersonPhoneCandidate": {
+        "job": 156197111285,
+        "captures": 0,
+        "elapsedMs": 100506,
+        "passed": false
+      }
+    },
+    "candidate": {
+      "local": {
+        "nodeTests": 354,
+        "failed": 0,
+        "skipped": 0,
+        "typescript": "5.9.3",
+        "filesChecked": 901,
+        "typeErrors": 0,
+        "jetsonFixture": {
+          "flightViews": 6,
+          "spawnSubmissionsBefore": 2,
+          "spawnSubmissionsAfter": 1,
+          "renderer": "stub",
+          "cameraModes": [
+            "fpp",
+            "tpp"
+          ]
+        }
+      },
+      "nativeDesktop": null,
+      "physicalM1iPad": null,
+      "matchedHighUltra": null,
+      "packageMiB": null
+    }
+  },
   "belle445TabletHighCrossing20261220": {
     "model": "GPT-6 Codex",
     "parent": "c9e8891c1d897af06818b45adde85aed49a8b2b0",

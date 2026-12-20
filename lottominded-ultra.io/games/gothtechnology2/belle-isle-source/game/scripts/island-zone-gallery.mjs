@@ -11,7 +11,7 @@ import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import zones from '../src/belle/environmentZones.json' with {type:'json'};
 import {createCoopStaticServer} from './coop-static-server.mjs';
-import {launchGalleryBrowser,galleryRenderer} from './gallery-renderer.mjs';
+import {launchGalleryBrowser,galleryRenderer,waitForGalleryFrame} from './gallery-renderer.mjs';
 
 const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
 const {chromium,expect:rawExpect}=require('@playwright/test');
@@ -51,20 +51,7 @@ async function painted(page){
  const frame=()=>page.locator('#profile').getAttribute('data-active-frames').then(Number);
  const first=await frame();
  await expect.poll(frame).toBeGreaterThan(first+2);
- const proof=await page.locator('#game').evaluate(()=>new Promise((resolve,reject)=>{
-  const gl=document.querySelector('#game')?.getContext('webgl2');
-  if(!gl||gl.isContextLost())return reject(Error('Real WebGL renderer unavailable'));
-  const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),began=performance.now();
-  if(!sync)return reject(Error('GPU fence unavailable'));
-  gl.flush();
-  const poll=()=>{
-   const s=gl.clientWaitSync(sync,0,0);
-   if(s===gl.CONDITION_SATISFIED||s===gl.ALREADY_SIGNALED){gl.deleteSync(sync);return requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({gpuFence:true,elapsedMs:performance.now()-began})));}
-   if(s===gl.WAIT_FAILED||performance.now()-began>60000){gl.deleteSync(sync);return reject(Error('GPU-frame proof failed or timed out'));}
-   requestAnimationFrame(poll);
-  };poll();
- }));
- return proof;
+ return page.locator('#game').evaluate(waitForGalleryFrame);
 }
 async function openMenu(page){
  if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();

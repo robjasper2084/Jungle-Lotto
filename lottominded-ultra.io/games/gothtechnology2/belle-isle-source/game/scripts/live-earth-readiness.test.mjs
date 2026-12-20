@@ -132,9 +132,12 @@ test('failed fixed-phase startup still attempts a separate realtime flight conte
    import {writeFileSync} from 'node:fs';
    const events=[];
    export const galleryRenderer=()=>{throw Error('Terminal welcome failure must not reach renderer assertions')};
-   export const launchGalleryBrowser=async()=>({async newPage(){
+   export const launchGalleryBrowser=async()=>{
+    const browser=events.filter(e=>e.event==='launch').length;
+    events.push({event:'launch',browser});
+    return {async newPage(){
     const index=events.filter(e=>e.event==='newPage').length;
-    events.push({event:'newPage',index});
+    events.push({event:'newPage',index,browser});
     const welcome={dataset:{state:'error'}},start={disabled:false};
     const doc={getElementById:id=>id==='welcome'?welcome:id==='start'?start:id==='loading'?{textContent:'Fixture GPU failure'}:null,body:{classList:{contains:()=>true}}};
     return {
@@ -146,13 +149,19 @@ test('failed fixed-phase startup still attempts a separate realtime flight conte
      async screenshot(){throw Error('No synthetic screenshot in control-flow test')},
      context(){return {close:async()=>{events.push({event:'closeContext',index})}}},
     };
-   },async close(){writeFileSync(${JSON.stringify(join(root,'events.json'))},JSON.stringify(events));}});
+   },async close(){
+    events.push({event:'closeBrowser',browser});
+    writeFileSync(${JSON.stringify(join(root,'events.json'))},JSON.stringify(events));
+   }};};
   `);
   const child=spawnSync(process.execPath,[join(scripts,'live-earth-evidence.mjs')],{encoding:'utf8',timeout:20000,env:{...process.env,LIVE_EARTH_DEVICE:'desktop',LIVE_EARTH_SOURCE_SHA:'1'.repeat(40)}});
   assert.equal(child.error,undefined);assert.equal(child.status,1,child.stderr||child.stdout);
   const report=JSON.parse(await readFile(join(game,'output','live-earth','desktop','report.json'),'utf8'));
   const events=JSON.parse(await readFile(join(root,'events.json'),'utf8'));
   assert.deepEqual(events.filter(e=>e.event==='newPage').map(e=>e.index),[0,1]);
+  assert.deepEqual(events.filter(e=>e.browser!==undefined).map(e=>[e.event,e.browser]),[
+   ['launch',0],['newPage',0],['closeBrowser',0],['launch',1],['newPage',1],['closeBrowser',1]
+  ]);
   assert.deepEqual(events.filter(e=>e.event==='fixedClock'||e.event==='route').map(e=>e.index),[0,0]);
   assert.deepEqual(events.filter(e=>e.event==='startupWait').map(e=>[e.index,e.stage,e.timeout]),[[0,'welcome',180000],[1,'welcome',180000]]);
   assert.deepEqual(events.filter(e=>e.event==='closeContext').map(e=>e.index),[0,1]);
