@@ -58,7 +58,7 @@ import {FrameBudget,rideFrameSlot,sceneFrameCap} from './frameBudget.ts';
 import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
 import {pauseSoftwareStartupScene,holdSoftwareRidePreparation} from './startupRenderPolicy.ts';
 import {ScenePreparationOwners} from './scenePreparationOwners.ts';
-import {installGpuFramePacing,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
+import {installGpuFramePacing,nativeAppleMetalRenderer,singleFrameCompletion} from './gpuFramePacing.ts';
 import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
@@ -499,6 +499,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;
+   let desktopPatrolReturnPending=false;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,stageBoatClub=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -556,7 +557,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       }
       // The road patrol first loads at the five-spotlight berth. Prepare it
       // there and again when restoring the one-spotlight launch camera.
-      if(warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high'){
+      // Desktop Metal also visits partial views before the berth and restores
+      // spawn twice. Prepare the live Mach-E only at the two light layouts.
+      const desktopPatrol=warmCrossing&&desktopMetal&&!softwareStartup&&!active&&rider===hero.root&&graphics.value==='high';
+      const desktopPatrolBerth=desktopPatrol&&fullLaunchDraw&&x===399&&z===708;
+      const desktopPatrolReturn=desktopPatrol&&desktopPatrolReturnPending&&!fullLaunchDraw;
+      if(desktopPatrolBerth)desktopPatrolReturnPending=true;
+      else if(!fullLaunchDraw)desktopPatrolReturnPending=false;
+      if((warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high')||desktopPatrolBerth||desktopPatrolReturn){
        const patrol=bridgePatrolPrograms(scene);
        if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
       }
@@ -1538,8 +1546,25 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }));
  let renderedPausedRevision:number|undefined;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
+ let titleComplete:(()=>boolean)|undefined;
+ function publishReady(){
+  if(!prepared&&!graphicsGuard.check(gameGl))return;
+  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
+   activities?.refreshAvailability();
+   trials?.refreshAvailability();
+   coop?.refreshAvailability();
+  }
+ }
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
   if(!graphicsGuard.check(gameGl)){world.riverExploration?.silence();gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}
+  // SwiftShader can still be drawing the island when the CPU reaches Ready.
+  // Hand off on the existing gate's first completed callback. If the frame
+  // was discarded, draw a new title instead of treating it as completed.
+  if(softwareStartup&&!prepared&&titleComplete){
+   if(document.hidden||renderer.xr.isPresenting)return;
+   const painted=titleComplete();titleComplete=undefined;
+   if(painted){previous=now;publishReady();return;}
+  }
   gyroGameplay=active&&!seabreacherLoading&&!seabreacherReview?.active&&!wintergarden?.active&&!riverGallery;
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
@@ -1679,11 +1704,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   }catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);
-  if(!prepared&&!graphicsGuard.check(gameGl))return;
-  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
-   activities?.refreshAvailability();
-   trials?.refreshAvailability();
-   coop?.refreshAvailability();
+  if(!prepared&&!renderer.xr.isPresenting){
+   titleComplete=softwareStartup?singleFrameCompletion(renderer):undefined;
+   if(!titleComplete)publishReady();
   }
   if(eligibleFrame&&!blocked()){samples.push(elapsed*1000);activeFrames++;fpsWindowFrames++;fpsWindowSeconds+=elapsed;if(elapsed>.25)stalledFrames++;if(elapsed>2)severeFrames++;longestFrameMs=Math.max(longestFrameMs,elapsed*1000);}if(samples.length>1800)samples.shift();if(now-lastUI>300){lastUI=now;
     if(fpsWindowSeconds>0){

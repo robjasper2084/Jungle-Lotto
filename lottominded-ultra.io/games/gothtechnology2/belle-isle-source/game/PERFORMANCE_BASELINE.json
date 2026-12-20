@@ -1,4 +1,49 @@
 {
+  "belle445TitleAndPatrol20261219": {
+    "model": "GPT-6 Codex",
+    "pr": 445,
+    "parent": "f9f2533f7277793875fabcb875a0c7515bfdb288",
+    "production": "c6f148fce3c44b8645cb9bb0a20efc7527876645",
+    "priorNativeRuns": {
+      "sustained": 50559646942,
+      "desktopDiagnosticP95Ms": 99.1,
+      "desktopFullP95Ms": 101.7,
+      "phoneProfileFullP95Ms": 33.4,
+      "phoneProfileFullPassed": false,
+      "detroitRiver": 50559646887,
+      "riverFullDesktopP95Ms": 138.5,
+      "passed": false
+    },
+    "liveEarth": {
+      "pr": 458,
+      "source": "c7ff7c2b8a7c9c431099f76beca7a99d35f77a89",
+      "run": 50561894321,
+      "desktop": "Four sky images passed. WebGL context lost before flight.",
+      "phoneProfile": {
+        "p95Ms": 99.5,
+        "over250Ms": 16,
+        "maxMs": 817.3,
+        "passed": false
+      }
+    },
+    "candidate": {
+      "localTypeCheck": true,
+      "focusedTestsPassed": 318,
+      "focusedTestsFailed": 0,
+      "chromeSwiftShaderComponent": {
+        "titleDraws": 1,
+        "gateSubmissions": 1,
+        "gateCompletions": 1,
+        "webglErrors": 0
+      },
+      "desktopPatrolPreparationViews": 2,
+      "fullGameP95Ms": null,
+      "nativeAcceptance": false,
+      "physicalM1Acceptance": false,
+      "visualAndCollisionAcceptance": false,
+      "releaseApproved": false
+    }
+  },
   "localUltraM1Weather20261215": {
     "model": "GPT-6 Codex",
     "hardware": "Physical iPad13,4, iPadOS 27.0.1, Safari",

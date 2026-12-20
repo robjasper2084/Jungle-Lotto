@@ -62,7 +62,17 @@ export class GpuFrameGate {
 
 type Renderer=Pick<WebGLRenderer,'getContext'|'setAnimationLoop'|'xr'|'info'|'dispose'|'domElement'>;
 const installed=new WeakMap<object,()=>void>();
-const loopBindings=new WeakMap<object,{probe?:ManualLoopProbe}>();
+type LoopBinding={probe?:ManualLoopProbe;gate:GpuFrameGate|null};
+const loopBindings=new WeakMap<object,LoopBinding>();
+/** Called inside a drawing callback, before its single-slot fence is submitted.
+ * Check once on the next normal callback. A discarded fence (XR or context
+ * loss) never advances completed. No second sync, polling loop or GPU query. */
+export function singleFrameCompletion(target:object):(()=>boolean)|undefined{
+ const gate=loopBindings.get(target)?.gate;
+ if(!gate||gate.capacity!==1||gate.pending)return;
+ const expected=gate.completed+1;
+ return ()=>loopBindings.get(target)?.gate===gate&&gate.completed===expected;
+}
 export interface LoopProbeBinding {
  coverage():{installed:boolean;status:'installed'|'unavailable'|'detached'};
  detach():void;
@@ -123,7 +133,7 @@ export function installGpuFramePacing(target:object,options:GpuFramePacingOption
  // observations stay null; callback delivery is never reported as GPU retirement.
  const observed:GpuFramePacingDiagnostics={installed:true,mode,capacity:gate?.capacity??null,get pendingCallbacks(){return gate?.pendingCount??null;},get completedCallbacks(){return gate?.completed??null;},get peakPendingCallbacks(){return gate?.peakPending??null;},animationCallbacks:0,executedCallbacks:0,renderedCallbacks:0,submittedCallbacks:0,xrCallbacks:0,pendingFenceSkippedCallbacks:0,contextLostSkippedCallbacks:0,pendingFenceResumptions:0,pendingFenceObservedSpanMs:0,longestPendingFenceObservedSpanMs:0,currentPendingFenceObservedSpanMs:0};
  observations.set(candidate,observed);
- const loopBinding:{probe?:ManualLoopProbe}={};loopBindings.set(candidate,loopBinding);
+ const loopBinding:LoopBinding={gate};loopBindings.set(candidate,loopBinding);
  let lastPendingTimestamp:number|undefined;
  const observePending=(now:number)=>{
   if(lastPendingTimestamp!==undefined){const elapsed=Math.max(0,now-lastPendingTimestamp);observed.pendingFenceObservedSpanMs+=elapsed;observed.currentPendingFenceObservedSpanMs+=elapsed;observed.longestPendingFenceObservedSpanMs=Math.max(observed.longestPendingFenceObservedSpanMs,observed.currentPendingFenceObservedSpanMs);}

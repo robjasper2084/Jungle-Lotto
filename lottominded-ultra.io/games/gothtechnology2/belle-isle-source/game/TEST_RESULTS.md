@@ -1,5 +1,21 @@
 # Belle Isle test evidence
 
+## PR #445 · software title handoff and bridge patrol preparation · 2026-12-19
+
+GPT-6 Codex worked from `f9f2533f7277793875fabcb875a0c7515bfdb288`. Keep the draft on hold.
+
+The [original ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50559646942) failed at 99.1 ms desktop diagnostic and 101.7 ms full desktop p95. The full phone profile also failed with stalls despite 33.4 ms p95. The [full Detroit River ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50559646887) failed at 138.5 ms p95. Software captures timed out before any depth draw. These are parent results.
+
+Two hypotheses guided the changes. A paused software menu can invalidate an unchanged title scene and enable Start while the first frame is still pending. Reuse the existing single-slot completion check before publishing Ready and keep a genuine paused view through the menu change. Separately, [bridge traces](https://github.com/robjasper2084/Jungle-Lotto/pull/445#issuecomment-7877763241) showed long program queries on the Mach-E. Prepare its real materials under desktop Metal High at the berth and first return to spawn. Earlier partial views and the repeated spawn restore do not need another preparation.
+
+Local verification used the game sources from 2213d54d plus the 38 game-file changes to f9f2533f, with the matching dependency lock and Three r185.1. TypeScript passed. All 318 focused tests passed, including the actual frame handoff, interruption, pause, resize, retry, patrol view selection, warmup, bridge and diagnostic checks. The previous menu implementation failed the no-op redraw regression. The wider patrol proposal failed the partial-view regression.
+
+A headless Chrome SwiftShader component test used the production handoff code, Three and a real WebGL2 canvas. It drew one test scene, submitted and retired one existing sync, then enabled Start. Browser pacing submitted no application fence. Neither path reported a GL error. This test exercised a small scene only.
+
+[Live Earth #458](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50561894321) tested a separate revision. The desktop captured four sky phases but lost WebGL before flight. The phone profile completed a live 90-second flight with 99.5 ms p95 and 16 intervals above 250 ms. Its results cannot qualify this candidate.
+
+Repeat the protected 90-second rides, High and Ultra visual and collision checks, software galleries, public recovery, physical M1 iPad and full package audit. Keep the original three-second GPU limit, 40 ms desktop target, 50 ms ceiling, zero stalls over 250 ms and 1,024 MiB package limit. No runtime improvement or release acceptance has yet been measured.
+
 ## M1 iPad weather and sky verification · 2026-12-15
 
 GPT-6 Codex ran 90-second Onewheel rides on a physical iPad13,4 in Safari on iPadOS 27.0.1. Private builds used the Pages flags and public game assets. All 24 original Vite JavaScript and CSS assets matched the public hashes. The local HTML lacked the Pages music destination. A local SHA-256 implementation verified the GLBs on HTTP. All rides used Ultra with the 60 FPS cap, 1791 × 1110 drawing buffer at startup, full adaptive scale, shadows and all three Ultra architecture textures. The test restored the saved settings.

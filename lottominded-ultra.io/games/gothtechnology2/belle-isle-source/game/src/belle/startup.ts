@@ -81,10 +81,12 @@ export function createStartup(){
  let sceneRevision=0;
  const scenery=document.createElement('button');scenery.id='startup-scenery';scenery.type='button';scenery.textContent='Hide menu · H';
  count.after(scenery);
- function sceneryMode(on:boolean){
+ function sceneryMode(on:boolean,retainPaintedView=false){
+  const changed=screen.classList.contains('scenic')!==on;
   if(on){picker.open=false;const menu=screen.querySelector<HTMLDetailsElement>('#river-events');if(menu)menu.open=false;}
   screen.classList.toggle('scenic',on);
-  scenery.textContent=on?'Show menu · H':'Hide menu · H';sceneRevision++;
+  scenery.textContent=on?'Show menu · H':'Hide menu · H';
+  if(!retainPaintedView||changed)sceneRevision++;
  }
  scenery.onclick=()=>sceneryMode(!screen.classList.contains('scenic'));
  window.addEventListener('resize',()=>{sceneRevision++;});
@@ -149,7 +151,10 @@ export function createStartup(){
   presented(canvas:HTMLCanvasElement){if(leaving&&!motionOff)entry.draw(canvas,!screen.hidden)},
   ready(destinations:number){
    film.finish();
-   ready=true;sceneryMode(new URLSearchParams(location.search).has('scenic'));stage=5;screen.dataset.state='ready';loading.textContent='Island ready · '+destinations+' places to explore';
+   // The paused software title already has its island frame. A menu-only
+   // handoff must not queue a second full render ahead of the first ride.
+   ready=true;sceneryMode(new URLSearchParams(location.search).has('scenic'),softwarePreview&&motionOff);
+   stage=5;screen.dataset.state='ready';loading.textContent='Island ready · '+destinations+' places to explore';
    label.textContent='Start exploring';hint.innerHTML='<kbd>ENTER</kbd> to begin · <kbd>V</kbd> switches FPP / TPP';
    start.disabled=false;next.disabled=false;updateStages();previewEnabled=true;refreshPreview();
   },

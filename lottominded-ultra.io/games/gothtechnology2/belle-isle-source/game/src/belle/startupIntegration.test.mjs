@@ -239,7 +239,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   sceneWarmup:{primeIsland(){assert.equal(owner,'view');events.push('prime');}},
   async preloadBridgePatrol(){assert.equal(owner,'view');events.push('patrol');return aircraft;},
   async preloadBridgeCadillac(){assert.equal(owner,'view');events.push('cadillac');},
-  bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},
+  bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},desktopPatrolReturnPending:false,
   bridgePatrolPrograms(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('road-patrol');return [actor];},
   async warmTrafficPrograms(){assert.equal(owner,'view');events.push('traffic-programs');},
   queuePatrolDraw(camera,root){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
@@ -412,5 +412,43 @@ test('iPad High prepares patrol programs on return from berth after the model lo
    }else assert(!steps.includes('road-patrol'));
    f.assertRestored();
   }
+ }
+});
+
+test('native desktop High prepares the live road patrol at the covered berth and launch return',async()=>{
+ for(const options of [
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'smooth',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'ultra',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'automatic',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'high',appleMetal:false,warmCrossing:true,primeGameplay:false},
+  {quality:'high',appleMetal:true,warmCrossing:false,primeGameplay:false},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,softwareStartup:true},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,active:true},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,car:true}
+ ]){
+  const f=preparationViewFixture(options);
+  const expected=options.quality==='high'&&options.appleMetal&&options.warmCrossing&&!options.softwareStartup&&!options.active&&!options.car;
+  // The Metal approach includes partial views before the berth, then the
+  // welcome camera is restored twice. Only the first restore changes lights.
+  for(const [x,z,full,patrolView] of [
+   [210,370,false,false],[251,443,false,false],[264,468,false,false],[6,10,false,false],
+   [223,406,true,false],[399,708,true,true],[472,871,true,false],[483,879,true,false],
+   [0,0,false,true],[0,0,false,false]
+  ]){
+   const start=f.events.length;
+   await f.prepare(x,12,z,.51,true,full);
+   const steps=f.events.slice(start);
+   if(expected&&patrolView){
+    const select=steps.indexOf('road-patrol'),compile=steps.indexOf('traffic-programs',select);
+    assert(select>steps.indexOf('world')&&compile>select&&compile<steps.indexOf('warmup'));
+    assert.equal(steps.filter(e=>e==='road-patrol').length,1);
+   }else assert(!steps.includes('road-patrol'));
+   assert.equal(steps.filter(e=>e==='warmup').length,1);
+   assert(steps.indexOf('fence-complete')<steps.indexOf('view:end'));
+   f.assertRestored();
+  }
+  assert.equal(f.events.filter(e=>e==='road-patrol').length,expected?2:0);
+  assert.equal(f.events.filter(e=>e==='traffic-programs').length,expected?2:0);
  }
 });
