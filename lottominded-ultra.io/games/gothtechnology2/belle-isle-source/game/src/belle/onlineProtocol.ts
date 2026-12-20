@@ -36,7 +36,7 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  if(bike&&(v.mode!=='hover'||v.pilot!==undefined||v.livery!==undefined))return;
  if(alerts!==undefined&&(!bike||!alerts||typeof alerts.beacon!=='boolean'||![0,1,2].includes(alerts.siren)))return;
  const trick=v.trick;
- if(trick!==undefined&&(v.mode!=='hover'||(!bike&&v.vehicle!=='jetson')||!trick||!['left','right','front','back'].includes(trick.move)
+ if(trick!==undefined&&(v.mode!=='hover'||v.vehicle!=='jetson'||!trick||!['left','right','front','back'].includes(trick.move)
     ||!Number.isFinite(trick.progress)||trick.progress<0||trick.progress>1))return;
  if(isCar&&v.mode!=='ride')return;
  const car=v.cadillac,signal=car?.road;

@@ -99,7 +99,6 @@ export class OnlineRiders{
       r.patrol.updateRemote(dt,sample.hoverPatrol?.beacon??false,sample.hoverPatrol?.siren??0,distance,reduced);
      }
      r.hover.visible=true;r.hover.position.set(p.x,p.y,p.z);r.hover.rotation.set(p.groundPitch,p.headingY,p.groundRoll,'YXZ');
-     if(policeBike)applyTrick(r.hover,sample.trick);
      const rpm=Math.min(1,Math.max(0,(p.y-this.terrain.height(p.x,p.z)-.18)/.8));
      r.rotors?.forEach((rotor,i)=>rotor.rotateY(dt*rpm*(i%2?-1:1)*32));
      if(distance<140){

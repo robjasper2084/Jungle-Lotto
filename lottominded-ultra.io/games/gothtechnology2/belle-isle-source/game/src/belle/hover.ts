@@ -33,7 +33,7 @@ import {segment,type ParkTerrain} from './terrain.ts';
 import './hover.css';
 import {HoverLighting,LED_COLORS} from './hoverLighting.ts';
 import {applyTrick} from './patrolTricks.ts';
-import {jetsonStuntHeight,stuntHeight,type PatrolTrick} from './patrolMoves.ts';
+import {jetsonStuntHeight,type PatrolTrick} from './patrolMoves.ts';
 import {hoverPatrolControls} from './hoverPatrolControls.ts';
 import {HoverRiderRig} from './hoverRiderMotion.ts';
 import {createVehicleModel,type VehicleModel} from './vehicles/models.ts';
@@ -61,19 +61,18 @@ export class HoverRide {
  private readonly patrolPanel=document.createElement('div');
  private readonly performanceButton=document.createElement('button');
  private get advancedFlight(){return this.police||this.sim.jetsonHull;}
- private get maneuverClearance(){return this.sim.jetsonHull?jetsonStuntHeight:stuntHeight;}
  private performanceAction(){
   if(!this.advancedFlight||!this.riding||this.hooks.blocked()||this.hooks.vehicleLocked?.())return;
   if(this.sim.patrolMoves.active){this.say('Finish the maneuver before changing modes.');return;}
-  this.say(this.sim.togglePerformance()?'High performance · Rolls and flips 1–4':'Standard flight · 5 for high performance');
+  this.say(this.sim.togglePerformance()?(this.sim.jetsonHull?'High performance · Rolls and flips 1–4':'High performance · Patrol mode'):'Standard flight · 5 for high performance');
   this.refreshPatrol();
  }
  private flyTrick(move:PatrolTrick){
-  if(!this.advancedFlight||!this.riding||this.hooks.blocked()||this.hooks.vehicleLocked?.())return;
+  if(!this.sim.jetsonHull||!this.riding||this.hooks.blocked()||this.hooks.vehicleLocked?.())return;
   if(!this.sim.highPerformance){this.say('Press 5 for high performance before a roll or flip.');return;}
   if(this.sim.patrolMoves.active)return;
   if(this.authored?.jetson&&this.authored.jetson.closure!==1){this.say('Wait for the cockpit to close.');return;}
-  if(!this.sim.startTrick(move)){this.say('Climb to at least '+this.maneuverClearance+' m and find clear, level air.');return;}
+  if(!this.sim.startTrick(move)){this.say('Climb to at least '+jetsonStuntHeight+' m and find clear, level air.');return;}
   this.hud.querySelector<HTMLDetailsElement>('.hover-lighting')!.open=false;
   this.say(trickActions.find(([id])=>id===move)![1]);
  }
@@ -115,7 +114,7 @@ export class HoverRide {
   if(next){next.root.visible=false;scene.add(next.root);}
   this.sim=selected?.vehicle==='corleo'?new CorleoController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle):new HoverController(this.terrain,this.terrain.map.spawn,this.hooks.obstacle,hoverProfileForVehicle(selected?.vehicle??'hoverbike',this.thrustPreview),selected?.vehicle==='jetson');
   if(police)this.sim.setPatrolBike(true);
-  this.patrolPanel.querySelector('small')!.textContent='Rolls and flips require high performance and '+this.maneuverClearance+' m of clearance.';
+  this.patrolPanel.querySelectorAll<HTMLElement>('[data-trick], small').forEach(control=>control.hidden=!this.sim.jetsonHull);
   this.refreshPatrol();
   this.hud.dataset.vehicle=this.vehicle;this.hud.setAttribute('aria-label',this.rideLabel+' controls');this.hud.querySelector('.hover-title strong')!.textContent=this.rideLabel;
   this.hud.querySelector('.hover-energy label')!.textContent=this.vehicle==='corleo'?'DRIVE ENERGY':'FAN ENERGY';
@@ -208,7 +207,7 @@ export class HoverRide {
    this.patrolPanel.append(button);this.patrolButtons.push(button);
   }
   const instructions=document.createElement('small');
-  instructions.textContent='Rolls and flips require high performance and 6 m of clearance.';
+  instructions.textContent='Rolls and flips require high performance and '+jetsonStuntHeight+' m of clearance.';
   this.patrolPanel.append(instructions);this.hud.querySelector('.hover-lighting>div')!.prepend(this.patrolPanel);
   document.body.append(this.hud);
   this.jarvsDisplay=document.createElement('aside');
@@ -259,7 +258,7 @@ installHoverPresentation(this.hud);
   zone.onpointermove=move;const end=(e:PointerEvent)=>{if(e.pointerId!==this.stick.id)return;this.releaseStick();if(zone.hasPointerCapture(e.pointerId))zone.releasePointerCapture(e.pointerId);};zone.onpointerup=end;zone.onpointercancel=end;zone.onlostpointercapture=end;
  }
  get riderObject(){return this.authored?.rider??this.hero;}
- get vehicleTelemetry(){return {...(this.patrol?{hoverPatrol:{beacon:this.patrol.lights,siren:this.patrol.siren}}:{}),...(this.sim.patrolMoves.pose?{trick:{...this.sim.patrolMoves.pose}}:{}),lights:this.lightOn,brake:this.pressed.has('Space'),energy:this.sim.boostEnergy,...(this.sim instanceof CorleoController?{corleoAction:this.sim.pose.corleoAction,corleoTime:this.sim.pose.corleoTime,corleoPhase:this.sim.pose.corleoPhase}:{})};}
+ get vehicleTelemetry(){return {...(this.patrol?{hoverPatrol:{beacon:this.patrol.lights,siren:this.patrol.siren}}:{}),...(this.sim.jetsonHull&&this.sim.patrolMoves.pose?{trick:{...this.sim.patrolMoves.pose}}:{}),lights:this.lightOn,brake:this.pressed.has('Space'),energy:this.sim.boostEnergy,...(this.sim instanceof CorleoController?{corleoAction:this.sim.pose.corleoAction,corleoTime:this.sim.pose.corleoTime,corleoPhase:this.sim.pose.corleoPhase}:{})};}
  get circuitFlight():CircuitFlight{return{speed:this.sim.pose.speed,airborne:this.riding&&this.sim.flying&&!this.sim.landed,requestBoost:false,brake:this.pressed.has('Space'),throttle:T.MathUtils.clamp(Number(this.pressed.has('KeyW')||this.pressed.has('ArrowUp'))-Number(this.pressed.has('KeyS')||this.pressed.has('ArrowDown'))+this.stick.y,-1,1),collision:this.sim.collision};}
  setCircuitAssistance(boost:number,wind:{x:number;z:number},teammate:TrialPose|null){
   this.circuitBoost=Number.isFinite(boost)?T.MathUtils.clamp(boost,0,1):0;
@@ -393,7 +392,7 @@ installHoverPresentation(this.hud);
   this.fittedArms?.update(this.controls,this.rider);
  }
  key(e:KeyboardEvent){
-  if(this.riding&&this.advancedFlight&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&/^(?:Digit|Numpad)[1-5]$/.test(e.code)){
+  if(this.riding&&this.advancedFlight&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&/^(?:Digit|Numpad)[1-5]$/.test(e.code)&&(this.sim.jetsonHull||e.code.endsWith('5'))){
    e.preventDefault();
    if(!e.repeat){const n=Number(e.code.slice(-1));if(n===5)this.performanceAction();else this.flyTrick(trickActions[n-1][0]);}
    return true;
@@ -510,7 +509,7 @@ installHoverPresentation(this.hud);
   this.visualModel.rotation.set(p.pitch,p.heading,p.roll,'YXZ');
   this.authored?.update(p,dt,running,this.sim.throttleDemand,this.sim.boostEnergy,this.lightOn,has('Space'),
    jetson?{open:this.jetsonExiting,throttle,steer,reduced:reducedMotion,floor:this.jetsonFloor}:undefined);
-  if(this.sim.patrolMoves.active)applyTrick(this.visualModel,this.sim.patrolMoves.pose,this.sim.jetsonHull);
+  if(this.sim.jetsonHull&&this.sim.patrolMoves.active)applyTrick(this.visualModel,this.sim.patrolMoves.pose,this.sim.jetsonHull);
   if(this.jetsonExiting&&jetson?.closure===0){
    this.jetsonExiting=false;
    const point=this.sim.exitPoint();

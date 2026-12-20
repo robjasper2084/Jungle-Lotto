@@ -108,30 +108,29 @@ test('the police bike takes off independently beside the Mach-E from either play
  }
 });
 
-test('air patrol alone gets high performance, rolls and flips without turning its partner',()=>{
+test('police high performance remains independent and both hoverbikes reject aerial tricks',()=>{
  const pair=new PairSimulation(ground(),manifest({vehicleId:'patrol-hover'},{vehicleId:'hoverbike'}),{x:10,y:2,z:10,heading:0},true);
  const [bike,partner]=pair.hovers;
  assert.equal(bike.highPerformance,true);
  assert.equal(partner.highPerformance,false);
  assert.equal(partner.togglePerformance(),false);
  assert.equal(bike.startTrick('left'),false);
- pair.advance(1/60,[command({hop:true}),command()]);
- for(let i=0;i<300;i++)pair.advance(1/120,[command({lift:1}),command()]);
- assert(bike.pose.y>8);
+ pair.advance(1/60,[command({hop:true}),command({hop:true})]);
+ for(let i=0;i<330;i++)pair.advance(1/120,[command({lift:1}),command({lift:1})]);
+ for(const rider of [bike,partner])assert(rider.pose.y-rider.floor(rider.pose.x,rider.pose.z)>8);
  assert.equal(bike.togglePerformance(),false);
  assert.equal(bike.startTrick('right'),false);
  assert.equal(bike.togglePerformance(),true);
- const before={...partner.pose};
+ const before={...partner.pose},initialHeading=bike.pose.heading;
  for(const move of ['left','right','front','back']){
-  assert.equal(bike.startTrick(move),true);
   assert.equal(bike.startTrick(move),false);
-  for(let i=0;i<72;i++)pair.advance(1/120,[command(),command()]);
-  assert.equal(bike.patrolMoves.pose.move,move);
-  assert(bike.patrolMoves.pose.progress>.35&&bike.patrolMoves.pose.progress<.6);
+  assert.equal(partner.startTrick(move),false);
+  for(let i=0;i<30;i++)pair.advance(1/120,[command({throttle:1,steer:.3}),command()]);
   assert.equal(partner.patrolMoves.active,false);
-  for(let i=0;i<112;i++)pair.advance(1/120,[command(),command()]);
   assert.equal(bike.patrolMoves.active,false);
  }
+ assert(bike.pose.speed>0);
+ assert.notEqual(bike.pose.heading,initialHeading);
  assert.equal(partner.pose.x,before.x);assert.equal(partner.pose.z,before.z);
 });
 

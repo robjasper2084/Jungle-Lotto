@@ -31,7 +31,7 @@ export function createRideSetup(screen:HTMLElement){
   setup.querySelector('.ride-options')!.append(card);
  }
  const bikeCard=document.createElement('label');bikeCard.dataset.patrolBike='true';
- bikeCard.innerHTML='<input type="radio" name="startup-vehicle" value="patrol-hover"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="m14 19 13-8h12l12 8M21 19h22M30 11l-3-6h7M15 12h7m21 0h7"/><ellipse cx="14" cy="22" rx="10" ry="4"/><ellipse cx="50" cy="22" rx="10" ry="4"/></svg></span><strong>Detroit Police Hoverbike</strong><small>517 · High performance · Rolls &amp; flips</small></span>';
+ bikeCard.innerHTML='<input type="radio" name="startup-vehicle" value="patrol-hover"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32"><path d="m14 19 13-8h12l12 8M21 19h22M30 11l-3-6h7M15 12h7m21 0h7"/><ellipse cx="14" cy="22" rx="10" ry="4"/><ellipse cx="50" cy="22" rx="10" ry="4"/></svg></span><strong>Detroit Police Hoverbike</strong><small>517 · High performance · Lights &amp; sirens</small></span>';
  setup.querySelector('.ride-options')!.append(bikeCard);
  const marine:Record<string,string>={speed:'Offshore speedboat',race:'Hydrofest race boat'};
  if(DETROIT_RIVER_REALISM_ENABLED)marine.jetski='Belle Isle 325 · Jet ski';

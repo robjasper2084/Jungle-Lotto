@@ -1,11 +1,10 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 type Point=[number,number,number];
-const carbon=0x121b26, steel=0x697785, white=0xecf3f5, navy=0x0d294d;
+const carbon=0x121b26, steel=0x697785, white=0xf1f6fc, navy=0x0b284b;
 
-// One sheet for the nose, both fairings, both equipment cases and the aft ID.
+// Paint the shield, side lettering and tail numerals from one decal sheet.
 function markings(){
  if(typeof document==='undefined')return null;
  const sheet=document.createElement('canvas');
@@ -24,17 +23,16 @@ function markings(){
   c.scale(w/Math.max(1,c.measureText(s).width),1);
   c.fillStyle=color;c.fillText(s,0,0);c.restore();
  };
- rect(0,0,1024,512,paper);
- rect(0,8,1024,24,ink);rect(0,37,1024,7,blue);
- rect(0,224,1024,24,ink);rect(0,213,1024,7,gold);
+
  c.beginPath();c.moveTo(34,74);c.lineTo(130,52);c.lineTo(226,74);
  c.quadraticCurveTo(215,174,130,203);c.quadraticCurveTo(45,174,34,74);
  c.fillStyle=ink;c.fill();c.lineWidth=6;c.strokeStyle=gold;c.stroke();
  text('DETROIT',130,95,134,28,paper);text('★',130,174,83,94,gold);
- text('POLICE',617,192,694,182,ink,true);
- rect(0,260,1024,252,ink);rect(0,271,1024,9,blue);rect(0,491,1024,9,gold);
- text('DETROIT',256,346,425,66,paper);text('POLICE',249,461,428,132,paper,true);
- text('517',768,445,414,169,paper,true);
+ text('DETROIT',453,75,360,59,blue,true);
+ text('POLICE',621,217,713,168,ink,true);
+
+ text('POLICE',252,470,466,203,paper,true);
+ text('517',768,475,458,232,ink,true);
  const texture=new T.CanvasTexture(sheet);
  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;texture.name='Detroit Police 517 markings';
  return texture;
@@ -59,9 +57,9 @@ function patrolFinish(source:T.MeshStandardMaterial){
 // Coordinates in the original bike frame. The rake keeps the sheet ahead of
 // the LCD. Its tapered shoulders fit inside the two mirror housings.
 function screenPoint(u:number,v:number):Point{
- const w=.227+.077*Math.sin(v*3.07)-.022*v;
- const foot=1.156+.022*u*u,lip=2.152-.053*u*u-.105*u**8;
- return [w*u,foot+(lip-foot)*v,1.064-.247*v-(.164-.118*v)*u*u];
+ const w=.227+.088*Math.sin(v*3.05)-.039*v;
+ const foot=1.022+.042*u*u,lip=2.135-.083*u*u-.104*u**6;
+ return [w*u,foot+(lip-foot)*v,1.316-.513*v-.047*v*v-(.183-.125*v)*u*u];
 }
 
 function windscreen(){
@@ -72,7 +70,7 @@ function windscreen(){
   const v=.14+.86*j/m,u=2*i/n-1,k=j*(n+1)+i;
   positions.push(...screenPoint(u,v));uv.push(i/n,v);
   // Smoked lower band fading to a lightly tinted clear field.
-  colors.push(.075,.179,.226,.14+.27*(1-v)**4+.08*u**6);
+  colors.push(.033,.097,.146,.153+.27*(1-v)**4+.077*u**6);
   if(i<n&&j<m)faces.push(k,k+1,k+n+1,k+n+1,k+1,k+n+2);
  }
  surface.setIndex(faces);
@@ -95,11 +93,15 @@ export function equipPoliceHover(model:T.Object3D){
  const swaps=new Map<T.Mesh,T.MeshStandardMaterial>();
  const finishes=new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>();
  bike.traverse(o=>{
-  if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial)||
-    !o.material.name.startsWith('Higgsfield_Bike_PBR'))return;
-  const original=o.material;
+  if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial))return;
+  const original=o.material,handlebar=o.name==='Flight handlebar';
+  if(!handlebar&&!original.name.startsWith('Higgsfield_Bike_PBR'))return;
   let finish=finishes.get(original);
-  if(!finish){finish=patrolFinish(original);finishes.set(original,finish);}
+  if(!finish){
+   finish=handlebar?original.clone():patrolFinish(original);
+   if(handlebar)finish.color.setHex(0x244163);
+   finishes.set(original,finish);
+  }
   swaps.set(o,original);o.material=finish;
  });
 
@@ -110,121 +112,139 @@ export function equipPoliceHover(model:T.Object3D){
   g.setAttribute('color',attr);
   target.push(g.index?g.toNonIndexed():g);
  }
- function box([x,y,z]:Point,[w,h,d]:Point,color:number,round=0,target=shell){
-  const g=round?new RoundedBoxGeometry(w,h,d,1,round):new T.BoxGeometry(w,h,d);
-  paint(g.translate(x,y,z),color,target);
- }
  function rail(points:Point[],r:number,color:number){
   const arc=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
   paint(new T.TubeGeometry(arc,Math.max(2,(points.length-1)*3),r,8,false),color);
  }
- // Corners run clockwise from upper left as seen from outside the bike.
- function panel(a:Point,b:Point,c:Point,d:Point,print:'side'|'front'|'unit'|null,color=white){
+ // Loft the cowl from transverse sections. A station defines fore/aft
+ // position, half breadth, keel and crown in the unscaled bike frame.
+ type Surface=(u:number,v:number)=>Point;
+ type Station=[number,number,number,number];
+ const signed=(n:number)=>Math.sign(n)*Math.pow(Math.abs(n),.72);
+ function loft(stations:Station[]){
+  const spline=new T.CatmullRomCurve3(stations.map(([z,w,low])=>new T.Vector3(z,w,low)),false,'catmullrom',.45);
+  const top=new T.CatmullRomCurve3(stations.map(([z,,,high])=>new T.Vector3(z,high,0)),false,'catmullrom',.45);
+  return (u:number,a:number,s:number,gap=0):Point=>{
+   const {x:z,y:w,z:low}=spline.getPoint(u),high=top.getPoint(u).y;
+   const y=signed(Math.cos(a)),x=signed(Math.sin(a));
+   return [s*x*(w*(1-.07*y)+gap),(high+low)/2+((high-low)/2+gap)*y,z];
+  };
+ }
+ function surface(fn:Surface,nu:number,nv:number,color:number,batch=shell,rect=[0,1,1,0]){
+  const pos:number[]=[],uv:number[]=[],index:number[]=[];
+  for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
+   const u=i/nu,v=j/nv,k=j*(nu+1)+i;
+   pos.push(...fn(u,v));
+   uv.push(T.MathUtils.lerp(rect[0],rect[2],u),T.MathUtils.lerp(rect[1],rect[3],v));
+   if(i<nu&&j<nv)index.push(k,k+nu+1,k+1,k+1,k+nu+1,k+nu+2);
+  }
   const g=new T.BufferGeometry();
-  const u=print==='unit' ? .505 : .005,v=print==='side' ? .995 : .49;
-  const end=print==='front' ? .495 : .995,bottom=print==='side' ? .505 : .005;
-  // Subdivide the tapered side panels so their type stays continuous over
-  // the diagonal, even when the leading edge has a pronounced rake.
-  const columns=print==='side'?8:1,rows=print==='side'?3:1,stride=columns+1;
-  const positions:number[]=[],uv:number[]=[],index:number[]=[];
-  for(let j=0;j<=rows;j++)for(let i=0;i<=columns;i++){
-   const x=i/columns,y=j/rows;
-   for(let k=0;k<3;k++)positions.push((1-y)*((1-x)*a[k]+x*b[k])+y*((1-x)*d[k]+x*c[k]));
-   uv.push(u+x*(end-u),v+y*(bottom-v));
-   const n=j*stride+i;
-   if(i<columns&&j<rows)index.push(n,n+stride,n+1,n+1,n+stride,n+stride+1);
-  }
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setIndex(index);g.computeVertexNormals();
-  paint(g,color,print?labels:shell);
+  g.setIndex(index);g.computeVertexNormals();paint(g,color,batch);
  }
- // Longitudinal guard uprights wrap over the leading duct lip. The light
- // clusters sit behind the rubber strips, clear of the rotating fan plane.
+ const nose=loft([
+  [.272,.292,.87,1.205],[.368,.44,.763,1.282],[.536,.466,.758,1.323],
+  [.816,.424,.767,1.306],[1.09,.351,.777,1.204],[1.347,.279,.783,1.06],
+  [1.535,.204,.774,.948],[1.666,.115,.768,.857],[1.725,.001,.8,.803]
+ ]);
+ const tail=loft([
+  [-.727,.224,.785,1.01],[-.823,.332,.723,1.083],[-.971,.442,.711,1.124],
+  [-1.164,.464,.738,1.147],[-1.34,.418,.796,1.147],[-1.50,.318,.877,1.113],
+  [-1.599,.149,.953,1.062],[-1.623,.001,1.004,1.007]
+ ]);
+ const gold=0xe1b668,blueLine=0x127bd5,graphite=0x232e3a;
+ // Dark monocoque with pearl cheek panels, gold pinstripes and a
+ // continuous black air inlet following the chine on each side.
  for(const s of [-1,1]){
-  const x=s*.217;
-  rail([[x,.758,1.418],[x,.81,1.684],[x,.777,1.784],[x,.455,1.814],[x,.364,1.754],[x,.405,1.602],[x,.481,1.58]],.032,carbon);
-  rail([[x,.722,1.793],[x,.516,1.813]],.041,0x252c33);
-  rail([[x,.65,1.77],[s*.529,.647,1.59],[s*.732,.647,1.28],[s*.74,.654,1.18]],.024,steel);
-  box([x,.766,1.789],[.032,.017,.013],steel);
-  // Tapered painted fairings follow the original tank and clear the knees.
-  const a:Point=[s*.411,1.235,.408],b:Point=[s*.209,1.147,1.152];
-  const c:Point=[s*.245,.926,1.39],d:Point=[s*.467,.884,.408];
-  if(s===1)panel(b,a,d,c,'side');else panel(a,b,c,d,'side');
-  panel([s*.183,1.262,.408],[s*.126,1.147,1.152],b,a,null);
-  panel(a,d,[s*.301,.813,.408],[s*.183,1.262,.408],null,navy);
-  const lip:Point=[s*.218,.782,1.394],vent:Point=[s*.425,.771,.408];
-  panel(d,c,lip,vent,null,carbon);
-  for(const t of [.34,.68]){
-   rail([[s*(.425+.042*t),.771+.113*t,.42],[s*(.218+.027*t),.782+.144*t,1.382]],.008,steel);
+  const lamps=s>0?blue:red,lens=s>0?0x167aff:0xe4122f;
+  const skin=(body:typeof nose,a:number,b:number,top:(t:number)=>number,base:(t:number)=>number,
+   gap:number,tone:number,batch=shell,n=16,m=4)=>
+   surface((u,v)=>body(T.MathUtils.lerp(a,b,u),T.MathUtils.lerp(top(u),base(u),v),s,gap),n,m,tone,batch);
+  const stripe=(body:typeof nose,a:number,b:number,y:(u:number)=>number,w:number,gap:number,tone:number,batch=shell)=>
+   skin(body,a,b,y,u=>y(u)+w,gap,tone,batch,20,1);
+  const pin=(body:typeof nose,a:number,b:number,y:(u:number)=>number,r:number,gap:number,tone:number,batch=shell)=>{
+   const points=Array.from({length:17},(_,i)=>new T.Vector3(...body(T.MathUtils.lerp(a,b,i/16),y(i/16),s,gap)));
+   paint(new T.TubeGeometry(new T.CatmullRomCurve3(points),18,r,6,false),tone,batch);
+  };
+  surface((u,v)=>nose(u,v*Math.PI,s),32,16,navy);
+  surface((u,v)=>tail(u,v*Math.PI,s),28,16,navy);
+  const brow=(u:number)=>.48+.53*u*u;
+  const sill=(u:number)=>1.82-.29*u+.17*Math.sin(u*Math.PI);
+  skin(nose,.112,.817,brow,sill,.005,white,shell,24,9);
+  stripe(nose,.112,.817,brow,.056,.009,gold);
+  stripe(nose,.112,.817,u=>sill(u)-.135,.13,.009,blueLine);
+  stripe(nose,.112,.817,u=>sill(u)-.169,.028,.009,navy);
+  skin(nose,.1,.76,u=>1.83-.21*u+.18*Math.sin(u*Math.PI),u=>2.57-.94*u,.006,carbon);
+  for(let i=0;i<3;i++){
+   const edge=(u:number)=>1.977+.175*i-(.4+.13*i)*u;
+   stripe(nose,.15,.62,edge,.033,.012,steel);
   }
-  rail([a,b],.012,white);rail([d,c],.018,navy);
-  rail([[s*.238,1.263,.448],[s*.157,1.149,1.145]],.012,navy);
-
-  // Hard cases on the rear subframe, with lid seams, latches and grab rails.
-  const px=s*.438;
-  box([px,.9,-1.124],[.36,.407,.742],white,.058);
-  box([px,1.057,-1.124],[.368,.092,.749],navy,.034);
-  box([px,1.012,-1.124],[.367,.016,.731],carbon);
-  rail([[px,1.092,-.857],[px,1.144,-.955],[px,1.144,-1.292],[px,1.092,-1.389]],.018,steel);
-  for(const z of [-.868,-1.381])box([s*.624,1.015,z],[.013,.058,.052],steel);
-  const left=-1.124+s*.311,right=-1.124-s*.311;
-  panel([s*.621,.976,left],[s*.621,.976,right],[s*.621,.758,right],[s*.621,.758,left],'side');
-  panel([px+.127,.967,-1.499],[px-.127,.967,-1.499],[px-.127,.782,-1.499],[px+.127,.782,-1.499],'unit');
-
-  // Repeater strips wrap around the light bar ends and side luggage.
-  // Elevated rear strobes remain visible above the cases with the rider seated.
-  rail([[s*.213,1.012,-1.209],[s*.213,1.22,-1.318]],.028,steel);
-  const lamps=s>0?blue:red,lens=s>0?0x0959ec:0xcf1125;
-  box([s*.625,1.056,-1.126],[.012,.043,.331],lens,0,lamps);
-  for(const z of [-1.318,1.598]){
-   const aft=z<0,y=aft ? 1.249 : .852,w=aft ? .359 : .24;
-   const cx=s*(w*.5+.036);
-   box([cx,y,z],[w+.017,.109,.144],carbon,.024);
-   box([cx,y,z+(aft?-.012:.012)],[w,.063,.163],lens,.016,lamps);
-   box([s*(w+.052),y,z],[.019,.059,.102],lens,.007,lamps);
-   box([cx,y+.055,z],[w*.83,.012,.102],lens,0,lamps);
-   for(let j=0;j<5;j++){
-    const cell=cx+w*(j-2)*.19;
-    box([cell,y,z+(aft?-.097:.097)],[.136*w,.041,.009],s>0?0x79d9ff:0xff6558,0,lamps);
-   }
-  }
+  // Project the unit lettering onto the curved panel with its own UVs.
+  surface((u,v)=>{
+   const t=s===1?1-u:u;
+   return nose(.169+.419*t+.012*v,.827+.07*t+v*(.749-.091*t),s,.014);
+  },20,6,white,labels,[.006,.995,.994,.505]);
+  // Recessed, swept headlight blades. The dark rim extends aft beyond the lens.
+  const arc=(u:number)=>1.051-.46*u+.41*u*u;
+  skin(nose,.579,.932,u=>arc(u)-.11+.31*u**3,u=>arc(u)+.27+.32*Math.sin(Math.PI*u*.92),.018,carbon,shell,18,6);
+  pin(nose,.603,.907,u=>.97+.16*u,.017,.021,lens,lamps);
+  pin(nose,.637,.873,u=>1.22+.16*u,.010,.024,0xe2f6ff);
+  pin(nose,.555,.792,u=>.708+.08*u,.005,.009,steel);
+  // The rear cases form a single upswept tail with seams along the shoulders.
+  const spine=(u:number)=>.674+.72*u*u-.13*Math.sin(Math.PI*u);
+  const keel=(u:number)=>2.39-.77*u;
+  skin(tail,.125,.846,spine,keel,.006,white,shell,23,9);
+  stripe(tail,.125,.846,spine,.054,.01,gold);
+  stripe(tail,.125,.846,u=>keel(u)-.17,.153,.011,blueLine);
+  stripe(tail,.125,.846,u=>keel(u)-.212,.037,.011,navy);
+  stripe(tail,.17,.75,u=>.43+.23*u,.055,.006,carbon);
+  pin(tail,.22,.684,u=>.483+.15*u,.008,.008,steel);
+  skin(tail,.565,.926,u=>1.13-.32*u,u=>1.94-.9*u,.015,carbon);
+  pin(tail,.6,.892,u=>1.32-.28*u,.024,.024,lens,lamps);
+  pin(tail,.53,.786,u=>1.77-.141*u,.012,.022,0xff3036);
+  surface((u,v)=>{
+   const t=s===1?u:1-u;
+   return tail(.226+.254*t+.009*v,1.07+.07*t+v*(.85-.282*t),s,.016);
+  },13,6,white,labels,[.505,.49,.995,.005]);
+  // Low-profile rubber guard follows the front duct. Keep the fan path open.
+  rail([[s*.157,.754,1.574],[s*.152,.755,1.729],[s*.171,.657,1.81],
+   [s*.243,.488,1.765],[s*.306,.457,1.621],[s*.323,.49,1.542]],.026,carbon);
+  rail([[s*.155,.701,1.791],[s*.179,.63,1.807],[s*.222,.527,1.785]],.032,graphite);
+  rail([[s*.178,.626,1.792],[s*.442,.615,1.669],[s*.681,.612,1.418],[s*.786,.622,1.09]],.018,steel);
+  // Trim follows the fan surround, outside the moving blades.
+  rail([[s*.279,.72,1.602],[s*.52,.72,1.456],[s*.694,.718,1.189],[s*.743,.715,.987]],.018,navy);
+  rail([[s*.279,.734,1.608],[s*.52,.734,1.462],[s*.694,.732,1.195],[s*.743,.729,.993]],.008,white);
  }
- rail([[-.23,.779,1.763],[.23,.779,1.763]],.023,carbon);
- rail([[-.23,.491,1.797],[.23,.491,1.797]],.023,carbon);
- panel([-.245,.926,1.39],[.245,.926,1.39],[.218,.782,1.394],[-.218,.782,1.394],null,carbon);
- for(let i=0;i<3;i++)box([0,.818+i*.038,1.402],[.424,.011,.031],steel);
- box([0,.632,1.761],[.359,.174,.102],carbon,.033);
- for(let i=-2;i<=2;i++)box([i*.066,.632,1.817],[.049,.081,.011],0xbddeed);
- box([0,.814,1.576],[.535,.029,.119],steel);
- box([0,1.209,-1.318],[.747,.033,.137],carbon);
- panel([-.183,1.262,.408],[.183,1.262,.408],[.126,1.147,1.152],[-.126,1.147,1.152],null,navy);
- panel([-.209,1.147,1.152],[.209,1.147,1.152],[.245,.926,1.39],[-.245,.926,1.39],'front');
- box([0,1.112,-1.355],[.516,.202,.164],navy,.022);
- panel([.244,1.19,-1.44],[-.244,1.19,-1.44],[-.244,1.044,-1.44],[.244,1.044,-1.44],'side');
+ rail([[-.151,.719,1.777],[0,.742,1.798],[.151,.719,1.777]],.021,graphite);
+ rail([[-.24,.495,1.757],[0,.507,1.799],[.24,.495,1.757]],.021,carbon);
+ for(let i=0;i<3;i++)rail([[-.148,.557+i*.048,1.744],[0,.566+i*.048,1.77],[.148,.557+i*.048,1.744]],.011,graphite);
 
- // The lower lip and stainless stays attach to the fairing. The thin upper
- // edge stays above the horizon in the forward riding view.
- const edge=(v:number)=>Array.from({length:13},(_,i)=>screenPoint(i/6-1,v));
- rail(edge(1),.0048,0xacc4cf);
- rail(edge(.14),.008,steel);
- for(let i=0;i<12;i++){
-  const u=i/6-1;
-  panel(screenPoint(u,.14),screenPoint(u+1/6,.14),screenPoint(u+1/6,-.01),screenPoint(u,-.01),null,navy);
+ // Taper the rear spine into a brake-lamp bezel that meets the stock plate.
+ const brake=loft([[-1.36,.218,.815,1.11],[-1.531,.243,.827,1.081],
+  [-1.68,.219,.887,1.043],[-1.766,.182,.915,1.022]]);
+ for(const side of [-1,1]){
+  surface((u,v)=>brake(u,v*Math.PI,side),12,10,graphite);
+  rail([[side*.194,.91,-1.566],[side*.209,.866,-1.727],[side*.21,.838,-1.808]],.017,carbon);
+  rail([[side*.231,1.047,-1.417],[side*.192,1.023,-1.616],[side*.138,.991,-1.756]],.008,steel);
  }
- // Keep the ID on the lower opaque bracket, clear of the rider's view.
- box([0,1.229,1.051],[.238,.121,.041],carbon,.014);
- panel([-.108,1.28,1.074],[.108,1.28,1.074],[.108,1.179,1.074],[-.108,1.179,1.074],'unit');
+ surface((u,v)=>brake(1,v*Math.PI,2*u-1),2,10,carbon);
+ // The screen sweeps back from the cowl, narrowing above the mirrors.
+ const edge=(v:number)=>Array.from({length:21},(_,i)=>screenPoint(i/10-1,v));
+ rail(edge(1),.0043,0x86aab9);
+ rail(edge(.14),.009,graphite);
+ surface((u,v)=>screenPoint(2*u-1,.14-.187*v),24,5,navy);
+ surface((u,v)=>nose(.593+.13*v,(2*u-1)*.617,1,.011),20,7,white,labels,[.005,.49,.495,.005]);
+
  for(const s of [-1,1]){
-  rail([0,.22,.43,.67,.83,1].map(v=>screenPoint(s,v)),.0065,steel);
-  rail([[s*.256,1.175,.687],screenPoint(s,.34),screenPoint(s,.13),[s*.209,1.159,.931]],.018,carbon);
-  for(const v of [.145,.325]){
+  rail([0,.15,.34,.57,.78,.91,1].map(v=>screenPoint(s,v)),.0065,graphite);
+  rail([[s*.315,1.215,.658],screenPoint(s,.301),screenPoint(s,.17),[s*.235,1.085,1.168]],.014,carbon);
+  for(const v of [.174,.29]){
    const [x,y,z]=screenPoint(s,v);
-   paint(new T.CylinderGeometry(.032,.032,.026,12).rotateX(Math.PI/2).translate(x,y,z+.006),carbon);
-   paint(new T.CylinderGeometry(.018,.018,.012,6).rotateX(Math.PI/2).translate(x,y,z+.023),0xb3c3c9);
+   paint(new T.CylinderGeometry(.02,.02,.022,10).rotateX(Math.PI/2).translate(x,y,z+.006),carbon);
+   paint(new T.CylinderGeometry(.012,.012,.012,6).rotateX(Math.PI/2).translate(x,y,z+.02),0xadbcc7);
   }
  }
-
  const sheet=markings();
  const parts:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>[]=[];
  function mount(batch:T.BufferGeometry[],name:string,options:T.MeshStandardMaterialParameters){
@@ -235,7 +255,7 @@ export function equipPoliceHover(model:T.Object3D){
   return material;
  }
  mount(shell,'517 • push bars, fairings and cases',{metalness:.3,roughness:.32,side:T.DoubleSide});
- mount(labels,'517 • Detroit Police livery',{map:sheet,roughness:.4,side:T.DoubleSide});
+ mount(labels,'517 • Detroit Police livery',{map:sheet,alphaTest:.36,alphaToCoverage:true,roughness:.4,side:T.DoubleSide});
  const port=mount(blue,'517 • blue strobes',{emissive:0x0060ff,emissiveIntensity:0,roughness:.18});
  const starboard=mount(red,'517 • red strobes',{emissive:0xff0002,emissiveIntensity:0,roughness:.18});
  const shield=windscreen();parts.push(shield);group.add(shield);

@@ -46,6 +46,32 @@ test('DPD 517 fits four batches and a single-pass windscreen, then restores civi
  assert.equal(group.parent,null);assert.equal(root.children.length,2);
 });
 
+test('517 has a tapered nose, narrowing tail and swept screen while retaining its bar mount',()=>{
+ const {model,root}=bike(),red=new T.MeshStandardMaterial({color:0x9e1425});
+ const bar=new T.Mesh(new T.BoxGeometry(),red);bar.name='Flight handlebar';root.add(bar);
+ const kit=equipPoliceHover(model);
+ const shell=root.getObjectByName('517 • push bars, fairings and cases') as T.Mesh;
+ const points=shell.geometry.attributes.position;
+ function width(z:number){
+  let maximum=0;
+  for(let i=0;i<points.count;i++)if(Math.abs(points.getZ(i)-z)<.034&&points.getY(i)>.78)
+   maximum=Math.max(maximum,Math.abs(points.getX(i)));
+  assert(maximum>0);return maximum;
+ }
+ assert(width(1.54)<.6*width(.54));
+ assert(width(-1.59)<.65*width(-1.16));
+ const shield=root.getObjectByName('517 • curved road shield') as T.Mesh;
+ const glass=shield.geometry.attributes.position;
+ let bottom=0,top=0;
+ for(let i=0;i<glass.count;i++){
+  if(glass.getY(i)<1.22)bottom=Math.max(bottom,glass.getZ(i));
+  if(glass.getY(i)>2.08)top=Math.max(top,glass.getZ(i));
+ }
+ assert(top>0&&bottom-top>.36);
+ assert.notEqual(bar.material,red);
+ kit.dispose();assert.equal(bar.material,red);assert.equal(bar.parent,root);
+});
+
 test('the curved road shield covers the forward view without clipping any mirrors or the LCD',()=>{
  const {model,root}=bike(),kit=equipPoliceHover(model),mirrors=mountGlass(model,'hoverbike');
  const group=root.getObjectByName('Detroit Police • Air Patrol 517')!;

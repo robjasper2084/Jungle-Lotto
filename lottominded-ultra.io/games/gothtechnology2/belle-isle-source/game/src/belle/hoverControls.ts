@@ -15,7 +15,7 @@ export class HoverControls{
   const rubber=new T.MeshStandardMaterial({color:0x1c2328,roughness:.85}),red=new T.MeshStandardMaterial({color:0x9e1425,metalness:.65,roughness:.3}),metal=new T.MeshStandardMaterial({color:0xa4afb4,metalness:.8,roughness:.32});this.materials.push(rubber,red,metal);
   const tube=(points:number[][],radius:number)=>new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),12,radius,6,false);
   const add=(g:T.BufferGeometry,m:T.Material,parent:T.Object3D)=>{this.owned.push(g);const mesh=new T.Mesh(g,m);mesh.castShadow=true;parent.add(mesh);return mesh;};
-  add(tube(fitted?[[-.6,.18,-.26],[-.34,.16,-.18],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.18],[.6,.18,-.26]]:[[-.59,.16,-.02],[-.34,.16,-.02],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.02],[.59,.16,-.02]],.027),red,bars);
+  add(tube(fitted?[[-.6,.18,-.26],[-.34,.16,-.18],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.18],[.6,.18,-.26]]:[[-.59,.16,-.02],[-.34,.16,-.02],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.02],[.59,.16,-.02]],.027),red,bars).name='Flight handlebar';
   const gripGeo=new T.CylinderGeometry(.038,.038,.22,10).rotateZ(Math.PI/2);
   if(!fitted){const left=add(gripGeo,rubber,bars);left.position.set(-.46,.16,-.02);}
   this.throttle.name='Working throttle grip';this.throttle.position.set(.46,.16,-.02);bars.add(this.throttle);if(!fitted)add(gripGeo.clone(),rubber,this.throttle);

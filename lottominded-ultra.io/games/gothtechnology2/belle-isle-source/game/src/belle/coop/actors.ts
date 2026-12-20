@@ -130,23 +130,12 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
   armTargets??=bindTargets(view.arms,grips);legTargets??=bindTargets(view.legs,feet);
   view.arms.forEach((limb,i)=>{armTargets![i].getWorldPosition(target);pole.set(i===0?1:-1,-.3,-.35).applyAxisAngle(T.Object3D.DEFAULT_UP,p.heading);solveLimb(limb,target,pole,undefined,.98);});
   view.legs.forEach((limb,i)=>{legTargets![i].getWorldPosition(target);pole.set(i===0?.3:-.3,.2,1).applyAxisAngle(T.Object3D.DEFAULT_UP,p.heading);solveLimb(limb,target,pole,view.root.getWorldQuaternion(q).multiply(limb.rotation),.98);});
-  if(patrol&&flight.patrolMoves.active){
-   // Solve the sockets first, then rotate the rider and bike as one rigid
-   // assembly. This preserves the IK pole directions even when upside down.
-   q.copy(hover.quaternion).invert();
-   target.subVectors(view.root.position,hover.position);
-   applyTrick(hover,flight.patrolMoves.pose);
-   q.premultiply(hover.quaternion);
-   view.root.position.copy(target.applyQuaternion(q)).add(hover.position);
-   view.root.quaternion.premultiply(q);
-   hover.updateMatrixWorld(true);
-  }
   view.root.updateMatrixWorld(true);
  };
  if(cadillac)apply(0);
  let disposed=false;
  const actor:RenderActor={manifest,identity:cadillac?.ride.model??vehicleModel?.root??view.rider,view,root,apply,vehicleModel,hover,patrol,cadillac,setFirstPerson(value){view.rider.visible=!value;vehicleModel?.firstPerson(value&&simulation.mounted[manifest.seat]);},camera:new T.PerspectiveCamera(62,1,.08,22000),firstPerson:false,yaw:0,pitch:.12,snap:true,
-  get cockpitActive(){return this.firstPerson&&!((patrol||vehicleModel?.jetson)&&simulation.hovers[manifest.seat]?.patrolMoves.active);},
+  get cockpitActive(){return this.firstPerson&&!(vehicleModel?.jetson&&simulation.hovers[manifest.seat]?.patrolMoves.active);},
   footError:()=>Math.max(...view.legs.map((l,i)=>l.foot.getWorldPosition(new T.Vector3()).distanceTo(view.footTarget(i,core.renderPose)))),
   validate:()=>view.legs.length===2&&view.arms.length===2&&view.bones.length>=24&&Number.isFinite(actor.footError())&&(cadillac?cadillac.ride.model.visible:vehicleModel?!!vehicleModel.rider:hoverAsset?!!seatAnchor&&grips.every(Boolean)&&feet.every(Boolean):actor.footError()<.12),
   dispose:()=>{if(disposed)return;disposed=true;root.removeFromParent();cadillac?.dispose();vehicleModel?.dispose();patrol?.dispose();batches?.dispose();controls?.dispose();contact.dispose();view.dispose();for(const m of ownedMaterials)m.dispose();}

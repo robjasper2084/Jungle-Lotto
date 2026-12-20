@@ -2,7 +2,7 @@
 
 ## Flight controls, mirrors and watercraft, December 20, 2026
 
-The current selectable police units are the electric Mach-E GT 313 and Hoverbike 517. The retired gas Mustang selection maps to 517. The Mach-E keeps its electric tuning and regains its front guard. The police bike has a curved windscreen, equipment cases, a guard and independent warning lights and siren. The ordinary hoverbike keeps its original tuning.
+The current selectable police units are the electric Mach-E GT 313 and Hoverbike 517. The retired gas Mustang selection maps to 517. The Mach-E keeps its electric tuning and regains its front guard. Unit 517 has a tapered front fairing, swept windscreen, integrated warning strips, a slim upswept tail and a front guard. Its siren operates independently of the lights. The ordinary hoverbike keeps its original tuning.
 
 ### In-game flight measurements
 
@@ -17,9 +17,9 @@ These are unboosted, airborne simulation results. The turn column measures headi
 | Jetson ONE with V3 thrust | Standard | 2.358 s | 37.06° | 198 mph |
 | Jetson ONE with V3 thrust | High | 1.667 s | 75.52° | 215 mph |
 
-- 5 toggles high performance. It starts on for 517 and off for both Jetson pilots. 1 and 2 roll left and right. 3 and 4 perform forward and backward flips. Minimum clearance is 6 m on the police bike and 8 m on the Jetson. Race locks block performance and tricks. Sport steering cannot stack with high performance.
-- Chromium exercised solo mount, vehicle switching, key and touch-button actions, clearance rejection, all four maneuvers, and the return to first person with the real bike and both Jetson pilots. The previews use a separate test scene with software WebGL. The shield test sampled 180 display and mirror sightlines.
-- The latest Windows TypeScript check reported 897 roots and zero diagnostics. All 83 bundled rider, vehicle, mirror, protocol, handling and stunt checks passed, along with 12 passenger and boat checks. The split-screen and wingman group passed 86 tests. These groups overlap earlier checks.
+- 5 toggles high performance. It starts on for 517 and off for both Jetson pilots. Only Jetson ONE can roll left and right with 1 and 2 and flip forward and backward with 3 and 4. These moves require 8 m of clearance. Race locks block performance and tricks. Sport steering cannot stack with high performance.
+- Chromium verified that 517 ignores all four stunt keys and their numpad equivalents in open air. Both bikes hide the touch moves. Both Jetson pilots completed maneuvers and returned to first person. The isolated preview uses software WebGL and passed playback at 1280 × 720 for all 180 frames. The shield test sampled 180 display and mirror sightlines.
+- The latest Windows TypeScript check reported 897 roots and zero diagnostics. All 82 bundled rider, vehicle, mirror, protocol, handling and stunt checks passed, along with 73 co-op and simulation checks. The earlier pass covered 12 passenger and boat checks and 86 co-op and wingman tests. These groups overlap.
 - The ride picker passed at 320, 390 and 1100 px. All six Hydrofest team selections remained available. The standalone red and black hydroplane is excluded from production. The dog passenger option belongs only to the offshore speedboat.
 - Each mounted viewport shares one rear render across three physical mirrors. The optional HUD pair is off by default. Checked settings toggles, independent textures, door motion, throttling, state restoration and disposal.
 - Full multiplayer, public build, native desktop GPU timing, image comparisons, package size and the physical iPad remain unverified.

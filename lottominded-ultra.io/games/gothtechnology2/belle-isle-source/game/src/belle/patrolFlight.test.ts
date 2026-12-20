@@ -73,8 +73,8 @@ test('civilian bikes reject performance controls and competitive flight keeps le
  assert(!normal.togglePerformance());assert(!normal.startTrick('front'));assert(normal.startFlight(spawn));
  const jetson=new HoverController(space,spawn,undefined,'jetson');
  jetson.setPatrolBike(true);assert(!jetson.highPerformance);assert(!jetson.startTrick('left'));
- const c=bike(true);assert(c.startTrick('right'));assert(c.togglePerformance());
- run(c,.1);assert(c.patrolMoves.active);
+ const c=bike(true);assert(!c.startTrick('right'));assert(c.highPerformance);
+ run(c,.1);assert(!c.patrolMoves.active);
  c.setRaceThrustLock(true);assert(!c.patrolMoves.active);assert(!c.highPerformance);
  assert(!c.togglePerformance());assert(!c.startTrick('back'));assert(c.startFlight(spawn));
  const input={...full,steer:.48,boost:true};

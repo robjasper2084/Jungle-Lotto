@@ -83,12 +83,13 @@ test('Detroit Police hoverbike alerts stay separate from road cars and civilian 
  assert.equal(buffer.sample(201)?.hoverPatrol,undefined);
  assert.equal(buffer.sample(201)?.vehicle,'hoverbike');
 });
-test('flight tricks are limited to the patrol hoverbike and Jetson ONE',()=>{
+test('only Jetson ONE can send flight tricks, with either pilot',()=>{
  const packet={...frame(1),mode:'hover',trick:{move:'front',progress:.4}};
- for(const vehicle of ['hoverbike','onewheel','corleo','patrol','cadillac',undefined])
+ for(const vehicle of ['hoverbike','patrol-hover','onewheel','corleo','patrol','cadillac',undefined])
   assert.equal(explorerFrame({...packet,vehicle}),undefined);
  const jetson={...packet,vehicle:'jetson',pilot:'maverick',livery:'sport_blue'};
  assert.deepEqual(explorerFrame(jetson)?.trick,packet.trick);
+ assert.deepEqual(explorerFrame({...jetson,pilot:'professional'})?.trick,packet.trick);
  assert.equal(explorerFrame({...jetson,hoverPatrol:{beacon:true,siren:2}}),undefined);
  assert.equal(explorerFrame({...jetson,mode:'ride'}),undefined);
  const pilot=new ExplorerBuffer();
@@ -96,9 +97,22 @@ test('flight tricks are limited to the patrol hoverbike and Jetson ONE',()=>{
  assert(pilot.push({...frame(2),mode:'hover',vehicle:'patrol-hover'},200));
  assert.equal(pilot.sample(201)?.trick,undefined);
 });
-for(const vehicle of ['patrol-hover','jetson']){
-test(vehicle+' rolls and flips accept bounded progress and discard untrusted extra fields',()=>{
- const packet=(trick:unknown)=>({...frame(1),mode:'hover',vehicle,trick});
+test('neither hoverbike can roll or flip even with valid patrol signals',()=>{
+ for(const vehicle of ['hoverbike','patrol-hover']){
+  const buffer=new ExplorerBuffer(),hoverPatrol=vehicle==='patrol-hover'?{siren:1,beacon:true}:undefined;
+  const bike={...frame(1),mode:'hover',vehicle,hoverPatrol};
+  assert(buffer.push(bike,100));
+  for(const move of ['left','right','front','back']){
+   assert.equal(buffer.push({...bike,seq:2,trick:{move,progress:.5}},200),false);
+  }
+  assert(buffer.push({...bike,seq:2},200));
+  const sample=buffer.sample(280);
+  assert.equal(sample?.trick,undefined);
+  assert.deepEqual(sample?.hoverPatrol,hoverPatrol);
+ }
+});
+test('Jetson rolls and flips accept bounded progress and discard untrusted extra fields',()=>{
+ const packet=(trick:unknown)=>({...frame(1),mode:'hover',vehicle:'jetson',trick});
  for(const move of ['left','right','front','back'])for(const progress of [0,.5,1]){
   const update=packet({move,progress,heading:1});
   assert.deepEqual(explorerFrame(update)?.trick,{move,progress});
@@ -109,12 +123,11 @@ test(vehicle+' rolls and flips accept bounded progress and discard untrusted ext
   assert.equal(explorerFrame(packet(trick)),undefined);
  }
 });
-test(vehicle+' smoothly enters, completes and chains tricks without changing flight angles',()=>{
+test('Jetson smoothly enters, completes and chains tricks without changing flight angles',()=>{
  const buffer=new ExplorerBuffer();
  function send(seq:number,move?:string,progress?:number){
   const trick=move?{move,progress}:undefined;
-  const hoverPatrol=vehicle==='patrol-hover'?{siren:1,beacon:true}:undefined;
-  assert(buffer.push({...frame(seq),mode:'hover',vehicle,hoverPatrol,trick},seq*100));
+  assert(buffer.push({...frame(seq),mode:'hover',vehicle:'jetson',trick},seq*100));
  }
  send(1);send(2,'left',.25);send(3,'left',.75);send(4,'back',.25);send(5,'back',.75);send(6);
  const sample=(at:number)=>buffer.sample(at+130)?.trick;
@@ -126,6 +139,5 @@ test(vehicle+' smoothly enters, completes and chains tricks without changing fli
  assert.equal(sample(600),undefined);
  assert.deepEqual(sample(200),{move:'left',progress:.25});
  assert.equal(buffer.sample(380)?.pose.groundRoll,0);
- assert.equal(buffer.sample(380)?.hoverPatrol?.beacon,vehicle==='patrol-hover'?true:undefined);
+ assert.equal(buffer.sample(380)?.hoverPatrol,undefined);
 });
-}

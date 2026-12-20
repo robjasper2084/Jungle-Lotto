@@ -8,7 +8,7 @@
       {
         "vehicle": "patrol-hover",
         "defaultMode": "high",
-        "minimumClearanceM": 6,
+        "aerobatics": false,
         "standard": [
           3.017,
           37.06,
@@ -23,6 +23,7 @@
       {
         "vehicle": "jetson",
         "defaultMode": "standard",
+        "aerobatics": true,
         "minimumClearanceM": 8,
         "standard": [
           3.017,
@@ -57,7 +58,8 @@
       120
     ],
     "typeScriptRoots": 897,
-    "bundledChecks": 83,
+    "bundledChecks": 82,
+    "coopSimulationChecks": 73,
     "boatChecks": 12,
     "coopWingmanChecks": 86,
     "shieldSightlines": 180,

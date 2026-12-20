@@ -75,7 +75,7 @@ export class HoverController {
   return this.highPerformance;
  }
  startTrick(move:'left'|'right'|'front'|'back'){
-  return this.highPerformance&&this.patrolMoves.start(move,this,this.obstacle);
+  return this.jetsonHull&&this.highPerformance&&this.patrolMoves.start(move,this,this.obstacle);
  }
  private verticalExploration=false;private extendedAltitudeEngaged=false;
  get flightCeiling(){return this.verticalExploration&&this.activeThrustProfile!=='legacy'?verticalFlight.ceiling:LEGACY_FLIGHT_CEILING;}

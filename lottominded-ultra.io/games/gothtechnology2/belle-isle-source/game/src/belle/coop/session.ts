@@ -1,6 +1,6 @@
 import {VehicleMirrors} from '../liveMirrors.ts';
 import {mounts} from '../mirrorMounts.ts';
-import {jetsonStuntHeight,stuntHeight} from '../patrolMoves.ts';
+import {jetsonStuntHeight} from '../patrolMoves.ts';
 import {gearLabel} from '../hoverTransmission.ts';
 import {stickAxes} from '../mobileInput.ts';
 import {sampleDrawGroups} from './renderProfile.ts';
@@ -197,41 +197,44 @@ export class CoopSession{
     hold.onkeyup=e=>{if(!['Space','Enter'].includes(e.code))return;e.preventDefault();e.stopImmediatePropagation();p.wingmanHold.releaseKey(e.code);showHeld();};
     hold.onblur=()=>{p.wingmanHold.reset();showHeld();};p.wingmanButton=hold;root.append(hold);
    }
-   const addFlightPanel=(controls:HTMLDetailsElement,minimum:number)=>{
+   const addFlightPanel=(controls:HTMLDetailsElement)=>{
     const flight=this.simulation?.hovers[seat];if(!flight)return;
-    const help='Rolls and flips need high performance and '+minimum+' m of clearance.';
     const flightPanel=document.createElement('div');
+    const maneuverActive=()=>flight.jetsonHull&&flight.patrolMoves.active;
     const power=button('High performance',()=>{
-     if(!canInput()||!this.simulation?.mounted[seat]||flight.patrolMoves.active)return;
+     if(!canInput()||!this.simulation?.mounted[seat]||maneuverActive())return;
      flight.togglePerformance();p.syncFlight?.();
     });
     power.setAttribute('aria-label','Player '+(seat+1)+' high performance');
-    const note=document.createElement('div');note.role='status';note.id='coop-moves-'+seat;
-    note.textContent=help;
-    flightPanel.append(power,note);
+    flightPanel.append(power);
     const moves:HTMLButtonElement[]=[];
-    for(const [move,label] of [['left','Roll left'],['right','Roll right'],['front','Front flip'],['back','Backflip']] as const){
-     const b=button(label,()=>{
-      if(!canInput()||!this.simulation?.mounted[seat])return;
-      if(flight.startTrick(move)){
-       if(actor.firstPerson)actor.snap=true;
-       controls.open=false;
-       note.textContent=help;
-      }else note.textContent='Level out with at least '+minimum+' m of clearance and room ahead and overhead.';
-      p.syncFlight?.();
-     });
-     b.setAttribute('aria-label','Player '+(seat+1)+' '+label.toLowerCase());
-     b.setAttribute('aria-describedby',note.id);
-     moves.push(b);flightPanel.append(b);
+    if(flight.jetsonHull){
+     const help='Rolls and flips need high performance and '+jetsonStuntHeight+' m of clearance.';
+     const note=document.createElement('div');note.role='status';note.id='coop-moves-'+seat;
+     note.textContent=help;flightPanel.append(note);
+     for(const [move,label] of [['left','Roll left'],['right','Roll right'],['front','Front flip'],['back','Backflip']] as const){
+      const b=button(label,()=>{
+       if(!canInput()||!this.simulation?.mounted[seat])return;
+       if(flight.startTrick(move)){
+        if(actor.firstPerson)actor.snap=true;
+        controls.open=false;
+        note.textContent=help;
+       }else note.textContent='Level out with at least '+jetsonStuntHeight+' m of clearance and room ahead and overhead.';
+       p.syncFlight?.();
+      });
+      b.setAttribute('aria-label','Player '+(seat+1)+' '+label.toLowerCase());
+      b.setAttribute('aria-describedby',note.id);
+      moves.push(b);flightPanel.append(b);
+     }
     }
     controls.append(flightPanel);
     p.syncFlight=()=>{
      const mounted=!!this.simulation?.mounted[seat],high=flight.highPerformance;
      flightPanel.hidden=!mounted;
-     power.disabled=!mounted||flight.patrolMoves.active;
+     power.disabled=!mounted||maneuverActive();
      power.setAttribute('aria-pressed',String(high));
      power.textContent='High performance · '+(high?'On':'Off');
-     for(const b of moves)b.disabled=power.disabled||!high||!flight.flying||flight.clearance<minimum;
+     for(const b of moves)b.disabled=power.disabled||!high||!flight.flying||flight.clearance<jetsonStuntHeight;
     };
     p.syncFlight();
    };
@@ -250,7 +253,7 @@ export class CoopSession{
      buttons.push(control);
      control.setAttribute('aria-label','Player '+(seat+1)+' patrol '+name.toLowerCase());controls.append(control);
     }
-    if(actor.patrol)addFlightPanel(controls,stuntHeight);
+    if(actor.patrol)addFlightPanel(controls);
     p.syncPatrol=()=>{
      const road=actor.cadillac?.ride.road,tone=actor.patrol?.siren??road?.siren;
      buttons.forEach((b,i)=>{
@@ -304,7 +307,7 @@ export class CoopSession{
      sport.setAttribute('aria-pressed',String(jetson.jetsonSportSteering));
      drive.append(sport);
     }
-    if(jetson?.jetsonHull)addFlightPanel(drive,jetsonStuntHeight);
+    if(jetson?.jetsonHull)addFlightPanel(drive);
    }
    root.dataset.touch=String(actor.manifest.binding.startsWith('touch:'));
    root.append(look,info,actions,stick,hop,brake,lift);
