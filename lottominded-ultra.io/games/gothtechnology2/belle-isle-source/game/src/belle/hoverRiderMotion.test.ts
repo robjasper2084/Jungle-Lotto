@@ -531,3 +531,58 @@ test('officer kit follows the banked bike rig and restores the shared hero after
   for(const part of [helmet,vest,yoke])assert.equal(part.parent,null);
  }
 });
+
+test('the jacket, elbow hinge and wrist stay aligned with and without cockpit geometry',async t=>{
+ const asset=await assetPromise;
+ const pos=(node:T.Object3D)=>node.getWorldPosition(new T.Vector3());
+ for(const cockpit of [true,false]){
+  const {model,rig,controller,bar,barRest,controls,place}=await actualRider(cockpit);
+  const mesh=model.getObjectByName('Hero_UpperArms') as T.SkinnedMesh;
+  const source=asset.scene.getObjectByName(mesh.name) as T.SkinnedMesh;
+  assert.notEqual(source.skeleton.boneInverses,mesh.skeleton.boneInverses);
+  const sk=mesh.skeleton,inv=(b:T.Bone)=>sk.boneInverses[sk.bones.indexOf(b)];
+  const joints=[-1,1].map(side=>{
+   const elbow=rig.elbow(side),shoulder=elbow.parent!;
+   const wrist=elbow.children.find(c=>c.name.startsWith('Hand_')) as T.Bone;
+   const local=inv(elbow).clone().multiply(inv(wrist).clone().invert());
+   const bind=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().extractRotation(local));
+   const axis=new T.Vector3().setFromMatrixPosition(local).normalize().applyQuaternion(bind.invert());
+   return {elbow,shoulder,wrist,axis,bind};
+  });
+  // Seam coincidence alone misses triangles stretched *inside* a sleeve.
+  const raw=source.geometry.attributes.position,idx=source.geometry.index!;
+  const rest=Array.from({length:raw.count},(_,i)=>new T.Vector3().fromBufferAttribute(raw,i));
+  const posed=rest.map(()=>new T.Vector3());
+  const lengths=Array.from({length:idx.count},(_,i)=>rest[idx.getX(i)].distanceTo(rest[idx.getX(i%3===2?i-2:i+1)]));
+  const up=new T.Vector3(0,1,0),turn=new T.Quaternion(),q=new T.Quaternion();
+  let worstRoll=0,worstStretch=0;
+  for(let frame=0;frame<=120;frame++){
+   const bank=Math.sin(frame*Math.PI/60),steer=-bank;
+   controller.pose.roll=bank*Math.PI/3;place();
+   if(cockpit)bar.quaternion.copy(barRest).multiply(turn.setFromAxisAngle(up,-steer*.18));
+   controls.update(1/60,{throttle:Math.max(0,steer),brake:Math.max(0,-steer),clutch:0});
+   rig.update(1/60,controller.pose,false,steer,true,false,controls.pressure);
+   model.updateMatrixWorld(true);
+   for(const {elbow,shoulder,wrist,axis,bind} of joints){
+    const e=pos(elbow),angle=pos(shoulder).sub(e).angleTo(pos(wrist).sub(e));
+    assert(angle>1.25&&angle<2.4,'elbow must bend without doubling back or locking out');
+    q.copy(bind).multiply(wrist.quaternion).normalize();
+    const roll=2*Math.atan2(Math.abs(q.x*axis.x+q.y*axis.y+q.z*axis.z),Math.abs(q.w));
+    worstRoll=Math.max(worstRoll,roll);
+   }
+   if(frame%10===0){
+    mesh.skeleton.update();
+    posed.forEach((p,i)=>mesh.getVertexPosition(i,p).applyMatrix4(mesh.matrixWorld));
+    lengths.forEach((length,i)=>{
+     if(length<.004)return;
+     const other=i%3===2?i-2:i+1;
+     worstStretch=Math.max(worstStretch,posed[idx.getX(i)].distanceTo(posed[idx.getX(other)])/length);
+    });
+   }
+  }
+  assert(worstRoll<Math.PI/6,'excessive twist at the cuff');
+  assert(worstStretch<2,'stretched upper sleeve');
+  t.diagnostic('Cockpit geometry '+cockpit+', peak wrist roll '+T.MathUtils.radToDeg(worstRoll).toFixed(2)+' degrees, peak upper sleeve edge ratio '+worstStretch.toFixed(3));
+  rig.dispose();controls.dispose();
+ }
+});

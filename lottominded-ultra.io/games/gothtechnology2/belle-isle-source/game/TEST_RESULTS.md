@@ -12,6 +12,13 @@ Unit 517 defaults to Detroit Police. The civilian hoverbike defaults to Hero. Bo
 - The real seated model retained four contact points through left and right banks. Removing the helmet, jacket and carrier restored the hero and left the source geometry unchanged.
 - Split-screen checks covered separate selections, cockpit visibility, dismount and remount. Two simulated remote players exchanged 140 updates through the client buffers and renderer. This used local simulation without a live multiplayer server.
 
+### Hoverbike arm fit
+
+- Corrected the shoulder sockets, jacket weights, elbow crease and palm angle on the seated model. The officer outfits and Hero share the same rig. Solo, split-screen officer and remote bike models now use the same physical grip positions.
+- In 240 poses through ±60° banks, the largest gap across 120 matched shoulder pairs was 0 m and the largest hand contact error was under 0.001 mm.
+- A separate 121-frame sweep checks twist between the palm and forearm and measures the length of upper sleeve edges against the original mesh. Peak wrist roll was 17.60° with cockpit geometry and 18.46° without it. The largest measured upper sleeve edge ratios were 1.729 and 1.713, respectively, for original edges at least 4 mm long.
+- A silent studio preview of the three riders played all 216 frames at 1280 × 720 in Chromium. It uses the actual skinned bike model in an isolated scene.
+
 ### In-game flight measurements
 
 These are unboosted, airborne simulation results. The turn column measures heading change during the first second at full steering from a 60 mph cruise. The top speed checks cover 30, 60 and 120 Hz updates.
@@ -27,7 +34,7 @@ These are unboosted, airborne simulation results. The turn column measures headi
 
 - 5 toggles high performance. It starts on for 517 and off for both Jetson pilots. Only Jetson ONE can roll left and right with 1 and 2 and flip forward and backward with 3 and 4. These moves require 8 m of clearance. Race locks block performance and tricks. Sport steering cannot stack with high performance.
 - Chromium verified that 517 ignores all four stunt keys and their numpad equivalents in open air. Both bikes hide the touch moves. Both Jetson pilots completed maneuvers and returned to first person. The isolated preview uses software WebGL and passed playback at 1280 × 720 for all 180 frames. The shield test sampled 180 display and mirror sightlines.
-- The latest Windows TypeScript check reported 900 roots and zero diagnostics. All 93 bundled rider, vehicle, mirror, protocol, handling and stunt checks passed, along with 76 co-op and simulation checks. The earlier pass covered 12 passenger and boat checks and 86 co-op and wingman tests. These groups overlap.
+- The latest Windows TypeScript check reported 900 roots and zero diagnostics. All 94 bundled rider, vehicle, mirror, protocol, handling and stunt checks passed, along with 76 co-op and simulation checks. The earlier pass covered 12 passenger and boat checks and 86 co-op and wingman tests. These groups overlap.
 - The ride picker passed at 320, 390 and 1100 px. All six Hydrofest team selections remained available. The standalone red and black hydroplane is excluded from production. The dog passenger option belongs only to the offshore speedboat.
 - Each mounted viewport shares one rear render across three physical mirrors. The optional HUD pair is off by default. Checked settings toggles, independent textures, door motion, throttling, state restoration and disposal.
 - Full multiplayer, public build, native desktop GPU timing, image comparisons, package size and the physical iPad remain unverified.

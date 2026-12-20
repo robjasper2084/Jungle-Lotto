@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {addFingerCurl,FITTED_WRIST,PALM_ROLL_FRACTION} from './hoverGrip.ts';
+import {fitHoverGrips,addFingerCurl,FITTED_WRIST,PALM_ROLL_FRACTION} from './hoverGrip.ts';
 import type {HoverRiderRig} from './hoverRiderMotion.ts';
 import type {HoverControls} from './hoverControls.ts';
 
@@ -30,10 +30,9 @@ export class HoverFirstPerson {
   // Remove only the oversized generated rubber ends; retain the red bar and switchgear.
   const original=bike.getObjectByName('HandlebarPivot_Mesh');
   if(original instanceof T.Mesh){const g=original.geometry.clone(),p=g.attributes.position,index=g.index,keep:number[]=[];for(let i=0;i<(index?.count??p.count);i+=3){const ids=[0,1,2].map(k=>index?index.getX(i+k):i+k),x=ids.reduce((v,j)=>v+p.getX(j),0)/3,y=ids.reduce((v,j)=>v+p.getY(j),0)/3,z=ids.reduce((v,j)=>v+p.getZ(j),0)/3;if(!(Math.abs(x)>.38&&y>.10&&z<-.12))keep.push(...ids);}g.setIndex(keep);g.computeBoundingBox();g.computeBoundingSphere();original.geometry=g;}
+  fitHoverGrips(bike);
   for(const side of [-1,1]){
    const grip=bike.getObjectByName(side<0?'Grip_L':'Grip_R');if(!grip)continue;
-   // Measured from the exported handlebar vertices: original markers were 24 cm forward.
-   grip.position.set(side*.49,.18,-.263);grip.rotation.y=side*.35;
    const controls=new T.Group();controls.name=side>0?'Rotating throttle sleeve':'Left rubber grip';grip.add(controls);if(side>0)this.throttle=controls;
    const handle=new T.Mesh(new T.CylinderGeometry(.022,.022,.216,24),rubber);handle.rotation.z=Math.PI/2;controls.add(handle);
    for(let i=0;i<18;i++){const rib=new T.Mesh(new T.TorusGeometry(.022,.0014,5,24),rubber);rib.rotation.y=Math.PI/2;rib.position.x=(i-8.5)*.011;controls.add(rib);}

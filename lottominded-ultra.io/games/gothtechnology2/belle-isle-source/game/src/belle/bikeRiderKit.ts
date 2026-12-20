@@ -127,7 +127,7 @@ function vestGeometry(){
   shell([[-.182,.216,.177],[-.16,.26,.211],[-.087,.261,.206],[.025,.27,.226,.007],
    [.14,.276,.23,.008],[.24,.244,.223,.007],[.32,.219,.203,.003],[.374,.179,.155,.01],
    [.395,.146,.134,.021]],'vest'),
-  shell([[.31,.153,.153,.035],[.375,.184,.145,.046],[.425,.156,.136,.053],[.45,.136,.115,.053]],'trim',0x111d2a)
+  shell([[.31,.153,.153,.035],[.365,.195,.155,.035],[.395,.192,.151,.033],[.412,.171,.137,.03],[.415,.086,.075,.03]],'trim',0x111d2a)
  ];
  // Raised body camera, lens, status lamp and push-to-talk microphone.
  const box=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number)=>{
@@ -198,8 +198,10 @@ export function fitBikeRider(root:T.Object3D,rider:BikeRider){
   originals.set(o,o.material);
   const fabric=o.material=o.material.clone();
   if(name.startsWith('FPV '))fabric.color.set(name.includes('skin')?0x17202a:0x182d45);
-  else if(o.name==='Hero_Arms'){fabric.map=null;fabric.color.set(0x142335);}
-  else fabric.color.multiply(uniformTint);
+  else{
+   fabric.color.multiply(uniformTint);
+   if(o.name==='Hero_Arms')fabric.vertexColors=!!o.geometry.getAttribute('color');
+  }
  });
  let disposed=false;
  return {

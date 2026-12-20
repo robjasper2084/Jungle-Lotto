@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {HoverTransmission} from './hoverTransmission.ts';
-import {PALM_ROLL_FRACTION,type GripPressure} from './hoverGrip.ts';
+import {fitHoverGrips,PALM_ROLL_FRACTION,type GripPressure} from './hoverGrip.ts';
 /** Independent moving controls on the shipped handlebar sockets. No extra lights/textures. */
 export class HoverControls{
  readonly throttle=new T.Group();readonly brake=new T.Group();readonly clutch=new T.Group();
@@ -11,16 +11,27 @@ export class HoverControls{
  constructor(model:T.Object3D){
   const bars=model.getObjectByName('HandlebarPivot');if(!bars)return;
   this.baked=model.getObjectByName('HandlebarPivot_Mesh');if(this.baked)this.baked.visible=false;
-  const fitted=!!model.getObjectByName('Fitted first-person sleeves');
+  const cockpit=!!model.getObjectByName('Fitted first-person sleeves');
+  const fitted=cockpit||fitHoverGrips(model);
   const rubber=new T.MeshStandardMaterial({color:0x1c2328,roughness:.85}),red=new T.MeshStandardMaterial({color:0x9e1425,metalness:.65,roughness:.3}),metal=new T.MeshStandardMaterial({color:0xa4afb4,metalness:.8,roughness:.32});this.materials.push(rubber,red,metal);
   const tube=(points:number[][],radius:number)=>new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),12,radius,6,false);
   const add=(g:T.BufferGeometry,m:T.Material,parent:T.Object3D)=>{this.owned.push(g);const mesh=new T.Mesh(g,m);mesh.castShadow=true;parent.add(mesh);return mesh;};
   add(tube(fitted?[[-.6,.18,-.26],[-.34,.16,-.18],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.18],[.6,.18,-.26]]:[[-.59,.16,-.02],[-.34,.16,-.02],[-.18,.10,0],[0,.04,0],[.18,.10,0],[.34,.16,-.02],[.59,.16,-.02]],.027),red,bars).name='Flight handlebar';
-  const gripGeo=new T.CylinderGeometry(.038,.038,.22,10).rotateZ(Math.PI/2);
-  if(!fitted){const left=add(gripGeo,rubber,bars);left.position.set(-.46,.16,-.02);}
-  this.throttle.name='Working throttle grip';this.throttle.position.set(.46,.16,-.02);bars.add(this.throttle);if(!fitted)add(gripGeo.clone(),rubber,this.throttle);
+  this.throttle.name='Working throttle grip';
+  if(fitted&&!cockpit){
+   const left=model.getObjectByName('Grip_L')!,right=model.getObjectByName('Grip_R')!;
+   const rubberGrip=new T.CylinderGeometry(.022,.022,.216,18).rotateZ(Math.PI/2);
+   add(rubberGrip,rubber,left);right.add(this.throttle);add(rubberGrip.clone(),rubber,this.throttle);
+  }else{
+   this.throttle.position.set(.46,.16,-.02);bars.add(this.throttle);
+   if(!fitted){
+    const rubberGrip=new T.CylinderGeometry(.038,.038,.22,10).rotateZ(Math.PI/2);
+    add(rubberGrip,rubber,bars).position.set(-.46,.16,-.02);
+    add(rubberGrip.clone(),rubber,this.throttle);
+   }
+  }
   const sleeve=model.getObjectByName('Rotating throttle sleeve');
-  const mark=add(new T.BoxGeometry(.14,.005,.009),metal,sleeve??this.throttle);mark.position.set(0,sleeve?.023:.038,0);
+  const mark=add(new T.BoxGeometry(.14,.005,.009),metal,sleeve??this.throttle);mark.position.set(0,fitted?.023:.038,0);
   for(const [side,lever] of [[-1,this.clutch],[1,this.brake]] as const){
    // Allow the 19 mm end cap to clear the angled 22 mm grip at full squeeze.
    lever.name=side<0?'Working clutch lever':'Working brake lever';lever.position.set(side*.34,fitted?.188:.16,fitted?-.196:.055);bars.add(lever);

@@ -170,7 +170,7 @@ export function createRenderActor(manifest:PlayerManifest,rider:GLTF,wheel:GLTF,
   get cockpitActive(){return this.firstPerson&&!(vehicleModel?.jetson&&simulation.hovers[manifest.seat]?.patrolMoves.active);},
   footError:()=>Math.max(...view.legs.map((l,i)=>l.foot.getWorldPosition(new T.Vector3()).distanceTo(view.footTarget(i,core.renderPose)))),
   validate:()=>(!uniform||!!kit&&rig?.diagnostics.contacts===4)&&view.legs.length===2&&view.arms.length===2&&view.bones.length>=24&&Number.isFinite(actor.footError())&&(cadillac?cadillac.ride.model.visible:vehicleModel?!!vehicleModel.rider:hoverAsset?!!seatAnchor&&grips.every(Boolean)&&feet.every(Boolean):actor.footError()<.12),
-  dispose:()=>{if(disposed)return;disposed=true;root.removeFromParent();cadillac?.dispose();vehicleModel?.dispose();kit?.dispose();patrol?.dispose();batches?.dispose();controls?.dispose();contact.dispose();view.dispose();for(const m of ownedMaterials)m.dispose();}
+  dispose:()=>{if(disposed)return;disposed=true;root.removeFromParent();cadillac?.dispose();vehicleModel?.dispose();kit?.dispose();rig?.dispose();patrol?.dispose();batches?.dispose();controls?.dispose();contact.dispose();view.dispose();for(const m of ownedMaterials)m.dispose();}
  };
  return actor;
 }
