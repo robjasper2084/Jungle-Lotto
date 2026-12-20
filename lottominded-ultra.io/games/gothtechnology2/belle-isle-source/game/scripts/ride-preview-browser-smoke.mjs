@@ -17,9 +17,25 @@ const sourceFiles=['src/belle/ridePreview.ts','src/belle/rideSetup.ts','src/bell
 async function sourceHashes(){return Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,hash(await readFile(resolve(game,file)))])));}
 const baseline=process.env.BELLE_PREVIEW_COMPARE_BASE;
 if(baseline)assert.match(baseline,/^[0-9a-f]{40}$/);
-// The virtual baseline has no directory for Vite to resolve lazy car and boat imports against.
-const baselineSource=baseline?execFileSync('git',['show',baseline+':lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/ridePreview.ts','--'],{cwd:game,encoding:'utf8'}).replace(/(\bfrom\s+|\bimport\(\s*)(['"])\.\//g,'$1$2/src/belle/'):null;
-const baselineModule=baselineSource?(await transform(baselineSource,{loader:'ts',format:'esm',target:'es2022'})).code:null;
+// A preview factory expects its own chooser DOM. New rider and passenger inputs
+// must not be passed to a baseline which assumes every label has a render slot.
+const baselinePaths=new Map([
+ ['ridePreview.ts','/baseline-preview.ts'],['rideSetup.ts','/baseline-setup.ts'],
+ ['rideSetup.css','/baseline-setup.css'],['rideChoice.ts','/baseline-choice.ts'],['carNames.mjs','/baseline-cars.mjs'],
+]);
+const baselineModules=new Map();
+let baselineSource=null;
+if(baseline){
+ for(const [file,id] of baselinePaths){
+  const original=execFileSync('git',['show',baseline+':lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/'+file,'--'],{cwd:game,encoding:'utf8'});
+  if(file.endsWith('.css')){baselineModules.set(id,original);continue;}
+  // Virtual modules have no source directory for relative or lazy imports.
+  const source=original.replace(/(\bfrom\s+|\bimport\s*(?:\(\s*)?)(['"])\.\/([^'"]+)\2/g,
+   (_,prefix,quote,relative)=>prefix+quote+(baselinePaths.get(relative)??'/src/belle/'+relative)+quote);
+  if(file==='ridePreview.ts')baselineSource=source;
+  baselineModules.set(id,(await transform(source,{loader:'ts',format:'esm',target:'es2022'})).code);
+ }
+}
 await mkdir(out,{recursive:true});
 const report={scope:'Isolated chooser component; real production preview/setup modules, actual GLBs, native input and real SwiftShader WebGL. No full island, gameplay, production deployment or device-speed certification.',checkout:execFileSync('git',['rev-parse','HEAD'],{cwd:game,encoding:'utf8'}).trim(),workingTreeSources:await sourceHashes(),baselineFactoryCommit:baseline??null,baselineFactoryHash:baselineSource?hash(baselineSource):null,startedAt:new Date().toISOString(),passed:false,cases:[],errors:[]};
 const fixture=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ride preview component verification</title><link rel="icon" href="data:,"><style>
@@ -29,8 +45,9 @@ details.cinema-ride-picker .ride-options > label[data-marine]{order:0!important}
 body{margin:0;padding:24px;box-sizing:border-box;background:#07141a;color:#e9eddf;font:14px Arial,sans-serif}h1{font:24px Georgia,serif;margin:0 0 8px}p{max-width:590px;line-height:1.5;color:#afc1c0}details.cinema-ride-picker{position:relative;box-sizing:border-box;width:min(590px,calc(100vw - 48px));max-height:none;background:#0b2029;border:1px solid #8fa7aa;border-radius:5px}details.cinema-ride-picker[open]{height:290px;max-height:290px;overflow:auto}summary{min-height:44px;box-sizing:border-box;padding:12px;cursor:pointer}details .ride-setup{padding:18px}.cinema-actions{display:none}.component-footer{max-width:590px;margin-top:12px;font-size:12px}@media(max-width:600px){body{padding:16px}h1{font-size:19px}p{font-size:12px}details.cinema-ride-picker{width:calc(100vw - 32px)}details.cinema-ride-picker[open]{height:255px;max-height:255px}}
 </style></head><body><h1>Ride chooser · component verification</h1><p>Actual vehicle models and production chooser code. This isolated component does not load the island or certify gameplay performance.</p><section id="welcome"><div class="cinema-actions"></div></section><p class="component-footer">Use the normal chooser and scroll to view each ride.</p><script type="module" src="/component-fixture.mjs"></script></body></html>`;
 const fixtureModule=`import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {createRideSetup} from '/src/belle/rideSetup.ts';
-const factory=new URLSearchParams(location.search).has('baseline')?await import('/baseline-preview.ts'):await import('/src/belle/ridePreview.ts');
+const comparing=new URLSearchParams(location.search).has('baseline');
+const {createRideSetup}=comparing?await import('/baseline-setup.ts'):await import('/src/belle/rideSetup.ts');
+const factory=comparing?await import('/baseline-preview.ts'):await import('/src/belle/ridePreview.ts');
 const evidence=window.__previewEvidence={events:[],ready:[],drawCalls:0};
 for(const name of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){const original=WebGL2RenderingContext.prototype[name];WebGL2RenderingContext.prototype[name]=function(...args){evidence.drawCalls++;return original.apply(this,args);};}
 const screen=document.querySelector('#welcome');createRideSetup(screen);
@@ -44,7 +61,7 @@ window.addEventListener('pagehide',()=>preview?.dispose());document.body.dataset
 // Match the game's development asset base when the next road card enters view.
 const server=await createServer({root:game,configFile:false,
  define:{'import.meta.env.VITE_REEL_BASE':JSON.stringify('./src/belle/loadingShots/')},
- publicDir:resolve(game,'public'),logLevel:'error',cacheDir:resolve(out,'vite-cache'),optimizeDeps:{noDiscovery:true,include:['three','fflate']},server:{host:'127.0.0.1',port:0,strictPort:false},plugins:[{name:'ride-preview-component-fixture',configureServer(server){server.middlewares.use((request,response,next)=>{const path=new URL(request.url,'http://fixture').pathname;if(path==='/'){response.setHeader('Content-Type','text/html');response.end(fixture);}else next();});},resolveId(id){if(id==='/component-fixture.mjs')return '\0component-fixture.mjs';if(id==='/baseline-preview.ts'&&baselineModule)return '\0baseline-preview.ts';},load(id){if(id==='\0component-fixture.mjs')return fixtureModule;if(id==='\0baseline-preview.ts')return baselineModule;}}]});
+ publicDir:resolve(game,'public'),logLevel:'error',cacheDir:resolve(out,'vite-cache'),optimizeDeps:{noDiscovery:true,include:['three','fflate']},server:{host:'127.0.0.1',port:0,strictPort:false},plugins:[{name:'ride-preview-component-fixture',configureServer(server){server.middlewares.use((request,response,next)=>{const path=new URL(request.url,'http://fixture').pathname;if(path==='/'){response.setHeader('Content-Type','text/html');response.end(fixture);}else next();});},resolveId(id){if(id==='/component-fixture.mjs')return '\0component-fixture.mjs';if(baselineModules.has(id))return '\0'+id.slice(1);},load(id){if(id==='\0component-fixture.mjs')return fixtureModule;if(id.startsWith('\0baseline-'))return baselineModules.get('/'+id.slice(1));}}]});
 let browser;
 function componentFence(canvas){
  const gl=canvas.getContext('webgl2');if(!gl||gl.isContextLost()||!canvas.width||!canvas.height)throw Error('Preview requires a live nonempty canvas.');
@@ -122,7 +139,7 @@ let origin;
 try{
  await server.listen();origin='http://127.0.0.1:'+server.httpServer.address().port;
  if(process.argv.includes('--check-fixture-http')){
-  for(const path of ['/component-fixture.mjs',...(baseline?['/baseline-preview.ts']:[])]){const response=await fetch(origin+path),source=await response.text();assert.equal(response.status,200,path+' must compile');assert(!/from ['"]three(?:\/|['"])/.test(source),path+' must have Vite-transformed browser imports');if(path==='/baseline-preview.ts')assert(!source.includes('ownedVehicles:VehicleModel'), 'baseline TypeScript must be compiled');console.log(JSON.stringify({path,status:response.status,transformedBytes:Buffer.byteLength(source)}));}
+  for(const path of ['/component-fixture.mjs',...baselineModules.keys()]){const response=await fetch(origin+path),source=await response.text();assert.equal(response.status,200,path+' must compile');assert(!/from ['"]three(?:\/|['"])/.test(source),path+' must have Vite-transformed browser imports');if(path==='/baseline-preview.ts')assert(!source.includes('ownedVehicles:VehicleModel'), 'baseline TypeScript must be compiled');console.log(JSON.stringify({path,status:response.status,transformedBytes:Buffer.byteLength(source)}));}
   await server.close();console.log('Fixture HTTP transform check passed; no browser verification was run.');process.exit(0);
  }
  browser=await chromium.launch({...(process.env.BELLE_BROWSER_PATH?{executablePath:process.env.BELLE_BROWSER_PATH}:{channel:'chrome'}),headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--gpu-watchdog-timeout-seconds=60']});report.browser=browser.version();

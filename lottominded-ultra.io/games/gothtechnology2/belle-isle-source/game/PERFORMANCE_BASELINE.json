@@ -10,10 +10,10 @@
     "typescript": "pass",
     "targeted": {
       "tests": 370,
-      "passed": 366,
+      "passed": 367,
       "skipped": 3,
-      "failed": 1,
-      "reason": "Blender authoring parser could not start python3 on Windows"
+      "failed": 0,
+      "reason": "Original Python launch failed. Both authoring tests passed on rerun with installed Python on PATH."
     },
     "riverHullVertices": {
       "freighters": [
@@ -25,7 +25,53 @@
       "fishing": 2484
     },
     "originalCollisionEnvelopes": true,
-    "releaseAccepted": false
+    "releaseAccepted": false,
+    "pagesValidation": {
+      "sha": "4315d8c7b71673fd9aa3b7e9e7d1c00c8e251805",
+      "run": 50664005691,
+      "game": "pass",
+      "graphicsPolicy": "pass",
+      "package": "pending"
+    },
+    "localBuild": {
+      "pinMatches": 41
+    },
+    "localChooser": {
+      "baselineDesktop": true,
+      "candidateDesktop": true,
+      "candidatePhone": true,
+      "reducedMotion": true,
+      "transport": "Playwright local file routes with real GLBs and SwiftShader, Vite transforms checked separately"
+    },
+    "localHigh": {
+      "sha": "4315d8c7b71673fd9aa3b7e9e7d1c00c8e251805",
+      "gpu": "RTX 3080, ANGLE D3D11",
+      "transport": "Playwright offline static routes, native Chromium graphics",
+      "seconds": 90,
+      "desktop": {
+        "passed": true,
+        "frames": 5391,
+        "movingSeconds": 67.6,
+        "distanceM": 1243.02,
+        "p95Ms": 16.8,
+        "maxMs": 50,
+        "over250Ms": 0,
+        "syntheticGpsP95Ms": {
+          "off": 17.5,
+          "marker": 18.1,
+          "follow": 17.6
+        }
+      },
+      "emulatedPhone": {
+        "ridePassed": true,
+        "frames": 5398,
+        "p95Ms": 16.8,
+        "maxMs": 33.4,
+        "over250Ms": 0,
+        "gps": "fresh browser context blocked by local firewall, rerun pending"
+      },
+      "physicalIPad": "unverified"
+    }
   },
   "cadillacPagesRepair20261220": {
     "model": "GPT-6 Codex",
