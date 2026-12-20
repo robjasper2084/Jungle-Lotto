@@ -677,6 +677,7 @@ test('red Cadillac exposes four wound springs and extends the seats without rebu
   assert(axleTriangles>0&&axleTriangles<=1500,'the frame and axle share the spring draw');
   const vertices=pack.geometry.getAttribute('position') as T.BufferAttribute;
   const colors=pack.geometry.getAttribute('color');
+  const camera=new T.PerspectiveCamera(54,1.6,.04,2000);
   const measure=(stance:'low'|'raised')=>{
     rig.stance(stance);
     for(let i=0;i<60;i++)ride.present(1/60,0,false);
@@ -686,29 +687,43 @@ test('red Cadillac exposes four wound springs and extends the seats without rebu
     assert.equal(pack.geometry.getAttribute('position'),vertices);
     assert.equal(vertices.version,version,'idle hardware should not upload');
     return rig.hubs.map(({hub,front},i)=>{
-      const wheel=hub.position,side=Math.sign(wheel.x);
+      const side=Math.sign(hub.position.x);
       const prefix='Hydraulic_'+['FL','FR','RL','RR'][i]+'_';
       const upper=root.getObjectByName(prefix+'ChassisMount')!.getWorldPosition(new T.Vector3());
       const lower=root.getObjectByName(prefix+'HubMount')!.getWorldPosition(new T.Vector3());
-      // Side-view rays must reach the winding itself through the real fender and tire.
-      if(stance==='raised'){
-        const ray=new T.Raycaster(),direction=new T.Vector3(-side,0,0).transformDirection(root.matrixWorld);
-        let exposed=0;
-        for(let j=0;j<30;j++){
-          const origin=new T.Vector3(side*1.25,.30+j*.01,wheel.z+(front ? .345 : -.34)).applyMatrix4(root.matrixWorld);
-          ray.set(origin,direction);
-          const hit=ray.intersectObjects([root.getObjectByName('Cadillac_Body')!,hub,pack],true)[0];
-          if(hit?.object===pack&&hit.face&&colors.getX(hit.face.a)>.95&&colors.getZ(hit.face.a)<.4)exposed++;
-        }
-        assert(exposed>=2,'spring hidden at '+prefix);
+      // Look from the real spring camera under the car and mirror its
+      // position for the opposite wheel. Include the floor, lines and axle.
+      assert(ride.setSpringCamera(front?'front':'rear'));
+      ride.camera(camera,false,0,.1,1/60,true);
+      const origin=root.worldToLocal(camera.position.clone());
+      origin.x=side*Math.abs(origin.x);
+      root.localToWorld(origin);
+      const ray=new T.Raycaster(),direction=new T.Vector3();
+      // A fully gold triangle in the centre of the stroke is wire. The
+      // polished cups and the coloured subframe cannot satisfy this check.
+      const exposed=[false,false];
+      for(let j=0;j<24;j++){
+        const half=j<12?0:1;
+        if(exposed[half])continue;
+        direction.lerpVectors(lower,upper,.2+j*.025).sub(origin).normalize();
+        ray.set(origin,direction);
+        const hit=ray.intersectObject(root,true)[0];
+        if(hit?.object===pack&&hit.face&&hit.faceIndex!=null&&hit.faceIndex<springTriangles&&
+           [hit.face.a,hit.face.b,hit.face.c].every(n=>colors.getX(n)>.95&&colors.getZ(n)<.4))exposed[half]=true;
       }
-      return upper.distanceTo(lower);
+      assert(exposed.every(Boolean),'spring hidden at '+prefix+stance);
+      return {travel:upper.y-hub.getWorldPosition(new T.Vector3()).y,stroke:upper.y-lower.y};
     });
   };
   try{
     ride.start();
     const low=measure('low'),raised=measure('raised');
-    for(let i=0;i<4;i++)assert(raised[i]-low[i]>.24,'independent suspension travel');
+    for(let i=0;i<4;i++){
+      const travel=raised[i].travel-low[i].travel;
+      assert(travel>.24,'independent suspension travel');
+      const stroke=raised[i].stroke-low[i].stroke;
+      assert(Math.abs(stroke-travel*(i<2 ? .58 : 1))<.001,'wishbone and axle motion ratios');
+    }
   }finally{ride.dispose();}
   assert(!pack.parent,'dispose detaches all four springs');
 });
@@ -747,4 +762,198 @@ test('the red Cadillac has a visible plated axle and a private floor recess, wit
   }finally{ride.dispose();}
   assert.equal(freed,1);assert.equal(trim.geometry,original);assert.equal(peer.geometry,original);
   assert.deepEqual(points.array,snapshot);
+});
+
+for(const red of [false,true]){
+ test((red?'red':'silver')+' Cadillac keeps the live rearview assembly behind the windshield',async()=>{
+  const scene=red?(await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'))).scene:car();
+  if(red){
+   fitCadillacWireWheels(scene);
+   const {fitHydraulicCadillacCabin}=await import('./hydraulicCadillacCabin.ts');
+   fitHydraulicCadillacCabin(scene,car());
+  }
+  const ride=new CadillacRide(scene,flatTerrain(),undefined,red?'hydraulic-cadillac':'cadillac');
+  const cabin=scene.getObjectByName('SprungBody')!;
+  const windshield=scene.getObjectByName(red?'Cadillac_Body_Mesh_9':'Coachwork_6') as T.Mesh;
+  const front=scene.getObjectByName('Rearview mirror glass') as T.Mesh;
+  const shell=scene.getObjectByName('Rearview mirror housing') as T.Mesh;
+  const stem=scene.getObjectByName('Rearview mirror stem') as T.Mesh;
+  const camera=new T.PerspectiveCamera(54,4/3,.04,100);
+  try{
+   ride.start();
+   const ray=new T.Raycaster();
+   for(const stance of ['cruise','raised','low'] as const){
+    ride.switchHydraulics!.panelActive=true;
+    ride.switchHydraulics!.stance(stance);
+    for(let i=0;i<60;i++)ride.present(1/60,0,false);
+    scene.updateMatrixWorld(true);
+    const forward=new T.Vector3(0,0,1).transformDirection(cabin.matrixWorld);
+    for(const part of [front,shell,stem]){
+     assert.equal(part.parent,cabin);
+     const positions=part.geometry.getAttribute('position');
+     let nearest=Infinity;
+     for(let i=0;i<positions.count;i++){
+      const p=new T.Vector3().fromBufferAttribute(positions,i).applyMatrix4(part.matrixWorld);
+      ray.set(p,forward);
+      const hit=ray.intersectObject(windshield,false)[0];
+      assert(hit&&hit.distance>.0001&&hit.distance<.2,part.name+' crosses the windshield');
+      nearest=Math.min(nearest,hit.distance);
+     }
+     if(part===stem)assert(nearest<.003,'the support should meet the inside glass');
+    }
+    for(const aspect of [4/3,16/9]){
+     camera.aspect=aspect;
+     ride.camera(camera,true,0,.1,1/60,true,'chase','Driver');
+     camera.updateMatrixWorld(true);
+     const pos=front.geometry.getAttribute('position');
+     for(let i=0;i<pos.count;i++){
+      const projected=new T.Vector3().fromBufferAttribute(pos,i).applyMatrix4(front.matrixWorld).project(camera);
+      assert(Math.abs(projected.x)<1&&Math.abs(projected.y)<1&&Math.abs(projected.z)<1);
+     }
+    }
+   }
+  }finally{ride.dispose();}
+  for(const part of [front,shell,stem])assert(!part.parent);
+ });
+}
+
+test('music flexes only the red deck between the hinges and the latch, and returns to rest',async()=>{
+  const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+  fitCadillacWireWheels(scene);
+  const paint=scene.getObjectByName('Cadillac_Body_Mesh_8') as T.Mesh;
+  const original=paint.geometry,rest=original.getAttribute('position');
+  const peer=scene.clone(true).getObjectByName(paint.name) as T.Mesh;
+  const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac');
+  const anchor=ride.trunkSpeakerAnchor!;
+  try{
+    ride.start();
+    assert(anchor.position.z< -2&&anchor.parent===scene.getObjectByName('ChassisGeometry'));
+    const state=ride.networkState;
+    ride.setTrunkBass(0,1/60);assert.equal(paint.geometry,original);
+    ride.setTrunkBass(1,1/60);
+    assert.notEqual(paint.geometry,original);assert.equal(peer.geometry,original);
+    const p=paint.geometry.getAttribute('position') as T.BufferAttribute;
+    let moved=0,peak=0;
+    for(let i=0;i<p.count;i++){
+      if(rest.getY(i)===p.getY(i))continue;
+      assert(p.getZ(i)<-1.81&&p.getY(i)>.78&&Math.abs(p.getX(i))<.70);
+      if(p.getY(i)-rest.getY(i)>p.getY(peak)-rest.getY(peak))peak=i;
+      moved++;
+    }
+    assert(moved>25&&p.getY(peak)-rest.getY(peak)>.009);
+    for(let i=0;i<3;i++)ride.setTrunkBass(1,1/60);
+    assert(p.getY(peak)<rest.getY(peak)-.008);
+    assert.deepEqual(ride.networkState,state);
+    ride.setTrunkBass(0,1/60);assert.deepEqual(p.array,rest.array);
+    const idle=p.version;
+    ride.setTrunkBass(0,1/60);assert.equal(p.version,idle);
+    ride.setTrunkBass(.75,1/30);ride.leave();assert.deepEqual(p.array,rest.array);
+  }finally{ride.dispose();}
+  assert.equal(paint.geometry,original);assert(!anchor.parent);
+});
+
+test('silver bass pulses move the latched lid without opening it, then drive three cones',()=>{
+  const scene=car(),ride=new CadillacRide(scene,flatTerrain()),access=ride.access!,lid=access.trunkLid;
+  const woofer=ride.trunk!.root.getObjectByName('Cadillac_Trunk_Sound_System_black') as T.Mesh;
+  const paint=scene.getObjectByName('Coachwork_4') as T.Mesh,original=paint.geometry;
+  try{
+    ride.start();
+    const panels=ride.networkState.panels;
+    ride.setTrunkBass(1,1/60);
+    assert(lid.visible&&lid.rotation.x>.006&&!access.held);
+    assert.deepEqual(ride.networkState.panels,panels);
+    assert.equal(woofer.morphTargetInfluences![0],0);
+    assert.notEqual(paint.geometry,original);
+    ride.setTrunkBass(0,1/60);
+    assert.equal(lid.rotation.x,0);assert(!lid.visible);assert.equal(paint.geometry,original);
+    assert(ride.toggleTrunk().accepted);ride.present(1/60,0,true);
+    assert.equal(access.trunkProgress,1);
+    ride.setTrunkBass(1,1/60);
+    assert(Math.abs(lid.rotation.x-1.25)<.002);
+    assert.equal(woofer.morphTargetInfluences![0],1);
+    const pos=woofer.geometry.getAttribute('position'),point=new T.Vector3();
+    for(const [x,z] of [[-.39,-1.98],[.39,-1.98],[0,-2.30]]){
+      let peak=0;
+      for(let i=0;i<pos.count;i++){
+        const radius=Math.hypot(pos.getX(i)-x,pos.getZ(i)-z);
+        if(radius>.212)continue;
+        woofer.getVertexPosition(i,point);
+        if(radius>.18)assert.equal(point.y,pos.getY(i),'rim stays bolted down');
+        if(radius<.08)peak=Math.max(peak,point.y-pos.getY(i));
+      }
+      assert(Math.abs(peak-.019)<1e-6);
+    }
+    ride.setTrunkBass(0,1/60);
+    assert.equal(lid.rotation.x,1.25);assert.equal(woofer.morphTargetInfluences![0],0);
+    ride.leave();assert(!access.held&&!lid.visible);
+  }finally{ride.dispose();}
+});
+
+test('all four red suspension seats stay on their carriers and the shafts reach the wheel discs',async()=>{
+  const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+  fitCadillacWireWheels(scene);
+  const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac'),rig=ride.hydraulics!;
+  const chassis=scene.getObjectByName('ChassisGeometry')!;
+  const assembly=scene.getObjectByName('Hydraulic_SpringAssemblies') as T.Mesh;
+  const vertices=assembly.geometry.getAttribute('position');
+  const belly=scene.getObjectByName('Cadillac_Underbody') as T.Mesh;
+  const point=new T.Vector3();
+  try{
+    ride.start();
+    assert(belly.parent===chassis&&belly.geometry.index!.count>0);
+    for(const angle of [-.49,0,.49]){
+      chassis.rotation.set(angle===0?0:.036,0,-.055);
+      rig.hubs.forEach(({hub,spin,front},i)=>{
+        hub.rotation.y=front?angle:0;hub.position.y=.365164+(i%2?.052:-.052);spin.rotation.x+=1;
+      });
+      rig.updateCylinders();scene.updateMatrixWorld(true);
+      const rear=rig.hubs[3].hub.position,left=rig.hubs[2].hub.position;
+      rig.hubs.forEach(({hub,front},i)=>{
+        const side=Math.sign(hub.position.x),corner=['FL','FR','RL','RR'][i];
+        const seat=scene.getObjectByName('Hydraulic_'+corner+'_HubMount')!;
+        const carrier=front?new T.Vector3(side*.397,.302,1.605).applyMatrix4(chassis.matrix)
+          .lerp(hub.position.clone().add(new T.Vector3(-side*.150,-.1,0)),.58)
+          :rear.clone().lerp(left,(seat.position.x-rear.x)/(left.x-rear.x));
+        carrier.y+=front?.023:.047;
+        assert(seat.position.distanceTo(carrier)<1e-5,corner+' lower mount');
+        // The wishbone follows the pitching crossmember. On level ground
+        // the lower eye lines up with the axle to within a millimetre.
+        if(!angle)assert(Math.abs(seat.position.z-hub.position.z)<.001);
+        const rim=scene.getObjectByName('Cadillac_Wire_Rim_'+corner)!;
+        const toRim=rim.matrixWorld.clone().invert().multiply(assembly.matrixWorld);
+        let inner=false,outer=false;
+        for(let j=0;j<vertices.count;j++){
+          point.fromBufferAttribute(vertices,j).applyMatrix4(toRim);
+          if(Math.hypot(point.y,point.z)>.042)continue;
+          if(point.x<-.030&&point.x>-.13)inner=true;
+          if(point.x>-.016&&point.x<.002)outer=true;
+        }
+        assert(inner&&outer,corner+' shaft must span the rear face of the rim disc');
+      });
+    }
+  }finally{ride.dispose();}
+  assert(!belly.parent);
+});
+
+test('the red chassis clears the pavement in all sixteen corner switch combinations',async()=>{
+  const {scene}=await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'));
+  fitCadillacWireWheels(scene);
+  const ride=new CadillacRide(scene,flatTerrain(),undefined,'hydraulic-cadillac'),rig=ride.hydraulics!;
+  const pt=new T.Vector3();
+  try{
+    ride.start();
+    for(let mask=0;mask<16;mask++){
+      rig.reset();rig.stance('low');
+      const keys=new Set(['KeyU','KeyO','KeyJ','KeyL'].filter((_,i)=>mask&(1<<i)));
+      if(mask)keys.add('PageUp');
+      for(let i=0;i<20;i++)ride.present(.1,0,false,keys);
+      scene.updateMatrixWorld(true);
+      for(const name of ['Cadillac_Body_Mesh_3','Cadillac_Body_Mesh_6','Cadillac_Underbody','Hydraulic_SpringAssemblies']){
+        const mesh=scene.getObjectByName(name) as T.Mesh,p=mesh.geometry.getAttribute('position');
+        let min=Infinity;
+        for(let i=0;i<p.count;i++)min=Math.min(min,pt.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld).y);
+        assert(min>0,name+' clearance at mask '+mask+' was '+min);
+      }
+    }
+  }finally{ride.dispose();}
 });

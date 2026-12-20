@@ -1,22 +1,17 @@
 import * as T from 'three';
-import {addSubframe,CadillacSubframe,fitCadillacTunnels} from './cadillacSubframe.ts';
+import {fitCadillacUnderbody} from './cadillacUnderbody.ts';
+import {addSubframe,armHeight,armPivot,CadillacSubframe,fitCadillacTunnels,frontStations,rearSeat} from './cadillacSubframe.ts';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-// The short rear arch is closed above the axle. Put the two shocks on the
-// leading edge of the front wells and trailing edge of the rear wells.
-// The lower cup follows the upright, never the wheel's spin or steering yaw.
-const reach=(front:boolean)=>front ? .330 : -.340;
-export const ramWidth=(front:boolean)=>front ? .70 : 1;
-export function seatHubMount(wheel:T.Object3D,hub:T.Object3D,front:boolean){
-  const z=reach(front),angle=hub.rotation.y;
-  wheel.position.set(-Math.sin(angle)*z,-.105,Math.cos(angle)*z);
-}
-export function fitStrutMount(chassis:T.Object3D,wheel:T.Object3D,hub:T.Object3D,front:boolean){
-  chassis.position.set(hub.position.x,front ? .684 : .550,hub.position.z+(front ? .36 : reach(front)));
-  seatHubMount(wheel,hub,front);
+const seatFraction=.58;
+export const ramWidth=(front:boolean)=>front ? .87 : 1;
+export function fitStrutMount(chassis:T.Object3D,hub:T.Object3D,front:boolean){
+  const side=Math.sign(hub.position.x);
+  chassis.position.set(side*(front?.444:rearSeat),front?.702:.740,hub.position.z);
 }
 
-const up=new T.Vector3(0,1,0),upper=.077,lower=.032;
+const up=new T.Vector3(0,1,0),upper=.041,lower=.032;
+const down=new T.Vector3(0,-1,0),flip=new T.Quaternion(1,0,0,0);
 const chrome=0xeff5ff,gold=0xffcd62,shadow=0x38363d;
 class Winding extends T.Curve<T.Vector3>{
   constructor(){super();}
@@ -46,10 +41,12 @@ function hardware(){
     spans.push({begin,end:weights.length,from:new T.Vector3(Infinity,0,0),to:new T.Vector3()});
     begin=weights.length;
   }
+  const firstSpan:number[]=[];
   for(let i=0;i<4;i++){
+    firstSpan.push(spans.length);
     const curve=new Winding();curve.turns=i<2?6:4;
-    const steps=curve.turns*14;
-    const radial=ramWidth(i<2),wire=i<2 ? .006 : .0078;
+    const steps=curve.turns*12;
+    const radial=ramWidth(i<2),wire=i<2 ? .007 : .0078;
     curve.radius*=radial;
     add(new T.TubeGeometry(curve,steps,wire,6,false),(p,j)=>{
       // Apply extension at the centre of each turn, preserving wire gauge.
@@ -59,20 +56,26 @@ function hardware(){
     });
     for(const end of [0,1]){
       const bore=end ? .013 : .028;
-      const profile=[[bore,0],[.046,0],[.049,.004],[.049,.014],[.046,.019],[.031,.019],[bore,.017]];
-      const cup=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),14);
+      const depth=(end?lower:upper)-wire+.002;
+      const profile=[[bore,0],[.046,0],[.049,.004],[.049,.014],[.046,.019],[.031,.019],[bore,.017],[bore,0]];
+      const cup=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),12);
       cup.scale(radial,1,radial);
       if(end)cup.rotateX(Math.PI);
-      cup.translate(0,end?-lower+wire+.019:upper-wire-.019,0);
-      add(cup,(_,j)=>[end,[shadow,chrome,chrome,gold,chrome,shadow,shadow][j%profile.length]]);
+      cup.translate(0,end?-depth+.019:depth-.019,0);
+      add(cup,(_,j)=>[end,[shadow,chrome,chrome,gold,chrome,shadow,shadow,shadow][j%profile.length]]);
+      // Bosses overlap both the cup and its supporting crossbar or tower.
+      const boss=new T.CylinderGeometry(.029*radial,.029*radial,end?.033:.038,10);
+      boss.translate(0,end?-.002:.001,0);
+      add(boss,()=>[end,0xb67b2e]);
     }
     endSpan();
-    // Three segments reach around the inside of the tire to the spindle.
-    for(let j=0;j<3;j++){
-      const r=j===0 ? .010 : .007;
-      add(new T.CylinderGeometry(r,r,1,8),(p,k)=>{
+    // Steered bearing, upright and spring bridge; one axle saddle at the rear.
+    const links=i<2 ? [[.037,.035,chrome],[.035,.029,shadow],[.027,.027,gold]]
+      : [[.041,.049,chrome]];
+    for(const [r1,r2,color] of links){
+      add(new T.CylinderGeometry(r1,r2,1,10),(p,k)=>{
         const t=p.getY(k)+.5;p.setY(k,0);
-        return [t,j===0?shadow:chrome];
+        return [t,color];
       });
       endSpan();
     }
@@ -83,7 +86,7 @@ function hardware(){
   geometry.userData.springTriangles=springTriangles;
   parts.forEach(p=>p.dispose());
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  return {spans,geometry,frameStart,weights:new Float32Array(weights)};
+  return {spans,geometry,firstSpan,frameStart,weights:new Float32Array(weights)};
 }
 
 /** Four independently loaded springs, seats and control arms in one draw. */
@@ -97,19 +100,23 @@ export class CadillacCoils{
   private readonly rest=this.positions.clone();
   private readonly restNormals=this.normals.clone();
   private readonly knuckle=new T.Vector3();
-  private readonly knee=new T.Vector3();
+  private readonly bearing=new T.Vector3();
+  private readonly pinA=new T.Vector3();
+  private readonly pinB=new T.Vector3();
   private readonly axis=new T.Vector3();
   private readonly rotation=new T.Quaternion();
   private readonly v=new T.Vector3();
   private dirty=false;
   private readonly chassis:T.Object3D;
   private readonly restorePan?:()=>void;
+  private readonly removeUnderbody:()=>void;
   private readonly frame=new CadillacSubframe();
   private readonly placeFrame=this.place.bind(this);
 
   constructor(root:T.Object3D){
     this.chassis=root.getObjectByName('ChassisGeometry')!;
     this.restorePan=fitCadillacTunnels(this.chassis);
+    this.removeUnderbody=fitCadillacUnderbody(this.chassis);
     this.mesh.name='Hydraulic_SpringAssemblies';
     this.positions.setUsage(T.DynamicDrawUsage);this.normals.setUsage(T.DynamicDrawUsage);
     this.mesh.castShadow=this.mesh.receiveShadow=true;
@@ -117,16 +124,29 @@ export class CadillacCoils{
     root.add(this.mesh);
   }
 
-  pose(i:number,top:T.Vector3,bottom:T.Vector3,hub:T.Object3D){
+  pose(i:number,top:T.Vector3,bottom:T.Vector3,hub:T.Object3D,rearLeft:T.Vector3,rearRight:T.Vector3){
     const {position,quaternion}=hub;
-    const inward=-Math.sign(position.x)*.114;
-    this.knuckle.set(.88*inward,-.105,0).applyQuaternion(quaternion).add(position);
-    this.knee.set(inward,-.212,i<2 ? .242 : -.242).applyQuaternion(quaternion).add(position);
-    this.frame.retain(i,i<2?this.knuckle:position);
-    this.place(4*i,top,bottom);
-    this.place(4*i+1,position,this.knuckle);
-    this.place(4*i+2,this.knuckle,this.knee);
-    this.place(4*i+3,this.knee,bottom);
+    const side=Math.sign(position.x),first=this.data.firstSpan[i];
+    if(i<2){
+      this.bearing.set(-side*.117,0,0).applyQuaternion(quaternion).add(position);
+      this.knuckle.set(-side*.150,-.10,0).add(position);
+      this.frame.retain(i,this.knuckle);
+      this.place(first+1,position,this.bearing);
+      this.place(first+2,this.bearing,this.knuckle);
+      // The lower shock eye is carried between the two wishbone rails.
+      // Reuse the same outboard joint as both rails, never the spinning tire.
+      this.pinA.set(side*armPivot,armHeight,frontStations[0]).applyMatrix4(this.chassis.matrix).lerp(this.knuckle,seatFraction);
+      this.pinB.set(side*armPivot,armHeight,frontStations[1]).applyMatrix4(this.chassis.matrix).lerp(this.knuckle,seatFraction);
+      this.place(first+3,this.pinA,this.pinB);
+      bottom.copy(this.pinA).lerp(this.pinB,.5);bottom.y+=.023;
+    }else{
+      this.frame.retain(i,position);
+      const u=(side*rearSeat-rearRight.x)/(rearLeft.x-rearRight.x);
+      this.pinA.copy(rearRight).lerp(rearLeft,u);
+      bottom.copy(this.pinA);bottom.y+=.047;
+      this.place(first+1,this.pinA,bottom);
+    }
+    this.place(first,top,bottom);
   }
 
   private place(index:number,start:T.Vector3,end:T.Vector3){
@@ -134,7 +154,10 @@ export class CadillacCoils{
     if(span.from.distanceToSquared(start)<1e-12&&span.to.distanceToSquared(end)<1e-12)return;
     span.from.copy(start);span.to.copy(end);this.dirty=true;
     this.axis.subVectors(end,start);
-    this.rotation.setFromUnitVectors(up,this.v.copy(this.axis).normalize());
+    // Align the helix from below to avoid a half-turn when the axle levels.
+    this.v.copy(this.axis).normalize();
+    if(this.data.firstSpan.includes(index))this.rotation.setFromUnitVectors(down,this.v).multiply(flip);
+    else this.rotation.setFromUnitVectors(up,this.v);
     for(let j=span.begin;j<span.end;j++){
       const v=this.v.fromBufferAttribute(this.rest,j).applyQuaternion(this.rotation);
       v.add(start).addScaledVector(this.axis,this.data.weights[j]);
@@ -151,6 +174,7 @@ export class CadillacCoils{
     this.dirty=false;
   }
   dispose(){
+    this.removeUnderbody();
     this.restorePan?.();
     this.mesh.removeFromParent();this.mesh.geometry.dispose();this.mesh.material.dispose();
   }

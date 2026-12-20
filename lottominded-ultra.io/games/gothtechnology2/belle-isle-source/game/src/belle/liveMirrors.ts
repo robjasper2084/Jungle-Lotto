@@ -28,8 +28,15 @@ export function mountCarGlass(cabin:T.Object3D,road:boolean,driver?:T.Object3D,p
   const width=side?(road?.166:.121):.238,height=side?(road?.095:.070):.062;
   const screen=new T.Mesh(new T.PlaneGeometry(width,height),mat);
   screen.name=side?(sign>0?'Left mirror glass':'Right mirror glass'):'Rearview mirror glass';
-  screen.position.set(side?sign*(road?.891:.93):0,side?(road?1.144:1.029):(road?1.306:1.34),side?(road?.605:(sign===1?.65:.657)):(road?.379:.78));
-  screen.rotation.y=Math.PI+(side?sign*(road?.127:.155):0);
+  if(!side&&!road){
+   // Both Fleetwoods share silver cabin coordinates. The inner glass at
+   // y=1.34 is only 615 mm forward. Aim the mirror back at the driver.
+   screen.position.set(.099,1.296,.574);
+   screen.rotation.set(.12,Math.PI-.085,0,'YXZ');
+  }else{
+   screen.position.set(side?sign*(road?.891:.93):0,side?(road?1.144:1.029):1.306,side?(road?.605:(sign===1?.65:.657)):.379);
+   screen.rotation.y=Math.PI+(side?sign*(road?.127:.155):0);
+  }
   const parent=holder??cabin;
   if(parent!==cabin)screen.position.sub(parent.position);
   parent.add(screen);screen.visible=false;parts.push(screen);glass.add(screen);
@@ -37,13 +44,23 @@ export function mountCarGlass(cabin:T.Object3D,road:boolean,driver?:T.Object3D,p
  mount(0);mount(1,driver);mount(-1,passenger);
  const fixtures:T.Mesh<T.BoxGeometry,T.MeshStandardMaterial>[]=[];
  if(!road){
-  // The red cabin is already registered in Fleetwood coordinates.
-  const fixture=(w:number,h:number,d:number,y:number,z:number)=>{
+  const fixture=(name:string,w:number,h:number,d:number)=>{
    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0x11151d,roughness:.36}));
-   mesh.position.set(0,y,z);cabin.add(mesh);fixtures.push(mesh);
+   mesh.name=name;cabin.add(mesh);fixtures.push(mesh);return mesh;
   };
-  fixture(.252,.077,.024,1.34,.794);
-  fixture(.016,.095,.021,1.415,.797);
+  const face=parts[0],shell=fixture('Rearview mirror housing',.252,.077,.024);
+  shell.position.copy(face.position);
+  shell.quaternion.copy(face.quaternion);
+  shell.translateZ(-.014);
+  // Scribe the stem against the inside windshield slope. Its lower end
+  // enters the housing, behind the screen, without piercing the roof.
+  const stem=fixture('Rearview mirror stem',.022,.040,.014);
+  stem.position.set(face.position.x,1.345,.585);
+  const positions=stem.geometry.getAttribute('position');
+  for(let i=0;i<positions.count;i++){
+   if(positions.getY(i)>0)positions.setY(i,.020-positions.getZ(i)/1.15);
+  }
+  stem.geometry.computeVertexNormals();
  }
  return ()=>{for(const mesh of fixtures){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}for(const mesh of parts){glass.delete(mesh);mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}};
 }

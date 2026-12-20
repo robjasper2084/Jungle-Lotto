@@ -151,6 +151,7 @@ export class RideRadio {
  }
  private sync(){
   const {signal,identity,track}=this.transport,st=track.station;
+  if(signal!=='Playing'&&signal!=='Live')this.speaker?.stopBass();
   if(this.seekRemaining&&signal==='Signal lost'&&--this.seekRemaining>0){
    queueMicrotask(()=>{if(this.seekRemaining)this.seekNext();});
    return;
@@ -182,7 +183,7 @@ export class RideRadio {
   await this.context.resume();
  }
  private saveVolume(){try{localStorage.setItem('belle-radio-volume',this.volume.value);}catch{}this.level();}
- private level(){if(this.context&&this.output)this.output.gain.setTargetAtTime(radioLevel(Number(this.volume.value),this.hazard)*(this.submerged?.64:1),this.context.currentTime,.12);}
+ private level(){if(!this.volumeLevel)this.speaker?.stopBass();if(this.context&&this.output)this.output.gain.setTargetAtTime(radioLevel(Number(this.volume.value),this.hazard)*(this.submerged?.64:1),this.context.currentTime,.12);}
  private toggle(){this.transport.toggle();if(!this.root.closest('dialog'))this.canvas.focus();}
  private select(index:number,play?:boolean){
   this.seekRemaining=0;
@@ -261,6 +262,10 @@ export class RideRadio {
  setTrunkSpeaker(frame:TrunkSpeakerFrame|null){
   this.distant=!!frame&&outOfRange(frame.source,frame.listener);
   this.trunkFrame=frame;this.speaker?.setFrame(frame);
+ }
+ trunkBass(active:boolean,inside:boolean,effects:number){
+  const enabled=active&&this.playing&&this.volumeLevel>0&&(this.signal==='Playing'||this.signal==='Live');
+  return this.speaker?.trunkBass(this.player,enabled,inside,effects)??0;
  }
  capture(){return this.speaker?.capture();}
  dispose(){

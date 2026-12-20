@@ -9,6 +9,7 @@ import {mountCarGlass} from './liveMirrors.ts';
 import {carSeats,type CarSeat} from './carSeats.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
+import {CadillacBass} from './cadillacBass.ts';
 import {CadillacHydraulics,type HydraulicPose} from './cadillacHydraulics.ts';
 import {fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius} from './cadillacWireWheels.ts';
 import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
@@ -57,6 +58,7 @@ export class CadillacRide {
   readonly access?:CadillacAccess;
   readonly hydraulics?:CadillacHydraulics;
   private plateMount?:T.Group;
+  private readonly bass?:CadillacBass;
   readonly switchHydraulics?:CadillacHydraulics;
   private suspensionPose?:HydraulicPose;
   readonly trunk?:CadillacTrunk;
@@ -129,6 +131,11 @@ export class CadillacRide {
     if(variant==='cadillac'){
       this.access=new CadillacAccess(this.body);
       this.trunk=new CadillacTrunk(this.body,this.access.trunkLid);this.trunkSpeakerAnchor=this.trunk.audioAnchor;
+    }else{
+      this.trunkSpeakerAnchor=new T.Object3D();
+      this.trunkSpeakerAnchor.name='Cadillac_Trunk_Audio_Anchor';
+      this.trunkSpeakerAnchor.position.set(0,.76,-2.42);
+      this.body.add(this.trunkSpeakerAnchor);
     }
     // The access rig hides the split lid when the single closed mesh is
     // active. Follow its hinge independently so the tag is always visible.
@@ -139,6 +146,7 @@ export class CadillacRide {
       plate.position.sub(this.plateMount.position);
       this.plateMount.add(plate);this.body.add(this.plateMount);
     }
+    this.bass=new CadillacBass(this.hydraulics?this.body:undefined,plate);
     this.removeGlass=mountCarGlass(cabinBody,false,cabinBody.getObjectByName('DriverDoor'));
     this.sim=controller??new CarController(terrain,terrain.map.spawn);
     model.visible=false;
@@ -148,6 +156,7 @@ export class CadillacRide {
     this.trails?.dispose();this.trails=undefined;this.sim.clearSlip();
   }
   start(atStation=this.fromStation){
+    this.setTrunkBass(0,0);
     this.springView=undefined;this.restoreView=false;
     this.clearTrails();
     this.fromStation=this.variant==='patrol'&&atStation;
@@ -186,6 +195,7 @@ export class CadillacRide {
     return true;
   }
   leave(){
+    this.setTrunkBass(0,0);
     this.springView=undefined;this.restoreView=false;
     this.clearTrails();
     this.showOccupants(false);
@@ -225,6 +235,13 @@ export class CadillacRide {
     return result;
   }
   toggleTrunk(){return this.toggleAccess('trunk');}
+  setTrunkBass(level:number,dt:number){
+    const bass=this.bass;
+    if(!bass||!bass.update(this.riding&&!this.exiting?level:0,dt,this.access?.trunkProgress??0))return;
+    this.access?.setLidFlex(bass.lid);
+    this.trunk?.setExcursion(bass.cone);
+    this.followPlate();
+  }
   toggleRearDoor(side:'left'|'right'){return this.toggleAccess(side==='left'?'rearLeft':'rearRight');}
   accessSnapshot(){return this.access?.snapshot()??this.road?.panels?.snapshot();}
   get networkState(){
@@ -254,24 +271,24 @@ export class CadillacRide {
     return true;
   }
   private frameSpring(camera:T.PerspectiveCamera,axle:'front'|'rear'){
-    // View the outer face of each wheel, with its coil left of centre so
-    // the open switch panel can stay on screen. Follow hop travel at the hub.
+    // Sight out through the front wishbone or across the rear axle. Both
+    // seats move, so aim between their actual positions in vehicle space.
     const front=axle==='front',side=front?1:-1;
-    this.hubs[front?0:3].hub.getWorldPosition(this.aim);
-    const yaw=this.sim.pose.heading,s=Math.sin(yaw),c=Math.cos(yaw);
-    this.aim.y+=.105;
-    this.aim.x+=side*.15*s;this.aim.z+=side*.15*c;
-    this.wanted.set(side*(1.54*c+.48*s),.06,side*(.48*c-1.54*s));
-    const length=this.wanted.length();this.wanted.normalize();
-    const hit=this.terrain.raycastObstacle(this.aim,this.wanted,length,.08);
-    const distance=hit===null?length:Math.min(length,hit-.1);
-    if(distance<.85)return false;
-    this.wanted.multiplyScalar(distance).add(this.aim);
-    this.wanted.y=Math.max(this.wanted.y,this.terrain.height(this.wanted.x,this.wanted.z,this.sim.pose.y)+.22);
+    const hub=this.hubs[front?0:3].hub,root=hub.parent!;
+    this.hydraulics!.springFocus(front,this.aim);
+    if(front)this.wanted.set(.16,hub.position.y-.17,this.aim.z+.012);
+    else this.wanted.set(-.19,hub.position.y-.11,this.aim.z-.235);
+    this.aim.z+=side*.10; // Leave room for the switch panel on the right.
+    root.localToWorld(this.aim);root.localToWorld(this.wanted);
+    this.wanted.y=Math.max(this.wanted.y,this.terrain.height(this.wanted.x,this.wanted.z,this.sim.pose.y)+.06);
+    const distance=this.wanted.distanceTo(this.aim);
+    this.eye.subVectors(this.wanted,this.aim).normalize();
+    const hit=this.terrain.raycastObstacle(this.aim,this.eye,distance+.08,.05);
+    if(hit!==null&&hit<=distance+.08)return false;
     camera.position.copy(this.wanted);
-    const span=Math.max(.91,1.02/Math.max(.2,camera.aspect));
-    camera.fov=Math.min(94,T.MathUtils.radToDeg(2*Math.atan(span/(2*distance))));
-    camera.updateProjectionMatrix();
+    const span=Math.max(front ? .73 : .63,.60/Math.max(.2,camera.aspect));
+    const fov=Math.min(94,T.MathUtils.radToDeg(2*Math.atan(span/(2*distance))));
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
     camera.up.copy(T.Object3D.DEFAULT_UP);camera.lookAt(this.aim);
     return true;
   }
@@ -440,5 +457,5 @@ export class CadillacRide {
     hydraulics:this.switchHydraulics?.diagnostics(),access:this.access?.diagnostics()??this.road?.panels?.snapshot(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
   private followPlate(){if(this.plateMount&&this.access)this.plateMount.quaternion.copy(this.access.trunkLid.quaternion);}
-  dispose(){this.hydraulics?.dispose();this.removeGlass?.();this.plateMount?.removeFromParent();this.leave();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
+  dispose(){this.leave();this.bass?.dispose();if(this.hydraulics)this.trunkSpeakerAnchor?.removeFromParent();this.hydraulics?.dispose();this.removeGlass?.();this.plateMount?.removeFromParent();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
 }

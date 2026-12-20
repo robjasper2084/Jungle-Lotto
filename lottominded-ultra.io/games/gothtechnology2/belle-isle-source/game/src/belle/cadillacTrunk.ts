@@ -64,6 +64,7 @@ export class CadillacTrunk{
  private readonly materials:Record<Finish,T.MeshStandardMaterial>;
  private readonly enclosureBounds:T.Box3;
  private readonly signBounds:T.Box3;
+ private readonly drivers:T.Mesh;
  private open=0;
  private disposed=false;
  constructor(body:T.Object3D,lid:T.Object3D){
@@ -112,6 +113,20 @@ export class CadillacTrunk{
    }
   }
   cabinet.finish(this.root,this.materials);
+  // One relative morph drives all three diaphragms. Keep the mounting
+  // bolts and the outer roll fixed at the edge of each surround.
+  this.drivers=this.root.getObjectByName(this.root.name+'_black') as T.Mesh;
+  const black=this.drivers.geometry,rest=black.getAttribute('position');
+  const excursion=new T.Float32BufferAttribute(new Float32Array(rest.count*3),3);
+  for(let i=0;i<rest.count;i++){
+   for(const [x,,z] of CADILLAC_TRUNK_INSTALL.speakerCenters){
+    const r=Math.hypot(rest.getX(i)-x,rest.getZ(i)-z);
+    if(r<.179)excursion.setY(i,.019*(1-T.MathUtils.smoothstep(r,.115,.179)));
+   }
+  }
+  black.morphTargetsRelative=true;black.morphAttributes.position=[excursion];
+  black.boundingSphere!.radius+=.019;
+  this.drivers.updateMorphTargets();
   this.audioAnchor.name='Cadillac_Trunk_Audio_Anchor';this.audioAnchor.position.fromArray(CADILLAC_TRUNK_INSTALL.audioPosition);
   this.root.add(this.audioAnchor);body.add(this.root);
 
@@ -152,6 +167,10 @@ export class CadillacTrunk{
   this.open=T.MathUtils.clamp(amount,0,1);
   // Closed-trunk equipment is fully occluded; omit its draws and shadows.
   this.root.visible=this.lidPanel.visible=this.open>.015;
+  if(!this.root.visible)this.setExcursion(0);
+ }
+ setExcursion(amount:number){
+  this.drivers.morphTargetInfluences![0]=this.root.visible?T.MathUtils.clamp(amount,-1,1):0;
  }
  diagnostics(){
   let meshes=0,triangles=0,vertices=0;

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {CadillacHydraulicMotion} from './cadillacHydraulicMotion.ts';
-import {CadillacCoils,fitStrutMount,ramWidth,seatHubMount} from './cadillacCoils.ts';
+import {CadillacCoils,fitStrutMount,ramWidth} from './cadillacCoils.ts';
+import {hydraulicAxleHeight,lowriderRadius} from './cadillacWireWheels.ts';
 
 const corners=['FL','FR','RL','RR'] as const;
 // Signed clearance at a single front tire. Positive lifts the driver's side.
@@ -46,7 +47,8 @@ export class CadillacHydraulics {
   private readonly end=new T.Vector3();
   private readonly difference=new T.Vector3();
   private readonly inverseRoot=new T.Matrix4();
-  private readonly up=new T.Vector3(0,1,0);
+  private readonly down=new T.Vector3(0,-1,0);
+  private readonly flip=new T.Quaternion(1,0,0,0);
   private readonly motion=new CadillacHydraulicMotion();
   group:HydraulicGroup='0';
   readonly hubs:WheelHub[];
@@ -76,14 +78,16 @@ export class CadillacHydraulics {
       spin.parent!.add(hub);
       hub.add(spin);
       spin.position.set(0,0,0);
-      hub.attach(requirePart('Hydraulic_'+corner+'_HubMount'));
       return {hub,spin,front:corner.startsWith('F')};
     });
     this.cylinders=corners.map((corner,i)=>{
       const prefix='Hydraulic_'+corner+'_';
       const chassis=requirePart(prefix+'ChassisMount'),wheel=requirePart(prefix+'HubMount');
       body.attach(chassis);
-      fitStrutMount(chassis,wheel,this.hubs[i].hub,this.hubs[i].front);
+      // The lower eye is carried by a suspension member in the vehicle
+      // frame. It is independent of both wheel spin and steering yaw.
+      root.add(wheel);
+      fitStrutMount(chassis,this.hubs[i].hub,this.hubs[i].front);
       return {chassis,wheel,sections:['Barrel','Rod'].map((name,index)=>{
         const part=requirePart(prefix+name);
         part.scale.x=part.scale.z=ramWidth(this.hubs[i].front);
@@ -245,6 +249,16 @@ export class CadillacHydraulics {
     this.heave=(front+rear)*.5;
     this.pitch=(rear-front)/wheelbase;
     this.roll=(1-this.motion.blend)*(fl+rl-fr-rr)/(2*track);
+    if(red){
+      // A rigid chassis cannot follow all four ram heights independently.
+      // Stop compression when the opposite sill reaches its rubber stop.
+      // Project the measured sill and rear overhang onto the road normal.
+      const drop=.875*Math.abs(Math.sin(this.roll)),r=Math.cos(this.roll);
+      const c=Math.cos(this.pitch),s=Math.sin(this.pitch);
+      const sill=(.243*r-drop)*c-1.146*Math.abs(s);
+      const rearLip=(.283*r-drop)*c+2.076*s;
+      this.heave=Math.max(this.heave,hydraulicAxleHeight-lowriderRadius+.008-Math.min(sill,rearLip));
+    }
     const hop=this.motion.lift;
     if(hop>0){
       if(this.motion.front)this.handling.steering=0;
@@ -280,6 +294,10 @@ export class CadillacHydraulics {
     frontLiftM:this.lift,frontHopM:this.motion.front?this.motion.lift:0,rearHopM:this.motion.front?0:this.motion.lift,
     loads:this.motion.lift?(this.motion.front?[0,0,.5,.5]:[.5,.5,0,0]):[...this.loads],...this.handling};}
 
+  springFocus(front:boolean,point:T.Vector3){
+    const {chassis,wheel}=this.cylinders[front?0:3];
+    point.copy(chassis.position).applyMatrix4(this.body.matrix).lerp(wheel.position,front ? .5 : .57);
+  }
   updateCylinders(){
     // Update the mounts without posing every occupant bone before cabin animation.
     this.body.updateWorldMatrix(true,false);
@@ -287,20 +305,19 @@ export class CadillacHydraulics {
     for(let i=0;i<this.cylinders.length;i++){
       const {chassis,wheel,sections}=this.cylinders[i];
       const {hub}=this.hubs[i];
-      // Include the hub mount and tires for bounds checks before the next render.
-      seatHubMount(wheel,hub,this.hubs[i].front);
       hub.updateWorldMatrix(hub.parent!==this.root,true);
       chassis.updateWorldMatrix(false,false);
       this.start.setFromMatrixPosition(chassis.matrixWorld).applyMatrix4(this.inverseRoot);
-      this.end.setFromMatrixPosition(wheel.matrixWorld).applyMatrix4(this.inverseRoot);
+      this.coils!.pose(i,this.start,this.end,hub,this.hubs[2].hub.position,this.hubs[3].hub.position);
+      wheel.position.copy(this.end);
+      wheel.updateWorldMatrix(false,false);
       this.difference.subVectors(this.end,this.start);
       const length=this.difference.length();
-      this.coils?.pose(i,this.start,this.end,hub);
       if(length<.01)continue;
       this.difference.multiplyScalar(1/length);
       for(const {part,scale,fraction} of sections){
         part.position.copy(this.start).lerp(this.end,fraction);
-        part.quaternion.setFromUnitVectors(this.up,this.difference);
+        part.quaternion.setFromUnitVectors(this.down,this.difference).multiply(this.flip);
         part.scale.y=scale*length;
       }
     }

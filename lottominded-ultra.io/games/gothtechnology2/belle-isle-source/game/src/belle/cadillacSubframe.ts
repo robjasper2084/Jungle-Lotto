@@ -9,7 +9,7 @@ function tunnel(source:T.BufferGeometry){
   const arrays=attributes.map(([,a])=>Array.from(a.array));
   const coords=arrays[attributes.findIndex(([name])=>name==='position')];
   const indices:number[]=[],splits=new Map<string,number>();
-  const planes=[-1.98,-1.86,-1.3,-1.20,1.24,1.36,1.82,1.935];
+  const planes=[-1.98,-1.86,-1.76,-1.46,-1.36,-1.3,-1.20,1.24,1.36,1.46,1.76,1.82,1.935];
   function cut(a:number,b:number,z:number){
     const key=Math.min(a,b)+':'+Math.max(a,b)+':'+z;
     const found=splits.get(key);
@@ -57,7 +57,11 @@ function tunnel(source:T.BufferGeometry){
     if(x>(z<0 ? .668 : .518)||y>=.573)continue;
     const blend=z<0?Math.min((-z-1.20)/.10,(1.98+z)/.12,1):Math.min((z-1.24)/.12,(1.935-z)/.115,1);
     if(blend<=0)continue;
-    coords[i+1]=T.MathUtils.lerp(y,.573-(.573-y)*.027,blend);
+    // Clearance above the axle and wishbones lets the spring towers terminate
+    // inside the wheel wells without moving the seat pan or outer fender.
+    const station=Math.abs(z);
+    const tower=T.MathUtils.clamp(Math.min((station-1.36)/.10,(1.82-station)/.06),0,1);
+    coords[i+1]=T.MathUtils.lerp(y,.573-(.573-y)*.027,blend)+tower*(z<0?.19:.15);
     moved.add(i/3);
   }
   const result=new T.BufferGeometry();
@@ -84,7 +88,9 @@ export function fitCadillacTunnels(body:T.Object3D){
 type Add=(part:T.BufferGeometry,prepare:(p:T.BufferAttribute,i:number)=>[number,number])=>void;
 type Place=(index:number,start:T.Vector3,end:T.Vector3)=>void;
 const gold=0xf8b743,edge=0xffdb79,steel=0xe8edf8,brass=0xa26324;
-const frontStations=[1.49,1.72];
+export const frontStations=[1.49,1.72];
+export const armPivot=.397,armHeight=.302;
+export const rearSeat=.527;
 
 export function addSubframe(add:Add,endSpan:()=>void){
   // The axle's local Y axis runs between the two rear hub centres.
@@ -97,7 +103,14 @@ export function addSubframe(add:Add,endSpan:()=>void){
     fixed(new T.CylinderGeometry(.043,.043,.045,10).rotateZ(Math.PI/2).translate(side*.682,0,0),edge);
     fixed(new T.CylinderGeometry(.042,.042,.05,10).rotateZ(Math.PI/2).translate(side*.455,0,0),brass);
     fixed(new T.CylinderGeometry(.032,.032,.046,8).rotateZ(Math.PI/2).translate(side*.705,0,0),steel);
-    fixed(new T.CylinderGeometry(.0235,.0235,.078,8).rotateZ(Math.PI/2).translate(side*.759,0,0),gold);
+    // Each stub starts inside the shaft and ends inside the rim's hub disc.
+    // Weight its outer ring to the wheel so the axle can tilt on a grade.
+    const stub=new T.CylinderGeometry(.025,.025,1,10);
+    add(stub,(p,i)=>{
+      const outer=p.getY(i)>0;
+      p.setY(i,side*(outer?-.005:.720));
+      return [outer?(side+1)*.5:.5,gold];
+    });
   }
   fixed(new T.SphereGeometry(1,16,8).scale(.141,.099,.102).translate(0,-.029,0),gold);
   const profile=[[.08,0],[.105,.01],[.107,.018],[.104,.026],[.084,.027],[.078,.04],[.05,.06],[0,.068]];
@@ -122,7 +135,7 @@ export function addSubframe(add:Add,endSpan:()=>void){
   for(let i=0;i<2;i++){link(.018,gold);link(.022,brass);}
   for(const _ of frontStations){
     link(.022,gold);
-    for(let i=0;i<2;i++){link(.013,edge);link(.018,brass);}
+    for(let i=0;i<2;i++){link(.019,edge);link(.021,brass);}
   }
 }
 
@@ -141,19 +154,19 @@ export class CadillacSubframe{
     place(k++,rearRight,rearLeft);
     for(let i=0;i<2;i++){
       const side=i===0?1:-1,x=side*.455;
-      this.start.copy(rearRight).lerp(rearLeft,.5+x/1.6477);
+      this.start.copy(rearRight).lerp(rearLeft,.5+x/rearRight.distanceTo(rearLeft));
       this.pivot.set(x,.314,-1.334).applyMatrix4(body);
-      this.socket.set(x,.5635,-1.334).applyMatrix4(body);
+      this.socket.set(x,.566,-1.334).applyMatrix4(body);
       place(k++,this.start,this.pivot);
       place(k++,this.pivot,this.socket);
     }
     for(const z of frontStations){
-      this.start.set(-.397,.302,z).applyMatrix4(body);
-      this.end.set(.397,.302,z).applyMatrix4(body);
+      this.start.set(-armPivot,armHeight,z).applyMatrix4(body);
+      this.end.set(armPivot,armHeight,z).applyMatrix4(body);
       place(k++,this.start,this.end);
       for(let i=0;i<2;i++){
         const mount=i===0?this.end:this.start;
-        this.socket.set(i===0 ? .397 : -.397,.5635,z).applyMatrix4(body);
+        this.socket.set(i===0 ? armPivot : -armPivot,.716,z).applyMatrix4(body);
         place(k++,mount,i===0?leftArm:rightArm);
         place(k++,mount,this.socket);
       }

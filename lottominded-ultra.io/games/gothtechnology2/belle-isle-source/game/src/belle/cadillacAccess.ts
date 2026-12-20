@@ -105,6 +105,8 @@ export class CadillacAccess{
   private readonly sources:Source[]=[];
   private readonly owned=new Set<T.BufferGeometry>();
   private mask=0;
+  private lidFlex=0;
+  private lidFinish?:T.Material;
   private reason:CadillacAccessReason|undefined;
   private disposed=false;
   private readonly body:T.Object3D;
@@ -134,6 +136,12 @@ export class CadillacAccess{
         }
         source.mask|=bits[name];
         const split=this.indexGeometry(geometry,indices),child=new T.Mesh(split,mesh.material);
+        // The exterior shell is single sided. Give the open deck lid a
+        // painted underside behind the sign without changing shared paint.
+        if(name==='trunk'&&meshName==='Coachwork_4'&&!Array.isArray(mesh.material)){
+          const paint:T.Material=mesh.material.clone();
+          paint.side=T.DoubleSide;child.material=this.lidFinish=paint;
+        }
         child.name=panel.group.name+'_'+meshName;child.castShadow=mesh.castShadow;child.receiveShadow=mesh.receiveShadow;
         child.matrix.multiplyMatrices(new T.Matrix4().makeTranslation(-panel.group.position.x,-panel.group.position.y,-panel.group.position.z),toBody);
         child.matrix.decompose(child.position,child.quaternion,child.scale);
@@ -240,7 +248,16 @@ export class CadillacAccess{
       if(!this.clear(name,0,terrain,referenceY)){this.reason='blocked';return false;}
     for(const name of names)this.panels[name].open=false;this.reason=undefined;this.refreshMask();return true;
   }
-  private refreshMask(){this.setMask(names.reduce((mask,name)=>mask|(this.panels[name].open||this.panels[name].progress>0?bits[name]:0),0));}
+  private refreshMask(){this.setMask(names.reduce((mask,name)=>mask|(this.panels[name].open||this.panels[name].progress>0?bits[name]:0),this.lidFlex?bits.trunk:0));}
+  // Borrow the split lid while the latch vibrates. Leave access, parking
+  // interlocks, clearance tests and the networked opening angle unchanged.
+  setLidFlex(angle:number){
+    if(this.disposed)return;
+    const changed=!!angle!==!!this.lidFlex;
+    this.lidFlex=angle;
+    this.trunkLid.rotation.x=this.trunkProgress*CADILLAC_ACCESS_FIT.trunk.angle+angle;
+    if(changed)this.refreshMask();
+  }
   update(dt:number,reduced:boolean){
     const blend=reduced?1:1-Math.exp(-T.MathUtils.clamp(Number.isFinite(dt)?dt:0,0,.12)*8);
     for(const name of names){const panel=this.panels[name],target=Number(panel.open);panel.progress=T.MathUtils.lerp(panel.progress,target,blend);
@@ -258,7 +275,7 @@ export class CadillacAccess{
     });
     this.refreshMask();
   }
-  reset(){for(const name of names){const panel=this.panels[name];panel.open=false;panel.progress=0;panel.group.rotation.set(0,0,0);}this.reason=undefined;this.setMask(0);}
+  reset(){this.lidFlex=0;for(const name of names){const panel=this.panels[name];panel.open=false;panel.progress=0;panel.group.rotation.set(0,0,0);}this.reason=undefined;this.setMask(0);}
   get trunkProgress(){return this.panels.trunk.progress;}
   get held(){return names.some(name=>this.panels[name].open||this.panels[name].progress>0);}
   snapshot():CadillacAccessSnapshot{
@@ -268,5 +285,5 @@ export class CadillacAccess{
   diagnostics(){return{...this.snapshot(),sourceSha256:selections.sourceSha256,selection:'original triangle indices; source attributes retained',
     collision:'parked conservative swept-panel clearance',panels:Object.fromEntries(names.map(name=>{const p=this.panels[name];return[name,{triangles:p.triangles,hinge:[...CADILLAC_ACCESS_FIT[name].hinge],axis:CADILLAC_ACCESS_FIT[name].axis,bounds:{min:p.bounds.min.toArray(),max:p.bounds.max.toArray()},clearanceSamples:p.samples.length,clearanceRadius:p.radius}];})),
     activeMask:this.mask,cachedIndexGeometries:this.owned.size};}
-  dispose(){if(this.disposed)return;this.reset();for(const panel of Object.values(this.panels))panel.group.removeFromParent();for(const geometry of this.owned)geometry.dispose();this.owned.clear();this.disposed=true;}
+  dispose(){if(this.disposed)return;this.reset();this.lidFinish?.dispose();for(const panel of Object.values(this.panels))panel.group.removeFromParent();for(const geometry of this.owned)geometry.dispose();this.owned.clear();this.disposed=true;}
 }
