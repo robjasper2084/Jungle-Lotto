@@ -69,6 +69,13 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   }
   let offset=0;
   for(const span of spans){span.start=offset;offset+=span.count;span.bounds.expandByScalar(.01);}
+  // Arch/cutwater blocks remain in authored order, but their bounds can be
+  // rejected in runs before checking individual boxes. A union outside any
+  // frustum plane guarantees every contained block is outside that plane too.
+  // The first and last intersecting LEAF still select the exact original range.
+  const blocksPerGroup=8;
+  const blockBounds=orderedBlocks?Array.from({length:Math.ceil(spans.length/blocksPerGroup)},()=>new T.Box3()):undefined;
+  if(blockBounds)for(let i=0;i<spans.length;i++)blockBounds[Math.floor(i/blocksPerGroup)].union(spans[i].bounds);
   const next=spans.map(span=>span.start),ordered=index.array.slice();
   for(let i=0;i<index.count;i+=3){
    const slot=which[i/3],to=next[slot];next[slot]+=3;
@@ -93,8 +100,19 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap
   function selectSpans(camera:T.Camera){
    const frustum=localViewFrustum(camera,mesh.matrixWorld);
    let first=0,last=spans.length-1;
-   while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds)))first++;
-   while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds)))last--;
+   while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds))){
+    // Probe a run only after its first leaf was rejected; visible end blocks
+    // still take the same single box test as the original linear search.
+    if(blockBounds&&first%blocksPerGroup===0&&!frustum.intersectsBox(blockBounds[Math.floor(first/blocksPerGroup)]))
+     first+=blocksPerGroup;
+    else first++;
+   }
+   while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds))){
+    const group=Math.floor(last/blocksPerGroup);
+    if(blockBounds&&(last%blocksPerGroup===blocksPerGroup-1||last===spans.length-1)&&!frustum.intersectsBox(blockBounds[group]))
+     last=group*blocksPerGroup-1;
+    else last--;
+   }
    if(first>last)display.setDrawRange(0,0);
    else display.setDrawRange(spans[first].start,spans[last].start+spans[last].count-spans[first].start);
   }
