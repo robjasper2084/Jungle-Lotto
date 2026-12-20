@@ -1,3 +1,4 @@
+import {isPatrol} from './carNames.mjs';
 import * as T from 'three';
 import {cadillacModel,fitCadillacPreview} from './cadillacRide.ts';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -101,7 +102,7 @@ export function createRidePreview(host:HTMLElement,wheel:T.Object3D,loadBike:()=
    const load=async()=>{
     const road=labels[index].dataset?.road;
     if(road){
-     const m=await import('./roadCars.mjs'),police=road==='patrol';
+     const m=await import('./roadCars.mjs'),police=isPatrol(road);
      await m.loadCar(road,police);if(!alive)return;
      const car=m.car(road,police);ownedCars.push(car);
      if(!police)return car.root.children[0];

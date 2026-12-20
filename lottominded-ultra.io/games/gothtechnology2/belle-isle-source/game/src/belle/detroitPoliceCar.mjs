@@ -2,6 +2,7 @@ import * as T from 'three';
 import {shadowFor} from './carShade.mjs';
 import {policeLivery} from './detroitPoliceLivery.mjs';
 import {patrolCabin} from './patrolCabin.mjs';
+import {fastback,fastbackDetails,pursuitWheel} from './mustangPatrol.mjs';
 
 const black=0x121922,trim=0x28303a,white=0xf9fbff,chrome=0xc1ced4,glass=0x162333;
 const sides=[-1,1],mix=T.MathUtils.lerp,clamp=T.MathUtils.clamp;
@@ -53,7 +54,7 @@ function batch(){
   g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
   return g;
  }
- return {grid,box,rail,finish,route(to){target=to;}};
+ return {grid,box,rail,finish,route(to){target=to;},get count(){return indices.length;}};
 }
 
 function steelWheel(radius,suv){
@@ -78,25 +79,30 @@ function steelWheel(radius,suv){
 }
 
 export function detroitPoliceCar(kind,playable=false){
- const suv=kind==='dpd-utility';
+ const suv=kind==='dpd-utility',gt=kind==='dpd-mustang';
  const root=new T.Group();
- root.name=suv?'Detroit Police • Interceptor Utility 235026':'Detroit Police • Charger 230841';
- const L=suv?2.53:2.55,W=suv?.995:.957,H=suv?1.77:1.455;
- const R=suv?.385:.355,axles=suv?[1.56,-1.465]:[1.53,-1.52];
- const base=suv?1.11:1.015,front=suv?1.03:1.13,back=suv?-2.35:-1.86;
- const roofFront=suv?.37:.275,roofBack=suv?-2.11:-1.04;
+ root.name=gt?'Detroit Police • Mustang GT 260517':suv?'Detroit Police • Interceptor Utility 235026':'Detroit Police • Charger 230841';
+ const {length:L,width:W,height:H,radius:R,axles,base,front,back,roofFront,roofBack,jamb,hinge,mirror:mirrorZ}=gt?fastback:{
+  length:suv?2.53:2.55,width:suv?.995:.957,height:suv?1.77:1.455,
+  radius:suv?.385:.355,axles:suv?[1.56,-1.465]:[1.53,-1.52],
+  base:suv?1.11:1.015,front:suv?1.03:1.13,back:suv?-2.35:-1.86,
+  roofFront:suv?.37:.275,roofBack:suv?-2.11:-1.04,jamb:-.07,hinge:1.035,mirror:.841,
+ };
+ const split=f=>mix(jamb,gt?-.548:-.14,f);
  const paint=new T.MeshStandardMaterial({map:policeLivery(kind),vertexColors:true,side:T.DoubleSide,roughness:.34,metalness:.18});
  const windows=batch(),privacy=batch();
- // Keep autonomous units batched. Only the driver's Charger needs movable
+ // Keep autonomous units batched. Only the player models need movable
  // panels, separate glazing, turning controls and reverse lamps.
- const player=playable&&!suv;
+ const player=gt||playable&&!suv;
  const doorSkin=player&&batch(),doorGlass=player&&batch(),mirrorLed=player&&batch(),reverse=player&&batch();
- const jamb=-.07,hinge=1.035;
  const lamps={blue:batch(),red:batch(),driving:batch(),brake:batch(),left:batch(),right:batch()};
  function coachwork(far){
   const b=batch(),{grid,box,rail}=b;
-  const width=z=>W-.16*Math.pow(Math.abs(z/L),14)-.045*Math.pow(z/L,4);
-  const belt=z=>base-.028*z-.11*Math.pow(Math.max(0,z/L),7)-.05*Math.pow(Math.max(0,-z/L),9);
+  const haunch=z=>Math.exp(-Math.pow((z+1.36)/.46,2));
+  const width=z=>gt?W-.038+.061*haunch(z)+.026*Math.exp(-Math.pow((z-1.4)/.44,2))-.127*(z/L)**10:
+   W-.16*Math.pow(Math.abs(z/L),14)-.045*Math.pow(z/L,4);
+  const belt=z=>gt?base-.012*z+.052*haunch(z)-.143*Math.max(0,z/L)**5-.052*Math.max(0,-z/L)**8:
+   base-.028*z-.11*Math.pow(Math.max(0,z/L),7)-.05*Math.pow(Math.max(0,-z/L),9);
   const panel=(z,y)=>width(z)-.06*Math.pow((y-.62)/.55,2)+.014*Math.cos((y-.76)*10);
   const arch=R+.039;
   const zs=[-L,L,back,front,0,...steps(far?10:32).map(t=>L*(t*2-1))];
@@ -125,7 +131,7 @@ export function detroitPoliceCar(kind,playable=false){
      },trim);
      rail([[.839,.235,z],[.839,belt(z),z]],.024,black);
     }
-    doorSkin.box(.872,.269,.48,.105,.058,1.101,trim);
+    doorSkin.box(.872,.269,(hinge+jamb)/2,.105,.058,hinge-jamb-.004,trim);
    }else skin(b,slices);
    for(const z of axles){
     // Rolled fender edge and dark wheel well behind the tire.
@@ -133,7 +139,7 @@ export function detroitPoliceCar(kind,playable=false){
     grid(arc,[0,1],(t,f)=>{
      const a=t*Math.PI,r=arch+.026*f,y=R+Math.sin(a)*r,d=z+Math.cos(a)*r;
      return [s*(panel(d,y)+.008),y,d];
-    },suv?trim:white);
+    },suv||gt?trim:white);
     grid(arc,[0,1],(t,f)=>{
      const a=t*Math.PI,y=R+Math.sin(a)*arch,d=z+Math.cos(a)*arch;
      return [s*(panel(d,y)-.32*f),y,d];
@@ -141,14 +147,18 @@ export function detroitPoliceCar(kind,playable=false){
     grid(arc,[0,1],(t,f)=>[s*(W-.29),R+arch*f*Math.sin(t*Math.PI),z+arch*f*Math.cos(t*Math.PI)],0x07090c);
     if(far)grid(steps(12),[0,1],(t,f)=>[s*(W-.03),R+R*f*Math.cos(t*Math.PI*2),z+R*f*Math.sin(t*Math.PI*2)],black);
    }
-   box(s*(W-.07),.232,0,.089,.082,2.08,black);
+   box(s*(W-.07),gt?.222:.232,0,.089,gt?.065:.082,gt?1.923:2.08,black);
+   if(gt)box(s*(W-.051),.183,0,.094,.036,1.979,trim);
   }
-  box(0,.35,0,1.39,.30,4.71,black);
+  box(0,.35,0,1.39,.30,gt?4.42:4.71,black);
   const cross=steps(far?6:16).map(t=>2*t-1);
-  const deck=(t,z)=>[t*panel(z,belt(z)),belt(z)+.062*(1-t*t),z];
+  const deck=(t,z)=>{
+   const scoop=gt&&z>front?.047*Math.sin(Math.PI*(z-front)/(L-front))*(1-T.MathUtils.smoothstep(Math.abs(t),.28,.62)):0;
+   return [t*panel(z,belt(z)),belt(z)+.062*(1-t*t)+scoop,z];
+  };
   grid(cross,slices.filter(z=>z>=front),deck,suv?white:black);
   grid(cross,slices.filter(z=>z<=back),deck,suv?white:black);
-  if(!suv&&!far)grid(steps(8),steps(8),(u,v)=>{
+  if(!suv&&!far)grid(steps(gt?24:8),steps(gt?20:8),(u,v)=>{
    const p=deck((u-.5)*1.47,mix(front+.055,L-.07,v));p[1]+=.006;
    return [...p,...uv(3+u*499,523+v*236)];
   },0xffffff);
@@ -156,7 +166,7 @@ export function detroitPoliceCar(kind,playable=false){
    grid(cross,[0,.12,.55,1],(t,f)=>{
     const z=d*L,y=mix(.205,belt(z),f);
     return [t*panel(z,y),y+.062*(1-t*t)*f,z];
-   },white);
+   },gt?black:white);
    grid(cross,[[.195,.001],[.226,.028],[.323,.042],[.372,.012]],(t,[y,offset])=>
     [t*(panel(d*L,y)+.011),y,d*(L+offset*(1-t*t))],black);
   }
@@ -192,7 +202,6 @@ export function detroitPoliceCar(kind,playable=false){
    };
    if(far)grid(steps(5),rows,(t,f)=>win(mix(back,front,t),f),glass);
    else{
-    const split=f=>mix(-.07,-.14,f);
     const sideGlass=(glassBatch,start,end)=>glassBatch.grid(steps(10),rows,(t,f)=>{
      const min=mix(back,roofBack,f),max=mix(front,roofFront,f);
      const z=mix(start?split(f):min,end?split(f):max,t);
@@ -219,27 +228,33 @@ export function detroitPoliceCar(kind,playable=false){
     const depth=mix(back,roofBack,f),end=mix(front,roofFront,f);
     return win(mix(back,front,clamp((u-depth)/(end-depth),0,1)),f,.012);
    },color);
-   pillar(-.132,-.015,-.195,-.083,black);
-   rail(rows.map(f=>win(mix(back,front,(mix(-.07,-.14,f)-mix(back,roofBack,f))/mix(front-back,roofFront-roofBack,f)),f,-.026)),.044,black);
+   if(gt)pillar(jamb-.057,jamb-.013,-.596,-.548,black);
+   else pillar(-.132,-.015,-.195,-.083,black);
+   rail(rows.map(f=>win(mix(back,front,(split(f)-mix(back,roofBack,f))/mix(front-back,roofFront-roofBack,f)),f,-.026)),.044,black);
    pillar(front-.095,front,roofFront-.069,roofFront,black);
    if(suv){
     pillar(-1.29,-1.17,-1.35,-1.22,white);
     pillar(back,back+.13,roofBack,roofBack+.12,black);
-   }else pillar(back,-1.29,roofBack,-.865,black);
+   }else if(gt)pillar(back,-1.166,roofBack,-.672,black);
+   else pillar(back,-1.29,roofBack,-.865,black);
    if(!player||s!==1)for(const f of [.03,.963])rail(steps(14).map(t=>win(mix(back,front,t),f,.008)),.019,black);
-   for(const z of [.106,-.91]){
+   for(const z of gt?[-.33]:[.106,-.91]){
     const y=belt(z)-.085;
-    (player&&s===1&&z>0?doorSkin:b).box(s*panel(z,y),y,z,.055,.042,.20,black);
+    (player&&s===1&&z>jamb?doorSkin:b).box(s*panel(z,y),y,z,.055,.042,.20,black);
    }
    if(player&&s===1)b.route(doorSkin);
-   box(s*(W+.014),base+.067,.83,.185,.067,.095,black);
+   box(s*(W+.014),base+.067,mirrorZ-.011,.185,.067,.095,black);
    grid(steps(12),steps(6),(a,t)=>{
     const r=Math.sin(t*Math.PI);
-    return [s*(W+.102+.14*Math.cos(a*2*Math.PI)*r),base+.112+.079*Math.cos(t*Math.PI),.841+.096*Math.sin(a*2*Math.PI)*r];
+    return [s*(W+.102+.14*Math.cos(a*2*Math.PI)*r),base+.112+.079*Math.cos(t*Math.PI),mirrorZ+.096*Math.sin(a*2*Math.PI)*r];
    },black);
-   grid(steps(12),[0,1],(a,t)=>[s*(W+.103+.112*t*Math.cos(a*2*Math.PI)),base+.119+.06*t*Math.sin(a*2*Math.PI),.772],chrome);
+   grid(steps(12),[0,1],(a,t)=>[s*(W+.103+.112*t*Math.cos(a*2*Math.PI)),base+.119+.06*t*Math.sin(a*2*Math.PI),mirrorZ-.069],chrome);
    b.route();
    if(suv)rail([[s*.71,H-.06,-2.03],[s*.71,H+.03,-1.88],[s*.71,H+.045,.09],[s*.71,H-.07,.31]],.026,trim);
+  }
+  if(gt){
+   fastbackDetails(b,lamps,reverse,mirrorLed,deck,panel,uv);
+   return b.finish();
   }
   const head=suv?.84:.739,tail=suv?.923:.834,guard=suv?.96:.825;
   box(0,head-.054,L+.025,1.1,suv?.343:.203,.083,black);
@@ -349,7 +364,7 @@ export function detroitPoliceCar(kind,playable=false){
  }
 
  const near=coachwork(false),far=player?undefined:coachwork(true);
- const cabin=patrolCabin(batch(),batch(),suv,base,H,player?batch:null);
+ const cabin=patrolCabin(batch(),batch(),suv,base,H,player?batch:null,gt);
  function glazing(parts,opacity){
   const mesh=new T.Mesh(parts.finish(),new T.MeshStandardMaterial({color:0x263e57,roughness:.135,metalness:.24,
    side:T.DoubleSide,transparent:true,opacity,depthWrite:false}));
@@ -361,7 +376,7 @@ export function detroitPoliceCar(kind,playable=false){
  exterior.name=kind+' body';exterior.receiveShadow=true;
  const contact=shadowFor(new T.Vector4(R,...axles,1));
  root.add(exterior,contact);
- const wheels=[],wheel=steelWheel(R,suv);
+ const wheels=[],wheel=gt?pursuitWheel(batch()):steelWheel(R,suv);
  for(const z of axles)for(const s of sides){
   const mesh=new T.Mesh(wheel,paint);
   mesh.position.set(s*(W-.152),R,z);
@@ -375,7 +390,11 @@ export function detroitPoliceCar(kind,playable=false){
  const fronts=light(lamps.driving,white),tails=light(lamps.brake,0xfa1425);
  const left=light(lamps.left,0xffa417),right=light(lamps.right,0xffa417);
  if(player){
-  const door=new T.Group();door.position.set(.908,.83,hinge);
+  if(gt){
+   left.userData.sweep=lamps.left.sweep;
+   right.userData.sweep=lamps.right.sweep;
+  }
+  const door=new T.Group();door.position.set(gt?.88:.908,.83,hinge);
   door.name='DriverDoor';root.add(door);
   const pane=glazing(doorGlass,.39),mirror=light(mirrorLed,0x188dff);
   const panel=new T.Mesh(doorSkin.finish(),paint);

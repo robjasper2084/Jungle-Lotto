@@ -2,11 +2,11 @@ import * as T from 'three';
 import {loadChryslerCabin,chryslerCabin,partitionChrysler} from './chryslerCabin.mjs';
 import {anchor,shadowFor} from './carShade.mjs';
 import {armSiren,sirenSound,sirenMuted} from './patrolAudio.mjs';
-import {styles} from './carNames.mjs';
+import {styles,isPatrol} from './carNames.mjs';
 import {playablePatrol} from './playablePatrol.mjs';
 const cache={},pending={};
 const bytes=async a=>new Response(new Blob([Uint8Array.from(atob(a),v=>v.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-const type=k=>k==='patrol'?k:'chrysler';
+const type=k=>isPatrol(k)?k:'chrysler';
 const chryslerAxle=new T.Vector4(.389,1.655,-1.528,1);
 // The dark discs behind the spokes share role 0 with the wheel-well liners.
 // Tag just the 264 mm radius discs once, before player and traffic share the mesh.
@@ -20,7 +20,7 @@ export function tagChryslerWheelDiscs({position,role}){
  }
 }
 export async function loadCar(id,player=false){
- if(id==='patrol')return; // Procedural Detroit shell, cabin and livery.
+ if(isPatrol(id))return; // Procedural Detroit shell, cabin and livery.
  const [data,interior]=await Promise.all([loadShell(id),player?loadChryslerCabin():undefined]);
  if(interior&&!data.cabin){
   data.parts=partitionChrysler(data.g[0],data.ranges);
@@ -155,8 +155,8 @@ function pool(beam){
 const headbeam=pool(true);
 export function trafficHeadlights(){return headbeam.clone();}
 export function car(id,player=false){
- const police=id==='patrol';
- const unit=police?playablePatrol(headbeam.clone()):null;
+ const police=isPatrol(id),gt=id==='patrol-mustang';
+ const unit=police?playablePatrol(headbeam.clone(),gt):null;
  const {g,atlas,parts,cabin}=cache[type(id)]??{};
  const root=unit?.root??new T.Group(),door=unit?.door??new T.Group();
  const axle=unit?.axle??chryslerAxle;
@@ -177,7 +177,7 @@ export function car(id,player=false){
     vertexShader:'varying vec2 glow;void main(){glow=uv*2.-1.;vec4 pt=modelViewMatrix*vec4(0.,0.,0.,1.);pt.xy+=glow*vec2(.59,.29);gl_Position=projectionMatrix*pt;}',
     fragmentShader:'uniform vec3 hue;varying vec2 glow;void main(){float d=dot(glow,glow);float hot=exp(-80.*d);gl_FragColor=vec4(hue+vec3(hot*.52),.74*exp(-4.*d)+.23*hot);}'
    });
-   const disk=new T.Mesh(quad,m);disk.name='Patrol flare';disk.position.set(.34*s,1.57,-.28);disk.visible=false;root.add(disk);flares.push(disk)
+   const disk=new T.Mesh(quad,m);disk.name='Patrol flare';disk.position.set(gt?.28*s:.34*s,gt?1.49:1.57,gt?-.313:-.28);disk.visible=false;root.add(disk);flares.push(disk)
   }
  }
  if(player&&!police){

@@ -1,6 +1,6 @@
 import {DETROIT_RIVER_REALISM_ENABLED} from './detroitRiverEnvironment.ts';
 import {roster,raceTeam} from './raceTeams.mjs';
-import {carNames,roadId,driverChoices} from './carNames.mjs';
+import {carNames,roadId,driverChoices,isPatrol} from './carNames.mjs';
 import {normalizeRideChoice,isCadillacVariant,startupRideChoice,rideName,type RideChoice} from './rideChoice.ts';
 import {SPEED_22,SPEED_22_LABEL} from './wheelProfile.ts';
 import './rideSetup.css';
@@ -24,7 +24,7 @@ export function createRideSetup(screen:HTMLElement){
  }
  for(const id of driverChoices){
   const title=carNames[id];
-  const detail=id==='patrol'?'B lights · N wail · Y yelp':'MacArthur Bridge · drive or sprint';
+  const detail=isPatrol(id)?'B lights · N wail · Y yelp':'MacArthur Bridge · drive or sprint';
   const card=document.createElement('label');card.dataset.road=id;
   card.innerHTML='<input type="radio" name="startup-vehicle" value="'+id+'"><span><span class="ride-preview-slot" aria-hidden="true" data-status=""><svg viewBox="0 0 64 32">'+vehicleIcons.cadillac+'</svg></span><strong>'+title+'</strong><small>'+detail+'</small></span>';
   setup.querySelector('.ride-options')!.append(card);

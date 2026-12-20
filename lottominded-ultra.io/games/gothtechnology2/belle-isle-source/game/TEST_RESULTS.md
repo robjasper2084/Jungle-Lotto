@@ -1,5 +1,16 @@
 # Belle Isle test evidence
 
+## Detroit Police Mustang and river traffic, December 20, 2026
+
+The combined Windows source checks passed with 887 TypeScript roots and no diagnostics. The latest groups passed 67 companion tests, 154 vehicle, river, protocol, startup and menu tests, and 102 split-screen checks. These groups include earlier tests and replace the corresponding counts below.
+
+- The Mustang and Charger are independent choices. The patrol tests check wheel contact and drive motion, driver hand and elbow constraints, cabin and exterior views, signals and siren state. Verified the two police choices and six Hydrofest teams in an isolated Chromium picker at 1100, 390 and 320 px widths. The seven original thumbnail targets were selected with the actual revised capture function.
+- The earlier CI run exposed a constructor parameter property that could not be stripped by Node, and a thumbnail fixture that selected a non-vehicle label. Converted new parameter properties to ordinary fields and restricted capture to direct ride cards. All five companionSurface tests passed with the native Node TypeScript loader.
+- The four hull paint bands come from one original Higgsfield generation. The 4096 × 2304 WebP uses 234,144 bytes. The hull shader applies paint on masked side triangles, preserving deck, rail, glass, rain and lighting behavior. The fixed fleet still uses twelve vessels, including eight fishing boats. Checked the original geometry and collision limits, route clearance, anchor and pause behavior, and boat contact with the displayed waves.
+- Both river configurations rendered all nine moving boats in the WebGL 2 shader check with no GL errors. The four-class preview loaded one paint atlas. Chromium played 270 frames of the Mustang and 360 frames of the fleet. The videos use isolated scenes and a test water surface. They do not measure game performance.
+
+This remains a draft. Full CI, the public build, native desktop and physical iPad performance, live voice recognition, image parity and packaged size are outside these local results.
+
 ## Voice, Fetch, Go swim, Boat Club and patrol controls, December 20, 2026
 
 Windows with Node 24.16.0. Strict TypeScript passed for 882 source roots. The isolated source harness resolved unchanged modules and asset paths from the pinned worktree. The following groups passed.

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {applyRiverSkin} from './riverSkins.ts';
 import type {VesselKind} from './riverTrafficPlan.ts';
 import {buildDetailedRiverHull,RIVER_DETAIL_VERTEX_LIMIT,type RiverHullDetails} from './riverVesselGeometry.ts';
 import {createMaritimeNavigation,installMaritimeMaterial,maritimeFlagGeometry,maritimeStayGeometry,observeMaritime,type MaritimeFrame,type MaritimeSample,type MaritimeOperatingState,type NavigationLamp} from './maritimePresentation.ts';
@@ -48,6 +49,7 @@ export function vesselModel(kind:VesselKind,length:number,width:number,weatherEn
    piece.setAttribute('color',new T.BufferAttribute(colors,3));
   }
  }
+ const fallbackHullVertices=parts[0][0].getAttribute('position').count;
  let geometry=mergeGeometries(parts.flat())!;
  for(const pieces of parts)for(const piece of pieces)piece.dispose();
  geometry.computeBoundingSphere();
@@ -55,9 +57,11 @@ export function vesselModel(kind:VesselKind,length:number,width:number,weatherEn
  material.onBeforeCompile=shader=>{
   shader.uniforms.vesselFade=fade;
   shader.fragmentShader='uniform float vesselFade;\n'+shader.fragmentShader;
-  shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>','#include <alphatest_fragment>\nif(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)>vesselFade)discard;');
+  // Ordered screen coverage lets the bridge interior show through the
+  // raked glazing without sorting transparent geometry or extra draws.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>','#include <alphatest_fragment>\nif(diffuseColor.a < .99 && fract(dot(floor(gl_FragCoord.xy),vec2(.5,.25))) > diffuseColor.a) discard;\nif(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)>vesselFade)discard;');
  };
- material.customProgramCacheKey=()=>'river-vessel-fade';
+ material.customProgramCacheKey=()=>'river-vessel-fade-glazing';
  const surface=weatherEnabled?installMaritimeMaterial(material,{packed:true,flex:true,deckZ:-length*.24,deckWidth:Math.max(2,width*.5)}):undefined;
  const hullMesh=new T.Mesh(geometry,material);group.add(hullMesh);
  const cabinZ=industrial?-length*.32:small?.3:length*.24,lampY=small?deck+1.1:industrial?deck+10:deck+9.6,radius=small?.075:.25;
@@ -82,6 +86,21 @@ export function vesselModel(kind:VesselKind,length:number,width:number,weatherEn
   if(rejected)candidate.geometry.dispose();
   else{geometry.dispose();geometry=candidate.geometry;hullMesh.geometry=geometry;detail=candidate.details;}
  }
+ if(!geometry.hasAttribute('riverPaint')){
+  // Preserve the original low-detail extrusion and collision envelope.
+  // Its first piece is the hull. Restrict the skin to its upright sides.
+  const p=geometry.getAttribute('position'),uv=geometry.getAttribute('uv'),n=geometry.getAttribute('normal');
+  const paintMask=new Float32Array(p.count);
+  for(let i=0;i<fallbackHullVertices;i+=3){
+   if(Math.abs(n.getX(i))<.1||Math.abs(n.getY(i))>.05)continue;
+   for(let j=i;j<i+3;j++){
+    paintMask[j]=1;
+    uv.setXY(j,T.MathUtils.clamp(p.getZ(j)/length+.5,0,1),T.MathUtils.clamp((p.getY(j)+1)/(deck+1),0,1));
+   }
+  }
+  geometry.setAttribute('riverPaint',new T.BufferAttribute(paintMask,1));
+ }
+ applyRiverSkin(material,kind);
  const realism={requested:realistic,enabled:detail!==null,rejected,originalVertices,vertices:geometry.getAttribute('position').count,details:detail};
  const unobserve=observeMaritime(group,'river-'+kind,()=>({surface:surface?.snapshot??null,weatherEnabled,realism,navigation:navigation.state,riggingMaxDisplacement:weatherEnabled?.24:0,localBounds:{min:localBounds.min.toArray(),max:localBounds.max.toArray()}}));
  return {group,fade,night,lamps,localBounds,realism,updatePresentation(frame:MaritimeFrame,sample?:Partial<MaritimeSample>,state?:MaritimeOperatingState){night.value=state?.night??sample?.night??frame.night;surface?.update(frame,sample,state);navigation.update(frame,sample,state);},presentationSnapshot:()=>({surface:surface?.snapshot??null,navigation:navigation.state}),dispose(){unobserve();surface?.dispose();navigation.dispose();geometry.dispose();material.dispose();group.removeFromParent();}};

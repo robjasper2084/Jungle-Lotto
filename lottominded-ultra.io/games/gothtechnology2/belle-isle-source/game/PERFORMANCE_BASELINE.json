@@ -1,4 +1,36 @@
 {
+  "mustangAndRiverFleet20261220": {
+    "platform": "Windows, Node 24.16.0, source tests and software WebGL 2",
+    "typeScriptRoots": 887,
+    "passedByGroup": {
+      "companion": 67,
+      "vehiclesFleetProtocolStartupAndMenu": 154,
+      "splitScreen": 102
+    },
+    "nativeStripCompanionSurfaceSubset": 5,
+    "pickerWidthsPx": [
+      1100,
+      390,
+      320
+    ],
+    "thumbnailTargets": 7,
+    "texture": {
+      "source": "Higgsfield",
+      "width": 4096,
+      "height": 2304,
+      "bytes": 234144,
+      "hullBands": 4,
+      "previewLoads": 1
+    },
+    "vessels": 12,
+    "movingVesselsInShaderCheck": 9,
+    "webGLConfigurations": 2,
+    "playbackFrames": {
+      "mustang": 270,
+      "riverFleet": 360
+    },
+    "releaseVerification": "Isolated checks. Full CI, package, graphics parity, native desktop, physical iPad, speech and live gameplay outstanding."
+  },
   "boatClubPatrolAndDogCommands20261220": {
     "platform": "Windows, Node 24.16.0, source tests and isolated software WebGL 2",
     "typeScriptRoots": 882,

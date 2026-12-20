@@ -3,9 +3,9 @@ import {detroitPoliceCar} from './detroitPoliceCar.mjs';
 
 // A private controller for the selectable unit. Autonomous DPD cars keep
 // their original LOD, lightweight cabin and independent convoy blink clock.
-export function playablePatrol(beam){
+export function playablePatrol(beam,gt=false){
  const {root,door,exterior,contact,wheels,cabin,clear,pane,mirror,
-  blue,red,fronts,tails,left,right,reverse,radius}=detroitPoliceCar('dpd-charger',true);
+  blue,red,fronts,tails,left,right,reverse,radius}=detroitPoliceCar(gt?'dpd-mustang':'dpd-charger',true);
  const axle=new T.Vector4(radius,wheels[0].position.z,wheels[2].position.z,1);
  const wheelbase=axle.y-axle.z,point=new T.Vector3();
  const contacts=wheels.map((wheel,i)=>{
@@ -48,6 +48,11 @@ export function playablePatrol(beam){
   const blink=reduced||motion.z<.5;
   left.visible=blink&&(lamps.x===1||lamps.x===2);
   right.visible=blink&&(lamps.x===-1||lamps.x===2);
+  if(gt&&blink){
+   const step=reduced?2:Math.min(2,Math.floor(motion.z*8));
+   if(left.visible)left.geometry.setDrawRange(0,left.userData.sweep[step]);
+   if(right.visible)right.geometry.setDrawRange(0,right.userData.sweep[step]);
+  }
   blue.visible=mirror.visible=lamps.w>0&&(reduced||motion.z<.5);
   red.visible=lamps.w>0&&(reduced||motion.z>=.5);
   cabin.update({speed:p.speed,pose:p,s:Math.floor((p.distance??0)/8)*16,steering,gear,siren,lights:lamps.w});

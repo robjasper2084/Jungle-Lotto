@@ -75,7 +75,8 @@ export class GoSwim{
  private nearest=Infinity;
  private stalled=0;
  private notice='';
- constructor(private surface:CompanionSurface){}
+ private readonly surface:CompanionSurface;
+ constructor(surface:CompanionSurface){this.surface=surface;}
  get active(){return !!this.route;}
  get goal(){return this.phase==='approach'||this.phase==='returning'?this.route?.beach:this.route?.water;}
  get label(){

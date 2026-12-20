@@ -60,7 +60,8 @@ class TorsoFrame {
  private glide=new T.Vector3();
  private offset=new T.Matrix4();
  private correction=new T.Quaternion();
- constructor(private chain:T.Object3D[]){}
+ private readonly chain:T.Object3D[];
+ constructor(chain:T.Object3D[]){this.chain=chain;}
  private read(m:T.Matrix4){
   m.identity();
   for(const bone of this.chain){bone.updateMatrix();m.multiply(bone.matrix);}
@@ -140,9 +141,17 @@ export class BoerboelGallop {
   }
   return new BoerboelGallop(model,limbs,pelvis,spine,chest,neck,head,get('jaw'),get('tail'));
  }
- private constructor(model:T.Object3D,limbs:Step[],private pelvis:T.Object3D,private spine:T.Object3D,
-  private chest:T.Object3D,private neck:T.Object3D,private head:T.Object3D,
-  private jaw?:T.Object3D,private tail?:T.Object3D){
+ private readonly pelvis:T.Object3D;
+ private readonly spine:T.Object3D;
+ private readonly chest:T.Object3D;
+ private readonly neck:T.Object3D;
+ private readonly head:T.Object3D;
+ private readonly jaw?:T.Object3D;
+ private readonly tail?:T.Object3D;
+ private constructor(model:T.Object3D,limbs:Step[],pelvis:T.Object3D,spine:T.Object3D,
+  chest:T.Object3D,neck:T.Object3D,head:T.Object3D,jaw?:T.Object3D,tail?:T.Object3D){
+  this.pelvis=pelvis;this.spine=spine;this.chest=chest;this.neck=neck;this.head=head;
+  this.jaw=jaw;this.tail=tail;
   this.stride=limbs;
   this.earWeights=fitEars(model);
   this.hipFrame=new TorsoFrame([pelvis]);

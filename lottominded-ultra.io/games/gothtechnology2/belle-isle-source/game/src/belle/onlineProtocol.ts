@@ -10,7 +10,7 @@ export const BELLE_PROTOCOL='belle-isle-explore-v2';
 export const MAX_EXPLORERS=4;
 export const PLAYER_COLORS=['#62e0d1','#ffc66d','#adabff','#fb91ab'] as const;
 export type Explorer={id:string;name:string;joined:number;protocol:typeof BELLE_PROTOCOL;voice:false|'all'|'squad-a'|'squad-b';circuit?:1};
-import {roadId} from './carNames.mjs';
+import {roadId,isPatrol} from './carNames.mjs';
 type CadillacFrame={road?:{turn:number;beacon:number;door:number;siren?:number};steering:number;gear:CarGear;panels?:readonly [number,number,number];suspension?:HydraulicPose};
 function hydraulicPose(value:unknown):HydraulicPose|undefined{
  if(!value||typeof value!=='object')return;
@@ -33,7 +33,7 @@ export function explorerFrame(v:any,last=-1):ExplorerFrame|undefined{
  if(v.vehicle!==undefined&&!isCar&&!['onewheel','hoverbike','jetson','corleo'].includes(v.vehicle))return;
  if(isCar&&v.mode!=='ride')return;
  const car=v.cadillac,signal=car?.road;
- if(signal!==undefined&&(!roadId(v.vehicle)||!signal||![-1,0,1,2].includes(signal.turn)||![0,1,2].includes(signal.beacon)||(signal.siren!==undefined&&(![0,1,2].includes(signal.siren)||signal.siren>0&&v.vehicle!=='patrol'))||!Number.isFinite(signal.door)||signal.door<0||signal.door>1||(signal.beacon>0&&v.vehicle!=='patrol')))return;
+ if(signal!==undefined&&(!roadId(v.vehicle)||!signal||![-1,0,1,2].includes(signal.turn)||![0,1,2].includes(signal.beacon)||(signal.siren!==undefined&&(![0,1,2].includes(signal.siren)||signal.siren>0&&!isPatrol(v.vehicle)))||!Number.isFinite(signal.door)||signal.door<0||signal.door>1||(signal.beacon>0&&!isPatrol(v.vehicle))))return;
  const suspension=hydraulicPose(car?.suspension);
  if(car?.suspension!==undefined&&(v.vehicle!=='hydraulic-cadillac'||!suspension))return;
  if(car!==undefined&&(!car||!isCar||!Number.isFinite(car.steering)||Math.abs(car.steering)>.55||!['P','R','N','D'].includes(car.gear)

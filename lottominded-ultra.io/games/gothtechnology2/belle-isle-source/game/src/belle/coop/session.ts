@@ -18,6 +18,7 @@ import {createVehicleModel} from '../vehicles/models.ts';
 import {coopAuthoredChoice} from '../vehicles/choices.ts';
 import {prepareCadillacActor} from '../cadillacActors.ts';
 import {isCadillacVariant} from '../rideChoice.ts';
+import {isPatrol} from '../carNames.mjs';
 import type {ParkTerrain} from '../terrain.ts';
 import './session.css';
 
@@ -191,7 +192,7 @@ export class CoopSession{
     hold.onkeyup=e=>{if(!['Space','Enter'].includes(e.code))return;e.preventDefault();e.stopImmediatePropagation();p.wingmanHold.releaseKey(e.code);showHeld();};
     hold.onblur=()=>{p.wingmanHold.reset();showHeld();};p.wingmanButton=hold;root.append(hold);
    }
-   if(actor.cadillac?.ride.variant==='patrol'){
+   if(isPatrol(actor.cadillac?.ride.variant)){
     const controls=document.createElement('details');controls.className='coop-drive';
     const summary=document.createElement('summary');summary.textContent='Patrol';
     summary.setAttribute('aria-label','Player '+(seat+1)+' patrol controls');controls.append(summary);

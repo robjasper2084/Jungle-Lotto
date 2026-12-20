@@ -124,7 +124,8 @@ export class BoatPassenger {
  private pending=false;
  private failed=false;
  private disposed=false;
- constructor(private load:()=>Promise<GLTF>){}
+ private readonly load:()=>Promise<GLTF>;
+ constructor(load:()=>Promise<GLTF>){this.load=load;}
  get aboard(){return !!this.rig?.root.parent;}
  update(hull:T.Object3D,kind:Hull,sim:Motion,dt:number,reduced:boolean){
   if(this.disposed||this.failed)return;

@@ -47,3 +47,18 @@ test('hydraulic stances and hops survive the network with bounded body and axle 
  }
  assert.equal(explorerFrame({...car,vehicle:'cadillac'}),undefined);
 });
+
+test('both Detroit patrol cars can signal online without granting other cars a siren',()=>{
+ const road={siren:2,turn:-1,beacon:1,door:.4};
+ const update={...frame(1),cadillac:{road,steering:.13,gear:'D'}};
+ for(const vehicle of ['patrol','patrol-mustang']){
+  const received=explorerFrame({...update,vehicle});
+  assert.equal(received?.vehicle,vehicle);
+  assert.deepEqual(received?.cadillac?.road,road);
+  assert.equal(explorerFrame({...update,vehicle,cadillac:{...update.cadillac,road:{...road,siren:3}}}),undefined);
+ }
+ for(const vehicle of ['chrysler-black','patrol-impostor','cadillac']){
+  for(const [beacon,siren] of [[1,0],[0,2]])
+   assert.equal(explorerFrame({...update,vehicle,cadillac:{...update.cadillac,road:{...road,beacon,siren}}}),undefined);
+ }
+});

@@ -46,7 +46,9 @@ export class DogFetch {
    default:return this.notice;
   }
  }
- constructor(scene:T.Scene,private terrain:Ground,model:T.Object3D){
+ private readonly terrain:Ground;
+ constructor(scene:T.Scene,terrain:Ground,model:T.Object3D){
+  this.terrain=terrain;
   this.tip=model.getObjectByName('jaw');this.head=model.getObjectByName('head');this.neck=model.getObjectByName('neck');
   scene.add(this.ball);
  }

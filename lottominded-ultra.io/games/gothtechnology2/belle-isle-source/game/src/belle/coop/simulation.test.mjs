@@ -40,9 +40,9 @@ test('both Cadillac variants can drive independently, park, and remount',()=>{
  assert.equal(s.cars[0].pose.z,parked.z);
 });
 
-test('two patrol cars launch in distinct bridge lanes with independent inputs and parking',()=>{
+for(const type of ['patrol','patrol-mustang'])test(type+' can drive independently beside a second patrol car on the bridge',()=>{
  const terrain=ground();terrain.bridge=()=>({active:true});
- const pair=new PairSimulation(terrain,manifest({vehicleId:'patrol'},{vehicleId:'patrol'}),{x:10,y:2,z:10,heading:0});
+ const pair=new PairSimulation(terrain,manifest({vehicleId:type},{vehicleId:'patrol'}),{x:10,y:2,z:10,heading:0});
  const [one,two]=pair.cars;
  assert.notEqual(one,two);
  const start={...one.pose},other={...two.pose};

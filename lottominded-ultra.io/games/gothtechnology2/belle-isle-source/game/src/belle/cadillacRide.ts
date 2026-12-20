@@ -13,7 +13,7 @@ import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
 
 import {sprint,runLabel} from './roadSprint.mjs';
-import {station,roadId,roadStart,carNames,type RoadId} from './carNames.mjs';
+import {isPatrol,station,roadId,roadStart,carNames,type RoadId} from './carNames.mjs';
 import {loadCar,car} from './roadCars.mjs';
 export type CadillacVariant=RoadId|'cadillac'|'hydraulic-cadillac';
 const modelUrls={cadillac:'./belle/vehicles/silver-cadillac.glb','hydraulic-cadillac':'./belle/vehicles/hydraulics-cadillac.glb'};
@@ -148,7 +148,7 @@ export class CadillacRide {
   }
   fromStation=false;
   start(atStation=this.fromStation){
-    this.fromStation=this.variant==='patrol'&&atStation;
+    this.fromStation=isPatrol(this.variant)&&atStation;
     this.road?.quiet();
     this.run={best:this.run.best};
     const spawn=this.terrain.map.spawn;
@@ -336,8 +336,8 @@ export class CadillacRide {
   private positionSeat(next:CarSeat){
     if(next===this.seat)return;
     if(next==='Cabin'){
-      if(this.variant==='patrol'){
-        this.interiorEye.position.set(-.61,1.17,.28);
+      if(isPatrol(this.variant)){
+        this.interiorEye.position.set(-.61,this.variant==='patrol-mustang'?1.11:1.17,.28);
         this.interiorAim.position.set(.32,1.04,.10);
       }else if(this.road){
         this.interiorEye.position.set(.54,1.15,-.65);
@@ -348,7 +348,9 @@ export class CadillacRide {
       }
     }else{
       const seat=carSeats.find(s=>s.label===next)!;
-      const [x,y,z]=this.variant==='patrol'
+      const [x,y,z]=this.variant==='patrol-mustang'
+        ?next==='Driver'?[.43,1.166,.016]:next==='Passenger'?[-.43,1.16,.072]:[seat.chrysler[0],1.09,-.904]
+        :isPatrol(this.variant)
         ?next==='Driver'?[.43,1.234,.016]:next==='Passenger'?[-.43,1.22,.12]:[seat.chrysler[0],1.21,-.91]
         :this.road?seat.chrysler:seat.cadillac;
       this.interiorEye.position.set(x,y,z);
@@ -396,7 +398,7 @@ export class CadillacRide {
     // Retain enough horizontal coverage for both occupants when an iPad rotates.
     // Make room for the wide Fleetwood receiver beside the wheel and
     // the right-hand pedals. Preserve the eye point and road heading.
-    const minFov=this.seat==='Cabin'?55:this.variant==='patrol'&&this.seat==='Driver'?75:!this.road&&this.seat==='Driver'
+    const minFov=this.seat==='Cabin'?55:isPatrol(this.variant)&&this.seat==='Driver'?75:!this.road&&this.seat==='Driver'
       ?clamp(T.MathUtils.radToDeg(2*Math.atan(.96/Math.max(.1,camera.aspect-.51))),68,98):68;
     const fov=interior?clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),minFov,110):54+framing.fovDelta;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}

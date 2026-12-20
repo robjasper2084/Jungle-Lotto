@@ -44,8 +44,10 @@ try{
   await expect(cards.locator('[data-marine="race"] small')).toContainText('U-'+number);
  }
  await crew.uncheck();await expect(crew).not.toBeChecked();await crew.check();
- await cards.locator('label[data-road="patrol"]').click();
- await expect(cards.locator('[value="patrol"]')).toBeChecked();await expect(crew).toBeHidden();
+ for(const id of ['patrol','patrol-mustang']){
+  await cards.locator('label[data-road="'+id+'"]').click();
+  await expect(cards.locator('[value="'+id+'"]')).toBeChecked();await expect(crew).toBeHidden();
+ }
  await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();await page.getByRole('button',{name:'Use this ride',exact:true}).click();await tap('#start');
  await settings();await page.locator('#quality').selectOption(process.env.BOAT_QUALITY||'smooth');await page.locator('#fps').selectOption('30');await tap('[data-close="settings"]');
  await expect(page.locator('#speedboat-enter')).toHaveCount(1);
