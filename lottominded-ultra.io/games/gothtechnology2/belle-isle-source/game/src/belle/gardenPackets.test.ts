@@ -108,3 +108,58 @@ test('flower packets use the native row count and leave unsupported callbacks al
  tiles[2].onAfterRender=(...args)=>saved.apply(tiles[2],args);
  assert.equal(draw().length,3);
 });
+
+test('disjoint limestone runs retain exact order, including a native separator and a bounded third run',()=>{
+ const scene=new T.Scene(),garden=new T.Group(),camera=new T.PerspectiveCamera();
+ garden.name='Sunset Point reference garden';scene.add(garden);
+ const material=new T.MeshStandardMaterial({name:'Reference shoreline limestone'});
+ const near=new T.IcosahedronGeometry(1,1),far=new T.IcosahedronGeometry(1,0);
+ const tiles=Array.from({length:12},(_,i)=>{
+  const mesh=new T.InstancedMesh(i%4===0?far:near,material,1);
+  mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(i,1,-9));
+  mesh.setColorAt(0,new T.Color(.1,i/12,.5));
+  mesh.receiveShadow=true;garden.add(mesh);return mesh;
+ });
+ const list=tiles.map(object=>({object,geometry:object.geometry,material,group:null}));
+ const actual:number[]=[],sizes:number[]=[];
+ const mock={info:{render:{frame:0}},xr:{isPresenting:false},getRenderTarget:()=>null,renderLists:{get:()=>({opaque:list})},
+  renderBufferDirect(_c:unknown,_s:unknown,_g:unknown,_m:unknown,mesh:T.InstancedMesh){
+   sizes.push(mesh.count);for(let i=0;i<mesh.count;i++)actual.push(mesh.instanceMatrix.array[i*16+12]);
+  }
+ };
+ const renderer=mock as unknown as T.WebGLRenderer;
+ installGardenPackets(renderer,scene,()=>true);
+ const render=()=>{
+  mock.info.render.frame++;actual.length=sizes.length=0;
+  for(const {object,geometry} of list)renderer.renderBufferDirect(camera,scene,geometry,material,object,null!);
+  assert.deepEqual(actual,tiles.map(t=>t.instanceMatrix.array[12]));
+  return sizes.slice();
+ };
+ assert.equal(render().length,12);
+ assert.deepEqual(render(),[1,3,1,3,1,1,1,1]);
+ assert.equal(garden.children.length,tiles.length+2);
+ tiles[6].setMatrixAt(0,new T.Matrix4().makeTranslation(81,1,-9));
+ tiles[6].instanceMatrix.needsUpdate=true;
+ assert.deepEqual(render(),[1,3,1,1,1,1,1,1,1,1]);
+ assert.deepEqual(render(),[1,3,1,3,1,1,1,1]);
+ assert.equal(garden.children.length,tiles.length+2);
+});
+
+test('a changed tint uploads only its own components and leaves matrices alone',()=>{
+ const {frame,tiles,parent}=setup();
+ frame();frame();
+ const scratch=parent.children[3] as T.InstancedMesh;
+ const matrices=scratch.instanceMatrix,colors=scratch.instanceColor!;
+ // Three clears ranges after completing a buffer update.
+ matrices.clearUpdateRanges();colors.clearUpdateRanges();
+ const version=matrices.version;
+ tiles[1].setColorAt(0,new T.Color(.1,.3,.8));tiles[1].instanceColor!.needsUpdate=true;
+ const expanded=frame();assert.equal(expanded.length,3);
+ assert.equal(matrices.version,version);assert.deepEqual(matrices.updateRanges,[]);
+ assert.deepEqual(colors.updateRanges,[{start:3,count:6}]);
+ assert.deepEqual(frame()[0].tint,expanded.flatMap(x=>x.tint));
+ // Simulate a second change before a pending partial upload was consumed.
+ tiles[2].setColorAt(1,new T.Color(.2,.4,.5));tiles[2].instanceColor!.needsUpdate=true;
+ frame();assert.deepEqual(colors.updateRanges,[{start:3,count:15}]);
+ assert.equal(matrices.version,version);
+});

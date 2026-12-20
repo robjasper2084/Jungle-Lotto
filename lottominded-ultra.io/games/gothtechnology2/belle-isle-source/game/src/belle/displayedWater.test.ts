@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
+import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
 import {DisplayedWaterSurface,prepareDisplayedWaterFrame,registerDisplayedWater,sampleWaterPose,fixedWaterPose,newWaterPose,observeDisplayedWaterView,withDisplayedWaterView} from './displayedWater.ts';
 import {RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,flatRiverPatchIndex} from './riverPatch.ts';
 import {riverWaveHeight} from './riverWaves.ts';
+import {waveField} from './waveField.ts';
 import {createWater} from './water.ts';
 import {BoatController} from './boatController.ts';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
@@ -13,6 +15,68 @@ import type {WorldWeather} from './worldWeather.ts';
 import {WeatherState} from './weatherState.ts';
 
 const empty={water:[],island:[],mainland:[]} as unknown as ParkMap;
+function riverPassFixture(onDraw?:(canvas:EventTarget)=>void){
+ const canvas=new EventTarget(),original=new T.WebGLRenderTarget(8,8);
+ let target=original,draws=0,checks=0,failDraw=false,failRestore=false;
+ const renderer={domElement:canvas,xr:{enabled:true},shadowMap:{needsUpdate:true},
+  getContext:()=>({isContextLost(){checks++;return false;}}),
+  getRenderTarget:()=>target,getActiveCubeFace:()=>3,getActiveMipmapLevel:()=>2,
+  setRenderTarget(next:T.WebGLRenderTarget,face?:number,level?:number){
+   target=next;
+   if(next===original){
+    assert.deepEqual([face,level],[3,2]);
+    if(failRestore)throw Error('Failed target restore');
+   }
+  },
+  render(){
+   assert.notEqual(target,original);assert.equal(renderer.xr.enabled,false);
+   renderer.shadowMap.needsUpdate=false;draws++;
+   onDraw?.(canvas);
+   if(failDraw)throw Error('Failed river draw');
+  }};
+ const field=waveField(renderer as unknown as T.WebGLRenderer);
+ const frame=new DisplayedWaterSurface(empty).prepare(3,154,278);
+ return {canvas,field,frame,get draws(){return draws;},get checks(){return checks;},
+  fail(draw:boolean,restore:boolean){failDraw=draw;failRestore=restore;},
+  restored(){assert.equal(target,original);assert(renderer.xr.enabled);assert(renderer.shadowMap.needsUpdate);}};
+}
+test('river displacement reuses an identical view only in its current GPU lifetime',()=>{
+ const f=riverPassFixture();
+ f.field.update(f.frame);
+ const checks=f.checks;
+ for(let i=0;i<20;i++)f.field.update({...f.frame,sequence:100+i});
+ assert.equal(f.draws,1);assert.equal(f.checks,checks);
+ f.canvas.dispatchEvent(new Event('webglcontextlost'));
+ f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+ f.field.update(f.frame);f.field.update(f.frame);
+ assert.equal(f.draws,2);f.restored();
+});
+test('a failed river submission cannot reuse the previous view with the wrong grid scale',()=>{
+ const f=riverPassFixture();f.field.update(f.frame);
+ f.fail(true,false);
+ assert.throws(()=>f.field.update({...f.frame,scale:.68,centreX:402}),/Failed river draw/);
+ f.restored();f.fail(false,false);
+ f.field.update(f.frame);
+ assert.equal(f.field.gridScale.value,f.frame.scale??1);
+ assert.equal(f.draws,3);f.restored();
+});
+test('loss during displacement cannot mark the frame ready for the replacement context',()=>{
+ let lose=true;
+ const f=riverPassFixture(canvas=>{if(lose)canvas.dispatchEvent(new Event('webglcontextlost'));});
+ assert.throws(()=>f.field.update(f.frame),/context lost/);
+ f.restored();lose=false;
+ assert.throws(()=>f.field.update(f.frame),/context lost/);
+ assert.equal(f.draws,1);
+ f.canvas.dispatchEvent(new Event('webglcontextrestored'));
+ f.field.update(f.frame);f.field.update(f.frame);
+ assert.equal(f.draws,2);f.restored();
+});
+test('a failed target restore releases XR and shadow state and forces a fresh river pass',()=>{
+ const f=riverPassFixture();f.fail(false,true);
+ assert.throws(()=>f.field.update(f.frame),/Failed target restore/);
+ f.restored();f.fail(false,false);f.field.update(f.frame);f.field.update(f.frame);
+ assert.equal(f.draws,2);f.restored();
+});
 const map=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')) as ParkMap;
 function riverMesh(surface:DisplayedWaterSurface){
  const frame=surface.snapshot(),geometry=new T.PlaneGeometry(RIVER_PATCH_SIZE,RIVER_PATCH_SIZE,RIVER_PATCH_SEGMENTS,RIVER_PATCH_SEGMENTS).rotateX(-Math.PI/2),p=geometry.getAttribute('position');
@@ -58,6 +122,51 @@ test('one prepared water frame is shared by simulation and every view without ad
  for(let i=0;i<5;i++){state.update(.1,{running:false,reducedMotion:false,quality:'high'});prepareDisplayedWaterFrame(scene,camera,81+i);assert.equal(surface.snapshot().time,.1);}
  for(let i=0;i<5;i++){state.update(.1,{running:true,reducedMotion:true,quality:'high'});prepareDisplayedWaterFrame(scene,camera,90+i);assert.equal(surface.snapshot().time,.1);}
  state.update(.1,{running:true,reducedMotion:false,quality:'high'});prepareDisplayedWaterFrame(scene,camera,100);assert.equal(surface.snapshot().time,.2);
+});
+
+test('altitude changes upload only the inner ring and retain every near and far seam position',()=>{
+ const scene=new T.Scene(),fixture={...empty,waterSources:[],bridge:{a:[0,0],b:[0,0],width:0,length:0}} as ParkMap;
+ const water=createWater(scene,{} as T.WebGLRenderer,fixture,{land:()=>false} as unknown as ParkTerrain,()=>new T.BufferGeometry());
+ const surface=registerDisplayedWater(scene,fixture),camera=new T.PerspectiveCamera();
+ surface.adaptive=true;
+ const far=scene.getObjectByName('Detroit River distant water') as T.Mesh;
+ const near=scene.getObjectByName('Detroit River rolling waves') as T.Mesh;
+ const position=far.geometry.getAttribute('position') as T.BufferAttribute;
+ const grid=near.geometry.getAttribute('position'),fan=flatRiverPatchIndex();
+ const source=new Float32Array(position.array),inner=4*RIVER_PATCH_SEGMENTS*position.itemSize;
+ const device=new Float32Array(source.length);
+ let bytes=0;
+ const gl={FLOAT:0x1406,ARRAY_BUFFER:0x8892,createBuffer:()=>({}),bindBuffer(){},
+  bufferData(_type:number,data:Float32Array){device.set(data);bytes+=data.byteLength;},
+  bufferSubData(_type:number,offset:number,data:Float32Array,start=0,count=data.length){
+   device.set(data.subarray(start,start+count),offset/data.BYTES_PER_ELEMENT);
+   bytes+=count*data.BYTES_PER_ELEMENT;
+  }};
+ const gpu=new WebGLAttributes(gl as unknown as WebGL2RenderingContext);
+ const upload=()=>{bytes=0;gpu.update(position,gl.ARRAY_BUFFER);return bytes;};
+ assert.equal(upload(),source.byteLength);
+ let tick=0;
+ for(const quality of ['high','ultra']){
+  water.setQuality(quality);
+  for(const elevations of [[3],[7,16,23],[35],[42]]){
+   for(const y of elevations){
+    camera.position.set(402,y,717);water.update(++tick,camera);
+   }
+   const expected=source.slice(),scale=near.scale.x;
+   for(let i=0;i<inner;i++)expected[i]=source[i]*scale;
+   const sent=upload();
+   assert.deepEqual(device,expected);
+   assert.deepEqual(far.position,near.position);
+   // Each fan triangle ends at the current near-grid perimeter vertex.
+   for(let i=0;i<inner;i+=3){
+    const vertex=fan[i+2];
+    assert.equal(device[i],Math.fround(grid.getX(vertex)*near.scale.x));
+    assert.equal(device[i+2],Math.fround(grid.getZ(vertex)*near.scale.z));
+   }
+   assert.equal(sent,inner*source.BYTES_PER_ELEMENT);
+   water.update(++tick,camera);assert.equal(upload(),0);
+  }
+ }
 });
 
 test('the actual water renderer consumes the prepared grid and time, then retains its unprepared warmup fallback',()=>{

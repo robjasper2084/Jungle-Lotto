@@ -213,6 +213,21 @@ test('primary ride preparation pauses previews and picker toggles cannot restart
  assert.equal(f.start.disabled,false);assert.equal(f.friends.disabled,false);assert.equal(f.disabled.at(-1),false);
 });
 
+test('Jetson retires only a closed preview before warmup and rebuilds it once on retry',()=>{
+ const f=startupFixture();f.startup.choice.vehicle='jetson';f.bind();f.toggle(true);f.startup.ready(40);
+ const first=f.previews[0];
+ f.toggle(false);f.startup.preparing(true);
+ assert.equal(first.active,false);assert.equal(first.disposals,1);
+ f.toggle(true);f.toggle(false);assert.equal(f.previews.length,1);
+ f.startup.retryRide('Retry');assert.equal(f.previews.length,1);
+ f.toggle(true);assert.equal(f.previews.length,2);
+ const second=f.previews[1];assert.equal(second.active,true);
+ f.startup.preparing(true);assert.equal(second.active,false);assert.equal(second.disposals,0);
+ f.startup.retryRide('Retry');assert.equal(second.active,true);assert.equal(f.previews.length,2);
+ f.toggle(false);f.startup.preparing(true);f.startup.leave(()=>{});
+ assert.deepEqual(f.previews.map(p=>p.disposals),[1,1]);
+});
+
 test('retrying with a closed picker does not resume optional rendering',()=>{
  const f=startupFixture();f.bind();f.toggle(true);f.startup.ready(40);
  f.startup.preparing();f.toggle(false);f.startup.retryRide('Retry');
@@ -269,6 +284,41 @@ test('software preview fallback remains usable through readiness and retry witho
  f.startup.ready(40);f.startup.preparing();f.startup.retryRide('Retry');
  assert.equal(f.previews.length,0);assert.equal(f.setupNode.classList.contains('preview-static'),true);
  assert.equal(f.start.disabled,false);
+});
+
+test('paused software readiness keeps the first island view until an actual scene change',()=>{
+ const f=startupFixture();f.startup.setSoftwarePreview(true);
+ const revision=()=>f.startup.pausedSceneRevision;
+ const first=revision();assert.equal(typeof first,'number');
+ f.startup.ready(40);
+ assert.equal(f.screen.dataset.state,'ready');assert.equal(f.start.disabled,false);
+ assert.equal(revision(),first,'finishing the menu alone must not request another island draw');
+ const changed=action=>{const before=revision();action();assert.equal(revision(),before+1);};
+ changed(()=>f.window.emit('resize'));
+ changed(()=>f.document.getElementById('startup-next').click());
+ changed(()=>f.document.getElementById('startup-scenery').click());
+ assert.equal(f.screen.classList.contains('scenic'),true);
+ changed(()=>f.document.getElementById('startup-scenery').click());
+ assert.equal(f.screen.classList.contains('scenic'),false);
+ const beforeMotion=revision();
+ f.document.getElementById('startup-motion').click();assert.equal(revision(),undefined);
+ f.document.getElementById('startup-motion').click();assert.ok(revision()>beforeMotion);
+ changed(()=>f.startup.preparing());
+ f.startup.retryRide('Retry');assert.equal(f.start.disabled,false);
+ f.startup.leave(()=>{});changed(()=>f.startup.show());
+});
+
+test('native and changed scenery still request a fresh title view on readiness',()=>{
+ for(const software of [false,true]){
+  const f=startupFixture();f.startup.setSoftwarePreview(software);
+  if(software)f.screen.classList.add('scenic');
+  const first=f.startup.pausedSceneRevision;
+  f.startup.ready(40);
+  assert.equal(f.startup.pausedSceneRevision,first+1);
+  assert.equal(f.screen.classList.contains('scenic'),false);
+ }
+ const moving=startupFixture({reducedMotion:false});moving.startup.setSoftwarePreview(true);
+ moving.startup.ready(40);assert.equal(moving.startup.pausedSceneRevision,undefined);
 });
 
 test('an optional preview failure does not block the ready menu',()=>{

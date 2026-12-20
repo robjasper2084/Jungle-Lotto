@@ -118,3 +118,39 @@ test('context loss cancels pending preparation and a restored context never inhe
  canvas.dispatchEvent(new Event('webglcontextlost'));canvas.dispatchEvent(new Event('webglcontextrestored'));
  await warmup.prepare(model);assert(calls>completed);assert.equal(model.visible,false);
 });
+
+test('island verification checks the live context once between adjacent driver queries',async()=>{
+ const {scene,camera}=fixture(),checks:number[]=[],handle={};let probes=0;
+ const record=()=>{checks.push(probes);probes=0;};
+ const gl={getExtension:()=>({COMPLETION_STATUS_KHR:1}),LINK_STATUS:2,flush(){},
+  isContextLost(){probes++;return false;},getProgramParameter(){record();return true;}};
+ const programs=[{program:handle,getUniforms(){record();}}];
+ const renderer={info:{programs},getContext:()=>gl,compile(){},compileAsync:async()=>scene};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,()=>{},async()=>{});
+ await warmup.prepare();
+ assert.equal(checks.length,3);
+ assert.deepEqual(checks.slice(1),[1,1]);
+});
+
+test('island lighting loss reports the precise submission stage without publishing readiness',async()=>{
+ const {scene,camera,light}=fixture(),canvas=new EventTarget(),busy:boolean[]=[];
+ let lose=true,submissions=0;
+ const gl={getExtension:()=>null,flush(){},isContextLost:()=>false,getProgramParameter(){return true;}};
+ const renderer={domElement:canvas,info:{programs:[]},getContext:()=>gl,compileAsync:async()=>scene,
+  compile(){submissions++;if(lose)canvas.dispatchEvent(new Event('webglcontextlost'));}};
+ const warmup=new SceneWarmup(renderer as unknown as ConstructorParameters<typeof SceneWarmup>[0],scene,camera,v=>busy.push(v),async()=>{});
+ await assert.rejects(warmup.prepare(),/context lost.*submitting island shader batch 1\/1 without shadows/);
+ assert.deepEqual(busy,[true,false]);assert.equal(light.castShadow,true);assert.equal(submissions,1);
+ lose=false;canvas.dispatchEvent(new Event('webglcontextrestored'));await warmup.prepare();
+ assert.equal(submissions,3);assert.equal(light.castShadow,true);assert.deepEqual(busy,[true,false,true,false]);
+});
+
+test('a traversal exception before compilation releases busy ownership and permits retry',async()=>{
+ const {scene,camera,light,model}=fixture(),busy:boolean[]=[];
+ const traverse=scene.traverse.bind(scene);let fail=true;
+ scene.traverse=function(visitor){if(fail){fail=false;throw Error('scene traversal failed');}return traverse(visitor);};
+ const warmup=new SceneWarmup(compiler(async()=>scene),scene,camera,value=>busy.push(value),async()=>{});
+ await assert.rejects(warmup.prepare(model),/scene traversal failed/);
+ assert.equal(model.visible,false);assert.equal(light.castShadow,true);assert.deepEqual(busy,[true,false]);
+ await warmup.prepare(model);assert.deepEqual(busy,[true,false,true,false]);
+});

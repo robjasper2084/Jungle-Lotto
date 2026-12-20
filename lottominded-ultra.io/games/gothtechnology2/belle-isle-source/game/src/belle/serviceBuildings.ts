@@ -100,6 +100,6 @@ export function addServiceBuildings(scene:T.Scene,map:ParkMap,night={value:0}){
  for(const [material,{pieces,ranges}]of groups){
   const g=mergeGeometries(pieces)!;pieces.forEach(x=>x.dispose());
   const mesh=new T.Mesh(g,material);mesh.name='Mapped secondary buildings · '+(material===brick?'masonry':material===roof?'roofs':'entrances and facade detail');
-  mesh.castShadow=true;mesh.receiveShadow=true;limitGroundDrawRange(mesh,ranges);scene.add(mesh);
+  mesh.castShadow=true;mesh.receiveShadow=true;limitGroundDrawRange(mesh,ranges,true);scene.add(mesh);
  }
 }

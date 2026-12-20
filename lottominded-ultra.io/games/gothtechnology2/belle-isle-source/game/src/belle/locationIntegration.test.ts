@@ -7,7 +7,7 @@ import * as T from 'three';
 import {LocationPresentation} from './locationPresentation.ts';
 import {roadContactPresentation} from './roadContactPresentation.ts';
 import {sceneFrameCap,rideFrameSlot} from './frameBudget.ts';
-import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
+import {pauseSoftwareStartupScene,holdSoftwareRidePreparation} from './startupRenderPolicy.ts';
 import {RideProfileStats} from './rideProfileStats.ts';
 import {createOpenDialogState} from './openDialogState.ts';
 import {createPose,type RidePose} from '../../runtime/ride-core/src/controller.ts';
@@ -51,7 +51,7 @@ function frameClockFixture(){
  // This fixture models the same empty document as the previous querySelector stub.
  const hasOpenDialog=createOpenDialogState({querySelector:()=>null} as unknown as Document).hasOpenDialog;
  const interiorFrames:number[]=[];const reviewFrames:number[]=[];
- const context={hasOpenDialog,recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,softwareStartup:false,prepared:true,
+ const context={hasOpenDialog,recordArea:()=>{},startup:{presented:()=>{}},canvas:{},swimmer:undefined,gameGl:{},graphicsGuard:{check:()=>true},locationPerformance:undefined,pauseSoftwareStartupScene,holdSoftwareRidePreparation,softwareStartup:false,prepared:true,starting:false,
   wintergarden:{active:false,frame(_renderer:unknown,dt:number){interiorFrames.push(dt);}},
   seabreacherReview:{active:false,frame(_renderer:unknown,dt:number,_reduced:boolean){reviewFrames.push(dt);}},seabreacherLoading:false,renderer:{},lastInteriorFrame:0,
   cadillac:{riding:true},first:true,blocked:()=>false,photo:{active:false},
@@ -70,6 +70,22 @@ function frameClockFixture(){
  const run=vm.runInContext(js,sandbox) as {boundary:()=>void;frame:(now:number)=>{elapsed:number;dt:number;eligibleFrame:boolean}|undefined};
  return {context,run,interiorFrames,reviewFrames,wall(value:number){wallNow=value;},get associationsBroken(){return associationsBroken;}};
 }
+
+test('actual frame prefix holds only software selector preparation and reanchors before riding',()=>{
+ const f=frameClockFixture();
+ f.context.softwareStartup=true;f.context.active=false;f.context.starting=true;
+ assert.equal(f.run.frame(140),undefined);
+ assert.equal(f.context.previous,140);
+ assert.equal(f.context.clock,0);
+ assert.equal(f.context.lastMeasurementEligible,false);
+ f.context.starting=false;f.context.active=true;
+ const resumed=f.run.frame(170);
+ assert.ok(resumed);
+ assert.equal(resumed.eligibleFrame,false);
+ assert.equal(resumed.elapsed,.03);
+ const next=f.run.frame(200);
+ assert.ok(next?.eligibleFrame);
+});
 
 test('tuning keeps the driver clock running and yields the dashboard to other views',()=>{
  const f=frameClockFixture(),inside:boolean[]=[];

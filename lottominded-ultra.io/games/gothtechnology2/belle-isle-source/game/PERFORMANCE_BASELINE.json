@@ -1,4 +1,589 @@
 {
+  "belle445RiverRecovery20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "42575defdcb8ab9dcde0bc93355b7e7e0857e0fb",
+    "releaseQualified": false,
+    "parentEvidence": {
+      "merge": "f547fe9e05b83e3c9f41d226deddcdd43f7eb2b9",
+      "desktopZones": {
+        "job": 156223459150,
+        "completed": 7,
+        "expected": 8,
+        "view": "eastern-recreation-yacht-club high overcast-sunset",
+        "contextLossMs": 5586,
+        "polls": 65,
+        "paints": 0,
+        "passed": false
+      },
+      "phoneLayoutZones": {
+        "job": 156223458934,
+        "completed": 8,
+        "expected": 8,
+        "passed": true,
+        "physicalIPad": false
+      },
+      "desktopJetson": {
+        "job": 156223462216,
+        "skyCaptures": 4,
+        "position": [
+          421,
+          628
+        ],
+        "fullLaunchDraw": true,
+        "depthWallMs": 74,
+        "screenWallMs": 25177.2,
+        "screenCalls": 482,
+        "screenTriangles": 1687533,
+        "programsBefore": 478,
+        "programsAfter": 565,
+        "programCheckWallMs": 1.5,
+        "fenceWallMs": 3006.5,
+        "polls": 150,
+        "gpuTimeout": true,
+        "contextLost": true,
+        "flightMetrics": null,
+        "passed": false
+      },
+      "phoneLayoutJetson": {
+        "job": 156223462415,
+        "physicalIPad": false,
+        "p95Ms": 68.5,
+        "maxFrameMs": 683.1,
+        "over250ms": 14,
+        "gpuTimeouts": 0,
+        "passed": false
+      },
+      "desktopRide": {
+        "job": 156226854451,
+        "backend": "angle-metal",
+        "frames": 1620,
+        "distanceMetres": 1164.9,
+        "p95Ms": 116.2,
+        "p99Ms": 149.5,
+        "classification": "stalls-detected",
+        "gpsPassed": false,
+        "gpsFailure": "WebGL context lost during GPU preparation while uploading scene textures",
+        "passed": false
+      },
+      "desktopPresetCaptures": {
+        "job": 156229397249,
+        "passed": true,
+        "modes": [
+          "high",
+          "ultra",
+          "high-restored"
+        ],
+        "beforeAfterEquivalenceVerified": false
+      }
+    },
+    "localChecks": {
+      "typeScript": "5.9.3",
+      "files": 901,
+      "errors": 0,
+      "selectedTestFiles": 104,
+      "passed": 919,
+      "failed": 0,
+      "skipped": 0,
+      "riverDisplacement": {
+        "drawsAfterRestoreAtIdenticalView": {
+          "before": 1,
+          "after": 2
+        },
+        "failedDrawThenOriginalScale": {
+          "before": 0.68,
+          "after": 1
+        },
+        "lostDuringPassRejected": true,
+        "targetRestoreFailureRestoresXrAndShadowFlags": true
+      },
+      "riverFarPositionBuffer": {
+        "method": "Three.js WebGLAttributes with recording WebGL stub",
+        "qualities": [
+          "high",
+          "ultra"
+        ],
+        "positionCount": 1024,
+        "changedPositions": 512,
+        "uploadsPerQuality": 4,
+        "initialBytes": 12288,
+        "bytesPerChangedUploadBefore": 12288,
+        "bytesPerChangedUploadAfter": 6144,
+        "unchangedBytes": 0,
+        "fullPositionBufferMatches": true,
+        "perimeterXZMatchesNearGrid": true,
+        "nativeTimingMeasured": false
+      },
+      "gallery": {
+        "simulatedStops": 8,
+        "dockChecksEnabledAt": [
+          "eastern-recreation-yacht-club"
+        ],
+        "fencesRequested": 8,
+        "activeFramesRequiredAfterMooring": 3,
+        "requiresDockAfterScreenshot": true
+      },
+      "jetson": {
+        "fixtureDrawables": 87,
+        "prelinkBatchSizes": [
+          48,
+          39
+        ],
+        "fullScreenPasses": 1,
+        "fencesAtArrival": 1,
+        "fullViewsPerFlight": 6,
+        "spawnFencesPerFlight": 1,
+        "hardwareRetestPending": true
+      },
+      "separateTraceChecksBlocked": [
+        "Windows symlink permission",
+        "Temporary Git initialization permission"
+      ]
+    },
+    "gpuDeadlineMs": 3000
+  },
+  "belle445IslandLightingAndTabletLaunch20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "bd887c759a9ab61a3ede66881a78f323476d68dc",
+    "releaseQualified": false,
+    "parentEvidence": {
+      "merge": "e7702a38aa9b664e791e119dc76693441ce0f2a1",
+      "desktopFlight": {
+        "job": 156210428364,
+        "fixedSkyImages": 4,
+        "contextLossMs": 24977,
+        "stage": "Warming up island lighting",
+        "mountState": "idle",
+        "jetsonFrames": 0,
+        "gpuTimeoutsRecorded": 0
+      },
+      "desktopMetalWithDiagnostics": {
+        "job": 156213091802,
+        "diagnosticOnly": true,
+        "frames": 2337,
+        "distanceMetres": 1243.02,
+        "p95Ms": 84.3,
+        "renderSubmissionCpuP95Ms": 15.4,
+        "intervalsOver100": 47,
+        "intervalsOver250": 0,
+        "worstFrameMs": 148.4,
+        "bridgeWorstFrameMs": 134,
+        "gpsIntervalsOver250": {
+          "off": 1,
+          "marker": 0,
+          "follow": 1
+        },
+        "driverPassed": false
+      },
+      "reducedDiagnostics": [
+        {
+          "job": 156213091888,
+          "device": "desktop",
+          "p95Ms": 84.9,
+          "passed": false
+        },
+        {
+          "job": 156213091884,
+          "device": "phone",
+          "p95Ms": 32.8,
+          "passed": false
+        }
+      ],
+      "tabletLayout": {
+        "job": 156215582861,
+        "metal": true,
+        "captures": [
+          "high",
+          "ultra",
+          "high-restored"
+        ],
+        "passed": true,
+        "physicalDevice": false
+      }
+    },
+    "localVerification": {
+      "suites": 47,
+      "tests": 474,
+      "failed": 0,
+      "skipped": 0,
+      "typescriptFiles": 901,
+      "typescriptErrors": 0,
+      "fixtures": "Read-only local game assets and installed dependencies",
+      "contextQueriesBetweenAdjacentDriverCalls": {
+        "before": 3,
+        "after": 1
+      },
+      "ipadSpawnSubmissionsAtTitle": {
+        "before": 2,
+        "after": 1
+      },
+      "ipadQualityCases": [
+        "automatic",
+        "smooth",
+        "high",
+        "ultra"
+      ]
+    },
+    "requires": [
+      "Fresh native 90-second desktop and Jetson routes",
+      "Detroit River and GPS stall checks",
+      "Physical M1 iPad",
+      "Matched High and Ultra pixel and collision checks",
+      "Pages package size check"
+    ]
+  },
+  "belle445JetsonWater20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "5fb87cd1462ae61f9c73a4568eb8b64ab71b5a6a",
+    "releaseQualified": false,
+    "parentEvidence": {
+      "merge": "1a5ea53115c0b544dec39737764a673218c42646",
+      "desktopMetalWithDiagnostics": {
+        "job": 156197972109,
+        "diagnosticOnly": true,
+        "frames": 1347,
+        "p95Ms": 130.1,
+        "intervalsOver250": 5,
+        "worstIntervalMs": 299.2,
+        "gpsPassed": false
+      },
+      "reducedDiagnostic": {
+        "job": 156197972149,
+        "p95Ms": 66.7,
+        "passed": false
+      },
+      "liveEarthDesktop": {
+        "job": 156194967022,
+        "fixedSkyCaptures": 4,
+        "realFlightStarted": false,
+        "contextLostMs": 24099.5,
+        "stage": "Warming up island lighting",
+        "gpuTimeouts": 0,
+        "passed": false
+      },
+      "islandZonesDesktop": {
+        "job": 156194967697,
+        "completed": 7,
+        "required": 8,
+        "passed": false
+      },
+      "jeffersonPhoneCandidate": {
+        "job": 156197111285,
+        "captures": 0,
+        "elapsedMs": 100506,
+        "passed": false
+      }
+    },
+    "candidate": {
+      "local": {
+        "nodeTests": 354,
+        "failed": 0,
+        "skipped": 0,
+        "typescript": "5.9.3",
+        "filesChecked": 901,
+        "typeErrors": 0,
+        "jetsonFixture": {
+          "flightViews": 6,
+          "spawnSubmissionsBefore": 2,
+          "spawnSubmissionsAfter": 1,
+          "renderer": "stub",
+          "cameraModes": [
+            "fpp",
+            "tpp"
+          ]
+        }
+      },
+      "nativeDesktop": null,
+      "physicalM1iPad": null,
+      "matchedHighUltra": null,
+      "packageMiB": null
+    }
+  },
+  "belle445TabletHighCrossing20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "c9e8891c1d897af06818b45adde85aed49a8b2b0",
+    "releaseQualified": false,
+    "liveControl": {
+      "commit": "c6f148fce3c44b8645cb9bb0a20efc7527876645",
+      "device": "M1 iPad Pro 11-inch",
+      "browser": "Safari",
+      "vehicle": "OneWheel",
+      "initialQuality": "automatic",
+      "rideQuality": "high",
+      "frameCap": 30,
+      "welcomeSeconds": 111.065,
+      "rideStartedSeconds": 112.103,
+      "activeSeconds": 91.27,
+      "movingSeconds": 69.818,
+      "distanceMetres": 1243.021,
+      "frames": 2657,
+      "observedFPS": 29.11,
+      "p95Ms": 43,
+      "intervalsOver250": 4,
+      "passed": false,
+      "stalls": [
+        {
+          "place": "Jefferson Avenue",
+          "x": 0,
+          "z": 0,
+          "ms": 289
+        },
+        {
+          "place": "MacArthur Bridge",
+          "x": 153.71,
+          "z": 277.64,
+          "ms": 683
+        },
+        {
+          "place": "MacArthur Bridge",
+          "x": 192.13,
+          "z": 347.03,
+          "ms": 382
+        },
+        {
+          "place": "MacArthur Bridge",
+          "x": 262.66,
+          "z": 474.43,
+          "ms": 650
+        }
+      ],
+      "renderTrace": false
+    },
+    "candidate": {
+      "typescript": "5.9.3",
+      "typeErrors": 0,
+      "focusedTests": 156,
+      "focusedFailures": 0,
+      "highRefreshMock": {
+        "reducedMotion": [
+          false,
+          true
+        ],
+        "fullCrossingViews": 5,
+        "launchReturns": 1
+      },
+      "fullSuitePassed": false,
+      "physicalM1iPadVerified": false,
+      "nativeRideVerified": false,
+      "highUltraParityVerified": false
+    }
+  },
+  "belle445JetsonAndGarden20261219": {
+    "model": "GPT-6 Codex",
+    "parent": "a78cdd065e1574a5cb0d93dc7d2d25c0cc292bdf",
+    "releaseQualified": false,
+    "parentNative": {
+      "backend": "angle-metal",
+      "desktop": {
+        "job": 156035683255,
+        "passed": false,
+        "frames": 1401,
+        "movingSeconds": 89.6646,
+        "p95Ms": 128.7,
+        "p99Ms": 149.7
+      },
+      "river": {
+        "job": 156037747948,
+        "passed": false,
+        "frames": 1164,
+        "movingSeconds": 89.4674,
+        "p95Ms": 131.9,
+        "p99Ms": 165.9
+      },
+      "phoneEmulation": {
+        "job": 156035683289,
+        "passed": false,
+        "frames": 4562,
+        "movingSeconds": 68.2166,
+        "p95Ms": 33.4,
+        "p99Ms": 49.5
+      }
+    },
+    "control458": {
+      "source": "dad7577517c19880a6d41eb271b15e3058b61b29",
+      "desktop": {
+        "job": 156025393635,
+        "gpuCompletionTimeout": true
+      },
+      "phoneEmulation": {
+        "job": 156025393999,
+        "p95Ms": 64.7,
+        "over250ms": 10,
+        "worstMs": 517.8
+      }
+    },
+    "local": {
+      "testsPassed": 437,
+      "failed": 0,
+      "skipped": 0,
+      "typescriptErrors": 0,
+      "referenceGardenOnly": {
+        "browser": "Chrome ANGLE SwiftShader",
+        "size": [
+          512,
+          288
+        ],
+        "mapBlob": "e5c741279fe981b928c9fd4d58a72d72ae7cb017",
+        "shadowSizes": [
+          1536,
+          2048
+        ],
+        "cameraXZ": [
+          [
+            374,
+            684
+          ],
+          [
+            433,
+            776
+          ],
+          [
+            513,
+            923
+          ],
+          [
+            578.058,
+            1044.11
+          ],
+          [
+            267,
+            1189
+          ],
+          [
+            45,
+            1305
+          ]
+        ],
+        "framesPerView": 2,
+        "comparisons": 24,
+        "differingRgbaBytes": 0,
+        "triangleMismatches": 0,
+        "collisionTuples": 312,
+        "collisionMismatches": 0,
+        "glErrors": 0,
+        "contextLosses": 0,
+        "warmCallsPerTierBefore": [
+          82,
+          82,
+          97,
+          93,
+          138,
+          86
+        ],
+        "warmCallsPerTierAfter": [
+          82,
+          82,
+          93,
+          91,
+          117,
+          84
+        ]
+      }
+    },
+    "candidateNative": null,
+    "physicalM1IPad": null,
+    "fullSceneEquivalence": null
+  },
+  "belle445RiverAndChooser20261219": {
+    "model": "GPT-6 Codex",
+    "source": "1cc0b90d592378807f69ffb493b15ec7e75433e4",
+    "releaseQualified": false,
+    "local": {
+      "focusedPassed": 560,
+      "failed": 0,
+      "skipped": 0,
+      "isolatedChrome": {
+        "titleLossRecovery": {
+          "reloads": 1,
+          "falseReady": 0
+        },
+        "patrolLights": [
+          1,
+          5
+        ],
+        "newVisibleLinksBefore": [
+          2,
+          1
+        ],
+        "newVisibleLinksAfter": [
+          0,
+          0
+        ],
+        "matchedComponentPngs": true
+      }
+    },
+    "river": {
+      "run": 50565194930,
+      "job": 156026458122,
+      "device": "desktop",
+      "mode": "full",
+      "frames": 1152,
+      "movingSeconds": 89.6541,
+      "p50Ms": 81.8,
+      "p95Ms": 133.3,
+      "p99Ms": 168.5,
+      "classification": "stalls-detected",
+      "passed": false
+    },
+    "chooser": {
+      "baselineFailedRun": 50565195091,
+      "localVerificationOnlyCasesPassed": 6,
+      "hostedRecheckPending": true
+    },
+    "desktopLiveEarth": {
+      "run": 50565492075,
+      "source": "dad7577517c19880a6d41eb271b15e3058b61b29",
+      "phasePngCount": 4,
+      "canvasEvents": [],
+      "rideError": "Graphics warmup GPU completion timed out",
+      "flightMetrics": null,
+      "passed": false
+    }
+  },
+  "belle445TitleAndPatrol20261219": {
+    "model": "GPT-6 Codex",
+    "pr": 445,
+    "parent": "f9f2533f7277793875fabcb875a0c7515bfdb288",
+    "production": "c6f148fce3c44b8645cb9bb0a20efc7527876645",
+    "priorNativeRuns": {
+      "sustained": 50559646942,
+      "desktopDiagnosticP95Ms": 99.1,
+      "desktopFullP95Ms": 101.7,
+      "phoneProfileFullP95Ms": 33.4,
+      "phoneProfileFullPassed": false,
+      "detroitRiver": 50559646887,
+      "riverFullDesktopP95Ms": 138.5,
+      "passed": false
+    },
+    "liveEarth": {
+      "pr": 458,
+      "source": "c7ff7c2b8a7c9c431099f76beca7a99d35f77a89",
+      "run": 50561894321,
+      "desktop": "Four sky images passed. WebGL context lost before flight.",
+      "phoneProfile": {
+        "p95Ms": 99.5,
+        "over250Ms": 16,
+        "maxMs": 817.3,
+        "passed": false
+      }
+    },
+    "candidate": {
+      "localTypeCheck": true,
+      "focusedTestsPassed": 318,
+      "focusedTestsFailed": 0,
+      "chromeSwiftShaderComponent": {
+        "titleDraws": 1,
+        "gateSubmissions": 1,
+        "gateCompletions": 1,
+        "webglErrors": 0
+      },
+      "desktopPatrolPreparationViews": 2,
+      "fullGameP95Ms": null,
+      "nativeAcceptance": false,
+      "physicalM1Acceptance": false,
+      "visualAndCollisionAcceptance": false,
+      "releaseApproved": false
+    }
+  },
   "localUltraM1Weather20261215": {
     "model": "GPT-6 Codex",
     "hardware": "Physical iPad13,4, iPadOS 27.0.1, Safari",

@@ -6,3 +6,9 @@ export function pauseSoftwareStartupScene(
 ):boolean{
  return software&&firstFrameReady&&!activeRide&&!vrActive&&(pickerOpen||pausedViewPainted);
 }
+
+/** Retain the ready title during all asynchronous software selector work.
+ * Native rendering, the first ready frame, VR and active rides are unchanged. */
+export function holdSoftwareRidePreparation(software:boolean,firstFrameReady:boolean,activeRide:boolean,starting:boolean,vrActive:boolean):boolean{
+ return software&&firstFrameReady&&!activeRide&&starting&&!vrActive;
+}

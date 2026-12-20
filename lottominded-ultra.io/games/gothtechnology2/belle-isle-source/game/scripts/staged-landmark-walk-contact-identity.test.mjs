@@ -193,6 +193,26 @@ test('startup diagnostic projection rejects missing, duplicated and modified evi
  }
 });
 
+// Only these two exact test registrations were added by the candidate.
+const candidateRunnerAdditions=[",'src/belle/scenePreparationOwners.test.ts'",",'scripts/render-submission-attribution.test.mjs'"];
+function projectCandidateRunner(source){
+ for(const added of candidateRunnerAdditions){
+  assert.equal(source.split(added).length,2,'Expected exactly one declared candidate test registration');
+  source=source.replace(added,'');
+ }
+ return source;
+}
+test('candidate runner projection rejects missing, duplicated and altered test registrations',async()=>{
+ const runner=await readFile(new URL('../run-tests.mjs',import.meta.url),'utf8');
+ const original=projectCandidateRunner(runner);
+ for(const added of candidateRunnerAdditions){
+  assert.throws(()=>projectCandidateRunner(runner.replace(added,'')));
+  assert.throws(()=>projectCandidateRunner(runner.replace(added,added+added)));
+  assert.throws(()=>projectCandidateRunner(runner.replace(added,added.replace('.test.','.different.'))));
+ }
+ assert.notEqual(projectCandidateRunner(runner.replace("'scripts/staged-landmark-walk-proof.test.mjs',",'')),original);
+});
+
 function originalHarnessProjection(source){
  source=projectWalkDriver(projectStartupDiagnostics(source));
  const replacements=[
@@ -225,7 +245,7 @@ test('only the declared evidence reader and verifier selection change in the act
   ",'scripts/staged-landmark-exterior-stop-planning.test.mjs'",
   ",'src/belle/hoverThrustProfile.test.ts'",
  ];
- let originalRunner=projectRecoveryRunner(runner);
+ let originalRunner=projectRecoveryRunner(projectCandidateRunner(runner));
  for(const added of additions){assert.equal(originalRunner.split(added).length-1,1);originalRunner=originalRunner.replace(added,'');}
  assert.equal(hash(originalRunner),'425ed616a253d5b412f535ee2571fd66f996a7ca893630a671efe7caf26e9ae3');
 });

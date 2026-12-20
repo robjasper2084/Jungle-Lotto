@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GpuFrameGate,installGpuFramePacing,gpuFramePacingDiagnostics,attachGpuFramePacingProbe,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
 import {ManualLoopProbe} from './loopDiagnostics.ts';
+import {singleFrameCompletion} from './gpuFramePacing.ts';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
 function fixture(){
  const calls=[],gl={SYNC_GPU_COMMANDS_COMPLETE:1,TIMEOUT_EXPIRED:2,ALREADY_SIGNALED:3,CONDITION_SATISFIED:4,WAIT_FAILED:5,
   lost:false,state:2,isContextLost(){return this.lost;},fenceSync(){calls.push('fence');return {};},
@@ -11,6 +14,65 @@ function fixture(){
   setAnimationLoop(fn){callback=fn;},dispose(){calls.push('dispose');}};
  return {calls,gl,renderer,tick:(time=10,frame=undefined)=>callback?.(time,frame)};
 }
+// Run the actual handoff around one synthetic render-counter increment. The
+// real pacing wrapper owns submission, polling, context loss and XR entry.
+function titleFixture(softwareStartup=true){
+ const f=fixture(),events=[],document={hidden:false};
+ const main=readFileSync(new URL('./main.ts',import.meta.url),'utf8');
+ const section=(start,end)=>{
+  const a=main.indexOf(start),b=main.indexOf(end,a);
+  assert(a>=0&&b>a,start);return main.slice(a,b);
+ };
+ const source=`
+  let prepared=false,previous=0;
+  const activities=undefined,trials=undefined,coop=undefined,destinations=[1];
+  const graphicsGuard={check:()=>!gameGl.isContextLost(),presented:()=>events.push('presented'),ready:()=>events.push('released')};
+  const startup={ready:n=>events.push('ready '+n)};
+  ${section('let titleComplete:',"let profilePlace=")}
+  function frame(now){
+   if(!graphicsGuard.check(gameGl))return;
+   ${section('if(softwareStartup&&!prepared&&titleComplete)', 'gyroGameplay=active')}
+   events.push('draw');renderer.info.render.frame++;
+   ${section('if(!prepared&&!renderer.xr.isPresenting)', 'if(eligibleFrame&&!blocked())')}
+  };`;
+ const callback=new Function('renderer','gameGl','softwareStartup','document','events','singleFrameCompletion',
+  stripTypeScriptTypes(source)+';return frame;');
+ installGpuFramePacing(f.renderer,{mode:softwareStartup?'fence':'browser'});
+ f.renderer.setAnimationLoop(callback(f.renderer,f.gl,softwareStartup,document,events,singleFrameCompletion));
+ return {...f,events,document};
+}
+test('software Start waits for the original title sync without a second draw, sync or timer',()=>{
+ const f=titleFixture();
+ f.tick(10);f.tick(20);f.tick(30);
+ assert.deepEqual(f.events,['draw']);assert.deepEqual(f.calls,['fence','flush']);
+ f.gl.state=f.gl.CONDITION_SATISFIED;f.document.hidden=true;f.tick(40);
+ assert.deepEqual(f.events,['draw']);
+ f.document.hidden=false;f.tick(50);
+ assert.deepEqual(f.events,['draw','presented','ready 1','released']);
+ assert.deepEqual(f.calls,['fence','flush','delete']);
+ f.tick(60);assert.equal(f.events.filter(e=>e==='released').length,1);
+});
+test('a lost, cleared or failed title sync cannot publish readiness',()=>{
+ for(const kind of ['restore','xr','failed']){
+  const f=titleFixture();f.tick(10);
+  if(kind==='failed'){
+   f.gl.state=f.gl.WAIT_FAILED;assert.throws(()=>f.tick(20),/fence failed/);
+   assert.deepEqual(f.events,['draw']);continue;
+  }
+  if(kind==='restore'){
+   f.gl.lost=true;f.renderer.domElement.dispatchEvent(new Event('webglcontextlost'));f.tick(20);
+   f.gl.lost=false;f.renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+  }else{f.renderer.xr.isPresenting=true;f.tick(20);f.renderer.xr.isPresenting=false;}
+  f.tick(30);assert.deepEqual(f.events,['draw','draw']);
+  f.gl.state=f.gl.ALREADY_SIGNALED;f.tick(40);
+  assert.deepEqual(f.events,['draw','draw','presented','ready 1','released']);
+ }
+});
+test('native title still publishes on its drawing callback without a software fence',()=>{
+ const f=titleFixture(false);f.tick(10);
+ assert.deepEqual(f.events,['draw','presented','ready 1','released']);assert.deepEqual(f.calls,[]);
+ assert.equal(singleFrameCompletion(f.renderer),undefined);
+});
 test('pending GPU work never queues a second frame or performs a blocking wait',()=>{
  const f=fixture(),g=new GpuFrameGate(f.gl);assert(g.ready());g.submitted();
  for(let i=0;i<100;i++)assert.equal(g.ready(),false);

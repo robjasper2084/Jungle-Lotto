@@ -37,8 +37,66 @@ const riverInputs:Readonly<Partial<Record<string,Projection>>>=river.inputs;
 const shoreInputs:Readonly<Partial<Record<string,Projection>>>=shore.inputs;
 const explorationInputs:Readonly<Partial<Record<string,Projection>>>=exploration.inputs;
 const ipadStartupInputs:Readonly<Partial<Record<string,Projection>>>=ipadStartup.inputs;
+// Test-only projection of the reviewed exception-cleanup move in sceneWarmup.
+// Exact current and previous Git blob identities; no unknown candidate qualifies.
+const warmupCleanupProjection:Projection={
+ "integratedBlob": "a1c7e594f77f0ece399e76d53906048e31b79149",
+ "previousBlob": "9e21de15712ed280b67aa436900509fbd46fec22",
+ "edits": [
+  {
+   "offset": 12946,
+   "length": 461,
+   "currentText": "    const shadows:{light:DirectionalLight;enabled:boolean}[]=[];\n    try{\n     let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});\n     const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];\n     this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});",
+   "previousText": "   let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});\n   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];\n   const shadows:{light:DirectionalLight;enabled:boolean}[]=[];\n   this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});\n   try{"
+  }
+ ]
+};
+// Keep the island context checks separate from the earlier cleanup edit.
+// Only this reviewed version can reconstruct the exact input to that test.
+const islandChecksProjection:Projection={
+ "integratedBlob": "aa19ee6c217383cd600b1a31f420bd47de24e88b",
+ "previousBlob": "a1c7e594f77f0ece399e76d53906048e31b79149",
+ "edits": [
+  {
+   "offset": 150,
+   "length": 82,
+   "currentText": "import {startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';\n",
+   "previousText": "import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';\n"
+  },
+  {
+   "offset": 3719,
+   "length": 155,
+   "currentText": " setShadows:(enabled:boolean)=>void,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkCurrent:()=>void,model?:Object3D,tablet=false){\n",
+   "previousText": " setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false){\n"
+  },
+  {
+   "offset": 4344,
+   "length": 146,
+   "currentText": " // The owner's deadline check also checks cancellation and the live GPU\n // epoch. Keep one context query at each boundary between driver calls.\n",
+   "previousText": " const checkCurrent=()=>{checkDeadline();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);if(gl.isContextLost())throw Error('WebGL context lost during island preparation');};\n"
+  },
+  {
+   "offset": 14463,
+   "length": 116,
+   "currentText": "     policies,setShadows,epoch,message=>{stage=message;},onNewLink,checkDeadline,model,this.tablet),cancel.signal);\n",
+   "previousText": "     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,this.tablet),cancel.signal);\n"
+  },
+  {
+   "offset": 16316,
+   "length": 318,
+   "currentText": "   }catch(error){\n    // Preserve the shared epoch error for other owners. Include the last\n    // operation here so a failed welcome can be distinguished from a mount.\n    if(epoch.aborted&&error===epoch.reason)throw new Error('WebGL context lost during GPU preparation while '+stage,{cause:error});\n    throw error;\n",
+   "previousText": ""
+  }
+ ]
+};
+export function reviewedIslandChecksSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,bytes,file==='src/belle/sceneWarmup.ts'?islandChecksProjection:undefined);
+}
+export function reviewedWarmupCleanupSource(file:string,bytes:Buffer):Buffer{
+ return reverseExact(file,reviewedIslandChecksSource(file,bytes),file==='src/belle/sceneWarmup.ts'?warmupCleanupProjection:undefined);
+}
 export function reviewedIpadStartupSource(file:string,bytes:Buffer):Buffer{
- return reverseExact(file,reviewedUltraWorldSource(file,bytes),ipadStartupInputs[file]);
+ return reverseExact(file,reviewedWarmupCleanupSource(file,reviewedUltraWorldSource(file,bytes)),ipadStartupInputs[file]);
 }
 export function reviewedExplorationSource(file:string,bytes:Buffer):Buffer{
  return reverseExact(file,reviewedIpadStartupSource(file,bytes),explorationInputs[file]);

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {riverWaveGLSL} from './riverWaves.ts';
 import {RIVER_PATCH_SIZE as size,RIVER_PATCH_SEGMENTS as n} from './riverPatch.ts';
 import type {DisplayedWaterFrame} from './displayedWater.ts';
+import {preparationEpoch} from './gpuPreparationEpoch.ts';
 
 // RG8 packs elevation within 4 microns without a float-target extension.
 export const waveReadGL=`
@@ -34,13 +35,25 @@ export function waveField(renderer:T.WebGLRenderer){
   }`
  }));
  pass.name='River displacement pass';pass.frustumCulled=false;
- let previous:DisplayedWaterFrame|undefined;
+ let previous:DisplayedWaterFrame|undefined,epoch=preparationEpoch(renderer);
  return {gridScale,texture:target.texture,update(f:DisplayedWaterFrame){
-  if(f.flat||previous&&previous.scale===f.scale&&previous.time===f.time&&previous.centreX===f.centreX&&previous.centreZ===f.centreZ)return;
+  if(f.flat)return;
+  // A restored renderer has no displacement pixels, even at the same
+  // clock and camera. Check the existing signal without polling GL per frame.
+  if(epoch.aborted){previous=undefined;epoch=preparationEpoch(renderer);epoch.throwIfAborted();}
+  if(previous&&previous.scale===f.scale&&previous.time===f.time&&previous.centreX===f.centreX&&previous.centreZ===f.centreZ)return;
+  // Both views share the same uniforms and target. A partial overwrite
+  // invalidates the old view before the new one is safe to reuse.
+  previous=undefined;
   gridScale.value=f.scale??1;time.value=f.time;centre.value.set(f.centreX,f.centreZ);
   const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel(),shadow=renderer.shadowMap.needsUpdate;
   const xr=renderer.xr.enabled;
-  try{renderer.xr.enabled=false;renderer.setRenderTarget(target);renderer.render(pass,camera);previous=f;}
-  finally{renderer.setRenderTarget(old,face,level);renderer.xr.enabled=xr;renderer.shadowMap.needsUpdate=shadow;}
+  try{renderer.xr.enabled=false;renderer.setRenderTarget(target);renderer.render(pass,camera);}
+  finally{
+   try{renderer.setRenderTarget(old,face,level);}
+   finally{renderer.xr.enabled=xr;renderer.shadowMap.needsUpdate=shadow;}
+  }
+  epoch.throwIfAborted();
+  previous=f;
  }};
 }

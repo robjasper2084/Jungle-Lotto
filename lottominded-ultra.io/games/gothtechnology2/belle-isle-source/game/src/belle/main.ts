@@ -1,4 +1,4 @@
-import {preparationEpoch} from './gpuPreparationEpoch.ts';
+import {assertPreparationEpoch,preparationEpoch} from './gpuPreparationEpoch.ts';
 import {forestClearings} from './forestDeer.ts';
 import {installSettingsPanel} from './settingsPanel.ts';
 import {cameraFraming,cameraViewLabels,nextCameraView,cameraViews,type CameraView,type ThirdView} from './precisionCamera.ts';
@@ -36,7 +36,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,TabletHighCrossing} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -56,8 +56,9 @@ import {Swimmer} from './swimmer.ts';
 import {beachStart} from './swimMotion.ts';
 import {FrameBudget,rideFrameSlot,sceneFrameCap} from './frameBudget.ts';
 import {softwareWebGLRenderer} from './worldPerformancePolicy.ts';
-import {pauseSoftwareStartupScene} from './startupRenderPolicy.ts';
-import {installGpuFramePacing,nativeAppleMetalRenderer} from './gpuFramePacing.ts';
+import {pauseSoftwareStartupScene,holdSoftwareRidePreparation} from './startupRenderPolicy.ts';
+import {ScenePreparationOwners} from './scenePreparationOwners.ts';
+import {installGpuFramePacing,nativeAppleMetalRenderer,singleFrameCompletion} from './gpuFramePacing.ts';
 import {installShadowMatrixCache} from './shadowMatrixCache.ts';
 import {cacheStaticLocalTransform} from './staticLocalTransform.ts';
 import {batchedIndirectUpdateDiagnostics} from './batchedIndirectUpdates.ts';
@@ -155,6 +156,7 @@ let renderFocused=document.hasFocus();window.addEventListener('focus',()=>{rende
 el('profile').hidden=!new URLSearchParams(location.search).has('profile');
 if(localPerformanceProbe()){const diagnostic=document.createElement('div');diagnostic.id='performance-probe-warning';diagnostic.textContent='REDUCED SCENE DIAGNOSTIC — NOT RELEASE QUALITY';diagnostic.style.cssText='position:fixed;z-index:10000;left:8px;bottom:8px;font:700 11px system-ui;padding:8px;background:#1a1614ee;color:#ffce92;border:1px solid #e4b573;pointer-events:none';document.body.append(diagnostic);}
 let scenePreparing=false,resetFrameClock=false,ultraTexturePreparing=false;
+const scenePreparationOwners=new ScenePreparationOwners(busy=>{scenePreparing=busy;resetFrameClock=true;});
 let active=false,paused=false,first=startup.choice.camera==='fpp',cap=60,reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;const keys=new Set<string>();let throttle=0,steer=0,hop=false,recover=false,mount=false;let cameraYaw=0,cameraPitch=.1;
 let thirdView:ThirdView='chase',gyroGameplay=false;
 let gyro:ReturnType<typeof createGyroControls>|undefined;
@@ -317,12 +319,11 @@ startup.status('Loading island models');
 const filmVideo=document.querySelector<HTMLVideoElement>('video.loading-film');
 const stopIslandPreload=preloadIslandAssets(filmVideo);
 const filmReady=startup.prepareGraphics();
-// The rotating reel lasts longer than island assembly. Keep explicit cuts
-// intact and retain iPad's separate High decoder scheduling.
-const overlapOpening=ipad?aaDevice.coarsePointer&&graphics.value==='automatic':automaticOpening(new URLSearchParams(location.search));
+// High on iPad keeps the first chapter boundary before creating the world.
+// End the automatic reel at the next cut once assembly has finished.
+const overlapOpening=ipad?aaDevice.coarsePointer&&(graphics.value==='automatic'||graphics.value==='high'):automaticOpening(new URLSearchParams(location.search));
 try{
- if(overlapOpening)await waitForIslandAssembly(filmVideo,filmReady,true);
- else if(ipad&&aaDevice.coarsePointer&&graphics.value==='high')await waitForIslandAssembly(filmVideo,filmReady);
+ if(overlapOpening)await waitForIslandAssembly(filmVideo,filmReady,!ipad||graphics.value==='automatic');
  else await filmReady;
 }finally{stopIslandPreload();}
 await graphicsGuard.acquire();
@@ -480,21 +481,37 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   catch(error){console.warn('Optional Ultra textures unavailable; original colors retained',error);if(selection===ultraSelection&&note)note.textContent='4K textures unavailable; original architectural colors retained.';}
   finally{if(selection===ultraSelection){ultraTexturePreparing=false;resetFrameClock=true;}}
  };
- graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();};
+ const tabletHighCrossing=new TabletHighCrossing();
+ graphics.onchange=()=>{
+  if(graphics.value!==world.quality.requested)tabletHighCrossing.invalidate();
+  frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();
+ };
  world.setQuality(graphics.value);if(world.quality.ultraActive)await prepareUltraSelection();
  window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
- const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{scenePreparing=value;resetFrameClock=true;if(value)clear();});
+ let releaseSceneWarmup:(()=>void)|undefined;
+ const sceneWarmup=new SceneWarmup(renderer,scene,camera,value=>{
+  if(value){releaseSceneWarmup??=scenePreparationOwners.acquire();try{clear();}catch(error){releaseSceneWarmup();releaseSceneWarmup=undefined;throw error;}}
+  else{releaseSceneWarmup?.();releaseSceneWarmup=undefined;}
+ });
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
  let jetsonBridgeWarmup:{quality:string;view:string;elapsedMs:number;stations:{x:number;z:number;wallMs:number}[]}|null=null;
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false}={}){
-  const wasPreparing=scenePreparing;
-  scenePreparing=true;
+ type RidePreparation={warmCrossing?:boolean;primeGameplay?:boolean;aerialCrossing?:boolean;forceFlightRoot?:boolean};
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,options:RidePreparation={}){
+  if(appleTablet&&!SUNSET_REFERENCE&&graphics.value==='high'&&(options.warmCrossing||options.primeGameplay)&&rider===hero.root){
+   return tabletHighCrossing.prepare(preparationEpoch(renderer),warmCrossing=>
+    prepareRideViews(rider,x,z,{...options,warmCrossing}));
+  }
+  return prepareRideViews(rider,x,z,options);
+ }
+ async function prepareRideViews(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false}={}){
+  const releasePreparation=scenePreparationOwners.acquire();
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
    const boatClubWarmup=primeGameplay&&!softwareStartup&&/Direct3D11/i.test(gpuName)&&!/Basic Render Driver|\bWARP\b/i.test(gpuName)?{x:472,z:871}:undefined;
    let trafficDraws:T.Mesh[]|undefined,stagedJetson:T.Object3D|undefined;
    let primeMetalStation=false;
+   let desktopPatrolReturnPending=false;
    const prepareView=async(x:number,y:number,z:number,heading:number,selectDrawPools=primeGameplay,fullLaunchDraw=false,stageBoatClub=false)=>{
     const sin=Math.sin(heading),cos=Math.cos(heading);
     if(startup.choice.camera==='fpp'){
@@ -534,7 +551,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       // exercises the pipeline the player will actually see.
       // Select the displayed-water field for gameplay preparation views,
       // without advancing the simulation or changing the chosen quality.
-      if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);
+      if(primeGameplay||aerialCrossing)prepareDisplayedWaterFrame(scene,view,clock);
       world.update(clock,x,z,view,false,false);
       if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){
        sceneWarmup.primeIsland();
@@ -552,7 +569,14 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       }
       // The road patrol first loads at the five-spotlight berth. Prepare it
       // there and again when restoring the one-spotlight launch camera.
-      if(warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high'){
+      // Desktop Metal also visits partial views before the berth and restores
+      // spawn twice. Prepare the live Mach-E only at the two light layouts.
+      const desktopPatrol=warmCrossing&&desktopMetal&&!softwareStartup&&!active&&rider===hero.root&&graphics.value==='high';
+      const desktopPatrolBerth=desktopPatrol&&fullLaunchDraw&&x===399&&z===708;
+      const desktopPatrolReturn=desktopPatrol&&desktopPatrolReturnPending&&!fullLaunchDraw;
+      if(desktopPatrolBerth)desktopPatrolReturnPending=true;
+      else if(!fullLaunchDraw)desktopPatrolReturnPending=false;
+      if((warmCrossing&&ipad&&appleTouchGpu&&(touchBerth||!fullLaunchDraw)&&graphics.value==='high')||desktopPatrolBerth||desktopPatrolReturn){
        const patrol=bridgePatrolPrograms(scene);
        if(patrol.length)await warmTrafficPrograms(renderer,patrol,view,scene);
       }
@@ -612,6 +636,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    }
    const {y,headingY}=core.current;
    if(warmCrossing&&(appleMetal||appleTouchGpu)&&!SUNSET_REFERENCE){
+    const tabletLaunch=appleTablet&&rider===hero.root&&!aerialCrossing?preparationEpoch(renderer):undefined;
     const {a,b}=data.bridge,heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
     world.sky.preview(false);
     try{
@@ -633,9 +658,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       });
      }
     }finally{
-     world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
+     // A High refresh runs under the ride selector. Its return view already
+     // primes the selected water, lighting, draw pools and patrol at spawn.
+     world.sky.preview(!primeGameplay&&!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
     }
+    // The iPad title has already restored, drawn and fenced this spawn.
+    // Refuse a lost or replaced context even if the restore draw was skipped.
+    if(tabletLaunch){assertPreparationEpoch(renderer,tabletLaunch);return;}
+    if(primeGameplay)return;
    }
    if(appleTablet&&rider===cadillac?.model){
     // Prime the actual cabin and bridge draws with the four moored lamps.
@@ -688,9 +719,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       await world.prepareNearbyBerths(stationX,stationZ,flightView);
       await world.prepareDetroitArt(stationX,stationZ,flightView);
       await world.prepareScene(async()=>{
+       // The title and flight cameras share a frozen clock. Select the
+       // flight grid explicitly so the title's water frame cannot win.
+       prepareDisplayedWaterFrame(scene,flightView,clock);
        world.update(clock,stationX,stationZ,flightView,false,false);
        const submitted=performance.now();
-       await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot);
+       // The bridge arrival first exposed 87 new programs on desktop Metal.
+       // Reuse its depth traversal to prelink the selected color materials
+       // before the full draw. No extra camera pass or intermediate fence.
+       if(desktopMetal&&offset===0)queueLaunchPrelink(flightView);
+       await warmRideShadows(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot,softwareStartup,desktopMetal);
        stations.push({x:stationX,z:stationZ,wallMs:performance.now()-submitted});
       });
      }
@@ -701,6 +739,9 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
      await prepareView(x,y,z,headingY,true,false);
     }
     jetsonBridgeWarmup={quality:graphics.value,view:startup.choice.camera,elapsedMs:performance.now()-started,stations};
+    // The return above has already selected, drawn and fenced spawn. A
+    // flight-only launch has no ground or gameplay views left to prepare.
+    if(!warmCrossing&&!primeGameplay)return;
    }
    if(primeGameplay&&aaDevice.coarsePointer&&!softwareStartup&&graphics.value==='smooth'){
     // The meadow reuses its tiles as the rider moves, but their first draw
@@ -759,7 +800,7 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
    }
    await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal);
   }
-  finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  finally{releasePreparation();}
  }
  // The permanent vehicle spotlight contributes to the shader light count,
  // including while its intensity is zero and no ride has been selected.
@@ -953,11 +994,10 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   await prepareSub();
   if(!warmup)return;
   status('Preparing river lighting');
-  const wasPreparing=scenePreparing;
-  scenePreparing=true;
+  const releasePreparation=scenePreparationOwners.acquire();
   try{
    await fleetHost!.prepareRiverLaunch(scene,sub?kind:'club',camera,()=>world.prepareScene(()=>warmup.prepare()));
-  }finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+  }finally{releasePreparation();}
  }
  function rideWater(kind:string,fp:boolean){
   if(!active||!boat||!['jetski','speed','race','red','silver'].includes(kind))return;
@@ -1381,10 +1421,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const warmRiver=riverPreparationOnce(async started=>{
   if(!heroOptics?.preparationRoot)return;
   await world.prepareScene(async()=>{
-   const wasPreparing=scenePreparing;
-   scenePreparing=true;resetFrameClock=true;clear();
-   try{await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started);}
-   finally{scenePreparing=wasPreparing;resetFrameClock=true;}
+   const releasePreparation=scenePreparationOwners.acquire();
+   try{clear();await prepareDetroitRiverPost(renderer,heroOptics,scene,camera,()=>{},started);}
+   finally{releasePreparation();}
   });
  });
  const ensureRiverOptics=(started=performance.now())=>warmRiver(preparationEpoch(renderer),started);
@@ -1430,7 +1469,16 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  const geometryBuffers=prepareDisplayGeometry(renderer,scene,{
   rendererOutput,preferNativeView:view=>nativeDisplay()||view.userData.tabletFlightView===true,validationProbe:sharedValidation,
  },appleMetal||appleTablet,nativeDisplay,graphics);
- status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();startup.preparing();try{
+ status('Preparing rider shadows');await yieldStartupTask();await prepareRideShadows(hero.root,core.current.x,core.current.z,{warmCrossing:true});await weather?.prepare(renderer,camera);status('Preparing the first frame');let prepared=false,starting=false;const finishRideStart=()=>{starting=false;const visit=pendingJeffersonTravel;pendingJeffersonTravel=undefined;visit?.();};start.onclick=async()=>{if(starting||!prepared)return;starting=true;const choice:typeof startup.choice=pendingJeffersonTravel===enterMeadow||(enterForest&&pendingJeffersonTravel===enterForest)?{...startup.choice,water:'',vehicle:'onewheel',camera:'fpp'}:startup.choice;natureAudio.unlock();clear();
+ const jetsonStart=(appleMetal||appleTablet)&&!softwareStartup&&!active&&!vr?.active&&!choice.water&&choice.vehicle==='jetson';
+ startup.preparing(jetsonStart);
+ try{
+  // A paused Jetson title can otherwise keep submitting full island frames
+  // during camera and aircraft decode, before the inner GPU locks exist.
+  // Retain its existing frame and release before a synchronous reduced-motion
+  // handoff, because vehicle mounting observes the same preparation lock.
+  const releaseJetsonTitle=jetsonStart&&startup.pausedSceneRevision!==undefined?scenePreparationOwners.acquire():undefined;
+  try{
   if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();
   if(choice.water)await prepareWater(choice.water);
   // Decode the exact deferred actor concurrently with existing ride-selector
@@ -1442,10 +1490,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   // otherwise enter the queue during the async camera load, ahead of the
   // first ride fence. Keep the existing frame until ride preparation takes over.
   const holdWheelPreview=softwareStartup&&!choice.water&&choice.vehicle==='onewheel'&&!active&&!vr?.active;
-  const wasPreparing=scenePreparing;
-  if(holdWheelPreview)scenePreparing=true;
-  try{await photo?.prepareCarriedCamera(renderer,camera);}
-  finally{if(holdWheelPreview){scenePreparing=wasPreparing;resetFrameClock=true;}}
+  const releaseWheelPreview=holdWheelPreview?scenePreparationOwners.acquire():undefined;
+   try{await photo?.prepareCarriedCamera(renderer,camera);}
+   finally{releaseWheelPreview?.();}
   setWheelProfile(core,choice.wheelModel);
   if(isCadillacVariant(choice.vehicle)){
   realLocation?.stopFollow('Avatar follow stopped for the Cadillac.');status('Preparing your car');
@@ -1482,6 +1529,7 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   await hover!.selectVehicle(choice,scene);
   await hover!.prepare(scene,true);
  }
+  }finally{releaseJetsonTitle?.();}
  startup.leave(()=>{world.sky.preview(false);world.sky.protectStartup();startupMetrics.begin('solo');active=true;paused=false;if(!choice.water)destination??=firstRide.begin(destination);chooseView(choice.camera==='fpp');el('ridehud').hidden=false;el('navigation').hidden=false;zone.hidden=!touch.checked;snap=true;canvas.focus();vr?.refresh();if(choice.water){rideWater(choice.water,choice.camera==='fpp');finishRideStart()}else if(isCadillacVariant(choice.vehicle)){if(choice.camera==='tpp')cameraYaw=cadillac?.fromStation?3.43:.60;finishRideStart();if(cadillacDiagnostic)rideProfile?.start();}else if(choice.vehicle!=='onewheel')void hover!.mount(scene).finally(finishRideStart);else finishRideStart();});}catch(error){starting=false;startup.retryRide('Your ride could not load. Try again, or choose the other vehicle.');console.warn('Selected ride preparation failed',error);}};
  let savedFirst=false,savedQuality='automatic';
  vr=new BelleVR(renderer,scene,camera,terrain,{
@@ -1537,8 +1585,25 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  }));
  let renderedPausedRevision:number|undefined;
  let fpsWindowFrames=0,fpsWindowSeconds=0,displayedFps:number|undefined;
+ let titleComplete:(()=>boolean)|undefined;
+ function publishReady(){
+  if(!prepared&&!graphicsGuard.check(gameGl))return;
+  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
+   activities?.refreshAvailability();
+   trials?.refreshAvailability();
+   coop?.refreshAvailability();
+  }
+ }
  let profilePlace='';let previous=performance.now(),lastUI=0,lastRender=0,lastMeasurementEligible=false,activeFrames=0,stalledFrames=0,severeFrames=0,longestFrameMs=0;const samples:number[]=[];const target=new T.Vector3(),desired=new T.Vector3(),forward=new T.Vector3();function frame(now:number,xrFrame?:XRFrame){
   if(!graphicsGuard.check(gameGl)){world.riverExploration?.silence();gyroGameplay=false;gyro?.reset();seabreacherReview?.suspendInput?.();return;}
+  // SwiftShader can still be drawing the island when the CPU reaches Ready.
+  // Hand off on the existing gate's first completed callback. If the frame
+  // was discarded, draw a new title instead of treating it as completed.
+  if(softwareStartup&&!prepared&&titleComplete){
+   if(document.hidden||renderer.xr.isPresenting)return;
+   const painted=titleComplete();titleComplete=undefined;
+   if(painted){previous=now;publishReady();return;}
+  }
   gyroGameplay=active&&!seabreacherLoading&&!seabreacherReview?.active&&!wintergarden?.active&&!riverGallery;
   if(swimmer?.wet&&(seabreacherReview?.active||wintergarden?.active||coop?.active)){
    swimmer.tray.hidden=true;document.body.classList.remove('submerged');
@@ -1585,7 +1650,8 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
  // Keep the actual first island frame. A paused flyover redraws on Next,
  // resize and return to the title. Starting a ride always resumes rendering.
  const pausedRevision=softwareStartup?startup.pausedSceneRevision:undefined;
- if(softwareStartup&&pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen,!!vr?.active,pausedRevision!==undefined&&renderedPausedRevision===pausedRevision)){
+ if(holdSoftwareRidePreparation(softwareStartup,prepared,active,starting,!!vr?.active)||
+     (softwareStartup&&pauseSoftwareStartupScene(softwareStartup,prepared,active||starting,startup.pickerOpen,!!vr?.active,pausedRevision!==undefined&&renderedPausedRevision===pausedRevision))){
   previous=now;lastMeasurementEligible=false;return;
  }
  if(scenePreparing||ultraTexturePreparing||(document.hidden&&!vr?.active)){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();return;}const resetMeasurementFrame=resetFrameClock;if(resetFrameClock){previous=now;lastMeasurementEligible=false;rideProfile?.breakFrameAssociation();resetFrameClock=false;}const overlay=paused||hasOpenDialog();if(!active||overlay||!renderFocused)rideProfile?.breakFrameAssociation();const frameCap=sceneFrameCap(cap,active,overlay,renderFocused);
@@ -1677,11 +1743,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;
   }
   }catch(error){submissionProbe?.cancelFrame();renderProbe?.cancelFrame();throw error;}finally{swimmer?.submerged.end()}const renderEnd=performance.now();locationPerformance?.rendered(renderEnd,renderEnd-locationRenderStart);if(softwareStartup)renderedPausedRevision=!active&&!vr?.active?pausedRevision:undefined;const submissionFrame=submissionProbe?.finishFrame();startupMetrics.sample(renderEnd-cpuStart,renderer.info.render.calls,renderer.info.memory.textures,renderer.info.memory.geometries,renderer.info.programs?.length??0,measureFrame&&!blocked());if(riverGalleryFrame)riverGallery?.rendered();
   startup.presented(canvas);
-  if(!prepared&&!graphicsGuard.check(gameGl))return;
-  if(!prepared){graphicsGuard.presented(gameGl);prepared=true;startup.ready(destinations.length);graphicsGuard.ready();
-   activities?.refreshAvailability();
-   trials?.refreshAvailability();
-   coop?.refreshAvailability();
+  if(!prepared&&!renderer.xr.isPresenting){
+   titleComplete=softwareStartup?singleFrameCompletion(renderer):undefined;
+   if(!titleComplete)publishReady();
   }
   if(eligibleFrame&&!blocked()){samples.push(elapsed*1000);activeFrames++;fpsWindowFrames++;fpsWindowSeconds+=elapsed;if(elapsed>.25)stalledFrames++;if(elapsed>2)severeFrames++;longestFrameMs=Math.max(longestFrameMs,elapsed*1000);}if(samples.length>1800)samples.shift();if(now-lastUI>300){lastUI=now;
     if(fpsWindowSeconds>0){

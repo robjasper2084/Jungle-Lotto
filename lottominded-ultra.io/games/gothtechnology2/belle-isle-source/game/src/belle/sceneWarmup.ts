@@ -1,6 +1,6 @@
 import {Color,DynamicDrawUsage,Group,type Camera,type DirectionalLight,type InstancedMesh,type Object3D,type Scene,type WebGLRenderer} from 'three';
 
-import {checkStartupAbort,startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
+import {startupPool,warmObjectTextures,yieldStartupTask} from './startupWork.ts';
 import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
 import {verifyWarmDrawPrograms,assertWarmProgramIdentity,hasVerifiedWarmProgram,rememberVerifiedWarmProgram,type LandmarkProgram} from './landmarkPrograms.ts';
 
@@ -68,13 +68,14 @@ const cancelled=(signal:AbortSignal)=>signal.reason instanceof Error?signal.reas
 /** Submit every required light topology before polling. Keep each distinct GL
  * handle so a later submission cannot replace the material pointer we verify. */
 async function prepareIslandPrograms(renderer:Compiler,roots:Object3D[],scene:Scene,camera:Camera,policies:boolean[],
- setShadows:(enabled:boolean)=>void,signal:AbortSignal,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkDeadline:()=>void,model?:Object3D,tablet=false){
+ setShadows:(enabled:boolean)=>void,epoch:AbortSignal,onStage:(stage:string)=>void,onNewLink:()=>void,checkCurrent:()=>void,model?:Object3D,tablet=false){
  const gl=renderer.getContext?.(),extension=gl?.getExtension?.('KHR_parallel_shader_compile');
  if(!gl||!renderer.compile||!renderer.info?.programs||typeof gl.getProgramParameter!=='function'||typeof gl.isContextLost!=='function')return false;
  // Preserve strict link/reflection verification on WebKit too: lack of the
  // parallel extension is not proof of readiness. Synchronous calls remain
  // inside the original loading deadline; never substitute a shorter draw.
- const checkCurrent=()=>{checkDeadline();checkStartupAbort(signal);assertPreparationEpoch(renderer,epoch);if(gl.isContextLost())throw Error('WebGL context lost during island preparation');};
+ // The owner's deadline check also checks cancellation and the live GPU
+ // epoch. Keep one context query at each boundary between driver calls.
  checkCurrent();
  const existing=new Set(renderer.info.programs.map(entry=>entry.program));
  const inventory=new Map<LandmarkProgram,{handle:WebGLProgram;reflect:LandmarkProgram['getUniforms']}>();
@@ -229,11 +230,11 @@ export class SceneWarmup {
    const visible=model?.visible;
    // Rider-only preparation must not recompile every island material. A model
    // with lights changes the scene light topology and still needs the full scene.
-   let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});
-   const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];
-   const shadows:{light:DirectionalLight;enabled:boolean}[]=[];
-   this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});
-   try{
+    const shadows:{light:DirectionalLight;enabled:boolean}[]=[];
+    try{
+     let addsLights=false;model?.traverse?.(object=>{if((object as Object3D&{isLight?:boolean}).isLight)addsLights=true;});
+     const compileRoots=!model?IslandWarmupRoot.batches(this.scene,this.camera):[!addsLights?model:this.scene];
+     this.scene.traverse(object=>{const light=object as DirectionalLight;if(light.isDirectionalLight)shadows.push({light,enabled:light.castShadow});});
     // Paint the existing Preparing label before shader submission begins.
     await readyOrCancelled(this.paint(),cancel.signal);
     checkDeadline();
@@ -249,7 +250,7 @@ export class SceneWarmup {
     const policies=mappedShadows&&varyingShadow?[false,true]:[mappedShadows];
     const setShadows=(enabled:boolean)=>{for(const {light} of shadows)light.castShadow=light.userData.fixedShadowLayout?mappedShadows:enabled;};
     const islandReady=await readyOrCancelled(prepareIslandPrograms(this.renderer,compileRoots,this.scene,this.camera,
-     policies,setShadows,cancel.signal,epoch,message=>{checkDeadline();stage=message;},onNewLink,checkDeadline,model,this.tablet),cancel.signal);
+     policies,setShadows,epoch,message=>{stage=message;},onNewLink,checkDeadline,model,this.tablet),cancel.signal);
     for(const enabled of islandReady?[]:policies){
      if(cancel.signal.aborted)throw cancelled(cancel.signal);
      setShadows(enabled);
@@ -284,6 +285,11 @@ export class SceneWarmup {
     }
     checkDeadline();
     this.completed.add(key);
+   }catch(error){
+    // Preserve the shared epoch error for other owners. Include the last
+    // operation here so a failed welcome can be distinguished from a mount.
+    if(epoch.aborted&&error===epoch.reason)throw new Error('WebGL context lost during GPU preparation while '+stage,{cause:error});
+    throw error;
    }finally{
     clearTimeout(timeout);
     if(model)model.visible=visible!;

@@ -22,7 +22,12 @@ export function vehicleShaderPreparationError(error:unknown):Error{
  if(error instanceof VehicleReadinessError||(error instanceof Error&&error.name==='AbortError'))return error;
  const message=error instanceof Error?error.message:String(error);
  let code:VehicleReadinessCode='MOUNT_FAILED';
- if(message==='WebGL context lost during island preparation')code='GPU_CONTEXT_LOST';
+ if(message==='WebGL context lost during island preparation'||message==='WebGL context lost during GPU preparation'||
+    message.startsWith('WebGL context lost during GPU preparation while ')||
+    message==='Graphics context lost before warmup submission')code='GPU_CONTEXT_LOST';
+ else if(message==='Graphics warmup GPU completion timed out')code='GPU_FENCE_TIMEOUT';
+ else if(message==='Frame GPU fence failed.'||message==='Frame GPU fence unavailable.'||
+         message==='Frame GPU fence unavailable after failure.')code='GPU_FENCE_FAILED';
  else if(message.startsWith('Island shader link failed: '))code='SHADER_COMPILATION_FAILED';
  else if(message.startsWith('Graphics preparation took too long while ')){
   code=/shader|compiling/i.test(message)?'SHADER_PREPARATION_TIMEOUT':'RESOURCE_TIMEOUT';

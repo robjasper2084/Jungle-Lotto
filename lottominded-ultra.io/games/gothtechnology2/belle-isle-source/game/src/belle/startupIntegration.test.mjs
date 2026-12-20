@@ -1,12 +1,68 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {TabletHighCrossing,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {preparationEpoch,assertPreparationEpoch} from './gpuPreparationEpoch.ts';
+import {vehicleShaderPreparationError,vehicleFailure} from './vehicleReadiness.ts';
+import {prepareDisplayedWaterFrame,registerDisplayedWater} from './displayedWater.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
+import {ScenePreparationOwners} from './scenePreparationOwners.ts';
 import * as T from 'three';
 import {Group,Vector3} from 'three';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
 test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');assert(main.indexOf('world.sky.prepareReflections(')<main.indexOf('await sceneWarmup.prepare();'));assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
+
+test('OneWheel prepares the current High bridge only after an iPad quality change',async()=>{
+ const main=read('main.ts'),calls=[],hero={root:{}},renderer={domElement:new EventTarget()};
+ const graphics={value:'automatic'},world={quality:{requested:'automatic'},setQuality(value){this.quality.requested=value;}};
+ const handler=main.slice(main.indexOf('const tabletHighCrossing='),main.indexOf('world.setQuality(graphics.value);if(world.quality.ultraActive)'));
+ const wrapper=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('async function prepareRideViews'));
+ const run=(appleTablet,SUNSET_REFERENCE=false)=>{
+  const context={TabletHighCrossing,preparationEpoch,hero,renderer,graphics,world,appleTablet,SUNSET_REFERENCE,
+   frameBudget:{reset(){}},saveGraphics(){},prepareUltraSelection(){},
+   async prepareRideViews(root,x,z,options){calls.push([!!options.warmCrossing,!!options.primeGameplay]);}};
+  const source=stripTypeScriptTypes(handler+wrapper,{mode:'strip'});
+  return new Function(...Object.keys(context),source+'\nreturn prepareRideShadows;')(...Object.values(context));
+ };
+ const prepare=run(true);
+ const select=value=>{graphics.value=value;graphics.onchange();};
+ const start=()=>prepare(hero.root,0,0,{primeGameplay:true});
+ await prepare(hero.root,0,0,{warmCrossing:true});
+ select('high');await start();
+ select('high');await start();
+ select('automatic');select('high');await start();
+ select('ultra');await start();
+ assert.deepEqual(calls.splice(0),[[true,false],[true,true],[false,true],[true,true],[false,true]]);
+ select('high');
+ for(const next of [run(false),run(true,true)])await next(hero.root,0,0,{primeGameplay:true});
+ const high=run(true);
+ await high(hero.root,0,0,{warmCrossing:true});
+ await high(hero.root,0,0,{primeGameplay:true});
+ assert.deepEqual(calls,[[false,true],[false,true],[true,false],[false,true]]);
+});
+
+test('failed or superseded High preparation cannot cover the next start',async()=>{
+ const plan=new TabletHighCrossing(),epoch=new AbortController().signal;
+ await assert.rejects(plan.prepare(epoch,async()=>{throw Error('GPU timeout');}),/GPU timeout/);
+ await assert.rejects(plan.prepare(epoch,async crossing=>{
+  assert.equal(crossing,true);
+  plan.invalidate();
+ }),/Graphics changed/);
+ await plan.prepare(epoch,async crossing=>assert.equal(crossing,true));
+});
+
+test('a lost or restored iPad GPU cannot reuse an old bridge pass',async()=>{
+ const plan=new TabletHighCrossing(),renderer={domElement:new EventTarget()};
+ const first=preparationEpoch(renderer);
+ await plan.prepare(first,async crossing=>assert.equal(crossing,true));
+ await assert.rejects(plan.prepare(first,async crossing=>{
+  assert.equal(crossing,false);
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+ }),/context lost/);
+ await assert.rejects(plan.prepare(first,async()=>assert.fail('draw on lost context')),/context lost/);
+ await plan.prepare(preparationEpoch(renderer),async crossing=>assert.equal(crossing,true));
+});
 
 test('the Metal OneWheel launch warms the selected gameplay scene on touch devices before releasing controls',()=>{
  const main=read('main.ts');
@@ -63,17 +119,18 @@ test('mapped late-bridge preparation is bounded, uses gameplay lighting and rest
  const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
  for(const station of far)assert(Math.abs((station.x-a[0])*dz/length-(station.z-a[1])*dx/length)<=6.500001);
  const main=read('main.ts'),prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
- assert.match(prepare,/if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);/);
+ assert.match(prepare,/if\(primeGameplay\|\|aerialCrossing\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);/);
  assert.match(prepare,/if\(primeGameplay&&appleMetal\)\{[\s\S]+?for\(const station of bridgeGameplayWarmupPlan\(data\.bridge\.a,data\.bridge\.b,\[x,z\],data\.bridge\.width\)\)\{\s*await prepareView\(station\.x,terrain\.height\(station\.x,station\.z\),station\.z,station\.heading,true,true\);/);
  assert(prepare.indexOf('bridgeGameplayWarmupPlan(data.bridge.a,data.bridge.b,[x,z],data.bridge.width)')<prepare.lastIndexOf('await prepareView(x,y,z,headingY,primeGameplay||warmApproach,primeGameplay&&appleMetal)'));
- assert.match(prepare,/finally\{scenePreparing=wasPreparing;resetFrameClock=true;\}/);
+ assert.match(prepare,/const releasePreparation=scenePreparationOwners\.acquire\(\);/);
+ assert.match(prepare,/finally\{releasePreparation\(\);\}/);
 });
 
 test('native bridge warmup awaits the real berth publication before selecting the original light topology',()=>{
  const main=read('main.ts'),world=read('world.ts'),host=read('zHost.mjs');
  const view=main.slice(main.indexOf('const prepareView=async'),main.indexOf('const warmApproach='));
  assert.match(view,/if\(primeGameplay&&appleMetal\)await \(await import\('\.\/zHost\.mjs'\)\)\.prepareBridgeDocks\(scene,x,z,view\);\s*else await world\.prepareNearbyBerths\(x,z,view\);\s*await world\.prepareDetroitArt\(x,z,view\);\s*\}\s*await world\.prepareScene\(async\(\)=>\{/);
- assert.match(view,/if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup,desktopMetal\)/);
+ assert.match(view,/if\(primeGameplay\|\|aerialCrossing\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,x,z,view,fullLaunchDraw,forceFlightRoot,softwareStartup,desktopMetal\)/);
  assert.match(world,/const docks=\(await import\('\.\/zHost\.mjs'\)\)\.dockWorld\(scene,data,\(root,view\)=>gpuPreparation\.run/);
  assert.match(host,/const dockPreparations=new WeakMap\(\)/);
  assert.match(host,/const prepare=dockPreparations\.get\(scene\);\s*if\(!prepare\)throw Error\('Bridge berth preparation has no registered world'\);\s*await prepare\(x,z,view\)/);
@@ -154,6 +211,131 @@ test('existing native bridge views prepare the original deferred unicyclist and 
  assert(source.includes('this.group.add(this.wheel,this.rider.root)'));
 });
 
+test('Jetson holds paused Metal title through asset load and nested warmup, releasing before mount or retry',async()=>{
+ const main=read('main.ts'),start=main.indexOf('const jetsonStart='),end=main.indexOf('startup.leave(()=>',start);
+ assert(start>0&&end>start);
+ const source=stripTypeScriptTypes('async function prepare(){'+main.slice(start,end)+'}finally{}}',{mode:'strip'});
+ const run=new Function('ScenePreparationOwners','options',`
+  return (async()=>{
+   const {appleMetal=true,appleTablet=false,softwareStartup=false,active=false,vr,vehicle='jetson',paused=true,failure,otherOwner}=options;
+   const transitions=[],stages=[];
+   const scenePreparationOwners=new ScenePreparationOwners(value=>transitions.push(value));
+   const other=otherOwner?scenePreparationOwners.acquire():undefined;
+   const startup={pausedSceneRevision:paused?0:undefined,preparing(value){stages.push(['preparing',value]);}};
+   const choice={vehicle},deferRiver=true,scene={},renderer={},camera={},core={};
+   const stage=async name=>{await Promise.resolve();stages.push([name,scenePreparationOwners.busy]);if(failure===name)throw Error(name);};
+   const isCadillacVariant=()=>false,status=()=>{},setWheelProfile=()=>{};
+   const ensureRiverOptics=()=>stage('river'),photo={prepareCarriedCamera:()=>stage('camera')};
+   const hover={selectVehicle:()=>stage('model'),async prepare(selected,forRide){
+    if(selected!==scene||!forRide)throw Error('wrong model warmup');
+    const release=scenePreparationOwners.acquire();
+    try{await stage('warmup');}finally{release();}
+    await stage('handoff');
+   }};
+   ${source}
+   let error;
+   try{await prepare();}catch(e){error=e.message;}
+   const busy=scenePreparationOwners.busy;other?.();
+   return {stages,busy,transitions,error};
+  })();
+ `);
+ const checkpoints=['river','camera','model','warmup','handoff'];
+ for(const failure of [undefined,...checkpoints])for(const otherOwner of [false,true]){
+  const actual=await run(ScenePreparationOwners,{failure,otherOwner});
+  const rows=checkpoints.slice(0,failure?checkpoints.indexOf(failure)+1:undefined);
+  assert.deepEqual(actual,{stages:[['preparing',true],...rows.map(name=>[name,true])],busy:otherOwner,transitions:[true,false],error:failure});
+ }
+ const tablet=await run(ScenePreparationOwners,{appleMetal:false,appleTablet:true});
+ assert.deepEqual(tablet,{stages:[['preparing',true],...checkpoints.map(name=>[name,true])],busy:false,transitions:[true,false],error:undefined});
+ for(const options of [{appleMetal:false},{softwareStartup:true},{active:true},{vr:{active:true}},{vehicle:'hoverbike'},{vehicle:'corleo'},{paused:false}]){
+  const {stages,busy,error}=await run(ScenePreparationOwners,options);
+  assert.equal(error,undefined);assert.equal(busy,false);
+  assert.deepEqual(stages,[['preparing',options.paused===false],...checkpoints.map(name=>[name,name==='warmup'])]);
+ }
+});
+
+test('vehicle preparation preserves GPU failure types, cancellation and original causes',()=>{
+ for(const [message,code,name] of [
+  ['Graphics warmup GPU completion timed out','GPU_FENCE_TIMEOUT','GpuDriverTimeoutException'],
+  ['WebGL context lost during GPU preparation','GPU_CONTEXT_LOST','GpuReadinessException'],
+  ['WebGL context lost during GPU preparation while uploading scene textures','GPU_CONTEXT_LOST','GpuReadinessException'],
+  ['WebGL context lost during GPU preparation while submitting island shader batch 1/1 without shadows','GPU_CONTEXT_LOST','GpuReadinessException'],
+  ['Graphics context lost before warmup submission','GPU_CONTEXT_LOST','GpuReadinessException'],
+  ['Frame GPU fence failed.','GPU_FENCE_FAILED','GpuReadinessException'],
+  ['Frame GPU fence unavailable.','GPU_FENCE_FAILED','GpuReadinessException'],
+  ['Frame GPU fence unavailable after failure.','GPU_FENCE_FAILED','GpuReadinessException'],
+  ['Unexpected mounting error','MOUNT_FAILED','VehicleMountException']
+ ]){
+  const cause=Error(message),classified=vehicleShaderPreparationError(cause);
+  assert.deepEqual(vehicleFailure(classified),{code,name,message});
+  assert.equal(classified.cause,cause);
+  assert.equal(vehicleShaderPreparationError(classified),classified);
+ }
+ const aborted=new DOMException('cancelled','AbortError');
+ assert.equal(vehicleShaderPreparationError(aborted),aborted);
+});
+
+// Execute the real flight and return paths. Only the renderer and world are fixtures.
+for(const desktopMetal of [true,false])for(const cameraMode of ['fpp','tpp'])test('Jetson awaits each Metal view and exactly one spawn fence in '+cameraMode+(desktopMetal?' on desktop':' on touch'),async()=>{
+ const main=read('main.ts');
+ const source=stripTypeScriptTypes(main.slice(main.indexOf('async function prepareRideViews'),main.indexOf('const headlamp=new VehicleHeadlamp')),{mode:'strip'});
+ const owners=new ScenePreparationOwners(()=>{}),model=new Group(),draws=[],updates=[],lights=[];
+ const scene=new T.Scene(),water=registerDisplayedWater(scene,{water:[]});
+ water.adaptive=true;
+ // The title camera prepared this very same clock tick before the launch lock.
+ water.prepare(3,-400,-600,3,false,true,90);
+ const failure=Error('Graphics warmup GPU completion timed out');
+ let failAt=0,returnFence,queuedView;
+ const context={T,camera:{aspect:1.6},startup:{choice:{camera:cameraMode}},scenePreparationOwners:owners,
+  renderer:{},scene,prepareDisplayedWaterFrame,appleMetal:true,desktopMetal,appleTablet:false,softwareStartup:false,SUNSET_REFERENCE:false,
+  reduced:cameraMode==='tpp',graphics:{value:'high'},gameGl:{isContextLost:()=>false},clock:3,
+  data:{spawn:{x:0,z:0}},core:{current:{y:1,headingY:.51}},terrain:{height:()=>1},status(){},
+  cadillac:null,world:{sky:{preview(value){lights.push(value);},tick(){}},
+   async prepareNearbyBerths(){},async prepareDetroitArt(){},prepareScene:work=>work(),
+   update(time,x,z,view){
+    assert.equal(time,3);
+    const eye=view.position,frame=water.forView(time,eye.x,eye.z,time,false,true,eye.y);
+    assert.equal(frame.time,3);
+    assert.deepEqual([frame.centreX,frame.centreZ],[Math.round(eye.x/2)*2,Math.round(eye.z/2)*2]);
+    assert.equal(frame.scale,.64+.36*T.MathUtils.smoothstep(eye.y,5,40));
+    updates.push([x,z]);
+   }},
+  queueLaunchPrelink(view,cold=false){
+   assert(owners.busy);assert.equal(cold,false);assert.equal(queuedView,undefined);
+   assert.deepEqual(updates.at(-1),[421,628]);queuedView=view;
+  },
+  async warmRideShadows(renderer,scene,rider,x,z,view,full,force,software,desktop){
+   assert(owners.busy);assert.equal(rider,model);assert.equal(force,true);
+   assert.equal(software,false);assert.equal(desktop,desktopMetal);
+   assert.equal(queuedView,desktopMetal&&full&&x===421&&z===628?view:undefined);
+   queuedView=undefined;
+   draws.push([x,z,view.fov,full]);
+   if(draws.length===failAt)throw failure;
+   if(!full&&returnFence){returnFence.entered.resolve();await returnFence.done.promise;}
+  }};
+ const prepare=new Function(...Object.keys(context),'let jetsonBridgeWarmup;\n'+source+'\nreturn prepareRideViews;')(...Object.values(context));
+ const launch=()=>prepare(model,0,0,{aerialCrossing:true,forceFlightRoot:true});
+ for(failAt of [2,3,7]){
+  await assert.rejects(launch(),error=>error===failure);
+  assert.equal(owners.busy,false);
+  assert.equal(draws.length,Math.min(failAt+1,7));
+  assert.deepEqual(draws.at(-1),[0,0,60,false]);
+  assert.deepEqual(lights,[false,true]);
+  draws.length=updates.length=lights.length=0;
+ }
+ failAt=0;returnFence={entered:deferred(),done:deferred()};
+ const pending=launch();await returnFence.entered.promise;
+ assert(owners.busy);returnFence.done.resolve();await pending;
+ assert.equal(owners.busy,false);assert.deepEqual(lights,[false,true]);
+ assert.equal(draws.length,7);assert.deepEqual(updates,draws.map(([x,z])=>[x,z]));
+ assert.deepEqual(draws.at(-1),[0,0,60,false]);
+ const length=Math.hypot(421,628);
+ assert.deepEqual(draws.slice(0,6).map(([x,z,fov,full])=>{
+  assert(full);assert.equal(fov,cameraMode==='fpp'?72:63);
+  return Math.round(Math.hypot(x,z)-length);
+ }),[-28,0,14,32,190,250]);
+});
+
 test('Jetson bridge warmup submits the selected elevated full-quality views before gameplay and restores spawn',()=>{
  const main=read('main.ts');
  const prepare=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('const headlamp=new VehicleHeadlamp'));
@@ -161,7 +343,7 @@ test('Jetson bridge warmup submits the selected elevated full-quality views befo
  assert.match(aerial,/new T\.PerspectiveCamera\(fp\?72:63,camera\.aspect,\.08,22000\)/);
  assert.match(aerial,/for\(const offset of \[-28,0,14,32,190,250\]\)/);
  assert.match(aerial,/world\.sky\.preview\(false\);\s*try\{[\s\S]*?world\.sky\.tick\(0,false,reduced\);/);
- assert.match(aerial,/world\.update\(clock,stationX,stationZ,flightView,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot\);[\s\S]*?stations\.push/);
+ assert.match(aerial,/world\.update\(clock,stationX,stationZ,flightView,false,false\);[\s\S]*?await warmRideShadows\(renderer,scene,rider,stationX,stationZ,flightView,true,forceFlightRoot,softwareStartup,desktopMetal\);[\s\S]*?stations\.push/);
  assert.match(aerial,/finally\{\s*world\.sky\.preview\(!SUNSET_REFERENCE\);\s*world\.sky\.tick\(0,false,reduced\);[\s\S]*?await prepareView\(x,y,z,headingY,true,false\);/);
  assert.doesNotMatch(aerial,/core\.(?:reset|advance)|\.sim\.|setQuality\(|setBudget\(|setPixelRatio\(/);
  assert.match(main,/if\(!active&&!signal\?\.aborted\)await prepareRideShadows\(model,core\.current\.x,core\.current\.z,\{aerialCrossing:hover\?\.vehicle==='jetson',forceFlightRoot:verticalFlightPreview\(window\.location\.search\)&&\(hover\?\.vehicle==='jetson'\|\|hover\?\.vehicle==='hoverbike'\)\}\)/);
@@ -173,7 +355,7 @@ test('bridge warmup prepares the same nearby berth models and authored rider bef
  assert(main.indexOf('await world.preloadUnicyclist()')<main.indexOf('await sceneWarmup.prepare();'));
  assert.match(main,/const stations=\[\[223,406\],\[399,708\],\[472,871\],\[483,879\]\];\s*if\(ipad&&appleTouchGpu&&graphics.value==='high'\)stations.push\(\[505,912\]\);\s*for\(const \[sx,sz\] of stations\)/);
  assert.match(main,/await world\.prepareNearbyBerths\(x,z,view\);\s*await world\.prepareDetroitArt\(x,z,view\);\s*\}\s*await world\.prepareScene\(async\(\)=>\{/);
- assert.match(main,/if\(primeGameplay\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\)/);
+ assert.match(main,/if\(primeGameplay\|\|aerialCrossing\)prepareDisplayedWaterFrame\(scene,view,clock\);\s*world\.update\(clock,x,z,view,false,false\)/);
  assert.match(world,/await warmObjectTextures\(renderer,root\);\s*await warmLandmarkPrograms\(renderer,root,view,scene\)/);
  assert(host.indexOf('await prepare(group,view)')<host.indexOf('scene.add(group)'));
  assert.match(host,/Math\.hypot\(x-q\.loc\.center\[0\],z-q\.loc\.center\[1\]\)<265/);
@@ -230,7 +412,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   update(_clock,_x,_z,camera,running,allowDeferred){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(running,false);assert.equal(allowDeferred,false);events.push('world');},
   async preloadUnicyclist(){assert.equal(owner,'view');events.push('hoodie');return unicyclist;}};
  const context={T,view,renderer,scene,rider,hero:{root:car?new Group():rider,rider:actor},photo:{carried,active:false},world,
-  primeGameplay,appleMetal,desktopMetal:appleMetal&&!ipad,warmCrossing,ipad,appleTouchGpu,active,primeMetalStation,forceFlightRoot:false,softwareStartup,startup:{choice:{camera:'tpp'}},clock:7,
+  primeGameplay,aerialCrossing:false,appleMetal,desktopMetal:appleMetal&&!ipad,warmCrossing,ipad,appleTouchGpu,active,primeMetalStation,forceFlightRoot:false,softwareStartup,startup:{choice:{camera:'tpp'}},clock:7,
   boatClubWarmup,trafficDraws:undefined,stagedJetson:undefined,berthHost:{prepareBridgeDocks:(_scene,...args)=>{assert.equal(_scene,scene);return world.prepareNearbyBerths(...args);}},
   stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,
   stageBridgeUnicyclist:(_scene,x,z,heading)=>{assert.equal(owner,'view');events.push('stage-unicyclist');return stageBridgeWarmupActor(unicyclist,[wheel,hoodie],fallback,x+5,8,z+5,heading);},
@@ -238,7 +420,7 @@ function preparationViewFixture({quality="high",car=false,appleMetal=true,boatCl
   sceneWarmup:{primeIsland(){assert.equal(owner,'view');events.push('prime');}},
   async preloadBridgePatrol(){assert.equal(owner,'view');events.push('patrol');return aircraft;},
   async preloadBridgeCadillac(){assert.equal(owner,'view');events.push('cadillac');},
-  bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},
+  bridgeTrafficDraws:()=>[],bridgeChryslerExteriors:()=>[],graphics:{value:quality},desktopPatrolReturnPending:false,
   bridgePatrolPrograms(s){assert.equal(owner,'view');assert.equal(s,scene);events.push('road-patrol');return [actor];},
   async warmTrafficPrograms(){assert.equal(owner,'view');events.push('traffic-programs');},
   queuePatrolDraw(camera,root){assert.equal(owner,'view');assert.equal(camera,view);assert.equal(root,aircraft);events.push('queue-patrol');},
@@ -396,6 +578,46 @@ for(const [x,z,landing] of [[399,708,false],[505,912,true]])test(`actual iPad ${
  fence.resolve();await preparation;f.assertRestored();
 });
 
+for(const quality of ['automatic','smooth','high','ultra'])test('iPad '+quality+' title fences spawn once after all MacArthur Bridge views',async()=>{
+ const main=read('main.ts');
+ const start=main.indexOf('const warmApproach=warmCrossing');
+ const body=main.slice(start,main.lastIndexOf('}',main.indexOf('finally{releasePreparation();}',start)));
+ const f=preparationViewFixture({quality,appleMetal:false,primeGameplay:false,warmCrossing:true,ipad:true,appleTouchGpu:true});
+ let lost=false;
+ const gameGl={isContextLost:()=>lost},renderer={domElement:new EventTarget(),getContext:()=>gameGl};
+ const draws=[],lights=[],fence=deferred(),entered=deferred();
+ const context={appleTablet:true,appleMetal:false,appleTouchGpu:true,ipad:true,warmCrossing:true,primeGameplay:false,
+  aerialCrossing:false,SUNSET_REFERENCE:false,softwareStartup:false,aaDevice:{coarsePointer:true},boatClubWarmup:undefined,
+  renderer,preparationEpoch,assertPreparationEpoch,gameGl,graphics:{value:quality},
+  hero:{root:f.rider},rider:f.rider,cadillac:null,view:f.view,authoredUnicyclistWarmRoot:undefined,
+  data:{bridge:{a:[0,0],b:[500,900]}},core:{current:{y:1,headingY:.51}},terrain:{height:()=>1},
+  x:0,z:0,reduced:false,queueLaunchPrelink(){},world:{sky:{preview(value){lights.push(value);},tick(){}}},prepareView:f.prepare};
+ const run=new Function(...Object.keys(context),stripTypeScriptTypes('async function prepare(){'+body+'}',{mode:'strip'})+';return prepare;')(...Object.values(context));
+ f.setWarmup(async ([,,,x,z,,full])=>{
+  draws.push([x,z,full]);
+  if(!full){entered.resolve();await fence.promise;}
+ });
+ const stations=[[223,406,true],[399,708,true],[472,871,true],[483,879,true]];
+ if(quality==='high')stations.push([505,912,true]);
+ const expected=[...stations,[0,0,false]];
+ let resolved=false;
+ const pending=run().then(()=>{resolved=true;});
+ await entered.promise;assert.equal(resolved,false);assert.deepEqual(draws,expected);
+ fence.resolve();await pending;
+ assert.deepEqual(draws,expected);assert.deepEqual(lights,[false,true]);f.assertRestored();
+ const timeout=Error('Graphics warmup GPU completion timed out');
+ f.setWarmup(async ([,,,,,,full])=>{if(!full)throw timeout;});
+ await assert.rejects(run(),error=>error===timeout);
+ f.setWarmup(async ([,,,,,,full])=>{if(full)return;
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+ });
+ await assert.rejects(run(),/context lost/);f.assertRestored();
+ let covered=0;
+ f.setWarmup(async ([,,,,,,full])=>{assert(full);lost=++covered===stations.length;});
+ await assert.rejects(run(),/context lost/);assert.equal(covered,stations.length);f.assertRestored();
+});
+
 test('iPad High prepares patrol programs on return from berth after the model loads',async()=>{
  for(const quality of ['high','smooth']){
   const f=preparationViewFixture({quality,appleMetal:false,primeGameplay:false,warmCrossing:true,ipad:true,appleTouchGpu:true});
@@ -411,5 +633,43 @@ test('iPad High prepares patrol programs on return from berth after the model lo
    }else assert(!steps.includes('road-patrol'));
    f.assertRestored();
   }
+ }
+});
+
+test('native desktop High prepares the live road patrol at the covered berth and launch return',async()=>{
+ for(const options of [
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'smooth',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'ultra',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'automatic',appleMetal:true,warmCrossing:true,primeGameplay:false},
+  {quality:'high',appleMetal:false,warmCrossing:true,primeGameplay:false},
+  {quality:'high',appleMetal:true,warmCrossing:false,primeGameplay:false},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,softwareStartup:true},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,active:true},
+  {quality:'high',appleMetal:true,warmCrossing:true,primeGameplay:false,car:true}
+ ]){
+  const f=preparationViewFixture(options);
+  const expected=options.quality==='high'&&options.appleMetal&&options.warmCrossing&&!options.softwareStartup&&!options.active&&!options.car;
+  // The Metal approach includes partial views before the berth, then the
+  // welcome camera is restored twice. Only the first restore changes lights.
+  for(const [x,z,full,patrolView] of [
+   [210,370,false,false],[251,443,false,false],[264,468,false,false],[6,10,false,false],
+   [223,406,true,false],[399,708,true,true],[472,871,true,false],[483,879,true,false],
+   [0,0,false,true],[0,0,false,false]
+  ]){
+   const start=f.events.length;
+   await f.prepare(x,12,z,.51,true,full);
+   const steps=f.events.slice(start);
+   if(expected&&patrolView){
+    const select=steps.indexOf('road-patrol'),compile=steps.indexOf('traffic-programs',select);
+    assert(select>steps.indexOf('world')&&compile>select&&compile<steps.indexOf('warmup'));
+    assert.equal(steps.filter(e=>e==='road-patrol').length,1);
+   }else assert(!steps.includes('road-patrol'));
+   assert.equal(steps.filter(e=>e==='warmup').length,1);
+   assert(steps.indexOf('fence-complete')<steps.indexOf('view:end'));
+   f.assertRestored();
+  }
+  assert.equal(f.events.filter(e=>e==='road-patrol').length,expected?2:0);
+  assert.equal(f.events.filter(e=>e==='traffic-programs').length,expected?2:0);
  }
 });

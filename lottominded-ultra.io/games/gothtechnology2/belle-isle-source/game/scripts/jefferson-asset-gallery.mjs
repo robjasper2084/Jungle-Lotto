@@ -8,7 +8,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createCoopStaticServer} from './coop-static-server.mjs';
-import {launchGalleryBrowser, galleryRenderer, galleryNeedsMetal} from './gallery-renderer.mjs';
+import {launchGalleryBrowser, galleryRenderer, waitForGalleryFrame, galleryNeedsMetal} from './gallery-renderer.mjs';
 import {createNativeTouchSequence} from './native-touch-sequence.mjs';
 
 const game = resolve(import.meta.dirname, '..');
@@ -82,25 +82,7 @@ async function frameProof() {
   const before = await readFrames();
   assert.ok(Number.isFinite(before), 'Missing active-frame counter');
   await expect.poll(readFrames, {timeout: Math.min(60000, remaining())}).toBeGreaterThan(before + 2);
-  const fence = await page.locator('#game').evaluate(() => new Promise((resolveProof, reject) => {
-    const gl = document.querySelector('#game')?.getContext('webgl2');
-    if (!gl || gl.isContextLost()) return reject(Error('Real WebGL renderer unavailable'));
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), began = performance.now();
-    if (!sync) return reject(Error('GPU fence unavailable'));
-    gl.flush();
-    const poll = () => {
-      const status = gl.clientWaitSync(sync, 0, 0);
-      if (status === gl.CONDITION_SATISFIED || status === gl.ALREADY_SIGNALED) {
-        gl.deleteSync(sync);
-        return requestAnimationFrame(() => requestAnimationFrame(() => resolveProof({gpuFence: true, elapsedMs: performance.now() - began})));
-      }
-      if (status === gl.WAIT_FAILED || performance.now() - began > 60000) {
-        gl.deleteSync(sync); return reject(Error('GPU-frame proof failed or timed out'));
-      }
-      requestAnimationFrame(poll);
-    };
-    poll();
-  }));
+  const fence = await page.locator('#game').evaluate(waitForGalleryFrame);
   return {before, after: await readFrames(), ...fence};
 }
 
@@ -489,9 +471,11 @@ async function run() {
   }
   const url = new URL('http://127.0.0.1:' + server.address().port + '/');
   url.searchParams.set('profile', '1'); url.searchParams.set('jefferson-gallery', '1');
+  report.stage = 'welcome';
   await page.goto(url.href, {waitUntil: 'domcontentloaded'});
   await expect(page.locator('#welcome')).toHaveAttribute('data-state', 'ready', {timeout: Math.min(150000, remaining())});
   report.renderer = await galleryRenderer(page);
+  report.stage = 'OneWheel launch';
   const motion = page.locator('#startup-motion');
   if (await motion.getAttribute('aria-pressed') !== 'true') await motion.click();
   await page.locator('.cinema-ride-picker > summary').click();
@@ -499,6 +483,7 @@ async function run() {
   await page.getByRole('button', {name: 'Use this ride', exact: true}).click();
   await page.locator('#start').click();
   await expect(page.locator('body')).not.toHaveClass(/at-start/);
+  report.stage = 'settings';
   await openMenu(); await page.locator('#settings-open').click();
   if (await page.locator('#sky-cycle').isChecked()) await page.locator('#sky-cycle').uncheck();
   await page.locator('#sky-preset').selectOption('12');
@@ -506,10 +491,13 @@ async function run() {
   await page.locator('#fps').selectOption('60');
   await page.locator('#touch').check(); await page.locator('#joystick-mode').selectOption('fixed');
   await page.locator('[data-close="settings"]').click();
+  report.stage = 'on foot';
   await onFoot();
+  report.stage = 'Jefferson assets';
   report.initialState = await waitForAssets(); validateAssets(report.initialState);
   let anchor;
   for (const target of JEFFERSON_CAMERA_TARGETS) {
+    report.stage = 'route ' + target.id;
     budget('camera target ' + target.id);
     if (target.routeAnchor !== anchor) {
       await guideTo(target.routeAnchor); anchor = target.routeAnchor;
@@ -527,6 +515,7 @@ async function run() {
     routeEntry.completed = true; routeEntry.elapsedMs = elapsed() - routeEntry.beganMs;
     await save();
     await desktopRouteControls(false);
+    report.stage = 'capture ' + target.id;
     await capture(target, 'facade-corner', target.lookAt);
     if (target.captureDetails !== false) {
       const ground = target.groundY ?? 2;
@@ -534,6 +523,7 @@ async function run() {
       await capture(target, 'sign-area', target.signLookAt || [target.center[0], ground + Math.min(target.height * .65, 4), target.center[1]], true);
     }
   }
+  report.stage = 'pairing';
   report.finalState = await observe();
   report.inputReceipt = await page.evaluate(() => window.__jeffersonNativeInputReceipt());
   const counts = report.inputReceipt.counts;
@@ -547,6 +537,7 @@ await save();
 try {
   await Promise.race([run(), new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Eight-minute gallery deadline reached; no timeout extension is permitted')), remaining()); })]);
 } catch (error) {
+  report.failure = String(error).slice(0, 512);
   report.errors.push(error.stack || String(error));
   report.passed = false;
   if (page && !page.isClosed()) {
@@ -569,5 +560,10 @@ try {
 const escape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const cards = report.captures.map(c => '<article><h2>' + escape(c.id) + '</h2><p>' + escape(c.source) + '</p>' + (c.passed ? '<a href="' + escape(c.screenshot) + '"><img src="' + escape(c.screenshot) + '" alt="Actual game ' + escape(c.kind) + ' for ' + escape(c.buildingId) + '"></a>' : '<p>Capture did not complete.</p>') + '</article>').join('\n');
 await writeFile(resolve(output, 'index.html'), '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Jefferson actual game gallery</title><style>body{margin:2rem auto;padding:0 1rem;max-width:1100px;background:#12171b;color:#e9ecec;font:16px/1.5 system-ui}a{color:#9ed8fa}img{max-width:100%;height:auto}article{margin:2rem 0}pre{white-space:pre-wrap}</style><h1>Jefferson · ' + escape(variant + ' / ' + device) + '</h1><p>High Noon · actual browser game · ' + escape(report.renderer) + '</p><p>Native capture: ' + (report.passed ? 'completed' : 'failed / incomplete') + '. Visual fit requires inspection of these PNGs. The independent 90-second performance gates are unchanged.</p><p><a href="report.json">Full route, camera, asset, frame and error evidence</a></p>' + cards + '<h2>Errors</h2><pre>' + escape(report.errors.join('\n')) + '</pre></html>');
-console.log(JSON.stringify({passed: report.passed, variant, device, captures: report.captures.filter(c => c.passed).length, renderer: report.renderer, pairingComplete: report.pairing.complete, elapsedMs: report.elapsedMs, report: resolve(output, 'report.json')}, null, 2));
+const failure = report.passed ? undefined : {
+  stage: report.stage, error: report.failure, firstError: report.errors[0]?.slice(0, 512),
+  frames: report.failureState?.frames, buildings: report.failureState?.state?.assetStats?.buildings,
+  focused: report.failureState?.focused, visibility: report.failureState?.visibility,
+};
+console.log(JSON.stringify({passed: report.passed, variant, device, captures: report.captures.filter(c => c.passed).length, renderer: report.renderer, pairingComplete: report.pairing.complete, elapsedMs: report.elapsedMs, failure, report: resolve(output, 'report.json')}, null, 2));
 if (!report.passed) process.exitCode = 1;
