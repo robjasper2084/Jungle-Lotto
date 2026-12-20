@@ -7,8 +7,9 @@ The base is `upgrade-redesign` at `0fa632cb310e8a59a08386667dffe279644d7d73`. GP
 | Check | Result |
 | --- | --- |
 | Strict TypeScript with the game compiler settings | 871 source roots, zero diagnostics |
-| Controller, hoverbike controller and rider, and camera tests | 59 passed, including both glove contours and 21 lever positions on each side |
-| Running, rider matrix, EUC contact, camera and recovery tests | 14 passed. Two optional Linux timing tests skipped on Windows |
+| Controller, hoverbike controller and rider, camera and hero geometry tests | 63 passed, including both glove contours, 21 lever positions on each side and the original armored silhouette |
+| Running, rider matrix, EUC contact, camera and recovery tests | 15 passed, including the first shadow-to-cockpit frame after two view switches. Two optional Linux timing tests skipped on Windows |
+| Isolated Chromium WebGL 2 preview | 402 frames at 960 by 540 with the shipped models, test lighting and shadows, software rendering, no WebGL errors. The first view switch shows both boots. The 24 fps export is an offline render |
 | Native driver identity | The original runner is unchanged. The previously failing identity test passed separately |
 | Shoulder seams | 120 matched pairs across 240 poses through ±60° banks. Maximum measured gap 0 m. Maximum IK contact error 5.36 × 10⁻⁸ m |
 | Full-speed stance | Less than 1 mm of longitudinal ankle drift with normal and reduced motion |

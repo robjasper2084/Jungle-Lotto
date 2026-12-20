@@ -36,7 +36,11 @@ outgoingLight=diffuseColor.rgb*animeBand*animeShadow+vec3(.12,.18,.21)*animeRim;
    };toon.customProgramCacheKey=()=> 'reference-original-rider-anime-v1';materials.set(m,toon);return toon;});
   mesh.material=Array.isArray(mesh.material)?mapped:mapped[0];
   // Inflate after absolute shape keys so squeezing both levers cannot invert the ink.
-  const ink=new T.MeshBasicMaterial({color:0x171624,side:T.BackSide});ink.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <morphtarget_vertex>','#include <morphtarget_vertex>\ntransformed+=normal*.006;');};ink.customProgramCacheKey=()=> 'reference-rider-ink-v2';
+  const morph=!!mesh.morphTargetInfluences?.length;
+  const stage=morph?'#include <morphtarget_vertex>':'#include <begin_vertex>';
+  const ink=new T.MeshBasicMaterial({color:0x171624,side:T.BackSide});
+  ink.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace(stage,stage+'\ntransformed+=normal*.006;');};
+  ink.customProgramCacheKey=()=>morph?'reference-rider-ink-morph-v1':'reference-rider-ink-v1';
   let outline:T.Mesh;if(mesh instanceof T.SkinnedMesh){const skinned=new T.SkinnedMesh(mesh.geometry,ink);skinned.skeleton=mesh.skeleton;skinned.bindMode=mesh.bindMode;skinned.bindMatrix.copy(mesh.bindMatrix);skinned.bindMatrixInverse.copy(mesh.bindMatrixInverse);outline=skinned;}else outline=new T.Mesh(mesh.geometry,ink);
   if(mesh.morphTargetInfluences)outline.morphTargetInfluences=mesh.morphTargetInfluences;
   outline.name='Anime ink · '+mesh.name;outline.userData.referenceInk=true;outline.frustumCulled=false;outline.castShadow=false;outline.receiveShadow=false;mesh.add(outline);

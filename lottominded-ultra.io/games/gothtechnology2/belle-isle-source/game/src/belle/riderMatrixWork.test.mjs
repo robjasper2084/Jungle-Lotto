@@ -234,6 +234,36 @@ test('downward aim follows the real EUC and shows the skinned boots only while m
  }finally{hero.dispose();browser.restore();}
 });
 
+test('the first look-down frame replaces the preceding shadow pose once, including after a second switch',()=>{
+ const browser=browserFixture(),hero=actor(current),look=new current.UnicycleLook(hero);
+ try{
+  const palettes=new Set(look.legs.children.map(m=>m.skeleton));
+  assert(palettes.size>0);
+  for(const z of [4,16]){
+   hero.apply(pose({z:z-2}));
+   for(const s of palettes)s.update();
+   look.aim(hero,0,false);
+   hero.apply(pose({speed:12,z}));
+   const versions=new Map();
+   for(const s of palettes){
+    if(!s.boneTexture)s.computeBoneTexture();
+    versions.set(s,s.boneTexture.version);
+   }
+   look.aim(hero,1,true);
+   for(const s of palettes){
+    const i=s.bones.findIndex(b=>b.name==='LeftFoot');
+    assert(i>=0);
+    const matrix=new T.Matrix4().multiplyMatrices(s.bones[i].matrixWorld,s.boneInverses[i]);
+    assert.deepEqual(s.boneMatrices.slice(i*16,i*16+16),Float32Array.from(matrix.elements));
+    assert.equal(s.boneTexture.version,versions.get(s)+1);
+   }
+   hero.apply(pose({speed:12,z:z+.2}));
+   look.aim(hero,1,true);
+   for(const s of palettes)assert.equal(s.boneTexture.version,versions.get(s)+1);
+  }
+ }finally{hero.dispose();browser.restore();}
+});
+
 test('pickup loads the handle, routes the first boot around the case and stabilizes on both pedals',()=>{
  const browser=browserFixture(),hero=actor(current);
  try{

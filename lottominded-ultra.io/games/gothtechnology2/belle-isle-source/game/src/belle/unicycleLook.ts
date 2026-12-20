@@ -52,6 +52,8 @@ function firstPersonLegs(rider:T.Object3D){
  * lives for this frame only. ThreeRiderView restores the bind pose on apply. */
 export class UnicycleLook {
  readonly legs:T.Group;
+ private readonly palettes=new Set<T.Skeleton>();
+ private showing=false;
  private readonly target=new T.Vector3();
  private readonly delta=new T.Vector3();
  private readonly axis=new T.Vector3();
@@ -61,6 +63,7 @@ export class UnicycleLook {
  private readonly center=new T.Vector3();
  constructor(hero:Rig){
   this.legs=firstPersonLegs(hero.rider);
+  for(const mesh of this.legs.children)if(mesh instanceof T.SkinnedMesh)this.palettes.add(mesh.skeleton);
   hero.root.add(this.legs);
   this.chassis=hero.vehicle.getObjectByName('Upper_Chassis')??hero.vehicle;
   if(this.chassis instanceof T.Mesh){
@@ -78,6 +81,8 @@ export class UnicycleLook {
  }
  aim(hero:Rig,weight:number,first:boolean){
   this.legs.visible=first&&weight>0;
+  const entering=this.legs.visible&&!this.showing;
+  this.showing=this.legs.visible;
   if(weight<=0)return;
   this.chassis.localToWorld(this.target.copy(this.center));
   if(!hero.head)return;
@@ -89,6 +94,9 @@ export class UnicycleLook {
   this.bend(hero.neck,bend*.58);
   this.bend(hero.head,bend*.42);
   hero.head.updateWorldMatrix(true,true);
+  // Three's previous shadow pass can mark this shared skeleton current for
+  // the next color pass. Refresh once when switching to the legs-only skin.
+  if(entering)for(const skeleton of this.palettes)skeleton.update();
  }
  // At vertical, world up is parallel to the sightline. Turn the up vector
  // toward the road ahead to avoid a 180-degree flip through the nadir.
