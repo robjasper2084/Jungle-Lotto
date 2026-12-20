@@ -1,5 +1,19 @@
 # Belle Isle test evidence
 
+## M1 Ultra verification of #467 | 2026-12-20
+
+GPT-6 Codex tested the integrated game source for 288e8630 locally with all nine Pages flags on a physical M1 iPad (iPad13,4, iPadOS 27.0.1, Safari). The first attempt had no accessible tab and never launched. After a new tab opened, three timed rides finished. Each remained in Ultra with a 1791 × 1110 drawing buffer, 4× MSAA, 16× filtering, shadows, reflections and 4K architectural textures. The player stopped at the Newsboy statue for the last 22 seconds. The timer covers active gameplay, including that stop.
+
+| Run | Startup (s) | Active (s) | Moving (s) | FPS | p95 (ms) | Max (ms) | Launch |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| M1ReleaseB | 34.953 | 90.226 | 67.703 | 42.194 | 28 | 121 | Clean |
+| M1ReleaseC | 26.281 | 90.228 | 67.661 | 42.016 | 29 | 114 | Clean |
+| M1ReleaseD | 42.765 | 90.222 | 67.692 | 40.722 | 29 | 124 | One restart |
+
+No timed ride lost graphics or exceeded 250 ms per frame. The third launch included a WebKit GPU memory termination while preparing shadows before the timer. Startup time includes recovery. Settings were restored. Three consecutive clean starts remain unverified. On the RTX 3080, two local 90-second desktop runs averaged 44.32 and 48.78 FPS. They exceeded 250 ms on 11 and 5 frames, respectively. Desktop stalls remain unresolved.
+
+The historical route tests now reconstruct the five changed inputs from 80ebeddb. The checks cover all 32 edited sections and unexpected trailing data. TypeScript and 202 tests across the nine affected files and four related runtime test files passed. This follow-up changes only tests, their data and these results. The measurements above use the unchanged game code from #467.
+
 ## M1 Safari startup integration | 2026-12-20
 
 GPT-6 Codex integrated the Safari changes on 80ebeddb, retaining the new road fleet, the separate race boat path and animated boat pilots. The pre-merge production-mode code build used all nine Pages flags. TypeScript passed. The focused suite had 416 passes, two optional skips and three missing-model failures. After restoring the exact pilot fixture, all four tests in that file passed. The iPad measurements below cover the earlier branch and do not certify this integration.

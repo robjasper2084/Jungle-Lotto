@@ -1,4 +1,88 @@
 {
+  "m1SafariVerification20261220": {
+    "date": "2026-12-20",
+    "model": "GPT-6 Codex",
+    "merge": "288e8630d1832cc6ad224262cdcea32e7f29cafd",
+    "tested": "Local production flags, release source, physical M1 iPad Safari",
+    "device": "iPad13,4",
+    "iPadOS": "27.0.1",
+    "entry": "assets/main-mDJPgPsx.js",
+    "sourceFingerprint": "20a541dfe533063c7311a57f8ed5f6b432a38688a74570a1d4b3fa3e1a313523",
+    "quality": "Ultra, 1791x1110, 4x MSAA, 16x filtering, 4K architectural textures, shadows and reflections",
+    "rides": [
+      {
+        "file": "M1ReleaseB",
+        "playable": 34.953,
+        "active": 90.226,
+        "moving": 67.703,
+        "observedFPS": 42.194,
+        "p95": 28,
+        "max": 121,
+        "over250": 0,
+        "startupRetry": false,
+        "contextLossesDuringRide": 0,
+        "checkpoints": 9,
+        "restored": true
+      },
+      {
+        "file": "M1ReleaseC",
+        "playable": 26.281,
+        "active": 90.228,
+        "moving": 67.661,
+        "observedFPS": 42.016,
+        "p95": 29,
+        "max": 114,
+        "over250": 0,
+        "startupRetry": false,
+        "contextLossesDuringRide": 0,
+        "checkpoints": 9,
+        "restored": true
+      },
+      {
+        "file": "M1ReleaseD",
+        "playable": 42.765,
+        "active": 90.222,
+        "moving": 67.692,
+        "observedFPS": 40.722,
+        "p95": 29,
+        "max": 124,
+        "over250": 0,
+        "startupRetry": true,
+        "contextLossesDuringRide": 0,
+        "checkpoints": 9,
+        "restored": true
+      }
+    ],
+    "startup": {
+      "attemptA": "No active test tab, no launch",
+      "thirdTimedRide": "WebKit GPU high-water termination at 16:07:50 EST, 506803 KB, before the timer. Recovered.",
+      "consecutiveCleanStarts": false
+    },
+    "desktopRTX3080": [
+      {
+        "active": 90.2006,
+        "fps": 44.32,
+        "p95": 49.9,
+        "over250": 11,
+        "max": 383
+      },
+      {
+        "active": 90.184,
+        "fps": 48.78,
+        "p95": 33.4,
+        "over250": 5,
+        "max": 516.7
+      }
+    ],
+    "replayChecks": {
+      "affectedFiles": 9,
+      "runtimeTestFiles": 4,
+      "testsPassed": 202,
+      "types": true,
+      "sourceFiles": 5,
+      "mutatedSections": 32
+    }
+  },
   "m1SafariPages20261220": {
     "model": "GPT-6 Codex",
     "date": "2026-12-20",
