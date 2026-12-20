@@ -1,4 +1,49 @@
 {
+  "eucHeroMotion20261220": {
+    "model": "GPT-6 Codex",
+    "riderSource": "72085b2a",
+    "base": "c08ebbc8",
+    "platform": "Chrome on Windows, NVIDIA RTX 3080, local asset handler via Playwright, synthetic GPS",
+    "physicalDeviceCertified": false,
+    "seconds": 90,
+    "runs": [
+      {
+        "device": "desktop",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "quality": "High",
+        "portraitFixes": false,
+        "frames": 5382,
+        "p95Ms": 16.8,
+        "over250Ms": 0,
+        "metres": 1243.02,
+        "gpsPassed": true
+      },
+      {
+        "device": "phone",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "quality": "Smooth",
+        "portraitFixes": true,
+        "frames": 5397,
+        "p95Ms": 16.8,
+        "over250Ms": 0,
+        "metres": 1243.02,
+        "gpsPassed": true
+      }
+    ]
+  },
+  "raceDayStartup20261220": {
+    "model": "GPT-6 Codex",
+    "source": "15e3581b",
+    "hardware": "Windows Chrome D3D11 RTX 3080",
+    "method": "Local Pages-mode build, reduced motion High Onewheel, film playback tested separately",
+    "seconds": 90, "frames": 5246, "p95Ms": 16.8, "over250Ms": 0
+  },
   "localUltraM1Weather20261215": {
     "model": "GPT-6 Codex",
     "hardware": "Physical iPad13,4, iPadOS 27.0.1, Safari",

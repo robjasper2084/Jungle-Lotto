@@ -1,45 +1,12 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Race Day • Belle Isle Explorer</title>
-<style>
-*{box-sizing:border-box}html{background:#050d10;color:#fff7e3;color-scheme:dark;font-family:Arial,sans-serif}body{margin:0;min-height:100dvh;display:grid;place-content:center}main{width:min(100vw,161vh,1540px);padding:clamp(10px,2vw,30px)}header,.bar,.chapters{display:flex;align-items:center;gap:16px}header{justify-content:space-between;margin-bottom:15px}header span,.eyebrow,.card b{font:600 clamp(9px,1vw,12px) Arial;letter-spacing:.2em;text-transform:uppercase;color:#e0bd83}header b{font-size:12px;letter-spacing:.15em;text-transform:uppercase}
-#screen{position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;overflow:hidden;container-type:inline-size;cursor:pointer;background:#091b21;box-shadow:0 12px 55px #0008}#screen:fullscreen{width:100vw;height:100dvh;object-fit:contain}video,.cover,#veil,#mist{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:contain}video{opacity:0}#veil{background:#061419;opacity:0}#mist{background:linear-gradient(0deg,#020a11bb,transparent 31%);opacity:0}
-.cover{display:flex;flex-direction:column;justify-content:center;padding-left:8%;background:radial-gradient(ellipse at 78% 35%,#245359,#0d242b 57%,#08151c)}.map{position:absolute;right:1%;top:11%;width:61%;filter:drop-shadow(0 5px 22px #0008);transform:rotate(-10deg)}.cover h1{position:relative;margin:1cqw 0 .5cqw;font:italic 400 10cqw/.97 Georgia;letter-spacing:-.06em}.cover h2{font-size:1.4cqw;letter-spacing:.66em;margin:.8cqw 0 4cqw .6cqw}.eyebrow{font-size:1.15cqw;letter-spacing:.3em;margin-left:.5cqw}#big{z-index:5;position:absolute;bottom:10%;left:8.5%;font-size:1.45cqw;letter-spacing:.045em;background:#edce94;color:#091b21;padding:1.15cqw 2.2cqw;border-radius:100px;font-weight:bold}
-.card{pointer-events:none;position:absolute;bottom:9%;left:7%;right:7%;opacity:0;text-shadow:0 2px 14px #000}.card b{font-size:1.23cqw}.card div{font:italic 3.1cqw Georgia;margin-top:.6cqw}.bar{margin:18px 0 13px;gap:12px;font-size:12px;font-variant-numeric:tabular-nums}button,a{appearance:none;cursor:pointer;background:none;color:inherit;font:inherit;border:0;padding:0;text-decoration:none}button:hover,a:hover,.here{color:#edc284!important}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #e0bd83;outline-offset:4px}#play,#expand{min-width:34px;font-size:17px;line-height:32px}input{accent-color:#dfbc80;min-width:10px;flex:1;cursor:pointer}#vol{max-width:76px}.chapters{border-top:solid 1px #ffffff28;padding:15px 0;gap:clamp(12px,2.4vw,42px);color:#c1ceca;font-size:13px;flex-wrap:wrap}.chapters a{margin-left:auto;color:#e4c996}.chapters small{font:11px monospace;opacity:.68;margin-right:6px}#msg{color:#f4d698;font:14px/1.4 Arial}#msg:empty{display:none}[hidden]{display:none!important}
-@media(max-width:660px){.chapters small,#vol,#total,header span{display:none}.bar{gap:5px}.chapters{font-size:12px;gap:12px}.chapters a{margin-left:0}#big{font-size:2.6cqw;padding:1.6cqw 3.5cqw}.cover h1{font-size:11cqw}.eyebrow,.card b{font-size:1.8cqw}.card div{font-size:4cqw}}
-
-body{overflow-x:hidden}main{width:min(100vw,calc((100dvh - 160px)*1.77778),1560px);min-width:min(100vw,320px);padding:8px 12px}
-video{opacity:1}#poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#big{font-size:clamp(12px,1.4cqw,20px);z-index:3}
-#screen:fullscreen{background:#000;width:100%;height:100%;display:grid;place-items:center}
-@media(max-width:660px){main{width:100vw;padding:8px}.chapters{column-gap:15px;row-gap:16px}.chapters button{padding:5px 0}header b{font-size:10px}}
-@media(max-height:450px){header,.chapters{display:none}main{width:min(100vw,calc((100dvh - 58px)*1.77778));padding:0}.bar{margin:5px}}
-</style>
-<main><header><b>Belle Isle Explorer</b><span>Detroit, Michigan &nbsp; / &nbsp; Remastered</span></header>
-<div id="screen">
-<video playsinline preload="metadata" src="https://github.com/robjasper2084/Jungle-Lotto/releases/download/belle-isle-race-day-20261215/Race-Day.mp4" poster="https://github.com/robjasper2084/Jungle-Lotto/releases/download/belle-isle-race-day-20261215/Race-Day-Cover.jpg"></video>
-<button id="big">▶ &nbsp; Play film</button></div>
-<div class="bar"><button id="play" aria-label="Play">▶</button><time>0:00</time><input id="seek" type="range" min="0" max="355" value="0" step=".01" aria-label="Film time"><span id="total">5:55</span><input id="vol" type="range" min="0" max="1" value=".88" step=".01" aria-label="Volume"><button id="expand" aria-label="Full screen">⛶</button></div>
-<nav class="chapters"><button data-t="0"><small>0:00</small>Sunrise</button><button data-t="87"><small>1:27</small>River</button><button data-t="141"><small>2:21</small>Dive</button><button data-t="194"><small>3:14</small>Race</button><button data-t="233"><small>3:53</small>Flight</button><button data-t="321"><small>5:21</small>Dusk</button><a href="https://github.com/robjasper2084/Jungle-Lotto/releases/download/belle-isle-race-day-20261215/Race-Day.mp4" download>Download film</a><a href="https://github.com/robjasper2084/Jungle-Lotto/releases/download/belle-isle-race-day-20261215/Race-Day-Remastered.mp3" download>Save audio ↓</a></nav>
-<p id="msg" role="status"></p></main>
-<script>
-const q=s=>document.querySelector(s),film=q('video'),stage=q('#screen'),play=q('#play'),big=q('#big'),seek=q('#seek'),chap=[...document.querySelectorAll('[data-t]')];
-const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
-function refresh(){
- const t=film.currentTime;
- seek.value=t;q('time').textContent=clock(t);seek.setAttribute('aria-valuetext',clock(t));
- for(let k=0;k<chap.length;k++)chap[k].classList.toggle('here',+chap[k].dataset.t<=t&&(!chap[k+1]||+chap[k+1].dataset.t>t));
-}
-function start(){film.play().catch(e=>{if(e.name!=='AbortError')q('#msg').textContent='Playback could not start. Try the Download film link.'})}
-function toggle(){if(film.paused){if(film.ended)film.currentTime=0;start()}else film.pause()}
-function jump(t){film.currentTime=Math.max(0,Math.min(film.duration||355,t));big.hidden=true;refresh()}
-film.onplay=()=>{play.textContent='Ⅱ';play.setAttribute('aria-label','Pause');big.hidden=true};
-film.onpause=()=>{play.textContent='▶';play.setAttribute('aria-label','Play');refresh()};
-film.onended=()=>{big.textContent='↻  Replay film';big.hidden=false};
-film.onloadedmetadata=()=>{const t=Number(new URLSearchParams(location.search).get('t'));if(t>0&&t<355)jump(t)};
-film.ontimeupdate=film.onseeked=refresh;
-play.onclick=stage.onclick=toggle;seek.oninput=()=>jump(+seek.value);film.volume=+q('#vol').value;q('#vol').oninput=e=>film.volume=+e.target.value;
-chap.forEach(b=>b.onclick=()=>{jump(+b.dataset.t);start()});
-q('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen?stage.requestFullscreen():film.webkitEnterFullscreen?.();
-document.onkeydown=e=>{if(e.target.matches('input,button,a'))return;if(e.key===' '){e.preventDefault();toggle()}else if(e.key==='ArrowLeft')jump(film.currentTime-5);else if(e.key==='ArrowRight')jump(film.currentTime+5)};
-refresh()
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race Day · Belle Isle Explorer</title>
+  <meta http-equiv="refresh" content="0;url=../../games/gothtechnology2/arcade/belle-isle-explorer/?story=race-day">
+</head>
+<body>
+  <a href="../../games/gothtechnology2/arcade/belle-isle-explorer/?story=race-day">Open Race Day in Belle Isle Explorer</a>
+</body>
+</html>

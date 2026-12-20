@@ -81,6 +81,12 @@ const report={
 };
 const isAtlas=url=>/\/ride-thumbnails(?:-[^/.]+)?\.webp$/.test(new URL(url).pathname);
 const isModel=url=>/\.(?:glb|gltf)(?:\.gz)?$/.test(new URL(url).pathname);
+// GitHub redirects the movie to an extensionless signed URL. Classify the
+// request by its public source and keep the signed URL out of failure logs.
+function sourceUrl(request){
+ while(request.redirectedFrom())request=request.redirectedFrom();
+ return request.url();
+}
 const isMedia=url=>/\.(?:mp4|webm)$/.test(new URL(url).pathname);
 const relativeUrl=(url,origin)=>{try{const value=new URL(url);return value.origin===origin?value.pathname+value.search:value.protocol==='data:'?'data:embedded':url;}catch{return String(url);}};
 // Vite also requests the .webp?import&url JavaScript module. It is not an image
@@ -179,7 +185,7 @@ async function runCase({name,viewport,mobile,reducedMotion}){
   if(/\/src\/belle\/(?:main|world)\.ts$/.test(new URL(request.url()).pathname))record.runtimeModules.push(relativeUrl(request.url(),origin));
  });
  page.on('response',response=>{
-  if(response.status()>=400)record.errors.push('HTTP '+response.status()+' '+relativeUrl(response.url(),origin));
+  if(response.status()>=400)record.errors.push('HTTP '+response.status()+' '+relativeUrl(sourceUrl(response.request()),origin));
   if(isAtlas(response.url())){
    const responsePhase=phase;
    responseJobs.push(response.allHeaders().then(headers=>record.atlasResponses.push({phase:responsePhase,url:relativeUrl(response.url(),origin),resourceType:response.request().resourceType(),status:response.status(),
@@ -187,8 +193,8 @@ async function runCase({name,viewport,mobile,reducedMotion}){
   }
  });
  page.on('requestfailed',request=>{
-  const message=request.failure()?.errorText||'unknown',expected=closing||(allowMediaAbort&&isMedia(request.url())&&/ABORT/i.test(message));
-  record.failedRequests.push({phase,url:relativeUrl(request.url(),origin),message,expected});
+  const message=request.failure()?.errorText||'unknown',expected=closing||(allowMediaAbort&&isMedia(sourceUrl(request))&&/ABORT/i.test(message));
+  record.failedRequests.push({phase,url:relativeUrl(sourceUrl(request),origin),message,expected});
  });
  const summary=page.locator('.cinema-ride-picker > summary');
  const activate=async locator=>{if(mobile)await locator.tap();else await locator.press('Enter');};
@@ -197,6 +203,10 @@ async function runCase({name,viewport,mobile,reducedMotion}){
   if(reducedMotion==='no-preference'){
    await page.waitForSelector('#welcome.film-visible .loading-film',{state:'visible',timeout:30000});
    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.cinema-title')).opacity==='1');
+   await page.waitForFunction(()=>{
+    const film=document.querySelector('video.loading-film.race-day-master');
+    return film?.currentTime>0&&!film.paused&&film.muted&&!film.error&&film.duration===355;
+   });
   }
   assert.equal(await summary.isVisible(),true,'the chooser summary is visible during loading media');
   record.beforeReady=await snapshot(page);

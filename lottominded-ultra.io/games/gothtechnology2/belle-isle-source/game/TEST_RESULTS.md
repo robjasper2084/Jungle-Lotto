@@ -1,5 +1,19 @@
 # Belle Isle test evidence
 
+## Hero and electric unicycle release · 2026-12-20
+
+GPT-6 Codex tested the 22 rider files from 72085b2a with the Race Day opening from c08ebbc8. TypeScript produced zero diagnostics across 900 source roots. The six targeted test runs passed 170 checks, with three optional CPU benchmarks skipped on Windows. In Chrome, looking down at 39 mph showed the chassis, both boots and the pedals. Looking back up returned to the road. Starting at rest, the hero stepped off, remounted, stepped off again and ran.
+
+The 90-second High desktop ride passed with 5,382 frames, a 16.8 ms p95 and no stalls above 250 ms. The initial phone run exposed zoom controls covering the map. Moving both 44 px targets beside the map restored zoom and map access at portrait widths of 320, 360, 390, 430 and 820 px. A second run found Sprint Lock covering the center of the movement area. The portrait default now reserves room for thumb movement. The 390 × 844 rerun passed with 5,397 frames, a 16.8 ms p95 and no stalls above 250 ms. Both runs passed GPS off, marker and follow with synthetic positions.
+
+Chrome used the Windows RTX 3080. The original test driver ran with local assets served in memory by the existing static handler because loopback navigation was blocked. An initial attempt missed the isolated GPS context. The rerun served both contexts. The desktop measurement preceded the portrait-only CSS changes. Phone results describe viewport emulation. Physical iPad testing and public deployment are separate checks.
+
+## Race Day startup · 2026-12-20
+
+GPT-6 Codex tested the production-mode game with the Pages configuration, the published Race Day MP4 and the existing island assets. TypeScript passed, as did 57 startup, opening and stability tests. Chrome played the 355-second master muted on launch. Enabling sound, pausing, resuming past 23 seconds and skipping released the video and sound control. The startup browser suite passed on desktop and both reduced-motion phone viewports after following the original request across GitHub media redirects.
+
+A first run on an earlier preview timed out reopening the ride menu. The final runtime at 15e3581b completed the 90-second High Onewheel ride on Windows RTX 3080 with 5,246 frames, 16.8 ms p95 and zero frame gaps above 250 ms. The driving test uses reduced motion. The film playback check ran separately. These observations cover desktop Chrome and viewport emulation only.
+
 ## M1 iPad weather and sky verification · 2026-12-15
 
 GPT-6 Codex ran 90-second Onewheel rides on a physical iPad13,4 in Safari on iPadOS 27.0.1. Private builds used the Pages flags and public game assets. All 24 original Vite JavaScript and CSS assets matched the public hashes. The local HTML lacked the Pages music destination. A local SHA-256 implementation verified the GLBs on HTTP. All rides used Ultra with the 60 FPS cap, 1791 × 1110 drawing buffer at startup, full adaptive scale, shadows and all three Ultra architecture textures. The test restored the saved settings.
