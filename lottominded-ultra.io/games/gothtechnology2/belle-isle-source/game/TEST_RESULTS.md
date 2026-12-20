@@ -7,11 +7,12 @@ The base is `upgrade-redesign` at `0fa632cb310e8a59a08386667dffe279644d7d73`. GP
 | Check | Result |
 | --- | --- |
 | Strict TypeScript with the game compiler settings | 871 source roots, zero diagnostics |
-| Controller, hoverbike controller and rider, running and camera tests | 61 passed |
-| Rider matrix, EUC contact, camera and recovery tests | 9 passed. Two optional Linux timing tests skipped on Windows |
+| Controller, hoverbike controller and rider, and camera tests | 59 passed, including both glove contours and 21 lever positions on each side |
+| Running, rider matrix, EUC contact, camera and recovery tests | 14 passed. Two optional Linux timing tests skipped on Windows |
+| Native driver identity | The original runner is unchanged. The previously failing identity test passed separately |
 | Shoulder seams | 120 matched pairs across 240 poses through ±60° banks. Maximum measured gap 0 m. Maximum IK contact error 5.36 × 10⁻⁸ m |
 | Full-speed stance | Less than 1 mm of longitudinal ankle drift with normal and reduced motion |
-| Pickup and return | Both sides, case clearance, wrist contact, overhead obstacles, partial-roll recovery and a 10 m/s forward spill |
+| Pickup and return | Both sides, case clearance, wrist contact, partial-roll recovery, a 10 m/s forward spill, a raised rail at 18 m/s with replay restore, blocked walks, changed ground and blocked mounts |
 | First person | Portrait and landscape projection checks through ±0.42 rad of bank. CPU geometry previews checked wheel visibility and the lower-body cut |
 
 Use V to enter first person on the EUC. Look down by dragging, using the enabled gyro, or holding Page Down. Hold Page Up to look up. F dismounts or starts a nearby pickup. R starts recovery. For a distant spill the return path must clear ground and obstacle checks. An unsafe path retains the rescue behavior.

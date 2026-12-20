@@ -77,7 +77,7 @@ export class RideController {
   restoreState(state:ReturnType<RideController['captureState']>){
     if(state.version!==1)throw new Error('Incompatible controller state');
     const fields=state.fields as Record<string,any>;
-    if(fields.fallMotion?.initial&&!this.fallMotion)this.fallMotion=new FallMotion(fields.fallMotion.initial,fields.crashCause);
+    if(fields.fallMotion?.initial)this.fallMotion=new FallMotion(fields.fallMotion.initial,fields.crashCause);
     const decode=(v:any):any=>v&&typeof v==='object'?v.__undefined===true?undefined:v.__map?new Map(v.__map.map(([k,x]:[string,unknown])=>[k,decode(x)])):Array.isArray(v)?v.map(decode):Object.fromEntries(Object.entries(v).map(([k,x])=>[k,decode(x)])):v;
     const restore=(target:any,source:any)=>{for(const [k,v] of Object.entries(source)){const current=target[k];if(v&&typeof v==='object'&&!(v as any).__undefined&&!(v as any).__map&&current&&typeof current==='object'&&Object.getPrototypeOf(current)!==Object.prototype){restore(current,v);}else target[k]=decode(v);}};
     restore(this,fields);
@@ -174,9 +174,14 @@ export class RideController {
     if(this.recoveryAge>=0){
       this.recoveryAge+=dt;
       if(this.returnPlan){
-        if(stepFallReturn(this.returnPlan,this.recoveryRest!,this.recoveryAge,p,this.terrain))this.finishRecovery();
+        const result=stepFallReturn(this.returnPlan,this.recoveryRest!,this.recoveryAge,p,this.terrain,this.ground);
+        if(result==='blocked')this.returnPlan=undefined;
+        if(result!=='moving')this.finishRecovery();
       }else{
-        getUpPose(this.recoveryRest!,this.recoveryAge/1.8,p,true);p.speed=0;
+        const rest=this.recoveryRest!;
+        // With no clear route to a distant wheel, rise in place for rescue.
+        const nearby=Math.hypot(rest.crashForward-rest.wheelCrashForward,rest.crashLateral-rest.wheelCrashLateral)<1.1;
+        getUpPose(rest,this.recoveryAge/1.8,p,nearby);p.speed=0;
         if(this.recoveryAge>=1.8)this.finishRecovery();
       }
       return;
@@ -205,10 +210,11 @@ export class RideController {
         // tucked volumes so a rail cannot slip between the two postures.
         const direction={x:x/length,y:0,z:z/length};
         const radius=body?.32+.13*p.crashRelease:.25;
-        let clear=length;
+        const fall=this.fallMotion!,key=body?'bodyLimit':'wheelLimit';
+        let clear=Math.min(length,fall[key]??length);
         const check=(height:number)=>{
           const hit=this.terrain.raycastObstacle({x:p.x,y:p.y+height,z:p.z},direction,clear+radius,radius);
-          if(hit!==null)clear=clamp(hit-radius,0,clear);
+          if(hit!==null&&hit-radius<clear)fall[key]=clear=clamp(hit-radius,0,clear);
         };
         if(body){
           const rise=1-p.crashContact;

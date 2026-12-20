@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {animeRider} from './referenceActors.ts';
 import {HoverControls} from './hoverControls.ts';
 import {HoverController,type HoverInput} from './hoverController.ts';
 import type {ParkTerrain} from './terrain.ts';
@@ -269,7 +270,13 @@ test('fitted wrist IK and split shoulder skin stay continuous under opposing ext
 
 test('both glove views respond to throttle and levers, hold on pause and release without drift',async()=>{
  const {model,step,controls,cockpit,rig,controller}=await actualRider(true);
+ animeRider(model.getObjectByName('HeroRoot')!);
  const gloves=model.getObjectByName('Hero_Arms') as T.SkinnedMesh;
+ const ink=gloves.children.find(o=>o.userData.referenceInk) as T.SkinnedMesh;
+ assert.equal(ink.morphTargetInfluences,gloves.morphTargetInfluences,'the glove outline follows both hands');
+ const shader={vertexShader:T.ShaderLib.basic.vertexShader};
+ (ink.material as T.Material).onBeforeCompile(shader as T.WebGLProgramParametersWithUniforms,{} as T.WebGLRenderer);
+ assert(shader.vertexShader.indexOf('transformed+=normal*.006;')>shader.vertexShader.indexOf('#include <morphtarget_vertex>'));
  const hand=(side:string)=>model.getObjectByName('Fitted grip '+side)!.children.find(c=>(c as T.Mesh).morphTargetInfluences?.length) as T.Mesh;
  for(const side of ['left','right']){
   const fp=hand(side),index=gloves.morphTargetDictionary![side];
@@ -316,4 +323,17 @@ test('bank alone flexes the inside elbow, extends the outside and drives both co
  const neutral=pose(0),left=pose(.34),right=pose(-.34),reduced=pose(.34,true);
  assert(left[1]-left[0]>.15&&right[0]-right[1]>.15);
  assert(reduced.every((v,i)=>Math.abs(v-neutral[i])<.005));
+});
+
+test('fitted clutch and brake tips clear the rubber through their full stroke',async()=>{
+ const {model,controls}=await actualRider(true);
+ for(let i=0;i<=20;i++){
+  controls.update(1/60,{throttle:0,clutch:i/20,brake:i/20},true);
+  for(const [lever,name] of [[controls.clutch,'Grip_L'],[controls.brake,'Grip_R']] as const){
+   const grip=model.getObjectByName(name)!;
+   const cap=lever.children.find(o=>(o as T.Mesh).geometry instanceof T.SphereGeometry)!;
+   const local=grip.worldToLocal(cap.getWorldPosition(new T.Vector3()));
+   assert(Math.hypot(local.y,local.z)>.022+.019+.001,name+' lever tip intersects the grip');
+  }
+ }
 });

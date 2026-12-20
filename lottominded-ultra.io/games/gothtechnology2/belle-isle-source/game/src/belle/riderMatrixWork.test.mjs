@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './heroRun.test.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -305,7 +306,7 @@ test('EUC fall sweeps use unit directions and cover raised obstacles during sepa
   }};
   const core=new current.RideCore(barrier,{spawn:{position:{x:0,y:2,z:0},headingY:0}});
   core.controller.knockOff('collision',{speed,vx:0,vz:speed});
-  for(let i=0;i<18;i++){
+  for(let i=0;i<180;i++){
    core.advance(1/60);
    assert(Math.hypot(core.current.crashLateral,core.current.crashForward)<=.061);
   }
@@ -345,4 +346,54 @@ test('a fast spill returns on foot before gripping the wheel, without pulling it
   assert.equal(core.current.footMode,0);
   assert(Math.abs(core.current.z-wheelZ)<.001);
  }finally{hero.dispose();browser.restore();}
+});
+
+test('a tucked rider cannot regain the distance lost against a rail, even after a replay seek',()=>{
+ const rail={...terrain,raycastObstacle(o,d,range){
+  const hit=(.60-o.z)/d.z;
+  return o.y>3.4&&hit>0&&hit<=range?hit:null;
+ }};
+ const spawn={position:{x:0,y:2,z:0},headingY:0};
+ const core=new current.RideCore(rail,{spawn});
+ core.controller.knockOff('collision',{speed:18,vx:0,vz:18});
+ for(let i=0;i<26;i++)core.advance(1/60);
+ const replay=new current.RideCore(rail,{spawn});
+ replay.controller.restoreState(JSON.parse(JSON.stringify(core.controller.captureState())));
+ for(let i=0;i<160;i++){
+  core.advance(1/60);replay.advance(1/60);
+  assert(core.current.crashForward<=.16,'shoulder remains on the near side of the rail');
+  assert.equal(core.current.crashForward,replay.current.crashForward);
+ }
+ assert(core.current.wheelCrashForward>.7,'the wheel still passes under the high rail');
+});
+
+test('recovery rechecks the walk and mount against new obstructions and unsafe ground',()=>{
+ for(const reason of ['wall','drop','mount','initial']){
+  let changed=false;
+  const world={...terrain,raycastObstacle(o,d,range){
+    if(!changed||reason==='drop'||d.z>=0)return null;
+    if(reason==='mount')return .15;
+    const hit=(3-o.z)/d.z;
+    return hit>=0&&hit<=range?hit:null;
+   },sampleGround(x,z,out){
+    terrain.sampleGround(x,z,out);
+    if(changed&&reason==='drop'&&z<=3&&z>2.6)out.height-=2;
+    return out;
+   }};
+  const core=new current.RideCore(world,{spawn:{position:{x:0,y:2,z:0},headingY:0}});
+  core.controller.knockOff('collision',{speed:10,vx:0,vz:10});
+  for(let i=0;i<180;i++)core.advance(1/60);
+  for(let i=0;i<810&&core.controller.crashed;i++){
+   if(reason==='mount'?core.current.footMode===3:reason==='initial'||i>=160)changed=true;
+   core.advance(1/120,{reset:i===0});
+   if(changed&&core.controller.crashed&&reason!=='mount'){
+    const p=core.current;
+    assert(p.z+p.crashForward>3,reason+' must stop the return on the near side');
+   }
+  }
+  assert(changed&&!core.controller.crashed);
+  assert.equal(core.current.z,0,'recover at saved point');
+  assert.equal(core.renderPose.z,0,'never interpolate through an obstruction');
+  assert.equal(core.renderPose.crashForward,0);
+ }
 });

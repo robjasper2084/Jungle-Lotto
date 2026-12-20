@@ -21,6 +21,10 @@ export function fallCameraOffset(p:RidePose){
 
 /** Authored crash phases, sampled at simulation time; existing collision stays authoritative. */
 export class FallMotion {
+  // The authored curves describe free motion from the original impact point.
+  // A later change of posture must not restore travel lost at a contact.
+  bodyLimit:number|null=null;
+  wheelLimit:number|null=null;
   readonly kind:CrashKind;
   readonly initial:RidePose;readonly side:number;readonly direction:number;readonly severity:number;
   readonly forwardFall:boolean;readonly contactTime:number;age=0;

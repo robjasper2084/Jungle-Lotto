@@ -22,7 +22,8 @@ export class HoverControls{
   const sleeve=model.getObjectByName('Rotating throttle sleeve');
   const mark=add(new T.BoxGeometry(.14,.005,.009),metal,sleeve??this.throttle);mark.position.set(0,sleeve?.023:.038,0);
   for(const [side,lever] of [[-1,this.clutch],[1,this.brake]] as const){
-   lever.name=side<0?'Working clutch lever':'Working brake lever';lever.position.set(side*.34,fitted?.188:.16,fitted?-.21:.055);bars.add(lever);
+   // Allow the 19 mm end cap to clear the angled 22 mm grip at full squeeze.
+   lever.name=side<0?'Working clutch lever':'Working brake lever';lever.position.set(side*.34,fitted?.188:.16,fitted?-.196:.055);bars.add(lever);
    add(tube([[0,0,0],[side*.09,-.008,.065],[side*.22,-.014,.055]],.012),metal,lever);
    const cap=add(new T.SphereGeometry(.019,6,4),metal,lever);cap.position.set(side*.22,-.014,.055);
    const anchor=model.getObjectByName(side<0?'Grip_L':'Grip_R');if(anchor)this.grips.push({anchor,rest:anchor.quaternion.clone()});
