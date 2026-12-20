@@ -65,13 +65,26 @@ export async function warmTextureList(renderer:TextureInitializer,textures:Itera
 }
 /** Material maps and ShaderMaterial uniform textures. Realistic surface maps that
  * exist only inside onBeforeCompile are warmed by their own asset loader. */
-export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal){
+export async function warmObjectTextures(renderer:TextureInitializer,root:Object3D,signal?:AbortSignal,deferEmpty?:ReadonlySet<Object3D>,submerged?:ReadonlySet<object>){
  if(!renderer.initTexture)return 0;
  const textures=new Set<Texture>();const add=(v:unknown)=>{if(v&&typeof v==='object'&&(v as Texture).isTexture)textures.add(v as Texture);};
  const inspected=new Set<object>();
- root.traverse(object=>{const material=(object as Object3D&{material?:object|object[]}).material;
+ root.traverse(object=>{
+  // A land launch may leave only the explicitly nominated, unused aquatic
+  // pools cold. Keep all material bindings intact. Any other owner of a
+  // shared map still requests it and subsequent water warmups use no filter.
+  if(deferEmpty?.has(object)&&!object.visible&&'count' in object&&object.count===0)return;
+  const material=(object as Object3D&{material?:object|object[]}).material;
   for(const m of material?(Array.isArray(material)?material:[material]):[]){
-   if(inspected.has(m))continue;inspected.add(m);
+   if(inspected.has(m))continue;
+   // Hidden material owners do not count as inspected. A visible sibling
+   // sharing the material or its texture must still upload it on this pass.
+   if(submerged?.has(m)){
+    let owner:Object3D|null=object;
+    while(owner&&owner.visible&&owner!==root)owner=owner.parent;
+    if(owner&&!owner.visible)continue;
+   }
+   inspected.add(m);
    for(const value of Object.values(m))add(value);
    const uniforms=(m as {uniforms?:Record<string,{value:unknown}>}).uniforms;
    for(const uniform of Object.values(uniforms??{})){const value=uniform.value;if(Array.isArray(value))value.forEach(add);else add(value);}

@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {Group,Mesh,MeshStandardMaterial,BoxGeometry,Texture,ShaderMaterial,Scene,PerspectiveCamera,DirectionalLight} from 'three';
+import {Group,Mesh,InstancedMesh,MeshStandardMaterial,BoxGeometry,Texture,ShaderMaterial,Scene,PerspectiveCamera,DirectionalLight} from 'three';
 import {startupPool,startupResource,warmTextureList,warmObjectTextures,ReflectionStartupGate} from './startupWork.ts';
 import {preloadIslandAssets} from './islandPreload.ts';
 import {StartupTelemetry} from './startupTelemetry.ts';import {SceneWarmup} from './sceneWarmup.ts';
@@ -80,6 +80,44 @@ test('aborted uploads stop before the next resource and can retry cached work sa
  assert.equal(count,3);
 });
 test('material and shader uniform textures are collected without drawing or mutating visibility',async()=>{const t=texture(),u=texture(),root=new Group();root.visible=false;root.add(new Mesh(new BoxGeometry(),new MeshStandardMaterial({map:t,roughnessMap:t})),new Mesh(new BoxGeometry(),new ShaderMaterial({uniforms:{a:{value:u},b:{value:[u,t]}}})));let count=0;await warmObjectTextures({initTexture:()=>{count++;}},root);assert.equal(count,2);assert.equal(root.visible,false);});
+test('land warmup can defer only nominated empty hidden pools until a full water warmup',async()=>{
+ const scene=new Scene(),maps=Array.from({length:5},texture),geometry=new BoxGeometry();
+ const pools=maps.map(map=>new InstancedMesh(geometry,new MeshStandardMaterial({map}),1));
+ for(const pool of pools){pool.visible=false;pool.count=0;scene.add(pool);}
+ pools[1].visible=true;pools[2].count=1;
+ scene.add(new Mesh(geometry,pools[3].material));
+ const sent=new Set<Texture>();
+ const renderer={initTexture:(map:Texture)=>{sent.add(map);},compileAsync:async()=>scene};
+ const warm=()=>new SceneWarmup(renderer,scene,new PerspectiveCamera(),()=>{},async()=>{});
+ await warm().prepare(undefined,undefined,new Set(pools.slice(0,4)));
+ // Map 3 is requested by the shared owner after pool 4.
+ const first=[maps[1],maps[2],maps[4],maps[3]];
+ assert.deepEqual([...sent],first);
+ assert.equal(pools[0].material.map,maps[0]);assert.equal(pools[0].visible,false);
+ await warm().prepare();
+ assert.deepEqual([...sent],[...first,maps[0]]);
+});
+test('land startup warms visible copies, then water launch uploads hidden creature and canyon maps once',async()=>{
+ const scene=new Scene(),hidden=new Group(),geometry=new BoxGeometry();
+ const textures=Array.from({length:4},texture);
+ const [skin,stone,shared,ordinary]=textures.map(map=>new MeshStandardMaterial({map}));
+ hidden.visible=false;
+ hidden.add(new Mesh(geometry,skin),new Mesh(geometry,shared));
+ const canyon=new Mesh(geometry,stone);canyon.visible=false;
+ const unrelated=new Mesh(geometry,ordinary);unrelated.visible=false;
+ scene.add(hidden,canyon,unrelated,new Mesh(geometry,shared));
+ const sent:Texture[]=[];
+ const renderer={initTexture:(texture:Texture)=>{sent.push(texture);},compileAsync:async()=>scene};
+ const warm=()=>new SceneWarmup(renderer,scene,new PerspectiveCamera(),()=>{},async()=>{});
+ await warm().prepare(undefined,undefined,undefined,new Set([skin,stone,shared]));
+ assert.deepEqual(sent,[textures[3],textures[2]]);
+ assert.equal(skin.map,textures[0]);assert.equal(stone.map,textures[1]);
+ await warmObjectTextures(renderer,hidden);
+ await warmTextureList(renderer,[textures[1]]);
+ await warm().prepare();
+ assert.deepEqual(sent,[textures[3],textures[2],textures[0],textures[1]]);
+ assert.equal(hidden.visible,false);assert.equal(canyon.visible,false);
+});
 test('upload failure is not marked cached and surfaces for honest retry',async()=>{const t=texture();let fail=true,count=0;const r={initTexture:()=>{count++;if(fail)throw Error('GPU refused');}};await assert.rejects(warmTextureList(r,[t]),/GPU refused/);fail=false;await warmTextureList(r,[t]);assert.equal(count,2);});
 test('scene preparation submits textures before shader variants and clears busy after failure',async()=>{const scene=new Scene(),sun=new DirectionalLight();scene.add(sun);scene.add(new Mesh(new BoxGeometry(),new MeshStandardMaterial({map:texture()})));const events:string[]=[],busy:boolean[]=[];const r={initTexture:()=>{events.push('upload');},compileAsync:async()=>{events.push('compile');return scene;}};await new SceneWarmup(r,scene,new PerspectiveCamera(),v=>busy.push(v),async()=>{}).prepare();assert.equal(events[0],'upload');assert.deepEqual(busy,[true,false]);});
 test('reflection captures are prohibited throughout the initial 30 seconds even on fast frames',()=>{const g=new ReflectionStartupGate();g.protect(1000);for(let i=0;i<120;i++)g.observe(16,true);assert.equal(g.allowed(30999),false);assert.equal(g.allowed(31000),true);});

@@ -11,7 +11,8 @@ export function skipEmptyColourDraws(renderer:T.WebGLRenderer,scene:T.Scene,play
   const instances=object as T.InstancedMesh;
   const batch=object as T.BatchedMesh&{_multiDrawCount?:number};
   if(world===scene&&this===renderer&&
-    ((instances.isInstancedMesh===true&&instances.count===0)||
+    (((object as T.Mesh).isMesh===true&&!batch.isBatchedMesh&&geometry.drawRange.count===0)||
+     (instances.isInstancedMesh===true&&instances.count===0)||
      (batch.isBatchedMesh===true&&batch._multiDrawCount===0))&&
     playing()&&!scene.overrideMaterial&&!renderer.xr.isPresenting&&
     renderer.getRenderTarget()===null&&camera instanceof T.PerspectiveCamera&&!(camera instanceof T.ArrayCamera)){

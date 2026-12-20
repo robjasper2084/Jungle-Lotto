@@ -21,6 +21,7 @@ export class WorldQuality {
  private appliedUltra:boolean|undefined;
  private mappedLayout:boolean|undefined;
  private ratio=0;
+ private nativeLimit:number|undefined;
  private detail:(quality:EnvironmentQuality,mappedLayout:boolean,ultra:boolean)=>void;
  private pixels:(ratio:number)=>void;
  private deviceRatio:()=>number;
@@ -31,6 +32,11 @@ export class WorldQuality {
  }
  setQuality(value:string){
   this.requested=value==='ultra'?'ultra':environmentQuality(value);this.effective=this.requested==='ultra'?'high':this.requested;this.scale=1;this.apply();
+ }
+ /** Refresh DPR even for a fixed quality tier, without resetting adaptive detail. */
+ setDisplayScale(mode:'preset'|'native',limit:number){
+  this.nativeLimit=mode==='native'&&Number.isFinite(limit)&&limit>0?limit:undefined;
+  if(this.applied!==undefined)this.apply();
  }
  setTabletFlightView(active:boolean){
   if(this.tabletFlight===active)return;
@@ -52,7 +58,12 @@ export class WorldQuality {
   // framebuffer because the raised camera exposes much more of the world.
   const highPixelLimit=this.softwareRasterizer?.7:this.tabletFlight?.72:1.5;
   const ultra=this.ultraActive;
-  const ratio=ultra&&!this.tabletFlight?Math.min(Math.max(dpr,1.25),this.ultraPixelLimit):this.requested==='high'||this.requested==='ultra'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
+  const preset=ultra&&!this.tabletFlight?Math.min(Math.max(dpr,1.25),this.ultraPixelLimit):this.requested==='high'||this.requested==='ultra'?Math.min(dpr,highPixelLimit):this.requested==='smooth'?1:Math.min(dpr,this.softwareRasterizer?.85:1.25)*this.scale;
+  // Native targets one output pixel per device pixel. Keep adaptive pressure,
+  // software limits and tablet flight protection, including on preset changes.
+  const ratio=this.nativeLimit===undefined?preset:this.softwareRasterizer
+   ?Math.min(dpr,preset,this.nativeLimit)
+   :Math.min(dpr,this.nativeLimit,this.tabletFlight?.72:this.ultraPixelLimit)*this.scale;
   if(ratio!==this.ratio){this.ratio=ratio;this.pixels(ratio);}
   // Three includes the shadow layout in every lit material's program key.
   // Automatic can suspend shadow draws without relinking the entire view.

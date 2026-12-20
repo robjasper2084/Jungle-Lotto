@@ -5,8 +5,19 @@ import * as T from 'three';
 import {ParkTerrain,type ParkMap} from './terrain.ts';
 import {registerDisplayedWater} from './displayedWater.ts';
 import {createBeachShelf} from './shorelineDepth.ts';
-import {isFloating,planAquaticPatches,skinCoordinates} from './aquaticDetail.ts';
+import {aquaticCandidates,isFloating,planAquaticPatches,skinCoordinates} from './aquaticDetail.ts';
 import {createNativeFishGeometry,NATIVE_FISH,type NativeFishSpecies} from './nativeFish.ts';
+
+test('aquatic candidate cells preserve all nearby patches in authored order across boundaries and quality changes',()=>{
+ const points=Array.from({length:628},(_,i)=>({x:(i*23)%389-193,z:(i*139)%389-193}));
+ const candidates=aquaticCandidates(points);
+ for(const x of [-128,-64.001,-64,-.0001,0,2,63.999,64,129])for(const z of [-64,-7,0,63.999,64])for(const range of [65,20,40]){
+  const inRange=(p:typeof points[number])=>(x-p.x)**2+(z-p.z)**2<range**2;
+  const near=candidates(x,z,range);
+  assert.deepEqual(near.filter(inRange),points.filter(inRange));
+  assert.equal(candidates(x,z,range),near);
+ }
+});
 
 test('skin UVs keep fins and eyes neutral and isolate all four species',()=>{
  for(const [tile,species] of (Object.keys(NATIVE_FISH) as NativeFishSpecies[]).entries()){

@@ -21,6 +21,22 @@ export const isFloating=(tile:number)=>tile<2||tile===4||tile===5||tile===6;
 
 type Habitat='pond'|'canal'|'lake'|'river';
 type Patch={x:number;z:number;habitat:Habitat;tile:number;size:number;phase:number;bottom:number};
+/** Keep the original order, including ties at the instance limit. The
+ * candidate box spans the entire camera cell plus the full draw radius.
+ * Exact distance, frustum and wave tests still run for every candidate. */
+export function aquaticCandidates<P extends {x:number;z:number}>(patches:P[]){
+ const size=64;
+ let cx=NaN,cz=NaN,radius=NaN,near=patches;
+ return (x:number,z:number,range:number)=>{
+  const ix=Math.floor(x/size),iz=Math.floor(z/size);
+  if(ix!==cx||iz!==cz||radius!==range){
+   cx=ix;cz=iz;radius=range;
+   const left=cx*size-range,right=(cx+1)*size+range,back=cz*size-range,front=(cz+1)*size+range;
+   near=patches.filter(p=>p.x>=left&&p.x<=right&&p.z>=back&&p.z<=front);
+  }
+  return near;
+ };
+}
 export function planAquaticPatches(map:ParkMap,terrain:ParkTerrain,surface:DisplayedWaterSurface,shelf?:BeachShelf){
  const patches:Patch[]=[];
  let seed=914273;
@@ -99,6 +115,7 @@ export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrai
  const flex=loader.load(new URL('./aquatic/flex.webp',import.meta.url).href);
  scales.colorSpace=flora.colorSpace=T.SRGBColorSpace;
  const patches=planAquaticPatches(map,terrain,surface,shelf),capacity=192;
+ const candidates=aquaticCandidates(patches);
  const geom=new T.PlaneGeometry(1,1,6,6);
  const cell=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2).setUsage(T.DynamicDrawUsage);
  geom.setAttribute('plantCell',cell);
@@ -144,7 +161,7 @@ export function createAquaticDetail(scene:T.Scene,map:ParkMap,terrain:ParkTerrai
    if(time!==previous&&time-previous<1/30)return;
    previous=time;hits.length=0;
    const range=quality==='smooth'?20:quality==='high'?65:40;
-   for(const patch of patches){
+   for(const patch of candidates(eye.x,eye.z,range)){
     point.set(patch.x,isFloating(patch.tile)?1.05:patch.bottom+patch.size*.5,patch.z);
     const d=eye.distanceToSquared(point);
     if(d<range*range&&view.planes.every(p=>p.distanceToPoint(point)>-1))hits.push({patch,d});

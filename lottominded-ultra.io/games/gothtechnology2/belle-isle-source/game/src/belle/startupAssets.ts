@@ -37,6 +37,20 @@ export function loadStartupBytes(path: string) {
   return loadBytes(packed ?? path, !!packed);
 }
 
+/** Transfer a required packed model alongside earlier scene work. Only parse
+ * it at the original insertion point, and retry a failed speculative fetch
+ * through the normal loader. No asset state survives the consuming call. */
+export function stageStartupModel(path: string, enabled: boolean) {
+  const packed = enabled && packedStartupUrl(path);
+  let pending = packed ? loadBytes(packed, true).catch(() => undefined) : undefined;
+  return async (loader: GLTFLoader) => {
+    const request = pending;
+    pending = undefined;
+    const bytes = await request;
+    return bytes ? loader.parseAsync(bytes, LoaderUtils.extractUrlBase(path)) : loadStartupModel(loader, path);
+  };
+}
+
 export async function loadStartupModel(loader: GLTFLoader, path: string) {
   const packed = packedStartupUrl(path);
   if (!packed) return loader.loadAsync(path);

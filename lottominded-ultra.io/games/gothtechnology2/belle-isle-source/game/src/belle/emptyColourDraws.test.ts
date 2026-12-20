@@ -17,6 +17,16 @@ function setup(){
   renderer.renderBufferDirect(view,world!,geometry,material,obj,null!);
  return {scene,camera,material,geometry,object,renderer,release,env,draw,draws,original};
 }
+test('range culling skips only warm empty regular meshes on the main view',()=>{
+ const f=setup(),mesh=new T.Mesh(f.geometry,f.material),batch=new T.BatchedMesh(1,24,36,f.material);
+ Object.assign(batch,{_multiDrawCount:1});
+ f.geometry.setDrawRange(0,0);f.draw(mesh);assert.equal(f.draws.length,0);
+ f.draw(batch);f.env.playing=false;f.draw(mesh);f.env.playing=true;
+ f.geometry.setDrawRange(0,3);f.draw(mesh);assert.equal(f.draws.length,3);
+ f.geometry.setDrawRange(0,0);f.material.needsUpdate=true;f.draw(mesh);assert.equal(f.draws.length,4);
+ batch.dispose();f.release!();
+});
+
 test('only a warm empty colour submission is skipped and counts are live on every draw',()=>{
  const f=setup(),{object,draw,draws}=f;
  draw();object.count=0;draw();object.count=1;draw();

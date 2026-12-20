@@ -121,3 +121,38 @@ test('Ultra has bounded software, touch and low-DPR policies',()=>{
  touch.setQuality('ultra');assert.deepEqual(ratios,[1.5]);
  const desktop:number[]=[];new WorldQuality(()=>{},r=>desktop.push(r),()=>1).setQuality('ultra');assert.deepEqual(desktop,[1.25]);
 });
+
+test('Native targets the device ratio without changing world detail or resetting the adaptive budget',()=>{
+ const f=fixture();
+ f.quality.setDisplayScale('native',3);
+ assert.deepEqual(f.pixels,[],'initial display configuration must not build a temporary world tier');
+ f.quality.setQuality('high');
+ f.quality.setDisplayScale('native',3);
+ f.quality.setDisplayScale('preset',3);
+ f.quality.setDisplayScale('native',3);
+ f.device(1.25);f.quality.setDisplayScale('native',3);
+ f.device(2);f.quality.setDisplayScale('native',1.4);
+ assert.deepEqual(f.pixels,[2,1.5,2,1.25,1.4]);assert.deepEqual(f.details,['high']);
+ f.quality.setQuality('automatic');f.quality.setBudget(.7);
+ assert.equal(f.quality.effective,'smooth');
+ f.quality.setDisplayScale('native',3);
+ assert.equal(f.quality.scale,.7);assert.equal(f.pixels.at(-1),1.4);
+ f.quality.setDisplayScale('preset',3);
+ assert.equal(f.pixels.at(-1),.875);assert.deepEqual(f.details,['high','automatic','smooth']);
+});
+
+test('Native respects touch, flight and software limits and can restore Ultra supersampling',()=>{
+ const pixels:number[]=[];
+ const touch=new WorldQuality(()=>{},n=>pixels.push(n),()=>3,false,1.5);
+ touch.setDisplayScale('native',2);touch.setQuality('ultra');
+ touch.setTabletFlightView(true);touch.setTabletFlightView(false);
+ assert.deepEqual(pixels,[1.5,.72,1.5]);
+ const software=new WorldQuality(()=>{},n=>pixels.push(n),()=>3,true);
+ software.setDisplayScale('native',2);software.setQuality('high');
+ assert.equal(pixels.at(-1),.7);software.setQuality('automatic');assert.equal(pixels.at(-1),.85);
+ const f=fixture();f.device(1);f.quality.setQuality('ultra');
+ f.quality.setDisplayScale('native',2);f.quality.setDisplayScale('preset',2);
+ assert.deepEqual(f.pixels,[1.25,1,1.25]);
+ f.device(3);f.quality.setDisplayScale('native',3);assert.equal(f.pixels.at(-1),2);
+ f.device(NaN);f.quality.setDisplayScale('native',3);assert.equal(f.pixels.at(-1),1);
+});

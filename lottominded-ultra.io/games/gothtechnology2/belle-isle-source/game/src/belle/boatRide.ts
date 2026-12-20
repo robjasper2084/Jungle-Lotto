@@ -25,7 +25,7 @@ import {hullWaterline,type BoatKind} from './boatProfiles.ts';
 import {speedMph} from './speedUnits.ts';
 import type {ParkTerrain} from './terrain.ts';
 import type {FlightObstacle} from './hoverController.ts';
-import {getDisplayedWater,newWaterPose,sampleWaterPose,observeDisplayedWaterView} from './displayedWater.ts';
+import {getDisplayedWater,newWaterPose,fixedWaterPose,observeDisplayedWaterView} from './displayedWater.ts';
 import {getWorldWeather} from './weatherRegistry.ts';
 import {installBoatMaritime} from './maritimePresentation.ts';
 import {MaritimeHullAppearance} from './maritimeAppearance.ts';
@@ -59,7 +59,7 @@ function prepareBoat(group:T.Object3D,hero:T.Object3D,prepareBase?:Parameters<ty
  });
  const lamps=['Nav_Port','Nav_Starboard'].map(required),cockpit=new BoatCockpit(panel);applyRealisticMaterials(group,'boat',prepareBase);const jets=ski?null:new BoatJets(group),appearance=new MaritimeHullAppearance(group);const motion=ski?createSkiAnimation(group,rider,wheel):undefined;return{group,rider,wheel,eye,lamps,cockpit,pilot,arms,jets,appearance,motion};
 }
-type ClubBoat=ReturnType<typeof prepareBoat>&{sim:BoatController};
+type ClubBoat=ReturnType<typeof prepareBoat>&{sim:BoatController;sampleBerth:ReturnType<typeof fixedWaterPose>};
 type ClubBoatAssets={offshore:T.Object3D;jetski?:T.Object3D};
 type ClubKind=keyof ClubBoatAssets;
 type ActiveKind=ClubKind|'race';
@@ -122,11 +122,14 @@ export class BoatRide{
   for(const kind of ['offshore','jetski'] as const){
    const asset=assets[kind];
    if(!asset)continue;
-   const boat={...prepareBoat(asset,hero,hooks.prepareMaterial,kind==='jetski',hooks.pilotClips),sim:new BoatController(terrain,traffic,kind,water)};
+   const berth=RIDE_BERTHS[kind],sim=new BoatController(terrain,traffic,kind,water);
+   // The dock probes stay put. Sample the live field for every view,
+   // including weather updates and secondary cameras.
+   const sampleBerth=fixedWaterPose(sim.water,berth.x,berth.z,berth.heading,sim.profile.length,sim.profile.beam);
+   const boat={...prepareBoat(asset,hero,hooks.prepareMaterial,kind==='jetski',hooks.pilotClips),sim,sampleBerth};
    this.boats.set(kind,boat);
    if(kind==='offshore')this.offshore=installOffshoreRig(asset);
    const {group,rider}=boat;
-   const berth=RIDE_BERTHS[kind];
    const u=clubLocal(berth.x,berth.z).u,pierU=kind==='offshore'?-22.2:22.2;
    const points:T.Vector3[]=[];
    for(const v of (kind==='jetski'?[27.85,30.15]:[20,28])){
@@ -213,7 +216,7 @@ export class BoatRide{
  private prepareMooredWaterView(){
   const weather=getWorldWeather(this.scene),frame=weather?.getSnapshot();
   for(const [kind,b] of this.boats){const moored=!this.riding||kind!==this.kind;
-   if(moored){const p=RIDE_BERTHS[kind],contact=sampleWaterPose(b.sim.water,p.x,p.z,p.heading,b.sim.profile.length,b.sim.profile.beam,this.mooredContact);b.group.position.set(p.x,contact.height+hullWaterline[kind],p.z);b.group.rotation.set(contact.pitch,p.heading,contact.roll,'YXZ');this.updateMooring(kind);}
+   if(moored){const p=RIDE_BERTHS[kind],contact=b.sampleBerth(b.sim.water.snapshot(),this.mooredContact);b.group.position.set(p.x,contact.height+hullWaterline[kind],p.z);b.group.rotation.set(contact.pitch,p.heading,contact.roll,'YXZ');this.updateMooring(kind);}
    if(frame&&moored)this.maritime.get(kind)?.update(frame,weather!.sample(b.group.position.x,b.group.position.y+1,b.group.position.z),{moored,night:this.hooks.night()});
    else if(moored)for(const lamp of b.lamps)lamp.traverse(o=>{if(o instanceof T.Mesh&&o.material instanceof T.MeshStandardMaterial){o.material.emissive.copy(o.material.color);o.material.emissiveIntensity=this.hooks.night()>.2?1.8:.15;}});
   }

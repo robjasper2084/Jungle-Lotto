@@ -1,3 +1,4 @@
+import {surfaceAnisotropy} from './displayClarity.ts';
 import * as T from 'three';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import type {Surface} from './realisticMaterialRules.ts';
@@ -115,7 +116,7 @@ function tier(renderer:T.WebGLRenderer){
     if(stagedBytes+bytes>ultraColorBudget(matchMedia('(pointer: coarse)').matches))throw Error('Ultra GPU color texture budget exceeded');
     stagedBytes+=bytes;
     texture.wrapS=texture.wrapT=T.RepeatWrapping;
-    texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=surfaceAnisotropy(renderer);
     // The encoder supplied sRGB-filtered mip levels and the Y-flipped source.
     // Do not ask WebGL to generate mipmaps or decompress the texture.
     texture.generateMipmaps=false;texture.flipY=false;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;texture.needsUpdate=true;

@@ -1,4 +1,160 @@
 {
+  "m1SafariPages20261220": {
+    "model": "GPT-6 Codex",
+    "date": "2026-12-20",
+    "integrationBase": "80ebeddba42e4a6ab7e22f5ff185a2ea3986c91d",
+    "inMemoryEntry": "assets/main-mDJPgPsx.js",
+    "inMemoryEntrySha256": "8dbe98a377d87172098a2534b4607c3d0a043d273e1606c5fd14add7c10b5f0d",
+    "sourceFingerprint": "20a541dfe533063c7311a57f8ed5f6b432a38688a74570a1d4b3fa3e1a313523",
+    "measuredSource": "6be223375e8f3a6f1785b6f9b40d60aa769da479",
+    "measuredFingerprint": "1b42aa1b74b7206f7d9bb807b0404c5abd40aa6b716a5e125a78d5ce9a6524e5",
+    "device": "iPad13,4",
+    "os": "27.0.1",
+    "quality": "Ultra",
+    "resumed": {
+      "consecutiveClean": false,
+      "completedSummary": {
+        "n": 3,
+        "meanPlayable": 30.963,
+        "meanFPS": 41.927,
+        "meanActive": 90.221,
+        "meanMoving": 67.701,
+        "worstP95": 29,
+        "worstFrame": 131,
+        "over250": 0,
+        "lost": 0,
+        "retry": false
+      },
+      "runs": [
+        {
+          "file": "M1U29F",
+          "ready": 41.843,
+          "playable": 43.031,
+          "startupRetry": false,
+          "active": 90.217,
+          "moving": 67.698,
+          "frames": 3793,
+          "distance": 1243.022,
+          "observedFPS": 42.043,
+          "p50": 24,
+          "p95": 29,
+          "p99": 32,
+          "max": 131,
+          "over250": 0,
+          "contextLossesDuringRide": 0,
+          "interruptions": 0,
+          "checkpoints": 9,
+          "restored": true,
+          "end": "Partners: A Newsboy and His Dog"
+        },
+        {
+          "file": "M1U29G",
+          "ready": 22.422,
+          "playable": 23.531,
+          "startupRetry": false,
+          "active": 90.233,
+          "moving": 67.711,
+          "frames": 3765,
+          "distance": 1243.022,
+          "observedFPS": 41.725,
+          "p50": 24,
+          "p95": 29,
+          "p99": 33,
+          "max": 119,
+          "over250": 0,
+          "contextLossesDuringRide": 0,
+          "interruptions": 0,
+          "checkpoints": 9,
+          "restored": true,
+          "end": "Partners: A Newsboy and His Dog"
+        },
+        {
+          "file": "M1U29N",
+          "ready": 25.093,
+          "playable": 26.328,
+          "startupRetry": false,
+          "active": 90.213,
+          "moving": 67.694,
+          "frames": 3790,
+          "distance": 1243.022,
+          "observedFPS": 42.012,
+          "p50": 24,
+          "p95": 29,
+          "p99": 33,
+          "max": 121,
+          "over250": 0,
+          "contextLossesDuringRide": 0,
+          "interruptions": 0,
+          "checkpoints": 9,
+          "restored": true,
+          "end": "Partners: A Newsboy and His Dog"
+        }
+      ],
+      "failedGameLaunches": [
+        {
+          "file": "M1U29H",
+          "stage": "Rider shadows",
+          "contextLoss": true,
+          "restored": true,
+          "localReloadFailedWithoutSHA": true
+        },
+        {
+          "file": "M1U29I",
+          "stage": "GPU preparation",
+          "memoryKillsKB": [
+            631123,
+            451747
+          ],
+          "restored": true,
+          "reloads": 1
+        },
+        {
+          "file": "M1U29J",
+          "stage": "Preparing handheld camera shaders",
+          "memoryKillsKB": [
+            643924
+          ],
+          "restored": true
+        },
+        {
+          "file": "M1U29L",
+          "stage": "GPU preparation",
+          "restored": true,
+          "reloads": 1,
+          "memoryKillsKB": [
+            635732,
+            321763
+          ]
+        },
+        {
+          "file": "M1U29M",
+          "stage": "GPU preparation",
+          "memoryKillsKB": [
+            350227
+          ],
+          "restored": true
+        }
+      ]
+    },
+    "physicalIntegrationVerified": false,
+    "launchReliabilityPassed": false,
+    "extendedRaceDay": {
+      "file": "M1U29Extended",
+      "clean": true,
+      "ready": 88.468,
+      "playable": 89.781,
+      "lastSampledMediaSeconds": 66.363,
+      "frames": "3173/0",
+      "finalRequest": "78.m4s",
+      "released": true,
+      "losses": 0,
+      "reloads": 0,
+      "recovery": false,
+      "restored": true,
+      "mediaErrors": 0
+    },
+    "testScope": "Three completed timed rides on prior branch. Five additional starts failed. Safari restarted before the third completion."
+  },
   "publicFleetRaceDay20261220": {
     "model": "GPT-6 Codex",
     "source": "1be4544bec757291e994b7cc9b9d84506a858e76",
