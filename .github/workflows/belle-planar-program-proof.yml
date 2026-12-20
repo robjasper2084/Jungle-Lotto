@@ -1,4 +1,4 @@
-name: Belle Isle saved bridge and ride evidence audit
+name: Belle Isle tablet traffic verification
 
 on:
   pull_request:
@@ -15,14 +15,13 @@ concurrency:
 
 jobs:
   build-game-pair:
-    name: Build two pinned games and a separate visual probe
-    if: github.run_attempt == 1 && github.event.pull_request.number == 460 && github.event.before == '11bd63a99ccceb487c76105adb71577842e13550'
+    name: Build and verify tablet traffic candidate
+    if: github.run_attempt == 1 && github.event.pull_request.number == 460 && github.event.before == '9052f90bc5c0440501712af1994badbf6c50fab7'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       GAME_DIR: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
-      CHECKED_REVISION: c9e8891c1d897af06818b45adde85aed49a8b2b0
-      MAP_RESULTS: ${{ github.workspace }}/paired-receipts
+      CHECKED_REVISION: c6f148fce3c44b8645cb9bb0a20efc7527876645
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,906 +30,330 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify pinned game harnesses and install dependencies
+      - name: Verify base and apply only the traffic fix and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p lab
+          test "$(git rev-parse HEAD)" = "$CHECKED_REVISION"
+          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = a9b044589ff6e4d0e4a57072333da410c0df7a89
+          node <<'PATCH'
+          require('node:fs').writeFileSync('lab/iPad_Traffic_Warmup.patch',"diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts\nindex a9b044589ff6e4d0e4a57072333da410c0df7a89..5ca585dde31a6adfd225a82f0727a10e8e5f996f 100644\n--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts\n+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts\n@@ -536,6 +536,13 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen\n       // without advancing the simulation or changing the chosen quality.\n       if(primeGameplay)prepareDisplayedWaterFrame(scene,view,clock);\n       world.update(clock,x,z,view,false,false);\n+      // The selector can change Automatic to High after the loading views.\n+      // Use the retained police and civilian exteriors with the launch lights,\n+      // even when the road pool has hidden them again at the rider's spawn.\n+      if(primeGameplay&&appleTablet&&rider===hero.root&&!fullLaunchDraw&&graphics.value==='high'){\n+       const roadExteriors=[...new Set(bridgeChryslerExteriors(scene))];\n+       if(roadExteriors.length)await warmTrafficPrograms(renderer,roadExteriors,view,scene,true);\n+      }\n       if(boatClubWarmup&&x===boatClubWarmup.x&&z===boatClubWarmup.z){\n        sceneWarmup.primeIsland();\n        const [jetson,cadillac,hoodie]=await Promise.all([\ndiff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/iPadRoadLaunch.test.mjs b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/iPadRoadLaunch.test.mjs\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..37be9ed4e64c5cde8bf329a62ad115ac2abca4c7\n--- /dev/null\n+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/iPadRoadLaunch.test.mjs\n@@ -0,0 +1,76 @@\n+import assert from 'node:assert/strict';\n+import {test} from 'node:test';\n+import {readFileSync} from 'node:fs';\n+import {Group,Mesh,MeshStandardMaterial,PerspectiveCamera,Scene,SpotLight} from 'three';\n+import {bridgeChryslerExteriors} from './bridgeTrafficDraws.ts';\n+import {warmTrafficPrograms} from './sceneWarmup.ts';\n+\n+// Exercise the exact launch block with the real fleet selector, warmup root,\n+// native program verifier and an instrumented renderer. Do not import the UI.\n+const source=readFileSync(new URL('./main.ts',import.meta.url),'utf8');\n+const start='      world.update(clock,x,z,view,false,false);';\n+const end='      if(boatClubWarmup&&x===boatClubWarmup.x';\n+assert.equal(source.split(start).length,2);\n+const begin=source.indexOf(start)+start.length;\n+assert(source.indexOf(end,begin)>begin);\n+const block=source.slice(begin,source.indexOf(end,begin));\n+const launch=new (Object.getPrototypeOf(async function(){}).constructor)(\n+ 'primeGameplay','appleTablet','rider','hero','fullLaunchDraw','graphics','scene','renderer','view',\n+ 'bridgeChryslerExteriors','warmTrafficPrograms',block);\n+\n+function fixture(spots=1){\n+ const scene=new Scene(),view=new PerspectiveCamera(),hero={root:new Group()};\n+ const fleet=['dpd-mach-e body','Chrysler 2010 300S · Onyx Black exterior'].map(name=>{\n+  const root=new Group(),exterior=new Mesh(undefined,new MeshStandardMaterial());\n+  exterior.name=name;root.visible=false;root.add(exterior);scene.add(root);return {model:{root,exterior}};\n+ });\n+ scene.userData.roadFleetEnabled=true;\n+ scene.userData.roadFleetVehicles=[...fleet,fleet[0],{patrol:true},{}];\n+ for(let i=0;i<spots;i++)scene.add(new SpotLight());\n+ const calls=[],info={programs:[]};\n+ const flags={linked:true,lost:false};\n+ const gl={LINK_STATUS:0x8b82,isContextLost:()=>flags.lost,getExtension:()=>null,\n+  flush(){calls.push('flush');},getProgramParameter(h,k){assert.equal(k,this.LINK_STATUS);calls.push('link:'+h.id);return flags.linked;}};\n+ const renderer={info,getContext:()=>gl,compile(batch,camera,lighting){\n+  assert.equal(camera,view);assert.equal(lighting,scene);\n+  const visible=[];lighting.traverseVisible(o=>{if(o.isSpotLight&&o.layers.test(view.layers))visible.push(o);});\n+  assert.equal(visible.length,spots);\n+  batch.traverse(o=>{calls.push(o);if(!info.programs.some(p=>p.mesh===o)){\n+   const id=info.programs.length;info.programs.push({mesh:o,program:{id},getUniforms(){calls.push('reflect:'+id);}});\n+  }});\n+ }};\n+ const run=({prime=true,tablet=true,rider=hero.root,full=false,quality='high'}={})=>\n+  launch(prime,tablet,rider,hero,full,{value:quality},scene,renderer,view,bridgeChryslerExteriors,warmTrafficPrograms);\n+ return {run,calls,flags,scene,info,fleet};\n+}\n+for(const spots of [1,5])test('prepare retained exterior handles with '+spots+' live spotlights after quality selection',async()=>{\n+ const {run,calls,fleet,scene}=fixture(spots);\n+ const meshes=fleet.map(v=>v.model.exterior),children=[...scene.children];\n+ await run({prime:false,full:true,quality:'automatic'});assert.deepEqual(calls,[]);\n+ await run();\n+ assert.deepEqual(calls,[...meshes,'flush','link:0','reflect:0','link:1','reflect:1']);\n+ assert.deepEqual(scene.children,children);\n+ for(const {model} of fleet){assert.equal(model.root.visible,false);assert.equal(model.exterior.parent,model.root);}\n+ // Cached handles are still submitted for variant selection. Native status\n+ // and reflection work is not repeated for already verified handles.\n+ calls.length=0;await run();assert.deepEqual(calls,meshes);\n+});\n+test('preserve unrelated paths, including full-screen views and other quality choices',async()=>{\n+ const {run,calls}=fixture();\n+ for(const options of [{prime:false},{tablet:false},{rider:new Group()},{full:true},{quality:'smooth'},{quality:'automatic'},{quality:'ultra'}])await run(options);\n+ assert.deepEqual(calls,[]);\n+});\n+test('disabled or still-loading traffic cannot trigger shader preparation',async()=>{\n+ const {run,scene,calls}=fixture();\n+ scene.userData.roadFleetEnabled=false;await run();\n+ scene.userData.roadFleetEnabled=true;scene.userData.roadFleetVehicles=[{}, {patrol:true}];await run();\n+ assert.deepEqual(calls,[]);\n+});\n+test('a failed link blocks the handoff',async()=>{\n+ const {run,flags}=fixture();flags.linked=false;\n+ await assert.rejects(run(),/failed to link/);\n+});\n+test('a lost context cannot satisfy readiness',async()=>{\n+ const {run,flags}=fixture();flags.lost=true;\n+ await assert.rejects(run(),/context lost/i);\n+});\n");
+          PATCH
+          test "$(git hash-object lab/iPad_Traffic_Warmup.patch)" = 5b4422a6d228d828e0788eeb87ff33a6e293e9af
+          git apply --check --whitespace=error lab/iPad_Traffic_Warmup.patch
+          git apply --whitespace=error lab/iPad_Traffic_Warmup.patch
+          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = 5ca585dde31a6adfd225a82f0727a10e8e5f996f
+      - name: Check types and traffic contracts and build without instrumentation
         shell: bash
         working-directory: ${{ env.GAME_DIR }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$CHECKED_REVISION"
-          test "$(git hash-object scripts/gps-sensor-contract.mjs)" = bd0f1cf8c2cfc2f62a99fa2d79b9bbcfc04bff00
-          test "$(git hash-object scripts/sustained-ride-profile.mjs)" = c722b5810a7693e5ece72ed00b4401e7cde7267a
-          test "$(git hash-object scripts/gps-full-scene-check.mjs)" = 423b39ad3c803b3720f3d8b8c4ba6514bedc4e35
-          test "$(git hash-object scripts/gallery-renderer.mjs)" = 749ecb02105337c2eb2813ad3d11dbe4398ecbde
-          test "$(git hash-object scripts/ultra-quality-gallery.mjs)" = 72b1b75dd0cd2b83608ad352f8627257af6cdfe9
-          test "$(git hash-object scripts/coop-static-server.mjs)" = 86d780f2a77eff0e9e46beacd35a558903d3ec29
-          test "$(git hash-object src/belle/main.ts)" = 913de5830e57129bcad7c615b84acaca6e4a3ae1
           npm ci
-      - name: Verify the before and after blobs and apply the local v2 diff in the runner only
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$CHECKED_REVISION"
-          test "$(git hash-object "$GAME_DIR/public/belle/vehicles/corleo/manifest.json")" = a1776776db934d679a85d4aa91c80861db5313cb
-          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = 913de5830e57129bcad7c615b84acaca6e4a3ae1
-          test "$(git hash-object "$GAME_DIR/src/belle/locationIntegration.test.ts")" = 2166b1cf20737778be6b6c0e6404daf5298253e8
-          mkdir -p "$MAP_RESULTS"
-          node <<'DIFF'
-          const patch=[
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
-            "index a9b0445..d942592 100644",
-            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/main.ts",
-            "@@ -1316,8 +1316,15 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;",
-            "  const minimap=el<HTMLCanvasElement>('minimap'),navigation=el('navigation'),ctx=minimap.getContext('2d')!;",
-            "  let cityMap=false;",
-            "  let mapFrame={minX:-600,maxX:4100,minZ:-700,maxZ:2000};",
-            "- const overviewScale=()=>420/Math.max(mapFrame.maxX-mapFrame.minX,mapFrame.maxZ-mapFrame.minZ);",
-            "- const px=(x:number)=>210+(x-(mapFrame.minX+mapFrame.maxX)/2)*overviewScale(),pz=(z:number)=>210+(z-(mapFrame.minZ+mapFrame.maxZ)/2)*overviewScale();",
-            "+ // Reuse the projection for these bounds without changing Canvas paint timing.",
-            "+ let mapCenterX:number,mapCenterZ:number,mapZoomScale:number;",
-            "+ function refreshMapProjection(frame:typeof mapFrame){",
-            "+  mapCenterX=(frame.minX+frame.maxX)/2;",
-            "+  mapCenterZ=(frame.minZ+frame.maxZ)/2;",
-            "+  mapZoomScale=420/Math.max(frame.maxX-frame.minX,frame.maxZ-frame.minZ);",
-            "+ }",
-            "+ refreshMapProjection(mapFrame);",
-            "+ const px=(x:number)=>210+(x-mapCenterX)*mapZoomScale,pz=(z:number)=>210+(z-mapCenterZ)*mapZoomScale;",
-            "  const nativeRanges=[0,1400,700,350,180,80];let nativeZoom=0;",
-            "  const zoomIn=el<HTMLButtonElement>('native-map-in'),zoomOut=el<HTMLButtonElement>('native-map-out');",
-            "  function zoomNative(step:number){",
-            "@@ -1368,7 +1375,9 @@ let photoSaved={first:false,yaw:0,pitch:.1};let photoWasActive=false;",
-            "    nextFrame.minX=Math.min(nextFrame.minX,Math.floor((pointX-margin)/100)*100);nextFrame.maxX=Math.max(nextFrame.maxX,Math.ceil((pointX+margin)/100)*100);",
-            "    nextFrame.minZ=Math.min(nextFrame.minZ,Math.floor((pointZ-margin)/100)*100);nextFrame.maxZ=Math.max(nextFrame.maxZ,Math.ceil((pointZ+margin)/100)*100);",
-            "   }}",
-            "-  if(cityMap!==nextCity||nextFrame.minX!==mapFrame.minX||nextFrame.maxX!==mapFrame.maxX||nextFrame.minZ!==mapFrame.minZ||nextFrame.maxZ!==mapFrame.maxZ)mapLayerOpacity=-1;",
-            "+  if(cityMap!==nextCity||nextFrame.minX!==mapFrame.minX||nextFrame.maxX!==mapFrame.maxX||nextFrame.minZ!==mapFrame.minZ||nextFrame.maxZ!==mapFrame.maxZ){",
-            "+   mapLayerOpacity=-1;refreshMapProjection(nextFrame);",
-            "+  }",
-            "   cityMap=nextCity;mapFrame=nextFrame;",
-            "   if(mapLayerOpacity!==alpha)drawMapLayer(alpha);",
-            "   ctx.clearRect(0,0,420,420);ctx.drawImage(mapLayer,0,0);",
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts",
-            "index 7656e00..a073138 100644",
-            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/locationIntegration.test.ts",
-            "@@ -366,19 +366,43 @@ test('GPS extent changes invalidate the existing minimap cache while ordinary ji",
-            "  let backgroundRenders=0;",
-            "  const ctx=Object.fromEntries(['clearRect','drawImage','save','translate','rotate','beginPath','moveTo','lineTo','fill','restore','fillText'].map(name=>[name,()=>{}]));",
-            "  const context:Record<string,any>={nativeZoom:0,navigation:{hidden:false},minimap:{hidden:false},opacity:{value:'.8'},cityMap:false,",
-            "-  mapFrame:{minX:-600,maxX:4100,minZ:-700,maxZ:2000},mapLayerOpacity:-1,mapLayer:{},ctx,data:{landmarks:[]},districtDestinations:[],destination:undefined,",
-            "+  mapLayerOpacity:-1,mapLayer:{},ctx,data:{landmarks:[]},districtDestinations:[],destination:undefined,",
-            "   online:undefined,race:undefined,activities:undefined,realLocation:{snapshot:{status:'off'},drawMap:()=>{}}};",
-            "- context.px=(x:number)=>(x-context.mapFrame.minX)/(context.mapFrame.maxX-context.mapFrame.minX)*420;",
-            "- context.pz=(z:number)=>(z-context.mapFrame.minZ)/(context.mapFrame.maxZ-context.mapFrame.minZ)*290;",
-            "  context.drawMapLayer=(alpha:number)=>{backgroundRenders++;context.mapLayerOpacity=alpha;};",
-            "- const js=ts.transpileModule('('+declaration('drawMap').getText(ast)+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;",
-            "- const draw=vm.runInNewContext(js,context) as (x:number,z:number,heading:number)=>void;",
-            "+ // Exercise the actual square projection and its cache in the same scope as drawMap.",
-            "+ const map=declaration('drawMap'),scope=map.parent;",
-            "+ assert.ok(ts.isBlock(scope));",
-            "+ const indexOf=(name:string)=>scope.statements.findIndex(s=>ts.isVariableStatement(s)&&",
-            "+  s.declarationList.declarations.some(d=>d.name.getText(ast)===name));",
-            "+ const start=indexOf('mapFrame'),end=indexOf('nativeRanges');",
-            "+ assert.ok(start>=0&&end>start,'Expected minimap projection and zoom range declarations');",
-            "+ const projection=scope.statements.slice(start,end+1).map(s=>s.getText(ast)).join('\\n');",
-            "+ const js=ts.transpileModule(projection+'\\n'+map.getText(ast)+'\\n({drawMap,px,pz,get bounds(){return mapFrame;}})',",
-            "+  {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;",
-            "+ const fixture=vm.runInNewContext(js,context) as {",
-            "+  drawMap:(x:number,z:number,heading:number)=>void;px:(x:number)=>number;pz:(z:number)=>number;",
-            "+  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};",
-            "+ };",
-            "+ function draw(x:number,z:number,heading:number){",
-            "+  fixture.drawMap(x,z,heading);",
-            "+  const {minX,maxX,minZ,maxZ}=fixture.bounds;",
-            "+  const scale=420/Math.max(maxX-minX,maxZ-minZ);",
-            "+  for(const p of [-2760.5,0,421.25,2300,3900]){",
-            "+   assert.equal(fixture.px(p),210+(p-(minX+maxX)/2)*scale);",
-            "+   assert.equal(fixture.pz(p),210+(p-(minZ+maxZ)/2)*scale);",
-            "+  }",
-            "+ }",
-            "  draw(0,0,0);draw(0,0,0);assert.equal(backgroundRenders,1,'Ordinary map background is reused');",
-            "  context.realLocation.snapshot={status:'tracking',fix:{x:3900,z:2100,accuracy:10}};",
-            "- draw(0,0,0);assert.equal(backgroundRenders,2);assert.equal(context.mapFrame.maxZ,2200);",
-            "+ draw(0,0,0);assert.equal(backgroundRenders,2);assert.equal(fixture.bounds.maxZ,2200);",
-            "  context.realLocation.snapshot.fix.z=2101;draw(0,0,0);assert.equal(backgroundRenders,2,'Small GPS jitter keeps the same expanded tile');",
-            "- context.realLocation.snapshot.fix.z=2300;draw(0,0,0);assert.equal(backgroundRenders,3);assert.equal(context.mapFrame.maxZ,2400);",
-            "- context.realLocation.snapshot={status:'off'};draw(0,0,0);assert.equal(backgroundRenders,4);assert.equal(context.mapFrame.maxZ,2000,'Stopping location restores the ordinary map viewport');",
-            "+ context.realLocation.snapshot.fix.z=2300;draw(0,0,0);assert.equal(backgroundRenders,3);assert.equal(fixture.bounds.maxZ,2400);",
-            "+ context.realLocation.snapshot={status:'off'};draw(0,0,0);assert.equal(backgroundRenders,4);assert.equal(fixture.bounds.maxZ,2000,'Stopping location restores the ordinary map viewport');",
-            "+ context.nativeZoom=5;draw(421,628,0);assert.equal(backgroundRenders,5);",
-            "+ assert.equal(fixture.bounds.maxX-fixture.bounds.minX,160);",
-            "+ draw(421.1,628.1,0);assert.equal(backgroundRenders,5,'Reusing the zoom grid preserves its background');",
-            "+ context.nativeZoom=0;draw(-2600,600,0);assert.equal(fixture.bounds.minX,-3850);",
-            "+ draw(0,0,0);assert.equal(fixture.bounds.minX,-600);assert.equal(backgroundRenders,7);",
-            " });",
-            " ",
-            " test('online session guard includes in-flight joins and reconnecting channels',()=>{",
-            "",
-          ].join('\n');
-          require('node:fs').writeFileSync(process.env.MAP_RESULTS+'/minimap.patch',patch);
-          DIFF
-          test "$(git hash-object "$MAP_RESULTS/minimap.patch")" = 88c78f0bab665829ca62b32b32ffaa4aa5a40b3f
-          git apply --check --whitespace=error "$MAP_RESULTS/minimap.patch"
-          git apply --whitespace=error "$MAP_RESULTS/minimap.patch"
-          test "$(git hash-object "$GAME_DIR/src/belle/main.ts")" = ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c
-          test "$(git hash-object "$GAME_DIR/src/belle/locationIntegration.test.ts")" = fa84ae3cb2c2cd2ea3e323737a7fe7c19c8289d9
-          test "$(git diff --name-only -- "$GAME_DIR/src/belle/main.ts" "$GAME_DIR/src/belle/locationIntegration.test.ts" | wc -l | tr -d ' ')" = 2
-          git diff --stat -- "$GAME_DIR/src/belle/main.ts" "$GAME_DIR/src/belle/locationIntegration.test.ts"
-          git rev-parse HEAD > "$MAP_RESULTS/revision.txt"
-      - name: Build baseline with the verified map projection
-        shell: bash
-        working-directory: ${{ env.GAME_DIR }}
-        run: |
-          set -euo pipefail
           npm run check
-          npm run build
-          mkdir -p "$GITHUB_WORKSPACE/paired-build"
-          mv dist "$GITHUB_WORKSPACE/paired-build/baseline"
-          cp src/belle/waterContactGeometry.ts "$MAP_RESULTS/wake-original.ts"
-      - name: Reconstruct reviewed engine diff 1 of 3
-        shell: bash
-        run: |
-          set -euo pipefail
-          node <<'PATCH'
-          const part=[
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
-            "index 3a8c066950f3bdf02fece89a0542f10cd9abc146..2c921fd7c3a5806655cfef5a49f71d6cdf7dacba 100644",
-            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/world.ts",
-            "@@ -427,8 +427,9 @@ export async function createWorld(scene:T.Scene,renderer:T.WebGLRenderer,data:Pa",
-            "  });",
-            "  const landmarkDetail=new LandmarkDetail(landmarks);",
-            "  await landmarkDetail.prepareDistant(scene);",
-            "- const mirrorBridge=spanMirror(scene,landmarks.scene,renderer);",
-            "- cullMacArthurSpans(landmarks.scene,macArthurShadowUvReceipts);",
-            "+ const mirrorCopies=new WeakMap<T.Mesh,T.Mesh>();",
-            "+ const mirrorBridge=spanMirror(scene,landmarks.scene,renderer,mirrorCopies);",
-            "+ cullMacArthurSpans(landmarks.scene,macArthurShadowUvReceipts,mirrorCopies);",
-            "  if(appleTablet)await yieldStartupTask();",
-            "  batchStaticArchitecture(scene,renderer,[landmarks.scene,historic.scene],()=>landmarkDetail.isSplitActive,smallBridges.root,streetStats.batchSources());",
-            "  stagedStudies?.sealOwnership();",
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.mjs b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.mjs",
-            "index 9c9ea682ac9e4772576ac830130afd820776978d..68d1262714aab7c9a674a884ab7705ccb08ebcea 100644",
-            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.mjs",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.mjs",
-            "@@ -2,12 +2,13 @@ import * as T from 'three';",
-            " import {Reflector} from 'three/addons/objects/Reflector.js';",
-            " // Reflection-only scene. Borrow the static arch meshes before spatial batching.",
-            " // No land, shadows, whole-world update, nested water or game UI in this pass.",
-            "-export function spanMirror(world,bridge,r){",
-            "+export function spanMirror(world,bridge,r,copies){",
-            "  const scene=new T.Scene(),sun=new T.DirectionalLight(),fill=new T.HemisphereLight(0xdfeaf3,0x465152,1.05);",
-            "  scene.add(sun,fill);bridge.updateWorldMatrix(true,true);",
-            "  bridge.traverse(o=>{",
-            "   if(!o.isMesh||!/^MacArthur[ _]/i.test(o.name)||/rail|lamp/i.test(o.name))return;",
-            "-  const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);scene.add(copy)",
-            "+  const copy=new T.Mesh(o.geometry,o.material);copy.matrixAutoUpdate=false;copy.matrix.copy(o.matrixWorld);scene.add(copy);",
-            "+  copies?.set(o,copy);",
-            "  });",
-            "  const probe=world.userData.dayProbe;",
-            "  const u=world.userData.bridgeReflection={biMirror:{value:null},biUV:{value:new T.Matrix4()},biReflect:{value:0}};",
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.d.mts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.d.mts",
-            "index e394bf9f289579e45bf91cf389f7aa6bdfaa1986..ffdbe8c96ded3f940136dcd0baaa545bd7be2503 100644",
-            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.d.mts",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/spanMirror.d.mts",
-            "@@ -1,2 +1,2 @@",
-            " import type * as T from 'three';",
-            "-export function spanMirror(world:T.Scene,bridge:T.Object3D,r:T.WebGLRenderer):(camera:T.Camera,dir:T.Vector3,q:string,ultra?:boolean)=>void;",
-            "+export function spanMirror(world:T.Scene,bridge:T.Object3D,r:T.WebGLRenderer,copies?:WeakMap<T.Mesh,T.Mesh>):(camera:T.Camera,dir:T.Vector3,q:string,ultra?:boolean)=>void;",
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpanCulling.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpanCulling.ts",
-            "index bf6c919000cca4284751ab202ff896ee866bbbee..0b15abfc9b79e011cc8c140d2189fe369fe5c354 100644",
-            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpanCulling.ts",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurSpanCulling.ts",
-            "@@ -27,10 +27,53 @@ function canAddShadowUv(mesh:T.Mesh,source:T.BufferGeometry,material:T.Material,",
-            "   mesh.onBeforeShadow===T.Object3D.prototype.onBeforeShadow&&mesh.onAfterShadow===T.Object3D.prototype.onAfterShadow;",
-            " }",
-            " ",
-            "+type Span={bounds:T.Box3;start:number;count:number};",
-            "+function selectSpans(camera:T.Camera,mesh:T.Mesh,display:T.BufferGeometry,spans:Span[]){",
-            "+ const frustum=localViewFrustum(camera,mesh.matrixWorld);",
-            "+ let first=0,last=spans.length-1;",
-            "+ while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds)))first++;",
-            "+ while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds)))last--;",
-            "+ if(first>last)display.setDrawRange(0,0);",
-            "+ else display.setDrawRange(spans[first].start,spans[last].start+spans[last].count-spans[first].start);",
-            "+}",
-            "+",
-            "+// Only the private reflection scene uses these static copies. Preserve the",
-            "+// authored triangle order, even when the rider's mesh is sorted by span.",
-            "+function trimReflection(copy:T.Mesh,source:T.BufferGeometry,ordered?:Span[]){",
-            "+ const index=source.index!,position=source.getAttribute('position');",
-            "+ const material=copy.material;",
-            "+ if(!(material instanceof T.MeshStandardMaterial)||material.wireframe||material.displacementMap||",
-            "+    index.count<384||index.count%3!==0||position.itemSize!==3||position.normalized)return;",
-            "+ const spans=ordered??[];",
-            "+ if(!ordered){",
-            "+  const point=new T.Vector3();",
-            "+  for(let start=0;start<index.count;start+=192){",
-            "+   const count=Math.min(192,index.count-start),bounds=new T.Box3();",
-            "+   for(let i=start;i<start+count;i++)bounds.expandByPoint(point.fromBufferAttribute(position,index.getX(i)));",
-            "+   spans.push({start,count,bounds:bounds.expandByScalar(.1)});",
-            "+  }",
-            "+ }",
-            "+ // Share the immutable buffers. Only the draw range belongs to this view.",
-            "+ const mirror=new T.BufferGeometry();",
-            "+ for(const [name,attr] of Object.entries(source.attributes))mirror.setAttribute(name,attr);",
-            "+ mirror.setIndex(index);",
-            "+ mirror.boundingBox=source.boundingBox;mirror.boundingSphere=source.boundingSphere;",
-            "+ copy.geometry=mirror;",
-            "+ const before=copy.onBeforeRender,after=copy.onAfterRender;",
-            "+ copy.onBeforeRender=function(...args){",
-            "+  mirror.setDrawRange(0,Infinity);",
-            "+  before.apply(this,args);",
-            "+  const [renderer,,camera,geometry,activeMaterial]=args;",
-            "+  if(geometry===mirror&&activeMaterial===material&&!material.wireframe&&!material.displacementMap&&",
-            "+    !renderer.xr.isPresenting&&renderer.getRenderTarget())selectSpans(camera,this,mirror,spans);",
-            "+ };",
-            "+ copy.onAfterRender=function(...args){mirror.setDrawRange(0,Infinity);after.apply(this,args);};",
-            "+}",
-            "+",
-            " /** Each bridge finish spans the whole crossing in one mesh. Keep that single",
-            "  * draw but order its opaque triangles by span, so a camera halfway across can",
-            "  * skip spans behind it. A span's bounds include all three triangle vertices. */",
-            "-export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>){",
-            "+export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap<T.Mesh,MacArthurUvReceipt>,mirrorCopies?:WeakMap<T.Mesh,T.Mesh>){",
-            "  root.traverse(object=>{",
-            "   if(!(object instanceof T.Mesh)||!/^MacArthur[ _]/.test(object.name))return;",
-            "   const mesh:T.Mesh=object,authored=mesh.geometry,material=mesh.material;",
-            "@@ -59,21 +102,19 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap",
-            "   const orderedBlocks=source!==authored,indicesPerBlock=192;",
-            "   const spanCount=orderedBlocks?Math.ceil(index.count/indicesPerBlock):Math.min(64,Math.ceil(length/20));",
-            "   const spans=Array.from({length:spanCount},()=>({bounds:new T.Box3(),start:0,count:0}));",
-            "-  const which=new Uint8Array(index.count/3),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();",
-            "+  const which=orderedBlocks?null:new Uint8Array(index.count/3),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();",
-            "   for(let i=0;i<index.count;i+=3){",
-            "    a.fromBufferAttribute(pos,index.getX(i));b.fromBufferAttribute(pos,index.getX(i+1));c.fromBufferAttribute(pos,index.getX(i+2));",
-            "    const center=alongX?(a.x+b.x+c.x)/3:(a.z+b.z+c.z)/3;",
-            "    const slot=orderedBlocks?Math.floor(i/indicesPerBlock):Math.max(0,Math.min(spanCount-1,Math.floor((center-start)*spanCount/length)));",
-            "-   which[i/3]=slot;",
-            "+   if(which)which[i/3]=slot;",
-            "    const span=spans[slot];span.bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);span.count+=3;",
-            "   }",
-            "   let offset=0;",
-            "   for(const span of spans){span.start=offset;offset+=span.count;span.bounds.expandByScalar(.01);}",
-            "-  const next=spans.map(span=>span.start),ordered=index.array.slice();",
-            "-  for(let i=0;i<index.count;i+=3){",
-            "-   const slot=which[i/3],to=next[slot];next[slot]+=3;",
-            "-   ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);",
-            "-  }",
-            "+  const reflection=mirrorCopies?.get(mesh);",
-            "+  if(reflection&&reflection.geometry===authored&&reflection.material===material)",
-            "+   trimReflection(reflection,source,orderedBlocks?spans:undefined);",
-            "   const display=new T.BufferGeometry();",
-            "   for(const [name,attribute] of Object.entries(source.attributes))display.setAttribute(name,attribute);",
-            "   // These four opaque source shaders do not consume UVs. Give their display",
-            "@@ -81,7 +122,14 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap",
-            "   // original raycast geometry, authored attributes or any material/shadow hook.",
-            "   if(canAddShadowUv(mesh,source,material,shadowUvReceipts?.get(mesh)))",
-            "    display.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.count*2),2));",
-            "-  display.setIndex(new T.BufferAttribute(ordered,1));",
-            "+  if(which){",
-            "+   const next=spans.map(span=>span.start),ordered=index.array.slice();",
-            "+   for(let i=0;i<index.count;i+=3){",
-            "+    const slot=which[i/3],to=next[slot];next[slot]+=3;",
-            "+    ordered[to]=index.getX(i);ordered[to+1]=index.getX(i+1);ordered[to+2]=index.getX(i+2);",
-            "+   }",
-            "+   display.setIndex(new T.BufferAttribute(ordered,1));",
-            "+  }else display.setIndex(index);",
-            "   display.boundingSphere=source.boundingSphere;display.boundingBox=source.boundingBox;",
-            "   mesh.geometry=display;",
-            "   const raycast=mesh.raycast,before=mesh.onBeforeRender,after=mesh.onAfterRender;",
-            "@@ -90,18 +138,10 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap",
-            "    const active=this.geometry;this.geometry=authored;",
-            "    try{raycast.call(this,ray,hits);}finally{this.geometry=active;}",
-            "   };",
-            "-  function selectSpans(camera:T.Camera){",
-            "-   const frustum=localViewFrustum(camera,mesh.matrixWorld);",
-            "-   let first=0,last=spans.length-1;",
-            "-   while(first<=last&&(!spans[first].count||!frustum.intersectsBox(spans[first].bounds)))first++;",
-            "-   while(last>=first&&(!spans[last].count||!frustum.intersectsBox(spans[last].bounds)))last--;",
-            "-   if(first>last)display.setDrawRange(0,0);",
-            "-   else display.setDrawRange(spans[first].start,spans[last].start+spans[last].count-spans[first].start);",
-            "-  }",
-            "   mesh.onBeforeRender=function(...args){",
-            "    before.apply(this,args);",
-            "    const [renderer,,camera,geometry]=args;",
-            "-   if(geometry===display&&!renderer.xr.isPresenting&&!renderer.getRenderTarget())selectSpans(camera);",
-            "+   if(geometry===display&&!renderer.xr.isPresenting&&!renderer.getRenderTarget())selectSpans(camera,mesh,display,spans);",
-            "   };",
-            "   mesh.onAfterRender=function(...args){display.setDrawRange(0,Infinity);after.apply(this,args);};",
-            "   mesh.onBeforeShadow=function(...args){",
-            "@@ -111,7 +151,7 @@ export function cullMacArthurSpans(root:T.Object3D,shadowUvReceipts?:ReadonlyMap",
-            "    // The authored bounds cannot account for vertex displacement.",
-            "    if(geometry===display&&!renderer.xr.isPresenting&&",
-            "       !('displacementMap' in depthMaterial&&depthMaterial.displacementMap)&&!this.customDepthMaterial&&!this.customDistanceMaterial)",
-            "-    selectSpans(shadowCamera);",
-            "+    selectSpans(shadowCamera,mesh,display,spans);",
-            "   };",
-            "   mesh.onAfterShadow=function(...args){display.setDrawRange(0,Infinity);afterShadow.apply(this,args);};",
-            "  });",
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterContactGeometry.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterContactGeometry.ts",
-            "index 57e78e1db8bf371f958806b4ae86cc3a5e3f4a93..c9790ee99155e03ee02dfe811305cb5c77f1ca56 100644",
-            "--- a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterContactGeometry.ts",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/waterContactGeometry.ts",
-            "@@ -5,6 +5,7 @@ import {WATER_CELL,type DisplayedWaterSurface} from './displayedWater.ts';",
-            "  * plane, render target, new sampler, or per-frame geometry allocation. */",
-            " export class WaterWakeGrid{",
-            "  readonly geometry=new T.BufferGeometry();private positions:Float32Array;private indices:Uint32Array;private key='';",
-            "+ private indexCols=0;private indexRows=0;",
-            "  readonly capacity:number;",
-            "  constructor(length:number,breadth:number,adaptive=false){",
-            "   const side=Math.ceil(Math.hypot(length,breadth)/((adaptive?.64:1)*WATER_CELL))+4;this.capacity=side*side;",
-            "@@ -16,21 +17,31 @@ export class WaterWakeGrid{",
-            "   const xa=x+c*half,xb=x-c*half,za=z-s*half,zb=z+s*half,dx=s*length,dz=c*length;",
-            "   const minX=Math.min(xa,xb,xa-dx,xb-dx),maxX=Math.max(xa,xb,xa-dx,xb-dx),minZ=Math.min(za,zb,za-dz,zb-dz),maxZ=Math.max(za,zb,za-dz,zb-dz);",
-          ].join('\n')+'\n';
-          require('node:fs').writeFileSync(process.env.MAP_RESULTS+'/Bridge_Wake_Engine.patch',part);
-          PATCH
-      - name: Reconstruct reviewed engine diff 2 of 3
-        shell: bash
-        run: |
-          set -euo pipefail
-          node <<'PATCH'
-          const part=[
-            "   const flat=frame.flat||maxX<frame.centreX-198*scale||minX>frame.centreX+198*scale||maxZ<frame.centreZ-198*scale||minZ>frame.centreZ+198*scale;",
-            "-  let used=4;",
-            "+  let cols=2,rows=2;",
-            "   if(flat){",
-            "    const key='flat:'+minX+','+maxX+','+minZ+','+maxZ;if(key===this.key)return;this.key=key;",
-            "-   this.positions.set([minX,.012,minZ,maxX,.012,minZ,minX,.012,maxZ,maxX,.012,maxZ]);this.indices.set([0,2,1,1,2,3]);this.geometry.setDrawRange(0,6);",
-            "+   this.positions.set([minX,.012,minZ,maxX,.012,minZ,minX,.012,maxZ,maxX,.012,maxZ]);",
-            "   }else{",
-            "    const ox=frame.centreX-200*scale,oz=frame.centreZ-200*scale,ix=Math.floor((minX-ox)/cell),iz=Math.floor((minZ-oz)/cell);",
-            "-   const cols=Math.ceil((maxX-ox)/cell)-ix+1,rows=Math.ceil((maxZ-oz)/cell)-iz+1;",
-            "-   used=cols*rows;",
-            "+   cols=Math.ceil((maxX-ox)/cell)-ix+1;rows=Math.ceil((maxZ-oz)/cell)-iz+1;",
-            "    const key=[ox,oz,ix,iz,cols,rows].join(',');if(key===this.key)return;this.key=key;",
-            "    if(cols*rows>this.capacity)throw Error('Ambient wake exceeds its fixed contact grid');",
-            "    for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){const k=(row*cols+col)*3;this.positions[k]=ox+(ix+col)*cell;this.positions[k+1]=.012;this.positions[k+2]=oz+(iz+row)*cell;}",
-            "-   let count=0;for(let row=0;row<rows-1;row++)for(let col=0;col<cols-1;col++){const a=row*cols+col;this.indices.set([a,a+cols,a+1,a+1,a+cols,a+cols+1],count);count+=6;}",
-            "-   this.geometry.setDrawRange(0,count);",
-            "   }",
-            "-  const position=this.geometry.getAttribute('position') as T.BufferAttribute,index=this.geometry.getIndex()!;position.clearUpdateRanges();position.addUpdateRange(0,used*3);position.needsUpdate=true;index.clearUpdateRanges();index.addUpdateRange(0,this.geometry.drawRange.count);index.needsUpdate=true;",
-            "+  const position=this.geometry.getAttribute('position') as T.BufferAttribute;",
-            "+  position.clearUpdateRanges();position.addUpdateRange(0,cols*rows*3);position.needsUpdate=true;",
-            "+  this.geometry.setDrawRange(0,(cols-1)*(rows-1)*6);",
-            "+  // The flat quad is exactly the 2x2 grid. Translation and scale move vertices",
-            "+  // without changing connectivity. Preserve any index upload still pending.",
-            "+  if(cols===this.indexCols&&rows===this.indexRows)return;",
-            "+  let count=0;",
-            "+  for(let row=0;row<rows-1;row++)for(let col=0;col<cols-1;col++){",
-            "+   const a=row*cols+col;",
-            "+   this.indices.set([a,a+cols,a+1,a+1,a+cols,a+cols+1],count);count+=6;",
-            "+  }",
-            "+  const index=this.geometry.getIndex()!;",
-            "+  index.clearUpdateRanges();index.addUpdateRange(0,count);index.needsUpdate=true;",
-            "+  this.indexCols=cols;this.indexRows=rows;",
-            "  }",
-            " }",
-            " ",
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurReflection.test.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurReflection.test.ts",
-            "new file mode 100644",
-            "index 0000000000000000000000000000000000000000..7cea0b343f1715f4ae2f7870b4ebfdc8e51e0828",
-            "--- /dev/null",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/macArthurReflection.test.ts",
-            "@@ -0,0 +1,137 @@",
-            "+import test from 'node:test';",
-            "+import assert from 'node:assert/strict';",
-            "+import {readFileSync} from 'node:fs';",
-            "+import * as T from 'three';",
-            "+import {addMacArthurSpandrels} from './macArthurSpandrels.ts';",
-            "+import {cullMacArthurSpans} from './macArthurSpanCulling.ts';",
-            "+import {spanMirror} from './spanMirror.mjs';",
-            "+",
-            "+const full={start:0,count:Infinity};",
-            "+const bridge=JSON.parse(readFileSync(new URL('../../public/belle/map.json',import.meta.url),'utf8')).bridge;",
-            "+type Surface=T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;",
-            "+",
-            "+// Check every source corner in homogeneous coordinates, including those behind",
-            "+// the eye. Never divide by w or consult the production frustum or block boxes.",
-            "+function checkExclusions(source:T.BufferGeometry,copy:T.Mesh,camera:T.Camera){",
-            "+ const {start,count}=copy.geometry.drawRange,total=source.index?.count??source.attributes.position.count;",
-            "+ assert(start>=0&&count>=0&&start+count<=total&&start%3===0&&count%3===0);",
-            "+ const clip=new T.Vector4(),pos=source.attributes.position;",
-            "+ for(let i=0;i<total;i+=3){",
-            "+  if(i>=start&&i<start+count)continue;",
-            "+  let outside=63;",
-            "+  for(let j=i;j<i+3;j++){",
-            "+   const v=source.index?.getX(j)??j;",
-            "+   clip.set(pos.getX(v),pos.getY(v),pos.getZ(v),1).applyMatrix4(copy.matrixWorld)",
-            "+    .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);",
-            "+   const {x,y,z,w}=clip;",
-            "+   outside&=(x< -w?1:0)|(x>w?2:0)|(y< -w?4:0)|(y>w?8:0)|(z< -w?16:0)|(z>w?32:0);",
-            "+  }",
-            "+  assert(outside!==0,'triangle '+i/3+' was trimmed without a common excluding clip plane');",
-            "+ }",
-            "+ return count;",
-            "+}",
-            "+",
-            "+function checkCorners(source:T.BufferGeometry,mirror:T.BufferGeometry){",
-            "+ const indices=mirror.index!;assert(indices);",
-            "+ assert.equal(indices.count,source.index?.count??source.attributes.position.count);",
-            "+ assert.deepEqual(Object.keys(mirror.attributes).sort(),Object.keys(source.attributes).sort());",
-            "+ for(const [name,attr] of Object.entries(source.attributes)){",
-            "+  const other=mirror.attributes[name];assert.equal(other.itemSize,attr.itemSize);",
-            "+  const words=(a:typeof attr)=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length);",
-            "+  const before=words(attr),after=words(other);",
-            "+  for(let i=0;i<indices.count;i++){",
-            "+   const a=(source.index?.getX(i)??i)*attr.itemSize,b=indices.getX(i)*attr.itemSize;",
-            "+   for(let j=0;j<attr.itemSize;j++)assert.equal(after[b+j],before[a+j]);",
-            "+  }",
-            "+ }",
-            "+}",
-            "+",
-            "+function indexedFixture(){",
-            "+ // Deliberately alternate near and far spans. The display pass sorts them,",
-            "+ // but the mirror must retain the authored index order and the short last block.",
-            "+ const g=new T.BufferGeometry(),xyz:number[]=[],indices:number[]=[];",
-            "+ for(const z of [-250,-100,240,80,160])for(let k=0;k<(z===160?17:64);k++){",
-            "+  const x=(k-32)*.25,i=xyz.length/3;",
-            "+  xyz.push(x,0,z,x+.2,0,z,x,2,z);",
-            "+  indices.push(i+2,i,i+1);",
-            "+ }",
-            "+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setIndex(indices);g.computeVertexNormals();",
-            "+ const mesh=new T.Mesh(g,new T.MeshStandardMaterial({side:T.DoubleSide}));",
-            "+ mesh.name='MacArthur fixture';mesh.position.set(260,6,470);mesh.rotation.y=Math.atan2(.458,.828);",
-            "+ return mesh;",
-            "+}",
-            "+",
-            "+for(const kind of ['spandrels','indexed']){",
-            "+ test('MacArthur reflection clips only excluded original triangles, '+kind,()=>{",
-            "+  const world=new T.Scene(),root=new T.Group(),copies=new WeakMap<T.Mesh,T.Mesh>();",
-            "+  world.userData.dayProbe={islandPhoto:{value:1}};",
-            "+  if(kind==='spandrels')addMacArthurSpandrels(root,bridge);else root.add(indexedFixture());",
-            "+  root.updateMatrixWorld(true);",
-            "+  const mesh=root.children[0] as Surface,authored=mesh.geometry,original=authored.clone();",
-            "+  const vertices=authored.attributes.position;",
-            "+  const points=[0,1,2].map(i=>new T.Vector3().fromBufferAttribute(vertices,authored.index?.getX(i)??i).applyMatrix4(mesh.matrixWorld));",
-            "+  const triangle=new T.Triangle(...points),normal=triangle.getNormal(new T.Vector3());",
-            "+  const ray=new T.Raycaster(triangle.getMidpoint(new T.Vector3()).addScaledVector(normal,.02),normal.negate(),0,.1);",
-            "+  const hits=ray.intersectObject(mesh,false);assert(hits.length>0);",
-            "+  let target:T.WebGLRenderTarget|null=null,alpha=1,expectedWidth=768;",
-            "+  const counts:number[]=[];",
-            "+  const sun=new T.Vector3(.4,.7,.52);",
-            "+  const mock={",
-            "+   xr:{isPresenting:false,enabled:false},capabilities:{maxTextureSize:4096},domElement:{addEventListener(){}},",
-            "+   getClearAlpha:()=>alpha,setClearAlpha:(v:number)=>{alpha=v;},shadowMap:{autoUpdate:false,needsUpdate:true},",
-            "+   state:{buffers:{depth:{setMask(){}}}},getRenderTarget:()=>target,setRenderTarget:(t:T.WebGLRenderTarget|null)=>{target=t;},",
-            "+   render(scene:T.Scene,camera:T.Camera){",
-            "+    assert.equal(target?.width,expectedWidth);assert.equal(target?.height,expectedWidth/2);",
-            "+    assert.equal(alpha,0);assert.equal(mock.shadowMap.needsUpdate,false);",
-            "+    assert(camera.position.y<0);assert.notEqual(camera.projectionMatrix.elements[6],0);",
-            "+    scene.updateMatrixWorld(true);",
-            "+    const copy=copies.get(mesh)!;assert.equal(copy.parent,scene);assert(copy.matrixWorld.equals(mesh.matrixWorld));",
-            "+    const display=mesh.geometry,g=copy.geometry;",
-            "+    const args=[renderer,scene,camera,g,mesh.material,root] as const;",
-            "+    copy.onBeforeRender(...args);",
-            "+    counts.push(checkExclusions(original,copy,camera));",
-            "+    assert.deepEqual(authored.drawRange,full);assert.deepEqual(display.drawRange,full);",
-            "+    assert.deepEqual(ray.intersectObject(mesh,false),hits);assert.equal(mesh.geometry,display);",
-            "+    copy.onAfterRender(...args);assert.deepEqual(g.drawRange,full);",
-            "+    // Simulate an interrupted draw leaving a stale narrow range before a fallback.",
-            "+    const fallback=(material:T.Material=mesh.material)=>{",
-            "+     g.setDrawRange(3,3);",
-            "+     copy.onBeforeRender(renderer,scene,camera,g,material,root);assert.deepEqual(g.drawRange,full);",
-            "+     copy.onAfterRender(renderer,scene,camera,g,material,root);",
-            "+    };",
-            "+    const active=target;target=null;fallback();target=active;",
-            "+    mock.xr.isPresenting=true;fallback();mock.xr.isPresenting=false;",
-            "+    mesh.material.wireframe=true;fallback();mesh.material.wireframe=false;",
-            "+    mesh.material.displacementMap=new T.Texture();fallback();mesh.material.displacementMap=null;",
-            "+    fallback(new T.MeshDepthMaterial());",
-            "+   }",
-            "+  };",
-            "+  const renderer=mock as unknown as T.WebGLRenderer;",
-            "+  const update=spanMirror(world,root,renderer,copies);",
-            "+  cullMacArthurSpans(root,undefined,copies);",
-            "+  const copy=copies.get(mesh)!;",
-            "+  assert.notEqual(copy.geometry,authored);assert.notEqual(copy.geometry,mesh.geometry);",
-            "+  assert.equal(copy.material,mesh.material);checkCorners(original,copy.geometry);",
-            "+  if(kind==='indexed'){",
-            "+   assert.equal(copy.geometry.index,authored.index);",
-            "+   assert.notDeepEqual(mesh.geometry.index!.array,original.index!.array);",
-            "+  }else{",
-            "+   assert.equal(copy.geometry.index,mesh.geometry.index);",
-            "+   assert(copy.geometry.attributes.position.count<vertices.count);",
-            "+  }",
-            "+  const views=[[52,95,1],[150,273,1],[260,470,1],[323,583,1],[399.782,712.604,1],[399.782,712.604,-1],[260,470,-1]];",
-            "+  for(const [x,z,sign] of views){",
-            "+   const camera=new T.PerspectiveCamera(60,1.6,.08,22000);",
-            "+   camera.position.set(x,10.191,z);camera.lookAt(x+sign*.458,10.191-.323,z+sign*.828);",
-            "+   const ultra=counts.length%2===1;",
-            "+   expectedWidth=ultra?1536:768;",
-            "+   update(camera,sun,'high',ultra);",
-            "+   assert.equal(target,null);assert.equal(alpha,1);assert.equal(mock.shadowMap.needsUpdate,true);",
-            "+   update(camera,sun,'smooth');assert.equal(world.userData.bridgeReflection.biReflect.value,0);",
-            "+  }",
-            "+  assert.equal(counts.length,views.length);",
-            "+  assert(counts.some(n=>n>0&&n<copy.geometry.index!.count));assert(counts.includes(copy.geometry.index!.count));",
-            "+  checkCorners(original,copy.geometry);assert.deepEqual(ray.intersectObject(mesh,false),hits);",
-            "+  console.log(kind,'reflected corners by view',counts);",
-            "+ });",
-            "+}",
-            "diff --git a/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/wakeTopologyReuse.test.ts b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/wakeTopologyReuse.test.ts",
-            "new file mode 100644",
-            "index 0000000000000000000000000000000000000000..559248993d1cb1811036dbfe335316420f6806fb",
-            "--- /dev/null",
-            "+++ b/lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/src/belle/wakeTopologyReuse.test.ts",
-            "@@ -0,0 +1,90 @@",
-            "+import test from 'node:test';",
-            "+import assert from 'node:assert/strict';",
-            "+import {BufferAttribute} from 'three';",
-            "+import {DisplayedWaterSurface,WATER_CELL} from './displayedWater.ts';",
-            "+import {WaterWakeGrid} from './waterContactGeometry.ts';",
-            "+",
-            "+const water=()=>new DisplayedWaterSurface({water:[],island:[],mainland:[]});",
-            "+function checkGrid(grid:WaterWakeGrid,cols:number,rows:number){",
-            "+ const indices:number[]=[];",
-            "+ for(let row=0;row<rows-1;row++)for(let col=0;col<cols-1;col++){",
-            "+  const a=row*cols+col;",
-            "+  indices.push(a,a+cols,a+1,a+1,a+cols,a+cols+1);",
-            "+ }",
-            "+ assert.deepEqual(grid.geometry.drawRange,{start:0,count:indices.length});",
-            "+ assert.deepEqual(Array.from(grid.geometry.getIndex()!.array.subarray(0,indices.length)),indices);",
-            "+ const position=grid.geometry.getAttribute('position') as BufferAttribute;",
-            "+ assert.deepEqual(position.updateRanges,[{start:0,count:cols*rows*3}]);",
-            "+}",
-            "+",
-            "+test('moving flat wake updates positions without replacing a pending index upload',()=>{",
-            "+ const surface=water(),grid=new WaterWakeGrid(18,12),index=grid.geometry.getIndex()!;",
-            "+ const position=grid.geometry.getAttribute('position') as BufferAttribute;",
-            "+ surface.prepare(1,0,0);",
-            "+ grid.update(500,0,0,18,12,surface);",
-            "+ checkGrid(grid,2,2);",
-            "+ const pending=index.updateRanges[0];",
-            "+ assert.deepEqual(pending,{start:0,count:6});",
-            "+ assert.equal(index.version,1);",
-            "+ grid.update(501,0,0,18,12,surface);",
-            "+ assert.equal(index.version,1);",
-            "+ assert.equal(index.updateRanges[0],pending);",
-            "+ assert.equal(position.version,2);",
-            "+ assert.equal(position.getX(0),495);",
-            "+ index.clearUpdateRanges();",
-            "+ grid.update(502,0,0,18,12,surface);",
-            "+ checkGrid(grid,2,2);",
-            "+ assert.equal(index.version,1);",
-            "+ assert.equal(index.updateRanges.length,0);",
-            "+ assert.equal(position.version,3);",
-            "+ grid.update(502,0,0,18,12,surface);",
-            "+ assert.equal(position.version,3);",
-            "+});",
-            "+",
-            "+test('moving a detailed wake retains its topology while equal-count transposed grids replace it',()=>{",
-            "+ const surface=water(),grid=new WaterWakeGrid(32,32),index=grid.geometry.getIndex()!;",
-          ].join('\n')+'\n';
-          require('node:fs').appendFileSync(process.env.MAP_RESULTS+'/Bridge_Wake_Engine.patch',part);
-          PATCH
-      - name: Reconstruct reviewed engine diff 3 of 3
-        shell: bash
-        run: |
-          set -euo pipefail
-          node <<'PATCH'
-          const part=[
-            "+ const position=grid.geometry.getAttribute('position') as BufferAttribute;",
-            "+ surface.prepare(1,0,0);",
-            "+ const d=WATER_CELL;",
-            "+ grid.update(0,0,0,4*d,2*d,surface);",
-            "+ checkGrid(grid,3,5);",
-            "+ assert.equal(index.version,1);",
-            "+ index.clearUpdateRanges();",
-            "+ grid.update(d,0,0,4*d,2*d,surface);",
-            "+ checkGrid(grid,3,5);",
-            "+ assert.equal(index.version,1);",
-            "+ assert.equal(index.updateRanges.length,0);",
-            "+ assert.equal(position.getX(0),0);",
-            "+ grid.update(0,0,0,2*d,4*d,surface);",
-            "+ checkGrid(grid,5,3);",
-            "+ assert.equal(index.version,2);",
-            "+ assert.deepEqual(index.updateRanges,[{start:0,count:48}]);",
-            "+ grid.update(0,0,0,3*d,4*d,surface);",
-            "+ checkGrid(grid,5,4);",
-            "+ assert.equal(index.version,3);",
-            "+ assert.deepEqual(index.updateRanges,[{start:0,count:72}]);",
-            "+});",
-            "+",
-            "+test('quality and adaptive spacing changes keep the current index prefix and vertex positions',()=>{",
-            "+ const surface=water(),grid=new WaterWakeGrid(32,32,true),index=grid.geometry.getIndex()!;",
-            "+ const position=grid.geometry.getAttribute('position') as BufferAttribute;",
-            "+ surface.adaptive=true;",
-            "+ surface.setQuality('high');surface.prepare(1,0,0,1,true,false,0);",
-            "+ grid.update(0,0,0,8,8,surface);",
-            "+ checkGrid(grid,5,5);",
-            "+ assert.equal(position.getZ(0),-8);",
-            "+ surface.setQuality('smooth');surface.prepare(2,0,0,2);",
-            "+ grid.update(0,0,0,8,8,surface);",
-            "+ checkGrid(grid,2,2);",
-            "+ assert.equal(index.version,2);",
-            "+ surface.setQuality('high');surface.prepare(3,0,0,3,true,false,40);",
-            "+ grid.update(0,0,0,8,8,surface);",
-            "+ checkGrid(grid,5,4);",
-            "+ assert.equal(index.version,3);",
-            "+ assert.equal(position.getZ(0),-3*WATER_CELL);",
-            "+ surface.prepare(4,0,0,4,true,false,0);",
-            "+ grid.update(0,0,0,8,8,surface);",
-            "+ checkGrid(grid,5,5);",
-            "+ assert.equal(index.version,4);",
-            "+ assert.deepEqual(index.updateRanges,[{start:0,count:96}]);",
-            "+});",
-            "",
-          ].join('\n');
-          require('node:fs').appendFileSync(process.env.MAP_RESULTS+'/Bridge_Wake_Engine.patch',part);
-          PATCH
-      - name: Verify all seven source files and apply only in the runner
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git hash-object "$MAP_RESULTS/Bridge_Wake_Engine.patch")" = 0b6235dc8b68247d5badcdc6ebb420561ca1caab
-          test "$(git hash-object "$GAME_DIR/src/belle/world.ts")" = 3a8c066950f3bdf02fece89a0542f10cd9abc146
-          test "$(git hash-object "$GAME_DIR/src/belle/spanMirror.mjs")" = 9c9ea682ac9e4772576ac830130afd820776978d
-          test "$(git hash-object "$GAME_DIR/src/belle/spanMirror.d.mts")" = e394bf9f289579e45bf91cf389f7aa6bdfaa1986
-          test "$(git hash-object "$GAME_DIR/src/belle/macArthurSpanCulling.ts")" = bf6c919000cca4284751ab202ff896ee866bbbee
-          test "$(git hash-object "$GAME_DIR/src/belle/waterContactGeometry.ts")" = 57e78e1db8bf371f958806b4ae86cc3a5e3f4a93
-          test ! -e "$GAME_DIR/src/belle/macArthurReflection.test.ts"
-          test ! -e "$GAME_DIR/src/belle/wakeTopologyReuse.test.ts"
-          git apply --check --whitespace=error "$MAP_RESULTS/Bridge_Wake_Engine.patch"
-          git apply --whitespace=error "$MAP_RESULTS/Bridge_Wake_Engine.patch"
-          test "$(git hash-object "$GAME_DIR/src/belle/world.ts")" = 2c921fd7c3a5806655cfef5a49f71d6cdf7dacba
-          test "$(git hash-object "$GAME_DIR/src/belle/spanMirror.mjs")" = 68d1262714aab7c9a674a884ab7705ccb08ebcea
-          test "$(git hash-object "$GAME_DIR/src/belle/spanMirror.d.mts")" = ffdbe8c96ded3f940136dcd0baaa545bd7be2503
-          test "$(git hash-object "$GAME_DIR/src/belle/macArthurSpanCulling.ts")" = 0b15abfc9b79e011cc8c140d2189fe369fe5c354
-          test "$(git hash-object "$GAME_DIR/src/belle/waterContactGeometry.ts")" = c9790ee99155e03ee02dfe811305cb5c77f1ca56
-          test "$(git hash-object "$GAME_DIR/src/belle/macArthurReflection.test.ts")" = 7cea0b343f1715f4ae2f7870b4ebfdc8e51e0828
-          test "$(git hash-object "$GAME_DIR/src/belle/wakeTopologyReuse.test.ts")" = 559248993d1cb1811036dbfe335316420f6806fb
-      - name: Check bridge, shadows, water and unchanged wake geometry
+          node --test src/belle/iPadRoadLaunch.test.mjs src/belle/bridgeTrafficDraws.test.mjs src/belle/berthLampView.test.ts src/belle/sceneWarmup.test.ts src/belle/sceneWarmupRecovery.test.ts src/belle/rideShadowWarmup.test.ts src/belle/rideProfileStats.test.ts src/belle/rideProfileSubmission.test.ts
+          GITHUB_SHA="$CHECKED_REVISION" BELLE_PAGES_DISTRICT_ASSETS=1 npm run build
+          mv dist "$GITHUB_WORKSPACE/original-dist"
+      - name: Build isolated tablet diagnostic and verify runtime assets
         shell: bash
         working-directory: ${{ env.GAME_DIR }}
         run: |
           set -euo pipefail
-          npm run check
-          node --test src/belle/macArthurReflection.test.ts src/belle/localViewFrustum.test.ts src/belle/macArthurSpandrels.test.ts src/belle/maritimeWaterContact.test.ts src/belle/displayedWater.test.ts src/belle/wakeTopologyReuse.test.ts src/belle/bridgeMaterialFinish.test.ts src/belle/worldQuality.test.ts src/belle/worldPerformancePolicy.test.ts src/belle/macArthurShadowLayout.test.ts
-          cat > wake-measure.mjs <<'WAKE'
-          // Node 24. Run from game/ with the unmodified #445 waterContactGeometry.ts
-          // supplied as the first argument. No graphics context or timing claims.
-          import {readFileSync} from 'node:fs';
-          import {createHash} from 'node:crypto';
-          import {stripTypeScriptTypes} from 'node:module';
-          import assert from 'node:assert/strict';
-          import * as T from 'three';
-          import {makeRiverTraffic,vesselPose} from './src/belle/riverTrafficPlan.ts';
-          import {WaterWakeGrid} from './src/belle/waterContactGeometry.ts';
-          import {DisplayedWaterSurface,WATER_CELL} from './src/belle/displayedWater.ts';
-
-          function pin(path,expected){
-           const b=readFileSync(path);
-           assert.equal(createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),expected,path);
-           return b.toString('utf8');
-          }
-          const old=pin(process.argv[2]??'../wake-original.ts','57e78e1db8bf371f958806b4ae86cc3a5e3f4a93');
-          const map=JSON.parse(pin('public/belle/map.json','e5c741279fe981b928c9fd4d58a72d72ae7cb017'));
-          const cls=old.slice(old.indexOf('export class WaterWakeGrid'),old.indexOf('/** X, Z, U, V')).replace('export class','class');
-          const Original=Function('T','WATER_CELL',stripTypeScriptTypes(cls,{mode:'transform'})+'\nreturn WaterWakeGrid;')(T,WATER_CELL);
-          const bytes=a=>Buffer.from(a.array.buffer,a.array.byteOffset,a.array.byteLength);
-          function totals(){return {updates:0,positionMarks:0,originalIndexMarks:0,candidateIndexMarks:0,originalIndexBytes:0,candidateIndexBytes:0,flatQuads:0};}
-          function pair(len,w,adaptive=false){
-           const old=new Original(len,w,adaptive),now=new WaterWakeGrid(len,w,adaptive);
-           assert.equal(now.capacity,old.capacity);
-           const a=old.geometry,b=now.geometry;
-           const ia=a.index,ib=b.index,pa=a.attributes.position,pb=b.attributes.position;
-           return function check(t,...args){
-            const oldI=ia.version,newI=ib.version,newP=pb.version;
-            old.update(...args);now.update(...args);
-            assert.deepEqual(a.drawRange,b.drawRange);
-            assert(bytes(ia).equals(bytes(ib))&&bytes(pa).equals(bytes(pb)));
-            assert.equal(pa.version,pb.version);assert.deepEqual(pa.updateRanges,pb.updateRanges);
-            const n=a.drawRange.count;
-            t.updates++;
-            if(n===6)t.flatQuads++;
-            if(newP!==pb.version)t.positionMarks++;
-            if(oldI!==ia.version){t.originalIndexMarks++;t.originalIndexBytes+=n*4;}
-            if(newI!==ib.version){
-             t.candidateIndexMarks++;t.candidateIndexBytes+=n*4;
-             assert.deepEqual(ia.updateRanges,ib.updateRanges);
-            }
-            if(t.updates%3===0){ia.clearUpdateRanges();ib.clearUpdateRanges();}
-           };
-          }
-          const surface=new DisplayedWaterSurface(map);surface.setQuality('high');
-          const fleet=makeRiverTraffic(map).filter(v=>!v.anchored).map(v=>{
-           const len=v.kind==='fishing'?18:Math.min(240,v.length*1.5),w=v.width+Math.max(12,len*.5);
-           return {v,len,w,check:pair(len,w,surface.adaptive)};
-          });
-          const route=totals(),frames=2333;
-          for(let i=0;i<frames;i++){
-           const t=i*90/frames,x=i*605/frames,z=i*1095/frames;
-           surface.prepare(i,x,z,t);
-           for(const {v,len,w,check} of fleet){
-            const p=vesselPose(v,t,x,z,{});
-            if(p.visible)check(route,p.x-Math.sin(p.heading)*v.length*.49,p.z-Math.cos(p.heading)*v.length*.49,p.heading,len,w,surface);
-           }
-          }
-          assert.equal(route.positionMarks,route.originalIndexMarks);
-          assert(route.candidateIndexMarks<route.originalIndexMarks);
-          const stress=totals(),check=pair(166,96,true);
-          surface.adaptive=true;
-          for(let i=0;i<1800;i++){
-           const x=(i%11)*3,z=(i%19)*2;
-           surface.setQuality(i%13===0?'smooth':'high');
-           surface.prepare(frames+i,x,z,i/60,true,false,(i%49));
-           check(stress,x+(i%7===0?400:0),z,Math.floor(i/17)*.09,166,96,surface);
-          }
-          assert(stress.candidateIndexMarks<stress.originalIndexMarks);
-          console.log(JSON.stringify({scope:'Synthetic poses with actual mapped fleet, plus adaptive stress. Index bytes are requested active ranges, not measured transfers.',frames,route,stress},null,2));
-          WAKE
-          node wake-measure.mjs "$MAP_RESULTS/wake-original.ts" | tee "$MAP_RESULTS/wake-measure.json"
-          mv wake-measure.mjs "$MAP_RESULTS/"
-          npm run build
-          mv dist "$GITHUB_WORKSPACE/paired-build/candidate"
-      - name: Build isolated same-frame reflection probe after both timing builds
-        shell: bash
-        working-directory: ${{ env.GAME_DIR }}
-        run: |
-          set -euo pipefail
-          test "$(git hash-object src/belle/main.ts)" = ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c
-          cat > "$MAP_RESULTS/freeze-camera.cjs" <<'PROBE'
+          cat > "$GITHUB_WORKSPACE/lab/prepare.cjs" <<'PREP'
           const fs=require('node:fs'),assert=require('node:assert/strict');
-          const dir='src/belle/';
-          function inject(file,needle,insert){
-           const path=dir+file,body=fs.readFileSync(path,'utf8');
-           assert.equal(body.split(needle).length,2,'need exactly one anchor in '+file);
-           fs.writeFileSync(path,body.replace(needle,()=>insert));
-          }
-          inject('spanMirror.mjs',' const scene=new T.Scene()', ' const pairs=[];\n const scene=new T.Scene()');
-          inject('spanMirror.mjs','copies?.set(o,copy);','copies?.set(o,copy);pairs.push({copy,original:o.geometry});');
-          const probe=function(r,scene,camera,mirror,pairs,world,u){
-           // The probe is generated after both uninstrumented game builds have finished.
-           // It replays the original and optimized bridge passes inside one live callback.
-           const gl=r.getContext(),rt=mirror.getRenderTarget();
-           if(!r.info.autoReset||r.getRenderTarget()||gl.isContextLost())throw Error('Inactive default canvas');
-           if(!u.biReflect.value)throw Error('Reflection not enabled');
-           const current=pairs.map(p=>p.copy.geometry);
-           const changed=pairs.filter((p,i)=>p.original!==current[i]);
-           if(!changed.length)throw Error('No optimized meshes');
-           const alpha=r.getClearAlpha(),needs=r.shadowMap.needsUpdate;
-           const targetSize=[rt.width,rt.height],screenSize=[gl.drawingBufferWidth,gl.drawingBufferHeight];
-           const counts=[],nonEmpty=[];
-           const read=which=>{
-            const [w,h]=which==='screen'?screenSize:targetSize;
-            const pixels=which==='screen'?new Uint8Array(w*h*4):new Float32Array(w*h*4);
-            gl.readPixels(0,0,w,h,gl.RGBA,which==='screen'?gl.UNSIGNED_BYTE:gl.FLOAT,pixels);
-            const code=gl.getError();if(code!==gl.NO_ERROR||gl.isContextLost())throw Error(which+' readback failed '+code);
-            let fill=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i]>0)fill++;
-            if(!fill)throw Error('Empty '+which+' capture');
-            nonEmpty.push(fill);
-            return new Uint32Array(pixels.buffer);
-           };
-           const pass=optimized=>{
-            pairs.forEach((p,i)=>p.copy.geometry=optimized?current[i]:p.original);
-            r.setClearAlpha(0);r.shadowMap.needsUpdate=false;
-            mirror.onBeforeRender(r,scene,camera);
-            counts.push({optimized,calls:r.info.render.calls,triangles:r.info.render.triangles});
-            r.setRenderTarget(rt);const reflection=read('reflection');r.setRenderTarget(null);
-            r.setClearAlpha(alpha);r.shadowMap.needsUpdate=false;
-            r.render(world,camera);
-            const screen=read('screen');
-            return {reflection,screen};
-           };
-           const diff=(a,b,stride)=>{
-            if(a.length!==b.length)throw Error('Image size mismatch');
-            let changes=0,at=-1;
-            for(let i=0;i<a.length;i+=stride)for(let j=i;j<i+stride;j++)if(a[j]!==b[j]){changes++;if(at<0)at=i/stride;break}
-            return {changes,at};
-           };
-           try{
-            const base=pass(false);
-            function compare(enabled){
-             const other=pass(enabled);
-             return {mirror:diff(base.reflection,other.reflection,4),canvas:diff(base.screen,other.screen,1)};
-            }
-            const repeat=compare(false),candidate=compare(true),restore=compare(false);
-            const control=base.screen.slice();control[1]^=1;
-            const positive=diff(base.screen,control,1);
-            const stable=[repeat,candidate,restore].every(row=>row.canvas.changes===0&&row.mirror.changes===0);
-            const saved=counts[0].triangles-counts[2].triangles;
-            const sameBase=counts.every(c=>c.optimized||c.triangles===counts[0].triangles);
-            return {passed:stable&&sameBase&&positive.changes===1&&positive.at===1&&saved>0,repeat,candidate,restore,
-              positive,counts,saved,nonEmpty,screenSize,targetSize,eligible:changed.length,reflect:u.biReflect.value};
-           }finally{
-            pairs.forEach((p,i)=>p.copy.geometry=current[i]);
-            r.setRenderTarget(null);r.setClearAlpha(alpha);r.shadowMap.needsUpdate=needs;
-           }
+          const file='src/belle/main.ts';
+          let source=fs.readFileSync(file,'utf8');
+          const edit=(needle,body)=>{
+           assert.equal(source.split(needle).length,2,needle);
+           source=source.replace(needle,()=>body);
           };
-          const final='  u.biReflect.value=(1-T.MathUtils.smoothstep(camera.position.distanceTo(center),620,720))*probe.islandPhoto.value;';
-          inject('spanMirror.mjs',final,final+'\n  if(window.__pairArmed)world.userData.pairCheck=()=>('+probe.toString()+')(r,scene,camera,mirror,pairs,world,u);');
-          const mark='  if(active&&!paused&&!race?.active&&!photo?.active&&!vr?.active&&!locationFollowing&&!slide?.active&&!golf?.active';
-          inject('main.ts',mark,[
-           '  if((window as any).__pairArmed&&active&&!paused&&!race?.active&&!photo?.active&&!vr?.active&&!hasOpenDialog()){',
-           '   const probe=scene.userData.pairCheck;',
-           '   if(probe){',
-           '    (window as any).__pairArmed=false;delete scene.userData.pairCheck;',
-           '    try{(window as any).__paired=probe()}catch(error){(window as any).__paired={passed:false,error:String(error)}}',
-           '   }',
-           '  }',mark].join('\n'));
-          PROBE
-          node "$MAP_RESULTS/freeze-camera.cjs"
-          git hash-object src/belle/main.ts > "$MAP_RESULTS/probe-blob.txt"
-          npm run build
-          mv dist "$GITHUB_WORKSPACE/paired-build/proof"
-      - name: Bind each build and check visual assets
+          // Diagnostic adapters are separate from the checked runtime diff.
+          const ipad="const ipad=navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel');";
+          edit(ipad,`const lab=(window as any).__trafficLab;
+          const simulateTablet=location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).get('tabletProbe')==='1'&&matchMedia('(pointer:coarse)').matches;
+          const ipad=simulateTablet||(navigator.maxTouchPoints>1&&(/iPad/i.test(navigator.userAgent)||navigator.platform==='MacIntel'));`);
+          edit("const appleMetal=nativeAppleMetalRenderer(gpuName);","const appleMetal=!simulateTablet&&nativeAppleMetalRenderer(gpuName);");
+          edit("const appleTouchGpu=aaDevice.coarsePointer&&gpuName==='Apple GPU';","const appleTouchGpu=aaDevice.coarsePointer&&(simulateTablet||gpuName==='Apple GPU');");
+          edit('const appleTablet=ipad&&appleTouchGpu;',`const appleTablet=ipad&&appleTouchGpu;
+           if(lab)lab.route={gpuName,appleTablet,appleMetal,simulateTablet,coarsePointer:aaDevice.coarsePointer};`);
+          edit("build:createRideProfileBuildReader(mode)", "build:lab?()=>({status:'available',source:'isolated traffic test',marker:lab.meta}):createRideProfileBuildReader(mode)");
+          const job='if(roadExteriors.length)await warmTrafficPrograms(renderer,roadExteriors,view,scene,true);';
+          edit(job,`const at=performance.now(),lights:string[]=[];
+                 scene.traverseVisible(obj=>{if((obj as any).isSpotLight&&obj.layers.test(view.layers))lights.push(obj.name||String(obj.id));});
+                 const receipt={quality:graphics.value,lights,models:roadExteriors.map(m=>m.name),before:renderer.info.programs?.length,after:0,done:false,elapsed:0};
+                 lab?.receipts.push(receipt);
+                 try{${job}
+                  receipt.done=true;
+                 }finally{receipt.elapsed=performance.now()-at;receipt.after=renderer.info.programs?.length??0;}`);
+          const warn="console.warn('Selected ride preparation failed',error);";
+          edit(warn,`if(lab){lab.rideError={message:String(error),phase:(window as any).__belleStartupProfile?.()?.currentPhase,stack:String((error as any)?.stack||'').slice(-1700),lost:gameGl.isContextLost()};}
+          ${warn}`);
+          const river='if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle)))await ensureRiverOptics();';
+          edit(river,`if(deferRiver&&(choice.water||!isCadillacVariant(choice.vehicle))){if(lab)lab.deferredRiver='pending';await ensureRiverOptics();if(lab)lab.deferredRiver='ready';}`);
+          fs.writeFileSync(file,source);
+          const build='vite.config.ts';
+          const vite=fs.readFileSync(build,'utf8');
+          assert(vite.includes("build:{outDir:'dist'"));
+          fs.writeFileSync(build,vite.replace("build:{outDir:'dist'", "build:{modulePreload:false,outDir:'dist'"));
+          PREP
+          node "$GITHUB_WORKSPACE/lab/prepare.cjs"
+          GITHUB_SHA="$CHECKED_REVISION" BELLE_PAGES_DISTRICT_ASSETS=1 npm run build
+          node --input-type=module <<'PACK'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import {gzipSync} from 'node:zlib';
+          const base=process.env.GITHUB_WORKSPACE,lab=base+'/lab/',original=base+'/original-dist/';
+          const sha=value=>createHash('sha256').update(value).digest('hex');
+          const patchSha256=sha(fs.readFileSync(lab+'iPad_Traffic_Warmup.patch'));
+          assert.equal(patchSha256,'467359ed96b7852de65028756d184667affca0323cf7343b88a07147e0fbff94');
+          const inventory=fs.readFileSync('dist/asset-manifest.json','utf8');
+          assert.equal(inventory,fs.readFileSync(original+'asset-manifest.json','utf8'));
+          const assets=JSON.parse(inventory);
+          assert(assets.length>200);
+          for(const name of assets){
+           assert(!name.startsWith('/')&&!name.includes('..'));
+           assert.equal(sha(fs.readFileSync('dist/'+name)),sha(fs.readFileSync(original+name)),name);
+          }
+          const html=fs.readFileSync('dist/index.html','utf8'),files={};
+          for(const name of fs.readdirSync('dist/assets',{recursive:true}).sort()){
+           if(/\.(?:m?js|css)$/.test(name))files['assets/'+name]=fs.readFileSync('dist/assets/'+name,'utf8');
+          }
+          assert(Object.keys(files).some(k=>k.endsWith('.css')));
+          assert(Object.keys(files).some(k=>k.endsWith('.js')));
+          const meta={version:1,repository:'robjasper2084/Jungle-Lotto',candidate:'ipad-traffic-460',sourceState:'base-plus-verified-patch',patchSha256,commit:process.env.CHECKED_REVISION,baseCommit:process.env.CHECKED_REVISION,buildId:'traffic-460-'+process.env.GITHUB_RUN_ID,builtAt:new Date().toISOString(),indexSha256:sha(html),assetManifestSha256:sha(inventory)};
+          const buffer=gzipSync(Buffer.from(JSON.stringify({html,files,meta})),{level:9});
+          fs.writeFileSync(lab+'traffic.json.gz',buffer);
+          const info={sha256:sha(buffer),compressed:buffer.length,html:html.length,modules:Object.keys(files).length,unchangedAssets:assets.length,meta};
+          fs.writeFileSync(lab+'payload.json',JSON.stringify(info,null,2));
+          console.log('LAB_PACK '+JSON.stringify(info));
+          PACK
+      - name: Assemble private test bundle
         shell: bash
-        working-directory: ${{ env.GAME_DIR }}
         run: |
           set -euo pipefail
-          node --input-type=module <<'RECEIPT'
-          import assert from 'node:assert/strict';
-          import {readFile,writeFile,readdir} from 'node:fs/promises';
-          import {join,relative} from 'node:path';
-          import {createHash} from 'node:crypto';
-          import {ultraTextureFiles,verifyUltraTexture} from './scripts/ultra-texture-build.mjs';
-          const sha=b=>createHash('sha256').update(b).digest('hex');
-          const sourceSha=process.env.CHECKED_REVISION,receipts={sourceSha,engineBlob:'0b6235dc8b68247d5badcdc6ebb420561ca1caab',mapBlob:'88c78f0bab665829ca62b32b32ffaa4aa5a40b3f'};
-          for(const variant of ['baseline','candidate','proof']){
-            const dir=join(process.env.GITHUB_WORKSPACE,'paired-build',variant);
-            const mainBlob=variant==='proof'?(await readFile(join(process.env.MAP_RESULTS,'probe-blob.txt'),'utf8')).trim():'ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c';
-            const read=file=>readFile(join(dir,file));
-            const indexSha256=sha(await read('index.html'));
-            const manifest=JSON.parse(await read('asset-manifest.json'));
-            for(const item of ultraTextureFiles){assert(manifest.includes(item.path));verifyUltraTexture(await read(item.path),item);}
-            const assets={};
-            for(const name of manifest)assets[name]=sha(await read(name));
-            const build={variant,sourceSha,mainBlob,engineBlob:variant==='baseline'?null:receipts.engineBlob,mapBlob:receipts.mapBlob,indexSha256,textures:ultraTextureFiles};
-            await writeFile(join(dir,'ultra-build-receipt.json'),JSON.stringify(build)+'\n');
-            const files={};
-            for(const item of await readdir(dir,{recursive:true,withFileTypes:true})){
-              if(item.isDirectory())continue;
-              assert(item.isFile());
-              const path=join(item.parentPath,item.name);
-              files[relative(dir,path)]=sha(await readFile(path));
+          cat > lab/loader.js <<'LOADER'
+          (payload)=>{
+           const required=(value,why)=>{if(!value)throw new Error('Belle Isle test: '+why);};
+           const base=new URL('./',location.href);
+           const hosted='https://robjasper2084.github.io/Jungle-Lotto/lottominded-ultra.io/games/gothtechnology2/arcade/belle-isle-explorer/';
+           required(window===window.top&&!window.__trafficLab,'expected a fresh test tab');
+           required((base.href===hosted||(base.hostname==='127.0.0.1'&&['http:','https:'].includes(base.protocol)))&&
+            location.pathname===base.pathname+'asset-manifest.json','unexpected origin or path');
+           required(typeof HTMLScriptElement.supports==='function'&&HTMLScriptElement.supports('importmap'),'import maps unavailable');
+           required(document.head&&document.body&&!document.querySelector('script[type="module"],script[type="importmap"],base'),'unexpected document');
+           required(payload&&typeof payload.html==='string'&&payload.files&&typeof payload.files==='object'&&
+            !Array.isArray(payload.files)&&payload.meta&&typeof payload.meta==='object','missing HTML, modules or metadata');
+           const files=payload.files,keys=Object.keys(files);
+           const valid=/^assets\/(?:[a-zA-Z0-9_@+.-]+\/)*[a-zA-Z0-9_@+.-]+\.(?:m?js|css)$/;
+           for(const key of keys)required(valid.test(key)&&new URL(key,base).href===base.href+key&&
+            typeof files[key]==='string'&&files[key].length>0,'invalid packaged asset');
+           function resolve(name,relative,kind){
+            const url=new URL(name,relative);
+            required(url.href.startsWith(base.href),'module or stylesheet is not local');
+            const path=url.href.slice(base.href.length);
+            required(Object.hasOwn(files,path)&&kind.test(path),'missing packaged '+path.slice(0,110));
+            return path;
+           }
+           const parsed=new DOMParser().parseFromString(payload.html,'text/html');
+           required(!parsed.querySelector('base,iframe,object,embed,meta[http-equiv]'),'unexpected active markup');
+           const scripts=[...parsed.querySelectorAll('script')];
+           required(scripts.length===1&&scripts[0].type==='module'&&scripts[0].hasAttribute('src'),'expected one bundled entry module');
+           const entry=resolve(scripts[0].getAttribute('src'),base,/\.m?js$/);
+           scripts[0].remove();
+           for(const item of parsed.querySelectorAll('*'))for(const attr of item.attributes)
+            required(!/^on/i.test(attr.name)&&!/^\s*javascript:/i.test(attr.value),'unexpected inline code');
+           let styleCount=0;
+           for(const link of parsed.querySelectorAll('link')){
+            const rel=link.rel.toLowerCase();
+            if(rel==='modulepreload'||link.getAttribute('as')==='script'){link.remove();continue;}
+            const url=new URL(link.getAttribute('href'),base);
+            required(url.href.startsWith(base.href),'unexpected external link');
+            if(rel!=='stylesheet'){
+             required(['icon','preload','apple-touch-icon'].includes(rel),'unexpected link type');
+             continue;
             }
-            receipts[variant]={...build,assets,files};
+            const css=files[resolve(url.href,base,/\.css$/)];
+            required(!/@import\b/i.test(css),'unbundled CSS import');
+            const style=parsed.createElement('style');
+            if(link.media)style.media=link.media;
+            style.textContent=css.replace(/url\(\s*(["']?)([^"'()]+?)\1\s*\)/gi,(all,_q,reference)=>{
+             if(/^(data:|#)/i.test(reference))return all;
+             const asset=new URL(reference,url);
+             required(asset.href.startsWith(base.href),'unexpected CSS asset');
+             return 'url('+JSON.stringify(asset.href)+')';
+            });
+            link.replaceWith(style);styleCount++;
+           }
+           // All Vite modules are known before any execute, including cyclic dependencies.
+           const prefix='belle-lab/',sources=new Map(),imports=Object.create(null);
+           for(const key of keys.filter(k=>/\.m?js$/.test(k))){
+            const self=new URL(key,base);
+            const source=files[key].replace(/(\b(?:from\s*|import\s*(?:\(\s*)?))(["'])(\.{1,2}\/[^"'\s]+?\.m?js)\2/g,
+             (_all,start,q,name)=>start+q+prefix+resolve(name,self,/\.m?js$/)+q)
+             .replace(/\bimport\.meta\.url\b/g,()=>JSON.stringify(self.href));
+            sources.set(key,source);
+           }
+           const lab=window.__trafficLab={meta:payload.meta,errors:[],receipts:[]};
+           const record=reason=>{if(lab.errors.length<12)lab.errors.push(reason);};
+           const revoke=()=>{for(const u of Object.values(imports))URL.revokeObjectURL(u);};
+           try{
+            for(const [key,source] of sources)imports[prefix+key]=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+            required(imports[prefix+entry]&&Object.keys(imports).length===sources.size,'incomplete module map');
+            const map=document.createElement('script');
+            map.type='importmap';map.textContent=JSON.stringify({imports});
+            map.onerror=()=>record('Import map rejected');
+            const main=document.createElement('script');
+            main.type='module';main.src=imports[prefix+entry];
+            main.onerror=()=>record('Entry module failed');
+            const adopt=(target,original)=>{
+             for(const attr of [...target.attributes])target.removeAttribute(attr.name);
+             for(const attr of original.attributes)target.setAttribute(attr.name,attr.value);
+            };
+            adopt(document.documentElement,parsed.documentElement);
+            adopt(document.head,parsed.head);adopt(document.body,parsed.body);
+            document.head.replaceChildren(...parsed.head.childNodes,map);
+            document.body.replaceChildren(...parsed.body.childNodes);
+            window.addEventListener('pagehide',e=>{if(!e.persisted)revoke();});
+            document.body.append(main);
+            return {moduleCount:sources.size,styleCount,entry};
+           }catch(error){revoke();record('Module setup failed');throw error;}
           }
-          const a=receipts.baseline,b=receipts.candidate;
-          const changed=[...new Set([...Object.keys(a.assets),...Object.keys(b.assets)])].filter(k=>a.assets[k]!==b.assets[k]);
-          receipts.changedAssets=changed;
-          const js=o=>Object.entries(o.files).filter(([k])=>k.endsWith('.js')).map(([,h])=>h).sort();
-          assert.notDeepEqual(js(a),js(b),'candidate JavaScript unchanged');
-          assert.deepEqual(a.assets,b.assets);
-          assert.deepEqual(a.assets,receipts.proof.assets);
-          assert.notDeepEqual(js(b),js(receipts.proof));
-          console.log('BUILD_RESULT '+JSON.stringify({sourceSha,assets:Object.keys(a.assets).length,candidateAssets:Object.keys(b.assets).length,changed:changed.length,examples:changed.slice(0,8),baselineIndex:a.indexSha256,candidateIndex:b.indexSha256}));
-          await writeFile(join(process.env.MAP_RESULTS,'builds.json'),JSON.stringify(receipts,null,2));
-          RECEIPT
-          cd "$GITHUB_WORKSPACE"
-          node --input-type=module <<'LINK'
-          import {readFileSync,linkSync,renameSync} from 'node:fs';
-          const r=JSON.parse(readFileSync('paired-receipts/builds.json'));
-          for(const v of ['candidate','proof'])for(const [f,h] of Object.entries(r[v].files)){
-            if(r.baseline.files[f]!==h)continue;
-            const dest='paired-build/'+v+'/'+f;
-            linkSync('paired-build/baseline/'+f,dest+'.verified-shared');
-            renameSync(dest+'.verified-shared',dest);
+          LOADER
+          cat > lab/ride.mjs <<'RIDE'
+          import {createRequire} from 'node:module';
+          import {mkdir,writeFile,readFile} from 'node:fs/promises';
+          import {resolve} from 'node:path';
+          import {gunzipSync} from 'node:zlib';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import {createCoopStaticServer} from './coop-static-server.mjs';
+          const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
+          const {chromium}=require('@playwright/test');
+          const dir=resolve(process.env.GITHUB_WORKSPACE,'lab'),output=resolve(game,'output/traffic');
+          await mkdir(output,{recursive:true});
+          const compressed=await readFile(resolve(dir,'traffic.json.gz'));
+          const input=JSON.parse(gunzipSync(compressed));
+          const proof={hardware:'Hosted Chrome on Apple Metal, tablet route selected for this diagnostic. Not physical iPad results.',sha256:createHash('sha256').update(compressed).digest('hex'),errors:[],warnings:[],failures:[],canceledMedia:0,summary:{},releaseApproved:false};
+          const server=createCoopStaticServer(resolve(game,'dist'));
+          await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+          let browser,page;
+          const begin=Date.now();
+          const click=selector=>page.locator(selector).evaluate(e=>e.click());
+          const phase=label=>{proof.stage=label;console.log('LAB_STAGE '+label);};
+          const wait=async(callback,timeout=180000)=>{const handle=await page.waitForFunction(callback,null,{timeout});await handle.dispose();};
+          try{
+           browser=await chromium.launch({channel:'chrome',headless:false,args:['--enable-gpu','--use-gl=angle','--use-angle=metal']});
+           page=await browser.newPage({viewport:{width:1194,height:740},isMobile:true,hasTouch:true,deviceScaleFactor:1.25,reducedMotion:'reduce'});
+           page.setDefaultTimeout(30000);
+           page.on('pageerror',e=>proof.errors.push(String(e).slice(0,500)));
+           page.on('console',m=>{if(['error','warning'].includes(m.type())&&/warmup|preparation failed|context lost|error/i.test(m.text())&&proof.warnings.length<15)proof.warnings.push(m.text().slice(0,1600));});
+           page.on('requestfailed',r=>{if(r.resourceType()==='media'&&r.failure()?.errorText==='net::ERR_ABORTED'){proof.canceledMedia++;return;}if(proof.failures.length<12)proof.failures.push([r.url().split('?')[0].slice(-115),r.failure()?.errorText]);});
+           page.on('response',r=>{if(r.status()>=400&&proof.failures.length<12)proof.failures.push([r.url().split('?')[0].slice(-115),r.status()]);});
+           const root='http://127.0.0.1:'+server.address().port+'/';
+           phase('startup');
+           await page.goto(root+'asset-manifest.json?profile=manual&renderTrace=1&tabletProbe=1');
+           await page.evaluate(()=>localStorage.setItem('belle-graphics-v1',JSON.stringify({quality:'automatic',cap:60,antiAliasing:'automatic'})));
+           proof.loader=await page.evaluate(await readFile(resolve(dir,'loader.js'),'utf8').then(src=>Function('return ('+src.trim().replace(/;$/,'')+')')()),input);
+           console.log('LAB_BOOT '+JSON.stringify(proof.loader));
+           await wait(()=>['ready','error'].includes(document.querySelector('#welcome')?.dataset.state)||window.__trafficLab?.errors?.length);
+           assert.equal(await page.locator('#welcome').getAttribute('data-state'),'ready');
+           proof.welcomeMs=Date.now()-begin;
+           phase('automatic to High at 30 FPS');
+           proof.before=await page.evaluate(()=>[document.querySelector('#quality').value,document.querySelector('#fps').value]);
+           assert.deepEqual(proof.before,['automatic','60']);
+           await click('#welcome-settings');
+           await page.locator('#settings[open]').waitFor();
+           await page.evaluate(()=>{for(const [selector,value] of [['#quality','high'],['#fps','30']]){
+            const el=document.querySelector(selector);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));
+           }});
+           await click('[data-close="settings"]');
+           await page.evaluate(()=>{
+            const picker=document.querySelector('.cinema-ride-picker');if(!picker.open)picker.querySelector('summary').click();
+            document.querySelector('input[name="startup-vehicle"][value="onewheel"]').click();
+            document.querySelector('.ride-picker-done').click();document.querySelector('#start').click();
+           });
+           phase('OneWheel handoff');
+           await wait(()=>!document.body.classList.contains('at-start')||!!window.__trafficLab.rideError||document.querySelector('#welcome')?.dataset.state==='error');
+           assert.equal(await page.evaluate(()=>document.body.classList.contains('at-start')),false);
+           proof.startedMs=Date.now()-begin;
+           const openSettings=async()=>{if(!await page.locator('#ride-menu[open]').count())await click('#tools-toggle');await click('#settings-open');await page.locator('#settings[open]').waitFor();};
+           await openSettings();
+           const start=await page.evaluate(()=>{
+            const p=document.querySelector('#ride-profile');p.open=true;
+            const b=p.querySelector('button');const before=b.textContent;b.click();const after=b.textContent;
+            document.querySelector('[data-close="settings"]').click();
+            if(document.querySelector('#ride-menu').open)document.querySelector('[data-close="ride-menu"]').click();
+            document.querySelector('#game').focus();
+            const keys=window.__trafficLab.keys={down:0,up:0};
+            for(const type of ['keydown','keyup'])addEventListener(type,ev=>{if(ev.isTrusted&&ev.code==='ArrowUp')keys[type==='keydown'?'down':'up']++;},true);
+            return [before,after];
+           });
+           assert.deepEqual(start,['Start 10-minute capture','Stop and show report']);
+           phase('91-second full ride');
+           const ride=Date.now();
+           try{while(Date.now()-ride<91000){await page.keyboard.down('ArrowUp');await page.waitForTimeout(450);}}finally{await page.keyboard.up('ArrowUp');}
+           await openSettings();
+           const raw=await page.evaluate(()=>{
+            const p=document.querySelector('#ride-profile');p.open=true;
+            const b=p.querySelector('button');if(b.textContent!=='Stop and show report')throw Error('Capture stopped early');
+            b.click();return p.querySelector('textarea').value;
+           });
+           const p=JSON.parse(raw);
+           await writeFile(resolve(output,'ride.json'),raw);
+           const stalls=p.slowFrames.filter(f=>f.frameMs>250).slice(0,10).map(f=>({place:f.place,ms:f.frameMs,previous:f.previousEligibleCallback?.submission?.topDirectDraws?.[0]?.object}));
+           proof.summary={frames:p.frames,seconds:p.activeSeconds,moving:p.movingSeconds,distance:p.distanceMetres,frame:p.metrics.frameMs,over100:p.over100ms,over250:p.over250ms,dropped:p.droppedFrameSamples,invalid:p.invalidSamples,stalls};
+           assert.deepEqual(p.buildAtStart.marker,input.meta);assert.deepEqual(p.build.marker,input.meta);
+           for(const state of [p.settingsAtStart,p.settings]){
+            assert.equal(state.quality,'high');assert.equal(state.effectiveQuality,'high');assert.equal(state.cap,30);
+            assert.equal(state.vehicle,'onewheel');assert.equal(state.diagnosticReduction,false);
+           }
+           assert(p.frames===p.sampledFrames&&p.activeSeconds>=90&&p.droppedFrameSamples===0&&p.invalidSamples===0&&p.invalidMetricSamples===0&&p.visibilityInterruptions===0&&p.hiddenSeconds===0&&p.movingSeconds>=5&&p.distanceMetres>=3);
+           phase('validate coverage');
+           const lab=await page.evaluate(()=>window.__trafficLab);
+           assert(lab.keys.down&&lab.keys.up);
+           assert(lab.route.simulateTablet&&lab.route.appleTablet&&/Apple.*Metal|Metal.*Apple/i.test(lab.route.gpuName)&&!/SwiftShader/i.test(lab.route.gpuName));
+           assert(lab.receipts.some(x=>x.done&&x.models.includes('dpd-mach-e body')&&x.models.some(m=>m.includes('Onyx Black'))));
+           assert(!proof.errors.length&&!lab.errors.length&&!proof.failures.length);
+           proof.completed=true;
+           proof.budget=p.metrics.frameMs.p95<=40&&p.over250ms===0;
+          }catch(error){proof.error=String(error?.stack||error).slice(0,920);}
+          finally{
+           if(page)proof.last=await page.evaluate(()=>({route:window.__trafficLab?.route,deferredRiver:window.__trafficLab?.deferredRiver,errors:window.__trafficLab?.errors?.slice(0,3),rideError:window.__trafficLab?.rideError,receipts:window.__trafficLab?.receipts,loading:document.querySelector('#loading')?.textContent?.slice(0,140),phase:window.__belleStartupProfile?.()?.currentPhase})).catch(()=>null);
+           console.log('LAB_RESULT '+JSON.stringify({...proof,warnings:proof.warnings.slice(0,2),errors:proof.errors.slice(0,2),failures:proof.failures.slice(0,5)}));
+           await writeFile(resolve(output,'diagnosis.json'),JSON.stringify(proof,null,2));
+           await browser?.close().catch(()=>{});await new Promise(ok=>server.close(ok));
           }
-          LINK
-          tar -cf paired-game.tar paired-build paired-receipts
-          shasum -a 256 paired-game.tar > paired-game.sha256
+          if(!proof.completed||!proof.budget)process.exitCode=1;
+          RIDE
+          node --check lab/ride.mjs
+          node --check lab/loader.js
+          tar -cf tablet-assets.tar "$GAME_DIR/dist"
+          shasum -a 256 tablet-assets.tar > tablet-assets.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: pinned-belle-pair
-          path: |
-            paired-game.tar
-            paired-game.sha256
-          retention-days: 1
+          name: tablet-lab
+          path: lab/
+          retention-days: 14
           if-no-files-found: error
-
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tablet-dist
+          path: |
+            tablet-assets.tar
+            tablet-assets.sha256
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
   full-game:
-    name: Metal bridge pixels and two full 90-second rides
+    name: Tablet path on hosted Apple Metal
     needs: build-game-pair
     runs-on: macos-15
-    timeout-minutes: 44
+    timeout-minutes: 20
     env:
       GAME_DIR: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game
-      ULTRA_SOURCE_SHA: c9e8891c1d897af06818b45adde85aed49a8b2b0
+      ULTRA_SOURCE_SHA: c6f148fce3c44b8645cb9bb0a20efc7527876645
       ENV_GALLERY_REQUIRE_METAL: '1'
-      BELLE_ULTRA_LAYOUT: desktop
     steps:
       - uses: actions/checkout@v4
         with:
@@ -945,346 +368,25 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          name: pinned-belle-pair
-      - name: Confirm every delivered file and install the original browser driver
-        id: prepared
+          name: tablet-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: tablet-lab
+          path: lab
+      - name: Verify bundle and run a full OneWheel ride
         shell: bash
         run: |
           set -euo pipefail
-          shasum -a 256 -c paired-game.sha256
-          tar -xf paired-game.tar
           test "$(git rev-parse HEAD)" = "$ULTRA_SOURCE_SHA"
-          node --input-type=module <<'CHECK'
-          import assert from 'node:assert/strict';
-          import {readFileSync} from 'node:fs';
-          import {createHash} from 'node:crypto';
-          const r=JSON.parse(readFileSync('paired-receipts/builds.json'));
-          assert.equal(r.sourceSha,process.env.ULTRA_SOURCE_SHA);
-          for(const v of ['baseline','candidate','proof'])for(const [f,h] of Object.entries(r[v].files))
-            assert.equal(createHash('sha256').update(readFileSync('paired-build/'+v+'/'+f)).digest('hex'),h,f);
-          CHECK
+          shasum -a 256 -c tablet-assets.sha256
+          tar -xf tablet-assets.tar
           (cd "lottominded-ultra.io/games/gothtechnology2" && npm ci && npx playwright install chrome)
-          mkdir -p "$GAME_DIR/output/paired"
-          cp -R paired-receipts "$GAME_DIR/output/paired/"
-      - name: Compare native bridge reflections with identical scene state
-        timeout-minutes: 10
-        shell: bash
-        working-directory: ${{ env.GAME_DIR }}
-        run: |
-          set -euo pipefail
-          mv "$GITHUB_WORKSPACE/paired-build/proof" dist
-          cat > scripts/bridge-equivalence.mjs <<'GALLERY'
-          /** Genuine in-game matched-quality receipt. Does not replace the existing 90 s acceptance tests. */
-          import assert from 'node:assert/strict';
-          import {createHash} from 'node:crypto';
-          import {readFile,writeFile,mkdir} from 'node:fs/promises';
-          import {resolve} from 'node:path';
-          import {createRequire} from 'node:module';
-          import {createCoopStaticServer} from './coop-static-server.mjs';
-          import {launchGalleryBrowser,galleryRenderer,galleryNeedsMetal} from './gallery-renderer.mjs';
-          const windowsNative=process.platform==='win32'&&!galleryNeedsMetal;
-          const game=resolve(import.meta.dirname,'..'),require=createRequire(resolve(game,'../../package.json'));
-          const {chromium,expect:rawExpect}=require('@playwright/test'),expect=rawExpect.configure({timeout:150000});
-          const device=process.env.BELLE_ULTRA_LAYOUT==='tablet'?'tablet':'desktop',tablet=device==='tablet';
-          const viewport=tablet?{width:834,height:1194}:{width:1440,height:900};
-          const out=resolve(game,'output/ultra-quality-gallery',device);
-          await mkdir(out,{recursive:true});
-          const report={sourceSha:process.env.ULTRA_SOURCE_SHA??null,device,viewport,realGame:true,renderer:null,samples:[],requests:[],errors:[],passed:false,
-           limitations:['Tablet layout uses a desktop browser with touch emulation.','Sustained riding and cross-commit High parity require separate runs.']};
-          const server=createCoopStaticServer(resolve(game,'dist'));await new Promise(done=>server.listen(0,'127.0.0.1',done));
-          let browser;
-          try{
-           const build=JSON.parse(await readFile(resolve(game,'dist/ultra-build-receipt.json'),'utf8'));
-           assert.equal(build.sourceSha,report.sourceSha,'exact build source mismatch');
-           assert.equal(createHash('sha256').update(await readFile(resolve(game,'dist/index.html'))).digest('hex'),build.indexSha256);
-           for(const item of build.textures){
-            const bytes=await readFile(resolve(game,'dist',item.path));
-            assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
-           }
-           report.build=build;
-           browser=windowsNative
-            ? await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu','--use-gl=angle','--use-angle=d3d11']})
-            : await launchGalleryBrowser(chromium,undefined);
-           const page=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:tablet,hasTouch:tablet,reducedMotion:'reduce'});
-           page.setDefaultTimeout(150000);
-           page.on('pageerror',e=>report.errors.push(e.message));
-           page.on('console',msg=>{if(msg.type()==='error')report.errors.push(msg.text());});
-           page.on('requestfailed',req=>report.errors.push((req.failure()?.errorText??'request failed')+' '+req.url()));
-           page.on('response',res=>{if(res.url().includes('/belle/ultra-skins/'))report.requests.push({url:res.url(),status:res.status()});});
-           await page.goto('http://127.0.0.1:'+server.address().port+'/?profile=1&gds-capture=1',{waitUntil:'domcontentloaded'});
-           await expect(page.locator('#welcome')).toHaveAttribute('data-state','ready');
-           report.renderer=await galleryRenderer(page);
-           if(windowsNative)assert(/Direct3D11|D3D11/i.test(report.renderer)&&!/SwiftShader|llvmpipe|software|basic render/i.test(report.renderer),'Expected hardware D3D11');
-           const motion=page.locator('#startup-motion');if(await motion.getAttribute('aria-pressed')!=='true')await motion.click();
-           await page.locator('.cinema-ride-picker > summary').click();
-           await page.locator('.ride-options label').filter({hasText:'One wheel'}).click();
-           await page.getByRole('button',{name:'Use this ride',exact:true}).click();await page.locator('#start').click();
-           await expect(page.locator('body')).not.toHaveClass(/at-start/);
-           const openMenu=async()=>{if(!await page.locator('#ride-menu').isVisible())await page.locator('#tools-toggle').click();};
-           await openMenu();await page.locator('#map-open').click();
-           const card=page.locator('#landmarks .landmark').filter({has:page.locator('h3').filter({hasText:'MacArthur Bridge · cinematic arrival'})}).first();
-           await expect(card).toBeVisible();await card.getByRole('button',{name:/Travel/}).click();
-           await expect(page.locator('#guide')).not.toBeVisible();
-           const quality=()=>page.evaluate(()=>window.__gdsUltraQuality?.()??null);
-           const camera=()=>page.evaluate(()=>window.__gdsCamera?.()??null);
-           const frames=async()=>Number(await page.locator('#profile').getAttribute('data-active-frames'));
-           let reference;
-           for(const mode of ['high','ultra','high-restored']){
-            const selection=mode==='ultra'?'ultra':'high';
-            await openMenu();await page.locator('#settings-open').click();await expect(page.locator('#settings')).toBeVisible();
-            if(!reference){
-             await page.locator('#art-style').selectOption('authentic');
-             if(await page.locator('#sky-cycle').isChecked())await page.locator('#sky-cycle').uncheck();
-             await page.locator('#sky-preset').selectOption('12');
-             await page.locator('#sky-clouds').selectOption('clear');
-            }
-            await page.locator('#quality').selectOption(selection);
-            await expect.poll(async()=>{const q=await quality();return !!q&&q.requested===selection&&!q.texturePreparing&&!q.architecture.pending;}).toBe(true);
-            const state=await quality();assert.equal(state.effective,'high');assert.equal(state.skyCycle,false);
-            if(selection==='ultra'){
-             assert.equal(state.ultraActive,true);assert.deepEqual([...state.architecture.resident].sort(),['brick','concrete','limestone']);
-             assert(state.architecture.compressedBytes>0&&state.architecture.compressedBytes<=(tablet?48:96)*1024*1024);
-             assert.equal(state.architecture.gpuFormats.length,3);
-             assert.equal(new Set(report.requests.filter(x=>x.status===200).map(x=>x.url)).size,3,'missing actual KTX2 responses');
-            }else{
-             assert.equal(state.ultraActive,false);assert.deepEqual(state.architecture.resident,[]);assert.equal(state.architecture.compressedBytes,0);
-             if(!reference)assert.equal(report.requests.length,0,'High fetched Ultra-only textures');
-            }
-            await page.locator('#settings .close').click();await expect(page.locator('#settings')).not.toBeVisible();
-            // Settings is a nested modal opened from the ride menu; closing it alone
-            // can leave the simulation paused and the menu over the actual game.
-            if(await page.locator('#ride-menu').isVisible())await page.locator('#ride-menu [data-close="ride-menu"]').click();
-            await expect(page.locator('#ride-menu')).not.toBeVisible();
-            await expect(page.locator('dialog[open]')).toHaveCount(0);
-            const before=await frames();await expect.poll(frames).toBeGreaterThan(before+12);
-            const fence=await page.locator('#game').evaluate(()=>new Promise((ok,fail)=>{
-             const gl=document.querySelector('#game')?.getContext('webgl2');
-             if(!gl||gl.isContextLost())return fail(Error('Missing active WebGL2'));
-             const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),since=performance.now();
-             if(!sync)return fail(Error('GPU fence allocation failed'));
-             gl.flush();const poll=()=>{const status=gl.clientWaitSync(sync,0,0);
-              if(status===gl.CONDITION_SATISFIED||status===gl.ALREADY_SIGNALED){gl.deleteSync(sync);requestAnimationFrame(()=>requestAnimationFrame(()=>ok({complete:true,ms:performance.now()-since})));return;}
-              if(status===gl.WAIT_FAILED||performance.now()-since>60000){gl.deleteSync(sync);fail(Error('GPU fence did not complete'));return;}requestAnimationFrame(poll);
-             };poll();
-            }));
-            const view=await camera();assert(view&&Array.isArray(view.position)&&Array.isArray(view.direction));
-            assert(view.position[0]>=300&&view.position[0]<=520&&view.position[2]>=600&&view.position[2]<=850,'not the original mapped bridge viewpoint');
-            if(!reference)reference={view,state};
-            const movement=Math.hypot(...view.position.map((v,i)=>v-reference.view.position[i]));
-            const directionDelta=Math.hypot(...view.direction.map((v,i)=>v-reference.view.direction[i]));
-            assert(movement<=.5&&directionDelta<=.02,'camera drift exceeds matched-quality tolerance');
-            assert(Math.abs(state.skyHour-reference.state.skyHour)<.01&&state.artStyle===reference.state.artStyle&&view.fovDegrees===reference.view.fovDegrees,'lighting or FOV mismatch');
-            const filename=mode+'-'+device+'.png',bytes=await page.screenshot({path:resolve(out,filename),timeout:180000});
-            assert(bytes.length>=12000&&bytes.readUInt32BE(16)===viewport.width&&bytes.readUInt32BE(20)===viewport.height,'invalid capture');
-            report.samples.push({mode,selection,state,view,movement,directionDelta,fence,filename,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),frames:await frames()});
-            let paired;
-            try{
-             await page.evaluate(()=>{window.__paired=null;window.__pairArmed=true});
-             const handle=await page.waitForFunction(()=>window.__paired||false,null,{timeout:45000});
-             paired=await handle.jsonValue();await handle.dispose();
-            }catch(e){paired={passed:false,error:String(e)};}
-            report.samples.at(-1).paired=paired;
-            console.log('PAIRED_BRIDGE '+JSON.stringify({mode,view,...paired}));
-           }
-           report.passed=report.samples.length===3&&!report.errors.length&&report.samples.every(s=>s.paired?.passed);
-          }catch(error){report.errors.push(error?.stack||String(error));}
-          finally{await writeFile(resolve(out,'report.json'),JSON.stringify(report,null,2)+'\n');await browser?.close().catch(()=>{});await new Promise(done=>server.close(done));}
-          console.log(JSON.stringify({passed:report.passed,renderer:report.renderer,device,samples:report.samples.map(s=>({mode:s.mode,filename:s.filename,bytes:s.bytes})),errors:report.errors.slice(0,3)}));
-          if(!report.passed)process.exitCode=1;
-          GALLERY
-          cp scripts/bridge-equivalence.mjs output/paired/
-          node scripts/bridge-equivalence.mjs
-      - name: Measure the full unmodified ride protocol on the baseline with GPS
-        if: always() && !cancelled() && steps.prepared.outcome == 'success'
-        timeout-minutes: 16
-        working-directory: ${{ env.GAME_DIR }}
-        env:
-          BELLE_PROFILE_DEVICE: desktop
-          BELLE_PROFILE_MODE: full
-          BELLE_PROFILE_SECONDS: '90'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -d dist ]; then mv dist "$GITHUB_WORKSPACE/ended-before-baseline"; fi
-          mv "$GITHUB_WORKSPACE/paired-build/baseline" dist
-          node -e "const b=require('./dist/ultra-build-receipt.json');const a=require('node:assert/strict');a.equal(b.variant,'baseline');a.equal(b.engineBlob,null);a.equal(b.mainBlob,'ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c')"
-          failed=0
-          node scripts/sustained-ride-profile.mjs || failed=1
-          mv output/sustained-profile output/baseline-profile
-          node --input-type=module <<'RIDE'
-          import {readFileSync,writeFileSync} from 'node:fs';
-          const folder='output/baseline-profile/full/desktop/';
-          const r=JSON.parse(readFileSync(folder+'report.json'));
-          const p=r.profile,frame=p?.metrics?.frameMs;
-          const locations={};
-          for(const f of p?.slowFrames??[]){
-            if(f.frameMs>100)locations[f.place]=(locations[f.place]??0)+1;
-          }
-          const result={variant:'baseline',source:process.env.ULTRA_SOURCE_SHA,renderer:r.actualGpu?.renderer,backend:r.renderBackend,
-            requestedSeconds:r.requestedSeconds,frames:p?.frames,elapsed:p?.elapsedSeconds,activeSeconds:p?.activeSeconds,movingSeconds:p?.movingSeconds,distance:p?.distanceMetres,
-            frame,renderSubmit:p?.metrics?.renderSubmitCpuMs,over50:p?.over50ms,over100:p?.over100ms,over250:p?.over250ms,locations,firstPlayableMs:r.firstPlayableMs,
-            baselinePassed:r.baselinePassed,gps:r.gpsRegression?.passed,errors:r.errors?.slice(0,2),gate:r.passed&&r.renderBackend==='angle-metal'&&r.requestedSeconds===90&&r.gpsRegression?.passed===true&&Number.isFinite(frame?.p95)&&frame.p95<=40&&p.over250ms===0};
-          console.log('ENGINE_RIDE '+JSON.stringify(result));
-          writeFileSync(folder+'target-40ms.json',JSON.stringify(result,null,2));
-          if(!result.gate)process.exitCode=1;
-          RIDE
-          test "$failed" = 0
-      - name: Measure the full unmodified ride protocol on the candidate with GPS
-        if: always() && !cancelled() && steps.prepared.outcome == 'success'
-        timeout-minutes: 16
-        working-directory: ${{ env.GAME_DIR }}
-        env:
-          BELLE_PROFILE_DEVICE: desktop
-          BELLE_PROFILE_MODE: full
-          BELLE_PROFILE_SECONDS: '90'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -d dist ]; then mv dist "$GITHUB_WORKSPACE/ended-before-candidate"; fi
-          mv "$GITHUB_WORKSPACE/paired-build/candidate" dist
-          node -e "const b=require('./dist/ultra-build-receipt.json');const a=require('node:assert/strict');a.equal(b.variant,'candidate');a.equal(b.engineBlob,'0b6235dc8b68247d5badcdc6ebb420561ca1caab');a.equal(b.mainBlob,'ae308c6fa137ebafd2f3b5dbe1f4a8341a7f8c4c')"
-          failed=0
-          node scripts/sustained-ride-profile.mjs || failed=1
-          mv output/sustained-profile output/candidate-profile
-          node --input-type=module <<'RIDE'
-          import {readFileSync,writeFileSync} from 'node:fs';
-          const folder='output/candidate-profile/full/desktop/';
-          const r=JSON.parse(readFileSync(folder+'report.json'));
-          const p=r.profile,frame=p?.metrics?.frameMs;
-          const locations={};
-          for(const f of p?.slowFrames??[]){
-            if(f.frameMs>100)locations[f.place]=(locations[f.place]??0)+1;
-          }
-          const result={variant:'candidate',source:process.env.ULTRA_SOURCE_SHA,renderer:r.actualGpu?.renderer,backend:r.renderBackend,
-            requestedSeconds:r.requestedSeconds,frames:p?.frames,elapsed:p?.elapsedSeconds,activeSeconds:p?.activeSeconds,movingSeconds:p?.movingSeconds,distance:p?.distanceMetres,
-            frame,renderSubmit:p?.metrics?.renderSubmitCpuMs,over50:p?.over50ms,over100:p?.over100ms,over250:p?.over250ms,locations,firstPlayableMs:r.firstPlayableMs,
-            baselinePassed:r.baselinePassed,gps:r.gpsRegression?.passed,errors:r.errors?.slice(0,2),gate:r.passed&&r.renderBackend==='angle-metal'&&r.requestedSeconds===90&&r.gpsRegression?.passed===true&&Number.isFinite(frame?.p95)&&frame.p95<=40&&p.over250ms===0};
-          console.log('ENGINE_RIDE '+JSON.stringify(result));
-          writeFileSync(folder+'target-40ms.json',JSON.stringify(result,null,2));
-          if(!result.gate)process.exitCode=1;
-          RIDE
-          test "$failed" = 0
-      - name: Retain pixel evidence, game identities and measured performance
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: belle-bridge-wake-${{ github.run_id }}
-          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Check manifest equality independently of timing
-        if: always() && steps.prepared.outcome == 'success'
-        run: node -e "require('node:assert/strict').deepEqual(require('./paired-receipts/builds.json').changedAssets,[])"
-
-  audit-saved-game:
-    name: Verify saved frames and diagnose timing without another GPU run
-    runs-on: ubuntu-latest
-    if: github.run_attempt == 1 && github.event.pull_request.number == 460 && github.event.before == '98a1ddd69c90763f5096558bc410e407444db428'
-    permissions:
-      actions: read
-      contents: read
-    timeout-minutes: 6
-    steps:
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Download only the pinned Metal result and verify the original ZIP
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api repos/robjasper2084/Jungle-Lotto/actions/artifacts/17364332332/zip > metal.zip
-          test "$(wc -c < metal.zip)" = 38632954
-          echo '18c42654b325b2087f681f5c68599a590231b5fb68650bd8bc511585ef993114  metal.zip' | sha256sum -c -
-          unzip -tq metal.zip
-          unzip -q metal.zip -d saved
-          find saved -name report.json
-      - name: Validate pixels, timing populations and preceding callback costs
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat > engine-audit.mjs <<'AUDIT'
-          // Read the downloaded evidence in ./saved. No game or network operations.
-          import {readFileSync,writeFileSync} from 'node:fs';
-          import assert from 'node:assert/strict';
-          import {createHash} from 'node:crypto';
-          const read=p=>readFileSync('saved/'+p),json=p=>JSON.parse(read(p));
-          const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
-          const note='CPU and browser delivery observations only. Overlapping scopes cannot be summed. A preceding callback is associated by the game profiler. It does not establish cause or measure GPU time.';
-          const out={note,run:50619173903,profiles:[]};
-          const line=(key,o)=>console.log(key+' '+JSON.stringify(o,(_,v)=>typeof v==='number'?Math.round(v*1000)/1000:v));
-          const dir='paired/paired-receipts/',build=json(dir+'builds.json');
-          assert.equal(build.sourceSha,'c9e8891c1d897af06818b45adde85aed49a8b2b0');
-          assert.equal(build.engineBlob,'0b6235dc8b68247d5badcdc6ebb420561ca1caab');
-          assert.equal(build.mapBlob,'88c78f0bab665829ca62b32b32ffaa4aa5a40b3f');
-          assert.equal(blob(read(dir+'Bridge_Wake_Engine.patch')),build.engineBlob);
-          assert.equal(blob(read(dir+'minimap.patch')),build.mapBlob);
-          assert.equal(build.baseline.engineBlob,null);
-          assert.equal(build.candidate.engineBlob,build.engineBlob);
-          assert.deepEqual(build.baseline.assets,build.candidate.assets);
-          assert.deepEqual(build.proof.assets,build.candidate.assets);
-          const gallery=json('ultra-quality-gallery/desktop/report.json');
-          assert.equal(gallery.passed,true);
-          assert.equal(gallery.build.variant,'proof');
-          assert.deepEqual(gallery.samples.map(s=>s.mode),['high','ultra','high-restored']);
-          for(const s of gallery.samples){
-           assert.equal(createHash('sha256').update(read('ultra-quality-gallery/desktop/'+s.filename)).digest('hex'),s.sha256);
-           const d=s.paired;
-           for(const key of ['repeat','candidate','restore'])for(const view of ['mirror','canvas'])assert.equal(d[key][view].changes,0);
-           assert.equal(d.positive.changes,1);assert.equal(d.positive.at,1);
-           assert.deepEqual(d.counts.map(c=>c.triangles),[168200,168200,94024,168200]);
-          }
-          out.gallery=true;
-          const stats=xs=>{
-           const sorted=xs.filter(Number.isFinite).sort((a,b)=>a-b);
-           if(!sorted.length)return null;
-           return {n:sorted.length,min:sorted[0],mid:sorted[Math.ceil(sorted.length/2)-1],max:sorted.at(-1)};
-          };
-          for(const variant of ['baseline','candidate']){
-           const base=variant+'-profile/full/desktop/';
-           const r=json(base+'report.json'),p=r.profile,t=json(base+'target-40ms.json');
-           assert.equal(r.renderBackend,'angle-metal');assert.equal(r.requestedSeconds,90);
-           assert.equal(r.device,'desktop');assert.equal(r.mode,'full');assert.equal(t.variant,variant);
-           assert.equal(t.source,build.sourceSha);assert.deepEqual(p.metrics.frameMs,t.frame);assert.equal(t.frames,p.frames);
-           assert.equal(r.gpsRegression.passed,true);assert.equal(p.over100ms,p.slowFrames.length);
-           const start=p.gpuFramePacing?.atStart,end=p.gpuFramePacing?.atFinish,loop=p.loopDiagnostics;
-           const pacing={mode:end?.mode,installed:end?.installed};
-           for(const k of ['animationCallbacks','executedCallbacks','renderedCallbacks','pendingFenceSkippedCallbacks','pendingFenceObservedSpanMs','contextLostSkippedCallbacks']){
-            if(Number.isFinite(start?.[k])&&Number.isFinite(end?.[k]))pacing[k]=end[k]-start[k];
-           }
-           const scheduler=r.browserSchedulerProbe,clock=scheduler?.clock;
-           const summary={variant,frames:p.frames,activeSeconds:p.activeSeconds,movingSeconds:p.movingSeconds,excluded:p.excludedSeconds,hidden:p.hiddenSeconds,
-            sampleCount:p.sampledFrames,dropped:p.droppedFrameSamples,invalid:p.invalidSamples,observedFPS:p.observedFPS,settings:{quality:p.settingsAtStart?.quality,cap:p.settingsAtStart?.cap,ratio:p.settingsAtStart?.pixelRatio},
-            over100:p.over100ms,over250:p.over250ms,rendererPacing:pacing,clock:{callbacks:clock?.rafCallbacks,maxGapMs:clock?.maxGapMs,over250:clock?.over250ms},
-            tasks:scheduler?.longTasks,loop:loop?{status:loop.status,complete:loop.completedCallbacks,gap:loop.allCallbacks?.wallGap,wrapper:loop.allCallbacks?.scopes?.totalWrapperCpuMs}:null,
-            gps:r.gpsRegression?.passed,passed:t.gate,errors:r.errors?.length,probeErrors:r.probeErrors?.length};
-           const slow=p.slowFrames.map(f=>{
-            const prior=f.phaseTiming?.previousCallback,interval=loop?.slowIntervals?.find(row=>row.sample===prior?.sample+1);
-            const prev=interval?.previousEligibleCallback;
-            const associated=prev&&prev.acceptedSample===prior?.sample&&Math.abs(interval.frameMs-f.frameMs)<.01;
-            return {place:f.place,x:f.x,z:f.z,ms:f.frameMs,prior,wrapper:associated?prev.scopes?.totalWrapperCpuMs?.cpuMs:null};
-           });
-           const places=Array.from(new Set(slow.map(s=>s.place)));
-           const groups=['All',...places].map(place=>{
-            const batch=slow.filter(s=>place==='All'||s.place===place);
-            return {place,n:batch.length,interval:stats(batch.map(s=>s.ms)),previousSubmit:stats(batch.map(s=>s.prior?.renderSubmitCpuMs)),
-             previousWorld:stats(batch.map(s=>s.prior?.worldAndActivityCpuMs)),previousWrapper:stats(batch.map(s=>s.wrapper)),slowest:batch[0]};
-           });
-           line('TIMING_AUDIT',summary);
-           line('SLOW_AUDIT',{variant,groups:groups.map(({slowest,...g})=>({...g,x:slowest.x,z:slowest.z}))});
-           line('WORK_AUDIT',{variant,metrics:p.metrics,cdp:r.cdpCpuProbe});
-           out.profiles.push({summary,metrics:p.metrics,groups,slow,cdp:r.cdpCpuProbe});
-          }
-          writeFileSync('engine-audit.json',JSON.stringify(out,null,2));
-          AUDIT
-          node engine-audit.mjs
+          cp lab/ride.mjs "$GAME_DIR/scripts/traffic-tablet.mjs"
+          node "$GAME_DIR/scripts/traffic-tablet.mjs"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: bridge-ride-audit-${{ github.run_id }}
-          path: engine-audit.json
-          retention-days: 30
-          if-no-files-found: error
-      - name: Preserve the strict ride decision
-        run: |
-          node -e "const r=require('./engine-audit.json');require('node:assert/strict')(r.gallery&&r.profiles.length===2&&r.profiles.every(p=>p.summary.passed),'Keep the 40 ms requirement and both saved results')"
+          name: tablet-metal-diagnosis
+          path: lottominded-ultra.io/games/gothtechnology2/belle-isle-source/game/output/traffic
+          retention-days: 14
+          if-no-files-found: warn
