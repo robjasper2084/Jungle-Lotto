@@ -175,3 +175,96 @@ test('paws clear the floor at intermediate speeds and the pelvis rises smoothly 
   }
  }
 });
+
+test('Boerboel keeps the same pad planted through the trot-to-gallop blend',t=>{
+ let worst=0,highest=0;
+ for(const speed of [2.35,2.75,3.2,3.5,3.85,4.23,5.3,7]){
+  const {view,dog,paws}=fixture();
+  view.update(dog,0,flat);view.root.updateMatrixWorld(true);
+  const feet=paws.map(p=>({...p,read:p.pad(),last:NaN,slip:0,frames:0}));
+  const run=T.MathUtils.smoothstep(speed,2.2,4.5),step=strideTravel(run)/120,dt=step/speed;
+  dog.speed=speed;
+  for(let i=0;i<720;i++)view.update(dog,dt,flat);
+  for(let i=1;i<=120;i++){
+   dog.z+=step;view.update(dog,dt,flat);view.root.updateMatrixWorld(true);
+   for(const foot of feet){
+    if(!pawInStance(foot.name,i%120/120,run)){foot.last=NaN;continue;}
+    const {toe}=foot.read();
+    if(Number.isFinite(foot.last))foot.slip+=Math.abs(toe.z-foot.last);
+    foot.last=toe.z;foot.frames++;
+    const floor=foot.sole();
+    assert(floor>0&&floor<.018,foot.name+' pad clearance at '+speed+' m/s was '+floor);
+    highest=Math.max(highest,floor);
+   }
+  }
+  for(const foot of feet){
+   assert(foot.frames>=17);
+   assert(foot.slip<.004,foot.name+' slide at '+speed+' m/s was '+foot.slip);
+   worst=Math.max(worst,foot.slip);
+  }
+ }
+ t.diagnostic('Maximum accumulated toe slide '+(worst*1000).toFixed(2)+' mm, peak stance clearance '+(highest*1000).toFixed(2)+' mm.');
+});
+
+test('full gallop articulates both sides of the shipped skin without drift, stretch or shared pose state',t=>{
+ const {view,dog,paws}=fixture(),other=fixture();
+ const body=view.model.getObjectByName('Boerboel_Body') as T.SkinnedMesh;
+ const original=asset.scene.getObjectByName('Boerboel_Body') as T.SkinnedMesh;
+ const second=other.view.model.getObjectByName('Boerboel_Body') as T.SkinnedMesh;
+ assert.notEqual(body.geometry,original.geometry);
+ assert.equal(body.geometry.attributes.position,original.geometry.attributes.position);
+ assert.equal(body.geometry,second.geometry);
+ assert.notEqual(body.morphTargetInfluences,second.morphTargetInfluences);
+ const parts=['pelvis','spine','chest','neck','head','jaw','tail'].map(name=>view.model.getObjectByName(name)!);
+ const lengths=paws.map(({bone})=>[bone.parent!.position.length(),bone.position.length()]);
+ const snapshot=()=>[...body.skeleton.bones.flatMap(b=>[...b.position.toArray(),...b.quaternion.toArray()]),...body.morphTargetInfluences!];
+ const step=1/300;dog.speed=5.3;
+ for(let i=0;i<720;i++)view.update(dog,step,flat);
+ const start=snapshot(),neutral=parts.map(n=>n.quaternion.clone().normalize()),travel=parts.map(()=>0),ears=[0,0];
+ let flight=0;
+ for(let i=0;i<120;i++){
+  dog.z+=dog.speed*step;view.update(dog,step,flat);view.root.updateMatrixWorld(true);
+  parts.forEach((b,k)=>travel[k]=Math.max(travel[k],neutral[k].angleTo(b.quaternion.clone().normalize())));
+  for(const [j,v] of body.morphTargetInfluences!.entries())ears[j]=Math.max(ears[j],v);
+  if(paws.every(p=>p.sole()>.02))flight++;
+  paws.forEach(({bone},k)=>{
+   assert(Math.abs(bone.parent!.position.length()-lengths[k][0])<1e-6);
+   assert(Math.abs(bone.position.length()-lengths[k][1])<1e-6);
+  });
+ }
+ assert(travel.every((r,i)=>r>[.08,.065,.09,.04,.04,.01,.16][i]),'missing trunk, neck, jaw or tail motion '+travel);
+ assert(ears.every(v=>v>.6)&&second.morphTargetInfluences!.every(v=>v===0));
+ assert(flight>0);
+ const end=snapshot();
+ assert(end.every((v,i)=>Math.abs(v-start[i])<1e-5),'loop must join without a pop');
+ for(let j=0;j<30;j++)view.update(dog,0,flat);
+ assert(snapshot().every((v,i)=>Math.abs(v-end[i])<1e-6),'pause must freeze the complete rig');
+ t.diagnostic('Gallop flight samples above 20 mm '+flight+' of 120.');
+});
+
+test('on either companion path the dog banks into turns and still honors pause, swim, bark and reduced motion',()=>{
+ const pose=(direction:number,live:boolean,reduced=false)=>{
+  const {dog,view}=fixture();
+  Object.assign(dog,{excitement:.9,reducedMotion:reduced});
+  dog.speed=5.3;
+  const surface=live?{...flat,reduced}:undefined;
+  for(let i=0;i<240;i++){
+   dog.heading=Math.atan2(Math.sin(i*.033*direction),Math.cos(i*.033*direction));
+   view.update(dog,1/60,surface);
+  }
+  const head=view.model.getObjectByName('head')!,chest=view.model.getObjectByName('chest')!;
+  const weights=(view.model.getObjectByName('Boerboel_Body') as T.SkinnedMesh).morphTargetInfluences!;
+  const result=[head.rotation.z,chest.rotation.y,weights[0]];
+  for(let i=0;i<5;i++)view.update(dog,0,surface);
+  assert.deepEqual([head.rotation.z,chest.rotation.y,weights[0]],result);
+  Object.assign(dog,{barking:1,swimBlend:1});
+  for(let i=0;i<90;i++)view.update(dog,1/60,live?{...flat,paddle:1,reduced}:undefined);
+  assert(weights.every(v=>v===0),'ear motion should stop in the water');
+  assert(Number.isFinite(view.model.getObjectByName('jaw')!.rotation.x));
+  return result;
+ };
+ const left=pose(-1,true),right=pose(1,true),preview=pose(1,false);
+ assert(left[0]*right[0]<0&&Math.abs(left[1]-right[1])>.05);
+ assert(right.every((v,i)=>Math.abs(v-preview[i])<1e-6));
+ for(const live of [true,false])assert.equal(pose(1,live,true)[2],0);
+});

@@ -1,4 +1,39 @@
 {
+  "boerboelGallop20261220": {
+    "platform": "Windows, Node 24.16.0, isolated companion tests and software WebGL 2",
+    "typeScriptRoots": 872,
+    "testFiles": 8,
+    "passed": 55,
+    "failed": 0,
+    "skipped": 0,
+    "levelStraightStride": {
+      "settledSpeedsMps": [
+        2.35,
+        2.75,
+        3.2,
+        3.5,
+        3.85,
+        4.23,
+        5.3,
+        7
+      ],
+      "samplesPerStride": 120,
+      "maxAccumulatedStanceToeSlideMm": 0.52,
+      "maxStanceClearanceMm": 14.77,
+      "allPawsAbove20mmSamplesAt5_3Mps": 13
+    },
+    "rockRoute": {
+      "contactFrames": 860,
+      "worstSkinPenetrationM": 0
+    },
+    "preview": {
+      "width": 960,
+      "height": 540,
+      "fps": 30,
+      "chromiumFrames": 346
+    },
+    "releaseVerification": "Native desktop and physical iPad performance, High and Ultra comparisons, package size and live gameplay remain unverified."
+  },
   "hoverbikeAndCadillacs20261219": {
     "platform": "Windows, Node 24.16.0, isolated CPU geometry tests and software WebGL 2",
     "typeScriptRoots": 872,

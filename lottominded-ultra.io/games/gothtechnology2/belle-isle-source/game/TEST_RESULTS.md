@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## Boerboel running animation, December 20, 2026
+
+Windows with Node 24.16.0. Strict TypeScript passed for 872 roots. All 55 tests across eight companion test files passed, including chase, recall, swimming, rock navigation, controller ownership and three new rig tests. The tests load the shipped Elmwood skin.
+
+- Advanced one complete stride at each of eight settled speeds from 2.35 to 7 m/s on level ground. The maximum accumulated forward slide of a planted toe was 0.52 mm. Maximum stance clearance was 14.77 mm. These samples measure steady straight strides, excluding acceleration and cornering.
+- At 5.3 m/s all four paws cleared 20 mm together in 13 of 120 samples. The skeleton completed the loop without drift or segment stretch. Tests check pause, turning in both directions, reduced motion, water entry and independent ear animation on cloned skins.
+- The High rock and water test covered 860 whole-dog contact frames with zero measured skin penetration. An offline software WebGL 2 preview used the shipped dog and textures on a marked test surface. Chromium played all 346 frames at 960 × 540, including the transition to a gallop, quarter-speed replay, turns and chase.
+
+Native desktop and physical iPad performance, High and Ultra comparisons, packaged size and live gameplay remain unverified for this change.
+
 ## Hoverbike seating and both Cadillacs, December 19, 2026
 
 Windows with Node 24.16.0, using the same pinned source and asset checks below. Strict TypeScript passed for 872 roots. There were 102 focused passes across the rider, camera and controller suites (67), movement and recovery (20) and Cadillac tests (15). Two optional Linux timing tests were skipped on Windows.
