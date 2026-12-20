@@ -1,4 +1,16 @@
 {
+  "metalGardenWake20261220": {
+    "model": "GPT-6 Codex",
+    "source": "80ebeddba42e4a6ab7e22f5ff185a2ea3986c91d",
+    "environment": "Windows Node 24, local comparison",
+    "focused": {"passed": 46, "failed": 0, "skipped": 0, "typecheck": true},
+    "wake": {
+      "updates": 1440, "vesselClasses": 4, "byteDifferences": 0,
+      "patchIndexRebuildsBefore": 2635, "patchIndexRebuildsAfter": 886,
+      "combinedIndexUpdatesBefore": 577, "combinedIndexUpdatesAfter": 577
+    },
+    "metalAcceptance": {"seconds": 90, "maxP95Ms": 50, "allowedIntervalsOver250Ms": 0, "status": "Requires native run"}
+  },
   "publicFleetRaceDay20261220": {
     "model": "GPT-6 Codex",
     "source": "1be4544bec757291e994b7cc9b9d84506a858e76",

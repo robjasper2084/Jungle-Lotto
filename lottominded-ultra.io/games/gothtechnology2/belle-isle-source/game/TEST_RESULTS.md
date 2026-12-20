@@ -1,5 +1,11 @@
 # Belle Isle test evidence
 
+## MacArthur Bridge garden and wake grid · 2026-12-20
+
+GPT-6 Codex used production merge 80ebeddb as the comparison. The earlier Metal rides stalled on the launch lane near (312.90, 565.17) and (311.08, 561.88). The desktop Metal loading pass now uses the full rider and shadow view at (311.94, 563.44) with the original completion deadline. The four later views and spawn restoration remain in place.
+
+The new coordinate and grid translation checks failed on the previous code. After the change, all 46 focused tests passed on Windows and TypeScript passed. A comparison of 1,440 updates across four moving vessel classes found identical position and patch tag bytes, live indices and draw counts. Individual wake patches rebuilt their indices 886 times instead of 2,635. Both versions uploaded the combined index buffer 577 times. This is a reduction in CPU work. Native acceptance still requires 90 seconds on Metal at 50 ms p95 or better with no intervals over 250 ms.
+
 ## Public road fleet and Race Day handoff · 2026-12-20
 
 GPT-6 Codex checked the #464 sources at 1be4544bec. The public test waited for ten vehicles and both candidate tests still named a Charger. All three now wait for the simulation to publish its count and require exactly four unique cars with the correct roles and island routes. The Guide follows the black Chrysler to its nearest accessible path before visiting Scott Fountain for the Jetson. The original 180-second timeout and the mobile Cadillac trunk checks remain in force.
