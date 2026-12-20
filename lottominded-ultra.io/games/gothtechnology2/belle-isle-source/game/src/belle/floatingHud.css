@@ -122,6 +122,15 @@ body.belle-float #hover-hud .hover-cruise #hover-cruise[aria-pressed=true]{backg
 @media(orientation:portrait){
  body.belle-float{--radar:clamp(98px,30vw,154px);--tap:clamp(48px,14.5vw * var(--control-scale),76px)}
  body.belle-float #reference-hud:not([hidden]):not(.reference-competition){left:var(--left-edge);right:auto}
+ /* Keep the 44px zoom targets clear of the map and above the first-ride prompt. */
+ body.belle-float #reference-hud:not(.reference-competition) :is(.map-zoom-in,.map-zoom-out){left:100%;right:auto;bottom:auto}
+ body.belle-float #reference-hud:not(.reference-competition) .map-zoom-in{top:0}
+ body.belle-float #reference-hud:not(.reference-competition) .map-zoom-out{top:46px}
+ body.belle-float #reference-hud:not(.reference-competition) .reference-map small{bottom:8px}
+ /* Leave the middle of the 48% movement zone open for thumb drags. */
+ body.belle-float #ridehud #sprint:not(.belle-hud-control){
+  bottom:max(calc(var(--floor) + var(--pad-w) + 10px),calc(24dvh + 10px))
+ }
  body.belle-float .ride-header>.quick-tools{right:var(--right-edge);left:auto}
  body.belle-float.touch-controls #camera-capture{left:auto!important;right:var(--right-edge)!important}
  body.belle-float.touch-controls #ride-radio:not(.in-dash):not(:has(details[open])){left:auto!important;right:calc(var(--right-edge) + 103px)!important}

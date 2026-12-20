@@ -633,3 +633,52 @@ test('Race Day relinquishes the decoder on skip, network failure, timeout or a m
   const f=filmFixture(search,undefined,{},opening);f.film.motion(false);assert.equal(f.workers.length,1);f.film.skip();
  }
 });
+
+test('Race Day releases the decoder before a pending segment drains, without cancelling or restarting it',async()=>{
+ for(const stop of ['skip','assembled']){
+  const requests=[],released=[],appended=[];
+  let deliver,source,drained=false;
+  const body=new Promise(resolve=>{deliver=resolve});
+  const buffer={buffered:{length:0},appendBuffer(data){appended.push(data);}};
+  class Stream extends EventTarget{
+   static isTypeSupported(){return true;}
+   readyState='open';
+   addSourceBuffer(){return buffer;}
+  }
+  class MediaUrl extends URL{
+   static createObjectURL(stream){source=stream;return 'blob:race-day';}
+   static revokeObjectURL(url){released.push(url);}
+  }
+  const f=filmFixture('',undefined,{URL:MediaUrl,fetch:async(url,options)=>{
+   requests.push({url,options});
+   return {ok:true,arrayBuffer:async()=>{const bytes=await body;drained=true;return bytes;}};
+  }},opening);
+  if(stop==='skip')f.window.MediaSource=Stream;
+  else{
+   f.window.MediaSource=undefined;
+   f.window.ManagedMediaSource=Stream;
+  }
+  f.film.motion(false);
+  const v=f.videos[0],ready=f.film.prepareGraphics();
+  assert.equal(v.src,'blob:race-day');
+  if(stop==='assembled')assert.equal(v.disableRemotePlayback,true);
+  v.currentTime=0;source.dispatchEvent(new Event('sourceopen'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests.length,1);assert.match(String(requests[0].url),/\/0\.mp4$/);
+  if(stop==='skip')f.screen.querySelector('#skip-scenes').click();
+  else{
+   f.film.islandAssembled();v.currentTime=31.1;v.ontimeupdate();
+  }
+  await new Promise(resolve=>setImmediate(resolve));
+  f.runDelay(80);await ready;
+  assert.equal(drained,false);
+  assert.equal(v.parentElement,null);assert.equal(v.loads,1);
+  assert.deepEqual(released,['blob:race-day']);
+  assert.equal(v.listeners.get('timeupdate')?.size??0,0);
+  assert.ok(!requests[0].options?.signal?.aborted);
+  deliver(new ArrayBuffer(1));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(drained,true);assert.deepEqual(appended,[]);
+  assert.equal(requests.length,1);assert.equal(v.loads,1);
+ }
+});

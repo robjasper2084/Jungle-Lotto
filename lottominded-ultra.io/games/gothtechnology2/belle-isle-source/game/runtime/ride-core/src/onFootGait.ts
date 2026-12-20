@@ -1,5 +1,7 @@
 const smooth=(a:number,b:number,x:number)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-export const footCycleDistance=(speed:number)=>1.10+.30*smooth(1,2.35,Math.abs(speed))+1.60*smooth(2.35,5.4,Math.abs(speed));
+// Leave the walk and jog untouched. At 5.4 m/s the armored rider covers
+// 3.30 m per left/right pair after rig fitting, or 196 steps per minute.
+export const footCycleDistance=(speed:number)=>1.10+.30*smooth(1,2.35,Math.abs(speed))+1.60*smooth(2.35,5.4,Math.abs(speed))+.75*smooth(3.8,5.4,speed);
 /** Distance matched contact: the planted ankle travels backwards at ground speed.
  * Low swing clearance keeps the current cadence without high stepping.
  * Smaller heroes use their own reach, rather than inheriting a human stride. */
