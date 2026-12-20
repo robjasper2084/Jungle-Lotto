@@ -16,7 +16,7 @@ const eagerRotation=`function rotateWorld(bone:T.Object3D|undefined,axis:T.Vecto
 const eagerCamera="  if(this.carried.visible){hero.updateWorldMatrix(true,true);const hand=hero.getObjectByName('RightHand')??hero.getObjectByName('Hand_R');if(hand){this.carried.position.copy(hand.getWorldPosition(new T.Vector3()));this.carried.quaternion.copy(hero.getWorldQuaternion(new T.Quaternion()));this.carried.position.y-=.08;}else this.carried.visible=false;}";
 async function implementation(eager){
  const outfile=path.join(game,'.test',`rider-matrix-${eager?'eager':'current'}.mjs`);
- await build({absWorkingDir:game,stdin:{contents:`export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {prepareOnFootRider} from './runtime/ride-core/src/onFootRider.ts';export {Photography} from './src/belle/photography.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'rig-verification',setup(b){
+ await build({absWorkingDir:game,stdin:{contents:`export {UnicycleLook,unicycleLookWeight} from './src/belle/unicycleLook.ts';export {wheelPickupTiming,WHEEL_PICKUP_TOTAL} from './runtime/ride-core/src/wheelPickupTiming.ts';export {RideCore} from './runtime/ride-core/src/ridecore.ts';export {ThreeRiderView} from './runtime/elmwood-source/src/detroit/riding/threeRiderView.ts';export {createPose} from './runtime/ride-core/src/controller.ts';export {HUMAN_PROFILE} from './runtime/ride-core/src/profiles.ts';export {FallMotion,getUpPose} from './runtime/ride-core/src/fallMotion.ts';export {prepareOnFootRider} from './runtime/ride-core/src/onFootRider.ts';export {Photography} from './src/belle/photography.ts';`,resolveDir:game,loader:'ts'},outfile,bundle:true,platform:'node',format:'esm',external:['three'],alias:{'@digital-static/ridecore':path.join(game,'runtime/ride-core/src/index.ts')},logLevel:'error',plugins:[{name:'rig-verification',setup(b){
   // Browser-only cosmetic images/CSS are not needed for transform verification.
   b.onResolve({filter:/\.(?:css|webp)(?:\?.*)?$/},args=>({path:args.path,namespace:'test-browser-assets'}));
   b.onLoad({filter:/.*/,namespace:'test-browser-assets'},()=>({contents:'export default "";',loader:'js'}));
@@ -177,4 +177,172 @@ test('optional Linux CPU proxy for cold rig fitting',{skip:process.env.BELLE_REN
   const median=values=>values.slice().sort((a,b)=>a-b)[Math.floor(values.length/2)];
   console.log(JSON.stringify({measurement:'Linux Node cold fitting CPU proxy; not iPad timing',rounds:before.length,eagerMs:median(before),cachedMs:median(after),eagerRounds:before,cachedRounds:after}));
  }finally{browser.restore();}
+});
+
+test('downward aim follows the real EUC and shows the skinned boots only while mounted',()=>{
+ const browser=browserFixture(),hero=actor(current),look=new current.UnicycleLook(hero);
+ try{
+  const p=pose({speed:12});
+  assert.equal(current.unicycleLookWeight(true,p,.53),0);
+  assert.equal(current.unicycleLookWeight(false,p,1.1),0);
+  for(const extra of [{footMode:1},{footMode:2},{footMode:3},{footBlend:.2},{crashMotion:1},{crashBlend:.7}])
+   assert.equal(current.unicycleLookWeight(true,{...p,...extra},1.1),0);
+  assert(current.unicycleLookWeight(true,p,.81)>.4&&current.unicycleLookWeight(true,p,.81)<.6);
+  const weight=current.unicycleLookWeight(true,p,1.1);
+  assert.equal(weight,1);
+  assert(look.legs.children.length>0);
+  for(const rollAngle of [-.42,0,.42]){
+   const ride={...p,rollAngle,riderRoll:rollAngle*.62};
+   hero.apply(ride);
+   const neck=hero.neck.quaternion.clone().normalize(),head=hero.head.quaternion.clone().normalize();
+   look.aim(hero,weight,true);
+   hero.root.updateMatrixWorld(true);
+   assert(look.legs.visible);
+   const bend=bone=>bone.quaternion.clone().normalize();
+   assert(neck.angleTo(bend(hero.neck))>.35&&neck.angleTo(bend(hero.neck))<.56);
+   assert(head.angleTo(bend(hero.head))>.25&&head.angleTo(bend(hero.head))<.41);
+   const eye=new T.Vector3(p.x,p.y+1.8,p.z),forward=new T.Vector3(Math.sin(p.headingY),0,Math.cos(p.headingY));
+   const aim=eye.clone().addScaledVector(forward,15);aim.y-=Math.tan(1.1)*15;
+   look.frame(eye,aim,forward,weight);
+   for(const aspect of [9/16,16/9]){
+    const camera=new T.PerspectiveCamera(60,aspect,.05,100);
+    camera.position.copy(eye);look.orient(camera,aim,forward,weight);camera.updateMatrixWorld(true);
+    assert(new T.Vector3(0,1,0).applyQuaternion(camera.quaternion).dot(forward)>.90);
+    assert.deepEqual(camera.up.toArray(),[0,1,0]);
+    for(const o of [hero.vehicle.getObjectByName('Upper_Chassis'),...hero.legs.map(l=>l.foot)]){
+     const point=o.getWorldPosition(new T.Vector3()).project(camera);
+     assert(Math.abs(point.x)<1&&Math.abs(point.y)<1&&Math.abs(point.z)<1,o.name+' must be in frame');
+    }
+   }
+   const feet=new Set();
+   for(const mesh of look.legs.children){
+    const {skinIndex,skinWeight}=mesh.geometry.attributes;
+    for(const i of mesh.geometry.index.array){
+     for(let k=0;k<4;k++)if(skinWeight.getComponent(i,k)>.5){
+      const name=mesh.skeleton.bones[skinIndex.getComponent(i,k)].name;
+      assert(!/Head|Spine|Hand/.test(name));
+      if(/Foot$/.test(name))feet.add(name);
+     }
+    }
+   }
+   assert.deepEqual(feet,new Set(['LeftFoot','RightFoot']));
+   hero.apply(ride);look.aim(hero,0,true);
+   assert(!look.legs.visible&&neck.angleTo(bend(hero.neck))<1e-6&&head.angleTo(bend(hero.head))<1e-6);
+   look.aim(hero,weight,false);assert(!look.legs.visible);
+  }
+ }finally{hero.dispose();browser.restore();}
+});
+
+test('pickup loads the handle, routes the first boot around the case and stabilizes on both pedals',()=>{
+ const browser=browserFixture(),hero=actor(current);
+ try{
+  current.prepareOnFootRider(hero);
+  for(const reduced of [false,true])for(const side of [-1,1]){
+   document.documentElement.dataset.reducedMotion=String(reduced);
+   const core=new current.RideCore(terrain,{spawn:{position:{x:0,y:2,z:0},headingY:0}});
+   core.advance(1/60,{dismount:true,instantDismount:true});core.advance(1/60,{});
+   // Mirror the arrival side while retaining the controller's true parking point.
+   let gripFrames=0,crossing=0,onPedal=false;
+   for(let frame=0;frame<=114;frame++){
+    const time=frame/60,timing=current.wheelPickupTiming(time);
+    const x=side*(.30+(.68-.30)*(1-timing.approach))*(1-timing.mount);
+    const p={...core.current,x,headingY:-side*Math.PI/2*timing.approach*(1-timing.mount),
+     footMode:3,footMountTime:time,footTime:1+time,footBlend:1-timing.mount};
+    hero.apply(p);
+    const ankle=i=>hero.legs[i].foot.getWorldPosition(new T.Vector3());
+    if(timing.grip>.999){
+     const grip=new T.Box3().setFromObject(hero.vehicle.getObjectByName('CarryHandle_Grip'),true).getCenter(new T.Vector3());
+     assert(hero.arms[1].foot.getWorldPosition(new T.Vector3()).distanceTo(grip)<.015,'wrist lost the handle');
+     assert(Math.min(ankle(0).y,ankle(1).y)<2.16);
+     gripFrames++;
+    }
+    if(timing.mount>0){
+     const first=ankle(side>0?1:0),other=ankle(side>0?0:1);
+     if(Math.abs(first.x)<.12){assert(first.z<-.33,'boot cuts through the wheel');crossing++;}
+     if(first.y>2.38&&other.y<2.18)onPedal=true;
+    }
+    assert.equal(p.parkX,0);assert.equal(p.parkZ,0);
+   }
+   assert(gripFrames>20&&crossing>0&&onPedal);
+   assert(hero.legs.every((l,i)=>l.foot.getWorldPosition(new T.Vector3()).distanceTo(hero.footTarget(i,core.current))<.02));
+  }
+ }finally{hero.dispose();browser.restore();}
+});
+
+test('release and contact impulses mirror, settle, and allow recovery from a partial roll',()=>{
+ const browser=browserFixture(),hero=actor(current);
+ try{
+  for(const side of [-1,1])for(const speed of [3,16]){
+   const start=pose({x:0,y:2,z:0,speed,headingY:0,rollAngle:.12*side,naturalMotion:1});
+   const fall=new current.FallMotion(start,'collision'),p={...start};
+   fall.sample(.15,p);
+   assert(p.crashLateral*side>.025&&p.crashRelease<.4&&p.crashAxial===0);
+   fall.sample(fall.contactTime+.34,p);
+   assert(-side*p.crashAxial>.75&&p.crashHeadTuck>.45&&p.crashLegTuck>.7);
+   const rest={...p};
+   for(const f of [0,.08,.16,.34,.52,.76,.9,1]){
+    current.getUpPose(rest,f,p,true);
+    hero.apply(p);
+    for(const {o} of hero.bones)assert(o.matrixWorld.elements.every(Number.isFinite));
+    if(f>=.34)assert.equal(Math.abs(p.crashAxial),0);
+   }
+   const settled={...start};fall.sample(fall.settleTime,settled);
+   assert(Math.abs(settled.crashAxial)<1e-6);
+   assert.equal(fall.phase,'settled');
+   assert.equal(p.crashBlend,0);
+   assert(Math.abs(p.crashLateral)+Math.abs(p.crashForward)+Math.abs(p.wheelCrashLean)<1e-8);
+  }
+ }finally{hero.dispose();browser.restore();}
+});
+
+test('EUC fall sweeps use unit directions and cover raised obstacles during separation',()=>{
+ for(const speed of [1,18]){
+  let raised=false;
+  const barrier={...terrain,raycastObstacle(o,d,range,radius){
+   assert(Math.abs(Math.hypot(d.x,d.z)-1)<1e-6);
+   if(o.y>3.4&&range>.38){raised=true;return .38;}
+   return null;
+  }};
+  const core=new current.RideCore(barrier,{spawn:{position:{x:0,y:2,z:0},headingY:0}});
+  core.controller.knockOff('collision',{speed,vx:0,vz:speed});
+  for(let i=0;i<18;i++){
+   core.advance(1/60);
+   assert(Math.hypot(core.current.crashLateral,core.current.crashForward)<=.061);
+  }
+  assert(raised);
+ }
+});
+
+test('a fast spill returns on foot before gripping the wheel, without pulling it across the ground',()=>{
+ const browser=browserFixture(),hero=actor(current);
+ try{
+  const core=new current.RideCore(terrain,{spawn:{position:{x:0,y:2,z:0},headingY:0}});
+  core.controller.knockOff('collision',{speed:10,vx:0,vz:10});
+  for(let i=0;i<180;i++)core.advance(1/60);
+  const wheelZ=core.current.wheelCrashForward;
+  assert(core.current.crashForward-wheelZ>3);
+  let walking=false,pickup=false;
+  for(let i=0;i<360&&core.controller.crashed;i++){
+   core.advance(1/60,{reset:i===0});
+   const p=core.current;
+   if(!core.controller.crashed)break;
+   if(p.footMode===2&&p.speed>1){
+    assert(!pickup&&p.velocityZ<0&&p.speed<=3.4);
+    walking=true;
+    hero.apply(p);
+    assert(Math.abs(hero.vehicle.getWorldPosition(new T.Vector3()).z-wheelZ)<.001);
+    assert(new T.Box3().setFromObject(hero.vehicle,true).min.y>=2);
+   }
+   if(p.footMode===3&&current.wheelPickupTiming(p.footMountTime).grip>.999){
+    assert(walking);
+    hero.apply(p);
+    const grip=new T.Box3().setFromObject(hero.vehicle.getObjectByName('CarryHandle_Grip'),true).getCenter(new T.Vector3());
+    assert(hero.arms[1].foot.getWorldPosition(new T.Vector3()).distanceTo(grip)<.015);
+    pickup=true;
+   }
+  }
+  assert(walking&&pickup&&!core.controller.crashed);
+  assert.equal(core.current.footMode,0);
+  assert(Math.abs(core.current.z-wheelZ)<.001);
+ }finally{hero.dispose();browser.restore();}
 });

@@ -1,5 +1,5 @@
 import {sampleKimodoEvade,KIMODO_EVADE} from './kimodoEvade.ts';
-import {referenceSprint,referenceSprintFoot,referenceRunChannels} from './referenceRun.ts';
+import {referenceSprint,referenceSprintFoot} from './referenceRun.ts';
 import {sampleTemplate,templateLocomotion,blendTemplate,TEMPLATE_MOTION} from './templateMotion.ts';
 import {sampleKimodoProne,KIMODO_PRONE} from './kimodoProne.ts';
 import {standingIdle} from './heroActions.ts';
@@ -17,7 +17,7 @@ import {TACTICAL_MOTION} from './tacticalMotionData.ts';
 import {footGait,footBodyMotion} from './onFootGait.ts';
 import {solveLimb} from './limbIK.ts';
 import {WHEEL_PICKUP} from './wheelPickupData.ts';
-import {wheelPickupTiming} from './wheelPickupTiming.ts';
+import {wheelPickupTiming,wheelTransfer} from './wheelPickupTiming.ts';
 import {KIMODO_WHEEL} from './kimodoWheelData.ts';
 import type {FootPose} from './onFoot.ts';
 import type {GroundSample} from './terrain.ts';
@@ -120,7 +120,7 @@ export function prepareOnFootRider(h:Rig){
 }
 /** Existing TacticalOnFoot clips drive body and limb timing.
  * Contact IK fits the captured pose to each hero without changing bone lengths. */
-export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:number;crashRecovery?:number;bodyChestRoll?:number;bodyTwist?:number;bodyPitch?:number}){
+export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:number;crashRecovery?:number;bodyChestRoll?:number;bodyTwist?:number;bodyPitch?:number},reducedMotion=false){
  if(!(pose.footBlend!>0||pose.footMode!>0))return;
  if((pose.crashBlend||0)>0){
   const weight=pose.footMode===2?T.MathUtils.smoothstep(pose.crashRecovery||0,.55,1):0;
@@ -130,7 +130,7 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
   const objects=[h.rider,h.vehicle,...h.bones.map(b=>b.o)];
   const saved=objects.map(o=>({p:o.position.clone(),q:o.quaternion.clone()}));
   h.rider.position.set(0,0,0);h.rider.quaternion.identity();h.root.updateMatrixWorld(true);
-  applyOnFootRider(h,{...pose,crashBlend:0,footStagger:0,bodyPitch:0,bodyTwist:0});
+  applyOnFootRider(h,{...pose,crashBlend:0,footStagger:0,bodyPitch:0,bodyTwist:0},reducedMotion);
   objects.forEach((o,i)=>{o.position.lerp(saved[i].p,1-weight);o.quaternion.slerp(saved[i].q,1-weight);});
   h.root.updateMatrixWorld(true);return;
  }
@@ -173,7 +173,8 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
  const duck=sampleAthletic('duck',crouch),low=sampleAthletic('crouch_walk',walkPhase);
  const lowMove=T.MathUtils.smoothstep(speed,0,.8)*Math.abs(longitudinal);
  const lowRow=blendAthletic(duck,low,lowMove);
-  const athletic=blendAthletic(referenceSprint(phase),lowRow,crouchWeight/Math.max(.00001,sprintWeight+crouchWeight));
+ const sprint=sprintWeight>0?referenceSprint(phase,reducedMotion):undefined;
+ const athletic=sprint?blendAthletic(sprint,lowRow,crouchWeight/(sprintWeight+crouchWeight)):lowRow;
  for(let i=0;i<24;i++)row[i]=T.MathUtils.lerp(row[i],athletic[i],athleticWeight);
  if(data.jumpFrom){const t=T.MathUtils.smoothstep(p.footTime-data.jumpAt,0,.12);row=mix(data.jumpFrom,row,t);if(t>=1)data.jumpFrom=undefined;}
  data.row=row;
@@ -186,7 +187,7 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
  motion.bob=T.MathUtils.lerp(motion.bob,tactical[45]*.9/walkReference.legLength,tacticalWeight);
  motion.weight=T.MathUtils.lerp(motion.weight,tactical[44]*.9/walkReference.legLength,tacticalWeight);
  const athleticScale=data.legLength/KIMODO_ATHLETIC.clips.sprint.legLength;
-  motion.bob=T.MathUtils.lerp(motion.bob,referenceRunChannels(phase)[8]*.5,sprintWeight);
+ if(sprint)motion.bob=T.MathUtils.lerp(motion.bob,sprint[45]*.5,sprintWeight);
  motion.weight=T.MathUtils.lerp(motion.weight,athletic[44]*.9/KIMODO_ATHLETIC.clips.sprint.legLength,sprintWeight);
  const upright=(source:T.Quaternion,chest=false)=>{
   const e=new T.Euler().setFromQuaternion(source,'YXZ');
@@ -401,9 +402,12 @@ export function applyOnFootRider(h:Rig,pose:Partial<FootPose>&{crashBlend?:numbe
   const plant=T.MathUtils.smoothstep(blend,.12,.55);
   h.rider.position.y-=soleFloor*plant;h.root.updateMatrixWorld(true);
  }
- h.vehicle.position.copy(h.lean.worldToLocal(new T.Vector3(p.parkX,p.parkY,p.parkZ)));h.vehicle.rotation.set(0,p.parkHeading-p.headingY,-.07*blend);h.root.updateMatrixWorld(true);
- if(p.footMode===3)applyWheelPickup(h,data,p);
- if(p.footMode===1||p.footMode===3)applyKimodoWheel(h,data,p);
+ h.vehicle.position.copy(h.lean.worldToLocal(new T.Vector3(p.parkX,p.parkY,p.parkZ)));h.vehicle.rotation.set(0,p.parkHeading-p.headingY+(p.parkSpin||0),p.parkLean?-p.parkLean:-.07*blend);
+ // Keep the case supported on its side until the handle is loaded.
+ if(p.parkLean)h.vehicle.position.y+=.233*h.motionScale*Math.sin(p.parkLean)**2;
+ h.root.updateMatrixWorld(true);
+ if(p.footMode===3)applyWheelPickup(h,data,p,reducedMotion);
+ if(p.footMode===1||p.footMode===3)applyKimodoWheel(h,data,p,reducedMotion);
 }
 
 /** Full-body peek fitted to planted feet; also called by Static Royale before
@@ -479,7 +483,7 @@ export function applyKimodoRiding(h:Rig,p:Partial<FootPose>&{crashBlend?:number;
 
 /** Kimodo supplies counterbalance and separate step timing. The existing rig's
  * soles, limb lengths and pedal height supply contacts; simulation owns movement. */
-function applyKimodoWheel(h:Rig,data:Fit,p:FootPose){
+function applyKimodoWheel(h:Rig,data:Fit,p:FootPose,reduced:boolean){
  const off=p.footMode===1,phase=off?p.footBlend:wheelPickupTiming(p.footMountTime||0).mount;
  if(phase<=0||phase>=1)return;
  const rows=KIMODO_WHEEL[off?'dismount':'mount'].samples,f=phase*(rows.length-1),i=Math.floor(f),j=Math.min(i+1,rows.length-1);
@@ -489,18 +493,44 @@ function applyKimodoWheel(h:Rig,data:Fit,p:FootPose){
  const origin=new T.Vector3(p.parkX,p.parkY,p.parkZ),delta=new T.Vector3(p.x-p.parkX,0,p.z-p.parkZ),side=Math.sign(delta.dot(right))||1;
  // The source steps off to its right (-X). Mirror anatomy for the other side.
  const mirror=side>0,scale=Math.max(.25,data.legLength/.9);
+ const transfer=wheelTransfer(0,phase,reduced);
  for(const b of data.body){
   const offset=b.channel<2?0:4,capture=q().fromArray(rows[i],offset).slerp(q().fromArray(rows[j],offset),f-i);
   if(mirror){capture.y*=-1;capture.z*=-1;}
   worldRotation(b.bone,b.bone.getWorldQuaternion(q()).slerp(frame.clone().multiply(capture).multiply(b.offset),weight*.65));
  }
  h.root.updateMatrixWorld(true);
+ if(!off){
+  const hips=data.body[0].bone;
+  const shift=hips.getWorldPosition(v()).addScaledVector(right,side*transfer.lateral*scale);
+  shift.y-=transfer.dip*scale;
+  hips.position.copy(hips.parent!.worldToLocal(shift));
+  const chest=data.body.at(-1)!.bone;
+  worldRotation(chest,chest.getWorldQuaternion(q()).premultiply(q().setFromAxisAngle(forward,side*transfer.bank)));
+  h.root.updateMatrixWorld(true);
+ }
  const targets=data.legs.map((l,k)=>{
   const source=mirror?1-k:k,u=row[20+source*2],lift=row[21+source*2]*scale;
   const floor=-Math.min(...l.sole.map(s=>s.y))+.006;
   const pedal=new T.Vector3(l.rest.x,floor+h.mountHeight,l.rest.z).applyQuaternion(frame).add(origin);
-  const standing=new T.Vector3(l.rest.x+(off?.68:.30)*side,floor,l.rest.z).applyQuaternion(frame).add(origin);
-  const target=(off?pedal.clone().lerp(standing,u):standing.clone().lerp(pedal,u));target.y+=lift;
+  const standing=new T.Vector3(l.rest.x+.68*side,floor,l.rest.z).applyQuaternion(frame).add(origin);
+  if(!off){
+   // Start in the actual approach frame. A straight interpolation from
+   // outside to the opposite pedal sends the boot through the tire.
+   const approach=delta.clone().normalize();
+   standing.set(l.rest.x,floor,l.rest.z).applyAxisAngle(new T.Vector3(0,1,0),Math.atan2(-approach.x,-approach.z))
+    .addScaledVector(approach,.30).add(origin);
+  }
+  const target=off?pedal.clone().lerp(standing,u):standing.clone().lerp(pedal,u);
+  if(!off&&source===0){
+   // Round the rear of the case before drawing the heel onto the deck.
+   const across=T.MathUtils.smoothstep(phase,.10,.42);
+   const around=T.MathUtils.smoothstep(phase,.015,.19)*(1-T.MathUtils.smoothstep(phase,.34,.53));
+   target.lerpVectors(standing,pedal,across);
+   target.addScaledVector(forward,(-.50*h.motionScale-target.clone().sub(origin).dot(forward))*around);
+   target.y=standing.y+h.mountHeight*T.MathUtils.smoothstep(phase,.08,.40);
+  }
+  target.y+=lift;
   return l.foot.getWorldPosition(v()).lerp(target,weight);
  });
  // Bend the knees rather than stretching a planted leg as weight transfers.
@@ -524,7 +554,7 @@ function applyKimodoWheel(h:Rig,data:Fit,p:FootPose){
 /** Retarget the supplied farm_harvest capture. World-space contact IK preserves
  * each hero's bone lengths and the already planted feet. Only the visual wheel
  * is lifted; its saved parking position remains owned by the controller. */
-function applyWheelPickup(h:Rig,data:Fit,p:FootPose){
+function applyWheelPickup(h:Rig,data:Fit,p:FootPose,reduced:boolean){
  const timing=wheelPickupTiming(p.footMountTime||0),weight=timing.weight;
  if(weight<=0)return;
  if(!data.wheelHandle){
@@ -535,13 +565,18 @@ function applyWheelPickup(h:Rig,data:Fit,p:FootPose){
  h.vehicle.position.y+=timing.lift*Math.max(.48,h.motionScale);h.vehicle.rotation.z*=1-timing.grip;h.root.updateMatrixWorld(true);
  const rows=WHEEL_PICKUP.frames,f=timing.phase*(rows.length-1),i=Math.floor(f),j=Math.min(i+1,rows.length-1),row=rows[i].map((n,k)=>T.MathUtils.lerp(n,rows[j][k],f-i));
  const frame=h.root.getWorldQuaternion(q()),scale=data.legLength/WHEEL_PICKUP.legLength;
+ const transfer=wheelTransfer(timing.phase,0,reduced);
  const capture=q().fromArray(rows[i],3).slerp(q().fromArray(rows[j],3),f-i);
  if(h.motionScale<.7)capture.slerp(q(),.22);
+ capture.premultiply(q().setFromAxisAngle(new T.Vector3(1,0,0),transfer.hinge));
  const hips=data.body[0].bone,origin=hips.getWorldPosition(v());
  const planted=data.legs.map(l=>({p:l.foot.getWorldPosition(v()),q:l.foot.getWorldQuaternion(q())}));
  const hands=data.arms.map(l=>({p:l.foot.getWorldPosition(v()),q:l.foot.getWorldQuaternion(q())}));
  for(const b of data.body)worldRotation(b.bone,b.bone.getWorldQuaternion(q()).slerp(frame.clone().multiply(capture).multiply(b.offset),weight));
- const offset=new T.Vector3().fromArray(row).sub(new T.Vector3().fromArray(rows[0])).multiplyScalar(scale*weight).applyQuaternion(frame);
+ const offset=new T.Vector3().fromArray(row).sub(new T.Vector3().fromArray(rows[0]));
+ offset.y-=transfer.compression;
+ offset.z+=transfer.shift;
+ offset.multiplyScalar(scale*weight).applyQuaternion(frame);
  hips.position.copy(hips.parent!.worldToLocal(origin.clone().add(offset)));h.root.updateMatrixWorld(true);
  const handle=h.vehicle.localToWorld(data.wheelHandle.clone());
  // Keep the knees flexed while placing the wheel down. The harvest take rises

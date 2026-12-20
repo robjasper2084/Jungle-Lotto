@@ -1,5 +1,23 @@
 # Belle Isle test evidence
 
+## Hero animation and EUC camera, December 19, 2026
+
+The base is `upgrade-redesign` at `0fa632cb310e8a59a08386667dffe279644d7d73`. GPT-6 Codex tested the animation changes in isolation on Windows with Node 24.16.0. The sparse test setup read unchanged sources from Git, used the installed dependencies, and resolved the three shipped GLBs by matching their Git blob IDs. CPU geometry tests omit browser texture decoding.
+
+| Check | Result |
+| --- | --- |
+| Strict TypeScript with the game compiler settings | 871 source roots, zero diagnostics |
+| Controller, hoverbike controller and rider, running and camera tests | 61 passed |
+| Rider matrix, EUC contact, camera and recovery tests | 9 passed. Two optional Linux timing tests skipped on Windows |
+| Shoulder seams | 120 matched pairs across 240 poses through ±60° banks. Maximum measured gap 0 m. Maximum IK contact error 5.36 × 10⁻⁸ m |
+| Full-speed stance | Less than 1 mm of longitudinal ankle drift with normal and reduced motion |
+| Pickup and return | Both sides, case clearance, wrist contact, overhead obstacles, partial-roll recovery and a 10 m/s forward spill |
+| First person | Portrait and landscape projection checks through ±0.42 rad of bank. CPU geometry previews checked wheel visibility and the lower-body cut |
+
+Use V to enter first person on the EUC. Look down by dragging, using the enabled gyro, or holding Page Down. Hold Page Up to look up. F dismounts or starts a nearby pickup. R starts recovery. For a distant spill the return path must clear ground and obstacle checks. An unsafe path retains the rescue behavior.
+
+Full WebGL playback, native desktop and physical M1 iPad runs, High and Ultra visual comparisons and the Pages package size remain unverified for this change. Keep release on hold.
+
 ## Canal production integration · December 12, 2026
 
 Actual models: GPT-6 Astra Pro (integration), GPT-6.3 Astra High (architecture and

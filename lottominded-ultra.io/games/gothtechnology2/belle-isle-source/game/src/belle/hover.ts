@@ -315,7 +315,9 @@ installHoverPresentation(this.hud);
   this.teamCameraOffset.set(0,0,0);this.teamCameraBack=0;
   this.steerBlend=0;if(this.bars)this.bars.quaternion.copy(this.barsRest);
   const p=this.sim.pose;if(this.visualModel){this.visualModel.position.set(p.x,p.y,p.z);this.visualModel.rotation.set(p.pitch,p.heading,p.roll,'YXZ');}this.authored?.update(p,0,false,0,1);
+  this.controls?.update(0,this.sim.drive,true);
   this.rider?.reset(p,this.sim.landed);
+  this.fittedArms?.update(this.controls,this.rider);
  }
  key(e:KeyboardEvent){
   if(!this.riding||!keyCodes.includes(e.code))return false;e.preventDefault();this.pressed.add(e.code);
@@ -441,8 +443,9 @@ installHoverPresentation(this.hud);
    this.gear.forEach(({o,q},i)=>o.quaternion.copy(q).multiply(this.localRotation.setFromAxisAngle(this.zAxis,this.gearBlend*(i?-.65:.65))));
    if(this.bars)this.bars.quaternion.copy(this.barsRest).multiply(this.localRotation.setFromAxisAngle(this.yAxis,-this.steerBlend*.18));
   }
-  if(!this.authored){this.controls?.update(dt,this.sim.drive);this.fittedArms?.update(dt,this.sim.throttleDemand);
-  this.rider?.update(dt,p,this.sim.landed,this.steerBlend,running,reducedMotion);
+  if(!this.authored){if(running)this.controls?.update(dt,this.sim.drive);
+  this.rider?.update(dt,p,this.sim.landed,this.steerBlend,running,reducedMotion,this.controls?.pressure);
+  this.fittedArms?.update(this.controls,this.rider);
   this.lighting?.update(dt,running,this.ledColor,this.ledMode,this.lightOn,this.highBeam,reducedMotion,this.hooks.nightAmount?.()??1);
   this.brakes.forEach(m=>m.emissiveIntensity=has('Space')?4:this.lightOn?.65:0);}
   if(running&&!this.tabletFlightView)invalidateAnimatedShadow(this.visualModel);

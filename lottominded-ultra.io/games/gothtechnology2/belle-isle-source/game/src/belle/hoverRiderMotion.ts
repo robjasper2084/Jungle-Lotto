@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {RiderPresence,articulationStrength} from './riderPresence.ts';
 import type {HoverPose} from './hoverController.ts';
+import {addFingerCurl,type GripPressure} from './hoverGrip.ts';
 
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const damp=(value:number,target:number,rate:number,dt:number)=>target+(value-target)*Math.exp(-rate*dt);
@@ -81,6 +82,8 @@ export class HoverRiderRig {
  readonly diagnostics:HoverRiderDiagnostics={lean:0,pitch:0,compression:0,headPitch:0,headRoll:0,look:0,handError:0,footError:0,contacts:0};
  private rests:BoneRest[];
  private model:T.Object3D;private parts:RigParts;
+ private gloves?:T.SkinnedMesh;
+ private bank=0;
  private hipsRest:T.Vector3;
  private hipsScale=1;
  private v0=new T.Vector3();private v1=new T.Vector3();private v2=new T.Vector3();private v3=new T.Vector3();private v4=new T.Vector3();private v5=new T.Vector3();private v6=new T.Vector3();private v7=new T.Vector3();
@@ -98,6 +101,39 @@ export class HoverRiderRig {
    chain.orientation.copy(chain.anchor.getWorldQuaternion(this.q0)).invert().multiply(chain.end.getWorldQuaternion(this.q1));
    if(this.calibrateContact(chain,parts.legs.includes(chain)))this.diagnostics.contacts++;
   }
+  this.fitGloves();
+ }
+ /** Exporter L/R is reversed. Use the matched handle, including in cockpit view. */
+ elbow(side:number){
+  const [a,b]=this.parts.arms;
+  return (a.anchor.position.x*side>0?a:b).lower;
+ }
+ private fitGloves(){
+  const mesh=this.model.getObjectByName('Hero_Arms') as T.SkinnedMesh|undefined;
+  if(!mesh?.isSkinnedMesh||!this.model.getObjectByName('Fitted first-person sleeves')||mesh.geometry.morphAttributes.position)return;
+  const {skinIndex,skinWeight}=mesh.geometry.attributes;
+  if(!skinIndex||!skinWeight||!mesh.geometry.attributes.normal)return;
+  if(!this.parts.arms.every(arm=>mesh.skeleton.bones.includes(arm.end)))return;
+  // Clones can share the source geometry with other riders and vehicle previews.
+  mesh.geometry=mesh.geometry.clone();
+  for(const arm of this.parts.arms){
+   const index=mesh.skeleton.bones.indexOf(arm.end),side=Math.sign(arm.anchor.position.x);
+   const toWrist=mesh.skeleton.boneInverses[index].clone().multiply(mesh.bindMatrix);
+   // Knuckle row runs down bind-space Z in this asset. Align it to the
+   // fitted bar's local axle before solving the wrist behind the grip.
+   const row=new T.Vector3(0,0,1).transformDirection(toWrist).applyQuaternion(arm.orientation);
+   const axle=new T.Vector3(1,0,0);
+   arm.orientation.premultiply(new T.Quaternion().setFromUnitVectors(row,new T.Vector3(-side,0,0)));
+   arm.orientation.premultiply(new T.Quaternion().setFromAxisAngle(axle,.52));
+   const scale=arm.end.getWorldScale(new T.Vector3()).divide(arm.anchor.getWorldScale(new T.Vector3()));
+   const offset=arm.contact.clone().multiply(scale).applyQuaternion(arm.orientation).negate();
+   const toGrip=new T.Matrix4().compose(offset,arm.orientation,scale).multiply(toWrist);
+   addFingerCurl(mesh,side>0?'right':'left',toGrip,i=>{
+    for(let j=0;j<4;j++)if(skinIndex.getComponent(i,j)===index)return T.MathUtils.smoothstep(skinWeight.getComponent(i,j),.62,.99);
+    return 0;
+   });
+  }
+  this.gloves=mesh;
  }
  static create(model:T.Object3D){
   const bones:T.Bone[]=[],objects:T.Object3D[]=[];model.updateMatrixWorld(true);
@@ -137,11 +173,15 @@ export class HoverRiderRig {
   if(foot)point.y=bounds.min.y+(bounds.max.y-bounds.min.y)*.05;
   chain.contact.copy(chain.end.worldToLocal(point));return true;
  }
- reset(p:HoverPose,landed:boolean){this.motion.reset(p,landed);this.presence.reset();this.apply(this.motion.pose,0);}
+ reset(p:HoverPose,landed:boolean){this.bank=0;this.gloves?.morphTargetInfluences?.fill(0);this.motion.reset(p,landed);this.presence.reset();this.apply(this.motion.pose,0);}
  suspend(){this.motion.suspend();}
- update(dt:number,p:HoverPose,landed:boolean,steer:number,running:boolean,reducedMotion:boolean){
+ update(dt:number,p:HoverPose,landed:boolean,steer:number,running:boolean,reducedMotion:boolean,pressure?:GripPressure){
   const base=this.motion.update(dt,p,landed,steer,running,reducedMotion);
   this.presence.update(dt,base,p,running,reducedMotion);
+  if(reducedMotion||!finitePose(p))this.bank=0;
+  else if(running&&Number.isFinite(dt))this.bank=damp(this.bank,landed?0:clamp(p.roll/.34,-1,1),11,clamp(dt,0,.12));
+  const values=this.gloves?.morphTargetInfluences,indices=this.gloves?.morphTargetDictionary;
+  if(running&&values&&indices){values[indices.left]=pressure?.left??0;values[indices.right]=pressure?.right??0;}
   this.apply(base,1);
   // Never stretch a limb to obtain a stronger pose. Keep the original IK as the fallback.
   for(let attempt=0;attempt<2;attempt++){
@@ -161,7 +201,7 @@ export class HoverRiderRig {
   hips.position.y=this.hipsRest.y-Math.min(compression,.012)/this.hipsScale;
   hips.position.z=this.hipsRest.z+pitch*.03/this.hipsScale;
   this.rotate(hips,0,a.hipYaw*strength,hipLean*.08);
-  this.rotate(spine,.10+pitch*.55,0,chestLean*.52);
+  this.rotate(spine,.10+pitch*.55,0,chestLean*.52+this.bank*.055*strength);
   this.rotate(chest,pitch*.45+a.breath*strength,(a.chestYaw-a.hipYaw)*strength,chestLean*.40);
   this.rotate(head,headPitch,look,headRoll);
   this.model.updateMatrixWorld(true);
@@ -188,6 +228,9 @@ export class HoverRiderRig {
   this.v4.copy(this.v1).sub(this.v0);this.v4.addScaledVector(this.v3,-this.v4.dot(this.v3));
   if(this.v4.lengthSq()<1e-10){this.v4.set(0,0,1).applyQuaternion(upper.getWorldQuaternion(this.q0));this.v4.addScaledVector(this.v3,-this.v4.dot(this.v3));}
   this.v4.normalize();
+  // Rotate the elbow pole around the reach axis. Opposing inside/outside
+  // flexion comes from the banked shoulder line; neither bone changes length.
+  if(chain.clavicle)this.v4.applyAxisAngle(this.v3,this.bank*.21);
   const along=(l1*l1-l2*l2+reach*reach)/(2*reach),height=Math.sqrt(Math.max(0,l1*l1-along*along));
   this.v5.copy(this.v0).addScaledVector(this.v3,along).addScaledVector(this.v4,height);
   this.v6.copy(this.v1).sub(this.v0).normalize();this.v7.copy(this.v5).sub(this.v0).normalize();

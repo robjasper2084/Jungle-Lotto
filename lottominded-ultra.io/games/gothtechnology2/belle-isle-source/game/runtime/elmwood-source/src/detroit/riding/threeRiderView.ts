@@ -1,6 +1,6 @@
 import {FallenSupport,settledContactMargin} from '../../../../ride-core/src/fallenSupport.ts';
 import {crashLimb} from '../../../../ride-core/src/kimodoCrash.ts';
-import {recoveryHand,recoveryFoot} from '../../../../ride-core/src/kimodoRecovery.ts';
+import {recoveryHand,recoveryFoot,recoveryWheel} from '../../../../ride-core/src/kimodoRecovery.ts';
 import {createGroundSample} from '@digital-static/ridecore';
 import {RiderWardrobe,baseRiderId} from '../../../../ride-core/src/riderWardrobe.ts';
 import {HeroDetail} from '../../../../ride-core/src/heroDetail.ts';
@@ -107,7 +107,8 @@ export class ThreeRiderView {
   }
   apply(p:RidePose){
     invalidateAnimatedShadow(this.root);
-    this.lights.update(p,this.reducedMotion||(typeof document!=='undefined'&&document.documentElement.dataset.reducedMotion==='true'));
+    const reduced=this.reducedMotion||(typeof document!=='undefined'&&document.documentElement.dataset.reducedMotion==='true');
+    this.lights.update(p,reduced);
     this.armorKeychain?.update(p,this.reducedMotion);
     // A recovered/mounted pose must not inherit a previous fall's body or wheel
     // displacement, including when a paused preview supplies a partial pose.
@@ -125,6 +126,7 @@ export class ThreeRiderView {
     if(this.body)this.body.position.y=this.bodyRestY+p.suspensionOffset;
     this.rider.position.set(p.crashLateral,this.mountHeight+p.suspensionOffset*this.wheelScale-p.crashDrop*(p.crashKind?this.motionScale:1),p.crashForward);
     this.rider.rotation.set(p.crashTumble,0,p.crashRoll);
+    if(p.crashMotion&&p.crashAxial)this.rider.rotateY(p.crashAxial*(reduced?.25:1));
     if(p.crashMotion){const pivot=this.fallPivot.clone().multiply(this.rider.scale);this.rider.position.add(pivot.clone().sub(pivot.applyEuler(this.rider.rotation)));}
     for(const b of this.bones){b.o.position.copy(b.p);b.o.quaternion.copy(b.q);}
     this.updatePoseOrigin();
@@ -139,6 +141,7 @@ export class ThreeRiderView {
     const bodyFrame=p.crashMotion?this.rider.matrixWorld:this.lean.matrixWorld;
     const forward=new T.Vector3(0,0,1).transformDirection(bodyFrame),right=new T.Vector3(1,0,0).transformDirection(bodyFrame),up=new T.Vector3(0,1,0).transformDirection(bodyFrame);
     const motion=riderMotion(p);
+    const tuck=p.crashMotion?p.crashContact*p.crashCurl*(1-p.crashSettle)*(1-T.MathUtils.smoothstep(p.crashRecovery,0,.22)):0;
     motion.drop*=this.motionScale;motion.shift*=this.motionScale;motion.lateral*=this.motionScale;
     for(const hand of motion.hands){hand.x*=this.motionScale;hand.y*=this.motionScale;hand.z*=this.motionScale;}
     if(this.profile.footDownStop&&p.stopFoot>0&&p.crashBlend<.01){motion.drop+=p.stopFoot*(this.mountHeight-.045);motion.lateral+=p.stopFoot*.075;motion.shift*=1-p.stopFoot;motion.pitch*=1-p.stopFoot*.75;}
@@ -156,7 +159,7 @@ export class ThreeRiderView {
     rotateWorld(this.chest,up,motion.chestYaw-motion.hipYaw);
     // Neck and head share the correction: no single-joint swivel at the base of the skull.
     const neckShare=this.neck?.65:0;
-    const neckPitch=p.crashMotion?.34*p.crashHeadTuck:motion.neck;
+    const neckPitch=p.crashMotion?Math.min(.54,.34*p.crashHeadTuck+.19*tuck):motion.neck;
     rotateWorld(this.neck,right,neckPitch*neckShare);
     rotateWorld(this.neck,up,(motion.headYaw-motion.chestYaw)*.4);
     rotateWorld(this.neck,forward,motion.headRoll*neckShare);
@@ -184,6 +187,10 @@ export class ThreeRiderView {
           .addScaledVector(bodyRight,side*length*.12*bend);
         if(p.crashKind>0){const captured=crashLimb(p.crashKind,p.crashTime,i,p.crashSide||1,true),weight=p.crashRelease*(1-T.MathUtils.smoothstep(p.crashRecovery,0,.25));
           const captureTarget=hip.clone().addScaledVector(bodyRight,captured.x*length).addScaledVector(bodyUp,captured.y*length).addScaledVector(bodyForward,captured.z*length);free.lerp(captureTarget,weight);}
+        // Keep the captured bend plane, then bring the trailing knee in
+        // tighter than the supporting knee as the shoulder takes the load.
+        if(tuck>0)free.lerp(hip.clone().addScaledVector(bodyUp,-.38*length)
+          .addScaledVector(bodyForward,.31*length).addScaledVector(bodyRight,side*.15*length),tuck*(lowerSide?.36:.62));
         if(p.crashRecovery>0){
           const step=recoveryFoot(p.crashRecovery,i,p.crashSide||1);
           const plant=this.root.localToWorld(new T.Vector3(p.crashLateral+side*.18*this.motionScale,-p.airHeight,p.crashForward+step.forward*this.motionScale));
@@ -222,6 +229,12 @@ export class ThreeRiderView {
         protective.lerp(rest,p.crashSettle);
         if(p.crashKind>0){const captured=crashLimb(p.crashKind,p.crashTime,i,p.crashSide||1),weight=Math.min(1,p.crashRelease+.3)*(1-T.MathUtils.smoothstep(p.crashRecovery,0,.25));
           const captureTarget=shoulder.clone().addScaledVector(bodyRight,captured.x*length).addScaledVector(bodyUp,captured.y*length).addScaledVector(bodyForward,captured.z*length);captureTarget.y=Math.max(p.y-p.airHeight+.045*this.motionScale,captureTarget.y);protective.lerp(captureTarget,weight);}
+        if(tuck>0){
+          const guard=shoulder.clone().addScaledVector(bodyForward,.44*length)
+            .addScaledVector(bodyRight,-side*.24*length).addScaledVector(bodyUp,(lower?-.18:.09)*length);
+          guard.y=Math.max(guard.y,p.y-p.airHeight+.08*this.motionScale);
+          protective.lerp(guard,tuck*(lower?.54:.81));
+        }
         target.lerp(protective,Math.min(1,p.crashBrace*1.7+p.crashRelease));
         armPole.lerp(bodyUp.negate().addScaledVector(bodyForward,.25),p.crashSettle);
         if(p.crashRecovery>0){
@@ -255,7 +268,11 @@ export class ThreeRiderView {
       this.root.updateMatrixWorld(true);
     }
     applyKimodoRiding(this,p);
-    applyOnFootRider(this,p);this.fingers.apply('Relaxed',p.footMode===3&&wheelPickupTiming(p.footMountTime||0).grip>.5?'SupportGrip':'Relaxed');if(p.footMode===2)this.fingers.softenRun(p.speed);
+    applyOnFootRider(this,p,reduced);
+    this.fingers.apply('Relaxed');
+    if(p.footMode===3)this.fingers.holdHandle(false,wheelPickupTiming(p.footMountTime||0).grip);
+    else if(p.crashRecovery>0&&!p.footMode)this.fingers.holdHandle(p.crashSide<0,recoveryWheel(p.crashRecovery).grip);
+    if(p.footMode===2)this.fingers.softenRun(p.speed);
     if(p.crashMotion&&p.crashBlend>0&&p.footMode===2&&p.crashRecovery>.55)this.fallenSupport.alignLegs(this,1-T.MathUtils.smoothstep(p.crashRecovery,.80,1));
   }
 }

@@ -1,8 +1,10 @@
 import * as T from 'three';
 import type {HoverTransmission} from './hoverTransmission.ts';
+import {PALM_ROLL_FRACTION,type GripPressure} from './hoverGrip.ts';
 /** Independent moving controls on the shipped handlebar sockets. No extra lights/textures. */
 export class HoverControls{
  readonly throttle=new T.Group();readonly brake=new T.Group();readonly clutch=new T.Group();
+ readonly pressure:GripPressure={left:0,right:0};
  private rotation=new T.Quaternion();private axis=new T.Vector3(1,0,0);
  private grips:{anchor:T.Object3D;rest:T.Quaternion}[]=[];
  private owned:T.BufferGeometry[]=[];private materials:T.Material[]=[];private baked?:T.Object3D;
@@ -17,21 +19,25 @@ export class HoverControls{
   const gripGeo=new T.CylinderGeometry(.038,.038,.22,10).rotateZ(Math.PI/2);
   if(!fitted){const left=add(gripGeo,rubber,bars);left.position.set(-.46,.16,-.02);}
   this.throttle.name='Working throttle grip';this.throttle.position.set(.46,.16,-.02);bars.add(this.throttle);if(!fitted)add(gripGeo.clone(),rubber,this.throttle);
-  const mark=add(new T.BoxGeometry(.14,.005,.009),metal,this.throttle);mark.position.set(0,.038,0);
+  const sleeve=model.getObjectByName('Rotating throttle sleeve');
+  const mark=add(new T.BoxGeometry(.14,.005,.009),metal,sleeve??this.throttle);mark.position.set(0,sleeve?.023:.038,0);
   for(const [side,lever] of [[-1,this.clutch],[1,this.brake]] as const){
-   lever.name=side<0?'Working clutch lever':'Working brake lever';lever.position.set(side*.34,.16,fitted?-.19:.055);bars.add(lever);
+   lever.name=side<0?'Working clutch lever':'Working brake lever';lever.position.set(side*.34,fitted?.188:.16,fitted?-.21:.055);bars.add(lever);
    add(tube([[0,0,0],[side*.09,-.008,.065],[side*.22,-.014,.055]],.012),metal,lever);
    const cap=add(new T.SphereGeometry(.019,6,4),metal,lever);cap.position.set(side*.22,-.014,.055);
    const anchor=model.getObjectByName(side<0?'Grip_L':'Grip_R');if(anchor)this.grips.push({anchor,rest:anchor.quaternion.clone()});
   }
  }
- update(dt:number,drive:Pick<HoverTransmission,'throttle'|'clutch'|'brake'>){
-  const a=1-Math.exp(-18*Math.max(0,Math.min(.12,dt)));
+ update(dt:number,drive:Pick<HoverTransmission,'throttle'|'clutch'|'brake'>,snap=false){
+  const a=snap?1:1-Math.exp(-18*Math.max(0,Math.min(.12,dt)));
   this.throttle.rotation.x=T.MathUtils.lerp(this.throttle.rotation.x,-Math.max(0,drive.throttle)*.48,a);
   this.brake.rotation.y=T.MathUtils.lerp(this.brake.rotation.y,drive.brake*.45,a);
   this.clutch.rotation.y=T.MathUtils.lerp(this.clutch.rotation.y,-drive.clutch*.45,a);
   // Let the grip roll within the palm; full shaft rotation overextends this authored rig.
-  const right=this.grips.find(g=>g.anchor.name==='Grip_R');if(right)right.anchor.quaternion.copy(this.rotation.setFromAxisAngle(this.axis,this.throttle.rotation.x*.35)).multiply(right.rest);
+  const right=this.grips.find(g=>g.anchor.name==='Grip_R');if(right)right.anchor.quaternion.copy(right.rest).multiply(this.rotation.setFromAxisAngle(this.axis,this.throttle.rotation.x*PALM_ROLL_FRACTION));
+  // Derive pressure from the moving controls so the fingers never lead a lever.
+  this.pressure.left=T.MathUtils.clamp(-this.clutch.rotation.y/.45,0,1);
+  this.pressure.right=T.MathUtils.clamp(Math.max(this.brake.rotation.y/.45,-this.throttle.rotation.x/.75),0,1);
  }
  dispose(){for(const g of this.owned)g.dispose();for(const m of this.materials)m.dispose();}
 }

@@ -7,6 +7,12 @@ type ActorImpact={speed:number;vx:number;vz:number};
 const ease=(t:number)=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 const ramp=(t:number,a:number,b:number)=>ease((t-a)/(b-a));
 
+// Angular response to an initial velocity impulse. Evaluate the damped joint
+// analytically so replay seeks and different display rates give the same pose.
+function angularImpulse(time:number,velocity:number,frequency:number,decay:number){
+  return time<=0?0:velocity*Math.exp(-decay*time)*Math.sin(frequency*time)/frequency;
+}
+
 /** Frame the space between the separated rider and wheel, with a lower landing target. */
 export function fallCameraOffset(p:RidePose){
   const lateral=(p.crashLateral+p.wheelCrashLateral)*.5,forward=(p.crashForward+p.wheelCrashForward)*.5;
@@ -73,6 +79,25 @@ export class FallMotion {
     p.crashTumble+=(captured[0]-p.crashTumble)*capture;
     p.crashRoll+=(captured[1]*this.side-p.crashRoll)*capture*(this.forwardFall?shoulder:1);
     p.crashDrop+=(captured[2]+.20*settle-p.crashDrop)*capture*.75;
+    // Stage 1. The hips start falling off axis while at least one boot is
+    // still supported. Transfer rotational inertia as the pedals let go.
+    const strength=.4+.6*this.severity,offAxis=ramp(t,.01,.22)*(1-ramp(t,contact,contact+.45));
+    const bankSpeed=clamp(Math.abs(i.rollVelocity),0,3);
+    p.crashLateral+=this.side*(.065+.065*strength)*offAxis;
+    p.crashRoll-=this.side*angularImpulse(t,1.6*strength+.25*bankSpeed,7,5)*(1-impact);
+    // Stage 2. Load the near shoulder, draw in the limbs and roll about the
+    // rider's long axis. Side impacts already land on that shoulder.
+    const elapsed=t-contact;
+    const fold=ramp(elapsed,-.075,.15)*(1-ramp(elapsed,.26,.79));
+    const roll=ramp(elapsed,.018,.42)*(1-ramp(elapsed,.46,1.10));
+    const bounce=angularImpulse(elapsed,3.8*strength,12,6)*(1-settle);
+    const turn=this.kind==='side'?.42:this.kind==='back'?.74:1.28;
+    p.crashAxial=-this.side*this.direction*(turn*(.68+.32*strength)*roll+bounce);
+    p.crashTumble+=this.direction*(.16*strength*fold+bounce*.48);
+    p.crashAbsorb=clamp(posture.absorb+.46*fold+bounce,0,1);
+    p.crashCurl=clamp(posture.curl+.65*fold,0,1);
+    p.crashHeadTuck=clamp(posture.headTuck+.54*fold,0,1);
+    p.crashLegTuck=clamp(p.crashLegTuck+.36*fold,0,1);
     p.wheelCrashLean=-this.side*1.48*ramp(t,.06,.65);
     p.wheelCrashSpin=this.side*(.25+.3*this.severity)*ramp(t,.12,.9);
     p.wheelCrashForward=forward*drift*.28;
@@ -81,7 +106,7 @@ export class FallMotion {
     p.wheelSpin=i.wheelSpin+i.speed/this.tireRadius*(1-Math.exp(-t*4))/4;
     // Keep the entry pose and relax into a compact fall instead of snapping back to bind pose.
     const blend=ramp(t,0,.4),lerp=(a:number,b:number)=>a+(b-a)*blend;
-    p.bodyPitch=lerp(i.bodyPitch,.10+.36*posture.curl+.08*posture.absorb);p.bodyDrop=lerp(i.bodyDrop,.09);
+    p.bodyPitch=lerp(i.bodyPitch,.10+.36*p.crashCurl+.08*p.crashAbsorb);p.bodyDrop=lerp(i.bodyDrop,.09);
     p.bodyShift=lerp(i.bodyShift,0);p.bodyLateral=lerp(i.bodyLateral,0);p.bodyHipTilt=lerp(i.bodyHipTilt,0);
     p.bodyTwist=lerp(i.bodyTwist,this.side*(.10*brace+.16*posture.absorb-.08*settle));p.bodyLook=lerp(i.bodyLook,-this.side*(.10*brace+.07*posture.curl));
     p.bodyHipYaw=lerp(i.bodyHipYaw,-this.side*.055*recoil);p.bodyChestRoll=lerp(i.bodyChestRoll,-this.side*.06*brace);p.bodyHeadRoll=lerp(i.bodyHeadRoll,0);
@@ -100,6 +125,7 @@ export function getUpPose(rest:RidePose,progress:number,out:RidePose,mounted=fal
   Object.assign(out,rest);const t=clamp(progress,0,1),entry=ramp(t,0,.16),kneel=ramp(t,.02,.34),stand=recoverySample(t)[0],mount=ramp(t,.74,1);
   if(t===0){out.crashRecovery=0;return;}
   const side=rest.crashSide||1;
+  out.crashAxial=(rest.crashAxial||0)*(1-kneel);
   out.crashRecovery=t;out.crashRoll=rest.crashRoll*(1-kneel);out.crashTumble=rest.crashTumble*(1-kneel)+.32*kneel*(1-stand);
   // Keep the pelvis near its resting height until the support hand is loaded.
   // Raising to a shallow squat here forced the IK fit to drop it a second time.
@@ -112,5 +138,13 @@ export function getUpPose(rest:RidePose,progress:number,out:RidePose,mounted=fal
   out.bodyPitch=.1+.65*(1-stand);out.bodyDrop=.08+.09*(1-stand);out.bodyTwist=side*.12*(1-stand);
   out.crashImpactPulse=0;out.wheelCrashPop=0;
   for(const key of ['crashReach','crashAbsorb','crashCurl','crashHeadTuck','crashSettle','crashBrace','crashContact','crashBlend','bodyPitch','bodyDrop','bodyTwist'] as const)out[key]=rest[key]+(out[key]-rest[key])*entry;
-  if(mounted){const lift=recoveryWheel(t).lift;out.crashForward=rest.crashForward*(1-mount);out.crashLateral=rest.crashLateral*(1-mount);out.wheelCrashForward=rest.wheelCrashForward*(1-lift);out.wheelCrashLateral=rest.wheelCrashLateral*(1-lift);out.wheelCrashLean=rest.wheelCrashLean*(1-lift);out.wheelCrashSpin=rest.wheelCrashSpin*(1-lift);}
+  if(mounted){
+    // Lean over the planted boot, unload the handle at the second step and
+    // damp the small lateral correction as the two pedals take the weight.
+    const load=ramp(t,.33,.50)*(1-ramp(t,.68,.87));
+    const balance=ramp(t,.72,.84)*(1-ramp(t,.84,1));
+    out.bodyPitch+=.13*load+.055*balance;
+    out.bodyChestRoll+=side*(.09*load-.065*balance);
+    out.bodyLateral+=side*(-.045*load+.055*balance);
+    const lift=recoveryWheel(t).lift;out.crashForward=rest.crashForward*(1-mount);out.crashLateral=rest.crashLateral*(1-mount);out.wheelCrashForward=rest.wheelCrashForward*(1-lift);out.wheelCrashLateral=rest.wheelCrashLateral*(1-lift);out.wheelCrashLean=rest.wheelCrashLean*(1-lift);out.wheelCrashSpin=rest.wheelCrashSpin*(1-lift);}
 }

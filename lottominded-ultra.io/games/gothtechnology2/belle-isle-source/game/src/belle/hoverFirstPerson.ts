@@ -1,11 +1,15 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {addFingerCurl,PALM_ROLL_FRACTION} from './hoverGrip.ts';
+import type {HoverRiderRig} from './hoverRiderMotion.ts';
+import type {HoverControls} from './hoverControls.ts';
 
 /** Anatomical grip pose fitted to the measured handlebar, not the old floating markers. */
 export class HoverFirstPerson {
  readonly root=new T.Group();
- private limbs:{hand:T.Group;sleeve:T.Mesh;elbow:T.Mesh;side:number}[]=[];
- private hands:T.Group[]=[];private throttle?:T.Group;private twist=0;
+ private limbs:{hand:T.Group;skin:T.Mesh;sleeve:T.Mesh;upper:T.Mesh;elbow:T.Mesh;side:number}[]=[];
+ private throttle?:T.Group;
+ private wrist=new T.Vector3();private shoulder=new T.Vector3();private delta=new T.Vector3();private up=new T.Vector3(0,1,0);
  private readonly bike:T.Object3D;
  constructor(bike:T.Object3D){
   this.bike=bike;
@@ -22,7 +26,7 @@ export class HoverFirstPerson {
    for(let i=0;i<=segments;i++){const t=i/segments,c=curve.getPointAt(t),f=t*(radii.length-1),k=Math.min(radii.length-2,Math.floor(f)),r=T.MathUtils.lerp(radii[k],radii[k+1],f-k);for(let j=0;j<=10;j++){const id=i*11+j;p.setXYZ(id,c.x+(p.getX(id)-c.x)*r,c.y+(p.getY(id)-c.y)*r,c.z+(p.getZ(id)-c.z)*r);}}
    g.computeVertexNormals();return new T.Mesh(g,material);
   };
-  const merge=(group:T.Group,material:T.Material)=>{const pieces=group.children.filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material===material),gs=pieces.map(p=>{p.updateMatrix();return p.geometry.clone().applyMatrix4(p.matrix);}),g=mergeGeometries(gs);if(g){group.remove(...pieces);group.add(new T.Mesh(g,material));}gs.forEach(g=>g.dispose());};
+  const merge=(group:T.Group,material:T.Material)=>{const pieces=group.children.filter((o):o is T.Mesh=>o instanceof T.Mesh&&o.material===material),gs=pieces.map(p=>{p.updateMatrix();return p.geometry.clone().applyMatrix4(p.matrix);}),g=mergeGeometries(gs);const mesh=new T.Mesh(g,material);group.remove(...pieces);group.add(mesh);gs.forEach(g=>g.dispose());return mesh;};
   // Remove only the oversized generated rubber ends; retain the red bar and switchgear.
   const original=bike.getObjectByName('HandlebarPivot_Mesh');
   if(original instanceof T.Mesh){const g=original.geometry.clone(),p=g.attributes.position,index=g.index,keep:number[]=[];for(let i=0;i<(index?.count??p.count);i+=3){const ids=[0,1,2].map(k=>index?index.getX(i+k):i+k),x=ids.reduce((v,j)=>v+p.getX(j),0)/3,y=ids.reduce((v,j)=>v+p.getY(j),0)/3,z=ids.reduce((v,j)=>v+p.getZ(j),0)/3;if(!(Math.abs(x)>.38&&y>.10&&z<-.12))keep.push(...ids);}g.setIndex(keep);g.computeBoundingBox();g.computeBoundingSphere();original.geometry=g;}
@@ -35,35 +39,52 @@ export class HoverFirstPerson {
    for(let i=0;i<18;i++){const rib=new T.Mesh(new T.TorusGeometry(.022,.0014,5,24),rubber);rib.rotation.y=Math.PI/2;rib.position.x=(i-8.5)*.011;controls.add(rib);}
    merge(controls,rubber);
    for(const x of[-.11,.11]){const cap=new T.Mesh(new T.CylinderGeometry(.026,.026,.009,20),alloy);cap.rotation.z=Math.PI/2;cap.position.x=x;controls.add(cap);}
-   const hand=new T.Group();hand.name='Fitted grip '+(side<0?'left':'right');controls.add(hand);this.hands.push(hand);
+   const hand=new T.Group();hand.name='Fitted grip '+(side<0?'left':'right');grip.add(hand);
    // Smooth wrist-to-palm loft: a flattened, tapered hand rather than overlapping blobs.
    const rings=[[-.133,.029,.019,.018],[-.112,.031,.021,.020],[-.086,.037,.023,.025],[-.058,.043,.022,.032],[-.031,.045,.018,.032],[-.013,.041,.011,.027]];
    const vertices:number[]=[],uv:number[]=[],indices:number[]=[],n=24;
    for(let i=0;i<rings.length;i++){const[z,w,h,y]=rings[i];for(let j=0;j<=n;j++){const a=j/n*Math.PI*2;vertices.push(w*Math.cos(a),y+h*Math.sin(a),z);uv.push(j/n,i/(rings.length-1));if(i<rings.length-1&&j<n){const k=i*(n+1)+j;indices.push(k,k+1,k+n+1,k+1,k+n+2,k+n+1);}}}
    const palm=new T.BufferGeometry();palm.setAttribute('position',new T.Float32BufferAttribute(vertices,3));palm.setAttribute('uv',new T.Float32BufferAttribute(uv,2));palm.setIndex(indices);palm.computeVertexNormals();hand.add(new T.Mesh(palm,skin));
+   const fingerStart=palm.attributes.position.count;let fingerEnd=fingerStart;
    for(let i=0;i<4;i++){
-    const x=(i-1.5)*.023,r=i===0||i===3?.030:.032,small=i===3?.88:1;
-    const angles=[-.4,.12,.7,1.35,2.0,2.65,3.25,3.5],points=angles.map(a=>new T.Vector3(x,r*Math.cos(a),r*Math.sin(a)));
-    hand.add(tube(points,[.0105*small,.011*small,.010*small,.0094*small,.0084*small,.006*small],skin));
-    rounded(hand,skin,points[7].toArray(),[.006*small,.006*small,.006*small]);
+    const x=side*(i-1.5)*.023,r=i===0||i===3?.034:.036,small=i===3?.88:1;
+    const angles=[-.4,.12,.7,1.35,2.0,2.55,2.95,3.25],points=angles.map(a=>new T.Vector3(x,r*Math.cos(a),r*Math.sin(a)));
+    const digit=tube(points,[.0105*small,.011*small,.010*small,.0094*small,.0084*small,.006*small],skin);hand.add(digit);
+    const tip=rounded(hand,skin,points[7].toArray(),[.006*small,.006*small,.006*small]);
+    fingerEnd+=digit.geometry.attributes.position.count+tip.geometry.attributes.position.count;
    }
    const thumbPoints=[new T.Vector3(-side*.038,.026,-.082),new T.Vector3(-side*.053,.006,-.053),new T.Vector3(-side*.044,-.018,-.024),new T.Vector3(-side*.021,-.025,-.006)];
    hand.add(tube(thumbPoints,[.016,.015,.012,.009],skin));rounded(hand,skin,thumbPoints[3].toArray(),[.009,.009,.009]);
    const band=new T.Mesh(new T.CylinderGeometry(.040,.044,.035,24),cuff);band.rotation.x=Math.PI/2;band.position.set(0,.019,-.135);hand.add(band);
-   merge(hand,skin);merge(hand,cuff);
+   const fingers=merge(hand,skin);merge(hand,cuff);
+   addFingerCurl(fingers,'grip',new T.Matrix4(),i=>i>=fingerStart&&i<fingerEnd?1:0);
    const sleeve=new T.Mesh(new T.CylinderGeometry(.044,.079,1,24,4),cloth);this.root.add(sleeve);
-   const elbow=rounded(this.root,cloth,[0,0,0],[.079,.079,.079]);this.limbs.push({hand,sleeve,elbow,side});
+   const upper=new T.Mesh(new T.CylinderGeometry(.10,.079,1,24,4),cloth);this.root.add(upper);
+   const elbow=rounded(this.root,cloth,[0,0,0],[.079,.079,.079]);elbow.name='Fitted elbow '+(side<0?'left':'right');
+   this.limbs.push({hand,skin:fingers,sleeve,upper,elbow,side});
   }
   this.setVisible(false);
  }
- setVisible(visible:boolean){this.root.visible=visible;this.hands.forEach(h=>h.visible=visible);}
- update(dt=0,throttle=0){
-  this.twist=T.MathUtils.damp(this.twist,-T.MathUtils.clamp(throttle,0,1)*.30,10,dt);
-  if(this.throttle)this.throttle.rotation.x=this.twist;
-  this.bike.updateWorldMatrix(true,true);
+ setVisible(visible:boolean){this.root.visible=visible;for(const a of this.limbs)a.hand.visible=visible;}
+ private connect(mesh:T.Mesh,from:T.Vector3,to:T.Vector3){
+  this.delta.subVectors(to,from);mesh.position.copy(from).addScaledVector(this.delta,.5);
+  mesh.scale.y=this.delta.length();mesh.quaternion.setFromUnitVectors(this.up,this.delta.normalize());
+ }
+ update(controls?:HoverControls,rig?:HoverRiderRig){
+  // The anchor already carries 35% of the shaft rotation. The palm stays
+  // attached to that anchor while the remaining rotation turns the rubber.
+  if(this.throttle)this.throttle.rotation.x=(controls?.throttle.rotation.x??0)*(1-PALM_ROLL_FRACTION);
   for(const a of this.limbs){
-   const wrist=this.bike.worldToLocal(a.hand.localToWorld(new T.Vector3(0,.019,-.151))),elbow=new T.Vector3(a.side*.43,1.15,-.35),delta=wrist.clone().sub(elbow);
-   a.sleeve.position.copy(elbow).addScaledVector(delta,.5);a.sleeve.scale.y=delta.length();a.sleeve.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());a.elbow.position.copy(elbow);
+   a.skin.morphTargetInfluences![0]=controls?.pressure[a.side>0?'right':'left']??0;
+   this.bike.worldToLocal(a.hand.localToWorld(this.wrist.set(0,.019,-.14)));
+   const pivot=rig?.elbow(a.side);
+   if(pivot?.parent){
+    this.bike.worldToLocal(pivot.getWorldPosition(a.elbow.position));
+    this.bike.worldToLocal(pivot.parent.getWorldPosition(this.shoulder));
+    this.connect(a.upper,a.elbow.position,this.shoulder);
+   }else a.elbow.position.set(a.side*.43,1.15,-.35);
+   a.upper.visible=!!pivot?.parent;
+   this.connect(a.sleeve,a.elbow.position,this.wrist);
   }
  }
 }
