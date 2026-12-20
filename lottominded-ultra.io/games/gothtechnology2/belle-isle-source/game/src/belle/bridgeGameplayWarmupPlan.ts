@@ -1,5 +1,22 @@
 import type {Object3D} from 'three';
 
+/** On iPad, High can be selected after the title has prepared Automatic.
+ * Only a completed High crossing in the same GPU lifetime covers that ride.
+ * The actual launch view still runs on every handoff, including a retry. */
+export class TabletHighCrossing {
+ private ready?:AbortSignal;
+ private revision=0;
+ invalidate(){this.ready=undefined;this.revision++;}
+ async prepare(epoch:AbortSignal,draw:(crossing:boolean)=>Promise<void>){
+  epoch.throwIfAborted();
+  const revision=this.revision;
+  await draw(this.ready!==epoch);
+  epoch.throwIfAborted();
+  if(revision!==this.revision)throw Error('Graphics changed during iPad bridge preparation');
+  this.ready=epoch;
+ }
+}
+
 /** Select the late bridge spans and island landing from the authored map.
  * Native ride reports locate repeatable stalls in this region. Preserve the
  * launch lane's lateral offset, bounded to the central half of the deck.

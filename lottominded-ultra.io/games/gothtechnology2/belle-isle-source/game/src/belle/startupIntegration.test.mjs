@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-import {bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {TabletHighCrossing,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,stageBridgeWarmupActor} from './bridgeGameplayWarmupPlan.ts';
+import {preparationEpoch} from './gpuPreparationEpoch.ts';
 import {ScenePreparationQueue} from './worldPerformancePolicy.ts';
 import {ScenePreparationOwners} from './scenePreparationOwners.ts';
 import * as T from 'three';
@@ -8,6 +9,58 @@ import {Group,Vector3} from 'three';
 const read=n=>fs.readFileSync(new URL(n,import.meta.url),'utf8');
 test('combined game retains co-op and production canal infrastructure',()=>{const main=read('main.ts'),world=read('world.ts'),terrain=read('terrain.ts'),runner=read('../../run-tests.mjs');assert(main.includes('new CoopSession('));assert(main.includes('coop.render(renderer,world,clock)'));assert(world.includes('addSmallBridgesStaged(scene,terrain.smallBridges.plan)'));assert(terrain.includes('this.smallBridges.blocked'));for(const name of ['smallBridges.test.ts','mappedCrossings.test.ts','smallBridgeDrive.test','coop/coop.test.mjs','coop/simulation.test.mjs'])assert(runner.includes(name),name);});
 test('reflection prime runs before shader preparation and initial-gameplay protection is explicit',()=>{const main=read('main.ts');assert(main.indexOf('world.sky.prepareReflections(')<main.indexOf('await sceneWarmup.prepare();'));assert(main.includes("startupMetrics.begin('coop')"));assert(main.includes("startupMetrics.begin('solo')"));assert(main.includes('world.sky.protectStartup()'));assert(main.includes('world.sky.observeFrame(elapsed*1000'));});
+
+test('OneWheel prepares the current High bridge only after an iPad quality change',async()=>{
+ const main=read('main.ts'),calls=[],hero={root:{}},renderer={domElement:new EventTarget()};
+ const graphics={value:'automatic'},world={quality:{requested:'automatic'},setQuality(value){this.quality.requested=value;}};
+ const handler=main.slice(main.indexOf('const tabletHighCrossing='),main.indexOf('world.setQuality(graphics.value);if(world.quality.ultraActive)'));
+ const wrapper=main.slice(main.indexOf('async function prepareRideShadows'),main.indexOf('async function prepareRideViews'));
+ const run=(appleTablet,SUNSET_REFERENCE=false)=>{
+  const context={TabletHighCrossing,preparationEpoch,hero,renderer,graphics,world,appleTablet,SUNSET_REFERENCE,
+   frameBudget:{reset(){}},saveGraphics(){},prepareUltraSelection(){},
+   async prepareRideViews(root,x,z,options){calls.push([!!options.warmCrossing,!!options.primeGameplay]);}};
+  const source=stripTypeScriptTypes(handler+wrapper,{mode:'strip'});
+  return new Function(...Object.keys(context),source+'\nreturn prepareRideShadows;')(...Object.values(context));
+ };
+ const prepare=run(true);
+ const select=value=>{graphics.value=value;graphics.onchange();};
+ const start=()=>prepare(hero.root,0,0,{primeGameplay:true});
+ await prepare(hero.root,0,0,{warmCrossing:true});
+ select('high');await start();
+ select('high');await start();
+ select('automatic');select('high');await start();
+ select('ultra');await start();
+ assert.deepEqual(calls.splice(0),[[true,false],[true,true],[false,true],[true,true],[false,true]]);
+ select('high');
+ for(const next of [run(false),run(true,true)])await next(hero.root,0,0,{primeGameplay:true});
+ const high=run(true);
+ await high(hero.root,0,0,{warmCrossing:true});
+ await high(hero.root,0,0,{primeGameplay:true});
+ assert.deepEqual(calls,[[false,true],[false,true],[true,false],[false,true]]);
+});
+
+test('failed or superseded High preparation cannot cover the next start',async()=>{
+ const plan=new TabletHighCrossing(),epoch=new AbortController().signal;
+ await assert.rejects(plan.prepare(epoch,async()=>{throw Error('GPU timeout');}),/GPU timeout/);
+ await assert.rejects(plan.prepare(epoch,async crossing=>{
+  assert.equal(crossing,true);
+  plan.invalidate();
+ }),/Graphics changed/);
+ await plan.prepare(epoch,async crossing=>assert.equal(crossing,true));
+});
+
+test('a lost or restored iPad GPU cannot reuse an old bridge pass',async()=>{
+ const plan=new TabletHighCrossing(),renderer={domElement:new EventTarget()};
+ const first=preparationEpoch(renderer);
+ await plan.prepare(first,async crossing=>assert.equal(crossing,true));
+ await assert.rejects(plan.prepare(first,async crossing=>{
+  assert.equal(crossing,false);
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+ }),/context lost/);
+ await assert.rejects(plan.prepare(first,async()=>assert.fail('draw on lost context')),/context lost/);
+ await plan.prepare(preparationEpoch(renderer),async crossing=>assert.equal(crossing,true));
+});
 
 test('the Metal OneWheel launch warms the selected gameplay scene on touch devices before releasing controls',()=>{
  const main=read('main.ts');

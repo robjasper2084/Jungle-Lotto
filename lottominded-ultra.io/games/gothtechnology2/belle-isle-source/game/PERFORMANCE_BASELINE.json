@@ -1,4 +1,73 @@
 {
+  "belle445TabletHighCrossing20261220": {
+    "model": "GPT-6 Codex",
+    "parent": "c9e8891c1d897af06818b45adde85aed49a8b2b0",
+    "releaseQualified": false,
+    "liveControl": {
+      "commit": "c6f148fce3c44b8645cb9bb0a20efc7527876645",
+      "device": "M1 iPad Pro 11-inch",
+      "browser": "Safari",
+      "vehicle": "OneWheel",
+      "initialQuality": "automatic",
+      "rideQuality": "high",
+      "frameCap": 30,
+      "welcomeSeconds": 111.065,
+      "rideStartedSeconds": 112.103,
+      "activeSeconds": 91.27,
+      "movingSeconds": 69.818,
+      "distanceMetres": 1243.021,
+      "frames": 2657,
+      "observedFPS": 29.11,
+      "p95Ms": 43,
+      "intervalsOver250": 4,
+      "passed": false,
+      "stalls": [
+        {
+          "place": "Jefferson Avenue",
+          "x": 0,
+          "z": 0,
+          "ms": 289
+        },
+        {
+          "place": "MacArthur Bridge",
+          "x": 153.71,
+          "z": 277.64,
+          "ms": 683
+        },
+        {
+          "place": "MacArthur Bridge",
+          "x": 192.13,
+          "z": 347.03,
+          "ms": 382
+        },
+        {
+          "place": "MacArthur Bridge",
+          "x": 262.66,
+          "z": 474.43,
+          "ms": 650
+        }
+      ],
+      "renderTrace": false
+    },
+    "candidate": {
+      "typescript": "5.9.3",
+      "typeErrors": 0,
+      "focusedTests": 156,
+      "focusedFailures": 0,
+      "highRefreshMock": {
+        "reducedMotion": [
+          false,
+          true
+        ],
+        "fullCrossingViews": 5,
+        "launchReturns": 1
+      },
+      "fullSuitePassed": false,
+      "physicalM1iPadVerified": false,
+      "nativeRideVerified": false,
+      "highUltraParityVerified": false
+    }
+  },
   "belle445JetsonAndGarden20261219": {
     "model": "GPT-6 Codex",
     "parent": "a78cdd065e1574a5cb0d93dc7d2d25c0cc292bdf",

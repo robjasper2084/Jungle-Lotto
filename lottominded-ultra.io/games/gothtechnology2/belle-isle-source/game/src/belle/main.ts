@@ -36,7 +36,7 @@ import {riderQueries} from './riderQueries.ts';
 import {queuePatrolDraw,stagePatrolForView} from './stagePatrol.ts';
 import {NATURE_VIEW_REFRESH_METRES} from './natureViewSelection.ts';
 import {primeMetalPipelines,queueLaunchPrelink,warmRideShadows} from './rideShadowWarmup.ts';
-import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera} from './bridgeGameplayWarmupPlan.ts';
+import {bridgeGardenEntry,bridgeGameplayWarmupPlan,stageBridgeWarmupRider,stageBridgeWarmupCarriedCamera,TabletHighCrossing} from './bridgeGameplayWarmupPlan.ts';
 import {preloadBridgeUnicyclist,stageBridgeUnicyclist} from './autonomousUnicyclist.ts';
 import {verticalFlightPreview} from './verticalFlightController.ts';
 import {VehicleHeadlamp} from './vehicles/headlamp.ts';
@@ -481,7 +481,11 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
   catch(error){console.warn('Optional Ultra textures unavailable; original colors retained',error);if(selection===ultraSelection&&note)note.textContent='4K textures unavailable; original architectural colors retained.';}
   finally{if(selection===ultraSelection){ultraTexturePreparing=false;resetFrameClock=true;}}
  };
- graphics.onchange=()=>{frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();};
+ const tabletHighCrossing=new TabletHighCrossing();
+ graphics.onchange=()=>{
+  if(graphics.value!==world.quality.requested)tabletHighCrossing.invalidate();
+  frameBudget.reset();world.setQuality(graphics.value);saveGraphics();void prepareUltraSelection();
+ };
  world.setQuality(graphics.value);if(world.quality.ultraActive)await prepareUltraSelection();
  window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(!vr?.active)renderer.setSize(innerWidth,innerHeight);});
  let releaseSceneWarmup:(()=>void)|undefined;
@@ -492,7 +496,15 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
  let clock=0;
  let authoredUnicyclistWarmRoot:T.Object3D|undefined;
  let jetsonBridgeWarmup:{quality:string;view:string;elapsedMs:number;stations:{x:number;z:number;wallMs:number}[]}|null=null;
- async function prepareRideShadows(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false}={}){
+ type RidePreparation={warmCrossing?:boolean;primeGameplay?:boolean;aerialCrossing?:boolean;forceFlightRoot?:boolean};
+ async function prepareRideShadows(rider:T.Object3D,x:number,z:number,options:RidePreparation={}){
+  if(appleTablet&&!SUNSET_REFERENCE&&graphics.value==='high'&&(options.warmCrossing||options.primeGameplay)&&rider===hero.root){
+   return tabletHighCrossing.prepare(preparationEpoch(renderer),warmCrossing=>
+    prepareRideViews(rider,x,z,{...options,warmCrossing}));
+  }
+  return prepareRideViews(rider,x,z,options);
+ }
+ async function prepareRideViews(rider:T.Object3D,x:number,z:number,{warmCrossing=false,primeGameplay=false,aerialCrossing=false,forceFlightRoot=false}={}){
   const releasePreparation=scenePreparationOwners.acquire();
   try{
    const view=new T.PerspectiveCamera(60,camera.aspect,.08,22000);
@@ -645,9 +657,12 @@ const renderer=new T.WebGLRenderer({canvas,antialias:requestedMsaa,powerPreferen
       });
      }
     }finally{
-     world.sky.preview(!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
+     // A High refresh runs under the ride selector. Its return view already
+     // primes the selected water, lighting, draw pools and patrol at spawn.
+     world.sky.preview(!primeGameplay&&!SUNSET_REFERENCE);world.sky.tick(0,false,reduced);
      if(!gameGl.isContextLost())await prepareView(x,y,z,headingY,true,false);
     }
+    if(primeGameplay)return;
    }
    if(appleTablet&&rider===cadillac?.model){
     // Prime the actual cabin and bridge draws with the four moored lamps.

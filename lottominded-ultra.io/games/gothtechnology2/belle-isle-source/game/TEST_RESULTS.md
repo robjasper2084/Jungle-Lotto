@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## PR #445 · iPad High selection before OneWheel · 2026-12-20
+
+GPT-6 Codex. **Hold release.** The physical M1 iPad Safari run measured production `c6f148fce3c44b8645cb9bb0a20efc7527876645`. The title started on Automatic. Selecting High at 30 FPS before OneWheel reached gameplay at 112.103 s. The 91.27 s ride covered 1,243 m at 43 ms p95. It failed with one interval of 289 ms at Jefferson and three of 683, 382 and 650 ms on MacArthur Bridge. No preceding submission trace was recorded, so the cause remains open.
+
+Hypothesis for the change on parent `c9e8891c1d897af06818b45adde85aed49a8b2b0` — the welcome selector can change shadow targets and shoreline pools after the bridge was prepared on Automatic. Prepare the existing High views before releasing controls when the selected High crossing has no completed pass in this graphics lifetime. Reuse its spawn return for gameplay. Preserve the original quality, collision, GPU deadline and input checks.
+
+TypeScript 5.9.3 reported zero errors across 901 files. All 156 focused Node tests passed, including the actual settings handler, retry, context restoration, selected ride and view staging. A local stub-GPU exercise of the full preparation function covered both reduced-motion settings, a failed landing and retry, five High stations and one spawn return. An unchanged High launch only primed spawn. The wider Windows run was incomplete with missing assets and restricted filesystem and loopback fixtures. The original launch assertions were retained and passed on retest.
+
+The [parent desktop ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50571198849/job/156046845179) failed at 133.1 ms p95. The [#458 Jetson control](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565492075/job/156025393635) timed out waiting for GPU completion. New native and physical rides, Jetson, High and Ultra pixel and collision comparisons and final package size remain unverified.
+
 ## PR #445 · Jetson preparation and shoreline draws · 2026-12-19
 
 GPT-6 Codex. **Hold release.** The following native failures predate this change. On parent `a78cdd065e1574a5cb0d93dc7d2d25c0cc292bdf` the [90-second desktop High ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50567335266/job/156035683255) reached 128.7 ms p95 and the [full Detroit River ride](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50567335780/job/156037747948) reached 131.9 ms. Both failed. The [desktop environment check](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50567335215/job/156031148444) captured seven of eight views. The yacht club sunset reported an unavailable renderer. On the separate #458 production control, [desktop Jetson](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565492075/job/156025393635) timed out waiting for GPU completion. The [emulated phone](https://github.com/robjasper2084/Jungle-Lotto/actions/runs/50565492075/job/156025393999) finished at 64.7 ms p95 with ten intervals above 250 ms.
