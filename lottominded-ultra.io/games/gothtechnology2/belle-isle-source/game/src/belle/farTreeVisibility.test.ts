@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {WebGLAttributes} from 'three/src/renderers/webgl/WebGLAttributes.js';
-import {FarTreeVisibility,TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility} from './farTreeVisibility.ts';
+import {FarTreeVisibility,TreeCameraVisibility,TreeInstanceVisibility,TreeShadowVisibility,copySelectedTreeSource} from './farTreeVisibility.ts';
 import {referenceTree} from './referenceTrees.ts';
 import {readFileSync} from 'node:fs';
-import {reuseNatureInstanceSelection} from './natureViewSelection.ts';
+import {GroundInstanceSelection,reuseNatureInstanceSelection} from './natureViewSelection.ts';
+import {uploadInstancePrefix} from './instanceUpload.ts';
 
 function view(x=0,y=4,z=0,targetZ=-100){
  const camera=new T.PerspectiveCamera(60,1.5,.1,1000);
@@ -70,6 +71,85 @@ test('stable distant sources retain their selection until placement order or GPU
  const changed=reuseNatureInstanceSelection(first,[a,b],p=>p===a?1:.5);
  assert.notEqual(changed,first);
  assert.deepEqual(Array.from(changed.weights),[1,.5]);
+});
+
+
+const groundPlant=(x:number,z:number,seed:number)=>({
+ id:'grass',x,y:.15,z,yaw:seed*.37,scale:.4+seed*.13,heightScale:.5+seed*.2,
+ tint:seed*.13,canopyTone:.9-seed*.07
+});
+type GroundPlant=ReturnType<typeof groundPlant>;
+
+test('static ground source reuse skips only exact ordered snapshots, including empty pools',()=>{
+ const source=new GroundInstanceSelection<GroundPlant>(),a=groundPlant(0,-20,1),b=groundPlant(0,20,2);let writes=0;
+ const update=(sources:GroundPlant[])=>source.refresh(sources,()=>{writes++;});
+ assert.equal(update([]),true);assert.equal(update([]),false);assert.equal(writes,1);
+ assert.equal(update([a,b]),true);assert.equal(update([a,b]),false);
+ assert.equal(update([b,a]),true);assert.equal(update([b,{...a}]),true);
+ const aliased=[b];assert.equal(update(aliased),true);assert.equal(update(aliased),false);
+ b.tint+=.1;assert.equal(update(aliased),true);assert.equal(update(aliased),false);
+ b.heightScale+=.2;assert.equal(update(aliased),true);assert.equal(update(aliased),false);
+ aliased[0]=a;assert.equal(update(aliased),true);
+ assert.equal(update([b]),true);assert.equal(update([]),true);
+ source.invalidate();assert.equal(update([]),true);assert.equal(writes,11);
+ const broken=new GroundInstanceSelection<GroundPlant>();
+ assert.throws(()=>broken.refresh([a],()=>{throw Error('capture failed');}),/capture failed/);
+ assert.equal(broken.refresh([a],()=>{}),true,'failed capture must not count as a saved source');
+});
+
+test('unchanged static ground pools preserve compacted float32 sources, picking and uploads across views',()=>{
+ type Plant=GroundPlant;
+ const makePool=()=>{
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(1,.3,1),new T.MeshBasicMaterial(),8);
+  mesh.frustumCulled=false;mesh.castShadow=false;mesh.receiveShadow=true;
+  mesh.setColorAt(0,new T.Color(0xffffff));mesh.updateMatrixWorld(true);
+  return {mesh,visibility:new TreeInstanceVisibility([mesh],undefined,'near'),selection:new GroundInstanceSelection<Plant>(),writes:0};
+ };
+ const original=makePool(),optimized=makePool();
+ const a=groundPlant(0,-20,1),b=groundPlant(0,20,2),c=groundPlant(0,-45,3),d=groundPlant(35,-30,4),e=groundPlant(0,-12,5);
+ let originalRefreshes=0;
+ function refresh(pool:ReturnType<typeof makePool>,sources:readonly Plant[]){
+  const {mesh,visibility}=pool;pool.writes++;
+  mesh.count=sources.length;
+  sources.forEach((p,i)=>{
+   mesh.setMatrixAt(i,new T.Matrix4().compose(new T.Vector3(p.x,p.y,p.z),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),p.yaw),new T.Vector3(p.scale,1,p.heightScale)));
+   mesh.setColorAt(i,new T.Color(p.tint,.1+p.tint*.11,p.canopyTone));
+  });
+  uploadInstancePrefix(mesh.instanceMatrix,mesh.count);uploadInstancePrefix(mesh.instanceColor,mesh.count);
+  visibility.capture();
+ }
+ const attrs=(mesh:T.InstancedMesh)=>[mesh.instanceMatrix,mesh.instanceColor!];
+ const front=view(0,2,0,-40),back=view(0,2,0,40),side=view(35,2,0,-40);
+ const ray=new T.Raycaster(new T.Vector3(0,.15,0),new T.Vector3(0,0,-1));
+ const arrayView=new T.ArrayCamera([front,back]);
+ const compare=(sources:readonly Plant[],camera:T.Camera,force=false)=>{
+  if(force)optimized.selection.invalidate();
+  refresh(original,sources);originalRefreshes++;
+  optimized.selection.refresh(sources,()=>refresh(optimized,sources));
+  assert.deepEqual(copySelectedTreeSource(optimized.mesh),copySelectedTreeSource(original.mesh));
+  assert.deepEqual(optimized.mesh.boundingSphere,original.mesh.boundingSphere);
+  assert.equal(optimized.visibility.render(camera,false),original.visibility.render(camera,false));
+  assert.equal(optimized.mesh.count,original.mesh.count);
+  for(let i=0;i<2;i++){
+   const left=attrs(optimized.mesh)[i],right=attrs(original.mesh)[i];
+   assert.deepEqual(left.array.slice(0,optimized.mesh.count*left.itemSize),right.array.slice(0,original.mesh.count*right.itemSize));
+  }
+  assert.deepEqual(ray.intersectObject(optimized.mesh).map(h=>[h.instanceId,h.distance]),ray.intersectObject(original.mesh).map(h=>[h.instanceId,h.distance]));
+ };
+ compare([a,b,c,d],front);
+ const versions=attrs(optimized.mesh).map(a=>a.version);
+ const pending=attrs(optimized.mesh).map(a=>a.updateRanges.map(range=>({...range})));
+ compare([a,b,c,d],front);
+ assert.deepEqual(attrs(optimized.mesh).map(a=>a.version),versions,'unchanged source and view must not mark matrix or color for upload');
+ assert.deepEqual(attrs(optimized.mesh).map(a=>a.updateRanges),pending,'pending upload ranges remain intact');
+ for(const camera of [back,side,arrayView,front])compare([a,b,c,d],camera);
+ compare([a,e,d],front);compare([e,a,d],front);compare([e,a,d],back);
+ compare([e,a,d],front,true);compare([],back);compare([],front);
+ compare([b,c],front);compare([b,c],back);
+ b.tint+=.1;compare([b,c],back);compare([b,c],front);
+ c.heightScale+=.2;compare([b,c],front);compare([b,c],back);
+ assert.equal(original.writes,originalRefreshes);assert.equal(original.writes,18);
+ assert.equal(optimized.writes,8,'skip ten complete source recaptures without changing anything visible');
 });
 
 test('two pools share camera planes and both respond to changes within one frame',t=>{
