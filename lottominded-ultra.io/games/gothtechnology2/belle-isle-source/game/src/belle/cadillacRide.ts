@@ -7,7 +7,8 @@ import {carSeats,type CarSeat} from './carSeats.ts';
 import {CadillacAccess,type CadillacAccessResult,type CadillacPanel} from './cadillacAccess.ts';
 import {CadillacTrunk} from './cadillacTrunk.ts';
 import {CadillacHydraulics,type HydraulicPose} from './cadillacHydraulics.ts';
-import {fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius,fitSilverCadillacWheels,fitSilverWheelWells,silverTireRadius} from './cadillacWireWheels.ts';
+import {CadillacSuspension} from './cadillacSuspension.ts';
+import {fitHydraulicWheelWells,fitCadillacWireWheels,hydraulicAxleHeight,lowriderRadius,fitSilverCadillacWheels,fitSilverWheelWells,silverTireRadius} from './cadillacWireWheels.ts';
 import {fitHydraulicCadillacCabin} from './hydraulicCadillacCabin.ts';
 import type {ParkTerrain} from './terrain.ts';
 
@@ -29,6 +30,25 @@ export function cadillacModel(variant:CadillacVariant='cadillac'):Promise<T.Grou
     }else fitSilverCadillacWheels(asset.scene);
     return asset.scene;
   }).catch(error=>{delete source[variant];throw error;});
+}
+/** Fit a static showroom clone at neutral ride height. Leave the cached
+ * source intact so gameplay can create its own moving carriers later. */
+export function fitCadillacPreview(copy:T.Object3D,red:boolean){
+  const body=copy.getObjectByName(red?'ChassisGeometry':'SprungBody');
+  if(!body)return;
+  if(red){
+    const root=copy.getObjectByName('Cadillac_Model');
+    if(!root)return;
+    fitHydraulicWheelWells(body);
+    const hydraulic=new CadillacHydraulics(root,body);
+    hydraulic.updateCylinders();
+    return CadillacSuspension.fit(body,hydraulic.hubs,true);
+  }
+  fitSilverWheelWells(body);
+  const hubs=['FL','FR','RL','RR'].map(name=>({
+    hub:copy.getObjectByName('Hub'+name)!,spin:copy.getObjectByName('Spin'+name)!,front:name.startsWith('F'),
+  }));
+  if(hubs.every(h=>h.hub&&h.spin))return CadillacSuspension.fit(body,hubs,false);
 }
 /** One material set per visible car. Geometry and textures stay shared. */
 export function cloneCadillacModel(source:T.Group){
@@ -53,6 +73,7 @@ export class CadillacRide {
   readonly access?:CadillacAccess;
   readonly hydraulics?:CadillacHydraulics;
   private suspensionPose?:HydraulicPose;
+  private readonly runningGear?:CadillacSuspension;
   readonly trunk?:CadillacTrunk;
   readonly trunkSpeakerAnchor?:T.Object3D;
   private inspectTrunk=false;
@@ -100,7 +121,10 @@ export class CadillacRide {
       this.door=need('DriverDoor');
       fitSilverWheelWells(this.body);
     }
-    else this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
+    else{
+      fitHydraulicWheelWells(this.body);
+      this.hydraulics=new CadillacHydraulics(need('Cadillac_Model'),this.body);
+    }
     const cabinSource=variant==='cadillac'?model:model.getObjectByName('MatchedCadillacCabin');
     const cabinBody=cabinSource?.getObjectByName('SprungBody')??this.body;
     this.steeringWheel=cabinSource?.getObjectByName('SteeringWheel');
@@ -120,6 +144,7 @@ export class CadillacRide {
       this.access=new CadillacAccess(this.body);
       this.trunk=new CadillacTrunk(this.body,this.access.trunkLid);this.trunkSpeakerAnchor=this.trunk.audioAnchor;
     }
+    this.runningGear=CadillacSuspension.fit(this.body,this.hubs,!!this.hydraulics);
     this.sim=controller??new CarController(terrain,terrain.map.spawn);
     model.visible=false;
   }
@@ -234,13 +259,16 @@ export class CadillacRide {
     const suspension=this.suspensionPose;
     const wheelRadius=this.hydraulics ? lowriderRadius : silverTireRadius;
     const hubHeight=this.hydraulics ? hydraulicAxleHeight : radius;
-    let mean=0;
+    let mean=0,foreAft=0,sideToSide=0,minDy=Infinity,maxDy=-Infinity;
     for(const {hub,spin,front} of this.hubs){
       const {x,z}=hub.position;
       const wheelX=p.x+x*cosine+z*sine,wheelZ=p.z-x*sine+z*cosine;
       const ground=this.terrain.height(wheelX,wheelZ,p.y);
       const surface=this.terrain.roadContact?.height(wheelX,wheelZ,ground)??ground;
       const dy=clamp(surface-p.y,-.22,.22);
+      minDy=Math.min(minDy,dy);maxDy=Math.max(maxDy,dy);
+      foreAft+=(front?-.5:.5)*dy;
+      sideToSide+=Math.sign(x)*.5*dy;
       const lift=suspension?.threeWheelLift??0;
       const clearance=front?Math.max(0,x>0?lift:-lift):0;
       hub.position.y=hubHeight+dy+clearance+(suspension?(front?suspension.front:suspension.rear):0);mean+=dy*.25;
@@ -252,9 +280,25 @@ export class CadillacRide {
     this.heave=T.MathUtils.lerp(this.heave,mean,smooth);
     this.body.position.y=this.heave+(suspension?.heave??0);
     const lean=clamp(Math.abs(suspension?.threeWheelLift??0)/.06,0,1);
-    this.body.rotation.set(p.pitch-this.pitch*(1-.85*lean)+(suspension?.pitch??0),0,p.roll+(suspension?.roll??0));
+    // Limit chassis sway relative to the tire contact plane, before adding
+    // intentional hydraulic lift. A steep road still pitches the entire car.
+    let pitch=p.pitch-this.pitch*(1-.85*lean),roll=p.roll;
+    if(this.runningGear){
+      const grade=Math.atan2(foreAft,wheelbase),bank=Math.atan2(sideToSide,track);
+      pitch=clamp(pitch,grade-.036,grade+.036);
+      roll=clamp(roll,bank-.04,bank+.04);
+    }
+    roll+=suspension?.roll??0;
+    if(this.runningGear&&this.hydraulics){
+      // Reserve lateral clearance in the rear tubs when the tires straddle
+      // a step. Measure the road alone so a flat three-wheel pose stays intact.
+      const limit=.065+.4*Math.max(0,.23-(maxDy-minDy));
+      roll=clamp(roll,-limit,limit);
+    }
+    this.body.rotation.set(pitch+(suspension?.pitch??0),0,roll);
     if(this.road&&this.riding){this.clock+=dt;sprint(this.run,p,this.clock)}
     this.road?.update({...p,throttle,engine:this.sim.engine,groundRoll:p.roll-clamp(p.speed*p.speed*Math.tan(p.steering)/3.3*.0015,-.035,.035)},dt,night,this.sim.braking,this.sim.gear,this.doorAngle,reduced);
+    this.runningGear?.update();
     this.hydraulics?.updateCylinders();
     this.steeringWheel?.quaternion.setFromAxisAngle(this.steeringAxis,p.steering*5.5);
     this.cabin?.update(dt,p.steering,reduced);
@@ -340,5 +384,5 @@ export class CadillacRide {
     suspensionPitchRad:this.body.rotation.x,suspensionRollRad:this.body.rotation.z,braking:this.sim.braking,collision:this.sim.collided,
     hydraulics:this.hydraulics?.diagnostics(),access:this.access?.diagnostics(),trunkInstallation:this.trunk?.diagnostics(),trunkView:this.inspectTrunk,
     ...(this.cabin?{occupants:this.cabin.diagnostics()}: {})};}
-  dispose(){this.leave();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
+  dispose(){this.leave();this.runningGear?.dispose();this.passenger?.dispose();this.road?.dispose();this.trunk?.dispose();this.access?.dispose();this.cabin?.dispose();this.interiorEye.removeFromParent();this.interiorAim.removeFromParent();}
 }

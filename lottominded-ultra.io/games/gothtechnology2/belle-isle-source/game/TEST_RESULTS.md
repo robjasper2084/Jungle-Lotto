@@ -1,5 +1,15 @@
 # Belle Isle test evidence
 
+## Hoverbike seating and both Cadillacs, December 19, 2026
+
+Windows with Node 24.16.0, using the same pinned source and asset checks below. Strict TypeScript passed for 872 roots. There were 102 focused passes across the rider, camera and controller suites (67), movement and recovery (20) and Cadillac tests (15). Two optional Linux timing tests were skipped on Windows.
+
+- Measured the actual seat under both sides of the clothing. The old seat marker sat over the nose of the cushion. Hips now rest 195 mm farther back and 67.5 mm lower in the shipped scene. The test raycasts against the chassis, checks both wrist axes and checks the whole body through idle, turning, braking, pause and reset. The lower garment is fitted in the neutral seated pose. This does not simulate cloth physics.
+- Swept 240 poses through ±60° with the moving controls. All 120 original shoulder pairs remained closed. Peak hand error was 6.84e-8 m or less. Elbow angles ranged from 1.254 to 2.382 radians with 105.9 mm neutral outward offset. The cockpit sleeves cleared 480 moving palm sightlines.
+- The gray Fleetwood retains the R14 setup. The red car retains R13. The brake faces replace solid backing discs in the wheels. The detailed liners, moving suspension and brakes share the panel draw. The isolated gray fixture has 53,624 triangles before suspension and 61,572 after installation. The red fixture gains 6,548 triangles. Mesh draws stayed at 22 gray and 29 red. These CPU fixture counts exclude the game world. They do not measure frame time.
+- Swept 85 gray and 579 red poses, including steering, reverse, compression, ride heights, three-wheel mode and front and rear hops. Verified independent clones, matching showroom geometry, restarts, anchors, steering, rotating brakes and disposal. An initial abrupt 44 cm cross-step exposed contact with the rear tub. A road-dependent visual roll limit now keeps the stance on flat roads and reserves clearance over a step. The regression checks both sides during a three-wheel lift.
+- Isolated software WebGL 2 previews used the shipped models on a test floor. The rider clip played through all 279 frames and the Cadillac clip through 209 frames in Chromium. The car cutaways hide a front wheel only in the preview. Native desktop, physical iPad, graphics equivalence and packaging remain unverified.
+
 ## Gray Cadillac wheels, December 19, 2026
 
 On the same Windows setup, all 13 Cadillac tests passed against the shipped geometry. The silver Fleetwood has four 195/65 R14 tires on 355.6 mm bead seats, each with 72 chrome spokes, a three-ear gold cap and a 20 mm whitewall. Radius is 304.55 mm. The car sits 41.45 mm lower while keeping the original hub travel, door partitions and steering. The red hydraulic Cadillac keeps its 205/50 R13 setup.

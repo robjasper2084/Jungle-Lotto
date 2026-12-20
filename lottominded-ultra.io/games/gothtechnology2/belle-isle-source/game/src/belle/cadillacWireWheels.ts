@@ -84,7 +84,6 @@ function makeWireRim(){
       [.068,-.043,0x805225],[.071,.025,0x996928],[.067,.079,gold],[.062,.09,brightGold],
       [.045,.096,0xbe7d2d],[.043,.113,brightGold],[.032,.125,gold],[0,.129,brightGold],
     ],24),
-    lathe([[.176,-.038,0x403735],[.175,-.022,0x544942],[0,-.022,0x343031]],24),
   ];
   const axis=new T.Vector3(0,1,0),start=new T.Vector3(),end=new T.Vector3(),direction=new T.Vector3();
   const rotation=new T.Quaternion(),midpoint=new T.Vector3();
@@ -170,7 +169,6 @@ function silverWireRim(){
       [.047,-.026,0x805225],[.050,.019,gold],[.047,.059,brightGold],[.030,.066,gold],
       [.030,.090,brightGold],[.024,.095,gold],[0,.094,0x233453],
     ],18),
-    lathe([[.161,-.022,0x47494c],[0,-.022,0x212225]],18),
   ];
   const axis=new T.Vector3(0,1,0),rotation=new T.Quaternion();
   // Build one wire per lacing direction and rotate copies around X.
@@ -238,4 +236,76 @@ export function fitSilverWheelWells(body:T.Object3D){
     liners.set(source,fitted);
   }
   trim.geometry=fitted;
+}
+
+// The transplanted silver cabin includes a small underside strip from
+// the donor's wheel arches. It crosses the tire when the opposite front
+// corner lifts. Keep the red liners and omit only the duplicate strip.
+function omitDonorLiner(body:T.Object3D){
+  const cabin=body.getObjectByName('MatchedCadillacCabin')?.getObjectByName('Coachwork_3');
+  if(!(cabin instanceof T.Mesh)||cabin.geometry.attributes.position.count!==9451)return;
+  const source:T.BufferGeometry=cabin.geometry,index=source.index;
+  if(!index)return;
+  let fitted=liners.get(source);
+  if(!fitted){
+    const kept:number[]=[];
+    const shelf=(id:number)=>id===512||id===635||id===866||id===992||id===1080||id===1114;
+    for(let i=0;i<index.count;i+=3){
+      const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+      if(!shelf(a)&&!shelf(b)&&!shelf(c))kept.push(a,b,c);
+    }
+    fitted=new T.BufferGeometry();
+    for(const [name,attribute] of Object.entries(source.attributes))fitted.setAttribute(name,attribute);
+    fitted.setIndex(kept);
+    fitted.boundingBox=source.boundingBox?.clone()??null;
+    fitted.boundingSphere=source.boundingSphere?.clone()??null;
+    liners.set(source,fitted);
+  }
+  cabin.geometry=fitted;
+}
+
+/** Recess the hydraulic car's inner wheel tubs, leaving the painted
+ * fenders, skirt openings and chassis/ram pivot positions untouched. */
+export function fitHydraulicWheelWells(body:T.Object3D){
+  const trim=body.getObjectByName('Cadillac_Body_Mesh_6');
+  if(!(trim instanceof T.Mesh)||trim.geometry.attributes.position.count!==3703)return;
+  const source:T.BufferGeometry=trim.geometry;
+  let fitted=liners.get(source);
+  if(!fitted){
+    fitted=source.clone();
+    const p=fitted.attributes.position;
+    const moved=new Set<number>();
+    // The original front lip shares its edge with the chrome trim. Move
+    // only the next strip inward from that lip, leaving a short return.
+    const frontEdge=new Set([726,200,725,187,742,746,203,740,186,1052,406,1051,396,1066,1070,409,1064,395]);
+    const arch=.43;
+    // Leave clearance on the inboard sidewall as the chassis rolls
+    // across the rear axle when switching three-wheel stances.
+    for(const id of [142,243,221,350,325,424]){
+      p.setX(id,Math.sign(p.getX(id))*.65);
+      moved.add(id);
+    }
+    for(let id=0;id<p.count;id++){
+      const x=p.getX(id),y=p.getY(id),z=p.getZ(id),front=z>0;
+      const lateral=Math.abs(x),dz=Math.abs(z)-1.6064315;
+      // These inboard strips on hydraulics-cadillac.glb include the
+      // flat rear shelf, only 210 mm above the axle before fitting.
+      if(front){
+        if(lateral<.51||lateral>.56||y<.676||Math.abs(dz)>.29)continue;
+        if(frontEdge.has(id))p.setX(id,Math.sign(x)*.955);
+      }else{
+        if(lateral<.663||lateral>.69||y<.55||Math.abs(dz)>.32)continue;
+        if(lateral>.68)p.setX(id,Math.sign(x)*.95);
+      }
+      p.setY(id,Math.max(y,hydraulicAxleHeight+Math.sqrt(arch*arch-dz*dz)));
+      moved.add(id);
+    }
+    fitted.computeVertexNormals();
+    const normal=source.attributes.normal;
+    if(normal)for(let i=0;i<p.count;i++)if(!moved.has(i))
+      fitted.attributes.normal.setXYZ(i,normal.getX(i),normal.getY(i),normal.getZ(i));
+    liners.set(source,fitted);
+  }
+  trim.geometry=fitted;
+  omitDonorLiner(body);
 }

@@ -84,6 +84,8 @@ export class HoverRiderRig {
  private model:T.Object3D;private parts:RigParts;
  private gloves?:T.SkinnedMesh;
  private bank=0;
+ private brace=0;
+ private turn=0;
  private hipsRest:T.Vector3;
  private hipsScale=1;
  private v0=new T.Vector3();private v1=new T.Vector3();private v2=new T.Vector3();private v3=new T.Vector3();private v4=new T.Vector3();private v5=new T.Vector3();private v6=new T.Vector3();private v7=new T.Vector3();
@@ -92,16 +94,78 @@ export class HoverRiderRig {
  private constructor(model:T.Object3D,parts:RigParts){
   this.model=model;this.parts=parts;
   this.rests=parts.bones.map(bone=>({bone,position:bone.position.clone(),quaternion:bone.quaternion.clone(),scale:bone.scale.clone()}));
-  // The hips joint sits above and just ahead of the saddle contact on this mesh.
+  // The export marker is above the nose of the saddle. On the fitted
+  // bike, centre the pelvis over the flat cushion behind the tank.
   const saddle=parts.seat.getWorldPosition(this.v0);
-  const offset=this.v1.set(0,.045,.075).applyQuaternion(model.getWorldQuaternion(this.q0));
-  this.hipsRest=parts.hips.parent!.worldToLocal(saddle.add(offset)).clone();
+  if(model.getObjectByName('Fitted first-person sleeves')){
+   parts.seat.localToWorld(saddle.set(0,-.030,-.160));
+  }else{
+   saddle.add(this.v1.set(0,.045,.075).applyQuaternion(model.getWorldQuaternion(this.q0)));
+  }
+  this.hipsRest=parts.hips.parent!.worldToLocal(saddle).clone();
   this.hipsScale=parts.hips.parent!.getWorldScale(this.v0).y;
   for(const chain of [...parts.arms,...parts.legs]){
    chain.orientation.copy(chain.anchor.getWorldQuaternion(this.q0)).invert().multiply(chain.end.getWorldQuaternion(this.q1));
    if(this.calibrateContact(chain,parts.legs.includes(chain)))this.diagnostics.contacts++;
   }
   this.fitGloves();
+  if(this.gloves){
+   // Pitch each boot around the calibrated contact, so the toe follows
+   // the slight slope of the board while retaining the heel pivot.
+   const slope=this.q0.setFromAxisAngle(this.v0.set(1,0,0),.060);
+   for(const leg of parts.legs)leg.orientation.premultiply(slope);
+   this.apply(this.motion.pose);
+   this.fitSeatedClothing();
+  }
+ }
+ /** Fit the inner trouser panels to the measured saddle crown and side
+  * fairings once, in the seated rest pose. Transfer the adjustment back
+  * to the bind mesh so the folds move with the thigh and shin bones. */
+ private fitSeatedClothing(){
+  const mesh=this.model.getObjectByName('Hero_Body') as T.SkinnedMesh;
+  if(!mesh?.isSkinnedMesh)return;
+  mesh.geometry=mesh.geometry.clone();
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+  const local=new T.Matrix4().copy(this.model.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const root=local.clone().multiply(mesh.bindMatrixInverse);
+  mesh.skeleton.update();
+  const palette=mesh.skeleton.boneMatrices;
+  if(!palette)return;
+  const axes=mesh.skeleton.bones.map((_,i)=>{
+   const pose=new T.Matrix4().fromArray(palette,i*16);
+   return new T.Matrix3().setFromMatrix4(pose.premultiply(root).multiply(mesh.bindMatrix));
+  });
+  const leg=mesh.skeleton.bones.map(b=>boneName(b).startsWith('Thigh_')?1:boneName(b).startsWith('Shin_')?2:0);
+  const delta=new T.Vector3(),point=new T.Vector3(),blend=new T.Matrix3();
+  const smooth=T.MathUtils.smoothstep;
+  for(let i=0;i<position.count;i++){
+   const bone=leg[skinIndex.getX(i)];
+   if(!bone)continue;
+   mesh.getVertexPosition(i,point).applyMatrix4(local);
+   const x=Math.abs(point.x),y=point.y,z=point.z;
+   delta.set(0,0,0);
+   if(bone===1&&x<.21&&z<-.19&&y<.86){
+    const crown=.786-1.95*x*x+.019*smooth(z,-.33,-.22);
+    const influence=(1-smooth(x,.135,.21))*(1-smooth(z,-.25,-.19));
+    delta.y=Math.max(0,crown-y+.18*(y-.69))*influence;
+   }else if(bone===2&&x<.37&&y>.35&&y<.68){
+    const fairing=.339+.26*(x-.295);
+    const influence=smooth(y,.35,.44)*(1-smooth(y,.575,.68));
+    delta.x=Math.sign(point.x)*Math.max(0,fairing-x)*influence;
+   }
+   if(delta.lengthSq()<1e-10)continue;
+   blend.elements.fill(0);
+   for(let j=0;j<4;j++){
+    const weight=skinWeight.getComponent(i,j);
+    if(!weight)continue;
+    const transform=axes[skinIndex.getComponent(i,j)].elements;
+    for(let k=0;k<9;k++)blend.elements[k]+=transform[k]*weight;
+   }
+   delta.applyMatrix3(blend.invert());
+   point.fromBufferAttribute(position,i).add(delta);
+   position.setXYZ(i,point.x,point.y,point.z);
+  }
+  mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
  }
  /** Exporter L/R is reversed. Use the matched handle, including in cockpit view. */
  elbow(side:number){
@@ -124,7 +188,7 @@ export class HoverRiderRig {
    const axis=part.getWorldScale(new T.Vector3()).x/this.model.getWorldScale(new T.Vector3()).x;
    const sides=[-1,1].map(side=>{
     const arm=this.parts.arms.find(a=>a.anchor.position.x*side>0)!;
-    return [part.skeleton.bones.indexOf(arm.lower),part.skeleton.bones.indexOf(arm.end)];
+    return [part.skeleton.bones.indexOf(arm.lower),part.skeleton.bones.indexOf(arm.end),part.skeleton.bones.indexOf(arm.upper)];
    });
    const point=new T.Vector3();
    for(let i=0;i<position.count;i++){
@@ -140,12 +204,24 @@ export class HoverRiderRig {
      skinIndex.setXYZW(i,elbow,wrist,0,0);
      skinWeight.setXYZW(i,1-h,h,0,0);
     }
-    const blend=T.MathUtils.smoothstep(d,-.36,-.045)*(1-h);
+    // Keep the crease centred on the elbow: the original jacket skin
+    // assigns much of the upper sleeve to the forearm across the split.
+    const along=.73*(Math.abs(point.x)-.445)-.68*(point.y-1.32);
+    if(d>-.455&&d<=-.075){
+     const [elbow,,shoulder]=sides[side>0?1:0];
+     const blend=T.MathUtils.smoothstep(along,-.088,.077);
+     skinIndex.setXYZW(i,shoulder,elbow,0,0);
+     skinWeight.setXYZW(i,1-blend,blend,0,0);
+    }
+    const blend=T.MathUtils.smoothstep(along,-.145,-.015)*(1-h);
     point.multiplyScalar(1+(axis-1)*blend);
     // Bring the rolled jacket cuff to the wrist socket, keeping the
     // volume at the elbow and the palm unmodified.
     const slide=T.MathUtils.smoothstep(d,-.185,0)*(1-h);
     point.x+=side*slide*.017;point.y-=slide*.011;point.z-=slide*.058;
+    // Level the forearm centreline before it reaches the folded cuff.
+    const forearm=T.MathUtils.smoothstep(along,.015,.085)*(1-T.MathUtils.smoothstep(along,.13,.205))*(1-h);
+    point.x-=side*.011*forearm;point.y-=.011*forearm;
     position.setXYZ(i,point.x,point.y,point.z);
    }
    if(part!==mesh){part.geometry.computeBoundingSphere();part.geometry.computeBoundingBox();}
@@ -226,13 +302,20 @@ export class HoverRiderRig {
   if(foot)point.y=bounds.min.y+(bounds.max.y-bounds.min.y)*.05;
   chain.contact.copy(chain.end.worldToLocal(point));return true;
  }
- reset(p:HoverPose,landed:boolean){this.bank=0;this.gloves?.morphTargetInfluences?.fill(0);this.motion.reset(p,landed);this.presence.reset();this.apply(this.motion.pose,0);}
+ reset(p:HoverPose,landed:boolean){this.bank=this.brace=this.turn=0;this.gloves?.morphTargetInfluences?.fill(0);this.motion.reset(p,landed);this.presence.reset();this.apply(this.motion.pose,0);}
  suspend(){this.motion.suspend();}
  update(dt:number,p:HoverPose,landed:boolean,steer:number,running:boolean,reducedMotion:boolean,pressure?:GripPressure){
   const base=this.motion.update(dt,p,landed,steer,running,reducedMotion);
   this.presence.update(dt,base,p,running,reducedMotion);
-  if(reducedMotion||!finitePose(p))this.bank=0;
-  else if(running&&Number.isFinite(dt))this.bank=damp(this.bank,landed?0:clamp(p.roll/.34,-1,1),11,clamp(dt,0,.12));
+  if(reducedMotion||!finitePose(p))this.bank=this.brace=this.turn=0;
+  else if(running&&Number.isFinite(dt)){
+   const elapsed=clamp(dt,0,.12);
+   this.bank=damp(this.bank,landed?0:clamp(p.roll/.34,-1,1),11,elapsed);
+   this.turn=damp(this.turn,Number.isFinite(steer)?clamp(steer,-1,1):0,13,elapsed);
+   // Brace on deceleration or landing. Release more slowly than the fork settles.
+   const load=clamp(base.compression*12+Math.max(0,base.pitch-.055)*5,0,1);
+   this.brace=damp(this.brace,load,load>this.brace?14:6,elapsed);
+  }
   const values=this.gloves?.morphTargetInfluences,indices=this.gloves?.morphTargetDictionary;
   if(running&&values&&indices){values[indices.left]=pressure?.left??0;values[indices.right]=pressure?.right??0;}
   this.apply(base,1);
@@ -250,13 +333,15 @@ export class HoverRiderRig {
   const headPitch=T.MathUtils.lerp(base.headPitch,a.headPitch,strength),headRoll=T.MathUtils.lerp(base.headRoll,a.headRoll,strength),look=T.MathUtils.lerp(base.look,a.look,strength);
   for(let i=0;i<this.rests.length;i++){const r=this.rests[i];r.bone.position.copy(r.position);r.bone.quaternion.copy(r.quaternion);r.bone.scale.copy(r.scale);}
   const {hips,spine,chest,head,arms,legs}=this.parts;
-  hips.position.x=this.hipsRest.x-hipLean*(.025+.02*strength)/this.hipsScale;
-  hips.position.y=this.hipsRest.y-Math.min(compression,.012)/this.hipsScale;
+  const fitted=this.gloves?strength:0;
+  const shift=this.bank*fitted,brace=this.brace*fitted,turn=this.turn*fitted;
+  hips.position.x=this.hipsRest.x-(hipLean*(.025+.02*strength)+shift*.015)/this.hipsScale;
+  hips.position.y=this.hipsRest.y-Math.min(compression,this.gloves?.005:.012)/this.hipsScale;
   hips.position.z=this.hipsRest.z+pitch*.03/this.hipsScale;
-  this.rotate(hips,0,a.hipYaw*strength,hipLean*.08);
-  this.rotate(spine,.10+pitch*.55,0,chestLean*.52+this.bank*.055*strength);
-  this.rotate(chest,pitch*.45+a.breath*strength,(a.chestYaw-a.hipYaw)*strength,chestLean*.40);
-  this.rotate(head,headPitch,look,headRoll);
+  this.rotate(hips,0,a.hipYaw*strength-.023*turn,hipLean*.08+.016*shift);
+  this.rotate(spine,.10+pitch*.55+.05*brace,0,chestLean*.52+this.bank*.055*strength);
+  this.rotate(chest,pitch*.45+a.breath*(strength+fitted)+.022*brace,(a.chestYaw-a.hipYaw)*strength-.045*turn,chestLean*.40+.016*shift);
+  this.rotate(head,headPitch-.055*brace-a.breath*fitted,look-.075*turn,headRoll-.043*shift);
   this.model.updateMatrixWorld(true);
   let handError=0,footError=0;
   for(let i=0;i<2;i++)handError=Math.max(handError,this.solve(arms[i]));
@@ -280,7 +365,13 @@ export class HoverRiderRig {
   // ribs even while the handlebar and the shoulder line turn independently.
   if(chain.clavicle&&this.gloves){
    const side=Math.sign(anchor.position.x);
-   this.v4.set(side*.27,-.55,-1).applyQuaternion(this.model.getWorldQuaternion(this.q0));
+   this.v4.set(side*.10,-.55,-1).applyQuaternion(this.model.getWorldQuaternion(this.q0));
+  }else if(this.gloves){
+   // Guide the knees around the cowling. The inside knee opens into
+   // the turn and the outside leg loads the board without foot slip.
+   const side=Math.sign(anchor.position.x);
+   const flare=1.16-side*(this.bank*.16+this.turn*.04)+this.brace*.095;
+   this.v4.set(side*flare,-.055*this.brace,1).applyQuaternion(this.model.getWorldQuaternion(this.q0));
   }else this.v4.copy(this.v1).sub(this.v0);
   this.v4.addScaledVector(this.v3,-this.v4.dot(this.v3));
   if(this.v4.lengthSq()<1e-10){this.v4.set(0,0,1).applyQuaternion(upper.getWorldQuaternion(this.q0));this.v4.addScaledVector(this.v3,-this.v4.dot(this.v3));}

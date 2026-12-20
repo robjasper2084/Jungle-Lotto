@@ -1,4 +1,49 @@
 {
+  "hoverbikeAndCadillacs20261219": {
+    "platform": "Windows, Node 24.16.0, isolated CPU geometry tests and software WebGL 2",
+    "typeScriptRoots": 872,
+    "passed": 102,
+    "skippedLinuxBenchmarks": 2,
+    "hoverbike": {
+      "hipChangeMetres": [
+        0,
+        -0.0675,
+        -0.195
+      ],
+      "bankDegrees": [
+        -60,
+        60
+      ],
+      "bankFrames": 240,
+      "shoulderSeamPairs": 120,
+      "maximumGapMetres": 0,
+      "maximumGripErrorMetres": 6.832099934584264e-8,
+      "neutralElbowOffsetMetres": 0.1059,
+      "elbowAngleRadians": [
+        1.254,
+        2.382
+      ],
+      "movingPalmRays": 480,
+      "previewFrames": 279
+    },
+    "cadillacs": {
+      "gray": {
+        "poses": 85,
+        "fixtureDraws": 22,
+        "baseTriangles": 53624,
+        "addedTriangles": 7948,
+        "peakCompressionMm": 37.4
+      },
+      "red": {
+        "poses": 579,
+        "fixtureDraws": 29,
+        "addedTriangles": 6548,
+        "peakCompressionMm": 115.17
+      },
+      "previewFrames": 209
+    },
+    "releaseVerified": false
+  },
   "grayFleetwood20261219": {
     "platform": "Windows, Node 24.16.0, CPU vehicle and mesh tests",
     "passed": 13,

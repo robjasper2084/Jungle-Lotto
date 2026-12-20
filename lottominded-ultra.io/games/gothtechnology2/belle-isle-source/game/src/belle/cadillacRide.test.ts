@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from 'three';
-import {CadillacRide,cadillacModel} from './cadillacRide.ts';
+import {CadillacRide,cadillacModel,fitCadillacPreview} from './cadillacRide.ts';
 import {carSeats} from './carSeats.ts';
 import {fitCadillacWireWheels,fitSilverCadillacWheels} from './cadillacWireWheels.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -417,6 +417,7 @@ test('hydraulic Cadillac runs shared 205/50 R13 whitewalls through tall front an
       const end=root.worldToLocal(wheel.getWorldPosition(new T.Vector3()));
       assert(barrel.position.distanceTo(start.clone().lerp(end,.32))<1e-9);
       assert(rod.position.distanceTo(start.lerp(end,.78))<1e-9);
+      assert(Math.abs(wheel.position.x)>.12,'lower hydraulic eye sits behind the brake disc');
     }
     tireMeshes.forEach((tire,i)=>{
       const y=new T.Box3().setFromObject(tire,true).min.y;
@@ -469,3 +470,146 @@ test('hydraulic Cadillac runs shared 205/50 R13 whitewalls through tall front an
   assert.equal(ride.diagnostics().vehicle,'hydraulic-cadillac');
   ride.dispose();
 });
+
+type SuspensionSamples={
+  firstLiner:number;endLiner:number;
+  corners:{name:string;coil:number;upright:number;frame:number}[];
+};
+function carBudget(model:T.Object3D){
+  let calls=0,triangles=0;
+  model.traverseVisible(part=>{
+    if(!(part instanceof T.Mesh))return;
+    calls+=Array.isArray(part.material)?part.geometry.groups.length:1;
+    triangles+=(part.geometry.index?.count??part.geometry.attributes.position.count)/3;
+  });
+  return {calls,triangles};
+}
+
+for(const variant of ['cadillac','hydraulic-cadillac'] as const){
+ test(variant+' suspension follows the chassis and steering pivots independently of tire spin',async t=>{
+  const red=variant==='hydraulic-cadillac';
+  const source=red?(await loadFixture(readFileSync('public/belle/vehicles/hydraulics-cadillac.glb'))).scene:actual.scene;
+  if(red)fitCadillacWireWheels(source);
+  const panelOf=(o:T.Object3D)=>o.getObjectByName('PanelReveals') as T.Mesh<T.BufferGeometry,T.Material>;
+  const original=panelOf(source).geometry,base=carBudget(source);
+  const showroom=source.clone(true),display=fitCadillacPreview(showroom,red);
+  assert(display);
+  assert.equal(panelOf(source).geometry,original,'showroom must leave the source model intact');
+  assert.equal(carBudget(showroom).calls,base.calls);
+  const displayCount=panelOf(showroom).geometry.index!.count;
+  display.dispose();
+  assert.equal(panelOf(showroom).geometry,original);
+  let curb=0;
+  const road=flatTerrain();
+  road.height=(x:number)=>Math.sign(x)*curb;
+  const make=()=>new CadillacRide(source.clone(true),road,undefined,variant);
+  const ride=make(),other=make(),model=ride.model;
+  const body=model.getObjectByName(red?'ChassisGeometry':'SprungBody')!;
+  const panel=panelOf(model),g=panel.geometry,otherGeometry=panelOf(other.model).geometry;
+  let disposed=0,materialsDisposed=0;
+  g.addEventListener('dispose',()=>disposed++);
+  panel.material.addEventListener('dispose',()=>materialsDisposed++);
+  try{
+    ride.start();other.start();model.updateMatrixWorld(true);
+    const budget=carBudget(model),extra=budget.triangles-base.triangles;
+    assert.equal(budget.calls,base.calls,'suspension must reuse the panel draw');
+    assert(extra>0&&extra<=8000,'added geometry per car');
+    assert.equal(g.index!.count,displayCount,'showroom and ride must share suspension details');
+    assert.notEqual(g,original);assert.notEqual(g,otherGeometry);
+    assert.notEqual(panel.material,panelOf(other.model).material);
+    assert.deepEqual(g.index!.array.slice(0,original.index!.count),original.index!.array);
+    const pos=g.attributes.position,point=(i:number)=>new T.Vector3().fromBufferAttribute(pos,i);
+    const prefix=original.attributes.position.array;
+    const untouched=otherGeometry.attributes.position.array.slice();
+    const rest=pos.array.slice();
+    const {corners,firstLiner,endLiner}=g.userData.suspension as SuspensionSamples;
+    assert.deepEqual(corners.map(c=>c.name).sort(),['FL','FR','RL','RR']);
+    assert(firstLiner>=prefix.length/3&&firstLiner<endLiner&&endLiner<=pos.count);
+    const parts=corners.map(c=>{
+      const hub=model.getObjectByName((red?'HydraulicHub':'Hub')+c.name)!;
+      const spin=model.getObjectByName((red?'Wheel_':'Spin')+c.name)!;
+      const toHub=new T.Matrix4().copy(hub.matrixWorld).invert().multiply(panel.matrixWorld);
+      return {...c,hub,spin,restHeight:hub.position.y,frameRest:point(c.frame),springRest:point(c.coil),travel:0,
+        uprightLocal:point(c.upright).applyMatrix4(toHub),toHub};
+    });
+    let frames=0,peak=0;
+    const sample=()=>{
+      frames++;model.updateMatrixWorld(true);
+      for(const a of [pos,g.attributes.normal])assert(a.array.every(Number.isFinite),'non-finite panel data');
+      const vertex=new T.Vector3();
+      for(const part of parts){
+        const {name,frame,coil,upright,hub,toHub}=part;
+        toHub.copy(hub.matrixWorld).invert().multiply(panel.matrixWorld);
+        assert(point(frame).distanceTo(part.frameRest)<1e-5,name+' chassis mount drift');
+        assert(point(upright).applyMatrix4(toHub).distanceTo(part.uprightLocal)<1e-5,name+' upright detached or spinning');
+        part.travel=Math.max(part.travel,point(coil).distanceTo(part.springRest));
+        // Compare the new wheel-well shell with the swept tire in the steering frame.
+        for(let i=firstLiner;i<endLiner;i++){
+          vertex.fromBufferAttribute(pos,i).applyMatrix4(toHub);
+          if(Math.abs(vertex.x)<(red?.1025:.0975))
+            assert(Math.hypot(vertex.y,vertex.z)>(red?.2676:.30455),name+' liner entered tire at frame '+frames);
+        }
+        const compression=body.worldToLocal(hub.getWorldPosition(vertex)).y-part.restHeight;
+        peak=Math.max(peak,compression);
+        assert(compression<=(red?.123:name.startsWith('F')?.044:.032)+.001,name+' bump stop exceeded by chassis');
+      }
+    };
+    const pose=ride.sim.pose;
+    const advance=(n:number)=>{for(let i=0;i<n;i++){ride.present(1/60,0,true);sample();}};
+    // Hold steering and the body fixed while the tire makes several revolutions.
+    pose.speed=8;advance(36);
+    for(const part of parts)assert(Math.abs(part.spin.rotation.x)>.1);
+    assert(pos.array.some((v,i)=>Math.abs(v-rest[i])>.03),'brake rotors must turn with the wheels');
+    // Return to the same hub phase before comparing the complete rest pose.
+    pose.speed=-8;advance(36);
+    Object.assign(pose,{speed:0,x:323,z:-517,heading:1.7});
+    for(const sign of [-1,1]){
+      Object.assign(pose,{steering:sign*.43,pitch:sign*.016,roll:-sign*.012});
+      advance(3);
+      assert(Math.sign(body.rotation.x)===sign&&Math.sign(body.rotation.z)===-sign);
+      // A stale approach pitch on a level road cannot lift the whole
+      // chassis off the wheels. Keep the controller pose independent.
+      pose.pitch=sign*.23;advance(2);
+      assert.equal(pose.pitch,sign*.23);
+      assert(Math.sign(body.rotation.x)===sign&&Math.abs(body.rotation.x)<=.0361);
+      assert(body.position.y>=0&&body.position.y<.06,'excessive pitch lifted the body');
+      if(!red)assert(body.position.y>.01,'gray bump stops must engage');
+    }
+    Object.assign(pose,{steering:0,pitch:0,roll:0});
+    advance(2);
+    if(ride.hydraulics){
+      const h=ride.hydraulics;
+      h.stance('low');advance(60);h.stance('raised');advance(60);
+      assert(h.toggleThreeWheel('left'));advance(60);assert(h.diagnostics().frontLiftM>.12);
+      assert(h.toggleThreeWheel('right'));advance(60);assert(h.diagnostics().frontLiftM<-.12);
+      // The two sides can sample opposite road limits on a sudden step.
+      // A height difference across the road must not cancel the pump lift.
+      assert(Math.abs(body.rotation.z)>.08,'preserve the three-wheel stance on level road');
+      Object.assign(pose,{x:0,z:0,heading:0});
+      for(const side of [-1,1]){
+        curb=side*.22;pose.steering=side*.43;advance(2);
+        assert(Math.abs(body.rotation.z)<=.0651);
+        assert(h.diagnostics().frontLiftM<-.12);
+      }
+      curb=0;pose.steering=0;
+      h.stance('cruise');advance(60);
+      for(const front of [true,false]){
+        assert(h.hop(front,0));advance(30);
+        assert(parts.find(p=>p.name===(front?'FL':'RL'))!.hub.position.y>.80);
+        advance(65);
+      }
+    }
+    assert(parts.every(p=>p.travel>.004),'all four spring or ram assemblies must articulate');
+    ride.start();sample();
+    assert(pos.array.every((v,i)=>Math.abs(v-rest[i])<1e-5),'restart should restore the rest pose');
+    assert.deepEqual(pos.array.slice(0,prefix.length),prefix,'original panel reveals changed');
+    assert.deepEqual(otherGeometry.attributes.position.array,untouched,'movement leaked into a second car');
+    t.diagnostic(`${frames} poses, ${budget.calls} draws, ${extra} added triangles, ${(peak*1000).toFixed(2)} mm peak compression.`);
+  }finally{
+    ride.dispose();other.dispose();
+  }
+  assert.equal(disposed,1,'release the live dynamic geometry once');
+  assert.equal(materialsDisposed,1,'release the live material once');
+  assert.equal(panel.geometry,original,'restore the original panel');
+ });
+}
