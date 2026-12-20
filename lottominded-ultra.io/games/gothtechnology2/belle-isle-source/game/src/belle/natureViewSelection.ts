@@ -30,3 +30,26 @@ export function reuseNatureInstanceSelection<T>(
   source===previous.sources[i]&&Object.is(Math.fround(weight(source)),previous.weights[i])))return previous;
  return {sources,weights:Float32Array.from(sources,weight)};
 }
+
+type GroundPlacement={id:string;x:number;y:number;z:number;yaw:number;scale:number;heightScale?:number;tint:number;canopyTone?:number};
+const groundSourceFields=['id','x','y','z','yaw','scale','heightScale','tint','canopyTone'] as const;
+/** Static ground cover has no distance fade or seasonal instance stream.
+ * Keep the last complete source snapshot only when every authored source and
+ * every matrix/color input still occupy the same slot. View compaction must
+ * continue on every render; it owns the mutable GPU prefix independently.
+ */
+export class GroundInstanceSelection<T extends GroundPlacement>{
+ private previous?:{sources:readonly T[];values:readonly unknown[]};
+ refresh(sources:readonly T[],writeAndCapture:()=>void){
+  const previous=this.previous;
+  if(previous&&previous.sources.length===sources.length&&sources.every((source,i)=>
+   source===previous.sources[i]&&groundSourceFields.every((field,n)=>Object.is(source[field],previous.values[i*groundSourceFields.length+n]))))return false;
+  const values:unknown[]=[];
+  for(const source of sources)for(const field of groundSourceFields)values.push(source[field]);
+  const snapshot=sources.slice();
+  writeAndCapture();
+  this.previous={sources:snapshot,values};
+  return true;
+ }
+ invalidate(){this.previous=undefined;}
+}
